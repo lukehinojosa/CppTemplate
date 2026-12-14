@@ -128,6 +128,19 @@ function Get-EmscriptenVersion([string]$Dir)
     return ''
 }
 
+# Downloads emsdk as a zip and returns the folder it's unpacked to, which the caller clears away
+function Expand-EmsdkZip
+{
+    $zip = Join-Path $env:TEMP 'emsdk-main.zip'
+    $unpacked = Join-Path $env:TEMP 'emsdk-unpacked'
+    $ProgressPreference = 'SilentlyContinue' # The progress bar slows Invoke-WebRequest down many times over
+    Invoke-WebRequest 'https://github.com/emscripten-core/emsdk/archive/refs/heads/main.zip' -OutFile $zip -UseBasicParsing
+    Remove-Item $unpacked -Recurse -Force -ErrorAction SilentlyContinue
+    Expand-Archive $zip $unpacked
+    Remove-Item $zip -Force -ErrorAction SilentlyContinue
+    return $unpacked
+}
+
 # Fetches emsdk itself, with git when it's already here, otherwise as a zip so it needn't wait for Git to install
 function Get-EmsdkSource([string]$Dir)
 {
@@ -141,15 +154,40 @@ function Get-EmsdkSource([string]$Dir)
         }
         return
     }
-    $zip = Join-Path $env:TEMP 'emsdk-main.zip'
-    $unpacked = Join-Path $env:TEMP 'emsdk-unpacked'
-    $ProgressPreference = 'SilentlyContinue' # The progress bar slows Invoke-WebRequest down many times over
-    Invoke-WebRequest 'https://github.com/emscripten-core/emsdk/archive/refs/heads/main.zip' -OutFile $zip -UseBasicParsing
-    Remove-Item $unpacked -Recurse -Force -ErrorAction SilentlyContinue
-    Expand-Archive $zip $unpacked
+    $unpacked = Expand-EmsdkZip
     New-Item -ItemType Directory -Force (Split-Path $Dir) | Out-Null
     Move-Item (Join-Path $unpacked 'emsdk-main') $Dir
-    Remove-Item $zip, $unpacked -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item $unpacked -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# emsdk can only install versions on a list that comes with it, so an older copy doesn't know the newer ones
+function Test-EmsdkKnows([string]$Dir, [string]$Version)
+{
+    $list = Join-Path $Dir 'emscripten-releases-tags.json'
+    return (Test-Path $list) -and [bool](Select-String -Path $list -SimpleMatch "`"$Version`"" -Quiet)
+}
+
+# Brings emsdk itself up to date, the same way it was fetched. What it has installed stays.
+function Update-EmsdkSource([string]$Dir)
+{
+    Write-Host "  Updating emsdk in $Dir..." -ForegroundColor Cyan
+    if (-not (Test-Path (Join-Path $Dir '.git')))
+    {
+        $unpacked = Expand-EmsdkZip
+        Copy-Item (Join-Path $unpacked 'emsdk-main\*') $Dir -Recurse -Force
+        Remove-Item $unpacked -Recurse -Force -ErrorAction SilentlyContinue
+        return
+    }
+    if (-not (Get-Command git -ErrorAction SilentlyContinue))
+    {
+        Write-Host "  Updating emsdk needs Git, which isn't here yet. Run this again once it's installed." -ForegroundColor Yellow
+        return
+    }
+    & git -C $Dir pull --ff-only --quiet
+    if ($LASTEXITCODE -ne 0)
+    {
+        Write-Host "  Updating emsdk failed (exit $LASTEXITCODE). If you've changed files in $Dir or checked out a tag, undo that and run this again." -ForegroundColor Red
+    }
 }
 
 Write-Host ""
@@ -168,6 +206,10 @@ if (-not $NoWeb)
     }
     if ($emsdk -and (Get-EmscriptenVersion $emsdk) -ne $EmsdkVersion -and -not $CheckOnly)
     {
+        if (-not (Test-EmsdkKnows $emsdk $EmsdkVersion))
+        {
+            Update-EmsdkSource $emsdk
+        }
         Write-Host "  Installing Emscripten $EmsdkVersion in the background (log: $emsdkLog)..." -ForegroundColor Cyan
         $emsdkBat = Join-Path $emsdk 'emsdk.bat'
         $emsdkJob = Start-Process cmd.exe -ArgumentList '/c', "`"`"$emsdkBat`" install $EmsdkVersion && `"$emsdkBat`" activate $EmsdkVersion`"" `

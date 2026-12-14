@@ -8,13 +8,13 @@
 
 #include <core/FixedVector.h>
 
+#include "OpenXrBinding.h"
 #include "OpenXrSession.h"
 #include "engine/DrawTarget.h"
 
 namespace engine::openxr
 {
-    // The pictures handed to the headset, and the only part that depends on which graphics library draws them.
-    // EyeImagesOpenGl.cpp is the one there is now.
+    // The pictures handed to the headset
     class EyeImages
     {
     public:
@@ -38,14 +38,12 @@ namespace engine::openxr
         XrSwapchainSubImage describe(std::size_t eye) const;
 
     private:
-        static constexpr std::size_t MAX_IMAGES = 8;
-
         struct Eye
         {
             XrSwapchain swapchain = XR_NULL_HANDLE;
             int width = 0;
             int height = 0;
-            core::FixedVector<uint32_t, MAX_IMAGES> textures; // The headset's own
+            TextureList textures; // The headset's own
             core::FixedVector<unsigned int, MAX_IMAGES> framebuffers; // One around each of those
             DrawTarget draw; // Drawn into first, then copied to the headset's
             uint32_t current = 0; // Which texture is ours this frame

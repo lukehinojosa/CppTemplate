@@ -3,15 +3,12 @@
 #include <algorithm>
 #include <cmath>
 
-#define XR_USE_GRAPHICS_API_OPENGL
-#include <openxr/openxr_platform.h>
-
-#include <OpenGl.h>
 #include <rlgl.h>
 
 #include <core/Assert.h>
 
 #include "OpenXrTools.h"
+#include "engine/Graphics.h"
 
 namespace engine::openxr
 {
@@ -19,9 +16,6 @@ namespace engine::openxr
     {
         constexpr uint32_t MAX_FORMATS = 128;
         constexpr XrDuration MAX_WAIT = 1000000000; // A second, in OpenXR's units
-        // From EXT_texture_sRGB_decode, which raylib's header leaves out
-        constexpr GLenum TEXTURE_SRGB_DECODE = 0x8A48;
-        constexpr GLint SKIP_DECODE = 0x8A4A;
 
         // raylib's colours are ready for the screen already, which headsets only take to be so of this kind of picture
         int64_t chooseFormat(XrSession session)
@@ -34,12 +28,13 @@ namespace engine::openxr
             }
             CORE_ASSERT(count > 0);
             CORE_ASSERT(count <= MAX_FORMATS);
-            const bool isThere = std::find(formats.begin(), formats.end(), (int64_t)GL_SRGB8_ALPHA8) != formats.end();
+            const int64_t wanted = getSrgbFormat();
+            const bool isThere = std::find(formats.begin(), formats.end(), wanted) != formats.end();
             if (!isThere)
             {
                 TraceLog(LOG_WARNING, "HEADSET: it takes none of the kinds of picture we can draw");
             }
-            return isThere ? (int64_t)GL_SRGB8_ALPHA8 : 0;
+            return isThere ? wanted : 0;
         }
     }
 
@@ -48,7 +43,7 @@ namespace engine::openxr
         CORE_ASSERT(IsWindowReady());
         for (Eye& eye : mEyes)
         {
-            glDeleteFramebuffers((GLsizei)eye.framebuffers.size(), eye.framebuffers.data());
+            graphics::freeFramebuffers(eye.framebuffers.data(), eye.framebuffers.size());
             eye.draw.unload();
             CORE_ASSERT(eye.swapchain != XR_NULL_HANDLE || eye.textures.empty());
             if (eye.swapchain != XR_NULL_HANDLE)
@@ -117,37 +112,21 @@ namespace engine::openxr
     bool EyeImages::wrapTextures(Eye& eye)
     {
         CORE_ASSERT(eye.textures.empty());
-        std::array<XrSwapchainImageOpenGLKHR, MAX_IMAGES> images{};
-        for (XrSwapchainImageOpenGLKHR& image : images)
-        {
-            image.type = XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_KHR;
-        }
-        uint32_t count = 0;
-        if (!worked(xrEnumerateSwapchainImages(eye.swapchain, (uint32_t)images.size(), &count,
-                                               reinterpret_cast<XrSwapchainImageBaseHeader*>(images.data())),
-                    "Getting the pictures for the headset"))
+        if (!worked(listTextures(eye.swapchain, eye.textures), "Getting the pictures for the headset"))
         {
             return false;
         }
-        bool isComplete = count > 0;
-        for (uint32_t i = 0; i < count && i < images.size(); i++)
+        for (unsigned int texture : eye.textures)
         {
-            unsigned int framebuffer = 0;
-            glGenFramebuffers(1, &framebuffer);
-            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, images[i].image, 0);
-            isComplete = isComplete && glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-            // Drawn in the window as it is, rather than converted to the kind of colours lighting is worked out in
-            glBindTexture(GL_TEXTURE_2D, images[i].image);
-            glTexParameteri(GL_TEXTURE_2D, TEXTURE_SRGB_DECODE, SKIP_DECODE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-            (void)eye.textures.push(images[i].image); // Both hold as many as were asked for
-            (void)eye.framebuffers.push(framebuffer);
+            const unsigned int framebuffer = graphics::wrapHeadsetTexture(texture);
+            if (framebuffer == 0)
+            {
+                return false;
+            }
+            (void)eye.framebuffers.push(framebuffer); // Has as much room as the list of textures
         }
-        glBindTexture(GL_TEXTURE_2D, 0);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
         CORE_ASSERT(eye.textures.size() == eye.framebuffers.size());
-        return isComplete;
+        return !eye.textures.empty();
     }
 
     bool EyeImages::openEye(Eye& eye, const EyeDetail& detail)
@@ -156,7 +135,7 @@ namespace engine::openxr
         CORE_ASSERT(detail.scale > 0.0f && detail.scale <= detail.highest && detail.highest <= 1.0f);
         const int mostWide = std::max(1, (int)std::ceil((float)eye.width * detail.highest));
         const int mostHigh = std::max(1, (int)std::ceil((float)eye.height * detail.highest));
-        if (!eye.draw.fit(mostWide, mostHigh, detail.samples, DrawTarget::Colors::SRGB))
+        if (!eye.draw.fit(mostWide, mostHigh, detail.samples, graphics::Colors::SRGB))
         {
             return false;
         }

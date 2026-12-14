@@ -1,31 +1,23 @@
 #include "engine/GpuTimer.h"
 
-#include <OpenGl.h>
 #include <raylib.h>
 #include <rlgl.h>
 
-#include "Platform.h"
 #include "core/Assert.h"
+#include "engine/Graphics.h"
 
 namespace engine
 {
-    namespace
-    {
-        constexpr GLenum TIME_ELAPSED = 0x88BF; // Missing from the browser's header, where it's an extension
-        constexpr double SECONDS_PER_TICK = 1e-9;
-    }
-
     void GpuTimer::load()
     {
         CORE_ASSERT(IsWindowReady());
         CORE_ASSERT(!mIsLoaded);
-        if (!platform::hasGpuTimer())
+        if (!graphics::hasTimers())
         {
             TraceLog(LOG_INFO, "GPU TIMER: not available here");
             return;
         }
-        glGenQueries((GLsizei)mQueries.size(), mQueries.data());
-        mIsLoaded = mQueries[0] != 0;
+        mIsLoaded = graphics::makeTimers(mQueries.data(), mQueries.size());
     }
 
     void GpuTimer::unload()
@@ -34,7 +26,7 @@ namespace engine
         if (mIsLoaded)
         {
             CORE_ASSERT(IsWindowReady());
-            glDeleteQueries((GLsizei)mQueries.size(), mQueries.data());
+            graphics::freeTimers(mQueries.data(), mQueries.size());
         }
         *this = {};
     }
@@ -47,7 +39,7 @@ namespace engine
         }
         CORE_ASSERT(mStarted >= mRead);
         rlDrawRenderBatchActive();
-        glBeginQuery(TIME_ELAPSED, mQueries[mStarted % NUM_QUERIES]);
+        graphics::beginTimer(mQueries[mStarted % NUM_QUERIES]);
         mIsTiming = true;
     }
 
@@ -60,7 +52,7 @@ namespace engine
         CORE_ASSERT(mIsLoaded);
         CORE_ASSERT(mStarted - mRead < NUM_QUERIES);
         rlDrawRenderBatchActive();
-        glEndQuery(TIME_ELAPSED);
+        graphics::endTimer();
         mStarted++;
         mIsTiming = false;
     }
@@ -68,21 +60,11 @@ namespace engine
     bool GpuTimer::read(double& seconds)
     {
         CORE_ASSERT(mRead <= mStarted);
-        if (!mIsLoaded || mRead == mStarted)
+        if (!mIsLoaded || mRead == mStarted || !graphics::readTimer(mQueries[mRead % NUM_QUERIES], seconds))
         {
             return false;
         }
-        const GLuint query = mQueries[mRead % NUM_QUERIES];
-        GLuint isReady = 0;
-        glGetQueryObjectuiv(query, GL_QUERY_RESULT_AVAILABLE, &isReady);
-        if (isReady == 0)
-        {
-            return false;
-        }
-        GLuint ticks = 0;
-        glGetQueryObjectuiv(query, GL_QUERY_RESULT, &ticks);
         mRead++;
-        seconds = (double)ticks * SECONDS_PER_TICK;
         CORE_ASSERT(seconds >= 0.0);
         return true;
     }

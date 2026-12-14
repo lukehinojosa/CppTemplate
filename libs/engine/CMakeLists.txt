@@ -42,13 +42,16 @@ target_link_libraries(engine PUBLIC core cyclone cyclone2d raylib imgui rlImGui 
 # One file per platform, so the rest of the engine doesn't have to check which it's on
 if(EMSCRIPTEN)
     target_sources(engine PRIVATE src/PlatformWeb.cpp)
-    target_include_directories(engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/opengl/web)
+    set(openGlHeaderDir ${CMAKE_CURRENT_SOURCE_DIR}/src/opengl/web)
 else()
     target_sources(engine PRIVATE src/PlatformDesktop.cpp)
-    target_include_directories(engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/opengl/desktop)
+    set(openGlHeaderDir ${CMAKE_CURRENT_SOURCE_DIR}/src/opengl/desktop)
     # GLFW's header, for controller details raylib doesn't pass on; GLFW itself is built into raylib
     target_include_directories(engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/raylib/src/external/glfw/include)
 endif()
+# One file per graphics library, the only one that gets to see its header, so nothing else can come to depend on it
+target_sources(engine PRIVATE src/opengl/GraphicsOpenGl.cpp)
+set_source_files_properties(src/opengl/GraphicsOpenGl.cpp PROPERTIES INCLUDE_DIRECTORIES ${openGlHeaderDir})
 if(WIN32)
     target_sources(engine PRIVATE src/SwitchProWindows.cpp)
     target_link_libraries(engine PRIVATE setupapi hid) # Windows' HID access, for SwitchProWindows.cpp
@@ -60,7 +63,7 @@ endif()
 if(TEMPLATE_VR AND WIN32)
     include(${CMAKE_SOURCE_DIR}/cmake/VrDeps.cmake)
     target_sources(engine PRIVATE
-        src/openxr/EyeImagesOpenGl.cpp
+        src/openxr/EyeImages.cpp
         src/openxr/HeadsetOpenXr.cpp
         src/openxr/OpenXrBindingOpenGlWindows.cpp
         src/openxr/OpenXrInput.cpp

@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include <OpenGl.h>
 #include <rlgl.h>
 
 #include "core/Assert.h"
@@ -11,39 +10,20 @@
 
 namespace engine
 {
-    bool DrawTarget::fit(int width, int height, int samples, Colors colors)
+    bool DrawTarget::fit(int width, int height, int samples, graphics::Colors colors)
     {
         if (!CORE_ASSERT(width > 0 && height > 0) || !CORE_ASSERT(samples >= 1))
         {
             return false;
         }
-        if (mFramebuffer != 0 && mWidth == width && mHeight == height && mSamples == samples && mColors == colors)
+        if (mTarget.framebuffer != 0 && mWidth == width && mHeight == height && mSamples == samples && mColors == colors)
         {
             return true;
         }
         unload();
-        GLint most = 0;
-        glGetIntegerv(GL_MAX_SAMPLES, &most);
-        const GLsizei count = samples == 1 ? 0 : std::min(samples, most);
-        const GLenum format = colors == Colors::SRGB ? GL_SRGB8_ALPHA8 : GL_RGBA8;
-        glGenRenderbuffers(1, &mColorBuffer);
-        glBindRenderbuffer(GL_RENDERBUFFER, mColorBuffer);
-        glRenderbufferStorageMultisample(GL_RENDERBUFFER, count, format, width, height);
-        glGenRenderbuffers(1, &mDepthBuffer);
-        glBindRenderbuffer(GL_RENDERBUFFER, mDepthBuffer);
-        glRenderbufferStorageMultisample(GL_RENDERBUFFER, count, GL_DEPTH_COMPONENT24, width, height);
-        glBindRenderbuffer(GL_RENDERBUFFER, 0);
-
-        glGenFramebuffers(1, &mFramebuffer);
-        glBindFramebuffer(GL_FRAMEBUFFER, mFramebuffer);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, mColorBuffer);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, mDepthBuffer);
-        const bool isComplete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        if (!isComplete)
+        if (!graphics::makeSmoothTarget(mTarget, { width, height }, samples, colors))
         {
             TraceLog(LOG_WARNING, "DRAW TARGET: the graphics driver can't make one of %dx%d", width, height);
-            unload();
             return false;
         }
         mWidth = width;
@@ -56,19 +36,17 @@ namespace engine
     void DrawTarget::unload()
     {
         CORE_ASSERT(IsWindowReady());
-        CORE_ASSERT(mFramebuffer == 0 || mColorBuffer != 0);
-        glDeleteFramebuffers(1, &mFramebuffer);
-        glDeleteRenderbuffers(1, &mColorBuffer);
-        glDeleteRenderbuffers(1, &mDepthBuffer);
+        graphics::freeSmoothTarget(mTarget);
+        CORE_ASSERT(mTarget.framebuffer == 0);
         *this = {};
     }
 
     RenderTexture2D DrawTarget::getPart(int width, int height) const
     {
-        CORE_ASSERT(mFramebuffer != 0);
+        CORE_ASSERT(mTarget.framebuffer != 0);
         CORE_ASSERT(width > 0 && width <= mWidth && height > 0 && height <= mHeight);
         RenderTexture2D part{};
-        part.id = mFramebuffer;
+        part.id = mTarget.framebuffer;
         part.texture.width = width;
         part.texture.height = height;
         return part;
@@ -76,13 +54,10 @@ namespace engine
 
     void DrawTarget::copyTo(unsigned int framebuffer, int width, int height, int x, int y) const
     {
-        CORE_ASSERT(mFramebuffer != 0 && framebuffer != 0);
+        CORE_ASSERT(mTarget.framebuffer != 0 && framebuffer != 0);
         CORE_ASSERT(width <= mWidth && height <= mHeight);
         rlDrawRenderBatchActive();
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, mFramebuffer);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffer);
-        glBlitFramebuffer(0, 0, width, height, x, y, x + width, y + height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        graphics::copySmoothTarget(mTarget, framebuffer, { width, height }, x, y);
     }
 
     bool SceneTarget::open(int width, int height, float highest, float scale, int samples)
@@ -93,7 +68,7 @@ namespace engine
         }
         const int mostWide = std::max(1, (int)std::ceil((float)width * highest));
         const int mostHigh = std::max(1, (int)std::ceil((float)height * highest));
-        if (!mDraw.fit(mostWide, mostHigh, samples, DrawTarget::Colors::PLAIN))
+        if (!mDraw.fit(mostWide, mostHigh, samples, graphics::Colors::PLAIN))
         {
             return false;
         }

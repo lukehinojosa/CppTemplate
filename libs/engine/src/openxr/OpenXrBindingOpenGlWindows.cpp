@@ -1,5 +1,7 @@
 #include "OpenXrBinding.h"
 
+#include <array>
+
 #include <core/Assert.h>
 
 // Kept apart from raylib, whose names clash with the Windows headers
@@ -59,5 +61,33 @@ namespace engine::openxr
         info.next = &binding;
         info.systemId = system;
         return xrCreateSession(instance, &info, &session);
+    }
+
+    int64_t getSrgbFormat()
+    {
+        return 0x8C43; // GL_SRGB8_ALPHA8, which Windows' own header leaves out
+    }
+
+    XrResult listTextures(XrSwapchain swapchain, TextureList& textures)
+    {
+        CORE_ASSERT(swapchain != XR_NULL_HANDLE);
+        CORE_ASSERT(textures.empty());
+        std::array<XrSwapchainImageOpenGLKHR, MAX_IMAGES> images{};
+        for (XrSwapchainImageOpenGLKHR& image : images)
+        {
+            image.type = XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_KHR;
+        }
+        uint32_t count = 0;
+        const XrResult result = xrEnumerateSwapchainImages(swapchain, (uint32_t)images.size(), &count,
+                                                           reinterpret_cast<XrSwapchainImageBaseHeader*>(images.data()));
+        if (XR_FAILED(result))
+        {
+            return result;
+        }
+        for (uint32_t i = 0; i < count && i < images.size(); i++)
+        {
+            (void)textures.push(images[i].image); // Both hold as many as were asked for
+        }
+        return result;
     }
 }

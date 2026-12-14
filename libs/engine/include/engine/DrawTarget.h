@@ -2,6 +2,8 @@
 
 #include <raylib.h>
 
+#include "Graphics.h"
+
 namespace engine
 {
     // Somewhere to draw 3D with several samples for each pixel, so edges are smooth. It can't be drawn with until it's
@@ -9,14 +11,8 @@ namespace engine
     class DrawTarget
     {
     public:
-        enum class Colors
-        {
-            PLAIN,
-            SRGB // What headsets want. The colours themselves are the same.
-        };
-
         // Makes it, or makes it again if any of these changed. Cheap otherwise, so call it every frame.
-        [[nodiscard]] bool fit(int width, int height, int samples, Colors colors);
+        [[nodiscard]] bool fit(int width, int height, int samples, graphics::Colors colors);
         void unload();
 
         // The corner of it to draw into this frame, which can be smaller than the whole
@@ -25,13 +21,11 @@ namespace engine
         void copyTo(unsigned int framebuffer, int width, int height, int x, int y) const;
 
     private:
-        unsigned int mFramebuffer = 0;
-        unsigned int mColorBuffer = 0;
-        unsigned int mDepthBuffer = 0;
+        graphics::SmoothTarget mTarget;
         int mWidth = 0;
         int mHeight = 0;
         int mSamples = 0;
-        Colors mColors = Colors::PLAIN;
+        graphics::Colors mColors = graphics::Colors::PLAIN;
     };
 
     // Draws the window's 3D at another resolution or smoothness than the window's own, then stretches it to fit

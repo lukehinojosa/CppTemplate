@@ -1,4 +1,5 @@
 #include "engine/Lighting.h"
+#include "engine/Graphics.h"
 #include "engine/ShaderUtils.h"
 
 #include "shaders/lit.frag.h"
@@ -8,7 +9,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include <OpenGl.h>
 #include <raymath.h>
 #include <rlgl.h>
 
@@ -20,18 +20,6 @@ namespace engine
     {
         // Above raylib's own texture slots, so materials never overwrite it
         constexpr int SHADOW_MAP_SLOT = 10;
-
-        // Reading a shadow map gives how much of a spot is lit instead of a depth, smoothed between texels
-        void compareWhenRead(unsigned int depthTexture)
-        {
-            CORE_ASSERT(depthTexture != 0);
-            glBindTexture(GL_TEXTURE_2D, depthTexture);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            glBindTexture(GL_TEXTURE_2D, 0);
-        }
 
         // The depth range the shadow bias in lit.frag is tuned for
         constexpr double SHADOW_NEAR = 0.01;
@@ -136,7 +124,7 @@ namespace engine
         mShadowMap.depth.height = size;
         mShadowMap.depth.mipmaps = 1;
         rlFramebufferAttach(mShadowMap.id, mShadowMap.depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
-        compareWhenRead(mShadowMap.depth.id);
+        graphics::compareDepthWhenRead(mShadowMap.depth.id);
         mHasShadowMap = rlFramebufferComplete(mShadowMap.id);
         if (!mHasShadowMap)
         {

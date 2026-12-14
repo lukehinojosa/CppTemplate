@@ -12,6 +12,7 @@ add_executable(tests
     Physics2DTests.cpp
     AiTests.cpp
     EngineTests.cpp
+    ParallelTests.cpp
     TouchTests.cpp
     SynthTests.cpp
     SceneTests.cpp

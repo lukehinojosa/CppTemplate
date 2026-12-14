@@ -11,6 +11,7 @@ add_library(engine STATIC
     src/SwitchProController.cpp
     src/FlyCamera.cpp
     src/OrbitCamera.cpp
+    src/Parallel.cpp
     src/PixelCanvas.cpp
     src/Storage.cpp
     src/ShaderUtils.cpp

@@ -65,6 +65,7 @@ private:
     void onFixedUpdate(double dt) override;
     void onUpdate(double frameDt, double alpha) override;
     void onRenderOffscreen() override;
+    void onArrangeViews(engine::ViewList& views) override;
     void onDraw3D() override;
     void onDraw2D() override;
     void onGui() override;
@@ -128,6 +129,7 @@ private:
     bool mShadows = true;
     engine::InstancedMesh mTrees;
     bool mShowTrees = true;
+    bool mShowMap = false;
     float mTimeOfDay = 0.15f; // 0 sunrise, 0.25 noon, 0.5 sunset, 0.75 midnight
 
     // The roar comes first, as the sound playing it must stop before it goes

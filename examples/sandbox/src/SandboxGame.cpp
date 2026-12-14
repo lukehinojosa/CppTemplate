@@ -437,7 +437,6 @@ void SandboxGame::onRenderOffscreen()
     // No sun shadows at night; the cube's point light still lights the scene
     mLighting.shadowsEnabled = mShadows && sunlight > 0.0f;
     mLighting.renderShadows({ 0.0f, 0.0f, 0.0f }, [this]() { drawScene(); });
-    mLighting.apply(getCamera());
 }
 
 void SandboxGame::drawScene()
@@ -1010,10 +1009,32 @@ void SandboxGame::drawPhysicsSettings()
     ImGui::Checkbox("Wireframe", &mShowWires);
 }
 
+void SandboxGame::onArrangeViews(engine::ViewList& views)
+{
+    CORE_ASSERT(!views.empty());
+    if (!mShowMap)
+    {
+        return;
+    }
+
+    // The whole terrain from straight above, in the top right corner
+    const Rectangle window = engine::getWindowArea();
+    const float size = window.height / 3.0f;
+    const float margin = 12.0f * engine::uiScale();
+    Camera3D above{};
+    above.position = { 0.0f, 100.0f, 0.0f };
+    above.up = { 0.0f, 0.0f, -1.0f };
+    above.fovy = mTerrainSettings.size;
+    above.projection = CAMERA_ORTHOGRAPHIC;
+    const bool wasAdded = views.push(engine::makeView(above, { window.width - size - margin, margin, size, size }));
+    CORE_ASSERT(wasAdded);
+}
+
 void SandboxGame::onDraw3D()
 {
     CORE_ASSERT(mConvexModels.size() == mConvexShapes.size());
     CORE_ASSERT(mCubeModel.meshCount > 0);
+    mLighting.apply(getView().position);
     mSky.draw(getSunDirection());
     drawScene();
 
@@ -1095,6 +1116,8 @@ void SandboxGame::drawWorldGui()
     ImGui::Checkbox("Flock", &mShowFlock);
     ImGui::SameLine();
     ImGui::Checkbox("Trees", &mShowTrees);
+    ImGui::SameLine();
+    ImGui::Checkbox("Map", &mShowMap);
     ImGui::SliderInt("Terrain seed", &mTerrainSettings.seed, 0, 9999, "%d", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("Terrain height", &mTerrainSettings.height, 0.0f, 40.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
     if (ImGui::Button("Regenerate terrain"))

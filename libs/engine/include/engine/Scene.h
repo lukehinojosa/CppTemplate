@@ -6,6 +6,8 @@
 
 #include <raylib.h>
 
+#include "View.h"
+
 namespace core
 {
     class CallbackManager;
@@ -56,6 +58,11 @@ namespace engine
 
         // Called for the top scene, and for the scenes under it while the ones above are overlays
         virtual void onRenderOffscreen() {}
+
+        // The views the 3D scene is drawn into; see Game::onArrangeViews()
+        virtual void onArrangeViews(ViewList& /*views*/) {}
+
+        // Once for each view, so only draw here; getView() is the one being drawn
         virtual void onDraw3D() {}
         virtual void onDraw2D() {}
 
@@ -109,6 +116,7 @@ namespace engine
         void push(const std::string& name, std::any value = {}) const;
         void pop() const;
         Camera3D& getCamera() const;
+        const View& getView() const;
         InputSystem& getInput() const;
         AudioManager& getAudio() const;
         core::CallbackManager& getCallbacks() const;

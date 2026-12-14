@@ -17,6 +17,7 @@ add_executable(tests
     TouchTests.cpp
     SynthTests.cpp
     SceneTests.cpp
+    ViewTests.cpp
     GpuTests.cpp
 )
 target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai engine synth doctest::doctest)

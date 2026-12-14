@@ -28,6 +28,7 @@ add_library(engine STATIC
     src/GraphicsBufferManager.cpp
     src/Animation.cpp
     src/Unit.cpp
+    src/View.cpp
 )
 target_include_directories(engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(engine PUBLIC core cyclone cyclone2d raylib imgui rlImGui PRIVATE FastNoiseLite)

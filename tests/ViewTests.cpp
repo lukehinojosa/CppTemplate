@@ -1,0 +1,85 @@
+#include <doctest/doctest.h>
+
+#include <engine/View.h>
+
+#include <raymath.h>
+
+namespace
+{
+    Camera3D makeCamera(int projection)
+    {
+        Camera3D camera{};
+        camera.position = { 3.0f, 4.0f, 10.0f };
+        camera.target = { 0.0f, 1.0f, 0.0f };
+        camera.up = { 0.0f, 1.0f, 0.0f };
+        camera.fovy = projection == CAMERA_PERSPECTIVE ? 60.0f : 12.0f;
+        camera.projection = projection;
+        return camera;
+    }
+
+    // Where a point in the world lands in a view, from -1 to 1 each way
+    Vector2 project(const engine::View& view, Vector3 point)
+    {
+        const Quaternion eye = QuaternionTransform({ point.x, point.y, point.z, 1.0f }, view.view);
+        const Quaternion clip = QuaternionTransform(eye, view.projection);
+        return { clip.x / clip.w, clip.y / clip.w };
+    }
+}
+
+TEST_CASE("A view has what the camera looks at in its middle, and knows where the eye is")
+{
+    for (int projection : { CAMERA_PERSPECTIVE, CAMERA_ORTHOGRAPHIC })
+    {
+        const Camera3D camera = makeCamera(projection);
+        const engine::View view = engine::makeView(camera, Rectangle{ 100.0f, 50.0f, 400.0f, 200.0f });
+        const Vector2 middle = project(view, camera.target);
+        CHECK(middle.x == doctest::Approx(0.0f));
+        CHECK(middle.y == doctest::Approx(0.0f));
+        CHECK(view.position.z == 10.0f);
+        CHECK(view.target.id == 0u);
+    }
+}
+
+TEST_CASE("A view's shape decides how much it shows sideways, so nothing is stretched")
+{
+    for (int projection : { CAMERA_PERSPECTIVE, CAMERA_ORTHOGRAPHIC })
+    {
+        const Camera3D camera = makeCamera(projection);
+        const Vector3 point = { 1.5f, 2.0f, 1.0f };
+        const Vector2 square = project(engine::makeView(camera, Rectangle{ 0.0f, 0.0f, 300.0f, 300.0f }), point);
+        const Vector2 wide = project(engine::makeView(camera, Rectangle{ 0.0f, 0.0f, 600.0f, 300.0f }), point);
+        CHECK(wide.x == doctest::Approx(square.x / 2.0f));
+        CHECK(wide.y == doctest::Approx(square.y));
+    }
+}
+
+TEST_CASE("Views side by side meet on whole pixels, with no gap or overlap")
+{
+    const Camera3D camera = makeCamera(CAMERA_PERSPECTIVE);
+    const float third = 1001.0f / 3.0f;
+    float edge = 0.0f;
+    for (int i = 0; i < 3; i++)
+    {
+        const engine::View view = engine::makeView(camera, Rectangle{ third * (float)i, 0.0f, third, 99.5f });
+        CHECK(view.area.x == edge);
+        edge = view.area.x + view.area.width;
+    }
+    CHECK(edge == 1001.0f);
+
+    // A window squeezed to nothing still gives numbers that can be drawn with
+    const engine::View empty = engine::makeView(camera, Rectangle{ 0.0f, 0.0f, 0.0f, 0.0f });
+    CHECK(empty.area.width == 1.0f);
+    CHECK(FloatEquals(empty.projection.m0, empty.projection.m5) == 1);
+}
+
+TEST_CASE("A view over a texture covers all of it")
+{
+    RenderTexture2D target{};
+    target.id = 7;
+    target.texture.width = 640;
+    target.texture.height = 480;
+    const engine::View view = engine::makeTextureView(makeCamera(CAMERA_PERSPECTIVE), target);
+    CHECK(view.target.id == 7u);
+    CHECK(view.area.width == 640.0f);
+    CHECK(view.area.height == 480.0f);
+}

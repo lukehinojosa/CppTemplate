@@ -314,6 +314,18 @@ namespace engine
         }
     }
 
+    void SceneManager::arrangeViews(ViewList& views)
+    {
+        if (mStack.empty())
+        {
+            return;
+        }
+        for (std::size_t i = firstVisible(); i < mStack.size(); i++)
+        {
+            mStack[i]->onArrangeViews(views);
+        }
+    }
+
     void SceneManager::draw3D()
     {
         if (mStack.empty())

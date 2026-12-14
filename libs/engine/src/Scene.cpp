@@ -12,6 +12,11 @@ namespace engine
         return mpGame->getCamera();
     }
 
+    const View& Scene::getView() const
+    {
+        return mpGame->getView();
+    }
+
     InputSystem& Scene::getInput() const
     {
         return mpGame->getInput();

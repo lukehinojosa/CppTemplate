@@ -35,6 +35,11 @@ Windows 10/11, from the repo folder in File Explorer:
 | `server/` | The WebSocket relay server |
 | `tools/` | The install script, the coding rule checks, and `make_audio`, which makes the game's sounds and music |
 
+## Drawing the 3D scene
+
+- `onDraw3D()` draws the scene once for each view, starting with one: the game's camera over the whole window. `onArrangeViews()` can change the list, for split screen, a map in a corner, or drawing into a texture; the sandbox's "Map" box shows how.
+- Only draw in `onDraw3D()`, and move things in `onUpdate()`, as it may run several times a frame. For what depends on where the scene is seen from, use `getView().position` rather than the camera's.
+
 ## Screen sizes, phones and gamepads
 
 - Lay out menus and text in GUI units, not pixels: multiply by `engine::uiScale()`, as `scenes/MenuScenes.cpp` does. Dear ImGui is scaled to match, so it needs nothing extra.

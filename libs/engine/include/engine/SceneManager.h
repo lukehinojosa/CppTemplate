@@ -56,6 +56,7 @@ namespace engine
         void fixedUpdate(double dt);
         void update(double frameDt, double alpha);
         void renderOffscreen();
+        void arrangeViews(ViewList& views);
         void draw3D();
         void draw2D();
         void gui();

@@ -204,14 +204,14 @@ namespace engine
         return ambientColor.a == 0 ? colorToVector(sun.color, sun.intensity * ambient) : colorToVector(ambientColor, ambient);
     }
 
-    void Lighting::uploadTo(const Shader& shader, const Camera3D& camera) const
+    void Lighting::uploadTo(const Shader& shader, Vector3 eye) const
     {
         if (!CORE_ASSERT(shader.id != 0) || !CORE_ASSERT(Vector3Length(sun.direction) > 0.0f))
         {
             return;
         }
 
-        SetShaderValue(shader, GetShaderLocation(shader, "viewPos"), &camera.position, SHADER_UNIFORM_VEC3);
+        SetShaderValue(shader, GetShaderLocation(shader, "viewPos"), &eye, SHADER_UNIFORM_VEC3);
         const Vector3 sunDirection = Vector3Normalize(sun.direction);
         const Vector3 sunColor = colorToVector(sun.color, sun.intensity);
         const Vector3 ambientLight = getAmbientLight();
@@ -226,14 +226,14 @@ namespace engine
         SetShaderValueV(shader, GetShaderLocation(shader, "pointLightRange"), lights.ranges, SHADER_UNIFORM_FLOAT, MAX_POINT_LIGHTS);
     }
 
-    void Lighting::applyToInstanced(const Camera3D& camera) const
+    void Lighting::applyToInstanced(Vector3 eye) const
     {
         if (!CORE_ASSERT(mInstancedShader.id != 0) || !CORE_ASSERT(specularStrength >= 0.0f))
         {
             return;
         }
         const Shader& shader = mInstancedShader;
-        uploadTo(shader, camera);
+        uploadTo(shader, eye);
         const int useShadows = mHasShadowMap && shadowsEnabled ? 1 : 0;
         const float texel = 1.0f / (float)std::max(mShadowMapSize, 1);
         SetShaderValue(shader, GetShaderLocation(shader, "specularStrength"), &specularStrength, SHADER_UNIFORM_FLOAT);
@@ -244,15 +244,15 @@ namespace engine
         SetShaderValueMatrix(shader, GetShaderLocation(shader, "lightViewProj"), mLightViewProj);
     }
 
-    void Lighting::apply(const Camera3D& camera)
+    void Lighting::apply(Vector3 eye)
     {
         if (!CORE_ASSERT(mShader.id != 0) || !CORE_ASSERT(Vector3Length(sun.direction) > 0.0f))
         {
             return;
         }
 
-        applyToInstanced(camera);
-        SetShaderValue(mShader, mLocViewPos, &camera.position, SHADER_UNIFORM_VEC3);
+        applyToInstanced(eye);
+        SetShaderValue(mShader, mLocViewPos, &eye, SHADER_UNIFORM_VEC3);
 
         Vector3 sunDirection = Vector3Normalize(sun.direction);
         Vector3 sunColor = colorToVector(sun.color, sun.intensity);

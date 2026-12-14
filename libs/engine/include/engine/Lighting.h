@@ -22,7 +22,8 @@ namespace engine
     };
 
     // Blinn-Phong lighting with one sun, up to MAX_POINT_LIGHTS point lights, and a PCF shadow map from the sun.
-    // Each frame: renderShadows(...) with a function that draws the shadow casters, then apply(camera), then draw.
+    // Each frame: renderShadows(...) in onRenderOffscreen() with a function that draws the shadow casters. Then in
+    // onDraw3D(), apply(getView().position) before anything lit, as highlights depend on where they're seen from.
     class Lighting
     {
     public:
@@ -62,19 +63,19 @@ namespace engine
             endShadowPass();
         }
 
-        // Uploads lights, the camera position, and the shadow map; call before drawing lit models
-        void apply(const Camera3D& camera);
+        // Uploads lights, where the eye is, and the shadow map; call before drawing lit models
+        void apply(Vector3 eye);
 
-        // Uploads the same lights and camera position to another shader that names its uniforms as lit.frag does,
+        // Uploads the same lights and eye position to another shader that names its uniforms as lit.frag does,
         // for materials of its own; shadows stay with the built-in shader
-        void uploadTo(const Shader& shader, const Camera3D& camera) const;
+        void uploadTo(const Shader& shader, Vector3 eye) const;
 
     private:
         [[nodiscard]] bool beginShadowPass(Vector3 focus);
         void endShadowPass();
         void createShadowMap(int size);
         Vector3 getAmbientLight() const;
-        void applyToInstanced(const Camera3D& camera) const;
+        void applyToInstanced(Vector3 eye) const;
 
         Shader mShader{};
         Shader mBatchShader{};

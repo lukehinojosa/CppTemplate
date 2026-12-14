@@ -202,12 +202,35 @@ namespace engine
     void Game::draw()
     {
         ClearBackground(mConfig.clearColor);
-        BeginMode3D(mCamera);
-        mScenes.draw3D();
-        onDraw3D();
-        EndMode3D();
+        drawViews();
         mScenes.draw2D();
         onDraw2D();
+    }
+
+    void Game::drawViews()
+    {
+        CORE_ASSERT(!mIsDrawingView);
+        mViews.clear();
+        (void)mViews.push(makeView(mCamera, getWindowArea())); // Always fits, as the list was just emptied
+        mScenes.arrangeViews(mViews);
+        onArrangeViews(mViews);
+
+        mIsDrawingView = true;
+        for (const View& view : mViews)
+        {
+            mView = view;
+            beginView(view, mConfig.clearColor);
+            mScenes.draw3D();
+            onDraw3D();
+            endView(view);
+        }
+        mIsDrawingView = false;
+    }
+
+    const View& Game::getView() const
+    {
+        CORE_ASSERT(mIsDrawingView);
+        return mView;
     }
 
     void Game::drawGui()

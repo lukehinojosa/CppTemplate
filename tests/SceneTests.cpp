@@ -23,6 +23,12 @@ namespace
         void onResume() override { record("resume"); }
         void onFixedUpdate(double) override { record("fixed"); }
         void onDraw2D() override { record("draw"); }
+
+        void onArrangeViews(engine::ViewList& views) override
+        {
+            record("views");
+            CHECK(views.push(engine::View{}));
+        }
         void onGui() override { record("gui"); }
 
         void onUpdate(double, double) override
@@ -310,4 +316,24 @@ TEST_CASE("A scene resumed after a pop keeps the value it was entered with")
     f.scenes.pop();
     f.step(0.02);
     CHECK(level.getParameter(0.0) == doctest::Approx(2.5));
+}
+
+TEST_CASE("Every scene that shows arranges the views, from the bottom up")
+{
+    Fixture f;
+    f.add("hidden");
+    f.add("level");
+    f.add("pause", true);
+    engine::ViewList views;
+    f.scenes.arrangeViews(views);
+    CHECK(views.empty());
+
+    f.scenes.switchTo("hidden");
+    f.scenes.push("level");
+    f.scenes.push("pause");
+    f.step(0.02);
+    (void)f.take(); // What happened on the way here is tested above
+    f.scenes.arrangeViews(views);
+    CHECK(f.take() == Log{ "level:views", "pause:views" });
+    CHECK(views.size() == 2u);
 }

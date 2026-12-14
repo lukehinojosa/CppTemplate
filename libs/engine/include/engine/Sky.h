@@ -5,7 +5,7 @@
 namespace engine
 {
     // Procedural sky dome: zenith-to-horizon gradient that shifts with the sun's height, plus a sun disc and glow.
-    // Draw it first inside BeginMode3D; it writes no depth, so everything else draws over it.
+    // Draw it first in onDraw3D(); it writes no depth, so everything else draws over it.
     class Sky
     {
     public:

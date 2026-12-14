@@ -11,6 +11,7 @@
 #include "FrameProfiler.h"
 #include "InputSystem.h"
 #include "SceneManager.h"
+#include "View.h"
 
 namespace engine
 {
@@ -57,6 +58,11 @@ namespace engine
         // Before the frame starts drawing: render-to-texture passes such as shadow maps go here
         virtual void onRenderOffscreen() {}
 
+        // The views the 3D scene is drawn into, in order. It starts as one, the camera over the whole window; change it
+        // for split screen, a map in a corner, or drawing into a texture.
+        virtual void onArrangeViews(ViewList& /*views*/) {}
+
+        // Once for each view, so only draw here; getView() is the one being drawn
         virtual void onDraw3D() {}
         virtual void onDraw2D() {}
         virtual void onGui() {}
@@ -65,6 +71,8 @@ namespace engine
 
         const GameConfig& getConfig() const { return mConfig; }
         Camera3D& getCamera() { return mCamera; }
+        // For what depends on where it's seen from, such as Lighting::apply(). Only while 3D is being drawn.
+        const View& getView() const;
         InputSystem& getInput() { return mInput; }
         AudioManager& getAudio() { return mAudio; }
         SceneManager& getScenes() { return mScenes; }
@@ -83,12 +91,16 @@ namespace engine
         // Runs as many fixed steps as the time passed calls for, and returns how many
         int runFixedSteps(double frameDt);
         void draw();
+        void drawViews();
         void drawGui();
         void shutdown();
         static void webFrame(void* pGame);
 
         GameConfig mConfig;
         Camera3D mCamera{};
+        ViewList mViews;
+        View mView; // The one being drawn
+        bool mIsDrawingView = false;
         InputSystem mInput;
         AudioManager mAudio;
         core::CallbackManager mCallbacks;

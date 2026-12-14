@@ -5,6 +5,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <random>
+#include <unordered_map>
+#include <utility>
+
+#include <raylib.h>
 
 #include "core/Assert.h"
 
@@ -37,36 +41,51 @@ namespace engine
             return 0.0f;
         }
 
-        // A 16-bit wave that takes the samples over
-        Wave wrapSamples(std::int16_t* pSamples, unsigned int frameCount, int sampleRate, int channels)
+        // For raylib to read from; the samples stay where they are
+        Wave toWave(const SoundData& sound)
         {
-            CORE_ASSERT(pSamples != nullptr);
-            CORE_ASSERT(sampleRate > 0 && channels > 0);
+            CORE_ASSERT(sound.sampleRate > 0);
+            CORE_ASSERT(sound.channels > 0);
             Wave wave{};
-            wave.frameCount = frameCount;
-            wave.sampleRate = (unsigned int)sampleRate;
+            wave.frameCount = (unsigned int)sound.countFrames();
+            wave.sampleRate = (unsigned int)sound.sampleRate;
             wave.sampleSize = 16;
-            wave.channels = (unsigned int)channels;
-            wave.data = pSamples;
+            wave.channels = (unsigned int)sound.channels;
+            wave.data = const_cast<std::int16_t*>(sound.samples.data());
             return wave;
         }
     }
 
-    Wave makeTone(const ToneSettings& settings)
+    struct AudioManager::SoundSet
+    {
+        Sound source{};
+        std::vector<Sound> aliases;
+        std::size_t next = 0;
+    };
+
+    // Decoded up front, since raylib's own streaming decodes while the mixer waits, which crackles
+    struct AudioManager::LoadedMusic
+    {
+        Wave wave{};
+        AudioStream stream{};
+        unsigned int loopStart = 0; // In frames
+        unsigned int next = 0;
+        bool looping = true;
+        int buffersPastEnd = 0; // Queued since a track that doesn't loop ran out
+    };
+
+    struct AudioManager::Library
+    {
+        std::unordered_map<std::string, SoundSet> sounds;
+        std::unordered_map<std::string, LoadedMusic> music;
+    };
+
+    SoundData makeTone(const ToneSettings& settings)
     {
         CORE_ASSERT(settings.seconds >= 0.0f);
         const int sampleRate = std::max(settings.sampleRate, 1);
         const unsigned int frameCount = (unsigned int)std::max(0.0f, settings.seconds * (float)sampleRate);
-        if (frameCount == 0)
-        {
-            return Wave{};
-        }
-
-        std::int16_t* pSamples = (std::int16_t*)MemAlloc(frameCount * sizeof(std::int16_t));
-        if (!CORE_ASSERT(pSamples != nullptr))
-        {
-            return Wave{};
-        }
+        SoundData sound{ std::vector<std::int16_t>(frameCount), sampleRate, 1 };
         std::minstd_rand random(1234);
         std::uniform_real_distribution<float> noise(-1.0f, 1.0f);
         const float attackFrames = std::min(0.005f * (float)sampleRate, (float)frameCount * 0.5f);
@@ -82,25 +101,25 @@ namespace engine
             const float value = settings.shape == Waveform::NOISE ? noise(random) : waveformValue(settings.shape, cycle);
             // A quick fade in and a fade out to the end, so the tone doesn't click
             const float envelope = std::min((float)i / std::max(attackFrames, 1.0f), 1.0f) * (1.0f - t);
-            pSamples[i] = (std::int16_t)(value * envelope * volume * 32767.0f);
+            sound.samples[i] = (std::int16_t)(value * envelope * volume * 32767.0f);
         }
-        return wrapSamples(pSamples, frameCount, sampleRate, 1);
+        return sound;
     }
 
-    Wave makeWave(const std::vector<float>& samples, int sampleRate, int channels)
+    SoundData makeSound(const std::vector<float>& samples, int sampleRate, int channels)
     {
         if (samples.empty() || !CORE_ASSERT(channels > 0) || !CORE_ASSERT(sampleRate > 0))
         {
-            return Wave{};
+            return {};
         }
-        std::int16_t* pSamples = (std::int16_t*)MemAlloc((unsigned int)(samples.size() * sizeof(std::int16_t)));
-        if (!CORE_ASSERT(pSamples != nullptr))
-        {
-            return Wave{};
-        }
-        std::transform(samples.begin(), samples.end(), pSamples,
+        SoundData sound{ std::vector<std::int16_t>(samples.size()), sampleRate, channels };
+        std::transform(samples.begin(), samples.end(), sound.samples.begin(),
                        [](float sample) { return (std::int16_t)std::lround(std::clamp(sample, -1.0f, 1.0f) * 32767.0f); });
-        return wrapSamples(pSamples, (unsigned int)(samples.size() / (std::size_t)channels), sampleRate, channels);
+        return sound;
+    }
+
+    AudioManager::AudioManager() : mpLibrary(std::make_unique<Library>())
+    {
     }
 
     AudioManager::~AudioManager()
@@ -110,8 +129,8 @@ namespace engine
 
     bool AudioManager::init()
     {
-        CORE_ASSERT(mSounds.empty());
-        CORE_ASSERT(mMusic.empty());
+        CORE_ASSERT(mpLibrary->sounds.empty());
+        CORE_ASSERT(mpLibrary->music.empty());
         if (mReady)
         {
             return true;
@@ -147,8 +166,8 @@ namespace engine
             return;
         }
 
-        const auto it = mSounds.find(name);
-        if (it == mSounds.end())
+        const auto it = mpLibrary->sounds.find(name);
+        if (it == mpLibrary->sounds.end())
         {
             return;
         }
@@ -157,23 +176,21 @@ namespace engine
             UnloadSoundAlias(alias);
         }
         UnloadSound(it->second.source);
-        mSounds.erase(it);
+        mpLibrary->sounds.erase(it);
     }
 
-    bool AudioManager::addSoundSet(const std::string& name, Sound source, int voices)
+    bool AudioManager::addSoundSet(const std::string& name, SoundSet& set, int voices)
     {
-        if (source.frameCount == 0 || !CORE_ASSERT(voices > 0) || !CORE_ASSERT(!name.empty()))
+        if (set.source.frameCount == 0 || !CORE_ASSERT(voices > 0) || !CORE_ASSERT(!name.empty()))
         {
             return false;
         }
         unloadSound(name);
-        SoundSet set;
-        set.source = source;
         for (int i = 1; i < voices; i++)
         {
-            set.aliases.push_back(LoadSoundAlias(source));
+            set.aliases.push_back(LoadSoundAlias(set.source));
         }
-        mSounds.emplace(name, std::move(set));
+        mpLibrary->sounds.emplace(name, std::move(set));
         return true;
     }
 
@@ -183,16 +200,25 @@ namespace engine
         {
             return false;
         }
-        return addSoundSet(name, LoadSound(path.c_str()), voices);
+        SoundSet set;
+        set.source = LoadSound(path.c_str());
+        return addSoundSet(name, set, voices);
     }
 
-    bool AudioManager::addSound(const std::string& name, const Wave& wave, int voices)
+    bool AudioManager::addSound(const std::string& name, const SoundData& sound, int voices)
     {
-        if (!mReady || wave.data == nullptr)
+        if (!mReady || sound.isEmpty())
         {
             return false;
         }
-        return addSoundSet(name, LoadSoundFromWave(wave), voices);
+        SoundSet set;
+        set.source = LoadSoundFromWave(toWave(sound));
+        return addSoundSet(name, set, voices);
+    }
+
+    bool AudioManager::hasSound(const std::string& name) const
+    {
+        return mpLibrary->sounds.contains(name);
     }
 
     void AudioManager::playSound(const std::string& name, float volume, float pitch)
@@ -202,8 +228,8 @@ namespace engine
             return;
         }
 
-        auto it = mSounds.find(name);
-        if (!mReady || it == mSounds.end())
+        auto it = mpLibrary->sounds.find(name);
+        if (!mReady || it == mpLibrary->sounds.end())
         {
             return;
         }
@@ -225,8 +251,8 @@ namespace engine
         {
             return;
         }
-        auto it = mSounds.find(name);
-        if (!mReady || it == mSounds.end())
+        auto it = mpLibrary->sounds.find(name);
+        if (!mReady || it == mpLibrary->sounds.end())
         {
             return;
         }
@@ -284,7 +310,7 @@ namespace engine
         SetAudioStreamBufferSizeDefault(0);
         mMusicSamples.reserve((std::size_t)kMusicBufferFrames * music.wave.channels);
         unloadMusic(name);
-        mMusic[name] = music;
+        mpLibrary->music[name] = music;
         return true;
     }
 
@@ -298,12 +324,12 @@ namespace engine
         {
             stopMusic();
         }
-        auto it = mMusic.find(name);
-        if (it != mMusic.end())
+        auto it = mpLibrary->music.find(name);
+        if (it != mpLibrary->music.end())
         {
             UnloadAudioStream(it->second.stream);
             UnloadWave(it->second.wave);
-            mMusic.erase(it);
+            mpLibrary->music.erase(it);
         }
     }
 
@@ -335,8 +361,8 @@ namespace engine
             return;
         }
 
-        auto it = mMusic.find(name);
-        if (!mReady || it == mMusic.end())
+        auto it = mpLibrary->music.find(name);
+        if (!mReady || it == mpLibrary->music.end())
         {
             return;
         }
@@ -356,8 +382,8 @@ namespace engine
 
     void AudioManager::stopMusic()
     {
-        auto it = mMusic.find(mCurrentMusic);
-        if (mReady && it != mMusic.end())
+        auto it = mpLibrary->music.find(mCurrentMusic);
+        if (mReady && it != mpLibrary->music.end())
         {
             StopAudioStream(it->second.stream);
         }
@@ -371,8 +397,8 @@ namespace engine
             return;
         }
         mMusicVolume = volume;
-        auto it = mMusic.find(mCurrentMusic);
-        if (mReady && it != mMusic.end())
+        auto it = mpLibrary->music.find(mCurrentMusic);
+        if (mReady && it != mpLibrary->music.end())
         {
             SetAudioStreamVolume(it->second.stream, volume);
         }
@@ -380,8 +406,8 @@ namespace engine
 
     float AudioManager::getMusicSeconds() const
     {
-        auto it = mMusic.find(mCurrentMusic);
-        if (!mReady || it == mMusic.end() || it->second.loopStart > 0)
+        auto it = mpLibrary->music.find(mCurrentMusic);
+        if (!mReady || it == mpLibrary->music.end() || it->second.loopStart > 0)
         {
             return -1.0f;
         }
@@ -413,8 +439,8 @@ namespace engine
         {
             return;
         }
-        auto it = mMusic.find(mCurrentMusic);
-        if (mReady && it != mMusic.end() && !fillStream(it->second))
+        auto it = mpLibrary->music.find(mCurrentMusic);
+        if (mReady && it != mpLibrary->music.end() && !fillStream(it->second))
         {
             stopMusic();
         }
@@ -422,13 +448,13 @@ namespace engine
 
     void AudioManager::unloadAll()
     {
-        if (!CORE_ASSERT(mReady || mSounds.empty()) || !CORE_ASSERT(mReady || mMusic.empty()))
+        if (!CORE_ASSERT(mReady || mpLibrary->sounds.empty()) || !CORE_ASSERT(mReady || mpLibrary->music.empty()))
         {
             return;
         }
 
         stopMusic();
-        for (std::pair<const std::string, SoundSet>& sound : mSounds)
+        for (std::pair<const std::string, SoundSet>& sound : mpLibrary->sounds)
         {
             for (Sound& alias : sound.second.aliases)
             {
@@ -436,13 +462,13 @@ namespace engine
             }
             UnloadSound(sound.second.source);
         }
-        mSounds.clear();
-        for (std::pair<const std::string, LoadedMusic>& music : mMusic)
+        mpLibrary->sounds.clear();
+        for (std::pair<const std::string, LoadedMusic>& music : mpLibrary->music)
         {
             UnloadAudioStream(music.second.stream);
             UnloadWave(music.second.wave);
         }
-        mMusic.clear();
+        mpLibrary->music.clear();
         CORE_ASSERT(mCurrentMusic.empty());
     }
 }

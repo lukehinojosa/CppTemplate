@@ -1,5 +1,7 @@
 #include <cstdio>
 
+#include <raylib.h>
+
 #include <core/MemoryTracker.h>
 #include <core/Config.h>
 #include <engine/RunGame.h>

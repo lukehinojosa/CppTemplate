@@ -5,17 +5,18 @@
 #include <engine/Frustum.h>
 #include <engine/View.h>
 
+#include <raylib.h>
 #include <raymath.h>
 
 namespace
 {
-    Camera3D makeCamera(int projection)
+    Camera3D makeCamera(engine::Projection projection)
     {
         Camera3D camera{};
         camera.position = { 3.0f, 4.0f, 10.0f };
         camera.target = { 0.0f, 1.0f, 0.0f };
         camera.up = { 0.0f, 1.0f, 0.0f };
-        camera.fovy = projection == CAMERA_PERSPECTIVE ? 60.0f : 12.0f;
+        camera.fovy = projection == engine::Projection::PERSPECTIVE ? 60.0f : 12.0f;
         camera.projection = projection;
         return camera;
     }
@@ -31,7 +32,7 @@ namespace
 
 TEST_CASE("A view has what the camera looks at in its middle, and knows where the eye is")
 {
-    for (int projection : { CAMERA_PERSPECTIVE, CAMERA_ORTHOGRAPHIC })
+    for (engine::Projection projection : { engine::Projection::PERSPECTIVE, engine::Projection::ORTHOGRAPHIC })
     {
         const Camera3D camera = makeCamera(projection);
         const engine::View view = engine::makeView(camera, Rectangle{ 100.0f, 50.0f, 400.0f, 200.0f });
@@ -45,7 +46,7 @@ TEST_CASE("A view has what the camera looks at in its middle, and knows where th
 
 TEST_CASE("A view's shape decides how much it shows sideways, so nothing is stretched")
 {
-    for (int projection : { CAMERA_PERSPECTIVE, CAMERA_ORTHOGRAPHIC })
+    for (engine::Projection projection : { engine::Projection::PERSPECTIVE, engine::Projection::ORTHOGRAPHIC })
     {
         const Camera3D camera = makeCamera(projection);
         const Vector3 point = { 1.5f, 2.0f, 1.0f };
@@ -58,7 +59,7 @@ TEST_CASE("A view's shape decides how much it shows sideways, so nothing is stre
 
 TEST_CASE("Views side by side meet on whole pixels, with no gap or overlap")
 {
-    const Camera3D camera = makeCamera(CAMERA_PERSPECTIVE);
+    const Camera3D camera = makeCamera(engine::Projection::PERSPECTIVE);
     const float third = 1001.0f / 3.0f;
     float edge = 0.0f;
     for (int i = 0; i < 3; i++)
@@ -81,7 +82,7 @@ TEST_CASE("A view over a texture covers all of it")
     target.id = 7;
     target.texture.width = 640;
     target.texture.height = 480;
-    const engine::View view = engine::makeTextureView(makeCamera(CAMERA_PERSPECTIVE), target);
+    const engine::View view = engine::makeTextureView(makeCamera(engine::Projection::PERSPECTIVE), target);
     CHECK(view.target.id == 7u);
     CHECK(view.area.width == 640.0f);
     CHECK(view.area.height == 480.0f);
@@ -89,7 +90,7 @@ TEST_CASE("A view over a texture covers all of it")
 
 TEST_CASE("Only what no view could show counts as out of sight")
 {
-    for (int projection : { CAMERA_PERSPECTIVE, CAMERA_ORTHOGRAPHIC })
+    for (engine::Projection projection : { engine::Projection::PERSPECTIVE, engine::Projection::ORTHOGRAPHIC })
     {
         const Camera3D camera = makeCamera(projection);
         const engine::View view = engine::makeView(camera, Rectangle{ 0.0f, 0.0f, 400.0f, 200.0f });

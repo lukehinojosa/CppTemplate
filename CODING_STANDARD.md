@@ -44,6 +44,8 @@ The average is per folder and counts functions of 10 lines or more. Write checks
 
 **10. No warnings.** The strictest settings, with warnings as errors, and clang-tidy with no findings.
 
+**Games don't use raylib.** Nothing in `app/` includes raylib, or an engine header that does, so raylib can be replaced one day without changing the game. Use the engine's calls listed under Helpers. If one is missing, add it to the engine rather than calling raylib.
+
 ## Style
 
 - Braces always go on their own lines, even around a single line.
@@ -59,5 +61,9 @@ The average is per folder and counts functions of 10 lines or more. Write checks
 | `core/FixedVector.h` | A list of fixed size that never allocates |
 | `core/Result.h` | A value, or the reason there isn't one |
 | `core/Platform.h` | `IS_WEB`, `IS_WINDOWS` and `HAS_THREADS` |
+| `engine/Math.h`, `Color.h`, `Camera.h` | Vectors, rotations, matrices, colours and cameras |
+| `engine/Draw2D.h`, `Draw3D.h`, `Transform.h` | Shapes and text, and moving them about |
+| `engine/Input.h`, `Keys.h` | Keyboard, mouse and clipboard |
+| `engine/Tools.h` | Random numbers, text with numbers in it, logging, the window's size and the time |
 | `engine/RunGame.h` | Runs a game from `main()`, the same on every platform |
 | `net/Json.h` | Reads messages from outside without exceptions |

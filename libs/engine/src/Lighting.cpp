@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include <raylib.h>
 #include <raymath.h>
 #include <rlgl.h>
 
@@ -200,7 +201,7 @@ namespace engine
         lightCamera.position = Vector3Add(focus, Vector3Scale(toSun, shadowExtent * 2.0f));
         lightCamera.up = (std::fabs(toSun.y) > 0.99f) ? Vector3{ 0.0f, 0.0f, 1.0f } : Vector3{ 0.0f, 1.0f, 0.0f };
         lightCamera.fovy = shadowExtent * 2.0f;
-        lightCamera.projection = CAMERA_ORTHOGRAPHIC;
+        lightCamera.projection = Projection::ORTHOGRAPHIC;
 
         BeginTextureMode(mShadowMap);
         ClearBackground(WHITE);

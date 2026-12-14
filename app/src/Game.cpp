@@ -5,10 +5,14 @@
 #include <core/Config.h>
 #include <engine/Quality.h>
 #include <engine/Storage.h>
+#include <engine/Tools.h>
 
 #include "scenes/MenuScenes.h"
 #include "scenes/PlayScene.h"
 #include "core/Assert.h"
+
+using engine::Key;
+using engine::PadButton;
 
 Game::Game(engine::GameConfig config) : engine::Game(std::move(config)), mSession(getAudio())
 {
@@ -17,13 +21,13 @@ Game::Game(engine::GameConfig config) : engine::Game(std::move(config)), mSessio
 void Game::onInit()
 {
     engine::Bindings& bindings = mSession.bindings;
-    bindings.bind("drop", { KEY_SPACE }, { GAMEPAD_BUTTON_RIGHT_FACE_DOWN });
-    bindings.bind("reset", { KEY_R }, { GAMEPAD_BUTTON_MIDDLE_LEFT });
-    bindings.bind("pause", { KEY_ESCAPE, KEY_P }, { GAMEPAD_BUTTON_MIDDLE_RIGHT });
+    bindings.bind("drop", { Key::SPACE }, { PadButton::FACE_DOWN });
+    bindings.bind("reset", { Key::R }, { PadButton::BACK });
+    bindings.bind("pause", { Key::ESCAPE, Key::P }, { PadButton::START });
     core::Config settings;
     if (!settings.load(core::Config::findFile("game.yaml", "GAME_CONFIG")))
     {
-        TraceLog(LOG_WARNING, "No game.yaml, so every control is at its default");
+        engine::logWarning("No game.yaml, so every control is at its default");
     }
     bindings.load(settings);
 
@@ -39,7 +43,7 @@ void Game::onInit()
     core::Config sounds;
     if (!sounds.load(core::Config::findFile("sounds.yaml")))
     {
-        TraceLog(LOG_WARNING, "No sounds.yaml, so the game is silent");
+        engine::logWarning("No sounds.yaml, so the game is silent");
     }
     mSession.sounds.load(sounds);
 

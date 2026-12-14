@@ -1,8 +1,8 @@
 #pragma once
 
-#include <raylib.h>
-
 #include "Graphics.h"
+#include "Math.h"
+#include "TextureHandle.h"
 
 namespace engine
 {
@@ -16,7 +16,7 @@ namespace engine
         void unload();
 
         // The corner of it to draw into this frame, which can be smaller than the whole
-        RenderTexture2D getPart(int width, int height) const;
+        TargetHandle getPart(int width, int height) const;
         // Copies that corner to a place in another framebuffer, counted from its bottom left
         void copyTo(unsigned int framebuffer, int width, int height, int x, int y) const;
 
@@ -37,7 +37,7 @@ namespace engine
         void unload();
 
         // To draw into, after open()
-        RenderTexture2D getTarget() const;
+        TargetHandle getTarget() const;
         // Covers the window with what was drawn
         void show() const;
 
@@ -46,7 +46,7 @@ namespace engine
         void unloadTexture();
 
         DrawTarget mDraw;
-        Texture2D mTexture{};
+        TextureHandle mTexture{};
         unsigned int mFramebuffer = 0;
         int mWidth = 0; // The part in use
         int mHeight = 0;
@@ -54,5 +54,5 @@ namespace engine
     };
 
     // Covers the window with part of a picture from the GPU, measured from its bottom left
-    void drawOverWindow(const Texture2D& picture, Rectangle part);
+    void drawOverWindow(const TextureHandle& picture, Rectangle part);
 }

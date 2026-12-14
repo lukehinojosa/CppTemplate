@@ -30,17 +30,17 @@ void InputTranslator::handleEvent(const core::Event& theEvent)
 
 void InputTranslator::handleMouse(const engine::MouseEvent& theEvent) const
 {
-    CORE_ASSERT(theEvent.getButton() >= 0);
+    CORE_ASSERT((int)theEvent.getButton() >= 0);
     core::EventSystem* pEventSystem = core::EventSystem::getInstance();
     if (!CORE_ASSERT(pEventSystem != nullptr) || theEvent.getAction() != engine::InputAction::PRESSED)
     {
         return;
     }
-    if (theEvent.getButton() == MOUSE_BUTTON_LEFT)
+    if (theEvent.getButton() == engine::MouseButton::LEFT)
     {
         pEventSystem->fireEvent(UnitPositionEvent(ADD_UNIT, theEvent.getPosition()));
     }
-    else if (theEvent.getButton() == MOUSE_BUTTON_MIDDLE)
+    else if (theEvent.getButton() == engine::MouseButton::MIDDLE)
     {
         pEventSystem->fireEvent(UnitPositionEvent(DELETE_UNIT_AT, theEvent.getPosition()));
     }
@@ -55,22 +55,22 @@ void InputTranslator::handleKey(const engine::KeyboardEvent& theEvent) const
     }
     switch (theEvent.getKey())
     {
-    case KEY_ESCAPE:
+    case engine::Key::ESCAPE:
         pEventSystem->fireEvent(core::Event(QUIT_GAME));
         break;
-    case KEY_R:
+    case engine::Key::R:
         pEventSystem->fireEvent(core::Event(RESET_SCENE));
         break;
-    case KEY_SPACE:
+    case engine::Key::SPACE:
         pEventSystem->fireEvent(core::Event(TOGGLE_PAUSE));
         break;
-    case KEY_ENTER:
+    case engine::Key::ENTER:
         pEventSystem->fireEvent(core::Event(TOGGLE_LAST_UNIT_ANIMATION));
         break;
-    case KEY_F:
+    case engine::Key::F:
         pEventSystem->fireEvent(core::Event(FREEZE_UNITS));
         break;
-    case KEY_BACKSPACE:
+    case engine::Key::BACKSPACE:
         pEventSystem->fireEvent(core::Event(DELETE_ALL_UNITS));
         break;
     default:

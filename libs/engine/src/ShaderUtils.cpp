@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include <raylib.h>
+
 #include "Platform.h"
 #include "core/Assert.h"
 

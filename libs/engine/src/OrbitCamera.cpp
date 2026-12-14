@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include <imgui.h>
+#include <raylib.h>
 #include <raymath.h>
 
 #include "engine/Display.h"
@@ -160,6 +161,6 @@ namespace engine
         // Up tips over with the tilt, so the view rolls smoothly through straight up and down
         const Vector3 up = { -std::sin(pitch) * std::sin(yaw), std::cos(pitch), -std::sin(pitch) * std::cos(yaw) };
         camera.up = Vector3RotateByQuaternion(up, frame);
-        camera.projection = CAMERA_PERSPECTIVE;
+        camera.projection = Projection::PERSPECTIVE;
     }
 }

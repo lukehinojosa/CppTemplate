@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <utility>
 
+#include <raylib.h>
 #include <raymath.h>
 #include <rlgl.h>
 #include <imgui.h>
@@ -276,10 +277,9 @@ void SandboxGame::createSounds()
     };
     for (const NamedTone& tone : tones)
     {
-        Wave wave = engine::makeTone(tone.settings);
-        CORE_ASSERT(IsWaveValid(wave));
-        (void)getAudio().addSound(tone.name, wave); // Fails without an audio device, which leaves the game silent
-        UnloadWave(wave);
+        const engine::SoundData sound = engine::makeTone(tone.settings);
+        CORE_ASSERT(!sound.isEmpty());
+        (void)getAudio().addSound(tone.name, sound); // Fails without an audio device, which leaves the game silent
     }
 }
 
@@ -419,7 +419,7 @@ void SandboxGame::onUpdate(double frameDt, double alpha)
     mRenderAlpha = (float)alpha;
 
     // Draw between the last two physics states so motion stays smooth at any frame rate
-    mRenderPosition = Vector3Lerp(engine::toRaylib(mPreviousPosition), engine::toRaylib(mBody.getPosition()), (float)alpha);
+    mRenderPosition = Vector3Lerp(engine::toEngine(mPreviousPosition), engine::toEngine(mBody.getPosition()), (float)alpha);
 
     for (const std::unique_ptr<Feature>& pFeature : mFeatures)
     {
@@ -455,7 +455,7 @@ void SandboxGame::drawScene()
         return;
     }
 
-    Matrix rotation = QuaternionToMatrix(engine::toRaylib(mBody.getOrientation()));
+    Matrix rotation = QuaternionToMatrix(engine::toEngine(mBody.getOrientation()));
     mCubeModel.transform = MatrixMultiply(rotation, MatrixTranslate(mRenderPosition.x, mRenderPosition.y, mRenderPosition.z));
     DrawModel(mTerrain.getModel(), Vector3Zero(), 1.0f, WHITE);
     if (mShowTrees)
@@ -861,7 +861,7 @@ void SandboxGame::dropBallOnGlass()
     {
         return;
     }
-    const Vector3 above = Vector3Add(engine::toRaylib(pTarget->body.getPosition()), { 0.1f, 4.0f, 0.05f });
+    const Vector3 above = Vector3Add(engine::toEngine(pTarget->body.getPosition()), { 0.1f, 4.0f, 0.05f });
     PlaygroundBody* pBall = addPlaygroundBall(above, 0.35f, 4.0f);
     CORE_ASSERT(pBall != nullptr);
     pBall->body.setLinearVelocity(cyclone::Vector3(0, -12, 0));
@@ -870,9 +870,9 @@ void SandboxGame::dropBallOnGlass()
 Matrix SandboxGame::interpolatedTransform(const PlaygroundBody& body) const
 {
     // Between the pose before the last step and the pose after it
-    const Vector3 position = Vector3Lerp(engine::toRaylib(body.previousPosition), engine::toRaylib(body.body.getPosition()), mRenderAlpha);
+    const Vector3 position = Vector3Lerp(engine::toEngine(body.previousPosition), engine::toEngine(body.body.getPosition()), mRenderAlpha);
     const Quaternion orientation =
-        QuaternionSlerp(engine::toRaylib(body.previousOrientation), engine::toRaylib(body.body.getOrientation()), mRenderAlpha);
+        QuaternionSlerp(engine::toEngine(body.previousOrientation), engine::toEngine(body.body.getOrientation()), mRenderAlpha);
     return MatrixMultiply(QuaternionToMatrix(orientation), MatrixTranslate(position.x, position.y, position.z));
 }
 
@@ -952,13 +952,13 @@ void SandboxGame::drawPlaygroundContacts()
     for (unsigned i = 0; i < mPhysics.getContactCount(); i++)
     {
         const cyclone::Contact& contact = mPhysics.getContacts()[i];
-        const Vector3 point = engine::toRaylib(contact.point);
+        const Vector3 point = engine::toEngine(contact.point);
         DrawSphere(point, 0.06f, RED);
-        DrawLine3D(point, Vector3Add(point, Vector3Scale(engine::toRaylib(contact.normal), 0.5f)), RED);
+        DrawLine3D(point, Vector3Add(point, Vector3Scale(engine::toEngine(contact.normal), 0.5f)), RED);
     }
     for (const std::unique_ptr<cyclone::Joint>& pJoint : mJoints)
     {
-        DrawLine3D(engine::toRaylib(pJoint->getWorldPosition(0)), engine::toRaylib(pJoint->getWorldPosition(1)), YELLOW);
+        DrawLine3D(engine::toEngine(pJoint->getWorldPosition(0)), engine::toEngine(pJoint->getWorldPosition(1)), YELLOW);
     }
 }
 
@@ -1034,7 +1034,7 @@ void SandboxGame::onArrangeViews(engine::ViewList& views)
     above.position = { 0.0f, 100.0f, 0.0f };
     above.up = { 0.0f, 0.0f, -1.0f };
     above.fovy = mTerrainSettings.size;
-    above.projection = CAMERA_ORTHOGRAPHIC;
+    above.projection = engine::Projection::ORTHOGRAPHIC;
     const bool wasAdded = views.push(engine::makeView(above, { window.width - size - margin, margin, size, size }));
     CORE_ASSERT(wasAdded);
 }

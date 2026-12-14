@@ -1,8 +1,7 @@
 #pragma once
 
-#include <raylib.h>
-
 #include "Headset.h"
+#include "TextureHandle.h"
 
 namespace engine
 {
@@ -57,7 +56,7 @@ namespace engine
         void drawPointer(const Headset& headset) const;
         static void drawController(const HandController& hand);
 
-        RenderTexture2D mLayer{};
+        TargetHandle mLayer{};
         PanelPlace mPlace;
         Vector2 mSize{};
         PanelHit mHit;

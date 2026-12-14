@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include <imgui.h>
+#include <raylib.h>
 #include <rlImGui.h>
 #include <rlgl.h>
 
@@ -42,7 +43,7 @@ namespace engine
         mCamera.target = { 0.0f, 1.0f, 0.0f };
         mCamera.up = { 0.0f, 1.0f, 0.0f };
         mCamera.fovy = 45.0f;
-        mCamera.projection = CAMERA_PERSPECTIVE;
+        mCamera.projection = Projection::PERSPECTIVE;
     }
 
     Game::~Game() = default;
@@ -218,12 +219,12 @@ namespace engine
             // A hand on a menu is using that, not playing
             if (mPanel.isUsing(Hand::LEFT))
             {
-                pad.buttons[GAMEPAD_BUTTON_LEFT_TRIGGER_2] = false;
+                pad.set(PadButton::LEFT_TRIGGER, false);
                 pad.leftStick = {};
             }
             if (mPanel.isUsing(Hand::RIGHT))
             {
-                pad.buttons[GAMEPAD_BUTTON_RIGHT_TRIGGER_2] = false;
+                pad.set(PadButton::RIGHT_TRIGGER, false);
                 pad.rightStick = {};
             }
         }

@@ -5,6 +5,7 @@
 #include <utility>
 
 #include <imgui.h>
+#include <raylib.h>
 
 #include <core/Platform.h>
 #include <engine/Conversions.h>

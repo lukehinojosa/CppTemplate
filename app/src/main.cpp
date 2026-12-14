@@ -1,5 +1,6 @@
 #include <core/Config.h>
 #include <engine/RunGame.h>
+#include <engine/Tools.h>
 
 #include "Game.h"
 
@@ -11,7 +12,7 @@ int main()
     core::Config config;
     if (!config.load(core::Config::findFile("game.yaml", "GAME_CONFIG")))
     {
-        TraceLog(LOG_WARNING, "No settings file, so everything is at its default");
+        engine::logWarning("No settings file, so everything is at its default");
     }
     settings.title = config.get<std::string>("window.title", settings.title);
     settings.width = config.get("window.width", settings.width);

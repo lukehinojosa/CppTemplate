@@ -3,6 +3,8 @@
 
 #include "Physics2DGame.h"
 
+#include <raylib.h>
+
 int main()
 {
     // Window and timing settings come from config/physics2d.yaml; missing keys keep these defaults

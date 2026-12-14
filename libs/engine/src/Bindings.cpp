@@ -2,13 +2,13 @@
 
 #include <algorithm>
 #include <cctype>
-#include <functional>
 #include <utility>
 
 #include <imgui.h>
-#include <raylib.h>
 
+#include "engine/Input.h"
 #include "engine/InputSystem.h"
+#include "engine/Tools.h"
 
 #include <core/Config.h>
 
@@ -21,50 +21,50 @@ namespace engine
         struct NamedKey
         {
             const char* name;
-            int key;
+            Key key;
         };
 
         const NamedKey KEYS[] = {
-            { "Space", KEY_SPACE },
-            { "Enter", KEY_ENTER },
-            { "Escape", KEY_ESCAPE },
-            { "Tab", KEY_TAB },
-            { "Backspace", KEY_BACKSPACE },
-            { "Insert", KEY_INSERT },
-            { "Delete", KEY_DELETE },
-            { "Home", KEY_HOME },
-            { "End", KEY_END },
-            { "PageUp", KEY_PAGE_UP },
-            { "PageDown", KEY_PAGE_DOWN },
-            { "Left", KEY_LEFT },
-            { "Right", KEY_RIGHT },
-            { "Up", KEY_UP },
-            { "Down", KEY_DOWN },
-            { "LeftShift", KEY_LEFT_SHIFT },
-            { "RightShift", KEY_RIGHT_SHIFT },
-            { "LeftCtrl", KEY_LEFT_CONTROL },
-            { "RightCtrl", KEY_RIGHT_CONTROL },
-            { "LeftAlt", KEY_LEFT_ALT },
-            { "RightAlt", KEY_RIGHT_ALT },
-            { "Semicolon", KEY_SEMICOLON },
-            { "Comma", KEY_COMMA },
-            { "Period", KEY_PERIOD },
-            { "Slash", KEY_SLASH },
-            { "Backslash", KEY_BACKSLASH },
-            { "Apostrophe", KEY_APOSTROPHE },
-            { "Grave", KEY_GRAVE },
-            { "Minus", KEY_MINUS },
-            { "Equal", KEY_EQUAL },
-            { "LeftBracket", KEY_LEFT_BRACKET },
-            { "RightBracket", KEY_RIGHT_BRACKET },
-            { "KeypadEnter", KEY_KP_ENTER },
-            { "KeypadAdd", KEY_KP_ADD },
-            { "KeypadSubtract", KEY_KP_SUBTRACT },
+            { "Space", Key::SPACE },
+            { "Enter", Key::ENTER },
+            { "Escape", Key::ESCAPE },
+            { "Tab", Key::TAB },
+            { "Backspace", Key::BACKSPACE },
+            { "Insert", Key::INSERT },
+            { "Delete", Key::DEL },
+            { "Home", Key::HOME },
+            { "End", Key::END },
+            { "PageUp", Key::PAGE_UP },
+            { "PageDown", Key::PAGE_DOWN },
+            { "Left", Key::LEFT },
+            { "Right", Key::RIGHT },
+            { "Up", Key::UP },
+            { "Down", Key::DOWN },
+            { "LeftShift", Key::LEFT_SHIFT },
+            { "RightShift", Key::RIGHT_SHIFT },
+            { "LeftCtrl", Key::LEFT_CONTROL },
+            { "RightCtrl", Key::RIGHT_CONTROL },
+            { "LeftAlt", Key::LEFT_ALT },
+            { "RightAlt", Key::RIGHT_ALT },
+            { "Semicolon", Key::SEMICOLON },
+            { "Comma", Key::COMMA },
+            { "Period", Key::PERIOD },
+            { "Slash", Key::SLASH },
+            { "Backslash", Key::BACKSLASH },
+            { "Apostrophe", Key::APOSTROPHE },
+            { "Grave", Key::GRAVE },
+            { "Minus", Key::MINUS },
+            { "Equal", Key::EQUAL },
+            { "LeftBracket", Key::LEFT_BRACKET },
+            { "RightBracket", Key::RIGHT_BRACKET },
+            { "KeypadEnter", Key::KP_ENTER },
+            { "KeypadAdd", Key::KP_ADD },
+            { "KeypadSubtract", Key::KP_SUBTRACT },
         };
 
         struct NamedButton
         {
-            int button;
+            PadButton button;
             const char* xbox;
             const char* playStation;
             const char* nintendo;
@@ -72,24 +72,30 @@ namespace engine
 
         // Buttons are read by place, so one place carries each maker's own name for it
         const NamedButton BUTTONS[] = {
-            { GAMEPAD_BUTTON_RIGHT_FACE_DOWN, "A", "Cross", "B" },
-            { GAMEPAD_BUTTON_RIGHT_FACE_RIGHT, "B", "Circle", "A" },
-            { GAMEPAD_BUTTON_RIGHT_FACE_LEFT, "X", "Square", "Y" },
-            { GAMEPAD_BUTTON_RIGHT_FACE_UP, "Y", "Triangle", "X" },
-            { GAMEPAD_BUTTON_LEFT_TRIGGER_1, "LB", "L1", "L" },
-            { GAMEPAD_BUTTON_RIGHT_TRIGGER_1, "RB", "R1", "R" },
-            { GAMEPAD_BUTTON_LEFT_TRIGGER_2, "LT", "L2", "ZL" },
-            { GAMEPAD_BUTTON_RIGHT_TRIGGER_2, "RT", "R2", "ZR" },
-            { GAMEPAD_BUTTON_MIDDLE_LEFT, "Back", "Share", "Minus" },
-            { GAMEPAD_BUTTON_MIDDLE_RIGHT, "Start", "Options", "Plus" },
-            { GAMEPAD_BUTTON_MIDDLE, "Guide", "PS", "Home" },
-            { GAMEPAD_BUTTON_LEFT_THUMB, "LeftStick", "L3", "LeftStick" },
-            { GAMEPAD_BUTTON_RIGHT_THUMB, "RightStick", "R3", "RightStick" },
-            { GAMEPAD_BUTTON_LEFT_FACE_UP, "DpadUp", "DpadUp", "DpadUp" },
-            { GAMEPAD_BUTTON_LEFT_FACE_DOWN, "DpadDown", "DpadDown", "DpadDown" },
-            { GAMEPAD_BUTTON_LEFT_FACE_LEFT, "DpadLeft", "DpadLeft", "DpadLeft" },
-            { GAMEPAD_BUTTON_LEFT_FACE_RIGHT, "DpadRight", "DpadRight", "DpadRight" },
+            { PadButton::FACE_DOWN, "A", "Cross", "B" },
+            { PadButton::FACE_RIGHT, "B", "Circle", "A" },
+            { PadButton::FACE_LEFT, "X", "Square", "Y" },
+            { PadButton::FACE_UP, "Y", "Triangle", "X" },
+            { PadButton::LEFT_BUMPER, "LB", "L1", "L" },
+            { PadButton::RIGHT_BUMPER, "RB", "R1", "R" },
+            { PadButton::LEFT_TRIGGER, "LT", "L2", "ZL" },
+            { PadButton::RIGHT_TRIGGER, "RT", "R2", "ZR" },
+            { PadButton::BACK, "Back", "Share", "Minus" },
+            { PadButton::START, "Start", "Options", "Plus" },
+            { PadButton::GUIDE, "Guide", "PS", "Home" },
+            { PadButton::LEFT_STICK, "LeftStick", "L3", "LeftStick" },
+            { PadButton::RIGHT_STICK, "RightStick", "R3", "RightStick" },
+            { PadButton::DPAD_UP, "DpadUp", "DpadUp", "DpadUp" },
+            { PadButton::DPAD_DOWN, "DpadDown", "DpadDown", "DpadDown" },
+            { PadButton::DPAD_LEFT, "DpadLeft", "DpadLeft", "DpadLeft" },
+            { PadButton::DPAD_RIGHT, "DpadRight", "DpadRight", "DpadRight" },
         };
+
+        // The one this many places further along a run of keys
+        Key keyAfter(Key first, int places)
+        {
+            return (Key)((int)first + places);
+        }
 
         // Lower case and without spaces, so "Left Shift" is understood too
         std::string plain(const std::string& text)
@@ -129,35 +135,33 @@ namespace engine
             return number;
         }
 
-        using NameLookup = std::function<int(const std::string&)>;
-
-        // The numbers for a list of names such as "Space, W", leaving out any that aren't known
-        std::vector<int> readNames(const std::string& key, const std::string& names, const NameLookup& lookup)
+        // What a list of names stands for of names, such as "Space, W", leaving out any that aren't known
+        template <typename T> std::vector<T> readNames(const std::string& key, const std::string& names, T (&lookup)(const std::string&))
         {
-            CORE_ASSERT(lookup != nullptr);
-            std::vector<int> values;
+            CORE_ASSERT(!key.empty());
+            std::vector<T> values;
             for (std::size_t start = 0; start < names.size();)
             {
                 const std::size_t end = std::min(names.find(',', start), names.size());
                 CORE_ASSERT(end >= start);
                 const std::string name = names.substr(start, end - start);
-                const int value = lookup(name);
-                if (value != 0)
+                const T value = lookup(name);
+                if (value != T::NONE)
                 {
                     values.push_back(value);
                 }
                 else
                 {
-                    TraceLog(LOG_WARNING, "INPUT: %s has an unknown name, \"%s\"", key.c_str(), name.c_str());
+                    logWarning("INPUT: %s has an unknown name, \"%s\"", key.c_str(), name.c_str());
                 }
                 start = end + 1;
             }
             return values;
         }
 
-        void readList(const core::Config& config, const std::string& key, const NameLookup& lookup, std::vector<int>& out)
+        template <typename T> void readList(const core::Config& config, const std::string& key, T (&lookup)(const std::string&), std::vector<T>& out)
         {
-            std::vector<int> values = readNames(key, config.get<std::string>(key, ""), lookup);
+            std::vector<T> values = readNames(key, config.get<std::string>(key, ""), lookup);
             if (!values.empty())
             {
                 out = std::move(values);
@@ -170,7 +174,7 @@ namespace engine
         }
 
         // Looks at the one gamepad, or all of them, for any of these buttons
-        template <typename Test> bool anyPadButton(const InputSystem& input, int gamepad, const std::vector<int>& buttons, Test test)
+        template <typename Test> bool anyPadButton(const InputSystem& input, int gamepad, const std::vector<PadButton>& buttons, Test test)
         {
             CORE_ASSERT(gamepad >= Bindings::NO_PAD);
             CORE_ASSERT(gamepad < InputSystem::NUM_PADS);
@@ -180,7 +184,7 @@ namespace engine
                 {
                     continue;
                 }
-                if (std::any_of(buttons.begin(), buttons.end(), [pad, &test](int button) { return test(pad, button); }))
+                if (std::any_of(buttons.begin(), buttons.end(), [pad, &test](PadButton button) { return test(pad, button); }))
                 {
                     return true;
                 }
@@ -223,28 +227,28 @@ namespace engine
         return PadBrand::XBOX;
     }
 
-    int keyFromName(const std::string& name)
+    Key keyFromName(const std::string& name)
     {
-        static_assert(KEY_Z - KEY_A == 25 && KEY_NINE - KEY_ZERO == 9, "Letters and digits must have numbers in a row");
-        static_assert(KEY_F12 - KEY_F1 == 11 && KEY_KP_9 - KEY_KP_0 == 9, "So must function and keypad keys");
+        static_assert((int)Key::Z - (int)Key::A == 25 && (int)Key::NINE - (int)Key::ZERO == 9, "Letters and digits must have numbers in a row");
+        static_assert((int)Key::F12 - (int)Key::F1 == 11 && (int)Key::KP_9 - (int)Key::KP_0 == 9, "So must function and keypad keys");
         const std::string wanted = plain(name);
         if (wanted.size() == 1 && wanted[0] >= 'a' && wanted[0] <= 'z')
         {
-            return KEY_A + (wanted[0] - 'a');
+            return keyAfter(Key::A, wanted[0] - 'a');
         }
         if (wanted.size() == 1 && wanted[0] >= '0' && wanted[0] <= '9')
         {
-            return KEY_ZERO + (wanted[0] - '0');
+            return keyAfter(Key::ZERO, wanted[0] - '0');
         }
         const int function = numberAfter(wanted, "f");
         if (function >= 1 && function <= 12)
         {
-            return KEY_F1 + function - 1;
+            return keyAfter(Key::F1, function - 1);
         }
         const int keypad = numberAfter(wanted, "keypad");
         if (keypad >= 0 && keypad <= 9)
         {
-            return KEY_KP_0 + keypad;
+            return keyAfter(Key::KP_0, keypad);
         }
         for (const NamedKey& named : KEYS)
         {
@@ -253,30 +257,27 @@ namespace engine
                 return named.key;
             }
         }
-        return KEY_NULL;
+        return Key::NONE;
     }
 
-    std::string keyName(int key)
+    std::string keyName(Key key)
     {
-        if (!CORE_ASSERT(key >= 0))
+        CORE_ASSERT((int)key >= 0);
+        if (key >= Key::A && key <= Key::Z)
         {
-            return "?";
+            return std::string(1, (char)('A' + ((int)key - (int)Key::A)));
         }
-        if (key >= KEY_A && key <= KEY_Z)
+        if (key >= Key::ZERO && key <= Key::NINE)
         {
-            return std::string(1, (char)('A' + (key - KEY_A)));
+            return std::string(1, (char)('0' + ((int)key - (int)Key::ZERO)));
         }
-        if (key >= KEY_ZERO && key <= KEY_NINE)
+        if (key >= Key::F1 && key <= Key::F12)
         {
-            return std::string(1, (char)('0' + (key - KEY_ZERO)));
+            return "F" + std::to_string((int)key - (int)Key::F1 + 1);
         }
-        if (key >= KEY_F1 && key <= KEY_F12)
+        if (key >= Key::KP_0 && key <= Key::KP_9)
         {
-            return "F" + std::to_string(key - KEY_F1 + 1);
-        }
-        if (key >= KEY_KP_0 && key <= KEY_KP_9)
-        {
-            return "Keypad" + std::to_string(key - KEY_KP_0);
+            return "Keypad" + std::to_string((int)key - (int)Key::KP_0);
         }
         for (const NamedKey& named : KEYS)
         {
@@ -288,9 +289,8 @@ namespace engine
         return "?";
     }
 
-    int padButtonFromName(const std::string& name)
+    PadButton padButtonFromName(const std::string& name)
     {
-        static_assert(GAMEPAD_BUTTON_UNKNOWN == 0 && KEY_NULL == 0, "readNames() takes 0 to mean an unknown name");
         const std::string wanted = plain(name);
         for (const NamedButton& named : BUTTONS)
         {
@@ -299,15 +299,12 @@ namespace engine
                 return named.button;
             }
         }
-        return GAMEPAD_BUTTON_UNKNOWN;
+        return PadButton::NONE;
     }
 
-    std::string padButtonName(int button, PadBrand brand)
+    std::string padButtonName(PadButton button, PadBrand brand)
     {
-        if (!CORE_ASSERT(button >= 0))
-        {
-            return "?";
-        }
+        CORE_ASSERT((int)button >= 0 && (int)button < NUM_PAD_BUTTONS);
         for (const NamedButton& named : BUTTONS)
         {
             if (named.button == button)
@@ -318,7 +315,7 @@ namespace engine
         return "?";
     }
 
-    void Bindings::bind(const std::string& action, std::vector<int> keys, std::vector<int> padButtons)
+    void Bindings::bind(const std::string& action, std::vector<Key> keys, std::vector<PadButton> padButtons)
     {
         if (!CORE_ASSERT(!action.empty()) || !CORE_ASSERT(!keys.empty() || !padButtons.empty()))
         {
@@ -347,23 +344,23 @@ namespace engine
     bool Bindings::isDown(const InputSystem& input, const std::string& action, int gamepad) const
     {
         const Binding& binding = find(action);
-        if (!isTyping() && std::any_of(binding.keys.begin(), binding.keys.end(), [](int key) { return IsKeyDown(key); }))
+        if (!isTyping() && std::any_of(binding.keys.begin(), binding.keys.end(), isKeyDown))
         {
             return true;
         }
         return anyPadButton(input, gamepad, binding.padButtons,
-                            [&input](int pad, int button) { return input.isGamepadButtonDown(pad, button); });
+                            [&input](int pad, PadButton button) { return input.isGamepadButtonDown(pad, button); });
     }
 
     bool Bindings::isPressed(const InputSystem& input, const std::string& action, int gamepad) const
     {
         const Binding& binding = find(action);
-        if (!isTyping() && std::any_of(binding.keys.begin(), binding.keys.end(), [](int key) { return IsKeyPressed(key); }))
+        if (!isTyping() && std::any_of(binding.keys.begin(), binding.keys.end(), isKeyPressed))
         {
             return true;
         }
         return anyPadButton(input, gamepad, binding.padButtons,
-                            [&input](int pad, int button) { return input.isGamepadButtonPressed(pad, button); });
+                            [&input](int pad, PadButton button) { return input.isGamepadButtonPressed(pad, button); });
     }
 
     std::string Bindings::getKeyLabel(const std::string& action) const

@@ -6,6 +6,7 @@
 #include <engine/HeadsetPanel.h>
 #include <engine/InputSystem.h>
 
+#include <raylib.h>
 #include <raymath.h>
 
 namespace
@@ -129,14 +130,14 @@ TEST_CASE("A headset's controllers count as a gamepad, with presses that last on
     engine::InputSystem input;
     engine::HeadsetPad pad;
     pad.isConnected = true;
-    pad.buttons[GAMEPAD_BUTTON_RIGHT_FACE_DOWN] = true;
+    pad.set(engine::PadButton::FACE_DOWN, true);
     input.setHeadsetPad(pad);
-    CHECK(input.isGamepadButtonDown(engine::InputSystem::HEADSET_PAD, GAMEPAD_BUTTON_RIGHT_FACE_DOWN));
-    CHECK(input.isGamepadButtonPressed(engine::InputSystem::HEADSET_PAD, GAMEPAD_BUTTON_RIGHT_FACE_DOWN));
+    CHECK(input.isGamepadButtonDown(engine::InputSystem::HEADSET_PAD, engine::PadButton::FACE_DOWN));
+    CHECK(input.isGamepadButtonPressed(engine::InputSystem::HEADSET_PAD, engine::PadButton::FACE_DOWN));
     input.setHeadsetPad(pad);
-    CHECK(!input.isGamepadButtonPressed(engine::InputSystem::HEADSET_PAD, GAMEPAD_BUTTON_RIGHT_FACE_DOWN));
+    CHECK(!input.isGamepadButtonPressed(engine::InputSystem::HEADSET_PAD, engine::PadButton::FACE_DOWN));
     input.setHeadsetPad({});
-    CHECK(input.isGamepadButtonReleased(engine::InputSystem::HEADSET_PAD, GAMEPAD_BUTTON_RIGHT_FACE_DOWN));
+    CHECK(input.isGamepadButtonReleased(engine::InputSystem::HEADSET_PAD, engine::PadButton::FACE_DOWN));
 }
 
 TEST_CASE("A headset that was never started does nothing")

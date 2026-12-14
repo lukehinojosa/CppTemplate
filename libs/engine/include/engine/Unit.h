@@ -3,11 +3,10 @@
 #include <memory>
 #include <vector>
 
-#include <raylib.h>
-
 #include <core/Trackable.h>
 
 #include "Animation.h"
+#include "Math.h"
 
 namespace engine
 {

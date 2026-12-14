@@ -5,12 +5,12 @@
 #include <array>
 #include <vector>
 
-#include <raylib.h>
-
 #include <core/FixedVector.h>
 #include <core/Trackable.h>
 
 #include "HeadsetPad.h"
+#include "Keys.h"
+#include "Math.h"
 #include "SwitchProController.h"
 
 namespace core
@@ -54,6 +54,9 @@ namespace engine
         // as in the browser or for Xbox pads read through XInput.
         int getGamepadVendor(int gamepad) const;
 
+        // What the controller calls itself, such as "Xbox Controller"; empty when there is none
+        std::string getGamepadName(int gamepad) const;
+
         // GLFW's ID for the controller model, as used by SDL controller mappings; empty when unavailable
         std::string getGamepadGuid(int gamepad) const;
 
@@ -70,9 +73,9 @@ namespace engine
         Vector2 getStick(int gamepad, Stick stick, float deadzone) const;
 
         // Use these rather than raylib's own: a Switch Pro controller read directly is answered from that connection
-        [[nodiscard]] bool isGamepadButtonDown(int gamepad, int button) const;
-        [[nodiscard]] bool isGamepadButtonPressed(int gamepad, int button) const;
-        [[nodiscard]] bool isGamepadButtonReleased(int gamepad, int button) const;
+        [[nodiscard]] bool isGamepadButtonDown(int gamepad, PadButton button) const;
+        [[nodiscard]] bool isGamepadButtonPressed(int gamepad, PadButton button) const;
+        [[nodiscard]] bool isGamepadButtonReleased(int gamepad, PadButton button) const;
 
         // Whether this gamepad is a Switch Pro controller being read directly rather than through raylib
         [[nodiscard]] bool isDirectSwitchPro(int gamepad) const;
@@ -87,7 +90,7 @@ namespace engine
         void updateKeys(core::EventSystem& events);
         void updateMouse(core::EventSystem& events);
 
-        std::vector<KeyboardKey> mHeldKeys;
+        std::vector<Key> mHeldKeys;
         std::array<bool, NUM_PADS> mPadConnected{};
         HeadsetPad mHeadsetPad;
         HeadsetPad mHeadsetPadBefore; // Last frame's state, for presses

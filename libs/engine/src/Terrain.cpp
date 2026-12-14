@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include <FastNoiseLite.h>
+#include <raylib.h>
 #include <raymath.h>
 
 #include "core/Assert.h"

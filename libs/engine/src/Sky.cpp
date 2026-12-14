@@ -4,6 +4,7 @@
 #include "shaders/sky.frag.h"
 #include "shaders/sky.vert.h"
 
+#include <raylib.h>
 #include <raymath.h>
 #include <rlgl.h>
 

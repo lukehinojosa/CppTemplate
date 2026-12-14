@@ -140,15 +140,15 @@ TEST_CASE("Late frames don't count while things settle")
 
 TEST_CASE("Views drawn into a smaller target keep their share of it, and neighbours still meet")
 {
-    Camera3D camera{};
+    engine::Camera3D camera{};
     camera.position = { 0.0f, 0.0f, 5.0f };
     camera.up = { 0.0f, 1.0f, 0.0f };
     camera.fovy = 45.0f;
-    RenderTexture2D target{};
+    engine::TargetHandle target{};
     target.id = 7;
     target.texture.width = 897;
     target.texture.height = 505;
-    const Rectangle window = { 0.0f, 0.0f, 1281.0f, 721.0f };
+    const engine::Rectangle window = { 0.0f, 0.0f, 1281.0f, 721.0f };
     const engine::View left = engine::moveView(engine::makeView(camera, { 0.0f, 0.0f, 641.0f, 721.0f }), window, target);
     const engine::View right = engine::moveView(engine::makeView(camera, { 641.0f, 0.0f, 640.0f, 721.0f }), window, target);
     CHECK(left.target.id == target.id);

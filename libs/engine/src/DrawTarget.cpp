@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include <raylib.h>
 #include <rlgl.h>
 
 #include "core/Assert.h"

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstring>
 
+#include <raylib.h>
+
 #include <core/Assert.h>
 
 namespace engine::openxr

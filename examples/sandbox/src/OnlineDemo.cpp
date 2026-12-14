@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <imgui.h>
+#include <raylib.h>
 #include <core/Assert.h>
 
 namespace

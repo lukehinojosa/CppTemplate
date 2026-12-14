@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <utility>
 
+#include <raylib.h>
+
 #include "core/Assert.h"
 
 namespace engine

@@ -3,6 +3,8 @@
 #include <memory>
 #include <vector>
 
+#include <raylib.h>
+
 #include <cyclone2d/cyclone2d.h>
 #include <engine/Game.h>
 

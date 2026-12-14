@@ -17,6 +17,7 @@ add_executable(tests
     TouchTests.cpp
     SynthTests.cpp
     SceneTests.cpp
+    MathTests.cpp
     ViewTests.cpp
     HeadsetTests.cpp
     FrameRateTests.cpp

@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <imgui.h>
+#include <raylib.h>
 #include <core/Assert.h>
 #include <engine/ShaderUtils.h>
 

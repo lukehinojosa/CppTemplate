@@ -2,6 +2,15 @@ set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
 add_subdirectory(raylib)
 
+# C++ code shares the engine's types with raylib, through a small change to its header; see CHANGES.md
+file(STRINGS raylib/src/raylib.h sharedTypes REGEX "RAYLIB_SHARED_TYPES")
+list(LENGTH sharedTypes sharedTypesCount)
+if(NOT sharedTypesCount EQUAL 5)
+    message(FATAL_ERROR "raylib.h has lost CppTemplate's changes, probably in an update. libs/vendor/CHANGES.md says how to put them back.")
+endif()
+target_compile_definitions(raylib INTERFACE RAYLIB_SHARED_TYPES RAYMATH_DISABLE_CPP_OPERATORS)
+target_include_directories(raylib INTERFACE $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/libs/engine/include>)
+
 if(EMSCRIPTEN)
     # raylib exports only ccall, which would replace the longer list in the top CMakeLists.txt
     get_target_property(raylibLinkOptions raylib INTERFACE_LINK_OPTIONS)

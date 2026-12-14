@@ -3,6 +3,8 @@
 #include <climits>
 #include <cstdio>
 
+#include <raylib.h>
+
 #define GLFW_INCLUDE_NONE // Only the joystick calls are needed, not OpenGL's headers
 #include <GLFW/glfw3.h>
 

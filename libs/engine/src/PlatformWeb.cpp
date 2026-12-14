@@ -4,6 +4,8 @@
 #include <cstdlib>
 #include <memory>
 
+#include <raylib.h>
+
 #include <emscripten/em_js.h>
 #include <emscripten/emscripten.h>
 #include <emscripten/html5_webgl.h>

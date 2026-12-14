@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include <raylib.h>
 #include <raymath.h>
 
 #include <core/Assert.h>
@@ -34,12 +35,12 @@ namespace engine
             CORE_ASSERT(hand.squeeze >= 0.0f && hand.squeeze <= 1.0f);
             const bool isRight = side == Hand::RIGHT;
             pad.isConnected = pad.isConnected || hand.isTracked;
-            pad.buttons[isRight ? GAMEPAD_BUTTON_RIGHT_FACE_DOWN : GAMEPAD_BUTTON_RIGHT_FACE_LEFT] = hand.lowerButton;
-            pad.buttons[isRight ? GAMEPAD_BUTTON_RIGHT_FACE_RIGHT : GAMEPAD_BUTTON_RIGHT_FACE_UP] = hand.upperButton;
-            pad.buttons[isRight ? GAMEPAD_BUTTON_RIGHT_THUMB : GAMEPAD_BUTTON_LEFT_THUMB] = hand.stickButton;
-            pad.buttons[isRight ? GAMEPAD_BUTTON_RIGHT_TRIGGER_1 : GAMEPAD_BUTTON_LEFT_TRIGGER_1] = hand.squeeze > PRESSED;
-            pad.buttons[isRight ? GAMEPAD_BUTTON_RIGHT_TRIGGER_2 : GAMEPAD_BUTTON_LEFT_TRIGGER_2] = hand.trigger > PRESSED;
-            pad.buttons[GAMEPAD_BUTTON_MIDDLE_RIGHT] = pad.buttons[GAMEPAD_BUTTON_MIDDLE_RIGHT] || hand.menuButton;
+            pad.set(isRight ? PadButton::FACE_DOWN : PadButton::FACE_LEFT, hand.lowerButton);
+            pad.set(isRight ? PadButton::FACE_RIGHT : PadButton::FACE_UP, hand.upperButton);
+            pad.set(isRight ? PadButton::RIGHT_STICK : PadButton::LEFT_STICK, hand.stickButton);
+            pad.set(isRight ? PadButton::RIGHT_BUMPER : PadButton::LEFT_BUMPER, hand.squeeze > PRESSED);
+            pad.set(isRight ? PadButton::RIGHT_TRIGGER : PadButton::LEFT_TRIGGER, hand.trigger > PRESSED);
+            pad.set(PadButton::START, pad.isDown(PadButton::START) || hand.menuButton);
             (isRight ? pad.rightStick : pad.leftStick) = hand.stick;
         }
     }

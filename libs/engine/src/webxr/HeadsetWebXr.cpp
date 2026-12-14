@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include <raylib.h>
+
 #include <emscripten/emscripten.h>
 
 #include <core/Assert.h>

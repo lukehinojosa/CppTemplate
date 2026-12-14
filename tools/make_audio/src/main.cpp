@@ -5,6 +5,8 @@
 #include <system_error>
 #include <vector>
 
+#include <raylib.h>
+
 #include <engine/Audio.h>
 
 #include "Sounds.h"
@@ -39,11 +41,10 @@ namespace
         {
             return false;
         }
-        const Wave wave = engine::makeWave(samples, rate, channels);
-        CORE_ASSERT(IsWaveValid(wave));
-        const bool saved = ExportWave(wave, path.string().c_str());
-        UnloadWave(wave);
-        return saved;
+        engine::SoundData sound = engine::makeSound(samples, rate, channels);
+        CORE_ASSERT(!sound.isEmpty());
+        const Wave wave = { (unsigned int)sound.countFrames(), (unsigned int)rate, 16, (unsigned int)channels, sound.samples.data() };
+        return ExportWave(wave, path.string().c_str());
     }
 
     // One list of samples for each speaker, or empty when there's no such file or it has another rate

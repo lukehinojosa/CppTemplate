@@ -3,9 +3,9 @@
 #include <string>
 #include <vector>
 
-#include <raylib.h>
-
 #include <core/FixedVector.h>
+
+#include "Math.h"
 
 namespace engine
 {

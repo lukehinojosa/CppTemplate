@@ -1,5 +1,6 @@
 #include "engine/DrawUtils.h"
 
+#include <raylib.h>
 #include <raymath.h>
 
 #include "core/Assert.h"

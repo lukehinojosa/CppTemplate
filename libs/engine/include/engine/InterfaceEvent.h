@@ -1,8 +1,9 @@
 #pragma once
 
-#include <raylib.h>
-
 #include <core/Event.h>
+
+#include "Keys.h"
+#include "Math.h"
 
 namespace engine
 {
@@ -25,13 +26,13 @@ namespace engine
     class KeyboardEvent : public core::Event
     {
     public:
-        KeyboardEvent(KeyboardKey key, InputAction action) : Event(KEYBOARD_EVENT), mKey(key), mAction(action) {}
+        KeyboardEvent(Key key, InputAction action) : Event(KEYBOARD_EVENT), mKey(key), mAction(action) {}
 
-        KeyboardKey getKey() const { return mKey; }
+        Key getKey() const { return mKey; }
         InputAction getAction() const { return mAction; }
 
     private:
-        KeyboardKey mKey;
+        Key mKey;
         InputAction mAction;
     };
 
@@ -56,18 +57,18 @@ namespace engine
     class GamepadButtonEvent : public core::Event
     {
     public:
-        GamepadButtonEvent(int gamepad, GamepadButton button, InputAction action)
+        GamepadButtonEvent(int gamepad, PadButton button, InputAction action)
             : Event(GAMEPAD_BUTTON_EVENT), mGamepad(gamepad), mButton(button), mAction(action)
         {
         }
 
         int getGamepad() const { return mGamepad; }
-        GamepadButton getButton() const { return mButton; }
+        PadButton getButton() const { return mButton; }
         InputAction getAction() const { return mAction; }
 
     private:
         int mGamepad;
-        GamepadButton mButton;
+        PadButton mButton;
         InputAction mAction;
     };
 

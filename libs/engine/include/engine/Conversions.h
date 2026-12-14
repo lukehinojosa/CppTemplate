@@ -1,14 +1,14 @@
 #pragma once
 
-#include <raylib.h>
-
 #include <cyclone/cyclone.h>
 #include <cyclone2d/core.h>
+
+#include "Math.h"
 
 // Casts keep these working when Cyclone is built with double precision
 namespace engine
 {
-    inline Vector3 toRaylib(const cyclone::Vector3& v)
+    inline Vector3 toEngine(const cyclone::Vector3& v)
     {
         return Vector3{ static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z) };
     }
@@ -18,7 +18,7 @@ namespace engine
         return cyclone::Vector3(static_cast<cyclone::real>(v.x), static_cast<cyclone::real>(v.y), static_cast<cyclone::real>(v.z));
     }
 
-    inline Vector2 toRaylib(const cyclone2d::Vector2& v)
+    inline Vector2 toEngine(const cyclone2d::Vector2& v)
     {
         return Vector2{ static_cast<float>(v.x), static_cast<float>(v.y) };
     }
@@ -28,7 +28,7 @@ namespace engine
         return cyclone2d::Vector2(static_cast<cyclone2d::real>(v.x), static_cast<cyclone2d::real>(v.y));
     }
 
-    inline Quaternion toRaylib(const cyclone::Quaternion& q)
+    inline Quaternion toEngine(const cyclone::Quaternion& q)
     {
         return Quaternion{ static_cast<float>(q.i), static_cast<float>(q.j), static_cast<float>(q.k), static_cast<float>(q.r) };
     }
@@ -38,8 +38,8 @@ namespace engine
         return cyclone::Quaternion(q.w, q.x, q.y, q.z);
     }
 
-    // Cyclone stores the top three rows row by row; raylib names elements column by column
-    inline Matrix toRaylib(const cyclone::Matrix4& m)
+    // Cyclone stores the top three rows row by row; Matrix names them column by column
+    inline Matrix toEngine(const cyclone::Matrix4& m)
     {
         Matrix out{};
         out.m0 = static_cast<float>(m.data[0]);

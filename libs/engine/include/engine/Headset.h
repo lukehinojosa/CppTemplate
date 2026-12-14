@@ -4,8 +4,8 @@
 #include <cstddef>
 #include <memory>
 
-#include <raylib.h>
-
+#include "Camera.h"
+#include "TextureHandle.h"
 #include "View.h"
 
 namespace engine
@@ -58,7 +58,7 @@ namespace engine
     // What an eye sees, in part of a texture measured from its bottom left
     struct EyePicture
     {
-        Texture2D texture{};
+        TextureHandle texture{};
         Rectangle part{};
     };
 

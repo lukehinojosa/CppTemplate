@@ -1,14 +1,19 @@
 #include "MenuScenes.h"
 
+#include <string>
+
 #include <imgui.h>
 
 #include <core/Platform.h>
 #include <engine/Display.h>
+#include <engine/Draw2D.h>
 #include <engine/Game.h>
 #include <engine/Headset.h>
+#include <engine/Input.h>
 #include <engine/Quality.h>
 #include <engine/SceneManager.h>
 #include <engine/Storage.h>
+#include <engine/Tools.h>
 #include <engine/Touch.h>
 
 #include "core/Assert.h"
@@ -30,7 +35,7 @@ namespace
     }
 
     // Sizes and distances are in GUI units, so the text keeps its place beside ImGui's windows at any resolution
-    void drawCentredText(const char* text, float fromMiddle, float size, Color color)
+    void drawCentredText(const char* text, float fromMiddle, float size, engine::Color color)
     {
         if (!CORE_ASSERT(text != nullptr) || !CORE_ASSERT(size > 0.0f))
         {
@@ -38,8 +43,8 @@ namespace
         }
         const float scale = engine::uiScale();
         const int pixels = (int)(size * scale);
-        DrawText(text, (GetScreenWidth() - MeasureText(text, pixels)) / 2, GetScreenHeight() / 2 + (int)(fromMiddle * scale), pixels,
-                 color);
+        const int left = (engine::getWindowWidth() - engine::measureText(text, pixels)) / 2;
+        engine::drawText(text, left, engine::getWindowHeight() / 2 + (int)(fromMiddle * scale), pixels, color);
     }
 }
 
@@ -57,7 +62,7 @@ void TitleScene::play()
 
 void TitleScene::onUpdate(double, double)
 {
-    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE))
+    if (engine::isKeyPressed(engine::Key::ENTER) || engine::isKeyPressed(engine::Key::SPACE))
     {
         play();
     }
@@ -67,12 +72,12 @@ void TitleScene::onDraw2D()
 {
     CORE_ASSERT(mSession.gamesStarted >= 0);
     CORE_ASSERT(mSession.boxesDropped >= 0);
-    drawCentredText(getConfig().title.c_str(), -90.0f, 48.0f, RAYWHITE);
-    drawCentredText(engine::touch().isPrimary() ? "Tap Play to start" : "Press Enter to play", -30.0f, 20.0f, GRAY);
+    drawCentredText(getConfig().title.c_str(), -90.0f, 48.0f, engine::RAYWHITE);
+    drawCentredText(engine::touch().isPrimary() ? "Tap Play to start" : "Press Enter to play", -30.0f, 20.0f, engine::GRAY);
     if (mSession.gamesStarted > 0)
     {
-        drawCentredText(TextFormat("Games this run: %d   Boxes dropped: %d", mSession.gamesStarted, mSession.boxesDropped), 124.0f, 20.0f,
-                        LIGHTGRAY);
+        const std::string tally = engine::format("Games this run: %d   Boxes dropped: %d", mSession.gamesStarted, mSession.boxesDropped);
+        drawCentredText(tally.c_str(), 124.0f, 20.0f, engine::LIGHTGRAY);
     }
 }
 
@@ -111,7 +116,7 @@ void TitleScene::drawQualityPicker()
     setQuality(quality);
     if (!engine::saveText("quality.txt", engine::getName(quality.level)))
     {
-        TraceLog(LOG_WARNING, "Couldn't save the quality, so it goes back next time");
+        engine::logWarning("Couldn't save the quality, so it goes back next time");
     }
 }
 
@@ -134,9 +139,9 @@ void PauseScene::onDraw2D()
     // In VR this is a panel in the world, and darkening only that looks odd
     if (!getHeadset().isShown())
     {
-        DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Fade(BLACK, 0.5f));
+        engine::drawRectangle(0, 0, engine::getWindowWidth(), engine::getWindowHeight(), engine::fade(engine::BLACK, 0.5f));
     }
-    drawCentredText("Paused", -90.0f, 40.0f, RAYWHITE);
+    drawCentredText("Paused", -90.0f, 40.0f, engine::RAYWHITE);
 }
 
 void PauseScene::onGui()

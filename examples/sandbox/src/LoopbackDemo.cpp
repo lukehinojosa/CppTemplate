@@ -2,6 +2,7 @@
 
 #include <cstring>
 #include <imgui.h>
+#include <raylib.h>
 #include <core/Assert.h>
 #include <net/Serialize.h>
 

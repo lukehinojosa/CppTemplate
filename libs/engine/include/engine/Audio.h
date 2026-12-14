@@ -1,10 +1,10 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <string>
-#include <unordered_map>
 #include <vector>
-
-#include <raylib.h>
 
 #include "Playback.h"
 
@@ -28,11 +28,22 @@ namespace engine
         int sampleRate = 44100;
     };
 
-    // Builds a short sound effect in memory, so a game can make noise without shipping files. Free it with UnloadWave.
-    Wave makeTone(const ToneSettings& settings);
+    // A whole sound in memory, with the channels taking turns
+    struct SoundData
+    {
+        std::vector<std::int16_t> samples;
+        int sampleRate = 0;
+        int channels = 1;
+
+        [[nodiscard]] bool isEmpty() const { return samples.empty(); }
+        std::size_t countFrames() const { return samples.size() / (std::size_t)channels; }
+    };
+
+    // Builds a short sound effect, so a game can make noise without shipping files
+    SoundData makeTone(const ToneSettings& settings);
 
     // The same from samples a game made itself, from -1 to 1 with the channels taking turns, such as one of synth's sounds
-    Wave makeWave(const std::vector<float>& samples, int sampleRate, int channels = 1);
+    SoundData makeSound(const std::vector<float>& samples, int sampleRate, int channels = 1);
 
     // Copies frames from next onward into out, going back to loopStart at the end, and returns where to carry on from.
     // With a loopStart past the end it plays once, leaving whatever is left of out alone.
@@ -42,7 +53,7 @@ namespace engine
     class AudioManager
     {
     public:
-        AudioManager() = default;
+        AudioManager();
         ~AudioManager();
 
         AudioManager(const AudioManager&) = delete;
@@ -54,10 +65,10 @@ namespace engine
 
         // Each sound gets `voices` copies sharing one buffer, so rapid repeats overlap instead of cutting off
         [[nodiscard]] bool loadSound(const std::string& name, const std::string& path, int voices = 4);
-        [[nodiscard]] bool addSound(const std::string& name, const Wave& wave, int voices = 4);
+        [[nodiscard]] bool addSound(const std::string& name, const SoundData& sound, int voices = 4);
         void playSound(const std::string& name, float volume = 1.0f, float pitch = 1.0f);
         void stopSound(const std::string& name);
-        [[nodiscard]] bool hasSound(const std::string& name) const { return mSounds.contains(name); }
+        [[nodiscard]] bool hasSound(const std::string& name) const;
 
         // With loopFrom, in seconds, everything before it plays only once. Music is decoded here, so load it up front.
         [[nodiscard]] bool loadMusic(const std::string& name, const std::string& path, float loopFrom = 0.0f);
@@ -77,31 +88,17 @@ namespace engine
         void unloadAll();
 
     private:
-        struct SoundSet
-        {
-            Sound source{};
-            std::vector<Sound> aliases;
-            size_t next = 0;
-        };
-
-        // Decoded up front, since raylib's own streaming decodes while the mixer waits, which crackles
-        struct LoadedMusic
-        {
-            Wave wave{};
-            AudioStream stream{};
-            unsigned int loopStart = 0; // In frames
-            unsigned int next = 0;
-            bool looping = true;
-            int buffersPastEnd = 0; // Queued since a track that doesn't loop ran out
-        };
+        // Kept out of sight, as they hold raylib's own types
+        struct SoundSet;
+        struct LoadedMusic;
+        struct Library;
 
         void unloadSound(const std::string& name);
-        [[nodiscard]] bool addSoundSet(const std::string& name, Sound source, int voices);
+        [[nodiscard]] bool addSoundSet(const std::string& name, SoundSet& set, int voices);
         void unloadMusic(const std::string& name);
         [[nodiscard]] bool fillStream(LoadedMusic& music); // False once a track that doesn't loop has played out
 
-        std::unordered_map<std::string, SoundSet> mSounds;
-        std::unordered_map<std::string, LoadedMusic> mMusic;
+        std::unique_ptr<Library> mpLibrary;
         std::vector<short> mMusicSamples; // What's next for the stream, kept so queueing it doesn't allocate
         std::string mCurrentMusic;
         float mMusicVolume = 1.0f;

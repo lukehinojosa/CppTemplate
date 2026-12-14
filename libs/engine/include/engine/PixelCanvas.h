@@ -1,6 +1,7 @@
 #pragma once
 
-#include <raylib.h>
+#include "Math.h"
+#include "TextureHandle.h"
 
 namespace engine
 {
@@ -23,7 +24,7 @@ namespace engine
         void present() const;
 
         // Where the canvas sits in the window, for drawing overlays that line up with it
-        Rectangle getScreenRect() const { return getRectIn(GetScreenWidth(), GetScreenHeight()); }
+        Rectangle getScreenRect() const;
 
         // The same for a window of a given size
         Rectangle getRectIn(int windowWidth, int windowHeight) const;
@@ -37,7 +38,7 @@ namespace engine
     private:
         int mWidth;
         int mHeight;
-        RenderTexture2D mTarget{};
+        TargetHandle mTarget{};
         bool mLoaded = false;
     };
 }

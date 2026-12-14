@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+#include <raylib.h>
+
 #include <engine/Animation.h>
 #include <engine/Audio.h>
 #include <engine/Bindings.h>
@@ -98,34 +100,32 @@ TEST_CASE("makeTone builds a mono 16-bit wave of the requested length")
     settings.seconds = 0.5f;
     settings.sampleRate = 8000;
     settings.volume = 1.0f;
-    Wave wave = engine::makeTone(settings);
+    const engine::SoundData wave = engine::makeTone(settings);
 
-    REQUIRE(wave.data != nullptr);
-    CHECK(wave.frameCount == 4000u);
-    CHECK(wave.channels == 1u);
-    CHECK(wave.sampleSize == 16u);
+    REQUIRE(!wave.isEmpty());
+    CHECK(wave.countFrames() == 4000u);
+    CHECK(wave.channels == 1);
 
     // Fades in from silence and out toward it, so playback never clicks
-    const auto* pSamples = static_cast<const short*>(wave.data);
-    CHECK(pSamples[0] == 0);
-    short loudest = 0;
-    for (unsigned int i = 0; i < wave.frameCount; i++)
+    const std::vector<std::int16_t>& samples = wave.samples;
+    CHECK(samples[0] == 0);
+    int loudest = 0;
+    for (std::int16_t sample : samples)
     {
-        loudest = std::max<short>(loudest, (short)std::abs(pSamples[i]));
+        loudest = std::max(loudest, std::abs((int)sample));
     }
     CHECK(loudest > 20000);
-    CHECK(std::abs(pSamples[wave.frameCount - 1]) < 100);
-    UnloadWave(wave);
+    CHECK(std::abs((int)samples.back()) < 100);
 
     settings.seconds = 0.0f;
-    CHECK(engine::makeTone(settings).data == nullptr);
+    CHECK(engine::makeTone(settings).isEmpty());
 }
 
 TEST_CASE("AudioManager without a device ignores every call")
 {
     engine::AudioManager audio;
     CHECK_FALSE(audio.isReady());
-    CHECK_FALSE(audio.addSound("blip", Wave{}));
+    CHECK_FALSE(audio.addSound("blip", {}));
     audio.playSound("blip");
     audio.playMusic("missing");
     audio.update();
@@ -211,21 +211,21 @@ TEST_CASE("The GUI takes up the same share of every screen of one shape, and fit
 
 TEST_CASE("Keys and buttons go by name")
 {
-    CHECK(engine::keyFromName("w") == KEY_W);
-    CHECK(engine::keyFromName(" Left Shift ") == KEY_LEFT_SHIFT);
-    CHECK(engine::keyFromName("F11") == KEY_F11);
-    CHECK(engine::keyFromName("F") == KEY_F);
-    CHECK(engine::keyFromName("F13") == KEY_NULL);
-    CHECK(engine::keyFromName("") == KEY_NULL);
-    for (int key : { KEY_SPACE, KEY_Q, KEY_SEVEN, KEY_F1, KEY_KP_3, KEY_PAGE_DOWN })
+    CHECK(engine::keyFromName("w") == engine::Key::W);
+    CHECK(engine::keyFromName(" Left Shift ") == engine::Key::LEFT_SHIFT);
+    CHECK(engine::keyFromName("F11") == engine::Key::F11);
+    CHECK(engine::keyFromName("F") == engine::Key::F);
+    CHECK(engine::keyFromName("F13") == engine::Key::NONE);
+    CHECK(engine::keyFromName("") == engine::Key::NONE);
+    for (engine::Key key : { engine::Key::SPACE, engine::Key::Q, engine::Key::SEVEN, engine::Key::F1, engine::Key::KP_3, engine::Key::PAGE_DOWN })
     {
         CHECK(engine::keyFromName(engine::keyName(key)) == key);
     }
 
-    CHECK(engine::padButtonFromName("A") == GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
-    CHECK(engine::padButtonFromName("cross") == GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
-    CHECK(engine::padButtonFromName("nothing") == GAMEPAD_BUTTON_UNKNOWN);
-    CHECK(engine::padButtonName(GAMEPAD_BUTTON_RIGHT_FACE_DOWN, engine::PadBrand::NINTENDO) == "B");
+    CHECK(engine::padButtonFromName("A") == engine::PadButton::FACE_DOWN);
+    CHECK(engine::padButtonFromName("cross") == engine::PadButton::FACE_DOWN);
+    CHECK(engine::padButtonFromName("nothing") == engine::PadButton::NONE);
+    CHECK(engine::padButtonName(engine::PadButton::FACE_DOWN, engine::PadBrand::NINTENDO) == "B");
 }
 
 TEST_CASE("A controller's brand comes from its vendor, or else its name")
@@ -248,26 +248,24 @@ TEST_CASE("A settings file changes bindings, and a name it gets wrong keeps the 
     CHECK(config.getKeys("missing").empty());
 
     engine::Bindings bindings;
-    bindings.bind("jump", { KEY_SPACE }, { GAMEPAD_BUTTON_RIGHT_FACE_DOWN });
-    bindings.bind("duck", { KEY_S });
+    bindings.bind("jump", { engine::Key::SPACE }, { engine::PadButton::FACE_DOWN });
+    bindings.bind("duck", { engine::Key::S });
     SetTraceLogLevel(LOG_NONE);
     bindings.load(config);
     SetTraceLogLevel(LOG_INFO);
-    CHECK(bindings.getKeys("jump") == std::vector<int>{ KEY_W, KEY_UP });
+    CHECK(bindings.getKeys("jump") == std::vector<engine::Key>{ engine::Key::W, engine::Key::UP });
     CHECK(bindings.getKeyLabel("jump") == "W");
     CHECK(bindings.getPadLabel("jump", engine::PadBrand::PLAYSTATION) == "Circle");
-    CHECK(bindings.getKeys("duck") == std::vector<int>{ KEY_S });
+    CHECK(bindings.getKeys("duck") == std::vector<engine::Key>{ engine::Key::S });
     CHECK(bindings.getPadLabel("duck", engine::PadBrand::XBOX).empty());
 }
 
 TEST_CASE("Samples become a wave without wrapping round")
 {
-    const Wave wave = engine::makeWave({ 0.0f, 1.0f, -1.0f, 2.0f }, 24000, 2);
-    CHECK(wave.frameCount == 2);
+    const engine::SoundData wave = engine::makeSound({ 0.0f, 1.0f, -1.0f, 2.0f }, 24000, 2);
+    CHECK(wave.countFrames() == 2);
     CHECK(wave.channels == 2);
-    const short* pSamples = (const short*)wave.data;
-    CHECK(pSamples[1] == 32767);
-    CHECK(pSamples[3] == 32767);
-    UnloadWave(wave);
-    CHECK(engine::makeWave({}, 24000).data == nullptr);
+    CHECK(wave.samples[1] == 32767);
+    CHECK(wave.samples[3] == 32767);
+    CHECK(engine::makeSound({}, 24000).isEmpty());
 }

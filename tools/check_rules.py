@@ -15,6 +15,8 @@ MAX_FUNCTION_LINES = 60
 MIN_COUNTED_LINES = 10  # A function's lines, braces included, before it counts toward the assertion average
 MIN_ASSERTS = 2.0
 NOT_OURS = ("libs/vendor/", "tests/")
+NO_RAYLIB = ("app/",)
+RAYLIB = re.compile(r"(raylib|raymath|rlgl|rlImGui|engine/RaylibTypes)\.h$")
 KEYWORDS = {"if", "for", "while", "switch", "catch", "return", "sizeof", "do", "else", "noexcept", "alignas", "decltype"}
 
 
@@ -94,6 +96,31 @@ def matching_open(code, close):
     return 0
 
 
+def includes(path):
+    return re.findall(r'^\s*#\s*include\s*["<]([^">]+)[">]', (ROOT / path).read_text(encoding="utf8"), re.M)
+
+
+def find_raylib(header, seen):
+    """The trail of engine headers that ends in raylib, or None."""
+    if RAYLIB.match(header):
+        return [header]
+    path = f"libs/engine/include/{header if header.startswith('engine/') else 'engine/' + header}"
+    if header in seen or not (ROOT / path).exists():
+        return None
+    seen.add(header)
+    trails = (find_raylib(inner, seen) for inner in includes(path))
+    trail = next((trail for trail in trails if trail), None)
+    return [header] + trail if trail else None
+
+
+def check_raylib(path, report):
+    """Games go through the engine, so that raylib can be replaced one day without changing them."""
+    for header in includes(path):
+        trail = find_raylib(header, set()) if RAYLIB.match(header) or header.startswith("engine/") else None
+        if trail:
+            report("raylib", path, 1, "uses raylib, which is for the engine alone: " + " -> ".join(trail))
+
+
 def load_exceptions():
     allowed = {}
     for line in (ROOT / "tools/rule_exceptions.txt").read_text(encoding="utf8").splitlines():
@@ -125,6 +152,8 @@ def main():
         raw = (ROOT / path).read_text(encoding="utf8")
         code = blank(raw)
         check_patterns(path, raw, code, report)
+        if path.startswith(NO_RAYLIB):
+            check_raylib(path, report)
         module = "/".join(path.split("/")[:2])
         for name, start, end in find_functions(code):
             length = line_of(code, end) - line_of(code, start) + 1

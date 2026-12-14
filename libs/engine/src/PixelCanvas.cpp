@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include <raylib.h>
+
 #include "core/Assert.h"
 
 namespace engine
@@ -48,6 +50,11 @@ namespace engine
             return;
         }
         EndTextureMode();
+    }
+
+    Rectangle PixelCanvas::getScreenRect() const
+    {
+        return getRectIn(GetScreenWidth(), GetScreenHeight());
     }
 
     Rectangle PixelCanvas::getRectIn(int windowWidth, int windowHeight) const

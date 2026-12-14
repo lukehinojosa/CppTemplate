@@ -17,7 +17,7 @@ struct Box
     cyclone::Vector3 previousPosition;
     cyclone::Vector3 previousVelocity;
     cyclone::Quaternion previousOrientation;
-    Color color{};
+    engine::Color color{};
 };
 
 // Drops physics boxes on a floor: where game code goes. Escape or P pauses.
@@ -36,7 +36,8 @@ private:
     void onGui() override;
 
     void resetScene();
-    void addBox(Vector3 position, Vector3 halfSize, Color color, Quaternion orientation = { 0.0f, 0.0f, 0.0f, 1.0f });
+    void addBox(engine::Vector3 position, engine::Vector3 halfSize, engine::Color color,
+                engine::Quaternion orientation = engine::identity());
     void dropBox();
     void pause();
 

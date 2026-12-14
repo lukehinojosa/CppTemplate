@@ -22,14 +22,21 @@ add_library(engine STATIC
     src/InstancedMesh.cpp
     src/Headset.cpp
     src/HeadsetPanel.cpp
+    src/Color.cpp
+    src/Draw2D.cpp
+    src/Draw3D.cpp
+    src/Input.cpp
     src/Lighting.cpp
     src/LiveSound.cpp
+    src/Math.cpp
     src/Quality.cpp
     src/Sky.cpp
     src/Terrain.cpp
     src/Touch.cpp
     src/TouchControls.cpp
+    src/Tools.cpp
     src/TouchGui.cpp
+    src/Transform.cpp
     src/GpuTimer.cpp
     src/GraphicsBuffer.cpp
     src/GraphicsBufferManager.cpp

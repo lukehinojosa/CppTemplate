@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include <imgui.h>
+#include <raylib.h>
 #include <raymath.h>
 #include <rlImGui.h>
 #include <rlgl.h>

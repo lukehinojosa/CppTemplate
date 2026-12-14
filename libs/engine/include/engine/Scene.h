@@ -4,8 +4,8 @@
 #include <string>
 #include <type_traits>
 
-#include <raylib.h>
-
+#include "Camera.h"
+#include "Color.h"
 #include "View.h"
 
 namespace core

@@ -169,6 +169,12 @@
 #define RL_QUATERNION_TYPE
 #define RL_MATRIX_TYPE
 
+// CppTemplate: C++ code shares the engine's types instead of the ones below. See libs/vendor/CHANGES.md
+#if defined(__cplusplus) && defined(RAYLIB_SHARED_TYPES)
+    #include <engine/RaylibTypes.h>
+#endif
+
+#if !(defined(__cplusplus) && defined(RAYLIB_SHARED_TYPES)) // CppTemplate
 // Some Basic Colors
 // NOTE: Custom raylib color palette for amazing visuals on WHITE background
 #define LIGHTGRAY  CLITERAL(Color){ 200, 200, 200, 255 }   // Light Gray
@@ -198,6 +204,7 @@
 #define BLANK      CLITERAL(Color){ 0, 0, 0, 0 }           // Blank (Transparent)
 #define MAGENTA    CLITERAL(Color){ 255, 0, 255, 255 }     // Magenta
 #define RAYWHITE   CLITERAL(Color){ 245, 245, 245, 255 }   // My own White (raylib logo)
+#endif // CppTemplate
 
 //----------------------------------------------------------------------------------
 // Types and Structures Definition
@@ -212,6 +219,7 @@
 #endif
 #endif
 
+#if !(defined(__cplusplus) && defined(RAYLIB_SHARED_TYPES)) // CppTemplate
 // Vector2, 2 components
 typedef struct Vector2 {
     float x;                // Vector x component
@@ -259,6 +267,7 @@ typedef struct Rectangle {
     float width;            // Rectangle width
     float height;           // Rectangle height
 } Rectangle;
+#endif // CppTemplate
 
 // Image, pixel data stored in CPU memory (RAM)
 typedef struct Image {
@@ -269,6 +278,7 @@ typedef struct Image {
     int format;             // Data format (PixelFormat type)
 } Image;
 
+#if !(defined(__cplusplus) && defined(RAYLIB_SHARED_TYPES)) // CppTemplate
 // Texture, tex data stored in GPU memory (VRAM)
 typedef struct Texture {
     unsigned int id;        // OpenGL texture id
@@ -293,6 +303,7 @@ typedef struct RenderTexture {
 
 // RenderTexture2D, same as RenderTexture
 typedef RenderTexture RenderTexture2D;
+#endif // CppTemplate
 
 // NPatchInfo, n-patch layout info
 typedef struct NPatchInfo {
@@ -323,6 +334,7 @@ typedef struct Font {
     GlyphInfo *glyphs;      // Glyphs info data
 } Font;
 
+#if !(defined(__cplusplus) && defined(RAYLIB_SHARED_TYPES)) // CppTemplate
 // Camera, defines position/orientation in 3d space
 typedef struct Camera3D {
     Vector3 position;       // Camera position
@@ -341,6 +353,7 @@ typedef struct Camera2D {
     float rotation;         // Camera rotation in degrees (pivots around target)
     float zoom;             // Camera zoom (scaling around target), must not be set to 0, set to 1.0f for no scale
 } Camera2D;
+#endif // CppTemplate
 
 // Mesh, vertex data and vao/vbo
 typedef struct Mesh {

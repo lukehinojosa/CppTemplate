@@ -4,8 +4,8 @@
 #include <string>
 #include <vector>
 
-#include <raylib.h>
-
+#include "Color.h"
+#include "Math.h"
 #include "Touch.h"
 
 namespace engine

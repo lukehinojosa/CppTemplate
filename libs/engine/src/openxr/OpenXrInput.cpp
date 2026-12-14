@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <iterator>
 
+#include <raylib.h>
+
 #include <core/Assert.h>
 #include <core/FixedVector.h>
 

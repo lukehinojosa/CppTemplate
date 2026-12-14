@@ -2,12 +2,12 @@
 
 #include <string>
 
-#include <raylib.h>
-
 #include <core/CallbackManager.h>
 #include <core/EventListener.h>
 
 #include "Audio.h"
+#include "Camera.h"
+#include "Color.h"
 #include "DrawTarget.h"
 #include "FrameProfiler.h"
 #include "FrameRatePicker.h"

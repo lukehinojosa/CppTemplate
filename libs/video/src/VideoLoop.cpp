@@ -6,6 +6,7 @@
 #include <cstdio> // pl_mpeg.h needs FILE declared before it
 
 #include <pl_mpeg.h>
+#include <raylib.h>
 #include <rlgl.h>
 
 #include <engine/ShaderUtils.h>

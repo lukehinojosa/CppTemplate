@@ -146,8 +146,8 @@ TEST_CASE("Touch buttons press once, work beside the stick, and pass to the next
     const int jump = controls.addButton({ .label = "Jump" });
     const int fire = controls.addButton({ .label = "Fire", .place = { 1.0f, 0.0f } });
     step(touch, controls, {});
-    const Vector2 onJump = controls.getButton(jump).centre;
-    const Vector2 onFire = controls.getButton(fire).centre;
+    const engine::Vector2 onJump = controls.getButton(jump).centre;
+    const engine::Vector2 onFire = controls.getButton(fire).centre;
     CHECK(onFire.x < onJump.x);
     CHECK(onJump.x + controls.getButton(jump).radius < WIDTH);
 

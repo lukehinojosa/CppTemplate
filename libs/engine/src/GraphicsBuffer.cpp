@@ -1,5 +1,7 @@
 #include "engine/GraphicsBuffer.h"
 
+#include <raylib.h>
+
 #include "core/Assert.h"
 
 namespace engine

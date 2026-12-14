@@ -3,18 +3,24 @@
 #include <algorithm>
 
 #include <imgui.h>
-#include <raymath.h>
-#include <rlgl.h>
 
 #include <engine/Conversions.h>
+#include <engine/Draw3D.h>
 #include <engine/Headset.h>
 #include <engine/SceneManager.h>
+#include <engine/Tools.h>
 #include <engine/Touch.h>
+#include <engine/Transform.h>
 
 #include "core/Assert.h"
 
+using engine::Color;
+using engine::Matrix;
+using engine::Quaternion;
+using engine::randomInt;
 using engine::toCyclone;
-using engine::toRaylib;
+using engine::toEngine;
+using engine::Vector3;
 
 namespace
 {
@@ -25,7 +31,7 @@ namespace
 PlayScene::PlayScene(Session& session) : mSession(session)
 {
     using Corner = engine::TouchControls::Corner;
-    mDropButton = mTouchControls.addButton({ .label = "Drop", .size = 1.3f, .color = ORANGE });
+    mDropButton = mTouchControls.addButton({ .label = "Drop", .size = 1.3f, .color = engine::ORANGE });
     mResetButton = mTouchControls.addButton({ .label = "Reset", .place = { 1.4f, 0.0f } });
     mPauseButton = mTouchControls.addButton({ .label = "II", .corner = Corner::TOP_RIGHT, .size = 0.8f });
     CORE_ASSERT(mDropButton != mResetButton);
@@ -69,10 +75,10 @@ void PlayScene::resetScene()
 
     for (int i = 0; i < mTowerHeight; i++)
     {
-        addBox({ 0.0f, 0.5f + (float)i, 0.0f }, { 0.5f, 0.5f, 0.5f }, i % 2 == 0 ? SKYBLUE : DARKBLUE);
+        addBox({ 0.0f, 0.5f + (float)i, 0.0f }, { 0.5f, 0.5f, 0.5f }, i % 2 == 0 ? engine::SKYBLUE : engine::DARKBLUE);
     }
     // Tilted and off-centre, so it lands on a corner and knocks the tower
-    addBox({ 0.4f, (float)mTowerHeight + 5.0f, 0.3f }, { 0.6f, 0.3f, 0.4f }, ORANGE, QuaternionFromEuler(0.6f, 0.3f, 0.4f));
+    addBox({ 0.4f, (float)mTowerHeight + 5.0f, 0.3f }, { 0.6f, 0.3f, 0.4f }, engine::ORANGE, engine::fromEuler(0.6f, 0.3f, 0.4f));
 }
 
 void PlayScene::addBox(Vector3 position, Vector3 halfSize, Color color, Quaternion orientation)
@@ -108,9 +114,9 @@ void PlayScene::dropBox()
         return;
     }
 
-    const Vector3 position = { (float)GetRandomValue(-20, 20) / 10.0f, 8.0f, (float)GetRandomValue(-20, 20) / 10.0f };
-    const Quaternion tilt = QuaternionFromEuler((float)GetRandomValue(0, 314) / 100.0f, 0.0f, (float)GetRandomValue(0, 314) / 100.0f);
-    addBox(position, { 0.5f, 0.5f, 0.5f }, ColorFromHSV((float)GetRandomValue(0, 360), 0.6f, 0.9f), tilt);
+    const Vector3 position = { (float)randomInt(-20, 20) / 10.0f, 8.0f, (float)randomInt(-20, 20) / 10.0f };
+    const Quaternion tilt = engine::fromEuler((float)randomInt(0, 314) / 100.0f, 0.0f, (float)randomInt(0, 314) / 100.0f);
+    addBox(position, { 0.5f, 0.5f, 0.5f }, engine::colorFromHsv((float)randomInt(0, 360), 0.6f, 0.9f), tilt);
     mSession.boxesDropped++;
     mSession.sounds.play("drop");
     CORE_ASSERT(mBoxes.size() <= MAX_BOXES);
@@ -182,23 +188,22 @@ void PlayScene::onDraw3D()
 {
     CORE_ASSERT(mAlpha >= 0.0f && mAlpha <= 1.0f);
     CORE_ASSERT(mBoxes.size() <= MAX_BOXES);
-    DrawPlane({ 0.0f, 0.0f, 0.0f }, { 30.0f, 30.0f }, Color{ 60, 64, 72, 255 });
-    DrawGrid(30, 1.0f);
+    engine::drawPlane({ 0.0f, 0.0f, 0.0f }, { 30.0f, 30.0f }, Color{ 60, 64, 72, 255 });
+    engine::drawGrid(30, 1.0f);
 
     for (const Box& box : mBoxes)
     {
         // Physics runs at a fixed rate, so draw each box between its last two poses
-        const Vector3 position = Vector3Lerp(toRaylib(box.previousPosition), toRaylib(box.body.getPosition()), mAlpha);
-        const Quaternion orientation = QuaternionSlerp(toRaylib(box.previousOrientation), toRaylib(box.body.getOrientation()), mAlpha);
-        const Matrix pose = MatrixMultiply(QuaternionToMatrix(orientation), MatrixTranslate(position.x, position.y, position.z));
-        const Vector3 size = Vector3Scale(toRaylib(box.collider.halfSize), 2.0f);
-        const Color color = box.body.isAwake() ? box.color : ColorBrightness(box.color, -0.4f);
+        const Vector3 position = lerp(toEngine(box.previousPosition), toEngine(box.body.getPosition()), mAlpha);
+        const Quaternion orientation = slerp(toEngine(box.previousOrientation), toEngine(box.body.getOrientation()), mAlpha);
+        const Matrix pose = engine::makeRotation(orientation) * engine::makeTranslation(position);
+        const Vector3 size = toEngine(box.collider.halfSize) * 2.0f;
+        const Color color = box.body.isAwake() ? box.color : brighten(box.color, -0.4f);
 
-        rlPushMatrix();
-        rlMultMatrixf(MatrixToFloatV(pose).v);
-        DrawCubeV(Vector3Zero(), size, color);
-        DrawCubeWiresV(Vector3Zero(), size, BLACK);
-        rlPopMatrix();
+        engine::pushTransform(pose);
+        engine::drawCube({}, size, color);
+        engine::drawCubeLines({}, size, engine::BLACK);
+        engine::popTransform();
     }
 }
 
@@ -224,12 +229,12 @@ void PlayScene::onGui()
     ImGui::Begin("Game");
     ImGui::Text("Boxes: %d (%u awake)", (int)mBoxes.size(), mWorld.getAwakeCount());
     ImGui::Text("Contacts: %u", mWorld.getContactCount());
-    if (ImGui::Button(TextFormat("Drop box (%s)", bindings.getKeyLabel("drop").c_str())))
+    if (ImGui::Button(engine::format("Drop box (%s)", bindings.getKeyLabel("drop").c_str()).c_str()))
     {
         dropBox();
     }
     ImGui::SameLine();
-    if (ImGui::Button(TextFormat("Reset (%s)", bindings.getKeyLabel("reset").c_str())))
+    if (ImGui::Button(engine::format("Reset (%s)", bindings.getKeyLabel("reset").c_str()).c_str()))
     {
         resetScene();
     }

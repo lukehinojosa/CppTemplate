@@ -30,7 +30,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
 | `libs/synth/` | Builds sound effects and whole songs from code, with nothing to download or record |
 | `libs/video/` | Looping MPEG-1 video drawn as a texture; `-DTEMPLATE_VIDEO=OFF` leaves it out |
-| `libs/vendor/` | Third-party code: raylib, Dear ImGui, rlImGui, FastNoiseLite |
+| `libs/vendor/` | Third-party code: raylib, Dear ImGui, rlImGui, FastNoiseLite. `CHANGES.md` there lists what we changed in it. |
 | `tests/` | Unit tests for every library |
 | `server/` | The WebSocket relay server |
 | `tools/` | The install script, the coding rule checks, and `make_audio`, which makes the game's sounds and music |

@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include <imgui.h>
+#include <raylib.h>
 #include <raymath.h>
 
 #include "engine/Headset.h"

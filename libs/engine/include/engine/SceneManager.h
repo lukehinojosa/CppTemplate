@@ -8,8 +8,7 @@
 #include <utility>
 #include <vector>
 
-#include <raylib.h>
-
+#include "Color.h"
 #include "Scene.h"
 
 namespace engine

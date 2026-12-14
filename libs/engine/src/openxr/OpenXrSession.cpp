@@ -1,5 +1,7 @@
 #include "OpenXrSession.h"
 
+#include <raylib.h>
+
 #include <core/Assert.h>
 
 #include "OpenXrBinding.h"

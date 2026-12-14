@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include <raylib.h>
 #include <raymath.h>
 #include <rlgl.h>
 
@@ -19,7 +20,7 @@ namespace engine
             CORE_ASSERT(camera.fovy > 0.0f);
             const double nearPlane = rlGetCullDistanceNear();
             const double farPlane = rlGetCullDistanceFar();
-            if (camera.projection == CAMERA_ORTHOGRAPHIC)
+            if (camera.projection == Projection::ORTHOGRAPHIC)
             {
                 const double top = camera.fovy / 2.0;
                 return MatrixOrtho(-top * aspect, top * aspect, -top, top, nearPlane, farPlane);

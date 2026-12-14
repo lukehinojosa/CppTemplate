@@ -41,8 +41,9 @@ jobs:
           done
           exit 1
 
+      # Keeps going after an error, so one run shows everything that needs fixing
       - name: Build
-        run: cmake --build --preset release
+        run: cmake --build --preset release -- -k 0
 
       - name: Test
         run: ctest --test-dir build/release --output-on-failure

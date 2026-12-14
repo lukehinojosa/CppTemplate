@@ -91,7 +91,7 @@ namespace
             {
                 return;
             }
-            const std::uint32_t jitter = jitterMs > 0 ? random() % jitterMs : 0;
+            const std::uint32_t jitter = jitterMs > 0 ? (std::uint32_t)random() % jitterMs : 0;
             inFlight.push_back({ now + latencyMs + jitter, to, std::move(bytes) });
         }
 

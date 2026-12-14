@@ -76,7 +76,7 @@ namespace net
                 return false;
             }
             float normalized = (value - min) / (max - min);
-            stream.writeBits(static_cast<std::uint32_t>(std::lround(normalized * steps)), bits);
+            stream.writeBits(static_cast<std::uint32_t>(std::lround(normalized * static_cast<float>(steps))), bits);
             return true;
         }
         else

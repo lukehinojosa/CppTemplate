@@ -8,8 +8,10 @@ function(template_set_warnings target)
         target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 /external:W0)
         target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
     else()
-        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wno-sign-conversion
             -Wnon-virtual-dtor -Woverloaded-virtual)
+        # GCC's full check also objects to constructor parameters named after members; Clang and MSVC still check members
+        target_compile_options(${target} PRIVATE $<IF:$<CXX_COMPILER_ID:GNU>,-Wshadow=local,-Wshadow>)
     endif()
     if(TEMPLATE_WARNINGS_AS_ERRORS)
         target_compile_options(${target} PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/WX,-Werror>)

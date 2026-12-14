@@ -24,6 +24,7 @@ CPMAddPackage(
     NAME nlohmann_json
     GITHUB_REPOSITORY nlohmann/json
     VERSION 3.12.0
+    SYSTEM YES
     OPTIONS "JSON_BuildTests OFF"
 )
 
@@ -44,6 +45,7 @@ CPMAddPackage(
     NAME mbedtls
     GITHUB_REPOSITORY Mbed-TLS/mbedtls
     GIT_TAG v3.6.2
+    SYSTEM YES
 )
 
 set(MbedTLS_FOUND TRUE CACHE BOOL "" FORCE)
@@ -68,6 +70,7 @@ CPMAddPackage(
     NAME libdatachannel
     GITHUB_REPOSITORY paullouisageneau/libdatachannel
     GIT_TAG v0.24.1
+    SYSTEM YES
     GIT_SUBMODULES_RECURSE YES
 )
 

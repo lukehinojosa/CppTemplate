@@ -275,7 +275,7 @@ namespace net
         }
         FrameInputs inputs{};
         const InputSlot* pSlot = findSlot(frame);
-        for (int player = 0; player < mConfig.players; ++player)
+        for (int player = 0; player < std::min(mConfig.players, MAX_PLAYERS); ++player)
         {
             inputs[player] = pSlot != nullptr && pSlot->known[player] ? pSlot->inputs[player] : predict(frame, player);
         }

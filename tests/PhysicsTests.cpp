@@ -411,7 +411,7 @@ TEST_CASE("A stack of boxes stays standing and goes to sleep")
     std::vector<std::unique_ptr<Box>> boxes;
     for (int i = 0; i < 4; i++)
     {
-        boxes.push_back(makeBox(world, Vector3(0, 0.5f + i * 1.0f, 0), Vector3(0.5f, 0.5f, 0.5f), 1));
+        boxes.push_back(makeBox(world, Vector3(0, 0.5f + (float)i * 1.0f, 0), Vector3(0.5f, 0.5f, 0.5f), 1));
     }
     run(world, 8);
     for (int i = 0; i < 4; i++)
@@ -618,7 +618,7 @@ TEST_CASE("A resting stack doesn't shake while it settles")
     std::vector<std::unique_ptr<Box>> boxes;
     for (int i = 0; i < 4; i++)
     {
-        boxes.push_back(makeBox(world, Vector3(0, 0.5f + i * 1.0f, 0), Vector3(0.5f, 0.5f, 0.5f), 1));
+        boxes.push_back(makeBox(world, Vector3(0, 0.5f + (float)i * 1.0f, 0), Vector3(0.5f, 0.5f, 0.5f), 1));
     }
 
     // The top box moves the most if the stack shakes; measure its step-to-step movement while awake
@@ -649,7 +649,7 @@ TEST_CASE("A box landing on a sleeping stack doesn't push the boxes into each ot
     std::vector<std::unique_ptr<Box>> boxes;
     for (int i = 0; i < 4; i++)
     {
-        boxes.push_back(makeBox(world, Vector3(0, 0.5f + i * 1.0f, 0), Vector3(0.5f, 0.5f, 0.5f), 1));
+        boxes.push_back(makeBox(world, Vector3(0, 0.5f + (float)i * 1.0f, 0), Vector3(0.5f, 0.5f, 0.5f), 1));
     }
     run(world, 3);
     REQUIRE(world.getAwakeCount() == 0u);
@@ -681,7 +681,7 @@ TEST_CASE("A box landing off-centre on a stack rests flat instead of rocking and
     std::vector<std::unique_ptr<Box>> boxes;
     for (int i = 0; i < 4; i++)
     {
-        boxes.push_back(makeBox(world, Vector3(0, 0.5f + i * 1.0f, 0), Vector3(0.5f, 0.5f, 0.5f), 1));
+        boxes.push_back(makeBox(world, Vector3(0, 0.5f + (float)i * 1.0f, 0), Vector3(0.5f, 0.5f, 0.5f), 1));
     }
     run(world, 3);
     boxes.push_back(makeBox(world, Vector3(0.1f, 6.0f, -0.1f), Vector3(0.5f, 0.5f, 0.5f), 1));

@@ -213,7 +213,7 @@ void SandboxGame::spawnFlock()
     for (int i = 0; i < 40; i++)
     {
         float angle = (float)i * 0.61f;
-        float radius = 4.0f + (i % 7) * 1.5f;
+        float radius = 4.0f + (float)(i % 7) * 1.5f;
         mFlock.addBoid({ std::cos(angle) * radius - 20.0f, std::sin(angle) * radius }, { std::sin(angle) * 5.0f, -std::cos(angle) * 5.0f });
     }
     CORE_ASSERT(mFlock.getBoids().size() == 40);
@@ -230,7 +230,7 @@ void SandboxGame::createUnitSprites()
     for (int i = 0; i < FRAMES; i++)
     {
         float angle = (float)i * (PI * 0.5f / FRAMES);
-        Vector2 center{ i * FRAME + FRAME * 0.5f, FRAME * 0.5f };
+        Vector2 center{ (float)i * FRAME + FRAME * 0.5f, FRAME * 0.5f };
         Vector2 corners[4];
         for (int c = 0; c < 4; c++)
         {
@@ -636,20 +636,20 @@ void SandboxGame::stackPlayground()
     {
         for (int i = 0; i < 4 - row; i++)
         {
-            addPlaygroundBox({ c.x - 3.0f + i * 1.02f + row * 0.51f, c.y + 0.5f + row * 1.0f, c.z - 2.5f }, cubeHalf, 1.0f);
+            addPlaygroundBox({ c.x - 3.0f + (float)i * 1.02f + (float)row * 0.51f, c.y + 0.5f + (float)row * 1.0f, c.z - 2.5f }, cubeHalf, 1.0f);
         }
     }
 
     // A tall tower
     for (int i = 0; i < 6; i++)
     {
-        addPlaygroundBox({ c.x + 3.5f, c.y + 0.4f + i * 0.8f, c.z + 2.5f }, { 0.4f, 0.4f, 0.4f }, 0.6f);
+        addPlaygroundBox({ c.x + 3.5f, c.y + 0.4f + (float)i * 0.8f, c.z + 2.5f }, { 0.4f, 0.4f, 0.4f }, 0.6f);
     }
 
     // A row of balls
     for (int i = 0; i < 5; i++)
     {
-        addPlaygroundBall({ c.x - 4.0f + i * 1.0f, c.y + 0.4f, c.z + 4.0f }, 0.4f, 1.0f);
+        addPlaygroundBall({ c.x - 4.0f + (float)i * 1.0f, c.y + 0.4f, c.z + 4.0f }, 0.4f, 1.0f);
     }
     CORE_ASSERT(!mPlayBodies.empty());
 }
@@ -667,7 +667,7 @@ void SandboxGame::dropConvexShapes()
     {
         const int shape = i % 3;
         const int layer = i / 3;
-        PlaygroundBody* pShape = addPlaygroundConvex(shape, { c.x + 1.0f + shape * 1.3f, c.y + 1.0f + layer * 1.4f, c.z - 4.5f }, 0.8f);
+        PlaygroundBody* pShape = addPlaygroundConvex(shape, { c.x + 1.0f + (float)shape * 1.3f, c.y + 1.0f + (float)layer * 1.4f, c.z - 4.5f }, 0.8f);
         if (pShape != nullptr)
         {
             pShape->body.setOrientation(cyclone::Quaternion(0.9f, 0.3f * (float)(i % 2), 0.2f, 0.1f * (float)i));
@@ -692,7 +692,7 @@ void SandboxGame::hangChain(Vector3 anchor, int links)
     for (int i = 0; i < links; i++)
     {
         // Each link starts off to the side, so the chain swings when it starts
-        Vector3 position = { anchor.x + 0.75f * (i + 0.5f), anchor.y - 0.1f * i, anchor.z };
+        Vector3 position = { anchor.x + 0.75f * ((float)i + 0.5f), anchor.y - 0.1f * (float)i, anchor.z };
         PlaygroundBody* pLink = addPlaygroundBox(position, linkHalf, 0.4f);
         pLink->color = SKYBLUE;
 

@@ -12,6 +12,7 @@
 
 // Kept apart from raylib, whose names clash with the Windows headers
 #define WIN32_LEAN_AND_MEAN
+#undef NOMINMAX
 #define NOMINMAX
 #include <windows.h>
 

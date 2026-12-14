@@ -129,42 +129,42 @@ namespace net
             // The description goes out once gathering is done, so it already lists every way to reach us
             pImpl->connection->onGatheringStateChange([weakImpl](rtc::PeerConnection::GatheringState state)
             {
-                const std::shared_ptr<PeerLink::Impl> pImpl = weakImpl.lock();
-                if (pImpl && state == rtc::PeerConnection::GatheringState::Complete)
+                const std::shared_ptr<PeerLink::Impl> pLocked = weakImpl.lock();
+                if (pLocked && state == rtc::PeerConnection::GatheringState::Complete)
                 {
-                    sendDescription(*pImpl);
+                    sendDescription(*pLocked);
                 }
             });
             pImpl->connection->onStateChange([weakImpl](rtc::PeerConnection::State state)
             {
-                std::shared_ptr<PeerLink::Impl> pImpl = weakImpl.lock();
-                if (!pImpl)
+                std::shared_ptr<PeerLink::Impl> pLocked = weakImpl.lock();
+                if (!pLocked)
                 {
                     return;
                 }
                 if (state == rtc::PeerConnection::State::Failed)
                 {
-                    pImpl->push(PeerEvent{ PeerEventType::FAILED, "Couldn't reach the other player", {}, false });
+                    pLocked->push(PeerEvent{ PeerEventType::FAILED, "Couldn't reach the other player", {}, false });
                 }
                 else if (state == rtc::PeerConnection::State::Closed || state == rtc::PeerConnection::State::Disconnected)
                 {
-                    pImpl->push(PeerEvent{ PeerEventType::CLOSED, {}, {}, false });
+                    pLocked->push(PeerEvent{ PeerEventType::CLOSED, {}, {}, false });
                 }
             });
             pImpl->connection->onDataChannel([weakImpl](const std::shared_ptr<rtc::DataChannel>& channel)
             {
-                std::shared_ptr<PeerLink::Impl> pImpl = weakImpl.lock();
-                if (!pImpl)
+                std::shared_ptr<PeerLink::Impl> pLocked = weakImpl.lock();
+                if (!pLocked)
                 {
                     return;
                 }
                 const Delivery delivery = channel->label() == "sure" ? Delivery::RELIABLE : Delivery::UNRELIABLE;
                 {
-                    std::lock_guard<std::mutex> lock(pImpl->mutex);
-                    (delivery == Delivery::RELIABLE ? pImpl->sure : pImpl->fast) = channel;
+                    std::lock_guard<std::mutex> lock(pLocked->mutex);
+                    (delivery == Delivery::RELIABLE ? pLocked->sure : pLocked->fast) = channel;
                 }
                 watchChannel(channel, weakImpl, delivery);
-                pImpl->checkOpen();
+                pLocked->checkOpen();
             });
         }
     }

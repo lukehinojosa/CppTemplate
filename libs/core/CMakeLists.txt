@@ -5,6 +5,7 @@ template_set_warnings(core_assert)
 
 add_library(core STATIC
     src/MemoryTracker.cpp
+    src/Trackable.cpp
     src/MemoryPool.cpp
     src/MemoryManager.cpp
     src/EventSystem.cpp

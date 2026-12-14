@@ -26,7 +26,7 @@ namespace
         engine::Animation animation(playback, fps);
         for (int i = 0; i < frames; i++)
         {
-            animation.addSprite(engine::Sprite(nullptr, Rectangle{ i * size, 0.0f, size, size }));
+            animation.addSprite(engine::Sprite(nullptr, Rectangle{ (float)i * size, 0.0f, size, size }));
         }
         return animation;
     }

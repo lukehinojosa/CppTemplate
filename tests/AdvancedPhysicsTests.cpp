@@ -244,7 +244,7 @@ TEST_CASE("BSP trees use hand-placed planes first")
     std::vector<BroadPhaseItem> items;
     for (int i = 0; i < 20; i++)
     {
-        items.push_back(BroadPhaseItem{ i, Vector3(i < 10 ? -5.0f + (i % 3) : 5.0f - (i % 3), (real)(i % 4), 0), 0.6f });
+        items.push_back(BroadPhaseItem{ i, Vector3(i < 10 ? -5.0f + (float)(i % 3) : 5.0f - (float)(i % 3), (real)(i % 4), 0), 0.6f });
     }
     BspTree bsp;
     bsp.build(items, { BspPlane{ Vector3(1, 0, 0), 0 } }, 4);
@@ -508,7 +508,7 @@ TEST_CASE("The simultaneous resolver stacks, settles, and sleeps")
     std::vector<std::unique_ptr<Body>> bodies;
     for (int i = 0; i < 4; i++)
     {
-        addBox(world, bodies, Vector3(0, 0.5f + i * 1.0f, 0), Vector3(0.5f, 0.5f, 0.5f), 1);
+        addBox(world, bodies, Vector3(0, 0.5f + (float)i * 1.0f, 0), Vector3(0.5f, 0.5f, 0.5f), 1);
     }
     run(world, 8);
     for (int i = 0; i < 4; i++)

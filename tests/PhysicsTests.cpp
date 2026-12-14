@@ -247,6 +247,29 @@ TEST_CASE("Friction stops a sliding box; without friction it keeps going")
     }
 }
 
+TEST_CASE("A flat box on a steep, grippy slope stays put, whichever way the slope faces")
+{
+    for (const Vector3& normal : { Vector3(0.8f, 0.6f, 0), Vector3(-0.8f, 0.6f, 0), Vector3(0, 0.6f, 0.8f), Vector3(0.64f, 0.6f, 0.48f) })
+    {
+        World world;
+        world.friction = 3;
+        world.restitution = 0;
+        PlaneCollider slope(normal, 0);
+        world.colliders.push_back(&slope);
+        auto pBox = makeBox(world, normal * (real)0.1, Vector3(0.5f, 0.1f, 0.5f), 1);
+
+        // Lying against the slope, turned from straight up to along its normal
+        Quaternion lean(1 + normal.y, normal.z, 0, -normal.x);
+        lean.normalise();
+        pBox->body.setOrientation(lean);
+        pBox->body.setCanSleep(false);
+        const Vector3 start = pBox->body.getPosition();
+        run(world, 2);
+        INFO("normal " << normal.x << ", " << normal.y << ", " << normal.z);
+        CHECK((pBox->body.getPosition() - start).magnitude() < 0.05f);
+    }
+}
+
 TEST_CASE("BoxBox finds face contacts for a box resting on another and nothing for separated boxes")
 {
     RigidBody bottomBody;

@@ -8,6 +8,7 @@
 #include <core/EventListener.h>
 
 #include "Audio.h"
+#include "FrameProfiler.h"
 #include "InputSystem.h"
 #include "SceneManager.h"
 
@@ -24,6 +25,7 @@ namespace engine
         bool msaa = true;
         bool audio = true;
         float masterVolume = 1.0f;
+        bool frameLog = false; // Writes slow frames and where their time went to frame_log.txt beside the game (desktop only)
         Color clearColor = { 30, 30, 36, 255 };
     };
 
@@ -42,6 +44,9 @@ namespace engine
     protected:
         virtual void onInit() {}
         virtual void onShutdown() {}
+
+        // Once per frame, right after input is polled and before any scene or fixed step runs
+        virtual void onBeginFrame(double /*frameDt*/) {}
 
         // Called zero or more times per frame with a constant dt
         virtual void onFixedUpdate(double /*dt*/) {}
@@ -81,6 +86,7 @@ namespace engine
         AudioManager mAudio;
         core::CallbackManager mCallbacks;
         SceneManager mScenes{ *this };
+        FrameProfiler mProfiler;
         double mAccumulator = 0.0;
         double mTime = 0.0;
         bool mShouldQuit = false;

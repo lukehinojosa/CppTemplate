@@ -1,8 +1,8 @@
 # CppTemplate
 
-A starting point for C++20 games and simulations that runs on Windows, Linux, and in the browser. It comes with raylib rendering (lighting, shadows, sky, terrain) and audio, Dear ImGui tools, Cyclone physics in 3D and 2D, game AI, an event-driven game architecture, and netcode: TCP, UDP with LAN discovery, and a WebSocket relay that works the same on desktop and web.
+A starting point for C++20 games and simulations that runs on Windows, Linux, and in the browser, phones included. It comes with raylib rendering (lighting, shadows, sky, terrain) and audio, Dear ImGui tools, Cyclone physics in 3D and 2D, game AI, an event-driven game architecture, and netcode: TCP, UDP with LAN discovery, a WebSocket relay, and online lobbies that need no server, the last two working the same on desktop and web.
 
-**Status:** builds on Windows (MSVC) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; and the unit tests cover core, net, ai, engine, and both physics engines.
+**Status:** builds on Windows (MSVC) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; and the unit tests cover core, net, ai, engine, synth, and both physics engines.
 
 ## Getting started
 
@@ -18,20 +18,39 @@ Windows 10/11, from the repo folder in File Explorer:
 
 | Folder | Contents |
 | --- | --- |
-| `app/src/` | The game, as scenes: a title screen, `scenes/PlayScene.cpp`, which drops physics boxes on a floor (Space drops another, R resets) and is where game code goes, and a pause menu (Escape or P). `Game.cpp` adds the scenes. Data a scene needs for one visit goes along with `switchTo()`, like the tower height the title hands the play scene; data that lasts the whole run lives in `Game`, which hands the scenes a reference when adding them, like the `Session` counts the title screen shows. |
-| `app/assets/` | Images and sounds, loaded as `"assets/name.png"` |
-| `app/config/` | Runtime settings in `game.yaml`; changes apply without a rebuild |
+| `app/src/` | The game, as scenes: a title screen, `scenes/PlayScene.cpp`, which drops physics boxes on a floor (Space drops another, R resets) and is where game code goes, and a pause menu (Escape or P). `Game.cpp` adds the scenes. Data a scene needs for one visit goes along with `switchTo()`, like the tower height the title hands the play scene; data that lasts the whole run lives in `Game`, which hands the scenes a reference when adding them, like the sounds, controls and counts in `Session`. |
+| `app/assets/` | Images and sounds, loaded as `"assets/name.png"`. `make_audio` makes the ones in `sounds/` and `music/`. |
+| `app/config/` | Runtime settings, including the controls, in `game.yaml`, and how sounds and music are mixed in `sounds.yaml`; changes apply without a rebuild |
 | `examples/sandbox/` | A demo of every library: lighting and shadows, terrain, the physics playground, boids, audio, networking. Reference for how to use each one. |
 | `examples/physics2d/` | The 2D physics engine on its own: stacks, a ramp, a chain on joints; click to drop shapes and drag them around |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
-| `libs/engine/` | The game loop and scenes, rendering, lighting, audio, input, animation; its shaders are in `shaders/` as `.vert` and `.frag` files, which `template_embed_shaders` builds into the target as `shaders::NAME_VERT` and `shaders::NAME_FRAG` |
+| `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, pixel art canvases, saved text, and input from keyboard, mouse, gamepads and touch; its shaders are in `shaders/` as `.vert` and `.frag` files, which `template_embed_shaders` builds into the target as `shaders::NAME_VERT` and `shaders::NAME_FRAG` |
 | `libs/core/` | Events, components, memory pools, config, timers |
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
+| `libs/synth/` | Builds sound effects and whole songs from code, with nothing to download or record |
+| `libs/video/` | Looping MPEG-1 video drawn as a texture; `-DTEMPLATE_VIDEO=OFF` leaves it out |
 | `libs/vendor/` | Third-party code: raylib, Dear ImGui, rlImGui, FastNoiseLite |
 | `tests/` | Unit tests for every library |
 | `server/` | The WebSocket relay server |
-| `tools/` | The install script |
+| `tools/` | The install script, and `make_audio`, which makes the game's sounds and music |
+
+## Screen sizes, phones and gamepads
+
+- Lay out menus and text in GUI units, not pixels: multiply by `engine::uiScale()`, as `scenes/MenuScenes.cpp` does. Dear ImGui is scaled to match, so it needs nothing extra.
+- `engine::touch()` gives taps, drags, pinches and on-screen zones. One finger also acts as the left mouse button, so menus work as they are, and `TouchGui.h` has helpers that make Dear ImGui easier with a finger: roomier widgets and scrolling by dragging.
+- `engine::TouchControls` draws a thumb stick and buttons over the game; `scenes/PlayScene.cpp` shows them once the screen is touched.
+- `engine::Bindings` names each action's keys and controller buttons, reads them from `game.yaml`, and gives the names to show players, matched to an Xbox, PlayStation or Nintendo controller.
+- `InputSystem` sends events for gamepad buttons and for pads being plugged in or out, and reads their sticks. A Switch Pro Controller on USB is woken up by `SwitchProController` on Windows.
+- `debug.frame_log` in `game.yaml` makes a desktop build write a log of slow frames and what they spent their time on.
+
+## Sounds and music
+
+- Sound effects are short recipes in `tools/make_audio/src/Sounds.cpp`, built from waves, noise and ready-made impacts, whooshes, bells and jingles. Each names a texture (clean, or like an old chip or sampler) and a loudness, so the whole set sits well together.
+- Songs are in `Music.cpp`: a tune and a chord for each bar, and a style saying what the band does with them. They loop without a gap, with an intro that plays only once if wanted.
+- `.\build.ps1 -Audio` makes the files and reports how loud and harsh each one is, and whether it clicks or clips. Run `make_audio` with `--check` to only get the report.
+- `engine::SoundBank` plays them by name, mixed by `sounds.yaml`: volumes, varied pitch, fades between songs, and music that drops under jingles.
+- `engine::LiveSound` plays a sound made up on the spot. With `synth::Roar` it makes a rocket engine that follows the throttle, which the sandbox's "Engine roar" box turns on.
 
 ## Working together
 
@@ -56,6 +75,14 @@ Windows 10/11, from the repo folder in File Explorer:
 
 Start `build\windows-debug\bin\relay_server.exe`, open two copies of the sandbox (`.\build.ps1 -Run -Sandbox`, or two tabs of http://localhost:8080/sandbox.html), press **Host** in one and **Join** with its code in the other. Pressing R in either one resets both scenes.
 
+**Without a server:** the sandbox's "Online lobby" panel uses `net::PeerRoom`, which needs nothing running. Host gives a code, and up to three others join with it from anywhere, desktop or web. Devices find each other through free public message brokers and then link directly. When a direct link isn't possible, the same brokers carry the game, more slowly.
+
+- The brokers are public: anyone can read what passes through them, so never send anything private. They also come with no guarantee of staying up.
+- Pass your own game's name to `PeerRoom` so its codes don't mix with other games'.
+- To try the slower path, set the `NET_FORCE_RELAY` environment variable or add `?relay` to the web page's address.
+
+**Fast games:** `net::RollbackSession` keeps a quick game in step by guessing the other players' inputs and replaying the last few steps when a guess was wrong. The game supplies `tick`, `checksum`, `saveState` and `loadState`; `tests/RollbackTests.cpp` has a small complete one. With `net/StateVisitor.h` a game lists its state once, and the last three all work from that list. Every device has to work out exactly the same result from the same inputs, so keep clocks, unseeded random numbers and compiler shortcuts like fused multiply-add out of the step. The host's state replaces a guest's that drifts.
+
 </details>
 
 <details>
@@ -71,6 +98,7 @@ From PowerShell in the repo root:
 | `.\build.ps1 -Run -Physics2D` | Starts the 2D physics example instead |
 | `.\build.ps1 -Config Release` | Release build |
 | `.\build.ps1 -SkipTests` | Skips the unit tests |
+| `.\build.ps1 -Audio` | Also makes the sounds and music again |
 | `.\build.ps1 -Web -Run` | Browser build, served on :8080 |
 | `.\build.ps1 -GpuCompute` | Also builds libs/gpu (WebGPU compute); stays on until set OFF |
 | `.\tools\install-windows.ps1 -CheckOnly` | Reports what's installed without changing anything |
@@ -101,6 +129,6 @@ cmake --preset release && cmake --build --preset release && ctest --preset relea
 <details>
 <summary><b>Licenses</b></summary>
 
-Vendored and downloaded libraries keep their own licenses: raylib (zlib), Dear ImGui and rlImGui (MIT), FastNoiseLite (MIT), Asio (Boost), nlohmann_json (MIT), yaml-cpp (MIT), doctest (MIT), MbedTLS (Apache-2.0), libdatachannel (MPL-2.0). Choose a license for your own code before publishing.
+Vendored and downloaded libraries keep their own licenses: raylib (zlib), Dear ImGui and rlImGui (MIT), FastNoiseLite (MIT), pl_mpeg (MIT), CPM.cmake (MIT), Asio (Boost), nlohmann_json (MIT), yaml-cpp (MIT), doctest (MIT), MbedTLS (Apache-2.0), libdatachannel (MPL-2.0). Choose a license for your own code before publishing.
 
 </details>

@@ -3,6 +3,7 @@
 
 #include "shaders/lit.frag.h"
 #include "shaders/lit.vert.h"
+#include "shaders/lit_instanced.vert.h"
 
 #include <algorithm>
 #include <cmath>
@@ -59,7 +60,7 @@ namespace engine
         mLocViewPos = GetShaderLocation(mShader, "viewPos");
         mLocSunDirection = GetShaderLocation(mShader, "sunDirection");
         mLocSunColor = GetShaderLocation(mShader, "sunColor");
-        mLocAmbient = GetShaderLocation(mShader, "ambient");
+        mLocAmbientLight = GetShaderLocation(mShader, "ambientLight");
         mLocSpecular = GetShaderLocation(mShader, "specularStrength");
         mLocShininess = GetShaderLocation(mShader, "shininess");
         mLocPointCount = GetShaderLocation(mShader, "pointLightCount");
@@ -72,6 +73,14 @@ namespace engine
         mLocShadowTexel = GetShaderLocation(mShader, "shadowTexel");
 
         mLightViewProj = MatrixIdentity();
+
+        // A batch's vertices and normals are already in world space, so raylib mustn't move them again
+        mBatchShader = mShader;
+        mBatchShader.locs = mBatchLocs;
+        std::copy(mShader.locs, mShader.locs + RL_MAX_SHADER_LOCATIONS, mBatchLocs);
+        mBatchLocs[SHADER_LOC_MATRIX_MODEL] = -1;
+        mBatchLocs[SHADER_LOC_MATRIX_NORMAL] = -1;
+        mInstancedShader = loadPortableShader(shaders::LIT_INSTANCED_VERT, shaders::LIT_FRAG);
         if (shadowMapSize <= 0)
         {
             return true;
@@ -107,6 +116,12 @@ namespace engine
         {
             UnloadShader(mShader);
             mShader = Shader{};
+            mBatchShader = Shader{};
+        }
+        if (mInstancedShader.id != 0)
+        {
+            UnloadShader(mInstancedShader);
+            mInstancedShader = Shader{};
         }
         mHasShadowMap = false;
     }
@@ -144,15 +159,62 @@ namespace engine
         EndTextureMode();
     }
 
+    Vector3 Lighting::getAmbientLight() const
+    {
+        return ambientColor.a == 0 ? colorToVector(sun.color, sun.intensity * ambient) : colorToVector(ambientColor, ambient);
+    }
+
+    void Lighting::uploadTo(const Shader& shader, const Camera3D& camera) const
+    {
+        SetShaderValue(shader, GetShaderLocation(shader, "viewPos"), &camera.position, SHADER_UNIFORM_VEC3);
+        const Vector3 sunDirection = Vector3Normalize(sun.direction);
+        const Vector3 sunColor = colorToVector(sun.color, sun.intensity);
+        const Vector3 ambientLight = getAmbientLight();
+        SetShaderValue(shader, GetShaderLocation(shader, "sunDirection"), &sunDirection, SHADER_UNIFORM_VEC3);
+        SetShaderValue(shader, GetShaderLocation(shader, "sunColor"), &sunColor, SHADER_UNIFORM_VEC3);
+        SetShaderValue(shader, GetShaderLocation(shader, "ambientLight"), &ambientLight, SHADER_UNIFORM_VEC3);
+
+        int count = std::min((int)pointLights.size(), MAX_POINT_LIGHTS);
+        Vector3 positions[MAX_POINT_LIGHTS]{};
+        Vector3 colors[MAX_POINT_LIGHTS]{};
+        float ranges[MAX_POINT_LIGHTS]{};
+        for (int i = 0; i < count; i++)
+        {
+            positions[i] = pointLights[i].position;
+            colors[i] = colorToVector(pointLights[i].color, pointLights[i].intensity);
+            ranges[i] = std::max(pointLights[i].range, 0.01f);
+        }
+        SetShaderValue(shader, GetShaderLocation(shader, "pointLightCount"), &count, SHADER_UNIFORM_INT);
+        SetShaderValueV(shader, GetShaderLocation(shader, "pointLightPosition"), positions, SHADER_UNIFORM_VEC3, MAX_POINT_LIGHTS);
+        SetShaderValueV(shader, GetShaderLocation(shader, "pointLightColor"), colors, SHADER_UNIFORM_VEC3, MAX_POINT_LIGHTS);
+        SetShaderValueV(shader, GetShaderLocation(shader, "pointLightRange"), ranges, SHADER_UNIFORM_FLOAT, MAX_POINT_LIGHTS);
+    }
+
+    void Lighting::applyToInstanced(const Camera3D& camera) const
+    {
+        const Shader& shader = mInstancedShader;
+        uploadTo(shader, camera);
+        const int useShadows = mHasShadowMap && shadowsEnabled ? 1 : 0;
+        const float texel = 1.0f / (float)std::max(mShadowMapSize, 1);
+        SetShaderValue(shader, GetShaderLocation(shader, "specularStrength"), &specularStrength, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(shader, GetShaderLocation(shader, "shininess"), &shininess, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(shader, GetShaderLocation(shader, "shadowsEnabled"), &useShadows, SHADER_UNIFORM_INT);
+        SetShaderValue(shader, GetShaderLocation(shader, "shadowTexel"), &texel, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(shader, GetShaderLocation(shader, "shadowMap"), &SHADOW_MAP_SLOT, SHADER_UNIFORM_INT);
+        SetShaderValueMatrix(shader, GetShaderLocation(shader, "lightViewProj"), mLightViewProj);
+    }
+
     void Lighting::apply(const Camera3D& camera)
     {
+        applyToInstanced(camera);
         SetShaderValue(mShader, mLocViewPos, &camera.position, SHADER_UNIFORM_VEC3);
 
         Vector3 sunDirection = Vector3Normalize(sun.direction);
         Vector3 sunColor = colorToVector(sun.color, sun.intensity);
         SetShaderValue(mShader, mLocSunDirection, &sunDirection, SHADER_UNIFORM_VEC3);
         SetShaderValue(mShader, mLocSunColor, &sunColor, SHADER_UNIFORM_VEC3);
-        SetShaderValue(mShader, mLocAmbient, &ambient, SHADER_UNIFORM_FLOAT);
+        const Vector3 ambientLight = getAmbientLight();
+        SetShaderValue(mShader, mLocAmbientLight, &ambientLight, SHADER_UNIFORM_VEC3);
         SetShaderValue(mShader, mLocSpecular, &specularStrength, SHADER_UNIFORM_FLOAT);
         SetShaderValue(mShader, mLocShininess, &shininess, SHADER_UNIFORM_FLOAT);
 
@@ -170,6 +232,10 @@ namespace engine
         SetShaderValueV(mShader, mLocPointPosition, positions, SHADER_UNIFORM_VEC3, MAX_POINT_LIGHTS);
         SetShaderValueV(mShader, mLocPointColor, colors, SHADER_UNIFORM_VEC3, MAX_POINT_LIGHTS);
         SetShaderValueV(mShader, mLocPointRange, ranges, SHADER_UNIFORM_FLOAT, MAX_POINT_LIGHTS);
+
+        // Batches bring world-space vertices, so they draw with no model matrix of their own
+        SetShaderValueMatrix(mShader, mShader.locs[SHADER_LOC_MATRIX_MODEL], MatrixIdentity());
+        SetShaderValueMatrix(mShader, mShader.locs[SHADER_LOC_MATRIX_NORMAL], MatrixIdentity());
 
         int useShadows = (mHasShadowMap && shadowsEnabled) ? 1 : 0;
         SetShaderValue(mShader, mLocShadowsEnabled, &useShadows, SHADER_UNIFORM_INT);

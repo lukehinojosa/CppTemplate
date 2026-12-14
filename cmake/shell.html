@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
     <title>CppTemplate</title>
     <style>
         html, body {
@@ -11,10 +13,21 @@
             height: 100%;
             background: #1e1e24;
             overflow: hidden;
+            overscroll-behavior: none;
         }
+        /* Sized by the page, and touches go to the game rather than scrolling, zooming or selecting it */
         canvas#canvas {
             display: block;
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
             outline: none;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
         }
         #status {
             position: absolute;
@@ -26,16 +39,38 @@
             font: 16px sans-serif;
             pointer-events: none;
         }
+        #turn {
+            display: none;
+            position: absolute;
+            top: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 8px 14px;
+            border-radius: 6px;
+            background: rgba(14, 20, 28, 0.9);
+            color: #e8ecf0;
+            font: 15px sans-serif;
+            white-space: nowrap;
+            pointer-events: none;
+        }
+        @media (pointer: coarse) and (orientation: portrait) and (max-width: 600px) {
+            #turn {
+                display: block;
+            }
+        }
     </style>
 </head>
 <body>
 <div id="status">Loading...</div>
+<div id="turn">Turn your phone sideways to play</div>
 <!-- tabindex lets the canvas take keyboard focus; the context menu would steal right-click -->
 <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
 <script>
     var canvas = document.getElementById('canvas');
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    // At the screen's real pixels, so dense phone screens stay sharp; capped as engine/src/Display.cpp does
+    var density = Math.min(Math.max(window.devicePixelRatio || 1, 1), 3);
+    canvas.width = Math.round(window.innerWidth * density);
+    canvas.height = Math.round(window.innerHeight * density);
     canvas.focus();
 
     var Module = {

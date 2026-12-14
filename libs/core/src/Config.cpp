@@ -52,6 +52,23 @@ namespace core
         }
     }
 
+    std::vector<std::string> Config::getKeys(const std::string& section) const
+    {
+        std::vector<std::string> keys;
+        const YAML::Node node = find(section);
+        if (node && node.IsMap())
+        {
+            for (const auto& entry : node)
+            {
+                if (entry.first.IsScalar())
+                {
+                    keys.push_back(entry.first.Scalar());
+                }
+            }
+        }
+        return keys;
+    }
+
     YAML::Node Config::find(const std::string& key) const
     {
         YAML::Node node;

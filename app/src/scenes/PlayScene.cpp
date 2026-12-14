@@ -1,13 +1,30 @@
 #include "PlayScene.h"
 
+#include <algorithm>
+
 #include <imgui.h>
 #include <raymath.h>
 #include <rlgl.h>
 
 #include <engine/Conversions.h>
+#include <engine/SceneManager.h>
+#include <engine/Touch.h>
 
 using engine::toCyclone;
 using engine::toRaylib;
+
+namespace
+{
+    constexpr cyclone::real LANDING_SPEED = 2; // A change of speed bigger than this in one step makes a sound
+}
+
+PlayScene::PlayScene(Session& session) : mSession(session)
+{
+    using Corner = engine::TouchControls::Corner;
+    mDropButton = mTouchControls.addButton({ .label = "Drop", .size = 1.3f, .color = ORANGE });
+    mResetButton = mTouchControls.addButton({ .label = "Reset", .place = { 1.4f, 0.0f } });
+    mPauseButton = mTouchControls.addButton({ .label = "II", .corner = Corner::TOP_RIGHT, .size = 0.8f });
+}
 
 void PlayScene::onEnter()
 {
@@ -65,6 +82,13 @@ void PlayScene::dropBox()
     const Quaternion tilt = QuaternionFromEuler((float)GetRandomValue(0, 314) / 100.0f, 0.0f, (float)GetRandomValue(0, 314) / 100.0f);
     addBox(position, { 0.5f, 0.5f, 0.5f }, ColorFromHSV((float)GetRandomValue(0, 360), 0.6f, 0.9f), tilt);
     mSession.boxesDropped++;
+    mSession.sounds.play("drop");
+}
+
+void PlayScene::pause()
+{
+    mSession.sounds.play("select");
+    push("pause");
 }
 
 void PlayScene::onFixedUpdate(double dt)
@@ -73,26 +97,37 @@ void PlayScene::onFixedUpdate(double dt)
     {
         pBox->previousPosition = pBox->body.getPosition();
         pBox->previousOrientation = pBox->body.getOrientation();
+        pBox->previousVelocity = pBox->body.getLinearVelocity();
     }
     mWorld.runPhysics((cyclone::real)dt);
+    if (std::any_of(mBoxes.begin(), mBoxes.end(), [](const auto& pBox) { return (pBox->body.getLinearVelocity() - pBox->previousVelocity).magnitude() > LANDING_SPEED; }))
+    {
+        mSession.sounds.play("land");
+    }
 }
 
 void PlayScene::onUpdate(double frameDt, double alpha)
 {
     mAlpha = (float)alpha;
-    mFlyCamera.update(getCamera(), (float)frameDt);
+    mTouchControls.update();
+    if (!engine::touch().isPrimary())
+    {
+        mTouchControls.hide();
+    }
+    mFlyCamera.update(getCamera(), (float)frameDt, mTouchControls.getStick());
 
-    if (IsKeyPressed(KEY_R))
+    const engine::Bindings& bindings = mSession.bindings;
+    if (bindings.isPressed(getInput(), "reset") || mTouchControls.isPressed(mResetButton))
     {
         resetScene();
     }
-    if (IsKeyPressed(KEY_SPACE))
+    if (bindings.isPressed(getInput(), "drop") || mTouchControls.isPressed(mDropButton))
     {
         dropBox();
     }
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_P))
+    if (bindings.isPressed(getInput(), "pause") || mTouchControls.isPressed(mPauseButton))
     {
-        push("pause");
+        pause();
     }
 }
 
@@ -118,20 +153,35 @@ void PlayScene::onDraw3D()
     }
 }
 
+void PlayScene::onDraw2D()
+{
+    // Not under the pause menu, where they don't do anything
+    if (getScenes().getCurrent() == this)
+    {
+        mTouchControls.draw();
+    }
+}
+
 void PlayScene::onGui()
 {
+    // On a phone the window would only cover the controls
+    if (mTouchControls.isVisible())
+    {
+        return;
+    }
+    const engine::Bindings& bindings = mSession.bindings;
     ImGui::Begin("Game");
     ImGui::Text("Boxes: %d (%u awake)", (int)mBoxes.size(), mWorld.getAwakeCount());
     ImGui::Text("Contacts: %u", mWorld.getContactCount());
-    if (ImGui::Button("Drop box (Space)"))
+    if (ImGui::Button(TextFormat("Drop box (%s)", bindings.getKeyLabel("drop").c_str())))
     {
         dropBox();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Reset (R)"))
+    if (ImGui::Button(TextFormat("Reset (%s)", bindings.getKeyLabel("reset").c_str())))
     {
         resetScene();
     }
-    ImGui::TextDisabled("Right mouse + WASD to fly the camera, Escape or P to pause");
+    ImGui::TextDisabled("Right mouse + WASD to fly the camera, %s to pause", bindings.getKeyLabel("pause").c_str());
     ImGui::End();
 }

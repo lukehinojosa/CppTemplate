@@ -8,6 +8,7 @@ param(
     [switch]$Sandbox,
     [switch]$Physics2D,
     [switch]$SkipTests,
+    [switch]$Audio,
     [switch]$GpuCompute
 )
 
@@ -58,7 +59,7 @@ function Get-CachedMsvc([string]$BuildDir)
     {
         return $null
     }
-    $line = Select-String -Path $cache -Pattern '^CMAKE_CXX_COMPILER:FILEPATH=(.+)$' | Select-Object -First 1
+    $line = Select-String -Path $cache -Pattern '^CMAKE_CXX_COMPILER:(?:FILEPATH|STRING)=(.+)$' | Select-Object -First 1
     if (-not $line)
     {
         return $null
@@ -179,6 +180,10 @@ if ($cachedCompiler -and $cachedCompiler -ne $compiler)
     Remove-Item (Join-Path $buildDir 'CMakeCache.txt'), (Join-Path $buildDir 'CMakeFiles') -Recurse -Force -ErrorAction SilentlyContinue
 }
 Invoke-Step 'Configure' { cmake --preset $preset @extraArgs }
+if ($Audio)
+{
+    Invoke-Step 'Sounds and music' { cmake --build --preset $preset --target audio }
+}
 Invoke-Step "Build ($Config)" { cmake --build --preset $preset }
 if (-not $SkipTests)
 {

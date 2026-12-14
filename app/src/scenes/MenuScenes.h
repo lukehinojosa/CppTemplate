@@ -8,14 +8,17 @@
 class TitleScene : public engine::Scene
 {
 public:
-    explicit TitleScene(const Session& session) : mSession(session) {}
+    explicit TitleScene(Session& session) : mSession(session) {}
 
 private:
+    void onEnter() override;
     void onUpdate(double frameDt, double alpha) override;
     void onDraw2D() override;
     void onGui() override;
 
-    const Session& mSession;
+    void play();
+
+    Session& mSession;
 
     // Handed to the play scene when it starts
     int mTowerHeight = 4;
@@ -24,9 +27,16 @@ private:
 // Drawn over the paused game, which stays on screen behind it
 class PauseScene : public engine::Scene
 {
+public:
+    explicit PauseScene(Session& session) : mSession(session) {}
+
 private:
     bool isOverlay() const override { return true; }
     void onUpdate(double frameDt, double alpha) override;
     void onDraw2D() override;
     void onGui() override;
+
+    void resume();
+
+    Session& mSession;
 };

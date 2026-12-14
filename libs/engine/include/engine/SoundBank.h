@@ -1,0 +1,73 @@
+#pragma once
+
+#include <map>
+#include <string>
+
+#include "Audio.h"
+#include "MusicFade.h"
+
+namespace core
+{
+    class Config;
+}
+
+namespace engine
+{
+    // Sounds and music played by name, mixed by a settings file rather than in code: volumes, a little variety in
+    // pitch, and music that drops under jingles and fades between tracks.
+    class SoundBank
+    {
+    public:
+        struct SoundSetting
+        {
+            float volume = 1.0f;
+            float vary = 0.0f; // How far the pitch wanders each time, so repeats don't sound identical
+            float duck = 0.0f; // Seconds the music stays quiet under it
+        };
+
+        struct MusicSetting
+        {
+            float volume = 1.0f;
+            float loopFrom = 0.0f; // Seconds in; what comes before plays only once
+        };
+
+        explicit SoundBank(AudioManager& audio) : mAudio(audio) {}
+
+#ifdef TEMPLATE_HAS_CONFIG
+        // Loads every sound and track the settings list, from sounds/<name>.wav and music/<name> in the folder.
+        // app/config/sounds.yaml shows the layout. Files that can't be read are logged and skipped.
+        void load(const core::Config& config, const std::string& assets = "assets");
+
+        // Only the volumes and other settings, to hear an edit without loading the files again
+        void readSettings(const core::Config& config);
+#endif
+
+        // The same without a settings file, for a sound already in the AudioManager
+        void setSound(const std::string& name, SoundSetting setting) { mSounds[name] = setting; }
+        void setMusic(const std::string& name, MusicSetting setting) { mMusic[name] = setting; }
+
+        void play(const std::string& name);
+
+        // Fades to a looping track, or cuts straight to it. Asking for the one already playing lets it carry on.
+        void playMusic(const std::string& name, bool cut = false);
+        void stopMusic();
+
+        // The player's own levels from 0 to 1, on top of the mix in the settings
+        void setLevels(float music, float effects);
+
+        // Every frame, to ease the music up and down
+        void update(float dt);
+
+    private:
+        AudioManager& mAudio;
+        std::map<std::string, SoundSetting> mSounds;
+        std::map<std::string, MusicSetting> mMusic;
+        std::map<std::string, double> mLastPlayed;
+        MusicFade mFade;
+        std::string mTrack; // What should be playing, once any fade is done
+        float mVolume = 1.0f;
+        float mDuckedMusic = 0.35f; // How loud music stays under a jingle
+        float mMusicLevel = 1.0f;
+        float mEffectsLevel = 1.0f;
+    };
+}

@@ -5,16 +5,19 @@ add_executable(tests
     CoreTests.cpp
     NetTests.cpp
     NetSocketTests.cpp
+    RollbackTests.cpp
     CycloneTests.cpp
     PhysicsTests.cpp
     AdvancedPhysicsTests.cpp
     Physics2DTests.cpp
     AiTests.cpp
     EngineTests.cpp
+    TouchTests.cpp
+    SynthTests.cpp
     SceneTests.cpp
     GpuTests.cpp
 )
-target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai engine doctest::doctest)
+target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai engine synth doctest::doctest)
 template_set_warnings(tests)
 
 if(TARGET net_sockets)

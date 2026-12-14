@@ -11,6 +11,7 @@ namespace engine
         float lookSensitivity = 0.2f;
         float sprintMultiplier = 3.0f;
 
-        void update(Camera3D& camera, float dt);
+        // stick is an extra way to move, such as TouchControls' stick: right is +x, back is +y
+        void update(Camera3D& camera, float dt, Vector2 stick = {});
     };
 }

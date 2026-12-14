@@ -11,3 +11,17 @@ physics:
 
 audio:
   master_volume: 0.8 # 0 to 1
+
+# Keys and controller buttons, separated by commas. Buttons go by Xbox's names or PlayStation's.
+controls:
+  keyboard:
+    drop: "Space"
+    reset: "R"
+    pause: "Escape, P"
+  gamepad:
+    drop: "A"
+    reset: "Back"
+    pause: "Start"
+
+debug:
+  frame_log: false # writes slow frames, and where their time went, to frame_log.txt beside the game

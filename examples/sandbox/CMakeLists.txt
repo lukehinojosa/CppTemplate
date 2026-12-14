@@ -4,7 +4,7 @@ add_executable(sandbox
     src/SandboxGame.cpp
     src/InputTranslator.cpp
 )
-target_link_libraries(sandbox PRIVATE engine net ai)
+target_link_libraries(sandbox PRIVATE engine net ai synth)
 if(TARGET net_sockets)
     target_link_libraries(sandbox PRIVATE net_sockets)
 endif()

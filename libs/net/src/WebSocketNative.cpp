@@ -2,6 +2,7 @@
 
 #include "net/WebSocket.h"
 
+#include <chrono>
 #include <deque>
 #include <mutex>
 
@@ -31,10 +32,20 @@ namespace net
         close();
     }
 
-    void WebSocket::open(const std::string& url)
+    void WebSocket::open(const std::string& url, const std::string& protocol)
     {
         close();
-        mpImpl->socket = std::make_shared<rtc::WebSocket>();
+        rtc::WebSocket::Configuration config;
+        if (!protocol.empty())
+        {
+            config.protocols = { protocol };
+        }
+        if (url.rfind("wss:", 0) == 0)
+        {
+            // Built with Mbed TLS, libdatachannel's own keepalive closes a secure socket that's been quiet for 10 seconds
+            config.pingInterval = std::chrono::milliseconds::zero();
+        }
+        mpImpl->socket = std::make_shared<rtc::WebSocket>(config);
 
         // Weak captures: libdatachannel calls these from its own thread, possibly after we are gone
         std::weak_ptr<Impl> weakImpl = mpImpl;

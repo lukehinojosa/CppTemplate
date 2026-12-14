@@ -17,11 +17,15 @@ if(TEMPLATE_NET_SOCKETS)
 endif()
 
 if(TEMPLATE_NET_RELAY)
-    # WebSocket relay: libdatachannel on desktop, the browser's WebSocket on the web
+    # WebSockets and WebRTC: libdatachannel on desktop, the browser's own on the web
     add_library(net_relay STATIC
         src/WebSocketNative.cpp
         src/WebSocketWeb.cpp
         src/RelayClient.cpp
+        src/PeerLinkNative.cpp
+        src/PeerLinkWeb.cpp
+        src/Rendezvous.cpp
+        src/PeerRoom.cpp
     )
     target_link_libraries(net_relay PUBLIC net PRIVATE nlohmann_json::nlohmann_json)
     target_compile_definitions(net_relay PUBLIC TEMPLATE_HAS_RELAY)

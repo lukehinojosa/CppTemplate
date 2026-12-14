@@ -15,6 +15,7 @@
 #include <core/EventSystem.h>
 #include <core/MemoryTracker.h>
 #include <engine/Conversions.h>
+#include <engine/Display.h>
 #include <engine/DrawUtils.h>
 
 #ifdef TEMPLATE_HAS_SOCKETS
@@ -149,6 +150,8 @@ void SandboxGame::onInit()
     resetScene();
     spawnFlock();
     buildPlayground();
+    mTrees.load(GenMeshCone(1.0f, 3.0f, 7), mLighting);
+    plantTrees();
     createUnitSprites();
     createSounds();
 
@@ -183,6 +186,8 @@ void SandboxGame::onShutdown()
     UnloadModel(mBoidModel);
     mUnits.deleteAllUnits();
     mBuffers.clear();
+    mTrees.unload();
+    mRoarSound.stop();
     mTerrain.unload();
     mSky.unload();
     mLighting.unload();
@@ -190,6 +195,29 @@ void SandboxGame::onShutdown()
 #ifdef TEMPLATE_HAS_GPU_COMPUTE
     unloadBalls();
 #endif
+}
+
+void SandboxGame::plantTrees()
+{
+    constexpr int TREES = 1500;
+    constexpr float CLEARING = 16.0f; // Kept free around the bouncing cube and the playground
+    const int reach = (int)(mTerrainSettings.size * 0.48f);
+    std::vector<engine::InstancedMesh::Copy> copies;
+    SetRandomSeed((unsigned int)mTerrainSettings.seed);
+    for (int i = 0; i < TREES; i++)
+    {
+        const float x = (float)GetRandomValue(-reach * 10, reach * 10) / 10.0f;
+        const float z = (float)GetRandomValue(-reach * 10, reach * 10) / 10.0f;
+        const float size = (float)GetRandomValue(40, 110) / 100.0f;
+        const unsigned char shade = (unsigned char)GetRandomValue(90, 150);
+        if (Vector2Length({ x, z }) < CLEARING || Vector2Distance({ x, z }, { mPlaygroundCenter.x, mPlaygroundCenter.z }) < CLEARING)
+        {
+            continue;
+        }
+        const Matrix scale = MatrixScale(size * 0.7f, size, size * 0.7f);
+        copies.push_back({ MatrixMultiply(scale, MatrixTranslate(x, mTerrain.getHeight(x, z) - 0.2f, z)), { 40, shade, 60, 255 } });
+    }
+    mTrees.setCopies(copies);
 }
 
 void SandboxGame::spawnFlock()
@@ -381,6 +409,7 @@ void SandboxGame::onUpdate(double frameDt, double alpha)
 #endif
 #ifdef TEMPLATE_HAS_RELAY
     mRelay.poll();
+    pollPeers();
 #endif
 }
 
@@ -407,6 +436,10 @@ void SandboxGame::drawScene()
     Matrix rotation = QuaternionToMatrix(engine::toRaylib(mBody.getOrientation()));
     mCubeModel.transform = MatrixMultiply(rotation, MatrixTranslate(mRenderPosition.x, mRenderPosition.y, mRenderPosition.z));
     DrawModel(mTerrain.getModel(), Vector3Zero(), 1.0f, WHITE);
+    if (mShowTrees)
+    {
+        mTrees.draw();
+    }
     DrawModel(mCubeModel, Vector3Zero(), 1.0f, ORANGE);
     drawPlayground();
 
@@ -848,7 +881,7 @@ void SandboxGame::onDraw2D()
 {
     mUnits.draw();
     DrawText("Right mouse + WASD fly | Left click add unit, middle delete, Enter toggle, F freeze, Backspace clear | Space pause | R reset | Esc quit",
-        12, GetScreenHeight() - 28, 18, RAYWHITE);
+        (int)(12.0f * engine::uiScale()), GetScreenHeight() - (int)(28.0f * engine::uiScale()), (int)(18.0f * engine::uiScale()), RAYWHITE);
 }
 
 void SandboxGame::onGui()
@@ -868,12 +901,15 @@ void SandboxGame::onGui()
     ImGui::Checkbox("Shadows", &mShadows);
     ImGui::SameLine();
     ImGui::Checkbox("Flock", &mShowFlock);
+    ImGui::SameLine();
+    ImGui::Checkbox("Trees", &mShowTrees);
     ImGui::SliderInt("Terrain seed", &mTerrainSettings.seed, 0, 9999);
     ImGui::SliderFloat("Terrain height", &mTerrainSettings.height, 0.0f, 40.0f);
     if (ImGui::Button("Regenerate terrain"))
     {
         mTerrain.generate(mTerrainSettings);
         mTerrain.getModel().materials[0].shader = mLighting.getShader();
+        plantTrees();
         resetScene();
     }
     ImGui::Separator();
@@ -890,6 +926,7 @@ void SandboxGame::onGui()
         {
             getAudio().setMasterVolume(volume);
         }
+        drawRoarGui();
     }
     else
     {
@@ -901,11 +938,35 @@ void SandboxGame::onGui()
 #endif
 #ifdef TEMPLATE_HAS_RELAY
     drawRelayGui();
+    drawPeerGui();
 #endif
 #ifdef TEMPLATE_HAS_GPU_COMPUTE
     drawBallGui();
 #endif
     ImGui::End();
+}
+
+void SandboxGame::drawRoarGui()
+{
+    bool isOn = mRoarSound.isPlaying();
+    if (ImGui::Checkbox("Engine roar", &isOn))
+    {
+        if (isOn)
+        {
+            mRoarSound.start([this](float* pOut, unsigned int frames) { mRoar.fill(pOut, frames); });
+        }
+        else
+        {
+            mRoarSound.stop();
+        }
+    }
+    if (!mRoarSound.isPlaying())
+    {
+        return;
+    }
+    ImGui::SliderFloat("Throttle", &mThrottle, 0.0f, 1.0f);
+    ImGui::SliderFloat("Air", &mAir, 0.0f, 1.0f);
+    mRoar.set(mThrottle, mThrottle, mAir);
 }
 
 void SandboxGame::handleEvent(const core::Event& theEvent)
@@ -928,6 +989,10 @@ void SandboxGame::handleEvent(const core::Event& theEvent)
             // Tell the peer too, so both scenes restart together
             const std::uint8_t resetMessage = 1;
             mRelay.send(&resetMessage, 1);
+            for (int device : mPeerDevices)
+            {
+                mPeers.send(device, { resetMessage }, true);
+            }
         }
 #endif
         break;
@@ -1330,5 +1395,78 @@ void SandboxGame::drawRelayGui()
     }
     ImGui::TextWrapped("%s", mRelayStatus.c_str());
     ImGui::Text("Resets from peer: %d", mPeerResets);
+}
+
+void SandboxGame::pollPeers()
+{
+    mPeers.update(GetTime());
+    net::PeerRoom::Event event;
+    while (mPeers.poll(event))
+    {
+        switch (event.type)
+        {
+        case net::PeerRoom::EventType::JOINED:
+            mPeerDevices.insert(event.device);
+            mPeerStatus = "Connected (press R to reset every scene)";
+            break;
+        case net::PeerRoom::EventType::LEFT:
+            mPeerDevices.erase(event.device);
+            mPeerStatus = "A guest left";
+            break;
+        case net::PeerRoom::EventType::MESSAGE:
+            if (!event.data.empty() && event.data[0] == 1)
+            {
+                resetScene();
+                mPeerResets++;
+            }
+            break;
+        case net::PeerRoom::EventType::FAILED:
+            mPeerDevices.clear();
+            mPeerStatus = event.reason;
+            break;
+        case net::PeerRoom::EventType::GUEST_FAILED:
+            mPeerStatus = "Someone couldn't connect: " + event.reason;
+            break;
+        }
+    }
+}
+
+void SandboxGame::drawPeerGui()
+{
+    ImGui::Separator();
+    ImGui::Text("Online lobby (no server needed)");
+    ImGui::PushID("peers");
+    if (ImGui::Button("Host"))
+    {
+        mPeerDevices.clear();
+        mPeers.host();
+        mPeerStatus = "Hosting, share the code";
+    }
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(90.0f);
+    ImGui::InputText("##code", mPeerCode, sizeof(mPeerCode), ImGuiInputTextFlags_CharsUppercase);
+    ImGui::SameLine();
+    if (ImGui::Button("Join"))
+    {
+        mPeerDevices.clear();
+        mPeers.join(net::PeerRoom::normalizeCode(mPeerCode));
+        mPeerStatus = "Looking for the host";
+    }
+    if (mPeers.isActive())
+    {
+        ImGui::SameLine();
+        if (ImGui::Button("Leave"))
+        {
+            mPeerDevices.clear();
+            mPeers.close();
+            mPeerStatus = "Not connected";
+        }
+    }
+    if (mPeers.isActive() && mPeers.isHost())
+    {
+        ImGui::Text("Code: %s  Guests: %d  Relays: %d of %d", mPeers.getCode().c_str(), (int)mPeerDevices.size(), mPeers.getRelaysUp(), mPeers.getRelayCount());
+    }
+    ImGui::TextWrapped("%s%s", mPeerStatus.c_str(), mPeers.isRelayed() ? " (through a relay)" : "");
+    ImGui::PopID();
 }
 #endif

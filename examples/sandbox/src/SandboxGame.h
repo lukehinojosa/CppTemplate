@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -11,10 +12,13 @@
 #include <engine/FlyCamera.h>
 #include <engine/Game.h>
 #include <engine/GraphicsBufferManager.h>
+#include <engine/InstancedMesh.h>
 #include <engine/Lighting.h>
+#include <engine/LiveSound.h>
 #include <engine/Sky.h>
 #include <engine/Terrain.h>
 #include <engine/Unit.h>
+#include <synth/Roar.h>
 
 #include "InputTranslator.h"
 
@@ -26,6 +30,7 @@
 #endif
 
 #ifdef TEMPLATE_HAS_RELAY
+#include <net/PeerRoom.h>
 #include <net/RelayClient.h>
 #endif
 
@@ -85,6 +90,8 @@ private:
     void spawnFlock();
     void createUnitSprites();
     void createSounds();
+    void drawRoarGui();
+    void plantTrees();
     void handleUnitEvent(const core::Event& theEvent);
     void drawScene();
     void buildPlayground();
@@ -119,7 +126,15 @@ private:
     engine::Terrain mTerrain;
     engine::TerrainSettings mTerrainSettings;
     bool mShadows = true;
+    engine::InstancedMesh mTrees;
+    bool mShowTrees = true;
     float mTimeOfDay = 0.15f; // 0 sunrise, 0.25 noon, 0.5 sunset, 0.75 midnight
+
+    // The roar comes first, as the sound playing it must stop before it goes
+    synth::Roar mRoar;
+    engine::LiveSound mRoarSound;
+    float mThrottle = 0.0f;
+    float mAir = 1.0f;
 
     cyclone::World mPhysics{ 4096 };
     cyclone::BoxCollider mPlatform;
@@ -209,5 +224,13 @@ private:
     std::string mRelayStatus = "Not connected";
     std::string mLobbyCode;
     int mPeerResets = 0;
+
+    void pollPeers();
+    void drawPeerGui();
+
+    net::PeerRoom mPeers{ "cpptemplate-sandbox" };
+    std::set<int> mPeerDevices;
+    char mPeerCode[16] = "";
+    std::string mPeerStatus = "Not connected";
 #endif
 };

@@ -2,6 +2,7 @@
 
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include <yaml-cpp/yaml.h>
 
@@ -36,6 +37,9 @@ namespace core
                 return fallback;
             }
         }
+
+        // The names directly under a section, such as every sound listed under "sounds"; empty if it isn't there
+        std::vector<std::string> getKeys(const std::string& section) const;
 
         bool isLoaded() const { return !mLoadedPath.empty(); }
         const std::string& getLoadedPath() const { return mLoadedPath; }

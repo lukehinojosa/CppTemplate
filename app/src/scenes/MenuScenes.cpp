@@ -2,8 +2,10 @@
 
 #include <imgui.h>
 
+#include <engine/Display.h>
 #include <engine/Game.h>
 #include <engine/SceneManager.h>
+#include <engine/Touch.h>
 
 namespace
 {
@@ -12,34 +14,49 @@ namespace
     // A small window in the middle of the screen, sized to its buttons
     bool beginCentredWindow(const char* name)
     {
-        ImGui::SetNextWindowPos({ (float)GetScreenWidth() / 2, (float)GetScreenHeight() / 2 + 40.0f }, ImGuiCond_Always, { 0.5f, 0.5f });
+        // ImGui works in GUI units, which its display size is in too
+        const ImVec2 screen = ImGui::GetIO().DisplaySize;
+        ImGui::SetNextWindowPos({ screen.x / 2, screen.y / 2 + 40.0f }, ImGuiCond_Always, { 0.5f, 0.5f });
         return ImGui::Begin(name, nullptr,
                             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
                                 ImGuiWindowFlags_NoSavedSettings);
     }
 
-    void drawCentredText(const char* text, int y, int size, Color color)
+    // Sizes and distances are in GUI units, so the text keeps its place beside ImGui's windows at any resolution
+    void drawCentredText(const char* text, float fromMiddle, float size, Color color)
     {
-        DrawText(text, (GetScreenWidth() - MeasureText(text, size)) / 2, y, size, color);
+        const float scale = engine::uiScale();
+        const int pixels = (int)(size * scale);
+        DrawText(text, (GetScreenWidth() - MeasureText(text, pixels)) / 2, GetScreenHeight() / 2 + (int)(fromMiddle * scale), pixels, color);
     }
+}
+
+void TitleScene::onEnter()
+{
+    mSession.sounds.playMusic("theme");
+}
+
+void TitleScene::play()
+{
+    mSession.sounds.play("start");
+    switchTo("play", mTowerHeight, kFade);
 }
 
 void TitleScene::onUpdate(double, double)
 {
     if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE))
     {
-        switchTo("play", mTowerHeight, kFade);
+        play();
     }
 }
 
 void TitleScene::onDraw2D()
 {
-    drawCentredText(getConfig().title.c_str(), GetScreenHeight() / 2 - 90, 48, RAYWHITE);
-    drawCentredText("Press Enter to play", GetScreenHeight() / 2 - 30, 20, GRAY);
+    drawCentredText(getConfig().title.c_str(), -90.0f, 48.0f, RAYWHITE);
+    drawCentredText(engine::touch().isPrimary() ? "Tap Play to start" : "Press Enter to play", -30.0f, 20.0f, GRAY);
     if (mSession.gamesStarted > 0)
     {
-        drawCentredText(TextFormat("Games this run: %d   Boxes dropped: %d", mSession.gamesStarted, mSession.boxesDropped),
-                        GetScreenHeight() / 2 + 110, 20, LIGHTGRAY);
+        drawCentredText(TextFormat("Games this run: %d   Boxes dropped: %d", mSession.gamesStarted, mSession.boxesDropped), 110.0f, 20.0f, LIGHTGRAY);
     }
 }
 
@@ -51,7 +68,7 @@ void TitleScene::onGui()
         ImGui::SliderInt("##height", &mTowerHeight, 1, 10, "Tower of %d");
         if (ImGui::Button("Play", { 160.0f, 0.0f }))
         {
-            switchTo("play", mTowerHeight, kFade);
+            play();
         }
 #ifndef __EMSCRIPTEN__
         if (ImGui::Button("Quit", { 160.0f, 0.0f }))
@@ -65,16 +82,22 @@ void TitleScene::onGui()
 
 void PauseScene::onUpdate(double, double)
 {
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_P))
+    if (mSession.bindings.isPressed(getInput(), "pause"))
     {
-        pop();
+        resume();
     }
+}
+
+void PauseScene::resume()
+{
+    mSession.sounds.play("back");
+    pop();
 }
 
 void PauseScene::onDraw2D()
 {
     DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Fade(BLACK, 0.5f));
-    drawCentredText("Paused", GetScreenHeight() / 2 - 90, 40, RAYWHITE);
+    drawCentredText("Paused", -90.0f, 40.0f, RAYWHITE);
 }
 
 void PauseScene::onGui()
@@ -83,7 +106,7 @@ void PauseScene::onGui()
     {
         if (ImGui::Button("Resume", { 160.0f, 0.0f }))
         {
-            pop();
+            resume();
         }
         if (ImGui::Button("Restart", { 160.0f, 0.0f }))
         {

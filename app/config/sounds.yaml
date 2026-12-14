@@ -1,0 +1,17 @@
+# How the sounds and music are mixed: edit and re-run, no rebuild needed. tools/make_audio makes the files.
+
+volume: 1.0 # of every sound effect
+ducked_music: 0.35 # how loud the music stays under a sound with duck
+
+# From assets/sounds/<name>.wav. vary is how far the pitch wanders each time, and duck is how many seconds the music
+# stays quiet under it.
+sounds:
+  select: { volume: 0.8 }
+  back: { volume: 0.8 }
+  drop: { volume: 0.9, vary: 0.08 }
+  land: { volume: 0.9, vary: 0.12 }
+  start: { volume: 0.9, duck: 1.0 }
+
+# From assets/music/<name>, as .qoa, .ogg, .mp3 or .wav. Everything before loop_from, in seconds, plays only once.
+music:
+  theme: { volume: 0.6, loop_from: 3.87094 }

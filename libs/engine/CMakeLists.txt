@@ -58,8 +58,7 @@ if(EMSCRIPTEN)
 else()
     target_sources(engine PRIVATE src/PlatformDesktop.cpp)
     set(openGlHeaderDir ${CMAKE_CURRENT_SOURCE_DIR}/src/opengl/desktop)
-    # GLFW's header, for controller details raylib doesn't pass on; GLFW itself is built into raylib
-    target_include_directories(engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/raylib/src/external/glfw/include)
+    target_link_libraries(engine PRIVATE SDL3::SDL3) # For window settings and controller details raylib doesn't pass on
 endif()
 # One file per graphics library, the only one that gets to see its header, so nothing else can come to depend on it
 target_sources(engine PRIVATE src/opengl/GraphicsOpenGl.cpp)
@@ -82,7 +81,7 @@ if(TEMPLATE_VR AND WIN32)
         src/openxr/OpenXrSession.cpp
         src/openxr/OpenXrTools.cpp
     )
-    target_link_libraries(engine PRIVATE openxr_loader)
+    target_link_libraries(engine PRIVATE openxr_loader opengl32) # The session is given the window's OpenGL
 elseif(TEMPLATE_VR AND EMSCRIPTEN)
     set(webXrLibrary ${CMAKE_CURRENT_SOURCE_DIR}/src/webxr/WebXr.js)
     target_sources(engine PRIVATE src/webxr/HeadsetWebXr.cpp)

@@ -17,6 +17,10 @@ namespace engine::platform
     // Runs one frame of the loop the browser was given, for when a headset decides when frames come
     void runFrame();
 
+    // Settings raylib leaves alone, from just before and just after it opens the window
+    void prepareWindow();
+    void finishWindow();
+
     // The page's size in its own pixels, or the window's on desktop
     Vector2 pageSize();
     float pixelDensity();
@@ -33,8 +37,8 @@ namespace engine::platform
     std::string loadText(const std::string& name);
     void removeText(const std::string& name);
 
-    // Null when the controller has no ID, as in the browser
-    [[nodiscard]] const char* gamepadGuid(int gamepad);
+    // Empty when the controller has no ID, as in the browser
+    std::string gamepadGuid(int gamepad);
     [[nodiscard]] bool hasGamepadLayout(int gamepad);
     InputSystem::RawButtons rawButtons(int gamepad);
     InputSystem::RawAxes rawAxes(int gamepad);

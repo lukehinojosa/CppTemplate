@@ -30,7 +30,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
 | `libs/synth/` | Builds sound effects and whole songs from code, with nothing to download or record |
 | `libs/video/` | Looping MPEG-1 video drawn as a texture; `-DTEMPLATE_VIDEO=OFF` leaves it out |
-| `libs/vendor/` | Third-party code: raylib, Dear ImGui, rlImGui, FastNoiseLite. `CHANGES.md` there lists what we changed in it. |
+| `libs/vendor/` | Third-party code: raylib, Dear ImGui, rlImGui, FastNoiseLite. `CHANGES.md` there lists what we changed in it. On desktop, raylib uses SDL3 for the window, keyboard, mouse and controllers; CMake downloads it (14 MB) the first time you build. |
 | `tests/` | Unit tests for every library |
 | `server/` | The WebSocket relay server |
 | `tools/` | The install script, the coding rule checks, `build_shaders.py`, which converts the shaders, and `make_audio`, which makes the game's sounds and music |
@@ -152,7 +152,7 @@ Open the folder and enable the `Windows Debug`, `Windows Release`, or `Web` prof
 <summary><b>Linux (Ubuntu 24.04)</b></summary>
 
 ```bash
-sudo apt install build-essential cmake ninja-build git libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
+sudo apt install build-essential cmake ninja-build git libx11-dev libxext-dev libxfixes-dev libxrandr-dev libxcursor-dev libxi-dev libgl1-mesa-dev
 ```
 
 ```bash
@@ -164,6 +164,6 @@ cmake --preset release && cmake --build --preset release && ctest --preset relea
 <details>
 <summary><b>Licenses</b></summary>
 
-Vendored and downloaded libraries keep their own licenses: raylib (zlib), Dear ImGui and rlImGui (MIT), FastNoiseLite (MIT), pl_mpeg (MIT), CPM.cmake (MIT), Asio (Boost), nlohmann_json (MIT), yaml-cpp (MIT), doctest (MIT), MbedTLS (Apache-2.0), libdatachannel (MPL-2.0). Choose a license for your own code before publishing.
+Vendored and downloaded libraries keep their own licenses: raylib and SDL (zlib), Dear ImGui and rlImGui (MIT), FastNoiseLite (MIT), pl_mpeg (MIT), CPM.cmake (MIT), Asio (Boost), nlohmann_json (MIT), yaml-cpp (MIT), doctest (MIT), MbedTLS (Apache-2.0), libdatachannel (MPL-2.0). Choose a license for your own code before publishing.
 
 </details>

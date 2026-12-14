@@ -1,7 +1,7 @@
 # Changes to vendored code
 
 Everything else in this folder is exactly as its authors released it. These changes have to be put back after updating
-the library they're in; configuring stops with an error if raylib's are missing.
+the library they're in; configuring stops with an error if any of raylib's are missing.
 
 ## raylib: `raylib/src/raylib.h`
 
@@ -30,3 +30,24 @@ fields, in the same order, with no constructors or default values.
 
 To see them as a diff, compare with the same release of raylib. If a new release changes one of these types, change the
 engine's to match.
+
+## raylib: `raylib/src/platforms/rcore_desktop_sdl.c`
+
+**Why:** this is raylib's window and input code for SDL, which every desktop build uses. It has a few bugs, and leaves
+out some things our input code needs.
+
+**What:** each place is marked `// CppTemplate`. If a new release of raylib has fixed one, leave ours out and lower the
+number of markers `libs/vendor/CMakeLists.txt` expects.
+
+1. `OpenGamepadSlot` is the one place controllers are opened, used at startup and when one is plugged in. A controller
+   SDL has no button layout for is still listed, so the game can ask the player for one, and every controller starts
+   with nothing pressed.
+2. `GetGamepadSdlId` tells the engine which of SDL's controllers is in a slot.
+3. Plugging in a controller that's already open no longer throws away the rest of that frame's input.
+4. Buttons in every slot are updated each frame, not only in as many slots as there are controllers.
+5. Mouse wheel movement is added up over a frame, instead of keeping only the last of it.
+6. Every character of typed text is kept, where only the first of each event was.
+7. The Menu key and the keypad's equals key work.
+8. Letting go of a locked cursor reports where the cursor is, where it used to be the corner until the mouse moved.
+9. Changing the cursor frees the one before.
+10. Restoring a maximized window clears raylib's flag for it, where it cleared an unrelated one.

@@ -225,7 +225,7 @@ static const KeyboardKey mapScancodeToKey[SCANCODE_MAPPED_NUM] = {
     KEY_KP_9,           // SDL_SCANCODE_KP_9
     KEY_KP_0,           // SDL_SCANCODE_KP_0
     KEY_KP_DECIMAL,     // SDL_SCANCODE_KP_PERIOD
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, KEY_KB_MENU, 0, KEY_KP_EQUAL, 0, 0, 0, 0, 0, 0, // CppTemplate: the menu key and the keypad's equals
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -449,6 +449,7 @@ void ClosePlatform(void);                                    // Close platform
 static KeyboardKey ConvertScancodeToKey(SDL_Scancode sdlScancode);  // Help convert SDL scancodes to raylib key
 static int GetCodepointNextSDL(const char *text, int *codepointSize); // Get next codepoint in a byte sequence and bytes processed
 static void UpdateTouchPointsSDL(SDL_TouchFingerEvent event); // Update CORE input touch point info from SDL touch data
+static void OpenGamepadSlot(int slot, SDL_JoystickID id);     // CppTemplate: one place that opens controllers
 
 //----------------------------------------------------------------------------------
 // Module Functions Declaration
@@ -1291,6 +1292,10 @@ void EnableCursor(void)
 
     ShowCursor();
     CORE.Input.Mouse.cursorLocked = false;
+
+    // CppTemplate: the cursor is back where it was locked, so say so without waiting for it to move
+    SDL_GetMouseState(&CORE.Input.Mouse.currentPosition.x, &CORE.Input.Mouse.currentPosition.y);
+    CORE.Input.Mouse.previousPosition = CORE.Input.Mouse.currentPosition;
 }
 
 // Disable cursor (lock cursor)
@@ -1401,8 +1406,11 @@ void SetMousePosition(int x, int y)
 // Set mouse cursor
 void SetMouseCursor(int cursor)
 {
+    // CppTemplate: free the one before, which was lost each time
+    SDL_Cursor *previous = platform.cursor;
     platform.cursor = SDL_CreateSystemCursor(CursorsLUT[cursor]);
     SDL_SetCursor(platform.cursor);
+    if (previous != NULL) SDL_FreeCursor(previous);
 
     CORE.Input.Mouse.cursor = cursor;
 }
@@ -1439,7 +1447,8 @@ void PollInputEvents(void)
     else CORE.Input.Mouse.previousPosition = CORE.Input.Mouse.currentPosition;
 
     // Reset last gamepad button/axis registered state
-    for (int i = 0; (i < SDL_NumJoysticks()) && (i < MAX_GAMEPADS); i++)
+    // CppTemplate: every slot, as one past the number connected can be in use after another was unplugged
+    for (int i = 0; i < MAX_GAMEPADS; i++)
     {
         // Check if gamepad is available
         if (CORE.Input.Gamepad.ready[i])
@@ -1603,7 +1612,8 @@ void PollInputEvents(void)
                         #ifdef USING_VERSION_SDL3
                         if (!FLAG_IS_SET(SDL_GetWindowFlags(platform.window), SDL_WINDOW_MAXIMIZED))
                         {
-                            if (FLAG_IS_SET(CORE.Window.flags, SDL_WINDOW_MAXIMIZED)) FLAG_CLEAR(CORE.Window.flags, SDL_WINDOW_MAXIMIZED);
+                            // CppTemplate: raylib's flag, not SDL's
+                            if (FLAG_IS_SET(CORE.Window.flags, FLAG_WINDOW_MAXIMIZED)) FLAG_CLEAR(CORE.Window.flags, FLAG_WINDOW_MAXIMIZED);
                         }
                         #endif
                     } break;
@@ -1673,19 +1683,12 @@ void PollInputEvents(void)
             {
                 // NOTE: event.text.text data comes an UTF-8 text sequence but register codepoints (int)
 
-                // Check if there is space available in the queue
-                if (CORE.Input.Keyboard.charPressedQueueCount < MAX_CHAR_PRESSED_QUEUE)
+                // CppTemplate: every character, as one event can hold a whole word
+                const char *text = event.text.text;
+                size_t textLen = strlen(text);
+                while ((textLen > 0) && (CORE.Input.Keyboard.charPressedQueueCount < MAX_CHAR_PRESSED_QUEUE))
                 {
-                    // Add character (codepoint) to the queue
-                #if defined(USING_VERSION_SDL3)
-                    size_t textLen = strlen(event.text.text);
-                    unsigned int codepoint = (unsigned int)SDL_StepUTF8(&event.text.text, &textLen);
-                #else
-                    int codepointSize = 0;
-                    int codepoint = GetCodepointNextSDL(event.text.text, &codepointSize);
-                #endif
-
-                    CORE.Input.Keyboard.charPressedQueue[CORE.Input.Keyboard.charPressedQueueCount] = codepoint;
+                    CORE.Input.Keyboard.charPressedQueue[CORE.Input.Keyboard.charPressedQueueCount] = (int)SDL_StepUTF8(&text, &textLen);
                     CORE.Input.Keyboard.charPressedQueueCount++;
                 }
             } break;
@@ -1720,8 +1723,9 @@ void PollInputEvents(void)
             case SDL_MOUSEWHEEL:
             {
 #if defined(USING_VERSION_SDL3)
-                CORE.Input.Mouse.currentWheelMove.x = event.wheel.x;
-                CORE.Input.Mouse.currentWheelMove.y = event.wheel.y;
+                // CppTemplate: added up, as several can come in one frame
+                CORE.Input.Mouse.currentWheelMove.x += event.wheel.x;
+                CORE.Input.Mouse.currentWheelMove.y += event.wheel.y;
 #else
                 CORE.Input.Mouse.currentWheelMove.x = event.wheel.preciseX;
                 CORE.Input.Mouse.currentWheelMove.y = event.wheel.preciseY;
@@ -1769,36 +1773,17 @@ void PollInputEvents(void)
             {
                 int jid = event.jdevice.which; // Joystick device index
 
-                // Check if already added at InitPlatform
+                // CppTemplate: skips a controller that's already open, where this used to leave without reading the rest
+                int slot = MAX_GAMEPADS;
+                for (int i = MAX_GAMEPADS - 1; i >= 0; i--)
+                {
+                    if (!CORE.Input.Gamepad.ready[i]) slot = i;
+                }
                 for (int i = 0; i < MAX_GAMEPADS; i++)
                 {
-                    if (jid == platform.gamepadId[i]) return;
+                    if (CORE.Input.Gamepad.ready[i] && (jid == platform.gamepadId[i])) slot = MAX_GAMEPADS;
                 }
-
-                int nextAvailableSlot = 0;
-                while (nextAvailableSlot < MAX_GAMEPADS && CORE.Input.Gamepad.ready[nextAvailableSlot])
-                {
-                    nextAvailableSlot++;
-                }
-
-                if ((nextAvailableSlot < MAX_GAMEPADS) && !CORE.Input.Gamepad.ready[nextAvailableSlot])
-                {
-                    platform.gamepad[nextAvailableSlot] = SDL_GameControllerOpen(jid);
-                    platform.gamepadId[nextAvailableSlot] = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(platform.gamepad[nextAvailableSlot]));
-
-                    if (platform.gamepad[nextAvailableSlot])
-                    {
-                        CORE.Input.Gamepad.ready[nextAvailableSlot] = true;
-                        CORE.Input.Gamepad.axisCount[nextAvailableSlot] = SDL_JoystickNumAxes(SDL_GameControllerGetJoystick(platform.gamepad[nextAvailableSlot]));
-                        CORE.Input.Gamepad.axisState[nextAvailableSlot][GAMEPAD_AXIS_LEFT_TRIGGER] = -1.0f;
-                        CORE.Input.Gamepad.axisState[nextAvailableSlot][GAMEPAD_AXIS_RIGHT_TRIGGER] = -1.0f;
-                        memset(CORE.Input.Gamepad.name[nextAvailableSlot], 0, MAX_GAMEPAD_NAME_LENGTH);
-                        const char *controllerName = SDL_GameControllerNameForIndex(nextAvailableSlot);
-                        if (controllerName != NULL) snprintf(CORE.Input.Gamepad.name[nextAvailableSlot], MAX_GAMEPAD_NAME_LENGTH, "%s", controllerName);
-                        else memcpy(CORE.Input.Gamepad.name[nextAvailableSlot], "noname", 6);
-                    }
-                    else TRACELOG(LOG_WARNING, "PLATFORM: Unable to open game controller [ERROR: %s]", SDL_GetError());
-                }
+                if (slot < MAX_GAMEPADS) OpenGamepadSlot(slot, jid);
             } break;
             case SDL_JOYDEVICEREMOVED:
             {
@@ -1808,7 +1793,10 @@ void PollInputEvents(void)
                 {
                     if (platform.gamepadId[i] == jid)
                     {
-                        SDL_GameControllerClose(platform.gamepad[i]);
+                        // CppTemplate: one without a layout was opened as a joystick
+                        if (platform.gamepad[i] != NULL) SDL_GameControllerClose(platform.gamepad[i]);
+                        else SDL_CloseJoystick(SDL_GetJoystickFromID(jid));
+                        platform.gamepad[i] = NULL;
                         CORE.Input.Gamepad.ready[i] = false;
                         memset(CORE.Input.Gamepad.name[i], 0, MAX_GAMEPAD_NAME_LENGTH);
                         platform.gamepadId[i] = -1;
@@ -2155,29 +2143,9 @@ int InitPlatform(void)
 
     for (int i = 0; (i < numJoysticks) && (i < MAX_GAMEPADS); i++)
     {
-#if defined(USING_VERSION_SDL3)
-        platform.gamepad[i] = SDL_OpenGamepad(joysticks[i]);
-#else
-        platform.gamepad[i] = SDL_GameControllerOpen(i);
-#endif
-        platform.gamepadId[i] = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(platform.gamepad[i]));
-
-        if (platform.gamepad[i])
-        {
-            CORE.Input.Gamepad.ready[i] = true;
-            CORE.Input.Gamepad.axisCount[i] = SDL_JoystickNumAxes(SDL_GameControllerGetJoystick(platform.gamepad[i]));
-            CORE.Input.Gamepad.axisState[i][GAMEPAD_AXIS_LEFT_TRIGGER] = -1.0f;
-            CORE.Input.Gamepad.axisState[i][GAMEPAD_AXIS_RIGHT_TRIGGER] = -1.0f;
-#if defined(USING_VERSION_SDL3)
-            const char *joystickName = SDL_GetJoystickNameForID(joysticks[i]);
-#else
-            const char *joystickName = SDL_GameControllerNameForIndex(i);
-#endif
-            snprintf(CORE.Input.Gamepad.name[i], MAX_GAMEPAD_NAME_LENGTH, "%s", joystickName);
-            CORE.Input.Gamepad.name[i][MAX_GAMEPAD_NAME_LENGTH - 1] = '\0';
-        }
-        else TRACELOG(LOG_WARNING, "PLATFORM: Unable to open game controller [ERROR: %s]", SDL_GetError());
+        OpenGamepadSlot(i, joysticks[i]); // CppTemplate
     }
+    SDL_free(joysticks); // CppTemplate
 
     // Disable mouse events being interpreted as touch events
     // NOTE: This is wanted because there are SDL_FINGER* events available which provide unique data
@@ -2307,4 +2275,35 @@ static void UpdateTouchPointsSDL(SDL_TouchFingerEvent event)
 #endif
 
     for (int i = CORE.Input.Touch.pointCount; i < MAX_TOUCH_POINTS; i++) CORE.Input.Touch.currentTouchState[i] = 0;
+}
+
+// CppTemplate: open a controller, or keep it as a plain joystick when SDL knows no layout for it
+static void OpenGamepadSlot(int slot, SDL_JoystickID id)
+{
+    platform.gamepad[slot] = SDL_IsGamepad(id)? SDL_OpenGamepad(id) : NULL;
+    SDL_Joystick *joystick = (platform.gamepad[slot] != NULL)? SDL_GetGamepadJoystick(platform.gamepad[slot]) : SDL_OpenJoystick(id);
+    if (joystick == NULL)
+    {
+        TRACELOG(LOG_WARNING, "PLATFORM: Unable to open game controller [ERROR: %s]", SDL_GetError());
+        return;
+    }
+
+    platform.gamepadId[slot] = id;
+    CORE.Input.Gamepad.ready[slot] = true;
+    CORE.Input.Gamepad.axisCount[slot] = SDL_GetNumJoystickAxes(joystick);
+    memset(CORE.Input.Gamepad.currentButtonState[slot], 0, sizeof(CORE.Input.Gamepad.currentButtonState[slot]));
+    memset(CORE.Input.Gamepad.previousButtonState[slot], 0, sizeof(CORE.Input.Gamepad.previousButtonState[slot]));
+    memset(CORE.Input.Gamepad.axisState[slot], 0, sizeof(CORE.Input.Gamepad.axisState[slot]));
+    CORE.Input.Gamepad.axisState[slot][GAMEPAD_AXIS_LEFT_TRIGGER] = -1.0f;
+    CORE.Input.Gamepad.axisState[slot][GAMEPAD_AXIS_RIGHT_TRIGGER] = -1.0f;
+
+    const char *name = (platform.gamepad[slot] != NULL)? SDL_GetGamepadName(platform.gamepad[slot]) : SDL_GetJoystickName(joystick);
+    snprintf(CORE.Input.Gamepad.name[slot], MAX_GAMEPAD_NAME_LENGTH, "%s", (name != NULL)? name : "noname");
+}
+
+// CppTemplate: SDL's number for the controller raylib has in a slot, or 0, for what raylib doesn't pass on
+unsigned int GetGamepadSdlId(int gamepad)
+{
+    bool isOpen = (gamepad >= 0) && (gamepad < MAX_GAMEPADS) && CORE.Input.Gamepad.ready[gamepad];
+    return isOpen? platform.gamepadId[gamepad] : 0;
 }

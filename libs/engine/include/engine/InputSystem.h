@@ -51,13 +51,13 @@ namespace engine
         int getFirstGamepad() const;
 
         // The controller's USB vendor: 0x054C Sony, 0x057E Nintendo, 0x045E Microsoft. 0 when it can't be told,
-        // as in the browser or for Xbox pads read through XInput.
+        // as in the browser.
         int getGamepadVendor(int gamepad) const;
 
         // What the controller calls itself, such as "Xbox Controller"; empty when there is none
         std::string getGamepadName(int gamepad) const;
 
-        // GLFW's ID for the controller model, as used by SDL controller mappings; empty when unavailable
+        // SDL's ID for the controller model, as used by its controller mappings; empty when unavailable
         std::string getGamepadGuid(int gamepad) const;
 
         // False for a controller with no known button layout: raylib then reads none of its buttons or sticks

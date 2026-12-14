@@ -123,7 +123,9 @@ namespace engine
             prepareForHeadset();
         }
         listenForTouch();
+        platform::prepareWindow();
         InitWindow(mConfig.width, mConfig.height, mConfig.title.c_str());
+        platform::finishWindow();
         SetExitKey(KEY_NULL); // Quitting is the game's decision, not a hardcoded Escape
         if (raylibPaces)
         {

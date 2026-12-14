@@ -228,11 +228,12 @@ namespace engine
     {
         CORE_ASSERT(gamepad >= 0);
         // SDL-style GUIDs hold the vendor in bytes 4 and 5, low byte first
-        const char* pGuid = platform::gamepadGuid(gamepad);
+        const std::string guid = platform::gamepadGuid(gamepad);
+        const char* pVendor = guid.c_str() + 8;
         unsigned int low = 0;
         unsigned int high = 0;
-        if (pGuid == nullptr || std::strlen(pGuid) < 12 || std::from_chars(pGuid + 8, pGuid + 10, low, 16).ptr != pGuid + 10 ||
-            std::from_chars(pGuid + 10, pGuid + 12, high, 16).ptr != pGuid + 12)
+        if (guid.size() < 12 || std::from_chars(pVendor, pVendor + 2, low, 16).ptr != pVendor + 2 ||
+            std::from_chars(pVendor + 2, pVendor + 4, high, 16).ptr != pVendor + 4)
         {
             return 0;
         }
@@ -249,8 +250,7 @@ namespace engine
 
     std::string InputSystem::getGamepadGuid(int gamepad) const
     {
-        const char* pGuid = platform::gamepadGuid(gamepad);
-        return pGuid == nullptr ? std::string() : std::string(pGuid);
+        return platform::gamepadGuid(gamepad);
     }
 
     bool InputSystem::isDirectSwitchPro(int gamepad) const
@@ -260,8 +260,8 @@ namespace engine
             return false;
         }
         // The product sits after the vendor in the ID, low byte first: 0920 is the Pro Controller's 2009
-        const char* pGuid = platform::gamepadGuid(gamepad);
-        return pGuid != nullptr && std::strlen(pGuid) >= 20 && std::strncmp(pGuid + 16, "0920", 4) == 0;
+        const std::string guid = platform::gamepadGuid(gamepad);
+        return guid.size() >= 20 && guid.compare(16, 4, "0920") == 0;
     }
 
     bool InputSystem::isGamepadButtonDown(int gamepad, PadButton button) const

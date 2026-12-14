@@ -1,5 +1,9 @@
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
+if(NOT EMSCRIPTEN)
+    include(${CMAKE_SOURCE_DIR}/cmake/SdlDeps.cmake)
+    set(PLATFORM "SDL" CACHE STRING "raylib platform" FORCE)
+endif()
 add_subdirectory(raylib)
 
 # C++ code shares the engine's types with raylib, through a small change to its header; see CHANGES.md
@@ -9,6 +13,15 @@ if(NOT sharedTypesCount EQUAL 5)
     message(FATAL_ERROR "raylib.h has lost CppTemplate's changes, probably in an update. libs/vendor/CHANGES.md says how to put them back.")
 endif()
 target_compile_definitions(raylib INTERFACE RAYLIB_SHARED_TYPES RAYMATH_DISABLE_CPP_OPERATORS)
+if(NOT EMSCRIPTEN)
+    file(STRINGS raylib/src/platforms/rcore_desktop_sdl.c sdlChanges REGEX "CppTemplate")
+    list(LENGTH sdlChanges sdlChangesCount)
+    if(NOT sdlChangesCount EQUAL 14)
+        message(FATAL_ERROR "rcore_desktop_sdl.c has lost CppTemplate's changes, probably in an update. libs/vendor/CHANGES.md says how to put them back.")
+    endif()
+    # Pasting more than this is cut short; raylib's own limit is 1024
+    target_compile_definitions(raylib PRIVATE MAX_CLIPBOARD_BUFFER_LENGTH=65536)
+endif()
 target_include_directories(raylib INTERFACE $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/libs/engine/include>)
 
 if(EMSCRIPTEN)

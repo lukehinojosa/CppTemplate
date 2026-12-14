@@ -141,6 +141,14 @@ namespace engine::platform
         emscripten_set_main_loop_arg(pFrame, pGame, 0, true);
     }
 
+    void prepareWindow()
+    {
+    }
+
+    void finishWindow()
+    {
+    }
+
     void runFrame()
     {
         if (CORE_ASSERT(gLoop.pFrame != nullptr))
@@ -181,9 +189,9 @@ namespace engine::platform
         jsRemoveText(name.c_str());
     }
 
-    const char* gamepadGuid(int)
+    std::string gamepadGuid(int)
     {
-        return nullptr;
+        return {};
     }
 
     bool hasGamepadLayout(int gamepad)

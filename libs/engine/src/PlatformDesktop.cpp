@@ -24,6 +24,10 @@ namespace engine::platform
     {
     }
 
+    void runFrame()
+    {
+    }
+
     Vector2 pageSize()
     {
         return { (float)GetScreenWidth(), (float)GetScreenHeight() };

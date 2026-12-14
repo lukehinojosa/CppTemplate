@@ -21,7 +21,7 @@ uniform vec3 pointLightPosition[MAX_POINT_LIGHTS];
 uniform vec3 pointLightColor[MAX_POINT_LIGHTS];
 uniform float pointLightRange[MAX_POINT_LIGHTS];
 
-uniform sampler2D shadowMap;
+uniform sampler2DShadow shadowMap; // Compares for us, and blends the four nearest results
 uniform int shadowsEnabled;
 uniform float shadowTexel;
 
@@ -33,6 +33,11 @@ float sunShadow(vec3 normal, vec3 lightDir)
     {
         return 0.0;
     }
+    float facing = dot(normal, lightDir);
+    if (facing <= 0.0)
+    {
+        return 1.0;
+    }
     vec3 coords = fragPosLightSpace.xyz / fragPosLightSpace.w * 0.5 + 0.5;
     if (coords.z > 1.0 || coords.x < 0.0 || coords.x > 1.0 || coords.y < 0.0 || coords.y > 1.0)
     {
@@ -40,17 +45,14 @@ float sunShadow(vec3 normal, vec3 lightDir)
     }
 
     // Steeper light angles need more bias to avoid acne
-    float bias = max(0.004 * (1.0 - dot(normal, lightDir)), 0.0008);
-    float shadow = 0.0;
-    for (int x = -1; x <= 1; x++)
-    {
-        for (int y = -1; y <= 1; y++)
-        {
-            float closest = texture(shadowMap, coords.xy + vec2(float(x), float(y)) * shadowTexel).r;
-            shadow += coords.z - bias > closest ? 1.0 : 0.0;
-        }
-    }
-    return shadow / 9.0;
+    float bias = max(0.004 * (1.0 - facing), 0.0008);
+    float depth = coords.z - bias;
+    float reach = shadowTexel * 0.75;
+    float lit = texture(shadowMap, vec3(coords.xy + vec2(-reach, -reach), depth));
+    lit += texture(shadowMap, vec3(coords.xy + vec2(reach, -reach), depth));
+    lit += texture(shadowMap, vec3(coords.xy + vec2(-reach, reach), depth));
+    lit += texture(shadowMap, vec3(coords.xy + vec2(reach, reach), depth));
+    return 1.0 - lit * 0.25;
 }
 
 vec3 blinnPhong(vec3 normal, vec3 lightDir, vec3 viewDir, vec3 color)
@@ -79,6 +81,10 @@ void main()
         }
         vec3 toLight = pointLightPosition[i] - fragPosition;
         float distance = length(toLight);
+        if (distance >= pointLightRange[i])
+        {
+            continue;
+        }
         // Smooth falloff that reaches zero at the light's range
         float falloff = clamp(1.0 - distance / pointLightRange[i], 0.0, 1.0);
         falloff *= falloff;

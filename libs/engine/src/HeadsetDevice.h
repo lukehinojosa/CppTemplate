@@ -12,6 +12,7 @@ namespace engine
     struct HeadsetEye
     {
         RenderTexture2D target{}; // To draw into; only its id and size mean anything
+        Rectangle area{}; // This eye's part of it, in pixels from the top left
         Pose pose;
         ViewEdges edges;
     };
@@ -38,14 +39,20 @@ namespace engine
         HeadsetDevice(const HeadsetDevice&) = delete;
         HeadsetDevice& operator=(const HeadsetDevice&) = delete;
 
-        [[nodiscard]] virtual bool start(HeadsetOrigin origin) = 0;
+        // The frame rate is a wish, which some kinds leave to their own software; 0 for none
+        [[nodiscard]] virtual bool start(HeadsetOrigin origin, float frameRate) = 0;
         // False once the headset has gone for good and should be let go of
         [[nodiscard]] virtual bool isAlive() const = 0;
         [[nodiscard]] virtual bool isPacing() const = 0;
 
+        // For kinds that let the game choose: the lowest rate from this one up, or 0 if there's none
+        [[nodiscard]] virtual float findFrameRate(float) const { return 0.0f; }
+        virtual void askForFrameRate(float) {}
+
         virtual void beginFrame(HeadsetFrame& frame) = 0;
         // Reads where the eyes are as late as possible, and gets something to draw them into
         [[nodiscard]] virtual bool openEyes(HeadsetFrame& frame, const EyeDetail& detail) = 0;
+        // The left eye's picture, or an empty one if it can't be shown anywhere else
         virtual EyePicture closeEyes() = 0;
         virtual void endFrame() = 0;
         virtual void rumble(Hand hand, float strength, float seconds) = 0;
@@ -53,4 +60,7 @@ namespace engine
 
     // Null when this build has no VR
     [[nodiscard]] std::unique_ptr<HeadsetDevice> makeHeadsetDevice();
+
+    // Comes before the window opens, when the game means to start in VR
+    void prepareForHeadset();
 }

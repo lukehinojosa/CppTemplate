@@ -6,4 +6,8 @@ namespace engine
     {
         return nullptr;
     }
+
+    void prepareForHeadset()
+    {
+    }
 }

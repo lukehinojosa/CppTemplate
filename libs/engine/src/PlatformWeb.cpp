@@ -119,13 +119,32 @@ EM_JS_DEPS(enginePlatform, "$UTF8ToString,$stringToUTF8,$stringToNewUTF8");
 
 namespace engine::platform
 {
+    namespace
+    {
+        struct Loop
+        {
+            void (*pFrame)(void* pGame) = nullptr;
+            void* pGame = nullptr;
+        };
+        Loop gLoop;
+    }
+
     void giveLoopToBrowser(void (*pFrame)(void* pGame), void* pGame)
     {
         if (!CORE_ASSERT(pFrame != nullptr) || !CORE_ASSERT(pGame != nullptr))
         {
             return;
         }
+        gLoop = { pFrame, pGame };
         emscripten_set_main_loop_arg(pFrame, pGame, 0, true);
+    }
+
+    void runFrame()
+    {
+        if (CORE_ASSERT(gLoop.pFrame != nullptr))
+        {
+            gLoop.pFrame(gLoop.pGame);
+        }
     }
 
     Vector2 pageSize()
@@ -140,7 +159,8 @@ namespace engine::platform
 
     const char* shaderHeader()
     {
-        return "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n";
+        return "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n"
+               "precision highp sampler2DShadow;\n";
     }
 
     bool saveText(const std::string& name, const std::string& text)

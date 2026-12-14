@@ -38,24 +38,28 @@ Windows 10/11, from the repo folder in File Explorer:
 ## Drawing the 3D scene
 
 - `onDraw3D()` draws the scene once for each view, starting with one: the game's camera over the whole window. `onArrangeViews()` can change the list, for split screen, a map in a corner, or drawing into a texture; the sandbox's "Map" box shows how.
+- Draw solid things first, then `Sky`, then anything see-through, so no pixel is worked out just to be covered up. `InstancedMesh` skips copies out of sight, and `Frustum` tells you whether anything else is.
 - Only draw in `onDraw3D()`, and move things in `onUpdate()`, as it may run several times a frame. For what depends on where the scene is seen from, use `getView().position` rather than the camera's.
 
 ## Picture quality
 
 - `graphics.quality` in `game.yaml` is `low`, `medium` or `high`, and players can change it on the title screen. It sets the 3D scene's resolution, how smooth edges are, how sharp shadows are and how far away things are drawn. The GUI and 2D drawing stay sharp at every level.
-- `graphics.auto_resolution` lowers the resolution further while frames are late because of the graphics card, and raises it again when there's room. It works in VR too. Some browsers don't say how long the card takes; there the resolution stays as set.
+- `graphics.auto_resolution` lowers the resolution further while frames are late because of the graphics card, and raises it again when there's room. It works in VR too. Some browsers don't say how long the card takes; a headset there tries a lower resolution and keeps it only if it helped, and elsewhere the resolution stays as set.
 - In code, `setQuality()` changes it at any time, starting from `makeQuality()` or with numbers of your own. Pass `getQuality().shadowMapSize` to `Lighting::setShadowMapSize()` each frame, and skip things further than `drawDistance`.
 
 ## VR headsets
 
 On Windows, games run in any headset that works with OpenXR: through Virtual Desktop, SteamVR or Meta's own software. Set `vr: enabled: true` in `game.yaml`, or tick "VR headset" in the sandbox. Without a headset the game carries on in its window, and with one the window shows what the left eye sees.
 
+**In browsers** the same games run through WebXR, in the Quest's own browser or a desktop one with a headset connected. With `vr: enabled: true`, or the sandbox's box ticked, an "Enter VR" button appears on the page when there's a headset, as browsers only let the player start VR. The page has to be on https or localhost; `.\build.ps1 -Web -Run -Lan` serves it so a headset can open it. The page itself shows nothing of what the headset sees, and pressing the left stick stands in for the menu button, which browsers keep for themselves.
+
 - `onDraw3D()` runs once for each eye, so a game that draws through it needs no changes. `onDraw2D()` and Dear ImGui go on a panel that floats in front of the player; pointing at it works like a mouse, with the trigger to click and the stick to scroll.
 - The player's head starts at the camera and moves from there, so moving the camera moves the player. `vr: standing: true` puts the floor at the camera instead. The camera looking up or down is ignored, as tilting the world makes people ill. One unit is one metre.
 - The controllers count as a gamepad, so `Bindings` work as they are. `getHeadset()` gives what a gamepad hasn't got: `getHand()` for where each hand is and points, `getHead()`, and `rumble()`.
 - `FlyCamera::updateInHeadset()` flies with the left stick and turns in steps with the right.
+- Standalone headsets such as the Quest are far slower than a PC. In their browsers the game asks for a picture closer to the screen's own sharpness than the browser would choose. It starts at 72 frames a second and tries higher rates, such as 90 and 120, once the scene has been on time at full sharpness for a while; frames can be uneven for a second or two when one turns out to be too much. `vr: frame_rate:` sets a fixed rate instead.
 - Everything is drawn twice at a high resolution, 60 to 120 times a second, so keep an eye on how much there is to draw.
-- `-DTEMPLATE_VR=OFF` leaves it out. The code for each kind of headset is behind `HeadsetDevice.h`, with OpenXR's in `libs/engine/src/openxr/`.
+- `-DTEMPLATE_VR=OFF` leaves it out. The code for each kind of headset is behind `HeadsetDevice.h`: OpenXR's in `libs/engine/src/openxr/`, and WebXR's in `webxr/` beside it.
 
 ## Screen sizes, phones and gamepads
 
@@ -123,6 +127,7 @@ From PowerShell in the repo root:
 | `.\build.ps1 -SkipTests` | Skips the unit tests |
 | `.\build.ps1 -Audio` | Also makes the sounds and music again |
 | `.\build.ps1 -Web -Run` | Browser build, served on :8080 |
+| `.\build.ps1 -Web -Run -Lan` | Serves it over https to phones and headsets on the same network, and prints the address to open |
 | `.\build.ps1 -GpuCompute` | Also builds libs/gpu (WebGPU compute); stays on until set OFF |
 | `.\tools\install-windows.ps1 -CheckOnly` | Reports what's installed without changing anything |
 | `.\tools\install-windows.ps1 -NoWeb` | Installs everything except emsdk (desktop builds only) |

@@ -24,7 +24,7 @@ option(TEMPLATE_NET_SOCKETS "Build TCP and UDP sockets on top of standalone Asio
 option(TEMPLATE_NET_RELAY "Build online play: peer-to-peer lobbies, and the WebSocket relay client and server (libdatachannel on desktop)" ON)
 option(TEMPLATE_GPU_COMPUTE "Build libs/gpu: WebGPU compute (wgpu-native on desktop, the browser on the web)" OFF)
 option(TEMPLATE_VIDEO "Build libs/video: looping MPEG-1 clips (downloads pl_mpeg)" ON)
-option(TEMPLATE_VR "Build VR for headsets through OpenXR (Windows only so far)" ON)
+option(TEMPLATE_VR "Build VR for headsets, through OpenXR on Windows and WebXR in browsers" ON)
 option(CYCLONE_DOUBLE_PRECISION "Compile Cyclone with double instead of float" OFF)
 
 option(TEMPLATE_YAML_CONFIG "Load runtime settings from YAML with yaml-cpp" ON)

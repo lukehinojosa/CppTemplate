@@ -19,6 +19,7 @@ add_executable(tests
     SceneTests.cpp
     ViewTests.cpp
     HeadsetTests.cpp
+    FrameRateTests.cpp
     QualityTests.cpp
     GpuTests.cpp
 )

@@ -16,7 +16,7 @@ namespace engine
         class OpenXrHeadset : public HeadsetDevice
         {
         public:
-            [[nodiscard]] bool start(HeadsetOrigin origin) override
+            [[nodiscard]] bool start(HeadsetOrigin origin, float) override
             {
                 return mSession.start(origin) && mInput.start(mSession) && mImages.start(mSession);
             }
@@ -59,6 +59,7 @@ namespace engine
                 {
                     const XrFovf& angles = mEyes[i].fov;
                     frame.eyes[i].target = targets[i];
+                    frame.eyes[i].area = { 0.0f, 0.0f, (float)targets[i].texture.width, (float)targets[i].texture.height };
                     frame.eyes[i].pose = openxr::toPose(mEyes[i].pose);
                     frame.eyes[i].edges = { std::tan(angles.angleLeft), std::tan(angles.angleRight), std::tan(angles.angleDown),
                                             std::tan(angles.angleUp) };
@@ -104,5 +105,9 @@ namespace engine
     std::unique_ptr<HeadsetDevice> makeHeadsetDevice()
     {
         return std::make_unique<OpenXrHeadset>();
+    }
+
+    void prepareForHeadset()
+    {
     }
 }

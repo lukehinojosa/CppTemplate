@@ -90,7 +90,9 @@ namespace engine
         Headset& operator=(const Headset&) = delete;
 
         // False when this build has no VR, or there's no headset to be found; the log says which. Needs the window.
-        [[nodiscard]] bool start(HeadsetOrigin origin);
+        // Browsers only let players start VR themselves, so there it puts an "Enter VR" button on the page, unless the
+        // player has just clicked something. The frame rate is for headsets in browsers, and 0 leaves it open.
+        [[nodiscard]] bool start(HeadsetOrigin origin, float frameRate = 0.0f);
         void stop();
 
         // Whether it's been started and hasn't been stopped or lost since. It may not be on anyone's head.
@@ -126,12 +128,16 @@ namespace engine
         double getFrameSeconds() const;
         // How long a frame lasts when the game keeps up
         double getBudgetSeconds() const;
+        // The lowest frame rate it can be asked for from this one up, or 0 if there's none
+        [[nodiscard]] float findFrameRate(float atLeast) const;
+        void askForFrameRate(float rate);
         // The controllers as a gamepad, so controls made for one work in VR
         HeadsetPad makePad() const;
 
         // Adds a view for each eye. False when there's nothing to draw into this frame.
         [[nodiscard]] bool openEyes(const Camera3D& camera, ViewList& views, const EyeDetail& detail);
-        // Finishes both eyes, and gives the left one's picture to show in the window until endFrame()
+        // Finishes both eyes, and gives the left one's picture to show in the window until endFrame(). It's empty in
+        // browsers, which keep it to themselves.
         EyePicture closeEyes();
         void endFrame();
 

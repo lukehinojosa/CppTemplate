@@ -10,6 +10,7 @@
 #include <core/EventSystem.h>
 #include <core/Platform.h>
 
+#include "HeadsetDevice.h"
 #include "Platform.h"
 #include "engine/Display.h"
 #include "engine/Touch.h"
@@ -21,6 +22,9 @@ namespace engine
     {
         constexpr double MAX_FRAME_SECONDS = 0.25;
         constexpr double HEADSET_SHARE = 0.8; // Of the graphics card's time, as the headset's own software needs some too
+        constexpr int FRAMES_TO_SETTLE = 180; // After entering or leaving VR
+        constexpr float LOWEST_HEADSET_RATE = 72.0f; // Slower than this makes people ill
+        constexpr float RATE_STEP = 1.2f; // How much higher the next one has to be, to be worth a try
         constexpr int WINDOW_SAMPLES = 4; // What raylib gives the window for smooth edges
 
         // The page's size in the screen's real pixels, so the picture isn't stretched up and blurred on dense screens
@@ -81,7 +85,7 @@ namespace engine
         rlImGuiSetup(true);
         mGpuTimer.load();
         setQuality(mConfig.quality);
-        if (mConfig.vr && !mHeadset.start(mConfig.vrOrigin))
+        if (mConfig.vr && !mHeadset.start(mConfig.vrOrigin, mConfig.vrFrameRate))
         {
             TraceLog(LOG_INFO, "GAME: carrying on without VR");
         }
@@ -113,6 +117,10 @@ namespace engine
             mConfig.height = (int)size.y;
         }
 
+        if (mConfig.vr)
+        {
+            prepareForHeadset();
+        }
         listenForTouch();
         InitWindow(mConfig.width, mConfig.height, mConfig.title.c_str());
         SetExitKey(KEY_NULL); // Quitting is the game's decision, not a hardcoded Escape
@@ -238,6 +246,13 @@ namespace engine
         CORE_ASSERT(IsWindowReady());
         CORE_ASSERT(mConfig.targetFps >= 0);
         mIsHeadsetPacing = isHeadset;
+        // What suited the window says nothing about the headset, whose first frames are often late
+        mScaler.reset(mConfig.quality.resolution, FRAMES_TO_SETTLE);
+        startRates();
+        if (core::IS_WEB)
+        {
+            return; // The browser runs the frames either way
+        }
         if (mConfig.targetFps > 0)
         {
             SetTargetFPS(isHeadset ? 0 : mConfig.targetFps);
@@ -262,10 +277,58 @@ namespace engine
         rlSetClipPlanes(rlGetCullDistanceNear(), (double)quality.drawDistance);
     }
 
+    void Game::startRates()
+    {
+        FrameRatePicker::Rates rates;
+        const bool isOurs = mIsHeadsetPacing && mConfig.vrFrameRate <= 0.0f;
+        float rate = isOurs ? mHeadset.findFrameRate(LOWEST_HEADSET_RATE) : 0.0f;
+        // Bounded: the list fills up
+        while (rate > 0.0f && !rates.isFull())
+        {
+            (void)rates.push(rate); // Just checked for room
+            rate = mHeadset.findFrameRate(rate * RATE_STEP);
+        }
+        CORE_ASSERT(rates.empty() || isOurs);
+        CORE_ASSERT(rates.size() <= rates.capacity());
+        mRatePicker.start(rates);
+        if (!rates.empty())
+        {
+            mHeadset.askForFrameRate(rates[0]);
+        }
+    }
+
+    void Game::adjustFrameRate()
+    {
+        if (!mHeadset.isShown() || mHeadset.getBudgetSeconds() <= 0.0)
+        {
+            return;
+        }
+        const bool isSharpest = mScaler.getScale() >= mConfig.quality.resolution;
+        const float rate = mRatePicker.update(mHeadset.getFrameSeconds(), mHeadset.getBudgetSeconds(), isSharpest);
+        CORE_ASSERT(rate >= 0.0f);
+        if (rate > 0.0f)
+        {
+            TraceLog(LOG_INFO, "GAME: asking the headset for %.0f Hz", (double)rate);
+            mHeadset.askForFrameRate(rate);
+            mScaler.reset(mConfig.quality.resolution, FRAMES_TO_SETTLE);
+        }
+        CORE_ASSERT(mScaler.getScale() > 0.0f);
+    }
+
     void Game::adjustResolution()
     {
+        adjustFrameRate();
+        if (!mGpuTimer.isAvailable())
+        {
+            // Only a headset says how long a frame should last
+            if (mConfig.quality.autoResolution && !mRatePicker.isRaised() && mHeadset.isShown() && mHeadset.getBudgetSeconds() > 0.0)
+            {
+                mScaler.updateWithoutTimer(mHeadset.getFrameSeconds(), mHeadset.getBudgetSeconds());
+            }
+            return;
+        }
         double gpuSeconds = 0.0;
-        if (!mGpuTimer.read(gpuSeconds) || !mConfig.quality.autoResolution)
+        if (!mGpuTimer.read(gpuSeconds) || !mConfig.quality.autoResolution || mRatePicker.isRaised())
         {
             return;
         }
@@ -377,7 +440,11 @@ namespace engine
         onArrangeViews(mViews);
         CORE_ASSERT(mViews.size() >= Headset::NUM_EYES);
         drawViews(0, Headset::NUM_EYES);
-        drawMirror(mHeadset.closeEyes());
+        const EyePicture picture = mHeadset.closeEyes();
+        if (picture.texture.id != 0)
+        {
+            drawMirror(picture);
+        }
         drawViews(Headset::NUM_EYES, mViews.size());
         CORE_ASSERT(mHeadset.isStarted());
     }

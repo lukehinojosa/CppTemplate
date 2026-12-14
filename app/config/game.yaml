@@ -14,8 +14,9 @@ physics:
   fixed_hz: 50 # physics steps per second, independent of frame rate
 
 vr:
-  enabled: false # starts in a VR headset when one is connected (Windows only)
+  enabled: false # starts in a VR headset when one is connected (Windows), or puts an "Enter VR" button on the page (web)
   standing: false # true puts the camera's position at the player's feet instead of their head
+  frame_rate: 0 # for headsets in browsers: a fixed rate such as 72, or 0 for the highest each scene can hold at full sharpness
 
 audio:
   master_volume: 0.8 # 0 to 1

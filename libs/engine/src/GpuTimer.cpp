@@ -21,7 +21,7 @@ namespace engine
         CORE_ASSERT(!mIsLoaded);
         if (!platform::hasGpuTimer())
         {
-            TraceLog(LOG_INFO, "GPU TIMER: not available here, so the resolution stays as it's set");
+            TraceLog(LOG_INFO, "GPU TIMER: not available here");
             return;
         }
         glGenQueries((GLsizei)mQueries.size(), mQueries.data());

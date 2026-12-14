@@ -68,9 +68,9 @@ namespace engine
 
     Headset::~Headset() = default;
 
-    bool Headset::start(HeadsetOrigin origin)
+    bool Headset::start(HeadsetOrigin origin, float frameRate)
     {
-        if (!CORE_ASSERT(IsWindowReady()))
+        if (!CORE_ASSERT(IsWindowReady()) || !CORE_ASSERT(frameRate >= 0.0f))
         {
             return false;
         }
@@ -84,7 +84,7 @@ namespace engine
             TraceLog(LOG_INFO, "HEADSET: this build has no VR");
             return false;
         }
-        mIsStarted = mpDevice->start(origin);
+        mIsStarted = mpDevice->start(origin, frameRate);
         if (!mIsStarted)
         {
             mpDevice.reset();
@@ -199,6 +199,22 @@ namespace engine
         return mpFrame->shortest;
     }
 
+    float Headset::findFrameRate(float atLeast) const
+    {
+        CORE_ASSERT(atLeast >= 0.0f);
+        const float rate = mIsStarted ? mpDevice->findFrameRate(atLeast) : 0.0f;
+        CORE_ASSERT(rate == 0.0f || rate >= atLeast);
+        return rate;
+    }
+
+    void Headset::askForFrameRate(float rate)
+    {
+        if (CORE_ASSERT(rate > 0.0f) && mIsStarted)
+        {
+            mpDevice->askForFrameRate(rate);
+        }
+    }
+
     HeadsetPad Headset::makePad() const
     {
         HeadsetPad pad;
@@ -226,7 +242,7 @@ namespace engine
         for (const HeadsetEye& eye : mpFrame->eyes)
         {
             const Pose pose = toWorld(mSpace, eye.pose);
-            (void)views.push(makeEyeView(pose.position, pose.orientation, eye.edges, eye.target)); // Two always fit
+            (void)views.push(makeEyeView(pose.position, pose.orientation, eye.edges, eye.target, eye.area)); // Two always fit
         }
         return true;
     }

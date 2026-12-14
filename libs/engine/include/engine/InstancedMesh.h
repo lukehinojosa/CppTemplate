@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <vector>
 
 #include <raylib.h>
@@ -9,7 +10,8 @@ namespace engine
     class Lighting;
 
     // One mesh drawn many times in a single call, such as a forest or a field of rocks. Where each copy goes stays on
-    // the GPU, so thousands cost little to draw as long as they don't move.
+    // the GPU, so thousands cost little to draw as long as they don't move. Copies near each other are kept in groups, and
+    // groups out of sight are skipped.
     class InstancedMesh
     {
     public:
@@ -31,12 +33,25 @@ namespace engine
         void draw() const;
 
     private:
-        // Points the shader's input at this place to the buffer of copies, moving on by one for each
-        void connectCopies(unsigned int location);
+        // Copies that follow each other in the buffer, and a ball around them all
+        struct Group
+        {
+            int first = 0;
+            int count = 0;
+            Vector3 center{};
+            float radius = 0.0f;
+        };
+
+        [[nodiscard]] Group makeGroup(const std::vector<Copy>& copies, std::size_t first, std::size_t count, float meshReach) const;
+        // Points the shader's input to the buffer of copies from this one on, moving on by one for each
+        void connectCopies(int first) const;
+        void drawCopies(int first, int count) const;
 
         Mesh mMesh{};
         Shader mShader{};
+        std::vector<Group> mGroups;
         unsigned int mBuffer = 0;
+        int mLocation = -1;
         int mCount = 0;
     };
 }

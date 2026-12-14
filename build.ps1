@@ -5,6 +5,7 @@ param(
     [string]$Config = 'Debug',
     [switch]$Web,
     [switch]$Run,
+    [switch]$Lan,
     [switch]$Sandbox,
     [switch]$Physics2D,
     [switch]$SkipTests,
@@ -160,8 +161,13 @@ if ($Web)
     if ($Run)
     {
         Assert-Tool 'python'
-        Write-Host "Serving on http://localhost:8080 (Ctrl+C or close the window to stop)"
         $page = if ($Sandbox) { 'sandbox.html' } elseif ($Physics2D) { 'physics2d.html' } else { '' }
+        if ($Lan)
+        {
+            & python tools\serve_web.py build\web\bin $page
+            exit 0
+        }
+        Write-Host "Serving on http://localhost:8080 (Ctrl+C or close the window to stop)"
         Start-Process "http://localhost:8080/$page"
         & python -m http.server 8080 --directory build\web\bin
     }

@@ -17,6 +17,8 @@ add_library(engine STATIC
     src/Storage.cpp
     src/ShaderUtils.cpp
     src/SoundBank.cpp
+    src/FrameRatePicker.cpp
+    src/Frustum.cpp
     src/InstancedMesh.cpp
     src/Headset.cpp
     src/HeadsetPanel.cpp
@@ -53,7 +55,8 @@ if(WIN32)
 else()
     target_sources(engine PRIVATE src/SwitchProNone.cpp)
 endif()
-# VR needs OpenXR and the window's own graphics handles, which only Windows has a file for so far
+# VR comes from the browser on the web. Elsewhere it needs OpenXR and the window's own graphics handles, which only
+# Windows has a file for so far.
 if(TEMPLATE_VR AND WIN32)
     include(${CMAKE_SOURCE_DIR}/cmake/VrDeps.cmake)
     target_sources(engine PRIVATE
@@ -65,6 +68,11 @@ if(TEMPLATE_VR AND WIN32)
         src/openxr/OpenXrTools.cpp
     )
     target_link_libraries(engine PRIVATE openxr_loader)
+elseif(TEMPLATE_VR AND EMSCRIPTEN)
+    set(webXrLibrary ${CMAKE_CURRENT_SOURCE_DIR}/src/webxr/WebXr.js)
+    target_sources(engine PRIVATE src/webxr/HeadsetWebXr.cpp)
+    target_link_options(engine INTERFACE "SHELL:--js-library ${webXrLibrary}")
+    set_property(TARGET engine APPEND PROPERTY INTERFACE_LINK_DEPENDS ${webXrLibrary})
 else()
     target_sources(engine PRIVATE src/HeadsetNone.cpp)
 endif()

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include <OpenGl.h>
 #include <raymath.h>
 #include <rlgl.h>
 
@@ -19,6 +20,18 @@ namespace engine
     {
         // Above raylib's own texture slots, so materials never overwrite it
         constexpr int SHADOW_MAP_SLOT = 10;
+
+        // Reading a shadow map gives how much of a spot is lit instead of a depth, smoothed between texels
+        void compareWhenRead(unsigned int depthTexture)
+        {
+            CORE_ASSERT(depthTexture != 0);
+            glBindTexture(GL_TEXTURE_2D, depthTexture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glBindTexture(GL_TEXTURE_2D, 0);
+        }
 
         // The depth range the shadow bias in lit.frag is tuned for
         constexpr double SHADOW_NEAR = 0.01;
@@ -89,6 +102,8 @@ namespace engine
         mLocShadowTexel = GetShaderLocation(mShader, "shadowTexel");
 
         mLightViewProj = MatrixIdentity();
+        // Even with shadows off, as it can't share a slot with ordinary textures
+        SetShaderValue(mShader, mLocShadowMap, &SHADOW_MAP_SLOT, SHADER_UNIFORM_INT);
 
         // A batch's vertices and normals are already in world space, so raylib mustn't move them again
         mBatchShader = mShader;
@@ -97,6 +112,7 @@ namespace engine
         mBatchLocs[SHADER_LOC_MATRIX_MODEL] = -1;
         mBatchLocs[SHADER_LOC_MATRIX_NORMAL] = -1;
         mInstancedShader = loadPortableShader(shaders::LIT_INSTANCED_VERT, shaders::LIT_FRAG);
+        SetShaderValue(mInstancedShader, GetShaderLocation(mInstancedShader, "shadowMap"), &SHADOW_MAP_SLOT, SHADER_UNIFORM_INT);
         if (shadowMapSize <= 0)
         {
             return true;
@@ -120,6 +136,7 @@ namespace engine
         mShadowMap.depth.height = size;
         mShadowMap.depth.mipmaps = 1;
         rlFramebufferAttach(mShadowMap.id, mShadowMap.depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
+        compareWhenRead(mShadowMap.depth.id);
         mHasShadowMap = rlFramebufferComplete(mShadowMap.id);
         if (!mHasShadowMap)
         {
@@ -259,7 +276,6 @@ namespace engine
         SetShaderValue(shader, GetShaderLocation(shader, "shininess"), &shininess, SHADER_UNIFORM_FLOAT);
         SetShaderValue(shader, GetShaderLocation(shader, "shadowsEnabled"), &useShadows, SHADER_UNIFORM_INT);
         SetShaderValue(shader, GetShaderLocation(shader, "shadowTexel"), &texel, SHADER_UNIFORM_FLOAT);
-        SetShaderValue(shader, GetShaderLocation(shader, "shadowMap"), &SHADOW_MAP_SLOT, SHADER_UNIFORM_INT);
         SetShaderValueMatrix(shader, GetShaderLocation(shader, "lightViewProj"), mLightViewProj);
     }
 
@@ -298,9 +314,7 @@ namespace engine
         if (useShadows)
         {
             float texel = 1.0f / (float)mShadowMapSize;
-            int slot = SHADOW_MAP_SLOT;
             SetShaderValue(mShader, mLocShadowTexel, &texel, SHADER_UNIFORM_FLOAT);
-            SetShaderValue(mShader, mLocShadowMap, &slot, SHADER_UNIFORM_INT);
             rlActiveTextureSlot(SHADOW_MAP_SLOT);
             rlEnableTexture(mShadowMap.depth.id);
             rlActiveTextureSlot(0);

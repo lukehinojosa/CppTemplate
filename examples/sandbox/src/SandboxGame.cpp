@@ -1044,8 +1044,8 @@ void SandboxGame::onDraw3D()
     CORE_ASSERT(mConvexModels.size() == mConvexShapes.size());
     CORE_ASSERT(mCubeModel.meshCount > 0);
     mLighting.apply(getView().position);
-    mSky.draw(getSunDirection());
     drawScene();
+    mSky.draw(getSunDirection());
 
     // DrawCubeWires draws lines, which WebGL supports; DrawModelWires (or engine::drawModelWires) would add face diagonals
     rlPushMatrix();
@@ -1151,13 +1151,13 @@ void SandboxGame::drawWorldGui()
     ImGui::SameLine();
     ImGui::Checkbox("Map", &mShowMap);
     bool isInVr = getHeadset().isStarted();
-    if (core::IS_WINDOWS && ImGui::Checkbox("VR headset", &isInVr))
+    if ((core::IS_WINDOWS || core::IS_WEB) && ImGui::Checkbox("VR headset", &isInVr))
     {
         if (!isInVr)
         {
             getHeadset().stop();
         }
-        else if (!getHeadset().start(getConfig().vrOrigin))
+        else if (!getHeadset().start(getConfig().vrOrigin, getConfig().vrFrameRate))
         {
             TraceLog(LOG_WARNING, "SANDBOX: no headset to start VR in");
         }

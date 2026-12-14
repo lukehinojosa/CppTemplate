@@ -34,7 +34,8 @@ namespace engine
     View makeView(const Camera3D& camera, Rectangle area);
     View makeTextureView(const Camera3D& camera, const RenderTexture2D& target);
     // One of a headset's eyes, which looks along its orientation's -z
-    View makeEyeView(Vector3 position, Quaternion orientation, const ViewEdges& edges, const RenderTexture2D& target);
+    View makeEyeView(Vector3 position, Quaternion orientation, const ViewEdges& edges, const RenderTexture2D& target,
+                     Rectangle area);
 
     // The same view drawn into a target standing in for the whole window, whatever its size
     View moveView(const View& view, Rectangle window, const RenderTexture2D& target);

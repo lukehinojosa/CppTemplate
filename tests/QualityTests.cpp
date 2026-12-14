@@ -87,6 +87,57 @@ TEST_CASE("One long pause doesn't lower the resolution")
     CHECK(scaler.getScale() == 1.0f);
 }
 
+TEST_CASE("Without a timer the resolution settles where frames are on time, and seldom moves after that")
+{
+    engine::ResolutionScaler scaler;
+    scaler.reset(1.0f);
+    const auto play = [&scaler](int frames)
+    {
+        int changes = 0;
+        for (int i = 0; i < frames; i++)
+        {
+            const float before = scaler.getScale();
+            const double needed = BUDGET * (0.4 + 0.85 * (double)(before * before));
+            scaler.updateWithoutTimer(needed > BUDGET ? needed : BUDGET, BUDGET);
+            changes += scaler.getScale() != before ? 1 : 0;
+        }
+        return changes;
+    };
+    (void)play(6000);
+    CHECK(scaler.getScale() < 0.95f);
+    CHECK(scaler.getScale() > 0.7f);
+    CHECK(play(6000) <= 8);
+}
+
+TEST_CASE("Without a timer, lowering the resolution is undone when it doesn't help")
+{
+    engine::ResolutionScaler scaler;
+    scaler.reset(1.0f);
+    int lowered = 0;
+    for (int i = 0; i < 3000; i++)
+    {
+        scaler.updateWithoutTimer(BUDGET * 1.4, BUDGET);
+        lowered += scaler.getScale() < 1.0f ? 1 : 0;
+    }
+    CHECK(lowered > 0);
+    CHECK(lowered < 100);
+}
+
+TEST_CASE("Late frames don't count while things settle")
+{
+    engine::ResolutionScaler scaler;
+    scaler.reset(1.0f, 180);
+    for (int i = 0; i < 180; i++)
+    {
+        scaler.updateWithoutTimer(BUDGET * 1.5, BUDGET);
+    }
+    for (int i = 0; i < 180; i++)
+    {
+        scaler.updateWithoutTimer(BUDGET, BUDGET);
+    }
+    CHECK(scaler.getScale() == 1.0f);
+}
+
 TEST_CASE("Views drawn into a smaller target keep their share of it, and neighbours still meet")
 {
     Camera3D camera{};

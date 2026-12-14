@@ -14,6 +14,9 @@ namespace engine::platform
     // Hands the frame loop to the browser and never returns. On desktop it does nothing, leaving the loop to the caller.
     void giveLoopToBrowser(void (*pFrame)(void* pGame), void* pGame);
 
+    // Runs one frame of the loop the browser was given, for when a headset decides when frames come
+    void runFrame();
+
     // The page's size in its own pixels, or the window's on desktop
     Vector2 pageSize();
     float pixelDensity();

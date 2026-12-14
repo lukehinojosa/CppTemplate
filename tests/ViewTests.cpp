@@ -1,5 +1,8 @@
+#include <cmath>
+
 #include <doctest/doctest.h>
 
+#include <engine/Frustum.h>
 #include <engine/View.h>
 
 #include <raymath.h>
@@ -82,4 +85,32 @@ TEST_CASE("A view over a texture covers all of it")
     CHECK(view.target.id == 7u);
     CHECK(view.area.width == 640.0f);
     CHECK(view.area.height == 480.0f);
+}
+
+TEST_CASE("Only what no view could show counts as out of sight")
+{
+    for (int projection : { CAMERA_PERSPECTIVE, CAMERA_ORTHOGRAPHIC })
+    {
+        const Camera3D camera = makeCamera(projection);
+        const engine::View view = engine::makeView(camera, Rectangle{ 0.0f, 0.0f, 400.0f, 200.0f });
+        const engine::Frustum frustum(MatrixMultiply(view.view, view.projection));
+        const Vector3 forward = Vector3Normalize(Vector3Subtract(camera.target, camera.position));
+        const Vector3 behind = Vector3Subtract(camera.position, Vector3Scale(forward, 5.0f));
+        CHECK(frustum.canSee(camera.target, 0.0f));
+        CHECK_FALSE(frustum.canSee(behind, 1.0f));
+        CHECK(frustum.canSee(behind, 6.0f));
+
+        // Anything that lands in the picture has to count as seen
+        int seen = 0;
+        for (int i = 0; i < 4000; i++)
+        {
+            const Vector3 point = { (float)(i % 20) * 2.0f - 20.0f, (float)(i / 20 % 10) * 2.0f - 8.0f, (float)(i / 200) * 2.0f - 25.0f };
+            const Vector2 place = project(view, point);
+            const bool isAhead = Vector3DotProduct(Vector3Subtract(point, camera.position), forward) > 0.1f;
+            const bool isInPicture = isAhead && std::abs(place.x) < 0.999f && std::abs(place.y) < 0.999f;
+            seen += isInPicture ? 1 : 0;
+            CHECK((!isInPicture || frustum.canSee(point, 0.0f)));
+        }
+        CHECK(seen > 0);
+    }
 }

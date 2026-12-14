@@ -10,6 +10,7 @@
 #include "Audio.h"
 #include "DrawTarget.h"
 #include "FrameProfiler.h"
+#include "FrameRatePicker.h"
 #include "GpuTimer.h"
 #include "Headset.h"
 #include "HeadsetPanel.h"
@@ -35,6 +36,7 @@ namespace engine
         bool frameLog = false; // Writes slow frames and where their time went to frame_log.txt beside the game (desktop only)
         bool vr = false; // Starts in a VR headset if one is connected; see Headset for starting it later
         HeadsetOrigin vrOrigin = HeadsetOrigin::SEATED;
+        float vrFrameRate = 0.0f; // For headsets in browsers, which use their nearest to it; 0 finds what each scene can hold
         Color clearColor = { 30, 30, 36, 255 };
     };
 
@@ -110,6 +112,8 @@ namespace engine
         // The window waits for the monitor, except while a headset is setting the pace
         void setPace(bool isHeadset);
         // Lowers or raises the resolution to suit what the last few frames took
+        void startRates();
+        void adjustFrameRate();
         void adjustResolution();
         void draw();
         // Draws the window's views, at another resolution or smoothness if the quality asks for it
@@ -137,6 +141,7 @@ namespace engine
         FrameProfiler mProfiler;
         GpuTimer mGpuTimer;
         ResolutionScaler mScaler;
+        FrameRatePicker mRatePicker;
         SceneTarget mSceneTarget;
         double mAccumulator = 0.0;
         double mTime = 0.0;

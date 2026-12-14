@@ -37,15 +37,19 @@ namespace engine
     class ResolutionScaler
     {
     public:
-        // The most it may use, which it goes back to
-        void reset(float highest);
+        // The most it may use, which it goes back to, and how many frames to let things settle first
+        void reset(float highest, int framesToSettle = 0);
 
         // Call each frame with how long the card took, how long the frame lasted, and how long it should have
         void update(double gpuSeconds, double frameSeconds, double budgetSeconds);
+        // For when nothing says how long the card took: lowers it to see whether that helps, and undoes it if not
+        void updateWithoutTimer(double frameSeconds, double budgetSeconds);
         float getScale() const { return mScale; }
 
     private:
         void decide(float load, bool isLate);
+        void decideWithoutTimer(float lateness);
+        void tryLower(float lateness);
 
         float mHighest = 1.0f;
         float mScale = 1.0f;
@@ -55,5 +59,12 @@ namespace engine
         int mCount = 0;
         int mToIgnore = 0; // Frames drawn before the last change, whose times are still coming in
         int mCalmChecks = 0;
+
+        // Without a timer
+        float mScaleBefore = 0.0f; // While a lower one is being tried, what to go back to
+        float mLatenessBefore = 0.0f;
+        int mCalmNeeded = 15; // Grows each time going up turns out to be too much
+        int mChecksToWait = 0;
+        bool mHasJustRisen = false;
     };
 }

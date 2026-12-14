@@ -23,6 +23,7 @@ int main()
     settings.frameLog = config.get("debug.frame_log", settings.frameLog);
     settings.masterVolume = config.get("audio.master_volume", settings.masterVolume);
     settings.vr = config.get("vr.enabled", settings.vr);
+    settings.vrFrameRate = config.get("vr.frame_rate", settings.vrFrameRate);
     if (config.get("vr.standing", false))
     {
         settings.vrOrigin = engine::HeadsetOrigin::STANDING;

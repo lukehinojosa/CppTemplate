@@ -60,9 +60,11 @@ TEST_CASE("An eye's view sees further on the side its edges reach further")
     target.texture.width = 800;
     target.texture.height = 900;
     const engine::ViewEdges edges = { -2.0f, 1.0f, -1.0f, 1.5f };
-    const engine::View view = engine::makeEyeView({ 1.0f, 2.0f, 3.0f }, QuaternionIdentity(), edges, target);
+    const engine::View view = engine::makeEyeView({ 1.0f, 2.0f, 3.0f }, QuaternionIdentity(), edges, target,
+                                                   { 400.0f, 0.0f, 400.0f, 900.0f });
     CHECK(view.target.id == 3u);
-    CHECK(view.area.width == 800.0f);
+    CHECK(view.area.x == 400.0f);
+    CHECK(view.area.width == 400.0f);
     checkNear(view.position, { 1.0f, 2.0f, 3.0f });
 
     // The corners of what it sees, ten units ahead, land on the corners of the picture

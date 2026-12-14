@@ -25,6 +25,7 @@ int main()
     settings.game.masterVolume = config.get("audio.master_volume", settings.game.masterVolume);
     settings.relayUrl = config.get<std::string>("net.relay_url", settings.relayUrl);
     settings.game.vr = config.get("vr.enabled", settings.game.vr);
+    settings.game.vrFrameRate = config.get("vr.frame_rate", settings.game.vrFrameRate);
     if (config.get("vr.standing", false))
     {
         settings.game.vrOrigin = engine::HeadsetOrigin::STANDING;

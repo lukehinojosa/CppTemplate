@@ -69,14 +69,15 @@ namespace engine
         return view;
     }
 
-    View makeEyeView(Vector3 position, Quaternion orientation, const ViewEdges& edges, const RenderTexture2D& target)
+    View makeEyeView(Vector3 position, Quaternion orientation, const ViewEdges& edges, const RenderTexture2D& target,
+                     Rectangle area)
     {
         CORE_ASSERT(edges.left < edges.right && edges.down < edges.up);
-        CORE_ASSERT(target.texture.width > 0 && target.texture.height > 0);
+        CORE_ASSERT(area.width > 0.0f && area.height > 0.0f);
         const double nearPlane = rlGetCullDistanceNear();
         View view;
         view.target = target;
-        view.area = { 0.0f, 0.0f, (float)target.texture.width, (float)target.texture.height };
+        view.area = area;
         view.view =
             MatrixInvert(MatrixMultiply(QuaternionToMatrix(orientation), MatrixTranslate(position.x, position.y, position.z)));
         view.projection = MatrixFrustum(edges.left * nearPlane, edges.right * nearPlane, edges.down * nearPlane, edges.up * nearPlane,

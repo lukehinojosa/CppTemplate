@@ -35,6 +35,12 @@ namespace engine::platform
             }
         }
 
+        void SDLCALL passOnLog(void*, int, SDL_LogPriority priority, const char* pMessage)
+        {
+            const int level = priority >= SDL_LOG_PRIORITY_ERROR ? LOG_ERROR : priority >= SDL_LOG_PRIORITY_WARN ? LOG_WARNING : LOG_INFO;
+            TraceLog(level, "%s", pMessage);
+        }
+
         // Null when there's no controller in this slot
         SDL_Joystick* findJoystick(int gamepad)
         {
@@ -46,6 +52,8 @@ namespace engine::platform
     void prepareWindow()
     {
         CORE_ASSERT(!IsWindowReady());
+        SDL_SetLogOutputFunction(passOnLog, nullptr);
+        SDL_SetLogPriority(SDL_LOG_CATEGORY_GPU, SDL_LOG_PRIORITY_INFO);
         setHint(SDL_HINT_JOYSTICK_HIDAPI_SWITCH, "0"); // SwitchProController talks to these itself
         setHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"); // In VR the window often isn't the one in front
         setHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");

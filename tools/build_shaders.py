@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Turns the HLSL shaders into the GLSL that OpenGL and browsers use. Building the project runs this by itself.
+"""Turns the HLSL shaders into what OpenGL, browsers and SDL3 use. Building the project runs this by itself.
 
     python tools/build_shaders.py [--all | --check | --get-tools]
 
-Every shaders/<name>.vert.hlsl and .frag.hlsl becomes shaders/generated/<name>.vert or .frag beside it. Those are
-committed, so only someone who edits a shader needs the tools. Run by hand, it converts whatever was edited and offers
+Every shaders/<name>.vert.hlsl and .frag.hlsl becomes two files in shaders/generated/: GLSL, named <name>.vert or .frag,
+and the same with .gpu added, which holds compiled code for SDL3. Both are committed, so only someone who edits a shader
+needs the tools. Run by hand, it converts whatever was edited and offers
 to download the tools if they're missing. --all converts every shader again, for after changing this script. --check
 only reports what's out of date, and --get-tools only offers the tools. The build uses --in-build <file>, which never asks.
 """
+import base64
 import hashlib
+import json
 import re
 import shutil
 import subprocess
@@ -56,8 +59,10 @@ def find_shaders():
     return sorted(p for folder in ("app", "examples", "libs") for p in (ROOT / folder).glob("**/shaders/*.hlsl") if re.search(r"\.(vert|frag)\.hlsl$", p.name))
 
 
-def get_output(source):
-    return source.parent / "generated" / source.name.removesuffix(".hlsl")
+def get_outputs(source):
+    """The GLSL, and the compiled code for SDL3."""
+    glsl = source.parent / "generated" / source.name.removesuffix(".hlsl")
+    return glsl, glsl.with_name(glsl.name + ".gpu")
 
 
 def read_whole(path):
@@ -66,17 +71,19 @@ def read_whole(path):
     return text + "".join(read_whole(path.parent / name) for name in re.findall(r'^\s*#include\s+"([^"]+)"', text, re.M))
 
 
-def make_stamp(source, glsl):
+def make_stamp(source, made):
     """Changes with the shader, with anything it includes, and with the result, so edits to any of them show."""
-    return hashlib.sha256((read_whole(source) + glsl).encode()).hexdigest()[:16]
+    return hashlib.sha256((read_whole(source) + made).encode()).hexdigest()[:16]
 
 
 def is_current(source):
-    output = get_output(source)
-    if not output.exists():
-        return False
-    first, _, glsl = output.read_text(encoding="utf8").partition("\n")
-    return first.endswith(" " + make_stamp(source, glsl))
+    for output in get_outputs(source):
+        if not output.exists():
+            return False
+        first, _, made = output.read_text(encoding="utf8").partition("\n")
+        if not first.endswith(" " + make_stamp(source, made)):
+            return False
+    return True
 
 
 def find_outdated():
@@ -84,7 +91,7 @@ def find_outdated():
     problems = []
     expected = set()
     for source in find_shaders():
-        expected.add(get_output(source))
+        expected.update(get_outputs(source))
         if not is_current(source):
             problems.append((source, "has changed since it was converted; build the project or run python tools/build_shaders.py"))
     for output in (p for folder in {p.parent for p in expected} for p in folder.glob("*")):
@@ -202,6 +209,68 @@ def tidy(glsl, stage):
     return glsl.strip() + "\n"
 
 
+def suit_sdl(source, stage):
+    """SDL3's depth runs from 0 rather than -1, and its pictures are stored the other way up. Vertex shaders get an
+    ending that turns OpenGL's way into that, so nothing else has to know."""
+    hlsl = source.read_text(encoding="utf8")
+    if stage == "frag":
+        return hlsl
+    begins = re.search(r"^(\w+) main\((.*)\)$", hlsl, re.M)
+    place = re.search(r"float4 (\w+) : SV_Position", read_whole(source))
+    if not begins or not place:
+        sys.exit(f"{source.name} needs a main on one line, and a struct with a float4 for SV_Position")
+    given = ", ".join(re.sub(r"\s*:.*", "", part).split()[-1] for part in re.sub(r"\[\[.*?\]\]", "", begins[2]).split(","))
+    hlsl = hlsl[:begins.start()] + f"{begins[1]} drawn({begins[2]})" + hlsl[begins.end():]
+    out = f"output.{place[1]}"
+    return hlsl + f"""
+{begins[1]} main({begins[2]})
+{{
+    {begins[1]} output = drawn({given});
+    {out}.y = -{out}.y;
+    {out}.z = ({out}.z + {out}.w) * 0.5;
+    return output;
+}}
+"""
+
+
+def describe(reflected, stage, compared):
+    """The names and places of what a shader is given, a line each, from SPIRV-Cross's JSON."""
+    sizes = {"float": 4, "int": 4, "uint": 4, "vec2": 8, "vec3": 12, "vec4": 16, "ivec2": 8, "ivec3": 12, "ivec4": 16, "mat4": 64}
+    lines = [f"gpu-shader {stage}"]
+    for block in reflected.get("ubos", []):
+        lines.append(f"block {block['block_size']}")
+        for member in reflected["types"][block["type"]]["members"]:
+            count = member.get("array", [1])[0]
+            stride = member.get("array_stride", sizes[member["type"]])
+            lines.append(f"uniform {member['name']} {member['offset']} {sizes[member['type']]} {count} {stride}")
+    for texture in reflected.get("separate_images", []):
+        kind = "cube" if "Cube" in texture["type"] else "compared" if texture["name"] in compared else "plain"
+        lines.append(f"texture {texture['name']} {texture['binding']} {kind}")
+    if stage == "vert":
+        for given in reflected.get("inputs", []):
+            name = given["name"].removeprefix("in.var.")
+            lines.append(f"input {INPUT_NAMES.get(name, 'input' + name.capitalize())} {given['location']}")
+    return "\n".join(lines) + "\n"
+
+
+def pack(kind, code):
+    text = base64.b64encode(code).decode()
+    return f"{kind} {len(code)}\n" + "\n".join(text[i:i + 120] for i in range(0, len(text), 120)) + "\n"
+
+
+def compile_for_sdl(source, stage, profile, temp):
+    spirv, dxil, text = (temp / name for name in ("sdl.spv", "sdl.dxil", "sdl.hlsl"))
+    hlsl = suit_sdl(source, stage)
+    shared = ["-T", profile, "-E", "main", "-Zpr", "-WX", "-I", source.parent, text]
+    text.write_text(hlsl, encoding="utf8")
+    run(DXC, "-spirv", "-fspv-target-env=vulkan1.0", "-fvk-use-dx-layout", *shared, "-Fo", spirv)
+    reflected = json.loads(run(CROSS, spirv, "--reflect"))
+    # Direct3D finds a vertex's parts by their names, and SDL3 calls them all TEXCOORD with their number
+    text.write_text(re.sub(r"\[\[vk::location\((\d+)\)\]\]\s*(\w+ \w+) : \w+", r"\2 : TEXCOORD\1", hlsl), encoding="utf8")
+    run(DXC, "-Qstrip_debug", "-Qstrip_reflect", *shared, "-Fo", dxil)
+    return describe(reflected, stage, re.findall(r"SamplerComparisonState (\w+)Sampler", hlsl)) + pack("spirv", spirv.read_bytes()) + pack("dxil", dxil.read_bytes()) + "end\n"
+
+
 def convert(source):
     stage = source.name.split(".")[-2]
     profile = "vs_6_0" if stage == "vert" else "ps_6_0"
@@ -209,16 +278,17 @@ def convert(source):
         middle = Path(temp) / "shader.spv"
         # Matrices are read a row at a time, which is how the engine's own are laid out
         run(DXC, "-spirv", "-T", profile, "-E", "main", "-Zpr", "-WX", "-fspv-target-env=vulkan1.0", source, "-Fo", middle)
+        compiled = compile_for_sdl(source, stage, profile, Path(temp))
         glsl = run(CROSS, middle, "--version", "330", "--no-es", "--no-420pack-extension", "--relax-nan-checks")
     glsl = tidy(glsl, stage)
     leftover = re.search(r"\b(in_var|out_var|type|SPIRV_Cross)_\w+|\brow_major\b", glsl)
     if "void main()" not in glsl or leftover:
         sys.exit(f"{source.name} came out wrong" + (f": {leftover[0]} is still in it" if leftover else " or empty"))
-    output = get_output(source)
-    output.parent.mkdir(exist_ok=True)
-    first = f"// Made from {source.name} by tools/build_shaders.py; edit that file instead. {make_stamp(source, glsl)}\n"
-    output.write_text(first + glsl, encoding="utf8", newline="\n")
-    print(f"  {output.relative_to(ROOT).as_posix()}")
+    for output, made in zip(get_outputs(source), (glsl, compiled)):
+        output.parent.mkdir(exist_ok=True)
+        first = f"// Made from {source.name} by tools/build_shaders.py; edit that file instead. {make_stamp(source, made)}\n"
+        output.write_text(first + made, encoding="utf8", newline="\n")
+        print(f"  {output.relative_to(ROOT).as_posix()}")
 
 
 def convert_in_build(source):

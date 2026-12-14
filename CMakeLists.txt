@@ -27,12 +27,18 @@ option(TEMPLATE_VIDEO "Build libs/video: looping MPEG-1 clips (downloads pl_mpeg
 option(TEMPLATE_VR "Build VR for headsets, through OpenXR on Windows and WebXR in browsers" ON)
 option(CYCLONE_DOUBLE_PRECISION "Compile Cyclone with double instead of float" OFF)
 
+set(TEMPLATE_GRAPHICS opengl CACHE STRING "What draws on desktop: opengl, or sdl3 for Direct3D 12 and Vulkan (experimental)")
+set_property(CACHE TEMPLATE_GRAPHICS PROPERTY STRINGS opengl sdl3)
+if(NOT TEMPLATE_GRAPHICS MATCHES "^(opengl|sdl3)$")
+    message(FATAL_ERROR "TEMPLATE_GRAPHICS can be opengl or sdl3, not ${TEMPLATE_GRAPHICS}")
+endif()
 option(TEMPLATE_YAML_CONFIG "Load runtime settings from YAML with yaml-cpp" ON)
 
 if(EMSCRIPTEN)
     # Single-threaded on purpose: wasm pthreads need COOP/COEP headers that static hosts can't send
     set(PLATFORM "Web" CACHE STRING "raylib platform" FORCE)
     set(OPENGL_VERSION "ES 3.0" CACHE STRING "WebGL2" FORCE)
+    set(TEMPLATE_GRAPHICS opengl CACHE STRING "Browsers only have WebGL" FORCE)
     set(TEMPLATE_NET_SOCKETS OFF CACHE BOOL "" FORCE)
     set(TEMPLATE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fwasm-exceptions>)
@@ -47,6 +53,9 @@ include(cmake/CPM.cmake)
 include(cmake/Targets.cmake)
 
 add_subdirectory(libs/vendor)
+if(TEMPLATE_GRAPHICS STREQUAL "sdl3")
+    add_subdirectory(libs/sdl_graphics)
+endif()
 add_subdirectory(libs/cyclone)
 add_subdirectory(libs/cyclone2d)
 add_subdirectory(libs/core)

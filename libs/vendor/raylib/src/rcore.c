@@ -121,7 +121,11 @@
 #if defined(PLATFORM_MEMORY) || defined(PLATFORM_WEB)
     #define SW_GL_FRAMEBUFFER_COPY_BGRA false
 #endif
+#if defined(TEMPLATE_SDL_GRAPHICS) // CppTemplate: libs/sdl_graphics has another version of these functions
+#include <sdl_graphics/Raylib.h>
+#else
 #define RLGL_IMPLEMENTATION
+#endif
 #include "rlgl.h"                   // OpenGL abstraction layer to OpenGL 1.1, 3.3+ or ES2
 
 #define RAYMATH_IMPLEMENTATION

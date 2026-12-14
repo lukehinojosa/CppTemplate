@@ -16,8 +16,17 @@ target_compile_definitions(raylib INTERFACE RAYLIB_SHARED_TYPES RAYMATH_DISABLE_
 if(NOT EMSCRIPTEN)
     file(STRINGS raylib/src/platforms/rcore_desktop_sdl.c sdlChanges REGEX "CppTemplate")
     list(LENGTH sdlChanges sdlChangesCount)
-    if(NOT sdlChangesCount EQUAL 14)
+    if(NOT sdlChangesCount EQUAL 17)
         message(FATAL_ERROR "rcore_desktop_sdl.c has lost CppTemplate's changes, probably in an update. libs/vendor/CHANGES.md says how to put them back.")
+    endif()
+    file(STRINGS raylib/src/rcore.c coreChanges REGEX "CppTemplate")
+    list(LENGTH coreChanges coreChangesCount)
+    if(NOT coreChangesCount EQUAL 1)
+        message(FATAL_ERROR "rcore.c has lost CppTemplate's change, probably in an update. libs/vendor/CHANGES.md says how to put it back.")
+    endif()
+    if(TEMPLATE_GRAPHICS STREQUAL "sdl3")
+        target_compile_definitions(raylib PRIVATE TEMPLATE_SDL_GRAPHICS)
+        target_link_libraries(raylib PRIVATE $<BUILD_INTERFACE:sdl_graphics>) # Not for installing, which we never do
     endif()
     # Pasting more than this is cut short; raylib's own limit is 1024
     target_compile_definitions(raylib PRIVATE MAX_CLIPBOARD_BUFFER_LENGTH=65536)

@@ -1,11 +1,15 @@
 # SDL, which opens the window and reads the keyboard, mouse and controllers. It's built in, so nothing has to sit next to
 # the game. Browsers have their own in raylib.
 
-# Only what raylib asks of it. Sound and drawing are raylib's.
+# Only what raylib asks of it. Sound is raylib's, and so is drawing unless TEMPLATE_GRAPHICS is sdl3.
+set(sdlDrawing OFF)
+if(TEMPLATE_GRAPHICS STREQUAL "sdl3")
+    set(sdlDrawing ON)
+endif()
 set(sdlOptions
     "SDL_STATIC ON" "SDL_SHARED OFF" "SDL_TEST_LIBRARY OFF" "SDL_INSTALL OFF"
-    "SDL_AUDIO OFF" "SDL_CAMERA OFF" "SDL_DIALOG OFF" "SDL_GPU OFF" "SDL_HAPTIC OFF" "SDL_POWER OFF" "SDL_RENDER OFF"
-    "SDL_SENSOR OFF" "SDL_TRAY OFF" "SDL_VULKAN OFF"
+    "SDL_AUDIO OFF" "SDL_CAMERA OFF" "SDL_DIALOG OFF" "SDL_GPU ${sdlDrawing}" "SDL_HAPTIC OFF" "SDL_POWER OFF" "SDL_RENDER OFF"
+    "SDL_SENSOR OFF" "SDL_TRAY OFF" "SDL_VULKAN ${sdlDrawing}"
     # Each needs another package on Linux, and we use neither
     "SDL_X11_XSCRNSAVER OFF" "SDL_X11_XTEST OFF"
 )

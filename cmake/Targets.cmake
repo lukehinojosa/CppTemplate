@@ -49,7 +49,10 @@ function(template_embed_shaders target sourceDir)
     set(headers)
     foreach(shader ${shaderFiles})
         get_filename_component(fileName "${shader}" NAME_WLE)
-        set(glsl "${sourceDir}/generated/${fileName}")
+        set(made "${sourceDir}/generated/${fileName}")
+        if(TEMPLATE_GRAPHICS STREQUAL "sdl3")
+            string(APPEND made ".gpu")
+        endif()
         set(inputs)
         if(Python3_Interpreter_FOUND)
             # Its result isn't listed as an output, or cleaning the build would delete a file that's in git
@@ -63,14 +66,14 @@ function(template_embed_shaders target sourceDir)
             )
             list(APPEND inputs "${checked}")
         endif()
-        if(glsl IN_LIST converted)
-            list(APPEND inputs "${glsl}")
+        if(made IN_LIST converted)
+            list(APPEND inputs "${made}")
         endif()
         string(TOUPPER "${fileName}" name)
         string(REPLACE "." "_" name "${name}")
         set(header "${outDir}/shaders/${fileName}.h")
         add_custom_command(OUTPUT "${header}"
-            COMMAND ${CMAKE_COMMAND} -DINPUT=${glsl} -DOUTPUT=${header} -DNAME=${name} -P "${TEMPLATE_CMAKE_DIR}/EmbedShader.cmake"
+            COMMAND ${CMAKE_COMMAND} -DINPUT=${made} -DOUTPUT=${header} -DNAME=${name} -P "${TEMPLATE_CMAKE_DIR}/EmbedShader.cmake"
             DEPENDS ${inputs} "${TEMPLATE_CMAKE_DIR}/EmbedShader.cmake"
             COMMENT "Embedding ${fileName}"
         )

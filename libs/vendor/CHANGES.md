@@ -51,3 +51,13 @@ number of markers `libs/vendor/CMakeLists.txt` expects.
 8. Letting go of a locked cursor reports where the cursor is, where it used to be the corner until the mouse moved.
 9. Changing the cursor frees the one before.
 10. Restoring a maximized window clears raylib's flag for it, where it cleared an unrelated one.
+11. With `TEMPLATE_SDL_GRAPHICS`, which `-DTEMPLATE_GRAPHICS=sdl3` sets, OpenGL's header is left out, and
+    `libs/sdl_graphics` is opened with the window, shows each frame and waits for the screen.
+
+## raylib: `raylib/src/rcore.c`
+
+**Why:** `libs/sdl_graphics` has its own version of everything in `rlgl.h`, for drawing with Direct3D 12 and Vulkan.
+
+**What:** with `TEMPLATE_SDL_GRAPHICS`, `sdl_graphics/Raylib.h` is included where `RLGL_IMPLEMENTATION` is defined
+otherwise. It's marked `// CppTemplate`. If a new release of raylib adds functions to `rlgl.h` and uses them, building
+with `-DTEMPLATE_GRAPHICS=sdl3` fails to link until they're added to `libs/sdl_graphics/src`.

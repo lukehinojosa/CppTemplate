@@ -48,6 +48,11 @@ jobs:
       - name: Test
         run: ctest --test-dir build/release --output-on-failure
 
+      - name: Build with SDL3's graphics
+        run: |
+          cmake --preset release -B build/sdl3 -DTEMPLATE_GRAPHICS=sdl3
+          cmake --build build/sdl3 --target app sandbox physics2d
+
   windows:
     runs-on: windows-latest
     steps:

@@ -61,8 +61,13 @@ else()
     target_link_libraries(engine PRIVATE SDL3::SDL3) # For window settings and controller details raylib doesn't pass on
 endif()
 # One file per graphics library, the only one that gets to see its header, so nothing else can come to depend on it
-target_sources(engine PRIVATE src/opengl/GraphicsOpenGl.cpp)
-set_source_files_properties(src/opengl/GraphicsOpenGl.cpp PROPERTIES INCLUDE_DIRECTORIES ${openGlHeaderDir})
+if(TEMPLATE_GRAPHICS STREQUAL "sdl3")
+    target_sources(engine PRIVATE src/sdl/GraphicsSdl.cpp)
+    target_link_libraries(engine PRIVATE sdl_graphics)
+else()
+    target_sources(engine PRIVATE src/opengl/GraphicsOpenGl.cpp)
+    set_source_files_properties(src/opengl/GraphicsOpenGl.cpp PROPERTIES INCLUDE_DIRECTORIES ${openGlHeaderDir})
+endif()
 if(WIN32)
     target_sources(engine PRIVATE src/SwitchProWindows.cpp)
     target_link_libraries(engine PRIVATE setupapi hid) # Windows' HID access, for SwitchProWindows.cpp
@@ -71,7 +76,10 @@ else()
 endif()
 # VR comes from the browser on the web. Elsewhere it needs OpenXR and the window's own graphics handles, which only
 # Windows has a file for so far.
-if(TEMPLATE_VR AND WIN32)
+if(TEMPLATE_GRAPHICS STREQUAL "sdl3")
+    message(STATUS "Headsets aren't supported with TEMPLATE_GRAPHICS=sdl3 yet, so VR is left out")
+    target_sources(engine PRIVATE src/HeadsetNone.cpp)
+elseif(TEMPLATE_VR AND WIN32)
     include(${CMAKE_SOURCE_DIR}/cmake/VrDeps.cmake)
     target_sources(engine PRIVATE
         src/openxr/EyeImages.cpp

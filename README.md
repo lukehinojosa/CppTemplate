@@ -26,6 +26,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
 | `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, pixel art canvases, saved text, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
+| `libs/sdl_graphics/` | Direct3D 12 and Vulkan drawing through SDL3, used with `-DTEMPLATE_GRAPHICS=sdl3` |
 | `libs/core/` | Events, components, memory pools, config, timers |
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
 | `libs/synth/` | Builds sound effects and whole songs from code, with nothing to download or record |
@@ -43,10 +44,24 @@ Windows 10/11, from the repo folder in File Explorer:
 
 ## Shaders
 
-- Shaders are written in HLSL, as `name.vert.hlsl` and `name.frag.hlsl` in a `shaders/` folder. Building the project turns any you've edited into the GLSL that OpenGL and browsers use, in `shaders/generated/`. Commit both. CI reports any that were edited but not converted.
+- Shaders are written in HLSL, as `name.vert.hlsl` and `name.frag.hlsl` in a `shaders/` folder. Building the project turns any you've edited into the GLSL that OpenGL and browsers use, and into `.gpu` files for Direct3D 12 and Vulkan, in `shaders/generated/`. Commit them all. CI reports any that were edited but not converted.
 - Only editing shaders needs extra tools: dxc and SPIRV-Cross. The install script, `build.ps1` and `python tools/build_shaders.py --get-tools` ask before downloading them. A build in CLion can't ask, so it stops and says what to run.
 - `template_embed_shaders` builds a folder's shaders into a target as `shaders::NAME_VERT` and `shaders::NAME_FRAG`, for `engine::Shader`.
 - Copy an existing shader to start a new one: its numbered inputs and registers are the ones the engine uses. `Shader::set` finds a value by its name in the HLSL. A texture's sampler is named after it, as in `texture0` and `texture0Sampler`.
+
+## Direct3D 12 and Vulkan
+
+Desktop games draw with OpenGL unless you configure with `-DTEMPLATE_GRAPHICS=sdl3`. They then draw through SDL3: with Direct3D 12 or Vulkan on Windows, and Vulkan on Linux. Games need no changes. It's new, so OpenGL is still the default.
+
+```
+cmake --preset windows-release -B build/windows-release-sdl3 -DTEMPLATE_GRAPHICS=sdl3
+cmake --build build/windows-release-sdl3
+```
+
+- It has no VR yet, which needs a later version of SDL3, and doesn't measure how long the graphics card takes.
+- Shaders have to go through `template_embed_shaders`, as GLSL text doesn't work here.
+- The environment variable `SDL_GPU_DRIVER` picks `direct3d12` or `vulkan`. `TEMPLATE_GRAPHICS_CHECKS=1` logs mistakes in how the graphics card is used, and is slow.
+- `libs/sdl_graphics` has its own version of the functions raylib draws through. Its `Graphics.h` knows nothing of raylib; only the `Rlgl` files do.
 
 ## Picture quality
 

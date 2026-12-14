@@ -82,6 +82,9 @@ namespace cyclone
         // Fills pairs with everything the exact tests should look at
         void findPairs();
         void addPlanePairs();
+        // Makes room for everything in the world, so a step only allocates after something is added
+        void reserveSpace();
+        void reservePairs(std::size_t numObjects);
 
         // The steps of updateSleep(): which bodies move together, as a tree of indices into bodies
         void joinIslands();
@@ -111,6 +114,8 @@ namespace cyclone
         };
 
         // Filled again every frame, and kept so that doesn't allocate
+        std::size_t reservedObjects = 0; // How many colliders there is room for, and in which broad phase
+        BroadPhase reservedBroadPhase = BroadPhase::ALL_PAIRS;
         std::vector<PotentialContact> pairs;
         std::vector<BroadPhaseItem> items;
         std::vector<int> planes;

@@ -1,4 +1,6 @@
 #include "keyTable.h"
+#include <algorithm>
+#include <bit>
 #include <utility>
 #include "core/Assert.h"
 
@@ -38,7 +40,7 @@ void KeyTable::set(std::uint64_t key, int value)
     }
     if ((std::size_t)(count + 1) * 2 > slots.size())
     {
-        grow();
+        resizeTo(slots.empty() ? kFirstSize : slots.size() * 2);
     }
     Slot& slot = slots[slotFor(key)];
     count += slot.value == NONE ? 1 : 0;
@@ -77,6 +79,10 @@ void KeyTable::erase(std::uint64_t key)
 
 void KeyTable::clear()
 {
+    if (count == 0)
+    {
+        return;
+    }
     for (Slot& slot : slots)
     {
         slot.value = NONE;
@@ -84,11 +90,28 @@ void KeyTable::clear()
     count = 0;
 }
 
-void KeyTable::grow()
+void KeyTable::reserve(int keys)
 {
+    if (!CORE_ASSERT(keys >= 0))
+    {
+        return;
+    }
+    const std::size_t size = std::bit_ceil(std::max((std::size_t)keys * 2, kFirstSize));
+    if (size > slots.size())
+    {
+        resizeTo(size);
+    }
+    CORE_ASSERT((std::size_t)keys * 2 <= slots.size());
+}
+
+void KeyTable::resizeTo(std::size_t size)
+{
+    if (!CORE_ASSERT(std::has_single_bit(size)) || !CORE_ASSERT(size > slots.size()))
+    {
+        return;
+    }
     std::swap(oldSlots, slots);
-    slots.assign(oldSlots.empty() ? kFirstSize : oldSlots.size() * 2, Slot());
-    CORE_ASSERT((slots.size() & (slots.size() - 1)) == 0);
+    slots.assign(size, Slot());
     for (const Slot& slot : oldSlots)
     {
         if (slot.value != NONE)

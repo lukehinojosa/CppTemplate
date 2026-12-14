@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <vector>
 
 #include "collision.h"
@@ -28,6 +29,8 @@ namespace cyclone2d
         real angularLimit = (real)0.2;
 
         void resolveContacts(Contact* contacts, unsigned numContacts, real duration);
+        // Makes room for this many contacts, so resolving up to that many never allocates
+        void reserve(std::size_t maxContacts);
 
         unsigned getVelocityIterationsUsed() const { return velocityIterationsUsed; }
         unsigned getPositionIterationsUsed() const { return positionIterationsUsed; }

@@ -84,6 +84,21 @@ real BoundingSphere::getSize() const
     return (real)1.333333 * (real)R_PI * radius * radius * radius;
 }
 
+void BoundingVolumeHierarchy::reserve(int objects)
+{
+    if (!CORE_ASSERT(objects >= 0))
+    {
+        return;
+    }
+    const std::size_t count = (std::size_t)objects * 2;
+    nodes.reserve(count);
+    freeNodes.reserve(count);
+    // Finding pairs goes down one step at a time, so it never has more waiting than there are nodes
+    pairStack.reserve(count + 1);
+    leafOf.reserve(objects);
+    CORE_ASSERT(pairStack.capacity() > nodes.size());
+}
+
 int BoundingVolumeHierarchy::allocNode()
 {
     if (freeNodes.empty())
@@ -377,6 +392,24 @@ int BoundingVolumeHierarchy::getDepth() const
     return deepest;
 }
 
+void BspTree::reserve(int objects)
+{
+    if (!CORE_ASSERT(objects >= 0))
+    {
+        return;
+    }
+    constexpr int NEIGHBOURS = 16;
+    const std::size_t count = (std::size_t)objects;
+    items.reserve(count);
+    values.reserve(count);
+    tasks.reserve((std::size_t)DEEPEST + 2);
+    pending.reserve(count * COPIES);
+    leafItems.reserve(count * COPIES);
+    nodes.reserve(count * COPIES + 1);
+    seen.reserve(objects * NEIGHBOURS);
+    CORE_ASSERT(pending.capacity() >= count);
+}
+
 void BspTree::build(const std::vector<BroadPhaseItem>& newItems, const std::vector<BspPlane>& planes, int newMaxLeafSize, int newMaxDepth)
 {
     items = newItems;
@@ -494,6 +527,15 @@ void BspTree::makeLeaf(int index, const Task& task)
     leafItems.insert(leafItems.end(), pending.begin() + task.first, pending.begin() + task.first + task.count);
 }
 
+bool BspTree::hasRoomToSplit(const Task& task) const
+{
+    CORE_ASSERT(task.count >= 0);
+    CORE_ASSERT(leafItems.size() <= items.size() * COPIES);
+    const std::size_t room = items.size() * COPIES;
+    const std::size_t copied = leafItems.size() + pending.size() + (std::size_t)task.count * 2;
+    return copied <= room && nodes.size() + tasks.size() + 2 <= room;
+}
+
 int BspTree::addSide(const Task& task, const BspPlane& plane, Side side)
 {
     int count = 0;
@@ -525,7 +567,7 @@ void BspTree::buildNode(const Task& task)
 
     BspPlane plane;
     std::size_t cursor = task.nextPlane;
-    if (task.count <= maxLeafSize || task.depth >= maxDepth || !choosePlane(task, cursor, plane))
+    if (task.count <= maxLeafSize || task.depth >= maxDepth || !hasRoomToSplit(task) || !choosePlane(task, cursor, plane))
     {
         makeLeaf(index, task);
         return;
@@ -653,6 +695,24 @@ void MultiResolutionMap::clear()
     itemLevel.clear();
     nextItem.clear();
     cells.clear();
+}
+
+void MultiResolutionMap::reserve(int objects)
+{
+    if (!CORE_ASSERT(objects >= 0))
+    {
+        return;
+    }
+    const std::size_t count = (std::size_t)objects;
+    items.reserve(count);
+    itemLevel.reserve(count);
+    nextItem.reserve(count);
+    cells.reserve(count);
+    for (Level& level : levels)
+    {
+        level.cells.reserve(objects);
+    }
+    CORE_ASSERT(cells.capacity() >= count);
 }
 
 std::uint64_t MultiResolutionMap::key(int x, int y, int z)

@@ -168,6 +168,9 @@ void World::runPhysics(real duration)
     {
         return;
     }
+    // Room for the most there could be, so a step only allocates after something is added
+    resolver.reserve(contacts.size());
+    activeJoints.reserve(joints.size());
     forces.updateForces(duration);
     integrate(duration);
     contactCount = generateContacts();

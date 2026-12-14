@@ -52,6 +52,8 @@ namespace cyclone
         // For moving objects; the same as remove then insert
         void update(int id, const BoundingSphere& volume);
         void clear();
+        // Makes room for this many objects, so using up to that many never allocates
+        void reserve(int objects);
 
         void getPotentialContacts(std::vector<PotentialContact>& out);
         void query(const BoundingSphere& volume, std::vector<int>& out) const;
@@ -111,6 +113,8 @@ namespace cyclone
     public:
         void build(const std::vector<BroadPhaseItem>& items, const std::vector<BspPlane>& planes = {}, int maxLeafSize = 8,
                    int maxDepth = 20);
+        // Makes room for this many objects. Only a crowd where they average over 16 neighbours each needs more.
+        void reserve(int objects);
 
         void getPotentialContacts(std::vector<PotentialContact>& out);
         void query(const BoundingSphere& volume, std::vector<int>& out) const;
@@ -121,6 +125,7 @@ namespace cyclone
     private:
         static constexpr int NONE = -1;
         static constexpr int DEEPEST = 64; // However deep maxDepth asks for
+        static constexpr int COPIES = 8; // Objects on both sides of a cut are listed twice, up to this many times over
 
         struct Node
         {
@@ -151,6 +156,8 @@ namespace cyclone
         // Makes the node for a group, and adds the two groups it splits into to the pending ones
         void buildNode(const Task& task);
         void makeLeaf(int index, const Task& task);
+        // False once crowded objects have been copied so often that cutting further only adds work
+        [[nodiscard]] bool hasRoomToSplit(const Task& task) const;
         // Copies into pending everything in a group that reaches the plane's front or back, and returns how many
         int addSide(const Task& task, const BspPlane& plane, Side side);
         [[nodiscard]] bool choosePlane(const Task& task, std::size_t& nextPlane, BspPlane& plane);
@@ -177,6 +184,8 @@ namespace cyclone
         explicit MultiResolutionMap(real smallestCellSize = 1, int levels = 8);
 
         void clear();
+        // Makes room for this many objects, so using up to that many never allocates
+        void reserve(int objects);
         void insert(const BroadPhaseItem& item);
 
         void getPotentialContacts(std::vector<PotentialContact>& out) const;

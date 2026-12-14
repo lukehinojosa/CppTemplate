@@ -130,14 +130,15 @@ namespace
         std::vector<std::unique_ptr<cyclone::RigidBody>> bodies;
         std::vector<std::unique_ptr<cyclone::Collider>> colliders;
 
-        Pile()
+        // A tiny nudge makes the pile fall differently each time
+        explicit Pile(float nudge)
         {
             colliders.push_back(std::make_unique<cyclone::PlaneCollider>());
             for (int i = 0; i < 24; i++)
             {
                 bodies.push_back(std::make_unique<cyclone::RigidBody>());
                 cyclone::RigidBody* pBody = bodies.back().get();
-                pBody->setPosition(cyclone::Vector3((float)(i % 3) * 0.9f, 0.6f + (float)(i / 3) * 1.1f, (float)(i % 2) * 0.3f));
+                pBody->setPosition(cyclone::Vector3((float)(i % 3) * 0.9f, 0.6f + (float)(i / 3) * 1.1f + nudge * (float)(i * 7 % 5), (float)(i % 2) * 0.3f));
                 pBody->setMass(1);
                 cyclone::Matrix3 inertia;
                 inertia.setBlockInertiaTensor(cyclone::Vector3(0.4f, 0.4f, 0.4f), 1);
@@ -173,23 +174,29 @@ namespace
     };
 }
 
-TEST_CASE("Once warmed up, a 3D physics step never allocates, whatever the broad phase")
+TEST_CASE("After its first step, a 3D world never allocates, whatever the broad phase, resolver or way the pile falls")
 {
+    // The shape tests keep a little memory of their own, so let them fill it
+    Pile(0.0f).run(120);
     for (cyclone::World::BroadPhase broadPhase : { cyclone::World::BroadPhase::ALL_PAIRS, cyclone::World::BroadPhase::BOUNDING_VOLUME_HIERARCHY,
                                             cyclone::World::BroadPhase::BSP_TREE, cyclone::World::BroadPhase::MULTI_RESOLUTION_MAP })
     {
-        Pile pile;
-        pile.world.broadPhase = broadPhase;
-        pile.run(600);
-        const int before = gNumAllocations;
-        pile.run(120);
-        const int allocations = gNumAllocations - before;
-        CHECK(allocations == 0);
-        CHECK(pile.world.getContactCount() > 10u);
+        for (int fall = 0; fall < 10; fall++)
+        {
+            Pile pile((float)fall * 0.001f);
+            pile.world.broadPhase = broadPhase;
+            pile.world.resolverType = fall % 2 == 0 ? cyclone::World::Resolver::SEQUENTIAL : cyclone::World::Resolver::SIMULTANEOUS;
+            pile.run(1);
+            const int before = gNumAllocations;
+            pile.run(240);
+            const int allocations = gNumAllocations - before;
+            CHECK(allocations == 0);
+            CHECK(pile.world.getContactCount() > 10u);
+        }
     }
 }
 
-TEST_CASE("Once warmed up, a 2D physics step never allocates")
+TEST_CASE("After its first step, a 2D world never allocates")
 {
     cyclone2d::World world;
     std::vector<std::unique_ptr<cyclone2d::RigidBody>> bodies;
@@ -217,12 +224,9 @@ TEST_CASE("Once warmed up, a 2D physics step never allocates")
         world.colliders.push_back(pCollider.get());
     }
 
-    for (int i = 0; i < 300; i++)
-    {
-        world.runPhysics(DT);
-    }
+    world.runPhysics(DT);
     const int before = gNumAllocations;
-    for (int i = 0; i < 120; i++)
+    for (int i = 0; i < 420; i++)
     {
         world.runPhysics(DT);
     }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <vector>
 
 #include "collision.h"
@@ -25,6 +26,8 @@ namespace cyclone
         bool warmStarting = true;
 
         void resolveContacts(Contact* contacts, unsigned numContacts, real duration);
+        // Makes room for this many contacts, so resolving up to that many never allocates
+        void reserve(std::size_t maxContacts);
 
     private:
         struct Row

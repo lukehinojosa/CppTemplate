@@ -24,6 +24,9 @@ namespace cyclone
 
         void clear();
 
+        // Makes room for this many keys, so adding up to that many never allocates
+        void reserve(int keys);
+
         [[nodiscard]] int size() const { return count; }
 
     private:
@@ -34,7 +37,7 @@ namespace cyclone
         };
 
         [[nodiscard]] std::size_t slotFor(std::uint64_t key) const;
-        void grow();
+        void resizeTo(std::size_t size);
 
         std::vector<Slot> slots; // A power of two of them, never more than half full
         std::vector<Slot> oldSlots; // Only used while growing

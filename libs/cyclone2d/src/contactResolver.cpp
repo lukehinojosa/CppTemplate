@@ -15,6 +15,11 @@ namespace
     }
 }
 
+void ContactResolver::reserve(std::size_t maxContacts)
+{
+    states.reserve(maxContacts);
+}
+
 void ContactResolver::resolveContacts(Contact* contacts, unsigned numContacts, real duration)
 {
     if (!CORE_ASSERT(contacts != nullptr) || !CORE_ASSERT(std::isfinite(duration)))

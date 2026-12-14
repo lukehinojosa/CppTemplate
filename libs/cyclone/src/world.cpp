@@ -1,6 +1,7 @@
 #include "world.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <functional>
 
@@ -129,6 +130,51 @@ SatCache* World::findSatCache(const Collider& a, const Collider& b)
     SatEntry& entry = satCaches[(first + (std::size_t)(key % SAT_PLACES)) % SAT_CACHES];
     entry = SatEntry{ key, SatCache() };
     return &entry.cache;
+}
+
+void World::reserveSpace()
+{
+    resolver.reserve(resolverType == Resolver::SEQUENTIAL ? contacts.size() : 0);
+    simultaneousResolver.reserve(resolverType == Resolver::SIMULTANEOUS ? contacts.size() : 0);
+    activeJoints.reserve(joints.size());
+    if (colliders.size() <= reservedObjects && broadPhase == reservedBroadPhase)
+    {
+        return;
+    }
+
+    // Rounded up, so adding objects one at a time doesn't do this every time
+    constexpr std::size_t SMALLEST = 64;
+    const std::size_t room = std::bit_ceil(std::max(colliders.size(), SMALLEST));
+    items.reserve(room);
+    planes.reserve(room);
+    switch (broadPhase)
+    {
+    case BroadPhase::ALL_PAIRS:
+        break;
+    case BroadPhase::BOUNDING_VOLUME_HIERARCHY:
+        hierarchy.reserve((int)room);
+        break;
+    case BroadPhase::MULTI_RESOLUTION_MAP:
+        multiResolution.reserve((int)room);
+        break;
+    case BroadPhase::BSP_TREE:
+        bspTree.reserve((int)room);
+        break;
+    }
+    reservePairs(room);
+    reservedObjects = room;
+    reservedBroadPhase = broadPhase;
+    CORE_ASSERT(colliders.size() <= reservedObjects);
+}
+
+void World::reservePairs(std::size_t numObjects)
+{
+    CORE_ASSERT(numObjects > 0);
+    // Every pair there could be, or far more neighbours each than fit around an object in a large world
+    constexpr std::size_t NEIGHBOURS = 32;
+    const std::size_t everyPair = numObjects * (numObjects - 1) / 2;
+    pairs.reserve(broadPhase == BroadPhase::ALL_PAIRS ? everyPair : std::min(everyPair, numObjects * NEIGHBOURS));
+    CORE_ASSERT(pairs.capacity() > 0);
 }
 
 void World::findPairs()
@@ -301,6 +347,7 @@ void World::runPhysics(real duration)
         return;
     }
 
+    reserveSpace();
     forces.updateForces(duration);
     integrate(duration);
     contactCount = generateContacts();

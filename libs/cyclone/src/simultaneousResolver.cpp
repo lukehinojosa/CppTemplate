@@ -189,6 +189,12 @@ void SimultaneousContactResolver::solveRow(Row& row) const
     CORE_ASSERT(row.normalImpulse >= 0);
 }
 
+void SimultaneousContactResolver::reserve(std::size_t maxContacts)
+{
+    rows.reserve(maxContacts);
+    previous.reserve(maxContacts);
+}
+
 void SimultaneousContactResolver::resolveContacts(Contact* contacts, unsigned numContacts, real duration)
 {
     rows.clear();

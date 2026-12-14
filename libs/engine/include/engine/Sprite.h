@@ -1,8 +1,9 @@
 #pragma once
 
-#include <raylib.h>
-
+#include "Color.h"
+#include "Draw2D.h"
 #include "GraphicsBuffer.h"
+#include "Math.h"
 
 namespace engine
 {
@@ -27,7 +28,7 @@ namespace engine
             }
             Rectangle dest{ position.x, position.y, mSource.width * scale, mSource.height * scale };
             Vector2 origin{ dest.width * 0.5f, dest.height * 0.5f };
-            DrawTexturePro(mpBuffer->getTexture(), mSource, dest, origin, rotation, tint);
+            drawTexture(mpBuffer->getTexture(), mSource, dest, origin, rotation, tint);
         }
 
     private:

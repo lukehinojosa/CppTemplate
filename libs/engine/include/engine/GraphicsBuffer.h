@@ -2,9 +2,12 @@
 
 #include <string>
 
-#include <raylib.h>
-
 #include <core/Trackable.h>
+
+#include "Color.h"
+#include "Math.h"
+#include "Texture.h"
+#include "TextureHandle.h"
 
 namespace engine
 {
@@ -23,7 +26,7 @@ namespace engine
         [[nodiscard]] bool isValid() const { return getTexture().id != 0; }
         int getWidth() const { return getTexture().width; }
         int getHeight() const { return getTexture().height; }
-        const Texture2D& getTexture() const { return mIsTarget ? mTarget.texture : mTexture; }
+        const TextureHandle& getTexture() const { return mIsTarget ? mTarget.texture : mTexture.getHandle(); }
 
         // Draw calls between these land in this buffer instead of the screen (targets only)
         void beginDrawingInto();
@@ -32,8 +35,8 @@ namespace engine
         void draw(Vector2 position, Color tint = WHITE) const;
 
     private:
-        Texture2D mTexture{};
-        RenderTexture2D mTarget{};
+        Texture mTexture;
+        TargetHandle mTarget{};
         bool mIsTarget = false;
     };
 }

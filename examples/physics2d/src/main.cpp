@@ -1,9 +1,8 @@
 #include <core/Config.h>
 #include <engine/RunGame.h>
+#include <engine/Tools.h>
 
 #include "Physics2DGame.h"
-
-#include <raylib.h>
 
 int main()
 {
@@ -15,7 +14,7 @@ int main()
     core::Config config;
     if (!config.load(core::Config::findFile("physics2d.yaml", "PHYSICS2D_CONFIG")))
     {
-        TraceLog(LOG_WARNING, "No settings file, so everything is at its default");
+        engine::logWarning("No settings file, so everything is at its default");
     }
     settings.title = config.get<std::string>("window.title", settings.title);
     settings.width = config.get("window.width", settings.width);

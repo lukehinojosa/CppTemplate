@@ -2,8 +2,8 @@
 
 #include <cstring>
 #include <imgui.h>
-#include <raylib.h>
 #include <core/Assert.h>
+#include <engine/Tools.h>
 #include <net/Serialize.h>
 
 namespace
@@ -39,7 +39,7 @@ namespace
     {
         if (!from.sendTo(net::Address{ "127.0.0.1", to.getLocalPort() }, packet.data(), packet.size()))
         {
-            TraceLog(LOG_WARNING, "UDP loopback: couldn't send");
+            engine::logWarning("UDP loopback: couldn't send");
         }
     }
 }
@@ -50,7 +50,7 @@ LoopbackDemo::LoopbackDemo(const FeatureHost& host) : mTitle(host.title)
     CORE_ASSERT(!mClient.isOpen());
     if (!mServer.open() || !mClient.open())
     {
-        TraceLog(LOG_WARNING, "UDP loopback: could not open sockets");
+        engine::logWarning("UDP loopback: could not open sockets");
         return;
     }
 
@@ -64,14 +64,14 @@ LoopbackDemo::LoopbackDemo(const FeatureHost& host) : mTitle(host.title)
         if (serializePing(reader, pong))
         {
             mPongsReceived++;
-            mLastRoundTripMS = (GetTime() - pong.sentAt) * 1000.0;
+            mLastRoundTripMS = (engine::getTime() - pong.sentAt) * 1000.0;
         }
     });
     host.callbacks.addRepeating(0.5, [this]() { sendPing(); });
 
     if (!mTcpListener.open() || !mTcpClient.connect(net::Address{ "127.0.0.1", mTcpListener.getLocalPort() }))
     {
-        TraceLog(LOG_WARNING, "TCP loopback: could not connect");
+        engine::logWarning("TCP loopback: could not connect");
     }
 }
 
@@ -86,7 +86,7 @@ void LoopbackDemo::answerPing(net::BitReader& reader)
 
 void LoopbackDemo::sendPing()
 {
-    sendHere(mClient, mServer, makePing(PING, PingMessage{ mPingsSent, (float)GetTime() }));
+    sendHere(mClient, mServer, makePing(PING, PingMessage{ mPingsSent, (float)engine::getTime() }));
     mPingsSent++;
 }
 
@@ -107,7 +107,7 @@ void LoopbackDemo::pollChat()
         const std::string reply = "[Server]: got \"" + std::string(message->begin(), message->end()) + "\"";
         if (!mpTcpServerSide->send((const std::uint8_t*)reply.data(), reply.size()))
         {
-            TraceLog(LOG_WARNING, "TCP loopback: couldn't answer");
+            engine::logWarning("TCP loopback: couldn't answer");
         }
     }
 
@@ -145,7 +145,7 @@ void LoopbackDemo::pollPings(net::UdpSocket& socket, const net::PacketDispatcher
         CORE_ASSERT(*size <= sizeof(buffer));
         if (!dispatcher.dispatch(buffer, *size))
         {
-            TraceLog(LOG_WARNING, "UDP loopback: skipped a packet we don't know");
+            engine::logWarning("UDP loopback: skipped a packet we don't know");
         }
     }
 }
@@ -216,7 +216,7 @@ void LoopbackDemo::drawLan()
         mDiscovery.clearServers();
         if (!mDiscovery.search())
         {
-            TraceLog(LOG_WARNING, "LAN: couldn't search");
+            engine::logWarning("LAN: couldn't search");
         }
     }
     for (const net::LanServer& server : mDiscovery.getServers())

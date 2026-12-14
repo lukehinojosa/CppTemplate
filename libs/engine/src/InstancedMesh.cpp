@@ -2,11 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
-#include <raylib.h>
-#include <raymath.h>
-#include <rlgl.h>
-
+#include "RaylibResources.h"
 #include "engine/Frustum.h"
 #include "engine/Lighting.h"
 #include "core/Assert.h"
@@ -25,9 +23,9 @@ namespace engine
 
         float biggestScaleOf(const Matrix& m)
         {
-            const float across = Vector3Length({ m.m0, m.m1, m.m2 });
-            const float up = Vector3Length({ m.m4, m.m5, m.m6 });
-            const float along = Vector3Length({ m.m8, m.m9, m.m10 });
+            const float across = length(Vector3{ m.m0, m.m1, m.m2 });
+            const float up = length(Vector3{ m.m4, m.m5, m.m6 });
+            const float along = length(Vector3{ m.m8, m.m9, m.m10 });
             CORE_ASSERT(std::isfinite(across + up + along));
             return std::max({ across, up, along });
         }
@@ -35,10 +33,10 @@ namespace engine
         // The furthest any of the mesh is from its own middle
         float reachOf(const Mesh& mesh)
         {
-            CORE_ASSERT(mesh.vertices != nullptr);
-            const BoundingBox box = GetMeshBoundingBox(mesh);
-            const float reach = Vector3Length({ std::max(-box.min.x, box.max.x), std::max(-box.min.y, box.max.y),
-                                                std::max(-box.min.z, box.max.z) });
+            CORE_ASSERT(mesh.isLoaded());
+            const Box box = mesh.getBox();
+            const float reach = length(Vector3{ std::max(-box.lowest.x, box.highest.x), std::max(-box.lowest.y, box.highest.y),
+                                                std::max(-box.lowest.z, box.highest.z) });
             CORE_ASSERT(std::isfinite(reach));
             return reach;
         }
@@ -62,11 +60,11 @@ namespace engine
 
     void InstancedMesh::load(Mesh mesh, const Lighting& lighting)
     {
-        CORE_ASSERT(mesh.vertexCount > 0);
-        CORE_ASSERT(mesh.vaoId != 0);
+        CORE_ASSERT(mesh.isLoaded());
+        CORE_ASSERT(lighting.getInstancedShader().isLoaded());
         unload();
-        mMesh = mesh;
-        mShader = lighting.getInstancedShader();
+        mMesh = std::move(mesh);
+        mpShader = &lighting.getInstancedShader();
     }
 
     void InstancedMesh::unload()
@@ -76,12 +74,8 @@ namespace engine
         {
             rlUnloadVertexBuffer(mBuffer);
         }
-        if (mMesh.vaoId != 0)
-        {
-            UnloadMesh(mMesh);
-        }
-        mMesh = Mesh{};
-        mShader = Shader{};
+        mMesh = Mesh();
+        mpShader = nullptr;
         mGroups.clear();
         mBuffer = 0;
         mLocation = -1;
@@ -97,14 +91,15 @@ namespace engine
         Vector3 highest = lowest;
         for (std::size_t i = first; i < first + count; i++)
         {
-            lowest = Vector3Min(lowest, placeOf(copies[i].transform));
-            highest = Vector3Max(highest, placeOf(copies[i].transform));
+            const Vector3 place = placeOf(copies[i].transform);
+            lowest = { std::min(lowest.x, place.x), std::min(lowest.y, place.y), std::min(lowest.z, place.z) };
+            highest = { std::max(highest.x, place.x), std::max(highest.y, place.y), std::max(highest.z, place.z) };
         }
-        Group group{ (int)first, (int)count, Vector3Scale(Vector3Add(lowest, highest), 0.5f), 0.0f };
+        Group group{ (int)first, (int)count, (lowest + highest) * 0.5f, 0.0f };
         for (std::size_t i = first; i < first + count; i++)
         {
             const Matrix& transform = copies[i].transform;
-            const float reach = Vector3Distance(group.center, placeOf(transform)) + meshReach * biggestScaleOf(transform);
+            const float reach = distance(group.center, placeOf(transform)) + meshReach * biggestScaleOf(transform);
             group.radius = std::max(group.radius, reach);
         }
         return group;
@@ -123,8 +118,8 @@ namespace engine
         }
         mCount = 0;
         mGroups.clear();
-        mLocation = mShader.id != 0 ? GetShaderLocationAttrib(mShader, "instanceTransform") : -1;
-        if (copies.empty() || mLocation < 0 || mMesh.vaoId == 0)
+        mLocation = mpShader != nullptr ? toRaylib(mpShader).locs[SHADER_LOC_VERTEX_INSTANCETRANSFORM] : -1;
+        if (copies.empty() || mLocation < 0 || !mMesh.isLoaded())
         {
             return;
         }
@@ -146,8 +141,8 @@ namespace engine
             packed.m3 = (float)copy.color.r / 255.0f;
             packed.m7 = (float)copy.color.g / 255.0f;
             packed.m11 = (float)copy.color.b / 255.0f;
-            const float16 values = MatrixToFloatV(packed);
-            data.insert(data.end(), values.v, values.v + 16);
+            data.insert(data.end(), { packed.m0, packed.m1, packed.m2, packed.m3, packed.m4, packed.m5, packed.m6, packed.m7, packed.m8,
+                                      packed.m9, packed.m10, packed.m11, packed.m12, packed.m13, packed.m14, packed.m15 });
         }
         mBuffer = rlLoadVertexBuffer(data.data(), (int)(data.size() * sizeof(float)), false);
         mCount = (int)copies.size();
@@ -178,13 +173,14 @@ namespace engine
             return;
         }
         connectCopies(first);
-        if (mMesh.indices != nullptr)
+        const ::Mesh& mesh = mMesh.getData()->mesh;
+        if (mesh.indices != nullptr)
         {
-            rlDrawVertexArrayElementsInstanced(0, mMesh.triangleCount * 3, nullptr, count);
+            rlDrawVertexArrayElementsInstanced(0, mesh.triangleCount * 3, nullptr, count);
         }
         else
         {
-            rlDrawVertexArrayInstanced(0, mMesh.vertexCount, count);
+            rlDrawVertexArrayInstanced(0, mesh.vertexCount, count);
         }
     }
 
@@ -199,19 +195,19 @@ namespace engine
             return;
         }
         rlDrawRenderBatchActive();
-        const Matrix view = MatrixMultiply(rlGetMatrixTransform(), rlGetMatrixModelview());
-        const float white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+        const Matrix toPicture = rlGetMatrixTransform() * rlGetMatrixModelview() * rlGetMatrixProjection();
         const int slot = 0;
-        const Matrix toPicture = MatrixMultiply(view, rlGetMatrixProjection());
-        SetShaderValueMatrix(mShader, GetShaderLocation(mShader, "mvp"), toPicture);
-        SetShaderValueMatrix(mShader, GetShaderLocation(mShader, "matModel"), rlGetMatrixTransform());
-        SetShaderValue(mShader, GetShaderLocation(mShader, "colDiffuse"), white, SHADER_UNIFORM_VEC4);
-        SetShaderValue(mShader, GetShaderLocation(mShader, "texture0"), &slot, SHADER_UNIFORM_INT);
+        const float white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+        const ::Shader shader = toRaylib(mpShader);
+        SetShaderValueMatrix(shader, shader.locs[SHADER_LOC_MATRIX_MVP], toPicture);
+        SetShaderValueMatrix(shader, shader.locs[SHADER_LOC_MATRIX_MODEL], rlGetMatrixTransform());
+        SetShaderValue(shader, shader.locs[SHADER_LOC_COLOR_DIFFUSE], white, SHADER_UNIFORM_VEC4);
+        SetShaderValue(shader, shader.locs[SHADER_LOC_MAP_DIFFUSE], &slot, SHADER_UNIFORM_INT);
 
-        rlEnableShader(mShader.id);
+        rlEnableShader(shader.id);
         rlActiveTextureSlot(slot);
         rlEnableTexture(rlGetTextureIdDefault());
-        if (rlEnableVertexArray(mMesh.vaoId))
+        if (rlEnableVertexArray(mMesh.getData()->mesh.vaoId))
         {
             // Groups in sight that follow each other are drawn together
             const Frustum frustum(toPicture);

@@ -11,6 +11,6 @@ target_include_directories(pl_mpeg SYSTEM PUBLIC ${pl_mpeg_SOURCE_DIR})
 
 add_library(video STATIC src/VideoLoop.cpp)
 target_include_directories(video PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(video PUBLIC raylib PRIVATE engine pl_mpeg)
+target_link_libraries(video PUBLIC engine PRIVATE pl_mpeg)
 template_set_warnings(video)
 template_embed_shaders(video ${CMAKE_CURRENT_SOURCE_DIR}/shaders)

@@ -2,6 +2,8 @@
 
 #include <random>
 #include <vector>
+#include <engine/Mesh.h>
+#include <engine/Shader.h>
 #include <gpu/BallSimulation.h>
 
 #include "Feature.h"
@@ -11,10 +13,9 @@ class BallDemo : public Feature
 {
 public:
     BallDemo();
-    ~BallDemo() override;
     void onFixedUpdate(double dt) override;
     void onUpdate() override;
-    void onDraw3D(Vector3 sunDirection) override;
+    void onDraw3D(engine::Vector3 sunDirection) override;
     void onGui() override;
 
 private:
@@ -47,9 +48,7 @@ private:
     std::vector<gpu::Float4> mNewSpheres;
     std::vector<gpu::Float4> mNewVelocities;
 
-    Mesh mMesh{};
-    Material mMaterial{};
-    int mSunLocation = -1;
-    int mRangeLocation = -1;
-    std::vector<Matrix> mTransforms;
+    engine::Shader mShader;
+    engine::Mesh mMesh;
+    std::vector<engine::Matrix> mTransforms;
 };

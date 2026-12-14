@@ -3,6 +3,7 @@
 #include <utility>
 
 #include <raylib.h>
+#include <rlgl.h>
 
 #include <core/Assert.h>
 
@@ -116,6 +117,38 @@ namespace engine
     {
         CORE_ASSERT(sides >= 3);
         DrawPoly(center, sides, radius, angle, color);
+    }
+
+    void drawTexture(const TextureHandle& texture, Vector2 position, Color tint)
+    {
+        CORE_ASSERT(texture.id != 0);
+        DrawTextureV(texture, position, tint);
+    }
+
+    void drawTexture(const TextureHandle& texture, Rectangle part, Rectangle area, Color tint)
+    {
+        drawTexture(texture, part, area, {}, 0.0f, tint);
+    }
+
+    void drawTexture(const TextureHandle& texture, Rectangle part, Rectangle area, Vector2 origin, float angle, Color tint)
+    {
+        CORE_ASSERT(texture.id != 0);
+        DrawTexturePro(texture, part, area, origin, angle, tint);
+    }
+
+    void drawTexture(const TextureHandle& texture, const Vector2 (&corners)[4], const Vector2 (&places)[4], Color tint)
+    {
+        CORE_ASSERT(texture.id != 0);
+        rlSetTexture(texture.id);
+        rlBegin(RL_QUADS);
+        rlColor4ub(tint.r, tint.g, tint.b, tint.a);
+        for (int i = 0; i < 4; i++)
+        {
+            rlTexCoord2f(places[i].x, places[i].y);
+            rlVertex2f(corners[i].x, corners[i].y);
+        }
+        rlEnd();
+        rlSetTexture(0);
     }
 
     void drawText(const char* pText, int x, int y, int size, Color color)

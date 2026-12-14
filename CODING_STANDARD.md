@@ -44,7 +44,7 @@ The average is per folder and counts functions of 10 lines or more. Write checks
 
 **10. No warnings.** The strictest settings, with warnings as errors, and clang-tidy with no findings.
 
-**Games don't use raylib.** Nothing in `app/` includes raylib, or an engine header that does, so raylib can be replaced one day without changing the game. Use the engine's calls listed under Helpers. If one is missing, add it to the engine rather than calling raylib.
+**Games don't use raylib.** Only the engine's own source files include it, so raylib can be replaced one day without changing the games. Use the engine's calls listed under Helpers. If one is missing, add it to the engine rather than calling raylib. A game that includes raylib doesn't compile, and the checker also keeps it out of the engine's headers.
 
 ## Style
 
@@ -63,6 +63,9 @@ The average is per folder and counts functions of 10 lines or more. Write checks
 | `core/Platform.h` | `IS_WEB`, `IS_WINDOWS` and `HAS_THREADS` |
 | `engine/Math.h`, `Color.h`, `Camera.h` | Vectors, rotations, matrices, colours and cameras |
 | `engine/Draw2D.h`, `Draw3D.h`, `Transform.h` | Shapes and text, and moving them about |
+| `engine/Mesh.h`, `Model.h`, `Shader.h`, `Texture.h` | Shapes, models from files, shaders and pictures, which free themselves |
+| `engine/DrawSettings.h` | Glowing and see-through things, and drawing over everything |
+| `engine/Picking.h` | What's under the mouse |
 | `engine/Input.h`, `Keys.h` | Keyboard, mouse and clipboard |
 | `engine/Tools.h` | Random numbers, text with numbers in it, logging, the window's size and the time |
 | `engine/RunGame.h` | Runs a game from `main()`, the same on every platform |

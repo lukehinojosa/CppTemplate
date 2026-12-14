@@ -3,13 +3,14 @@
 #include "shaders/video.frag.h"
 #include "shaders/video.vert.h"
 
+#include <cstddef>
 #include <cstdio> // pl_mpeg.h needs FILE declared before it
+#include <span>
 
 #include <pl_mpeg.h>
-#include <raylib.h>
-#include <rlgl.h>
 
-#include <engine/ShaderUtils.h>
+#include <engine/Draw2D.h>
+#include <engine/Tools.h>
 
 #include "core/Assert.h"
 
@@ -19,25 +20,27 @@ namespace video
     {
         constexpr int MAX_FRAMES = 64; // Decoded in one update at most
 
-        Texture2D makePlane(int width, int height)
+        engine::Texture makePlane(int width, int height)
         {
-            if (!CORE_ASSERT(width > 0) || !CORE_ASSERT(height > 0))
-            {
-                return Texture2D();
-            }
-            Image blank = GenImageColor(width, height, BLACK);
-            ImageFormat(&blank, PIXELFORMAT_UNCOMPRESSED_GRAYSCALE);
-            Texture2D texture = LoadTextureFromImage(blank);
-            UnloadImage(blank);
-            SetTextureFilter(texture, TEXTURE_FILTER_BILINEAR);
-            SetTextureWrap(texture, TEXTURE_WRAP_CLAMP);
+            CORE_ASSERT(width > 0);
+            CORE_ASSERT(height > 0);
+            engine::Texture texture(width, height, engine::PixelKind::GRAY);
+            texture.setSmoothing(engine::Smoothing::SMOOTH);
+            texture.setRepeating(false);
             return texture;
+        }
+
+        void show(engine::Texture& texture, const plm_plane_t& plane)
+        {
+            CORE_ASSERT((int)plane.width == texture.getWidth());
+            CORE_ASSERT((int)plane.height == texture.getHeight());
+            texture.update(std::as_bytes(std::span(plane.data, (std::size_t)plane.width * (std::size_t)plane.height)));
         }
     }
 
     bool VideoLoop::load(const char* path)
     {
-        if (!CORE_ASSERT(path != nullptr) || !CORE_ASSERT(IsWindowReady()))
+        if (!CORE_ASSERT(path != nullptr))
         {
             return false;
         }
@@ -46,12 +49,12 @@ namespace video
         mpVideo = plm_create_with_filename(path);
         if (mpVideo == nullptr)
         {
-            TraceLog(LOG_WARNING, "VIDEO: Couldn't open %s", path);
+            engine::logWarning("VIDEO: Couldn't open %s", path);
             return false;
         }
         if (!plm_probe(mpVideo, 5000 * 1024) || plm_get_width(mpVideo) <= 0)
         {
-            TraceLog(LOG_WARNING, "VIDEO: %s has no MPEG-1 video", path);
+            engine::logWarning("VIDEO: %s has no MPEG-1 video", path);
             unload();
             return false;
         }
@@ -64,8 +67,7 @@ namespace video
             mFrameTime = 1.0 / plm_get_framerate(mpVideo);
         }
 
-        mShader = engine::loadPortableShader(shaders::VIDEO_VERT, shaders::VIDEO_FRAG);
-        mShader.locs[SHADER_LOC_MATRIX_MVP] = GetShaderLocation(mShader, "mvp");
+        mShader = engine::Shader(shaders::VIDEO_VERT, shaders::VIDEO_FRAG);
 
         // The planes are rounded up to whole 16 pixel blocks, and the colour ones are half size
         const int lumaWidth = (mWidth + 15) / 16 * 16;
@@ -86,20 +88,12 @@ namespace video
         {
             return;
         }
-        CORE_ASSERT((mLuma.id != 0) == (mShader.id != 0));
         plm_destroy(mpVideo);
         mpVideo = nullptr;
-        if (mLuma.id != 0)
-        {
-            UnloadTexture(mLuma);
-            UnloadTexture(mBlue);
-            UnloadTexture(mRed);
-            UnloadShader(mShader);
-        }
-        mShader = {};
-        mLuma = {};
-        mBlue = {};
-        mRed = {};
+        mShader = engine::Shader();
+        mLuma = engine::Texture();
+        mBlue = engine::Texture();
+        mRed = engine::Texture();
     }
 
     void VideoLoop::update(double dt)
@@ -134,24 +128,23 @@ namespace video
             // The first miss at the end is where it rewinds
             pFrame = plm_decode_video(mpVideo);
         }
-        if (pFrame == nullptr || (int)pFrame->y.width != mLuma.width || (int)pFrame->y.height != mLuma.height)
+        if (pFrame == nullptr || (int)pFrame->y.width != mLuma.getWidth() || (int)pFrame->y.height != mLuma.getHeight())
         {
             return;
         }
-        CORE_ASSERT((int)pFrame->cb.width == mBlue.width && (int)pFrame->cr.width == mRed.width);
-        UpdateTexture(mLuma, pFrame->y.data);
-        UpdateTexture(mBlue, pFrame->cb.data);
-        UpdateTexture(mRed, pFrame->cr.data);
+        show(mLuma, pFrame->y);
+        show(mBlue, pFrame->cb);
+        show(mRed, pFrame->cr);
     }
 
-    void VideoLoop::draw(Rectangle area) const
+    void VideoLoop::draw(engine::Rectangle area)
     {
         const float right = area.x + area.width;
         const float bottom = area.y + area.height;
         draw({ { area.x, area.y }, { area.x, bottom }, { right, bottom }, { right, area.y } }, area);
     }
 
-    void VideoLoop::draw(const Vector2 (&corners)[4], Rectangle area) const
+    void VideoLoop::draw(const engine::Vector2 (&corners)[4], engine::Rectangle area)
     {
         if (!CORE_ASSERT(area.width >= 0.0f) || !CORE_ASSERT(area.height >= 0.0f))
         {
@@ -162,26 +155,20 @@ namespace video
             return;
         }
         // The part of the planes the frame fills, leaving out the rounding at the edges
-        const float usedWidth = (float)mWidth / (float)mLuma.width;
-        const float usedHeight = (float)mHeight / (float)mLuma.height;
+        const float usedWidth = (float)mWidth / (float)mLuma.getWidth();
+        const float usedHeight = (float)mHeight / (float)mLuma.getHeight();
 
         CORE_ASSERT(usedWidth > 0.0f && usedWidth <= 1.0f);
         CORE_ASSERT(usedHeight > 0.0f && usedHeight <= 1.0f);
-        BeginShaderMode(mShader);
-        SetShaderValueTexture(mShader, GetShaderLocation(mShader, "texture1"), mBlue);
-        SetShaderValueTexture(mShader, GetShaderLocation(mShader, "texture2"), mRed);
-        rlSetTexture(mLuma.id);
-        rlBegin(RL_QUADS);
-        rlColor4ub(255, 255, 255, 255);
-        for (const Vector2& corner : corners)
+        engine::Vector2 places[4] = {};
+        for (int i = 0; i < 4; i++)
         {
-            const float u = (corner.x - area.x) / area.width;
-            const float v = (corner.y - area.y) / area.height;
-            rlTexCoord2f(u * usedWidth, v * usedHeight);
-            rlVertex2f(corner.x, corner.y);
+            places[i] = { (corners[i].x - area.x) / area.width * usedWidth, (corners[i].y - area.y) / area.height * usedHeight };
         }
-        rlEnd();
-        rlSetTexture(0);
-        EndShaderMode();
+        engine::beginShader(mShader);
+        mShader.set("texture1", mBlue.getHandle());
+        mShader.set("texture2", mRed.getHandle());
+        engine::drawTexture(mLuma.getHandle(), corners, places);
+        engine::endShader();
     }
 }

@@ -3,7 +3,9 @@
 #include <cstddef>
 #include <vector>
 
-#include <raylib.h>
+#include "Color.h"
+#include "Math.h"
+#include "Mesh.h"
 
 namespace engine
 {
@@ -21,7 +23,7 @@ namespace engine
             Color color = WHITE;
         };
 
-        // Takes the mesh over, freeing it on unload. The lighting must be ready first.
+        // The lighting must be ready first, and stay for as long as this does
         void load(Mesh mesh, const Lighting& lighting);
         void unload();
 
@@ -47,8 +49,8 @@ namespace engine
         void connectCopies(int first) const;
         void drawCopies(int first, int count) const;
 
-        Mesh mMesh{};
-        Shader mShader{};
+        Mesh mMesh;
+        const Shader* mpShader = nullptr;
         std::vector<Group> mGroups;
         unsigned int mBuffer = 0;
         int mLocation = -1;

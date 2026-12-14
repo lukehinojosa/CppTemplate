@@ -3,7 +3,7 @@ add_library(engine STATIC
     src/Bindings.cpp
     src/Display.cpp
     src/DrawTarget.cpp
-    src/DrawUtils.cpp
+    src/DrawSettings.cpp
     src/Game.cpp
     src/FrameProfiler.cpp
     src/Scene.cpp
@@ -15,7 +15,7 @@ add_library(engine STATIC
     src/Parallel.cpp
     src/PixelCanvas.cpp
     src/Storage.cpp
-    src/ShaderUtils.cpp
+    src/Shader.cpp
     src/SoundBank.cpp
     src/FrameRatePicker.cpp
     src/Frustum.cpp
@@ -29,9 +29,13 @@ add_library(engine STATIC
     src/Lighting.cpp
     src/LiveSound.cpp
     src/Math.cpp
+    src/Mesh.cpp
+    src/Model.cpp
+    src/Picking.cpp
     src/Quality.cpp
     src/Sky.cpp
     src/Terrain.cpp
+    src/Texture.cpp
     src/Touch.cpp
     src/TouchControls.cpp
     src/Tools.cpp
@@ -45,7 +49,8 @@ add_library(engine STATIC
     src/View.cpp
 )
 target_include_directories(engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(engine PUBLIC core cyclone cyclone2d raylib imgui rlImGui PRIVATE FastNoiseLite)
+# raylib stays private, so nothing outside the engine can come to depend on it
+target_link_libraries(engine PUBLIC core cyclone cyclone2d imgui PRIVATE raylib rlImGui FastNoiseLite)
 # One file per platform, so the rest of the engine doesn't have to check which it's on
 if(EMSCRIPTEN)
     target_sources(engine PRIVATE src/PlatformWeb.cpp)

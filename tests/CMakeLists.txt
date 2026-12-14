@@ -18,13 +18,16 @@ add_executable(tests
     SynthTests.cpp
     SceneTests.cpp
     MathTests.cpp
+    PictureTests.cpp
+    PickingTests.cpp
     ViewTests.cpp
     HeadsetTests.cpp
     FrameRateTests.cpp
     QualityTests.cpp
     GpuTests.cpp
 )
-target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai engine synth doctest::doctest)
+# raylib is only here to compare our maths and keys with its own
+target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai engine synth raylib doctest::doctest)
 template_set_warnings(tests)
 
 if(TARGET net_sockets)

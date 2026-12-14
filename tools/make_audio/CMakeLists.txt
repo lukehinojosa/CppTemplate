@@ -4,7 +4,7 @@ add_executable(make_audio
     src/Music.cpp
     src/Sounds.cpp
 )
-target_link_libraries(make_audio PRIVATE synth engine)
+target_link_libraries(make_audio PRIVATE synth engine raylib) # raylib reads and writes the sound files
 target_compile_definitions(make_audio PRIVATE "TEMPLATE_ASSETS_DIR=\"${PROJECT_SOURCE_DIR}/app/assets\"")
 template_set_warnings(make_audio)
 

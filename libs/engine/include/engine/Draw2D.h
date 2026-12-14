@@ -4,6 +4,7 @@
 
 #include "Color.h"
 #include "Math.h"
+#include "TextureHandle.h"
 
 // Shapes and text for onDraw2D(), in pixels from the top left. Angles are in degrees, clockwise.
 namespace engine
@@ -39,6 +40,16 @@ namespace engine
     void drawTriangleFan(std::span<const Vector2> points, Color color);
     // Every side the same length
     void drawPolygon(Vector2 center, int sides, float radius, float angle, Color color);
+
+    void drawTexture(const TextureHandle& texture, Vector2 position, Color tint = WHITE);
+    // Part of it, in its own pixels, stretched over an area. A negative height turns it upside down, as pictures that
+    // were drawn into need.
+    void drawTexture(const TextureHandle& texture, Rectangle part, Rectangle area, Color tint = WHITE);
+    // Turned about the origin, as with drawRectangle
+    void drawTexture(const TextureHandle& texture, Rectangle part, Rectangle area, Vector2 origin, float angle, Color tint = WHITE);
+    // Over four corners: top left, bottom left, bottom right, top right. The places are where in the texture each one
+    // is, from 0 to 1.
+    void drawTexture(const TextureHandle& texture, const Vector2 (&corners)[4], const Vector2 (&places)[4], Color tint = WHITE);
 
     // Placed by its top left, with letters this many pixels tall
     void drawText(const char* pText, int x, int y, int size, Color color);

@@ -4,8 +4,8 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include <raylib.h>
 #include <core/CallbackManager.h>
+#include <engine/Math.h>
 
 // What a feature can use of the game it's in
 struct FeatureHost
@@ -27,7 +27,7 @@ public:
 
     virtual void onFixedUpdate(double /*dt*/) {}
     virtual void onUpdate() {}
-    virtual void onDraw3D(Vector3 /*sunDirection*/) {}
+    virtual void onDraw3D(engine::Vector3 /*sunDirection*/) {}
     virtual void onGui() = 0;
     virtual void onPlayerReset() {}
 };

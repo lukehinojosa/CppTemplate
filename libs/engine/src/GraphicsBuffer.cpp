@@ -3,17 +3,17 @@
 #include <raylib.h>
 
 #include "core/Assert.h"
+#include "engine/Draw2D.h"
 
 namespace engine
 {
-    GraphicsBuffer::GraphicsBuffer(const std::string& filename)
+    GraphicsBuffer::GraphicsBuffer(const std::string& filename) : mTexture(filename)
     {
-        mTexture = LoadTexture(filename.c_str());
+        CORE_ASSERT(!filename.empty());
     }
 
-    GraphicsBuffer::GraphicsBuffer(const Image& image)
+    GraphicsBuffer::GraphicsBuffer(const Image& image) : mTexture(image)
     {
-        mTexture = LoadTextureFromImage(image);
     }
 
     GraphicsBuffer::GraphicsBuffer(int width, int height, Color fill) : mIsTarget(true)
@@ -26,14 +26,9 @@ namespace engine
 
     GraphicsBuffer::~GraphicsBuffer()
     {
-        CORE_ASSERT(IsWindowReady());
-        if (mIsTarget)
+        if (mIsTarget && IsWindowReady())
         {
             UnloadRenderTexture(mTarget);
-        }
-        else if (mTexture.id != 0)
-        {
-            UnloadTexture(mTexture);
         }
     }
 
@@ -67,15 +62,16 @@ namespace engine
         {
             return;
         }
-        const Texture2D& texture = getTexture();
+        const TextureHandle& texture = getTexture();
         if (mIsTarget)
         {
             // Render textures are stored upside down, so flip the source rectangle
-            DrawTextureRec(texture, Rectangle{ 0, 0, (float)texture.width, -(float)texture.height }, position, tint);
+            const Vector2 size = { (float)texture.width, (float)texture.height };
+            drawTexture(texture, { 0.0f, 0.0f, size.x, -size.y }, { position.x, position.y, size.x, size.y }, tint);
         }
         else
         {
-            DrawTextureV(texture, position, tint);
+            drawTexture(texture, position, tint);
         }
     }
 }

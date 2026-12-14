@@ -2,8 +2,6 @@
 
 #include <functional>
 
-#include <raylib.h>
-
 namespace engine
 {
     // A sound made up as it plays, for noises that follow what's happening, such as an engine or the wind. The function
@@ -32,7 +30,6 @@ namespace engine
         [[nodiscard]] bool isPlaying() const { return mSlot >= 0; }
 
     private:
-        AudioStream mStream{};
-        int mSlot = -1;
+        int mSlot = -1; // Which of the streams in the .cpp plays it
     };
 }

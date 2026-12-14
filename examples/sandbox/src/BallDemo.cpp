@@ -7,38 +7,26 @@
 #include <chrono>
 #include <cmath>
 #include <imgui.h>
-#include <raylib.h>
 #include <core/Assert.h>
-#include <engine/ShaderUtils.h>
+#include <engine/Draw3D.h>
+#include <engine/Tools.h>
 
 namespace
 {
-    constexpr Vector3 BOX_CENTER = { -26.0f, 16.0f, -8.0f };
+    constexpr engine::Vector3 BOX_CENTER = { -26.0f, 16.0f, -8.0f };
     constexpr float BOX_HALF_SIZE = 8.0f;
     constexpr int MIN_BALLS = 500;
     constexpr int MAX_BALLS = 200000;
 }
 
-BallDemo::BallDemo()
+BallDemo::BallDemo() : mShader(shaders::BALL_VERT, shaders::BALL_FRAG), mMesh(engine::Mesh::makeSphere(1.0f, 8, 12))
 {
-    const Shader shader = engine::loadPortableShader(shaders::BALL_VERT, shaders::BALL_FRAG);
-    mSunLocation = GetShaderLocation(shader, "sunDirection");
-    mRangeLocation = GetShaderLocation(shader, "heightRange");
-    CORE_ASSERT(mSunLocation >= 0);
-    CORE_ASSERT(mRangeLocation >= 0);
-    mMaterial = LoadMaterialDefault();
-    mMaterial.shader = shader;
-    mMesh = GenMeshSphere(1.0f, 8, 12);
+    CORE_ASSERT(mShader.isLoaded());
+    CORE_ASSERT(mMesh.isLoaded());
 
     // Runs on the CPU until WebGPU has started, then moves to the GPU
     spawn();
     mGpu.start();
-}
-
-BallDemo::~BallDemo()
-{
-    UnloadMesh(mMesh);
-    UnloadMaterial(mMaterial); // Also frees its shader
 }
 
 bool BallDemo::isOnGpu() const
@@ -76,7 +64,7 @@ void BallDemo::spawn()
     mCpuBalls.reset(mNewSpheres, mNewVelocities, BOX_HALF_SIZE);
     if (mGpuBalls.isReady() && !mGpuBalls.reset(mNewSpheres, mNewVelocities, BOX_HALF_SIZE))
     {
-        TraceLog(LOG_WARNING, "GPU: no room for the balls, staying on the CPU");
+        engine::logWarning("GPU: no room for the balls, staying on the CPU");
         mWanted = Device::CPU;
     }
 }
@@ -106,7 +94,7 @@ bool BallDemo::copyToGpu()
     {
         return true;
     }
-    TraceLog(LOG_WARNING, "GPU: no room for the balls, staying on the CPU");
+    engine::logWarning("GPU: no room for the balls, staying on the CPU");
     return false;
 }
 
@@ -158,11 +146,11 @@ void BallDemo::startOnGpu()
     mGpuInitDone = true;
     if (!mGpuBalls.init(mGpu))
     {
-        TraceLog(LOG_WARNING, "GPU: could not build the ball simulation, staying on the CPU");
+        engine::logWarning("GPU: could not build the ball simulation, staying on the CPU");
     }
     else if (mWanted == Device::GPU && copyToGpu())
     {
-        TraceLog(LOG_INFO, "GPU: balls now run on %s", mGpu.getStatus().c_str());
+        engine::logInfo("GPU: balls now run on %s", mGpu.getStatus().c_str());
     }
     else
     {
@@ -181,7 +169,7 @@ void BallDemo::onUpdate()
     else if (!mGpuInitDone && mGpu.getState() == gpu::ContextState::UNAVAILABLE)
     {
         mGpuInitDone = true;
-        TraceLog(LOG_WARNING, "GPU: %s, balls stay on the CPU", mGpu.getStatus().c_str());
+        engine::logWarning("GPU: %s, balls stay on the CPU", mGpu.getStatus().c_str());
     }
     if (isOnGpu())
     {
@@ -199,8 +187,8 @@ void BallDemo::fillTransforms()
     for (std::size_t i = 0; i < spheres.size(); i++)
     {
         const gpu::Float4& sphere = spheres[i];
-        Matrix& matrix = mTransforms[i];
-        matrix = Matrix{};
+        engine::Matrix& matrix = mTransforms[i];
+        matrix = engine::Matrix{};
         matrix.m0 = sphere.w;
         matrix.m5 = sphere.w;
         matrix.m10 = sphere.w;
@@ -212,20 +200,16 @@ void BallDemo::fillTransforms()
     CORE_ASSERT(mTransforms.size() == spheres.size());
 }
 
-void BallDemo::onDraw3D(Vector3 sunDirection)
+void BallDemo::onDraw3D(engine::Vector3 sunDirection)
 {
-    CORE_ASSERT(mSunLocation >= 0 && mRangeLocation >= 0);
-    CORE_ASSERT(mMesh.vertexCount > 0);
+    CORE_ASSERT(engine::length(sunDirection) > 0.0f);
     fillTransforms();
-    const float range[2] = { BOX_CENTER.y - BOX_HALF_SIZE, BOX_CENTER.y + BOX_HALF_SIZE };
-    SetShaderValue(mMaterial.shader, mSunLocation, &sunDirection, SHADER_UNIFORM_VEC3);
-    SetShaderValue(mMaterial.shader, mRangeLocation, range, SHADER_UNIFORM_VEC2);
-    if (!mTransforms.empty())
-    {
-        DrawMeshInstanced(mMesh, mMaterial, mTransforms.data(), (int)mTransforms.size());
-    }
+    CORE_ASSERT(mTransforms.size() <= (std::size_t)MAX_BALLS);
+    mShader.set("sunDirection", sunDirection);
+    mShader.set("heightRange", engine::Vector2{ BOX_CENTER.y - BOX_HALF_SIZE, BOX_CENTER.y + BOX_HALF_SIZE });
+    engine::drawMeshCopies(mMesh, mTransforms, engine::Material{ &mShader });
     const float size = BOX_HALF_SIZE * 2.0f;
-    DrawCubeWires(BOX_CENTER, size, size, size, Color{ 220, 220, 230, 255 });
+    engine::drawCubeLines(BOX_CENTER, { size, size, size }, { 220, 220, 230, 255 });
 }
 
 void BallDemo::onGui()

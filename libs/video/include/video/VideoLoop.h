@@ -1,6 +1,8 @@
 #pragma once
 
-#include <raylib.h>
+#include <engine/Math.h>
+#include <engine/Shader.h>
+#include <engine/Texture.h>
 
 typedef struct plm_t plm_t;
 
@@ -20,22 +22,22 @@ namespace video
         void update(double dt);
 
         // Draws the whole frame over an area of the screen
-        void draw(Rectangle area) const;
+        void draw(engine::Rectangle area);
 
         // Fills the corners on screen (top left, bottom left, bottom right, top right) with the part of the frame
         // under them, the whole frame covering the area given
-        void draw(const Vector2 (&corners)[4], Rectangle area) const;
+        void draw(const engine::Vector2 (&corners)[4], engine::Rectangle area);
 
         float aspect() const { return mHeight > 0 ? (float)mWidth / (float)mHeight : 1.0f; }
 
     private:
         void showNextFrame();
 
-        Shader mShader{};
+        engine::Shader mShader;
         plm_t* mpVideo = nullptr;
-        Texture2D mLuma{};
-        Texture2D mBlue{};
-        Texture2D mRed{};
+        engine::Texture mLuma;
+        engine::Texture mBlue;
+        engine::Texture mRed;
         int mWidth = 0;
         int mHeight = 0;
         double mFrameTime = 1.0 / 30.0;

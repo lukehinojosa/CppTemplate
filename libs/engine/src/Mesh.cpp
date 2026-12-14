@@ -1,0 +1,217 @@
+#include "engine/Mesh.h"
+
+#include <algorithm>
+#include <utility>
+
+#include "RaylibResources.h"
+#include "core/Assert.h"
+#include "engine/Draw3D.h"
+
+namespace engine
+{
+    namespace
+    {
+        constexpr std::size_t MAX_INDEXED = 65536; // The most that 16-bit indices can tell apart
+
+        // raylib frees a mesh's lists itself, so they have to come from it
+        template<class Out, class In>
+        Out* copyForRaylib(const std::vector<In>& values)
+        {
+            static_assert(sizeof(In) % sizeof(Out) == 0);
+            if (values.empty())
+            {
+                return nullptr;
+            }
+            In* pCopy = (In*)MemAlloc((unsigned int)(values.size() * sizeof(In)));
+            if (CORE_ASSERT(pCopy != nullptr))
+            {
+                std::copy(values.begin(), values.end(), pCopy);
+            }
+            return (Out*)pCopy;
+        }
+
+        [[nodiscard]] bool isWhole(const MeshData& data)
+        {
+            const std::size_t count = data.positions.size();
+            const std::size_t corners = data.indices.empty() ? count : data.indices.size();
+            const auto isRightSize = [count](std::size_t size) { return size == 0 || size == count; };
+            const auto isInRange = [count](unsigned short index) { return index < count; };
+            return CORE_ASSERT(count >= 3 && corners % 3 == 0) && CORE_ASSERT(data.indices.empty() || count <= MAX_INDEXED) &&
+                   CORE_ASSERT(isRightSize(data.normals.size()) && isRightSize(data.texturePlaces.size())) &&
+                   CORE_ASSERT(isRightSize(data.colors.size())) &&
+                   CORE_ASSERT(std::all_of(data.indices.begin(), data.indices.end(), isInRange));
+        }
+
+        std::unique_ptr<Mesh::Data> wrap(::Mesh mesh)
+        {
+            CORE_ASSERT(mesh.vertexCount > 0);
+            CORE_ASSERT(mesh.vaoId != 0);
+            return std::make_unique<Mesh::Data>(mesh);
+        }
+
+        MaterialMaps makeMaps(const Material& material)
+        {
+            MaterialMaps maps{};
+            for (std::size_t i = 0; i < material.textures.size(); i++)
+            {
+                maps[i].texture = material.textures[i];
+            }
+            if (maps[0].texture.id == 0)
+            {
+                maps[0].texture.id = rlGetTextureIdDefault();
+            }
+            maps[MATERIAL_MAP_DIFFUSE].color = material.color;
+            return maps;
+        }
+
+        // Points at the maps, so use it before they go
+        ::Material toRaylib(const Material& material, MaterialMaps& maps)
+        {
+            ::Material converted{};
+            converted.shader = toRaylib(material.pShader);
+            converted.maps = maps.data();
+            return converted;
+        }
+
+        // A triangle corner of the mesh, counting through all of them in order, once moved into place
+        Vector3 cornerOf(const ::Mesh& mesh, int corner, const Matrix& matrix)
+        {
+            const int vertex = mesh.indices != nullptr ? mesh.indices[corner] : corner;
+            if (!CORE_ASSERT(vertex >= 0) || !CORE_ASSERT(vertex < mesh.vertexCount))
+            {
+                return {};
+            }
+            return transform({ mesh.vertices[vertex * 3], mesh.vertices[vertex * 3 + 1], mesh.vertices[vertex * 3 + 2] }, matrix);
+        }
+    }
+
+    void freeMesh(::Mesh mesh)
+    {
+        if (IsWindowReady())
+        {
+            UnloadMesh(mesh);
+            return;
+        }
+        for (void* pList : { (void*)mesh.vboId, (void*)mesh.vertices, (void*)mesh.texcoords, (void*)mesh.normals, (void*)mesh.colors,
+                             (void*)mesh.tangents, (void*)mesh.texcoords2, (void*)mesh.indices, (void*)mesh.boneWeights,
+                             (void*)mesh.boneIndices, (void*)mesh.animVertices, (void*)mesh.animNormals })
+        {
+            MemFree(pList);
+        }
+    }
+
+    Mesh::Data::~Data()
+    {
+        freeMesh(mesh);
+    }
+
+    Mesh::Mesh() = default;
+    Mesh::~Mesh() = default;
+    Mesh::Mesh(Mesh&& other) noexcept = default;
+    Mesh& Mesh::operator=(Mesh&& other) noexcept = default;
+
+    Mesh::Mesh(std::unique_ptr<Data> pData) : mpData(std::move(pData))
+    {
+    }
+
+    Mesh::Mesh(const MeshData& data)
+    {
+        if (!CORE_ASSERT(IsWindowReady()) || !isWhole(data))
+        {
+            return;
+        }
+        ::Mesh mesh{};
+        mesh.vertexCount = (int)data.positions.size();
+        mesh.triangleCount = (int)(data.indices.empty() ? data.positions.size() : data.indices.size()) / 3;
+        mesh.vertices = copyForRaylib<float>(data.positions);
+        mesh.normals = copyForRaylib<float>(data.normals);
+        mesh.texcoords = copyForRaylib<float>(data.texturePlaces);
+        mesh.colors = copyForRaylib<unsigned char>(data.colors);
+        mesh.indices = copyForRaylib<unsigned short>(data.indices);
+        UploadMesh(&mesh, false);
+        mpData = wrap(mesh);
+    }
+
+    Mesh Mesh::makeCube(Vector3 size)
+    {
+        CORE_ASSERT(IsWindowReady());
+        return Mesh(wrap(GenMeshCube(size.x, size.y, size.z)));
+    }
+
+    Mesh Mesh::makeSphere(float radius, int rings, int sides)
+    {
+        CORE_ASSERT(IsWindowReady());
+        CORE_ASSERT(rings >= 3 && sides >= 3);
+        return Mesh(wrap(GenMeshSphere(radius, rings, sides)));
+    }
+
+    Mesh Mesh::makeCylinder(float radius, float height, int sides)
+    {
+        CORE_ASSERT(IsWindowReady());
+        CORE_ASSERT(sides >= 3);
+        return Mesh(wrap(GenMeshCylinder(radius, height, sides)));
+    }
+
+    Mesh Mesh::makeCone(float radius, float height, int sides)
+    {
+        CORE_ASSERT(IsWindowReady());
+        CORE_ASSERT(sides >= 3);
+        return Mesh(wrap(GenMeshCone(radius, height, sides)));
+    }
+
+    Mesh Mesh::makePlane(Vector2 size, int squaresX, int squaresZ)
+    {
+        CORE_ASSERT(IsWindowReady());
+        CORE_ASSERT(squaresX > 0 && squaresZ > 0);
+        return Mesh(wrap(GenMeshPlane(size.x, size.y, squaresX, squaresZ)));
+    }
+
+    Box Mesh::getBox() const
+    {
+        if (!CORE_ASSERT(isLoaded()))
+        {
+            return {};
+        }
+        const BoundingBox box = GetMeshBoundingBox(mpData->mesh);
+        return { box.min, box.max };
+    }
+
+    void drawMesh(const Mesh& mesh, const Matrix& transform, const Material& material)
+    {
+        if (!CORE_ASSERT(mesh.isLoaded()))
+        {
+            return;
+        }
+        MaterialMaps maps = makeMaps(material);
+        DrawMesh(mesh.getData()->mesh, toRaylib(material, maps), transform);
+    }
+
+    void drawMeshCopies(const Mesh& mesh, std::span<const Matrix> transforms, const Material& material)
+    {
+        if (!CORE_ASSERT(mesh.isLoaded()) || !CORE_ASSERT(material.pShader != nullptr) || transforms.empty())
+        {
+            return;
+        }
+        MaterialMaps maps = makeMaps(material);
+        DrawMeshInstanced(mesh.getData()->mesh, toRaylib(material, maps), transforms.data(), (int)transforms.size());
+    }
+
+    void drawMeshLines(const Mesh& mesh, const Matrix& transform, Color color)
+    {
+        if (!CORE_ASSERT(mesh.isLoaded()))
+        {
+            return;
+        }
+        const ::Mesh& shape = mesh.getData()->mesh;
+        CORE_ASSERT(shape.vertices != nullptr);
+        for (int i = 0; i < shape.triangleCount * 3; i += 3)
+        {
+            const Vector3 a = cornerOf(shape, i, transform);
+            const Vector3 b = cornerOf(shape, i + 1, transform);
+            const Vector3 c = cornerOf(shape, i + 2, transform);
+            drawLine3D(a, b, color);
+            drawLine3D(b, c, color);
+            drawLine3D(c, a, color);
+        }
+    }
+}

@@ -1,6 +1,5 @@
 #include "engine/Lighting.h"
 #include "engine/Graphics.h"
-#include "engine/ShaderUtils.h"
 
 #include "shaders/lit.frag.h"
 #include "shaders/lit.vert.h"
@@ -10,7 +9,6 @@
 #include <cmath>
 
 #include <raylib.h>
-#include <raymath.h>
 #include <rlgl.h>
 
 #include "core/Assert.h"
@@ -62,52 +60,25 @@ namespace engine
 
     bool Lighting::init(int shadowMapSize)
     {
-        if (!CORE_ASSERT(mShader.id == 0) || !CORE_ASSERT(shadowMapSize >= 0))
+        if (!CORE_ASSERT(!mShader.isLoaded()) || !CORE_ASSERT(shadowMapSize >= 0))
         {
             return false;
         }
 
-        mShader = loadPortableShader(shaders::LIT_VERT, shaders::LIT_FRAG);
-        if (mShader.id == 0 || mShader.id == rlGetShaderIdDefault())
+        mShader = Shader(shaders::LIT_VERT, shaders::LIT_FRAG);
+        mInstancedShader = Shader(shaders::LIT_INSTANCED_VERT, shaders::LIT_FRAG);
+        if (!mShader.isLoaded() || !mInstancedShader.isLoaded())
         {
             return false;
         }
-
-        mShader.locs[SHADER_LOC_MATRIX_MODEL] = GetShaderLocation(mShader, "matModel");
-        mShader.locs[SHADER_LOC_MATRIX_NORMAL] = GetShaderLocation(mShader, "matNormal");
-        mLocViewPos = GetShaderLocation(mShader, "viewPos");
-        mLocSunDirection = GetShaderLocation(mShader, "sunDirection");
-        mLocSunColor = GetShaderLocation(mShader, "sunColor");
-        mLocAmbientLight = GetShaderLocation(mShader, "ambientLight");
-        mLocSpecular = GetShaderLocation(mShader, "specularStrength");
-        mLocShininess = GetShaderLocation(mShader, "shininess");
-        mLocPointCount = GetShaderLocation(mShader, "pointLightCount");
-        mLocPointPosition = GetShaderLocation(mShader, "pointLightPosition");
-        mLocPointColor = GetShaderLocation(mShader, "pointLightColor");
-        mLocPointRange = GetShaderLocation(mShader, "pointLightRange");
-        mLocLightViewProj = GetShaderLocation(mShader, "lightViewProj");
-        mLocShadowMap = GetShaderLocation(mShader, "shadowMap");
-        mLocShadowsEnabled = GetShaderLocation(mShader, "shadowsEnabled");
-        mLocShadowTexel = GetShaderLocation(mShader, "shadowTexel");
-
-        mLightViewProj = MatrixIdentity();
+        mLightViewProj = makeIdentity();
         // Even with shadows off, as it can't share a slot with ordinary textures
-        SetShaderValue(mShader, mLocShadowMap, &SHADOW_MAP_SLOT, SHADER_UNIFORM_INT);
-
-        // A batch's vertices and normals are already in world space, so raylib mustn't move them again
-        mBatchShader = mShader;
-        mBatchShader.locs = mBatchLocs;
-        std::copy(mShader.locs, mShader.locs + RL_MAX_SHADER_LOCATIONS, mBatchLocs);
-        mBatchLocs[SHADER_LOC_MATRIX_MODEL] = -1;
-        mBatchLocs[SHADER_LOC_MATRIX_NORMAL] = -1;
-        mInstancedShader = loadPortableShader(shaders::LIT_INSTANCED_VERT, shaders::LIT_FRAG);
-        SetShaderValue(mInstancedShader, GetShaderLocation(mInstancedShader, "shadowMap"), &SHADOW_MAP_SLOT, SHADER_UNIFORM_INT);
-        if (shadowMapSize <= 0)
+        mShader.set("shadowMap", SHADOW_MAP_SLOT);
+        mInstancedShader.set("shadowMap", SHADOW_MAP_SLOT);
+        if (shadowMapSize > 0)
         {
-            return true;
+            createShadowMap(shadowMapSize);
         }
-
-        createShadowMap(shadowMapSize);
         return true;
     }
 
@@ -135,7 +106,7 @@ namespace engine
 
     void Lighting::setShadowMapSize(int size)
     {
-        if (!CORE_ASSERT(mShader.id != 0) || !CORE_ASSERT(size >= 0) || size == mShadowMapSize)
+        if (!CORE_ASSERT(mShader.isLoaded()) || !CORE_ASSERT(size >= 0) || size == mShadowMapSize)
         {
             return;
         }
@@ -162,17 +133,8 @@ namespace engine
     void Lighting::unload()
     {
         unloadShadowMap();
-        if (mShader.id != 0)
-        {
-            UnloadShader(mShader);
-            mShader = Shader{};
-            mBatchShader = Shader{};
-        }
-        if (mInstancedShader.id != 0)
-        {
-            UnloadShader(mInstancedShader);
-            mInstancedShader = Shader{};
-        }
+        mShader = Shader();
+        mInstancedShader = Shader();
     }
 
     bool Lighting::beginShadowPass(Vector3 focus)
@@ -181,7 +143,7 @@ namespace engine
         {
             return false;
         }
-        if (!CORE_ASSERT(shadowExtent > 0.0f) || !CORE_ASSERT(Vector3Length(sun.direction) > 0.0f))
+        if (!CORE_ASSERT(shadowExtent > 0.0f) || !CORE_ASSERT(length(sun.direction) > 0.0f))
         {
             return false;
         }
@@ -195,10 +157,10 @@ namespace engine
         rlDisableTexture();
         rlActiveTextureSlot(0);
 
-        Vector3 toSun = Vector3Normalize(sun.direction);
+        Vector3 toSun = normalize(sun.direction);
         Camera3D lightCamera{};
         lightCamera.target = focus;
-        lightCamera.position = Vector3Add(focus, Vector3Scale(toSun, shadowExtent * 2.0f));
+        lightCamera.position = focus + toSun * (shadowExtent * 2.0f);
         lightCamera.up = (std::fabs(toSun.y) > 0.99f) ? Vector3{ 0.0f, 0.0f, 1.0f } : Vector3{ 0.0f, 1.0f, 0.0f };
         lightCamera.fovy = shadowExtent * 2.0f;
         lightCamera.projection = Projection::ORTHOGRAPHIC;
@@ -210,7 +172,7 @@ namespace engine
         rlSetClipPlanes(SHADOW_NEAR, SHADOW_FAR);
         BeginMode3D(lightCamera);
         rlSetClipPlanes(nearPlane, farPlane);
-        mLightViewProj = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+        mLightViewProj = rlGetMatrixModelview() * rlGetMatrixProjection();
         return true;
     }
 
@@ -229,81 +191,48 @@ namespace engine
         return ambientColor.a == 0 ? colorToVector(sun.color, sun.intensity * ambient) : colorToVector(ambientColor, ambient);
     }
 
-    void Lighting::uploadTo(const Shader& shader, Vector3 eye) const
+    void Lighting::uploadTo(Shader& shader, Vector3 eye) const
     {
-        if (!CORE_ASSERT(shader.id != 0) || !CORE_ASSERT(Vector3Length(sun.direction) > 0.0f))
+        if (!CORE_ASSERT(shader.isLoaded()) || !CORE_ASSERT(length(sun.direction) > 0.0f))
         {
             return;
         }
-
-        SetShaderValue(shader, GetShaderLocation(shader, "viewPos"), &eye, SHADER_UNIFORM_VEC3);
-        const Vector3 sunDirection = Vector3Normalize(sun.direction);
-        const Vector3 sunColor = colorToVector(sun.color, sun.intensity);
-        const Vector3 ambientLight = getAmbientLight();
-        SetShaderValue(shader, GetShaderLocation(shader, "sunDirection"), &sunDirection, SHADER_UNIFORM_VEC3);
-        SetShaderValue(shader, GetShaderLocation(shader, "sunColor"), &sunColor, SHADER_UNIFORM_VEC3);
-        SetShaderValue(shader, GetShaderLocation(shader, "ambientLight"), &ambientLight, SHADER_UNIFORM_VEC3);
+        shader.set("viewPos", eye);
+        shader.set("sunDirection", normalize(sun.direction));
+        shader.set("sunColor", colorToVector(sun.color, sun.intensity));
+        shader.set("ambientLight", getAmbientLight());
 
         const PointLightValues lights = collect(pointLights);
-        SetShaderValue(shader, GetShaderLocation(shader, "pointLightCount"), &lights.count, SHADER_UNIFORM_INT);
-        SetShaderValueV(shader, GetShaderLocation(shader, "pointLightPosition"), lights.positions, SHADER_UNIFORM_VEC3, MAX_POINT_LIGHTS);
-        SetShaderValueV(shader, GetShaderLocation(shader, "pointLightColor"), lights.colors, SHADER_UNIFORM_VEC3, MAX_POINT_LIGHTS);
-        SetShaderValueV(shader, GetShaderLocation(shader, "pointLightRange"), lights.ranges, SHADER_UNIFORM_FLOAT, MAX_POINT_LIGHTS);
+        shader.set("pointLightCount", lights.count);
+        shader.set("pointLightPosition", std::span<const Vector3>(lights.positions));
+        shader.set("pointLightColor", std::span<const Vector3>(lights.colors));
+        shader.set("pointLightRange", std::span<const float>(lights.ranges));
     }
 
-    void Lighting::applyToInstanced(Vector3 eye) const
+    void Lighting::uploadSurface(Shader& shader) const
     {
-        if (!CORE_ASSERT(mInstancedShader.id != 0) || !CORE_ASSERT(specularStrength >= 0.0f))
-        {
-            return;
-        }
-        const Shader& shader = mInstancedShader;
-        uploadTo(shader, eye);
-        const int useShadows = mHasShadowMap && shadowsEnabled ? 1 : 0;
-        const float texel = 1.0f / (float)std::max(mShadowMapSize, 1);
-        SetShaderValue(shader, GetShaderLocation(shader, "specularStrength"), &specularStrength, SHADER_UNIFORM_FLOAT);
-        SetShaderValue(shader, GetShaderLocation(shader, "shininess"), &shininess, SHADER_UNIFORM_FLOAT);
-        SetShaderValue(shader, GetShaderLocation(shader, "shadowsEnabled"), &useShadows, SHADER_UNIFORM_INT);
-        SetShaderValue(shader, GetShaderLocation(shader, "shadowTexel"), &texel, SHADER_UNIFORM_FLOAT);
-        SetShaderValueMatrix(shader, GetShaderLocation(shader, "lightViewProj"), mLightViewProj);
+        CORE_ASSERT(shader.isLoaded());
+        CORE_ASSERT(specularStrength >= 0.0f);
+        shader.set("specularStrength", specularStrength);
+        shader.set("shininess", shininess);
+        shader.set("shadowsEnabled", mHasShadowMap && shadowsEnabled ? 1 : 0);
+        shader.set("shadowTexel", 1.0f / (float)std::max(mShadowMapSize, 1));
+        shader.set("lightViewProj", mLightViewProj);
     }
 
     void Lighting::apply(Vector3 eye)
     {
-        if (!CORE_ASSERT(mShader.id != 0) || !CORE_ASSERT(Vector3Length(sun.direction) > 0.0f))
+        if (!CORE_ASSERT(mShader.isLoaded()) || !CORE_ASSERT(mInstancedShader.isLoaded()))
         {
             return;
         }
-
-        applyToInstanced(eye);
-        SetShaderValue(mShader, mLocViewPos, &eye, SHADER_UNIFORM_VEC3);
-
-        Vector3 sunDirection = Vector3Normalize(sun.direction);
-        Vector3 sunColor = colorToVector(sun.color, sun.intensity);
-        SetShaderValue(mShader, mLocSunDirection, &sunDirection, SHADER_UNIFORM_VEC3);
-        SetShaderValue(mShader, mLocSunColor, &sunColor, SHADER_UNIFORM_VEC3);
-        const Vector3 ambientLight = getAmbientLight();
-        SetShaderValue(mShader, mLocAmbientLight, &ambientLight, SHADER_UNIFORM_VEC3);
-        SetShaderValue(mShader, mLocSpecular, &specularStrength, SHADER_UNIFORM_FLOAT);
-        SetShaderValue(mShader, mLocShininess, &shininess, SHADER_UNIFORM_FLOAT);
-
-        const PointLightValues lights = collect(pointLights);
-        SetShaderValue(mShader, mLocPointCount, &lights.count, SHADER_UNIFORM_INT);
-        SetShaderValueV(mShader, mLocPointPosition, lights.positions, SHADER_UNIFORM_VEC3, MAX_POINT_LIGHTS);
-        SetShaderValueV(mShader, mLocPointColor, lights.colors, SHADER_UNIFORM_VEC3, MAX_POINT_LIGHTS);
-        SetShaderValueV(mShader, mLocPointRange, lights.ranges, SHADER_UNIFORM_FLOAT, MAX_POINT_LIGHTS);
-
-        // Batches bring world-space vertices, so they draw with no model matrix of their own
-        SetShaderValueMatrix(mShader, mShader.locs[SHADER_LOC_MATRIX_MODEL], MatrixIdentity());
-        SetShaderValueMatrix(mShader, mShader.locs[SHADER_LOC_MATRIX_NORMAL], MatrixIdentity());
-
-        int useShadows = (mHasShadowMap && shadowsEnabled) ? 1 : 0;
-        SetShaderValue(mShader, mLocShadowsEnabled, &useShadows, SHADER_UNIFORM_INT);
-        SetShaderValueMatrix(mShader, mLocLightViewProj, mLightViewProj);
-        if (useShadows)
+        for (Shader* pShader : { &mShader, &mInstancedShader })
         {
-            float texel = 1.0f / (float)mShadowMapSize;
-            SetShaderValue(mShader, mLocShadowTexel, &texel, SHADER_UNIFORM_FLOAT);
+            uploadTo(*pShader, eye);
+            uploadSurface(*pShader);
+        }
+        if (mHasShadowMap && shadowsEnabled)
+        {
             rlActiveTextureSlot(SHADOW_MAP_SLOT);
             rlEnableTexture(mShadowMap.depth.id);
             rlActiveTextureSlot(0);

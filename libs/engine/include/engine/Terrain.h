@@ -2,7 +2,8 @@
 
 #include <vector>
 
-#include <raylib.h>
+#include "Math.h"
+#include "Mesh.h"
 
 namespace engine
 {
@@ -28,19 +29,19 @@ namespace engine
         // Bilinear height at a world position; 0 outside the terrain
         float getHeight(float x, float z) const;
 
-        Model& getModel() { return mModel; }
+        const Mesh& getMesh() const { return mMesh; }
         const TerrainSettings& getSettings() const { return mSettings; }
-        [[nodiscard]] bool isGenerated() const { return mModel.meshCount > 0; }
+        [[nodiscard]] bool isGenerated() const { return mMesh.isLoaded(); }
 
     private:
         void makeHeights();
         // The height at a vertex, or the nearest one when it's past the edge
         float heightAt(int x, int z) const;
         Vector3 normalAt(int x, int z) const;
-        Mesh makeMesh() const;
+        MeshData makeMesh() const;
 
         TerrainSettings mSettings;
         std::vector<float> mHeights;
-        Model mModel{};
+        Mesh mMesh;
     };
 }

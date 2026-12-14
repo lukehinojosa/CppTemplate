@@ -5,7 +5,6 @@
 
 #include <FastNoiseLite.h>
 #include <raylib.h>
-#include <raymath.h>
 
 #include "core/Assert.h"
 
@@ -42,24 +41,13 @@ namespace engine
             return bands[0].color;
         }
 
-        // raylib frees a mesh's arrays itself, so they have to come from it
-        template <typename T> T* allocate(int count)
-        {
-            CORE_ASSERT(count > 0);
-            return (T*)MemAlloc((unsigned int)((std::size_t)count * sizeof(T)));
-        }
-
         // Two triangles for every square between four vertices
-        void fillIndices(int n, unsigned short* pIndices)
+        std::vector<unsigned short> makeIndices(int n)
         {
-            if (!CORE_ASSERT(n >= 2))
-            {
-                return;
-            }
-            if (!CORE_ASSERT(pIndices != nullptr) || !CORE_ASSERT(n <= 256))
-            {
-                return;
-            }
+            CORE_ASSERT(n >= 2);
+            CORE_ASSERT(n <= 256);
+            std::vector<unsigned short> indices;
+            indices.reserve((std::size_t)(n - 1) * (std::size_t)(n - 1) * 6);
             for (int z = 0; z < n - 1; z++)
             {
                 for (int x = 0; x < n - 1; x++)
@@ -68,10 +56,10 @@ namespace engine
                     const unsigned short topRight = (unsigned short)(topLeft + 1);
                     const unsigned short bottomLeft = (unsigned short)((z + 1) * n + x);
                     const unsigned short bottomRight = (unsigned short)(bottomLeft + 1);
-                    const unsigned short square[6] = { topLeft, bottomLeft, topRight, topRight, bottomLeft, bottomRight };
-                    std::copy_n(square, 6, pIndices + ((std::size_t)z * (n - 1) + x) * 6);
+                    indices.insert(indices.end(), { topLeft, bottomLeft, topRight, topRight, bottomLeft, bottomRight });
                 }
             }
+            return indices;
         }
     }
 
@@ -120,56 +108,39 @@ namespace engine
         }
         // From how the ground falls between the neighbours on each side
         const float step = mSettings.size / (float)(mSettings.resolution - 1);
-        return Vector3Normalize({ heightAt(x - 1, z) - heightAt(x + 1, z), 2.0f * step, heightAt(x, z - 1) - heightAt(x, z + 1) });
+        return normalize(Vector3{ heightAt(x - 1, z) - heightAt(x + 1, z), 2.0f * step, heightAt(x, z - 1) - heightAt(x, z + 1) });
     }
 
-    Mesh Terrain::makeMesh() const
+    MeshData Terrain::makeMesh() const
     {
-        if (!CORE_ASSERT(mSettings.resolution >= 2 && mSettings.resolution <= 256) || !CORE_ASSERT(mSettings.size > 0.0f))
+        const int n = mSettings.resolution;
+        if (!CORE_ASSERT(n >= 2 && n <= 256) || !CORE_ASSERT(mSettings.size > 0.0f))
         {
-            return Mesh();
+            return {};
         }
 
-        const int n = mSettings.resolution;
         const float step = mSettings.size / (float)(n - 1);
         const float half = mSettings.size * 0.5f;
-        Mesh mesh{};
-        mesh.vertexCount = n * n;
-        mesh.triangleCount = (n - 1) * (n - 1) * 2;
-        mesh.vertices = allocate<float>(mesh.vertexCount * 3);
-        mesh.normals = allocate<float>(mesh.vertexCount * 3);
-        mesh.texcoords = allocate<float>(mesh.vertexCount * 2);
-        mesh.colors = allocate<unsigned char>(mesh.vertexCount * 4);
-        mesh.indices = allocate<unsigned short>(mesh.triangleCount * 3);
-        if (!CORE_ASSERT(mesh.vertices != nullptr && mesh.normals != nullptr && mesh.texcoords != nullptr) ||
-            !CORE_ASSERT(mesh.colors != nullptr && mesh.indices != nullptr))
-        {
-            UnloadMesh(mesh);
-            return Mesh{};
-        }
-
+        MeshData data;
         for (int z = 0; z < n; z++)
         {
             for (int x = 0; x < n; x++)
             {
-                const int vertex = z * n + x;
                 const float h = heightAt(x, z);
-                const Vector3 position = { -half + (float)x * step, h, -half + (float)z * step };
                 const Vector3 normal = normalAt(x, z);
-                std::copy_n(&position.x, 3, mesh.vertices + vertex * 3);
-                std::copy_n(&normal.x, 3, mesh.normals + vertex * 3);
-                mesh.texcoords[vertex * 2] = (float)x / (float)(n - 1);
-                mesh.texcoords[vertex * 2 + 1] = (float)z / (float)(n - 1);
+                data.positions.push_back({ -half + (float)x * step, h, -half + (float)z * step });
+                data.normals.push_back(normal);
+                data.texturePlaces.push_back({ (float)x / (float)(n - 1), (float)z / (float)(n - 1) });
 
                 // Steep slopes show rock whatever their height
                 const Color byHeight = colorForHeight(mSettings.height > 0.0f ? h / mSettings.height : 0.0f);
                 Color color = ColorLerp(byHeight, Color{ 115, 105, 95, 255 }, std::clamp((0.85f - normal.y) * 4.0f, 0.0f, 1.0f));
                 color.a = 255;
-                std::copy_n(&color.r, 4, mesh.colors + vertex * 4);
+                data.colors.push_back(color);
             }
         }
-        fillIndices(n, mesh.indices);
-        return mesh;
+        data.indices = makeIndices(n);
+        return data;
     }
 
     void Terrain::generate(const TerrainSettings& settings)
@@ -181,18 +152,12 @@ namespace engine
         // 256 per side is the most that 16-bit mesh indices can address
         mSettings.resolution = std::clamp(settings.resolution, 2, 256);
         makeHeights();
-        Mesh mesh = makeMesh();
-        UploadMesh(&mesh, false);
-        mModel = LoadModelFromMesh(mesh);
+        mMesh = Mesh(makeMesh());
     }
 
     void Terrain::unload()
     {
-        if (mModel.meshCount > 0)
-        {
-            UnloadModel(mModel);
-            mModel = Model{};
-        }
+        mMesh = Mesh();
         mHeights.clear();
     }
 
@@ -224,6 +189,6 @@ namespace engine
         float h10 = mHeights[(std::size_t)z0 * n + x0 + 1];
         float h01 = mHeights[(std::size_t)(z0 + 1) * n + x0];
         float h11 = mHeights[(std::size_t)(z0 + 1) * n + x0 + 1];
-        return Lerp(Lerp(h00, h10, fx), Lerp(h01, h11, fx), fz);
+        return lerp(lerp(h00, h10, fx), lerp(h01, h11, fx), fz);
     }
 }

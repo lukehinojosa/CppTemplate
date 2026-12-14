@@ -1,6 +1,9 @@
 #pragma once
 
-#include <raylib.h>
+#include "Color.h"
+#include "Math.h"
+#include "Mesh.h"
+#include "Shader.h"
 
 namespace engine
 {
@@ -23,9 +26,7 @@ namespace engine
         void draw(Vector3 sunDirection);
 
     private:
-        Shader mShader{};
-        Model mCube{};
-        int mLocSun = -1;
-        int mLocColors = -1;
+        Shader mShader;
+        Mesh mCube;
     };
 }

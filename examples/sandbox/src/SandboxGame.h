@@ -4,8 +4,6 @@
 #include <string>
 #include <vector>
 
-#include <raylib.h>
-
 #include <ai/Flocking.h>
 #include <cyclone/cyclone.h>
 #include <engine/FlyCamera.h>
@@ -14,6 +12,7 @@
 #include <engine/InstancedMesh.h>
 #include <engine/Lighting.h>
 #include <engine/LiveSound.h>
+#include <engine/Mesh.h>
 #include <engine/Sky.h>
 #include <engine/Terrain.h>
 #include <engine/Unit.h>
@@ -35,8 +34,8 @@ struct PlaygroundBody
     cyclone::RigidBody body;
     std::unique_ptr<cyclone::Collider> pCollider;
     PlaygroundShape shape = PlaygroundShape::BOX;
-    int convexModel = -1;
-    Color color = WHITE;
+    int convexShape = -1;
+    engine::Color color = engine::WHITE;
     int fractureLevelsLeft = 0; // Breaks on a hard hit while above 0
     cyclone::Vector3 velocityBeforeStep;
 
@@ -74,7 +73,7 @@ private:
     void resetScene();
     void spawnFlock();
     void createUnitSprites();
-    void loadModels();
+    void makeMeshes();
     void createSounds();
     void drawRoarGui();
     void plantTrees();
@@ -85,11 +84,11 @@ private:
     void placePlatform();
     void stackPlayground();
     void dropConvexShapes();
-    void hangChain(Vector3 anchor, int links);
-    PlaygroundBody* addPlaygroundBox(Vector3 position, Vector3 halfSize, float mass);
-    PlaygroundBody* addPlaygroundBall(Vector3 position, float radius, float mass);
+    void hangChain(engine::Vector3 anchor, int links);
+    PlaygroundBody* addPlaygroundBox(engine::Vector3 position, engine::Vector3 halfSize, float mass);
+    PlaygroundBody* addPlaygroundBall(engine::Vector3 position, float radius, float mass);
     // Null for a shape that isn't there
-    [[nodiscard]] PlaygroundBody* addPlaygroundConvex(int shapeIndex, Vector3 position, float mass);
+    [[nodiscard]] PlaygroundBody* addPlaygroundConvex(int shapeIndex, engine::Vector3 position, float mass);
     PlaygroundBody* addPlaygroundBody(std::unique_ptr<PlaygroundBody> pBody);
     void removePlaygroundBody(PlaygroundBody* pBody);
     void stepPlayground(double dt);
@@ -98,18 +97,20 @@ private:
     void addFragment(const cyclone::BoxFragment& piece, const PlaygroundBody& whole);
     // The deepest contact touching a body, or its middle
     cyclone::Vector3 findImpact(const PlaygroundBody& body) const;
-    Matrix interpolatedTransform(const PlaygroundBody& body) const;
+    engine::Matrix interpolatedTransform(const PlaygroundBody& body) const;
     void throwBall();
     void dropBallOnGlass();
     void drawPlayground();
     void drawPlaygroundBody(const PlaygroundBody& body);
+    // Lit and shadowed
+    void drawSolid(const engine::Mesh& mesh, const engine::Matrix& transform, engine::Color color) const;
     void drawFlock();
     void drawPlaygroundContacts();
     void drawPlaygroundGui();
     void drawPhysicsSettings();
     void drawQualityGui();
     void drawWorldGui();
-    Vector3 getSunDirection() const;
+    engine::Vector3 getSunDirection() const;
 
     std::string mRelayUrl;
     std::unique_ptr<InputTranslator> mpTranslator;
@@ -117,8 +118,9 @@ private:
 
     cyclone::RigidBody mBody;
     cyclone::Vector3 mPreviousPosition;
-    Vector3 mRenderPosition{};
-    Model mCubeModel{};
+    engine::Vector3 mRenderPosition{};
+    engine::Mesh mCube;
+    engine::Matrix mCubeTransform = engine::makeIdentity();
     float mRestitution = 0.6f;
     bool mPaused = false;
     int mBounces = 0;
@@ -146,20 +148,20 @@ private:
     std::vector<std::unique_ptr<PlaygroundBody>> mPlayBodies;
     std::vector<PlaygroundBody*> mBroken; // Filled each step
     std::vector<cyclone::ConvexCollider> mConvexShapes;
-    std::vector<Model> mConvexModels;
+    std::vector<engine::Mesh> mConvexMeshes; // One for each of those
     float mRenderAlpha = 1.0f;
     int mBroadPhase = 1;
     int mResolver = 0;
     std::vector<std::unique_ptr<cyclone::Joint>> mJoints;
-    Vector3 mPlaygroundCenter{};
-    Model mUnitCube{};
-    Model mUnitSphere{};
+    engine::Vector3 mPlaygroundCenter{};
+    engine::Mesh mUnitCube;
+    engine::Mesh mUnitSphere;
     int mThrownBalls = 0;
     bool mShowContacts = false;
     bool mShowWires = false;
 
     ai::Flock mFlock;
-    Model mBoidModel{};
+    engine::Mesh mBoidMesh;
     bool mShowFlock = true;
 
     engine::GraphicsBufferManager mBuffers;

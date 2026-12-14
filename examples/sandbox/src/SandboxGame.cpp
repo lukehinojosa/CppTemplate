@@ -2,11 +2,10 @@
 #include "GameEvents.h"
 
 #include <algorithm>
+#include <cmath>
+#include <numbers>
 #include <utility>
 
-#include <raylib.h>
-#include <raymath.h>
-#include <rlgl.h>
 #include <imgui.h>
 
 #include <core/EventSystem.h>
@@ -14,12 +13,17 @@
 #include <core/Platform.h>
 #include <engine/Conversions.h>
 #include <engine/Display.h>
-#include <engine/DrawUtils.h>
+#include <engine/Draw2D.h>
+#include <engine/Draw3D.h>
+#include <engine/Texture.h>
+#include <engine/Tools.h>
+#include <engine/Transform.h>
 
 #include "core/Assert.h"
 
 namespace
 {
+    constexpr float PI = std::numbers::pi_v<float>;
     constexpr float CUBE_HALF_SIZE = 1.0f;
     constexpr float FLOCK_AREA = 45.0f; // Boids stay within this distance of the origin on x and z
     constexpr float FLOCK_ALTITUDE = 5.0f; // Height above the terrain
@@ -28,15 +32,14 @@ namespace
     constexpr int MAX_PLAYGROUND_BODIES = 220;
     constexpr float FRACTURE_SPEED = 3.0f; // A change of velocity bigger than this in one step breaks a fragile body
 
-    Mesh buildConvexMesh(const cyclone::ConvexCollider& shape)
+    engine::Mesh buildConvexMesh(const cyclone::ConvexCollider& shape)
     {
         if (!CORE_ASSERT(shape.getVertices().size() >= 4) || !CORE_ASSERT(shape.getFaces().size() >= 4))
         {
-            return Mesh{};
+            return {};
         }
 
-        std::vector<float> positions;
-        std::vector<float> normals;
+        engine::MeshData data;
         const std::vector<cyclone::Vector3>& vertices = shape.getVertices();
         for (const cyclone::ConvexCollider::Face& face : shape.getFaces())
         {
@@ -44,24 +47,12 @@ namespace
             {
                 for (int corner : { face.indices[0], face.indices[k], face.indices[k + 1] })
                 {
-                    positions.push_back((float)vertices[corner].x);
-                    positions.push_back((float)vertices[corner].y);
-                    positions.push_back((float)vertices[corner].z);
-                    normals.push_back((float)face.normal.x);
-                    normals.push_back((float)face.normal.y);
-                    normals.push_back((float)face.normal.z);
+                    data.positions.push_back(engine::toEngine(vertices[corner]));
+                    data.normals.push_back(engine::toEngine(face.normal));
                 }
             }
         }
-        Mesh mesh{};
-        mesh.vertexCount = (int)positions.size() / 3;
-        mesh.triangleCount = mesh.vertexCount / 3;
-        mesh.vertices = (float*)MemAlloc((unsigned int)(positions.size() * sizeof(float)));
-        mesh.normals = (float*)MemAlloc((unsigned int)(normals.size() * sizeof(float)));
-        std::copy(positions.begin(), positions.end(), mesh.vertices);
-        std::copy(normals.begin(), normals.end(), mesh.normals);
-        UploadMesh(&mesh, false);
-        return mesh;
+        return engine::Mesh(data);
     }
 }
 
@@ -88,18 +79,16 @@ void SandboxGame::onInit()
 
     if (!mLighting.init(getQuality().shadowMapSize))
     {
-        TraceLog(LOG_WARNING, "Couldn't start the lighting");
+        engine::logWarning("Couldn't start the lighting");
     }
     mLighting.shadowExtent = 65.0f;
     mLighting.pointLights.push_back(engine::PointLight{ {}, { 255, 150, 60, 255 }, 1.5f, 14.0f });
     if (!mSky.init())
     {
-        TraceLog(LOG_WARNING, "Couldn't start the sky");
+        engine::logWarning("Couldn't start the sky");
     }
     mTerrain.generate(mTerrainSettings);
-    mTerrain.getModel().materials[0].shader = mLighting.getShader();
-
-    loadModels();
+    makeMeshes();
 
     getCamera().position = { 0.0f, 30.0f, 55.0f };
     getCamera().target = { 0.0f, 6.0f, 0.0f };
@@ -107,7 +96,7 @@ void SandboxGame::onInit()
     resetScene();
     spawnFlock();
     buildPlayground();
-    mTrees.load(GenMeshCone(1.0f, 3.0f, 7), mLighting);
+    mTrees.load(engine::Mesh::makeCone(1.0f, 3.0f, 7), mLighting);
     plantTrees();
     createUnitSprites();
     createSounds();
@@ -118,55 +107,30 @@ void SandboxGame::onInit()
     CORE_ASSERT(!mUnitSpin.isFinished());
 }
 
-void SandboxGame::loadModels()
+void SandboxGame::makeMeshes()
 {
-    if (!CORE_ASSERT(IsShaderValid(mLighting.getShader())) || !CORE_ASSERT(mConvexModels.empty()))
-    {
-        return;
-    }
-
-    mCubeModel = LoadModelFromMesh(GenMeshCube(CUBE_HALF_SIZE * 2.0f, CUBE_HALF_SIZE * 2.0f, CUBE_HALF_SIZE * 2.0f));
-    mCubeModel.materials[0].shader = mLighting.getShader();
-    mBoidModel = LoadModelFromMesh(GenMeshCone(0.35f, 1.2f, 6));
-    mBoidModel.materials[0].shader = mLighting.getShader();
-    mUnitCube = LoadModelFromMesh(GenMeshCube(1.0f, 1.0f, 1.0f));
-    mUnitCube.materials[0].shader = mLighting.getShader();
-    mUnitSphere = LoadModelFromMesh(GenMeshSphere(1.0f, 12, 16));
-    mUnitSphere.materials[0].shader = mLighting.getShader();
+    CORE_ASSERT(mConvexMeshes.empty());
+    constexpr float CUBE_SIZE = CUBE_HALF_SIZE * 2.0f;
+    mCube = engine::Mesh::makeCube({ CUBE_SIZE, CUBE_SIZE, CUBE_SIZE });
+    mBoidMesh = engine::Mesh::makeCone(0.35f, 1.2f, 6);
+    mUnitCube = engine::Mesh::makeCube({ 1.0f, 1.0f, 1.0f });
+    mUnitSphere = engine::Mesh::makeSphere(1.0f, 12, 16);
 
     // Convex shapes get a mesh built from their own faces, flat shaded
     mConvexShapes = { cyclone::ConvexCollider::wedge(cyclone::Vector3(0.6f, 0.35f, 0.4f)), cyclone::ConvexCollider::tetrahedron(0.9f),
                       cyclone::ConvexCollider::octahedron(0.5f) };
     for (const cyclone::ConvexCollider& shape : mConvexShapes)
     {
-        mConvexModels.push_back(LoadModelFromMesh(buildConvexMesh(shape)));
-        mConvexModels.back().materials[0].shader = mLighting.getShader();
+        mConvexMeshes.push_back(buildConvexMesh(shape));
     }
-    CORE_ASSERT(mConvexModels.size() == mConvexShapes.size());
+    CORE_ASSERT(mConvexMeshes.size() == mConvexShapes.size());
 }
 
 void SandboxGame::onShutdown()
 {
     CORE_ASSERT(mpTranslator != nullptr);
-    CORE_ASSERT(mConvexModels.size() == mConvexShapes.size());
+    CORE_ASSERT(mConvexMeshes.size() == mConvexShapes.size());
     mFeatures.clear();
-
-    // The models share the lighting shader, so detach it before UnloadModel tries to free it
-    mCubeModel.materials[0].shader = Shader{};
-    mBoidModel.materials[0].shader = Shader{};
-    mUnitCube.materials[0].shader = Shader{};
-    mUnitSphere.materials[0].shader = Shader{};
-    UnloadModel(mUnitCube);
-    UnloadModel(mUnitSphere);
-    for (Model& model : mConvexModels)
-    {
-        model.materials[0].shader = Shader{};
-        UnloadModel(model);
-    }
-    mConvexModels.clear();
-    mTerrain.getModel().materials[0].shader = Shader{};
-    UnloadModel(mCubeModel);
-    UnloadModel(mBoidModel);
     mUnits.deleteAllUnits();
     mBuffers.clear();
     mTrees.unload();
@@ -184,19 +148,20 @@ void SandboxGame::plantTrees()
     constexpr float CLEARING = 16.0f; // Kept free around the bouncing cube and the playground
     const int reach = (int)(mTerrainSettings.size * 0.48f);
     std::vector<engine::InstancedMesh::Copy> copies;
-    SetRandomSeed((unsigned int)mTerrainSettings.seed);
+    engine::setRandomSeed((unsigned int)mTerrainSettings.seed);
     for (int i = 0; i < TREES; i++)
     {
-        const float x = (float)GetRandomValue(-reach * 10, reach * 10) / 10.0f;
-        const float z = (float)GetRandomValue(-reach * 10, reach * 10) / 10.0f;
-        const float size = (float)GetRandomValue(40, 110) / 100.0f;
-        const unsigned char shade = (unsigned char)GetRandomValue(90, 150);
-        if (Vector2Length({ x, z }) < CLEARING || Vector2Distance({ x, z }, { mPlaygroundCenter.x, mPlaygroundCenter.z }) < CLEARING)
+        const float x = (float)engine::randomInt(-reach * 10, reach * 10) / 10.0f;
+        const float z = (float)engine::randomInt(-reach * 10, reach * 10) / 10.0f;
+        const engine::Vector2 place = { x, z };
+        const float size = (float)engine::randomInt(40, 110) / 100.0f;
+        const unsigned char shade = (unsigned char)engine::randomInt(90, 150);
+        if (engine::length(place) < CLEARING || engine::distance(place, { mPlaygroundCenter.x, mPlaygroundCenter.z }) < CLEARING)
         {
             continue;
         }
-        const Matrix scale = MatrixScale(size * 0.7f, size, size * 0.7f);
-        copies.push_back({ MatrixMultiply(scale, MatrixTranslate(x, mTerrain.getHeight(x, z) - 0.2f, z)), { 40, shade, 60, 255 } });
+        const engine::Matrix scale = engine::makeScale({ size * 0.7f, size, size * 0.7f });
+        copies.push_back({ scale * engine::makeTranslation({ x, mTerrain.getHeight(x, z) - 0.2f, z }), { 40, shade, 60, 255 } });
     }
     mTrees.setCopies(copies);
     CORE_ASSERT(copies.size() <= (std::size_t)TREES);
@@ -228,34 +193,33 @@ void SandboxGame::createUnitSprites()
     // Drawn at startup so the template ships no art: row 0 is a spinning diamond, row 1 a pulsing ring
     constexpr int FRAME = 48;
     constexpr int FRAMES = 8;
-    Image sheet = GenImageColor(FRAME * FRAMES, FRAME * 2, BLANK);
+    engine::Image sheet(FRAME * FRAMES, FRAME * 2, engine::BLANK);
     for (int i = 0; i < FRAMES; i++)
     {
         float angle = (float)i * (PI * 0.5f / FRAMES);
-        Vector2 center{ (float)i * FRAME + FRAME * 0.5f, FRAME * 0.5f };
-        Vector2 corners[4];
+        engine::Vector2 center{ (float)i * FRAME + FRAME * 0.5f, FRAME * 0.5f };
+        engine::Vector2 corners[4];
         for (int c = 0; c < 4; c++)
         {
             float a = angle + (float)c * PI * 0.5f;
             corners[c] = { center.x + std::cos(a) * 18.0f, center.y + std::sin(a) * 18.0f };
         }
-        ImageDrawTriangle(&sheet, corners[0], corners[2], corners[1], GOLD);
-        ImageDrawTriangle(&sheet, corners[0], corners[3], corners[2], GOLD);
+        sheet.fillTriangle(corners[0], corners[2], corners[1], engine::GOLD);
+        sheet.fillTriangle(corners[0], corners[3], corners[2], engine::GOLD);
 
         int radius = 8 + (int)(10.0f * (0.5f + 0.5f * std::sin((float)i * 2.0f * PI / FRAMES)));
-        ImageDrawCircle(&sheet, i * FRAME + FRAME / 2, FRAME + FRAME / 2, radius, SKYBLUE);
-        ImageDrawCircle(&sheet, i * FRAME + FRAME / 2, FRAME + FRAME / 2, radius - 4, BLANK);
+        sheet.fillCircle(i * FRAME + FRAME / 2, FRAME + FRAME / 2, radius, engine::SKYBLUE);
+        sheet.fillCircle(i * FRAME + FRAME / 2, FRAME + FRAME / 2, radius - 4, engine::BLANK);
     }
 
     engine::GraphicsBuffer* pSheet = mBuffers.addBuffer("units", std::make_unique<engine::GraphicsBuffer>(sheet));
-    UnloadImage(sheet);
     CORE_ASSERT(pSheet != nullptr);
 
     mUnitSpin = engine::Animation::fromSheet(pSheet, FRAME, FRAME, FRAMES, engine::Playback::LOOP, 12.0);
     mUnitPulse = engine::Animation(engine::Playback::LOOP, 10.0);
     for (int i = 0; i < FRAMES; i++)
     {
-        mUnitPulse.addSprite(engine::Sprite(pSheet, Rectangle{ (float)(i * FRAME), (float)FRAME, (float)FRAME, (float)FRAME }));
+        mUnitPulse.addSprite(engine::Sprite(pSheet, engine::Rectangle{ (float)(i * FRAME), (float)FRAME, (float)FRAME, (float)FRAME }));
     }
     CORE_ASSERT(mUnitSpin.getFrameCount() == FRAMES);
     CORE_ASSERT(mUnitPulse.getFrameCount() == FRAMES);
@@ -294,19 +258,19 @@ void SandboxGame::handleUnitEvent(const core::Event& theEvent)
     {
     case ADD_UNIT:
     {
-        Vector2 position = static_cast<const UnitPositionEvent&>(theEvent).getPosition();
+        engine::Vector2 position = static_cast<const UnitPositionEvent&>(theEvent).getPosition();
         engine::Unit* pUnit = mUnits.addUnit(position, mUnitSpin, mUnitPulse);
         if (!CORE_ASSERT(pUnit != nullptr))
         {
             break;
         }
         pUnit->setActive(!mUnitsFrozen);
-        getAudio().playSound("pop", 1.0f, 0.9f + 0.2f * (float)GetRandomValue(0, 100) / 100.0f);
+        getAudio().playSound("pop", 1.0f, 0.9f + 0.2f * (float)engine::randomInt(0, 100) / 100.0f);
         break;
     }
     case DELETE_UNIT_AT:
     {
-        Vector2 position = static_cast<const UnitPositionEvent&>(theEvent).getPosition();
+        engine::Vector2 position = static_cast<const UnitPositionEvent&>(theEvent).getPosition();
         if (engine::Unit* pUnit = mUnits.getUnitAt(position))
         {
             CORE_ASSERT(mUnits.deleteUnit(pUnit->getID()));
@@ -332,10 +296,10 @@ void SandboxGame::handleUnitEvent(const core::Event& theEvent)
     }
 }
 
-Vector3 SandboxGame::getSunDirection() const
+engine::Vector3 SandboxGame::getSunDirection() const
 {
     float angle = mTimeOfDay * 2.0f * PI;
-    return Vector3Normalize({ std::cos(angle), std::sin(angle), 0.35f });
+    return engine::normalize(engine::Vector3{ std::cos(angle), std::sin(angle), 0.35f });
 }
 
 void SandboxGame::resetScene()
@@ -419,7 +383,7 @@ void SandboxGame::onUpdate(double frameDt, double alpha)
     mRenderAlpha = (float)alpha;
 
     // Draw between the last two physics states so motion stays smooth at any frame rate
-    mRenderPosition = Vector3Lerp(engine::toEngine(mPreviousPosition), engine::toEngine(mBody.getPosition()), (float)alpha);
+    mRenderPosition = engine::lerp(engine::toEngine(mPreviousPosition), engine::toEngine(mBody.getPosition()), (float)alpha);
 
     for (const std::unique_ptr<Feature>& pFeature : mFeatures)
     {
@@ -435,12 +399,12 @@ void SandboxGame::onRenderOffscreen()
         return;
     }
 
-    Vector3 sunDirection = getSunDirection();
-    float sunlight = Clamp(sunDirection.y * 4.0f, 0.0f, 1.0f);
+    engine::Vector3 sunDirection = getSunDirection();
+    float sunlight = std::clamp(sunDirection.y * 4.0f, 0.0f, 1.0f);
     mLighting.sun.direction = sunDirection;
     mLighting.sun.intensity = sunlight;
     mLighting.ambient = 0.06f + 0.22f * sunlight;
-    mLighting.pointLights[0].position = Vector3Add(mRenderPosition, { 0.0f, 1.5f, 0.0f });
+    mLighting.pointLights[0].position = mRenderPosition + engine::Vector3{ 0.0f, 1.5f, 0.0f };
 
     // No sun shadows at night; the cube's point light still lights the scene
     mLighting.setShadowMapSize(getQuality().shadowMapSize);
@@ -448,21 +412,23 @@ void SandboxGame::onRenderOffscreen()
     mLighting.renderShadows({ 0.0f, 0.0f, 0.0f }, [this]() { drawScene(); });
 }
 
+void SandboxGame::drawSolid(const engine::Mesh& mesh, const engine::Matrix& transform, engine::Color color) const
+{
+    CORE_ASSERT(mesh.isLoaded());
+    engine::drawMesh(mesh, transform, engine::Material{ &mLighting.getShader(), color });
+}
+
 void SandboxGame::drawScene()
 {
-    if (!CORE_ASSERT(mCubeModel.meshCount > 0) || !CORE_ASSERT(mTerrain.getModel().meshCount > 0))
-    {
-        return;
-    }
-
-    Matrix rotation = QuaternionToMatrix(engine::toEngine(mBody.getOrientation()));
-    mCubeModel.transform = MatrixMultiply(rotation, MatrixTranslate(mRenderPosition.x, mRenderPosition.y, mRenderPosition.z));
-    DrawModel(mTerrain.getModel(), Vector3Zero(), 1.0f, WHITE);
+    CORE_ASSERT(mCube.isLoaded());
+    CORE_ASSERT(mTerrain.isGenerated());
+    mCubeTransform = engine::makeRotation(engine::toEngine(mBody.getOrientation())) * engine::makeTranslation(mRenderPosition);
+    drawSolid(mTerrain.getMesh(), engine::makeIdentity(), engine::WHITE);
     if (mShowTrees)
     {
         mTrees.draw();
     }
-    DrawModel(mCubeModel, Vector3Zero(), 1.0f, ORANGE);
+    drawSolid(mCube, mCubeTransform, engine::ORANGE);
     drawPlayground();
     if (mShowFlock)
     {
@@ -472,17 +438,15 @@ void SandboxGame::drawScene()
 
 void SandboxGame::drawFlock()
 {
-    CORE_ASSERT(mBoidModel.meshCount > 0);
+    CORE_ASSERT(!mFlock.getBoids().empty());
     for (const ai::Boid& boid : mFlock.getBoids())
     {
         // Cones point up +Y, so tip them onto +Z, then turn to face the direction of travel
-        float yaw = std::atan2(boid.velocity.x, boid.velocity.y);
-        float height = mTerrain.getHeight(boid.position.x, boid.position.y) + FLOCK_ALTITUDE;
-        Matrix orient = MatrixMultiply(MatrixRotateX(PI * 0.5f), MatrixRotateY(yaw));
-        mBoidModel.transform = MatrixMultiply(orient, MatrixTranslate(boid.position.x, height, boid.position.y));
-        DrawModel(mBoidModel, Vector3Zero(), 1.0f, SKYBLUE);
+        const float yaw = std::atan2(boid.velocity.x, boid.velocity.y);
+        const float height = mTerrain.getHeight(boid.position.x, boid.position.y) + FLOCK_ALTITUDE;
+        const engine::Matrix turn = engine::makeRotation(engine::fromEuler(PI * 0.5f, yaw, 0.0f));
+        drawSolid(mBoidMesh, turn * engine::makeTranslation({ boid.position.x, height, boid.position.y }), engine::SKYBLUE);
     }
-    CORE_ASSERT(!mFlock.getBoids().empty());
 }
 
 PlaygroundBody* SandboxGame::addPlaygroundBody(std::unique_ptr<PlaygroundBody> pBody)
@@ -518,7 +482,7 @@ void SandboxGame::removePlaygroundBody(PlaygroundBody* pBody)
     CORE_ASSERT(mPhysics.bodies.size() == mPlayBodies.size());
 }
 
-PlaygroundBody* SandboxGame::addPlaygroundBox(Vector3 position, Vector3 halfSize, float mass)
+PlaygroundBody* SandboxGame::addPlaygroundBox(engine::Vector3 position, engine::Vector3 halfSize, float mass)
 {
     CORE_ASSERT(mass > 0.0f);
     CORE_ASSERT(halfSize.x > 0.0f && halfSize.y > 0.0f && halfSize.z > 0.0f);
@@ -530,11 +494,11 @@ PlaygroundBody* SandboxGame::addPlaygroundBox(Vector3 position, Vector3 halfSize
     tensor.setBlockInertiaTensor(engine::toCyclone(halfSize), mass);
     pBody->body.setInertiaTensor(tensor);
     pBody->pCollider = std::make_unique<cyclone::BoxCollider>(engine::toCyclone(halfSize));
-    pBody->color = mPlayBodies.size() % 2 == 0 ? Color{ 214, 140, 70, 255 } : Color{ 190, 110, 60, 255 };
+    pBody->color = mPlayBodies.size() % 2 == 0 ? engine::Color{ 214, 140, 70, 255 } : engine::Color{ 190, 110, 60, 255 };
     return addPlaygroundBody(std::move(pBody));
 }
 
-PlaygroundBody* SandboxGame::addPlaygroundBall(Vector3 position, float radius, float mass)
+PlaygroundBody* SandboxGame::addPlaygroundBall(engine::Vector3 position, float radius, float mass)
 {
     CORE_ASSERT(mass > 0.0f);
     CORE_ASSERT(radius > 0.0f);
@@ -545,11 +509,11 @@ PlaygroundBody* SandboxGame::addPlaygroundBall(Vector3 position, float radius, f
     const cyclone::real inertia = (cyclone::real)0.4 * mass * radius * radius;
     pBody->body.setInertiaTensor(cyclone::Matrix3(inertia, 0, 0, 0, inertia, 0, 0, 0, inertia));
     pBody->pCollider = std::make_unique<cyclone::SphereCollider>(radius);
-    pBody->color = GOLD;
+    pBody->color = engine::GOLD;
     return addPlaygroundBody(std::move(pBody));
 }
 
-PlaygroundBody* SandboxGame::addPlaygroundConvex(int shapeIndex, Vector3 position, float mass)
+PlaygroundBody* SandboxGame::addPlaygroundConvex(int shapeIndex, engine::Vector3 position, float mass)
 {
     if (!CORE_ASSERT(shapeIndex >= 0 && shapeIndex < (int)mConvexShapes.size()) || !CORE_ASSERT(mass > 0.0f))
     {
@@ -559,12 +523,12 @@ PlaygroundBody* SandboxGame::addPlaygroundConvex(int shapeIndex, Vector3 positio
     const cyclone::ConvexCollider& shape = mConvexShapes[shapeIndex];
     std::unique_ptr<PlaygroundBody> pBody = std::make_unique<PlaygroundBody>();
     pBody->shape = PlaygroundShape::CONVEX;
-    pBody->convexModel = shapeIndex;
+    pBody->convexShape = shapeIndex;
     pBody->body.setPosition(engine::toCyclone(position));
     pBody->body.setMass(mass);
     pBody->body.setInertiaTensor(shape.computeInertiaTensor(mass));
     pBody->pCollider = std::make_unique<cyclone::ConvexCollider>(shape);
-    const Color colors[3] = { Color{ 120, 190, 120, 255 }, Color{ 200, 90, 160, 255 }, Color{ 110, 150, 230, 255 } };
+    const engine::Color colors[3] = { engine::Color{ 120, 190, 120, 255 }, engine::Color{ 200, 90, 160, 255 }, engine::Color{ 110, 150, 230, 255 } };
     pBody->color = colors[shapeIndex % 3];
     return addPlaygroundBody(std::move(pBody));
 }
@@ -636,8 +600,8 @@ void SandboxGame::stackPlayground()
 {
     CORE_ASSERT(mPlayBodies.empty());
     CORE_ASSERT(mPhysics.colliders.size() == 2);
-    const Vector3 c = mPlaygroundCenter;
-    const Vector3 cubeHalf = { 0.5f, 0.5f, 0.5f };
+    const engine::Vector3 c = mPlaygroundCenter;
+    const engine::Vector3 cubeHalf = { 0.5f, 0.5f, 0.5f };
 
     // A pyramid of crates
     for (int row = 0; row < 4; row++)
@@ -664,12 +628,12 @@ void SandboxGame::stackPlayground()
 
 void SandboxGame::dropConvexShapes()
 {
-    if (!CORE_ASSERT(mConvexShapes.size() >= 3) || !CORE_ASSERT(mConvexModels.size() == mConvexShapes.size()))
+    if (!CORE_ASSERT(mConvexShapes.size() >= 3) || !CORE_ASSERT(mConvexMeshes.size() == mConvexShapes.size()))
     {
         return;
     }
 
-    const Vector3 c = mPlaygroundCenter;
+    const engine::Vector3 c = mPlaygroundCenter;
     // Convex shapes dropped in a loose heap
     for (int i = 0; i < 6; i++)
     {
@@ -684,25 +648,25 @@ void SandboxGame::dropConvexShapes()
 
     // A glass block that shatters when hit hard, and its pieces can break once more
     PlaygroundBody* pGlass = addPlaygroundBox({ c.x - 0.5f, c.y + 0.75f, c.z + 1.5f }, { 0.75f, 0.75f, 0.75f }, 2.0f);
-    pGlass->color = Color{ 170, 220, 240, 255 };
+    pGlass->color = engine::Color{ 170, 220, 240, 255 };
     pGlass->fractureLevelsLeft = 2;
 }
 
-void SandboxGame::hangChain(Vector3 anchor, int links)
+void SandboxGame::hangChain(engine::Vector3 anchor, int links)
 {
     if (!CORE_ASSERT(links > 0) || !CORE_ASSERT(mJoints.empty()))
     {
         return;
     }
 
-    const Vector3 linkHalf = { 0.15f, 0.35f, 0.15f };
+    const engine::Vector3 linkHalf = { 0.15f, 0.35f, 0.15f };
     PlaygroundBody* pPrevious = nullptr;
     for (int i = 0; i < links; i++)
     {
         // Each link starts off to the side, so the chain swings when it starts
-        Vector3 position = { anchor.x + 0.75f * ((float)i + 0.5f), anchor.y - 0.1f * (float)i, anchor.z };
+        engine::Vector3 position = { anchor.x + 0.75f * ((float)i + 0.5f), anchor.y - 0.1f * (float)i, anchor.z };
         PlaygroundBody* pLink = addPlaygroundBox(position, linkHalf, 0.4f);
-        pLink->color = SKYBLUE;
+        pLink->color = engine::SKYBLUE;
 
         // A real chain loses energy at every link, so it settles instead of swaying for minutes
         pLink->body.setLinearDamping(0.5f);
@@ -837,11 +801,11 @@ void SandboxGame::throwBall()
     {
         return;
     }
-    const Camera3D& camera = getCamera();
-    const Vector3 forward = Vector3Normalize(Vector3Subtract(camera.target, camera.position));
-    PlaygroundBody* pBall = addPlaygroundBall(Vector3Add(camera.position, Vector3Scale(forward, 2.0f)), 0.35f, 3.0f);
+    const engine::Camera3D& camera = getCamera();
+    const engine::Vector3 forward = engine::normalize(camera.target - camera.position);
+    PlaygroundBody* pBall = addPlaygroundBall(camera.position + forward * 2.0f, 0.35f, 3.0f);
     CORE_ASSERT(pBall != nullptr);
-    pBall->body.setLinearVelocity(engine::toCyclone(Vector3Scale(forward, 35.0f)));
+    pBall->body.setLinearVelocity(engine::toCyclone(forward * 35.0f));
     mThrownBalls++;
 }
 
@@ -861,31 +825,27 @@ void SandboxGame::dropBallOnGlass()
     {
         return;
     }
-    const Vector3 above = Vector3Add(engine::toEngine(pTarget->body.getPosition()), { 0.1f, 4.0f, 0.05f });
+    const engine::Vector3 above = engine::toEngine(pTarget->body.getPosition()) + engine::Vector3{ 0.1f, 4.0f, 0.05f };
     PlaygroundBody* pBall = addPlaygroundBall(above, 0.35f, 4.0f);
     CORE_ASSERT(pBall != nullptr);
     pBall->body.setLinearVelocity(cyclone::Vector3(0, -12, 0));
 }
 
-Matrix SandboxGame::interpolatedTransform(const PlaygroundBody& body) const
+engine::Matrix SandboxGame::interpolatedTransform(const PlaygroundBody& body) const
 {
     // Between the pose before the last step and the pose after it
-    const Vector3 position = Vector3Lerp(engine::toEngine(body.previousPosition), engine::toEngine(body.body.getPosition()), mRenderAlpha);
-    const Quaternion orientation =
-        QuaternionSlerp(engine::toEngine(body.previousOrientation), engine::toEngine(body.body.getOrientation()), mRenderAlpha);
-    return MatrixMultiply(QuaternionToMatrix(orientation), MatrixTranslate(position.x, position.y, position.z));
+    const engine::Vector3 position = engine::lerp(engine::toEngine(body.previousPosition), engine::toEngine(body.body.getPosition()), mRenderAlpha);
+    const engine::Quaternion orientation =
+        engine::slerp(engine::toEngine(body.previousOrientation), engine::toEngine(body.body.getOrientation()), mRenderAlpha);
+    return engine::makeRotation(orientation) * engine::makeTranslation(position);
 }
 
 void SandboxGame::drawPlayground()
 {
-    if (!CORE_ASSERT(mUnitCube.meshCount > 0) || !CORE_ASSERT(mUnitSphere.meshCount > 0))
-    {
-        return;
-    }
-    const Vector3 platformSize = { PLATFORM_HALF_SIZE * 2.0f, 1.0f, PLATFORM_HALF_SIZE * 2.0f };
-    mUnitCube.transform = MatrixMultiply(MatrixScale(platformSize.x, platformSize.y, platformSize.z),
-                                         MatrixTranslate(mPlaygroundCenter.x, mPlaygroundCenter.y - 0.5f, mPlaygroundCenter.z));
-    DrawModel(mUnitCube, Vector3Zero(), 1.0f, Color{ 150, 150, 160, 255 });
+    CORE_ASSERT(mPhysics.bodies.size() == mPlayBodies.size());
+    const engine::Vector3 size = { PLATFORM_HALF_SIZE * 2.0f, 1.0f, PLATFORM_HALF_SIZE * 2.0f };
+    const engine::Vector3 middle = mPlaygroundCenter - engine::Vector3{ 0.0f, 0.5f, 0.0f };
+    drawSolid(mUnitCube, engine::makeScale(size) * engine::makeTranslation(middle), { 150, 150, 160, 255 });
 
     for (const std::unique_ptr<PlaygroundBody>& pBody : mPlayBodies)
     {
@@ -899,49 +859,34 @@ void SandboxGame::drawPlaygroundBody(const PlaygroundBody& body)
     CORE_ASSERT(body.pCollider != nullptr);
 
     // Sleeping bodies are drawn grey, so you can watch them settle
-    const Matrix pose = interpolatedTransform(body);
-    const Color asleep = { (unsigned char)(body.color.r * 0.3f + 84), (unsigned char)(body.color.g * 0.3f + 88),
+    const engine::Matrix pose = interpolatedTransform(body);
+    const engine::Color asleep = { (unsigned char)(body.color.r * 0.3f + 84), (unsigned char)(body.color.g * 0.3f + 88),
                            (unsigned char)(body.color.b * 0.3f + 98), 255 };
-    const Color color = body.body.isAwake() ? body.color : asleep;
+    const engine::Color color = body.body.isAwake() ? body.color : asleep;
+    const engine::Mesh* pMesh = &mUnitCube;
+    engine::Vector3 size = { 1.0f, 1.0f, 1.0f };
     switch (body.shape)
     {
     case PlaygroundShape::BOX:
-    {
-        const cyclone::Vector3 h = static_cast<const cyclone::BoxCollider&>(*body.pCollider).halfSize;
-        mUnitCube.transform = MatrixMultiply(MatrixScale((float)h.x * 2.0f, (float)h.y * 2.0f, (float)h.z * 2.0f), pose);
-        DrawModel(mUnitCube, Vector3Zero(), 1.0f, color);
-        if (mShowWires)
-        {
-            engine::drawModelWires(mUnitCube, Vector3Zero(), 1.0f, BLACK);
-        }
+        size = engine::toEngine(static_cast<const cyclone::BoxCollider&>(*body.pCollider).halfSize) * 2.0f;
         break;
-    }
     case PlaygroundShape::BALL:
-    {
-        const float r = (float)static_cast<const cyclone::SphereCollider&>(*body.pCollider).radius;
-        mUnitSphere.transform = MatrixMultiply(MatrixScale(r, r, r), pose);
-        DrawModel(mUnitSphere, Vector3Zero(), 1.0f, color);
-        if (mShowWires)
-        {
-            engine::drawModelWires(mUnitSphere, Vector3Zero(), 1.0f, BLACK);
-        }
+        pMesh = &mUnitSphere;
+        size = size * (float)static_cast<const cyclone::SphereCollider&>(*body.pCollider).radius;
         break;
-    }
     case PlaygroundShape::CONVEX:
-    {
-        if (!CORE_ASSERT(body.convexModel >= 0 && body.convexModel < (int)mConvexModels.size()))
+        if (!CORE_ASSERT(body.convexShape >= 0 && body.convexShape < (int)mConvexMeshes.size()))
         {
-            break;
+            return;
         }
-        Model& model = mConvexModels[(std::size_t)body.convexModel];
-        model.transform = pose;
-        DrawModel(model, Vector3Zero(), 1.0f, color);
-        if (mShowWires)
-        {
-            engine::drawModelWires(model, Vector3Zero(), 1.0f, BLACK);
-        }
+        pMesh = &mConvexMeshes[(std::size_t)body.convexShape];
         break;
     }
+    const engine::Matrix transform = engine::makeScale(size) * pose;
+    drawSolid(*pMesh, transform, color);
+    if (mShowWires)
+    {
+        engine::drawMeshLines(*pMesh, transform, engine::BLACK);
     }
 }
 
@@ -952,13 +897,13 @@ void SandboxGame::drawPlaygroundContacts()
     for (unsigned i = 0; i < mPhysics.getContactCount(); i++)
     {
         const cyclone::Contact& contact = mPhysics.getContacts()[i];
-        const Vector3 point = engine::toEngine(contact.point);
-        DrawSphere(point, 0.06f, RED);
-        DrawLine3D(point, Vector3Add(point, Vector3Scale(engine::toEngine(contact.normal), 0.5f)), RED);
+        const engine::Vector3 point = engine::toEngine(contact.point);
+        engine::drawSphere(point, 0.06f, engine::RED);
+        engine::drawLine3D(point, point + engine::toEngine(contact.normal) * 0.5f, engine::RED);
     }
     for (const std::unique_ptr<cyclone::Joint>& pJoint : mJoints)
     {
-        DrawLine3D(engine::toEngine(pJoint->getWorldPosition(0)), engine::toEngine(pJoint->getWorldPosition(1)), YELLOW);
+        engine::drawLine3D(engine::toEngine(pJoint->getWorldPosition(0)), engine::toEngine(pJoint->getWorldPosition(1)), engine::YELLOW);
     }
 }
 
@@ -1027,10 +972,10 @@ void SandboxGame::onArrangeViews(engine::ViewList& views)
     }
 
     // The whole terrain from straight above, in the top right corner
-    const Rectangle window = engine::getWindowArea();
+    const engine::Rectangle window = engine::getWindowArea();
     const float size = window.height / 3.0f;
     const float margin = 12.0f * engine::uiScale();
-    Camera3D above{};
+    engine::Camera3D above{};
     above.position = { 0.0f, 100.0f, 0.0f };
     above.up = { 0.0f, 0.0f, -1.0f };
     above.fovy = mTerrainSettings.size;
@@ -1041,17 +986,15 @@ void SandboxGame::onArrangeViews(engine::ViewList& views)
 
 void SandboxGame::onDraw3D()
 {
-    CORE_ASSERT(mConvexModels.size() == mConvexShapes.size());
-    CORE_ASSERT(mCubeModel.meshCount > 0);
+    CORE_ASSERT(mConvexMeshes.size() == mConvexShapes.size());
+    CORE_ASSERT(mCube.isLoaded());
     mLighting.apply(getView().position);
     drawScene();
     mSky.draw(getSunDirection());
 
-    // DrawCubeWires draws lines, which WebGL supports; DrawModelWires (or engine::drawModelWires) would add face diagonals
-    rlPushMatrix();
-    rlMultMatrixf(MatrixToFloatV(mCubeModel.transform).v);
-    DrawCubeWires(Vector3Zero(), CUBE_HALF_SIZE * 2.0f, CUBE_HALF_SIZE * 2.0f, CUBE_HALF_SIZE * 2.0f, BLACK);
-    rlPopMatrix();
+    engine::pushTransform(mCubeTransform);
+    engine::drawCubeLines({}, { CUBE_HALF_SIZE * 2.0f, CUBE_HALF_SIZE * 2.0f, CUBE_HALF_SIZE * 2.0f }, engine::BLACK);
+    engine::popTransform();
     if (mShowContacts)
     {
         drawPlaygroundContacts();
@@ -1066,10 +1009,10 @@ void SandboxGame::onDraw3D()
 void SandboxGame::onDraw2D()
 {
     mUnits.draw();
-    DrawText("Right mouse + WASD fly | Left click add unit, middle delete, Enter toggle, F freeze, Backspace clear | Space pause | R reset "
+    engine::drawText("Right mouse + WASD fly | Left click add unit, middle delete, Enter toggle, F freeze, Backspace clear | Space pause | R reset "
              "| Esc quit",
-             (int)(12.0f * engine::uiScale()), GetScreenHeight() - (int)(28.0f * engine::uiScale()), (int)(18.0f * engine::uiScale()),
-             RAYWHITE);
+             (int)(12.0f * engine::uiScale()), engine::getWindowHeight() - (int)(28.0f * engine::uiScale()), (int)(18.0f * engine::uiScale()),
+             engine::RAYWHITE);
 }
 
 void SandboxGame::onGui()
@@ -1077,7 +1020,7 @@ void SandboxGame::onGui()
     CORE_ASSERT(mRestitution >= 0.0f && mRestitution <= 1.0f);
     CORE_ASSERT(mBounces >= 0);
     ImGui::Begin("Sandbox");
-    ImGui::Text("FPS: %d", GetFPS());
+    ImGui::Text("FPS: %d", engine::getFps());
     ImGui::Text("Physics: %.0f Hz, sim time %.2f s", getConfig().fixedHz, getTime());
     ImGui::Text("Bounces: %d", mBounces);
     ImGui::SliderFloat("Restitution", &mRestitution, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
@@ -1159,7 +1102,7 @@ void SandboxGame::drawWorldGui()
         }
         else if (!getHeadset().start(getConfig().vrOrigin, getConfig().vrFrameRate))
         {
-            TraceLog(LOG_WARNING, "SANDBOX: no headset to start VR in");
+            engine::logWarning("SANDBOX: no headset to start VR in");
         }
     }
     ImGui::SliderInt("Terrain seed", &mTerrainSettings.seed, 0, 9999, "%d", ImGuiSliderFlags_AlwaysClamp);
@@ -1167,7 +1110,6 @@ void SandboxGame::drawWorldGui()
     if (ImGui::Button("Regenerate terrain"))
     {
         mTerrain.generate(mTerrainSettings);
-        mTerrain.getModel().materials[0].shader = mLighting.getShader();
         plantTrees();
         resetScene();
     }
@@ -1185,7 +1127,7 @@ void SandboxGame::drawRoarGui()
             isOn = mRoarSound.start([this](float* pOut, unsigned int frames) { mRoar.fill(pOut, frames); });
             if (!isOn)
             {
-                TraceLog(LOG_WARNING, "Couldn't start the engine's roar");
+                engine::logWarning("Couldn't start the engine's roar");
             }
         }
         else

@@ -2,13 +2,16 @@
 
 #include <algorithm>
 #include <array>
+#include <span>
 #include <utility>
 
 #include <imgui.h>
-#include <raylib.h>
 
 #include <core/Platform.h>
 #include <engine/Conversions.h>
+#include <engine/Draw2D.h>
+#include <engine/Input.h>
+#include <engine/Tools.h>
 
 #include "core/Assert.h"
 
@@ -26,9 +29,9 @@ namespace
     constexpr std::size_t MAX_SHAPES = 300;
     constexpr std::size_t MAX_CORNERS = 16; // On one drawn shape
 
-    Color randomColor()
+    engine::Color randomColor()
     {
-        return ColorFromHSV((float)GetRandomValue(0, 360), 0.55f, 0.9f);
+        return engine::colorFromHsv((float)engine::randomInt(0, 360), 0.55f, 0.9f);
     }
 }
 
@@ -74,24 +77,24 @@ void Physics2DGame::resetScene()
         for (int i = 0; i < 5 - row; i++)
         {
             const real x = (real)(1.0 + i * 1.02 + row * 0.51);
-            addBox({ x, (real)(0.5 + row * 1.0) }, { 0.5f, 0.5f }, row % 2 == 0 ? SKYBLUE : DARKBLUE);
+            addBox({ x, (real)(0.5 + row * 1.0) }, { 0.5f, 0.5f }, row % 2 == 0 ? engine::SKYBLUE : engine::DARKBLUE);
         }
     }
     for (int i = 0; i < 6; i++)
     {
-        addBox({ -2.0f, (real)(0.3 + i * 0.6) }, { 0.3f, 0.3f }, i % 2 == 0 ? ORANGE : GOLD);
+        addBox({ -2.0f, (real)(0.3 + i * 0.6) }, { 0.3f, 0.3f }, i % 2 == 0 ? engine::ORANGE : engine::GOLD);
     }
 
     // Rolling down the ramp onto the tower
-    addCircle({ -7.5f, 6.0f }, 0.45f, LIME);
-    addPolygon({ -5.0f, 6.5f }, 6, 0.5f, PURPLE);
+    addCircle({ -7.5f, 6.0f }, 0.45f, engine::LIME);
+    addPolygon({ -5.0f, 6.5f }, 6, 0.5f, engine::PURPLE);
 
     addChain({ 6.0f, 12.0f }, 4);
     CORE_ASSERT(mWorld.bodies.size() == mShapes.size());
     CORE_ASSERT(mJoints.size() == 4);
 }
 
-Shape2D& Physics2DGame::addShape(std::unique_ptr<c2::Collider> pCollider, c2::Vector2 position, real angle, real mass, Color color)
+Shape2D& Physics2DGame::addShape(std::unique_ptr<c2::Collider> pCollider, c2::Vector2 position, real angle, real mass, engine::Color color)
 {
     CORE_ASSERT(pCollider != nullptr);
     CORE_ASSERT(mass > 0);
@@ -111,7 +114,7 @@ Shape2D& Physics2DGame::addShape(std::unique_ptr<c2::Collider> pCollider, c2::Ve
     return *mShapes.back();
 }
 
-Shape2D& Physics2DGame::addBox(c2::Vector2 position, c2::Vector2 halfSize, Color color, real angle)
+Shape2D& Physics2DGame::addBox(c2::Vector2 position, c2::Vector2 halfSize, engine::Color color, real angle)
 {
     const real mass = 4 * halfSize.x * halfSize.y;
     Shape2D& shape = addShape(std::make_unique<c2::BoxCollider>(halfSize), position, angle, mass, color);
@@ -119,7 +122,7 @@ Shape2D& Physics2DGame::addBox(c2::Vector2 position, c2::Vector2 halfSize, Color
     return shape;
 }
 
-Shape2D& Physics2DGame::addCircle(c2::Vector2 position, real radius, Color color)
+Shape2D& Physics2DGame::addCircle(c2::Vector2 position, real radius, engine::Color color)
 {
     const real mass = (real)3.14159 * radius * radius;
     Shape2D& shape = addShape(std::make_unique<c2::CircleCollider>(radius), position, 0, mass, color);
@@ -127,7 +130,7 @@ Shape2D& Physics2DGame::addCircle(c2::Vector2 position, real radius, Color color
     return shape;
 }
 
-Shape2D& Physics2DGame::addPolygon(c2::Vector2 position, int sides, real radius, Color color, real angle)
+Shape2D& Physics2DGame::addPolygon(c2::Vector2 position, int sides, real radius, engine::Color color, real angle)
 {
     CORE_ASSERT(sides >= 3 && sides <= (int)MAX_CORNERS);
     CORE_ASSERT(radius > 0);
@@ -164,7 +167,7 @@ void Physics2DGame::addChain(c2::Vector2 anchor, int links)
     for (int i = 0; i < links; i++)
     {
         const c2::Vector2 centre = anchor + c2::Vector2(reach * (real)(2 * i + 1), 0);
-        Shape2D& link = addBox(centre, halfSize, i % 2 == 0 ? RED : MAROON);
+        Shape2D& link = addBox(centre, halfSize, i % 2 == 0 ? engine::RED : engine::MAROON);
 
         // A real chain loses energy at every link, so it settles instead of swaying for minutes
         link.body.setLinearDamping(0.5f);
@@ -188,17 +191,17 @@ void Physics2DGame::spawn(SpawnKind kind, c2::Vector2 position)
         return;
     }
 
-    const real angle = (real)GetRandomValue(0, 314) / 100;
+    const real angle = (real)engine::randomInt(0, 314) / 100;
     switch (kind)
     {
     case SpawnKind::Box:
-        addBox(position, { (real)GetRandomValue(25, 60) / 100, (real)GetRandomValue(25, 60) / 100 }, randomColor(), angle);
+        addBox(position, { (real)engine::randomInt(25, 60) / 100, (real)engine::randomInt(25, 60) / 100 }, randomColor(), angle);
         break;
     case SpawnKind::Circle:
-        addCircle(position, (real)GetRandomValue(25, 55) / 100, randomColor());
+        addCircle(position, (real)engine::randomInt(25, 55) / 100, randomColor());
         break;
     case SpawnKind::Polygon:
-        addPolygon(position, GetRandomValue(3, 8), (real)GetRandomValue(35, 65) / 100, randomColor(), angle);
+        addPolygon(position, engine::randomInt(3, 8), (real)engine::randomInt(35, 65) / 100, randomColor(), angle);
         break;
     }
     CORE_ASSERT(mShapes.size() <= MAX_SHAPES);
@@ -269,12 +272,12 @@ void Physics2DGame::onUpdate(double, double alpha)
     updateView();
 
     const bool mouseFree = !ImGui::GetIO().WantCaptureMouse;
-    const c2::Vector2 mouse = toWorld(GetMousePosition());
-    if (mouseFree && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+    const c2::Vector2 mouse = toWorld(engine::getMousePosition());
+    if (mouseFree && engine::isMousePressed(engine::MouseButton::LEFT))
     {
         startDrag(mouse);
     }
-    if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
+    if (engine::isMouseReleased(engine::MouseButton::LEFT))
     {
         stopDrag();
     }
@@ -282,32 +285,32 @@ void Physics2DGame::onUpdate(double, double alpha)
     {
         mpDragSpring->otherConnectionPoint = mouse;
     }
-    if (mouseFree && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))
+    if (mouseFree && engine::isMousePressed(engine::MouseButton::RIGHT))
     {
         spawn(SpawnKind::Circle, mouse);
     }
 
-    if (IsKeyPressed(KEY_ONE))
+    if (engine::isKeyPressed(engine::Key::ONE))
     {
         mSpawnKind = SpawnKind::Box;
     }
-    if (IsKeyPressed(KEY_TWO))
+    if (engine::isKeyPressed(engine::Key::TWO))
     {
         mSpawnKind = SpawnKind::Circle;
     }
-    if (IsKeyPressed(KEY_THREE))
+    if (engine::isKeyPressed(engine::Key::THREE))
     {
         mSpawnKind = SpawnKind::Polygon;
     }
-    if (IsKeyPressed(KEY_SPACE))
+    if (engine::isKeyPressed(engine::Key::SPACE))
     {
-        spawn(mSpawnKind, { (real)GetRandomValue(-80, 80) / 10, 13.0f });
+        spawn(mSpawnKind, { (real)engine::randomInt(-80, 80) / 10, 13.0f });
     }
-    if (IsKeyPressed(KEY_R))
+    if (engine::isKeyPressed(engine::Key::R))
     {
         resetScene();
     }
-    if (!core::IS_WEB && IsKeyPressed(KEY_ESCAPE))
+    if (!core::IS_WEB && engine::isKeyPressed(engine::Key::ESCAPE))
     {
         requestQuit();
     }
@@ -316,39 +319,39 @@ void Physics2DGame::onUpdate(double, double alpha)
 
 void Physics2DGame::updateView()
 {
-    const float width = (float)GetScreenWidth();
-    const float height = (float)GetScreenHeight();
+    const float width = (float)engine::getWindowWidth();
+    const float height = (float)engine::getWindowHeight();
     mPixelsPerMetre = std::min(width / (2 * kViewHalfWidth), height / kViewHeight);
     mOrigin = { width / 2, height - 0.3f * mPixelsPerMetre };
 }
 
-Vector2 Physics2DGame::toScreen(c2::Vector2 point) const
+engine::Vector2 Physics2DGame::toScreen(c2::Vector2 point) const
 {
     return { mOrigin.x + (float)point.x * mPixelsPerMetre, mOrigin.y - (float)point.y * mPixelsPerMetre };
 }
 
-c2::Vector2 Physics2DGame::toWorld(Vector2 screenPoint) const
+c2::Vector2 Physics2DGame::toWorld(engine::Vector2 screenPoint) const
 {
-    return toCyclone(Vector2{ (screenPoint.x - mOrigin.x) / mPixelsPerMetre, (mOrigin.y - screenPoint.y) / mPixelsPerMetre });
+    return toCyclone(engine::Vector2{ (screenPoint.x - mOrigin.x) / mPixelsPerMetre, (mOrigin.y - screenPoint.y) / mPixelsPerMetre });
 }
 
-void Physics2DGame::drawCollider(const c2::Collider& collider, const c2::Transform& pose, Color color) const
+void Physics2DGame::drawCollider(const c2::Collider& collider, const c2::Transform& pose, engine::Color color) const
 {
     if (!CORE_ASSERT(mPixelsPerMetre > 0.0f))
     {
         return;
     }
 
-    const Color outline = ColorBrightness(color, -0.5f);
+    const engine::Color outline = engine::brighten(color, -0.5f);
     if (collider.type == c2::ColliderType::Circle)
     {
         const float radius = (float)static_cast<const c2::CircleCollider&>(collider).radius * mPixelsPerMetre;
-        const Vector2 centre = toScreen(pose.position);
-        DrawCircleV(centre, radius, color);
-        DrawCircleLinesV(centre, radius, outline);
+        const engine::Vector2 centre = toScreen(pose.position);
+        engine::drawCircle(centre, radius, color);
+        engine::drawCircleLines(centre, radius, outline);
 
         // A spoke, so rolling shows
-        DrawLineEx(centre, toScreen(pose.transform(c2::Vector2(static_cast<const c2::CircleCollider&>(collider).radius, 0))), 2.0f,
+        engine::drawLine(centre, toScreen(pose.transform(c2::Vector2(static_cast<const c2::CircleCollider&>(collider).radius, 0))), 2.0f,
                    outline);
         return;
     }
@@ -357,22 +360,22 @@ void Physics2DGame::drawCollider(const c2::Collider& collider, const c2::Transfo
         return;
     }
 
-    // Counter-clockwise in the world stays counter-clockwise on screen, which is the order raylib's fan wants
+    // Counter-clockwise in the world stays counter-clockwise on screen, which is the order the fan wants
     const std::vector<c2::Vector2>& vertices = static_cast<const c2::PolygonCollider&>(collider).getVertices();
     if (!CORE_ASSERT(vertices.size() >= 3 && vertices.size() <= MAX_CORNERS))
     {
         return;
     }
-    std::array<Vector2, MAX_CORNERS + 2> points{};
+    std::array<engine::Vector2, MAX_CORNERS + 2> points{};
     points[0] = toScreen(pose.position);
     for (std::size_t i = 0; i < vertices.size(); i++)
     {
         points[i + 1] = toScreen(pose.transform(vertices[i]));
     }
     points[vertices.size() + 1] = points[1];
-    const int count = (int)vertices.size() + 2;
-    DrawTriangleFan(points.data(), count, color);
-    DrawLineStrip(points.data() + 1, count - 1, outline);
+    const std::span<const engine::Vector2> fan(points.data(), vertices.size() + 2);
+    engine::drawTriangleFan(fan, color);
+    engine::drawLines(fan.subspan(1), outline);
 }
 
 void Physics2DGame::onDraw2D()
@@ -382,10 +385,15 @@ void Physics2DGame::onDraw2D()
         return;
     }
 
-    const Color sceneryColor{ 90, 96, 108, 255 };
-    DrawRectangleV(toScreen({ -kWallX - 2, 0 }), { (2 * kWallX + 4) * mPixelsPerMetre, 2 * mPixelsPerMetre }, sceneryColor);
-    DrawRectangleV(toScreen({ -kWallX - 2, kViewHeight }), { 2 * mPixelsPerMetre, kViewHeight * mPixelsPerMetre }, sceneryColor);
-    DrawRectangleV(toScreen({ kWallX, kViewHeight }), { 2 * mPixelsPerMetre, kViewHeight * mPixelsPerMetre }, sceneryColor);
+    const engine::Color sceneryColor{ 90, 96, 108, 255 };
+    const auto drawSlab = [this, sceneryColor](c2::Vector2 corner, float width, float height)
+    {
+        const engine::Vector2 place = toScreen(corner);
+        engine::drawRectangle({ place.x, place.y, width * mPixelsPerMetre, height * mPixelsPerMetre }, sceneryColor);
+    };
+    drawSlab({ -kWallX - 2, 0 }, 2 * kWallX + 4, 2);
+    drawSlab({ -kWallX - 2, kViewHeight }, 2, kViewHeight);
+    drawSlab({ kWallX, kViewHeight }, 2, kViewHeight);
     for (const std::unique_ptr<c2::Collider>& pCollider : mScenery)
     {
         drawCollider(*pCollider, pCollider->offset, sceneryColor);
@@ -396,16 +404,16 @@ void Physics2DGame::onDraw2D()
         // Physics runs at a fixed rate, so draw each shape between its last two poses
         const c2::Vector2 position = pShape->previousPosition + (pShape->body.getPosition() - pShape->previousPosition) * (real)mAlpha;
         const real angle = pShape->previousAngle + (pShape->body.getOrientation() - pShape->previousAngle) * (real)mAlpha;
-        const Color color = pShape->body.isAwake() ? pShape->color : ColorBrightness(pShape->color, -0.4f);
+        const engine::Color color = pShape->body.isAwake() ? pShape->color : engine::brighten(pShape->color, -0.4f);
         drawCollider(*pShape->pCollider, c2::Transform(position, angle) * pShape->pCollider->offset, color);
     }
 
     for (const std::unique_ptr<c2::Joint>& pJoint : mJoints)
     {
-        const Vector2 a = toScreen(pJoint->getWorldPosition(0));
-        const Vector2 b = toScreen(pJoint->getWorldPosition(1));
-        DrawLineEx(a, b, 2.0f, LIGHTGRAY);
-        DrawCircleV(b, 3.0f, LIGHTGRAY);
+        const engine::Vector2 a = toScreen(pJoint->getWorldPosition(0));
+        const engine::Vector2 b = toScreen(pJoint->getWorldPosition(1));
+        engine::drawLine(a, b, 2.0f, engine::LIGHTGRAY);
+        engine::drawCircle(b, 3.0f, engine::LIGHTGRAY);
     }
 
     drawOverlays();
@@ -417,9 +425,9 @@ void Physics2DGame::drawOverlays() const
     CORE_ASSERT(mpDragged == nullptr || mpDragSpring != nullptr);
     if (mpDragged != nullptr)
     {
-        const Vector2 grabbed = toScreen(mpDragged->body.getPointInWorldSpace(mpDragSpring->connectionPoint));
-        DrawLineEx(grabbed, GetMousePosition(), 2.0f, YELLOW);
-        DrawCircleV(grabbed, 4.0f, YELLOW);
+        const engine::Vector2 grabbed = toScreen(mpDragged->body.getPointInWorldSpace(mpDragSpring->connectionPoint));
+        engine::drawLine(grabbed, engine::getMousePosition(), 2.0f, engine::YELLOW);
+        engine::drawCircle(grabbed, 4.0f, engine::YELLOW);
     }
 
     if (mShowContacts)
@@ -427,9 +435,9 @@ void Physics2DGame::drawOverlays() const
         const c2::Contact* contacts = mWorld.getContacts();
         for (unsigned i = 0; i < mWorld.getContactCount(); i++)
         {
-            const Vector2 point = toScreen(contacts[i].point);
-            DrawCircleV(point, 3.0f, RED);
-            DrawLineEx(point, toScreen(contacts[i].point + contacts[i].normal * (real)0.4), 1.5f, RED);
+            const engine::Vector2 point = toScreen(contacts[i].point);
+            engine::drawCircle(point, 3.0f, engine::RED);
+            engine::drawLine(point, toScreen(contacts[i].point + contacts[i].normal * (real)0.4), 1.5f, engine::RED);
         }
     }
 }
@@ -465,7 +473,7 @@ void Physics2DGame::onGui()
 
     if (ImGui::Button("Drop shape (Space)"))
     {
-        spawn(mSpawnKind, { (real)GetRandomValue(-80, 80) / 10, 13.0f });
+        spawn(mSpawnKind, { (real)engine::randomInt(-80, 80) / 10, 13.0f });
     }
     ImGui::SameLine();
     if (ImGui::Button("Reset (R)"))

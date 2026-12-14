@@ -1,8 +1,7 @@
 #pragma once
 
-#include <raylib.h>
-
 #include <engine/InterfaceEvent.h>
+#include <engine/Math.h>
 
 // What the game reacts to, decoupled from which key or button caused it
 enum GameEventType : core::EventType
@@ -22,10 +21,10 @@ enum GameEventType : core::EventType
 class UnitPositionEvent : public core::Event
 {
 public:
-    UnitPositionEvent(GameEventType type, Vector2 position) : Event(type), mPosition(position) {}
+    UnitPositionEvent(GameEventType type, engine::Vector2 position) : Event(type), mPosition(position) {}
 
-    Vector2 getPosition() const { return mPosition; }
+    engine::Vector2 getPosition() const { return mPosition; }
 
 private:
-    Vector2 mPosition;
+    engine::Vector2 mPosition;
 };

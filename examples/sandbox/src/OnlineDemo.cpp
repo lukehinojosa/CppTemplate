@@ -2,8 +2,8 @@
 
 #include <cstdio>
 #include <imgui.h>
-#include <raylib.h>
 #include <core/Assert.h>
+#include <engine/Tools.h>
 
 namespace
 {
@@ -79,7 +79,7 @@ void OnlineDemo::onUpdate()
 void OnlineDemo::pollPeers()
 {
     CORE_ASSERT(mPeers.isActive() || mPeerDevices.empty());
-    mPeers.update(GetTime());
+    mPeers.update(engine::getTime());
     net::PeerRoom::Event event;
     for (int i = 0; i < MAX_EVENTS && mPeers.poll(event); i++)
     {

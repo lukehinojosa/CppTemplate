@@ -2,7 +2,10 @@
 
 #include <vector>
 
-#include <raylib.h>
+#include "Color.h"
+#include "Math.h"
+#include "Shader.h"
+#include "TextureHandle.h"
 
 namespace engine
 {
@@ -46,11 +49,8 @@ namespace engine
         // can be called every frame, outside renderShadows().
         void setShadowMapSize(int size);
 
-        // Assign this to a model's material: model.materials[0].shader = lighting.getShader()
+        // For a Material, or beginShader for the shapes in Draw3D.h
         const Shader& getShader() const { return mShader; }
-
-        // For raylib's immediate drawing, whose batches are already moved into place: use it with BeginShaderMode
-        const Shader& getBatchShader() const { return mBatchShader; }
 
         // For InstancedMesh, with the same lights and shadows
         const Shader& getInstancedShader() const { return mInstancedShader; }
@@ -72,7 +72,7 @@ namespace engine
 
         // Uploads the same lights and eye position to another shader that names its uniforms as lit.frag does,
         // for materials of its own; shadows stay with the built-in shader
-        void uploadTo(const Shader& shader, Vector3 eye) const;
+        void uploadTo(Shader& shader, Vector3 eye) const;
 
     private:
         [[nodiscard]] bool beginShadowPass(Vector3 focus);
@@ -80,30 +80,14 @@ namespace engine
         void createShadowMap(int size);
         void unloadShadowMap();
         Vector3 getAmbientLight() const;
-        void applyToInstanced(Vector3 eye) const;
+        // The shine and the shadows, which only our own shaders have
+        void uploadSurface(Shader& shader) const;
 
-        Shader mShader{};
-        Shader mBatchShader{};
-        Shader mInstancedShader{};
-        int mBatchLocs[32]{}; // RL_MAX_SHADER_LOCATIONS, its own copy so raylib leaves the model matrix alone
-        RenderTexture2D mShadowMap{};
+        Shader mShader;
+        Shader mInstancedShader;
+        TargetHandle mShadowMap{};
         int mShadowMapSize = 0;
         Matrix mLightViewProj{};
         bool mHasShadowMap = false;
-
-        int mLocViewPos = -1;
-        int mLocSunDirection = -1;
-        int mLocSunColor = -1;
-        int mLocAmbientLight = -1;
-        int mLocSpecular = -1;
-        int mLocShininess = -1;
-        int mLocPointCount = -1;
-        int mLocPointPosition = -1;
-        int mLocPointColor = -1;
-        int mLocPointRange = -1;
-        int mLocLightViewProj = -1;
-        int mLocShadowMap = -1;
-        int mLocShadowsEnabled = -1;
-        int mLocShadowTexel = -1;
     };
 }

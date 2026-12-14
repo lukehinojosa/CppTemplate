@@ -13,6 +13,7 @@ namespace engine
     namespace
     {
         std::array<LiveSound::Fill, LiveSound::MAX_PLAYING> sFills;
+        std::array<AudioStream, LiveSound::MAX_PLAYING> sStreams;
 
         // raylib's callback doesn't say which stream it's for, so each slot has a callback of its own
         template <std::size_t Slot> void fillSlot(void* pBuffer, unsigned int frames)
@@ -57,17 +58,17 @@ namespace engine
                 continue;
             }
             SetAudioStreamBufferSizeDefault(bufferFrames);
-            mStream = LoadAudioStream((unsigned int)sampleRate, 32, 1);
+            const AudioStream stream = LoadAudioStream((unsigned int)sampleRate, 32, 1);
             SetAudioStreamBufferSizeDefault(0);
-            if (!IsAudioStreamValid(mStream))
+            if (!IsAudioStreamValid(stream))
             {
-                mStream = {};
                 return false;
             }
+            sStreams[slot] = stream;
             sFills[slot] = std::move(fill);
             mSlot = (int)slot;
-            SetAudioStreamCallback(mStream, CALLBACKS[slot]);
-            PlayAudioStream(mStream);
+            SetAudioStreamCallback(stream, CALLBACKS[slot]);
+            PlayAudioStream(stream);
             return true;
         }
         TraceLog(LOG_WARNING, "AUDIO: too many live sounds at once");
@@ -87,10 +88,10 @@ namespace engine
         if (IsAudioDeviceReady())
         {
             // Once the stream is gone the audio thread can't still be using the function
-            UnloadAudioStream(mStream);
+            UnloadAudioStream(sStreams[(std::size_t)mSlot]);
         }
         sFills[(std::size_t)mSlot] = nullptr;
-        mStream = {};
+        sStreams[(std::size_t)mSlot] = {};
         mSlot = -1;
     }
 
@@ -102,7 +103,7 @@ namespace engine
         }
         if (mSlot >= 0 && IsAudioDeviceReady())
         {
-            SetAudioStreamVolume(mStream, volume);
+            SetAudioStreamVolume(sStreams[(std::size_t)mSlot], volume);
         }
     }
 }

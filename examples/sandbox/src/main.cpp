@@ -1,10 +1,9 @@
 #include <cstdio>
 
-#include <raylib.h>
-
 #include <core/MemoryTracker.h>
 #include <core/Config.h>
 #include <engine/RunGame.h>
+#include <engine/Tools.h>
 
 #include "SandboxGame.h"
 
@@ -14,7 +13,7 @@ int main()
     core::Config config;
     if (!config.load(core::Config::findFile("sandbox.yaml", "SANDBOX_CONFIG")))
     {
-        TraceLog(LOG_WARNING, "No settings file, so everything is at its default");
+        engine::logWarning("No settings file, so everything is at its default");
     }
     settings.game.title = config.get<std::string>("window.title", settings.game.title);
     settings.game.width = config.get("window.width", settings.game.width);

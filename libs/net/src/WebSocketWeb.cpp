@@ -1,11 +1,11 @@
-#ifdef __EMSCRIPTEN__
-
 #include "net/WebSocket.h"
 
 #include <deque>
 #include <unordered_map>
 
 #include <emscripten/emscripten.h>
+
+#include "core/Assert.h"
 
 namespace net
 {
@@ -102,7 +102,7 @@ extern "C"
 {
     EMSCRIPTEN_KEEPALIVE void net_ws_on_open(int id)
     {
-        if (auto* pImpl = findSocket(id))
+        if (net::WebSocket::Impl* pImpl = findSocket(id))
         {
             pImpl->open = true;
             pImpl->events.push_back(net::SocketEvent{ net::SocketEventType::OPENED, {}, {} });
@@ -111,7 +111,7 @@ extern "C"
 
     EMSCRIPTEN_KEEPALIVE void net_ws_on_close(int id)
     {
-        if (auto* pImpl = findSocket(id))
+        if (net::WebSocket::Impl* pImpl = findSocket(id))
         {
             pImpl->open = false;
             pImpl->events.push_back(net::SocketEvent{ net::SocketEventType::CLOSED, {}, {} });
@@ -120,7 +120,7 @@ extern "C"
 
     EMSCRIPTEN_KEEPALIVE void net_ws_on_error(int id, const char* reason)
     {
-        if (auto* pImpl = findSocket(id))
+        if (net::WebSocket::Impl* pImpl = findSocket(id))
         {
             pImpl->events.push_back(net::SocketEvent{ net::SocketEventType::FAILED, reason, {} });
         }
@@ -128,7 +128,7 @@ extern "C"
 
     EMSCRIPTEN_KEEPALIVE void net_ws_on_text(int id, const char* text)
     {
-        if (auto* pImpl = findSocket(id))
+        if (net::WebSocket::Impl* pImpl = findSocket(id))
         {
             pImpl->events.push_back(net::SocketEvent{ net::SocketEventType::TEXT, text, {} });
         }
@@ -136,10 +136,11 @@ extern "C"
 
     EMSCRIPTEN_KEEPALIVE void net_ws_on_binary(int id, const std::uint8_t* data, int size)
     {
-        if (auto* pImpl = findSocket(id))
+        if (net::WebSocket::Impl* pImpl = findSocket(id))
         {
             net::SocketEvent event;
             event.type = net::SocketEventType::BINARY;
+            CORE_ASSERT(size >= 0);
             event.binary.assign(data, data + size);
             pImpl->events.push_back(std::move(event));
         }
@@ -159,8 +160,13 @@ namespace net
 
     void WebSocket::open(const std::string& url, const std::string& protocol)
     {
+        if (!CORE_ASSERT(!url.empty()))
+        {
+            return;
+        }
         close();
         mpImpl->id = gNextID++;
+        CORE_ASSERT(gSockets.count(mpImpl->id) == 0);
         gSockets[mpImpl->id] = mpImpl.get();
         jsSocketOpen(mpImpl->id, url.c_str(), protocol.c_str());
     }
@@ -170,7 +176,8 @@ namespace net
         if (mpImpl->id != 0)
         {
             jsSocketClose(mpImpl->id);
-            gSockets.erase(mpImpl->id);
+            const std::size_t erased = gSockets.erase(mpImpl->id);
+            CORE_ASSERT(erased == 1);
             mpImpl->id = 0;
         }
         mpImpl->open = false;
@@ -189,7 +196,7 @@ namespace net
 
     bool WebSocket::sendBinary(const std::uint8_t* data, std::size_t size)
     {
-        return mpImpl->id != 0 && jsSocketSendBinary(mpImpl->id, data, static_cast<int>(size)) != 0;
+        return mpImpl->id != 0 && CORE_ASSERT(data != nullptr) && jsSocketSendBinary(mpImpl->id, data, static_cast<int>(size)) != 0;
     }
 
     bool WebSocket::pollEvent(SocketEvent& outEvent)
@@ -203,5 +210,3 @@ namespace net
         return true;
     }
 }
-
-#endif

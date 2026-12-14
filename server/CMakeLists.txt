@@ -5,6 +5,7 @@ target_link_libraries(relay_server PRIVATE
     mbedx509
     mbedcrypto
     asio
+    net
     nlohmann_json::nlohmann_json
 )
 template_set_warnings(relay_server)

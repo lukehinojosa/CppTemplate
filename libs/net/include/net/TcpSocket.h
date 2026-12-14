@@ -23,17 +23,17 @@ namespace net
         TcpConnection& operator=(const TcpConnection&) = delete;
 
         // Blocks until connected or refused; the host can be a name or an IP
-        bool connect(const Address& to);
+        [[nodiscard]] bool connect(const Address& to);
 
         // Sends what it can of the queue, then shuts the connection down cleanly
         void disconnect();
-        bool isConnected() const;
+        [[nodiscard]] bool isConnected() const;
 
         // Queues one message; false when disconnected or the message is too big
-        bool send(const std::uint8_t* data, std::size_t size);
+        [[nodiscard]] bool send(const std::uint8_t* data, std::size_t size);
 
         // The next whole message, or nothing when none has fully arrived
-        std::optional<std::vector<std::uint8_t>> receive();
+        [[nodiscard]] std::optional<std::vector<std::uint8_t>> receive();
 
         // Bytes queued but not yet handed to the OS, for when the other side reads slowly
         std::size_t getPendingSendBytes() const;
@@ -59,13 +59,13 @@ namespace net
         TcpListener& operator=(const TcpListener&) = delete;
 
         // Port 0 lets the OS pick a free one
-        bool open(std::uint16_t port = 0);
+        [[nodiscard]] bool open(std::uint16_t port = 0);
         void close();
-        bool isOpen() const;
+        [[nodiscard]] bool isOpen() const;
         std::uint16_t getLocalPort() const;
 
         // A new connection, or null when nobody is waiting
-        std::unique_ptr<TcpConnection> accept();
+        [[nodiscard]] std::unique_ptr<TcpConnection> accept();
 
     private:
         struct Impl;

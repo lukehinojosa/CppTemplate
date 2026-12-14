@@ -169,7 +169,7 @@ namespace
                 {
                     for (const Wire::Packet& packet : machines[guest].out.receive(nowMs))
                     {
-                        host.pLink->readGuestPacket((int)guest, packet.bytes.data(), packet.bytes.size(), nowMs);
+                        CHECK(host.pLink->readGuestPacket((int)guest, packet.bytes.data(), packet.bytes.size(), nowMs));
                     }
                 }
                 tick(host, 1);
@@ -180,7 +180,7 @@ namespace
                 for (const Wire::Packet& packet : host.out.receive(nowMs))
                 {
                     Machine& guest = machines[(std::size_t)packet.to];
-                    guest.pLink->readHostPacket(packet.bytes.data(), packet.bytes.size(), nowMs);
+                    CHECK(guest.pLink->readHostPacket(packet.bytes.data(), packet.bytes.size(), nowMs));
                     guest.snapshotsWanted += guest.pLink->takeSnapshotWanted() ? 1 : 0;
                 }
                 for (std::size_t guest = 1; guest < machines.size(); ++guest)

@@ -1,8 +1,7 @@
 #pragma once
 
-#include <vector>
-
 #include "core.h"
+#include "core/FixedVector.h"
 #include "rigidBody.h"
 
 namespace cyclone
@@ -19,8 +18,10 @@ namespace cyclone
         Vector3 angularVelocity;
     };
 
+    using BoxFragments = core::FixedVector<BoxFragment, 8>;
+
     // Breaks a box into up to eight pieces through the impact point, given in the box's own space (chapter 17.2.2).
     // Each piece keeps the motion the box had at that spot, plus an outward burst.
-    std::vector<BoxFragment> fractureBox(const RigidBody& body, const Vector3& halfSize, const Vector3& localImpactPoint,
-                                         real minHalfSize = (real)0.05, real burstSpeed = 0);
+    BoxFragments fractureBox(const RigidBody& body, const Vector3& halfSize, const Vector3& localImpactPoint, real minHalfSize = (real)0.05,
+                             real burstSpeed = 0);
 }

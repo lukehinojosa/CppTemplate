@@ -1,32 +1,54 @@
 #include "net/RelayClient.h"
 
-#include <nlohmann/json.hpp>
+#include "net/Json.h"
+#include "core/Assert.h"
 
 namespace net
 {
     using json = nlohmann::json;
 
+    namespace
+    {
+        constexpr int MAX_EVENTS = 1024; // Handled in one poll; the rest wait for the next
+    }
+
     void RelayClient::host(const std::string& serverUrl, const std::string& playerName)
     {
+        if (!CORE_ASSERT(!serverUrl.empty()))
+        {
+            return;
+        }
         close();
-        mPendingHello = json{ { "type", "host" }, { "username", playerName } }.dump();
+        mPendingHello = writeMessage(json{ { "type", "host" }, { "username", playerName } });
         mSocket.open(serverUrl);
     }
 
     void RelayClient::join(const std::string& serverUrl, const std::string& code)
     {
+        if (!CORE_ASSERT(!serverUrl.empty()) || !CORE_ASSERT(!code.empty()))
+        {
+            return;
+        }
         close();
-        mPendingHello = json{ { "type", "join" }, { "code", code } }.dump();
+        mPendingHello = writeMessage(json{ { "type", "join" }, { "code", code } });
         mSocket.open(serverUrl);
     }
 
     void RelayClient::requestLobbyList(const std::string& serverUrl)
     {
+        if (!CORE_ASSERT(!serverUrl.empty()))
+        {
+            return;
+        }
         mListSocket.open(serverUrl);
     }
 
     bool RelayClient::send(const std::uint8_t* data, std::size_t size)
     {
+        if (!CORE_ASSERT(data != nullptr || size == 0))
+        {
+            return false;
+        }
         if (!mPeerConnected)
         {
             return false;
@@ -36,7 +58,7 @@ namespace net
 
     void RelayClient::sendKeepalive()
     {
-        mSocket.sendText(R"({"type":"keepalive"})");
+        (void)mSocket.sendText(R"({"type":"keepalive"})"); // A line that's gone says so through poll()
     }
 
     void RelayClient::close()
@@ -49,12 +71,16 @@ namespace net
     void RelayClient::poll()
     {
         SocketEvent event;
-        while (mSocket.pollEvent(event))
+        for (int i = 0; i < MAX_EVENTS && mSocket.pollEvent(event); i++)
         {
             switch (event.type)
             {
             case SocketEventType::OPENED:
-                mSocket.sendText(mPendingHello);
+                CORE_ASSERT(!mPendingHello.empty());
+                if (!mSocket.sendText(mPendingHello) && onError)
+                {
+                    onError("Couldn't talk to the server");
+                }
                 break;
             case SocketEventType::TEXT:
                 handleControlMessage(event.text);
@@ -86,19 +112,12 @@ namespace net
 
     void RelayClient::handleControlMessage(const std::string& text)
     {
-        json message = json::parse(text, nullptr, false);
-        if (message.is_discarded())
+        // Anything that isn't one of these has no type, so it's ignored
+        const json message = parseMessage(text);
+        const std::string type = readText(message, "type");
+        if (type == "code" && onLobbyCode)
         {
-            return;
-        }
-
-        const std::string type = message.value("type", "");
-        if (type == "code")
-        {
-            if (onLobbyCode)
-            {
-                onLobbyCode(message.value("code", ""));
-            }
+            onLobbyCode(readText(message, "code"));
         }
         else if (type == "guest_ready" || type == "ready")
         {
@@ -108,48 +127,49 @@ namespace net
                 onPeerConnected();
             }
         }
-        else if (type == "error")
+        else if (type == "error" && onError)
         {
-            if (onError)
-            {
-                onError(message.value("msg", "unknown server error"));
-            }
+            onError(readText(message, "msg", "unknown server error"));
         }
     }
 
     void RelayClient::pollLobbyList()
     {
         SocketEvent event;
-        while (mListSocket.pollEvent(event))
+        for (int i = 0; i < MAX_EVENTS && mListSocket.pollEvent(event); i++)
         {
-            if (event.type == SocketEventType::OPENED)
+            if (event.type == SocketEventType::OPENED && !mListSocket.sendText(R"({"type":"list"})") && onError)
             {
-                mListSocket.sendText(R"({"type":"list"})");
+                onError("Couldn't talk to the server");
             }
             else if (event.type == SocketEventType::TEXT)
             {
-                json message = json::parse(event.text, nullptr, false);
-                if (message.is_discarded() || message.value("type", "") != "list")
-                {
-                    continue;
-                }
-
-                std::vector<LobbyInfo> lobbies;
-                for (const auto& lobby : message["lobbies"])
-                {
-                    lobbies.push_back({ lobby.value("code", ""), lobby.value("host", ""), lobby.value("players", 1) });
-                }
-                if (onLobbyList)
-                {
-                    onLobbyList(lobbies);
-                }
-                mListSocket.close();
-                return;
+                handleLobbyList(event.text);
             }
             else if (event.type == SocketEventType::FAILED && onError)
             {
                 onError(event.text);
             }
+        }
+    }
+
+    void RelayClient::handleLobbyList(const std::string& text)
+    {
+        const json message = parseMessage(text);
+        if (readText(message, "type") != "list")
+        {
+            return;
+        }
+
+        std::vector<LobbyInfo> lobbies;
+        for (const json& lobby : readList(message, "lobbies"))
+        {
+            lobbies.push_back({ readText(lobby, "code"), readText(lobby, "host"), (int)readNumber(lobby, "players", 1) });
+        }
+        mListSocket.close();
+        if (onLobbyList)
+        {
+            onLobbyList(lobbies);
         }
     }
 }

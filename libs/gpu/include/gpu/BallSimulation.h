@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "core/FixedVector.h"
+
 #include "Compute.h"
 #include "Context.h"
 
@@ -60,13 +62,28 @@ namespace gpu
         const BallStats& getStats() const { return mStats; }
 
     private:
+        struct Cell
+        {
+            int x = 0;
+            int y = 0;
+            int z = 0;
+        };
+
+        void integrate(float dt, const BallSettings& settings);
+        void sortIntoCells();
+        // These return how many contacts they found
+        std::uint32_t resolveColor(int color, float restitution);
+        std::uint32_t resolveBall(std::uint32_t k, const Cell& cell, float restitution);
         std::uint32_t resolvePair(Float4& pa, Float4& va, std::uint32_t m, float restitution);
-        std::uint32_t cellOf(const Float4& sphere) const;
+        std::uint32_t resolveWalls(float restitution);
+        void writeBack();
+        [[nodiscard]] std::uint32_t cellOf(const Float4& sphere) const;
 
         BallGrid mGrid;
         std::vector<Float4> mSpheres;
         std::vector<Float4> mVelocities;
         std::vector<std::uint32_t> mCellOf;
+        std::vector<std::uint32_t> mRankInCell;
         std::vector<std::uint32_t> mCellStart;
         std::vector<std::uint32_t> mSortedIndex;
         std::vector<Float4> mSortedSpheres;
@@ -78,17 +95,17 @@ namespace gpu
     class GpuBallSimulation
     {
     public:
-        bool init(Context& context);
-        bool isReady() const { return mpContext != nullptr; }
+        [[nodiscard]] bool init(Context& context);
+        [[nodiscard]] bool isReady() const { return mpContext != nullptr; }
 
-        void reset(const std::vector<Float4>& spheres, const std::vector<Float4>& velocities, float boxHalfSize);
+        [[nodiscard]] bool reset(const std::vector<Float4>& spheres, const std::vector<Float4>& velocities, float boxHalfSize);
         void step(float dt, const BallSettings& settings);
 
         // Starts copying the current state back; skipped while two copies are still on the way
         void requestReadback();
 
         // Picks up a finished copy; true when the spheres, velocities, and stats changed
-        bool poll();
+        [[nodiscard]] bool poll();
 
         std::size_t getBallCount() const { return mBallCount; }
         const std::vector<Float4>& getSpheres() const { return mSpheres; }
@@ -113,8 +130,11 @@ namespace gpu
             KERNEL_COUNT
         };
 
+        [[nodiscard]] bool createBuffers();
         void buildBindGroups();
-        BindGroup makeBindGroup(Kernel kernel, std::uint32_t uniformSlot);
+        void fillParams(float dt, const BallSettings& settings, int iterations);
+        void recordResolve(CommandList& commands, int iterations) const;
+        [[nodiscard]] BindGroup makeBindGroup(Kernel kernel, std::uint32_t uniformSlot);
 
         Context* mpContext = nullptr;
         ShaderModule mModule;
@@ -148,7 +168,7 @@ namespace gpu
 
         Readback mReadback;
         std::vector<std::uint8_t> mReadbackBytes;
-        std::vector<PendingReadback> mPending;
+        core::FixedVector<PendingReadback, 4> mPending;
         std::uint64_t mGeneration = 0; // Bumped by reset(), so copies of the old balls are ignored
 
         std::vector<Float4> mSpheres;

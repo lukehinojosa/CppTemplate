@@ -1,11 +1,15 @@
 #include "verletRope.h"
+#include <cmath>
 #include "forceGenerator.h"
+#include "core/Assert.h"
 
 using namespace cyclone;
 
 VerletRope::VerletRope(Vector3 start, Vector3 end, int segments, real stiffness, real springDamping)
     : stiffness(stiffness), springDamping(springDamping)
 {
+    CORE_ASSERT(segments >= 1);
+    CORE_ASSERT(isFinite(start) && isFinite(end));
     // Need at least one link.
     if (segments < 1)
     {
@@ -13,7 +17,7 @@ VerletRope::VerletRope(Vector3 start, Vector3 end, int segments, real stiffness,
     }
 
     const int pointCount = segments + 1;
-    Vector3 step = (end - start) * (((real)1.0) / segments);
+    Vector3 step = (end - start) * ((real)1.0 / (real)segments);
 
     // The rest length of each spring is the initial even spacing.
     restLength = step.magnitude();
@@ -38,16 +42,15 @@ VerletRope::VerletRope(Vector3 start, Vector3 end, int segments, real stiffness,
 
 void VerletRope::integrate(real dt)
 {
-    if (dt <= 0)
+    if (dt <= 0 || !CORE_ASSERT(std::isfinite(dt)) || !CORE_ASSERT(points.size() >= 2))
     {
         return;
     }
-
     const size_t n = points.size();
     const real invDt = ((real)1.0) / dt;
 
     // Implied velocity of each particle from its last movement.
-    std::vector<Vector3> velocities(n);
+    velocities.resize(n);
     for (size_t i = 0; i < n; i++)
     {
         velocities[i] = (points[i].position - points[i].previousPosition) * invDt;
@@ -55,7 +58,7 @@ void VerletRope::integrate(real dt)
 
     // Spring force on each particle from its neighbours. Each link is worked out once and pushes both ends
     // equally in opposite directions.
-    std::vector<Vector3> forces(n, Vector3(0, 0, 0));
+    forces.assign(n, Vector3(0, 0, 0));
     for (size_t i = 0; i + 1 < n; i++)
     {
         Vector3 force = ForceGenerator::AddSpringForce(points[i].position, points[i + 1].position, restLength, stiffness, springDamping,
@@ -63,44 +66,59 @@ void VerletRope::integrate(real dt)
         forces[i] += force;
         forces[i + 1] -= force;
     }
-
-    // Optional environment forces on each particle (e.g. a slack cord in water).
-    if (buoyancyEnabled || dragEnabled)
+    if (buoyancyEnabled)
     {
-        for (size_t i = 0; i < n; i++)
-        {
-            if (buoyancyEnabled)
-            {
-                forces[i] += ForceGenerator::AddBuoyancyForce(points[i].position, buoyancyFluidHeight, buoyancyLiquidDensity,
-                                                              buoyancyNodeVolume, buoyancyObjectHeight);
-            }
-            if (dragEnabled)
-            {
-                Vector3 drag = ForceGenerator::AddDragForce(points[i].position, velocities[i], dragLinearCoefficient,
-                                                            dragExponentialCoefficient, dragUseMaxHeight, dragMaxHeight);
-
-                // Limit the drag so it can only slow the motion, never flip it.
-                real mass = (inverseMass <= 0) ? REAL_MAX : ((real)1.0) / inverseMass;
-                real maxMagnitude = mass * velocities[i].magnitude() / dt;
-                real magnitude = drag.magnitude();
-                if (magnitude > maxMagnitude)
-                {
-                    drag = drag * (maxMagnitude / magnitude);
-                }
-
-                forces[i] += drag;
-            }
-        }
+        addBuoyancy();
+    }
+    if (dragEnabled)
+    {
+        addDrag(dt);
     }
 
-    integratePoints(dt, forces);
+    integratePoints(dt);
 
     // Keep the rope taut by satisfying the rest-length distance constraints.
     solveConstraints();
 }
 
-void VerletRope::integratePoints(real dt, const std::vector<Vector3>& forces)
+void VerletRope::addBuoyancy()
 {
+    for (size_t i = 0; i < points.size(); i++)
+    {
+        forces[i] += ForceGenerator::AddBuoyancyForce(points[i].position, buoyancyFluidHeight, buoyancyLiquidDensity, buoyancyNodeVolume,
+                                                      buoyancyObjectHeight);
+    }
+}
+
+void VerletRope::addDrag(real dt)
+{
+    if (!CORE_ASSERT(dt > 0) || !CORE_ASSERT(forces.size() == points.size() && velocities.size() == points.size()))
+    {
+        return;
+    }
+    const real mass = (inverseMass <= 0) ? REAL_MAX : ((real)1.0) / inverseMass;
+    for (size_t i = 0; i < points.size(); i++)
+    {
+        Vector3 drag = ForceGenerator::AddDragForce(points[i].position, velocities[i], dragLinearCoefficient, dragExponentialCoefficient,
+                                                    dragMaxHeight);
+        // Limit the drag so it can only slow the motion, never flip it.
+        const real maxMagnitude = mass * velocities[i].magnitude() / dt;
+        const real magnitude = drag.magnitude();
+        if (magnitude > maxMagnitude)
+        {
+            drag = drag * (maxMagnitude / magnitude);
+        }
+        forces[i] += drag;
+    }
+}
+
+void VerletRope::integratePoints(real dt)
+{
+    if (!CORE_ASSERT(forces.size() == points.size()) || !CORE_ASSERT(inverseMass >= 0))
+    {
+        return;
+    }
+
     for (size_t i = 0; i < points.size(); i++)
     {
         VerletPoint& point = points[i];
@@ -130,6 +148,11 @@ void VerletRope::integratePoints(real dt, const std::vector<Vector3>& forces)
 
 void VerletRope::solveConstraints()
 {
+    if (!CORE_ASSERT(restLength >= 0) || !CORE_ASSERT(constraintIterations >= 0))
+    {
+        return;
+    }
+
     // Iteratively relax each link back toward its rest length. Running several
     // passes lets the correction propagate along the rope for a stiffer result.
     for (int iteration = 0; iteration < constraintIterations; iteration++)
@@ -168,11 +191,19 @@ void VerletRope::solveConstraints()
 
 void VerletRope::setPinned(int index, bool pinned)
 {
+    if (!CORE_ASSERT(index >= 0 && index < (int)points.size()))
+    {
+        return;
+    }
     points[index].pinned = pinned;
 }
 
 void VerletRope::setPointPosition(int index, Vector3 position)
 {
+    if (!CORE_ASSERT(index >= 0 && index < (int)points.size()) || !CORE_ASSERT(isFinite(position)))
+    {
+        return;
+    }
     // Leave previousPosition at the current position so the move shows up as a
     // velocity ((new - current) / dt) that the spring damping can transmit.
     points[index].previousPosition = points[index].position;
@@ -181,6 +212,7 @@ void VerletRope::setPointPosition(int index, Vector3 position)
 
 void VerletRope::setBuoyancy(bool enabled, real fluidHeight, real liquidDensity, real nodeVolume, real objectHeight)
 {
+    CORE_ASSERT(!enabled || objectHeight > 0);
     buoyancyEnabled = enabled;
     buoyancyFluidHeight = fluidHeight;
     buoyancyLiquidDensity = liquidDensity;
@@ -188,17 +220,21 @@ void VerletRope::setBuoyancy(bool enabled, real fluidHeight, real liquidDensity,
     buoyancyObjectHeight = objectHeight;
 }
 
-void VerletRope::setDrag(bool enabled, real linearCoefficient, real exponentialCoefficient, bool useMaxHeight, real maxHeight)
+void VerletRope::setDrag(real linearCoefficient, real exponentialCoefficient, real maxHeight)
 {
-    dragEnabled = enabled;
+    dragEnabled = true;
     dragLinearCoefficient = linearCoefficient;
     dragExponentialCoefficient = exponentialCoefficient;
-    dragUseMaxHeight = useMaxHeight;
     dragMaxHeight = maxHeight;
 }
 
 void VerletRope::setMass(real mass)
 {
+    CORE_ASSERT(!points.empty());
+    if (!CORE_ASSERT(std::isfinite(mass)))
+    {
+        return;
+    }
     if (mass <= 0)
     {
         inverseMass = 0;

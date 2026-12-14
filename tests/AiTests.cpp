@@ -97,12 +97,12 @@ TEST_CASE("A* and BFS go around walls and agree on length")
 TEST_CASE("Diagonal A* cuts across open ground but not past corners")
 {
     ai::GridMap open(5, 5);
-    CHECK(ai::findPathAStar(open, { 0, 0 }, { 4, 4 }, true).size() == 5);
+    CHECK(ai::findPathAStar(open, { 0, 0 }, { 4, 4 }, ai::Moves::DIAGONAL).size() == 5);
 
     ai::GridMap corner(2, 2);
     corner.setBlocked({ 1, 0 }, true);
     corner.setBlocked({ 0, 1 }, true);
-    CHECK(ai::findPathAStar(corner, { 0, 0 }, { 1, 1 }, true).empty());
+    CHECK(ai::findPathAStar(corner, { 0, 0 }, { 1, 1 }, ai::Moves::DIAGONAL).empty());
 }
 
 TEST_CASE("Game of Life: a blinker oscillates and a block stays still")

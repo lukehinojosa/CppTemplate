@@ -7,6 +7,8 @@
 #include <raymath.h>
 #include <rlgl.h>
 
+#include "core/Assert.h"
+
 namespace engine
 {
     namespace
@@ -19,6 +21,11 @@ namespace engine
 
     bool Sky::init()
     {
+        if (!CORE_ASSERT(mShader.id == 0) || !CORE_ASSERT(mCube.meshCount == 0))
+        {
+            return false;
+        }
+
         mShader = loadPortableShader(shaders::SKY_VERT, shaders::SKY_FRAG);
         if (mShader.id == 0 || mShader.id == rlGetShaderIdDefault())
         {
@@ -36,7 +43,7 @@ namespace engine
 
     void Sky::unload()
     {
-        if (mCube.meshCount > 0)
+        if (mCube.meshCount > 0 && CORE_ASSERT(mCube.materials != nullptr))
         {
             mCube.materials[0].shader = Shader{}; // The shader is unloaded separately below
             UnloadModel(mCube);
@@ -51,8 +58,18 @@ namespace engine
 
     void Sky::draw(Vector3 sunDirection)
     {
+        if (!CORE_ASSERT(mShader.id != 0))
+        {
+            return;
+        }
+        if (!CORE_ASSERT(mCube.meshCount > 0) || !CORE_ASSERT(Vector3Length(sunDirection) > 0.0f))
+        {
+            return;
+        }
+
         Vector3 sun = Vector3Normalize(sunDirection);
-        Vector3 colors[6] = { toVector(dayZenith), toVector(dayHorizon), toVector(sunsetHorizon), toVector(nightZenith), toVector(nightHorizon), toVector(ground) };
+        Vector3 colors[6] = { toVector(dayZenith),   toVector(dayHorizon),   toVector(sunsetHorizon),
+                              toVector(nightZenith), toVector(nightHorizon), toVector(ground) };
         SetShaderValue(mShader, mLocSun, &sun, SHADER_UNIFORM_VEC3);
         SetShaderValueV(mShader, mLocColors, colors, SHADER_UNIFORM_VEC3, 6);
 

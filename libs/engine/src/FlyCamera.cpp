@@ -5,6 +5,7 @@
 #include <imgui.h>
 
 #include "engine/Touch.h"
+#include "core/Assert.h"
 
 namespace engine
 {
@@ -16,6 +17,11 @@ namespace engine
 
     void FlyCamera::update(Camera3D& camera, float dt, Vector2 stick)
     {
+        if (!CORE_ASSERT(dt >= 0.0f) || !CORE_ASSERT(moveSpeed >= 0.0f))
+        {
+            return;
+        }
+
         bool imguiOwnsMouse = ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantCaptureMouse;
         if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) && !imguiOwnsMouse)
         {
@@ -37,7 +43,8 @@ namespace engine
             const Vector2 look = touch().drag();
             const Vector2 slide = touch().slide();
             const float reach = moveSpeed * TOUCH_REACH;
-            const Vector3 movement = { std::log(touch().pinch()) * reach * 2.0f, -slide.x / TOUCH_SPAN * reach, slide.y / TOUCH_SPAN * reach };
+            const Vector3 movement = { std::log(touch().pinch()) * reach * 2.0f, -slide.x / TOUCH_SPAN * reach,
+                                       slide.y / TOUCH_SPAN * reach };
             UpdateCameraPro(&camera, movement, { -look.x * lookSensitivity, -look.y * lookSensitivity, 0.0f }, 0.0f);
         }
         if (!IsCursorHidden())

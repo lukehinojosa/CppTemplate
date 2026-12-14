@@ -38,7 +38,7 @@ namespace engine
         float shadowExtent = 40.0f; // Half-width of the square area the shadow map covers, centered on the focus point
 
         // shadowMapSize is in texels; 0 disables shadows entirely (no depth framebuffer is made)
-        bool init(int shadowMapSize = 2048);
+        [[nodiscard]] bool init(int shadowMapSize = 2048);
         void unload();
 
         // Assign this to a model's material: model.materials[0].shader = lighting.getShader()
@@ -70,8 +70,9 @@ namespace engine
         void uploadTo(const Shader& shader, const Camera3D& camera) const;
 
     private:
-        bool beginShadowPass(Vector3 focus);
+        [[nodiscard]] bool beginShadowPass(Vector3 focus);
         void endShadowPass();
+        void createShadowMap(int size);
         Vector3 getAmbientLight() const;
         void applyToInstanced(const Camera3D& camera) const;
 

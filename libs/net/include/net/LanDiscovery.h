@@ -19,17 +19,18 @@ namespace net
     {
     public:
         static constexpr std::uint16_t kDefaultPort = 47777;
+        static constexpr std::size_t kMaxServers = 64; // Answers past this many are ignored
 
         // Answers searches on `port` with `info`; false if the port is taken
-        bool host(const std::string& info, std::uint16_t port = kDefaultPort);
+        [[nodiscard]] bool host(const std::string& info, std::uint16_t port = kDefaultPort);
         void stopHosting();
-        bool isHosting() const { return mHostSocket.isOpen(); }
+        [[nodiscard]] bool isHosting() const { return mHostSocket.isOpen(); }
 
         // Broadcasts one search; answers arrive through poll()
-        bool search(std::uint16_t port = kDefaultPort);
+        [[nodiscard]] bool search(std::uint16_t port = kDefaultPort);
 
         // Asks one known address directly, for networks that block broadcast
-        bool query(const Address& to);
+        [[nodiscard]] bool query(const Address& to);
 
         // Answers searches while hosting and collects answers after searching. Call once per frame.
         void poll();
@@ -38,7 +39,9 @@ namespace net
         void clearServers() { mServers.clear(); }
 
     private:
-        bool ensureSearchSocket();
+        [[nodiscard]] bool ensureSearchSocket();
+        void answerSearches();
+        void collectAnswers();
 
         UdpSocket mHostSocket;
         UdpSocket mSearchSocket;

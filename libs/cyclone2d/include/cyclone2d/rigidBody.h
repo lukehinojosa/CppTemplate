@@ -5,6 +5,12 @@
 namespace cyclone2d
 {
     // A body that moves and turns in the plane (chapter 10). Its orientation is one angle and its inertia one number.
+    enum class FallingAsleep
+    {
+        ALLOWED,
+        PREVENTED
+    };
+
     class RigidBody
     {
     public:
@@ -52,16 +58,16 @@ namespace cyclone2d
 
         void integrate(real dt);
 
-        // With allowSleep false the body still tracks its motion but never falls asleep by itself; World uses this
+        // With PREVENTED the body still tracks its motion but never falls asleep by itself; World uses this
         // so touching bodies sleep together
-        void integrate(real dt, bool allowSleep);
+        void integrate(real dt, FallingAsleep sleep);
 
         // A mass of 0 is infinite: the body never moves
         void setMass(real mass);
         real getInverseMass() const { return m_inverseMass; }
         void setInverseMass(real inverseMass) { m_inverseMass = inverseMass; }
         real getMass() const { return (m_inverseMass <= 0) ? REAL_MAX : ((real)1.0) / m_inverseMass; }
-        bool hasFiniteMass() const { return m_inverseMass > 0; }
+        [[nodiscard]] bool hasFiniteMass() const { return m_inverseMass > 0; }
 
         // Forces and torques last until the next integrate(). Points are in world space unless named body points.
         void addForce(Vector2 force);
@@ -72,13 +78,13 @@ namespace cyclone2d
         // The acceleration the last integrate() used, gravity plus forces. Resting contacts read it.
         Vector2 getLastFrameAcceleration() const { return m_lastFrameAcceleration; }
 
-        bool isAwake() const { return m_isAwake; }
+        [[nodiscard]] bool isAwake() const { return m_isAwake; }
         // Putting a body to sleep stops it dead; waking it gives it a moment before it can sleep again
         void setAwake(bool awake = true);
-        bool canSleep() const { return m_canSleep; }
+        [[nodiscard]] bool canSleep() const { return m_canSleep; }
         void setCanSleep(bool canSleep);
         real getMotion() const { return m_motion; }
-        bool wantsToSleep() const { return m_canSleep && m_motion < sleepEpsilon; }
+        [[nodiscard]] bool wantsToSleep() const { return m_canSleep && m_motion < sleepEpsilon; }
 
     private:
         Vector2 m_position;

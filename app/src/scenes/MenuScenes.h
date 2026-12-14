@@ -31,7 +31,7 @@ public:
     explicit PauseScene(Session& session) : mSession(session) {}
 
 private:
-    bool isOverlay() const override { return true; }
+    [[nodiscard]] bool isOverlay() const override { return true; }
     void onUpdate(double frameDt, double alpha) override;
     void onDraw2D() override;
     void onGui() override;

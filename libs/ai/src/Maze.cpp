@@ -1,5 +1,8 @@
 #include "ai/Maze.h"
 
+#include "core/FixedVector.h"
+#include "core/Assert.h"
+
 namespace ai
 {
     namespace
@@ -16,16 +19,26 @@ namespace ai
             return (std::uint8_t)(1u << (int)dir);
         }
 
-        // Directions from cell to in-bounds neighbors whose visited flag equals wantVisited
-        std::vector<Direction> neighborsWhere(const Maze& maze, const std::vector<bool>& visited, GridPoint cell, bool wantVisited)
+        enum class Cells
         {
-            std::vector<Direction> result;
+            VISITED,
+            UNVISITED
+        };
+
+        // Directions from cell to the in-bounds neighbors wanted
+        core::FixedVector<Direction, 4> neighborsWhere(const Maze& maze, const std::vector<bool>& visited, GridPoint cell, Cells wanted)
+        {
+            if (!CORE_ASSERT(maze.inBounds(cell)) || !CORE_ASSERT(visited.size() == (std::size_t)maze.getWidth() * maze.getHeight()))
+            {
+                return {};
+            }
+            core::FixedVector<Direction, 4> result;
             for (Direction dir : ALL_DIRECTIONS)
             {
                 GridPoint next = Maze::step(cell, dir);
-                if (maze.inBounds(next) && visited[next.y * maze.getWidth() + next.x] == wantVisited)
+                if (maze.inBounds(next) && visited[next.y * maze.getWidth() + next.x] == (wanted == Cells::VISITED) && !result.push(dir))
                 {
-                    result.push_back(dir);
+                    break;
                 }
             }
             return result;
@@ -34,16 +47,26 @@ namespace ai
 
     Maze::Maze(int width, int height) : mWidth(width), mHeight(height)
     {
+        CORE_ASSERT(width > 0);
+        CORE_ASSERT(height > 0);
         resetWalls();
     }
 
     bool Maze::hasWall(GridPoint cell, Direction dir) const
     {
+        if (!CORE_ASSERT(inBounds(cell)))
+        {
+            return true;
+        }
         return (mWalls[cell.y * mWidth + cell.x] & bit(dir)) != 0;
     }
 
     void Maze::removeWall(GridPoint cell, Direction dir)
     {
+        if (!CORE_ASSERT(inBounds(cell)) || !CORE_ASSERT(mWalls.size() == (std::size_t)mWidth * mHeight))
+        {
+            return;
+        }
         mWalls[cell.y * mWidth + cell.x] &= (std::uint8_t)~bit(dir);
         GridPoint other = step(cell, dir);
         if (inBounds(other))
@@ -54,6 +77,10 @@ namespace ai
 
     void Maze::resetWalls()
     {
+        if (!CORE_ASSERT(mWidth > 0 && mHeight > 0))
+        {
+            return;
+        }
         mWalls.assign((std::size_t)mWidth * mHeight, 0x0F);
     }
 
@@ -74,6 +101,11 @@ namespace ai
 
     GridMap Maze::toGridMap() const
     {
+        if (!CORE_ASSERT(mWidth > 0 && mHeight > 0) || !CORE_ASSERT(mWalls.size() == (std::size_t)mWidth * mHeight))
+        {
+            return GridMap(1, 1);
+        }
+
         GridMap map(mWidth * 2 + 1, mHeight * 2 + 1);
         for (int y = 0; y < map.getHeight(); y++)
         {
@@ -104,6 +136,10 @@ namespace ai
 
     void RecursiveBacktracker::begin(Maze& maze)
     {
+        if (!CORE_ASSERT(maze.getWidth() > 0 && maze.getHeight() > 0))
+        {
+            return;
+        }
         maze.resetWalls();
         mVisited.assign((std::size_t)maze.getWidth() * maze.getHeight(), false);
         mStack.clear();
@@ -113,13 +149,18 @@ namespace ai
 
     bool RecursiveBacktracker::step(Maze& maze)
     {
+        if (!CORE_ASSERT(mVisited.size() == (std::size_t)maze.getWidth() * maze.getHeight()) ||
+            !CORE_ASSERT(mStack.size() <= mVisited.size()))
+        {
+            return false;
+        }
         if (mStack.empty())
         {
             return false;
         }
 
         GridPoint current = mStack.back();
-        std::vector<Direction> options = neighborsWhere(maze, mVisited, current, false);
+        core::FixedVector<Direction, 4> options = neighborsWhere(maze, mVisited, current, Cells::UNVISITED);
         if (options.empty())
         {
             mStack.pop_back(); // Dead end: backtrack
@@ -128,6 +169,7 @@ namespace ai
 
         Direction dir = options.size() == 1 ? options[0] : options[randomIndex(options.size())];
         GridPoint next = Maze::step(current, dir);
+        CORE_ASSERT(maze.inBounds(next));
         maze.removeWall(current, dir);
         mVisited[next.y * maze.getWidth() + next.x] = true;
         mStack.push_back(next);
@@ -136,6 +178,10 @@ namespace ai
 
     void PrimGenerator::begin(Maze& maze)
     {
+        if (!CORE_ASSERT(maze.getWidth() > 0 && maze.getHeight() > 0))
+        {
+            return;
+        }
         maze.resetWalls();
         mState.assign((std::size_t)maze.getWidth() * maze.getHeight(), 0);
         mFrontier.clear();
@@ -145,6 +191,10 @@ namespace ai
 
     void PrimGenerator::addFrontier(const Maze& maze, GridPoint cell)
     {
+        if (!CORE_ASSERT(maze.inBounds(cell)) || !CORE_ASSERT(mState.size() == (std::size_t)maze.getWidth() * maze.getHeight()))
+        {
+            return;
+        }
         for (Direction dir : ALL_DIRECTIONS)
         {
             GridPoint next = Maze::step(cell, dir);
@@ -158,6 +208,11 @@ namespace ai
 
     bool PrimGenerator::step(Maze& maze)
     {
+        if (!CORE_ASSERT(mState.size() == (std::size_t)maze.getWidth() * maze.getHeight()) ||
+            !CORE_ASSERT(mFrontier.size() <= mState.size()))
+        {
+            return false;
+        }
         if (mFrontier.empty())
         {
             return false;
@@ -169,14 +224,18 @@ namespace ai
         mFrontier.pop_back();
 
         // Join it to a random neighbor already in the maze
-        std::vector<Direction> inMaze;
+        core::FixedVector<Direction, 4> inMaze;
         for (Direction dir : ALL_DIRECTIONS)
         {
             GridPoint next = Maze::step(cell, dir);
-            if (maze.inBounds(next) && mState[next.y * maze.getWidth() + next.x] == 2)
+            if (maze.inBounds(next) && mState[next.y * maze.getWidth() + next.x] == 2 && !inMaze.push(dir))
             {
-                inMaze.push_back(dir);
+                break;
             }
+        }
+        if (!CORE_ASSERT(!inMaze.empty()))
+        {
+            return false;
         }
         maze.removeWall(cell, inMaze[randomIndex(inMaze.size())]);
         mState[cell.y * maze.getWidth() + cell.x] = 2;
@@ -186,6 +245,10 @@ namespace ai
 
     void HuntAndKill::begin(Maze& maze)
     {
+        if (!CORE_ASSERT(maze.getWidth() > 0 && maze.getHeight() > 0))
+        {
+            return;
+        }
         maze.resetWalls();
         mVisited.assign((std::size_t)maze.getWidth() * maze.getHeight(), false);
         mCurrent = { 0, 0 };
@@ -195,12 +258,16 @@ namespace ai
 
     bool HuntAndKill::step(Maze& maze)
     {
+        if (!CORE_ASSERT(mVisited.size() == (std::size_t)maze.getWidth() * maze.getHeight()) || !CORE_ASSERT(maze.inBounds(mCurrent)))
+        {
+            return false;
+        }
         if (mDone)
         {
             return false;
         }
 
-        std::vector<Direction> options = neighborsWhere(maze, mVisited, mCurrent, false);
+        core::FixedVector<Direction, 4> options = neighborsWhere(maze, mVisited, mCurrent, Cells::UNVISITED);
         if (!options.empty())
         {
             Direction dir = options[randomIndex(options.size())];
@@ -220,7 +287,7 @@ namespace ai
                 {
                     continue;
                 }
-                std::vector<Direction> joins = neighborsWhere(maze, mVisited, { x, y }, true);
+                core::FixedVector<Direction, 4> joins = neighborsWhere(maze, mVisited, { x, y }, Cells::VISITED);
                 if (!joins.empty())
                 {
                     maze.removeWall({ x, y }, joins[randomIndex(joins.size())]);

@@ -35,7 +35,7 @@ namespace engine
     {
     public:
         explicit Game(GameConfig config = {});
-        virtual ~Game() override;
+        ~Game() override;
 
         // Blocks until quit on desktop; on the web it hands the loop to the browser and returns
         void run();
@@ -76,7 +76,14 @@ namespace engine
         friend class Scene;
 
         void init();
+        void openWindow();
         void frame();
+        // Keeps the browser's canvas the size of the page, in the screen's real pixels so it isn't blurred
+        void fitCanvas();
+        // Runs as many fixed steps as the time passed calls for, and returns how many
+        int runFixedSteps(double frameDt);
+        void draw();
+        void drawGui();
         void shutdown();
         static void webFrame(void* pGame);
 

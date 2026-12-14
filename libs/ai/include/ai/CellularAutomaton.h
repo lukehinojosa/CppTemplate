@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "core/Assert.h"
+
 namespace ai
 {
     // Life-like cellular automaton on a wrapping grid. Rules are bitmasks over live-neighbor counts:
@@ -19,11 +21,16 @@ namespace ai
         int getWidth() const { return mWidth; }
         int getHeight() const { return mHeight; }
 
-        bool isAlive(int x, int y) const { return mCells[wrapIndex(x, y)] != 0; }
+        [[nodiscard]] bool isAlive(int x, int y) const { return mCells[wrapIndex(x, y)] != 0; }
         void setAlive(int x, int y, bool alive) { mCells[wrapIndex(x, y)] = alive ? 1 : 0; }
 
         int countLiveNeighbors(int x, int y) const
         {
+            if (!CORE_ASSERT(mWidth > 0 && mHeight > 0) || !CORE_ASSERT(mCells.size() == (std::size_t)mWidth * mHeight))
+            {
+                return 0;
+            }
+
             int count = 0;
             for (int dy = -1; dy <= 1; dy++)
             {
@@ -41,6 +48,10 @@ namespace ai
         // Every cell reads the old generation, so the update is order-independent
         void step()
         {
+            if (!CORE_ASSERT(mWidth > 0 && mHeight > 0) || !CORE_ASSERT(mNext.size() == mCells.size()))
+            {
+                return;
+            }
             for (int y = 0; y < mHeight; y++)
             {
                 for (int x = 0; x < mWidth; x++)

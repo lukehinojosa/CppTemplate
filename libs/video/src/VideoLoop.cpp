@@ -10,12 +10,20 @@
 
 #include <engine/ShaderUtils.h>
 
+#include "core/Assert.h"
+
 namespace video
 {
     namespace
     {
+        constexpr int MAX_FRAMES = 64; // Decoded in one update at most
+
         Texture2D makePlane(int width, int height)
         {
+            if (!CORE_ASSERT(width > 0) || !CORE_ASSERT(height > 0))
+            {
+                return Texture2D();
+            }
             Image blank = GenImageColor(width, height, BLACK);
             ImageFormat(&blank, PIXELFORMAT_UNCOMPRESSED_GRAYSCALE);
             Texture2D texture = LoadTextureFromImage(blank);
@@ -28,6 +36,11 @@ namespace video
 
     bool VideoLoop::load(const char* path)
     {
+        if (!CORE_ASSERT(path != nullptr) || !CORE_ASSERT(IsWindowReady()))
+        {
+            return false;
+        }
+
         unload();
         mpVideo = plm_create_with_filename(path);
         if (mpVideo == nullptr)
@@ -60,6 +73,8 @@ namespace video
         mBlue = makePlane(lumaWidth / 2, lumaHeight / 2);
         mRed = makePlane(lumaWidth / 2, lumaHeight / 2);
         mClock = 0.0;
+        CORE_ASSERT(mWidth > 0 && mHeight > 0);
+        CORE_ASSERT(mFrameTime > 0.0);
         showNextFrame();
         return true;
     }
@@ -70,6 +85,7 @@ namespace video
         {
             return;
         }
+        CORE_ASSERT((mLuma.id != 0) == (mShader.id != 0));
         plm_destroy(mpVideo);
         mpVideo = nullptr;
         if (mLuma.id != 0)
@@ -87,13 +103,17 @@ namespace video
 
     void VideoLoop::update(double dt)
     {
+        if (!CORE_ASSERT(dt >= 0.0))
+        {
+            return;
+        }
         if (mpVideo == nullptr)
         {
             return;
         }
         // A long stall skips ahead rather than decoding every missed frame
         mClock += dt < 0.25 ? dt : 0.25;
-        while (mClock >= mFrameTime)
+        for (int i = 0; i < MAX_FRAMES && mClock >= mFrameTime; i++)
         {
             mClock -= mFrameTime;
             showNextFrame();
@@ -102,6 +122,11 @@ namespace video
 
     void VideoLoop::showNextFrame()
     {
+        if (!CORE_ASSERT(mpVideo != nullptr))
+        {
+            return;
+        }
+
         plm_frame_t* pFrame = plm_decode_video(mpVideo);
         if (pFrame == nullptr)
         {
@@ -112,6 +137,7 @@ namespace video
         {
             return;
         }
+        CORE_ASSERT((int)pFrame->cb.width == mBlue.width && (int)pFrame->cr.width == mRed.width);
         UpdateTexture(mLuma, pFrame->y.data);
         UpdateTexture(mBlue, pFrame->cb.data);
         UpdateTexture(mRed, pFrame->cr.data);
@@ -126,6 +152,10 @@ namespace video
 
     void VideoLoop::draw(const Vector2 (&corners)[4], Rectangle area) const
     {
+        if (!CORE_ASSERT(area.width >= 0.0f) || !CORE_ASSERT(area.height >= 0.0f))
+        {
+            return;
+        }
         if (mpVideo == nullptr || area.width <= 0.0f || area.height <= 0.0f)
         {
             return;
@@ -134,6 +164,8 @@ namespace video
         const float usedWidth = (float)mWidth / (float)mLuma.width;
         const float usedHeight = (float)mHeight / (float)mLuma.height;
 
+        CORE_ASSERT(usedWidth > 0.0f && usedWidth <= 1.0f);
+        CORE_ASSERT(usedHeight > 0.0f && usedHeight <= 1.0f);
         BeginShaderMode(mShader);
         SetShaderValueTexture(mShader, GetShaderLocation(mShader, "texture1"), mBlue);
         SetShaderValueTexture(mShader, GetShaderLocation(mShader, "texture2"), mRed);

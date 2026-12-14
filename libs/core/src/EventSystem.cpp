@@ -1,7 +1,8 @@
 #include "core/EventSystem.h"
 #include "core/EventListener.h"
 
-#include <algorithm>
+#include "core/Assert.h"
+#include "core/FixedVector.h"
 
 namespace core
 {
@@ -9,15 +10,16 @@ namespace core
 
     void EventSystem::createInstance()
     {
-        if (mspInstance == nullptr)
-        {
-            mspInstance = new EventSystem;
-        }
+        static EventSystem instance;
+        mspInstance = &instance;
     }
 
     void EventSystem::destroyInstance()
     {
-        delete mspInstance;
+        if (mspInstance != nullptr)
+        {
+            mspInstance->cleanup();
+        }
         mspInstance = nullptr;
     }
 
@@ -35,19 +37,26 @@ namespace core
 
     void EventSystem::addListener(EventType type, EventListener* pListener)
     {
-        auto range = mListeners.equal_range(type);
-        for (auto it = range.first; it != range.second; ++it)
+        if (!CORE_ASSERT(pListener != nullptr) || isListening(type, pListener))
         {
-            if (it->second == pListener)
-            {
-                return;
-            }
+            return;
         }
-        mListeners.emplace(type, pListener);
+        if (CORE_ASSERT(mListeners.count(type) < MAX_LISTENERS_PER_EVENT))
+        {
+            mListeners.emplace(type, pListener);
+        }
     }
 
     void EventSystem::removeListener(EventType type, EventListener* pListener)
     {
+        if (!CORE_ASSERT(type != INVALID_EVENT_TYPE))
+        {
+            return;
+        }
+        if (!CORE_ASSERT(pListener != nullptr))
+        {
+            return;
+        }
         auto range = mListeners.equal_range(type);
         for (auto it = range.first; it != range.second; ++it)
         {
@@ -61,6 +70,10 @@ namespace core
 
     void EventSystem::removeListenerFromAllEvents(EventListener* pListener)
     {
+        if (!CORE_ASSERT(pListener != nullptr))
+        {
+            return;
+        }
         for (auto it = mListeners.begin(); it != mListeners.end();)
         {
             if (it->second == pListener)
@@ -74,31 +87,46 @@ namespace core
         }
     }
 
-    void EventSystem::fireEvent(const Event& theEvent)
+    bool EventSystem::isListening(EventType type, const EventListener* pListener) const
     {
-        // Snapshot first, since a handler can change the listener map
-        std::vector<EventListener*> targets;
-        auto range = mListeners.equal_range(theEvent.getType());
+        if (!CORE_ASSERT(pListener != nullptr) || !CORE_ASSERT(type != INVALID_EVENT_TYPE))
+        {
+            return false;
+        }
+        const auto range = mListeners.equal_range(type);
         for (auto it = range.first; it != range.second; ++it)
         {
-            targets.push_back(it->second);
+            if (it->second == pListener)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void EventSystem::fireEvent(const Event& theEvent)
+    {
+        const EventType type = theEvent.getType();
+        if (!CORE_ASSERT(type != INVALID_EVENT_TYPE))
+        {
+            return;
         }
 
+        // Snapshot first, since a handler can change the listener map
+        FixedVector<EventListener*, MAX_LISTENERS_PER_EVENT> targets;
+        const auto range = mListeners.equal_range(type);
+        for (auto it = range.first; it != range.second; ++it)
+        {
+            if (!targets.push(it->second))
+            {
+                break;
+            }
+        }
         for (EventListener* pListener : targets)
         {
+            CORE_ASSERT(pListener != nullptr);
             // Skip anyone removed by an earlier handler in this same dispatch
-            bool stillListening = false;
-            auto current = mListeners.equal_range(theEvent.getType());
-            for (auto it = current.first; it != current.second; ++it)
-            {
-                if (it->second == pListener)
-                {
-                    stillListening = true;
-                    break;
-                }
-            }
-
-            if (stillListening)
+            if (isListening(type, pListener))
             {
                 pListener->handleEvent(theEvent);
             }

@@ -2,14 +2,13 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cstdlib>
+#include <cmath>
 #include <cstring>
 
-#include <nlohmann/json.hpp>
+#include "core/Assert.h"
+#include "net/Json.h"
 
-#ifdef __EMSCRIPTEN__
-#include <emscripten/emscripten.h>
-#endif
+#include "Platform.h"
 
 namespace net
 {
@@ -27,11 +26,14 @@ namespace net
         const double kHelloEvery = 1.0;
         const double kKeepaliveEvery = 1.0;
         const std::size_t kMaxSurePerFlush = 16;
+        const std::uint32_t kMaxEarly = 4096; // How far ahead a sure message may come
+        const int kMaxEvents = 4096; // Handled in one update; the rest wait for the next
 
         const char kBase64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
         std::string toBase64(const std::vector<std::uint8_t>& data)
         {
+            static_assert(sizeof(kBase64) == 65, "64 digits and the end mark");
             std::string out;
             out.reserve((data.size() + 2) / 3 * 4);
             for (std::size_t index = 0; index < data.size(); index += 3)
@@ -50,6 +52,7 @@ namespace net
                 out += index + 1 < data.size() ? kBase64[(chunk >> 6) & 63] : '=';
                 out += index + 2 < data.size() ? kBase64[chunk & 63] : '=';
             }
+            CORE_ASSERT(out.size() == (data.size() + 2) / 3 * 4);
             return out;
         }
 
@@ -73,18 +76,11 @@ namespace net
                     out.push_back((std::uint8_t)((chunk >> bits) & 0xFF));
                 }
             }
+            CORE_ASSERT(bits < 8);
+            CORE_ASSERT(out.size() <= text.size());
             return out;
         }
 
-        // For testing the relays: "?relay" on the web page, or NET_FORCE_RELAY set on desktop, skips direct links
-        bool forceRelay()
-        {
-#ifdef __EMSCRIPTEN__
-            return EM_ASM_INT({ return location.search.indexOf('relay') >= 0 ? 1 : 0; }) != 0;
-#else
-            return std::getenv("NET_FORCE_RELAY") != nullptr;
-#endif
-        }
     }
 
     struct PeerRoom::RelayMessage
@@ -94,6 +90,7 @@ namespace net
 
     PeerRoom::PeerRoom(const std::string& gameName, int maxGuests) : mRendezvous(gameName), mMaxGuests(maxGuests)
     {
+        CORE_ASSERT(maxGuests > 0);
     }
 
     PeerRoom::~PeerRoom()
@@ -112,11 +109,16 @@ namespace net
                 code += upper;
             }
         }
+        CORE_ASSERT(code.size() <= typed.size());
         return code.substr(0, CODE_LENGTH);
     }
 
     void PeerRoom::host()
     {
+        if (!CORE_ASSERT(mMaxGuests > 0))
+        {
+            return;
+        }
         close();
         mHost = true;
         mActive = true;
@@ -124,11 +126,14 @@ namespace net
         mCode = mRendezvous.makeCode(CODE_LENGTH);
         mMyId = "host";
         mNextDevice = 1;
+        CORE_ASSERT(mCode.size() == (std::size_t)CODE_LENGTH);
+        CORE_ASSERT(mLinks.empty());
         mRendezvous.listen(mCode, mMyId);
     }
 
     void PeerRoom::join(const std::string& code)
     {
+        CORE_ASSERT(code.size() == (std::size_t)CODE_LENGTH);
         close();
         mHost = false;
         mActive = true;
@@ -143,20 +148,20 @@ namespace net
         link.pLink = std::make_unique<PeerLink>();
         link.pLink->createOffer();
         mLinks.push_back(std::move(link));
+        CORE_ASSERT(!mMyId.empty());
     }
 
     void PeerRoom::close()
     {
         for (Link& link : mLinks)
         {
-            if (link.relayed)
-            {
-                mRendezvous.send(link.id, json{ { "t", "bye" } }.dump());
-            }
+            sayGoodbye(link);
             link.pLink->close();
         }
         mLinks.clear();
         mRendezvous.close();
+        CORE_ASSERT(mLinks.empty());
+        CORE_ASSERT(mRendezvous.getRelayCount() == 0);
         mEvents.clear();
         mActive = false;
         mOffer.clear();
@@ -164,19 +169,41 @@ namespace net
 
     void PeerRoom::drop(int device)
     {
-        for (auto it = mLinks.begin(); it != mLinks.end(); ++it)
+        if (!CORE_ASSERT(device >= 0))
         {
-            if (it->device == device && (mHost || device == 0))
+            return;
+        }
+        for (std::size_t i = 0; i < mLinks.size(); i++)
+        {
+            if (mLinks[i].device == device && (mHost || device == 0))
             {
-                if (it->relayed)
-                {
-                    mRendezvous.send(it->id, json{ { "t", "bye" } }.dump());
-                }
-                it->pLink->close();
-                mLinks.erase(it);
+                sayGoodbye(mLinks[i]);
+                mLinks[i].pLink->close();
+                mLinks.erase(mLinks.begin() + (std::ptrdiff_t)i);
                 return;
             }
         }
+    }
+
+    // Through the relays; a direct link closing says it by itself
+    void PeerRoom::sayGoodbye(const Link& link)
+    {
+        if (link.relayed)
+        {
+            mRendezvous.send(link.id, writeMessage(json{ { "t", "bye" } }));
+        }
+    }
+
+    void PeerRoom::addMessage(int device, std::vector<std::uint8_t> data, Delivery delivery)
+    {
+        CORE_ASSERT(mActive);
+        CORE_ASSERT(device >= 0);
+        Event event;
+        event.type = EventType::MESSAGE;
+        event.device = device;
+        event.data = std::move(data);
+        event.reliable = delivery == Delivery::RELIABLE;
+        mEvents.push_back(std::move(event));
     }
 
     void PeerRoom::setAccepting(bool accepting, const std::string& reason)
@@ -197,12 +224,25 @@ namespace net
 
     void PeerRoom::openLink(Link& link)
     {
+        if (!CORE_ASSERT(!link.id.empty()))
+        {
+            return;
+        }
+        if (!CORE_ASSERT(link.pLink != nullptr))
+        {
+            return;
+        }
         if (link.open)
         {
             return;
         }
         link.open = true;
-        link.device = mHost ? mNextDevice++ : 0;
+        link.device = 0;
+        if (mHost)
+        {
+            link.device = mNextDevice;
+            mNextDevice++;
+        }
         Event joined;
         joined.type = EventType::JOINED;
         joined.device = link.device;
@@ -211,6 +251,14 @@ namespace net
 
     void PeerRoom::startRelay(Link& link)
     {
+        if (!CORE_ASSERT(mActive))
+        {
+            return;
+        }
+        if (!CORE_ASSERT(link.pLink != nullptr) || !CORE_ASSERT(!link.id.empty()))
+        {
+            return;
+        }
         if (link.relayed)
         {
             return;
@@ -225,15 +273,21 @@ namespace net
 
     void PeerRoom::sendHello(Link& link)
     {
+        CORE_ASSERT(link.relayed);
         link.lastHello = mNow;
         link.lastSent = mNow;
-        mRendezvous.send(link.id, json{ { "t", "relay" }, { "h", link.heardRelay } }.dump());
+        mRendezvous.send(link.id, writeMessage(json{ { "t", "relay" }, { "h", link.heardRelay } }));
     }
 
     void PeerRoom::relayHeard(Link& link, const RelayMessage& relayed)
     {
-        const json& message = relayed.body;
-        std::string type = message.value("t", "");
+        if (!CORE_ASSERT(!mLinks.empty()))
+        {
+            return;
+        }
+
+        CORE_ASSERT(relayed.body.is_object());
+        const std::string type = readText(relayed.body, "t");
         if (type == "bye")
         {
             link.byeHeard = true;
@@ -243,15 +297,35 @@ namespace net
         {
             return;
         }
-        bool wasRelayed = link.relayed;
-        bool wasHeard = link.heardRelay;
+
+        noteSwitched(link, relayed);
+        openLink(link);
+        if (type != "d")
+        {
+            return;
+        }
+        const std::uint32_t ack = (std::uint32_t)readNumber(relayed.body, "a");
+        // Bounded: takes one off each time
+        while (!link.unacked.empty() && link.unacked.front().seq < ack)
+        {
+            link.unacked.pop_front();
+        }
+        readSure(link, relayed);
+        readFast(link, relayed);
+    }
+
+    void PeerRoom::noteSwitched(Link& link, const RelayMessage& relayed)
+    {
+        CORE_ASSERT(link.pLink != nullptr);
+        const bool wasRelayed = link.relayed;
+        const bool wasHeard = link.heardRelay;
         link.heardRelay = true; // Either message means they have switched to the relays
         link.lastHeard = mNow;
         if (!wasRelayed)
         {
             startRelay(link); // Our hello already says we heard them
         }
-        else if (type == "relay" && !message.value("h", false))
+        else if (readText(relayed.body, "t") == "relay" && !readFlag(relayed.body, "h"))
         {
             sendHello(link); // They haven't heard us yet
         }
@@ -259,62 +333,67 @@ namespace net
         {
             link.lastFlush = mNow;
         }
-        openLink(link);
-        if (type != "d")
+        CORE_ASSERT(link.relayed);
+    }
+
+    void PeerRoom::readSure(Link& link, const RelayMessage& relayed)
+    {
+        if (!CORE_ASSERT(link.relayed) || !CORE_ASSERT(relayed.body.is_object()))
         {
             return;
         }
 
-        std::uint32_t ack = message.value("a", 0u);
-        while (!link.unacked.empty() && link.unacked.front().seq < ack)
+        const json& sure = readList(relayed.body, "r");
+        link.ackOwed = link.ackOwed || !sure.empty();
+        for (const json& entry : sure)
         {
-            link.unacked.pop_front();
-        }
-        if (message.contains("r") && message["r"].is_array())
-        {
-            link.ackOwed = true;
-            for (const json& entry : message["r"])
+            if (!entry.is_array() || entry.size() != 2 || !entry[0].is_number_unsigned() || !entry[1].is_string())
             {
-                if (!entry.is_array() || entry.size() != 2 || !entry[0].is_number_unsigned() || !entry[1].is_string())
-                {
-                    continue;
-                }
-                std::uint32_t seq = entry[0].get<std::uint32_t>();
-                if (seq >= link.nextReceiveSeq && seq < link.nextReceiveSeq + 4096)
-                {
-                    link.early.emplace(seq, fromBase64(entry[1].get<std::string>()));
-                }
+                continue;
             }
-            for (auto next = link.early.find(link.nextReceiveSeq); next != link.early.end(); next = link.early.find(link.nextReceiveSeq))
+            const std::uint64_t seq = entry[0].get<std::uint64_t>();
+            if (seq >= link.nextReceiveSeq && seq < (std::uint64_t)link.nextReceiveSeq + kMaxEarly)
             {
-                Event event;
-                event.type = EventType::MESSAGE;
-                event.device = link.device;
-                event.data = std::move(next->second);
-                event.reliable = true;
-                mEvents.push_back(std::move(event));
-                link.early.erase(next);
-                ++link.nextReceiveSeq;
+                link.early.emplace((std::uint32_t)seq, fromBase64(entry[1].get<std::string>()));
             }
         }
-        if (message.contains("u") && message["u"].is_array())
+        CORE_ASSERT(link.early.size() <= kMaxEarly);
+
+        // Everything that's now in order
+        for (std::uint32_t i = 0; i < kMaxEarly; i++)
         {
-            for (const json& entry : message["u"])
+            const std::map<std::uint32_t, std::vector<std::uint8_t>>::iterator next = link.early.find(link.nextReceiveSeq);
+            if (next == link.early.end())
             {
-                if (entry.is_string())
-                {
-                    Event event;
-                    event.type = EventType::MESSAGE;
-                    event.device = link.device;
-                    event.data = fromBase64(entry.get<std::string>());
-                    mEvents.push_back(std::move(event));
-                }
+                return;
+            }
+            addMessage(link.device, std::move(next->second), Delivery::RELIABLE);
+            link.early.erase(next);
+            ++link.nextReceiveSeq;
+        }
+    }
+
+    void PeerRoom::readFast(const Link& link, const RelayMessage& relayed)
+    {
+        if (!CORE_ASSERT(link.relayed) || !CORE_ASSERT(relayed.body.is_object()))
+        {
+            return;
+        }
+        for (const json& entry : readList(relayed.body, "u"))
+        {
+            if (entry.is_string())
+            {
+                addMessage(link.device, fromBase64(entry.get<std::string>()), Delivery::UNRELIABLE);
             }
         }
     }
 
     void PeerRoom::flushRelay(Link& link)
     {
+        if (!CORE_ASSERT(link.relayed) || !CORE_ASSERT(link.pLink != nullptr))
+        {
+            return;
+        }
         if (!link.heardRelay)
         {
             if (mNow - link.lastHello > kHelloEvery)
@@ -342,7 +421,7 @@ namespace net
             }
         }
         json fast = json::array();
-        for (const auto& entry : link.latestFast)
+        for (const std::pair<const unsigned char, std::vector<std::uint8_t>>& entry : link.latestFast)
         {
             fast.push_back(toBase64(entry.second));
         }
@@ -360,13 +439,17 @@ namespace net
         {
             message["u"] = std::move(fast);
         }
-        mRendezvous.send(link.id, message.dump());
+        mRendezvous.send(link.id, writeMessage(message));
         link.ackOwed = false;
         link.lastSent = mNow;
     }
 
     PeerRoom::Link* PeerRoom::findById(const std::string& id)
     {
+        if (!CORE_ASSERT(!id.empty()))
+        {
+            return nullptr;
+        }
         for (Link& link : mLinks)
         {
             if (link.id == id)
@@ -379,6 +462,7 @@ namespace net
 
     void PeerRoom::fail(const std::string& reason)
     {
+        CORE_ASSERT(!reason.empty());
         Event event;
         event.type = EventType::FAILED;
         event.reason = reason;
@@ -388,18 +472,27 @@ namespace net
 
     void PeerRoom::hostHeard(const std::string& from, const std::string& text)
     {
-        json message = json::parse(text, nullptr, false);
-        if (message.is_discarded() || !message.is_object() || from.empty() || from == "host")
+        if (!CORE_ASSERT(!mCode.empty()))
+        {
+            return;
+        }
+        if (!CORE_ASSERT(mHost))
+        {
+            return;
+        }
+
+        const json message = parseMessage(text);
+        if (!message.is_object() || from.empty() || from == "host")
         {
             return;
         }
         Link* pKnown = findById(from);
-        if (pKnown != nullptr && message.value("t", "") != "offer")
+        if (pKnown != nullptr && readText(message, "t") != "offer")
         {
             relayHeard(*pKnown, RelayMessage{ message });
             return;
         }
-        if (message.value("t", "") != "offer")
+        if (readText(message, "t") != "offer")
         {
             return;
         }
@@ -408,37 +501,46 @@ namespace net
             if (!pKnown->open && !pKnown->relayed && !pKnown->answer.empty() && mNow - pKnown->answeredAt > kOfferEvery)
             {
                 pKnown->answeredAt = mNow; // Still offering, so our answer never reached them
-                mRendezvous.send(from, json{ { "t", "answer" }, { "sdp", pKnown->answer } }.dump());
+                mRendezvous.send(from, writeMessage(json{ { "t", "answer" }, { "sdp", pKnown->answer } }));
             }
             return;
         }
         if (!mAccepting || (int)mLinks.size() >= mMaxGuests)
         {
             std::string reason = !mAccepting && !mRefusal.empty() ? mRefusal : "That lobby is full";
-            mRendezvous.send(from, json{ { "t", "full" }, { "why", reason } }.dump());
+            mRendezvous.send(from, writeMessage(json{ { "t", "full" }, { "why", reason } }));
             return;
         }
         Link link;
         link.id = from;
         link.pLink = std::make_unique<PeerLink>();
         link.startedAt = mNow;
-        link.pLink->acceptOffer(message.value("sdp", ""));
+        link.pLink->acceptOffer(readText(message, "sdp"));
         mLinks.push_back(std::move(link));
     }
 
     void PeerRoom::guestHeard(const std::string& text)
     {
-        json message = json::parse(text, nullptr, false);
-        if (message.is_discarded() || !message.is_object() || mLinks.empty())
+        if (!CORE_ASSERT(!mCode.empty()))
         {
             return;
         }
-        std::string type = message.value("t", "");
+        if (!CORE_ASSERT(!mHost))
+        {
+            return;
+        }
+
+        const json message = parseMessage(text);
+        if (!message.is_object() || mLinks.empty())
+        {
+            return;
+        }
+        std::string type = readText(message, "t");
         if (type == "answer" && !mAnswered)
         {
             mAnswered = true;
-            mLinks[0].directSince = forceRelay() ? mNow - kDirectWait : mNow;
-            mLinks[0].pLink->acceptAnswer(message.value("sdp", ""));
+            mLinks[0].directSince = platform::isRelayForced() ? mNow - kDirectWait : mNow;
+            mLinks[0].pLink->acceptAnswer(readText(message, "sdp"));
         }
         else if (mAnswered && (type == "relay" || type == "d" || type == "bye"))
         {
@@ -446,12 +548,214 @@ namespace net
         }
         else if (type == "full" && !mAnswered)
         {
-            fail(message.value("why", std::string("That lobby is full")));
+            fail(readText(message, "why", "That lobby is full"));
+        }
+    }
+
+    void PeerRoom::readRendezvous()
+    {
+        CORE_ASSERT(!mCode.empty());
+        CORE_ASSERT(mActive);
+        Rendezvous::Message heard;
+        for (int i = 0; i < kMaxEvents && mActive && mRendezvous.poll(heard); i++)
+        {
+            if (mHost)
+            {
+                hostHeard(heard.from, heard.text);
+            }
+            else
+            {
+                guestHeard(heard.text);
+            }
+        }
+    }
+
+    bool PeerRoom::checkRelayed(const Link& link, std::string& outWhy) const
+    {
+        CORE_ASSERT(link.relayedAt <= mNow);
+        CORE_ASSERT(link.lastHeard <= mNow);
+        CORE_ASSERT(link.relayed);
+        if (link.byeHeard)
+        {
+            outWhy = "they left";
+            return false;
+        }
+        if (link.open && mNow - link.lastHeard > kRelaySilence)
+        {
+            outWhy = "the relays went quiet";
+            return false;
+        }
+        if (!link.open && mNow - link.relayedAt > kRelayTimeout)
+        {
+            outWhy = "neither a direct link nor the relays could connect you";
+            return false;
+        }
+        return true;
+    }
+
+    void PeerRoom::noteDescription(Link& link, const std::string& description)
+    {
+        if (!CORE_ASSERT(!link.id.empty()) || !CORE_ASSERT(link.pLink != nullptr))
+        {
+            return;
+        }
+        CORE_ASSERT(!description.empty());
+        if (!mHost)
+        {
+            mOffer = description;
+            return;
+        }
+        link.answer = description;
+        link.answeredAt = mNow;
+        link.directSince = platform::isRelayForced() ? mNow - kDirectWait : mNow;
+        mRendezvous.send(link.id, writeMessage(json{ { "t", "answer" }, { "sdp", description } }));
+    }
+
+    bool PeerRoom::readLink(Link& link, std::string& outWhy)
+    {
+        if (!CORE_ASSERT(link.pLink != nullptr) || !CORE_ASSERT(!link.relayed))
+        {
+            return false;
+        }
+
+        PeerEvent event;
+        for (int i = 0; i < kMaxEvents && link.pLink->pollEvent(event); i++)
+        {
+            switch (event.type)
+            {
+            case PeerEventType::DESCRIPTION:
+                noteDescription(link, event.text);
+                break;
+            case PeerEventType::OPENED:
+                openLink(link);
+                break;
+            case PeerEventType::MESSAGE:
+                if (link.open)
+                {
+                    addMessage(link.device, std::move(event.data), event.reliable ? Delivery::RELIABLE : Delivery::UNRELIABLE);
+                }
+                break;
+            case PeerEventType::CLOSED:
+            case PeerEventType::FAILED:
+                if (link.open || (!mHost && !mAnswered))
+                {
+                    outWhy = event.text;
+                    return false;
+                }
+                link.directSince = mNow - kDirectWait; // The relays can still carry it
+                break;
+            }
+        }
+        return true;
+    }
+
+    bool PeerRoom::updateLink(Link& link, std::string& outWhy)
+    {
+        if (!CORE_ASSERT(mActive))
+        {
+            return false;
+        }
+        if (!CORE_ASSERT(link.pLink != nullptr))
+        {
+            return false;
+        }
+        if (link.relayed)
+        {
+            flushRelay(link);
+            return checkRelayed(link, outWhy);
+        }
+        if (!readLink(link, outWhy))
+        {
+            return false;
+        }
+        if (link.open)
+        {
+            return true;
+        }
+
+        if (link.directSince && mNow - *link.directSince >= kDirectWait)
+        {
+            startRelay(link);
+            return true;
+        }
+        if (mHost && mNow - link.startedAt > kLinkTimeout)
+        {
+            outWhy = link.answer.empty() ? "no answer was made" : "the direct connection timed out";
+            return false;
+        }
+        return true;
+    }
+
+    bool PeerRoom::removeLink(std::size_t index, const std::string& why)
+    {
+        CORE_ASSERT(mLinks[index].pLink != nullptr);
+        if (!CORE_ASSERT(index < mLinks.size()))
+        {
+            return true;
+        }
+        const bool wasOpen = mLinks[index].open;
+        const int device = mLinks[index].device;
+        mLinks[index].pLink->close();
+        mLinks.erase(mLinks.begin() + (std::ptrdiff_t)index);
+        if (!mHost)
+        {
+            fail(wasOpen ? "Lost the connection to the host" : "Couldn't connect to the host. " + why);
+            return false;
+        }
+
+        Event event;
+        event.type = wasOpen ? EventType::LEFT : EventType::GUEST_FAILED;
+        if (wasOpen)
+        {
+            event.device = device;
+        }
+        else
+        {
+            event.reason = why;
+        }
+        mEvents.push_back(std::move(event));
+        return true;
+    }
+
+    void PeerRoom::guestChecks()
+    {
+        CORE_ASSERT(!mHost);
+        CORE_ASSERT(mStartedAt >= 0.0);
+        if (isGuestConnected())
+        {
+            if (!mLinks[0].relayed && mRendezvous.getRelayCount() > 0)
+            {
+                mRendezvous.close(); // The link is up; the relays are no longer needed
+            }
+            return;
+        }
+
+        if (mAnswered)
+        {
+            if (mNow - mStartedAt > kGiveUpAfter + kDirectWait + kRelayTimeout)
+            {
+                fail("The host answered, but neither a direct link nor the relays could connect you");
+            }
+            return;
+        }
+        if (!mOffer.empty() && mNow - mLastOfferAt > kOfferEvery)
+        {
+            mLastOfferAt = mNow;
+            mRendezvous.send("host", writeMessage(json{ { "t", "offer" }, { "sdp", mOffer } }));
+        }
+        if (mNow - mStartedAt > kGiveUpAfter)
+        {
+            fail(mRendezvous.getConnectedCount() == 0 ? "Couldn't reach any relay. Check the internet connection."
+                                                      : "No lobby with that code answered");
         }
     }
 
     void PeerRoom::update(double now)
     {
+        if (!CORE_ASSERT(std::isfinite(now)) || !CORE_ASSERT(now >= 0.0))
+        {
+            return;
+        }
         mNow = now;
         if (!mActive)
         {
@@ -462,160 +766,25 @@ namespace net
             mStartedAt = now;
         }
         mRendezvous.update(now);
-        Rendezvous::Message heard;
-        while (mActive && mRendezvous.poll(heard))
-        {
-            try
-            {
-                if (mHost)
-                {
-                    hostHeard(heard.from, heard.text);
-                }
-                else
-                {
-                    guestHeard(heard.text);
-                }
-            }
-            catch (const std::exception&)
-            {
-                // Something malformed off a public relay
-            }
-        }
-        if (!mActive)
-        {
-            return;
-        }
+        readRendezvous();
 
-        for (std::size_t index = 0; index < mLinks.size();)
+        const std::size_t links = mActive ? mLinks.size() : 0;
+        std::size_t index = 0;
+        for (std::size_t i = 0; i < links; i++)
         {
-            Link& link = mLinks[index];
-            bool gone = false;
             std::string why;
-            PeerEvent event;
-            if (link.relayed)
+            if (updateLink(mLinks[index], why))
             {
-                flushRelay(link);
-                if (link.byeHeard)
-                {
-                    gone = true;
-                    why = "they left";
-                }
-                else if (link.open && now - link.lastHeard > kRelaySilence)
-                {
-                    gone = true;
-                    why = "the relays went quiet";
-                }
-                else if (!link.open && now - link.relayedAt > kRelayTimeout)
-                {
-                    gone = true;
-                    why = "neither a direct link nor the relays could connect you";
-                }
+                index++;
             }
-            while (!gone && !link.relayed && link.pLink->pollEvent(event))
+            else if (!removeLink(index, why))
             {
-                if (event.type == PeerEventType::DESCRIPTION)
-                {
-                    if (mHost)
-                    {
-                        link.answer = event.text;
-                        link.answeredAt = now;
-                        link.directSince = forceRelay() ? now - kDirectWait : now;
-                        mRendezvous.send(link.id, json{ { "t", "answer" }, { "sdp", event.text } }.dump());
-                    }
-                    else
-                    {
-                        mOffer = event.text;
-                    }
-                }
-                else if (event.type == PeerEventType::OPENED && !link.open)
-                {
-                    openLink(link);
-                }
-                else if (event.type == PeerEventType::MESSAGE && link.open)
-                {
-                    Event message;
-                    message.type = EventType::MESSAGE;
-                    message.device = link.device;
-                    message.data = std::move(event.data);
-                    message.reliable = event.reliable;
-                    mEvents.push_back(std::move(message));
-                }
-                else if ((event.type == PeerEventType::CLOSED || event.type == PeerEventType::FAILED) && link.open)
-                {
-                    gone = true;
-                    why = event.text;
-                }
-                else if (event.type == PeerEventType::CLOSED || event.type == PeerEventType::FAILED)
-                {
-                    if (mHost || mAnswered)
-                    {
-                        link.directSince = now - kDirectWait; // The relays can still carry it
-                    }
-                    else
-                    {
-                        gone = true;
-                        why = event.text;
-                    }
-                }
-            }
-            if (!gone && !link.open && !link.relayed && link.directSince && now - *link.directSince >= kDirectWait)
-            {
-                startRelay(link);
-            }
-            if (!link.open && !gone && !link.relayed && mHost && now - link.startedAt > kLinkTimeout)
-            {
-                gone = true; // An offer whose link never opened
-                why = link.answer.empty() ? "no answer was made" : "the direct connection timed out";
-            }
-            if (!gone)
-            {
-                ++index;
-                continue;
-            }
-            bool wasOpen = link.open;
-            int device = link.device;
-            link.pLink->close();
-            mLinks.erase(mLinks.begin() + (std::ptrdiff_t)index);
-            if (!mHost)
-            {
-                fail(wasOpen ? "Lost the connection to the host" : "Couldn't connect to the host. " + why);
                 return;
             }
-            if (wasOpen)
-            {
-                Event left;
-                left.type = EventType::LEFT;
-                left.device = device;
-                mEvents.push_back(std::move(left));
-            }
-            else
-            {
-                Event failed;
-                failed.type = EventType::GUEST_FAILED;
-                failed.reason = why;
-                mEvents.push_back(std::move(failed));
-            }
         }
-
-        if (!mHost && !mAnswered)
+        if (mActive && !mHost)
         {
-            if (!mOffer.empty() && now - mLastOfferAt > kOfferEvery)
-            {
-                mLastOfferAt = now;
-                mRendezvous.send("host", json{ { "t", "offer" }, { "sdp", mOffer } }.dump());
-            }
-            if (now - mStartedAt > kGiveUpAfter)
-            {
-                fail(mRendezvous.getConnectedCount() == 0 ? "Couldn't reach any relay. Check the internet connection." : "No lobby with that code answered");
-            }
-        }
-        else if (!mHost && mAnswered && !isGuestConnected() && now - mStartedAt > kGiveUpAfter + kDirectWait + kRelayTimeout)
-        {
-            fail("The host answered, but neither a direct link nor the relays could connect you");
-        }
-        if (!mHost && isGuestConnected() && !mLinks[0].relayed && mRendezvous.getRelayCount() > 0)
-        {
-            mRendezvous.close(); // The link is up; the relays are no longer needed
+            guestChecks();
         }
     }
 
@@ -630,26 +799,33 @@ namespace net
         return true;
     }
 
-    void PeerRoom::send(int device, const std::vector<std::uint8_t>& data, bool reliable)
+    bool PeerRoom::send(int device, const std::vector<std::uint8_t>& data, Delivery delivery)
     {
+        if (!CORE_ASSERT(device >= 0) || !CORE_ASSERT(!data.empty()))
+        {
+            return false;
+        }
         for (Link& link : mLinks)
         {
-            if (link.open && link.device == device)
+            if (!link.open || link.device != device)
             {
-                if (!link.relayed)
-                {
-                    link.pLink->send(data, reliable);
-                }
-                else if (reliable)
-                {
-                    link.unacked.push_back(Link::Unacked{ link.nextSendSeq++, data });
-                }
-                else if (!data.empty())
-                {
-                    link.latestFast[data[0]] = data; // Each kind repeats what wasn't acknowledged, so only the newest matters
-                }
-                return;
+                continue;
             }
+            if (!link.relayed)
+            {
+                return link.pLink->send(data, delivery);
+            }
+            if (delivery == Delivery::RELIABLE)
+            {
+                link.unacked.push_back(Link::Unacked{ link.nextSendSeq, data });
+                link.nextSendSeq++;
+            }
+            else
+            {
+                link.latestFast[data[0]] = data; // Each kind repeats what wasn't acknowledged, so only the newest matters
+            }
+            return true;
         }
+        return false;
     }
 }

@@ -28,17 +28,17 @@ namespace net
         UdpSocket& operator=(const UdpSocket&) = delete;
 
         // Port 0 lets the OS pick a free one
-        bool open(std::uint16_t port = 0);
+        [[nodiscard]] bool open(std::uint16_t port = 0);
         void close();
-        bool isOpen() const;
+        [[nodiscard]] bool isOpen() const;
 
-        bool sendTo(const Address& to, const std::uint8_t* data, std::size_t size);
+        [[nodiscard]] bool sendTo(const Address& to, const std::uint8_t* data, std::size_t size);
 
         // Sends to every machine on the local network listening on `port`
-        bool broadcast(std::uint16_t port, const std::uint8_t* data, std::size_t size);
+        [[nodiscard]] bool broadcast(std::uint16_t port, const std::uint8_t* data, std::size_t size);
 
         // Returns the datagram size, or nothing when no datagram is waiting
-        std::optional<std::size_t> receive(Address& from, std::uint8_t* buffer, std::size_t capacity);
+        [[nodiscard]] std::optional<std::size_t> receive(Address& from, std::uint8_t* buffer, std::size_t capacity);
 
         std::uint16_t getLocalPort() const;
 

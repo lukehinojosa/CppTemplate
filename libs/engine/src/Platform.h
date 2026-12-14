@@ -1,0 +1,48 @@
+#pragma once
+
+#include <string>
+
+#include <raylib.h>
+
+#include "engine/InputSystem.h"
+#include "engine/Touch.h"
+
+// What the engine asks of the browser or the desktop. PlatformWeb.cpp and PlatformDesktop.cpp each answer all of it,
+// and only one of them is built, so nothing else needs to check which platform it's on.
+namespace engine::platform
+{
+    // Hands the frame loop to the browser and never returns. On desktop it does nothing, leaving the loop to the caller.
+    void giveLoopToBrowser(void (*pFrame)(void* pGame), void* pGame);
+
+    // The page's size in its own pixels, or the window's on desktop
+    Vector2 pageSize();
+    float pixelDensity();
+
+    // What a shader needs at its top to compile here
+    const char* shaderHeader();
+
+    [[nodiscard]] bool saveText(const std::string& name, const std::string& text);
+    std::string loadText(const std::string& name);
+    void removeText(const std::string& name);
+
+    // Null when the controller has no ID, as in the browser
+    [[nodiscard]] const char* gamepadGuid(int gamepad);
+    [[nodiscard]] bool hasGamepadLayout(int gamepad);
+    InputSystem::RawButtons rawButtons(int gamepad);
+    InputSystem::RawAxes rawAxes(int gamepad);
+    InputSystem::RawHats rawHats(int gamepad);
+
+    // Must come before the window opens, so raylib doesn't handle fingers as well
+    void listenForFingers();
+    [[nodiscard]] bool isTouchPrimary();
+
+    // Each finger on the screen, placed from 0 to 1 across it.
+    using FingerList = core::FixedVector<Touch::Contact, Touch::MAX_FINGERS>;
+    FingerList readFingers();
+
+    // Passes a mouse event on to raylib, such as "mousedown", with the position from 0 to 1 across the screen
+    void sendMouse(const char* pType, Vector2 position);
+
+    // False when the player cancelled, or there's no browser to ask
+    [[nodiscard]] bool askForText(const char* pPrompt, std::string& text);
+}

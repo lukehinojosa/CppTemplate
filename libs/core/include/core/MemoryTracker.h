@@ -2,7 +2,7 @@
 
 #include <cstddef>
 #include <mutex>
-#include <ostream>
+#include <cstdio>
 #include <unordered_map>
 
 namespace core
@@ -19,7 +19,7 @@ namespace core
         std::size_t getNumAllocations() const;
         std::size_t getTotalBytes() const;
 
-        void reportAllocations(std::ostream& stream) const;
+        void reportAllocations(std::FILE* pFile) const;
 
     private:
         MemoryTracker() = default;

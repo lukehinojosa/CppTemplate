@@ -2,6 +2,8 @@
 
 #include <asio.hpp>
 
+#include "core/Assert.h"
+
 namespace net
 {
     using asio::ip::udp;
@@ -43,10 +45,13 @@ namespace net
         // Otherwise Windows fails the next receive whenever an earlier send reached a closed port
         DWORD reportResets = FALSE;
         DWORD bytesReturned = 0;
-        WSAIoctl(mpImpl->socket.native_handle(), _WSAIOW(IOC_VENDOR, 12), &reportResets, sizeof(reportResets), nullptr, 0, &bytesReturned, nullptr, nullptr);
+        WSAIoctl(mpImpl->socket.native_handle(), _WSAIOW(IOC_VENDOR, 12), &reportResets, sizeof(reportResets), nullptr, 0, &bytesReturned,
+                 nullptr, nullptr);
 #endif
 
         mpImpl->socket.non_blocking(true, error);
+        CORE_ASSERT(!error);
+        CORE_ASSERT(port == 0 || getLocalPort() == port);
         return !error;
     }
 
@@ -66,6 +71,10 @@ namespace net
 
     bool UdpSocket::sendTo(const Address& to, const std::uint8_t* data, std::size_t size)
     {
+        if (!CORE_ASSERT(data != nullptr) || !CORE_ASSERT(size <= 65507) || !CORE_ASSERT(isOpen()))
+        {
+            return false;
+        }
         asio::error_code error;
         asio::ip::address address = asio::ip::make_address(to.host, error);
         if (error)
@@ -79,6 +88,10 @@ namespace net
 
     bool UdpSocket::broadcast(std::uint16_t port, const std::uint8_t* data, std::size_t size)
     {
+        if (!CORE_ASSERT(data != nullptr) || !CORE_ASSERT(size <= 65507) || !CORE_ASSERT(isOpen()))
+        {
+            return false;
+        }
         asio::error_code error;
         mpImpl->socket.set_option(asio::socket_base::broadcast(true), error);
         if (error)
@@ -93,6 +106,11 @@ namespace net
 
     std::optional<std::size_t> UdpSocket::receive(Address& from, std::uint8_t* buffer, std::size_t capacity)
     {
+        if (!CORE_ASSERT(buffer != nullptr) || !CORE_ASSERT(capacity > 0))
+        {
+            return std::nullopt;
+        }
+
         udp::endpoint sender;
         asio::error_code error;
         std::size_t received = mpImpl->socket.receive_from(asio::buffer(buffer, capacity), sender, 0, error);
@@ -101,6 +119,7 @@ namespace net
             return std::nullopt;
         }
 
+        CORE_ASSERT(received <= capacity);
         from.host = sender.address().to_string();
         from.port = sender.port();
         return received;

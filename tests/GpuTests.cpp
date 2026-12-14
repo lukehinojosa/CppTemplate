@@ -130,7 +130,7 @@ TEST_CASE("GpuBallSimulation matches the CPU")
                        float half, const gpu::BallSettings& settings, int steps, gpu::CpuBallSimulation& cpu)
     {
         cpu.reset(spheres, velocities, half);
-        gpuSimulation.reset(spheres, velocities, half);
+        REQUIRE(gpuSimulation.reset(spheres, velocities, half));
         for (int i = 0; i < steps; i++)
         {
             cpu.step(0.01f, settings);

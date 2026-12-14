@@ -59,6 +59,8 @@ private:
     void updateView();
     Vector2 toScreen(cyclone2d::Vector2 point) const;
     cyclone2d::Vector2 toWorld(Vector2 screenPoint) const;
+    // The grabbing spring and the contacts, over everything else
+    void drawOverlays() const;
     void drawCollider(const cyclone2d::Collider& collider, const cyclone2d::Transform& pose, Color color) const;
 
     // The world keeps pointers to bodies, colliders, joints and springs, so each lives at a fixed address

@@ -1,5 +1,7 @@
 #include "engine/GraphicsBuffer.h"
 
+#include "core/Assert.h"
+
 namespace engine
 {
     GraphicsBuffer::GraphicsBuffer(const std::string& filename)
@@ -22,6 +24,7 @@ namespace engine
 
     GraphicsBuffer::~GraphicsBuffer()
     {
+        CORE_ASSERT(IsWindowReady());
         if (mIsTarget)
         {
             UnloadRenderTexture(mTarget);
@@ -34,6 +37,10 @@ namespace engine
 
     void GraphicsBuffer::beginDrawingInto()
     {
+        if (!CORE_ASSERT(mIsTarget))
+        {
+            return;
+        }
         if (mIsTarget)
         {
             BeginTextureMode(mTarget);
@@ -42,6 +49,10 @@ namespace engine
 
     void GraphicsBuffer::endDrawingInto()
     {
+        if (!CORE_ASSERT(mIsTarget))
+        {
+            return;
+        }
         if (mIsTarget)
         {
             EndTextureMode();
@@ -50,6 +61,10 @@ namespace engine
 
     void GraphicsBuffer::draw(Vector2 position, Color tint) const
     {
+        if (!CORE_ASSERT(isValid()))
+        {
+            return;
+        }
         const Texture2D& texture = getTexture();
         if (mIsTarget)
         {

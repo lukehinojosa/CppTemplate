@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <vector>
 
+#include "core/Assert.h"
+
 namespace core
 {
     MemoryTracker& MemoryTracker::getInstance()
@@ -14,6 +16,7 @@ namespace core
     void MemoryTracker::addAllocation(void* ptr, std::size_t size)
     {
         std::lock_guard<std::mutex> lock(mMutex);
+        CORE_ASSERT(ptr != nullptr);
         mAllocations[ptr] = AllocationRecord{ size, mNextOrder++ };
     }
 
@@ -33,27 +36,33 @@ namespace core
     {
         std::lock_guard<std::mutex> lock(mMutex);
         std::size_t total = 0;
-        for (const auto& entry : mAllocations)
+        for (const std::pair<void* const, AllocationRecord>& entry : mAllocations)
         {
+            CORE_ASSERT(entry.first != nullptr);
             total += entry.second.size;
         }
         return total;
     }
 
-    void MemoryTracker::reportAllocations(std::ostream& stream) const
+    void MemoryTracker::reportAllocations(std::FILE* pFile) const
     {
+        if (!CORE_ASSERT(pFile != nullptr))
+        {
+            return;
+        }
         std::lock_guard<std::mutex> lock(mMutex);
 
         std::vector<std::pair<void*, AllocationRecord>> sorted(mAllocations.begin(), mAllocations.end());
-        std::sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b)
+        std::sort(sorted.begin(), sorted.end(), [](const std::pair<void*, AllocationRecord>& a, const std::pair<void*, AllocationRecord>& b)
         {
             return a.second.order < b.second.order;
         });
 
-        stream << "Tracked allocations still alive: " << sorted.size() << "\n";
-        for (const auto& entry : sorted)
+        CORE_ASSERT(sorted.size() <= mNextOrder);
+        std::fprintf(pFile, "Tracked allocations still alive: %zu\n", sorted.size());
+        for (const std::pair<void*, AllocationRecord>& entry : sorted)
         {
-            stream << "  #" << entry.second.order << " at " << entry.first << ", " << entry.second.size << " bytes\n";
+            std::fprintf(pFile, "  #%zu at %p, %zu bytes\n", entry.second.order, entry.first, entry.second.size);
         }
     }
 }

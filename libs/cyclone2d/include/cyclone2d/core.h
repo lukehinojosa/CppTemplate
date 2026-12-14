@@ -94,6 +94,18 @@ namespace cyclone2d
         }
     };
 
+    // Whether a vector is a direction: one unit long, give or take some rounding
+    [[nodiscard]] inline bool isUnit(const Vector2& v)
+    {
+        return real_abs(v.squareMagnitude() - 1) < (real)0.01;
+    }
+
+    // Whether a vector has a real value in both components, rather than infinity or NaN
+    [[nodiscard]] inline bool isFinite(const Vector2& v)
+    {
+        return std::isfinite(v.x + v.y);
+    }
+
     inline Vector2 operator*(real value, const Vector2& v)
     {
         return v * value;

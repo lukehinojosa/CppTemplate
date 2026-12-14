@@ -72,7 +72,7 @@ namespace
         engine::SceneManager scenes{ game };
         std::vector<std::string> log;
 
-        RecordingScene& add(const std::string& name, bool overlay = false) { return scenes.add<RecordingScene>(name, log, overlay); }
+        RecordingScene& add(const std::string& name, bool overlay = false) { return *scenes.add<RecordingScene>(name, log, overlay); }
 
         void step(double dt)
         {
@@ -242,7 +242,8 @@ TEST_CASE("Unknown names are ignored, and adding a name twice throws")
     CHECK(f.scenes.getCurrent() == nullptr);
     CHECK_FALSE(f.scenes.isTransitioning());
     CHECK(f.scenes.find("missing") == nullptr);
-    CHECK_THROWS_AS(f.add("menu"), std::logic_error);
+    CHECK(f.scenes.add<RecordingScene>("menu", f.log, false) == nullptr);
+    core::resetFailedAsserts();
 }
 
 TEST_CASE("A value given to switchTo or push reaches the scene before it loads and enters")
@@ -265,7 +266,7 @@ TEST_CASE("A value given to switchTo or push reaches the scene before it loads a
     };
 
     Fixture f;
-    LevelScene& level = f.scenes.add<LevelScene>("level");
+    LevelScene& level = *f.scenes.add<LevelScene>("level");
     RecordingScene& menu = f.add("menu");
 
     f.scenes.switchTo("level", 3);

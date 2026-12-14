@@ -45,15 +45,13 @@ namespace engine
         // raylib's KeyboardKey and GamepadButton values
         void bind(const std::string& action, std::vector<int> keys, std::vector<int> padButtons = {});
 
-#ifdef TEMPLATE_HAS_CONFIG
         // Reads lists such as jump: "Space, W" from the sections controls.keyboard and controls.gamepad. An action
         // that isn't there, or has no name that's understood, keeps what it had.
         void load(const core::Config& config);
-#endif
 
         // Keys don't count while the player is typing in an ImGui text box
-        bool isDown(const InputSystem& input, const std::string& action, int gamepad = ANY_PAD) const;
-        bool isPressed(const InputSystem& input, const std::string& action, int gamepad = ANY_PAD) const;
+        [[nodiscard]] bool isDown(const InputSystem& input, const std::string& action, int gamepad = ANY_PAD) const;
+        [[nodiscard]] bool isPressed(const InputSystem& input, const std::string& action, int gamepad = ANY_PAD) const;
 
         // The first key or button, to show on screen, such as "Press Space to jump"; empty if there is none
         std::string getKeyLabel(const std::string& action) const;

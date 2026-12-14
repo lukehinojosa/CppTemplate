@@ -39,13 +39,13 @@ namespace net
         // of the server when the server insists on one.
         void open(const std::string& url, const std::string& protocol = "");
         void close();
-        bool isOpen() const;
+        [[nodiscard]] bool isOpen() const;
 
-        bool sendText(const std::string& text);
-        bool sendBinary(const std::uint8_t* data, std::size_t size);
+        [[nodiscard]] bool sendText(const std::string& text);
+        [[nodiscard]] bool sendBinary(const std::uint8_t* data, std::size_t size);
 
         // Returns false once the queue is empty
-        bool pollEvent(SocketEvent& outEvent);
+        [[nodiscard]] bool pollEvent(SocketEvent& outEvent);
 
         struct Impl;
 

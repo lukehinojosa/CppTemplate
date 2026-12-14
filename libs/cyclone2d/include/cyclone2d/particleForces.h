@@ -7,6 +7,12 @@
 
 namespace cyclone2d
 {
+    enum class SpringKind
+    {
+        SPRING,
+        BUNGEE // Only pulls, when stretched past its rest length; never pushes
+    };
+
     // Anything that pushes on particles each frame (chapter 5)
     class ParticleForceGenerator
     {
@@ -58,8 +64,8 @@ namespace cyclone2d
     class ParticleSpring : public ParticleForceGenerator
     {
     public:
-        ParticleSpring(Particle* other, real springConstant, real restLength, real damping = 0, bool isBungee = false)
-            : other(other), springConstant(springConstant), restLength(restLength), damping(damping), isBungee(isBungee)
+        ParticleSpring(Particle* other, real springConstant, real restLength, real damping = 0, SpringKind kind = SpringKind::SPRING)
+            : other(other), springConstant(springConstant), restLength(restLength), damping(damping), kind(kind)
         {
         }
         void updateForce(Particle* particle, real duration) override;
@@ -68,15 +74,15 @@ namespace cyclone2d
         real springConstant;
         real restLength;
         real damping;
-        bool isBungee;
+        SpringKind kind;
     };
 
     // A spring to a point that may move but doesn't feel the force
     class ParticleAnchoredSpring : public ParticleForceGenerator
     {
     public:
-        ParticleAnchoredSpring(const Vector2* anchor, real springConstant, real restLength, real damping = 0, bool isBungee = false)
-            : anchor(anchor), springConstant(springConstant), restLength(restLength), damping(damping), isBungee(isBungee)
+        ParticleAnchoredSpring(const Vector2* anchor, real springConstant, real restLength, real damping = 0, SpringKind kind = SpringKind::SPRING)
+            : anchor(anchor), springConstant(springConstant), restLength(restLength), damping(damping), kind(kind)
         {
         }
         void updateForce(Particle* particle, real duration) override;
@@ -85,7 +91,7 @@ namespace cyclone2d
         real springConstant;
         real restLength;
         real damping;
-        bool isBungee;
+        SpringKind kind;
     };
 
     // Floats a particle in liquid whose surface is at waterHeight. It is fully under maxDepth below the surface.

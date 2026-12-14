@@ -3,11 +3,13 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <numbers>
-#include <stdexcept>
+#include <utility>
 
 #include "Filters.h"
 #include "synth/Finish.h"
+#include "core/Assert.h"
 
 namespace synth
 {
@@ -15,6 +17,11 @@ namespace synth
     {
         constexpr float TAU = 2.0f * std::numbers::pi_v<float>;
         constexpr float RELEASE = 0.04f; // How long a note takes to stop
+
+        [[nodiscard]] bool isDrum(char kind)
+        {
+            return kind != '\0' && std::strchr("KSsThHC", kind) != nullptr;
+        }
 
         float timeOf(std::size_t sample)
         {
@@ -24,6 +31,10 @@ namespace synth
         // A quick start, a fall to the held level in the coarse steps of an old sound chip, and a short release
         void holdNote(Sound& sound, float seconds, float hold)
         {
+            if (!CORE_ASSERT(seconds > 0.0f) || !CORE_ASSERT(hold >= 0.0f && hold <= 1.0f))
+            {
+                return;
+            }
             float level = 1.0f;
             for (std::size_t i = 0; i < sound.samples.size(); i++)
             {
@@ -38,6 +49,11 @@ namespace synth
         template <typename Pitch>
         void addHarmonics(Sound& sound, const std::vector<float>& strengths, Pitch pitchAt, float startPhase = 0.0f)
         {
+            if (!CORE_ASSERT(!strengths.empty()) || !CORE_ASSERT(std::isfinite(startPhase)))
+            {
+                return;
+            }
+
             double phase = startPhase;
             for (std::size_t i = 0; i < sound.samples.size(); i++)
             {
@@ -79,6 +95,7 @@ namespace synth
 
             float next(float in)
             {
+                CORE_ASSERT(std::isfinite(in));
                 in = mFloor.next(in); // The low end stays dry so it doesn't turn to mud
                 float out = 0.0f;
                 for (Echo& comb : mCombs)
@@ -138,14 +155,16 @@ namespace synth
             {
                 const std::size_t length = mSides[0].size();
                 std::size_t place = (std::size_t)(std::max((double)at, 0.0) * mStep * RATE);
+                if (!CORE_ASSERT(loopStart < length) || !CORE_ASSERT(std::isfinite(at)))
+                {
+                    return;
+                }
+                place = place < length ? place : loopStart + (place - loopStart) % (length - loopStart);
                 const float left = volume * level * std::sqrt((1.0f - pan) / 2.0f);
                 const float right = volume * level * std::sqrt((1.0f + pan) / 2.0f);
                 for (float sample : sound.samples)
                 {
-                    while (place >= length)
-                    {
-                        place -= length - loopStart;
-                    }
+                    place = place < length ? place : loopStart;
                     mSides[0][place] += sample * left;
                     mSides[1][place] += sample * right;
                     place++;
@@ -165,6 +184,11 @@ namespace synth
 
         void playTune(Mixer& mixer, float at, const std::vector<Note>& notes, const Chord& chord, const PartStyle& style)
         {
+            if (!CORE_ASSERT(at >= 0.0f) || !CORE_ASSERT(!chord.shape.empty()))
+            {
+                return;
+            }
+
             const std::vector<int> tones = chord.pitches(48, 90);
             for (const Note& note : notes)
             {
@@ -201,6 +225,11 @@ namespace synth
 
         void playChord(Mixer& mixer, float at, const Chord& chord, const PartStyle& style)
         {
+            if (!CORE_ASSERT(at >= 0.0f) || !CORE_ASSERT(!chord.shape.empty()))
+            {
+                return;
+            }
+
             const std::vector<int> brass = chord.pitches(50, 68);
             for (const Hit& hit : style.horns)
             {
@@ -222,16 +251,24 @@ namespace synth
             constexpr std::array<std::size_t, 8> RUN = { 0, 1, 2, 3, 2, 1, 3, 2 };
             constexpr std::array<std::size_t, 8> RIPPLE = { 0, 1, 2, 3, 4, 3, 2, 1 };
             const std::vector<int> tones = chord.pitches(isRun ? 60 : 57, 84);
+            if (!CORE_ASSERT(!tones.empty()))
+            {
+                return;
+            }
             for (std::size_t i = 0; i < (std::size_t)BAR; i++)
             {
                 const int pitch = tones[(isRun ? RUN : RIPPLE)[i % 8] % tones.size()];
                 const float pan = isRun ? 0.5f : i % 2 == 1 ? 0.35f : -0.45f;
-                mixer.add(at + (float)i, pulseNote((float)pitch, mixer.seconds(0.8f), isRun ? 0.125f : 0.25f, 0.3f, false), 0.13f, pan);
+                mixer.add(at + (float)i, pulseNote((float)pitch, mixer.seconds(0.8f), isRun ? 0.125f : 0.25f, 0.3f, Vibrato::OFF), 0.13f, pan);
             }
         }
 
         void playBass(Mixer& mixer, float at, const Chord& chord, const PartStyle& style)
         {
+            if (!CORE_ASSERT(at >= 0.0f) || !CORE_ASSERT(chord.root >= 0 && chord.root < 12))
+            {
+                return;
+            }
             const int root = chord.root > 7 ? 24 + chord.root : 36 + chord.root;
             for (const Hit& hit : style.bass)
             {
@@ -245,6 +282,11 @@ namespace synth
 
         void playDrums(Mixer& mixer, int bar, int index, int count, const PartStyle& style)
         {
+            if (!CORE_ASSERT(bar >= index) || !CORE_ASSERT(index >= 0 && index < count))
+            {
+                return;
+            }
+
             const float at = (float)(bar * BAR);
             const auto play = [&mixer, at, bar](char kind, float start, float level)
             {
@@ -292,28 +334,22 @@ namespace synth
             return *place;
         }
 
-        std::vector<float> finishSide(const std::vector<float>& side, std::size_t loopStart, std::size_t index, const SongSettings& settings)
+        // Evens out how loud it is and gives it its tone: clear, or soft like an old sound chip
+        void colour(std::vector<float>& x, bool crisp)
         {
-            // With what's heard before and after it on either side, so filters and echoes carry over the join
-            std::vector<float> x = loopStart == 0 ? side : std::vector<float>(side.size());
-            x.insert(x.end(), side.begin(), side.end());
-            x.insert(x.end(), side.begin() + (std::ptrdiff_t)loopStart, side.end());
-
-            if (settings.hall > 0.0f)
+            if (!CORE_ASSERT(!x.empty()))
             {
-                Hall hall(index * 37);
-                for (float& sample : x)
-                {
-                    sample += settings.hall * hall.next(sample);
-                }
+                return;
             }
+
             filters::run(x, filters::highpass(35.0, RATE));
             const float loud = std::max(mostly(x, 0.995), 1e-9f);
+            CORE_ASSERT(std::isfinite(loud));
             for (float& sample : x)
             {
                 sample = std::tanh(0.75f * sample / loud);
             }
-            if (settings.crisp)
+            if (crisp)
             {
                 std::vector<float> highs = x;
                 filters::run(highs, filters::highpass(4000.0, RATE, 0.5));
@@ -332,9 +368,35 @@ namespace synth
                 }
                 filters::steepLowpass(x, 6200.0, RATE);
             }
+        }
 
+        std::vector<float> finishSide(const std::vector<float>& side, std::size_t loopStart, std::size_t index, const SongSettings& settings)
+        {
+            if (!CORE_ASSERT(!side.empty()) || !CORE_ASSERT(loopStart < side.size()))
+            {
+                return {};
+            }
+
+            // With what's heard before and after it on either side, so filters and echoes carry over the join
+            std::vector<float> x = loopStart == 0 ? side : std::vector<float>(side.size());
+            x.insert(x.end(), side.begin(), side.end());
+            x.insert(x.end(), side.begin() + (std::ptrdiff_t)loopStart, side.end());
+
+            if (settings.hall > 0.0f)
+            {
+                Hall hall(index * 37);
+                for (float& sample : x)
+                {
+                    sample += settings.hall * hall.next(sample);
+                }
+            }
+            colour(x, settings.crisp);
             x = resample(x, RATE, SONG_RATE);
             const std::size_t frames = side.size() / 3 * 2;
+            if (!CORE_ASSERT(x.size() >= 2 * frames))
+            {
+                return {};
+            }
             std::vector<float> out(x.begin() + (std::ptrdiff_t)frames, x.begin() + (std::ptrdiff_t)(2 * frames));
 
             // The last moment blends into what came before the loop the first time, so jumping back is smooth
@@ -348,12 +410,74 @@ namespace synth
             }
             return out;
         }
+
+        // What keeps a part from being played, or empty
+        std::string findFault(const PartStyle& style)
+        {
+            for (const std::string& pattern : style.drums)
+            {
+                if (pattern.size() != (std::size_t)BAR)
+                {
+                    return "a drum pattern needs 16 letters";
+                }
+                for (char kind : pattern)
+                {
+                    if (kind != '.' && !isDrum(kind))
+                    {
+                        return std::string("there's no drum called ") + kind;
+                    }
+                }
+            }
+            return "";
+        }
+
+        // Plays one bar of a part, and returns what's wrong with it, or empty
+        std::string playBar(Mixer& mixer, const Part& part, int index, int bar)
+        {
+            const int count = (int)part.bars.size();
+            if (!CORE_ASSERT(index >= 0 && index < count) || !CORE_ASSERT(bar >= index))
+            {
+                return "there's no such bar";
+            }
+
+            const Bar& written = part.bars[(std::size_t)index];
+            core::Result<std::vector<Note>> read = readNotes(written.tune);
+            if (!read)
+            {
+                return read.getError();
+            }
+            std::vector<Note> notes = read.takeValue();
+            if (notes.empty() || std::abs(notes.back().start + notes.back().length - (float)BAR) > 0.01f)
+            {
+                return "the bar \"" + written.tune + "\" doesn't add up to 16";
+            }
+            for (Note& note : notes)
+            {
+                note.pitch = note.pitch < 0 ? -1 : note.pitch + part.transpose;
+            }
+            const core::Result<Chord> named = Chord::parse(written.chord);
+            if (!named)
+            {
+                return named.getError();
+            }
+            Chord chord = named.getValue();
+            chord.transpose(part.transpose);
+
+            const PartStyle& style = part.style;
+            mixer.volume = style.volume + (style.endVolume - style.volume) * (float)index / (float)std::max(1, count - 1);
+            const float at = (float)(bar * BAR);
+            playTune(mixer, at, notes, chord, style);
+            playChord(mixer, at, chord, style);
+            playBass(mixer, at, chord, style);
+            playDrums(mixer, bar, index, count, style);
+            return "";
+        }
     }
 
-    Chord::Chord(const std::string& name)
+    core::Result<Chord> Chord::parse(const std::string& name)
     {
         const std::size_t letters = name.size() > 1 && (name[1] == '#' || name[1] == 'b') ? 2 : 1;
-        root = pitchOf(name.substr(0, letters) + "4") % 12;
+        const core::Result<int> pitch = pitchOf(name.substr(0, letters) + "4");
         const std::string kind = name.substr(std::min(letters, name.size()));
         const std::pair<const char*, std::vector<int>> KINDS[] = {
             { "", { 0, 4, 7 } },
@@ -364,19 +488,27 @@ namespace synth
             { "sus4", { 0, 5, 7 } },
             { "dim", { 0, 3, 6 } },
         };
-        for (const auto& [known, steps] : KINDS)
+        for (const std::pair<const char*, std::vector<int>>& known : KINDS)
         {
-            if (kind == known)
+            if (pitch && kind == known.first)
             {
-                shape = steps;
-                return;
+                Chord chord;
+                chord.root = pitch.getValue() % 12;
+                chord.shape = known.second;
+                CORE_ASSERT(chord.root >= 0);
+                CORE_ASSERT(chord.shape.size() >= 3);
+                return chord;
             }
         }
-        throw std::invalid_argument("\"" + name + "\" isn't a chord such as C, Am or Bb7");
+        return core::Result<Chord>::failure("\"" + name + "\" isn't a chord such as C, Am or Bb7");
     }
 
     std::vector<int> Chord::pitches(int low, int high) const
     {
+        if (!CORE_ASSERT(low < high) || !CORE_ASSERT(!shape.empty()))
+        {
+            return {};
+        }
         std::vector<int> out;
         for (int pitch = low; pitch < high; pitch++)
         {
@@ -388,8 +520,13 @@ namespace synth
         return out;
     }
 
-    Sound pulseNote(float pitch, float seconds, float duty, float hold, bool vibrato)
+    Sound pulseNote(float pitch, float seconds, float duty, float hold, Vibrato vibrato)
     {
+        if (!CORE_ASSERT(std::isfinite(pitch)) || !CORE_ASSERT(seconds > 0.0f))
+        {
+            return Sound();
+        }
+
         const float base = frequencyOf(pitch);
         std::vector<float> strengths;
         for (int n = 1; (float)n * base < 13000.0f; n++)
@@ -399,7 +536,7 @@ namespace synth
         Sound sound(seconds + RELEASE);
         addHarmonics(sound, strengths, [base, vibrato](float t)
         {
-            return vibrato ? base * (1.0f + 0.005f * std::sin(TAU * 5.5f * t) * std::clamp((t - 0.22f) / 0.2f, 0.0f, 1.0f)) : base;
+            return vibrato == Vibrato::ON ? base * (1.0f + 0.005f * std::sin(TAU * 5.5f * t) * std::clamp((t - 0.22f) / 0.2f, 0.0f, 1.0f)) : base;
         });
         holdNote(sound, seconds, hold);
         return sound;
@@ -407,6 +544,11 @@ namespace synth
 
     Sound bassNote(float pitch, float seconds)
     {
+        if (!CORE_ASSERT(std::isfinite(pitch)) || !CORE_ASSERT(seconds > 0.0f))
+        {
+            return Sound();
+        }
+
         const float base = frequencyOf(pitch);
         const float length = seconds + RELEASE;
 
@@ -423,6 +565,11 @@ namespace synth
 
     Sound growlNote(float pitch, float seconds)
     {
+        if (!CORE_ASSERT(std::isfinite(pitch)) || !CORE_ASSERT(seconds > 0.0f))
+        {
+            return Sound();
+        }
+
         const float length = seconds + 0.03f;
         Sound sound(length);
         for (float tuning : { -0.09f, 0.09f })
@@ -442,6 +589,10 @@ namespace synth
 
     Sound hornNote(float pitch, float seconds)
     {
+        if (!CORE_ASSERT(std::isfinite(pitch)) || !CORE_ASSERT(seconds > 0.0f))
+        {
+            return Sound();
+        }
         const float length = seconds + 0.06f;
         const auto level = [length](float t)
         {
@@ -454,6 +605,11 @@ namespace synth
 
     Sound choirNote(float pitch, float seconds)
     {
+        if (!CORE_ASSERT(std::isfinite(pitch)) || !CORE_ASSERT(seconds > 0.0f))
+        {
+            return Sound();
+        }
+
         struct Formant
         {
             float centre;
@@ -512,7 +668,8 @@ namespace synth
         case 'C':
             return noise(1.8f, seed).band(1800.0f, 5500.0f).shape(decay(0.45f, 0.002f)).gain(0.55f);
         default:
-            throw std::invalid_argument(std::string("there's no drum called ") + kind);
+            CORE_ASSERT(isDrum(kind));
+            return Sound();
         }
     }
 
@@ -521,8 +678,9 @@ namespace synth
         return barStart(settings.tempo, settings.introBars) / 3 * 2;
     }
 
-    Song compose(const std::vector<Part>& parts, const SongSettings& settings)
+    core::Result<Song> compose(const std::vector<Part>& parts, const SongSettings& settings)
     {
+        CORE_ASSERT(settings.hall >= 0.0f);
         int bars = 0;
         for (const Part& part : parts)
         {
@@ -530,47 +688,32 @@ namespace synth
         }
         if (bars == 0 || settings.introBars < 0 || settings.introBars >= bars || !(settings.tempo > 0.0f))
         {
-            throw std::invalid_argument("a song needs a tempo, and at least one bar after its intro");
+            return core::Result<Song>::failure("a song needs a tempo, and at least one bar after its intro");
         }
 
         Mixer mixer(settings.tempo, bars, settings.introBars);
         int bar = 0;
         for (const Part& part : parts)
         {
-            const PartStyle& style = part.style;
-            if (std::any_of(style.drums.begin(), style.drums.end(), [](const std::string& pattern) { return pattern.size() != (std::size_t)BAR; }))
-            {
-                throw std::invalid_argument("a drum pattern needs 16 letters");
-            }
+            std::string fault = findFault(part.style);
             const int count = (int)part.bars.size();
-            for (int index = 0; index < count; index++, bar++)
+            for (int index = 0; index < count && fault.empty(); index++, bar++)
             {
-                const Bar& written = part.bars[(std::size_t)index];
-                std::vector<Note> notes = readNotes(written.tune);
-                if (notes.empty() || std::abs(notes.back().start + notes.back().length - (float)BAR) > 0.01f)
-                {
-                    throw std::invalid_argument("the bar \"" + written.tune + "\" doesn't add up to 16");
-                }
-                for (Note& note : notes)
-                {
-                    note.pitch = note.pitch < 0 ? -1 : note.pitch + part.transpose;
-                }
-                Chord chord(written.chord);
-                chord.transpose(part.transpose);
-
-                mixer.volume = style.volume + (style.endVolume - style.volume) * (float)index / (float)std::max(1, count - 1);
-                const float at = (float)(bar * BAR);
-                playTune(mixer, at, notes, chord, style);
-                playChord(mixer, at, chord, style);
-                playBass(mixer, at, chord, style);
-                playDrums(mixer, bar, index, count, style);
+                fault = playBar(mixer, part, index, bar);
+            }
+            if (!fault.empty())
+            {
+                return core::Result<Song>::failure(fault);
             }
         }
+        CORE_ASSERT(bar == bars);
 
         Song song;
         song.left = finishSide(mixer.side(0), mixer.loopStart, 0, settings);
         song.right = finishSide(mixer.side(1), mixer.loopStart, 1, settings);
         song.loopStart = getLoopStart(settings);
+        CORE_ASSERT(song.left.size() == song.right.size());
+        CORE_ASSERT(song.loopStart < song.left.size());
         const float gain = std::pow(10.0f, (settings.loudness - averageLoudness({ song.left, song.right }, SONG_RATE)) / 20.0f);
         for (std::vector<float>* pSide : { &song.left, &song.right })
         {
@@ -590,6 +733,7 @@ namespace synth
             report.faults = "empty";
             return report;
         }
+        CORE_ASSERT(std::isfinite(wantedLoudness));
         report.seconds = (float)song.left.size() / (float)SONG_RATE;
         report.loudness = averageLoudness({ song.left, song.right }, SONG_RATE);
         for (const std::vector<float>* pSide : { &song.left, &song.right })
@@ -604,6 +748,7 @@ namespace synth
             report.usualStep = std::max(report.usualStep, mostly(std::move(steps), 0.999));
             report.seam = std::max(report.seam, std::abs((*pSide)[song.loopStart] - pSide->back()));
         }
+        CORE_ASSERT(std::isfinite(report.loudness));
         if (std::abs(report.loudness - wantedLoudness) > 1.0f)
         {
             report.faults += "loudness ";

@@ -73,19 +73,3 @@ TEST_CASE("parallelFor works inside itself and from several threads")
     other.join();
     CHECK(total == 1000);
 }
-
-TEST_CASE("parallelFor passes on an exception and still works afterwards")
-{
-    auto fail = [](int first, int)
-    {
-        if (first == 0)
-        {
-            throw std::runtime_error("failed");
-        }
-    };
-    CHECK_THROWS_AS(engine::parallelFor(1000, fail), std::runtime_error);
-
-    std::atomic<int> total{ 0 };
-    engine::parallelFor(1000, [&](int first, int end) { total += end - first; });
-    CHECK(total == 1000);
-}

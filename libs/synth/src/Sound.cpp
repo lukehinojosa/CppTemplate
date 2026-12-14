@@ -2,11 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <numbers>
-#include <sstream>
-#include <stdexcept>
 
 #include "Filters.h"
+#include "core/Assert.h"
 
 namespace synth
 {
@@ -24,11 +24,16 @@ namespace synth
         template <typename Wave>
         Sound cycles(float seconds, const Curve& frequency, Wave wave)
         {
+            if (!CORE_ASSERT(std::isfinite(seconds) && seconds >= 0.0f))
+            {
+                return Sound();
+            }
             Sound sound(seconds);
             double phase = 0.0;
             for (std::size_t i = 0; i < sound.samples.size(); i++)
             {
                 phase += (double)frequency(timeOf(i)) / RATE;
+                CORE_ASSERT(std::isfinite(phase));
                 phase -= std::floor(phase);
                 sound.samples[i] = wave((float)phase);
             }
@@ -54,23 +59,30 @@ namespace synth
             }
         };
 
-        // "3", "1.5" or "4/3"
+        // A plain number from the start of the text, moving pText past it, or 0 if there isn't one
+        float readNumber(const char*& pText)
+        {
+            char* pEnd = nullptr;
+            const float number = std::strtof(pText, &pEnd);
+            const bool isRead = pEnd != pText && std::isfinite(number);
+            pText = pEnd;
+            return isRead ? number : 0.0f;
+        }
+
+        // "3", "1.5" or "4/3", or 0 when it can't be read
         float readLength(const std::string& text)
         {
-            std::size_t used = 0;
-            float length = std::stof(text, &used);
-            if (used < text.size() && text[used] == '/')
+            const char* pText = text.c_str();
+            float length = readNumber(pText);
+            CORE_ASSERT(pText >= text.c_str() && pText <= text.c_str() + text.size());
+            if (*pText == '/')
             {
-                std::size_t rest = 0;
-                const float under = std::stof(text.substr(used + 1), &rest);
-                used += 1 + rest;
-                length /= under;
+                pText++;
+                const float under = readNumber(pText);
+                length = under > 0.0f ? length / under : 0.0f;
             }
-            if (used != text.size() || !(length > 0.0f) || !std::isfinite(length))
-            {
-                throw std::invalid_argument(text);
-            }
-            return length;
+            const bool isWhole = *pText == '\0' && length > 0.0f && std::isfinite(length);
+            return isWhole ? length : 0.0f;
         }
     }
 
@@ -119,9 +131,14 @@ namespace synth
 
     Sound& Sound::add(const Sound& other, float at, float level)
     {
+        if (!CORE_ASSERT(at >= 0.0f) || !CORE_ASSERT(std::isfinite(level)))
+        {
+            return *this;
+        }
         const std::size_t start = (std::size_t)(std::max(at, 0.0f) * (float)RATE);
         const std::size_t count = other.samples.size();
         samples.resize(std::max(samples.size(), start + count));
+        CORE_ASSERT(start + count <= samples.size());
         for (std::size_t i = 0; i < count; i++)
         {
             samples[start + i] += other.samples[i] * level;
@@ -161,6 +178,7 @@ namespace synth
         for (std::size_t i = 0; i < samples.size(); i++)
         {
             const float pitch = centre(timeOf(i));
+            CORE_ASSERT(std::isfinite(pitch));
             first.next(samples[i], pitch, 0.8f);
             second.next(first.band * 0.8f, pitch, 0.8f);
             samples[i] = second.band * 0.8f;
@@ -171,10 +189,13 @@ namespace synth
     Sound& Sound::sweepLow(const Curve& cutoff, float resonance)
     {
         MovingFilter filter;
+        CORE_ASSERT(resonance >= 0.0f && resonance <= 1.0f);
         const float damping = 1.4f - 1.2f * std::clamp(resonance, 0.0f, 1.0f);
         for (std::size_t i = 0; i < samples.size(); i++)
         {
-            filter.next(samples[i], cutoff(timeOf(i)), damping);
+            const float pitch = cutoff(timeOf(i));
+            CORE_ASSERT(std::isfinite(pitch));
+            filter.next(samples[i], pitch, damping);
             samples[i] = filter.low;
         }
         return *this;
@@ -211,6 +232,11 @@ namespace synth
 
     Sound fm(float seconds, const Curve& frequency, float ratio, const Curve& amount)
     {
+        if (!CORE_ASSERT(std::isfinite(seconds) && seconds >= 0.0f) || !CORE_ASSERT(ratio > 0.0f))
+        {
+            return Sound();
+        }
+
         Sound sound(seconds);
         double phase = 0.0;
         double bender = 0.0;
@@ -222,6 +248,7 @@ namespace synth
             phase -= std::floor(phase);
             bender += step * ratio;
             bender -= std::floor(bender);
+            CORE_ASSERT(std::isfinite(step));
             sound.samples[i] = std::sin(TAU * (float)phase + amount(t) * std::sin(TAU * (float)bender));
         }
         return sound;
@@ -237,9 +264,14 @@ namespace synth
 
     Sound noise(float seconds, std::uint32_t seed)
     {
+        if (!CORE_ASSERT(std::isfinite(seconds) && seconds >= 0.0f))
+        {
+            return Sound();
+        }
         // Spread out, so neighbouring seeds don't start alike. Zero would stay zero.
         std::uint32_t state = (seed + 1) * 2654435769u;
         state = state == 0 ? 1 : state;
+        CORE_ASSERT(state != 0);
         Sound sound(seconds);
         for (float& sample : sound.samples)
         {
@@ -280,7 +312,7 @@ namespace synth
         return sound.shape([seconds](float t) { return std::clamp((seconds - t) / 0.06f, 0.0f, 1.0f); }); // It's still ringing here, so cutting it dead would click
     }
 
-    int pitchOf(const std::string& name)
+    core::Result<int> pitchOf(const std::string& name)
     {
         // Steps above C for A to G
         constexpr int LETTERS[] = { 9, 11, 0, 2, 4, 5, 7 };
@@ -293,7 +325,7 @@ namespace synth
         }
         if (name.size() != at + 1 || name[0] < 'A' || name[0] > 'G' || name[at] < '0' || name[at] > '9')
         {
-            throw std::invalid_argument("\"" + name + "\" isn't a note such as C4 or F#5");
+            return core::Result<int>::failure("\"" + name + "\" isn't a note such as C4 or F#5");
         }
         return 12 * (name[at] - '0' + 1) + LETTERS[name[0] - 'A'] + shift;
     }
@@ -305,41 +337,59 @@ namespace synth
 
     float noteFrequency(const std::string& name)
     {
-        return frequencyOf((float)pitchOf(name));
+        const core::Result<int> pitch = pitchOf(name);
+        return frequencyOf(CORE_ASSERT(pitch.isOk()) ? (float)pitch.getValue() : 69.0f);
     }
 
-    std::vector<Note> readNotes(const std::string& text)
+    core::Result<std::vector<Note>> readNotes(const std::string& text)
     {
+        constexpr const char* SPACES = " \t\r\n";
         std::vector<Note> notes;
-        std::stringstream words(text);
-        std::string word;
         float at = 0.0f;
-        while (words >> word)
+        std::size_t begin = text.find_first_not_of(SPACES);
+        for (std::size_t words = 0; words < text.size() && begin != std::string::npos; words++)
         {
+            const std::size_t end = std::min(text.find_first_of(SPACES, begin), text.size());
+            const std::string word = text.substr(begin, end - begin);
+            begin = text.find_first_not_of(SPACES, end);
+
             const std::size_t colon = word.find(':');
             const std::string name = word.substr(0, colon);
-            float length = 0.0f;
-            try
+            const float length = colon != std::string::npos ? readLength(word.substr(colon + 1)) : 1.0f;
+            if (length <= 0.0f)
             {
-                length = colon != std::string::npos ? readLength(word.substr(colon + 1)) : 1.0f;
+                return core::Result<std::vector<Note>>::failure("\"" + word + "\" needs a length after its colon, such as 2 or 4/3");
             }
-            catch (const std::logic_error&)
+            const core::Result<int> pitch = name == "-" ? core::Result<int>(-1) : pitchOf(name);
+            if (!pitch)
             {
-                throw std::invalid_argument("\"" + word + "\" needs a length after its colon, such as 2 or 4/3");
+                return core::Result<std::vector<Note>>::failure(pitch.getError());
             }
-            notes.push_back({ at, length, name == "-" ? -1 : pitchOf(name) });
+            notes.push_back({ at, length, pitch.getValue() });
             at += length;
         }
+        CORE_ASSERT(begin == std::string::npos);
+        CORE_ASSERT(std::isfinite(at));
         return notes;
     }
 
     Sound jingle(float beat, const std::string& lead, const std::string& low, float tail)
     {
+        if (!CORE_ASSERT(beat > 0.0f) || !CORE_ASSERT(tail >= 0.0f))
+        {
+            return Sound();
+        }
+
         Sound sound;
         float end = 0.0f;
         for (const bool isLead : { true, false })
         {
-            for (const Note& note : readNotes(isLead ? lead : low))
+            const core::Result<std::vector<Note>> notes = readNotes(isLead ? lead : low);
+            if (!CORE_ASSERT(notes.isOk()))
+            {
+                continue;
+            }
+            for (const Note& note : notes.getValue())
             {
                 end = std::max(end, (note.start + note.length) * beat);
                 if (note.pitch >= 0)

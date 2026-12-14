@@ -1,6 +1,5 @@
 #pragma once
 
-#include <memory>
 #include <vector>
 
 #include <cyclone/cyclone.h>
@@ -28,6 +27,7 @@ public:
     explicit PlayScene(Session& session);
 
 private:
+    void onLoad() override;
     void onEnter() override;
     void onFixedUpdate(double dt) override;
     void onUpdate(double frameDt, double alpha) override;
@@ -40,10 +40,9 @@ private:
     void dropBox();
     void pause();
 
-    // The world keeps pointers to the bodies and colliders, so each box lives at a fixed address
     cyclone::World mWorld;
     cyclone::PlaneCollider mGround;
-    std::vector<std::unique_ptr<Box>> mBoxes;
+    std::vector<Box> mBoxes; // The world points into it, so it never grows past the room made in onLoad()
 
     Session& mSession; // counts each game and box, for the title screen to show
     int mTowerHeight = 4;

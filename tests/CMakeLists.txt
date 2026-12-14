@@ -3,6 +3,7 @@ CPMAddPackage("gh:doctest/doctest@2.4.12")
 add_executable(tests
     main.cpp
     CoreTests.cpp
+    RulesTests.cpp
     NetTests.cpp
     NetSocketTests.cpp
     RollbackTests.cpp

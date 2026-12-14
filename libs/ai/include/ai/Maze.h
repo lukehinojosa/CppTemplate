@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "GridPath.h"
+#include "core/Assert.h"
 
 namespace ai
 {
@@ -25,9 +26,9 @@ namespace ai
 
         int getWidth() const { return mWidth; }
         int getHeight() const { return mHeight; }
-        bool inBounds(GridPoint p) const { return p.x >= 0 && p.y >= 0 && p.x < mWidth && p.y < mHeight; }
+        [[nodiscard]] bool inBounds(GridPoint p) const { return p.x >= 0 && p.y >= 0 && p.x < mWidth && p.y < mHeight; }
 
-        bool hasWall(GridPoint cell, Direction dir) const;
+        [[nodiscard]] bool hasWall(GridPoint cell, Direction dir) const;
 
         // Also clears the matching wall of the neighbor on the other side
         void removeWall(GridPoint cell, Direction dir);
@@ -52,14 +53,23 @@ namespace ai
         virtual ~MazeGenerator() = default;
 
         virtual void begin(Maze& maze) = 0;
-        virtual bool step(Maze& maze) = 0;
+        [[nodiscard]] virtual bool step(Maze& maze) = 0;
 
         void generate(Maze& maze)
         {
-            begin(maze);
-            while (step(maze))
+            if (!CORE_ASSERT(maze.getWidth() > 0 && maze.getHeight() > 0))
             {
+                return;
             }
+            begin(maze);
+            // A step adds a cell or backs out of one, so this many always finishes
+            const int maxSteps = maze.getWidth() * maze.getHeight() * 2 + 1;
+            bool isGrowing = true;
+            for (int i = 0; i < maxSteps && isGrowing; i++)
+            {
+                isGrowing = step(maze);
+            }
+            CORE_ASSERT(!isGrowing);
         }
 
     protected:
@@ -74,7 +84,7 @@ namespace ai
     public:
         using MazeGenerator::MazeGenerator;
         void begin(Maze& maze) override;
-        bool step(Maze& maze) override;
+        [[nodiscard]] bool step(Maze& maze) override;
 
     private:
         std::vector<GridPoint> mStack;
@@ -87,7 +97,7 @@ namespace ai
     public:
         using MazeGenerator::MazeGenerator;
         void begin(Maze& maze) override;
-        bool step(Maze& maze) override;
+        [[nodiscard]] bool step(Maze& maze) override;
 
     private:
         void addFrontier(const Maze& maze, GridPoint cell);
@@ -102,7 +112,7 @@ namespace ai
     public:
         using MazeGenerator::MazeGenerator;
         void begin(Maze& maze) override;
-        bool step(Maze& maze) override;
+        [[nodiscard]] bool step(Maze& maze) override;
 
     private:
         GridPoint mCurrent;

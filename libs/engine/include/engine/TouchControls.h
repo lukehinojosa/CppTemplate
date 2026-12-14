@@ -57,26 +57,30 @@ namespace engine
 
         // Call when a keyboard or controller is used, to hide them until the next touch
         void hide() { mVisible = false; }
-        bool isVisible() const { return mVisible; }
+        [[nodiscard]] bool isVisible() const { return mVisible; }
 
         // How far the stick is pushed, up to 1 in any direction. Down is +y.
         Vector2 getStick() const { return mPush; }
 
-        bool isDown(int button) const { return getButton(button).down; }
-        bool isPressed(int button) const { return getButton(button).pressed; }
-        bool isReleased(int button) const { return getButton(button).released; }
-        const Button& getButton(int button) const { return mButtons.at((std::size_t)button); }
+        [[nodiscard]] bool isDown(int button) const { return getButton(button).down; }
+        [[nodiscard]] bool isPressed(int button) const { return getButton(button).pressed; }
+        [[nodiscard]] bool isReleased(int button) const { return getButton(button).released; }
+        const Button& getButton(int button) const;
 
         // In onDraw2D, after whatever the controls lie over
         void draw() const;
 
     private:
         void arrange(float width, float height);
+        void updateButtons(const Touch& touch);
+        void addZones(Touch& touch, float width, float height) const;
+        void drawButton(const Button& button) const;
         void updateStick(const Touch& touch);
         int buttonAt(Vector2 position) const;
 
         Stick mStick;
         std::vector<Button> mButtons;
+        std::vector<char> mHeld; // Which buttons a finger is on, kept so updating doesn't allocate
         bool mVisible = false;
 
         int mStickFinger = -1;

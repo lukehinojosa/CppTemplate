@@ -1,0 +1,28 @@
+# The analysis half of rule 10 in CODING_STANDARD.md. Checks that clash with the repo's own style are off.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-exception-escape,
+  -bugprone-invalid-enum-default-initialization,
+  -bugprone-narrowing-conversions,
+  -bugprone-throwing-static-initialization,
+  -bugprone-implicit-widening-of-multiplication-result,
+  clang-analyzer-*,
+  -clang-analyzer-optin.core.EnumCastOutOfRange,
+  cppcoreguidelines-init-variables,
+  cppcoreguidelines-pro-type-member-init,
+  cppcoreguidelines-slicing,
+  cppcoreguidelines-virtual-class-destructor,
+  misc-no-recursion,
+  misc-redundant-expression,
+  misc-unused-parameters,
+  modernize-use-nullptr,
+  modernize-use-override,
+  performance-*,
+  -performance-enum-size,
+  -performance-avoid-endl
+WarningsAsErrors: '*'
+HeaderFilterRegex: '[\\/](libs[\\/][a-z0-9]+[\\/](include|src)|app|examples|server|tools)[\\/]'
+CheckOptions:
+  cppcoreguidelines-init-variables.MathHeader: '<cmath>'

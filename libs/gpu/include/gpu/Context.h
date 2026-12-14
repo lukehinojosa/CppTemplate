@@ -30,7 +30,7 @@ namespace gpu
         void poll();
 
         ContextState getState() const { return mState; }
-        bool isReady() const { return mState == ContextState::READY; }
+        [[nodiscard]] bool isReady() const { return mState == ContextState::READY; }
 
         // The adapter's name when ready, or why WebGPU can't be used
         const std::string& getStatus() const { return mStatus; }
@@ -56,5 +56,5 @@ namespace gpu
         bool mClosing = false;
     };
 
-    std::string toString(WGPUStringView text);
+    [[nodiscard]] std::string toString(WGPUStringView text);
 }

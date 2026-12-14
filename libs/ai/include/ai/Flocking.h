@@ -94,7 +94,7 @@ namespace ai
         template<class Rule, class... Args>
         Rule* addRule(Args&&... args)
         {
-            auto pRule = std::make_unique<Rule>(std::forward<Args>(args)...);
+            std::unique_ptr<Rule> pRule = std::make_unique<Rule>(std::forward<Args>(args)...);
             Rule* pRaw = pRule.get();
             mRules.push_back(std::move(pRule));
             return pRaw;

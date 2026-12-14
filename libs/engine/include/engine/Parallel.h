@@ -5,6 +5,6 @@
 namespace engine
 {
     // Splits a loop across the CPU's cores, giving body(first, end) a range at a time, and returns once all are done.
-    // Ranges run together, so each may only write its own items and mustn't draw.
+    // Ranges run together, so each may only write its own items and mustn't draw or throw.
     void parallelFor(int count, const std::function<void(int first, int end)>& body, int minPerRange = 1); // Splits into no less than this
 }

@@ -149,12 +149,15 @@ namespace cyclone
 
         void detonate(const Vector3& position);
         void advance(real duration);
-        bool isActive() const;
+        [[nodiscard]] bool isActive() const;
         real getTimePassed() const { return timePassed; }
 
         void updateForce(RigidBody* body, real duration) override;
 
     private:
+        // The rising air above the blast
+        void addConvection(RigidBody* body, const Vector3& away, real t) const;
+
         real timePassed = REAL_MAX; // Nothing happens until detonate()
     };
 }

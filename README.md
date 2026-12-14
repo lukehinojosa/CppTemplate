@@ -33,7 +33,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/vendor/` | Third-party code: raylib, Dear ImGui, rlImGui, FastNoiseLite |
 | `tests/` | Unit tests for every library |
 | `server/` | The WebSocket relay server |
-| `tools/` | The install script, and `make_audio`, which makes the game's sounds and music |
+| `tools/` | The install script, the coding rule checks, and `make_audio`, which makes the game's sounds and music |
 
 ## Screen sizes, phones and gamepads
 
@@ -54,6 +54,7 @@ Windows 10/11, from the repo folder in File Explorer:
 
 ## Working together
 
+- Code follows [CODING_STANDARD.md](CODING_STANDARD.md), ten rules based on NASA's Power of 10. `python tools/check_rules.py` checks them, and CI does too.
 - Pull before starting work, so the partner's latest changes are included.
 - Commit small, self-contained changes with a message saying what changed.
 - Push once the project builds and runs.

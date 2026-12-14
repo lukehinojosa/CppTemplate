@@ -1,9 +1,15 @@
 #include "joints.h"
 
+#include "core/Assert.h"
+
 using namespace cyclone;
 
 void Joint::set(RigidBody* a, const Vector3& aPosition, RigidBody* b, const Vector3& bPosition, real allowedError)
 {
+    if (!CORE_ASSERT(allowedError >= 0) || !CORE_ASSERT(a != nullptr && a != b))
+    {
+        return;
+    }
     body[0] = a;
     body[1] = b;
     position[0] = aPosition;
@@ -13,6 +19,11 @@ void Joint::set(RigidBody* a, const Vector3& aPosition, RigidBody* b, const Vect
 
 Vector3 Joint::getWorldPosition(int index) const
 {
+    CORE_ASSERT(isFinite(position[index]));
+    if (!CORE_ASSERT(index == 0 || index == 1))
+    {
+        return Vector3();
+    }
     if (body[index] == nullptr)
     {
         return position[index];
@@ -22,6 +33,10 @@ Vector3 Joint::getWorldPosition(int index) const
 
 unsigned Joint::addContact(Contact* contact, unsigned limit) const
 {
+    if (!CORE_ASSERT(contact != nullptr) || !CORE_ASSERT(error >= 0))
+    {
+        return 0;
+    }
     if (limit == 0 || body[0] == nullptr)
     {
         return 0;
@@ -59,6 +74,14 @@ namespace
 
     JointSide jointSide(RigidBody* pBody, const Vector3& worldPoint)
     {
+        if (!CORE_ASSERT(pBody == nullptr || pBody->getInverseMass() >= 0))
+        {
+            return JointSide();
+        }
+        if (!CORE_ASSERT(isFinite(worldPoint)))
+        {
+            return JointSide();
+        }
         JointSide side;
         if (pBody != nullptr && pBody->hasFiniteMass())
         {
@@ -73,8 +96,14 @@ namespace
     // The impulse that changes the gap between the two joint points by exactly wanted
     Vector3 jointImpulse(const JointSide& a, const JointSide& b, const Vector3& wanted)
     {
+        if (!CORE_ASSERT(isFinite(wanted)) || !CORE_ASSERT(a.pBody != nullptr || b.pBody != nullptr))
+        {
+            return Vector3();
+        }
+
         Matrix3 k;
-        for (const JointSide* pSide : { &a, &b })
+        const JointSide* sides[2] = { &a, &b };
+        for (const JointSide* pSide : sides)
         {
             if (pSide->pBody == nullptr)
             {
@@ -92,7 +121,8 @@ namespace
             k.data[8] += pSide->inverseMass;
         }
         const real* d = k.data;
-        const real determinant = d[0] * (d[4] * d[8] - d[5] * d[7]) - d[1] * (d[3] * d[8] - d[5] * d[6]) + d[2] * (d[3] * d[7] - d[4] * d[6]);
+        const real determinant =
+            d[0] * (d[4] * d[8] - d[5] * d[7]) - d[1] * (d[3] * d[8] - d[5] * d[6]) + d[2] * (d[3] * d[7] - d[4] * d[6]);
         if (real_abs(determinant) < (real)1e-12)
         {
             return Vector3();
@@ -102,12 +132,21 @@ namespace
 
     Vector3 velocityAtPoint(const RigidBody* pBody, const Vector3& arm)
     {
+        if (!CORE_ASSERT(pBody != nullptr))
+        {
+            return Vector3();
+        }
         return pBody->getLinearVelocity() + pBody->getAngularVelocity() % arm;
     }
 }
 
 bool Joint::prepare() const
 {
+    if (!CORE_ASSERT(body[0] != nullptr || body[1] != nullptr) || !CORE_ASSERT(body[0] != body[1]))
+    {
+        return false;
+    }
+
     const bool moves0 = body[0] != nullptr && body[0]->hasFiniteMass();
     const bool moves1 = body[1] != nullptr && body[1]->hasFiniteMass();
     if (!moves0 && !moves1)
@@ -133,6 +172,11 @@ bool Joint::prepare() const
 
 void Joint::solveVelocity() const
 {
+    if (!CORE_ASSERT(body[0] != body[1]))
+    {
+        return;
+    }
+
     const JointSide a = jointSide(body[0], getWorldPosition(0));
     const JointSide b = jointSide(body[1], getWorldPosition(1));
 
@@ -147,6 +191,7 @@ void Joint::solveVelocity() const
     }
 
     const Vector3 impulse = jointImpulse(a, b, relativeVelocity);
+    CORE_ASSERT(isFinite(impulse));
     if (a.pBody != nullptr)
     {
         a.pBody->setLinearVelocity(a.pBody->getLinearVelocity() + impulse * a.inverseMass);
@@ -161,6 +206,11 @@ void Joint::solveVelocity() const
 
 real Joint::solvePosition() const
 {
+    if (!CORE_ASSERT(body[0] != body[1]) || !CORE_ASSERT(error >= 0))
+    {
+        return 0;
+    }
+
     const Vector3 point0 = getWorldPosition(0);
     const Vector3 point1 = getWorldPosition(1);
     Vector3 gap = point1 - point0;

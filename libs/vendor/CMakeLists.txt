@@ -22,6 +22,9 @@ add_library(rlImGui STATIC rlImGui/rlImGui.cpp)
 target_include_directories(rlImGui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/rlImGui)
 target_link_libraries(rlImGui PUBLIC raylib imgui)
 
+# Their headers are included as system ones, so our own warning flags skip them
+set_target_properties(raylib imgui rlImGui PROPERTIES SYSTEM ON)
+
 # Single-header noise library (MIT, Jordan Peck)
 add_library(FastNoiseLite INTERFACE)
 target_include_directories(FastNoiseLite SYSTEM INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/FastNoiseLite)

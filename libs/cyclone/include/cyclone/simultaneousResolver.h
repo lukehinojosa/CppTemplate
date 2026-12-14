@@ -42,6 +42,11 @@ namespace cyclone
             Vector3 localPoint; // On body[0], for matching against last frame
         };
 
+        // The steps of resolveContacts(). makeRow returns false for a contact that nothing can move.
+        [[nodiscard]] bool makeRow(const Contact& contact, real duration, Row& row) const;
+        void warmStart(Row& row) const;
+        void solveRow(Row& row) const;
+
         void applyImpulse(Row& row, const Vector3& impulse) const;
         Vector3 relativeVelocity(const Row& row) const;
         real effectiveMass(const Row& row, const Vector3& direction) const;

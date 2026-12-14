@@ -1,6 +1,5 @@
-#ifdef TEMPLATE_HAS_CONFIG
 #include <core/Config.h>
-#endif
+#include <engine/RunGame.h>
 
 #include "Game.h"
 
@@ -9,24 +8,18 @@ int main()
     // Window and timing settings come from config/game.yaml; missing keys keep these defaults
     engine::GameConfig settings;
     settings.title = "Game";
-#ifdef TEMPLATE_HAS_CONFIG
     core::Config config;
-    config.load(core::Config::findFile("game.yaml", "GAME_CONFIG"));
+    if (!config.load(core::Config::findFile("game.yaml", "GAME_CONFIG")))
+    {
+        TraceLog(LOG_WARNING, "No settings file, so everything is at its default");
+    }
     settings.title = config.get<std::string>("window.title", settings.title);
     settings.width = config.get("window.width", settings.width);
     settings.height = config.get("window.height", settings.height);
     settings.fixedHz = config.get("physics.fixed_hz", settings.fixedHz);
     settings.frameLog = config.get("debug.frame_log", settings.frameLog);
     settings.masterVolume = config.get("audio.master_volume", settings.masterVolume);
-#endif
 
-#ifdef __EMSCRIPTEN__
-    // Heap allocated because run() never returns on the web and main's stack is unwound
-    Game* pGame = new Game(settings);
-    pGame->run();
-#else
-    Game game(settings);
-    game.run();
-#endif
+    engine::runGame<Game>(settings);
     return 0;
 }

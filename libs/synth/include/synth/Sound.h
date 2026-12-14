@@ -7,6 +7,8 @@
 #include <utility>
 #include <vector>
 
+#include "core/Result.h"
+
 namespace synth
 {
     constexpr int RATE = 48000; // Samples a second while building; finishing brings it down
@@ -93,10 +95,10 @@ namespace synth
     Sound brass(float frequency, float seconds);
     Sound bass(float frequency, float seconds);
 
-    // A piano key's number from a name such as "C4", "F#5" or "Bb3", where A4 is 69. Throws std::invalid_argument for
-    // anything else.
-    int pitchOf(const std::string& name);
+    // A piano key's number from a name such as "C4", "F#5" or "Bb3", where A4 is 69. Fails for anything else.
+    core::Result<int> pitchOf(const std::string& name);
     float frequencyOf(float pitch);
+    // For a name written in the code: a wrong one fails a check and gives A4's
     float noteFrequency(const std::string& name);
 
     struct Note
@@ -107,9 +109,10 @@ namespace synth
     };
 
     // Notes one after another, such as "C5:3 -:1 E5:4/3": a name or "-" for a rest, then how many beats it lasts.
-    // Throws std::invalid_argument when it can't be read.
-    std::vector<Note> readNotes(const std::string& text);
+    // Fails, saying why, when it can't be read.
+    core::Result<std::vector<Note>> readNotes(const std::string& text);
 
-    // A short tune of brass over a bass line, both in readNotes' form; beat is in seconds
+    // A short tune of brass over a bass line, both in readNotes' form; beat is in seconds. A line that can't be read is left
+    // out and fails a check.
     Sound jingle(float beat, const std::string& lead, const std::string& low = "", float tail = 0.5f);
 }

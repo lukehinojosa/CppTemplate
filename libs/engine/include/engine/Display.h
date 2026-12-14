@@ -2,6 +2,12 @@
 
 namespace engine
 {
+    enum class Pointer
+    {
+        MOUSE,
+        FINGER // Bigger, so fingers can hit things
+    };
+
     // The window size the GUI is laid out for. Other sizes scale the whole GUI to take up the same share of the screen.
     constexpr float UI_WIDTH = 1280.0f;
     constexpr float UI_HEIGHT = 720.0f;
@@ -14,7 +20,7 @@ namespace engine
     float uiScale();
 
     // The same for a screen of a given size, limited by whichever way it's tighter
-    float uiScaleFor(int width, int height, bool forTouch = false);
+    float uiScaleFor(int width, int height, Pointer pointer = Pointer::MOUSE);
 
     // Canvas pixels per browser pixel: above 1 on phones and other dense screens, up to 3 so huge ones don't cost too
     // much to fill. Always 1 on desktop.

@@ -1,9 +1,17 @@
 #include "particle.h"
 
+#include <cmath>
+
+#include "core/Assert.h"
+
 using namespace cyclone2d;
 
 void Particle::integrate(real dt)
 {
+    if (!CORE_ASSERT(std::isfinite(dt)) || !CORE_ASSERT(m_inverseMass >= 0))
+    {
+        return;
+    }
     if (m_inverseMass <= 0 || dt <= 0)
     {
         clearAccumulator();
@@ -24,5 +32,9 @@ void Particle::integrate(real dt)
 
 void Particle::setMass(real mass)
 {
+    if (!CORE_ASSERT(std::isfinite(mass)))
+    {
+        return;
+    }
     m_inverseMass = mass <= 0 ? 0 : ((real)1.0) / mass;
 }

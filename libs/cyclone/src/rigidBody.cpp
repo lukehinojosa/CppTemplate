@@ -1,10 +1,16 @@
 #include "rigidBody.h"
 
+#include <cmath>
+
+#include "core/Assert.h"
+
 using namespace cyclone;
 
 // A transform matrix from a position and orientation (chapter 10)
 static void calculateTransformMatrix(Matrix4& transformMatrix, Vector3 position, Quaternion orientation)
 {
+    CORE_ASSERT(std::isfinite(orientation.r + orientation.i + orientation.j + orientation.k));
+    CORE_ASSERT(isFinite(position));
     transformMatrix.data[0] = 1 - 2 * orientation.j * orientation.j - 2 * orientation.k * orientation.k;
     transformMatrix.data[1] = 2 * orientation.i * orientation.j - 2 * orientation.r * orientation.k;
     transformMatrix.data[2] = 2 * orientation.i * orientation.k + 2 * orientation.r * orientation.j;
@@ -32,11 +38,19 @@ real RigidBody::sleepEpsilon = (real)0.3;
 
 void RigidBody::setInertiaTensor(const Matrix3& inertiaTensor)
 {
+    if (!CORE_ASSERT(inertiaTensor.data[0] >= 0 && inertiaTensor.data[4] >= 0 && inertiaTensor.data[8] >= 0))
+    {
+        return;
+    }
     m_inverseInertiaTensor.setInverse(inertiaTensor);
 }
 
 void RigidBody::setLinearVelocity(Vector3 v)
 {
+    if (!CORE_ASSERT(isFinite(v)))
+    {
+        return;
+    }
     m_linearVelocity = v;
     if (!m_isAwake && v.squareMagnitude() > 0)
     {
@@ -46,6 +60,10 @@ void RigidBody::setLinearVelocity(Vector3 v)
 
 void RigidBody::setAngularVelocity(Vector3 w)
 {
+    if (!CORE_ASSERT(isFinite(w)))
+    {
+        return;
+    }
     m_angularVelocity = w;
     if (!m_isAwake && w.squareMagnitude() > 0)
     {
@@ -75,11 +93,16 @@ Vector3 RigidBody::getDirectionInLocalSpace(const Vector3& worldDirection) const
 
 void RigidBody::integrate(real dt)
 {
-    integrate(dt, true);
+    integrate(dt, FallingAsleep::ALLOWED);
 }
 
-void RigidBody::integrate(real dt, bool allowSleep)
+void RigidBody::integrate(real dt, FallingAsleep sleep)
 {
+    if (!CORE_ASSERT(std::isfinite(dt)) || !CORE_ASSERT(m_inverseMass >= 0))
+    {
+        return;
+    }
+
     // A sleeping body doesn't move until something wakes it. Forces still clear, so they don't pile up.
     if (!m_isAwake)
     {
@@ -119,23 +142,34 @@ void RigidBody::integrate(real dt, bool allowSleep)
 
     if (m_canSleep)
     {
-        // A recency-weighted average, so one slow frame doesn't put a moving body to sleep
-        const real currentMotion = m_linearVelocity.squareMagnitude() + m_angularVelocity.squareMagnitude();
-        const real bias = real_pow((real)0.5, dt);
-        m_motion = bias * m_motion + (1 - bias) * currentMotion;
-        if (allowSleep && m_motion < sleepEpsilon)
-        {
-            setAwake(false);
-        }
-        else if (m_motion > 10 * sleepEpsilon)
-        {
-            m_motion = 10 * sleepEpsilon;
-        }
+        updateMotion(dt, sleep);
+    }
+}
+
+void RigidBody::updateMotion(real dt, FallingAsleep sleep)
+{
+    // A recency-weighted average, so one slow frame doesn't put a moving body to sleep
+    const real currentMotion = m_linearVelocity.squareMagnitude() + m_angularVelocity.squareMagnitude();
+    const real bias = real_pow((real)0.5, dt);
+    m_motion = bias * m_motion + (1 - bias) * currentMotion;
+    CORE_ASSERT(m_motion >= 0);
+    CORE_ASSERT(sleepEpsilon > 0);
+    if (sleep == FallingAsleep::ALLOWED && m_motion < sleepEpsilon)
+    {
+        setAwake(false);
+    }
+    else if (m_motion > 10 * sleepEpsilon)
+    {
+        m_motion = 10 * sleepEpsilon;
     }
 }
 
 void RigidBody::setMass(real mass)
 {
+    if (!CORE_ASSERT(std::isfinite(mass)))
+    {
+        return;
+    }
     if (mass <= 0)
     {
         m_inverseMass = 0;
@@ -148,12 +182,20 @@ void RigidBody::setMass(real mass)
 
 void RigidBody::addForce(Vector3 force)
 {
+    if (!CORE_ASSERT(isFinite(force)))
+    {
+        return;
+    }
     m_forceAccum += force;
     wakeIfAsleep();
 }
 
 void RigidBody::addForceAtPoint(Vector3 force, Vector3 point)
 {
+    if (!CORE_ASSERT(isFinite(force)) || !CORE_ASSERT(isFinite(point)))
+    {
+        return;
+    }
     Vector3 leverArm = point - m_position;
     m_forceAccum += force;
     m_torqueAccum += leverArm % force;
@@ -167,6 +209,10 @@ void RigidBody::addForceAtBodyPoint(Vector3 force, Vector3 localPoint)
 
 void RigidBody::addTorque(Vector3 torque)
 {
+    if (!CORE_ASSERT(isFinite(torque)))
+    {
+        return;
+    }
     m_torqueAccum += torque;
     wakeIfAsleep();
 }
@@ -182,6 +228,7 @@ void RigidBody::wakeIfAsleep()
 
 void RigidBody::setAwake(bool awake)
 {
+    CORE_ASSERT(sleepEpsilon > 0);
     if (awake)
     {
         m_isAwake = true;
@@ -212,6 +259,7 @@ void RigidBody::clearAccumulators()
 
 Matrix3 RigidBody::getInverseInertiaTensorWorld() const
 {
+    CORE_ASSERT(isFinite(m_position));
     const Matrix4 transform = getTransformationMatrix();
     Matrix3 rotation(transform.data[0], transform.data[1], transform.data[2], transform.data[4], transform.data[5], transform.data[6],
                      transform.data[8], transform.data[9], transform.data[10]);

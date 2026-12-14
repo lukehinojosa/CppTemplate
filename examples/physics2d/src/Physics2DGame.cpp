@@ -1,11 +1,15 @@
 #include "Physics2DGame.h"
 
 #include <algorithm>
+#include <array>
 #include <utility>
 
 #include <imgui.h>
 
+#include <core/Platform.h>
 #include <engine/Conversions.h>
+
+#include "core/Assert.h"
 
 using cyclone2d::real;
 using engine::toCyclone;
@@ -17,6 +21,9 @@ namespace
     constexpr float kViewHalfWidth = 11.0f;
     constexpr float kViewHeight = 15.0f;
     constexpr float kWallX = 10.0f;
+
+    constexpr std::size_t MAX_SHAPES = 300;
+    constexpr std::size_t MAX_CORNERS = 16; // On one drawn shape
 
     Color randomColor()
     {
@@ -32,11 +39,14 @@ Physics2DGame::Physics2DGame(engine::GameConfig config, Physics2DSettings physic
 
 void Physics2DGame::onInit()
 {
+    mShapes.reserve(MAX_SHAPES);
+    mWorld.bodies.reserve(MAX_SHAPES);
     resetScene();
 }
 
 void Physics2DGame::resetScene()
 {
+    CORE_ASSERT(mpDragged == nullptr || mpDragSpring != nullptr);
     // Clear the world's pointers before what they point at is destroyed
     stopDrag();
     mWorld.bodies.clear();
@@ -51,7 +61,7 @@ void Physics2DGame::resetScene()
     mScenery.push_back(std::make_unique<c2::PlaneCollider>(c2::Vector2(0, 1), (real)0));
     mScenery.push_back(std::make_unique<c2::PlaneCollider>(c2::Vector2(1, 0), (real)-kWallX));
     mScenery.push_back(std::make_unique<c2::PlaneCollider>(c2::Vector2(-1, 0), (real)-kWallX));
-    for (const auto& pPlane : mScenery)
+    for (const std::unique_ptr<c2::Collider>& pPlane : mScenery)
     {
         mWorld.colliders.push_back(pPlane.get());
     }
@@ -76,11 +86,15 @@ void Physics2DGame::resetScene()
     addPolygon({ -5.0f, 6.5f }, 6, 0.5f, PURPLE);
 
     addChain({ 6.0f, 12.0f }, 4);
+    CORE_ASSERT(mWorld.bodies.size() == mShapes.size());
+    CORE_ASSERT(mJoints.size() == 4);
 }
 
 Shape2D& Physics2DGame::addShape(std::unique_ptr<c2::Collider> pCollider, c2::Vector2 position, real angle, real mass, Color color)
 {
-    auto pShape = std::make_unique<Shape2D>();
+    CORE_ASSERT(pCollider != nullptr);
+    CORE_ASSERT(mass > 0);
+    std::unique_ptr<Shape2D> pShape = std::make_unique<Shape2D>();
     pShape->body.setPosition(position);
     pShape->body.setOrientation(angle);
     pShape->body.setMass(mass);
@@ -114,7 +128,9 @@ Shape2D& Physics2DGame::addCircle(c2::Vector2 position, real radius, Color color
 
 Shape2D& Physics2DGame::addPolygon(c2::Vector2 position, int sides, real radius, Color color, real angle)
 {
-    auto pPolygon = std::make_unique<c2::PolygonCollider>(c2::PolygonCollider::regular(sides, radius));
+    CORE_ASSERT(sides >= 3 && sides <= (int)MAX_CORNERS);
+    CORE_ASSERT(radius > 0);
+    std::unique_ptr<c2::PolygonCollider> pPolygon = std::make_unique<c2::PolygonCollider>(c2::PolygonCollider::regular(sides, radius));
     const real mass = pPolygon->getArea();
     const real inertia = pPolygon->computeInertia(mass);
     Shape2D& shape = addShape(std::move(pPolygon), position, angle, mass, color);
@@ -124,8 +140,9 @@ Shape2D& Physics2DGame::addPolygon(c2::Vector2 position, int sides, real radius,
 
 void Physics2DGame::addStaticBox(c2::Vector2 position, c2::Vector2 halfSize, real angle)
 {
+    CORE_ASSERT(halfSize.x > 0 && halfSize.y > 0);
     // No body: the offset places it in the world
-    auto pBox = std::make_unique<c2::BoxCollider>(halfSize);
+    std::unique_ptr<c2::BoxCollider> pBox = std::make_unique<c2::BoxCollider>(halfSize);
     pBox->offset = c2::Transform(position, angle);
     mWorld.colliders.push_back(pBox.get());
     mScenery.push_back(std::move(pBox));
@@ -133,6 +150,11 @@ void Physics2DGame::addStaticBox(c2::Vector2 position, c2::Vector2 halfSize, rea
 
 void Physics2DGame::addChain(c2::Vector2 anchor, int links)
 {
+    if (!CORE_ASSERT(links > 0) || !CORE_ASSERT(anchor.y > 0))
+    {
+        return;
+    }
+
     // Each joint sits in the gap between two links, so neighbours don't collide where they meet
     const c2::Vector2 halfSize(0.4f, 0.08f);
     const real reach = halfSize.x + (real)0.1;
@@ -147,7 +169,7 @@ void Physics2DGame::addChain(c2::Vector2 anchor, int links)
         link.body.setLinearDamping(0.5f);
         link.body.setAngularDamping(0.5f);
 
-        auto pJoint = std::make_unique<c2::Joint>();
+        std::unique_ptr<c2::Joint> pJoint = std::make_unique<c2::Joint>();
         pJoint->set(&link.body, c2::Vector2(-reach, 0), pPrevious, previousPoint);
         mWorld.joints.push_back(pJoint.get());
         mJoints.push_back(std::move(pJoint));
@@ -159,6 +181,12 @@ void Physics2DGame::addChain(c2::Vector2 anchor, int links)
 
 void Physics2DGame::spawn(SpawnKind kind, c2::Vector2 position)
 {
+    CORE_ASSERT(position.x == position.x && position.y == position.y);
+    if (mShapes.size() >= MAX_SHAPES)
+    {
+        return;
+    }
+
     const real angle = (real)GetRandomValue(0, 314) / 100;
     switch (kind)
     {
@@ -172,17 +200,23 @@ void Physics2DGame::spawn(SpawnKind kind, c2::Vector2 position)
         addPolygon(position, GetRandomValue(3, 8), (real)GetRandomValue(35, 65) / 100, randomColor(), angle);
         break;
     }
+    CORE_ASSERT(mShapes.size() <= MAX_SHAPES);
 }
 
 void Physics2DGame::startDrag(c2::Vector2 worldPoint)
 {
+    if (!CORE_ASSERT(mpDragged == nullptr) || !CORE_ASSERT(mpDragSpring == nullptr))
+    {
+        return;
+    }
+
     c2::Collider* pHit = mWorld.findColliderAt(worldPoint);
     if (pHit == nullptr || pHit->pBody == nullptr)
     {
         spawn(mSpawnKind, worldPoint);
         return;
     }
-    for (const auto& pShape : mShapes)
+    for (const std::unique_ptr<Shape2D>& pShape : mShapes)
     {
         if (&pShape->body == pHit->pBody)
         {
@@ -200,6 +234,7 @@ void Physics2DGame::startDrag(c2::Vector2 worldPoint)
                                                          (real)0, 12 * mass);
     mWorld.forces.add(&mpDragged->body, mpDragSpring.get());
     mpDragged->body.setAwake(true);
+    CORE_ASSERT(mass > 0);
 }
 
 void Physics2DGame::stopDrag()
@@ -214,7 +249,11 @@ void Physics2DGame::stopDrag()
 
 void Physics2DGame::onFixedUpdate(double dt)
 {
-    for (const auto& pShape : mShapes)
+    if (!CORE_ASSERT(dt > 0.0) || !CORE_ASSERT(mWorld.bodies.size() == mShapes.size()))
+    {
+        return;
+    }
+    for (const std::unique_ptr<Shape2D>& pShape : mShapes)
     {
         pShape->previousPosition = pShape->body.getPosition();
         pShape->previousAngle = pShape->body.getOrientation();
@@ -224,6 +263,7 @@ void Physics2DGame::onFixedUpdate(double dt)
 
 void Physics2DGame::onUpdate(double, double alpha)
 {
+    CORE_ASSERT(alpha >= 0.0 && alpha <= 1.0);
     mAlpha = (float)alpha;
     updateView();
 
@@ -266,12 +306,11 @@ void Physics2DGame::onUpdate(double, double alpha)
     {
         resetScene();
     }
-#ifndef __EMSCRIPTEN__
-    if (IsKeyPressed(KEY_ESCAPE))
+    if (!core::IS_WEB && IsKeyPressed(KEY_ESCAPE))
     {
         requestQuit();
     }
-#endif
+    CORE_ASSERT(mPixelsPerMetre > 0.0f);
 }
 
 void Physics2DGame::updateView()
@@ -294,6 +333,11 @@ c2::Vector2 Physics2DGame::toWorld(Vector2 screenPoint) const
 
 void Physics2DGame::drawCollider(const c2::Collider& collider, const c2::Transform& pose, Color color) const
 {
+    if (!CORE_ASSERT(mPixelsPerMetre > 0.0f))
+    {
+        return;
+    }
+
     const Color outline = ColorBrightness(color, -0.5f);
     if (collider.type == c2::ColliderType::Circle)
     {
@@ -303,7 +347,8 @@ void Physics2DGame::drawCollider(const c2::Collider& collider, const c2::Transfo
         DrawCircleLinesV(centre, radius, outline);
 
         // A spoke, so rolling shows
-        DrawLineEx(centre, toScreen(pose.transform(c2::Vector2(static_cast<const c2::CircleCollider&>(collider).radius, 0))), 2.0f, outline);
+        DrawLineEx(centre, toScreen(pose.transform(c2::Vector2(static_cast<const c2::CircleCollider&>(collider).radius, 0))), 2.0f,
+                   outline);
         return;
     }
     if (collider.type != c2::ColliderType::Polygon)
@@ -312,30 +357,40 @@ void Physics2DGame::drawCollider(const c2::Collider& collider, const c2::Transfo
     }
 
     // Counter-clockwise in the world stays counter-clockwise on screen, which is the order raylib's fan wants
-    const auto& vertices = static_cast<const c2::PolygonCollider&>(collider).getVertices();
-    std::vector<Vector2> points;
-    points.push_back(toScreen(pose.position));
-    for (const c2::Vector2& vertex : vertices)
+    const std::vector<c2::Vector2>& vertices = static_cast<const c2::PolygonCollider&>(collider).getVertices();
+    if (!CORE_ASSERT(vertices.size() >= 3 && vertices.size() <= MAX_CORNERS))
     {
-        points.push_back(toScreen(pose.transform(vertex)));
+        return;
     }
-    points.push_back(points[1]);
-    DrawTriangleFan(points.data(), (int)points.size(), color);
-    DrawLineStrip(points.data() + 1, (int)points.size() - 1, outline);
+    std::array<Vector2, MAX_CORNERS + 2> points{};
+    points[0] = toScreen(pose.position);
+    for (std::size_t i = 0; i < vertices.size(); i++)
+    {
+        points[i + 1] = toScreen(pose.transform(vertices[i]));
+    }
+    points[vertices.size() + 1] = points[1];
+    const int count = (int)vertices.size() + 2;
+    DrawTriangleFan(points.data(), count, color);
+    DrawLineStrip(points.data() + 1, count - 1, outline);
 }
 
 void Physics2DGame::onDraw2D()
 {
+    if (!CORE_ASSERT(mPixelsPerMetre > 0.0f) || !CORE_ASSERT(mScenery.size() >= 3))
+    {
+        return;
+    }
+
     const Color sceneryColor{ 90, 96, 108, 255 };
     DrawRectangleV(toScreen({ -kWallX - 2, 0 }), { (2 * kWallX + 4) * mPixelsPerMetre, 2 * mPixelsPerMetre }, sceneryColor);
     DrawRectangleV(toScreen({ -kWallX - 2, kViewHeight }), { 2 * mPixelsPerMetre, kViewHeight * mPixelsPerMetre }, sceneryColor);
     DrawRectangleV(toScreen({ kWallX, kViewHeight }), { 2 * mPixelsPerMetre, kViewHeight * mPixelsPerMetre }, sceneryColor);
-    for (const auto& pCollider : mScenery)
+    for (const std::unique_ptr<c2::Collider>& pCollider : mScenery)
     {
         drawCollider(*pCollider, pCollider->offset, sceneryColor);
     }
 
-    for (const auto& pShape : mShapes)
+    for (const std::unique_ptr<Shape2D>& pShape : mShapes)
     {
         // Physics runs at a fixed rate, so draw each shape between its last two poses
         const c2::Vector2 position = pShape->previousPosition + (pShape->body.getPosition() - pShape->previousPosition) * (real)mAlpha;
@@ -344,7 +399,7 @@ void Physics2DGame::onDraw2D()
         drawCollider(*pShape->pCollider, c2::Transform(position, angle) * pShape->pCollider->offset, color);
     }
 
-    for (const auto& pJoint : mJoints)
+    for (const std::unique_ptr<c2::Joint>& pJoint : mJoints)
     {
         const Vector2 a = toScreen(pJoint->getWorldPosition(0));
         const Vector2 b = toScreen(pJoint->getWorldPosition(1));
@@ -352,6 +407,13 @@ void Physics2DGame::onDraw2D()
         DrawCircleV(b, 3.0f, LIGHTGRAY);
     }
 
+    drawOverlays();
+}
+
+void Physics2DGame::drawOverlays() const
+{
+    CORE_ASSERT(mPixelsPerMetre > 0.0f);
+    CORE_ASSERT(mpDragged == nullptr || mpDragSpring != nullptr);
     if (mpDragged != nullptr)
     {
         const Vector2 grabbed = toScreen(mpDragged->body.getPointInWorldSpace(mpDragSpring->connectionPoint));
@@ -373,6 +435,8 @@ void Physics2DGame::onDraw2D()
 
 void Physics2DGame::onGui()
 {
+    CORE_ASSERT(mWorld.getAwakeCount() <= mShapes.size());
+    CORE_ASSERT(mShapes.size() <= MAX_SHAPES);
     ImGui::SetNextWindowPos({ 10.0f, 10.0f }, ImGuiCond_FirstUseEver);
     ImGui::Begin("2D Physics");
     ImGui::Text("Bodies: %d (%u awake)", (int)mShapes.size(), mWorld.getAwakeCount());
@@ -388,11 +452,11 @@ void Physics2DGame::onGui()
 
     float friction = (float)mWorld.friction;
     float restitution = (float)mWorld.restitution;
-    if (ImGui::SliderFloat("Friction", &friction, 0.0f, 1.0f))
+    if (ImGui::SliderFloat("Friction", &friction, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
     {
         mWorld.friction = (real)friction;
     }
-    if (ImGui::SliderFloat("Restitution", &restitution, 0.0f, 1.0f))
+    if (ImGui::SliderFloat("Restitution", &restitution, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
     {
         mWorld.restitution = (real)restitution;
     }

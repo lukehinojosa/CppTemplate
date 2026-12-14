@@ -1,7 +1,6 @@
 #pragma once
 
 #include <map>
-#include <vector>
 
 #include "Event.h"
 #include "Trackable.h"
@@ -14,9 +13,12 @@ namespace core
     class EventSystem : public Trackable
     {
     public:
+        // Most listeners one event type can have
+        static constexpr std::size_t MAX_LISTENERS_PER_EVENT = 64;
+
         static void createInstance();
         static void destroyInstance();
-        static EventSystem* getInstance() { return mspInstance; }
+        [[nodiscard]] static EventSystem* getInstance() { return mspInstance; }
 
         void init();
         void cleanup();
@@ -31,8 +33,10 @@ namespace core
         std::size_t getNumListeners() const { return mListeners.size(); }
 
     private:
+        [[nodiscard]] bool isListening(EventType type, const EventListener* pListener) const;
+
         EventSystem() = default;
-        ~EventSystem() { cleanup(); }
+        ~EventSystem() { mspInstance = nullptr; }
 
         static EventSystem* mspInstance;
         std::multimap<EventType, EventListener*> mListeners;

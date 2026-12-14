@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -12,14 +13,14 @@ struct SoundRecipe
     std::string name;
     synth::Style style;
     float loudness;
-    synth::Sound (*make)();
+    std::function<synth::Sound()> make;
 };
 
 struct SongRecipe
 {
     std::string name;
     synth::SongSettings settings;
-    std::vector<synth::Part> (*write)();
+    std::function<std::vector<synth::Part>()> write;
 };
 
 // Add the game's own to these two lists

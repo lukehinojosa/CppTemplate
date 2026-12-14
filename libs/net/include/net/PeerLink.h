@@ -8,6 +8,12 @@
 
 namespace net
 {
+    enum class Delivery
+    {
+        RELIABLE, // Arrives, in order
+        UNRELIABLE // Quicker, but may not arrive
+    };
+
     enum class PeerEventType
     {
         DESCRIPTION, // The local offer or answer is ready to hand to the other side, candidates and all
@@ -45,13 +51,16 @@ namespace net
         // The starting side, once the answer comes back
         void acceptAnswer(const std::string& answer);
 
-        bool isOpen() const;
-        bool send(const std::uint8_t* data, std::size_t size, bool reliable);
-        bool send(const std::vector<std::uint8_t>& data, bool reliable) { return send(data.data(), data.size(), reliable); }
+        [[nodiscard]] bool isOpen() const;
+        [[nodiscard]] bool send(const std::uint8_t* data, std::size_t size, Delivery delivery);
+        [[nodiscard]] bool send(const std::vector<std::uint8_t>& data, Delivery delivery)
+        {
+            return send(data.data(), data.size(), delivery);
+        }
         void close();
 
         // Returns false once the queue is empty
-        bool pollEvent(PeerEvent& outEvent);
+        [[nodiscard]] bool pollEvent(PeerEvent& outEvent);
 
         struct Impl;
 

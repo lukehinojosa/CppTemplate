@@ -49,6 +49,8 @@ namespace cyclone2d
 
         void prepareContacts(const Contact* contacts, unsigned numContacts, real duration);
         void adjustPositions();
+        // The contact with the highest value of one kind, if any is above the smallest worth fixing
+        [[nodiscard]] ContactState* findWorst(real ContactState::* value, real smallest);
         void adjustVelocities(real duration);
 
         Vector2 calculateLocalVelocity(const ContactState& c, int bodyIndex, real duration) const;

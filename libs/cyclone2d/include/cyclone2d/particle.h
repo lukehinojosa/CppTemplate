@@ -32,7 +32,7 @@ namespace cyclone2d
         real getInverseMass() const { return m_inverseMass; }
         void setInverseMass(real inverseMass) { m_inverseMass = inverseMass; }
         real getMass() const { return (m_inverseMass <= 0) ? REAL_MAX : ((real)1.0) / m_inverseMass; }
-        bool hasFiniteMass() const { return m_inverseMass > 0; }
+        [[nodiscard]] bool hasFiniteMass() const { return m_inverseMass > 0; }
 
         // Forces last until the next integrate()
         void addForce(Vector2 force) { m_forceAccum += force; }

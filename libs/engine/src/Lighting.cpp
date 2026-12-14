@@ -11,6 +11,8 @@
 #include <raymath.h>
 #include <rlgl.h>
 
+#include "core/Assert.h"
+
 namespace engine
 {
     namespace
@@ -28,8 +30,41 @@ namespace engine
         }
     }
 
+    namespace
+    {
+        // Point lights laid out the way the shader wants them
+        struct PointLightValues
+        {
+            int count = 0;
+            Vector3 positions[Lighting::MAX_POINT_LIGHTS]{};
+            Vector3 colors[Lighting::MAX_POINT_LIGHTS]{};
+            float ranges[Lighting::MAX_POINT_LIGHTS]{};
+        };
+
+        PointLightValues collect(const std::vector<PointLight>& lights)
+        {
+            PointLightValues values;
+            values.count = std::min((int)lights.size(), Lighting::MAX_POINT_LIGHTS);
+            for (int i = 0; i < values.count; i++)
+            {
+                const PointLight& light = lights[i];
+                CORE_ASSERT(light.range >= 0.0f);
+                CORE_ASSERT(light.intensity >= 0.0f);
+                values.positions[i] = light.position;
+                values.colors[i] = colorToVector(light.color, light.intensity);
+                values.ranges[i] = std::max(light.range, 0.01f);
+            }
+            return values;
+        }
+    }
+
     bool Lighting::init(int shadowMapSize)
     {
+        if (!CORE_ASSERT(mShader.id == 0) || !CORE_ASSERT(shadowMapSize >= 0))
+        {
+            return false;
+        }
+
         mShader = loadPortableShader(shaders::LIT_VERT, shaders::LIT_FRAG);
         if (mShader.id == 0 || mShader.id == rlGetShaderIdDefault())
         {
@@ -67,14 +102,22 @@ namespace engine
             return true;
         }
 
+        createShadowMap(shadowMapSize);
+        return true;
+    }
+
+    void Lighting::createShadowMap(int size)
+    {
+        CORE_ASSERT(size > 0);
+        CORE_ASSERT(mShadowMap.id == 0);
         // Depth-only framebuffer: the light's view needs depth and nothing else
-        mShadowMapSize = shadowMapSize;
+        mShadowMapSize = size;
         mShadowMap.id = rlLoadFramebuffer();
-        mShadowMap.texture.width = shadowMapSize;
-        mShadowMap.texture.height = shadowMapSize;
-        mShadowMap.depth.id = rlLoadTextureDepth(shadowMapSize, shadowMapSize, false);
-        mShadowMap.depth.width = shadowMapSize;
-        mShadowMap.depth.height = shadowMapSize;
+        mShadowMap.texture.width = size;
+        mShadowMap.texture.height = size;
+        mShadowMap.depth.id = rlLoadTextureDepth(size, size, false);
+        mShadowMap.depth.width = size;
+        mShadowMap.depth.height = size;
         mShadowMap.depth.mipmaps = 1;
         rlFramebufferAttach(mShadowMap.id, mShadowMap.depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
         mHasShadowMap = rlFramebufferComplete(mShadowMap.id);
@@ -82,11 +125,11 @@ namespace engine
         {
             TraceLog(LOG_WARNING, "LIGHTING: shadow framebuffer incomplete, shadows disabled");
         }
-        return true;
     }
 
     void Lighting::unload()
     {
+        CORE_ASSERT(!mHasShadowMap || mShadowMap.id != 0);
         if (mShadowMap.id != 0)
         {
             rlUnloadFramebuffer(mShadowMap.id);
@@ -109,6 +152,14 @@ namespace engine
 
     bool Lighting::beginShadowPass(Vector3 focus)
     {
+        if (!CORE_ASSERT(mShadowMap.id != 0 || !mHasShadowMap))
+        {
+            return false;
+        }
+        if (!CORE_ASSERT(shadowExtent > 0.0f) || !CORE_ASSERT(Vector3Length(sun.direction) > 0.0f))
+        {
+            return false;
+        }
         if (!mHasShadowMap || !shadowsEnabled)
         {
             return false;
@@ -140,6 +191,10 @@ namespace engine
 
     void Lighting::endShadowPass()
     {
+        if (!CORE_ASSERT(mHasShadowMap))
+        {
+            return;
+        }
         EndMode3D();
         EndTextureMode();
     }
@@ -151,6 +206,11 @@ namespace engine
 
     void Lighting::uploadTo(const Shader& shader, const Camera3D& camera) const
     {
+        if (!CORE_ASSERT(shader.id != 0) || !CORE_ASSERT(Vector3Length(sun.direction) > 0.0f))
+        {
+            return;
+        }
+
         SetShaderValue(shader, GetShaderLocation(shader, "viewPos"), &camera.position, SHADER_UNIFORM_VEC3);
         const Vector3 sunDirection = Vector3Normalize(sun.direction);
         const Vector3 sunColor = colorToVector(sun.color, sun.intensity);
@@ -159,24 +219,19 @@ namespace engine
         SetShaderValue(shader, GetShaderLocation(shader, "sunColor"), &sunColor, SHADER_UNIFORM_VEC3);
         SetShaderValue(shader, GetShaderLocation(shader, "ambientLight"), &ambientLight, SHADER_UNIFORM_VEC3);
 
-        int count = std::min((int)pointLights.size(), MAX_POINT_LIGHTS);
-        Vector3 positions[MAX_POINT_LIGHTS]{};
-        Vector3 colors[MAX_POINT_LIGHTS]{};
-        float ranges[MAX_POINT_LIGHTS]{};
-        for (int i = 0; i < count; i++)
-        {
-            positions[i] = pointLights[i].position;
-            colors[i] = colorToVector(pointLights[i].color, pointLights[i].intensity);
-            ranges[i] = std::max(pointLights[i].range, 0.01f);
-        }
-        SetShaderValue(shader, GetShaderLocation(shader, "pointLightCount"), &count, SHADER_UNIFORM_INT);
-        SetShaderValueV(shader, GetShaderLocation(shader, "pointLightPosition"), positions, SHADER_UNIFORM_VEC3, MAX_POINT_LIGHTS);
-        SetShaderValueV(shader, GetShaderLocation(shader, "pointLightColor"), colors, SHADER_UNIFORM_VEC3, MAX_POINT_LIGHTS);
-        SetShaderValueV(shader, GetShaderLocation(shader, "pointLightRange"), ranges, SHADER_UNIFORM_FLOAT, MAX_POINT_LIGHTS);
+        const PointLightValues lights = collect(pointLights);
+        SetShaderValue(shader, GetShaderLocation(shader, "pointLightCount"), &lights.count, SHADER_UNIFORM_INT);
+        SetShaderValueV(shader, GetShaderLocation(shader, "pointLightPosition"), lights.positions, SHADER_UNIFORM_VEC3, MAX_POINT_LIGHTS);
+        SetShaderValueV(shader, GetShaderLocation(shader, "pointLightColor"), lights.colors, SHADER_UNIFORM_VEC3, MAX_POINT_LIGHTS);
+        SetShaderValueV(shader, GetShaderLocation(shader, "pointLightRange"), lights.ranges, SHADER_UNIFORM_FLOAT, MAX_POINT_LIGHTS);
     }
 
     void Lighting::applyToInstanced(const Camera3D& camera) const
     {
+        if (!CORE_ASSERT(mInstancedShader.id != 0) || !CORE_ASSERT(specularStrength >= 0.0f))
+        {
+            return;
+        }
         const Shader& shader = mInstancedShader;
         uploadTo(shader, camera);
         const int useShadows = mHasShadowMap && shadowsEnabled ? 1 : 0;
@@ -191,6 +246,11 @@ namespace engine
 
     void Lighting::apply(const Camera3D& camera)
     {
+        if (!CORE_ASSERT(mShader.id != 0) || !CORE_ASSERT(Vector3Length(sun.direction) > 0.0f))
+        {
+            return;
+        }
+
         applyToInstanced(camera);
         SetShaderValue(mShader, mLocViewPos, &camera.position, SHADER_UNIFORM_VEC3);
 
@@ -203,20 +263,11 @@ namespace engine
         SetShaderValue(mShader, mLocSpecular, &specularStrength, SHADER_UNIFORM_FLOAT);
         SetShaderValue(mShader, mLocShininess, &shininess, SHADER_UNIFORM_FLOAT);
 
-        int count = std::min((int)pointLights.size(), MAX_POINT_LIGHTS);
-        Vector3 positions[MAX_POINT_LIGHTS]{};
-        Vector3 colors[MAX_POINT_LIGHTS]{};
-        float ranges[MAX_POINT_LIGHTS]{};
-        for (int i = 0; i < count; i++)
-        {
-            positions[i] = pointLights[i].position;
-            colors[i] = colorToVector(pointLights[i].color, pointLights[i].intensity);
-            ranges[i] = std::max(pointLights[i].range, 0.01f);
-        }
-        SetShaderValue(mShader, mLocPointCount, &count, SHADER_UNIFORM_INT);
-        SetShaderValueV(mShader, mLocPointPosition, positions, SHADER_UNIFORM_VEC3, MAX_POINT_LIGHTS);
-        SetShaderValueV(mShader, mLocPointColor, colors, SHADER_UNIFORM_VEC3, MAX_POINT_LIGHTS);
-        SetShaderValueV(mShader, mLocPointRange, ranges, SHADER_UNIFORM_FLOAT, MAX_POINT_LIGHTS);
+        const PointLightValues lights = collect(pointLights);
+        SetShaderValue(mShader, mLocPointCount, &lights.count, SHADER_UNIFORM_INT);
+        SetShaderValueV(mShader, mLocPointPosition, lights.positions, SHADER_UNIFORM_VEC3, MAX_POINT_LIGHTS);
+        SetShaderValueV(mShader, mLocPointColor, lights.colors, SHADER_UNIFORM_VEC3, MAX_POINT_LIGHTS);
+        SetShaderValueV(mShader, mLocPointRange, lights.ranges, SHADER_UNIFORM_FLOAT, MAX_POINT_LIGHTS);
 
         // Batches bring world-space vertices, so they draw with no model matrix of their own
         SetShaderValueMatrix(mShader, mShader.locs[SHADER_LOC_MATRIX_MODEL], MatrixIdentity());

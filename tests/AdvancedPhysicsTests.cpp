@@ -472,7 +472,7 @@ TEST_CASE("Fracturing a box keeps its mass and its motion")
     body.setAngularVelocity(Vector3(0, 2, 0));
 
     const Vector3 half(1, 1, 1);
-    std::vector<BoxFragment> pieces = fractureBox(body, half, Vector3(0.2f, -0.1f, 0.3f));
+    BoxFragments pieces = fractureBox(body, half, Vector3(0.2f, -0.1f, 0.3f));
     REQUIRE(pieces.size() == 8u);
     real mass = 0;
     real volume = 0;
@@ -490,7 +490,7 @@ TEST_CASE("Fracturing a box keeps its mass and its motion")
     // Hit at the middle of a face: no sliver along that axis, so four pieces
     CHECK(fractureBox(body, half, Vector3(1, 0, 0)).size() == 4u);
     // A burst pushes pieces away from the impact
-    std::vector<BoxFragment> burst = fractureBox(body, half, Vector3(0, 0, 0), 0.05f, 3);
+    BoxFragments burst = fractureBox(body, half, Vector3(0, 0, 0), 0.05f, 3);
     for (const BoxFragment& piece : burst)
     {
         const Vector3 base = Vector3(1, 0, 0) + Vector3(0, 2, 0) % (piece.position - body.getPosition());

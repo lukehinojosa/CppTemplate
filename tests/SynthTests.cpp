@@ -57,37 +57,37 @@ namespace
 
 TEST_CASE("Notes are read by name and length")
 {
-    CHECK(synth::pitchOf("A4") == 69);
-    CHECK(synth::pitchOf("C4") == 60);
-    CHECK(synth::pitchOf("F#5") == 78);
-    CHECK(synth::pitchOf("Bb3") == 58);
+    CHECK(synth::pitchOf("A4").getValue() == 69);
+    CHECK(synth::pitchOf("C4").getValue() == 60);
+    CHECK(synth::pitchOf("F#5").getValue() == 78);
+    CHECK(synth::pitchOf("Bb3").getValue() == 58);
     CHECK(synth::noteFrequency("A5") == doctest::Approx(880.0f));
     for (const char* name : { "", "H4", "C", "C#", "4C", "C44" })
     {
-        CHECK_THROWS_AS(synth::pitchOf(name), std::invalid_argument);
+        CHECK_FALSE(synth::pitchOf(name).isOk());
     }
 
-    const std::vector<synth::Note> notes = synth::readNotes("C5:3 -:1 E5:4/3");
+    const std::vector<synth::Note> notes = synth::readNotes("C5:3 -:1 E5:4/3").getValue();
     REQUIRE(notes.size() == 3);
     CHECK(notes[1].pitch < 0);
     CHECK(notes[2].start == doctest::Approx(4.0f));
     CHECK(notes[2].length == doctest::Approx(4.0f / 3.0f));
     for (const char* text : { "C5:", "C5:x", "C5:0", "C5:1/0", "C5:2z", "Q:1" })
     {
-        CHECK_THROWS_AS(synth::readNotes(text), std::invalid_argument);
+        CHECK_FALSE(synth::readNotes(text).getError().empty());
     }
 }
 
 TEST_CASE("Chords hold the right notes")
 {
-    CHECK(synth::Chord("C").pitches(60, 72) == std::vector<int>{ 60, 64, 67 });
-    CHECK(synth::Chord("Am").pitches(57, 69) == std::vector<int>{ 57, 60, 64 });
-    CHECK(synth::Chord("Bb7").pitches(58, 70) == std::vector<int>{ 58, 62, 65, 68 });
-    synth::Chord chord("C");
+    CHECK(synth::Chord::parse("C").getValue().pitches(60, 72) == std::vector<int>{ 60, 64, 67 });
+    CHECK(synth::Chord::parse("Am").getValue().pitches(57, 69) == std::vector<int>{ 57, 60, 64 });
+    CHECK(synth::Chord::parse("Bb7").getValue().pitches(58, 70) == std::vector<int>{ 58, 62, 65, 68 });
+    synth::Chord chord = synth::Chord::parse("C").getValue();
     chord.transpose(-1);
     CHECK(chord.root == 11);
-    CHECK_THROWS_AS(synth::Chord("Cx"), std::invalid_argument);
-    CHECK_THROWS_AS(synth::Chord(""), std::invalid_argument);
+    CHECK_FALSE(synth::Chord::parse("Cx").isOk());
+    CHECK_FALSE(synth::Chord::parse("").isOk());
 }
 
 TEST_CASE("Waves play at the pitch asked for")
@@ -156,7 +156,7 @@ TEST_CASE("A song lasts exactly its bars and joins up where it loops")
         {
             settings.introBars = introBars;
             settings.crisp = crisp;
-            const synth::Song song = synth::compose(shortSong(), settings);
+            const synth::Song song = synth::compose(shortSong(), settings).takeValue();
             CHECK(song.left.size() == (std::size_t)(2.56 * synth::SONG_RATE + 0.5));
             CHECK(song.right.size() == song.left.size());
             CHECK(song.loopSeconds() == doctest::Approx(1.28 * introBars));
@@ -169,18 +169,18 @@ TEST_CASE("A song lasts exactly its bars and joins up where it loops")
 TEST_CASE("Songs that can't be played say why")
 {
     synth::SongSettings settings;
-    CHECK_THROWS_AS(synth::compose({}, settings), std::invalid_argument);
+    CHECK_FALSE(synth::compose({}, settings).getError().empty());
 
     std::vector<synth::Part> parts = shortSong();
     parts[0].bars[0].tune = "C5:4";
-    CHECK_THROWS_AS(synth::compose(parts, settings), std::invalid_argument);
+    CHECK_FALSE(synth::compose(parts, settings).getError().empty());
     parts = shortSong();
     parts[0].style.drums = { "K..." };
-    CHECK_THROWS_AS(synth::compose(parts, settings), std::invalid_argument);
+    CHECK_FALSE(synth::compose(parts, settings).getError().empty());
     parts[0].style.drums = { "Q..............." };
-    CHECK_THROWS_AS(synth::compose(parts, settings), std::invalid_argument);
+    CHECK_FALSE(synth::compose(parts, settings).getError().empty());
     settings.introBars = 2;
-    CHECK_THROWS_AS(synth::compose(shortSong(), settings), std::invalid_argument);
+    CHECK_FALSE(synth::compose(shortSong(), settings).getError().empty());
 }
 
 TEST_CASE("The engine's roar follows the throttle and the air")

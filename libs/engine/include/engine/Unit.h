@@ -23,13 +23,13 @@ namespace engine
         void draw() const;
 
         void toggleAnimation();
-        bool isShowingAlternate() const { return mShowingAlternate; }
+        [[nodiscard]] bool isShowingAlternate() const { return mShowingAlternate; }
         Animation& getCurrentAnimation() { return mShowingAlternate ? mAlternate : mPrimary; }
         const Animation& getCurrentAnimation() const { return mShowingAlternate ? mAlternate : mPrimary; }
 
         // Inactive units still draw but freeze on their current frame
         void setActive(bool active) { mIsActive = active; }
-        bool isActive() const { return mIsActive; }
+        [[nodiscard]] bool isActive() const { return mIsActive; }
 
         UnitID getID() const { return mID; }
         Vector2 getPosition() const { return mPosition; }
@@ -38,7 +38,7 @@ namespace engine
         float scale = 1.0f;
 
         // Hit test against the current frame's rectangle, centered on the position
-        bool containsPoint(Vector2 point) const;
+        [[nodiscard]] bool containsPoint(Vector2 point) const;
 
     private:
         UnitID mID;
@@ -53,14 +53,14 @@ namespace engine
     class UnitManager : public core::Trackable
     {
     public:
-        Unit* addUnit(Vector2 position, const Animation& primary, const Animation& alternate);
-        bool deleteUnit(UnitID id);
+        [[nodiscard]] Unit* addUnit(Vector2 position, const Animation& primary, const Animation& alternate);
+        [[nodiscard]] bool deleteUnit(UnitID id);
         void deleteAllUnits();
 
         // The last-added unit under the point, since it draws on top
-        Unit* getUnitAt(Vector2 point) const;
-        Unit* getUnit(UnitID id) const;
-        Unit* getLastUnit() const { return mUnits.empty() ? nullptr : mUnits.back().get(); }
+        [[nodiscard]] Unit* getUnitAt(Vector2 point) const;
+        [[nodiscard]] Unit* getUnit(UnitID id) const;
+        [[nodiscard]] Unit* getLastUnit() const { return mUnits.empty() ? nullptr : mUnits.back().get(); }
         std::size_t getUnitCount() const { return mUnits.size(); }
 
         void setAllActive(bool active);

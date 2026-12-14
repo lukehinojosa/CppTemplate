@@ -33,8 +33,15 @@ namespace synth
             float pop;
         };
 
+        // The steps of fill(): the throttle once each time, and the rest once a sample, the same white noise feeding each
+        void followThrottle(float throttle);
+        void followLoudness(float goal);
+        float nextRoar(float white);
+        float nextHiss(float white);
+        float nextPuff(float white);
+
         float mTick; // Seconds a sample lasts
-        Steps mSteps;
+        Steps mSteps{};
 
         std::atomic<float> mLoudnessGoal{ 0.0f };
         std::atomic<float> mThrottleGoal{ 0.0f };

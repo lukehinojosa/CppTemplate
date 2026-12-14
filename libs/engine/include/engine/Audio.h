@@ -6,6 +6,8 @@
 
 #include <raylib.h>
 
+#include "Playback.h"
+
 namespace engine
 {
     enum class Waveform
@@ -46,20 +48,20 @@ namespace engine
         AudioManager(const AudioManager&) = delete;
         AudioManager& operator=(const AudioManager&) = delete;
 
-        bool init();
+        [[nodiscard]] bool init();
         void shutdown();
-        bool isReady() const { return mReady; }
+        [[nodiscard]] bool isReady() const { return mReady; }
 
         // Each sound gets `voices` copies sharing one buffer, so rapid repeats overlap instead of cutting off
-        bool loadSound(const std::string& name, const std::string& path, int voices = 4);
-        bool addSound(const std::string& name, const Wave& wave, int voices = 4);
+        [[nodiscard]] bool loadSound(const std::string& name, const std::string& path, int voices = 4);
+        [[nodiscard]] bool addSound(const std::string& name, const Wave& wave, int voices = 4);
         void playSound(const std::string& name, float volume = 1.0f, float pitch = 1.0f);
         void stopSound(const std::string& name);
-        bool hasSound(const std::string& name) const { return mSounds.contains(name); }
+        [[nodiscard]] bool hasSound(const std::string& name) const { return mSounds.contains(name); }
 
         // With loopFrom, in seconds, everything before it plays only once. Music is decoded here, so load it up front.
-        bool loadMusic(const std::string& name, const std::string& path, float loopFrom = 0.0f);
-        void playMusic(const std::string& name, bool loop = true);
+        [[nodiscard]] bool loadMusic(const std::string& name, const std::string& path, float loopFrom = 0.0f);
+        void playMusic(const std::string& name, Playback playback = Playback::LOOP);
         void stopMusic();
         void setMusicVolume(float volume);
         const std::string& getCurrentMusic() const { return mCurrentMusic; }
@@ -93,12 +95,14 @@ namespace engine
             int buffersPastEnd = 0; // Queued since a track that doesn't loop ran out
         };
 
-        bool addSoundSet(const std::string& name, Sound source, int voices);
+        void unloadSound(const std::string& name);
+        [[nodiscard]] bool addSoundSet(const std::string& name, Sound source, int voices);
         void unloadMusic(const std::string& name);
-        bool fillStream(LoadedMusic& music); // False once a track that doesn't loop has played out
+        [[nodiscard]] bool fillStream(LoadedMusic& music); // False once a track that doesn't loop has played out
 
         std::unordered_map<std::string, SoundSet> mSounds;
         std::unordered_map<std::string, LoadedMusic> mMusic;
+        std::vector<short> mMusicSamples; // What's next for the stream, kept so queueing it doesn't allocate
         std::string mCurrentMusic;
         float mMusicVolume = 1.0f;
         float mMasterVolume = 1.0f;

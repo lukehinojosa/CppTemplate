@@ -1,10 +1,10 @@
 #pragma once
 
 #include <cstdint>
-#include <unordered_map>
 #include <vector>
 
 #include "core.h"
+#include "keyTable.h"
 
 namespace cyclone
 {
@@ -34,7 +34,7 @@ namespace cyclone
         // The smallest sphere holding both
         BoundingSphere(const BoundingSphere& one, const BoundingSphere& two);
 
-        bool overlaps(const BoundingSphere& other) const;
+        [[nodiscard]] bool overlaps(const BoundingSphere& other) const;
 
         // How much bigger (in squared radius) this sphere would have to grow to hold other
         real getGrowth(const BoundingSphere& other) const;
@@ -47,16 +47,16 @@ namespace cyclone
     {
     public:
         void insert(int id, const BoundingSphere& volume);
-        bool remove(int id);
+        [[nodiscard]] bool remove(int id);
 
         // For moving objects; the same as remove then insert
         void update(int id, const BoundingSphere& volume);
         void clear();
 
-        void getPotentialContacts(std::vector<PotentialContact>& out) const;
+        void getPotentialContacts(std::vector<PotentialContact>& out);
         void query(const BoundingSphere& volume, std::vector<int>& out) const;
 
-        int getLeafCount() const { return (int)leafOf.size(); }
+        int getLeafCount() const { return leafOf.size(); }
         int getDepth() const;
 
     private:
@@ -68,19 +68,33 @@ namespace cyclone
             int parent = NONE;
             int children[2] = { NONE, NONE };
             int id = 0;
-            bool isLeaf() const { return children[0] == NONE; }
+            [[nodiscard]] bool isLeaf() const { return children[0] == NONE; }
+        };
+
+        struct NodePair
+        {
+            int a;
+            int b;
         };
 
         int allocNode();
         void freeNode(int index);
         void refit(int index);
-        void pairsWithin(int index, std::vector<PotentialContact>& out) const;
-        void pairsBetween(int a, int b, std::vector<PotentialContact>& out) const;
-        int depthOf(int index) const;
+        // Puts a leaf into the tree, or takes it out and leaves its node free to use again
+        void addLeaf(int id, const BoundingSphere& volume);
+        void attach(int leaf);
+        void detach(int leaf);
+        // The inner node where a new leaf should go, and swapping one child of a node for another
+        int findSibling(const BoundingSphere& volume) const;
+        void replaceChild(int parent, int from, int to);
+        void pairsBetween(int first, int second, std::vector<PotentialContact>& out);
+        // The node after everything below this one, going down side 0 or 1 first; NONE at the end
+        int nextAfter(int index, int firstSide) const;
 
         std::vector<Node> nodes;
         std::vector<int> freeNodes;
-        std::unordered_map<int, int> leafOf;
+        KeyTable leafOf; // From a caller's id to its leaf
+        std::vector<NodePair> pairStack; // Only used while finding pairs
         int root = NONE;
     };
 
@@ -98,7 +112,7 @@ namespace cyclone
         void build(const std::vector<BroadPhaseItem>& items, const std::vector<BspPlane>& planes = {}, int maxLeafSize = 8,
                    int maxDepth = 20);
 
-        void getPotentialContacts(std::vector<PotentialContact>& out) const;
+        void getPotentialContacts(std::vector<PotentialContact>& out);
         void query(const BoundingSphere& volume, std::vector<int>& out) const;
 
         int getNodeCount() const { return (int)nodes.size(); }
@@ -106,24 +120,53 @@ namespace cyclone
 
     private:
         static constexpr int NONE = -1;
+        static constexpr int DEEPEST = 64; // However deep maxDepth asks for
 
         struct Node
         {
             BspPlane plane;
             int front = NONE;
             int back = NONE;
-            std::vector<int> items; // Indices into the item list; leaves only
+            int firstItem = 0; // Where its items are in leafItems; leaves only
+            int itemCount = 0;
         };
 
-        int buildNode(std::vector<int>& indices, std::size_t nextPlane, int depth);
-        bool choosePlane(const std::vector<int>& indices, std::size_t& nextPlane, BspPlane& plane) const;
-        void queryNode(int index, const BoundingSphere& volume, std::vector<int>& out) const;
+        // A group of objects waiting to become a node, kept in the pending list
+        enum class Side
+        {
+            FRONT,
+            BACK
+        };
+
+        struct Task
+        {
+            int parent;
+            bool isFront;
+            int first;
+            int count;
+            std::size_t nextPlane;
+            int depth;
+        };
+
+        // Makes the node for a group, and adds the two groups it splits into to the pending ones
+        void buildNode(const Task& task);
+        void makeLeaf(int index, const Task& task);
+        // Copies into pending everything in a group that reaches the plane's front or back, and returns how many
+        int addSide(const Task& task, const BspPlane& plane, Side side);
+        [[nodiscard]] bool choosePlane(const Task& task, std::size_t& nextPlane, BspPlane& plane);
+        [[nodiscard]] bool separates(const Task& task, const BspPlane& plane) const;
 
         std::vector<BroadPhaseItem> items;
         std::vector<BspPlane> handPlanes;
         std::vector<Node> nodes;
+        std::vector<int> leafItems; // Indices into items, leaf by leaf
         int maxLeafSize = 8;
         int maxDepth = 20;
+        // Only used while building or finding pairs, and kept so they don't allocate every time
+        std::vector<Task> tasks;
+        std::vector<int> pending;
+        std::vector<real> values;
+        KeyTable seen;
     };
 
     // Grids of several cell sizes (chapter 12.4.4). Each object goes in the finest grid its size fits, so a few big
@@ -146,14 +189,26 @@ namespace cyclone
         struct Level
         {
             real cellSize = 1;
-            std::unordered_map<std::uint64_t, std::vector<int>> cells; // Indices into items
+            KeyTable cells; // From a cell's key to where it is in the cells list
+        };
+
+        // The items in a cell, each pointing to the next, in the order they were added
+        struct Cell
+        {
+            int firstItem = KeyTable::NONE;
+            int lastItem = KeyTable::NONE;
         };
 
         static std::uint64_t key(int x, int y, int z);
         void cellOf(const Level& level, const Vector3& point, int& x, int& y, int& z) const;
+        int firstIn(const Level& level, std::uint64_t cellKey) const;
+        void addOversizedPairs(int index, std::vector<PotentialContact>& out) const;
+        void addNearbyPairs(int index, int levelIndex, std::vector<PotentialContact>& out) const;
 
         std::vector<Level> levels;
         std::vector<BroadPhaseItem> items;
         std::vector<int> itemLevel;
+        std::vector<int> nextItem; // The next item in the same cell, or NONE
+        std::vector<Cell> cells; // Every level's
     };
 }

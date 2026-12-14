@@ -50,19 +50,19 @@ namespace net
 
         // Every frame, with a steady clock in seconds
         void update(double now);
-        bool poll(Event& outEvent); // Returns false once there are none left
+        [[nodiscard]] bool poll(Event& outEvent); // Returns false once there are none left
 
         // Reliable messages all arrive, in order. Unreliable ones are quicker but may not, and through the relays only the
-        // newest starting with each first byte is sent, so begin them with their kind.
-        void send(int device, const std::vector<std::uint8_t>& data, bool reliable);
+        // newest starting with each first byte is sent, so begin them with their kind. False when nobody is there to get it.
+        [[nodiscard]] bool send(int device, const std::vector<std::uint8_t>& data, Delivery delivery);
 
-        bool isHost() const { return mHost; }
-        bool isActive() const { return mActive; }
+        [[nodiscard]] bool isHost() const { return mHost; }
+        [[nodiscard]] bool isActive() const { return mActive; }
         const std::string& getCode() const { return mCode; }
         int getRelaysUp() const { return mRendezvous.getConnectedCount(); }
         int getRelayCount() const { return mRendezvous.getRelayCount(); }
-        bool isGuestConnected() const;
-        bool isRelayed() const; // Any open link going through the public relays because a direct one couldn't be made
+        [[nodiscard]] bool isGuestConnected() const;
+        [[nodiscard]] bool isRelayed() const; // Any open link going through the public relays because a direct one couldn't be made
 
         static std::string normalizeCode(const std::string& typed); // Upper case, with anything a code never holds dropped
         static constexpr int CODE_LENGTH = 6;
@@ -104,7 +104,7 @@ namespace net
 
         struct RelayMessage;
 
-        Link* findById(const std::string& id);
+        [[nodiscard]] Link* findById(const std::string& id);
         void hostHeard(const std::string& from, const std::string& text);
         void guestHeard(const std::string& text);
         void fail(const std::string& reason);
@@ -112,7 +112,21 @@ namespace net
         void startRelay(Link& link);
         void sendHello(Link& link);
         void relayHeard(Link& link, const RelayMessage& relayed);
+        void noteSwitched(Link& link, const RelayMessage& relayed);
+        void readSure(Link& link, const RelayMessage& relayed);
+        void readFast(const Link& link, const RelayMessage& relayed);
         void flushRelay(Link& link);
+        void addMessage(int device, std::vector<std::uint8_t> data, Delivery delivery);
+        void sayGoodbye(const Link& link);
+        void readRendezvous();
+        // These are false once the link is gone, with why
+        [[nodiscard]] bool updateLink(Link& link, std::string& outWhy);
+        [[nodiscard]] bool checkRelayed(const Link& link, std::string& outWhy) const;
+        [[nodiscard]] bool readLink(Link& link, std::string& outWhy);
+        void noteDescription(Link& link, const std::string& description);
+        // False when that ends the whole lobby, as it does for a guest
+        [[nodiscard]] bool removeLink(std::size_t index, const std::string& why);
+        void guestChecks();
 
         Rendezvous mRendezvous;
         int mMaxGuests;

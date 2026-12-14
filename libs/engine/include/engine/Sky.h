@@ -16,7 +16,7 @@ namespace engine
         Color nightHorizon = { 20, 28, 50, 255 };
         Color ground = { 45, 45, 50, 255 };
 
-        bool init();
+        [[nodiscard]] bool init();
         void unload();
 
         // sunDirection points toward the sun

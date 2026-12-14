@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include "core/Assert.h"
+
 namespace gpu
 {
     namespace
@@ -26,8 +28,7 @@ namespace gpu
         release();
     }
 
-    Buffer::Buffer(Buffer&& other) noexcept
-        : mBuffer(std::exchange(other.mBuffer, nullptr)), mSize(std::exchange(other.mSize, 0))
+    Buffer::Buffer(Buffer&& other) noexcept : mBuffer(std::exchange(other.mBuffer, nullptr)), mSize(std::exchange(other.mSize, 0))
     {
     }
 
@@ -44,6 +45,11 @@ namespace gpu
 
     bool Buffer::create(const Context& context, std::uint64_t size, WGPUBufferUsage usage, const char* label)
     {
+        if (!CORE_ASSERT(usage != 0) || !CORE_ASSERT(size < (1ull << 40)))
+        {
+            return false;
+        }
+
         release();
         if (!context.isReady())
         {
@@ -71,7 +77,7 @@ namespace gpu
 
     void Buffer::write(const Context& context, std::uint64_t offset, const void* pData, std::uint64_t size)
     {
-        if (mBuffer == nullptr || size == 0)
+        if (size == 0 || !CORE_ASSERT(mBuffer != nullptr) || !CORE_ASSERT(pData != nullptr) || !CORE_ASSERT(offset + size <= mSize))
         {
             return;
         }
@@ -88,6 +94,10 @@ namespace gpu
 
     bool ShaderModule::load(const Context& context, const std::string& wgsl, const char* label)
     {
+        if (!CORE_ASSERT(!wgsl.empty()) || !CORE_ASSERT(wgsl.size() < 1024 * 1024))
+        {
+            return false;
+        }
         if (mModule != nullptr)
         {
             wgpuShaderModuleRelease(mModule);
@@ -116,6 +126,10 @@ namespace gpu
 
     bool ComputeProgram::create(const Context& context, const ShaderModule& module, const char* entryPoint)
     {
+        if (!CORE_ASSERT(entryPoint != nullptr))
+        {
+            return false;
+        }
         if (mPipeline != nullptr)
         {
             wgpuComputePipelineRelease(mPipeline);
@@ -140,7 +154,7 @@ namespace gpu
 
     BindGroup ComputeProgram::makeBindGroup(const Context& context, const std::vector<BufferBinding>& bindings) const
     {
-        if (mPipeline == nullptr)
+        if (!CORE_ASSERT(mPipeline != nullptr) || !CORE_ASSERT(!bindings.empty()))
         {
             return BindGroup();
         }
@@ -149,7 +163,7 @@ namespace gpu
         entries.reserve(bindings.size());
         for (const BufferBinding& binding : bindings)
         {
-            if (binding.pBuffer == nullptr || binding.pBuffer->get() == nullptr)
+            if (!CORE_ASSERT(binding.pBuffer != nullptr) || !CORE_ASSERT(binding.pBuffer->get() != nullptr))
             {
                 return BindGroup();
             }
@@ -191,7 +205,7 @@ namespace gpu
 
     void CommandList::dispatch(const ComputeProgram& program, const BindGroup& bindGroup, std::uint64_t threadCount)
     {
-        if (mEncoder == nullptr || program.get() == nullptr || !bindGroup || threadCount == 0)
+        if (mEncoder == nullptr || threadCount == 0 || !CORE_ASSERT(program.get() != nullptr) || !CORE_ASSERT((bool)bindGroup))
         {
             return;
         }
@@ -202,6 +216,7 @@ namespace gpu
         }
 
         std::uint64_t groups = (threadCount + ComputeProgram::kWorkgroupSize - 1) / ComputeProgram::kWorkgroupSize;
+        CORE_ASSERT(groups <= (std::uint64_t)MAX_GROUPS_PER_DIMENSION * MAX_GROUPS_PER_DIMENSION);
         std::uint32_t groupsX = (std::uint32_t)std::min<std::uint64_t>(groups, MAX_GROUPS_PER_DIMENSION);
         std::uint32_t groupsY = (std::uint32_t)((groups + groupsX - 1) / groupsX);
 
@@ -210,9 +225,11 @@ namespace gpu
         wgpuComputePassEncoderDispatchWorkgroups(mPass, groupsX, groupsY, 1);
     }
 
-    void CommandList::copy(const Buffer& source, std::uint64_t sourceOffset, const Buffer& destination, std::uint64_t destinationOffset, std::uint64_t size)
+    void CommandList::copy(const Buffer& source, std::uint64_t sourceOffset, const Buffer& destination, std::uint64_t destinationOffset,
+                           std::uint64_t size)
     {
-        if (mEncoder == nullptr || source.get() == nullptr || destination.get() == nullptr || size == 0)
+        if (mEncoder == nullptr || size == 0 || !CORE_ASSERT(sourceOffset + size <= source.getSize()) ||
+            !CORE_ASSERT(destinationOffset + size <= destination.getSize()))
         {
             return;
         }
@@ -222,6 +239,10 @@ namespace gpu
 
     void CommandList::submit()
     {
+        if (!CORE_ASSERT(mQueue != nullptr))
+        {
+            return;
+        }
         if (mEncoder == nullptr)
         {
             return;
@@ -268,6 +289,7 @@ namespace gpu
         std::uint64_t size = 0;
         std::uint64_t serial = 0;
         State state = State::FREE;
+        std::shared_ptr<Slot> pKeepAlive; // Points at itself while WebGPU still has to call back
     };
 
     Readback::Readback()
@@ -278,107 +300,146 @@ namespace gpu
 
     Readback::~Readback() = default;
 
-    std::uint64_t Readback::request(const Context& context, std::initializer_list<ReadRange> ranges)
+    std::shared_ptr<Readback::Slot> Readback::findFree() const
     {
-        if (!context.isReady())
+        if (!CORE_ASSERT(mSlots[0] != nullptr && mSlots[1] != nullptr))
         {
-            return 0;
+            return nullptr;
         }
-
-        std::shared_ptr<Slot> pSlot;
-        for (auto& pCandidate : mSlots)
+        for (const std::shared_ptr<Slot>& pSlot : mSlots)
         {
-            if (pCandidate->state == Slot::State::FREE)
+            if (pSlot->state == Slot::State::FREE)
             {
-                pSlot = pCandidate;
-                break;
+                return pSlot;
             }
         }
-        if (pSlot == nullptr)
+        return nullptr;
+    }
+
+    bool Readback::reserve(const Context& context, Slot& slot, std::uint64_t size)
+    {
+        CORE_ASSERT(slot.state == Slot::State::FREE);
+        CORE_ASSERT(size % 4 == 0);
+        if (slot.capacity >= size)
         {
-            return 0;
+            return true;
         }
 
-        std::uint64_t total = 0;
-        for (const ReadRange& range : ranges)
+        if (slot.buffer != nullptr)
         {
-            total += roundUp4(range.size);
+            wgpuBufferRelease(slot.buffer);
         }
-        if (total == 0)
-        {
-            return 0;
-        }
+        WGPUBufferDescriptor descriptor = WGPU_BUFFER_DESCRIPTOR_INIT;
+        descriptor.label = WGPUStringView{ "gpu::Readback", WGPU_STRLEN };
+        descriptor.size = size;
+        descriptor.usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst;
+        slot.buffer = wgpuDeviceCreateBuffer(context.getDevice(), &descriptor);
+        slot.capacity = slot.buffer != nullptr ? size : 0;
+        return slot.buffer != nullptr;
+    }
 
-        if (pSlot->capacity < total)
-        {
-            if (pSlot->buffer != nullptr)
-            {
-                wgpuBufferRelease(pSlot->buffer);
-            }
-            WGPUBufferDescriptor descriptor = WGPU_BUFFER_DESCRIPTOR_INIT;
-            descriptor.label = WGPUStringView{ "gpu::Readback", WGPU_STRLEN };
-            descriptor.size = total;
-            descriptor.usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst;
-            pSlot->buffer = wgpuDeviceCreateBuffer(context.getDevice(), &descriptor);
-            pSlot->capacity = pSlot->buffer != nullptr ? total : 0;
-            if (pSlot->buffer == nullptr)
-            {
-                return 0;
-            }
-        }
-
+    void Readback::copyInto(const Context& context, const Slot& slot, std::initializer_list<ReadRange> ranges)
+    {
         WGPUCommandEncoderDescriptor encoderDescriptor = WGPU_COMMAND_ENCODER_DESCRIPTOR_INIT;
         WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(context.getDevice(), &encoderDescriptor);
+        if (!CORE_ASSERT(encoder != nullptr))
+        {
+            return;
+        }
+
         std::uint64_t offset = 0;
         for (const ReadRange& range : ranges)
         {
             if (range.pBuffer != nullptr && range.pBuffer->get() != nullptr && range.size > 0)
             {
-                wgpuCommandEncoderCopyBufferToBuffer(encoder, range.pBuffer->get(), range.offset, pSlot->buffer, offset, roundUp4(range.size));
+                CORE_ASSERT(range.offset + range.size <= range.pBuffer->getSize());
+                wgpuCommandEncoderCopyBufferToBuffer(encoder, range.pBuffer->get(), range.offset, slot.buffer, offset,
+                                                     roundUp4(range.size));
             }
             offset += roundUp4(range.size);
         }
+        CORE_ASSERT(offset <= slot.capacity);
+
         WGPUCommandBufferDescriptor commandDescriptor = WGPU_COMMAND_BUFFER_DESCRIPTOR_INIT;
         WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, &commandDescriptor);
         wgpuQueueSubmit(context.getQueue(), 1, &commands);
         wgpuCommandBufferRelease(commands);
         wgpuCommandEncoderRelease(encoder);
+    }
 
-        pSlot->size = total;
-        pSlot->serial = mNextSerial++;
+    void Readback::startMapping(const std::shared_ptr<Slot>& pSlot)
+    {
+        CORE_ASSERT(pSlot->pKeepAlive == nullptr);
         pSlot->state = Slot::State::MAPPING;
+        pSlot->pKeepAlive = pSlot;
 
         WGPUBufferMapCallbackInfo callback = WGPU_BUFFER_MAP_CALLBACK_INFO_INIT;
         callback.mode = WGPUCallbackMode_AllowProcessEvents;
         callback.callback = &Readback::onMapped;
-        callback.userdata1 = new std::shared_ptr<Slot>(pSlot);
-        wgpuBufferMapAsync(pSlot->buffer, WGPUMapMode_Read, 0, (size_t)total, callback);
+        callback.userdata1 = pSlot.get();
+        wgpuBufferMapAsync(pSlot->buffer, WGPUMapMode_Read, 0, (size_t)pSlot->size, callback);
+    }
+
+    std::uint64_t Readback::request(const Context& context, std::initializer_list<ReadRange> ranges)
+    {
+        std::uint64_t total = 0;
+        for (const ReadRange& range : ranges)
+        {
+            total += roundUp4(range.size);
+        }
+        if (!context.isReady() || !CORE_ASSERT(total > 0))
+        {
+            return 0;
+        }
+
+        const std::shared_ptr<Slot> pSlot = findFree();
+        if (pSlot == nullptr || !reserve(context, *pSlot, total))
+        {
+            return 0;
+        }
+
+        copyInto(context, *pSlot, ranges);
+        pSlot->size = total;
+        pSlot->serial = mNextSerial;
+        mNextSerial++;
+        startMapping(pSlot);
         return pSlot->serial;
     }
 
-    void Readback::onMapped(WGPUMapAsyncStatus status, WGPUStringView message, void* pHolder, void*)
+    void Readback::onMapped(WGPUMapAsyncStatus status, WGPUStringView message, void* pMapped, void*)
     {
-        auto* pShared = static_cast<std::shared_ptr<Slot>*>(pHolder);
-        Slot& slot = **pShared;
+        if (!CORE_ASSERT(pMapped != nullptr))
+        {
+            return;
+        }
+        // Holds the slot until this function ends, and lets it go afterwards
+        const std::shared_ptr<Slot> pSlot = std::move(static_cast<Slot*>(pMapped)->pKeepAlive);
+        if (!CORE_ASSERT(pSlot != nullptr) || !CORE_ASSERT(pSlot->state == Slot::State::MAPPING))
+        {
+            return;
+        }
+
         if (status == WGPUMapAsyncStatus_Success)
         {
-            slot.state = Slot::State::READY;
+            pSlot->state = Slot::State::READY;
+            return;
         }
-        else
+        pSlot->state = Slot::State::FREE;
+        if (status != WGPUMapAsyncStatus_Aborted && status != WGPUMapAsyncStatus_CallbackCancelled)
         {
-            slot.state = Slot::State::FREE;
-            if (status != WGPUMapAsyncStatus_Aborted && status != WGPUMapAsyncStatus_CallbackCancelled)
-            {
-                std::fprintf(stderr, "gpu: readback failed: %s\n", toString(message).c_str());
-            }
+            std::fprintf(stderr, "gpu: readback failed: %s\n", toString(message).c_str());
         }
-        delete pShared;
     }
 
-    bool Readback::take(std::vector<std::uint8_t>& out, std::uint64_t* pSerial)
+    Readback::Slot* Readback::findNewest()
     {
+        if (!CORE_ASSERT(mLastTakenSerial < mNextSerial))
+        {
+            return nullptr;
+        }
+
         Slot* pNewest = nullptr;
-        for (auto& pSlot : mSlots)
+        for (const std::shared_ptr<Slot>& pSlot : mSlots)
         {
             if (pSlot->state != Slot::State::READY)
             {
@@ -386,7 +447,6 @@ namespace gpu
             }
             if (pSlot->serial <= mLastTakenSerial)
             {
-                // Finished after a newer copy was already taken
                 wgpuBufferUnmap(pSlot->buffer);
                 pSlot->state = Slot::State::FREE;
             }
@@ -395,25 +455,32 @@ namespace gpu
                 pNewest = pSlot.get();
             }
         }
+        return pNewest;
+    }
+
+    bool Readback::take(std::vector<std::uint8_t>& out, std::uint64_t* pSerial)
+    {
+        Slot* pNewest = findNewest();
         if (pNewest == nullptr)
         {
             return false;
         }
+
+        CORE_ASSERT(pNewest->serial < mNextSerial);
         mLastTakenSerial = pNewest->serial;
         if (pSerial != nullptr)
         {
             *pSerial = pNewest->serial;
         }
-
         const void* pData = wgpuBufferGetConstMappedRange(pNewest->buffer, 0, (size_t)pNewest->size);
-        if (pData != nullptr)
+        if (CORE_ASSERT(pData != nullptr))
         {
             out.resize((size_t)pNewest->size);
             std::memcpy(out.data(), pData, (size_t)pNewest->size);
         }
 
         // An older finished copy is out of date now, so free it too
-        for (auto& pSlot : mSlots)
+        for (const std::shared_ptr<Slot>& pSlot : mSlots)
         {
             if (pSlot->state == Slot::State::READY)
             {

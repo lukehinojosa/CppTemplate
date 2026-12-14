@@ -1,82 +1,13 @@
 #include "engine/Touch.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include <raymath.h>
 
+#include "Platform.h"
 #include "engine/Display.h"
-
-#ifdef __EMSCRIPTEN__
-#include <emscripten/em_js.h>
-
-// Captured before GLFW and raylib, which would take a second finger for the right mouse button. A finger that has
-// lifted stays in the list until it's been read, so a quick tap between two frames isn't missed.
-EM_JS(void, jsListenForTouch, (), {
-    var canvas = Module['canvas'];
-    var fingers = Module['fingers'] = [];
-    var nextId = 0;
-    var handle = function(event) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        for (var i = 0; i < event.changedTouches.length; i++) {
-            var changed = event.changedTouches[i];
-            var finger = fingers.find(function(f) { return !f.lifted && f.browserId === changed.identifier; });
-            if (event.type === 'touchstart' && !finger) {
-                finger = { browserId: changed.identifier, id: nextId++, lifted: false };
-                fingers.push(finger);
-            }
-            if (finger) {
-                finger.x = changed.clientX;
-                finger.y = changed.clientY;
-                finger.lifted = event.type === 'touchend' || event.type === 'touchcancel';
-            }
-        }
-    };
-    ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(function(type) {
-        canvas.addEventListener(type, handle, { capture: true, passive: false });
-    });
-});
-
-EM_JS(int, jsTouchIsPrimary, (), {
-    return window.matchMedia('(pointer: coarse)').matches ? 1 : 0;
-});
-
-EM_JS(int, jsReadFingers, (float* pOut, int limit), {
-    var fingers = Module['fingers'];
-    var box = Module['canvas'].getBoundingClientRect();
-    var count = Math.min(fingers.length, limit);
-    for (var i = 0; i < count; i++) {
-        HEAPF32[(pOut >> 2) + i * 3] = fingers[i].id;
-        HEAPF32[(pOut >> 2) + i * 3 + 1] = (fingers[i].x - box.left) / box.width;
-        HEAPF32[(pOut >> 2) + i * 3 + 2] = (fingers[i].y - box.top) / box.height;
-    }
-    Module['fingers'] = fingers;
-    for (var i = fingers.length - 1; i >= 0; i--) {
-        if (fingers[i].lifted) {
-            fingers.splice(i, 1);
-        }
-    }
-    return count;
-});
-
-EM_JS(void, jsMouse, (const char* pType, float x, float y), {
-    var canvas = Module['canvas'];
-    var box = canvas.getBoundingClientRect();
-    canvas.dispatchEvent(new MouseEvent(UTF8ToString(pType), {
-        bubbles: true, cancelable: true, button: 0, clientX: box.left + x * box.width, clientY: box.top + y * box.height
-    }));
-});
-
-EM_JS(int, jsAskForText, (const char* pPrompt, const char* pCurrent, char* pOut, int size), {
-    var answer = window.prompt(UTF8ToString(pPrompt), UTF8ToString(pCurrent));
-    if (answer === null) {
-        return 0;
-    }
-    stringToUTF8(answer, pOut, size);
-    return 1;
-});
-EM_JS_DEPS(engineTouch, "$UTF8ToString,$stringToUTF8");
-#endif
+#include "core/Assert.h"
 
 namespace engine
 {
@@ -85,16 +16,15 @@ namespace engine
         constexpr double PRESS_DELAY = 0.08; // seconds a finger waits for a second one before it presses
         constexpr float MOVE_SLOP = 6.0f; // GUI units a finger moves before it's a drag
 
-#ifdef __EMSCRIPTEN__
         bool sameState(const Touch::Pointer& a, const Touch::Pointer& b)
         {
             return a.visible == b.visible && a.down == b.down && a.position.x == b.position.x && a.position.y == b.position.y;
         }
-#endif
     }
 
     void Touch::addZone(int zone, Rectangle area)
     {
+        CORE_ASSERT(zone >= 0);
         mZones.push_back({ zone, area });
     }
 
@@ -106,124 +36,120 @@ namespace engine
 
     void Touch::update(const std::vector<Contact>& contacts, double dt)
     {
+        if (!CORE_ASSERT(std::isfinite(dt)))
+        {
+            return;
+        }
+
+        CORE_ASSERT(dt >= 0.0);
         updateFingers(contacts, dt);
         mZones.clear();
 
-        std::vector<Finger*> loose;
+        LooseFingers loose;
         for (Finger& finger : mFingers)
         {
-            if (finger.zone < 0)
+            if (finger.zone < 0 && !loose.push(&finger))
             {
-                loose.push_back(&finger);
+                break;
             }
         }
+
         mDrag = {};
         mSlide = {};
         mPinch = 1.0f;
         updatePointer(loose);
-        if (loose.size() >= 2)
+        if (loose.size() < 2)
         {
-            const Finger& a = *loose[0];
-            const Finger& b = *loose[1];
-            mSlide = Vector2Scale(Vector2Add(a.delta, b.delta), 0.5f);
-            const float before = Vector2Distance(Vector2Subtract(a.position, a.delta), Vector2Subtract(b.position, b.delta));
-            const float now = Vector2Distance(a.position, b.position);
-            if (before > 1.0f && now > 1.0f)
-            {
-                mPinch = now / before;
-            }
+            return;
+        }
+
+        const Finger& a = *loose[0];
+        const Finger& b = *loose[1];
+        mSlide = Vector2Scale(Vector2Add(a.delta, b.delta), 0.5f);
+        const float before = Vector2Distance(Vector2Subtract(a.position, a.delta), Vector2Subtract(b.position, b.delta));
+        const float now = Vector2Distance(a.position, b.position);
+        if (before > 1.0f && now > 1.0f)
+        {
+            mPinch = now / before;
         }
     }
 
     void Touch::updateFingers(const std::vector<Contact>& contacts, double dt)
     {
+        if (!CORE_ASSERT(dt >= 0.0))
+        {
+            return;
+        }
+
         for (Finger& finger : mFingers)
         {
             finger.present = false;
         }
+
         for (const Contact& contact : contacts)
         {
-            const auto it = std::find_if(mFingers.begin(), mFingers.end(), [&](const Finger& finger) { return finger.id == contact.id; });
-            if (it != mFingers.end())
+            const auto it =
+                std::find_if(mFingers.begin(), mFingers.end(), [&contact](const Finger& finger) { return finger.id == contact.id; });
+            if (it == mFingers.end())
             {
-                it->delta = Vector2Subtract(contact.position, it->position);
-                it->position = contact.position;
-                it->age += dt;
-                it->present = true;
+                addFinger(contact);
                 continue;
             }
-            Finger finger;
-            finger.id = contact.id;
-            finger.start = contact.position;
-            finger.position = contact.position;
-            for (const Zone& zone : mZones)
-            {
-                if (CheckCollisionPointRec(contact.position, zone.area))
-                {
-                    finger.zone = zone.id;
-                    break;
-                }
-            }
-            mFingers.push_back(finger);
+            it->delta = Vector2Subtract(contact.position, it->position);
+            it->position = contact.position;
+            it->age += dt;
+            it->present = true;
         }
         std::erase_if(mFingers, [](const Finger& finger) { return !finger.present; });
+        CORE_ASSERT(mFingers.size() <= (std::size_t)MAX_FINGERS);
     }
 
-    void Touch::updatePointer(const std::vector<Finger*>& loose)
+    void Touch::addFinger(const Contact& contact)
     {
-        const auto held = std::find_if(loose.begin(), loose.end(), [this](const Finger* pFinger) { return pFinger->id == mPointerId; });
-        const Finger* pFinger = held != loose.end() ? *held : nullptr;
+        if (!CORE_ASSERT(std::isfinite(contact.position.x)) || !CORE_ASSERT(std::isfinite(contact.position.y)))
+        {
+            return;
+        }
+
+        // More fingers than anyone has are left out
+        if (std::count_if(mFingers.begin(), mFingers.end(), [](const Finger& finger) { return finger.present; }) >= MAX_FINGERS)
+        {
+            return;
+        }
+        Finger finger;
+        finger.id = contact.id;
+        finger.start = contact.position;
+        finger.position = contact.position;
+        for (const Zone& zone : mZones)
+        {
+            if (CheckCollisionPointRec(contact.position, zone.area))
+            {
+                finger.zone = zone.id;
+                break;
+            }
+        }
+        mFingers.push_back(finger);
+    }
+
+    void Touch::updatePointer(const LooseFingers& loose)
+    {
+        CORE_ASSERT(loose.size() <= mFingers.size());
+        const auto itHeld = std::find_if(loose.begin(), loose.end(), [this](const Finger* pFinger) { return pFinger->id == mPointerId; });
+        const Finger* pHeld = itHeld != loose.end() ? *itHeld : nullptr;
         switch (mState)
         {
         case State::Idle:
-        {
-            mPointer.visible = false;
-            mPointer.down = false;
-            const auto fresh = std::find_if(loose.begin(), loose.end(), [](const Finger* pCandidate) { return !pCandidate->spent; });
-            if (fresh == loose.end())
-            {
-                break;
-            }
-            // It only points for now, so the GUI knows what's under it before it presses
-            mPointerId = (*fresh)->id;
-            mPointer.position = (*fresh)->position;
-            mPointer.visible = true;
-            mState = loose.size() > 1 ? State::Gesture : State::Waiting;
+            startPointer(loose);
             break;
-        }
         case State::Waiting:
-            if (pFinger == nullptr)
-            {
-                mPointer.down = true;
-                mState = State::Tapping;
-            }
-            else if (loose.size() > 1)
-            {
-                mState = State::Gesture;
-            }
-            else if (pFinger->age >= PRESS_DELAY || Vector2Distance(pFinger->position, pFinger->start) > MOVE_SLOP)
-            {
-                // Pressed where it landed, so a drag picks up what was under the finger rather than where it got to
-                mPointer.down = true;
-                mState = State::Pressed;
-            }
+            decidePress(loose, pHeld);
             break;
         case State::Tapping:
             mPointer.down = false;
             mState = State::Idle;
             break;
         case State::Pressed:
-            if (pFinger == nullptr)
-            {
-                mPointer.down = false;
-                mState = State::Idle;
-                break;
-            }
-            if (loose.size() == 1)
-            {
-                mDrag = Vector2Subtract(pFinger->position, mPointer.position);
-            }
-            mPointer.position = pFinger->position;
+            dragPointer(loose, pHeld);
             break;
         case State::Gesture:
             if (loose.empty())
@@ -233,6 +159,7 @@ namespace engine
             }
             break;
         }
+
         if (mState == State::Pressed || mState == State::Gesture)
         {
             for (Finger* pSpent : loose)
@@ -240,6 +167,64 @@ namespace engine
                 pSpent->spent = true;
             }
         }
+        CORE_ASSERT(mPointer.visible || !mPointer.down);
+    }
+
+    void Touch::startPointer(const LooseFingers& loose)
+    {
+        CORE_ASSERT(loose.size() <= mFingers.size());
+        CORE_ASSERT(mState == State::Idle);
+        mPointer.visible = false;
+        mPointer.down = false;
+        const auto itFresh = std::find_if(loose.begin(), loose.end(), [](const Finger* pCandidate) { return !pCandidate->spent; });
+        if (itFresh == loose.end())
+        {
+            return;
+        }
+
+        // It only points for now, so the GUI knows what's under it before it presses
+        mPointerId = (*itFresh)->id;
+        mPointer.position = (*itFresh)->position;
+        mPointer.visible = true;
+        mState = loose.size() > 1 ? State::Gesture : State::Waiting;
+    }
+
+    void Touch::decidePress(const LooseFingers& loose, const Finger* pFinger)
+    {
+        CORE_ASSERT(mState == State::Waiting);
+        CORE_ASSERT(!mPointer.down);
+        if (pFinger == nullptr)
+        {
+            mPointer.down = true;
+            mState = State::Tapping;
+        }
+        else if (loose.size() > 1)
+        {
+            mState = State::Gesture;
+        }
+        else if (pFinger->age >= PRESS_DELAY || Vector2Distance(pFinger->position, pFinger->start) > MOVE_SLOP)
+        {
+            // Pressed where it landed, so a drag picks up what was under the finger rather than where it got to
+            mPointer.down = true;
+            mState = State::Pressed;
+        }
+    }
+
+    void Touch::dragPointer(const LooseFingers& loose, const Finger* pFinger)
+    {
+        CORE_ASSERT(mState == State::Pressed);
+        CORE_ASSERT(mPointer.down);
+        if (pFinger == nullptr)
+        {
+            mPointer.down = false;
+            mState = State::Idle;
+            return;
+        }
+        if (loose.size() == 1)
+        {
+            mDrag = Vector2Subtract(pFinger->position, mPointer.position);
+        }
+        mPointer.position = pFinger->position;
     }
 
     Touch& touch()
@@ -250,24 +235,30 @@ namespace engine
 
     void listenForTouch()
     {
-#ifdef __EMSCRIPTEN__
-        jsListenForTouch();
-        touch().setPrimary(jsTouchIsPrimary() != 0);
-#endif
+        platform::listenForFingers();
+        touch().setPrimary(platform::isTouchPrimary());
     }
 
     void pollTouch(double dt)
     {
-#ifdef __EMSCRIPTEN__
-        constexpr int LIMIT = 10;
-        float values[LIMIT * 3];
-        const int count = jsReadFingers(values, LIMIT);
+        if (!CORE_ASSERT(IsWindowReady()))
+        {
+            return;
+        }
+
         const float width = (float)GetScreenWidth() / uiScale();
         const float height = (float)GetScreenHeight() / uiScale();
-        std::vector<Touch::Contact> contacts;
-        for (int i = 0; i < count; i++)
+        CORE_ASSERT(dt >= 0.0);
+        if (width <= 0.0f || height <= 0.0f)
         {
-            contacts.push_back({ (int)values[i * 3], { values[i * 3 + 1] * width, values[i * 3 + 2] * height } });
+            return;
+        }
+
+        static std::vector<Touch::Contact> contacts; // Kept so reading the fingers doesn't allocate
+        contacts.clear();
+        for (const Touch::Contact& finger : platform::readFingers())
+        {
+            contacts.push_back({ finger.id, { finger.position.x * width, finger.position.y * height } });
         }
 
         const Touch::Pointer before = touch().pointer();
@@ -279,30 +270,15 @@ namespace engine
         }
         // Nothing is pointed at between touches, so the mouse waits well off the screen
         const Vector2 at = now.visible ? Vector2{ now.position.x / width, now.position.y / height } : Vector2{ -10.0f, -10.0f };
-        jsMouse("mousemove", at.x, at.y);
+        platform::sendMouse("mousemove", at);
         if (now.down != before.down)
         {
-            jsMouse(now.down ? "mousedown" : "mouseup", at.x, at.y);
+            platform::sendMouse(now.down ? "mousedown" : "mouseup", at);
         }
-#else
-        (void)dt;
-#endif
     }
 
     bool askForText(const char* prompt, std::string& text)
     {
-#ifdef __EMSCRIPTEN__
-        char answer[256] = {};
-        if (jsAskForText(prompt, text.c_str(), answer, sizeof(answer)) == 0)
-        {
-            return false;
-        }
-        text = answer;
-        return true;
-#else
-        (void)prompt;
-        (void)text;
-        return false;
-#endif
+        return platform::askForText(prompt, text);
     }
 }

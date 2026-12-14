@@ -42,6 +42,9 @@ namespace cyclone2d
         void resolveContacts(ParticleContact* contactArray, unsigned numContacts, real duration);
 
     private:
+        // Moving the resolved contact's particles changed how deep every contact involving them is
+        static void updatePenetration(ParticleContact& other, const ParticleContact& resolved);
+
         unsigned iterations = 0;
         unsigned iterationsUsed = 0;
     };

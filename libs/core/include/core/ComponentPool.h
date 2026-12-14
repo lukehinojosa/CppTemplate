@@ -1,8 +1,8 @@
 #pragma once
 
-#include <cassert>
 #include <vector>
 
+#include "Assert.h"
 #include "Component.h"
 #include "Trackable.h"
 
@@ -16,6 +16,7 @@ namespace core
         void init(unsigned int capacity)
         {
             // Sized once and never resized, so pointers into the array stay valid
+            CORE_ASSERT(getNumInUse() == 0); // Anything still using a component would be left with a bad pointer
             mComponents.clear();
             mComponents.resize(capacity);
             mInUse.assign(capacity, false);
@@ -24,10 +25,11 @@ namespace core
             {
                 mFreeIndices.push_back(i - 1);
             }
+            CORE_ASSERT(mFreeIndices.size() == capacity);
         }
 
         // Returns nullptr when the pool is full
-        T* acquire(Entity* pOwner)
+        [[nodiscard]] T* acquire(Entity* pOwner)
         {
             if (mFreeIndices.empty())
             {
@@ -35,6 +37,10 @@ namespace core
             }
 
             unsigned int index = mFreeIndices.back();
+            if (!CORE_ASSERT(index < mComponents.size()) || !CORE_ASSERT(!mInUse[index]))
+            {
+                return nullptr;
+            }
             mFreeIndices.pop_back();
             mInUse[index] = true;
 
@@ -50,16 +56,23 @@ namespace core
                 return;
             }
 
-            unsigned int index = (unsigned int)(pComponent - mComponents.data());
-            assert(index < mComponents.size() && mInUse[index]);
+            const std::size_t index = (std::size_t)(pComponent - mComponents.data());
+            if (!CORE_ASSERT(index < mComponents.size()) || !CORE_ASSERT(mInUse[index]))
+            {
+                return; // From another pool, or released already
+            }
 
             mComponents[index] = T(); // Reset to a clean slot
             mInUse[index] = false;
-            mFreeIndices.push_back(index);
+            mFreeIndices.push_back((unsigned int)index);
         }
 
         void updateAll(double dt)
         {
+            if (!CORE_ASSERT(dt >= 0.0) || !CORE_ASSERT(mInUse.size() == mComponents.size()))
+            {
+                return;
+            }
             for (unsigned int i = 0; i < mComponents.size(); i++)
             {
                 if (mInUse[i])
@@ -71,6 +84,10 @@ namespace core
 
         void drawAll()
         {
+            if (!CORE_ASSERT(mInUse.size() == mComponents.size()))
+            {
+                return;
+            }
             for (unsigned int i = 0; i < mComponents.size(); i++)
             {
                 if (mInUse[i])

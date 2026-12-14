@@ -1,5 +1,7 @@
 #include "Sounds.h"
 
+#include "core/Assert.h"
+
 using namespace synth;
 
 namespace
@@ -61,5 +63,6 @@ const std::vector<SongRecipe>& getSongRecipes()
     static const std::vector<SongRecipe> recipes = {
         { "theme", { .tempo = 124.0f, .introBars = 2, .hall = 0.15f }, theme },
     };
+    CORE_ASSERT(!recipes.empty());
     return recipes;
 }

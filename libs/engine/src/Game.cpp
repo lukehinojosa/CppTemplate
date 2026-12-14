@@ -7,38 +7,28 @@
 #include <rlImGui.h>
 
 #include <core/EventSystem.h>
+#include <core/Platform.h>
 
+#include "Platform.h"
 #include "engine/Display.h"
 #include "engine/Touch.h"
-
-#ifdef __EMSCRIPTEN__
-#include <emscripten/emscripten.h>
-
-EM_JS(int, jsViewportWidth, (), {
-    return window.innerWidth;
-});
-
-EM_JS(int, jsViewportHeight, (), {
-    return window.innerHeight;
-});
-
-namespace
-{
-    // The page's size in the screen's real pixels, so the picture isn't stretched up and blurred on dense screens
-    int canvasWidth()
-    {
-        return std::max(1, (int)std::lround((float)jsViewportWidth() * engine::pixelDensity()));
-    }
-
-    int canvasHeight()
-    {
-        return std::max(1, (int)std::lround((float)jsViewportHeight() * engine::pixelDensity()));
-    }
-}
-#endif
+#include "core/Assert.h"
 
 namespace engine
 {
+    namespace
+    {
+        constexpr double MAX_FRAME_SECONDS = 0.25;
+
+        // The page's size in the screen's real pixels, so the picture isn't stretched up and blurred on dense screens
+        Vector2 canvasSize()
+        {
+            const Vector2 page = platform::pageSize();
+            const float density = pixelDensity();
+            return { std::max(1.0f, std::round(page.x * density)), std::max(1.0f, std::round(page.y * density)) };
+        }
+    }
+
     Game::Game(GameConfig config) : mConfig(std::move(config))
     {
         mCamera.position = { 0.0f, 6.0f, 14.0f };
@@ -52,102 +42,105 @@ namespace engine
 
     void Game::run()
     {
+        if (!CORE_ASSERT(!mShouldQuit))
+        {
+            return;
+        }
         init();
-
-#ifdef __EMSCRIPTEN__
-        // The browser drives frames; this call never returns
-        emscripten_set_main_loop_arg(&Game::webFrame, this, 0, true);
-#else
+        platform::giveLoopToBrowser(&Game::webFrame, this);
+        // Bounded: ends when the game or the player asks to quit
         while (!mShouldQuit && !WindowShouldClose())
         {
             frame();
         }
         shutdown();
-#endif
     }
 
     void Game::init()
     {
+        CORE_ASSERT(!IsWindowReady());
+        CORE_ASSERT(mConfig.fixedHz > 0.0);
         if (core::EventSystem::getInstance() == nullptr)
         {
             core::EventSystem::createInstance();
             core::EventSystem::getInstance()->init();
             mOwnsEventSystem = true;
         }
-
-        unsigned int flags = 0;
-#ifndef __EMSCRIPTEN__
-        // On the web, raylib's own resizing would shrink the canvas to browser pixels, so frame() does it instead
-        if (mConfig.resizable)
-        {
-            flags |= FLAG_WINDOW_RESIZABLE;
-        }
-#endif
-        if (mConfig.msaa)
-        {
-            flags |= FLAG_MSAA_4X_HINT;
-        }
-        if (mConfig.targetFps <= 0)
-        {
-            flags |= FLAG_VSYNC_HINT;
-        }
-        SetConfigFlags(flags);
-#ifdef __EMSCRIPTEN__
-        // In the browser the canvas fills the page in device pixels, whatever size the config asks for
-        if (mConfig.resizable)
-        {
-            mConfig.width = canvasWidth();
-            mConfig.height = canvasHeight();
-        }
-#endif
-        listenForTouch();
-        InitWindow(mConfig.width, mConfig.height, mConfig.title.c_str());
-        SetExitKey(KEY_NULL); // Quitting is the game's decision, not a hardcoded Escape
-#ifndef __EMSCRIPTEN__
-        // The browser paces frames itself, and raylib's frame wait would need ASYNCIFY there
-        if (mConfig.targetFps > 0)
-        {
-            SetTargetFPS(mConfig.targetFps);
-        }
-#endif
-
+        openWindow();
         if (mConfig.audio)
         {
             mAudio.setMasterVolume(mConfig.masterVolume);
-            mAudio.init();
+            if (!mAudio.init())
+            {
+                TraceLog(LOG_INFO, "GAME: carrying on without sound");
+            }
         }
-
         rlImGuiSetup(true);
         onInit();
-#ifndef __EMSCRIPTEN__
-        if (mConfig.frameLog)
+        if (mConfig.frameLog && !core::IS_WEB)
         {
             mProfiler.start(std::string(GetApplicationDirectory()) + "frame_log.txt", mConfig.fixedHz);
         }
-#endif
+    }
+
+    void Game::openWindow()
+    {
+        CORE_ASSERT(mConfig.targetFps >= 0);
+        CORE_ASSERT(mConfig.width > 0);
+        CORE_ASSERT(mConfig.height > 0);
+        // On the web, raylib's own resizing would shrink the canvas to browser pixels, so fitCanvas() does it instead.
+        // The browser also paces frames itself, and raylib's frame wait would need ASYNCIFY there.
+        const bool raylibResizes = mConfig.resizable && !core::IS_WEB;
+        const bool raylibPaces = mConfig.targetFps > 0 && !core::IS_WEB;
+        unsigned int flags = 0;
+        flags |= raylibResizes ? FLAG_WINDOW_RESIZABLE : 0;
+        flags |= mConfig.msaa ? FLAG_MSAA_4X_HINT : 0;
+        flags |= mConfig.targetFps <= 0 ? FLAG_VSYNC_HINT : 0;
+        SetConfigFlags(flags);
+        if (mConfig.resizable && core::IS_WEB)
+        {
+            const Vector2 size = canvasSize();
+            mConfig.width = (int)size.x;
+            mConfig.height = (int)size.y;
+        }
+
+        listenForTouch();
+        InitWindow(mConfig.width, mConfig.height, mConfig.title.c_str());
+        SetExitKey(KEY_NULL); // Quitting is the game's decision, not a hardcoded Escape
+        if (raylibPaces)
+        {
+            SetTargetFPS(mConfig.targetFps);
+        }
+    }
+
+    void Game::fitCanvas()
+    {
+        if (!CORE_ASSERT(IsWindowReady()))
+        {
+            return;
+        }
+        if (!mConfig.resizable || !core::IS_WEB)
+        {
+            return;
+        }
+        const Vector2 size = canvasSize();
+        if ((int)size.x != GetScreenWidth() || (int)size.y != GetScreenHeight())
+        {
+            SetWindowSize((int)size.x, (int)size.y);
+        }
     }
 
     void Game::frame()
     {
+        if (!CORE_ASSERT(IsWindowReady()) || !CORE_ASSERT(mConfig.fixedHz > 0.0))
+        {
+            return;
+        }
+
         mProfiler.beginFrame();
         // Clamped so a breakpoint or a dragged window doesn't trigger hundreds of catch-up steps
-        double frameDt = std::min((double)GetFrameTime(), 0.25);
-        const double fixedDt = getFixedDt();
-
-#ifdef __EMSCRIPTEN__
-        // raylib doesn't follow the browser window, so keep the canvas matched to it in the screen's real pixels.
-        // The page stretches it over the window, and the mouse comes back in canvas pixels.
-        if (mConfig.resizable)
-        {
-            int width = canvasWidth();
-            int height = canvasHeight();
-            if (width != GetScreenWidth() || height != GetScreenHeight())
-            {
-                SetWindowSize(width, height);
-            }
-        }
-#endif
-
+        const double frameDt = std::min((double)GetFrameTime(), MAX_FRAME_SECONDS);
+        fitCanvas();
         pollTouch(frameDt);
         mInput.update();
         mProfiler.lap("input");
@@ -158,36 +151,75 @@ namespace engine
         mScenes.beginFrame(frameDt);
         mProfiler.lap("begin");
 
-        mAccumulator += frameDt;
-        int steps = 0;
-        while (mAccumulator >= fixedDt)
-        {
-            mScenes.fixedUpdate(fixedDt);
-            onFixedUpdate(fixedDt);
-            mAccumulator -= fixedDt;
-            mTime += fixedDt;
-            ++steps;
-        }
+        const int steps = runFixedSteps(frameDt);
         mProfiler.lap("steps");
-        mScenes.update(frameDt, mAccumulator / fixedDt);
-        onUpdate(frameDt, mAccumulator / fixedDt);
+        const double alpha = mAccumulator / getFixedDt();
+        mScenes.update(frameDt, alpha);
+        onUpdate(frameDt, alpha);
         mProfiler.lap("update");
         mScenes.renderOffscreen();
         onRenderOffscreen();
         mProfiler.lap("offscreen");
 
         BeginDrawing();
-        ClearBackground(mConfig.clearColor);
+        draw();
+        mProfiler.lap("draw");
+        drawGui();
+        mProfiler.lap("gui");
+        EndDrawing();
+        mProfiler.lap("present");
 
+        static const std::string NO_SCENE;
+        const Scene* pScene = mScenes.getCurrent();
+        mProfiler.endFrame(steps, pScene != nullptr ? pScene->getName() : NO_SCENE);
+    }
+
+    int Game::runFixedSteps(double frameDt)
+    {
+        if (!CORE_ASSERT(mAccumulator >= 0.0))
+        {
+            return 0;
+        }
+
+        const double fixedDt = getFixedDt();
+        if (!CORE_ASSERT(fixedDt > 0.0) || !CORE_ASSERT(frameDt >= 0.0))
+        {
+            return 0;
+        }
+        mAccumulator += frameDt;
+        const int mostSteps = (int)(MAX_FRAME_SECONDS / fixedDt) + 2;
+        int steps = 0;
+        for (; steps < mostSteps && mAccumulator >= fixedDt; steps++)
+        {
+            mScenes.fixedUpdate(fixedDt);
+            onFixedUpdate(fixedDt);
+            mAccumulator -= fixedDt;
+            mTime += fixedDt;
+        }
+        return steps;
+    }
+
+    void Game::draw()
+    {
+        ClearBackground(mConfig.clearColor);
         BeginMode3D(mCamera);
         mScenes.draw3D();
         onDraw3D();
         EndMode3D();
-
         mScenes.draw2D();
         onDraw2D();
-        mProfiler.lap("draw");
+    }
 
+    void Game::drawGui()
+    {
+        if (!CORE_ASSERT(IsWindowReady()))
+        {
+            return;
+        }
+        if (!CORE_ASSERT(ImGui::GetCurrentContext() != nullptr))
+        {
+            return;
+        }
         rlImGuiSetScale(uiScale());
         if (touch().pointer().visible)
         {
@@ -197,19 +229,14 @@ namespace engine
         mScenes.gui();
         onGui();
         rlImGuiEnd();
-
         // Over everything, GUI included, so a fade covers the whole screen
         mScenes.drawTransition();
-        mProfiler.lap("gui");
-
-        EndDrawing();
-        mProfiler.lap("present");
-        Scene* pScene = mScenes.getCurrent();
-        mProfiler.endFrame(steps, pScene != nullptr ? pScene->getName() : std::string());
     }
 
     void Game::shutdown()
     {
+        CORE_ASSERT(IsWindowReady());
+        CORE_ASSERT(!mOwnsEventSystem || core::EventSystem::getInstance() != nullptr);
         mProfiler.stop();
         onShutdown();
         mScenes.unloadAll();
@@ -228,6 +255,9 @@ namespace engine
 
     void Game::webFrame(void* pGame)
     {
-        static_cast<Game*>(pGame)->frame();
+        if (CORE_ASSERT(pGame != nullptr))
+        {
+            static_cast<Game*>(pGame)->frame();
+        }
     }
 }

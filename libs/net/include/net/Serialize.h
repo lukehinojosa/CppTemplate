@@ -8,15 +8,21 @@
 
 #include "BitStream.h"
 #include "Varint.h"
+#include "core/Assert.h"
 
 // One serialize function per type handles both directions: write it once and the read can't drift
 namespace net
 {
     // Stores value - min in just enough bits for the range; fails on out-of-range values
-    template<IsStream Stream, typename T>
+    template <IsStream Stream, typename T>
         requires std::is_integral_v<T> || std::is_enum_v<T>
-    bool serializeInt(Stream& stream, T& value, std::int64_t min, std::int64_t max)
+    [[nodiscard]] bool serializeInt(Stream& stream, T& value, std::int64_t min, std::int64_t max)
     {
+        if (!CORE_ASSERT(min <= max) || !CORE_ASSERT(max - min <= 0xFFFFFFFFll))
+        {
+            return false;
+        }
+
         const int bits = bitsRequired(0, static_cast<std::uint64_t>(max - min));
         if constexpr (IsWriter<Stream>)
         {
@@ -40,8 +46,7 @@ namespace net
         }
     }
 
-    template<IsStream Stream>
-    bool serializeBool(Stream& stream, bool& value)
+    template <IsStream Stream> [[nodiscard]] bool serializeBool(Stream& stream, bool& value)
     {
         if constexpr (IsWriter<Stream>)
         {
@@ -56,9 +61,13 @@ namespace net
     }
 
     // Lossy: snaps value to the nearest of evenly spaced steps between min and max, as many as the bits allow
-    template<IsStream Stream>
-    bool serializeFloat(Stream& stream, float& value, float min, float max, int bits)
+    template <IsStream Stream> [[nodiscard]] bool serializeFloat(Stream& stream, float& value, float min, float max, int bits)
     {
+        if (!CORE_ASSERT(min < max) || !CORE_ASSERT(bits >= 1 && bits <= 32))
+        {
+            return false;
+        }
+
         const std::uint32_t steps = (bits == 32) ? 0xFFFFFFFFu : ((1u << bits) - 1);
         if constexpr (IsWriter<Stream>)
         {
@@ -79,9 +88,9 @@ namespace net
     }
 
     // Full 32-bit float, bit for bit
-    template<IsStream Stream>
-    bool serializeRawFloat(Stream& stream, float& value)
+    template <IsStream Stream> [[nodiscard]] bool serializeRawFloat(Stream& stream, float& value)
     {
+        static_assert(sizeof(float) == sizeof(std::uint32_t), "A float is sent as 32 bits");
         std::uint32_t bitsValue = 0;
         if constexpr (IsWriter<Stream>)
         {
@@ -98,9 +107,13 @@ namespace net
     }
 
     // Varint length followed by raw bytes, byte-aligned
-    template<IsStream Stream>
-    bool serializeString(Stream& stream, std::string& str, std::uint32_t maxLength = 255)
+    template <IsStream Stream> [[nodiscard]] bool serializeString(Stream& stream, std::string& str, std::uint32_t maxLength = 255)
     {
+        if (!CORE_ASSERT(maxLength <= 1024 * 1024))
+        {
+            return false;
+        }
+
         if constexpr (IsWriter<Stream>)
         {
             if (str.size() > maxLength)
@@ -116,7 +129,7 @@ namespace net
         else
         {
             std::uint32_t length = 0;
-            decodeVarintWith([&]() -> std::uint8_t
+            decodeVarintWith([&stream]() -> std::uint8_t
             {
                 std::uint8_t byte = 0;
                 stream.readBytes(&byte, 1);

@@ -15,12 +15,12 @@ namespace engine
     {
     public:
         // Returns the buffer, or nullptr if the file couldn't be loaded; replaces any buffer with that key
-        GraphicsBuffer* loadBuffer(const std::string& key, const std::string& filename);
+        [[nodiscard]] GraphicsBuffer* loadBuffer(const std::string& key, const std::string& filename);
 
         // Takes ownership; replaces any buffer with that key
-        GraphicsBuffer* addBuffer(const std::string& key, std::unique_ptr<GraphicsBuffer> pBuffer);
+        [[nodiscard]] GraphicsBuffer* addBuffer(const std::string& key, std::unique_ptr<GraphicsBuffer> pBuffer);
 
-        GraphicsBuffer* getBuffer(const std::string& key) const;
+        [[nodiscard]] GraphicsBuffer* getBuffer(const std::string& key) const;
         void deleteBuffer(const std::string& key);
         void clear();
 

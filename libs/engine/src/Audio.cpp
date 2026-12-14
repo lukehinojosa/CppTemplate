@@ -6,82 +6,101 @@
 #include <cstdint>
 #include <random>
 
+#include "core/Assert.h"
+
 namespace engine
 {
     namespace
     {
         const int kMusicBufferFrames = 16384; // Enough music queued to play through a slow frame
+        const int kStreamBuffers = 2; // How many of those raylib queues for a stream
+    }
+
+    namespace
+    {
+        // One wave's height, from -1 to 1, this far through its cycle
+        float waveformValue(Waveform shape, float cycle)
+        {
+            CORE_ASSERT(cycle >= 0.0f);
+            CORE_ASSERT(cycle <= 1.0f);
+            switch (shape)
+            {
+            case Waveform::SINE:
+                return std::sin(cycle * 2.0f * PI);
+            case Waveform::SQUARE:
+                return cycle < 0.5f ? 1.0f : -1.0f;
+            case Waveform::TRIANGLE:
+                return 4.0f * std::abs(cycle - 0.5f) - 1.0f;
+            case Waveform::NOISE:
+                break;
+            }
+            return 0.0f;
+        }
+
+        // A 16-bit wave that takes the samples over
+        Wave wrapSamples(std::int16_t* pSamples, unsigned int frameCount, int sampleRate, int channels)
+        {
+            CORE_ASSERT(pSamples != nullptr);
+            CORE_ASSERT(sampleRate > 0 && channels > 0);
+            Wave wave{};
+            wave.frameCount = frameCount;
+            wave.sampleRate = (unsigned int)sampleRate;
+            wave.sampleSize = 16;
+            wave.channels = (unsigned int)channels;
+            wave.data = pSamples;
+            return wave;
+        }
     }
 
     Wave makeTone(const ToneSettings& settings)
     {
-        Wave wave{};
-        int sampleRate = std::max(settings.sampleRate, 1);
-        unsigned int frameCount = (unsigned int)std::max(0.0f, settings.seconds * (float)sampleRate);
+        CORE_ASSERT(settings.seconds >= 0.0f);
+        const int sampleRate = std::max(settings.sampleRate, 1);
+        const unsigned int frameCount = (unsigned int)std::max(0.0f, settings.seconds * (float)sampleRate);
         if (frameCount == 0)
         {
-            return wave;
+            return Wave{};
         }
 
-        auto* pSamples = (std::int16_t*)MemAlloc(frameCount * sizeof(std::int16_t));
+        std::int16_t* pSamples = (std::int16_t*)MemAlloc(frameCount * sizeof(std::int16_t));
+        if (!CORE_ASSERT(pSamples != nullptr))
+        {
+            return Wave{};
+        }
         std::minstd_rand random(1234);
         std::uniform_real_distribution<float> noise(-1.0f, 1.0f);
         const float attackFrames = std::min(0.005f * (float)sampleRate, (float)frameCount * 0.5f);
         const float volume = std::clamp(settings.volume, 0.0f, 1.0f);
-        double phase = 0.0;
 
+        double phase = 0.0;
         for (unsigned int i = 0; i < frameCount; i++)
         {
-            float t = (float)i / (float)frameCount;
-            float frequency = settings.startFrequency + (settings.endFrequency - settings.startFrequency) * t;
+            const float t = (float)i / (float)frameCount;
+            const float frequency = settings.startFrequency + (settings.endFrequency - settings.startFrequency) * t;
             phase += (double)frequency / (double)sampleRate;
-            float cycle = (float)(phase - std::floor(phase));
-
-            float value = 0.0f;
-            switch (settings.shape)
-            {
-            case Waveform::SINE:
-                value = std::sin(cycle * 2.0f * PI);
-                break;
-            case Waveform::SQUARE:
-                value = cycle < 0.5f ? 1.0f : -1.0f;
-                break;
-            case Waveform::TRIANGLE:
-                value = 4.0f * std::abs(cycle - 0.5f) - 1.0f;
-                break;
-            case Waveform::NOISE:
-                value = noise(random);
-                break;
-            }
-
+            const float cycle = (float)(phase - std::floor(phase));
+            const float value = settings.shape == Waveform::NOISE ? noise(random) : waveformValue(settings.shape, cycle);
             // A quick fade in and a fade out to the end, so the tone doesn't click
-            float envelope = std::min((float)i / std::max(attackFrames, 1.0f), 1.0f) * (1.0f - t);
+            const float envelope = std::min((float)i / std::max(attackFrames, 1.0f), 1.0f) * (1.0f - t);
             pSamples[i] = (std::int16_t)(value * envelope * volume * 32767.0f);
         }
-
-        wave.frameCount = frameCount;
-        wave.sampleRate = (unsigned int)sampleRate;
-        wave.sampleSize = 16;
-        wave.channels = 1;
-        wave.data = pSamples;
-        return wave;
+        return wrapSamples(pSamples, frameCount, sampleRate, 1);
     }
 
     Wave makeWave(const std::vector<float>& samples, int sampleRate, int channels)
     {
-        Wave wave{};
-        if (samples.empty() || channels <= 0)
+        if (samples.empty() || !CORE_ASSERT(channels > 0) || !CORE_ASSERT(sampleRate > 0))
         {
-            return wave;
+            return Wave{};
         }
-        auto* pSamples = (std::int16_t*)MemAlloc((unsigned int)(samples.size() * sizeof(std::int16_t)));
-        std::transform(samples.begin(), samples.end(), pSamples, [](float sample) { return (std::int16_t)std::lround(std::clamp(sample, -1.0f, 1.0f) * 32767.0f); });
-        wave.frameCount = (unsigned int)(samples.size() / (std::size_t)channels);
-        wave.sampleRate = (unsigned int)sampleRate;
-        wave.sampleSize = 16;
-        wave.channels = (unsigned int)channels;
-        wave.data = pSamples;
-        return wave;
+        std::int16_t* pSamples = (std::int16_t*)MemAlloc((unsigned int)(samples.size() * sizeof(std::int16_t)));
+        if (!CORE_ASSERT(pSamples != nullptr))
+        {
+            return Wave{};
+        }
+        std::transform(samples.begin(), samples.end(), pSamples,
+                       [](float sample) { return (std::int16_t)std::lround(std::clamp(sample, -1.0f, 1.0f) * 32767.0f); });
+        return wrapSamples(pSamples, (unsigned int)(samples.size() / (std::size_t)channels), sampleRate, channels);
     }
 
     AudioManager::~AudioManager()
@@ -91,6 +110,8 @@ namespace engine
 
     bool AudioManager::init()
     {
+        CORE_ASSERT(mSounds.empty());
+        CORE_ASSERT(mMusic.empty());
         if (mReady)
         {
             return true;
@@ -119,23 +140,33 @@ namespace engine
         mReady = false;
     }
 
+    void AudioManager::unloadSound(const std::string& name)
+    {
+        if (!CORE_ASSERT(mReady))
+        {
+            return;
+        }
+
+        const auto it = mSounds.find(name);
+        if (it == mSounds.end())
+        {
+            return;
+        }
+        for (Sound& alias : it->second.aliases)
+        {
+            UnloadSoundAlias(alias);
+        }
+        UnloadSound(it->second.source);
+        mSounds.erase(it);
+    }
+
     bool AudioManager::addSoundSet(const std::string& name, Sound source, int voices)
     {
-        if (source.frameCount == 0)
+        if (source.frameCount == 0 || !CORE_ASSERT(voices > 0) || !CORE_ASSERT(!name.empty()))
         {
             return false;
         }
-        if (mSounds.contains(name))
-        {
-            SoundSet& old = mSounds[name];
-            for (Sound& alias : old.aliases)
-            {
-                UnloadSoundAlias(alias);
-            }
-            UnloadSound(old.source);
-            mSounds.erase(name);
-        }
-
+        unloadSound(name);
         SoundSet set;
         set.source = source;
         for (int i = 1; i < voices; i++)
@@ -166,6 +197,11 @@ namespace engine
 
     void AudioManager::playSound(const std::string& name, float volume, float pitch)
     {
+        if (!CORE_ASSERT(volume >= 0.0f) || !CORE_ASSERT(pitch > 0.0f))
+        {
+            return;
+        }
+
         auto it = mSounds.find(name);
         if (!mReady || it == mSounds.end())
         {
@@ -174,7 +210,7 @@ namespace engine
 
         // Round robin over the source and its aliases
         SoundSet& set = it->second;
-        size_t voiceCount = set.aliases.size() + 1;
+        std::size_t voiceCount = set.aliases.size() + 1;
         Sound& voice = set.next == 0 ? set.source : set.aliases[set.next - 1];
         set.next = (set.next + 1) % voiceCount;
 
@@ -185,6 +221,10 @@ namespace engine
 
     void AudioManager::stopSound(const std::string& name)
     {
+        if (!CORE_ASSERT(!name.empty()))
+        {
+            return;
+        }
         auto it = mSounds.find(name);
         if (!mReady || it == mSounds.end())
         {
@@ -197,17 +237,23 @@ namespace engine
         }
     }
 
-    unsigned int readLooped(const short* pSamples, unsigned int frames, unsigned int channels, unsigned int loopStart, unsigned int next, std::vector<short>& out)
+    unsigned int readLooped(const short* pSamples, unsigned int frames, unsigned int channels, unsigned int loopStart, unsigned int next,
+                            std::vector<short>& out)
     {
-        size_t filled = 0;
+        if (!CORE_ASSERT(pSamples != nullptr) || !CORE_ASSERT(channels > 0))
+        {
+            return next;
+        }
+        std::size_t filled = 0;
+        // Bounded: every pass copies at least one frame into out
         while (filled < out.size() && (next < frames || loopStart < frames))
         {
             if (next >= frames)
             {
                 next = loopStart;
             }
-            size_t count = std::min((size_t)(frames - next) * channels, out.size() - filled);
-            std::copy_n(pSamples + (size_t)next * channels, count, out.begin() + (std::ptrdiff_t)filled);
+            const std::size_t count = std::min((std::size_t)(frames - next) * channels, out.size() - filled);
+            std::copy_n(pSamples + (std::size_t)next * channels, count, out.begin() + (std::ptrdiff_t)filled);
             filled += count;
             next += (unsigned int)(count / channels);
         }
@@ -216,6 +262,10 @@ namespace engine
 
     bool AudioManager::loadMusic(const std::string& name, const std::string& path, float loopFrom)
     {
+        if (!CORE_ASSERT(!name.empty()) || !CORE_ASSERT(loopFrom >= 0.0f))
+        {
+            return false;
+        }
         if (!mReady)
         {
             return false;
@@ -223,7 +273,7 @@ namespace engine
         LoadedMusic music;
         music.wave = LoadWave(path.c_str());
         music.loopStart = (unsigned int)std::lround(std::max(loopFrom, 0.0f) * (float)music.wave.sampleRate);
-        if (music.wave.data == nullptr || music.loopStart >= music.wave.frameCount)
+        if (music.wave.data == nullptr || music.wave.channels == 0 || music.loopStart >= music.wave.frameCount)
         {
             UnloadWave(music.wave);
             return false;
@@ -232,6 +282,7 @@ namespace engine
         SetAudioStreamBufferSizeDefault(kMusicBufferFrames);
         music.stream = LoadAudioStream(music.wave.sampleRate, 16, music.wave.channels);
         SetAudioStreamBufferSizeDefault(0);
+        mMusicSamples.reserve((std::size_t)kMusicBufferFrames * music.wave.channels);
         unloadMusic(name);
         mMusic[name] = music;
         return true;
@@ -239,6 +290,10 @@ namespace engine
 
     void AudioManager::unloadMusic(const std::string& name)
     {
+        if (!CORE_ASSERT(mReady) || !CORE_ASSERT(!name.empty()))
+        {
+            return;
+        }
         if (mCurrentMusic == name)
         {
             stopMusic();
@@ -254,23 +309,32 @@ namespace engine
 
     bool AudioManager::fillStream(LoadedMusic& music)
     {
+        if (!CORE_ASSERT(music.wave.data != nullptr) || !CORE_ASSERT(music.wave.channels > 0))
+        {
+            return false;
+        }
         const unsigned int frames = music.wave.frameCount;
         const unsigned int loopStart = music.looping ? music.loopStart : frames;
-        while (IsAudioStreamProcessed(music.stream))
+        for (int buffer = 0; buffer < kStreamBuffers && IsAudioStreamProcessed(music.stream); buffer++)
         {
             if (!music.looping && music.next >= frames)
             {
                 ++music.buffersPastEnd;
             }
-            std::vector<short> samples((size_t)kMusicBufferFrames * music.wave.channels);
-            music.next = readLooped((const short*)music.wave.data, frames, music.wave.channels, loopStart, music.next, samples);
-            UpdateAudioStream(music.stream, samples.data(), kMusicBufferFrames);
+            mMusicSamples.assign((std::size_t)kMusicBufferFrames * music.wave.channels, 0);
+            music.next = readLooped((const short*)music.wave.data, frames, music.wave.channels, loopStart, music.next, mMusicSamples);
+            UpdateAudioStream(music.stream, mMusicSamples.data(), kMusicBufferFrames);
         }
-        return music.buffersPastEnd < 2; // The stream holds two buffers, so the last of the music has played by then
+        return music.buffersPastEnd < kStreamBuffers; // By then the last of the music has played
     }
 
-    void AudioManager::playMusic(const std::string& name, bool loop)
+    void AudioManager::playMusic(const std::string& name, Playback playback)
     {
+        if (!CORE_ASSERT(!name.empty()) || !CORE_ASSERT(mMusicVolume >= 0.0f))
+        {
+            return;
+        }
+
         auto it = mMusic.find(name);
         if (!mReady || it == mMusic.end())
         {
@@ -279,9 +343,13 @@ namespace engine
         stopMusic();
         mCurrentMusic = name;
         it->second.next = 0;
-        it->second.looping = loop;
+        it->second.looping = playback == Playback::LOOP;
         it->second.buffersPastEnd = 0;
-        fillStream(it->second);
+        if (!fillStream(it->second))
+        {
+            stopMusic();
+            return;
+        }
         SetAudioStreamVolume(it->second.stream, mMusicVolume);
         PlayAudioStream(it->second.stream);
     }
@@ -298,6 +366,10 @@ namespace engine
 
     void AudioManager::setMusicVolume(float volume)
     {
+        if (!CORE_ASSERT(volume >= 0.0f))
+        {
+            return;
+        }
         mMusicVolume = volume;
         auto it = mMusic.find(mCurrentMusic);
         if (mReady && it != mMusic.end())
@@ -317,12 +389,17 @@ namespace engine
         Music timing{};
         timing.stream = it->second.stream;
         timing.frameCount = it->second.wave.frameCount;
+        CORE_ASSERT(timing.frameCount > 0);
         timing.looping = it->second.looping;
         return GetMusicTimePlayed(timing);
     }
 
     void AudioManager::setMasterVolume(float volume)
     {
+        if (!CORE_ASSERT(std::isfinite(volume)))
+        {
+            return;
+        }
         mMasterVolume = std::clamp(volume, 0.0f, 1.0f);
         if (mReady)
         {
@@ -332,6 +409,10 @@ namespace engine
 
     void AudioManager::update()
     {
+        if (!CORE_ASSERT(mReady || mCurrentMusic.empty()))
+        {
+            return;
+        }
         auto it = mMusic.find(mCurrentMusic);
         if (mReady && it != mMusic.end() && !fillStream(it->second))
         {
@@ -341,21 +422,27 @@ namespace engine
 
     void AudioManager::unloadAll()
     {
-        stopMusic();
-        for (auto& [name, set] : mSounds)
+        if (!CORE_ASSERT(mReady || mSounds.empty()) || !CORE_ASSERT(mReady || mMusic.empty()))
         {
-            for (Sound& alias : set.aliases)
+            return;
+        }
+
+        stopMusic();
+        for (std::pair<const std::string, SoundSet>& sound : mSounds)
+        {
+            for (Sound& alias : sound.second.aliases)
             {
                 UnloadSoundAlias(alias);
             }
-            UnloadSound(set.source);
+            UnloadSound(sound.second.source);
         }
         mSounds.clear();
-        for (auto& [name, music] : mMusic)
+        for (std::pair<const std::string, LoadedMusic>& music : mMusic)
         {
-            UnloadAudioStream(music.stream);
-            UnloadWave(music.wave);
+            UnloadAudioStream(music.second.stream);
+            UnloadWave(music.second.wave);
         }
         mMusic.clear();
+        CORE_ASSERT(mCurrentMusic.empty());
     }
 }

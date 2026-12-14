@@ -36,8 +36,8 @@ namespace net
         void requestLobbyList(const std::string& serverUrl);
 
         // Only reaches the peer once onPeerConnected has fired
-        bool send(const std::uint8_t* data, std::size_t size);
-        bool send(const std::vector<std::uint8_t>& data) { return send(data.data(), data.size()); }
+        [[nodiscard]] bool send(const std::uint8_t* data, std::size_t size);
+        [[nodiscard]] bool send(const std::vector<std::uint8_t>& data) { return send(data.data(), data.size()); }
 
         // Hosts waiting for a guest should call this every few seconds so proxies keep the line open
         void sendKeepalive();
@@ -45,11 +45,12 @@ namespace net
         void close();
         void poll();
 
-        bool isPeerConnected() const { return mPeerConnected; }
+        [[nodiscard]] bool isPeerConnected() const { return mPeerConnected; }
 
     private:
         void handleControlMessage(const std::string& text);
         void pollLobbyList();
+        void handleLobbyList(const std::string& text);
 
         WebSocket mSocket;
         WebSocket mListSocket;

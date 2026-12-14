@@ -59,7 +59,7 @@ TEST_CASE("UdpSocket sends a datagram over loopback")
         REQUIRE(gone.open());
         closedPort = gone.getLocalPort();
     }
-    client.sendTo(net::Address{ "127.0.0.1", closedPort }, hello.data(), hello.size());
+    (void)client.sendTo(net::Address{ "127.0.0.1", closedPort }, hello.data(), hello.size());
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     REQUIRE(server.sendTo(net::Address{ "127.0.0.1", client.getLocalPort() }, hello.data(), hello.size()));
     CHECK(waitFor([&]() { return client.receive(from, buffer, sizeof(buffer)).has_value(); }));
@@ -92,7 +92,7 @@ TEST_CASE("TcpConnection delivers whole messages in order, however large")
     std::vector<std::vector<std::uint8_t>> received;
     REQUIRE(waitFor([&]()
     {
-        client.receive(); // Keeps flushing the client's queue
+        (void)client.receive(); // Keeps flushing the client's queue
         while (auto message = pServer->receive())
         {
             received.push_back(*message);
@@ -126,7 +126,7 @@ TEST_CASE("TcpConnection notices when the other side leaves")
 
     // A goodbye sent just before leaving still arrives
     auto goodbye = bytes({ 9 });
-    client.send(goodbye.data(), goodbye.size());
+    REQUIRE(client.send(goodbye.data(), goodbye.size()));
     client.disconnect();
     CHECK_FALSE(client.isConnected());
 
@@ -135,7 +135,7 @@ TEST_CASE("TcpConnection notices when the other side leaves")
     CHECK(*last == goodbye);
     CHECK(waitFor([&]()
     {
-        pServer->receive();
+        (void)pServer->receive();
         return !pServer->isConnected();
     }));
 }
@@ -170,7 +170,7 @@ TEST_CASE("LanDiscovery finds a host by direct query and ignores stray datagrams
     net::UdpSocket stray;
     REQUIRE(stray.open());
     auto junk = bytes({ 'h', 'i' });
-    stray.sendTo(net::Address{ "127.0.0.1", port }, junk.data(), junk.size());
+    REQUIRE(stray.sendTo(net::Address{ "127.0.0.1", port }, junk.data(), junk.size()));
 
     net::LanDiscovery searcher;
     REQUIRE(searcher.query(net::Address{ "127.0.0.1", port }));
@@ -200,7 +200,7 @@ TEST_CASE("Broadcast can be enabled on a UDP socket")
     REQUIRE(socket.open());
     auto data = bytes({ 0 });
     // Only checks the socket accepts it: whether anything hears it depends on the network
-    socket.broadcast(net::LanDiscovery::kDefaultPort, data.data(), data.size());
+    (void)socket.broadcast(net::LanDiscovery::kDefaultPort, data.data(), data.size());
     CHECK(socket.isOpen());
 }
 #endif

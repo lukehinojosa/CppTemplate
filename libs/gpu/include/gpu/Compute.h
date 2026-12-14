@@ -15,16 +15,12 @@
 namespace gpu
 {
     // Owns one WebGPU object and releases it; Traits supplies the release call
-    template<typename T, typename Traits>
-    class Handle
+    template <typename T, typename Traits> class Handle
     {
     public:
         Handle() = default;
         explicit Handle(T handle) : mHandle(handle) {}
-        ~Handle()
-        {
-            reset();
-        }
+        ~Handle() { reset(); }
 
         Handle(const Handle&) = delete;
         Handle& operator=(const Handle&) = delete;
@@ -75,7 +71,7 @@ namespace gpu
         Buffer(Buffer&& other) noexcept;
         Buffer& operator=(Buffer&& other) noexcept;
 
-        bool create(const Context& context, std::uint64_t size, WGPUBufferUsage usage, const char* label = nullptr);
+        [[nodiscard]] bool create(const Context& context, std::uint64_t size, WGPUBufferUsage usage, const char* label = nullptr);
         void release();
 
         // Queued: happens before any work submitted after this call
@@ -99,7 +95,7 @@ namespace gpu
         ShaderModule(const ShaderModule&) = delete;
         ShaderModule& operator=(const ShaderModule&) = delete;
 
-        bool load(const Context& context, const std::string& wgsl, const char* label = nullptr);
+        [[nodiscard]] bool load(const Context& context, const std::string& wgsl, const char* label = nullptr);
         WGPUShaderModule get() const { return mModule; }
 
     private:
@@ -127,9 +123,9 @@ namespace gpu
         ComputeProgram(const ComputeProgram&) = delete;
         ComputeProgram& operator=(const ComputeProgram&) = delete;
 
-        bool create(const Context& context, const ShaderModule& module, const char* entryPoint);
-        BindGroup makeBindGroup(const Context& context, std::initializer_list<BufferBinding> bindings) const;
-        BindGroup makeBindGroup(const Context& context, const std::vector<BufferBinding>& bindings) const;
+        [[nodiscard]] bool create(const Context& context, const ShaderModule& module, const char* entryPoint);
+        [[nodiscard]] BindGroup makeBindGroup(const Context& context, std::initializer_list<BufferBinding> bindings) const;
+        [[nodiscard]] BindGroup makeBindGroup(const Context& context, const std::vector<BufferBinding>& bindings) const;
 
         WGPUComputePipeline get() const { return mPipeline; }
 
@@ -149,7 +145,8 @@ namespace gpu
 
         // Runs enough workgroups to cover threadCount threads, spread over two dimensions past 65535 groups
         void dispatch(const ComputeProgram& program, const BindGroup& bindGroup, std::uint64_t threadCount);
-        void copy(const Buffer& source, std::uint64_t sourceOffset, const Buffer& destination, std::uint64_t destinationOffset, std::uint64_t size);
+        void copy(const Buffer& source, std::uint64_t sourceOffset, const Buffer& destination, std::uint64_t destinationOffset,
+                  std::uint64_t size);
         void submit();
 
     private:
@@ -179,16 +176,23 @@ namespace gpu
 
         // Copies the ranges, back to back, after all work submitted so far. Returns the copy's serial number,
         // or 0 while both copies are busy.
-        std::uint64_t request(const Context& context, std::initializer_list<ReadRange> ranges);
+        [[nodiscard]] std::uint64_t request(const Context& context, std::initializer_list<ReadRange> ranges);
 
         // The newest finished copy, once each; false when nothing new has arrived since the last call
-        bool take(std::vector<std::uint8_t>& out, std::uint64_t* pSerial = nullptr);
+        [[nodiscard]] bool take(std::vector<std::uint8_t>& out, std::uint64_t* pSerial = nullptr);
 
-        bool isPending() const;
+        [[nodiscard]] bool isPending() const;
 
     private:
         struct Slot;
-        static void onMapped(WGPUMapAsyncStatus status, WGPUStringView message, void* pHolder, void*);
+        static void onMapped(WGPUMapAsyncStatus status, WGPUStringView message, void* pMapped, void*);
+        // Makes the slot's buffer big enough; false when the GPU has no room
+        [[nodiscard]] static bool reserve(const Context& context, Slot& slot, std::uint64_t size);
+        static void copyInto(const Context& context, const Slot& slot, std::initializer_list<ReadRange> ranges);
+        static void startMapping(const std::shared_ptr<Slot>& pSlot);
+        [[nodiscard]] std::shared_ptr<Slot> findFree() const;
+        // The newest finished slot; ones that finished after a newer one was taken are freed
+        [[nodiscard]] Slot* findNewest();
 
         std::shared_ptr<Slot> mSlots[2];
         std::uint64_t mNextSerial = 1;

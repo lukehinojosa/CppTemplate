@@ -1,18 +1,19 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
 
 #include "RollbackSession.h"
+#include "core/Assert.h"
 
 namespace net
 {
     // The input packets of an online match, one each way per step. Each repeats everything not yet acknowledged, so a
     // lost one costs nothing, and carries what a guest needs to stay level with the host. Send them unreliably.
-    template<RollbackGame Game>
-    class RollbackLink
+    template <RollbackGame Game> class RollbackLink
     {
     public:
         static constexpr int MAX_FRAMES_PER_PACKET = 40;
@@ -25,21 +26,22 @@ namespace net
         RollbackLink(RollbackSession<Game>& session, double stepHz) : mSession(session), mPeers(1), mStepHz(stepHz) {}
 
         // Guest
-        std::vector<std::uint8_t> makeGuestPacket(std::uint32_t nowMs);
-        bool readHostPacket(const std::uint8_t* pData, std::size_t size, std::uint32_t nowMs);
+        [[nodiscard]] std::vector<std::uint8_t> makeGuestPacket(std::uint32_t nowMs);
+        // False, changing nothing, when the packet is damaged or not a host's
+        [[nodiscard]] bool readHostPacket(const std::uint8_t* pData, std::size_t size, std::uint32_t nowMs);
         int ticksThisFrame(std::uint32_t nowMs) const; // 0 to wait for the host, 1, or 2 to catch up
-        bool takeSnapshotWanted(); // True once when a checksum from the host didn't match ours
+        [[nodiscard]] bool takeSnapshotWanted(); // True once when a checksum from the host didn't match ours
         float getPingMs() const { return getPingMs(0); }
 
         // Host: each guest and the players it controls; guests are numbered from 1
         int addGuest(const std::vector<int>& players);
-        std::vector<std::uint8_t> makeHostPacket(int guest, std::uint32_t nowMs);
-        bool readGuestPacket(int guest, const std::uint8_t* pData, std::size_t size, std::uint32_t nowMs);
+        [[nodiscard]] std::vector<std::uint8_t> makeHostPacket(int guest, std::uint32_t nowMs);
+        [[nodiscard]] bool readGuestPacket(int guest, const std::uint8_t* pData, std::size_t size, std::uint32_t nowMs);
         float getPingMs(int guest) const;
 
         // When a packet last came in, for timeouts (a guest's index 0 is the host)
         std::uint32_t getLastHeardMs(int guest = 0) const;
-        bool hasHeard(int guest = 0) const;
+        [[nodiscard]] bool hasHeard(int guest = 0) const;
 
     private:
         using Input = typename Game::Input;
@@ -56,6 +58,20 @@ namespace net
             float pingMs = 0.0f;
         };
 
+        // Reads count frames of the players' inputs into mFrames
+        [[nodiscard]] bool readFrames(BitReader& in, int count, int players);
+        // The time stamps every packet ends with
+        struct Stamps
+        {
+            std::uint32_t stamp = 0;
+            std::uint32_t echo = 0;
+            std::uint16_t held = 0;
+        };
+        static Stamps readStamps(BitReader& in);
+        static void writeStamps(BitWriter& out, const Peer& peer, std::uint32_t nowMs);
+        void noteHeard(Peer& peer, int ack, const Stamps& stamps, std::uint32_t nowMs);
+        void checkAgainstHost(int frame, std::uint32_t checksum);
+        static void writeInput(BitWriter& out, Input input);
         void notePing(Peer& peer, std::uint32_t echo, std::uint16_t held, std::uint32_t nowMs);
 
         RollbackSession<Game>& mSession;
@@ -65,11 +81,17 @@ namespace net
         std::uint32_t mHostFrameAt = 0;
         bool mSnapshotWanted = false;
         int mSnapshotAskedFrame = -1000;
+        std::vector<FrameInputs> mFrames; // Kept between packets, so reading one doesn't allocate
+        std::vector<Input> mPlayerInputs;
     };
 
-    template<RollbackGame Game>
-    void RollbackLink<Game>::notePing(Peer& peer, std::uint32_t echo, std::uint16_t held, std::uint32_t nowMs)
+    template <RollbackGame Game> void RollbackLink<Game>::notePing(Peer& peer, std::uint32_t echo, std::uint16_t held, std::uint32_t nowMs)
     {
+        if (!CORE_ASSERT(peer.pingMs >= 0.0f))
+        {
+            return;
+        }
+        CORE_ASSERT(std::isfinite(peer.pingMs));
         if (echo == 0)
         {
             return;
@@ -79,14 +101,21 @@ namespace net
         peer.pingMs = peer.pingMs <= 0.0f ? sample : peer.pingMs * 0.85f + sample * 0.15f;
     }
 
-    template<RollbackGame Game>
-    std::vector<std::uint8_t> RollbackLink<Game>::makeGuestPacket(std::uint32_t nowMs)
+    template <RollbackGame Game> std::vector<std::uint8_t> RollbackLink<Game>::makeGuestPacket(std::uint32_t nowMs)
     {
+        if (!CORE_ASSERT(!mSession.getConfig().host) ||
+            !CORE_ASSERT(mSession.getConfig().local.size() <= RollbackSession<Game>::MAX_PLAYERS))
+        {
+            return {};
+        }
+
         Peer& host = mPeers[0];
-        const auto& local = mSession.getConfig().local;
+        std::vector<int> local = mSession.getConfig().local;
         int end = mSession.getLocalEnd();
         int first = std::clamp(host.ack, std::max(0, end - RollbackSession<Game>::INPUT_RING / 2), end);
         int count = std::min(MAX_FRAMES_PER_PACKET, end - first);
+        CORE_ASSERT(count >= 0);
+        CORE_ASSERT(first >= 0);
 
         BitWriter out;
         out.writeBits(GUEST_PACKET, 8);
@@ -98,36 +127,49 @@ namespace net
         {
             for (int index = 0; index < (int)local.size(); ++index)
             {
-                mSession.getLocalInput(index, frame).serialize(out);
+                writeInput(out, mSession.getLocalInput(index, frame));
             }
         }
-        out.writeBits(std::max(1u, nowMs), 32);
-        out.writeBits(host.theirStamp, 32);
-        out.writeBits((std::uint16_t)std::min<std::uint32_t>(65535, host.heard ? nowMs - host.theirStampAt : 0), 16);
+        writeStamps(out, host, nowMs);
         out.flush();
         return out.buffer();
     }
 
-    template<RollbackGame Game>
-    bool RollbackLink<Game>::readHostPacket(const std::uint8_t* pData, std::size_t size, std::uint32_t nowMs)
+    template <RollbackGame Game> void RollbackLink<Game>::writeInput(BitWriter& out, Input input)
     {
-        Peer& host = mPeers[0];
-        BitReader in(pData, size);
-        if (in.readBits(8) != HOST_PACKET)
+        const bool isWritten = input.serialize(out);
+        CORE_ASSERT(isWritten);
+    }
+
+    template <RollbackGame Game> void RollbackLink<Game>::writeStamps(BitWriter& out, const Peer& peer, std::uint32_t nowMs)
+    {
+        out.writeBits(std::max(1u, nowMs), 32);
+        out.writeBits(peer.theirStamp, 32);
+        out.writeBits((std::uint16_t)std::min<std::uint32_t>(65535, peer.heard ? nowMs - peer.theirStampAt : 0), 16);
+    }
+
+    template <RollbackGame Game> typename RollbackLink<Game>::Stamps RollbackLink<Game>::readStamps(BitReader& in)
+    {
+        Stamps stamps;
+        stamps.stamp = in.readBits(32);
+        stamps.echo = in.readBits(32);
+        stamps.held = (std::uint16_t)in.readBits(16);
+        return stamps;
+    }
+
+    template <RollbackGame Game> bool RollbackLink<Game>::readFrames(BitReader& in, int count, int players)
+    {
+        if (!CORE_ASSERT(count >= 0))
         {
             return false;
         }
-        int hostFrame = (int)in.readBits(32);
-        int ack = (int)in.readBits(32);
-        int first = (int)in.readBits(32);
-        int count = (int)in.readBits(8);
-        int players = (int)in.readBits(8);
-        if (players != mSession.getConfig().players)
+        if (!CORE_ASSERT(players >= 0 && players <= RollbackSession<Game>::MAX_PLAYERS) || count > MAX_FRAMES_PER_PACKET)
         {
             return false;
         }
-        std::vector<FrameInputs> frames((std::size_t)count);
-        for (auto& frame : frames)
+
+        mFrames.assign((std::size_t)count, FrameInputs{});
+        for (FrameInputs& frame : mFrames)
         {
             for (int player = 0; player < players; ++player)
             {
@@ -137,44 +179,82 @@ namespace net
                 }
             }
         }
-        int checkFrame = (int)in.readBits(32);
-        std::uint32_t checksum = in.readBits(32);
-        std::uint32_t stamp = in.readBits(32);
-        std::uint32_t echo = in.readBits(32);
-        std::uint16_t held = (std::uint16_t)in.readBits(16);
+        return true;
+    }
+
+    template <RollbackGame Game> void RollbackLink<Game>::noteHeard(Peer& peer, int ack, const Stamps& stamps, std::uint32_t nowMs)
+    {
+        peer.heard = true;
+        peer.lastHeardMs = nowMs;
+        peer.ack = std::max(peer.ack, ack);
+        if (stamps.stamp != 0)
+        {
+            peer.theirStamp = stamps.stamp;
+            peer.theirStampAt = nowMs;
+        }
+        notePing(peer, stamps.echo, stamps.held, nowMs);
+        CORE_ASSERT(peer.ack >= ack);
+    }
+
+    template <RollbackGame Game> void RollbackLink<Game>::checkAgainstHost(int frame, std::uint32_t checksum)
+    {
+        std::uint32_t ours = 0;
+        if (frame > mSnapshotAskedFrame && mSession.getChecksum(frame, ours) && ours != checksum)
+        {
+            mSnapshotWanted = true;
+            mSnapshotAskedFrame = mSession.getFrame(); // Don't ask again until the snapshot has had time to land
+        }
+    }
+
+    template <RollbackGame Game> bool RollbackLink<Game>::readHostPacket(const std::uint8_t* pData, std::size_t size, std::uint32_t nowMs)
+    {
+        if (!CORE_ASSERT(!mPeers.empty()))
+        {
+            return false;
+        }
+
+        CORE_ASSERT(pData != nullptr);
+        CORE_ASSERT(!mSession.getConfig().host);
+
+        BitReader in(pData, size);
+        if (in.readBits(8) != HOST_PACKET)
+        {
+            return false;
+        }
+        const int hostFrame = (int)in.readBits(32);
+        const int ack = (int)in.readBits(32);
+        const int first = (int)in.readBits(32);
+        const int count = (int)in.readBits(8);
+        const int players = (int)in.readBits(8);
+        if (players != mSession.getConfig().players || !readFrames(in, count, players))
+        {
+            return false;
+        }
+        const int checkFrame = (int)in.readBits(32);
+        const std::uint32_t checksum = in.readBits(32);
+        const Stamps stamps = readStamps(in);
         if (in.hasOverflowed() || first < 0 || first > MAX_FRAME)
         {
             return false;
         }
 
-        host.heard = true;
-        host.lastHeardMs = nowMs;
-        host.ack = std::max(host.ack, ack);
+        noteHeard(mPeers[0], ack, stamps, nowMs);
         if (hostFrame >= mHostFrame)
         {
             mHostFrame = hostFrame;
             mHostFrameAt = nowMs;
         }
-        if (stamp != 0)
-        {
-            host.theirStamp = stamp;
-            host.theirStampAt = nowMs;
-        }
-        notePing(host, echo, held, nowMs);
-        mSession.receiveConfirmed(first, frames);
-
-        std::uint32_t ours = 0;
-        if (checkFrame != -1 && mSession.getChecksum(checkFrame, ours) && ours != checksum && checkFrame > mSnapshotAskedFrame)
-        {
-            mSnapshotWanted = true;
-            mSnapshotAskedFrame = mSession.getFrame(); // Don't ask again until the snapshot has had time to land
-        }
+        mSession.receiveConfirmed(first, mFrames);
+        checkAgainstHost(checkFrame, checksum);
         return true;
     }
 
-    template<RollbackGame Game>
-    int RollbackLink<Game>::ticksThisFrame(std::uint32_t nowMs) const
+    template <RollbackGame Game> int RollbackLink<Game>::ticksThisFrame(std::uint32_t nowMs) const
     {
+        if (!CORE_ASSERT(mStepHz > 0.0) || !CORE_ASSERT(!mPeers.empty()))
+        {
+            return 0;
+        }
         if (!mPeers[0].heard)
         {
             return mSession.canAdvance() ? 1 : 0;
@@ -196,35 +276,41 @@ namespace net
         return mSession.canAdvance() ? ticks : 0;
     }
 
-    template<RollbackGame Game>
-    bool RollbackLink<Game>::takeSnapshotWanted()
+    template <RollbackGame Game> bool RollbackLink<Game>::takeSnapshotWanted()
     {
         bool wanted = mSnapshotWanted;
         mSnapshotWanted = false;
         return wanted;
     }
 
-    template<RollbackGame Game>
-    int RollbackLink<Game>::addGuest(const std::vector<int>& players)
+    template <RollbackGame Game> int RollbackLink<Game>::addGuest(const std::vector<int>& players)
     {
+        if (!CORE_ASSERT(mSession.getConfig().host) || !CORE_ASSERT(players.size() <= RollbackSession<Game>::MAX_PLAYERS))
+        {
+            return 0;
+        }
         Peer peer;
         peer.players = players;
         peer.ack = mSession.getConfig().inputDelay;
         mPeers.push_back(peer);
+        CORE_ASSERT(mPeers.size() > 1);
         return (int)mPeers.size() - 1;
     }
 
-    template<RollbackGame Game>
-    std::vector<std::uint8_t> RollbackLink<Game>::makeHostPacket(int guest, std::uint32_t nowMs)
+    template <RollbackGame Game> std::vector<std::uint8_t> RollbackLink<Game>::makeHostPacket(int guest, std::uint32_t nowMs)
     {
+        CORE_ASSERT(mStepHz > 0.0);
         if (guest < 1 || guest >= (int)mPeers.size())
         {
             return {};
         }
         Peer& peer = mPeers[guest];
+        CORE_ASSERT(mSession.getConfig().host);
         int end = mSession.getConfirmedEnd();
         int first = std::clamp(peer.ack, std::max(0, end - RollbackSession<Game>::INPUT_RING / 2), end);
         int count = std::min(MAX_FRAMES_PER_PACKET, end - first);
+        CORE_ASSERT(count >= 0);
+        CORE_ASSERT(first >= 0);
         int ack = MAX_FRAME;
         for (int player : peer.players)
         {
@@ -250,87 +336,70 @@ namespace net
             FrameInputs inputs = mSession.getConfirmedInputs(frame);
             for (int player = 0; player < players; ++player)
             {
-                inputs[player].serialize(out);
+                writeInput(out, inputs[player]);
             }
         }
         out.writeBits((std::uint32_t)checkFrame, 32);
         out.writeBits(checksum, 32);
-        out.writeBits(std::max(1u, nowMs), 32);
-        out.writeBits(peer.theirStamp, 32);
-        out.writeBits((std::uint16_t)std::min<std::uint32_t>(65535, peer.heard ? nowMs - peer.theirStampAt : 0), 16);
+        writeStamps(out, peer, nowMs);
         out.flush();
         return out.buffer();
     }
 
-    template<RollbackGame Game>
+    template <RollbackGame Game>
     bool RollbackLink<Game>::readGuestPacket(int guest, const std::uint8_t* pData, std::size_t size, std::uint32_t nowMs)
     {
         if (guest < 1 || guest >= (int)mPeers.size())
         {
             return false;
         }
+        CORE_ASSERT(pData != nullptr);
+        CORE_ASSERT(mSession.getConfig().host);
+
         Peer& peer = mPeers[guest];
         BitReader in(pData, size);
         if (in.readBits(8) != GUEST_PACKET)
         {
             return false;
         }
-        int ack = (int)in.readBits(32);
-        int first = (int)in.readBits(32);
-        int count = (int)in.readBits(8);
-        int locals = (int)in.readBits(8);
-        if (locals != (int)peer.players.size())
+        const int ack = (int)in.readBits(32);
+        const int first = (int)in.readBits(32);
+        const int count = (int)in.readBits(8);
+        const int locals = (int)in.readBits(8);
+        if (locals != (int)peer.players.size() || !readFrames(in, count, locals))
         {
             return false;
         }
-        std::vector<std::vector<Input>> inputs((std::size_t)locals, std::vector<Input>((std::size_t)count));
-        for (int frame = 0; frame < count; ++frame)
-        {
-            for (int index = 0; index < locals; ++index)
-            {
-                if (!inputs[index][frame].serialize(in))
-                {
-                    return false;
-                }
-            }
-        }
-        std::uint32_t stamp = in.readBits(32);
-        std::uint32_t echo = in.readBits(32);
-        std::uint16_t held = (std::uint16_t)in.readBits(16);
+        const Stamps stamps = readStamps(in);
         if (in.hasOverflowed() || first < 0 || first > MAX_FRAME)
         {
             return false;
         }
-        peer.heard = true;
-        peer.lastHeardMs = nowMs;
-        peer.ack = std::max(peer.ack, ack);
-        if (stamp != 0)
-        {
-            peer.theirStamp = stamp;
-            peer.theirStampAt = nowMs;
-        }
-        notePing(peer, echo, held, nowMs);
+
+        noteHeard(peer, ack, stamps, nowMs);
         for (int index = 0; index < locals; ++index)
         {
-            mSession.receivePlayerInputs(peer.players[index], first, inputs[index]);
+            mPlayerInputs.clear();
+            for (const FrameInputs& frame : mFrames)
+            {
+                mPlayerInputs.push_back(frame[index]);
+            }
+            mSession.receivePlayerInputs(peer.players[index], first, mPlayerInputs);
         }
         return true;
     }
 
-    template<RollbackGame Game>
-    float RollbackLink<Game>::getPingMs(int guest) const
+    template <RollbackGame Game> float RollbackLink<Game>::getPingMs(int guest) const
     {
         return guest >= 0 && guest < (int)mPeers.size() ? mPeers[guest].pingMs : 0.0f;
     }
 
-    template<RollbackGame Game>
-    std::uint32_t RollbackLink<Game>::getLastHeardMs(int guest) const
+    template <RollbackGame Game> std::uint32_t RollbackLink<Game>::getLastHeardMs(int guest) const
     {
         return guest >= 0 && guest < (int)mPeers.size() ? mPeers[guest].lastHeardMs : 0;
     }
 
-    template<RollbackGame Game>
-    bool RollbackLink<Game>::hasHeard(int guest) const
+    template <RollbackGame Game> bool RollbackLink<Game>::hasHeard(int guest) const
     {
         return guest >= 0 && guest < (int)mPeers.size() && mPeers[guest].heard;
     }

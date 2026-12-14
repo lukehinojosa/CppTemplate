@@ -1,0 +1,20 @@
+# rule | file | reason
+9 | libs/cyclone/include/cyclone/precision.h | The one switch between single and double precision, from the original Cyclone
+2 | libs/core/include/core/Trackable.h | Replaces operator new and delete to count what's alive, so it can't use anything higher up
+6 | libs/core/src/ConfigYaml.cpp | yaml-cpp throws; every catch is right at the call
+9 | libs/core/include/core/Platform.h | Where other code finds out which platform it's on
+7 | libs/engine/src/Platform.h | Emscripten's main loop takes a C callback
+7 | libs/engine/src/PlatformDesktop.cpp | Emscripten's main loop takes a C callback
+7 | libs/engine/src/PlatformWeb.cpp | Emscripten's main loop takes a C callback
+6 | libs/engine/src/PlatformWeb.cpp | The try and catch are JavaScript, for browsers that refuse storage
+2 | libs/engine/src/PlatformWeb.cpp | The new is JavaScript, making a mouse event
+9 | libs/gpu/src/PlatformDesktop.cpp | Setting an environment variable for AMD's driver is Windows only
+6 | libs/net/src/WebSocketNative.cpp | libdatachannel throws; every catch is right at the call
+6 | libs/net/src/PeerLinkNative.cpp | libdatachannel throws; every catch is right at the call
+6 | libs/net/src/WebSocketWeb.cpp | The try and catch are JavaScript
+2 | libs/net/src/WebSocketWeb.cpp | The new is JavaScript, making a socket
+6 | libs/net/src/PeerLinkWeb.cpp | The try and catch are JavaScript
+2 | libs/net/src/PeerLinkWeb.cpp | The new is JavaScript, making a connection
+9 | libs/net/src/UdpSocket.cpp | Windows needs one socket option nothing else has
+6 | server/relay/main.cpp | libdatachannel throws; every catch is right at the call
+9 | examples/sandbox/src/Features.cpp | the one place that lists which optional parts this build has

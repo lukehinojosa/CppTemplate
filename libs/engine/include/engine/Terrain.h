@@ -30,9 +30,15 @@ namespace engine
 
         Model& getModel() { return mModel; }
         const TerrainSettings& getSettings() const { return mSettings; }
-        bool isGenerated() const { return mModel.meshCount > 0; }
+        [[nodiscard]] bool isGenerated() const { return mModel.meshCount > 0; }
 
     private:
+        void makeHeights();
+        // The height at a vertex, or the nearest one when it's past the edge
+        float heightAt(int x, int z) const;
+        Vector3 normalAt(int x, int z) const;
+        Mesh makeMesh() const;
+
         TerrainSettings mSettings;
         std::vector<float> mHeights;
         Model mModel{};

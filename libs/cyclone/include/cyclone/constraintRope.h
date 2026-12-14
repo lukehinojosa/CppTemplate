@@ -100,14 +100,14 @@ namespace cyclone
 
         // Turns friction on or off. While a particle is held, sticky contacts still get dragged along without stretching.
         void setFrictionEnabled(bool enabled) { frictionEnabled = enabled; }
-        bool getFrictionEnabled() const { return frictionEnabled; }
+        [[nodiscard]] bool getFrictionEnabled() const { return frictionEnabled; }
 
         // Max bend between neighbouring segments, in degrees: 0 = stays straight, 180 = unconstrained (default).
         void setMaxBendAngle(real degrees) { maxBendAngle = degrees < 0 ? 0 : (degrees > 180 ? 180 : degrees); }
         real getMaxBendAngle() const { return maxBendAngle; }
 
         void setSelfCollision(bool enabled) { selfCollision = enabled; }
-        bool getSelfCollision() const { return selfCollision; }
+        [[nodiscard]] bool getSelfCollision() const { return selfCollision; }
 
         // Infinite flat ground at the given height.
         void setGround(real height, real friction)
@@ -140,7 +140,7 @@ namespace cyclone
         Vector3 dragMove(const VerletParticle& p, Vector3 velocity, real dt) const;
 
         // Held (inverse mass 0) or dragged: the rope is solved outward from these.
-        bool isAnchor(size_t i) const;
+        [[nodiscard]] bool isAnchor(size_t i) const;
 
         // Inverse mass used by the link and bend constraints (the dragged particle counts as heavier).
         real solveWeight(size_t i) const;
@@ -156,19 +156,25 @@ namespace cyclone
         // Angular constraint from the triangle at each joint: a min distance between particles i and i + 2
         // (law of cosines), and a max distance from i + 1 to their midpoint so the middle particle moves too.
         void solveBendConstraints();
+        void limitBendOffsets(real maxOffset);
+        void limitBendFolds(real minDistance);
 
         // Outward from a held particle, places each particle exactly one segment from the one before.
         // With a maxStretch of zero or more it only shortens links stretched past that fraction, back to that length.
         void solveFollowTheLeader(real maxStretch = -1);
+        void followLeader(int leader, int follower, real maxStretch);
 
         // Self, then ground, then spheres, so the environment gets the last word.
         void solveCollisionConstraints();
         void solveSelfCollisions();
+        // Pushes link i and link j apart if they're closer than minDistance
+        void separateLinks(int i, int j, real minDistance);
         void solveGroundCollisions();
 
         // Spheres, boxes, then the ground fix-up, then records safe positions.
         void solveColliderCollisions();
-        void solveSphereCollisions();
+        void solveSphereParticles();
+        void solveSphereLinks();
         void solveBoxCollisions();
 
         // Lifts particles pushed below ground beside a collider and frees any stuck in a sphere's crevice.
@@ -183,12 +189,24 @@ namespace cyclone
         // Kinetic friction for every particle pushed into the ground, a sphere or a box this step.
         void applyFriction();
 
-        // Sliding friction against one surface; true if it stopped the particle. With keepPosition only the velocity
-        // changes, otherwise this step's slide is undone too.
-        bool applyContactFriction(VerletParticle& particle, Vector3 normal, real penetration, real friction, bool keepPosition);
+        // What friction does to a sliding particle: take away speed, or put it back where it was too
+        enum class Friction
+        {
+            SLOW_DOWN,
+            UNDO_SLIDE
+        };
+
+        // Friction against everything one particle touches; true if any of it stopped the particle
+        [[nodiscard]] bool applyParticleFriction(size_t i, Friction kind);
+
+        // Is a held or dragged particle moving, or is it held still?
+        [[nodiscard]] bool isBeingDragged() const;
+
+        // Sliding friction against one surface; true if it stopped the particle.
+        [[nodiscard]] bool applyContactFriction(VerletParticle& particle, Vector3 normal, real penetration, real friction, Friction kind);
 
         // Pins the particles friction stopped and re-solves the rest, so friction can't stretch the rope.
-        void holdFrictionContacts(const std::vector<size_t>& held);
+        void holdFrictionContacts();
 
         // Moves the point at t on segment (a, b) by delta, split by inverse mass. Optionally returns each end's move.
         void moveSegmentPoint(int a, int b, real t, Vector3 delta, real* movedA = nullptr, real* movedB = nullptr);
@@ -231,5 +249,9 @@ namespace cyclone
 
         // Every particle's position at the end of the last step, to tell when a held particle is being dragged.
         std::vector<Vector3> lastPositions;
+
+        // The particles friction stopped this step and their own masses, kept so finding them doesn\'t allocate
+        std::vector<size_t> heldParticles;
+        std::vector<real> heldInverseMasses;
     };
 }

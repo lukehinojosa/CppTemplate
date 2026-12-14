@@ -63,15 +63,15 @@ namespace engine
         virtual void onGui() {}
 
         // An overlay, such as a pause menu, leaves the scenes under it drawn though not updated
-        virtual bool isOverlay() const { return false; }
+        [[nodiscard]] virtual bool isOverlay() const { return false; }
 
         const std::string& getName() const { return mName; }
-        bool isLoaded() const { return mLoaded; }
+        [[nodiscard]] bool isLoaded() const { return mLoaded; }
 
         // The value given to switchTo() or push() the last time this scene was entered, set before onLoad() and
         // onEnter(). Empty when none was given; a new entry replaces it, while resuming after a pop keeps it.
         const std::any& getParameter() const { return mParameter; }
-        bool hasParameter() const { return mParameter.has_value(); }
+        [[nodiscard]] bool hasParameter() const { return mParameter.has_value(); }
 
         // The value as a T, or fallback when there is none or it's another type. A string literal reads as std::string.
         template <typename T>
@@ -93,7 +93,7 @@ namespace engine
 
         // Null when there is no value of that type; for values too large or awkward to copy
         template <typename T>
-        const T* findParameter() const
+        [[nodiscard]] const T* findParameter() const
         {
             return std::any_cast<T>(&mParameter);
         }

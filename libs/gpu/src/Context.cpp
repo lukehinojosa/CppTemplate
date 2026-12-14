@@ -1,21 +1,18 @@
 #include "gpu/Context.h"
 
 #include <cstdio>
-#include <cstdlib>
 
-#ifdef __EMSCRIPTEN__
-#include <emscripten/emscripten.h>
+#include "core/Assert.h"
 
-// emdawnwebgpu throws instead of failing when the browser has no WebGPU at all
-EM_JS(int, jsHasWebGpu, (), {
-    return (typeof navigator !== 'undefined' && navigator.gpu) ? 1 : 0;
-});
-#else
-#include <webgpu/wgpu.h>
-#endif
+#include "Platform.h"
 
 namespace gpu
 {
+    namespace
+    {
+        constexpr std::size_t MAX_TEXT = 1024 * 1024; // Longer means the length is wrong
+    }
+
     std::string toString(WGPUStringView text)
     {
         if (text.data == nullptr)
@@ -26,11 +23,17 @@ namespace gpu
         {
             return std::string(text.data);
         }
+        if (!CORE_ASSERT(text.length < MAX_TEXT))
+        {
+            return {};
+        }
         return std::string(text.data, text.length);
     }
 
     Context::~Context()
     {
+        CORE_ASSERT(mDevice == nullptr || mAdapter != nullptr);
+        CORE_ASSERT(mAdapter == nullptr || mInstance != nullptr);
         mClosing = true;
         if (mQueue != nullptr)
         {
@@ -59,32 +62,16 @@ namespace gpu
             return;
         }
 
-#ifdef __EMSCRIPTEN__
-        if (!jsHasWebGpu())
-        {
-            fail("This browser has no WebGPU");
-            return;
-        }
-        mInstance = wgpuCreateInstance(nullptr);
-#else
-#ifdef _WIN32
-        // Old AMD laptop drivers add a Vulkan layer that hangs beside a second GPU; we pick the GPU ourselves anyway
-        _putenv_s("DISABLE_LAYER_AMD_SWITCHABLE_GRAPHICS_1", "1");
-#endif
-        // No OpenGL backend: it would switch the current GL context out from under the renderer
-        WGPUInstanceExtras extras = {};
-        extras.chain.sType = (WGPUSType)WGPUSType_InstanceExtras;
-        extras.backends = WGPUInstanceBackend_Vulkan | WGPUInstanceBackend_Metal | WGPUInstanceBackend_DX12;
-        WGPUInstanceDescriptor descriptor = WGPU_INSTANCE_DESCRIPTOR_INIT;
-        descriptor.nextInChain = &extras.chain;
-        mInstance = wgpuCreateInstance(&descriptor);
-#endif
+        std::string error = "WebGPU is not available";
+        mInstance = platform::createInstance(error);
         if (mInstance == nullptr)
         {
-            fail("WebGPU is not available");
+            fail(error);
             return;
         }
 
+        CORE_ASSERT(mAdapter == nullptr);
+        CORE_ASSERT(mDevice == nullptr);
         mState = ContextState::STARTING;
         mStatus = "Starting";
 
@@ -104,17 +91,15 @@ namespace gpu
             return;
         }
         wgpuInstanceProcessEvents(mInstance);
-#ifndef __EMSCRIPTEN__
-        // wgpu-native finishes buffer mappings when the device is polled
         if (mDevice != nullptr)
         {
-            wgpuDevicePoll(mDevice, false, nullptr);
+            platform::pollDevice(mDevice);
         }
-#endif
     }
 
     void Context::fail(const std::string& reason)
     {
+        CORE_ASSERT(!reason.empty());
         mState = ContextState::UNAVAILABLE;
         mStatus = reason;
         std::fprintf(stderr, "gpu: %s\n", reason.c_str());
@@ -122,8 +107,8 @@ namespace gpu
 
     void Context::onAdapter(WGPURequestAdapterStatus status, WGPUAdapter adapter, WGPUStringView message, void* pContext, void*)
     {
-        auto* pSelf = static_cast<Context*>(pContext);
-        if (pSelf->mClosing)
+        Context* pSelf = static_cast<Context*>(pContext);
+        if (!CORE_ASSERT(pSelf != nullptr) || pSelf->mClosing)
         {
             return;
         }
@@ -133,6 +118,8 @@ namespace gpu
             pSelf->fail(detail.empty() ? "No WebGPU adapter" : "No WebGPU adapter: " + detail);
             return;
         }
+        CORE_ASSERT(pSelf->mState == ContextState::STARTING);
+        CORE_ASSERT(pSelf->mAdapter == nullptr);
         pSelf->mAdapter = adapter;
 
         WGPUDeviceDescriptor descriptor = WGPU_DEVICE_DESCRIPTOR_INIT;
@@ -151,8 +138,8 @@ namespace gpu
 
     void Context::onDevice(WGPURequestDeviceStatus status, WGPUDevice device, WGPUStringView message, void* pContext, void*)
     {
-        auto* pSelf = static_cast<Context*>(pContext);
-        if (pSelf->mClosing)
+        Context* pSelf = static_cast<Context*>(pContext);
+        if (!CORE_ASSERT(pSelf != nullptr) || pSelf->mClosing)
         {
             return;
         }
@@ -161,6 +148,8 @@ namespace gpu
             pSelf->fail("Could not create a WebGPU device: " + toString(message));
             return;
         }
+        CORE_ASSERT(pSelf->mState == ContextState::STARTING);
+        CORE_ASSERT(pSelf->mAdapter != nullptr);
         pSelf->mDevice = device;
         pSelf->mQueue = wgpuDeviceGetQueue(device);
 
@@ -186,8 +175,8 @@ namespace gpu
 
     void Context::onDeviceLost(const WGPUDevice*, WGPUDeviceLostReason reason, WGPUStringView message, void* pContext, void*)
     {
-        auto* pSelf = static_cast<Context*>(pContext);
-        if (pSelf == nullptr || pSelf->mClosing || reason == WGPUDeviceLostReason_Destroyed)
+        Context* pSelf = static_cast<Context*>(pContext);
+        if (!CORE_ASSERT(pSelf != nullptr) || pSelf->mClosing || reason == WGPUDeviceLostReason_Destroyed)
         {
             return;
         }
@@ -196,6 +185,7 @@ namespace gpu
 
     void Context::onError(const WGPUDevice*, WGPUErrorType, WGPUStringView message, void*, void*)
     {
+        CORE_ASSERT(message.data != nullptr || message.length == 0);
         std::fprintf(stderr, "gpu: WebGPU error: %s\n", toString(message).c_str());
     }
 }

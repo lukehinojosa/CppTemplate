@@ -13,7 +13,7 @@ namespace engine
         Sprite() = default;
         Sprite(const GraphicsBuffer* pBuffer, Rectangle source) : mpBuffer(pBuffer), mSource(source) {}
 
-        const GraphicsBuffer* getBuffer() const { return mpBuffer; }
+        [[nodiscard]] const GraphicsBuffer* getBuffer() const { return mpBuffer; }
         Rectangle getSource() const { return mSource; }
         float getWidth() const { return mSource.width; }
         float getHeight() const { return mSource.height; }

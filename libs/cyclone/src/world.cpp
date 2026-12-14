@@ -1,12 +1,19 @@
 #include "world.h"
 
 #include <algorithm>
-#include <numeric>
+#include <cmath>
+#include <functional>
+
+#include "core/Assert.h"
 
 using namespace cyclone;
 
 namespace
 {
+    // Pairs of shapes to remember an axis for, as a power of two, and how many places each one may go
+    constexpr std::size_t SAT_CACHES = 8192;
+    constexpr std::size_t SAT_PLACES = 8;
+
     // Nothing to do when neither side can move, or both are asleep
     bool worthTesting(const Collider& a, const Collider& b)
     {
@@ -22,6 +29,7 @@ namespace
         {
             return false;
         }
+        CORE_ASSERT(bodyA != bodyB);
         const bool awakeA = movesA && bodyA->isAwake();
         const bool awakeB = movesB && bodyB->isAwake();
         return awakeA || awakeB;
@@ -50,35 +58,37 @@ namespace
     }
 }
 
-World::World(unsigned maxContacts) : contacts(maxContacts > 0 ? maxContacts : 1)
+World::World(unsigned maxContacts) : contacts(maxContacts > 0 ? maxContacts : 1), satCaches(SAT_CACHES)
 {
 }
 
 void World::integrate(real duration)
 {
+    if (!CORE_ASSERT(std::isfinite(duration) && duration >= 0))
+    {
+        return;
+    }
     for (RigidBody* pBody : bodies)
     {
         if (pBody->hasFiniteMass())
         {
-            pBody->integrate(duration, false);
+            pBody->integrate(duration, FallingAsleep::PREVENTED);
         }
     }
 }
 
 void World::testPair(Collider& a, Collider& b, CollisionData& data)
 {
+    if (!CORE_ASSERT(&a != &b) || !CORE_ASSERT(data.contactsLeft >= 0))
+    {
+        return;
+    }
     if (!worthTesting(a, b) || joined(a.pBody, b.pBody))
     {
         return;
     }
     pairsTested++;
-    SatCache* cache = nullptr;
-    if (useCoherence && usesSat(a) && usesSat(b))
-    {
-        const std::uint64_t ka = (std::uint64_t)(std::uintptr_t)&a;
-        const std::uint64_t kb = (std::uint64_t)(std::uintptr_t)&b;
-        cache = &satCaches[ka * 0x9E3779B97F4A7C15ull ^ kb];
-    }
+    SatCache* cache = useCoherence && usesSat(a) && usesSat(b) ? findSatCache(a, b) : nullptr;
     CollisionTests::Generate(a, b, &data, cache);
     if (cache != nullptr && cache->lastTestHit)
     {
@@ -86,11 +96,48 @@ void World::testPair(Collider& a, Collider& b, CollisionData& data)
     }
 }
 
-void World::findPairs(std::vector<PotentialContact>& pairs)
+void World::clearCoherence()
 {
+    satCaches.assign(SAT_CACHES, SatEntry());
+}
+
+SatCache* World::findSatCache(const Collider& a, const Collider& b)
+{
+    const std::uint64_t ka = (std::uint64_t)(std::uintptr_t)&a;
+    const std::uint64_t kb = (std::uint64_t)(std::uintptr_t)&b;
+    const std::uint64_t key = (ka * 0x9E3779B97F4A7C15ull) ^ kb;
+    const std::size_t first = (std::size_t)((key * 0x9E3779B97F4A7C15ull) >> 40);
+    if (!CORE_ASSERT(satCaches.size() == SAT_CACHES) || !CORE_ASSERT(&a != &b))
+    {
+        return nullptr;
+    }
+
+    for (std::size_t i = 0; i < SAT_PLACES; i++)
+    {
+        SatEntry& entry = satCaches[(first + i) % SAT_CACHES];
+        if (entry.key == key)
+        {
+            return &entry.cache;
+        }
+        if (entry.key == 0)
+        {
+            entry.key = key;
+            return &entry.cache;
+        }
+    }
+    // Every place is taken, most likely by pairs that moved apart long ago
+    SatEntry& entry = satCaches[(first + (std::size_t)(key % SAT_PLACES)) % SAT_CACHES];
+    entry = SatEntry{ key, SatCache() };
+    return &entry.cache;
+}
+
+void World::findPairs()
+{
+    CORE_ASSERT(pairs.empty() || !colliders.empty());
     // Planes have no bounding sphere, so they're tested against everything; the rest go through the broad phase
-    std::vector<BroadPhaseItem> items;
-    std::vector<int> planes;
+    pairs.clear();
+    items.clear();
+    planes.clear();
     for (int i = 0; i < (int)colliders.size(); i++)
     {
         const real reach = reachOf(*colliders[i]);
@@ -103,6 +150,7 @@ void World::findPairs(std::vector<PotentialContact>& pairs)
             items.push_back(BroadPhaseItem{ i, colliders[i]->getAxis(3), reach });
         }
     }
+    CORE_ASSERT(items.size() + planes.size() == colliders.size());
 
     switch (broadPhase)
     {
@@ -132,13 +180,19 @@ void World::findPairs(std::vector<PotentialContact>& pairs)
         multiResolution.getPotentialContacts(pairs);
         break;
     case BroadPhase::BSP_TREE:
-        bspTree.build(items);
+        bspTree.build(items, bspPlanes);
         bspTree.getPotentialContacts(pairs);
         break;
     }
+    addPlanePairs();
+}
 
+void World::addPlanePairs()
+{
+    CORE_ASSERT(planes.size() <= colliders.size());
     for (int plane : planes)
     {
+        CORE_ASSERT(plane >= 0 && plane < (int)colliders.size());
         for (int i = 0; i < (int)colliders.size(); i++)
         {
             if (i != plane)
@@ -151,8 +205,14 @@ void World::findPairs(std::vector<PotentialContact>& pairs)
 
 unsigned World::generateContacts()
 {
+    if (!CORE_ASSERT(!contacts.empty()))
+    {
+        return 0;
+    }
+
     for (Collider* pCollider : colliders)
     {
+        CORE_ASSERT(pCollider != nullptr);
         pCollider->updateInternals();
     }
 
@@ -172,6 +232,11 @@ unsigned World::generateContacts()
 
 bool World::wakeTouchedSleepers(unsigned count)
 {
+    if (!CORE_ASSERT(count <= contacts.size()))
+    {
+        return false;
+    }
+
     bool woke = false;
     for (unsigned c = 0; c < count; c++)
     {
@@ -189,6 +254,11 @@ bool World::wakeTouchedSleepers(unsigned count)
 
 unsigned World::generateContactsOnce()
 {
+    if (!CORE_ASSERT(!contacts.empty()) || !CORE_ASSERT(friction >= 0 && restitution >= 0))
+    {
+        return 0;
+    }
+
     CollisionData data;
     data.contactArray = contacts.data();
     data.friction = friction;
@@ -197,8 +267,7 @@ unsigned World::generateContactsOnce()
     pairsTested = 0;
     coherenceHits = 0;
 
-    std::vector<PotentialContact> pairs;
-    findPairs(pairs);
+    findPairs();
     for (const PotentialContact& pair : pairs)
     {
         if (data.contactsLeft <= 0)
@@ -216,6 +285,10 @@ unsigned World::generateContactsOnce()
             break;
         }
         const unsigned used = pGenerator->addContact(data.contacts, (unsigned)data.contactsLeft);
+        if (!CORE_ASSERT(used <= (unsigned)data.contactsLeft))
+        {
+            break;
+        }
         data.addContacts((int)used);
     }
     return (unsigned)data.contactCount;
@@ -223,6 +296,11 @@ unsigned World::generateContactsOnce()
 
 void World::runPhysics(real duration)
 {
+    if (!CORE_ASSERT(std::isfinite(duration) && duration >= 0))
+    {
+        return;
+    }
+
     forces.updateForces(duration);
     integrate(duration);
     contactCount = generateContacts();
@@ -234,23 +312,25 @@ void World::runPhysics(real duration)
     {
         resolver.resolveContacts(contacts.data(), contactCount, duration);
     }
+    CORE_ASSERT(contactCount <= contacts.size());
     solveJoints();
     updateSleep();
 }
 
 void World::solveJoints()
 {
-    std::vector<const Joint*> active;
+    CORE_ASSERT(jointPositionIterations > 0 || jointVelocityIterations > 0);
+    activeJoints.clear();
     for (const Joint* pJoint : joints)
     {
         if (pJoint->prepare())
         {
-            active.push_back(pJoint);
+            activeJoints.push_back(pJoint);
         }
     }
     for (unsigned i = 0; i < jointVelocityIterations; i++)
     {
-        for (const Joint* pJoint : active)
+        for (const Joint* pJoint : activeJoints)
         {
             pJoint->solveVelocity();
         }
@@ -260,10 +340,11 @@ void World::solveJoints()
     for (unsigned i = 0; i < jointPositionIterations; i++)
     {
         real worst = 0;
-        for (const Joint* pJoint : active)
+        for (const Joint* pJoint : activeJoints)
         {
             worst = std::max(worst, pJoint->solvePosition() - pJoint->error);
         }
+        CORE_ASSERT(std::isfinite(worst));
         if (worst < (real)0.0005)
         {
             break;
@@ -277,6 +358,7 @@ bool World::joined(const RigidBody* a, const RigidBody* b) const
     {
         return false;
     }
+    CORE_ASSERT(a != b);
     for (const Joint* pJoint : joints)
     {
         if ((pJoint->body[0] == a && pJoint->body[1] == b) || (pJoint->body[0] == b && pJoint->body[1] == a))
@@ -287,66 +369,89 @@ bool World::joined(const RigidBody* a, const RigidBody* b) const
     return false;
 }
 
-void World::updateSleep()
+int World::indexOf(const RigidBody* body) const
 {
-    std::unordered_map<const RigidBody*, int> indexOf;
+    const auto found = std::lower_bound(bodyIndices.begin(), bodyIndices.end(), body,
+                                        [](const BodyIndex& entry, const RigidBody* wanted) { return std::less<>()(entry.body, wanted); });
+    return found != bodyIndices.end() && found->body == body ? found->index : -1;
+}
+
+int World::islandOf(int index)
+{
+    if (!CORE_ASSERT(index >= 0 && index < (int)islands.size()))
+    {
+        return 0;
+    }
+    for (std::size_t steps = 0; steps < islands.size() && islands[index] != index; steps++)
+    {
+        islands[index] = islands[islands[index]]; // Shortens the way for next time
+        index = islands[index];
+    }
+    CORE_ASSERT(islands[index] == index);
+    return index;
+}
+
+void World::joinBodies(const RigidBody* a, const RigidBody* b)
+{
+    if (!CORE_ASSERT(a != b || a == nullptr))
+    {
+        return;
+    }
+    if (a == nullptr || b == nullptr || !a->hasFiniteMass() || !b->hasFiniteMass())
+    {
+        return;
+    }
+    const int indexA = indexOf(a);
+    const int indexB = indexOf(b);
+    if (indexA >= 0 && indexB >= 0)
+    {
+        islands[islandOf(indexA)] = islandOf(indexB);
+    }
+}
+
+void World::joinIslands()
+{
+    bodyIndices.clear();
+    islands.clear();
     for (int i = 0; i < (int)bodies.size(); i++)
     {
-        indexOf[bodies[i]] = i;
+        bodyIndices.push_back(BodyIndex{ bodies[i], i });
+        islands.push_back(i);
     }
+    std::sort(bodyIndices.begin(), bodyIndices.end(), [](const BodyIndex& a, const BodyIndex& b) { return std::less<>()(a.body, b.body); });
 
-    // Union-find over the contacts between movable bodies
-    std::vector<int> parent(bodies.size());
-    std::iota(parent.begin(), parent.end(), 0);
-    auto find = [&](int i)
-    {
-        while (parent[i] != i)
-        {
-            parent[i] = parent[parent[i]];
-            i = parent[i];
-        }
-        return i;
-    };
+    CORE_ASSERT(contactCount <= contacts.size());
     for (unsigned c = 0; c < contactCount; c++)
     {
-        const Contact& contact = contacts[c];
-        if (contact.body[0] == nullptr || contact.body[1] == nullptr || !contact.body[0]->hasFiniteMass() ||
-            !contact.body[1]->hasFiniteMass())
-        {
-            continue;
-        }
-        auto a = indexOf.find(contact.body[0]);
-        auto b = indexOf.find(contact.body[1]);
-        if (a != indexOf.end() && b != indexOf.end())
-        {
-            parent[find(a->second)] = find(b->second);
-        }
+        joinBodies(contacts[c].body[0], contacts[c].body[1]);
     }
-
     for (const Joint* pJoint : joints)
     {
-        auto a = indexOf.find(pJoint->body[0]);
-        auto b = indexOf.find(pJoint->body[1]);
-        if (a != indexOf.end() && b != indexOf.end() && pJoint->body[0]->hasFiniteMass() && pJoint->body[1]->hasFiniteMass())
-        {
-            parent[find(a->second)] = find(b->second);
-        }
+        CORE_ASSERT(pJoint != nullptr);
+        joinBodies(pJoint->body[0], pJoint->body[1]);
     }
+}
+
+void World::updateSleep()
+{
+    CORE_ASSERT(contactCount <= contacts.size());
+    joinIslands();
 
     // An island sleeps only when every awake body in it wants to
-    std::vector<char> restless(bodies.size(), 0);
+    restless.assign(bodies.size(), 0);
+    CORE_ASSERT(islands.size() == bodies.size());
     for (int i = 0; i < (int)bodies.size(); i++)
     {
         const RigidBody* pBody = bodies[i];
         if (pBody->hasFiniteMass() && pBody->isAwake() && !pBody->wantsToSleep())
         {
-            restless[find(i)] = 1;
+            restless[islandOf(i)] = 1;
         }
     }
     for (int i = 0; i < (int)bodies.size(); i++)
     {
         RigidBody* pBody = bodies[i];
-        if (pBody->hasFiniteMass() && pBody->isAwake() && !restless[find(i)])
+        if (pBody->hasFiniteMass() && pBody->isAwake() && !restless[islandOf(i)])
         {
             pBody->setAwake(false);
         }
@@ -363,5 +468,6 @@ unsigned World::getAwakeCount() const
             count++;
         }
     }
+    CORE_ASSERT(count <= bodies.size());
     return count;
 }

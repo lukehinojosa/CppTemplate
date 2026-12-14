@@ -24,20 +24,17 @@ namespace engine
         SceneManager(const SceneManager&) = delete;
         SceneManager& operator=(const SceneManager&) = delete;
 
-        // Names must be unique; adding one twice throws std::logic_error
-        Scene& add(const std::string& name, std::unique_ptr<Scene> pScene);
+        // Names must be unique: adding one twice, or a null scene, is refused and gives null
+        Scene* add(const std::string& name, std::unique_ptr<Scene> pScene);
 
         template <typename T, typename... Args>
-        T& add(const std::string& name, Args&&... args)
+        T* add(const std::string& name, Args&&... args)
         {
-            auto pScene = std::make_unique<T>(std::forward<Args>(args)...);
-            T& scene = *pScene;
-            add(name, std::move(pScene));
-            return scene;
+            return static_cast<T*>(add(name, std::make_unique<T>(std::forward<Args>(args)...)));
         }
 
-        bool has(const std::string& name) const { return mScenes.count(name) > 0; }
-        Scene* find(const std::string& name) const;
+        [[nodiscard]] bool has(const std::string& name) const { return mScenes.count(name) > 0; }
+        [[nodiscard]] Scene* find(const std::string& name) const;
 
         // Replaces the whole stack with this scene. The value, of any type, reaches it through Scene::getParameter().
         void switchTo(const std::string& name, SceneTransition transition = {});
@@ -47,9 +44,9 @@ namespace engine
         void push(const std::string& name, std::any value = {});
         void pop();
 
-        Scene* getCurrent() const { return mStack.empty() ? nullptr : mStack.back(); }
+        [[nodiscard]] Scene* getCurrent() const { return mStack.empty() ? nullptr : mStack.back(); }
         std::size_t getDepth() const { return mStack.size(); }
-        bool isTransitioning() const { return mFade != FadeState::None || !mRequests.empty(); }
+        [[nodiscard]] bool isTransitioning() const { return mFade != FadeState::None || !mRequests.empty(); }
 
         // How much of the screen the fade covers, from 0 to 1
         float getFadeAmount() const;
@@ -91,10 +88,15 @@ namespace engine
         };
 
         void applyRequests();
+        void startFadeOut(const Request& request);
         void apply(const Request& request);
+        void applySwitch(const Request& request);
+        void applyPush(const Request& request);
+        void applyPop();
+        void exitAll();
         void enter(Scene& scene, const std::any& value);
         void startFadeIn(const SceneTransition& transition);
-        bool known(const std::string& name, const char* action) const;
+        [[nodiscard]] bool known(const std::string& name, const char* pAction) const;
 
         // The lowest scene that's drawn: the top one, or further down while the ones above are overlays
         std::size_t firstVisible() const;

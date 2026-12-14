@@ -4,27 +4,36 @@
 #include <string>
 #include <vector>
 
+#include "core/Result.h"
+
 #include "Sound.h"
 
 namespace synth
 {
     constexpr int SONG_RATE = 32000; // Samples a second in a finished song
 
-    // The notes of a chord, from a name such as "C", "Am", "Bb7" or "F#m7"
+    // The notes of a chord
     struct Chord
     {
         int root = 0; // Steps above C
         std::vector<int> shape; // Steps above the root
 
-        explicit Chord(const std::string& name);
+        // From a name such as "C", "Am", "Bb7" or "F#m7"
+        static core::Result<Chord> parse(const std::string& name);
         void transpose(int steps) { root = (root + steps % 12 + 12) % 12; }
 
         // Every note of the chord from one piano key up to, but not including, another
         std::vector<int> pitches(int low, int high) const;
     };
 
+    enum class Vibrato
+    {
+        ON,
+        OFF
+    };
+
     // The band: each plays one note, given a piano key's number and how long it's held
-    Sound pulseNote(float pitch, float seconds, float duty, float hold = 0.55f, bool vibrato = true);
+    Sound pulseNote(float pitch, float seconds, float duty, float hold = 0.55f, Vibrato vibrato = Vibrato::ON);
     Sound bassNote(float pitch, float seconds);
     Sound growlNote(float pitch, float seconds);
     Sound hornNote(float pitch, float seconds);
@@ -38,8 +47,8 @@ namespace synth
 
     struct Hit
     {
-        float start;
-        float length;
+        float start = 0.0f;
+        float length = 0.0f;
         int over = 0; // Steps above the chord's root, for a bass
     };
 
@@ -103,9 +112,9 @@ namespace synth
         float loopSeconds() const { return (float)((double)loopStart / SONG_RATE); }
     };
 
-    // Plays a whole song. What rings past the end carries on from where it loops, so there's no gap. Throws
-    // std::invalid_argument for a bar that can't be read or doesn't add up.
-    Song compose(const std::vector<Part>& parts, const SongSettings& settings);
+    // Plays a whole song. What rings past the end carries on from where it loops, so there's no gap. Fails,
+    // saying why, for a bar that can't be read or doesn't add up.
+    core::Result<Song> compose(const std::vector<Part>& parts, const SongSettings& settings);
 
     struct SongReport
     {

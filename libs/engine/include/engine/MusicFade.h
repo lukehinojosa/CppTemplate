@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include <core/Assert.h>
+
 namespace engine
 {
     // Eases the music down under a jingle and back up after it, and out before another track takes over
@@ -18,10 +20,12 @@ namespace engine
             mLeaving = false;
             mTrackLevel = 1.0f;
         }
-        bool isTrackOver() const { return mLeaving && mTrackLevel <= 0.0f; }
+        [[nodiscard]] bool isTrackOver() const { return mLeaving && mTrackLevel <= 0.0f; }
 
         void update(float dt, float quietLevel)
         {
+            CORE_ASSERT(dt >= 0.0f);
+            CORE_ASSERT(quietLevel >= 0.0f && quietLevel <= 1.0f);
             mTrackLevel = mLeaving ? std::max(mTrackLevel - dt * OUT_SPEED, 0.0f) : 1.0f;
             float target = mSeconds > 0.0f ? quietLevel : 1.0f;
             mSeconds = std::max(mSeconds - dt, 0.0f);

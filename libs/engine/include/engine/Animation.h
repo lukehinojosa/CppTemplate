@@ -4,6 +4,7 @@
 
 #include <core/Trackable.h>
 
+#include "Playback.h"
 #include "Sprite.h"
 
 namespace engine
@@ -12,10 +13,10 @@ namespace engine
     class Animation : public core::Trackable
     {
     public:
-        explicit Animation(bool loop = true, double framesPerSecond = 15.0) : mLoop(loop), mFramesPerSecond(framesPerSecond) {}
+        explicit Animation(Playback playback = Playback::LOOP, double framesPerSecond = 15.0) : mPlayback(playback), mFramesPerSecond(framesPerSecond) {}
 
         // Cuts frameCount equal frames from a sheet, left to right then top to bottom
-        static Animation fromSheet(const GraphicsBuffer* pBuffer, int frameWidth, int frameHeight, int frameCount, bool loop = true, double framesPerSecond = 15.0);
+        static Animation fromSheet(const GraphicsBuffer* pBuffer, int frameWidth, int frameHeight, int frameCount, Playback playback = Playback::LOOP, double framesPerSecond = 15.0);
 
         void addSprite(const Sprite& sprite) { mSprites.push_back(sprite); }
         void update(double dt);
@@ -25,15 +26,15 @@ namespace engine
         const Sprite& getCurrentSprite() const;
         int getCurrentFrame() const { return mCurrentFrame; }
         int getFrameCount() const { return (int)mSprites.size(); }
-        bool isFinished() const { return !mLoop && !mSprites.empty() && mCurrentFrame == (int)mSprites.size() - 1; }
+        [[nodiscard]] bool isFinished() const { return mPlayback == Playback::ONCE && !mSprites.empty() && mCurrentFrame == (int)mSprites.size() - 1; }
 
         void setSpeed(double framesPerSecond) { mFramesPerSecond = framesPerSecond; }
         double getSpeed() const { return mFramesPerSecond; }
-        void setLoop(bool loop) { mLoop = loop; }
+        void setPlayback(Playback playback) { mPlayback = playback; }
 
     private:
         std::vector<Sprite> mSprites;
-        bool mLoop;
+        Playback mPlayback;
         double mFramesPerSecond;
         int mCurrentFrame = 0;
         double mElapsed = 0.0;

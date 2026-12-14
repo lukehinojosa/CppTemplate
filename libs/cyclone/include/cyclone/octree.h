@@ -27,10 +27,13 @@ namespace cyclone
 
         // True if p is inside. A point on a min face is inside, but a point
         // on a max face is not.
-        bool contains(Vector3 p) const { return p.x >= min.x && p.x < max.x && p.y >= min.y && p.y < max.y && p.z >= min.z && p.z < max.z; }
+        [[nodiscard]] bool contains(Vector3 p) const
+        {
+            return p.x >= min.x && p.x < max.x && p.y >= min.y && p.y < max.y && p.z >= min.z && p.z < max.z;
+        }
 
         // True if the two boxes overlap. Touching faces count.
-        bool intersects(const BoundingBox& other) const
+        [[nodiscard]] bool intersects(const BoundingBox& other) const
         {
             return min.x <= other.max.x && max.x >= other.min.x && min.y <= other.max.y && max.y >= other.min.y && min.z <= other.max.z &&
                    max.z >= other.min.z;
@@ -53,11 +56,13 @@ namespace cyclone
         static constexpr size_t kDefaultCapacity = 16;
         // Limits the depth, so clustered points can't use unlimited memory
         static constexpr int kDefaultMaxDepth = 12;
+        // However deep the constructor asks for
+        static constexpr int kDeepest = 32;
 
         explicit Octree(const BoundingBox& bounds, size_t capacity = kDefaultCapacity, int maxDepth = kDefaultMaxDepth);
 
         // Adds a point. Returns false (and adds nothing) if it's outside the tree's bounds.
-        bool insert(const OctreeItem& item);
+        [[nodiscard]] bool insert(const OctreeItem& item);
 
         // Removes every item, leaving a single empty root with the same bounds.
         void clear();
@@ -83,7 +88,7 @@ namespace cyclone
         {
             BoundingBox bounds;
             std::vector<OctreeItem> items; // Only used while the node is a leaf
-            int children[8]; // Indices into m_nodes
+            int children[8]{}; // Indices into m_nodes
             bool leaf = true;
         };
 
@@ -91,10 +96,11 @@ namespace cyclone
         // found again by index afterwards.
         int allocNode(const BoundingBox& bounds);
 
-        void insertInto(int nodeIndex, const OctreeItem& item, int depth);
+        // The leaf an item belongs in, splitting any that are full on the way down
+        int findLeafFor(const OctreeItem& item);
+        // Gives a leaf eight children and moves its items down into them
         void subdivide(int nodeIndex);
         static int octantOf(const Node& node, Vector3 p);
-        void queryNode(int nodeIndex, const BoundingBox& range, std::vector<OctreeItem>& out) const;
 
         std::vector<Node> m_nodes; // The node pool. The root is index 0.
         size_t m_nodeCount = 0; // Nodes in use this frame (at most m_nodes.size())

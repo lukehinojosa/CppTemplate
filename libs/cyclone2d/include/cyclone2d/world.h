@@ -36,22 +36,41 @@ namespace cyclone2d
         unsigned generateContacts();
 
         unsigned getContactCount() const { return contactCount; }
-        const Contact* getContacts() const { return contacts.data(); }
+        [[nodiscard]] const Contact* getContacts() const { return contacts.data(); }
         unsigned getAwakeCount() const;
 
         // Pairs whose bounding circles overlapped last frame, so they reached the exact tests
         unsigned getPairsTested() const { return pairsTested; }
 
         // The first collider holding the point, from the last frame's transforms; null when there is none
-        Collider* findColliderAt(const Vector2& worldPoint) const;
+        [[nodiscard]] Collider* findColliderAt(const Vector2& worldPoint) const;
 
     private:
         // Touching bodies only sleep together, or an awake one would keep waking its sleeping neighbour
         void updateSleep();
+
+        // The steps of updateSleep(): which bodies move together, as a tree of indices into bodies
+        void joinIslands();
+        void joinBodies(const RigidBody* a, const RigidBody* b);
+        int indexOf(const RigidBody* body) const;
+        int islandOf(int index);
+
         unsigned generateContactsOnce();
-        bool wakeTouchedSleepers(unsigned count);
+        [[nodiscard]] bool wakeTouchedSleepers(unsigned count);
         void solveJoints();
-        bool joined(const RigidBody* a, const RigidBody* b) const;
+        [[nodiscard]] bool joined(const RigidBody* a, const RigidBody* b) const;
+
+        struct BodyIndex
+        {
+            const RigidBody* body;
+            int index;
+        };
+
+        // Filled again every frame, and kept so that doesn't allocate
+        std::vector<const Joint*> activeJoints;
+        std::vector<BodyIndex> bodyIndices; // Sorted by body
+        std::vector<int> islands;
+        std::vector<char> restless;
 
         std::vector<Contact> contacts;
         unsigned contactCount = 0;

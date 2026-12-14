@@ -1,11 +1,11 @@
-#ifdef __EMSCRIPTEN__
-
 #include "net/PeerLink.h"
 
 #include <deque>
 #include <unordered_map>
 
 #include <emscripten/emscripten.h>
+
+#include "core/Assert.h"
 
 namespace net
 {
@@ -200,7 +200,7 @@ extern "C"
 {
     EMSCRIPTEN_KEEPALIVE void net_peer_on_description(int id, const char* description)
     {
-        if (auto* pImpl = findLink(id))
+        if (net::PeerLink::Impl* pImpl = findLink(id))
         {
             pImpl->events.push_back(net::PeerEvent{ net::PeerEventType::DESCRIPTION, description, {}, false });
         }
@@ -208,7 +208,7 @@ extern "C"
 
     EMSCRIPTEN_KEEPALIVE void net_peer_on_open(int id)
     {
-        if (auto* pImpl = findLink(id))
+        if (net::PeerLink::Impl* pImpl = findLink(id))
         {
             pImpl->open = true;
             pImpl->events.push_back(net::PeerEvent{ net::PeerEventType::OPENED, {}, {}, false });
@@ -217,7 +217,7 @@ extern "C"
 
     EMSCRIPTEN_KEEPALIVE void net_peer_on_closed(int id)
     {
-        if (auto* pImpl = findLink(id))
+        if (net::PeerLink::Impl* pImpl = findLink(id))
         {
             pImpl->open = false;
             pImpl->events.push_back(net::PeerEvent{ net::PeerEventType::CLOSED, {}, {}, false });
@@ -226,7 +226,7 @@ extern "C"
 
     EMSCRIPTEN_KEEPALIVE void net_peer_on_failed(int id, const char* reason)
     {
-        if (auto* pImpl = findLink(id))
+        if (net::PeerLink::Impl* pImpl = findLink(id))
         {
             pImpl->events.push_back(net::PeerEvent{ net::PeerEventType::FAILED, reason, {}, false });
         }
@@ -234,9 +234,10 @@ extern "C"
 
     EMSCRIPTEN_KEEPALIVE void net_peer_on_message(int id, const std::uint8_t* data, int size, int reliable)
     {
-        if (auto* pImpl = findLink(id))
+        if (net::PeerLink::Impl* pImpl = findLink(id))
         {
             net::PeerEvent event{ net::PeerEventType::MESSAGE, {}, {}, reliable != 0 };
+            CORE_ASSERT(size >= 0);
             event.data.assign(data, data + size);
             pImpl->events.push_back(std::move(event));
         }
@@ -258,6 +259,7 @@ namespace net
     {
         close();
         mpImpl->id = gNextID++;
+        CORE_ASSERT(gLinks.count(mpImpl->id) == 0);
         gLinks[mpImpl->id] = mpImpl.get();
         jsPeerStart(mpImpl->id);
         jsPeerOffer(mpImpl->id);
@@ -267,6 +269,7 @@ namespace net
     {
         close();
         mpImpl->id = gNextID++;
+        CORE_ASSERT(gLinks.count(mpImpl->id) == 0);
         gLinks[mpImpl->id] = mpImpl.get();
         jsPeerStart(mpImpl->id);
         jsPeerAcceptOffer(mpImpl->id, offer.c_str());
@@ -285,9 +288,9 @@ namespace net
         return mpImpl->open;
     }
 
-    bool PeerLink::send(const std::uint8_t* data, std::size_t size, bool reliable)
+    bool PeerLink::send(const std::uint8_t* data, std::size_t size, Delivery delivery)
     {
-        return mpImpl->id != 0 && jsPeerSend(mpImpl->id, data, static_cast<int>(size), reliable ? 1 : 0) != 0;
+        return mpImpl->id != 0 && CORE_ASSERT(data != nullptr) && jsPeerSend(mpImpl->id, data, static_cast<int>(size), delivery == Delivery::RELIABLE ? 1 : 0) != 0;
     }
 
     void PeerLink::close()
@@ -295,7 +298,8 @@ namespace net
         if (mpImpl->id != 0)
         {
             jsPeerClose(mpImpl->id);
-            gLinks.erase(mpImpl->id);
+            const std::size_t erased = gLinks.erase(mpImpl->id);
+            CORE_ASSERT(erased == 1);
             mpImpl->id = 0;
         }
         mpImpl->open = false;
@@ -313,5 +317,3 @@ namespace net
         return true;
     }
 }
-
-#endif

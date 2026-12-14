@@ -3,6 +3,12 @@
 
 namespace cyclone
 {
+    enum class FallingAsleep
+    {
+        ALLOWED,
+        PREVENTED
+    };
+
     class RigidBody
     {
     public:
@@ -47,9 +53,9 @@ namespace cyclone
 
         void integrate(real dt);
 
-        // With allowSleep false the body still tracks its motion but never falls asleep by itself; World uses this
+        // With PREVENTED the body still tracks its motion but never falls asleep by itself; World uses this
         // so touching bodies sleep together
-        void integrate(real dt, bool allowSleep);
+        void integrate(real dt, FallingAsleep sleep);
 
         // Sets the mass by storing its inverse. A mass of 0 is treated as
         // infinite (immovable): the inverse mass becomes 0 so no force moves it.
@@ -60,7 +66,7 @@ namespace cyclone
 
         // Mass in kg. Infinite mass (inverse mass 0) reports REAL_MAX.
         real getMass() const { return (m_inverseMass <= 0) ? REAL_MAX : ((real)1.0) / m_inverseMass; }
-        bool hasFiniteMass() const { return m_inverseMass > 0; }
+        [[nodiscard]] bool hasFiniteMass() const { return m_inverseMass > 0; }
 
         // Adds the given force to the accumulator, to be applied on the next
         // integrate() and then cleared.
@@ -77,13 +83,13 @@ namespace cyclone
         // The acceleration the last integrate() used, gravity plus forces. Resting contacts read it.
         Vector3 getLastFrameAcceleration() const { return m_lastFrameAcceleration; }
 
-        bool isAwake() const { return m_isAwake; }
+        [[nodiscard]] bool isAwake() const { return m_isAwake; }
         // Putting a body to sleep stops it dead; waking it gives it a moment before it can sleep again
         void setAwake(bool awake = true);
-        bool canSleep() const { return m_canSleep; }
+        [[nodiscard]] bool canSleep() const { return m_canSleep; }
         void setCanSleep(bool canSleep);
         real getMotion() const { return m_motion; }
-        bool wantsToSleep() const { return m_canSleep && m_motion < sleepEpsilon; }
+        [[nodiscard]] bool wantsToSleep() const { return m_canSleep && m_motion < sleepEpsilon; }
 
     private:
         Vector3 m_position = Vector3(0.0f, 0.0f, 0.0f);
@@ -105,5 +111,7 @@ namespace cyclone
         // Clears both forceAccum and torqueAccum
         void clearAccumulators();
         void wakeIfAsleep();
+        // Tracks how much the body has moved lately, which decides when it sleeps
+        void updateMotion(real dt, FallingAsleep sleep);
     };
 }

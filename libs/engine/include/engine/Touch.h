@@ -5,6 +5,8 @@
 
 #include <raylib.h>
 
+#include <core/FixedVector.h>
+
 namespace engine
 {
     // Fingers as input, in GUI units. One on an on-screen control belongs to it until it lifts, so several can be held
@@ -12,6 +14,8 @@ namespace engine
     class Touch
     {
     public:
+        static constexpr int MAX_FINGERS = 10;
+
         struct Contact
         {
             int id = 0; // never reused, so a lifted finger can't be mistaken for the next one
@@ -44,7 +48,7 @@ namespace engine
         void addZone(int zone, Rectangle area);
 
         // The finger holding a control, or null
-        const Finger* inZone(int zone) const;
+        [[nodiscard]] const Finger* inZone(int zone) const;
 
         const std::vector<Finger>& getFingers() const { return mFingers; }
 
@@ -61,7 +65,7 @@ namespace engine
         float pinch() const { return mPinch; }
 
         // Whether fingers are the main way to point on this device, so the GUI should be laid out for them
-        bool isPrimary() const { return mPrimary; }
+        [[nodiscard]] bool isPrimary() const { return mPrimary; }
         void setPrimary(bool primary) { mPrimary = primary; }
 
     private:
@@ -81,7 +85,15 @@ namespace engine
         };
 
         void updateFingers(const std::vector<Contact>& contacts, double dt);
-        void updatePointer(const std::vector<Finger*>& loose);
+        using LooseFingers = core::FixedVector<Finger*, MAX_FINGERS>;
+
+        void addFinger(const Contact& contact);
+
+        // Moves the finger standing in for the mouse on to its next state
+        void updatePointer(const LooseFingers& loose);
+        void startPointer(const LooseFingers& loose);
+        void decidePress(const LooseFingers& loose, const Finger* pFinger);
+        void dragPointer(const LooseFingers& loose, const Finger* pFinger);
 
         std::vector<Finger> mFingers;
         std::vector<Zone> mZones;
@@ -104,5 +116,5 @@ namespace engine
     void pollTouch(double dt);
 
     // Asks for a line of text with the device's own dialog and keyboard. False if it was cancelled or there's no browser.
-    bool askForText(const char* prompt, std::string& text);
+    [[nodiscard]] bool askForText(const char* prompt, std::string& text);
 }

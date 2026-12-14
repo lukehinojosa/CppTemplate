@@ -1,6 +1,9 @@
 #include "rigidBodyForces.h"
 
 #include <algorithm>
+#include <cmath>
+
+#include "core/Assert.h"
 
 using namespace cyclone;
 
@@ -17,13 +20,17 @@ namespace
 
 void RigidBodyForceRegistry::add(RigidBody* body, RigidBodyForceGenerator* generator)
 {
+    if (!CORE_ASSERT(body != nullptr) || !CORE_ASSERT(generator != nullptr))
+    {
+        return;
+    }
     registrations.push_back(Registration{ body, generator });
 }
 
 void RigidBodyForceRegistry::remove(RigidBody* body, RigidBodyForceGenerator* generator)
 {
     registrations.erase(std::remove_if(registrations.begin(), registrations.end(),
-                                       [&](const Registration& r) { return r.body == body && r.generator == generator; }),
+                                       [body, generator](const Registration& r) { return r.body == body && r.generator == generator; }),
                         registrations.end());
 }
 
@@ -34,18 +41,28 @@ void RigidBodyForceRegistry::clear()
 
 void RigidBodyForceRegistry::updateForces(real duration)
 {
+    if (!CORE_ASSERT(duration >= 0))
+    {
+        return;
+    }
     for (const Registration& r : registrations)
     {
+        CORE_ASSERT(r.body != nullptr);
         r.generator->updateForce(r.body, duration);
     }
 }
 
 void RigidBodyGravity::updateForce(RigidBody* body, real)
 {
+    if (!CORE_ASSERT(body != nullptr))
+    {
+        return;
+    }
     if (!body->hasFiniteMass())
     {
         return;
     }
+    CORE_ASSERT(isFinite(gravity));
     body->addForce(gravity * body->getMass());
 }
 
@@ -58,6 +75,11 @@ RigidBodySpring::RigidBodySpring(const Vector3& localConnectionPoint, RigidBody*
 
 void RigidBodySpring::updateForce(RigidBody* body, real)
 {
+    if (!CORE_ASSERT(body != nullptr) || !CORE_ASSERT(other != nullptr))
+    {
+        return;
+    }
+
     const Vector3 here = body->getPointInWorldSpace(connectionPoint);
     const Vector3 there = other->getPointInWorldSpace(otherConnectionPoint);
     Vector3 delta = here - there;
@@ -88,6 +110,11 @@ RigidBodyBuoyancy::RigidBodyBuoyancy(const Vector3& centreOfBuoyancy, real maxDe
 
 void RigidBodyBuoyancy::updateForce(RigidBody* body, real)
 {
+    if (!CORE_ASSERT(body != nullptr) || !CORE_ASSERT(volume >= 0))
+    {
+        return;
+    }
+
     const real depth = body->getPointInWorldSpace(centreOfBuoyancy).y;
     if (depth >= waterHeight + maxDepth || maxDepth <= 0)
     {
@@ -115,6 +142,10 @@ void Aero::updateForce(RigidBody* body, real)
 
 void Aero::updateForceFromTensor(RigidBody* body, const Matrix3& tensorToUse) const
 {
+    if (!CORE_ASSERT(body != nullptr) || !CORE_ASSERT(isFinite(position)))
+    {
+        return;
+    }
     // The air's velocity relative to the body, as seen in the body's own space
     Vector3 velocity = body->getLinearVelocity();
     if (windSpeed != nullptr)
@@ -133,11 +164,19 @@ AeroControl::AeroControl(const Matrix3& base, const Matrix3& min, const Matrix3&
 
 void AeroControl::setControl(real value)
 {
+    if (!CORE_ASSERT(std::isfinite(value)))
+    {
+        return;
+    }
     controlSetting = std::clamp(value, (real)-1, (real)1);
 }
 
 Matrix3 AeroControl::getTensor() const
 {
+    if (!CORE_ASSERT(controlSetting >= -1 && controlSetting <= 1))
+    {
+        return tensor;
+    }
     if (controlSetting <= -1)
     {
         return minTensor;
@@ -182,12 +221,24 @@ void AngledAero::updateForce(RigidBody* body, real)
 
 void Explosion::detonate(const Vector3& position)
 {
+    if (!CORE_ASSERT(isFinite(position)))
+    {
+        return;
+    }
     detonation = position;
     timePassed = 0;
 }
 
 void Explosion::advance(real duration)
 {
+    if (!CORE_ASSERT(timePassed >= 0))
+    {
+        return;
+    }
+    if (!CORE_ASSERT(duration >= 0))
+    {
+        return;
+    }
     if (timePassed != REAL_MAX)
     {
         timePassed += duration;
@@ -196,6 +247,14 @@ void Explosion::advance(real duration)
 
 bool Explosion::isActive() const
 {
+    if (!CORE_ASSERT(concussionDuration >= 0 && convectionDuration >= 0))
+    {
+        return false;
+    }
+    if (!CORE_ASSERT(implosionDuration >= 0))
+    {
+        return false;
+    }
     if (timePassed == REAL_MAX)
     {
         return false;
@@ -206,14 +265,14 @@ bool Explosion::isActive() const
 
 void Explosion::updateForce(RigidBody* body, real)
 {
-    if (!isActive() || !body->hasFiniteMass())
+    if (!CORE_ASSERT(body != nullptr) || !isActive() || !body->hasFiniteMass())
     {
         return;
     }
-    const Vector3 position = body->getPosition();
-    Vector3 away = position - detonation;
+    const Vector3 away = body->getPosition() - detonation;
     const real distance = away.magnitude();
     const Vector3 direction = distance > 0 ? away * (1 / distance) : Vector3(0, 1, 0);
+    CORE_ASSERT(isUnit(direction));
 
     if (timePassed < implosionDuration)
     {
@@ -223,13 +282,11 @@ void Explosion::updateForce(RigidBody* body, real)
         }
         return;
     }
-
     const real t = timePassed - implosionDuration;
     if (t < concussionDuration && shockwaveThickness > 0)
     {
         // Strongest on the wave front, fading to nothing at its edges and weakening as the wave spreads
-        const real front = shockwaveSpeed * t;
-        const real offset = real_abs(distance - front);
+        const real offset = real_abs(distance - shockwaveSpeed * t);
         const real halfThickness = shockwaveThickness * (real)0.5;
         if (offset < halfThickness)
         {
@@ -237,17 +294,24 @@ void Explosion::updateForce(RigidBody* body, real)
             body->addForce(direction * (peakConcussionForce * (1 - offset / halfThickness) * fade));
         }
     }
+    addConvection(body, away, t);
+}
 
-    if (t < convectionDuration && chimneyRadius > 0)
+void Explosion::addConvection(RigidBody* body, const Vector3& away, real t) const
+{
+    if (!CORE_ASSERT(body != nullptr))
     {
-        const real dx = position.x - detonation.x;
-        const real dz = position.z - detonation.z;
-        const real horizontal = real_sqrt(dx * dx + dz * dz);
-        const real height = position.y - detonation.y;
-        if (horizontal < chimneyRadius && height >= 0 && height < chimneyHeight)
-        {
-            const real fade = 1 - t / convectionDuration;
-            body->addForce(Vector3(0, peakConvectionForce * (1 - horizontal / chimneyRadius) * fade, 0));
-        }
+        return;
+    }
+    if (t >= convectionDuration || chimneyRadius <= 0)
+    {
+        return;
+    }
+    CORE_ASSERT(convectionDuration > 0);
+    const real horizontal = real_sqrt(away.x * away.x + away.z * away.z);
+    if (horizontal < chimneyRadius && away.y >= 0 && away.y < chimneyHeight)
+    {
+        const real fade = 1 - t / convectionDuration;
+        body->addForce(Vector3(0, peakConvectionForce * (1 - horizontal / chimneyRadius) * fade, 0));
     }
 }

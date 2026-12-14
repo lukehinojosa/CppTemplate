@@ -2,10 +2,11 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <exception>
 #include <mutex>
 
 #include <cyclone/threadPool.h>
+
+#include "core/Assert.h"
 
 namespace engine
 {
@@ -18,6 +19,10 @@ namespace engine
 
     void parallelFor(int count, const std::function<void(int first, int end)>& body, int minPerRange)
     {
+        if (!CORE_ASSERT(body != nullptr) || !CORE_ASSERT(minPerRange > 0))
+        {
+            return;
+        }
         if (count <= 0)
         {
             return;
@@ -38,32 +43,12 @@ namespace engine
         }
 
         const int ranges = std::min(count / std::max(minPerRange, 1), pool.getThreadCount() * kRangesPerThread);
-        std::exception_ptr pError;
-        std::mutex errorMutex;
+        const std::lock_guard<std::mutex> lock(poolMutex);
+        pool.run(ranges, [count, ranges, &body](int range)
         {
-            std::lock_guard<std::mutex> lock(poolMutex);
-            pool.run(ranges, [&](int range)
-            {
-                tInParallelFor = true;
-                try
-                {
-                    body((int)((std::int64_t)count * range / ranges), (int)((std::int64_t)count * (range + 1) / ranges));
-                }
-                catch (...)
-                {
-                    // Thrown again below, since an exception can't leave a worker thread
-                    std::lock_guard<std::mutex> errorLock(errorMutex);
-                    if (!pError)
-                    {
-                        pError = std::current_exception();
-                    }
-                }
-                tInParallelFor = false;
-            });
-        }
-        if (pError)
-        {
-            std::rethrow_exception(pError);
-        }
+            tInParallelFor = true;
+            body((int)((std::int64_t)count * range / ranges), (int)((std::int64_t)count * (range + 1) / ranges));
+            tInParallelFor = false;
+        });
     }
 }

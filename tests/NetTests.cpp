@@ -165,7 +165,7 @@ TEST_CASE("RelayClient host and guest exchange a message through relay_server")
     guest.onPeerConnected = [&]()
     {
         const std::uint8_t hello[] = { 1, 2, 3 };
-        guest.send(hello, sizeof(hello));
+        CHECK(guest.send(hello, sizeof(hello)));
     };
     host.onMessage = [&](std::span<const std::uint8_t> data)
     {

@@ -13,6 +13,7 @@
 // Cyclone, from Ian Millington's Game Physics Engine Development: particles, rigid bodies, collisions and
 // contacts. World and ParticleWorld, in their own headers, run a whole simulation each frame.
 
+#include <cmath>
 #include <math.h>
 
 // Core maths types and helpers: vectors, quaternions and matrices.
@@ -20,6 +21,7 @@
 #define CYCLONE_CORE_H
 
 #include "precision.h"
+#include "core/Assert.h"
 // Everything in Cyclone lives in this namespace.
 namespace cyclone
 {
@@ -53,6 +55,7 @@ namespace cyclone
 
         real operator[](unsigned i) const
         {
+            CORE_ASSERT(i < 3);
             if (i == 0)
             {
                 return x;
@@ -66,6 +69,7 @@ namespace cyclone
 
         real& operator[](unsigned i)
         {
+            CORE_ASSERT(i < 3);
             if (i == 0)
             {
                 return x;
@@ -223,31 +227,34 @@ namespace cyclone
         }
     };
 
+    // Whether a vector is a direction: one unit long, give or take some rounding
+    [[nodiscard]] inline bool isUnit(const Vector3& v)
+    {
+        return real_abs(v.squareMagnitude() - 1) < (real)0.01;
+    }
+
+    // Whether a vector has a real value in every component, rather than infinity or NaN
+    [[nodiscard]] inline bool isFinite(const Vector3& v)
+    {
+        return std::isfinite(v.x + v.y + v.z);
+    }
+
     // An orientation, only valid as a rotation at unit length. Angular velocity and acceleration are plain
     // vectors.
     class Quaternion
     {
     public:
-        union
-        {
-            struct
-            {
-                // The real component.
-                real r;
+        // The real component.
+        real r;
 
-                // The first complex component.
-                real i;
+        // The first complex component.
+        real i;
 
-                // The second complex component.
-                real j;
+        // The second complex component.
+        real j;
 
-                // The third complex component.
-                real k;
-            };
-
-            // The components as an array.
-            real data[4];
-        };
+        // The third complex component.
+        real k;
 
         // ... other Quaternion code as before ...
 
@@ -315,11 +322,7 @@ namespace cyclone
         // ... Other Matrix4 code as before ...
 
         // Creates an identity matrix.
-        Matrix4()
-        {
-            data[1] = data[2] = data[3] = data[4] = data[6] = data[7] = data[8] = data[9] = data[11] = 0;
-            data[0] = data[5] = data[10] = 1;
-        }
+        Matrix4() : data{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 } {}
 
         // Sets the matrix to a diagonal matrix with the given values.
         void setDiagonal(real a, real b, real c)
@@ -380,7 +383,7 @@ namespace cyclone
         }
 
         // Inverts the matrix.
-        void invert() { setInverse(*this); }
+        void invert() { *this = inverse(); }
 
         // Transforms a direction by this matrix, leaving out the translation.
         Vector3 transformDirection(const Vector3& vector) const
@@ -406,6 +409,10 @@ namespace cyclone
         // Transforms a vector by the inverse of this matrix. Only correct for transforms without scale or shear.
         Vector3 transformInverse(const Vector3& vector) const
         {
+            if (!CORE_ASSERT(isFinite(vector)))
+            {
+                return vector;
+            }
             Vector3 tmp = vector;
             tmp.x -= data[3];
             tmp.y -= data[7];
@@ -423,6 +430,8 @@ namespace cyclone
         // Sets this matrix from an orientation and a position.
         void setOrientationAndPos(const Quaternion& q, const Vector3& pos)
         {
+            CORE_ASSERT(isFinite(pos));
+            CORE_ASSERT(std::isfinite(q.r + q.i + q.j + q.k));
             data[0] = 1 - (2 * q.j * q.j + 2 * q.k * q.k);
             data[1] = 2 * q.i * q.j + 2 * q.k * q.r;
             data[2] = 2 * q.i * q.k - 2 * q.j * q.r;
@@ -442,6 +451,11 @@ namespace cyclone
         // Copies the matrix into an OpenGL-style array, which stores columns first.
         void fillGLArray(float array[16]) const
         {
+            if (!CORE_ASSERT(array != nullptr))
+            {
+                return;
+            }
+
             array[0] = (float)data[0];
             array[1] = (float)data[4];
             array[2] = (float)data[8];
@@ -474,23 +488,18 @@ namespace cyclone
         // ... Other Matrix3 code as before ...
 
         // Creates a zero matrix.
-        Matrix3() { data[0] = data[1] = data[2] = data[3] = data[4] = data[5] = data[6] = data[7] = data[8] = 0; }
+        Matrix3() : data{} {}
 
         // Creates a matrix with the three vectors as its columns.
-        Matrix3(const Vector3& compOne, const Vector3& compTwo, const Vector3& compThree) { setComponents(compOne, compTwo, compThree); }
+        Matrix3(const Vector3& compOne, const Vector3& compTwo, const Vector3& compThree) : data{}
+        {
+            setComponents(compOne, compTwo, compThree);
+        }
 
         // Creates a matrix with the given values.
         Matrix3(real c0, real c1, real c2, real c3, real c4, real c5, real c6, real c7, real c8)
+            : data{ c0, c1, c2, c3, c4, c5, c6, c7, c8 }
         {
-            data[0] = c0;
-            data[1] = c1;
-            data[2] = c2;
-            data[3] = c3;
-            data[4] = c4;
-            data[5] = c5;
-            data[6] = c6;
-            data[7] = c7;
-            data[8] = c8;
         }
 
         // Sets the matrix to a diagonal matrix with the given values.
@@ -530,6 +539,8 @@ namespace cyclone
         // Sets the matrix's three columns from the given vectors.
         void setComponents(const Vector3& compOne, const Vector3& compTwo, const Vector3& compThree)
         {
+            CORE_ASSERT(isFinite(compOne) && isFinite(compTwo));
+            CORE_ASSERT(isFinite(compThree));
             data[0] = compOne.x;
             data[1] = compTwo.x;
             data[2] = compThree.x;
@@ -569,6 +580,10 @@ namespace cyclone
         // Sets this matrix to the inverse of the given one.
         void setInverse(const Matrix3& m)
         {
+            if (!CORE_ASSERT(&m != this))
+            {
+                return;
+            }
             real t4 = m.data[0] * m.data[4];
             real t6 = m.data[0] * m.data[5];
             real t8 = m.data[1] * m.data[3];
@@ -606,11 +621,15 @@ namespace cyclone
         }
 
         // Inverts the matrix.
-        void invert() { setInverse(*this); }
+        void invert() { *this = inverse(); }
 
         // Sets this matrix to the transpose of the given one.
         void setTranspose(const Matrix3& m)
         {
+            if (!CORE_ASSERT(&m != this))
+            {
+                return;
+            }
             data[0] = m.data[0];
             data[1] = m.data[3];
             data[2] = m.data[6];
@@ -649,13 +668,9 @@ namespace cyclone
         // Multiplies this matrix by the given one.
         void operator*=(const Matrix3& o)
         {
-            real t1;
-            real t2;
-            real t3;
-
-            t1 = data[0] * o.data[0] + data[1] * o.data[3] + data[2] * o.data[6];
-            t2 = data[0] * o.data[1] + data[1] * o.data[4] + data[2] * o.data[7];
-            t3 = data[0] * o.data[2] + data[1] * o.data[5] + data[2] * o.data[8];
+            real t1 = data[0] * o.data[0] + data[1] * o.data[3] + data[2] * o.data[6];
+            real t2 = data[0] * o.data[1] + data[1] * o.data[4] + data[2] * o.data[7];
+            real t3 = data[0] * o.data[2] + data[1] * o.data[5] + data[2] * o.data[8];
             data[0] = t1;
             data[1] = t2;
             data[2] = t3;
@@ -706,6 +721,7 @@ namespace cyclone
         // Sets this matrix to the rotation for the given quaternion.
         void setOrientation(const Quaternion& q)
         {
+            CORE_ASSERT(std::isfinite(q.r + q.i + q.j + q.k));
             data[0] = 1 - (2 * q.j * q.j + 2 * q.k * q.k);
             data[1] = 2 * q.i * q.j + 2 * q.k * q.r;
             data[2] = 2 * q.i * q.k - 2 * q.j * q.r;

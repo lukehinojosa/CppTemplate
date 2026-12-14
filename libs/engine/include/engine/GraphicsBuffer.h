@@ -20,7 +20,7 @@ namespace engine
         GraphicsBuffer(const GraphicsBuffer&) = delete;
         GraphicsBuffer& operator=(const GraphicsBuffer&) = delete;
 
-        bool isValid() const { return getTexture().id != 0; }
+        [[nodiscard]] bool isValid() const { return getTexture().id != 0; }
         int getWidth() const { return getTexture().width; }
         int getHeight() const { return getTexture().height; }
         const Texture2D& getTexture() const { return mIsTarget ? mTarget.texture : mTexture; }

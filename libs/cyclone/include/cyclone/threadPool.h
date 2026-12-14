@@ -31,6 +31,8 @@ namespace cyclone
 
     private:
         void workerLoop();
+        // Sleeps until there's a run this worker hasn't seen yet, or returns false when the pool is being destroyed
+        [[nodiscard]] bool waitForRun(uint64_t& seenGeneration);
 
         // Takes jobs until there are none left
         void doJobs();

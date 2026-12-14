@@ -1,9 +1,18 @@
 #include "particle.h"
 
+#include <cmath>
+
+#include "core/Assert.h"
+
 using namespace cyclone;
 
 void Particle::integrate(real dt)
 {
+    if (!CORE_ASSERT(std::isfinite(dt)) || !CORE_ASSERT(inverseMass >= 0))
+    {
+        return;
+    }
+
     // Update position from the current velocity.
     setPosition(getPosition() + getVelocity() * dt);
 
@@ -26,6 +35,11 @@ void Particle::integrate(real dt)
 
 void Particle::setMass(real mass)
 {
+    CORE_ASSERT(isFinite(forceAccum));
+    if (!CORE_ASSERT(std::isfinite(mass)))
+    {
+        return;
+    }
     // A mass of 0 represents an immovable object (infinite mass), so its
     // inverse mass is 0 and accumulated forces produce no acceleration.
     if (mass <= 0)
@@ -40,6 +54,10 @@ void Particle::setMass(real mass)
 
 void Particle::addForce(Vector3 force)
 {
+    if (!CORE_ASSERT(isFinite(force)))
+    {
+        return;
+    }
     forceAccum += force;
 }
 

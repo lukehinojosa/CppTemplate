@@ -1,42 +1,48 @@
 #include "engine/SceneManager.h"
 
 #include <algorithm>
-#include <stdexcept>
 #include <utility>
+
+#include "core/Assert.h"
 
 namespace engine
 {
-    Scene& SceneManager::add(const std::string& name, std::unique_ptr<Scene> pScene)
+    namespace
     {
-        if (pScene == nullptr)
+        constexpr int MAX_REQUESTS_PER_FRAME = 64;
+    }
+
+    Scene* SceneManager::add(const std::string& name, std::unique_ptr<Scene> pScene)
+    {
+        if (!CORE_ASSERT(pScene != nullptr) || !CORE_ASSERT(!has(name)))
         {
-            throw std::logic_error("SceneManager::add was given no scene for '" + name + "'");
-        }
-        if (has(name))
-        {
-            throw std::logic_error("A scene named '" + name + "' was already added");
+            return nullptr;
         }
         pScene->mpGame = &mGame;
         pScene->mpManager = this;
         pScene->mName = name;
-        Scene& scene = *pScene;
+        Scene* pAdded = pScene.get();
         mScenes.emplace(name, std::move(pScene));
-        return scene;
+        return pAdded;
     }
 
     Scene* SceneManager::find(const std::string& name) const
     {
-        const auto found = mScenes.find(name);
-        return found == mScenes.end() ? nullptr : found->second.get();
+        const auto it = mScenes.find(name);
+        return it == mScenes.end() ? nullptr : it->second.get();
     }
 
-    bool SceneManager::known(const std::string& name, const char* action) const
+    bool SceneManager::known(const std::string& name, const char* pAction) const
     {
+        if (!CORE_ASSERT(pAction != nullptr))
+        {
+            return false;
+        }
         if (has(name))
         {
             return true;
         }
-        TraceLog(LOG_WARNING, "SCENE: can't %s '%s': no scene by that name was added", action, name.c_str());
+        TraceLog(LOG_WARNING, "SCENE: can't %s '%s': no scene by that name was added", pAction, name.c_str());
         return false;
     }
 
@@ -78,28 +84,42 @@ namespace engine
 
     void SceneManager::startFadeIn(const SceneTransition& transition)
     {
+        CORE_ASSERT(transition.fadeOutSeconds >= 0.0f);
+        CORE_ASSERT(transition.fadeInSeconds >= 0.0f);
         mFadeTime = 0.0f;
         mFadeDuration = transition.fadeInSeconds;
         mFadeColor = transition.color;
         mFade = transition.fadeInSeconds > 0.0f ? FadeState::In : FadeState::None;
     }
 
+    void SceneManager::startFadeOut(const Request& request)
+    {
+        if (!CORE_ASSERT(!mStack.empty()))
+        {
+            return;
+        }
+        CORE_ASSERT(request.type == RequestType::Switch);
+        CORE_ASSERT(request.transition.fadeOutSeconds > 0.0f);
+        // Picks up from however dark a fade-in still running has left the screen
+        const float covered = getFadeAmount();
+        mFadingSwitch = request;
+        mFade = FadeState::Out;
+        mFadeDuration = request.transition.fadeOutSeconds;
+        mFadeTime = covered * mFadeDuration;
+        mFadeColor = request.transition.color;
+    }
+
     void SceneManager::applyRequests()
     {
-        // A fading switch holds back everything asked for after it until the screen is covered
-        while (!mRequests.empty() && mFade != FadeState::Out)
+        // A fading switch holds back everything asked for after it until the screen is covered. Scenes may ask for more
+        // as these are applied, so this stops after a frame's worth and leaves the rest for the next.
+        for (int i = 0; i < MAX_REQUESTS_PER_FRAME && !mRequests.empty() && mFade != FadeState::Out; i++)
         {
             const Request request = mRequests.front();
             mRequests.pop_front();
             if (request.type == RequestType::Switch && request.transition.fadeOutSeconds > 0.0f && !mStack.empty())
             {
-                // Picks up from however dark a fade-in still running has left the screen
-                const float covered = getFadeAmount();
-                mFadingSwitch = request;
-                mFade = FadeState::Out;
-                mFadeDuration = request.transition.fadeOutSeconds;
-                mFadeTime = covered * mFadeDuration;
-                mFadeColor = request.transition.color;
+                startFadeOut(request);
                 return;
             }
             apply(request);
@@ -112,6 +132,14 @@ namespace engine
 
     void SceneManager::enter(Scene& scene, const std::any& value)
     {
+        if (!CORE_ASSERT(std::find(mStack.begin(), mStack.end(), &scene) == mStack.end()))
+        {
+            return;
+        }
+        if (!CORE_ASSERT(scene.mpManager == this))
+        {
+            return;
+        }
         scene.mParameter = value;
         if (!scene.mLoaded)
         {
@@ -127,62 +155,104 @@ namespace engine
         switch (request.type)
         {
         case RequestType::Switch:
-        {
-            while (!mStack.empty())
-            {
-                Scene* pTop = mStack.back();
-                mStack.pop_back();
-                pTop->onExit();
-            }
-            enter(*find(request.name), request.value);
+            applySwitch(request);
             break;
-        }
         case RequestType::Push:
-        {
-            Scene* pScene = find(request.name);
-            if (std::find(mStack.begin(), mStack.end(), pScene) != mStack.end())
-            {
-                TraceLog(LOG_WARNING, "SCENE: can't push '%s': it's already on the stack", request.name.c_str());
-                break;
-            }
-            if (!mStack.empty())
-            {
-                mStack.back()->onPause();
-            }
-            enter(*pScene, request.value);
+            applyPush(request);
+            break;
+        case RequestType::Pop:
+            applyPop();
             break;
         }
-        case RequestType::Pop:
+    }
+
+    void SceneManager::applySwitch(const Request& request)
+    {
+        if (!CORE_ASSERT(request.type == RequestType::Switch))
         {
-            if (mStack.empty())
-            {
-                TraceLog(LOG_WARNING, "SCENE: can't pop: the stack is empty");
-                break;
-            }
+            return;
+        }
+        Scene* pScene = find(request.name);
+        if (!CORE_ASSERT(pScene != nullptr))
+        {
+            return;
+        }
+        exitAll();
+        enter(*pScene, request.value);
+        CORE_ASSERT(!mStack.empty());
+    }
+
+    void SceneManager::applyPush(const Request& request)
+    {
+        if (!CORE_ASSERT(request.type == RequestType::Push))
+        {
+            return;
+        }
+
+        Scene* pScene = find(request.name);
+        if (!CORE_ASSERT(pScene != nullptr))
+        {
+            return;
+        }
+        if (std::find(mStack.begin(), mStack.end(), pScene) != mStack.end())
+        {
+            TraceLog(LOG_WARNING, "SCENE: can't push '%s': it's already on the stack", request.name.c_str());
+            return;
+        }
+        if (!mStack.empty())
+        {
+            mStack.back()->onPause();
+        }
+        enter(*pScene, request.value);
+    }
+
+    void SceneManager::applyPop()
+    {
+        if (mStack.empty())
+        {
+            TraceLog(LOG_WARNING, "SCENE: can't pop: the stack is empty");
+            return;
+        }
+        Scene* pTop = mStack.back();
+        mStack.pop_back();
+        pTop->onExit();
+        if (!mStack.empty())
+        {
+            mStack.back()->onResume();
+        }
+        CORE_ASSERT(std::find(mStack.begin(), mStack.end(), pTop) == mStack.end());
+    }
+
+    void SceneManager::exitAll()
+    {
+        for (std::size_t left = mStack.size(); left > 0; left--)
+        {
             Scene* pTop = mStack.back();
             mStack.pop_back();
             pTop->onExit();
-            if (!mStack.empty())
-            {
-                mStack.back()->onResume();
-            }
-            break;
         }
-        }
+        CORE_ASSERT(mStack.empty());
     }
 
     std::size_t SceneManager::firstVisible() const
     {
-        std::size_t index = mStack.size() - 1;
-        while (index > 0 && mStack[index]->isOverlay())
+        if (!CORE_ASSERT(!mStack.empty()))
         {
-            index--;
+            return 0;
+        }
+        std::size_t index = mStack.size() - 1;
+        for (; index > 0 && mStack[index]->isOverlay(); index--)
+        {
         }
         return index;
     }
 
     void SceneManager::fixedUpdate(double dt)
     {
+        if (!CORE_ASSERT(dt > 0.0))
+        {
+            return;
+        }
         if (Scene* pTop = getCurrent())
         {
             pTop->onFixedUpdate(dt);
@@ -191,6 +261,11 @@ namespace engine
 
     void SceneManager::beginFrame(double frameDt)
     {
+        if (!CORE_ASSERT(frameDt >= 0.0) || !CORE_ASSERT(mFadeDuration >= 0.0f))
+        {
+            return;
+        }
+
         // Requests first, so a fade starts moving on the frame it was asked for
         applyRequests();
         if (mFade == FadeState::None)
@@ -217,6 +292,10 @@ namespace engine
 
     void SceneManager::update(double frameDt, double alpha)
     {
+        if (!CORE_ASSERT(frameDt >= 0.0) || !CORE_ASSERT(alpha >= 0.0 && alpha <= 1.0))
+        {
+            return;
+        }
         if (Scene* pTop = getCurrent())
         {
             pTop->onUpdate(frameDt, alpha);
@@ -269,6 +348,10 @@ namespace engine
 
     void SceneManager::drawTransition() const
     {
+        if (!CORE_ASSERT(getFadeAmount() >= 0.0f && getFadeAmount() <= 1.0f))
+        {
+            return;
+        }
         const float amount = getFadeAmount();
         if (amount > 0.0f)
         {
@@ -278,20 +361,17 @@ namespace engine
 
     void SceneManager::unloadAll()
     {
-        while (!mStack.empty())
-        {
-            Scene* pTop = mStack.back();
-            mStack.pop_back();
-            pTop->onExit();
-        }
+        CORE_ASSERT(mFadeDuration >= 0.0f);
+        exitAll();
         mRequests.clear();
         mFade = FadeState::None;
-        for (auto& [name, pScene] : mScenes)
+        for (const std::pair<const std::string, std::unique_ptr<Scene>>& entry : mScenes)
         {
-            if (pScene->mLoaded)
+            Scene& scene = *entry.second;
+            if (scene.mLoaded)
             {
-                pScene->onUnload();
-                pScene->mLoaded = false;
+                scene.onUnload();
+                scene.mLoaded = false;
             }
         }
     }

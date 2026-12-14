@@ -6,11 +6,19 @@
 #include <rlgl.h>
 
 #include "engine/Lighting.h"
+#include "core/Assert.h"
 
 namespace engine
 {
+    namespace
+    {
+        constexpr std::size_t MOST_COPIES = 10000000; // Their sizes in bytes still fit an int
+    }
+
     void InstancedMesh::load(Mesh mesh, const Lighting& lighting)
     {
+        CORE_ASSERT(mesh.vertexCount > 0);
+        CORE_ASSERT(mesh.vaoId != 0);
         unload();
         mMesh = mesh;
         mShader = lighting.getInstancedShader();
@@ -18,6 +26,7 @@ namespace engine
 
     void InstancedMesh::unload()
     {
+        CORE_ASSERT(mCount == 0 || mBuffer != 0);
         if (mBuffer != 0)
         {
             rlUnloadVertexBuffer(mBuffer);
@@ -34,6 +43,10 @@ namespace engine
 
     void InstancedMesh::setCopies(const std::vector<Copy>& copies)
     {
+        if (!CORE_ASSERT(copies.size() <= MOST_COPIES))
+        {
+            return;
+        }
         if (mBuffer != 0)
         {
             rlUnloadVertexBuffer(mBuffer);
@@ -60,23 +73,39 @@ namespace engine
         }
         mBuffer = rlLoadVertexBuffer(data.data(), (int)(data.size() * sizeof(float)), false);
 
+        connectCopies((unsigned int)location);
+        mCount = (int)copies.size();
+    }
+
+    void InstancedMesh::connectCopies(unsigned int location)
+    {
+        if (!CORE_ASSERT(mMesh.vertexCount > 0))
+        {
+            return;
+        }
+
+        CORE_ASSERT(mBuffer != 0);
+        CORE_ASSERT(mMesh.vaoId != 0);
         // The mesh's vertex array remembers this buffer, moving on one transform per copy
         rlEnableVertexArray(mMesh.vaoId);
         rlEnableVertexBuffer(mBuffer);
         for (int column = 0; column < 4; column++)
         {
-            const unsigned int attribute = (unsigned int)(location + column);
+            const unsigned int attribute = location + (unsigned int)column;
             rlEnableVertexAttribute(attribute);
             rlSetVertexAttribute(attribute, 4, RL_FLOAT, false, 16 * (int)sizeof(float), column * 4 * (int)sizeof(float));
             rlSetVertexAttributeDivisor(attribute, 1);
         }
         rlDisableVertexBuffer();
         rlDisableVertexArray();
-        mCount = (int)copies.size();
     }
 
     void InstancedMesh::draw() const
     {
+        if (!CORE_ASSERT(mCount >= 0) || !CORE_ASSERT(mCount == 0 || mBuffer != 0))
+        {
+            return;
+        }
         if (mCount == 0)
         {
             return;

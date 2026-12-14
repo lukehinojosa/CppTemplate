@@ -31,13 +31,19 @@ add_library(engine STATIC
 )
 target_include_directories(engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(engine PUBLIC core cyclone cyclone2d raylib imgui rlImGui PRIVATE FastNoiseLite)
-if(NOT EMSCRIPTEN)
+# One file per platform, so the rest of the engine doesn't have to check which it's on
+if(EMSCRIPTEN)
+    target_sources(engine PRIVATE src/PlatformWeb.cpp)
+else()
+    target_sources(engine PRIVATE src/PlatformDesktop.cpp)
     # GLFW's header, for controller details raylib doesn't pass on; GLFW itself is built into raylib
     target_include_directories(engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/raylib/src/external/glfw/include)
-    target_compile_definitions(engine PRIVATE ENGINE_HAS_GLFW)
 endif()
 if(WIN32)
-    target_link_libraries(engine PRIVATE setupapi hid) # Windows' HID access, for SwitchProController
+    target_sources(engine PRIVATE src/SwitchProWindows.cpp)
+    target_link_libraries(engine PRIVATE setupapi hid) # Windows' HID access, for SwitchProWindows.cpp
+else()
+    target_sources(engine PRIVATE src/SwitchProNone.cpp)
 endif()
 template_set_warnings(engine)
 template_embed_shaders(engine ${CMAKE_CURRENT_SOURCE_DIR}/shaders)

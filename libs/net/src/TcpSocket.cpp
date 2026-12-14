@@ -4,6 +4,8 @@
 
 #include <asio.hpp>
 
+#include "core/Assert.h"
+
 namespace net
 {
     using asio::ip::tcp;
@@ -11,6 +13,7 @@ namespace net
     namespace
     {
         constexpr std::size_t HEADER_SIZE = 4; // Big-endian message length
+        constexpr int MAX_READS = 256; // In one go, so a fast sender can't hold up the frame
 
         void configure(tcp::socket& socket)
         {
@@ -41,11 +44,16 @@ namespace net
 
     bool TcpConnection::connect(const Address& to)
     {
+        if (!CORE_ASSERT(to.port != 0) || !CORE_ASSERT(!to.host.empty()))
+        {
+            return false;
+        }
+
         disconnect();
 
         asio::error_code error;
         tcp::resolver resolver(mpImpl->context);
-        auto endpoints = resolver.resolve(to.host, std::to_string(to.port), error);
+        asio::ip::tcp::resolver::results_type endpoints = resolver.resolve(to.host, std::to_string(to.port), error);
         if (error)
         {
             return false;
@@ -59,12 +67,18 @@ namespace net
         }
 
         configure(mpImpl->socket);
+        CORE_ASSERT(mpImpl->outgoing.empty());
+        CORE_ASSERT(mpImpl->incoming.empty());
         mpImpl->connected = true;
         return true;
     }
 
     void TcpConnection::disconnect()
     {
+        if (!CORE_ASSERT(mpImpl != nullptr))
+        {
+            return;
+        }
         if (mpImpl->socket.is_open())
         {
             pump();
@@ -75,6 +89,7 @@ namespace net
         mpImpl->connected = false;
         mpImpl->outgoing.clear();
         mpImpl->incoming.clear();
+        CORE_ASSERT(!mpImpl->socket.is_open());
     }
 
     bool TcpConnection::isConnected() const
@@ -84,12 +99,16 @@ namespace net
 
     bool TcpConnection::send(const std::uint8_t* data, std::size_t size)
     {
-        if (!mpImpl->connected || size > kMaxMessageSize)
+        if (!CORE_ASSERT(data != nullptr || size == 0) || !CORE_ASSERT(size <= kMaxMessageSize))
+        {
+            return false;
+        }
+        if (!mpImpl->connected)
         {
             return false;
         }
 
-        auto& out = mpImpl->outgoing;
+        std::vector<std::uint8_t>& out = mpImpl->outgoing;
         out.push_back((std::uint8_t)(size >> 24));
         out.push_back((std::uint8_t)(size >> 16));
         out.push_back((std::uint8_t)(size >> 8));
@@ -101,9 +120,14 @@ namespace net
 
     std::optional<std::vector<std::uint8_t>> TcpConnection::receive()
     {
+        if (!CORE_ASSERT(mpImpl != nullptr))
+        {
+            return std::nullopt;
+        }
+
         pump();
 
-        auto& in = mpImpl->incoming;
+        std::vector<std::uint8_t>& in = mpImpl->incoming;
         if (in.size() < HEADER_SIZE)
         {
             return std::nullopt;
@@ -123,6 +147,7 @@ namespace net
 
         std::vector<std::uint8_t> message(in.begin() + HEADER_SIZE, in.begin() + HEADER_SIZE + size);
         in.erase(in.begin(), in.begin() + HEADER_SIZE + size);
+        CORE_ASSERT(message.size() == size);
         return message;
     }
 
@@ -144,17 +169,26 @@ namespace net
 
     void TcpConnection::pump()
     {
+        if (!CORE_ASSERT(mpImpl->socket.is_open() || !mpImpl->connected))
+        {
+            return;
+        }
         if (!mpImpl->connected)
         {
             return;
         }
 
         asio::error_code error;
-        auto& out = mpImpl->outgoing;
+        std::vector<std::uint8_t>& out = mpImpl->outgoing;
+        // Bounded: sends at least a byte each time, or stops
         while (!out.empty())
         {
             std::size_t written = mpImpl->socket.write_some(asio::buffer(out), error);
             if (error)
+            {
+                break;
+            }
+            if (!CORE_ASSERT(written > 0 && written <= out.size()))
             {
                 break;
             }
@@ -167,7 +201,7 @@ namespace net
         }
 
         std::uint8_t buffer[16 * 1024];
-        while (true)
+        for (int i = 0; i < MAX_READS; i++)
         {
             std::size_t read = mpImpl->socket.read_some(asio::buffer(buffer), error);
             if (error)
@@ -178,7 +212,7 @@ namespace net
         }
 
         // End of file or a reset means the peer is gone; messages already received can still be read
-        if (error != asio::error::would_block)
+        if (error && error != asio::error::would_block)
         {
             mpImpl->connected = false;
         }
@@ -201,6 +235,11 @@ namespace net
 
     bool TcpListener::open(std::uint16_t port)
     {
+        if (!CORE_ASSERT(mpImpl != nullptr))
+        {
+            return false;
+        }
+
         close();
 
         asio::error_code error;
@@ -250,12 +289,16 @@ namespace net
 
     std::unique_ptr<TcpConnection> TcpListener::accept()
     {
+        if (!CORE_ASSERT(mpImpl != nullptr))
+        {
+            return nullptr;
+        }
         if (!mpImpl->acceptor.is_open())
         {
             return nullptr;
         }
 
-        auto pConnection = std::make_unique<TcpConnection>();
+        std::unique_ptr<TcpConnection> pConnection = std::make_unique<TcpConnection>();
         asio::error_code error;
         mpImpl->acceptor.accept(pConnection->mpImpl->socket, error);
         if (error)
@@ -264,6 +307,7 @@ namespace net
         }
 
         configure(pConnection->mpImpl->socket);
+        CORE_ASSERT(pConnection->mpImpl->socket.is_open());
         pConnection->mpImpl->connected = true;
         return pConnection;
     }

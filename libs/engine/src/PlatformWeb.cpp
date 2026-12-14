@@ -1,0 +1,232 @@
+#include "Platform.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <memory>
+
+#include <emscripten/em_js.h>
+#include <emscripten/emscripten.h>
+
+#include <core/Assert.h>
+
+EM_JS(int, jsViewportWidth, (), {
+    return window.innerWidth;
+});
+
+EM_JS(int, jsViewportHeight, (), {
+    return window.innerHeight;
+});
+
+EM_JS(double, jsPixelDensity, (), {
+    return Math.min(Math.max(window.devicePixelRatio || 1, 1), 3);
+});
+
+// Named by the page's folder, since every game on one host shares the same storage
+EM_JS(char*, jsLoadText, (const char* pName), {
+    var text = "";
+    try {
+        text = window.localStorage.getItem(location.pathname.slice(0, location.pathname.lastIndexOf("/") + 1) + UTF8ToString(pName)) || "";
+    } catch (e) {
+    }
+    return stringToNewUTF8(text);
+});
+
+EM_JS(int, jsSaveText, (const char* pName, const char* pText), {
+    try {
+        window.localStorage.setItem(location.pathname.slice(0, location.pathname.lastIndexOf("/") + 1) + UTF8ToString(pName), UTF8ToString(pText));
+    } catch (e) {
+        return 0;
+    }
+    return 1;
+});
+
+EM_JS(void, jsRemoveText, (const char* pName), {
+    try {
+        window.localStorage.removeItem(location.pathname.slice(0, location.pathname.lastIndexOf("/") + 1) + UTF8ToString(pName));
+    } catch (e) {
+    }
+});
+
+// Captured before GLFW and raylib, which would take a second finger for the right mouse button. A finger that has
+// lifted stays in the list until it's been read, so a quick tap between two frames isn't missed.
+EM_JS(void, jsListenForTouch, (), {
+    var canvas = Module['canvas'];
+    var fingers = Module['fingers'] = [];
+    var nextId = 0;
+    var handle = function(event) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        for (var i = 0; i < event.changedTouches.length; i++) {
+            var changed = event.changedTouches[i];
+            var finger = fingers.find(function(f) { return !f.lifted && f.browserId === changed.identifier; });
+            if (event.type === 'touchstart' && !finger) {
+                finger = { browserId: changed.identifier, id: nextId++, lifted: false };
+                fingers.push(finger);
+            }
+            if (finger) {
+                finger.x = changed.clientX;
+                finger.y = changed.clientY;
+                finger.lifted = event.type === 'touchend' || event.type === 'touchcancel';
+            }
+        }
+    };
+    ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(function(type) {
+        canvas.addEventListener(type, handle, { capture: true, passive: false });
+    });
+});
+
+EM_JS(int, jsTouchIsPrimary, (), {
+    return window.matchMedia('(pointer: coarse)').matches ? 1 : 0;
+});
+
+EM_JS(int, jsReadFingers, (float* pOut, int limit), {
+    var fingers = Module['fingers'];
+    var box = Module['canvas'].getBoundingClientRect();
+    var count = Math.min(fingers.length, limit);
+    for (var i = 0; i < count; i++) {
+        HEAPF32[(pOut >> 2) + i * 3] = fingers[i].id;
+        HEAPF32[(pOut >> 2) + i * 3 + 1] = (fingers[i].x - box.left) / box.width;
+        HEAPF32[(pOut >> 2) + i * 3 + 2] = (fingers[i].y - box.top) / box.height;
+    }
+    Module['fingers'] = fingers;
+    for (var i = fingers.length - 1; i >= 0; i--) {
+        if (fingers[i].lifted) {
+            fingers.splice(i, 1);
+        }
+    }
+    return count;
+});
+
+EM_JS(void, jsMouse, (const char* pType, float x, float y), {
+    var canvas = Module['canvas'];
+    var box = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(new MouseEvent(UTF8ToString(pType), {
+        bubbles: true, cancelable: true, button: 0, clientX: box.left + x * box.width, clientY: box.top + y * box.height
+    }));
+});
+
+EM_JS(int, jsAskForText, (const char* pPrompt, const char* pCurrent, char* pOut, int size), {
+    var answer = window.prompt(UTF8ToString(pPrompt), UTF8ToString(pCurrent));
+    if (answer === null) {
+        return 0;
+    }
+    stringToUTF8(answer, pOut, size);
+    return 1;
+});
+
+EM_JS_DEPS(enginePlatform, "$UTF8ToString,$stringToUTF8,$stringToNewUTF8");
+
+namespace engine::platform
+{
+    void giveLoopToBrowser(void (*pFrame)(void* pGame), void* pGame)
+    {
+        if (!CORE_ASSERT(pFrame != nullptr) || !CORE_ASSERT(pGame != nullptr))
+        {
+            return;
+        }
+        emscripten_set_main_loop_arg(pFrame, pGame, 0, true);
+    }
+
+    Vector2 pageSize()
+    {
+        return { (float)jsViewportWidth(), (float)jsViewportHeight() };
+    }
+
+    float pixelDensity()
+    {
+        return (float)jsPixelDensity();
+    }
+
+    const char* shaderHeader()
+    {
+        return "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n";
+    }
+
+    bool saveText(const std::string& name, const std::string& text)
+    {
+        return jsSaveText(name.c_str(), text.c_str()) != 0;
+    }
+
+    std::string loadText(const std::string& name)
+    {
+        const std::unique_ptr<char, decltype(&std::free)> pText(jsLoadText(name.c_str()), &std::free);
+        return CORE_ASSERT(pText != nullptr) ? std::string(pText.get()) : std::string();
+    }
+
+    void removeText(const std::string& name)
+    {
+        jsRemoveText(name.c_str());
+    }
+
+    const char* gamepadGuid(int)
+    {
+        return nullptr;
+    }
+
+    bool hasGamepadLayout(int gamepad)
+    {
+        return IsGamepadAvailable(gamepad);
+    }
+
+    InputSystem::RawButtons rawButtons(int)
+    {
+        return {};
+    }
+
+    InputSystem::RawAxes rawAxes(int)
+    {
+        return {};
+    }
+
+    InputSystem::RawHats rawHats(int)
+    {
+        return {};
+    }
+
+    void listenForFingers()
+    {
+        jsListenForTouch();
+    }
+
+    bool isTouchPrimary()
+    {
+        return jsTouchIsPrimary() != 0;
+    }
+
+    FingerList readFingers()
+    {
+        constexpr int LIMIT = Touch::MAX_FINGERS;
+        float values[LIMIT * 3] = {};
+        const int count = jsReadFingers(values, LIMIT);
+        FingerList fingers;
+        if (!CORE_ASSERT(count >= 0) || !CORE_ASSERT(count <= LIMIT))
+        {
+            return fingers;
+        }
+        for (int i = 0; i < count && !fingers.isFull(); i++)
+        {
+            CORE_ASSERT(fingers.push({ (int)values[i * 3], { values[i * 3 + 1], values[i * 3 + 2] } }));
+        }
+        return fingers;
+    }
+
+    void sendMouse(const char* pType, Vector2 position)
+    {
+        if (!CORE_ASSERT(pType != nullptr))
+        {
+            return;
+        }
+        jsMouse(pType, position.x, position.y);
+    }
+
+    bool askForText(const char* pPrompt, std::string& text)
+    {
+        char answer[256] = {};
+        if (!CORE_ASSERT(pPrompt != nullptr) || jsAskForText(pPrompt, text.c_str(), answer, sizeof(answer)) == 0)
+        {
+            return false;
+        }
+        text = answer;
+        return true;
+    }
+}

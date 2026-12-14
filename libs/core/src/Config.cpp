@@ -1,13 +1,24 @@
 #include "core/Config.h"
 
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <iostream>
+
+#include "core/Assert.h"
 
 namespace core
 {
+    namespace
+    {
+        constexpr int MAX_PARENTS = 4; // Folders to look in, starting with the working directory
+    }
+
     std::string Config::findFile(const std::string& fileName, const char* envVar)
     {
+        if (!CORE_ASSERT(!fileName.empty()))
+        {
+            return "";
+        }
         if (envVar != nullptr)
         {
             if (const char* fromEnv = std::getenv(envVar))
@@ -17,12 +28,13 @@ namespace core
         }
 
         // Parents too, so it works when run from a build folder or an IDE's working directory
-        std::filesystem::path dir = std::filesystem::current_path();
-        for (int depth = 0; depth < 4; depth++)
+        std::error_code error;
+        std::filesystem::path dir = std::filesystem::current_path(error);
+        for (int depth = 0; depth < MAX_PARENTS && CORE_ASSERT(!error); depth++)
         {
             std::filesystem::path candidate = dir / "config" / fileName;
-            std::error_code error;
-            if (std::filesystem::exists(candidate, error))
+            std::error_code missing;
+            if (std::filesystem::exists(candidate, missing))
             {
                 return candidate.string();
             }
@@ -37,58 +49,58 @@ namespace core
 
     bool Config::load(const std::string& path)
     {
-        try
+        mEntries.clear();
+        mLoadedPath.clear();
+        if (!CORE_ASSERT(!path.empty()))
         {
-            mRoot = YAML::LoadFile(path);
-            mLoadedPath = path;
-            return true;
-        }
-        catch (const YAML::Exception& e)
-        {
-            std::cerr << "[config] could not load '" << path << "' (" << e.what() << "), using defaults\n";
-            mRoot = YAML::Node();
-            mLoadedPath.clear();
             return false;
         }
+
+        std::string error;
+        if (!readFile(path, error))
+        {
+            mEntries.clear();
+            std::fprintf(stderr, "[config] could not load '%s' (%s), using defaults\n", path.c_str(), error.c_str());
+            return false;
+        }
+        mLoadedPath = path;
+        CORE_ASSERT(isLoaded());
+        return true;
     }
 
     std::vector<std::string> Config::getKeys(const std::string& section) const
     {
         std::vector<std::string> keys;
-        const YAML::Node node = find(section);
-        if (node && node.IsMap())
+        if (!CORE_ASSERT(!section.empty()))
         {
-            for (const auto& entry : node)
+            return keys;
+        }
+        const std::string prefix = section + ".";
+        for (const Entry& entry : mEntries)
+        {
+            const bool isInside = entry.key.size() > prefix.size() && entry.key.compare(0, prefix.size(), prefix) == 0;
+            if (isInside && entry.key.find('.', prefix.size()) == std::string::npos)
             {
-                if (entry.first.IsScalar())
-                {
-                    keys.push_back(entry.first.Scalar());
-                }
+                keys.push_back(entry.key.substr(prefix.size()));
             }
         }
+        CORE_ASSERT(keys.size() <= mEntries.size());
         return keys;
     }
 
-    YAML::Node Config::find(const std::string& key) const
+    const std::string* Config::find(const std::string& key) const
     {
-        YAML::Node node;
-        node.reset(mRoot);
-        std::stringstream parts(key);
-        std::string part;
-        while (std::getline(parts, part, '.'))
+        if (!CORE_ASSERT(!key.empty()) || !CORE_ASSERT(key.front() != '.' && key.back() != '.'))
         {
-            if (!node.IsMap())
-            {
-                return YAML::Node();
-            }
-            const YAML::Node& current = node; // The const operator[] never inserts missing keys
-            YAML::Node child = current[part];
-            if (!child)
-            {
-                return YAML::Node();
-            }
-            node.reset(child); // reset, not =, since = on a YAML::Node writes into the tree
+            return nullptr;
         }
-        return node;
+        for (const Entry& entry : mEntries)
+        {
+            if (entry.key == key)
+            {
+                return entry.hasValue ? &entry.text : nullptr;
+            }
+        }
+        return nullptr;
     }
 }

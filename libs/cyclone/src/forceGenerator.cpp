@@ -2,18 +2,25 @@
 
 #include <cmath>
 
+#include "core/Assert.h"
+
 using namespace cyclone;
 
 Vector3 ForceGenerator::AddSpringForce(Vector3 position1, Vector3 position2, real restLength, real stiffness, real damping,
-                                       Vector3 velocity1, Vector3 velocity2, bool isBungee)
+                                       Vector3 velocity1, Vector3 velocity2, SpringKind kind)
 {
+    if (!CORE_ASSERT(restLength >= 0) || !CORE_ASSERT(isFinite(position1) && isFinite(position2)))
+    {
+        return Vector3(0, 0, 0);
+    }
+
     // Vector from particle 2 to particle 1.
     Vector3 delta = position1 - position2;
     real length = delta.magnitude();
 
     // A bungee only pulls when stretched past its rest length; it never pushes
     // when compressed. If it isn't extended, there is no force.
-    if (isBungee && length <= restLength)
+    if (kind == SpringKind::BUNGEE && length <= restLength)
     {
         return Vector3(0, 0, 0);
     }
@@ -32,6 +39,11 @@ Vector3 ForceGenerator::AddSpringForce(Vector3 position1, Vector3 position2, rea
 
 Vector3 ForceGenerator::AddBuoyancyForce(Vector3 position, real fluidHeight, real liquidDensity, real volume, real objectHeight)
 {
+    if (!CORE_ASSERT(objectHeight > 0) || !CORE_ASSERT(volume >= 0))
+    {
+        return Vector3(0, 0, 0);
+    }
+
     // How far the object's reference point sits below the fluid surface.
     real depth = fluidHeight - position.y;
 
@@ -53,10 +65,15 @@ Vector3 ForceGenerator::AddBuoyancyForce(Vector3 position, real fluidHeight, rea
 }
 
 Vector3 ForceGenerator::AddDragForce(Vector3 position, Vector3 velocity, real linearCoefficient, real exponentialCoefficient,
-                                     bool useMaxHeight, real maxHeight)
+                                     real maxHeight)
 {
+    if (!CORE_ASSERT(linearCoefficient >= 0 && exponentialCoefficient >= 0) || !CORE_ASSERT(isFinite(velocity)))
+    {
+        return Vector3(0, 0, 0);
+    }
+
     // When gated by height (e.g. only drag while submerged), skip if above maxHeight.
-    if (useMaxHeight && position.y > maxHeight)
+    if (position.y > maxHeight)
     {
         return Vector3(0, 0, 0);
     }
@@ -78,6 +95,11 @@ Vector3 ForceGenerator::AddDragForce(Vector3 position, Vector3 velocity, real li
 
 Vector3 ForceGenerator::AddAttractRepulseForce(Vector3 position1, Vector3 position2, real constant)
 {
+    if (!CORE_ASSERT(isFinite(position1)) || !CORE_ASSERT(isFinite(position2)))
+    {
+        return Vector3(0, 0, 0);
+    }
+
     // Vector from the object toward the attractor/repulsor.
     Vector3 delta = position2 - position1;
     real distance = delta.magnitude();
@@ -93,11 +115,13 @@ Vector3 ForceGenerator::AddAttractRepulseForce(Vector3 position1, Vector3 positi
     return delta.unit() * magnitude;
 }
 
-/// ParticleForceRegistry
-
 void ParticleForceRegistry::add(Particle* particle, ParticleForceGenerator* fg)
 {
-    ParticleForceRegistration registration;
+    if (!CORE_ASSERT(particle != nullptr) || !CORE_ASSERT(fg != nullptr))
+    {
+        return;
+    }
+    ParticleForceRegistration registration{};
     registration.particle = particle;
     registration.fg = fg;
     registrations.push_back(registration);
@@ -105,6 +129,10 @@ void ParticleForceRegistry::add(Particle* particle, ParticleForceGenerator* fg)
 
 void ParticleForceRegistry::remove(Particle* particle, ParticleForceGenerator* fg)
 {
+    if (!CORE_ASSERT(particle != nullptr) || !CORE_ASSERT(fg != nullptr))
+    {
+        return;
+    }
     for (auto it = registrations.begin(); it != registrations.end(); ++it)
     {
         if (it->particle == particle && it->fg == fg)
@@ -122,23 +150,30 @@ void ParticleForceRegistry::clear()
 
 void ParticleForceRegistry::updateForces(real duration)
 {
-    for (auto& registration : registrations)
+    if (!CORE_ASSERT(duration >= 0))
     {
+        return;
+    }
+    for (ParticleForceRegistration& registration : registrations)
+    {
+        CORE_ASSERT(registration.fg != nullptr);
         registration.fg->updateForce(registration.particle, duration);
     }
 }
 
-/// Concrete force generators
-
-ParticleSpring::ParticleSpring(Particle* other, real restLength, real stiffness, real damping, bool isBungee)
-    : other(other), restLength(restLength), stiffness(stiffness), damping(damping), isBungee(isBungee)
+ParticleSpring::ParticleSpring(Particle* other, real restLength, real stiffness, real damping, SpringKind kind)
+    : other(other), restLength(restLength), stiffness(stiffness), damping(damping), kind(kind)
 {
 }
 
-void ParticleSpring::updateForce(Particle* particle, real duration)
+void ParticleSpring::updateForce(Particle* particle, real /*duration*/)
 {
+    if (!CORE_ASSERT(particle != nullptr) || !CORE_ASSERT(other != nullptr))
+    {
+        return;
+    }
     Vector3 force = ForceGenerator::AddSpringForce(particle->getPosition(), other->getPosition(), restLength, stiffness, damping,
-                                                   particle->getVelocity(), other->getVelocity(), isBungee);
+                                                   particle->getVelocity(), other->getVelocity(), kind);
     particle->addForce(force);
 }
 
@@ -147,21 +182,30 @@ ParticleBuoyancy::ParticleBuoyancy(real fluidHeight, real liquidDensity, real vo
 {
 }
 
-void ParticleBuoyancy::updateForce(Particle* particle, real duration)
+void ParticleBuoyancy::updateForce(Particle* particle, real /*duration*/)
 {
+    if (!CORE_ASSERT(particle != nullptr))
+    {
+        return;
+    }
     Vector3 force = ForceGenerator::AddBuoyancyForce(particle->getPosition(), fluidHeight, liquidDensity, volume, objectHeight);
     particle->addForce(force);
 }
 
-ParticleDrag::ParticleDrag(real linearCoefficient, real exponentialCoefficient, bool useMaxHeight, real maxHeight)
-    : linearCoefficient(linearCoefficient), exponentialCoefficient(exponentialCoefficient), useMaxHeight(useMaxHeight), maxHeight(maxHeight)
+ParticleDrag::ParticleDrag(real linearCoefficient, real exponentialCoefficient, real maxHeight)
+    : linearCoefficient(linearCoefficient), exponentialCoefficient(exponentialCoefficient), maxHeight(maxHeight)
 {
 }
 
 void ParticleDrag::updateForce(Particle* particle, real duration)
 {
+    if (!CORE_ASSERT(particle != nullptr) || !CORE_ASSERT(std::isfinite(duration)))
+    {
+        return;
+    }
+
     Vector3 force = ForceGenerator::AddDragForce(particle->getPosition(), particle->getVelocity(), linearCoefficient,
-                                                 exponentialCoefficient, useMaxHeight, maxHeight);
+                                                 exponentialCoefficient, maxHeight);
 
     // Limit the drag so it can only slow the motion, never flip it.
     if (duration > 0)
@@ -181,30 +225,43 @@ ParticleAttractRepulse::ParticleAttractRepulse(Particle* other, real constant) :
 {
 }
 
-void ParticleAttractRepulse::updateForce(Particle* particle, real duration)
+void ParticleAttractRepulse::updateForce(Particle* particle, real /*duration*/)
 {
+    if (!CORE_ASSERT(particle != nullptr) || !CORE_ASSERT(other != nullptr))
+    {
+        return;
+    }
     Vector3 force = ForceGenerator::AddAttractRepulseForce(particle->getPosition(), other->getPosition(), constant);
     particle->addForce(force);
 }
 
 void ParticleGravity::updateForce(Particle* particle, real)
 {
+    if (!CORE_ASSERT(particle != nullptr))
+    {
+        return;
+    }
     if (particle->getInverseMass() <= 0)
     {
         return;
     }
+    CORE_ASSERT(isFinite(gravity));
     particle->addForce(gravity * particle->getMass());
 }
 
-ParticleAnchoredSpring::ParticleAnchoredSpring(const Vector3* anchor, real restLength, real stiffness, real damping, bool isBungee)
-    : anchor(anchor), restLength(restLength), stiffness(stiffness), damping(damping), isBungee(isBungee)
+ParticleAnchoredSpring::ParticleAnchoredSpring(const Vector3* anchor, real restLength, real stiffness, real damping, SpringKind kind)
+    : anchor(anchor), restLength(restLength), stiffness(stiffness), damping(damping), kind(kind)
 {
 }
 
 void ParticleAnchoredSpring::updateForce(Particle* particle, real)
 {
+    if (!CORE_ASSERT(particle != nullptr) || !CORE_ASSERT(anchor != nullptr))
+    {
+        return;
+    }
     Vector3 force = ForceGenerator::AddSpringForce(particle->getPosition(), *anchor, restLength, stiffness, damping,
-                                                   particle->getVelocity(), Vector3(0, 0, 0), isBungee);
+                                                   particle->getVelocity(), Vector3(0, 0, 0), kind);
     particle->addForce(force);
 }
 
@@ -215,6 +272,10 @@ ParticleFakeSpring::ParticleFakeSpring(const Vector3* anchor, real springConstan
 
 void ParticleFakeSpring::updateForce(Particle* particle, real duration)
 {
+    if (!CORE_ASSERT(particle != nullptr) || !CORE_ASSERT(anchor != nullptr))
+    {
+        return;
+    }
     if (particle->getInverseMass() <= 0 || duration <= 0)
     {
         return;

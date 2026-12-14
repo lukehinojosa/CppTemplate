@@ -4,6 +4,8 @@
 #include <cmath>
 #include <numbers>
 
+#include "core/Assert.h"
+
 namespace synth::filters
 {
     namespace
@@ -16,6 +18,10 @@ namespace synth::filters
 
     Biquad lowpass(double cutoff, double rate, double q)
     {
+        if (!CORE_ASSERT(rate > 0.0) || !CORE_ASSERT(q > 0.0))
+        {
+            return {};
+        }
         const double w = warp(cutoff, rate);
         const double scale = 1.0 / (1.0 + w / q + w * w);
         Biquad filter;
@@ -24,11 +30,16 @@ namespace synth::filters
         filter.b2 = filter.b0;
         filter.a1 = 2.0 * (w * w - 1.0) * scale;
         filter.a2 = (1.0 - w / q + w * w) * scale;
+        CORE_ASSERT(std::abs(filter.a2) < 1.0); // Or it would ring forever
         return filter;
     }
 
     Biquad highpass(double cutoff, double rate, double q)
     {
+        if (!CORE_ASSERT(rate > 0.0) || !CORE_ASSERT(q > 0.0))
+        {
+            return {};
+        }
         const double w = warp(cutoff, rate);
         const double scale = 1.0 / (1.0 + w / q + w * w);
         Biquad filter;
@@ -37,11 +48,17 @@ namespace synth::filters
         filter.b2 = scale;
         filter.a1 = 2.0 * (w * w - 1.0) * scale;
         filter.a2 = (1.0 - w / q + w * w) * scale;
+        CORE_ASSERT(std::abs(filter.a2) < 1.0); // Or it would ring forever
         return filter;
     }
 
     Biquad band(double low, double high, double rate)
     {
+        if (!CORE_ASSERT(rate > 0.0) || !CORE_ASSERT(low < high))
+        {
+            return {};
+        }
+
         const double bottom = warp(low, rate);
         const double top = warp(high, rate);
         const double width = top - bottom;
@@ -53,6 +70,7 @@ namespace synth::filters
         filter.b2 = -filter.b0;
         filter.a1 = 2.0 * (centre - 1.0) * scale;
         filter.a2 = (1.0 - width + centre) * scale;
+        CORE_ASSERT(std::abs(filter.a2) < 1.0); // Or it would ring forever
         return filter;
     }
 

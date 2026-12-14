@@ -7,6 +7,7 @@
 #include <numeric>
 
 #include "Filters.h"
+#include "core/Assert.h"
 
 namespace synth
 {
@@ -38,6 +39,11 @@ namespace synth
         // Down to 4 bits a sample and back, which gives the grain of an old sample chip
         void crush(std::vector<float>& samples)
         {
+            if (!CORE_ASSERT(!samples.empty()))
+            {
+                return;
+            }
+
             constexpr std::array<int, 8> MOVES = { -1, -1, -1, -1, 2, 4, 6, 8 };
             constexpr float SCALE = 28000.0f;
             int guess = 0;
@@ -45,6 +51,7 @@ namespace synth
             for (float& sample : samples)
             {
                 const int step = (int)std::min(32767.0, 7.0 * std::pow(1.1, index));
+                CORE_ASSERT(step > 0);
                 const int gap = (int)std::lround(sample * SCALE) - guess;
                 const int size = std::min(7, std::abs(gap) * 4 / step);
                 const int change = step * (2 * size + 1) / 8;
@@ -95,6 +102,10 @@ namespace synth
 
     std::vector<float> resample(const std::vector<float>& samples, int from, int to)
     {
+        if (!CORE_ASSERT(from > 0) || !CORE_ASSERT(to > 0))
+        {
+            return {};
+        }
         if (from == to)
         {
             return samples;
@@ -111,6 +122,7 @@ namespace synth
         for (std::size_t place = 0; place < up; place++)
         {
             const double offset = (double)(place * down % up) / (double)up;
+            weights[place].reserve(2 * (std::size_t)reach + 2);
             for (int i = -reach; i <= reach + 1; i++)
             {
                 const double x = ((double)i - offset) * scale;
@@ -121,6 +133,7 @@ namespace synth
         }
 
         std::vector<float> out((samples.size() * up + down / 2) / down);
+        CORE_ASSERT(reach > 0);
         for (std::size_t i = 0; i < out.size(); i++)
         {
             const std::vector<float>& kernel = weights[i % up];
@@ -148,6 +161,7 @@ namespace synth
             const float size = std::abs(sample);
             if (size > KNEE)
             {
+                CORE_ASSERT(std::isfinite(size));
                 sample = std::copysign(KNEE + ROOM * std::tanh((size - KNEE) / ROOM), sample);
             }
         }
@@ -155,6 +169,11 @@ namespace synth
 
     float loudness(const std::vector<float>& samples, int rate)
     {
+        if (!CORE_ASSERT(rate > 0))
+        {
+            return 0.0f;
+        }
+
         const std::vector<float> weighed = weigh(samples, rate);
         const std::size_t window = RATE / 10;
         double sum = 0.0;
@@ -168,11 +187,16 @@ namespace synth
             }
             most = std::max(most, sum);
         }
+        CORE_ASSERT(std::isfinite(most));
         return toLoudness(most / (double)window);
     }
 
     float averageLoudness(const std::vector<std::vector<float>>& sides, int rate)
     {
+        if (!CORE_ASSERT(rate > 0) || !CORE_ASSERT(!sides.empty()))
+        {
+            return 0.0f;
+        }
         double total = 0.0;
         for (const std::vector<float>& side : sides)
         {
@@ -184,6 +208,11 @@ namespace synth
 
     std::vector<float> finish(Sound sound, Style style, float wantedLoudness)
     {
+        if (!CORE_ASSERT(!sound.samples.empty()) || !CORE_ASSERT(std::isfinite(wantedLoudness)))
+        {
+            return {};
+        }
+
         std::vector<float>& samples = sound.samples;
         sound.highpass(35.0f);
         sound.gain(0.9f / std::max(peakOf(samples), 1e-9f));
@@ -236,12 +265,18 @@ namespace synth
             report.faults = "empty";
             return report;
         }
+        if (!CORE_ASSERT(rate > 0) || !CORE_ASSERT(std::isfinite(wantedLoudness)))
+        {
+            report.faults = "settings";
+            return report;
+        }
         report.seconds = (float)samples.size() / (float)rate;
         report.loudness = loudness(samples, rate);
         report.peak = peakOf(samples);
 
         std::vector<float> high = weigh(samples, rate);
         const double total = std::max(power(high), 1e-12);
+        CORE_ASSERT(std::isfinite(total));
         std::vector<float> higher = high;
         filters::steepHighpass(high, 2500.0, RATE);
         filters::steepHighpass(higher, 6000.0, RATE);

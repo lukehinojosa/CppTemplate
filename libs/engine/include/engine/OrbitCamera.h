@@ -47,6 +47,13 @@ namespace engine
         void apply(Camera3D& camera) const;
 
     private:
+        // The steps of update(): mouse buttons, the mouse's own movement, fingers, and then every limit
+        void updateHeld(bool panelUnderMouse);
+        void turn(Vector2 drag);
+        void followMouse();
+        void followTouch(bool panelUnderMouse);
+        void limitTilt();
+
         bool mOrbiting = false;
         bool mLifting = false;
         bool mTouching = false; // a finger landed outside the panels

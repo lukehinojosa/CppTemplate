@@ -5,6 +5,7 @@
 #include <numbers>
 
 #include "synth/Sound.h"
+#include "core/Assert.h"
 
 namespace synth
 {
@@ -66,11 +67,8 @@ namespace synth
         mAirGoal.store(std::clamp(air, 0.0f, 1.0f), std::memory_order_relaxed);
     }
 
-    void Roar::fill(float* pOut, unsigned int frames)
+    void Roar::followThrottle(float throttle)
     {
-        const float loudnessGoal = mLoudnessGoal.load(std::memory_order_relaxed);
-        const float airGoal = mAirGoal.load(std::memory_order_relaxed);
-        const float throttle = mThrottleGoal.load(std::memory_order_relaxed);
         const float jump = throttle - mLastThrottle;
         mLastThrottle = throttle;
         if (jump >= SNAP)
@@ -85,50 +83,87 @@ namespace synth
             mCutFrom = mLoudness;
             mCutAge = 0.0f;
         }
+        CORE_ASSERT(mPuffStrength >= 0.0f);
+        CORE_ASSERT(std::abs(jump) <= 1.0f);
+    }
+
+    void Roar::followLoudness(float goal)
+    {
+        if (mCutting)
+        {
+            const float left = std::max(0.0f, 1.0f - mCutAge / CUT_FADE);
+            mLoudness = goal + (mCutFrom - goal) * left;
+            mCutAge += mTick;
+            mCutting = left > 0.0f;
+        }
+        else
+        {
+            mLoudness += (goal - mLoudness) * mSteps.loudness;
+        }
+        CORE_ASSERT(goal >= 0.0f && goal <= 1.0f);
+        CORE_ASSERT(mLoudness >= 0.0f && mLoudness <= 1.0f);
+    }
+
+    float Roar::nextRoar(float white)
+    {
+        // Deep rumble from noise that wanders, and a rougher roar above it
+        mBrown = mBrown * 0.995f + white * 0.05f;
+        const float low = RUMBLE_MIX * smooth(mRumble, mBrown, mSteps.rumble) + ROAR_MIX * smooth(mRoar, white, mSteps.roar);
+        // Slow surges and quick shudders in its strength, like a flame tearing through the air
+        mFlutter += (white - mFlutter) * mSteps.flutter;
+        mCrackle += (nextNoise(mSeed) - mCrackle) * mSteps.crackle;
+        CORE_ASSERT(std::abs(white) <= 1.0f);
+        return low * std::max(0.0f, 1.0f + FLUTTER_DEPTH * mFlutter + CRACKLE_DEPTH * mCrackle);
+    }
+
+    float Roar::nextHiss(float white)
+    {
+        // An even, airy noise with neither much bass nor much treble
+        mPink[0] = 0.99765f * mPink[0] + white * 0.0990460f;
+        mPink[1] = 0.96300f * mPink[1] + white * 0.2965164f;
+        mPink[2] = 0.57000f * mPink[2] + white * 1.0526913f;
+        const float pink = mPink[0] + mPink[1] + mPink[2] + white * 0.1848f;
+        const float thin = HISS_MIX * smooth(mHiss, pink - mLastPink, mSteps.hiss);
+        mLastPink = pink;
+        CORE_ASSERT(std::isfinite(pink));
+        return thin;
+    }
+
+    float Roar::nextPuff(float white)
+    {
+        // A low burst for the start of the puff, and then the gas
+        const float burst = std::exp(-mPuffAge / POP_FADE);
+        const float gas = (1.0f - std::exp(-mPuffAge / PUFF_RISE)) * std::exp(-mPuffAge / PUFF_FADE);
+        const float breath = smooth(mBreath, white, mSteps.breathTop);
+        mBreathFloor += (breath - mBreathFloor) * mSteps.breathBottom;
+        const float pop = smooth(mPop, white, mSteps.pop);
+        const float puff = mPuffStrength * (1.0f - mAir) * (BREATH_MIX * (breath - mBreathFloor) * gas + POP_MIX * pop * burst);
+        mPuffAge += mTick;
+        CORE_ASSERT(mPuffAge > 0.0f);
+        CORE_ASSERT(std::isfinite(puff));
+        return puff;
+    }
+
+    void Roar::fill(float* pOut, unsigned int frames)
+    {
+        if (!CORE_ASSERT(pOut != nullptr) || !CORE_ASSERT(mTick > 0.0f))
+        {
+            return;
+        }
+        const float loudnessGoal = mLoudnessGoal.load(std::memory_order_relaxed);
+        const float airGoal = mAirGoal.load(std::memory_order_relaxed);
+        followThrottle(mThrottleGoal.load(std::memory_order_relaxed));
 
         for (unsigned int i = 0; i < frames; i++)
         {
-            if (mCutting)
-            {
-                const float left = std::max(0.0f, 1.0f - mCutAge / CUT_FADE);
-                mLoudness = loudnessGoal + (mCutFrom - loudnessGoal) * left;
-                mCutAge += mTick;
-                mCutting = left > 0.0f;
-            }
-            else
-            {
-                mLoudness += (loudnessGoal - mLoudness) * mSteps.loudness;
-            }
+            followLoudness(loudnessGoal);
             mAir += (airGoal - mAir) * mSteps.air;
             const float white = nextNoise(mSeed);
-
-            // Deep rumble from noise that wanders, and a rougher roar above it
-            mBrown = mBrown * 0.995f + white * 0.05f;
-            const float low = RUMBLE_MIX * smooth(mRumble, mBrown, mSteps.rumble) + ROAR_MIX * smooth(mRoar, white, mSteps.roar);
-
-            // Slow surges and quick shudders in its strength, like a flame tearing through the air
-            mFlutter += (white - mFlutter) * mSteps.flutter;
-            mCrackle += (nextNoise(mSeed) - mCrackle) * mSteps.crackle;
-            const float thick = low * std::max(0.0f, 1.0f + FLUTTER_DEPTH * mFlutter + CRACKLE_DEPTH * mCrackle);
-
-            // An even, airy noise with neither much bass nor much treble
-            mPink[0] = 0.99765f * mPink[0] + white * 0.0990460f;
-            mPink[1] = 0.96300f * mPink[1] + white * 0.2965164f;
-            mPink[2] = 0.57000f * mPink[2] + white * 1.0526913f;
-            const float pink = mPink[0] + mPink[1] + mPink[2] + white * 0.1848f;
-            const float thin = HISS_MIX * smooth(mHiss, pink - mLastPink, mSteps.hiss);
-            mLastPink = pink;
-
-            // A low burst for the start of the puff, and then the gas
-            const float burst = std::exp(-mPuffAge / POP_FADE);
-            const float gas = (1.0f - std::exp(-mPuffAge / PUFF_RISE)) * std::exp(-mPuffAge / PUFF_FADE);
-            const float breath = smooth(mBreath, white, mSteps.breathTop);
-            mBreathFloor += (breath - mBreathFloor) * mSteps.breathBottom;
-            const float pop = smooth(mPop, white, mSteps.pop);
-            const float puff = mPuffStrength * (1.0f - mAir) * (BREATH_MIX * (breath - mBreathFloor) * gas + POP_MIX * pop * burst);
-            mPuffAge += mTick;
-
+            const float thick = nextRoar(white);
+            const float thin = nextHiss(white);
+            const float puff = nextPuff(white);
             pOut[i] = std::tanh(mLoudness * (mAir * thick + (1.0f - mAir) * thin) + puff);
+            CORE_ASSERT(std::isfinite(pOut[i]));
         }
     }
 }

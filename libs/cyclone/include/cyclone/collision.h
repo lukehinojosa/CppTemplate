@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <vector>
 #include "core.h"
 #include "rigidBody.h"
@@ -89,6 +90,8 @@ namespace cyclone
         void setShape(const std::vector<Vector3>& vertices, const std::vector<std::vector<int>>& faces);
 
         static ConvexCollider box(const Vector3& halfSize, RigidBody* body = nullptr);
+        // Changes the size of a shape made by box(), without allocating
+        void resizeBox(const Vector3& halfSize);
         // A triangular prism: a ramp rising along +x, as deep as halfSize.z
         static ConvexCollider wedge(const Vector3& halfSize, RigidBody* body = nullptr);
         static ConvexCollider tetrahedron(real size, RigidBody* body = nullptr);
@@ -106,6 +109,12 @@ namespace cyclone
         const std::vector<Vector3>& getEdgeDirections() const { return edgeDirections; }
 
     private:
+        // Works out everything else from the vertices and the faces' corners
+        void updateShape();
+        // Finds a face's normal, and flips the face if it points at the middle of the shape
+        void faceOutward(Face& face, const Vector3& middle) const;
+        void addEdges(const Face& face);
+
         std::vector<Vector3> vertices;
         std::vector<Face> faces;
         std::vector<std::pair<int, int>> edges;
@@ -125,15 +134,15 @@ namespace cyclone
     class IntersectionTests
     {
     public:
-        static bool SphereSphere(const SphereCollider& a, const SphereCollider& b);
-        static bool SpherePlane(const SphereCollider& sphere, const PlaneCollider& plane);
-        static bool SphereBox(const SphereCollider& sphere, const BoxCollider& box);
-        static bool BoxBox(const BoxCollider& a, const BoxCollider& b);
-        static bool BoxPlane(const BoxCollider& box, const PlaneCollider& plane);
+        [[nodiscard]] static bool SphereSphere(const SphereCollider& a, const SphereCollider& b);
+        [[nodiscard]] static bool SpherePlane(const SphereCollider& sphere, const PlaneCollider& plane);
+        [[nodiscard]] static bool SphereBox(const SphereCollider& sphere, const BoxCollider& box);
+        [[nodiscard]] static bool BoxBox(const BoxCollider& a, const BoxCollider& b);
+        [[nodiscard]] static bool BoxPlane(const BoxCollider& box, const PlaneCollider& plane);
 
         // Checks the types of both colliders and calls the matching test above.
         // Pairs with no test (plane-plane) return false.
-        static bool Overlap(const Collider& a, const Collider& b);
+        [[nodiscard]] static bool Overlap(const Collider& a, const Collider& b);
 
         // Updates every collider's transform, then tests every unique pair and
         // sets each collider's overlapCount.
@@ -146,8 +155,8 @@ namespace cyclone
     public:
         Vector3 point; // The point of contact (or an approximation)
         Vector3 normal; // The direction, pointing from B to A
-        real penetration; // How deeply the objects overlap along the normal
-        RigidBody* body[2]; // The two bodies involved. Either may be null for static geometry.
+        real penetration = 0; // How deeply the objects overlap along the normal
+        RigidBody* body[2] = { nullptr, nullptr }; // The two bodies involved. Either may be null for static geometry.
         real friction = 0; // Used by RigidContactResolver; ContactResolver ignores it
         real restitution = 0; // Used by RigidContactResolver; ContactResolver has its own
     };
@@ -172,7 +181,7 @@ namespace cyclone
         void addContacts(int num);
 
         // Fills in the next contact (bodies, friction, restitution) and adds it; null when the array is full
-        Contact* addContact(RigidBody* a, RigidBody* b, const Vector3& point, const Vector3& normal, real penetration);
+        [[nodiscard]] Contact* addContact(RigidBody* a, RigidBody* b, const Vector3& point, const Vector3& normal, real penetration);
     };
 
     // Contact generation between pairs of shapes. Each test returns how many contacts it added; call each
@@ -212,6 +221,10 @@ namespace cyclone
 
         // Checks both types and calls the matching test. Planes count as half-spaces; plane-plane adds nothing.
         static int Generate(const Collider& a, const Collider& b, CollisionData* data, SatCache* cache = nullptr);
+
+    private:
+        // Generate() for when at least one of the two is convex
+        static int GenerateConvex(const Collider& a, const Collider& b, CollisionData* data, SatCache* cache);
     };
 
     // Anything besides collision tests that creates contacts each frame, such as joints. Chapter 17.
@@ -246,6 +259,11 @@ namespace cyclone
                              ThreadPool* threadPool);
 
     private:
+        // Runs job(0) to job(count - 1), on the threads if there are any
+        static void runBatches(int count, ThreadPool* threadPool, const std::function<void(int)>& job);
+        void recordBatch(int batch);
+        void resolveBatch(int batch);
+
         // Resolves contacts[i], using its separation from the start of resolving
         void resolveContact(Contact* contacts, int i);
         void resolveVelocity(const Contact& contact);
@@ -254,5 +272,10 @@ namespace cyclone
         // Each contact's separation along its normal when resolving started.
         // Kept between calls so it doesn't reallocate every frame.
         std::vector<real> m_startSeparation;
+
+        // What's being resolved, only set while the batches run
+        Contact* m_contacts = nullptr;
+        const std::vector<int>* m_batchBounds = nullptr;
+        int m_firstBatch = 0;
     };
 }

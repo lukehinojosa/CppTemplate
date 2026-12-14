@@ -2,18 +2,22 @@
 
 #include <imgui.h>
 
+#include <core/Platform.h>
 #include <engine/Display.h>
 #include <engine/Game.h>
 #include <engine/SceneManager.h>
 #include <engine/Touch.h>
+
+#include "core/Assert.h"
 
 namespace
 {
     const engine::SceneTransition kFade = engine::SceneTransition::fade(0.6f);
 
     // A small window in the middle of the screen, sized to its buttons
-    bool beginCentredWindow(const char* name)
+    [[nodiscard]] bool beginCentredWindow(const char* name)
     {
+        CORE_ASSERT(name != nullptr);
         // ImGui works in GUI units, which its display size is in too
         const ImVec2 screen = ImGui::GetIO().DisplaySize;
         ImGui::SetNextWindowPos({ screen.x / 2, screen.y / 2 + 40.0f }, ImGuiCond_Always, { 0.5f, 0.5f });
@@ -25,9 +29,14 @@ namespace
     // Sizes and distances are in GUI units, so the text keeps its place beside ImGui's windows at any resolution
     void drawCentredText(const char* text, float fromMiddle, float size, Color color)
     {
+        if (!CORE_ASSERT(text != nullptr) || !CORE_ASSERT(size > 0.0f))
+        {
+            return;
+        }
         const float scale = engine::uiScale();
         const int pixels = (int)(size * scale);
-        DrawText(text, (GetScreenWidth() - MeasureText(text, pixels)) / 2, GetScreenHeight() / 2 + (int)(fromMiddle * scale), pixels, color);
+        DrawText(text, (GetScreenWidth() - MeasureText(text, pixels)) / 2, GetScreenHeight() / 2 + (int)(fromMiddle * scale), pixels,
+                 color);
     }
 }
 
@@ -38,6 +47,7 @@ void TitleScene::onEnter()
 
 void TitleScene::play()
 {
+    CORE_ASSERT(mTowerHeight >= 1 && mTowerHeight <= 10);
     mSession.sounds.play("start");
     switchTo("play", mTowerHeight, kFade);
 }
@@ -52,30 +62,33 @@ void TitleScene::onUpdate(double, double)
 
 void TitleScene::onDraw2D()
 {
+    CORE_ASSERT(mSession.gamesStarted >= 0);
+    CORE_ASSERT(mSession.boxesDropped >= 0);
     drawCentredText(getConfig().title.c_str(), -90.0f, 48.0f, RAYWHITE);
     drawCentredText(engine::touch().isPrimary() ? "Tap Play to start" : "Press Enter to play", -30.0f, 20.0f, GRAY);
     if (mSession.gamesStarted > 0)
     {
-        drawCentredText(TextFormat("Games this run: %d   Boxes dropped: %d", mSession.gamesStarted, mSession.boxesDropped), 110.0f, 20.0f, LIGHTGRAY);
+        drawCentredText(TextFormat("Games this run: %d   Boxes dropped: %d", mSession.gamesStarted, mSession.boxesDropped), 110.0f, 20.0f,
+                        LIGHTGRAY);
     }
 }
 
 void TitleScene::onGui()
 {
+    CORE_ASSERT(getScenes().getCurrent() == this);
+    CORE_ASSERT(mTowerHeight >= 1 && mTowerHeight <= 10);
     if (beginCentredWindow("Title"))
     {
         ImGui::SetNextItemWidth(160.0f);
-        ImGui::SliderInt("##height", &mTowerHeight, 1, 10, "Tower of %d");
+        ImGui::SliderInt("##height", &mTowerHeight, 1, 10, "Tower of %d", ImGuiSliderFlags_AlwaysClamp);
         if (ImGui::Button("Play", { 160.0f, 0.0f }))
         {
             play();
         }
-#ifndef __EMSCRIPTEN__
-        if (ImGui::Button("Quit", { 160.0f, 0.0f }))
+        if (!core::IS_WEB && ImGui::Button("Quit", { 160.0f, 0.0f }))
         {
             requestQuit();
         }
-#endif
     }
     ImGui::End();
 }
@@ -102,6 +115,7 @@ void PauseScene::onDraw2D()
 
 void PauseScene::onGui()
 {
+    CORE_ASSERT(getScenes().getCurrent() == this);
     if (beginCentredWindow("Paused"))
     {
         if (ImGui::Button("Resume", { 160.0f, 0.0f }))
@@ -111,18 +125,20 @@ void PauseScene::onGui()
         if (ImGui::Button("Restart", { 160.0f, 0.0f }))
         {
             // The same value the play scene was started with, so it restarts as it began
-            switchTo("play", getScenes().find("play")->getParameter(), kFade);
+            const engine::Scene* pPlay = getScenes().find("play");
+            if (CORE_ASSERT(pPlay != nullptr))
+            {
+                switchTo("play", pPlay->getParameter(), kFade);
+            }
         }
         if (ImGui::Button("Title", { 160.0f, 0.0f }))
         {
             switchTo("title", kFade);
         }
-#ifndef __EMSCRIPTEN__
-        if (ImGui::Button("Quit", { 160.0f, 0.0f }))
+        if (!core::IS_WEB && ImGui::Button("Quit", { 160.0f, 0.0f }))
         {
             requestQuit();
         }
-#endif
     }
     ImGui::End();
 }

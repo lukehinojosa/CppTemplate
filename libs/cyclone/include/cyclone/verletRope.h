@@ -77,17 +77,26 @@ namespace cyclone
 
         // Optional drag applied to every rope particle (e.g. water resistance
         // on a slack cord). Mirrors ForceGenerator::AddDragForce.
-        void setDrag(bool enabled, real linearCoefficient, real exponentialCoefficient, bool useMaxHeight, real maxHeight);
+        void setDrag(real linearCoefficient, real exponentialCoefficient, real maxHeight = REAL_MAX);
+        void clearDrag() { dragEnabled = false; }
 
     private:
         // Verlet update using an acceleration accumulated for each particle.
-        void integratePoints(real dt, const std::vector<Vector3>& forces);
+        void integratePoints(real dt);
+
+        // The optional environment forces, added to each particle's force
+        void addBuoyancy();
+        void addDrag(real dt);
 
         // Pulls linked particles back toward the rest length so the rope stays
         // taut instead of sagging under the soft spring forces alone.
         void solveConstraints();
 
         std::vector<VerletPoint> points;
+
+        // Filled again every step, and kept so that doesn't allocate
+        std::vector<Vector3> velocities;
+        std::vector<Vector3> forces;
 
         // Rest length of each spring (the initial particle spacing).
         real restLength = 0;
@@ -113,7 +122,6 @@ namespace cyclone
         bool dragEnabled = false;
         real dragLinearCoefficient = 0;
         real dragExponentialCoefficient = 0;
-        bool dragUseMaxHeight = false;
-        real dragMaxHeight = 0;
+        real dragMaxHeight = REAL_MAX;
     };
 }

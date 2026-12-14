@@ -1,5 +1,7 @@
 #include "Sounds.h"
 
+#include "core/Assert.h"
+
 using namespace synth;
 
 namespace
@@ -40,5 +42,6 @@ const std::vector<SoundRecipe>& getSoundRecipes()
         { "land", Style::SAMPLE, -19.0f, land },
         { "start", Style::SYNTH, -20.0f, start },
     };
+    CORE_ASSERT(!recipes.empty());
     return recipes;
 }

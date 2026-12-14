@@ -2,6 +2,7 @@
 add_library(net INTERFACE)
 target_include_directories(net INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_features(net INTERFACE cxx_std_20)
+target_link_libraries(net INTERFACE core_assert)
 
 include(${CMAKE_SOURCE_DIR}/cmake/NetDeps.cmake)
 
@@ -19,11 +20,7 @@ endif()
 if(TEMPLATE_NET_RELAY)
     # WebSockets and WebRTC: libdatachannel on desktop, the browser's own on the web
     add_library(net_relay STATIC
-        src/WebSocketNative.cpp
-        src/WebSocketWeb.cpp
         src/RelayClient.cpp
-        src/PeerLinkNative.cpp
-        src/PeerLinkWeb.cpp
         src/Rendezvous.cpp
         src/PeerRoom.cpp
     )
@@ -32,7 +29,10 @@ if(TEMPLATE_NET_RELAY)
     template_set_warnings(net_relay)
 
     # On the web, its JavaScript needs ccall and UTF8ToString, which the root CMakeLists exports
-    if(NOT EMSCRIPTEN)
+    if(EMSCRIPTEN)
+        target_sources(net_relay PRIVATE src/PlatformWeb.cpp src/WebSocketWeb.cpp src/PeerLinkWeb.cpp)
+    else()
+        target_sources(net_relay PRIVATE src/PlatformDesktop.cpp src/WebSocketNative.cpp src/PeerLinkNative.cpp)
         target_link_libraries(net_relay PRIVATE datachannel-static mbedtls mbedx509 mbedcrypto)
     endif()
 endif()

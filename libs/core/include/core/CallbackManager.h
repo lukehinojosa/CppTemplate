@@ -15,16 +15,19 @@ namespace core
     class CallbackManager : public Trackable
     {
     public:
-        // Fires once after delaySeconds, or every delaySeconds when repeat is true
-        CallbackID addTimed(double delaySeconds, std::function<void()> func, bool repeat = false);
+        // Fires once after delaySeconds
+        CallbackID addTimed(double delaySeconds, std::function<void()> func);
+        // Fires every delaySeconds, until it's cancelled
+        CallbackID addRepeating(double delaySeconds, std::function<void()> func);
 
         // Checks condition every update and fires once the first time it is true
         CallbackID addConditional(std::function<bool()> condition, std::function<void()> func);
 
         // Returns false if the callback already fired or never existed
-        bool cancel(CallbackID id);
+        [[nodiscard]] bool cancel(CallbackID id);
         void clear();
 
+        // Callbacks added by another callback start on the next update
         void update(double dtSeconds);
 
         std::size_t getNumCallbacks() const { return mCallbacks.size(); }
@@ -41,7 +44,10 @@ namespace core
             bool cancelled = false;
         };
 
+        void removeFinished();
+
         std::vector<std::unique_ptr<Callback>> mCallbacks;
         CallbackID mNextID = 1;
+        bool mIsUpdating = false;
     };
 }

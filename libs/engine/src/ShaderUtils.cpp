@@ -2,15 +2,18 @@
 
 #include <string>
 
+#include "Platform.h"
+#include "core/Assert.h"
+
 namespace engine
 {
     Shader loadPortableShader(const char* vertexBody, const char* fragmentBody)
     {
-#ifdef __EMSCRIPTEN__
-        const std::string header = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n";
-#else
-        const std::string header = "#version 330\n";
-#endif
+        if (!CORE_ASSERT(vertexBody != nullptr) || !CORE_ASSERT(fragmentBody != nullptr))
+        {
+            return Shader();
+        }
+        const std::string header = platform::shaderHeader();
         std::string vertex = header + vertexBody;
         std::string fragment = header + fragmentBody;
         return LoadShaderFromMemory(vertex.c_str(), fragment.c_str());

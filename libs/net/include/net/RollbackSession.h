@@ -9,36 +9,35 @@
 #include <vector>
 
 #include "BitStream.h"
+#include "core/Assert.h"
 
 namespace net
 {
     // What one player does in one step. repeated() is the same input carried into another step: what's held stays held,
     // but a press doesn't happen again. serialize() works both ways, as in Serialize.h.
-    template<typename T>
+    template <typename T>
     concept RollbackInput = std::default_initializable<T> && std::copyable<T> && std::equality_comparable<T> &&
-                            requires(T input, const T& constInput, BitWriter& writer, BitReader& reader)
-    {
-        { constInput.repeated() } -> std::same_as<T>;
-        { input.serialize(writer) } -> std::convertible_to<bool>;
-        { input.serialize(reader) } -> std::convertible_to<bool>;
-    };
+                            requires(T input, const T& constInput, BitWriter& writer, BitReader& reader) {
+                                { constInput.repeated() } -> std::same_as<T>;
+                                { input.serialize(writer) } -> std::convertible_to<bool>;
+                                { input.serialize(reader) } -> std::convertible_to<bool>;
+                            };
 
     // What rollback needs from a game: copies to go back to, so no pointers into itself; a step that always does the same
     // with the same inputs; and a checksum and snapshot to put copies that drift apart back in step.
-    template<typename T>
-    concept RollbackGame = std::copyable<T> && RollbackInput<typename T::Input> &&
-                           requires(T game, const T& constGame, const std::vector<typename T::Input>& inputs, const std::vector<std::uint8_t>& bytes)
-    {
-        game.tick(inputs);
-        { constGame.checksum() } -> std::convertible_to<std::uint32_t>;
-        { constGame.saveState() } -> std::convertible_to<std::vector<std::uint8_t>>;
-        { game.loadState(bytes) } -> std::convertible_to<bool>;
-    };
+    template <typename T>
+    concept RollbackGame =
+        std::copyable<T> && RollbackInput<typename T::Input> &&
+        requires(T game, const T& constGame, const std::vector<typename T::Input>& inputs, const std::vector<std::uint8_t>& bytes) {
+            game.tick(inputs);
+            { constGame.checksum() } -> std::convertible_to<std::uint32_t>;
+            { constGame.saveState() } -> std::convertible_to<std::vector<std::uint8_t>>;
+            { game.loadState(bytes) } -> std::convertible_to<bool>;
+        };
 
     // One machine's copy of an online match, kept in step by rollback with the host's settled inputs as the authority.
     // Late inputs are guessed, then replayed when the real ones arrive; regular checksums catch any copy that drifts.
-    template<RollbackGame Game>
-    class RollbackSession
+    template <RollbackGame Game> class RollbackSession
     {
     public:
         using Input = typename Game::Input;
@@ -68,13 +67,13 @@ namespace net
         const Config& getConfig() const { return mConfig; }
         int getFrame() const { return mFrame; } // How many steps the match has taken
         int getConfirmedEnd() const { return mConfirmedEnd; } // Every frame before this one is settled
-        bool isFrozen() const; // A moment where a skipped or doubled step won't show, if the game says when those are
+        [[nodiscard]] bool isFrozen() const; // A moment where a skipped or doubled step won't show, if the game says when those are
 
         // This step's inputs for the local players, in Config::local order; they count inputDelay frames from now
         void setLocalInputs(const std::vector<Input>& inputs);
 
         // A guest can't guess further than maxRollback past what the host has settled
-        bool canAdvance() const;
+        [[nodiscard]] bool canAdvance() const;
 
         // Goes back and replays if a guess turned out wrong, then takes one step
         void advance();
@@ -85,19 +84,19 @@ namespace net
 
         // Host: a guest's inputs for one player starting at frame first; getReceivedEnd is the first frame still missing
         void receivePlayerInputs(int player, int first, const std::vector<Input>& inputs);
-        int getReceivedEnd(int player) const { return mReceivedEnd[player]; }
+        int getReceivedEnd(int player) const { return CORE_ASSERT(player >= 0 && player < MAX_PLAYERS) ? mReceivedEnd[player] : 0; }
 
         // Host: what it settled for a frame, for sending. Guest: what came from the host.
         FrameInputs getConfirmedInputs(int frame) const;
         void receiveConfirmed(int first, const std::vector<FrameInputs>& frames);
 
         // A checksum of the match as it stood at a settled frame; false if that frame hasn't been checked
-        bool getChecksum(int frame, std::uint32_t& outChecksum) const;
+        [[nodiscard]] bool getChecksum(int frame, std::uint32_t& outChecksum) const;
         int getLatestCheckedFrame() const { return mLatestChecked; } // -1 before the first
 
         // Host: the match at the latest settled frame. Guest: puts its copy there and plays forward from it.
-        std::vector<std::uint8_t> makeSnapshot(int& outFrame) const;
-        bool loadSnapshot(int frame, const std::vector<std::uint8_t>& bytes);
+        [[nodiscard]] std::vector<std::uint8_t> makeSnapshot(int& outFrame) const;
+        [[nodiscard]] bool loadSnapshot(int frame, const std::vector<std::uint8_t>& bytes);
 
         int getRollbackFrames() const { return mRollbackFrames; } // Steps replayed so far, for a network display
 
@@ -115,11 +114,18 @@ namespace net
         };
 
         InputSlot& slotFor(int frame);
-        const InputSlot* findSlot(int frame) const;
-        void setInput(int frame, int player, const Input& input, bool confirm);
+        [[nodiscard]] const InputSlot* findSlot(int frame) const;
+        enum class Source
+        {
+            PLAYER,
+            HOST // Settled, so it stands whatever was there
+        };
+        void setInput(int frame, int player, const Input& input, Source source);
         Input predict(int frame, int player) const;
         FrameInputs inputsFor(int frame) const;
         void step();
+        void replay();
+        [[nodiscard]] bool settleFrame(int frame);
         void settleHostFrames();
         void advanceConfirmedEnd();
         void noteChecksums();
@@ -135,15 +141,24 @@ namespace net
         std::vector<std::pair<int, std::uint32_t>> mChecksums; // In a ring
         int mLatestChecked = -1;
         int mRollbackFrames = 0;
+        std::vector<Input> mTickInputs; // Kept between steps, so they don't allocate
         std::vector<std::vector<Input>> mLocal; // [local index][frame % INPUT_RING]
     };
 
-    template<RollbackGame Game>
+    template <RollbackGame Game>
     RollbackSession<Game>::RollbackSession(const Game& game, Config config) : mConfig(std::move(config)), mGame(game)
     {
+        CORE_ASSERT(mConfig.players >= 1 && mConfig.players <= MAX_PLAYERS);
+        CORE_ASSERT(mConfig.inputDelay >= 0 && mConfig.inputDelay < INPUT_RING / 4);
+        CORE_ASSERT(mConfig.maxRollback >= 1 && mConfig.maxRollback <= STATE_RING - 4);
         mConfig.players = std::clamp(mConfig.players, 1, MAX_PLAYERS);
-        mConfig.inputDelay = std::max(0, mConfig.inputDelay);
+        mConfig.inputDelay = std::clamp(mConfig.inputDelay, 0, INPUT_RING / 4);
         mConfig.maxRollback = std::clamp(mConfig.maxRollback, 1, STATE_RING - 4);
+        const int players = mConfig.players;
+        const std::size_t wrong = std::erase_if(mConfig.local, [players](int player) { return player < 0 || player >= players; });
+        CORE_ASSERT(wrong == 0);
+
+        mTickInputs.resize((std::size_t)mConfig.players);
         mInputs.resize(INPUT_RING);
         mStates.assign(STATE_RING, { -1, mGame });
         mChecksums.assign(CHECKSUM_RING, { -1, 0u });
@@ -160,20 +175,23 @@ namespace net
         mReceivedEnd.fill(mConfig.inputDelay);
     }
 
-    template<RollbackGame Game>
-    typename RollbackSession<Game>::InputSlot& RollbackSession<Game>::slotFor(int frame)
+    template <RollbackGame Game> typename RollbackSession<Game>::InputSlot& RollbackSession<Game>::slotFor(int frame)
     {
+        if (!CORE_ASSERT(frame >= 0))
+        {
+            return mInputs[0];
+        }
         InputSlot& slot = mInputs[(std::size_t)frame % INPUT_RING];
         if (slot.frame != frame)
         {
             slot = InputSlot{};
             slot.frame = frame;
         }
+        CORE_ASSERT(slot.frame == frame);
         return slot;
     }
 
-    template<RollbackGame Game>
-    const typename RollbackSession<Game>::InputSlot* RollbackSession<Game>::findSlot(int frame) const
+    template <RollbackGame Game> const typename RollbackSession<Game>::InputSlot* RollbackSession<Game>::findSlot(int frame) const
     {
         if (frame < 0)
         {
@@ -183,8 +201,7 @@ namespace net
         return slot.frame == frame ? &slot : nullptr;
     }
 
-    template<RollbackGame Game>
-    bool RollbackSession<Game>::isFrozen() const
+    template <RollbackGame Game> bool RollbackSession<Game>::isFrozen() const
     {
         if constexpr (requires { mGame.isFrozen(); })
         {
@@ -196,15 +213,19 @@ namespace net
         }
     }
 
-    template<RollbackGame Game>
-    void RollbackSession<Game>::setInput(int frame, int player, const Input& input, bool confirm)
+    template <RollbackGame Game> void RollbackSession<Game>::setInput(int frame, int player, const Input& input, Source source)
     {
+        if (!CORE_ASSERT(player >= 0 && player < mConfig.players) || !CORE_ASSERT(frame >= 0))
+        {
+            return;
+        }
+
         InputSlot& slot = slotFor(frame);
         if (slot.confirmed)
         {
             return; // Settled; anything later is a copy or overruled
         }
-        if (!slot.known[player] || !(slot.inputs[player] == input) || confirm)
+        if (!slot.known[player] || !(slot.inputs[player] == input) || source == Source::HOST)
         {
             slot.inputs[player] = input;
             slot.known[player] = true;
@@ -215,9 +236,17 @@ namespace net
         }
     }
 
-    template<RollbackGame Game>
-    typename RollbackSession<Game>::Input RollbackSession<Game>::predict(int frame, int player) const
+    template <RollbackGame Game> typename RollbackSession<Game>::Input RollbackSession<Game>::predict(int frame, int player) const
     {
+        if (!CORE_ASSERT(frame >= 0))
+        {
+            return Input{};
+        }
+        if (!CORE_ASSERT(player >= 0 && player < mConfig.players))
+        {
+            return Input{};
+        }
+
         // The last input heard from this player, still held, with no new presses or releases
         for (int earlier = frame - 1; earlier >= 0 && earlier > frame - INPUT_RING; --earlier)
         {
@@ -234,9 +263,16 @@ namespace net
         return Input{};
     }
 
-    template<RollbackGame Game>
-    typename RollbackSession<Game>::FrameInputs RollbackSession<Game>::inputsFor(int frame) const
+    template <RollbackGame Game> typename RollbackSession<Game>::FrameInputs RollbackSession<Game>::inputsFor(int frame) const
     {
+        if (!CORE_ASSERT(mConfig.players <= MAX_PLAYERS))
+        {
+            return FrameInputs{};
+        }
+        if (!CORE_ASSERT(frame >= 0))
+        {
+            return FrameInputs{};
+        }
         FrameInputs inputs{};
         const InputSlot* pSlot = findSlot(frame);
         for (int player = 0; player < mConfig.players; ++player)
@@ -246,20 +282,23 @@ namespace net
         return inputs;
     }
 
-    template<RollbackGame Game>
-    void RollbackSession<Game>::setLocalInputs(const std::vector<Input>& inputs)
+    template <RollbackGame Game> void RollbackSession<Game>::setLocalInputs(const std::vector<Input>& inputs)
     {
+        CORE_ASSERT(inputs.size() == mConfig.local.size());
         int frame = getLocalEnd();
         for (int index = 0; index < (int)mConfig.local.size() && index < (int)inputs.size(); ++index)
         {
             mLocal[index][(std::size_t)frame % INPUT_RING] = inputs[index];
-            setInput(frame, mConfig.local[index], inputs[index], false);
+            setInput(frame, mConfig.local[index], inputs[index], Source::PLAYER);
         }
     }
 
-    template<RollbackGame Game>
-    typename RollbackSession<Game>::Input RollbackSession<Game>::getLocalInput(int localIndex, int frame) const
+    template <RollbackGame Game> typename RollbackSession<Game>::Input RollbackSession<Game>::getLocalInput(int localIndex, int frame) const
     {
+        if (!CORE_ASSERT(localIndex >= 0 && localIndex < (int)mLocal.size()) || !CORE_ASSERT(frame >= 0))
+        {
+            return Input{};
+        }
         if (localIndex < 0 || localIndex >= (int)mLocal.size() || frame < 0)
         {
             return Input{};
@@ -267,44 +306,55 @@ namespace net
         return mLocal[localIndex][(std::size_t)frame % INPUT_RING];
     }
 
-    template<RollbackGame Game>
-    bool RollbackSession<Game>::canAdvance() const
+    template <RollbackGame Game> bool RollbackSession<Game>::canAdvance() const
     {
         return mConfig.host || mFrame - mConfirmedEnd < mConfig.maxRollback;
     }
 
-    template<RollbackGame Game>
-    void RollbackSession<Game>::step()
+    template <RollbackGame Game> void RollbackSession<Game>::step()
     {
-        auto& saved = mStates[(std::size_t)mFrame % STATE_RING];
+        CORE_ASSERT(mFrame >= 0);
+        CORE_ASSERT(mTickInputs.size() == (std::size_t)mConfig.players);
+        std::pair<int, Game>& saved = mStates[(std::size_t)mFrame % STATE_RING];
         saved.first = mFrame;
         saved.second = mGame;
         FrameInputs inputs = inputsFor(mFrame);
         InputSlot& slot = slotFor(mFrame);
         slot.used = inputs;
         slot.wasUsed.fill(true);
-        mGame.tick(std::vector<Input>(inputs.begin(), inputs.begin() + mConfig.players));
+        std::copy(inputs.begin(), inputs.begin() + mConfig.players, mTickInputs.begin());
+        mGame.tick(mTickInputs);
         ++mFrame;
     }
 
-    template<RollbackGame Game>
-    void RollbackSession<Game>::advance()
+    template <RollbackGame Game> void RollbackSession<Game>::replay()
     {
-        if (mRollbackTo >= 0 && mRollbackTo < mFrame)
+        const int target = mFrame;
+        if (mRollbackTo < 0 || mRollbackTo >= target)
         {
-            const auto& saved = mStates[(std::size_t)mRollbackTo % STATE_RING];
-            if (saved.first == mRollbackTo)
-            {
-                int target = mFrame;
-                mGame = saved.second;
-                mFrame = mRollbackTo;
-                while (mFrame < target)
-                {
-                    step();
-                    ++mRollbackFrames;
-                }
-            }
+            return;
         }
+
+        const std::pair<int, Game>& saved = mStates[(std::size_t)mRollbackTo % STATE_RING];
+        if (!CORE_ASSERT(saved.first == mRollbackTo))
+        {
+            return;
+        }
+        mGame = saved.second;
+        mFrame = mRollbackTo;
+        for (int frame = mRollbackTo; frame < target; ++frame)
+        {
+            step();
+            ++mRollbackFrames;
+        }
+        CORE_ASSERT(mFrame == target);
+    }
+
+    template <RollbackGame Game> void RollbackSession<Game>::advance()
+    {
+        CORE_ASSERT(mTickInputs.size() == (std::size_t)mConfig.players);
+        CORE_ASSERT(mRollbackTo <= mFrame);
+        replay();
         mRollbackTo = -1;
         step();
         if (mConfig.host)
@@ -315,43 +365,60 @@ namespace net
         noteChecksums();
     }
 
-    template<RollbackGame Game>
-    void RollbackSession<Game>::settleHostFrames()
+    template <RollbackGame Game> void RollbackSession<Game>::settleHostFrames()
     {
-        while (true)
+        if (!CORE_ASSERT(mConfirmedEnd >= 0))
         {
-            int frame = mConfirmedEnd;
-            InputSlot& slot = slotFor(frame);
-            bool allKnown = true;
-            for (int player = 0; player < mConfig.players; ++player)
-            {
-                allKnown = allKnown && slot.known[player];
-            }
-            if (!allKnown)
-            {
-                if (frame > mFrame - mConfig.maxRollback)
-                {
-                    return; // Still time for the missing inputs to arrive
-                }
-                // Too late: the guess the match already played stands as the input
-                for (int player = 0; player < mConfig.players; ++player)
-                {
-                    if (!slot.known[player])
-                    {
-                        slot.inputs[player] = slot.wasUsed[player] ? slot.used[player] : predict(frame, player);
-                        slot.known[player] = true;
-                    }
-                }
-            }
-            slot.confirmed = true;
+            return;
+        }
+        if (!CORE_ASSERT(mConfig.host))
+        {
+            return;
+        }
+        for (int i = 0; i < INPUT_RING && settleFrame(mConfirmedEnd); ++i)
+        {
             ++mConfirmedEnd;
         }
     }
 
-    template<RollbackGame Game>
-    void RollbackSession<Game>::advanceConfirmedEnd()
+    // False while there's still time for its missing inputs to arrive
+    template <RollbackGame Game> bool RollbackSession<Game>::settleFrame(int frame)
     {
-        while (true)
+        if (!CORE_ASSERT(frame >= 0) || !CORE_ASSERT(frame <= mFrame + INPUT_RING))
+        {
+            return false;
+        }
+
+        CORE_ASSERT(mConfig.host);
+        InputSlot& slot = slotFor(frame);
+        bool allKnown = true;
+        for (int player = 0; player < mConfig.players; ++player)
+        {
+            allKnown = allKnown && slot.known[player];
+        }
+        if (!allKnown && frame > mFrame - mConfig.maxRollback)
+        {
+            return false;
+        }
+
+        // Too late for any still missing: the guess the match already played stands as the input
+        for (int player = 0; player < mConfig.players; ++player)
+        {
+            if (!slot.known[player])
+            {
+                slot.inputs[player] = slot.wasUsed[player] ? slot.used[player] : predict(frame, player);
+                slot.known[player] = true;
+            }
+        }
+        slot.confirmed = true;
+        return true;
+    }
+
+    template <RollbackGame Game> void RollbackSession<Game>::advanceConfirmedEnd()
+    {
+        CORE_ASSERT(mConfirmedEnd >= 0);
+        CORE_ASSERT(mInputs.size() == INPUT_RING);
+        for (int i = 0; i < INPUT_RING; ++i)
         {
             const InputSlot* pSlot = findSlot(mConfirmedEnd);
             if (pSlot == nullptr || !pSlot->confirmed)
@@ -362,9 +429,16 @@ namespace net
         }
     }
 
-    template<RollbackGame Game>
-    void RollbackSession<Game>::receivePlayerInputs(int player, int first, const std::vector<Input>& inputs)
+    template <RollbackGame Game> void RollbackSession<Game>::receivePlayerInputs(int player, int first, const std::vector<Input>& inputs)
     {
+        if (!CORE_ASSERT(player >= 0 && player < mConfig.players))
+        {
+            return;
+        }
+        if (!CORE_ASSERT(mConfig.host) || !CORE_ASSERT(first >= 0))
+        {
+            return;
+        }
         if (!mConfig.host || player < 0 || player >= mConfig.players)
         {
             return;
@@ -380,9 +454,9 @@ namespace net
             {
                 continue;
             }
-            setInput(frame, player, inputs[index], false);
+            setInput(frame, player, inputs[index], Source::PLAYER);
         }
-        while (true)
+        for (int i = 0; i < INPUT_RING; ++i)
         {
             const InputSlot* pSlot = findSlot(mReceivedEnd[player]);
             if (pSlot == nullptr || !pSlot->known[player])
@@ -393,16 +467,22 @@ namespace net
         }
     }
 
-    template<RollbackGame Game>
-    typename RollbackSession<Game>::FrameInputs RollbackSession<Game>::getConfirmedInputs(int frame) const
+    template <RollbackGame Game> typename RollbackSession<Game>::FrameInputs RollbackSession<Game>::getConfirmedInputs(int frame) const
     {
         const InputSlot* pSlot = findSlot(frame);
         return pSlot != nullptr && pSlot->confirmed ? pSlot->inputs : FrameInputs{};
     }
 
-    template<RollbackGame Game>
-    void RollbackSession<Game>::receiveConfirmed(int first, const std::vector<FrameInputs>& frames)
+    template <RollbackGame Game> void RollbackSession<Game>::receiveConfirmed(int first, const std::vector<FrameInputs>& frames)
     {
+        if (!CORE_ASSERT(!mConfig.host))
+        {
+            return;
+        }
+        if (!CORE_ASSERT(first >= 0))
+        {
+            return;
+        }
         if (mConfig.host)
         {
             return;
@@ -416,16 +496,20 @@ namespace net
             }
             for (int player = 0; player < mConfig.players; ++player)
             {
-                setInput(frame, player, frames[index][player], true);
+                setInput(frame, player, frames[index][player], Source::HOST);
             }
             slotFor(frame).confirmed = true;
         }
         advanceConfirmedEnd();
     }
 
-    template<RollbackGame Game>
-    void RollbackSession<Game>::noteChecksums()
+    template <RollbackGame Game> void RollbackSession<Game>::noteChecksums()
     {
+        if (!CORE_ASSERT(mConfirmedEnd >= 0) || !CORE_ASSERT(mFrame > 0))
+        {
+            return;
+        }
+
         int next = mLatestChecked < 0 ? 0 : mLatestChecked + CHECK_EVERY;
         int last = std::min(mConfirmedEnd, mFrame);
         for (; next <= last; next += CHECK_EVERY)
@@ -447,14 +531,17 @@ namespace net
         }
     }
 
-    template<RollbackGame Game>
-    bool RollbackSession<Game>::getChecksum(int frame, std::uint32_t& outChecksum) const
+    template <RollbackGame Game> bool RollbackSession<Game>::getChecksum(int frame, std::uint32_t& outChecksum) const
     {
+        if (!CORE_ASSERT(mChecksums.size() == CHECKSUM_RING))
+        {
+            return false;
+        }
         if (frame < 0 || frame % CHECK_EVERY != 0)
         {
             return false;
         }
-        const auto& entry = mChecksums[(std::size_t)(frame / CHECK_EVERY) % CHECKSUM_RING];
+        std::pair<int, std::uint32_t> const& entry = mChecksums[(std::size_t)(frame / CHECK_EVERY) % CHECKSUM_RING];
         if (entry.first != frame)
         {
             return false;
@@ -463,9 +550,10 @@ namespace net
         return true;
     }
 
-    template<RollbackGame Game>
-    std::vector<std::uint8_t> RollbackSession<Game>::makeSnapshot(int& outFrame) const
+    template <RollbackGame Game> std::vector<std::uint8_t> RollbackSession<Game>::makeSnapshot(int& outFrame) const
     {
+        CORE_ASSERT(mFrame >= 0);
+        CORE_ASSERT(mRollbackTo <= mFrame);
         int frame = std::min(mConfirmedEnd, mFrame);
         if (mRollbackTo >= 0 && mRollbackTo < frame)
         {
@@ -476,13 +564,17 @@ namespace net
         {
             return mGame.saveState();
         }
-        const auto& saved = mStates[(std::size_t)frame % STATE_RING];
+        const std::pair<int, Game>& saved = mStates[(std::size_t)frame % STATE_RING];
         return saved.first == frame ? saved.second.saveState() : std::vector<std::uint8_t>{};
     }
 
-    template<RollbackGame Game>
-    bool RollbackSession<Game>::loadSnapshot(int frame, const std::vector<std::uint8_t>& bytes)
+    template <RollbackGame Game> bool RollbackSession<Game>::loadSnapshot(int frame, const std::vector<std::uint8_t>& bytes)
     {
+        if (!CORE_ASSERT(frame >= 0) || !CORE_ASSERT(!bytes.empty()))
+        {
+            return false;
+        }
+
         Game loaded = mGame;
         if (frame < 0 || bytes.empty() || !loaded.loadState(bytes))
         {
@@ -492,7 +584,7 @@ namespace net
         {
             mGame = loaded;
             mFrame = frame;
-            for (auto& saved : mStates)
+            for (std::pair<int, Game>& saved : mStates)
             {
                 saved.first = -1;
             }
@@ -506,14 +598,15 @@ namespace net
         }
         mConfirmedEnd = std::max(mConfirmedEnd, frame);
         advanceConfirmedEnd();
-        for (auto& entry : mChecksums)
+        for (std::pair<int, std::uint32_t>& entry : mChecksums)
         {
             if (entry.first < frame)
             {
                 entry.first = -1; // Checked against the old copy; no use comparing them now
             }
         }
-        mLatestChecked = std::min(mLatestChecked, (frame + CHECK_EVERY - 1) / CHECK_EVERY * CHECK_EVERY - CHECK_EVERY); // Check again from here on
+        mLatestChecked =
+            std::min(mLatestChecked, (frame + CHECK_EVERY - 1) / CHECK_EVERY * CHECK_EVERY - CHECK_EVERY); // Check again from here on
         return true;
     }
 }

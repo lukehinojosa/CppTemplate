@@ -2,7 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <unordered_set>
+#include "core/Assert.h"
+#include "core/FixedVector.h"
 
 using namespace cyclone;
 
@@ -36,6 +37,8 @@ namespace
 
 BoundingSphere::BoundingSphere(const BoundingSphere& one, const BoundingSphere& two)
 {
+    CORE_ASSERT(one.radius >= 0);
+    CORE_ASSERT(two.radius >= 0);
     const Vector3 centreOffset = two.center - one.center;
     real distance = centreOffset.squareMagnitude();
     const real radiusDiff = two.radius - one.radius;
@@ -83,15 +86,20 @@ real BoundingSphere::getSize() const
 
 int BoundingVolumeHierarchy::allocNode()
 {
-    if (!freeNodes.empty())
+    if (freeNodes.empty())
     {
-        const int index = freeNodes.back();
-        freeNodes.pop_back();
-        nodes[index] = Node();
-        return index;
+        nodes.emplace_back();
+        return (int)nodes.size() - 1;
     }
-    nodes.emplace_back();
-    return (int)nodes.size() - 1;
+    const int index = freeNodes.back();
+    if (!CORE_ASSERT(index >= 0 && index < (int)nodes.size()))
+    {
+        return 0;
+    }
+    freeNodes.pop_back();
+    nodes[index] = Node();
+    CORE_ASSERT(nodes[index].isLeaf());
+    return index;
 }
 
 void BoundingVolumeHierarchy::freeNode(int index)
@@ -101,44 +109,86 @@ void BoundingVolumeHierarchy::freeNode(int index)
 
 void BoundingVolumeHierarchy::refit(int index)
 {
-    while (index != NONE)
+    for (std::size_t steps = 0; steps < nodes.size() && index != NONE; steps++)
     {
         Node& node = nodes[index];
         if (!node.isLeaf())
         {
             node.volume = BoundingSphere(nodes[node.children[0]].volume, nodes[node.children[1]].volume);
         }
+        CORE_ASSERT(node.parent != index);
         index = node.parent;
     }
+    CORE_ASSERT(index == NONE);
 }
 
 void BoundingVolumeHierarchy::insert(int id, const BoundingSphere& volume)
 {
-    if (leafOf.count(id) != 0)
+    if (leafOf.find((std::uint32_t)id) != NONE)
     {
         update(id, volume);
         return;
     }
+    addLeaf(id, volume);
+}
+
+void BoundingVolumeHierarchy::addLeaf(int id, const BoundingSphere& volume)
+{
     const int leaf = allocNode();
     nodes[leaf].volume = volume;
     nodes[leaf].id = id;
-    leafOf[id] = leaf;
-    if (root == NONE)
-    {
-        root = leaf;
-        return;
-    }
+    leafOf.set((std::uint32_t)id, leaf);
+    attach(leaf);
+    CORE_ASSERT(root != NONE);
+    CORE_ASSERT(leafOf.find((std::uint32_t)id) == leaf);
+}
 
+int BoundingVolumeHierarchy::findSibling(const BoundingSphere& volume) const
+{
+    if (!CORE_ASSERT(root != NONE) || !CORE_ASSERT(volume.radius >= 0))
+    {
+        return root;
+    }
     // Down whichever side would have to grow least to take it
     int index = root;
-    while (!nodes[index].isLeaf())
+    for (std::size_t steps = 0; steps < nodes.size() && !nodes[index].isLeaf(); steps++)
     {
         const int c0 = nodes[index].children[0];
         const int c1 = nodes[index].children[1];
         index = nodes[c0].volume.getGrowth(volume) < nodes[c1].volume.getGrowth(volume) ? c0 : c1;
     }
+    CORE_ASSERT(nodes[index].isLeaf());
+    return index;
+}
 
-    // That leaf becomes an inner node holding the old leaf and the new one
+void BoundingVolumeHierarchy::replaceChild(int parent, int from, int to)
+{
+    if (parent == NONE)
+    {
+        CORE_ASSERT(root == from);
+        root = to;
+        return;
+    }
+    int* children = nodes[parent].children;
+    CORE_ASSERT(children[0] == from || children[1] == from);
+    children[children[0] == from ? 0 : 1] = to;
+}
+
+void BoundingVolumeHierarchy::attach(int leaf)
+{
+    if (root == NONE)
+    {
+        nodes[leaf].parent = NONE;
+        root = leaf;
+        return;
+    }
+
+    // The leaf there becomes an inner node holding the old leaf and the new one
+    const int index = findSibling(nodes[leaf].volume);
+    if (!CORE_ASSERT(index != leaf) || !CORE_ASSERT(nodes[leaf].isLeaf()))
+    {
+        return;
+    }
     const int parent = nodes[index].parent;
     const int inner = allocNode();
     nodes[inner].parent = parent;
@@ -146,57 +196,60 @@ void BoundingVolumeHierarchy::insert(int id, const BoundingSphere& volume)
     nodes[inner].children[1] = leaf;
     nodes[index].parent = inner;
     nodes[leaf].parent = inner;
-    if (parent == NONE)
-    {
-        root = inner;
-    }
-    else
-    {
-        int* children = nodes[parent].children;
-        children[children[0] == index ? 0 : 1] = inner;
-    }
+    replaceChild(parent, index, inner);
     refit(inner);
 }
 
-bool BoundingVolumeHierarchy::remove(int id)
+void BoundingVolumeHierarchy::detach(int leaf)
 {
-    auto found = leafOf.find(id);
-    if (found == leafOf.end())
+    if (!CORE_ASSERT(root != NONE) || !CORE_ASSERT(nodes[leaf].isLeaf()))
     {
-        return false;
+        return;
     }
-    const int leaf = found->second;
-    leafOf.erase(found);
     const int parent = nodes[leaf].parent;
-    freeNode(leaf);
     if (parent == NONE)
     {
         root = NONE;
-        return true;
+        return;
     }
 
     // The sibling takes the parent's place
     const int sibling = nodes[parent].children[0] == leaf ? nodes[parent].children[1] : nodes[parent].children[0];
     const int grand = nodes[parent].parent;
     nodes[sibling].parent = grand;
-    if (grand == NONE)
-    {
-        root = sibling;
-    }
-    else
-    {
-        int* children = nodes[grand].children;
-        children[children[0] == parent ? 0 : 1] = sibling;
-    }
+    replaceChild(grand, parent, sibling);
     freeNode(parent);
     refit(grand);
+}
+
+bool BoundingVolumeHierarchy::remove(int id)
+{
+    const int leaf = leafOf.find((std::uint32_t)id);
+    if (leaf == NONE)
+    {
+        return false;
+    }
+    CORE_ASSERT(nodes[leaf].id == id);
+    detach(leaf);
+    leafOf.erase((std::uint32_t)id);
+    freeNode(leaf);
+    CORE_ASSERT((leafOf.size() == 0) == (root == NONE));
     return true;
 }
 
 void BoundingVolumeHierarchy::update(int id, const BoundingSphere& volume)
 {
-    remove(id);
-    insert(id, volume);
+    const int leaf = leafOf.find((std::uint32_t)id);
+    if (leaf == NONE)
+    {
+        addLeaf(id, volume);
+        return;
+    }
+    CORE_ASSERT(nodes[leaf].id == id);
+    detach(leaf);
+    nodes[leaf].volume = volume;
+    attach(leaf);
+    CORE_ASSERT(root != NONE);
 }
 
 void BoundingVolumeHierarchy::clear()
@@ -207,92 +260,121 @@ void BoundingVolumeHierarchy::clear()
     root = NONE;
 }
 
-void BoundingVolumeHierarchy::getPotentialContacts(std::vector<PotentialContact>& out) const
+int BoundingVolumeHierarchy::nextAfter(int index, int firstSide) const
 {
-    if (root != NONE)
+    if (!CORE_ASSERT(index != NONE) || !CORE_ASSERT(firstSide == 0 || firstSide == 1))
     {
-        pairsWithin(root, out);
+        return NONE;
     }
+    for (std::size_t steps = 0; steps < nodes.size(); steps++)
+    {
+        const int parent = nodes[index].parent;
+        if (parent == NONE)
+        {
+            return NONE;
+        }
+        if (nodes[parent].children[firstSide] == index)
+        {
+            return nodes[parent].children[1 - firstSide];
+        }
+        index = parent;
+    }
+    return NONE;
 }
 
-void BoundingVolumeHierarchy::pairsWithin(int index, std::vector<PotentialContact>& out) const
+void BoundingVolumeHierarchy::getPotentialContacts(std::vector<PotentialContact>& out)
 {
-    const Node& node = nodes[index];
-    if (node.isLeaf())
+    int index = root;
+    for (std::size_t steps = 0; steps < nodes.size() && index != NONE; steps++)
     {
-        return;
+        const Node& node = nodes[index];
+        if (node.isLeaf())
+        {
+            index = nextAfter(index, 0);
+            continue;
+        }
+        CORE_ASSERT(node.children[1] != NONE);
+        pairsBetween(node.children[0], node.children[1], out);
+        index = node.children[0];
     }
-    pairsBetween(node.children[0], node.children[1], out);
-    pairsWithin(node.children[0], out);
-    pairsWithin(node.children[1], out);
+    CORE_ASSERT(index == NONE);
 }
 
-void BoundingVolumeHierarchy::pairsBetween(int a, int b, std::vector<PotentialContact>& out) const
+void BoundingVolumeHierarchy::pairsBetween(int first, int second, std::vector<PotentialContact>& out)
 {
-    const Node& na = nodes[a];
-    const Node& nb = nodes[b];
-    if (!na.volume.overlaps(nb.volume))
+    if (!CORE_ASSERT(first != second) || !CORE_ASSERT(first != NONE && second != NONE))
     {
-        return;
-    }
-    if (na.isLeaf() && nb.isLeaf())
-    {
-        out.push_back(makePair(na.id, nb.id));
         return;
     }
 
-    // Open up the bigger of the two, unless it's a leaf
-    if (na.isLeaf() || (!nb.isLeaf() && nb.volume.getSize() > na.volume.getSize()))
+    pairStack.clear();
+    pairStack.push_back(NodePair{ first, second });
+    // Bounded: each pair is replaced by two from further down, until both are leaves
+    while (!pairStack.empty())
     {
-        pairsBetween(a, nb.children[0], out);
-        pairsBetween(a, nb.children[1], out);
-    }
-    else
-    {
-        pairsBetween(na.children[0], b, out);
-        pairsBetween(na.children[1], b, out);
+        const NodePair pair = pairStack.back();
+        pairStack.pop_back();
+        const Node& na = nodes[pair.a];
+        const Node& nb = nodes[pair.b];
+        if (!na.volume.overlaps(nb.volume))
+        {
+            continue;
+        }
+        if (na.isLeaf() && nb.isLeaf())
+        {
+            out.push_back(makePair(na.id, nb.id));
+        }
+        // Open up the bigger of the two, unless it's a leaf
+        else if (na.isLeaf() || (!nb.isLeaf() && nb.volume.getSize() > na.volume.getSize()))
+        {
+            pairStack.push_back(NodePair{ pair.a, nb.children[1] });
+            pairStack.push_back(NodePair{ pair.a, nb.children[0] });
+        }
+        else
+        {
+            pairStack.push_back(NodePair{ na.children[1], pair.b });
+            pairStack.push_back(NodePair{ na.children[0], pair.b });
+        }
     }
 }
 
 void BoundingVolumeHierarchy::query(const BoundingSphere& volume, std::vector<int>& out) const
 {
-    if (root == NONE)
+    if (!CORE_ASSERT(volume.radius >= 0))
     {
         return;
     }
-    std::vector<int> stack = { root };
-    while (!stack.empty())
+    int index = root;
+    for (std::size_t steps = 0; steps < nodes.size() && index != NONE; steps++)
     {
-        const Node& node = nodes[stack.back()];
-        stack.pop_back();
-        if (!node.volume.overlaps(volume))
-        {
-            continue;
-        }
-        if (node.isLeaf())
+        const Node& node = nodes[index];
+        const bool isHit = node.volume.overlaps(volume);
+        if (isHit && node.isLeaf())
         {
             out.push_back(node.id);
         }
-        else
-        {
-            stack.push_back(node.children[0]);
-            stack.push_back(node.children[1]);
-        }
+        index = isHit && !node.isLeaf() ? node.children[1] : nextAfter(index, 1);
     }
-}
-
-int BoundingVolumeHierarchy::depthOf(int index) const
-{
-    if (index == NONE || nodes[index].isLeaf())
-    {
-        return index == NONE ? 0 : 1;
-    }
-    return 1 + std::max(depthOf(nodes[index].children[0]), depthOf(nodes[index].children[1]));
+    CORE_ASSERT(index == NONE);
 }
 
 int BoundingVolumeHierarchy::getDepth() const
 {
-    return depthOf(root);
+    int deepest = 0;
+    int index = root;
+    for (std::size_t steps = 0; steps < nodes.size() && index != NONE; steps++)
+    {
+        int depth = 1;
+        for (int above = nodes[index].parent; above != NONE && depth <= (int)nodes.size(); above = nodes[above].parent)
+        {
+            depth++;
+        }
+        deepest = std::max(deepest, depth);
+        index = nodes[index].isLeaf() ? nextAfter(index, 0) : nodes[index].children[0];
+    }
+    CORE_ASSERT(index == NONE);
+    CORE_ASSERT(deepest <= (int)nodes.size());
+    return deepest;
 }
 
 void BspTree::build(const std::vector<BroadPhaseItem>& newItems, const std::vector<BspPlane>& planes, int newMaxLeafSize, int newMaxDepth)
@@ -300,39 +382,68 @@ void BspTree::build(const std::vector<BroadPhaseItem>& newItems, const std::vect
     items = newItems;
     handPlanes = planes;
     maxLeafSize = std::max(newMaxLeafSize, 1);
-    maxDepth = newMaxDepth;
+    maxDepth = std::clamp(newMaxDepth, 0, DEEPEST);
     nodes.clear();
-    std::vector<int> indices(items.size());
+    leafItems.clear();
+    pending.resize(items.size());
     for (int i = 0; i < (int)items.size(); i++)
     {
-        indices[i] = i;
+        pending[i] = i;
     }
-    buildNode(indices, 0, 0);
+
+    tasks.clear();
+    tasks.push_back(Task{ NONE, false, 0, (int)items.size(), 0, 0 });
+    // Bounded: groups stop splitting at maxDepth
+    while (!tasks.empty())
+    {
+        const Task task = tasks.back();
+        tasks.pop_back();
+        // Whatever came after this group in the list is in the tree already
+        CORE_ASSERT(task.first + task.count <= (int)pending.size());
+        pending.resize((std::size_t)task.first + (std::size_t)task.count);
+        buildNode(task);
+    }
+    CORE_ASSERT(leafItems.size() >= items.size());
 }
 
-bool BspTree::choosePlane(const std::vector<int>& indices, std::size_t& nextPlane, BspPlane& plane) const
+bool BspTree::separates(const Task& task, const BspPlane& plane) const
 {
-    // A hand-placed plane only counts if it has objects wholly on each side
-    while (nextPlane < handPlanes.size())
+    if (!CORE_ASSERT(task.count >= 0) || !CORE_ASSERT(task.first + task.count <= (int)pending.size()))
     {
-        const BspPlane& candidate = handPlanes[nextPlane++];
-        int frontOnly = 0;
-        int backOnly = 0;
-        for (int i : indices)
+        return false;
+    }
+    int frontOnly = 0;
+    int backOnly = 0;
+    for (int k = task.first; k < task.first + task.count; k++)
+    {
+        const BroadPhaseItem& item = items[pending[k]];
+        const real distance = plane.normal * item.center - plane.offset;
+        if (distance > item.radius)
         {
-            const real distance = candidate.normal * items[i].center - candidate.offset;
-            if (distance > items[i].radius)
-            {
-                frontOnly++;
-            }
-            else if (distance < -items[i].radius)
-            {
-                backOnly++;
-            }
+            frontOnly++;
         }
-        if (frontOnly > 0 && backOnly > 0)
+        else if (distance < -item.radius)
         {
-            plane = candidate;
+            backOnly++;
+        }
+    }
+    return frontOnly > 0 && backOnly > 0;
+}
+
+bool BspTree::choosePlane(const Task& task, std::size_t& nextPlane, BspPlane& plane)
+{
+    if (!CORE_ASSERT(task.count > 0) || !CORE_ASSERT(nextPlane <= handPlanes.size()))
+    {
+        return false;
+    }
+
+    // A hand-placed plane only counts if it has objects wholly on each side
+    for (; nextPlane < handPlanes.size(); nextPlane++)
+    {
+        if (separates(task, handPlanes[nextPlane]))
+        {
+            plane = handPlanes[nextPlane];
+            nextPlane++;
             return true;
         }
     }
@@ -340,9 +451,9 @@ bool BspTree::choosePlane(const std::vector<int>& indices, std::size_t& nextPlan
     // Otherwise the median of the centres along the axis they spread furthest on
     Vector3 low(REAL_MAX, REAL_MAX, REAL_MAX);
     Vector3 high(-REAL_MAX, -REAL_MAX, -REAL_MAX);
-    for (int i : indices)
+    for (int k = task.first; k < task.first + task.count; k++)
     {
-        const Vector3& c = items[i].center;
+        const Vector3& c = items[pending[k]].center;
         low = Vector3(std::min(low.x, c.x), std::min(low.y, c.y), std::min(low.z, c.z));
         high = Vector3(std::max(high.x, c.x), std::max(high.y, c.y), std::max(high.z, c.z));
     }
@@ -360,11 +471,11 @@ bool BspTree::choosePlane(const std::vector<int>& indices, std::size_t& nextPlan
     {
         return false;
     }
-    std::vector<real> values;
-    values.reserve(indices.size());
-    for (int i : indices)
+
+    values.clear();
+    for (int k = task.first; k < task.first + task.count; k++)
     {
-        values.push_back(axisOf(items[i].center, axis));
+        values.push_back(axisOf(items[pending[k]].center, axis));
     }
     std::nth_element(values.begin(), values.begin() + values.size() / 2, values.end());
     plane.normal = Vector3(axis == 0 ? (real)1 : 0, axis == 1 ? (real)1 : 0, axis == 2 ? (real)1 : 0);
@@ -372,110 +483,142 @@ bool BspTree::choosePlane(const std::vector<int>& indices, std::size_t& nextPlan
     return true;
 }
 
-int BspTree::buildNode(std::vector<int>& indices, std::size_t nextPlane, int depth)
+void BspTree::makeLeaf(int index, const Task& task)
+{
+    if (!CORE_ASSERT(index >= 0 && index < (int)nodes.size()) || !CORE_ASSERT(task.first + task.count <= (int)pending.size()))
+    {
+        return;
+    }
+    nodes[index].firstItem = (int)leafItems.size();
+    nodes[index].itemCount = task.count;
+    leafItems.insert(leafItems.end(), pending.begin() + task.first, pending.begin() + task.first + task.count);
+}
+
+int BspTree::addSide(const Task& task, const BspPlane& plane, Side side)
+{
+    int count = 0;
+    for (int k = task.first; k < task.first + task.count; k++)
+    {
+        const int i = pending[k];
+        CORE_ASSERT(i >= 0 && i < (int)items.size());
+        const real distance = plane.normal * items[i].center - plane.offset;
+        // Straddling objects go both ways
+        if (side == Side::FRONT ? distance > -items[i].radius : distance < items[i].radius)
+        {
+            pending.push_back(i);
+            count++;
+        }
+    }
+    CORE_ASSERT(count <= task.count);
+    return count;
+}
+
+void BspTree::buildNode(const Task& task)
 {
     const int index = (int)nodes.size();
     nodes.emplace_back();
-    BspPlane plane;
-    std::size_t cursor = nextPlane;
-    if ((int)indices.size() <= maxLeafSize || depth >= maxDepth || !choosePlane(indices, cursor, plane))
+    if (task.parent != NONE)
     {
-        nodes[index].items = indices;
-        return index;
+        CORE_ASSERT(task.parent < index);
+        (task.isFront ? nodes[task.parent].front : nodes[task.parent].back) = index;
     }
 
-    // Straddling objects go both ways
-    std::vector<int> front;
-    std::vector<int> back;
-    for (int i : indices)
+    BspPlane plane;
+    std::size_t cursor = task.nextPlane;
+    if (task.count <= maxLeafSize || task.depth >= maxDepth || !choosePlane(task, cursor, plane))
     {
-        const real distance = plane.normal * items[i].center - plane.offset;
-        if (distance > -items[i].radius)
-        {
-            front.push_back(i);
-        }
-        if (distance < items[i].radius)
-        {
-            back.push_back(i);
-        }
+        makeLeaf(index, task);
+        return;
     }
-    // A cut that doesn't separate anything would recurse forever
-    if (front.size() == indices.size() && back.size() == indices.size())
+    const int backFirst = (int)pending.size();
+    const int backCount = addSide(task, plane, Side::BACK);
+    const int frontFirst = (int)pending.size();
+    const int frontCount = addSide(task, plane, Side::FRONT);
+
+    // A cut that doesn't separate anything would go on forever
+    if (frontCount == task.count && backCount == task.count)
     {
-        nodes[index].items = indices;
-        return index;
+        makeLeaf(index, task);
+        return;
     }
     nodes[index].plane = plane;
-    const int frontIndex = buildNode(front, cursor, depth + 1);
-    const int backIndex = buildNode(back, cursor, depth + 1);
-    nodes[index].front = frontIndex;
-    nodes[index].back = backIndex;
-    return index;
+    CORE_ASSERT(frontFirst == backFirst + backCount);
+    tasks.push_back(Task{ index, false, backFirst, backCount, cursor, task.depth + 1 });
+    tasks.push_back(Task{ index, true, frontFirst, frontCount, cursor, task.depth + 1 });
 }
 
-void BspTree::getPotentialContacts(std::vector<PotentialContact>& out) const
+void BspTree::getPotentialContacts(std::vector<PotentialContact>& out)
 {
-    std::unordered_set<std::uint64_t> seen;
+    seen.clear();
     for (const Node& node : nodes)
     {
         if (node.front != NONE)
         {
             continue;
         }
-        for (std::size_t i = 0; i < node.items.size(); i++)
+        CORE_ASSERT(node.firstItem + node.itemCount <= (int)leafItems.size());
+        const int end = node.firstItem + node.itemCount;
+        for (int i = node.firstItem; i < end; i++)
         {
-            for (std::size_t j = i + 1; j < node.items.size(); j++)
+            for (int j = i + 1; j < end; j++)
             {
-                const BroadPhaseItem& a = items[node.items[i]];
-                const BroadPhaseItem& b = items[node.items[j]];
-                if (spheresOverlap(a.center, a.radius, b.center, b.radius) && seen.insert(pairKey(a.id, b.id)).second)
+                const BroadPhaseItem& a = items[leafItems[i]];
+                const BroadPhaseItem& b = items[leafItems[j]];
+                const std::uint64_t key = pairKey(a.id, b.id);
+                if (spheresOverlap(a.center, a.radius, b.center, b.radius) && seen.find(key) == KeyTable::NONE)
                 {
+                    seen.set(key, 1);
                     out.push_back(makePair(a.id, b.id));
                 }
             }
         }
     }
-}
-
-void BspTree::queryNode(int index, const BoundingSphere& volume, std::vector<int>& out) const
-{
-    const Node& node = nodes[index];
-    if (node.front == NONE)
-    {
-        for (int i : node.items)
-        {
-            if (spheresOverlap(items[i].center, items[i].radius, volume.center, volume.radius))
-            {
-                out.push_back(items[i].id);
-            }
-        }
-        return;
-    }
-    const real distance = node.plane.normal * volume.center - node.plane.offset;
-    if (distance > -volume.radius)
-    {
-        queryNode(node.front, volume, out);
-    }
-    if (distance < volume.radius)
-    {
-        queryNode(node.back, volume, out);
-    }
+    CORE_ASSERT(seen.size() <= (int)out.size());
 }
 
 void BspTree::query(const BoundingSphere& volume, std::vector<int>& out) const
 {
-    if (nodes.empty())
+    if (nodes.empty() || !CORE_ASSERT(volume.radius >= 0))
     {
         return;
     }
     const std::size_t start = out.size();
-    queryNode(0, volume, out);
+
+    core::FixedVector<int, DEEPEST + 2> stack;
+    bool hasRoom = stack.push(0);
+    // Bounded: a node is visited once, from its one parent
+    while (!stack.empty() && CORE_ASSERT(hasRoom))
+    {
+        const Node& node = nodes[stack.pop()];
+        for (int k = node.firstItem; k < node.firstItem + node.itemCount; k++)
+        {
+            const BroadPhaseItem& item = items[leafItems[k]];
+            if (spheresOverlap(item.center, item.radius, volume.center, volume.radius))
+            {
+                out.push_back(item.id);
+            }
+        }
+        if (node.front == NONE)
+        {
+            continue;
+        }
+        const real distance = node.plane.normal * volume.center - node.plane.offset;
+        if (distance < volume.radius)
+        {
+            hasRoom = stack.push(node.back);
+        }
+        if (distance > -volume.radius)
+        {
+            hasRoom = stack.push(node.front) && hasRoom;
+        }
+    }
     std::sort(out.begin() + (std::ptrdiff_t)start, out.end());
     out.erase(std::unique(out.begin() + (std::ptrdiff_t)start, out.end()), out.end());
 }
 
 int BspTree::getLeafCount() const
 {
+    CORE_ASSERT(nodes.empty() || leafItems.size() >= items.size());
     int count = 0;
     for (const Node& node : nodes)
     {
@@ -489,6 +632,8 @@ int BspTree::getLeafCount() const
 
 MultiResolutionMap::MultiResolutionMap(real smallestCellSize, int levelCount)
 {
+    CORE_ASSERT(smallestCellSize > 0);
+    CORE_ASSERT(levelCount > 0);
     real size = smallestCellSize > 0 ? smallestCellSize : 1;
     levels.resize(std::max(levelCount, 1));
     for (Level& level : levels)
@@ -506,6 +651,8 @@ void MultiResolutionMap::clear()
     }
     items.clear();
     itemLevel.clear();
+    nextItem.clear();
+    cells.clear();
 }
 
 std::uint64_t MultiResolutionMap::key(int x, int y, int z)
@@ -522,8 +669,18 @@ void MultiResolutionMap::cellOf(const Level& level, const Vector3& point, int& x
     z = (int)std::floor(point.z / level.cellSize);
 }
 
+int MultiResolutionMap::firstIn(const Level& level, std::uint64_t cellKey) const
+{
+    const int cell = level.cells.find(cellKey);
+    return cell == KeyTable::NONE ? KeyTable::NONE : cells[cell].firstItem;
+}
+
 int MultiResolutionMap::getLevelOf(real radius) const
 {
+    if (!CORE_ASSERT(radius >= 0) || !CORE_ASSERT(!levels.empty()))
+    {
+        return 0;
+    }
     for (int i = 0; i < (int)levels.size(); i++)
     {
         if (levels[i].cellSize >= radius * 2)
@@ -536,93 +693,128 @@ int MultiResolutionMap::getLevelOf(real radius) const
 
 void MultiResolutionMap::insert(const BroadPhaseItem& item)
 {
+    if (!CORE_ASSERT(item.radius >= 0))
+    {
+        return;
+    }
     const int index = (int)items.size();
     items.push_back(item);
+    nextItem.push_back(KeyTable::NONE);
     const int level = getLevelOf(item.radius);
     itemLevel.push_back(level);
-    if (level < (int)levels.size())
+    CORE_ASSERT(itemLevel.size() == items.size());
+    if (level >= (int)levels.size())
     {
-        int x;
-        int y;
-        int z;
-        cellOf(levels[level], item.center, x, y, z);
-        levels[level].cells[key(x, y, z)].push_back(index);
+        return;
+    }
+
+    int x = 0;
+    int y = 0;
+    int z = 0;
+    cellOf(levels[level], item.center, x, y, z);
+    const std::uint64_t cellKey = key(x, y, z);
+    const int known = levels[level].cells.find(cellKey);
+    if (known == KeyTable::NONE)
+    {
+        levels[level].cells.set(cellKey, (int)cells.size());
+        cells.push_back(Cell{ index, index });
+        return;
+    }
+    nextItem[cells[known].lastItem] = index;
+    cells[known].lastItem = index;
+}
+
+void MultiResolutionMap::addOversizedPairs(int index, std::vector<PotentialContact>& out) const
+{
+    if (!CORE_ASSERT(index >= 0 && index < (int)items.size()) || !CORE_ASSERT(itemLevel[index] >= (int)levels.size()))
+    {
+        return;
+    }
+    // Against every oversized item after it, and every smaller one
+    const BroadPhaseItem& a = items[index];
+    for (int j = 0; j < (int)items.size(); j++)
+    {
+        if (j == index || (itemLevel[j] >= (int)levels.size() && j < index))
+        {
+            continue;
+        }
+        if (spheresOverlap(a.center, a.radius, items[j].center, items[j].radius))
+        {
+            out.push_back(makePair(a.id, items[j].id));
+        }
+    }
+}
+
+void MultiResolutionMap::addNearbyPairs(int index, int levelIndex, std::vector<PotentialContact>& out) const
+{
+    constexpr int NEIGHBOURS = 27;
+    const Level& level = levels[levelIndex];
+    const BroadPhaseItem& a = items[index];
+    const bool isOwnLevel = levelIndex == itemLevel[index];
+    CORE_ASSERT(levelIndex >= itemLevel[index]);
+    int cx = 0;
+    int cy = 0;
+    int cz = 0;
+    cellOf(level, a.center, cx, cy, cz);
+    for (int n = 0; n < NEIGHBOURS; n++)
+    {
+        const std::uint64_t cellKey = key(cx + n % 3 - 1, cy + n / 3 % 3 - 1, cz + n / 9 - 1);
+        for (int j = firstIn(level, cellKey); j != KeyTable::NONE; j = nextItem[j])
+        {
+            CORE_ASSERT(nextItem[j] == KeyTable::NONE || nextItem[j] > j);
+            if (isOwnLevel && j <= index)
+            {
+                continue;
+            }
+            if (spheresOverlap(a.center, a.radius, items[j].center, items[j].radius))
+            {
+                out.push_back(makePair(a.id, items[j].id));
+            }
+        }
     }
 }
 
 void MultiResolutionMap::getPotentialContacts(std::vector<PotentialContact>& out) const
 {
+    if (!CORE_ASSERT(nextItem.size() == items.size()))
+    {
+        return;
+    }
+
     const int levelCount = (int)levels.size();
+    CORE_ASSERT(itemLevel.size() == items.size());
     for (int i = 0; i < (int)items.size(); i++)
     {
-        const BroadPhaseItem& a = items[i];
-        const int own = itemLevel[i];
-        if (own >= levelCount)
+        if (itemLevel[i] >= levelCount)
         {
-            // Oversized: against every item after it, and every smaller one
-            for (int j = 0; j < (int)items.size(); j++)
-            {
-                if (j == i || (itemLevel[j] >= levelCount && j < i))
-                {
-                    continue;
-                }
-                if (spheresOverlap(a.center, a.radius, items[j].center, items[j].radius))
-                {
-                    out.push_back(makePair(a.id, items[j].id));
-                }
-            }
+            addOversizedPairs(i, out);
             continue;
         }
-
         // Its own level and every coarser one; anything that can touch it is in a neighbouring cell there
-        for (int l = own; l < levelCount; l++)
+        for (int l = itemLevel[i]; l < levelCount; l++)
         {
-            const Level& level = levels[l];
-            int cx;
-            int cy;
-            int cz;
-            cellOf(level, a.center, cx, cy, cz);
-            for (int dz = -1; dz <= 1; dz++)
-            {
-                for (int dy = -1; dy <= 1; dy++)
-                {
-                    for (int dx = -1; dx <= 1; dx++)
-                    {
-                        auto cell = level.cells.find(key(cx + dx, cy + dy, cz + dz));
-                        if (cell == level.cells.end())
-                        {
-                            continue;
-                        }
-                        for (int j : cell->second)
-                        {
-                            if (l == own && j <= i)
-                            {
-                                continue;
-                            }
-                            if (spheresOverlap(a.center, a.radius, items[j].center, items[j].radius))
-                            {
-                                out.push_back(makePair(a.id, items[j].id));
-                            }
-                        }
-                    }
-                }
-            }
+            addNearbyPairs(i, l, out);
         }
     }
 }
 
 void MultiResolutionMap::query(const BoundingSphere& volume, std::vector<int>& out) const
 {
+    if (!CORE_ASSERT(volume.radius >= 0) || !CORE_ASSERT(itemLevel.size() == items.size()))
+    {
+        return;
+    }
+
     for (const Level& level : levels)
     {
         // Items here are at most half a cell in radius, so widen the search by that much
         const real reach = volume.radius + level.cellSize * (real)0.5;
-        int x0;
-        int y0;
-        int z0;
-        int x1;
-        int y1;
-        int z1;
+        int x0 = 0;
+        int y0 = 0;
+        int z0 = 0;
+        int x1 = 0;
+        int y1 = 0;
+        int z1 = 0;
         cellOf(level, volume.center - Vector3(reach, reach, reach), x0, y0, z0);
         cellOf(level, volume.center + Vector3(reach, reach, reach), x1, y1, z1);
         for (int z = z0; z <= z1; z++)
@@ -631,12 +823,7 @@ void MultiResolutionMap::query(const BoundingSphere& volume, std::vector<int>& o
             {
                 for (int x = x0; x <= x1; x++)
                 {
-                    auto cell = level.cells.find(key(x, y, z));
-                    if (cell == level.cells.end())
-                    {
-                        continue;
-                    }
-                    for (int j : cell->second)
+                    for (int j = firstIn(level, key(x, y, z)); j != KeyTable::NONE; j = nextItem[j])
                     {
                         if (spheresOverlap(items[j].center, items[j].radius, volume.center, volume.radius))
                         {

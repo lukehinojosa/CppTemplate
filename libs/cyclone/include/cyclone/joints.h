@@ -30,6 +30,6 @@ namespace cyclone
         real solvePosition() const;
 
         // A sleeping body on an awake one is woken; returns false when nothing on the joint can move
-        bool prepare() const;
+        [[nodiscard]] bool prepare() const;
     };
 }

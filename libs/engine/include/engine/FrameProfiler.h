@@ -1,9 +1,10 @@
 #pragma once
 
 #include <array>
-#include <fstream>
+#include <cstdio>
 #include <string>
-#include <vector>
+
+#include <core/FixedVector.h>
 
 namespace engine
 {
@@ -13,10 +14,15 @@ namespace engine
     public:
         static constexpr int MAX_LAPS = 10;
 
+        FrameProfiler() = default;
+        ~FrameProfiler();
+        FrameProfiler(const FrameProfiler&) = delete;
+        FrameProfiler& operator=(const FrameProfiler&) = delete;
+
         // Starts a log at this path, replacing any old one; nothing is recorded until this is called
         void start(const std::string& path, double fixedHz);
         void stop();
-        bool isRunning() const { return mLog.is_open(); }
+        [[nodiscard]] bool isRunning() const { return mpLog != nullptr; }
 
         void beginFrame();
 
@@ -42,10 +48,15 @@ namespace engine
             double max = 0.0;
         };
 
+        // Adds this frame's laps to the totals, and returns how long they took together
+        double addLapsToTotals();
+        Totals* totalsFor(const char* pName);
+        void writeSlowFrame(double now, double frameTime, double tracked, int fixedSteps, const std::string& scene);
         void writeSummary(double now);
+        void clearSummary(double now);
         double expectedInterval() const;
 
-        std::ofstream mLog;
+        std::FILE* mpLog = nullptr;
         double mFrameStart = 0.0;
         double mLastEnd = -1.0;
         double mLapStart = 0.0;
@@ -62,6 +73,6 @@ namespace engine
         double mIntervalSum = 0.0;
         double mIntervalMax = 0.0;
         std::array<int, 4> mStepCounts{};
-        std::vector<Totals> mTotals;
+        core::FixedVector<Totals, MAX_LAPS * 2> mTotals;
     };
 }

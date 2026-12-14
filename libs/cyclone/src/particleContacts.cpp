@@ -1,5 +1,7 @@
 #include "particleContacts.h"
 
+#include "core/Assert.h"
+
 using namespace cyclone;
 
 void ParticleContact::resolve(real duration)
@@ -10,6 +12,14 @@ void ParticleContact::resolve(real duration)
 
 real ParticleContact::calculateSeparatingVelocity() const
 {
+    if (!CORE_ASSERT(isFinite(contactNormal)))
+    {
+        return 0;
+    }
+    if (!CORE_ASSERT(particle[0] != nullptr))
+    {
+        return 0;
+    }
     Vector3 relativeVelocity = particle[0]->getVelocity();
     if (particle[1] != nullptr)
     {
@@ -20,6 +30,11 @@ real ParticleContact::calculateSeparatingVelocity() const
 
 void ParticleContact::resolveVelocity(real duration)
 {
+    if (!CORE_ASSERT(particle[0] != nullptr) || !CORE_ASSERT(isUnit(contactNormal)))
+    {
+        return;
+    }
+
     const real separatingVelocity = calculateSeparatingVelocity();
     if (separatingVelocity > 0)
     {
@@ -65,6 +80,11 @@ void ParticleContact::resolveVelocity(real duration)
 
 void ParticleContact::resolveInterpenetration(real)
 {
+    if (!CORE_ASSERT(particle[0] != nullptr) || !CORE_ASSERT(isUnit(contactNormal)))
+    {
+        return;
+    }
+
     particleMovement[0].clear();
     particleMovement[1].clear();
     if (penetration <= 0)
@@ -95,9 +115,12 @@ void ParticleContact::resolveInterpenetration(real)
 
 void ParticleContactResolver::resolveContacts(ParticleContact* contactArray, unsigned numContacts, real duration)
 {
+    if (!CORE_ASSERT(contactArray != nullptr || numContacts == 0) || !CORE_ASSERT(duration >= 0))
+    {
+        return;
+    }
     const unsigned maxIterations = iterations > 0 ? iterations : numContacts * 2;
-    iterationsUsed = 0;
-    while (iterationsUsed < maxIterations)
+    for (iterationsUsed = 0; iterationsUsed < maxIterations; iterationsUsed++)
     {
         // The contact closing fastest, or penetrating, goes first
         real max = REAL_MAX;
@@ -118,40 +141,52 @@ void ParticleContactResolver::resolveContacts(ParticleContact* contactArray, uns
 
         ParticleContact& resolved = contactArray[maxIndex];
         resolved.resolve(duration);
-
-        // Moving those particles changed how deep every other contact involving them is
-        const Vector3* move = resolved.particleMovement;
         for (unsigned i = 0; i < numContacts; i++)
         {
-            ParticleContact& other = contactArray[i];
-            for (int b = 0; b < 2; b++)
-            {
-                if (other.particle[b] == nullptr)
-                {
-                    continue;
-                }
-                const real sign = b == 0 ? (real)-1 : (real)1;
-                if (other.particle[b] == resolved.particle[0])
-                {
-                    other.penetration += sign * (move[0] * other.contactNormal);
-                }
-                else if (other.particle[b] == resolved.particle[1])
-                {
-                    other.penetration += sign * (move[1] * other.contactNormal);
-                }
-            }
+            updatePenetration(contactArray[i], resolved);
         }
-        iterationsUsed++;
+    }
+}
+
+void ParticleContactResolver::updatePenetration(ParticleContact& other, const ParticleContact& resolved)
+{
+    const Vector3* move = resolved.particleMovement;
+    CORE_ASSERT(isFinite(move[0]));
+    CORE_ASSERT(isFinite(move[1]));
+    for (int b = 0; b < 2; b++)
+    {
+        if (other.particle[b] == nullptr)
+        {
+            continue;
+        }
+        const real sign = b == 0 ? (real)-1 : (real)1;
+        if (other.particle[b] == resolved.particle[0])
+        {
+            other.penetration += sign * (move[0] * other.contactNormal);
+        }
+        else if (other.particle[b] == resolved.particle[1])
+        {
+            other.penetration += sign * (move[1] * other.contactNormal);
+        }
     }
 }
 
 real ParticleLink::currentLength() const
 {
+    if (!CORE_ASSERT(particle[0] != nullptr) || !CORE_ASSERT(particle[1] != nullptr))
+    {
+        return 0;
+    }
     return (particle[0]->getPosition() - particle[1]->getPosition()).magnitude();
 }
 
 unsigned ParticleCable::addContact(ParticleContact* contact, unsigned limit) const
 {
+    if (!CORE_ASSERT(contact != nullptr) || !CORE_ASSERT(maxLength > 0))
+    {
+        return 0;
+    }
+
     const real length = currentLength();
     if (limit == 0 || length < maxLength)
     {
@@ -168,6 +203,11 @@ unsigned ParticleCable::addContact(ParticleContact* contact, unsigned limit) con
 
 unsigned ParticleRod::addContact(ParticleContact* contact, unsigned limit) const
 {
+    if (!CORE_ASSERT(contact != nullptr) || !CORE_ASSERT(length > 0))
+    {
+        return 0;
+    }
+
     const real current = currentLength();
     if (limit == 0 || current == length)
     {
@@ -192,11 +232,20 @@ unsigned ParticleRod::addContact(ParticleContact* contact, unsigned limit) const
 
 real ParticleConstraint::currentLength() const
 {
+    if (!CORE_ASSERT(particle != nullptr))
+    {
+        return 0;
+    }
     return (particle->getPosition() - anchor).magnitude();
 }
 
 unsigned ParticleCableConstraint::addContact(ParticleContact* contact, unsigned limit) const
 {
+    if (!CORE_ASSERT(contact != nullptr) || !CORE_ASSERT(maxLength > 0))
+    {
+        return 0;
+    }
+
     const real length = currentLength();
     if (limit == 0 || length < maxLength)
     {
@@ -212,6 +261,11 @@ unsigned ParticleCableConstraint::addContact(ParticleContact* contact, unsigned 
 
 unsigned ParticleRodConstraint::addContact(ParticleContact* contact, unsigned limit) const
 {
+    if (!CORE_ASSERT(contact != nullptr) || !CORE_ASSERT(length > 0))
+    {
+        return 0;
+    }
+
     const real current = currentLength();
     if (limit == 0 || current == length)
     {
@@ -236,6 +290,10 @@ unsigned ParticleRodConstraint::addContact(ParticleContact* contact, unsigned li
 
 unsigned ParticleGroundContacts::addContact(ParticleContact* contact, unsigned limit) const
 {
+    if (!CORE_ASSERT(contact != nullptr) || !CORE_ASSERT(restitution >= 0))
+    {
+        return 0;
+    }
     if (pParticles == nullptr)
     {
         return 0;
@@ -244,6 +302,10 @@ unsigned ParticleGroundContacts::addContact(ParticleContact* contact, unsigned l
     for (Particle* pParticle : *pParticles)
     {
         if (count >= limit)
+        {
+            break;
+        }
+        if (!CORE_ASSERT(pParticle != nullptr))
         {
             break;
         }

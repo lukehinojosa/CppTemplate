@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
-#include <sstream>
+#include <functional>
 #include <utility>
 
 #include <imgui.h>
@@ -10,9 +10,9 @@
 
 #include "engine/InputSystem.h"
 
-#ifdef TEMPLATE_HAS_CONFIG
 #include <core/Config.h>
-#endif
+
+#include "core/Assert.h"
 
 namespace engine
 {
@@ -108,6 +108,11 @@ namespace engine
         // The number after a prefix, or -1 when the name isn't that prefix and a number
         int numberAfter(const std::string& name, const std::string& prefix)
         {
+            CORE_ASSERT(prefix.size() < 16);
+            if (!CORE_ASSERT(!prefix.empty()))
+            {
+                return -1;
+            }
             if (name.size() <= prefix.size() || name.size() > prefix.size() + 2 || name.compare(0, prefix.size(), prefix) != 0)
             {
                 return -1;
@@ -124,14 +129,18 @@ namespace engine
             return number;
         }
 
-#ifdef TEMPLATE_HAS_CONFIG
-        void readList(const core::Config& config, const std::string& key, int (*lookup)(const std::string&), std::vector<int>& out)
+        using NameLookup = std::function<int(const std::string&)>;
+
+        // The numbers for a list of names such as "Space, W", leaving out any that aren't known
+        std::vector<int> readNames(const std::string& key, const std::string& names, const NameLookup& lookup)
         {
-            std::stringstream names(config.get<std::string>(key, ""));
+            CORE_ASSERT(lookup != nullptr);
             std::vector<int> values;
-            std::string name;
-            while (std::getline(names, name, ','))
+            for (std::size_t start = 0; start < names.size();)
             {
+                const std::size_t end = std::min(names.find(',', start), names.size());
+                CORE_ASSERT(end >= start);
+                const std::string name = names.substr(start, end - start);
                 const int value = lookup(name);
                 if (value != 0)
                 {
@@ -141,25 +150,37 @@ namespace engine
                 {
                     TraceLog(LOG_WARNING, "INPUT: %s has an unknown name, \"%s\"", key.c_str(), name.c_str());
                 }
+                start = end + 1;
             }
+            return values;
+        }
+
+        void readList(const core::Config& config, const std::string& key, const NameLookup& lookup, std::vector<int>& out)
+        {
+            std::vector<int> values = readNames(key, config.get<std::string>(key, ""), lookup);
             if (!values.empty())
             {
                 out = std::move(values);
             }
         }
-#endif
 
         bool isTyping()
         {
             return ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantTextInput;
         }
 
-        template <typename Test>
-        bool anyPad(const InputSystem& input, int gamepad, Test test)
+        // Looks at the one gamepad, or all of them, for any of these buttons
+        template <typename Test> bool anyPadButton(const InputSystem& input, int gamepad, const std::vector<int>& buttons, Test test)
         {
+            CORE_ASSERT(gamepad >= Bindings::NO_PAD);
+            CORE_ASSERT(gamepad < InputSystem::MAX_PADS);
             for (int pad = 0; pad < InputSystem::MAX_PADS; pad++)
             {
-                if ((gamepad == Bindings::ANY_PAD || gamepad == pad) && input.isGamepadConnected(pad) && test(pad))
+                if ((gamepad != Bindings::ANY_PAD && gamepad != pad) || !input.isGamepadConnected(pad))
+                {
+                    continue;
+                }
+                if (std::any_of(buttons.begin(), buttons.end(), [pad, &test](int button) { return test(pad, button); }))
                 {
                     return true;
                 }
@@ -170,6 +191,11 @@ namespace engine
 
     PadBrand padBrandFrom(int vendor, const std::string& name)
     {
+        if (!CORE_ASSERT(vendor >= 0) || !CORE_ASSERT(vendor <= 0xFFFF))
+        {
+            return PadBrand::XBOX;
+        }
+
         switch (vendor)
         {
         case 0x054C:
@@ -199,6 +225,8 @@ namespace engine
 
     int keyFromName(const std::string& name)
     {
+        static_assert(KEY_Z - KEY_A == 25 && KEY_NINE - KEY_ZERO == 9, "Letters and digits must have numbers in a row");
+        static_assert(KEY_F12 - KEY_F1 == 11 && KEY_KP_9 - KEY_KP_0 == 9, "So must function and keypad keys");
         const std::string wanted = plain(name);
         if (wanted.size() == 1 && wanted[0] >= 'a' && wanted[0] <= 'z')
         {
@@ -230,6 +258,10 @@ namespace engine
 
     std::string keyName(int key)
     {
+        if (!CORE_ASSERT(key >= 0))
+        {
+            return "?";
+        }
         if (key >= KEY_A && key <= KEY_Z)
         {
             return std::string(1, (char)('A' + (key - KEY_A)));
@@ -258,6 +290,7 @@ namespace engine
 
     int padButtonFromName(const std::string& name)
     {
+        static_assert(GAMEPAD_BUTTON_UNKNOWN == 0 && KEY_NULL == 0, "readNames() takes 0 to mean an unknown name");
         const std::string wanted = plain(name);
         for (const NamedButton& named : BUTTONS)
         {
@@ -271,6 +304,10 @@ namespace engine
 
     std::string padButtonName(int button, PadBrand brand)
     {
+        if (!CORE_ASSERT(button >= 0))
+        {
+            return "?";
+        }
         for (const NamedButton& named : BUTTONS)
         {
             if (named.button == button)
@@ -283,25 +320,28 @@ namespace engine
 
     void Bindings::bind(const std::string& action, std::vector<int> keys, std::vector<int> padButtons)
     {
+        if (!CORE_ASSERT(!action.empty()) || !CORE_ASSERT(!keys.empty() || !padButtons.empty()))
+        {
+            return;
+        }
         mBindings[action] = { std::move(keys), std::move(padButtons) };
     }
 
-#ifdef TEMPLATE_HAS_CONFIG
     void Bindings::load(const core::Config& config)
     {
-        for (auto& [action, binding] : mBindings)
+        for (std::pair<const std::string, Binding>& entry : mBindings)
         {
-            readList(config, "controls.keyboard." + action, keyFromName, binding.keys);
-            readList(config, "controls.gamepad." + action, padButtonFromName, binding.padButtons);
+            readList(config, "controls.keyboard." + entry.first, keyFromName, entry.second.keys);
+            readList(config, "controls.gamepad." + entry.first, padButtonFromName, entry.second.padButtons);
         }
     }
-#endif
 
     const Bindings::Binding& Bindings::find(const std::string& action) const
     {
+        CORE_ASSERT(!action.empty());
         static const Binding none;
-        const auto found = mBindings.find(action);
-        return found != mBindings.end() ? found->second : none;
+        const auto it = mBindings.find(action);
+        return it != mBindings.end() ? it->second : none;
     }
 
     bool Bindings::isDown(const InputSystem& input, const std::string& action, int gamepad) const
@@ -311,10 +351,8 @@ namespace engine
         {
             return true;
         }
-        return std::any_of(binding.padButtons.begin(), binding.padButtons.end(), [&](int button)
-        {
-            return anyPad(input, gamepad, [&](int pad) { return input.isGamepadButtonDown(pad, button); });
-        });
+        return anyPadButton(input, gamepad, binding.padButtons,
+                            [&input](int pad, int button) { return input.isGamepadButtonDown(pad, button); });
     }
 
     bool Bindings::isPressed(const InputSystem& input, const std::string& action, int gamepad) const
@@ -324,10 +362,8 @@ namespace engine
         {
             return true;
         }
-        return std::any_of(binding.padButtons.begin(), binding.padButtons.end(), [&](int button)
-        {
-            return anyPad(input, gamepad, [&](int pad) { return input.isGamepadButtonPressed(pad, button); });
-        });
+        return anyPadButton(input, gamepad, binding.padButtons,
+                            [&input](int pad, int button) { return input.isGamepadButtonPressed(pad, button); });
     }
 
     std::string Bindings::getKeyLabel(const std::string& action) const

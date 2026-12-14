@@ -1,5 +1,9 @@
 #include "rigidContactResolver.h"
 
+#include <cmath>
+
+#include "core/Assert.h"
+
 using namespace cyclone;
 
 namespace
@@ -13,12 +17,16 @@ namespace
 
 void RigidContactResolver::resolveContacts(Contact* contacts, unsigned numContacts, real duration)
 {
+    if (!CORE_ASSERT(contacts != nullptr) || !CORE_ASSERT(std::isfinite(duration)))
+    {
+        return;
+    }
     if (numContacts == 0 || duration <= 0)
     {
         return;
     }
     prepareContacts(contacts, numContacts, duration);
-    adjustPositions(duration);
+    adjustPositions();
     adjustVelocities(duration);
 
     // Hand the remaining penetration back, so callers can see what was left
@@ -30,6 +38,11 @@ void RigidContactResolver::resolveContacts(Contact* contacts, unsigned numContac
 
 void RigidContactResolver::prepareContacts(const Contact* contacts, unsigned numContacts, real duration)
 {
+    if (!CORE_ASSERT(duration > 0))
+    {
+        return;
+    }
+
     states.resize(numContacts);
     for (unsigned i = 0; i < numContacts; i++)
     {
@@ -64,6 +77,7 @@ void RigidContactResolver::prepareContacts(const Contact* contacts, unsigned num
             c.relativeContactPosition[1] = contact.point - c.body[1]->getPosition();
         }
 
+        CORE_ASSERT(isFinite(contact.point));
         c.contactVelocity = calculateLocalVelocity(c, 0, duration);
         if (c.body[1] != nullptr)
         {
@@ -75,6 +89,7 @@ void RigidContactResolver::prepareContacts(const Contact* contacts, unsigned num
 
 void RigidContactResolver::calculateContactBasis(ContactState& c) const
 {
+    CORE_ASSERT(isUnit(c.normal));
     // Two directions across the normal; which world axis to start from depends on which is further from the normal
     const Vector3& n = c.normal;
     Vector3 tangent[2];
@@ -90,11 +105,16 @@ void RigidContactResolver::calculateContactBasis(ContactState& c) const
         tangent[0] = Vector3(0, -n.z * s, n.y * s);
         tangent[1] = Vector3(n.y * tangent[0].z - n.z * tangent[0].y, -n.x * tangent[0].z, n.x * tangent[0].y);
     }
+    CORE_ASSERT(isUnit(tangent[0]) && isUnit(tangent[1]));
     c.contactToWorld.setComponents(n, tangent[0], tangent[1]);
 }
 
 Vector3 RigidContactResolver::calculateLocalVelocity(const ContactState& c, int bodyIndex, real duration) const
 {
+    if (!CORE_ASSERT(bodyIndex == 0 || bodyIndex == 1) || !CORE_ASSERT(c.body[bodyIndex] != nullptr))
+    {
+        return Vector3();
+    }
     const RigidBody* body = c.body[bodyIndex];
     Vector3 velocity = body->getAngularVelocity() % c.relativeContactPosition[bodyIndex];
     velocity += body->getLinearVelocity();
@@ -109,6 +129,11 @@ Vector3 RigidContactResolver::calculateLocalVelocity(const ContactState& c, int 
 
 void RigidContactResolver::calculateDesiredDeltaVelocity(ContactState& c, real duration) const
 {
+    if (!CORE_ASSERT(duration > 0) || !CORE_ASSERT(c.body[0] != nullptr))
+    {
+        return;
+    }
+
     // Not touching yet: the gap may close this step, but no faster, and nothing bounces
     if (c.penetration < 0)
     {
@@ -137,6 +162,10 @@ void RigidContactResolver::calculateDesiredDeltaVelocity(ContactState& c, real d
 
 void RigidContactResolver::matchAwakeState(ContactState& c)
 {
+    if (!CORE_ASSERT(c.body[0] != nullptr) || !CORE_ASSERT(c.body[0] != c.body[1]))
+    {
+        return;
+    }
     if (c.body[1] == nullptr)
     {
         return;
@@ -158,6 +187,11 @@ void RigidContactResolver::matchAwakeState(ContactState& c)
 
 Vector3 RigidContactResolver::calculateFrictionlessImpulse(const ContactState& c, const Matrix3* inverseInertia) const
 {
+    if (!CORE_ASSERT(inverseInertia != nullptr) || !CORE_ASSERT(isUnit(c.normal)))
+    {
+        return Vector3();
+    }
+
     // Velocity change along the normal for a unit impulse: linear part plus the spin it causes
     real deltaVelocity = 0;
     for (int b = 0; b < 2; b++)
@@ -181,6 +215,11 @@ Vector3 RigidContactResolver::calculateFrictionlessImpulse(const ContactState& c
 
 Vector3 RigidContactResolver::calculateFrictionImpulse(const ContactState& c, const Matrix3* inverseInertia) const
 {
+    if (!CORE_ASSERT(inverseInertia != nullptr) || !CORE_ASSERT(c.friction >= 0))
+    {
+        return Vector3();
+    }
+
     // The full matrix of velocity change per unit impulse, in contact coordinates
     real inverseMass = 0;
     Matrix3 deltaVelWorld;
@@ -234,6 +273,7 @@ Vector3 RigidContactResolver::calculateFrictionImpulse(const ContactState& c, co
 
 void RigidContactResolver::applyVelocityChange(ContactState& c, Vector3 velocityChange[2], Vector3 rotationChange[2]) const
 {
+    CORE_ASSERT(c.friction >= 0);
     Matrix3 inverseInertia[2];
     for (int b = 0; b < 2; b++)
     {
@@ -248,6 +288,7 @@ void RigidContactResolver::applyVelocityChange(ContactState& c, Vector3 velocity
     const Vector3 impulseContact =
         c.friction == 0 ? calculateFrictionlessImpulse(c, inverseInertia) : calculateFrictionImpulse(c, inverseInertia);
     const Vector3 impulse = c.contactToWorld.transform(impulseContact);
+    CORE_ASSERT(isFinite(impulse));
 
     if (movable(c.body[0]))
     {
@@ -270,6 +311,7 @@ void RigidContactResolver::applyVelocityChange(ContactState& c, Vector3 velocity
 
 void RigidContactResolver::applyPositionChange(ContactState& c, Vector3 linearChange[2], Vector3 angularChange[2], real penetration) const
 {
+    CORE_ASSERT(penetration >= 0);
     // How easily each body moves and turns at the contact point decides its share of the fix
     real angularInertia[2] = { 0, 0 };
     real linearInertia[2] = { 0, 0 };
@@ -291,6 +333,7 @@ void RigidContactResolver::applyPositionChange(ContactState& c, Vector3 linearCh
         linearInertia[b] = c.body[b]->getInverseMass();
         totalInertia += linearInertia[b] + angularInertia[b];
     }
+    CORE_ASSERT(std::isfinite(totalInertia));
     if (totalInertia <= 0)
     {
         return;
@@ -298,83 +341,96 @@ void RigidContactResolver::applyPositionChange(ContactState& c, Vector3 linearCh
 
     for (int b = 0; b < 2; b++)
     {
-        RigidBody* body = c.body[b];
-        if (!movable(body))
+        if (!movable(c.body[b]))
         {
             continue;
         }
         const real sign = b == 0 ? (real)1 : (real)-1;
-        real angularMove = sign * penetration * (angularInertia[b] / totalInertia);
-        real linearMove = sign * penetration * (linearInertia[b] / totalInertia);
-
-        // Turning a long way at a contact far from the centre looks wrong, so cap it and move more instead
-        Vector3 projection = c.relativeContactPosition[b];
-        projection.addScaledVector(c.normal, -(c.relativeContactPosition[b] * c.normal));
-        const real maxMagnitude = angularLimit * projection.magnitude();
-        if (angularMove < -maxMagnitude || angularMove > maxMagnitude)
-        {
-            const real totalMove = angularMove + linearMove;
-            angularMove = angularMove < 0 ? -maxMagnitude : maxMagnitude;
-            linearMove = totalMove - angularMove;
-        }
-
-        if (angularMove != 0 && angularInertia[b] != 0)
-        {
-            const Vector3 targetAngularDirection = c.relativeContactPosition[b] % c.normal;
-            angularChange[b] = inverseInertia[b].transform(targetAngularDirection) * (angularMove / angularInertia[b]);
-        }
-        linearChange[b] = c.normal * linearMove;
-
-        Vector3 position = body->getPosition();
-        position.addScaledVector(c.normal, linearMove);
-        body->setPosition(position);
-        Quaternion orientation = body->getOrientation();
-        orientation.addScaledVector(angularChange[b], 1);
-        body->setOrientation(orientation);
+        const real angularMove = sign * penetration * (angularInertia[b] / totalInertia);
+        const real linearMove = sign * penetration * (linearInertia[b] / totalInertia);
+        moveBody(c, b, linearMove, angularMove, inverseInertia[b], angularInertia[b], linearChange[b], angularChange[b]);
     }
 }
 
-void RigidContactResolver::adjustPositions(real)
+void RigidContactResolver::moveBody(ContactState& c, int b, real linearMove, real angularMove, const Matrix3& inverseInertia,
+                                    real angularInertia, Vector3& linearChange, Vector3& angularChange) const
 {
-    const unsigned count = (unsigned)states.size();
-    const unsigned limit = positionIterations > 0 ? positionIterations : count * 32;
+    RigidBody* body = c.body[b];
+    if (!CORE_ASSERT(body != nullptr) || !CORE_ASSERT(isUnit(c.normal)))
+    {
+        return;
+    }
+
+    // Turning a long way at a contact far from the centre looks wrong, so cap it and move more instead
+    Vector3 projection = c.relativeContactPosition[b];
+    projection.addScaledVector(c.normal, -(c.relativeContactPosition[b] * c.normal));
+    const real maxMagnitude = angularLimit * projection.magnitude();
+    if (angularMove < -maxMagnitude || angularMove > maxMagnitude)
+    {
+        const real totalMove = angularMove + linearMove;
+        angularMove = angularMove < 0 ? -maxMagnitude : maxMagnitude;
+        linearMove = totalMove - angularMove;
+    }
+
+    if (angularMove != 0 && angularInertia != 0)
+    {
+        const Vector3 targetAngularDirection = c.relativeContactPosition[b] % c.normal;
+        angularChange = inverseInertia.transform(targetAngularDirection) * (angularMove / angularInertia);
+    }
+    linearChange = c.normal * linearMove;
+
+    Vector3 position = body->getPosition();
+    position.addScaledVector(c.normal, linearMove);
+    body->setPosition(position);
+    Quaternion orientation = body->getOrientation();
+    orientation.addScaledVector(angularChange, 1);
+    body->setOrientation(orientation);
+}
+
+RigidContactResolver::ContactState* RigidContactResolver::findWorst(real ContactState::* value, real smallest)
+{
+    if (!CORE_ASSERT(value != nullptr) || !CORE_ASSERT(smallest >= 0))
+    {
+        return nullptr;
+    }
+    real max = smallest;
+    ContactState* worst = nullptr;
+    for (ContactState& state : states)
+    {
+        if (state.body[0] != nullptr && state.*value > max)
+        {
+            max = state.*value;
+            worst = &state;
+        }
+    }
+    return worst;
+}
+
+void RigidContactResolver::adjustPositions()
+{
+    const unsigned limit = positionIterations > 0 ? positionIterations : (unsigned)states.size() * 32;
+    CORE_ASSERT(positionEpsilon >= 0);
     Vector3 linearChange[2];
     Vector3 angularChange[2];
-    positionIterationsUsed = 0;
-    while (positionIterationsUsed < limit)
+    for (positionIterationsUsed = 0; positionIterationsUsed < limit; positionIterationsUsed++)
     {
         // The deepest contact first
-        real max = positionEpsilon;
-        unsigned index = count;
-        for (unsigned i = 0; i < count; i++)
-        {
-            if (states[i].body[0] != nullptr && states[i].penetration > max)
-            {
-                max = states[i].penetration;
-                index = i;
-            }
-        }
-        if (index == count)
+        ContactState* resolved = findWorst(&ContactState::penetration, positionEpsilon);
+        if (resolved == nullptr)
         {
             break;
         }
-
-        ContactState& resolved = states[index];
-        matchAwakeState(resolved);
-        applyPositionChange(resolved, linearChange, angularChange, max);
+        matchAwakeState(*resolved);
+        applyPositionChange(*resolved, linearChange, angularChange, resolved->penetration);
 
         // Moving those bodies changed the depth of every other contact that shares them
         for (ContactState& other : states)
         {
             for (int b = 0; b < 2; b++)
             {
-                if (other.body[b] == nullptr)
+                for (int d = 0; d < 2 && other.body[b] != nullptr; d++)
                 {
-                    continue;
-                }
-                for (int d = 0; d < 2; d++)
-                {
-                    if (other.body[b] == resolved.body[d])
+                    if (other.body[b] == resolved->body[d])
                     {
                         const Vector3 deltaPosition = linearChange[d] + angularChange[d] % other.relativeContactPosition[b];
                         other.penetration += (deltaPosition * other.normal) * (b == 1 ? (real)1 : (real)-1);
@@ -382,51 +438,35 @@ void RigidContactResolver::adjustPositions(real)
                 }
             }
         }
-        positionIterationsUsed++;
     }
+    CORE_ASSERT(positionIterationsUsed <= limit);
 }
 
 void RigidContactResolver::adjustVelocities(real duration)
 {
-    const unsigned count = (unsigned)states.size();
-    const unsigned limit = velocityIterations > 0 ? velocityIterations : count * 32;
+    const unsigned limit = velocityIterations > 0 ? velocityIterations : (unsigned)states.size() * 32;
+    CORE_ASSERT(velocityEpsilon >= 0);
     Vector3 velocityChange[2];
     Vector3 rotationChange[2];
-    velocityIterationsUsed = 0;
-    while (velocityIterationsUsed < limit)
+    for (velocityIterationsUsed = 0; velocityIterationsUsed < limit; velocityIterationsUsed++)
     {
         // The contact that most needs its velocity changed first
-        real max = velocityEpsilon;
-        unsigned index = count;
-        for (unsigned i = 0; i < count; i++)
-        {
-            if (states[i].body[0] != nullptr && states[i].desiredDeltaVelocity > max)
-            {
-                max = states[i].desiredDeltaVelocity;
-                index = i;
-            }
-        }
-        if (index == count)
+        ContactState* resolved = findWorst(&ContactState::desiredDeltaVelocity, velocityEpsilon);
+        if (resolved == nullptr)
         {
             break;
         }
-
-        ContactState& resolved = states[index];
-        matchAwakeState(resolved);
-        applyVelocityChange(resolved, velocityChange, rotationChange);
+        matchAwakeState(*resolved);
+        applyVelocityChange(*resolved, velocityChange, rotationChange);
 
         // Recompute the closing velocity of every contact sharing those bodies
         for (ContactState& other : states)
         {
             for (int b = 0; b < 2; b++)
             {
-                if (other.body[b] == nullptr)
+                for (int d = 0; d < 2 && other.body[b] != nullptr; d++)
                 {
-                    continue;
-                }
-                for (int d = 0; d < 2; d++)
-                {
-                    if (other.body[b] == resolved.body[d])
+                    if (other.body[b] == resolved->body[d])
                     {
                         const Vector3 deltaVel = velocityChange[d] + rotationChange[d] % other.relativeContactPosition[b];
                         other.contactVelocity += other.contactToWorld.transformTranspose(deltaVel) * (b == 1 ? (real)-1 : (real)1);
@@ -435,6 +475,6 @@ void RigidContactResolver::adjustVelocities(real duration)
                 }
             }
         }
-        velocityIterationsUsed++;
     }
+    CORE_ASSERT(velocityIterationsUsed <= limit);
 }

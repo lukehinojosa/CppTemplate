@@ -37,20 +37,19 @@ namespace net
 
         // Every frame. now is in seconds, from any steady clock; it paces pings and reconnects.
         void update(double now);
-        bool poll(Message& outMessage);
+        [[nodiscard]] bool poll(Message& outMessage);
 
         int getConnectedCount() const; // Relays up and listening
         int getRelayCount() const;
-        std::string makeId(); // Random letters, for a joiner's id or a message's
+        [[nodiscard]] std::string makeId(); // Random letters, for a joiner's id or a message's
 
         static const char* const CODE_LETTERS; // Codes use these, leaving out 0, O, 1 and I, which are easy to misread
-        std::string makeCode(int length = 6);
+        [[nodiscard]] std::string makeCode(int length = 6);
 
         struct Relay;
 
     private:
         void deliver(const std::string& envelope);
-        void deliverChecked(const std::string& envelope);
 
         std::vector<std::unique_ptr<Relay>> mRelays;
         std::string mGameName;

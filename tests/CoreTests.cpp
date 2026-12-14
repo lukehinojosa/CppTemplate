@@ -78,7 +78,7 @@ TEST_CASE("MemoryPool hands out every slot once, then nullptr")
     CHECK(c != nullptr);
     CHECK(pool.allocateObject() == nullptr);
 
-    pool.freeObject(b);
+    CHECK(pool.freeObject(b));
     CHECK(pool.getNumFreeObjects() == 1);
     CHECK(pool.allocateObject() == b);
 }
@@ -86,7 +86,7 @@ TEST_CASE("MemoryPool hands out every slot once, then nullptr")
 TEST_CASE("MemoryManager picks the smallest pool that fits")
 {
     core::MemoryManager manager;
-    manager.init({ 64, 16 }, { 2, 2 });
+    REQUIRE(manager.init({ 64, 16 }, { 2, 2 }));
 
     core::Byte* small = manager.allocate(10);
     core::Byte* large = manager.allocate(40);
@@ -107,7 +107,7 @@ TEST_CASE("MemoryManager picks the smallest pool that fits")
 TEST_CASE("MemoryManager create and destroy run constructors and destructors")
 {
     core::MemoryManager manager;
-    manager.init({ 64 }, { 1 });
+    REQUIRE(manager.init({ 64 }, { 1 }));
 
     TrackedThing* pThing = manager.create<TrackedThing>();
     REQUIRE(pThing != nullptr);
@@ -150,7 +150,7 @@ TEST_CASE("CallbackManager fires timed callbacks once, or repeatedly")
     int once = 0;
     int repeated = 0;
     callbacks.addTimed(1.0, [&]() { once++; });
-    callbacks.addTimed(0.5, [&]() { repeated++; }, true);
+    callbacks.addRepeating(0.5, [&]() { repeated++; });
 
     callbacks.update(0.6);
     CHECK(once == 0);
@@ -199,7 +199,6 @@ TEST_CASE("ComponentPool reuses slots and updates only live components")
     CHECK(pool.getNumInUse() == 1);
 }
 
-#ifdef TEMPLATE_HAS_CONFIG
 #include <core/Config.h>
 
 #include <filesystem>
@@ -226,4 +225,3 @@ TEST_CASE("Config reads dotted keys and falls back on anything missing or malfor
     CHECK(missing.get("anything", 1.5f) == doctest::Approx(1.5f));
     std::filesystem::remove(path);
 }
-#endif

@@ -25,7 +25,7 @@ namespace cyclone2d
         unsigned generateContacts();
 
         unsigned getContactCount() const { return contactCount; }
-        const ParticleContact* getContacts() const { return contacts.data(); }
+        [[nodiscard]] const ParticleContact* getContacts() const { return contacts.data(); }
 
     private:
         std::vector<ParticleContact> contacts;

@@ -2,6 +2,7 @@
 
 #include <future>
 #include <memory>
+#include <string>
 
 namespace engine
 {
@@ -44,10 +45,10 @@ namespace engine
         // looks for one now and then on another thread, since searching takes long enough to drop frames.
         void update(double now, bool nintendoConnected);
 
-        bool isOpen() const;
+        [[nodiscard]] bool isOpen() const;
 
         // Reporting recently, so its state can be trusted over raylib's
-        bool isLive(double now) const;
+        [[nodiscard]] bool isLive(double now) const;
 
         const SwitchProState& getState() const { return mState; }
 
@@ -61,7 +62,18 @@ namespace engine
     private:
         struct Device;
 
-        static std::unique_ptr<Device> search(double now);
+        [[nodiscard]] static std::unique_ptr<Device> search(double now);
+        [[nodiscard]] static std::unique_ptr<Device> open(const std::wstring& path, double now);
+        // True once a controller is open, after starting or finishing a search for one if need be
+        [[nodiscard]] bool findDevice(double now, bool nintendoConnected);
+
+        enum class Read
+        {
+            REPORT,
+            NOTHING_YET,
+            LOST
+        };
+        [[nodiscard]] Read readReport(double now);
         void close();
         void parse(const unsigned char* pData, unsigned long length, double now);
 

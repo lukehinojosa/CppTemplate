@@ -1,0 +1,256 @@
+#include <doctest/doctest.h>
+
+#include <atomic>
+#include <cstdlib>
+#include <memory>
+#include <new>
+#include <vector>
+#include <core/Assert.h>
+#include <core/FixedVector.h>
+#include <core/Result.h>
+#include <cyclone/constraintRope.h>
+#include <cyclone/keyTable.h>
+#include <cyclone/verletRope.h>
+#include <cyclone/world.h>
+#include <cyclone2d/world.h>
+
+namespace
+{
+    std::atomic<int> gNumAllocations = 0;
+    constexpr float DT = 1.0f / 60.0f;
+}
+
+// Every new in the test program goes through here, so a test can check that something never allocates
+void* operator new(std::size_t size)
+{
+    gNumAllocations++;
+    void* pMemory = std::malloc(size > 0 ? size : 1);
+    if (pMemory == nullptr)
+    {
+        std::abort();
+    }
+    return pMemory;
+}
+
+void operator delete(void* pMemory) noexcept
+{
+    std::free(pMemory);
+}
+
+void operator delete(void* pMemory, std::size_t) noexcept
+{
+    std::free(pMemory);
+}
+
+TEST_CASE("A failed check is counted and gives false, and a passing one isn't")
+{
+    core::resetFailedAsserts();
+    CHECK(CORE_ASSERT(1 + 1 == 2));
+    CHECK(core::getNumFailedAsserts() == 0);
+    CHECK_FALSE(CORE_ASSERT(1 + 1 == 3));
+    CHECK(core::getNumFailedAsserts() == 1);
+    core::resetFailedAsserts();
+}
+
+TEST_CASE("A FixedVector refuses items past its size instead of growing")
+{
+    core::FixedVector<int, 2> list;
+    CHECK(list.empty());
+    CHECK(list.push(5));
+    CHECK(list.push(7));
+    CHECK(list.isFull());
+    CHECK_FALSE(list.push(9));
+    CHECK(list.size() == 2u);
+    CHECK(list[1] == 7);
+    CHECK(list.pop() == 7);
+    CHECK(list.pop() == 5);
+    CHECK(list.pop() == 0);
+    core::resetFailedAsserts();
+}
+
+TEST_CASE("A Result holds either a value or the reason there isn't one")
+{
+    const core::Result<int> good = 4;
+    CHECK(good.isOk());
+    CHECK(good.getValue() == 4);
+
+    const core::Result<int> bad = core::Result<int>::failure("no file");
+    CHECK_FALSE(bad.isOk());
+    CHECK(bad.getError() == "no file");
+}
+
+TEST_CASE("A KeyTable finds, replaces and erases among thousands of keys")
+{
+    cyclone::KeyTable table;
+    for (int i = 0; i < 5000; i++)
+    {
+        table.set((std::uint64_t)i * 977, i);
+    }
+    CHECK(table.size() == 5000);
+    table.set(977, 42);
+    CHECK(table.size() == 5000);
+    CHECK(table.find(977) == 42);
+
+    for (int i = 0; i < 5000; i += 2)
+    {
+        table.erase((std::uint64_t)i * 977);
+    }
+    CHECK(table.size() == 2500);
+    int wrong = 0;
+    for (int i = 3; i < 5000; i++)
+    {
+        wrong += table.find((std::uint64_t)i * 977) == (i % 2 == 0 ? cyclone::KeyTable::NONE : i) ? 0 : 1;
+    }
+    CHECK(wrong == 0);
+}
+
+TEST_CASE("Inverting a matrix in place gives the same as asking for its inverse")
+{
+    cyclone::Matrix4 matrix;
+    matrix.setDiagonal(2, 4, 5);
+    matrix.data[3] = 6;
+    const cyclone::Vector3 point(1, 2, 3);
+    const cyclone::Vector3 there = matrix.transform(point);
+    CHECK((matrix.inverse().transform(there) - point).magnitude() < 1e-5f);
+    matrix.invert();
+    CHECK((matrix.transform(there) - point).magnitude() < 1e-5f);
+
+    cyclone::Matrix3 small(2, 1, 0, 0, 3, 1, 1, 0, 4);
+    const cyclone::Vector3 turned = small.transform(point);
+    small.invert();
+    CHECK((small.transform(turned) - point).magnitude() < 1e-5f);
+}
+
+namespace
+{
+    // A pile of every kind of shape, kept awake so each step does the full amount of work
+    struct Pile
+    {
+        cyclone::World world;
+        std::vector<std::unique_ptr<cyclone::RigidBody>> bodies;
+        std::vector<std::unique_ptr<cyclone::Collider>> colliders;
+
+        Pile()
+        {
+            colliders.push_back(std::make_unique<cyclone::PlaneCollider>());
+            for (int i = 0; i < 24; i++)
+            {
+                bodies.push_back(std::make_unique<cyclone::RigidBody>());
+                cyclone::RigidBody* pBody = bodies.back().get();
+                pBody->setPosition(cyclone::Vector3((float)(i % 3) * 0.9f, 0.6f + (float)(i / 3) * 1.1f, (float)(i % 2) * 0.3f));
+                pBody->setMass(1);
+                cyclone::Matrix3 inertia;
+                inertia.setBlockInertiaTensor(cyclone::Vector3(0.4f, 0.4f, 0.4f), 1);
+                pBody->setInertiaTensor(inertia);
+                pBody->setCanSleep(false);
+                if (i % 3 == 0)
+                {
+                    colliders.push_back(std::make_unique<cyclone::SphereCollider>(0.4f, pBody));
+                }
+                else if (i % 3 == 1)
+                {
+                    colliders.push_back(std::make_unique<cyclone::BoxCollider>(cyclone::Vector3(0.4f, 0.4f, 0.4f), pBody));
+                }
+                else
+                {
+                    colliders.push_back(std::make_unique<cyclone::ConvexCollider>(cyclone::ConvexCollider::octahedron(0.5f, pBody)));
+                }
+                world.bodies.push_back(pBody);
+            }
+            for (const std::unique_ptr<cyclone::Collider>& pCollider : colliders)
+            {
+                world.colliders.push_back(pCollider.get());
+            }
+        }
+
+        void run(int steps)
+        {
+            for (int i = 0; i < steps; i++)
+            {
+                world.runPhysics(DT);
+            }
+        }
+    };
+}
+
+TEST_CASE("Once warmed up, a 3D physics step never allocates, whatever the broad phase")
+{
+    for (cyclone::World::BroadPhase broadPhase : { cyclone::World::BroadPhase::ALL_PAIRS, cyclone::World::BroadPhase::BOUNDING_VOLUME_HIERARCHY,
+                                            cyclone::World::BroadPhase::BSP_TREE, cyclone::World::BroadPhase::MULTI_RESOLUTION_MAP })
+    {
+        Pile pile;
+        pile.world.broadPhase = broadPhase;
+        pile.run(600);
+        const int before = gNumAllocations;
+        pile.run(120);
+        const int allocations = gNumAllocations - before;
+        CHECK(allocations == 0);
+        CHECK(pile.world.getContactCount() > 10u);
+    }
+}
+
+TEST_CASE("Once warmed up, a 2D physics step never allocates")
+{
+    cyclone2d::World world;
+    std::vector<std::unique_ptr<cyclone2d::RigidBody>> bodies;
+    std::vector<std::unique_ptr<cyclone2d::Collider>> colliders;
+    colliders.push_back(std::make_unique<cyclone2d::PlaneCollider>());
+    for (int i = 0; i < 12; i++)
+    {
+        bodies.push_back(std::make_unique<cyclone2d::RigidBody>());
+        cyclone2d::RigidBody* pBody = bodies.back().get();
+        pBody->setPosition(cyclone2d::Vector2((float)(i % 3) * 0.8f, 0.6f + (float)(i / 3) * 1.1f));
+        pBody->setBoxMass(1, cyclone2d::Vector2(0.5f, 0.5f));
+        pBody->setCanSleep(false);
+        if (i % 2 == 0)
+        {
+            colliders.push_back(std::make_unique<cyclone2d::CircleCollider>(0.5f, pBody));
+        }
+        else
+        {
+            colliders.push_back(std::make_unique<cyclone2d::BoxCollider>(cyclone2d::Vector2(0.5f, 0.5f), pBody));
+        }
+        world.bodies.push_back(pBody);
+    }
+    for (const std::unique_ptr<cyclone2d::Collider>& pCollider : colliders)
+    {
+        world.colliders.push_back(pCollider.get());
+    }
+
+    for (int i = 0; i < 300; i++)
+    {
+        world.runPhysics(DT);
+    }
+    const int before = gNumAllocations;
+    for (int i = 0; i < 120; i++)
+    {
+        world.runPhysics(DT);
+    }
+    const int allocations = gNumAllocations - before;
+    CHECK(allocations == 0);
+    CHECK(world.getContactCount() > 3u);
+}
+
+TEST_CASE("Once warmed up, stepping a rope never allocates")
+{
+    cyclone::ConstraintRope rope(cyclone::Vector3(0, 1, 0), cyclone::Vector3(1, 0, 0), 3, 24, 0.05f);
+    cyclone::RopeSphereCollider sphere;
+    sphere.center = cyclone::Vector3(1.5f, 0.3f, 0);
+    sphere.radius = 0.4f;
+    rope.addSphere(sphere);
+    cyclone::VerletRope band(cyclone::Vector3(0, 2, 0), cyclone::Vector3(2, 2, 0), 12);
+
+    for (int i = 0; i < 240; i++)
+    {
+        rope.step(DT);
+        band.integrate(DT);
+    }
+    const int before = gNumAllocations;
+    for (int i = 0; i < 60; i++)
+    {
+        rope.step(DT);
+        band.integrate(DT);
+    }
+    const int allocations = gNumAllocations - before;
+    CHECK(allocations == 0);
+}

@@ -5,4 +5,5 @@ add_library(ai STATIC
     src/Maze.cpp
 )
 target_include_directories(ai PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(ai PUBLIC core_assert)
 template_set_warnings(ai)

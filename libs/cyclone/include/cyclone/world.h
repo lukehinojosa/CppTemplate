@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <unordered_map>
 #include <vector>
 
 #include "broadPhase.h"
@@ -64,32 +63,65 @@ namespace cyclone
         unsigned generateContacts();
 
         unsigned getContactCount() const { return contactCount; }
-        const Contact* getContacts() const { return contacts.data(); }
+        [[nodiscard]] const Contact* getContacts() const { return contacts.data(); }
         unsigned getAwakeCount() const;
 
         // Pairs that reached the exact tests last frame, and how many of those the cached axis settled at once
         unsigned getPairsTested() const { return pairsTested; }
         unsigned getCoherenceHits() const { return coherenceHits; }
-        void clearCoherence() { satCaches.clear(); }
+        void clearCoherence();
 
     private:
         // Touching bodies only sleep together, or an awake one would keep waking its sleeping neighbour
         void updateSleep();
         unsigned generateContactsOnce();
-        bool wakeTouchedSleepers(unsigned count);
+        [[nodiscard]] bool wakeTouchedSleepers(unsigned count);
         void testPair(Collider& a, Collider& b, CollisionData& data);
         void solveJoints();
-        bool joined(const RigidBody* a, const RigidBody* b) const;
-        void findPairs(std::vector<PotentialContact>& pairs);
+        [[nodiscard]] bool joined(const RigidBody* a, const RigidBody* b) const;
+        // Fills pairs with everything the exact tests should look at
+        void findPairs();
+        void addPlanePairs();
+
+        // The steps of updateSleep(): which bodies move together, as a tree of indices into bodies
+        void joinIslands();
+        void joinBodies(const RigidBody* a, const RigidBody* b);
+        int indexOf(const RigidBody* body) const;
+        int islandOf(int index);
+
+        // The remembered axis for a pair of colliders, taking over the oldest place when it's a new pair
+        SatCache* findSatCache(const Collider& a, const Collider& b);
 
         std::vector<Contact> contacts;
         unsigned contactCount = 0;
         unsigned pairsTested = 0;
         unsigned coherenceHits = 0;
-        std::unordered_map<std::uint64_t, SatCache> satCaches;
+
+        struct SatEntry
+        {
+            std::uint64_t key = 0; // 0 while it's free
+            SatCache cache;
+        };
+        std::vector<SatEntry> satCaches; // Found by key, and never resized
+
+        struct BodyIndex
+        {
+            const RigidBody* body;
+            int index;
+        };
+
+        // Filled again every frame, and kept so that doesn't allocate
+        std::vector<PotentialContact> pairs;
+        std::vector<BroadPhaseItem> items;
+        std::vector<int> planes;
+        std::vector<const Joint*> activeJoints;
+        std::vector<BodyIndex> bodyIndices; // Sorted by body
+        std::vector<int> islands;
+        std::vector<char> restless;
 
         BoundingVolumeHierarchy hierarchy;
         MultiResolutionMap multiResolution{ (real)0.25, 10 };
         BspTree bspTree;
+        std::vector<BspPlane> bspPlanes; // Always empty: the tree picks its own
     };
 }

@@ -78,7 +78,7 @@ namespace engine
         GamepadConnectionEvent(int gamepad, bool connected) : Event(GAMEPAD_CONNECTION_EVENT), mGamepad(gamepad), mConnected(connected) {}
 
         int getGamepad() const { return mGamepad; }
-        bool isConnected() const { return mConnected; }
+        [[nodiscard]] bool isConnected() const { return mConnected; }
 
     private:
         int mGamepad;

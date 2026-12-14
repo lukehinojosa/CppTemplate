@@ -5,16 +5,22 @@
 
 namespace cyclone
 {
+    enum class SpringKind
+    {
+        SPRING,
+        BUNGEE // Only pulls, when stretched past its rest length; never pushes
+    };
+
     class ForceGenerator
     {
     public:
         static Vector3 AddSpringForce(Vector3 position1, Vector3 position2, real restLength, real stiffness, real damping,
-                                      Vector3 velocity1, Vector3 velocity2, bool isBungee = false);
+                                      Vector3 velocity1, Vector3 velocity2, SpringKind kind = SpringKind::SPRING);
 
         static Vector3 AddBuoyancyForce(Vector3 position, real fluidHeight, real liquidDensity, real volume, real objectHeight);
 
         static Vector3 AddDragForce(Vector3 position, Vector3 velocity, real linearCoefficient, real exponentialCoefficient,
-                                    bool useMaxHeight = false, real maxHeight = 0);
+                                    real maxHeight = REAL_MAX);
 
         static Vector3 AddAttractRepulseForce(Vector3 position1, Vector3 position2, real constant);
     };
@@ -61,7 +67,7 @@ namespace cyclone
     class ParticleSpring : public ParticleForceGenerator
     {
     public:
-        ParticleSpring(Particle* other, real restLength, real stiffness, real damping, bool isBungee = false);
+        ParticleSpring(Particle* other, real restLength, real stiffness, real damping, SpringKind kind = SpringKind::SPRING);
         void updateForce(Particle* particle, real duration) override;
 
     private:
@@ -69,7 +75,7 @@ namespace cyclone
         real restLength;
         real stiffness;
         real damping;
-        bool isBungee;
+        SpringKind kind;
     };
 
     // Buoyancy from a flat body of liquid below a given height.
@@ -90,13 +96,12 @@ namespace cyclone
     class ParticleDrag : public ParticleForceGenerator
     {
     public:
-        ParticleDrag(real linearCoefficient, real exponentialCoefficient, bool useMaxHeight = false, real maxHeight = 0);
+        ParticleDrag(real linearCoefficient, real exponentialCoefficient, real maxHeight = REAL_MAX);
         void updateForce(Particle* particle, real duration) override;
 
     private:
         real linearCoefficient;
         real exponentialCoefficient;
-        bool useMaxHeight;
         real maxHeight;
     };
 
@@ -126,14 +131,14 @@ namespace cyclone
     class ParticleAnchoredSpring : public ParticleForceGenerator
     {
     public:
-        ParticleAnchoredSpring(const Vector3* anchor, real restLength, real stiffness, real damping = 0, bool isBungee = false);
+        ParticleAnchoredSpring(const Vector3* anchor, real restLength, real stiffness, real damping = 0, SpringKind kind = SpringKind::SPRING);
         void updateForce(Particle* particle, real duration) override;
 
         const Vector3* anchor;
         real restLength;
         real stiffness;
         real damping;
-        bool isBungee;
+        SpringKind kind;
     };
 
     // A stiff spring that stays stable at any time step by working out where the spring would carry the particle

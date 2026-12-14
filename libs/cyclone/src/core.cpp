@@ -11,9 +11,11 @@
 
 #include "core.h"
 
+#include "core/Assert.h"
+
 using namespace cyclone;
 
-const Vector3 Vector3::GRAVITY = Vector3(0, -9.81, 0);
+const Vector3 Vector3::GRAVITY = Vector3(0, (real)-9.81, 0);
 const Vector3 Vector3::UP = Vector3(0, 1, 0);
 const Vector3 Vector3::RIGHT = Vector3(1, 0, 0);
 const Vector3 Vector3::FORWARD = Vector3(0, 0, 1);
@@ -26,8 +28,16 @@ real Matrix4::getDeterminant() const
 
 void Matrix4::setInverse(const Matrix4& m)
 {
+    if (!CORE_ASSERT(std::isfinite(m.getDeterminant())))
+    {
+        return;
+    }
+    if (!CORE_ASSERT(&m != this))
+    {
+        return;
+    }
     // Make sure the determinant is non-zero.
-    real det = getDeterminant();
+    real det = m.getDeterminant();
     if (det == 0)
     {
         return;
@@ -59,6 +69,14 @@ void Matrix4::setInverse(const Matrix4& m)
 
 Matrix3 Matrix3::linearInterpolate(const Matrix3& a, const Matrix3& b, real prop)
 {
+    if (!CORE_ASSERT(&a != &b))
+    {
+        return a;
+    }
+    if (!CORE_ASSERT(prop >= 0 && prop <= 1))
+    {
+        return a;
+    }
     Matrix3 result;
     for (unsigned i = 0; i < 9; i++)
     {

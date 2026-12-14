@@ -8,6 +8,7 @@ add_library(cyclone STATIC
     src/forceGenerator.cpp
     src/fracture.cpp
     src/joints.cpp
+    src/keyTable.cpp
     src/octree.cpp
     src/particle.cpp
     src/particleContacts.cpp
@@ -23,12 +24,12 @@ add_library(cyclone STATIC
 )
 
 # Consumers write <cyclone/cyclone.h>; the sources include their siblings directly
-# SYSTEM keeps Cyclone's nameless unions from tripping /W4 in code that includes it
-target_include_directories(cyclone SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_include_directories(cyclone PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_include_directories(cyclone PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include/cyclone)
 
 find_package(Threads REQUIRED)
-target_link_libraries(cyclone PUBLIC Threads::Threads)
+target_link_libraries(cyclone PUBLIC core_assert Threads::Threads)
+template_set_warnings(cyclone)
 
 if(CYCLONE_DOUBLE_PRECISION)
     target_compile_definitions(cyclone PUBLIC CYCLONE_DOUBLE_PRECISION)

@@ -15,6 +15,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check the coding rules
+        run: python3 tools/check_rules.py
+
       - name: Install raylib dependencies
         run: |
           sudo apt-get update
@@ -88,6 +91,9 @@ jobs:
 
       - name: Test
         run: ctest --preset windows-release
+
+      - name: Run clang-tidy
+        run: python tools/run_clang_tidy.py build/windows-release --clang-tidy "C:/Program Files/LLVM/bin/clang-tidy.exe"
 
       # The game, the examples and the relay server, with the assets and config they load from beside them
       - uses: actions/upload-artifact@v7

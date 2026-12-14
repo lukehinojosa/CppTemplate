@@ -1,7 +1,10 @@
 #include "collision.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
+
+#include "core/Assert.h"
 
 using namespace cyclone2d;
 
@@ -13,6 +16,11 @@ namespace
     // Keeps the part of the segment in front of the line through the origin offset along normal by offset
     int clipSegmentToLine(Vector2 out[2], const Vector2 in[2], const Vector2& normal, real offset)
     {
+        if (!CORE_ASSERT(isUnit(normal)) || !CORE_ASSERT(std::isfinite(offset)))
+        {
+            return 0;
+        }
+
         int count = 0;
         const real distance0 = normal.dot(in[0]) - offset;
         const real distance1 = normal.dot(in[1]) - offset;
@@ -24,7 +32,7 @@ namespace
         {
             out[count++] = in[1];
         }
-        if (distance0 * distance1 < 0)
+        if (count == 1 && distance0 * distance1 < 0)
         {
             const real t = distance0 / (distance0 - distance1);
             out[count] = in[0] + (in[1] - in[0]) * t;
@@ -36,6 +44,11 @@ namespace
     // The face of a whose normal leaves b furthest outside it, and how far; positive means they are apart
     real findMaxSeparation(const PolygonCollider& a, const PolygonCollider& b, int* edgeIndex)
     {
+        if (!CORE_ASSERT(edgeIndex != nullptr) || !CORE_ASSERT(a.getVertexCount() > 0 && b.getVertexCount() > 0))
+        {
+            return REAL_MAX;
+        }
+
         real best = -REAL_MAX;
         int bestIndex = 0;
         const int countA = a.getVertexCount();
@@ -62,6 +75,11 @@ namespace
     // The edge of incident facing most directly against the reference normal
     int findIncidentEdge(const PolygonCollider& incident, const Vector2& referenceNormal)
     {
+        if (!CORE_ASSERT(incident.getVertexCount() > 0) || !CORE_ASSERT(isUnit(referenceNormal)))
+        {
+            return 0;
+        }
+
         int index = 0;
         real lowest = REAL_MAX;
         for (int i = 0; i < incident.getVertexCount(); i++)
@@ -84,12 +102,16 @@ void Collider::updateInternals()
 
 real Collider::getBoundingRadius() const
 {
+    if (!CORE_ASSERT(isFinite(transform.position)))
+    {
+        return 0;
+    }
     switch (type)
     {
     case ColliderType::Circle:
         return static_cast<const CircleCollider*>(this)->radius;
     case ColliderType::Polygon:
-        return static_cast<const PolygonCollider*>(this)->getBoundingRadius();
+        return static_cast<const PolygonCollider*>(this)->getCornerReach();
     case ColliderType::Plane:
         return -1;
     }
@@ -98,11 +120,16 @@ real Collider::getBoundingRadius() const
 
 bool Collider::containsPoint(const Vector2& worldPoint) const
 {
+    if (!CORE_ASSERT(isFinite(worldPoint)))
+    {
+        return false;
+    }
     switch (type)
     {
     case ColliderType::Circle:
     {
         const real radius = static_cast<const CircleCollider*>(this)->radius;
+        CORE_ASSERT(radius >= 0);
         return (worldPoint - transform.position).squareMagnitude() <= radius * radius;
     }
     case ColliderType::Polygon:
@@ -111,7 +138,7 @@ bool Collider::containsPoint(const Vector2& worldPoint) const
         const Vector2 local = transform.transformInverse(worldPoint);
         for (int i = 0; i < polygon.getVertexCount(); i++)
         {
-            if (polygon.getNormals()[(std::size_t)i].dot(local - polygon.getVertices()[(std::size_t)i]) > 0)
+            if (polygon.getNormals()[i].dot(local - polygon.getVertices()[i]) > 0)
             {
                 return false;
             }
@@ -132,6 +159,27 @@ PolygonCollider::PolygonCollider(const std::vector<Vector2>& points, RigidBody* 
     setVertices(points);
 }
 
+namespace
+{
+    // Adds a corner to a hull being built counter-clockwise, first dropping any it makes pointless. The first few corners
+    // are never dropped.
+    void addToHull(std::vector<Vector2>& hull, const Vector2& p, std::size_t firstCount)
+    {
+        CORE_ASSERT(isFinite(p));
+        for (std::size_t k = hull.size(); k > firstCount; k--)
+        {
+            const Vector2& before = hull[k - 2];
+            if ((hull[k - 1] - before).cross(p - before) > 0)
+            {
+                break;
+            }
+            hull.pop_back();
+        }
+        hull.push_back(p);
+        CORE_ASSERT(hull.size() >= firstCount);
+    }
+}
+
 void PolygonCollider::setVertices(const std::vector<Vector2>& points)
 {
     // Andrew's monotone chain: sort, then build the lower and upper hulls, which come out counter-clockwise
@@ -140,31 +188,18 @@ void PolygonCollider::setVertices(const std::vector<Vector2>& points)
     sorted.erase(std::unique(sorted.begin(), sorted.end()), sorted.end());
 
     vertices.clear();
-    if (sorted.size() >= 3)
+    if (CORE_ASSERT(sorted.size() >= 3))
     {
-        std::vector<Vector2> hull(sorted.size() * 2);
-        std::size_t k = 0;
-        auto turn = [](const Vector2& o, const Vector2& a, const Vector2& b) { return (a - o).cross(b - o); };
         for (const Vector2& p : sorted)
         {
-            while (k >= 2 && turn(hull[k - 2], hull[k - 1], p) <= 0)
-            {
-                k--;
-            }
-            hull[k++] = p;
+            addToHull(vertices, p, 1);
         }
-        const std::size_t lowerSize = k + 1;
+        const std::size_t lowerSize = vertices.size();
         for (std::size_t i = sorted.size() - 1; i > 0; i--)
         {
-            const Vector2& p = sorted[i - 1];
-            while (k >= lowerSize && turn(hull[k - 2], hull[k - 1], p) <= 0)
-            {
-                k--;
-            }
-            hull[k++] = p;
+            addToHull(vertices, sorted[i - 1], lowerSize);
         }
-        hull.resize(k - 1);
-        vertices = hull;
+        vertices.pop_back(); // The same as the first
     }
 
     normals.clear();
@@ -174,12 +209,15 @@ void PolygonCollider::setVertices(const std::vector<Vector2>& points)
     {
         const Vector2 edge = vertices[(i + 1) % count] - vertices[i];
         normals.push_back(Vector2(edge.y, -edge.x).unit());
+        CORE_ASSERT(isUnit(normals.back()));
         boundingRadius = std::max(boundingRadius, vertices[i].magnitude());
     }
 }
 
 PolygonCollider PolygonCollider::regular(int sides, real radius, RigidBody* body)
 {
+    CORE_ASSERT(sides >= 3);
+    CORE_ASSERT(radius > 0);
     std::vector<Vector2> points;
     for (int i = 0; i < sides; i++)
     {
@@ -193,6 +231,7 @@ real PolygonCollider::getArea() const
 {
     real twiceArea = 0;
     const std::size_t count = vertices.size();
+    CORE_ASSERT(count >= 3);
     for (std::size_t i = 0; i < count; i++)
     {
         twiceArea += vertices[i].cross(vertices[(i + 1) % count]);
@@ -202,6 +241,11 @@ real PolygonCollider::getArea() const
 
 Vector2 PolygonCollider::getCentroid() const
 {
+    if (!CORE_ASSERT(vertices.size() >= 3))
+    {
+        return Vector2();
+    }
+
     // Each edge and the origin make a triangle; the centroid is their area-weighted average
     Vector2 sum;
     real twiceArea = 0;
@@ -223,6 +267,11 @@ Vector2 PolygonCollider::getCentroid() const
 
 real PolygonCollider::computeInertia(real mass) const
 {
+    if (!CORE_ASSERT(mass >= 0) || !CORE_ASSERT(vertices.size() >= 3))
+    {
+        return 0;
+    }
+
     // Sums each origin-edge triangle's second moment of area, then scales from area to mass
     real numerator = 0;
     real twiceArea = 0;
@@ -255,6 +304,10 @@ void BoxCollider::setHalfSize(Vector2 value)
 
 void CollisionData::reset(int maxContacts)
 {
+    if (!CORE_ASSERT(maxContacts >= 0) || !CORE_ASSERT(contactArray != nullptr || maxContacts == 0))
+    {
+        return;
+    }
     contactsLeft = maxContacts;
     contactCount = 0;
     contacts = contactArray;
@@ -262,6 +315,10 @@ void CollisionData::reset(int maxContacts)
 
 void CollisionData::addContacts(int num)
 {
+    if (!CORE_ASSERT(num >= 0) || !CORE_ASSERT(num <= contactsLeft))
+    {
+        return;
+    }
     contactsLeft -= num;
     contactCount += num;
     contacts += num;
@@ -269,6 +326,10 @@ void CollisionData::addContacts(int num)
 
 Contact* CollisionData::addContact(RigidBody* a, RigidBody* b, const Vector2& point, const Vector2& normal, real penetration)
 {
+    if (!CORE_ASSERT(isUnit(normal)) || !CORE_ASSERT(isFinite(point)))
+    {
+        return nullptr;
+    }
     if (contactsLeft <= 0)
     {
         return nullptr;
@@ -287,6 +348,11 @@ Contact* CollisionData::addContact(RigidBody* a, RigidBody* b, const Vector2& po
 
 int CollisionTests::CircleCircle(const CircleCollider& a, const CircleCollider& b, CollisionData* data)
 {
+    if (!CORE_ASSERT(data != nullptr) || !CORE_ASSERT(a.radius >= 0 && b.radius >= 0))
+    {
+        return 0;
+    }
+
     const Vector2 delta = a.getPosition() - b.getPosition();
     const real distance = delta.magnitude();
     const real reach = a.radius + b.radius;
@@ -304,6 +370,10 @@ int CollisionTests::CircleCircle(const CircleCollider& a, const CircleCollider& 
 
 int CollisionTests::CircleHalfspace(const CircleCollider& circle, const PlaneCollider& plane, CollisionData* data)
 {
+    if (!CORE_ASSERT(data != nullptr) || !CORE_ASSERT(isUnit(plane.normal)))
+    {
+        return 0;
+    }
     const real distance = plane.normal.dot(circle.getPosition()) - plane.planeOffset - circle.radius;
     if (distance >= 0)
     {
@@ -313,14 +383,55 @@ int CollisionTests::CircleHalfspace(const CircleCollider& circle, const PlaneCol
     return data->addContact(circle.pBody, nullptr, point, plane.normal, -distance) != nullptr ? 1 : 0;
 }
 
+namespace
+{
+    // Where a circle touches a polygon, in the polygon's space
+    struct CircleTouch
+    {
+        Vector2 normal;
+        Vector2 surfacePoint;
+        real penetration = 0;
+    };
+
+    // False when the circle's centre is past the end of the face and the corner there is out of reach
+    bool touchCorner(const Vector2& centre, real radius, const Vector2& v1, const Vector2& v2, CircleTouch& touch)
+    {
+        CORE_ASSERT(radius >= 0);
+        CORE_ASSERT(v1 != v2);
+        const Vector2* corner = nullptr;
+        if ((centre - v1).dot(v2 - v1) <= 0)
+        {
+            corner = &v1;
+        }
+        else if ((centre - v2).dot(v1 - v2) <= 0)
+        {
+            corner = &v2;
+        }
+        if (corner == nullptr)
+        {
+            return true;
+        }
+
+        const Vector2 toCentre = centre - *corner;
+        const real distance = toCentre.magnitude();
+        if (distance >= radius || distance <= 0)
+        {
+            return false;
+        }
+        touch.normal = toCentre * (1 / distance);
+        touch.surfacePoint = *corner;
+        touch.penetration = radius - distance;
+        return true;
+    }
+}
+
 int CollisionTests::CirclePolygon(const CircleCollider& circle, const PolygonCollider& polygon, CollisionData* data)
 {
     const int count = polygon.getVertexCount();
-    if (count < 3)
+    if (!CORE_ASSERT(data != nullptr) || !CORE_ASSERT(count >= 3))
     {
         return 0;
     }
-
     // Worked out in the polygon's space, then turned back to the world
     const Vector2 centre = polygon.transform.transformInverse(circle.getPosition());
     const std::vector<Vector2>& vertices = polygon.getVertices();
@@ -330,7 +441,7 @@ int CollisionTests::CirclePolygon(const CircleCollider& circle, const PolygonCol
     int face = 0;
     for (int i = 0; i < count; i++)
     {
-        const real s = normals[(std::size_t)i].dot(centre - vertices[(std::size_t)i]);
+        const real s = normals[i].dot(centre - vertices[i]);
         if (s > circle.radius)
         {
             return 0;
@@ -342,45 +453,28 @@ int CollisionTests::CirclePolygon(const CircleCollider& circle, const PolygonCol
         }
     }
 
-    const Vector2& v1 = vertices[(std::size_t)face];
-    const Vector2& v2 = vertices[(std::size_t)((face + 1) % count)];
-    Vector2 normal = normals[(std::size_t)face];
-    Vector2 surfacePoint = centre - normal * separation;
-    real penetration = circle.radius - separation;
-
-    // Outside the polygon, past the end of the face: the nearest point is a corner
-    if (separation > 0)
+    CircleTouch touch;
+    touch.normal = normals[face];
+    touch.surfacePoint = centre - touch.normal * separation;
+    touch.penetration = circle.radius - separation;
+    // Outside the polygon, the nearest point may be a corner instead
+    if (separation > 0 && !touchCorner(centre, circle.radius, vertices[face], vertices[(face + 1) % count], touch))
     {
-        const Vector2* corner = nullptr;
-        if ((centre - v1).dot(v2 - v1) <= 0)
-        {
-            corner = &v1;
-        }
-        else if ((centre - v2).dot(v1 - v2) <= 0)
-        {
-            corner = &v2;
-        }
-        if (corner != nullptr)
-        {
-            const Vector2 toCentre = centre - *corner;
-            const real distance = toCentre.magnitude();
-            if (distance >= circle.radius || distance <= 0)
-            {
-                return 0;
-            }
-            normal = toCentre * (1 / distance);
-            surfacePoint = *corner;
-            penetration = circle.radius - distance;
-        }
+        return 0;
     }
 
-    const Vector2 worldNormal = polygon.transform.transformDirection(normal);
-    const Vector2 point = polygon.transform.transform(surfacePoint) + worldNormal * (-penetration / 2);
-    return data->addContact(circle.pBody, polygon.pBody, point, worldNormal, penetration) != nullptr ? 1 : 0;
+    const Vector2 worldNormal = polygon.transform.transformDirection(touch.normal);
+    const Vector2 point = polygon.transform.transform(touch.surfacePoint) + worldNormal * (-touch.penetration / 2);
+    return data->addContact(circle.pBody, polygon.pBody, point, worldNormal, touch.penetration) != nullptr ? 1 : 0;
 }
 
 int CollisionTests::PolygonHalfspace(const PolygonCollider& polygon, const PlaneCollider& plane, CollisionData* data)
 {
+    if (!CORE_ASSERT(data != nullptr) || !CORE_ASSERT(isUnit(plane.normal)))
+    {
+        return 0;
+    }
+
     int added = 0;
     for (int i = 0; i < polygon.getVertexCount(); i++)
     {
@@ -400,13 +494,31 @@ int CollisionTests::PolygonHalfspace(const PolygonCollider& polygon, const Plane
     return added;
 }
 
+namespace
+{
+    // Trims an edge to the width of a polygon's face, or returns false when none of it is in front of the face
+    bool clipToFace(const PolygonCollider& polygon, int face, const Vector2 edge[2], Vector2 clipped[2])
+    {
+        if (!CORE_ASSERT(face >= 0 && face < polygon.getVertexCount()))
+        {
+            return false;
+        }
+        const Vector2 v1 = polygon.getWorldVertex(face);
+        const Vector2 v2 = polygon.getWorldVertex((face + 1) % polygon.getVertexCount());
+        const Vector2 tangent = (v2 - v1).unit();
+        CORE_ASSERT(isUnit(tangent));
+        Vector2 half[2];
+        return clipSegmentToLine(half, edge, -tangent, -tangent.dot(v1)) >= 2 &&
+               clipSegmentToLine(clipped, half, tangent, tangent.dot(v2)) >= 2;
+    }
+}
+
 int CollisionTests::PolygonPolygon(const PolygonCollider& a, const PolygonCollider& b, CollisionData* data)
 {
-    if (a.getVertexCount() < 3 || b.getVertexCount() < 3)
+    if (!CORE_ASSERT(data != nullptr) || !CORE_ASSERT(a.getVertexCount() >= 3 && b.getVertexCount() >= 3))
     {
         return 0;
     }
-
     int edgeA = 0;
     const real separationA = findMaxSeparation(a, b, &edgeA);
     if (separationA > 0)
@@ -425,34 +537,22 @@ int CollisionTests::PolygonPolygon(const PolygonCollider& a, const PolygonCollid
     const PolygonCollider& reference = flip ? b : a;
     const PolygonCollider& incident = flip ? a : b;
     const int referenceEdge = flip ? edgeB : edgeA;
-
-    const int referenceCount = reference.getVertexCount();
-    const Vector2 v1 = reference.getWorldVertex(referenceEdge);
-    const Vector2 v2 = reference.getWorldVertex((referenceEdge + 1) % referenceCount);
     const Vector2 referenceNormal = reference.getWorldNormal(referenceEdge);
-    const Vector2 tangent = (v2 - v1).unit();
 
     const int incidentEdge = findIncidentEdge(incident, referenceNormal);
     const Vector2 incidentPoints[2] = { incident.getWorldVertex(incidentEdge),
                                         incident.getWorldVertex((incidentEdge + 1) % incident.getVertexCount()) };
-
-    // Trim the incident edge to the width of the reference face
-    Vector2 clipped1[2];
-    Vector2 clipped2[2];
-    if (clipSegmentToLine(clipped1, incidentPoints, -tangent, -tangent.dot(v1)) < 2)
-    {
-        return 0;
-    }
-    if (clipSegmentToLine(clipped2, clipped1, tangent, tangent.dot(v2)) < 2)
+    Vector2 clipped[2];
+    if (!clipToFace(reference, referenceEdge, incidentPoints, clipped))
     {
         return 0;
     }
 
     // Normals point from the second shape to the first
     const Vector2 normal = flip ? referenceNormal : -referenceNormal;
-    const real faceOffset = referenceNormal.dot(v1);
+    const real faceOffset = referenceNormal.dot(reference.getWorldVertex(referenceEdge));
     int added = 0;
-    for (const Vector2& vertex : clipped2)
+    for (const Vector2& vertex : clipped)
     {
         const real separation = referenceNormal.dot(vertex) - faceOffset;
         if (separation > 0)
@@ -469,52 +569,65 @@ int CollisionTests::PolygonPolygon(const PolygonCollider& a, const PolygonCollid
     return added;
 }
 
+namespace
+{
+    // Generate() for shapes already in the order the tests take them: circles first, then polygons, then planes
+    int generateInOrder(const Collider& a, const Collider& b, CollisionData* data)
+    {
+        CORE_ASSERT(a.type <= b.type);
+        CORE_ASSERT(a.type != ColliderType::Plane);
+        if (a.type == ColliderType::Circle)
+        {
+            const CircleCollider& circle = static_cast<const CircleCollider&>(a);
+            switch (b.type)
+            {
+            case ColliderType::Circle:
+                return CollisionTests::CircleCircle(circle, static_cast<const CircleCollider&>(b), data);
+            case ColliderType::Polygon:
+                return CollisionTests::CirclePolygon(circle, static_cast<const PolygonCollider&>(b), data);
+            case ColliderType::Plane:
+                return CollisionTests::CircleHalfspace(circle, static_cast<const PlaneCollider&>(b), data);
+            }
+            return 0;
+        }
+        const PolygonCollider& polygon = static_cast<const PolygonCollider&>(a);
+        return b.type == ColliderType::Plane ? CollisionTests::PolygonHalfspace(polygon, static_cast<const PlaneCollider&>(b), data)
+                                             : CollisionTests::PolygonPolygon(polygon, static_cast<const PolygonCollider&>(b), data);
+    }
+}
+
 int CollisionTests::Generate(const Collider& a, const Collider& b, CollisionData* data)
 {
-    const ColliderType ta = a.type;
-    const ColliderType tb = b.type;
-    if (ta == ColliderType::Plane && tb == ColliderType::Plane)
+    if (!CORE_ASSERT(data != nullptr) || !CORE_ASSERT(&a != &b))
     {
         return 0;
     }
-    if (ta == ColliderType::Plane || (ta == ColliderType::Polygon && tb == ColliderType::Circle))
+    if (a.type == ColliderType::Plane && b.type == ColliderType::Plane)
     {
-        // The tests take the shapes the other way round, so turn their contacts back to keep normals pointing at a
-        Contact* first = data->contacts;
-        const int added = Generate(b, a, data);
-        for (int i = 0; i < added; i++)
-        {
-            first[i].normal = -first[i].normal;
-            std::swap(first[i].body[0], first[i].body[1]);
-        }
-        return added;
-    }
-
-    if (ta == ColliderType::Circle)
-    {
-        const CircleCollider& circle = static_cast<const CircleCollider&>(a);
-        switch (tb)
-        {
-        case ColliderType::Circle:
-            return CircleCircle(circle, static_cast<const CircleCollider&>(b), data);
-        case ColliderType::Polygon:
-            return CirclePolygon(circle, static_cast<const PolygonCollider&>(b), data);
-        case ColliderType::Plane:
-            return CircleHalfspace(circle, static_cast<const PlaneCollider&>(b), data);
-        }
         return 0;
     }
-
-    const PolygonCollider& polygon = static_cast<const PolygonCollider&>(a);
-    if (tb == ColliderType::Plane)
+    if (a.type <= b.type)
     {
-        return PolygonHalfspace(polygon, static_cast<const PlaneCollider&>(b), data);
+        return generateInOrder(a, b, data);
     }
-    return PolygonPolygon(polygon, static_cast<const PolygonCollider&>(b), data);
+
+    // The tests take the shapes the other way round, so turn their contacts back to keep normals pointing at a
+    Contact* first = data->contacts;
+    const int added = generateInOrder(b, a, data);
+    for (int i = 0; i < added; i++)
+    {
+        first[i].normal = -first[i].normal;
+        std::swap(first[i].body[0], first[i].body[1]);
+    }
+    return added;
 }
 
 void Joint::set(RigidBody* a, const Vector2& aPosition, RigidBody* b, const Vector2& bPosition, real allowedError)
 {
+    if (!CORE_ASSERT(allowedError >= 0) || !CORE_ASSERT(a != nullptr && a != b))
+    {
+        return;
+    }
     body[0] = a;
     body[1] = b;
     position[0] = aPosition;
@@ -524,6 +637,10 @@ void Joint::set(RigidBody* a, const Vector2& aPosition, RigidBody* b, const Vect
 
 Vector2 Joint::getWorldPosition(int index) const
 {
+    if (!CORE_ASSERT(index == 0 || index == 1))
+    {
+        return Vector2();
+    }
     if (body[index] == nullptr)
     {
         return position[index];
@@ -533,6 +650,10 @@ Vector2 Joint::getWorldPosition(int index) const
 
 unsigned Joint::addContact(Contact* contact, unsigned limit) const
 {
+    if (!CORE_ASSERT(contact != nullptr) || !CORE_ASSERT(error >= 0))
+    {
+        return 0;
+    }
     if (limit == 0 || body[0] == nullptr)
     {
         return 0;
@@ -570,6 +691,14 @@ namespace
 
     JointSide jointSide(RigidBody* pBody, const Vector2& worldPoint)
     {
+        if (!CORE_ASSERT(pBody == nullptr || pBody->getInverseMass() >= 0))
+        {
+            return JointSide();
+        }
+        if (!CORE_ASSERT(isFinite(worldPoint)))
+        {
+            return JointSide();
+        }
         JointSide side;
         if (pBody != nullptr && pBody->hasFiniteMass())
         {
@@ -584,6 +713,10 @@ namespace
     // The impulse that changes the gap between the two joint points by exactly wanted
     Vector2 jointImpulse(const JointSide& a, const JointSide& b, const Vector2& wanted)
     {
+        if (!CORE_ASSERT(isFinite(wanted)) || !CORE_ASSERT(a.pBody != nullptr || b.pBody != nullptr))
+        {
+            return Vector2();
+        }
         const real mass = a.inverseMass + b.inverseMass;
         const real k11 = mass + a.inverseInertia * a.arm.y * a.arm.y + b.inverseInertia * b.arm.y * b.arm.y;
         const real k12 = -a.inverseInertia * a.arm.x * a.arm.y - b.inverseInertia * b.arm.x * b.arm.y;
@@ -599,6 +732,11 @@ namespace
 
 bool Joint::prepare() const
 {
+    if (!CORE_ASSERT(body[0] != nullptr || body[1] != nullptr) || !CORE_ASSERT(body[0] != body[1]))
+    {
+        return false;
+    }
+
     const bool moves0 = body[0] != nullptr && body[0]->hasFiniteMass();
     const bool moves1 = body[1] != nullptr && body[1]->hasFiniteMass();
     if (!moves0 && !moves1)
@@ -624,6 +762,11 @@ bool Joint::prepare() const
 
 void Joint::solveVelocity() const
 {
+    if (!CORE_ASSERT(body[0] != body[1]))
+    {
+        return;
+    }
+
     const Vector2 point0 = getWorldPosition(0);
     const Vector2 point1 = getWorldPosition(1);
     const JointSide a = jointSide(body[0], point0);
@@ -640,6 +783,7 @@ void Joint::solveVelocity() const
     }
 
     const Vector2 impulse = jointImpulse(a, b, relativeVelocity);
+    CORE_ASSERT(isFinite(impulse));
     if (a.pBody != nullptr)
     {
         a.pBody->setLinearVelocity(a.pBody->getLinearVelocity() + impulse * a.inverseMass);
@@ -654,6 +798,11 @@ void Joint::solveVelocity() const
 
 real Joint::solvePosition() const
 {
+    if (!CORE_ASSERT(body[0] != body[1]) || !CORE_ASSERT(error >= 0))
+    {
+        return 0;
+    }
+
     const Vector2 point0 = getWorldPosition(0);
     const Vector2 point1 = getWorldPosition(1);
     Vector2 gap = point1 - point0;

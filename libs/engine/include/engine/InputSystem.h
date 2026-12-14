@@ -7,24 +7,39 @@
 
 #include <raylib.h>
 
+#include <core/FixedVector.h>
 #include <core/Trackable.h>
 
 #include "SwitchProController.h"
 
+namespace core
+{
+    class EventSystem;
+}
+
 namespace engine
 {
     // Polls raylib once per frame and fires keyboard, mouse and gamepad events through the EventSystem
+    enum class Stick
+    {
+        LEFT,
+        RIGHT
+    };
+
     class InputSystem : public core::Trackable
     {
     public:
         static constexpr int MAX_PADS = 4;
+        using RawButtons = core::FixedVector<bool, 64>;
+        using RawAxes = core::FixedVector<float, 16>;
+        using RawHats = core::FixedVector<int, 8>;
 
         void update();
 
         // Input ImGui is using (typing in a text box, clicking a window) is not turned into events
         void setRespectImGui(bool respect) { mRespectImGui = respect; }
 
-        bool isGamepadConnected(int gamepad) const;
+        [[nodiscard]] bool isGamepadConnected(int gamepad) const;
 
         // The lowest numbered connected gamepad, or -1 when none is plugged in
         int getFirstGamepad() const;
@@ -37,23 +52,23 @@ namespace engine
         std::string getGamepadGuid(int gamepad) const;
 
         // False for a controller with no known button layout: raylib then reads none of its buttons or sticks
-        bool hasGamepadLayout(int gamepad) const;
+        [[nodiscard]] bool hasGamepadLayout(int gamepad) const;
 
         // The controller's own buttons, axes and hats, numbered as it reports them, before any layout is applied.
         // Empty in the browser.
-        std::vector<bool> getRawButtons(int gamepad) const;
-        std::vector<float> getRawAxes(int gamepad) const;
-        std::vector<int> getRawHats(int gamepad) const; // Bit flags: 1 up, 2 right, 4 down, 8 left
+        RawButtons getRawButtons(int gamepad) const;
+        RawAxes getRawAxes(int gamepad) const;
+        RawHats getRawHats(int gamepad) const; // Bit flags: 1 up, 2 right, 4 down, 8 left
 
         // A stick's position with a radial deadzone removed, rescaled so each axis still reaches -1 and 1. Down is +y.
-        Vector2 getStick(int gamepad, bool rightStick, float deadzone) const;
+        Vector2 getStick(int gamepad, Stick stick, float deadzone) const;
 
         // Use these rather than raylib's own: a Switch Pro controller read directly is answered from that connection
-        bool isGamepadButtonDown(int gamepad, int button) const;
-        bool isGamepadButtonPressed(int gamepad, int button) const;
+        [[nodiscard]] bool isGamepadButtonDown(int gamepad, int button) const;
+        [[nodiscard]] bool isGamepadButtonPressed(int gamepad, int button) const;
 
         // Whether this gamepad is a Switch Pro controller being read directly rather than through raylib
-        bool isDirectSwitchPro(int gamepad) const;
+        [[nodiscard]] bool isDirectSwitchPro(int gamepad) const;
         const SwitchProController& getSwitchPro() const { return mSwitchPro; }
 
         // How long the Switch Pro connection took during the last update, for profiling
@@ -61,6 +76,9 @@ namespace engine
 
     private:
         void updateGamepads();
+        void updateGamepad(int pad, core::EventSystem& events);
+        void updateKeys(core::EventSystem& events);
+        void updateMouse(core::EventSystem& events);
 
         std::vector<KeyboardKey> mHeldKeys;
         std::array<bool, MAX_PADS> mPadConnected{};

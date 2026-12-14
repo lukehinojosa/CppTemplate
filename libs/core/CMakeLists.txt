@@ -1,3 +1,8 @@
+# On its own so libraries that need nothing else from core, such as cyclone, can use CORE_ASSERT
+add_library(core_assert STATIC src/Assert.cpp)
+target_include_directories(core_assert PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+template_set_warnings(core_assert)
+
 add_library(core STATIC
     src/MemoryTracker.cpp
     src/MemoryPool.cpp
@@ -5,8 +10,10 @@ add_library(core STATIC
     src/EventSystem.cpp
     src/EventListener.cpp
     src/CallbackManager.cpp
+    src/Config.cpp
 )
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(core PUBLIC core_assert)
 template_set_warnings(core)
 
 if(TEMPLATE_YAML_CONFIG)
@@ -20,7 +27,8 @@ if(TEMPLATE_YAML_CONFIG)
     )
     unset(CMAKE_POLICY_VERSION_MINIMUM)
 
-    target_sources(core PRIVATE src/Config.cpp)
-    target_link_libraries(core PUBLIC yaml-cpp::yaml-cpp)
-    target_compile_definitions(core PUBLIC TEMPLATE_HAS_CONFIG)
+    target_sources(core PRIVATE src/ConfigYaml.cpp)
+    target_link_libraries(core PRIVATE yaml-cpp::yaml-cpp)
+else()
+    target_sources(core PRIVATE src/ConfigNone.cpp)
 endif()

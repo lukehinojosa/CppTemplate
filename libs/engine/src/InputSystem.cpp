@@ -1,27 +1,35 @@
 #include "engine/InputSystem.h"
 #include "engine/InterfaceEvent.h"
+#include "Platform.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-
-#ifdef ENGINE_HAS_GLFW
-#define GLFW_INCLUDE_NONE // Only the joystick calls are needed, not OpenGL's headers
-#include <GLFW/glfw3.h>
-#endif
 
 #include <imgui.h>
 
 #include <core/EventSystem.h>
 
+#include "core/Assert.h"
+
 namespace engine
 {
     namespace
     {
+        constexpr int NINTENDO = 0x057E;
+        constexpr std::size_t MAX_HELD_KEYS = 512; // Every key raylib knows
+        constexpr int MAX_KEYS_PER_FRAME = 64; // More than raylib queues
+
         // raylib names buttons by position, so the bottom face button is the Switch's B and the right one its A
         bool switchProButton(const SwitchProState& state, int button)
         {
+            if (!CORE_ASSERT(button >= 0) || !CORE_ASSERT(button <= GAMEPAD_BUTTON_RIGHT_THUMB))
+            {
+                return false;
+            }
+
             switch (button)
             {
             case GAMEPAD_BUTTON_LEFT_FACE_UP:
@@ -66,6 +74,11 @@ namespace engine
 
     void InputSystem::update()
     {
+        if (!CORE_ASSERT(IsWindowReady()))
+        {
+            return;
+        }
+
         core::EventSystem* pEventSystem = core::EventSystem::getInstance();
         if (pEventSystem == nullptr)
         {
@@ -77,26 +90,26 @@ namespace engine
         bool nintendoConnected = false;
         for (int pad = 0; pad < MAX_PADS; ++pad)
         {
-            nintendoConnected = nintendoConnected || (mPadConnected[pad] && getGamepadVendor(pad) == 0x057E);
+            nintendoConnected = nintendoConnected || (mPadConnected[pad] && getGamepadVendor(pad) == NINTENDO);
         }
         mSwitchPro.update(mNow, nintendoConnected);
         mSwitchProSeconds = GetTime() - mNow;
+        CORE_ASSERT(mSwitchProSeconds >= 0.0);
+
         updateGamepads();
+        updateKeys(*pEventSystem);
+        updateMouse(*pEventSystem);
+    }
 
-        bool imguiOwnsKeyboard = false;
-        bool imguiOwnsMouse = false;
-        if (mRespectImGui && ImGui::GetCurrentContext() != nullptr)
-        {
-            imguiOwnsKeyboard = ImGui::GetIO().WantCaptureKeyboard;
-            imguiOwnsMouse = ImGui::GetIO().WantCaptureMouse;
-        }
-
+    void InputSystem::updateKeys(core::EventSystem& events)
+    {
+        CORE_ASSERT(mHeldKeys.size() <= MAX_HELD_KEYS);
         // Releases first, so a key tapped within one frame still reports both
         for (auto it = mHeldKeys.begin(); it != mHeldKeys.end();)
         {
             if (IsKeyReleased(*it) || !IsKeyDown(*it))
             {
-                pEventSystem->fireEvent(KeyboardEvent(*it, InputAction::RELEASED));
+                events.fireEvent(KeyboardEvent(*it, InputAction::RELEASED));
                 it = mHeldKeys.erase(it);
             }
             else
@@ -105,70 +118,98 @@ namespace engine
             }
         }
 
-        for (int key = GetKeyPressed(); key != 0; key = GetKeyPressed())
+        const bool imguiOwnsKeyboard = mRespectImGui && ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantCaptureKeyboard;
+        int key = GetKeyPressed();
+        for (int read = 0; read < MAX_KEYS_PER_FRAME && key != KEY_NULL; read++, key = GetKeyPressed())
         {
             if (imguiOwnsKeyboard)
             {
                 continue;
             }
-
-            KeyboardKey pressed = static_cast<KeyboardKey>(key);
+            const KeyboardKey pressed = static_cast<KeyboardKey>(key);
             if (std::find(mHeldKeys.begin(), mHeldKeys.end(), pressed) == mHeldKeys.end())
             {
                 mHeldKeys.push_back(pressed);
             }
-            pEventSystem->fireEvent(KeyboardEvent(pressed, InputAction::PRESSED));
+            events.fireEvent(KeyboardEvent(pressed, InputAction::PRESSED));
         }
+        CORE_ASSERT(key == KEY_NULL);
+    }
 
-        if (imguiOwnsMouse)
+    void InputSystem::updateMouse(core::EventSystem& events)
+    {
+        if (!CORE_ASSERT(IsWindowReady()))
         {
             return;
         }
-
+        if (mRespectImGui && ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantCaptureMouse)
+        {
+            return;
+        }
         const MouseButton buttons[] = { MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE };
-        Vector2 position = GetMousePosition();
+        const Vector2 position = GetMousePosition();
         for (MouseButton button : buttons)
         {
             if (IsMouseButtonPressed(button))
             {
-                pEventSystem->fireEvent(MouseEvent(position, button, InputAction::PRESSED));
+                events.fireEvent(MouseEvent(position, button, InputAction::PRESSED));
             }
             if (IsMouseButtonReleased(button))
             {
-                pEventSystem->fireEvent(MouseEvent(position, button, InputAction::RELEASED));
+                events.fireEvent(MouseEvent(position, button, InputAction::RELEASED));
             }
         }
     }
 
     void InputSystem::updateGamepads()
     {
+        if (!CORE_ASSERT(IsWindowReady()))
+        {
+            return;
+        }
+
         core::EventSystem* pEventSystem = core::EventSystem::getInstance();
+        if (!CORE_ASSERT(pEventSystem != nullptr))
+        {
+            return;
+        }
         for (int pad = 0; pad < MAX_PADS; ++pad)
         {
-            bool connected = IsGamepadAvailable(pad);
+            const bool connected = IsGamepadAvailable(pad);
             if (connected != mPadConnected[pad])
             {
                 mPadConnected[pad] = connected;
                 pEventSystem->fireEvent(GamepadConnectionEvent(pad, connected));
             }
-            if (!connected)
+            if (connected)
             {
-                continue;
+                updateGamepad(pad, *pEventSystem);
             }
+        }
+    }
 
-            for (int button = GAMEPAD_BUTTON_LEFT_FACE_UP; button <= GAMEPAD_BUTTON_RIGHT_THUMB; ++button)
+    void InputSystem::updateGamepad(int pad, core::EventSystem& events)
+    {
+        if (!CORE_ASSERT(pad >= 0))
+        {
+            return;
+        }
+        if (!CORE_ASSERT(isGamepadConnected(pad)))
+        {
+            return;
+        }
+        for (int button = GAMEPAD_BUTTON_LEFT_FACE_UP; button <= GAMEPAD_BUTTON_RIGHT_THUMB; ++button)
+        {
+            const GamepadButton padButton = static_cast<GamepadButton>(button);
+            if (isGamepadButtonPressed(pad, button))
             {
-                GamepadButton padButton = static_cast<GamepadButton>(button);
-                if (isGamepadButtonPressed(pad, button))
-                {
-                    pEventSystem->fireEvent(GamepadButtonEvent(pad, padButton, InputAction::PRESSED));
-                }
-                bool released = isDirectSwitchPro(pad) ? (!isGamepadButtonDown(pad, button) && switchProButton(mSwitchProBefore, button))
-                                                       : IsGamepadButtonReleased(pad, padButton);
-                if (released)
-                {
-                    pEventSystem->fireEvent(GamepadButtonEvent(pad, padButton, InputAction::RELEASED));
-                }
+                events.fireEvent(GamepadButtonEvent(pad, padButton, InputAction::PRESSED));
+            }
+            const bool released = isDirectSwitchPro(pad) ? (!isGamepadButtonDown(pad, button) && switchProButton(mSwitchProBefore, button))
+                                                         : IsGamepadButtonReleased(pad, padButton);
+            if (released)
+            {
+                events.fireEvent(GamepadButtonEvent(pad, padButton, InputAction::RELEASED));
             }
         }
     }
@@ -180,51 +221,47 @@ namespace engine
 
     int InputSystem::getGamepadVendor(int gamepad) const
     {
-#ifdef ENGINE_HAS_GLFW
-        // raylib numbers gamepads the same way GLFW numbers joysticks.
-        // SDL-style GUIDs hold the vendor in bytes 4 and 5, low byte first.
-        const char* pGuid = glfwGetJoystickGUID(gamepad);
+        CORE_ASSERT(gamepad >= 0);
+        // SDL-style GUIDs hold the vendor in bytes 4 and 5, low byte first
+        const char* pGuid = platform::gamepadGuid(gamepad);
         unsigned int low = 0;
         unsigned int high = 0;
-        if (pGuid == nullptr || std::strlen(pGuid) < 12 || std::sscanf(pGuid + 8, "%2x%2x", &low, &high) != 2)
+        if (pGuid == nullptr || std::strlen(pGuid) < 12 || std::from_chars(pGuid + 8, pGuid + 10, low, 16).ptr != pGuid + 10 ||
+            std::from_chars(pGuid + 10, pGuid + 12, high, 16).ptr != pGuid + 12)
         {
             return 0;
         }
+        CORE_ASSERT(low <= 0xFF && high <= 0xFF);
         return (int)(low | (high << 8));
-#else
-        (void)gamepad;
-        return 0;
-#endif
     }
 
     std::string InputSystem::getGamepadGuid(int gamepad) const
     {
-#ifdef ENGINE_HAS_GLFW
-        const char* pGuid = glfwGetJoystickGUID(gamepad);
+        const char* pGuid = platform::gamepadGuid(gamepad);
         return pGuid == nullptr ? std::string() : std::string(pGuid);
-#else
-        (void)gamepad;
-        return std::string();
-#endif
     }
 
     bool InputSystem::isDirectSwitchPro(int gamepad) const
     {
-        if (!isGamepadConnected(gamepad) || !mSwitchPro.isLive(mNow) || getGamepadVendor(gamepad) != 0x057E)
+        if (!isGamepadConnected(gamepad) || !mSwitchPro.isLive(mNow) || getGamepadVendor(gamepad) != NINTENDO)
         {
             return false;
         }
-#ifdef ENGINE_HAS_GLFW
         // The product sits after the vendor in the ID, low byte first: 0920 is the Pro Controller's 2009
-        const char* pGuid = glfwGetJoystickGUID(gamepad);
+        const char* pGuid = platform::gamepadGuid(gamepad);
         return pGuid != nullptr && std::strlen(pGuid) >= 20 && std::strncmp(pGuid + 16, "0920", 4) == 0;
-#else
-        return false;
-#endif
     }
 
     bool InputSystem::isGamepadButtonDown(int gamepad, int button) const
     {
+        if (!CORE_ASSERT(gamepad >= -1))
+        {
+            return false;
+        }
+        if (!CORE_ASSERT(button >= 0))
+        {
+            return false;
+        }
         if (isDirectSwitchPro(gamepad))
         {
             return switchProButton(mSwitchPro.getState(), button);
@@ -234,6 +271,14 @@ namespace engine
 
     bool InputSystem::isGamepadButtonPressed(int gamepad, int button) const
     {
+        if (!CORE_ASSERT(gamepad >= -1))
+        {
+            return false;
+        }
+        if (!CORE_ASSERT(button >= 0))
+        {
+            return false;
+        }
         if (isDirectSwitchPro(gamepad))
         {
             return switchProButton(mSwitchPro.getState(), button) && !switchProButton(mSwitchProBefore, button);
@@ -243,63 +288,22 @@ namespace engine
 
     bool InputSystem::hasGamepadLayout(int gamepad) const
     {
-        if (isDirectSwitchPro(gamepad))
-        {
-            return true;
-        }
-#ifdef ENGINE_HAS_GLFW
-        return glfwJoystickIsGamepad(gamepad) == GLFW_TRUE;
-#else
-        return isGamepadConnected(gamepad);
-#endif
+        return isDirectSwitchPro(gamepad) || platform::hasGamepadLayout(gamepad);
     }
 
-    std::vector<bool> InputSystem::getRawButtons(int gamepad) const
+    InputSystem::RawButtons InputSystem::getRawButtons(int gamepad) const
     {
-        std::vector<bool> buttons;
-#ifdef ENGINE_HAS_GLFW
-        int count = 0;
-        const unsigned char* pButtons = glfwGetJoystickButtons(gamepad, &count);
-        for (int index = 0; pButtons != nullptr && index < count; ++index)
-        {
-            buttons.push_back(pButtons[index] == GLFW_PRESS);
-        }
-#else
-        (void)gamepad;
-#endif
-        return buttons;
+        return platform::rawButtons(gamepad);
     }
 
-    std::vector<float> InputSystem::getRawAxes(int gamepad) const
+    InputSystem::RawAxes InputSystem::getRawAxes(int gamepad) const
     {
-        std::vector<float> axes;
-#ifdef ENGINE_HAS_GLFW
-        int count = 0;
-        const float* pAxes = glfwGetJoystickAxes(gamepad, &count);
-        for (int index = 0; pAxes != nullptr && index < count; ++index)
-        {
-            axes.push_back(pAxes[index]);
-        }
-#else
-        (void)gamepad;
-#endif
-        return axes;
+        return platform::rawAxes(gamepad);
     }
 
-    std::vector<int> InputSystem::getRawHats(int gamepad) const
+    InputSystem::RawHats InputSystem::getRawHats(int gamepad) const
     {
-        std::vector<int> hats;
-#ifdef ENGINE_HAS_GLFW
-        int count = 0;
-        const unsigned char* pHats = glfwGetJoystickHats(gamepad, &count);
-        for (int index = 0; pHats != nullptr && index < count; ++index)
-        {
-            hats.push_back(pHats[index]);
-        }
-#else
-        (void)gamepad;
-#endif
-        return hats;
+        return platform::rawHats(gamepad);
     }
 
     int InputSystem::getFirstGamepad() const
@@ -314,31 +318,36 @@ namespace engine
         return -1;
     }
 
-    Vector2 InputSystem::getStick(int gamepad, bool rightStick, float deadzone) const
+    Vector2 InputSystem::getStick(int gamepad, Stick stick, float deadzone) const
     {
+        if (!CORE_ASSERT(deadzone >= 0.0f) || !CORE_ASSERT(gamepad >= -1))
+        {
+            return Vector2();
+        }
         if (!isGamepadConnected(gamepad))
         {
             return { 0.0f, 0.0f };
         }
-        Vector2 stick{};
+        const bool isRight = stick == Stick::RIGHT;
+        Vector2 position{};
         if (isDirectSwitchPro(gamepad))
         {
             const SwitchProState& state = mSwitchPro.getState();
-            stick = rightStick ? Vector2{ state.rightX, -state.rightY } : Vector2{ state.leftX, -state.leftY };
+            position = isRight ? Vector2{ state.rightX, -state.rightY } : Vector2{ state.leftX, -state.leftY };
         }
         else
         {
-            GamepadAxis axisX = rightStick ? GAMEPAD_AXIS_RIGHT_X : GAMEPAD_AXIS_LEFT_X;
-            GamepadAxis axisY = rightStick ? GAMEPAD_AXIS_RIGHT_Y : GAMEPAD_AXIS_LEFT_Y;
-            stick = Vector2{ GetGamepadAxisMovement(gamepad, axisX), GetGamepadAxisMovement(gamepad, axisY) };
+            GamepadAxis axisX = isRight ? GAMEPAD_AXIS_RIGHT_X : GAMEPAD_AXIS_LEFT_X;
+            GamepadAxis axisY = isRight ? GAMEPAD_AXIS_RIGHT_Y : GAMEPAD_AXIS_LEFT_Y;
+            position = Vector2{ GetGamepadAxisMovement(gamepad, axisX), GetGamepadAxisMovement(gamepad, axisY) };
         }
 
-        float length = std::sqrt(stick.x * stick.x + stick.y * stick.y);
+        float length = std::sqrt(position.x * position.x + position.y * position.y);
         if (length <= deadzone || deadzone >= 1.0f)
         {
             return { 0.0f, 0.0f };
         }
         float scaled = std::min((length - deadzone) / (1.0f - deadzone), 1.0f);
-        return { stick.x / length * scaled, stick.y / length * scaled };
+        return { position.x / length * scaled, position.y / length * scaled };
     }
 }

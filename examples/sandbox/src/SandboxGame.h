@@ -1,7 +1,6 @@
 #pragma once
 
 #include <memory>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -20,23 +19,8 @@
 #include <engine/Unit.h>
 #include <synth/Roar.h>
 
+#include "Feature.h"
 #include "InputTranslator.h"
-
-#ifdef TEMPLATE_HAS_SOCKETS
-#include <net/LanDiscovery.h>
-#include <net/Packet.h>
-#include <net/TcpSocket.h>
-#include <net/UdpSocket.h>
-#endif
-
-#ifdef TEMPLATE_HAS_RELAY
-#include <net/PeerRoom.h>
-#include <net/RelayClient.h>
-#endif
-
-#ifdef TEMPLATE_HAS_GPU_COMPUTE
-#include <gpu/BallSimulation.h>
-#endif
 
 // A body in the physics playground; the world keeps pointers, so these live on the heap
 enum class PlaygroundShape
@@ -89,27 +73,43 @@ private:
     void resetScene();
     void spawnFlock();
     void createUnitSprites();
+    void loadModels();
     void createSounds();
     void drawRoarGui();
     void plantTrees();
     void handleUnitEvent(const core::Event& theEvent);
     void drawScene();
     void buildPlayground();
+    void clearPlayground();
+    void placePlatform();
+    void stackPlayground();
+    void dropConvexShapes();
+    void hangChain(Vector3 anchor, int links);
     PlaygroundBody* addPlaygroundBox(Vector3 position, Vector3 halfSize, float mass);
     PlaygroundBody* addPlaygroundBall(Vector3 position, float radius, float mass);
-    PlaygroundBody* addPlaygroundConvex(int shapeIndex, Vector3 position, float mass);
+    // Null for a shape that isn't there
+    [[nodiscard]] PlaygroundBody* addPlaygroundConvex(int shapeIndex, Vector3 position, float mass);
     PlaygroundBody* addPlaygroundBody(std::unique_ptr<PlaygroundBody> pBody);
     void removePlaygroundBody(PlaygroundBody* pBody);
     void stepPlayground(double dt);
     void fractureHitBodies();
+    void fractureBody(PlaygroundBody* pBody);
+    void addFragment(const cyclone::BoxFragment& piece, const PlaygroundBody& whole);
+    // The deepest contact touching a body, or its middle
+    cyclone::Vector3 findImpact(const PlaygroundBody& body) const;
     Matrix interpolatedTransform(const PlaygroundBody& body) const;
     void throwBall();
     void dropBallOnGlass();
     void drawPlayground();
+    void drawPlaygroundBody(const PlaygroundBody& body);
+    void drawFlock();
     void drawPlaygroundContacts();
     void drawPlaygroundGui();
+    void drawPhysicsSettings();
+    void drawWorldGui();
     Vector3 getSunDirection() const;
 
+    std::string mRelayUrl;
     std::unique_ptr<InputTranslator> mpTranslator;
     engine::FlyCamera mFlyCamera;
 
@@ -141,6 +141,7 @@ private:
     cyclone::PlaneCollider mCatchFloor;
     cyclone::Explosion mExplosion;
     std::vector<std::unique_ptr<PlaygroundBody>> mPlayBodies;
+    std::vector<PlaygroundBody*> mBroken; // Filled each step
     std::vector<cyclone::ConvexCollider> mConvexShapes;
     std::vector<Model> mConvexModels;
     float mRenderAlpha = 1.0f;
@@ -164,73 +165,5 @@ private:
     engine::Animation mUnitPulse;
     bool mUnitsFrozen = false;
 
-#ifdef TEMPLATE_HAS_SOCKETS
-    void initLoopback();
-    void pollLoopback();
-    void drawSocketGui();
-
-    net::UdpSocket mServer;
-    net::UdpSocket mClient;
-    net::PacketDispatcher mServerDispatcher;
-    net::PacketDispatcher mClientDispatcher;
-    std::uint32_t mPingsSent = 0;
-    std::uint32_t mPongsReceived = 0;
-    double mLastRoundTripMS = 0.0;
-
-    net::TcpListener mTcpListener;
-    std::unique_ptr<net::TcpConnection> mpTcpServerSide;
-    net::TcpConnection mTcpClient;
-    char mChatInput[128] = "";
-    std::vector<std::string> mChatLog;
-
-    net::LanDiscovery mDiscovery;
-    bool mHostOnLan = false;
-#endif
-
-#ifdef TEMPLATE_HAS_GPU_COMPUTE
-    void initBalls();
-    void spawnBalls();
-    void stepBalls(double dt);
-    void updateBalls();
-    void drawBalls();
-    void drawBallGui();
-    void unloadBalls();
-    void setBallsOnGpu(bool useGpu);
-    bool ballsOnGpu() const;
-    const std::vector<gpu::Float4>& getBallSpheres() const;
-
-    gpu::Context mGpu;
-    gpu::CpuBallSimulation mCpuBalls;
-    gpu::GpuBallSimulation mGpuBalls;
-    gpu::BallSettings mBallSettings;
-    bool mWantGpu = true;
-    bool mGpuInitDone = false;
-    int mBallCount = 8000;
-    double mCpuStepMS = 0.0;
-    Mesh mBallMesh{};
-    Material mBallMaterial{};
-    int mBallSunLocation = -1;
-    int mBallRangeLocation = -1;
-    std::vector<Matrix> mBallTransforms;
-#endif
-
-#ifdef TEMPLATE_HAS_RELAY
-    void initRelay();
-    void drawRelayGui();
-
-    net::RelayClient mRelay;
-    char mRelayUrl[128] = "ws://localhost:9000";
-    char mJoinCode[16] = "";
-    std::string mRelayStatus = "Not connected";
-    std::string mLobbyCode;
-    int mPeerResets = 0;
-
-    void pollPeers();
-    void drawPeerGui();
-
-    net::PeerRoom mPeers{ "cpptemplate-sandbox" };
-    std::set<int> mPeerDevices;
-    char mPeerCode[16] = "";
-    std::string mPeerStatus = "Not connected";
-#endif
+    std::vector<std::unique_ptr<Feature>> mFeatures;
 };

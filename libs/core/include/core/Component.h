@@ -34,10 +34,10 @@ namespace core
         virtual void update(double /*dt*/) {}
         virtual void draw() {}
 
-        Entity* getOwner() const { return mpOwner; }
+        [[nodiscard]] Entity* getOwner() const { return mpOwner; }
 
         template<class T>
-        T* getOwnerAs() const
+        [[nodiscard]] T* getOwnerAs() const
         {
             return static_cast<T*>(mpOwner);
         }

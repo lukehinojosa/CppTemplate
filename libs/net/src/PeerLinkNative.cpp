@@ -1,5 +1,3 @@
-#ifndef __EMSCRIPTEN__
-
 #include "net/PeerLink.h"
 
 #include <deque>
@@ -7,8 +5,15 @@
 
 #include <rtc/rtc.hpp>
 
+#include "core/Assert.h"
+
 namespace net
 {
+    namespace
+    {
+        constexpr std::size_t MAX_WAITING = 100000; // More means nobody is calling pollEvent()
+    }
+
     struct PeerLink::Impl
     {
         std::shared_ptr<rtc::PeerConnection> connection;
@@ -47,28 +52,37 @@ namespace net
             return config;
         }
 
-        void watchChannel(const std::shared_ptr<rtc::DataChannel>& channel, std::weak_ptr<PeerLink::Impl> weakImpl, bool reliable)
+        void watchChannel(const std::shared_ptr<rtc::DataChannel>& channel, const std::weak_ptr<PeerLink::Impl>& weakImpl,
+                          Delivery delivery)
         {
-            channel->onOpen([weakImpl]() {
-                if (auto pImpl = weakImpl.lock())
+            if (!CORE_ASSERT(channel != nullptr) || !CORE_ASSERT(!weakImpl.expired()))
+            {
+                return;
+            }
+
+            channel->onOpen([weakImpl]()
+            {
+                if (std::shared_ptr<PeerLink::Impl> pImpl = weakImpl.lock())
                 {
                     pImpl->checkOpen();
                 }
             });
-            channel->onClosed([weakImpl]() {
-                if (auto pImpl = weakImpl.lock())
+            channel->onClosed([weakImpl]()
+            {
+                if (std::shared_ptr<PeerLink::Impl> pImpl = weakImpl.lock())
                 {
                     pImpl->push(PeerEvent{ PeerEventType::CLOSED, {}, {}, false });
                 }
             });
-            channel->onMessage([weakImpl, reliable](rtc::message_variant message) {
-                auto pImpl = weakImpl.lock();
+            channel->onMessage([weakImpl, delivery](rtc::message_variant message)
+            {
+                std::shared_ptr<PeerLink::Impl> pImpl = weakImpl.lock();
                 if (!pImpl || !std::holds_alternative<rtc::binary>(message))
                 {
                     return;
                 }
                 const rtc::binary& bytes = std::get<rtc::binary>(message);
-                PeerEvent event{ PeerEventType::MESSAGE, {}, {}, reliable };
+                PeerEvent event{ PeerEventType::MESSAGE, {}, {}, delivery == Delivery::RELIABLE };
                 event.data.resize(bytes.size());
                 for (std::size_t index = 0; index < bytes.size(); ++index)
                 {
@@ -78,32 +92,52 @@ namespace net
             });
         }
 
+        void sendDescription(PeerLink::Impl& impl)
+        {
+            if (!CORE_ASSERT(impl.connection != nullptr))
+            {
+                return;
+            }
+
+            const std::optional<rtc::Description> description = impl.connection->localDescription();
+            if (!description || impl.descriptionSent)
+            {
+                return;
+            }
+            impl.descriptionSent = true;
+
+            // Our encryption can't read a browser's opening message, which comes in pieces, so we always open
+            const std::string either = "a=setup:actpass";
+            std::string text = std::string(*description);
+            for (std::size_t at = text.find(either); at != std::string::npos; at = text.find(either, at))
+            {
+                text.replace(at, either.size(), "a=setup:active");
+            }
+            impl.push(PeerEvent{ PeerEventType::DESCRIPTION, text, {}, false });
+            CORE_ASSERT(!text.empty());
+        }
+
         void start(const std::shared_ptr<PeerLink::Impl>& pImpl)
         {
+            if (!CORE_ASSERT(pImpl != nullptr) || !CORE_ASSERT(pImpl->connection == nullptr))
+            {
+                return;
+            }
+
             pImpl->connection = std::make_shared<rtc::PeerConnection>(makeConfig());
             std::weak_ptr<PeerLink::Impl> weakImpl = pImpl;
             // The description goes out once gathering is done, so it already lists every way to reach us
-            pImpl->connection->onGatheringStateChange([weakImpl](rtc::PeerConnection::GatheringState state) {
-                auto pImpl = weakImpl.lock();
-                if (!pImpl || state != rtc::PeerConnection::GatheringState::Complete)
+            pImpl->connection->onGatheringStateChange([weakImpl](rtc::PeerConnection::GatheringState state)
+            {
+                const std::shared_ptr<PeerLink::Impl> pImpl = weakImpl.lock();
+                if (pImpl && state == rtc::PeerConnection::GatheringState::Complete)
                 {
-                    return;
-                }
-                auto description = pImpl->connection->localDescription();
-                if (description && !pImpl->descriptionSent)
-                {
-                    pImpl->descriptionSent = true;
-                    std::string text = std::string(*description);
-                    // Our encryption can't read a browser's opening message, which comes in pieces, so we always open
-                    for (std::size_t at = text.find("a=setup:actpass"); at != std::string::npos; at = text.find("a=setup:actpass", at))
-                    {
-                        text.replace(at, 15, "a=setup:active");
-                    }
-                    pImpl->push(PeerEvent{ PeerEventType::DESCRIPTION, text, {}, false });
+                    sendDescription(*pImpl);
                 }
             });
-            pImpl->connection->onStateChange([weakImpl](rtc::PeerConnection::State state) {
-                auto pImpl = weakImpl.lock();
+            pImpl->connection->onStateChange([weakImpl](rtc::PeerConnection::State state)
+            {
+                std::shared_ptr<PeerLink::Impl> pImpl = weakImpl.lock();
                 if (!pImpl)
                 {
                     return;
@@ -117,18 +151,19 @@ namespace net
                     pImpl->push(PeerEvent{ PeerEventType::CLOSED, {}, {}, false });
                 }
             });
-            pImpl->connection->onDataChannel([weakImpl](std::shared_ptr<rtc::DataChannel> channel) {
-                auto pImpl = weakImpl.lock();
+            pImpl->connection->onDataChannel([weakImpl](const std::shared_ptr<rtc::DataChannel>& channel)
+            {
+                std::shared_ptr<PeerLink::Impl> pImpl = weakImpl.lock();
                 if (!pImpl)
                 {
                     return;
                 }
-                bool reliable = channel->label() == "sure";
+                const Delivery delivery = channel->label() == "sure" ? Delivery::RELIABLE : Delivery::UNRELIABLE;
                 {
                     std::lock_guard<std::mutex> lock(pImpl->mutex);
-                    (reliable ? pImpl->sure : pImpl->fast) = channel;
+                    (delivery == Delivery::RELIABLE ? pImpl->sure : pImpl->fast) = channel;
                 }
-                watchChannel(channel, weakImpl, reliable);
+                watchChannel(channel, weakImpl, delivery);
                 pImpl->checkOpen();
             });
         }
@@ -154,8 +189,10 @@ namespace net
             fastInit.reliability.maxRetransmits = 0;
             mpImpl->fast = mpImpl->connection->createDataChannel("fast", fastInit);
             mpImpl->sure = mpImpl->connection->createDataChannel("sure");
-            watchChannel(mpImpl->fast, mpImpl, false);
-            watchChannel(mpImpl->sure, mpImpl, true);
+            CORE_ASSERT(mpImpl->fast != nullptr);
+            CORE_ASSERT(mpImpl->sure != nullptr);
+            watchChannel(mpImpl->fast, mpImpl, Delivery::UNRELIABLE);
+            watchChannel(mpImpl->sure, mpImpl, Delivery::RELIABLE);
         }
         catch (const std::exception& e)
         {
@@ -165,6 +202,10 @@ namespace net
 
     void PeerLink::acceptOffer(const std::string& offer)
     {
+        if (!CORE_ASSERT(mpImpl != nullptr))
+        {
+            return;
+        }
         close();
         try
         {
@@ -179,6 +220,10 @@ namespace net
 
     void PeerLink::acceptAnswer(const std::string& answer)
     {
+        if (!CORE_ASSERT(mpImpl != nullptr))
+        {
+            return;
+        }
         if (!mpImpl->connection)
         {
             return;
@@ -199,12 +244,21 @@ namespace net
         return mpImpl->openSent;
     }
 
-    bool PeerLink::send(const std::uint8_t* data, std::size_t size, bool reliable)
+    bool PeerLink::send(const std::uint8_t* data, std::size_t size, Delivery delivery)
     {
+        if (!CORE_ASSERT(mpImpl != nullptr))
+        {
+            return false;
+        }
+        if (!CORE_ASSERT(data != nullptr || size == 0))
+        {
+            return false;
+        }
+
         std::shared_ptr<rtc::DataChannel> channel;
         {
             std::lock_guard<std::mutex> lock(mpImpl->mutex);
-            channel = reliable ? mpImpl->sure : mpImpl->fast;
+            channel = delivery == Delivery::RELIABLE ? mpImpl->sure : mpImpl->fast;
         }
         if (!channel || !channel->isOpen())
         {
@@ -222,6 +276,11 @@ namespace net
 
     void PeerLink::close()
     {
+        if (!CORE_ASSERT(mpImpl != nullptr))
+        {
+            return;
+        }
+
         std::shared_ptr<rtc::PeerConnection> connection;
         std::shared_ptr<rtc::DataChannel> fast;
         std::shared_ptr<rtc::DataChannel> sure;
@@ -234,7 +293,7 @@ namespace net
             mpImpl->openSent = false;
             mpImpl->descriptionSent = false;
         }
-        for (auto& channel : { fast, sure })
+        for (const std::shared_ptr<rtc::DataChannel>& channel : { fast, sure })
         {
             if (channel)
             {
@@ -256,10 +315,9 @@ namespace net
         {
             return false;
         }
+        CORE_ASSERT(mpImpl->events.size() < MAX_WAITING);
         outEvent = std::move(mpImpl->events.front());
         mpImpl->events.pop_front();
         return true;
     }
 }
-
-#endif

@@ -1,5 +1,9 @@
 #include "contactResolver.h"
 
+#include <cmath>
+
+#include "core/Assert.h"
+
 using namespace cyclone2d;
 
 namespace
@@ -13,6 +17,10 @@ namespace
 
 void ContactResolver::resolveContacts(Contact* contacts, unsigned numContacts, real duration)
 {
+    if (!CORE_ASSERT(contacts != nullptr) || !CORE_ASSERT(std::isfinite(duration)))
+    {
+        return;
+    }
     if (numContacts == 0 || duration <= 0)
     {
         return;
@@ -30,6 +38,11 @@ void ContactResolver::resolveContacts(Contact* contacts, unsigned numContacts, r
 
 void ContactResolver::prepareContacts(const Contact* contacts, unsigned numContacts, real duration)
 {
+    if (!CORE_ASSERT(duration > 0) || !CORE_ASSERT(contacts != nullptr))
+    {
+        return;
+    }
+
     states.resize(numContacts);
     for (unsigned i = 0; i < numContacts; i++)
     {
@@ -76,6 +89,10 @@ void ContactResolver::prepareContacts(const Contact* contacts, unsigned numConta
 
 Vector2 ContactResolver::calculateLocalVelocity(const ContactState& c, int bodyIndex, real duration) const
 {
+    if (!CORE_ASSERT(bodyIndex == 0 || bodyIndex == 1) || !CORE_ASSERT(c.body[bodyIndex] != nullptr))
+    {
+        return Vector2();
+    }
     const RigidBody* body = c.body[bodyIndex];
     const Vector2 velocity = body->getLinearVelocity() + cross(body->getAngularVelocity(), c.relativeContactPosition[bodyIndex]);
     Vector2 contactVelocity(velocity.dot(c.normal), velocity.dot(c.tangent));
@@ -87,6 +104,11 @@ Vector2 ContactResolver::calculateLocalVelocity(const ContactState& c, int bodyI
 
 void ContactResolver::calculateDesiredDeltaVelocity(ContactState& c, real duration) const
 {
+    if (!CORE_ASSERT(duration > 0) || !CORE_ASSERT(c.body[0] != nullptr))
+    {
+        return;
+    }
+
     // Closing speed caused only by this frame's acceleration: a resting contact, not an impact (microcollisions)
     real velocityFromAcc = 0;
     if (c.body[0]->isAwake())
@@ -108,6 +130,10 @@ void ContactResolver::calculateDesiredDeltaVelocity(ContactState& c, real durati
 
 void ContactResolver::matchAwakeState(ContactState& c)
 {
+    if (!CORE_ASSERT(c.body[0] != nullptr) || !CORE_ASSERT(c.body[0] != c.body[1]))
+    {
+        return;
+    }
     if (c.body[1] == nullptr)
     {
         return;
@@ -122,6 +148,11 @@ void ContactResolver::matchAwakeState(ContactState& c)
 
 Vector2 ContactResolver::calculateFrictionlessImpulse(const ContactState& c) const
 {
+    if (!CORE_ASSERT(isUnit(c.normal)) || !CORE_ASSERT(std::isfinite(c.desiredDeltaVelocity)))
+    {
+        return Vector2();
+    }
+
     // Velocity change along the normal for a unit impulse: linear part plus the spin it causes
     real deltaVelocity = 0;
     for (int b = 0; b < 2; b++)
@@ -143,6 +174,11 @@ Vector2 ContactResolver::calculateFrictionlessImpulse(const ContactState& c) con
 
 Vector2 ContactResolver::calculateFrictionImpulse(const ContactState& c) const
 {
+    if (!CORE_ASSERT(isUnit(c.normal) && isUnit(c.tangent)) || !CORE_ASSERT(c.friction >= 0))
+    {
+        return Vector2();
+    }
+
     // How much a unit impulse along the normal and along the tangent changes the velocity along each
     real knn = 0;
     real knt = 0;
@@ -189,6 +225,7 @@ Vector2 ContactResolver::calculateFrictionImpulse(const ContactState& c) const
 
 void ContactResolver::applyVelocityChange(ContactState& c, Vector2 velocityChange[2], real rotationChange[2]) const
 {
+    CORE_ASSERT(c.friction >= 0);
     for (int b = 0; b < 2; b++)
     {
         velocityChange[b].clear();
@@ -198,6 +235,7 @@ void ContactResolver::applyVelocityChange(ContactState& c, Vector2 velocityChang
     const Vector2 impulseContact = c.friction == 0 ? calculateFrictionlessImpulse(c) : calculateFrictionImpulse(c);
     const Vector2 impulse = c.normal * impulseContact.x + c.tangent * impulseContact.y;
 
+    CORE_ASSERT(isFinite(impulse));
     // The second body gets the equal and opposite impulse
     for (int b = 0; b < 2; b++)
     {
@@ -216,6 +254,8 @@ void ContactResolver::applyVelocityChange(ContactState& c, Vector2 velocityChang
 
 void ContactResolver::applyPositionChange(ContactState& c, Vector2 linearChange[2], real angularChange[2], real penetration) const
 {
+    CORE_ASSERT(penetration >= 0);
+    CORE_ASSERT(isUnit(c.normal));
     // How easily each body moves and turns at the contact point decides its share of the fix
     real angularInertia[2] = { 0, 0 };
     real linearInertia[2] = { 0, 0 };
@@ -271,48 +311,50 @@ void ContactResolver::applyPositionChange(ContactState& c, Vector2 linearChange[
     }
 }
 
+ContactResolver::ContactState* ContactResolver::findWorst(real ContactState::* value, real smallest)
+{
+    if (!CORE_ASSERT(value != nullptr) || !CORE_ASSERT(smallest >= 0))
+    {
+        return nullptr;
+    }
+    real max = smallest;
+    ContactState* worst = nullptr;
+    for (ContactState& state : states)
+    {
+        if (state.body[0] != nullptr && state.*value > max)
+        {
+            max = state.*value;
+            worst = &state;
+        }
+    }
+    return worst;
+}
+
 void ContactResolver::adjustPositions()
 {
-    const unsigned count = (unsigned)states.size();
-    const unsigned limit = positionIterations > 0 ? positionIterations : count * 32;
+    const unsigned limit = positionIterations > 0 ? positionIterations : (unsigned)states.size() * 32;
+    CORE_ASSERT(positionEpsilon >= 0);
     Vector2 linearChange[2];
-    real angularChange[2];
-    positionIterationsUsed = 0;
-    while (positionIterationsUsed < limit)
+    real angularChange[2] = { 0, 0 };
+    for (positionIterationsUsed = 0; positionIterationsUsed < limit; positionIterationsUsed++)
     {
         // The deepest contact first
-        real max = positionEpsilon;
-        unsigned index = count;
-        for (unsigned i = 0; i < count; i++)
-        {
-            if (states[i].body[0] != nullptr && states[i].penetration > max)
-            {
-                max = states[i].penetration;
-                index = i;
-            }
-        }
-        if (index == count)
+        ContactState* resolved = findWorst(&ContactState::penetration, positionEpsilon);
+        if (resolved == nullptr)
         {
             break;
         }
-
-        ContactState& resolved = states[index];
-        matchAwakeState(resolved);
-        applyPositionChange(resolved, linearChange, angularChange, max);
+        matchAwakeState(*resolved);
+        applyPositionChange(*resolved, linearChange, angularChange, resolved->penetration);
 
         // Moving those bodies changed the depth of every other contact that shares them
-        RigidBody* const moved[2] = { resolved.body[0], resolved.body[1] };
         for (ContactState& other : states)
         {
             for (int b = 0; b < 2; b++)
             {
-                if (other.body[b] == nullptr)
+                for (int d = 0; d < 2 && other.body[b] != nullptr; d++)
                 {
-                    continue;
-                }
-                for (int d = 0; d < 2; d++)
-                {
-                    if (other.body[b] == moved[d])
+                    if (other.body[b] == resolved->body[d])
                     {
                         const Vector2 deltaPosition = linearChange[d] + cross(angularChange[d], other.relativeContactPosition[b]);
                         other.penetration += deltaPosition.dot(other.normal) * (b == 1 ? (real)1 : (real)-1);
@@ -320,52 +362,35 @@ void ContactResolver::adjustPositions()
                 }
             }
         }
-        positionIterationsUsed++;
     }
+    CORE_ASSERT(positionIterationsUsed <= limit);
 }
 
 void ContactResolver::adjustVelocities(real duration)
 {
-    const unsigned count = (unsigned)states.size();
-    const unsigned limit = velocityIterations > 0 ? velocityIterations : count * 32;
+    const unsigned limit = velocityIterations > 0 ? velocityIterations : (unsigned)states.size() * 32;
+    CORE_ASSERT(velocityEpsilon >= 0);
     Vector2 velocityChange[2];
-    real rotationChange[2];
-    velocityIterationsUsed = 0;
-    while (velocityIterationsUsed < limit)
+    real rotationChange[2] = { 0, 0 };
+    for (velocityIterationsUsed = 0; velocityIterationsUsed < limit; velocityIterationsUsed++)
     {
         // The contact that most needs its velocity changed first
-        real max = velocityEpsilon;
-        unsigned index = count;
-        for (unsigned i = 0; i < count; i++)
-        {
-            if (states[i].body[0] != nullptr && states[i].desiredDeltaVelocity > max)
-            {
-                max = states[i].desiredDeltaVelocity;
-                index = i;
-            }
-        }
-        if (index == count)
+        ContactState* resolved = findWorst(&ContactState::desiredDeltaVelocity, velocityEpsilon);
+        if (resolved == nullptr)
         {
             break;
         }
-
-        ContactState& resolved = states[index];
-        matchAwakeState(resolved);
-        applyVelocityChange(resolved, velocityChange, rotationChange);
+        matchAwakeState(*resolved);
+        applyVelocityChange(*resolved, velocityChange, rotationChange);
 
         // Recompute the closing velocity of every contact sharing those bodies
-        RigidBody* const changed[2] = { resolved.body[0], resolved.body[1] };
         for (ContactState& other : states)
         {
             for (int b = 0; b < 2; b++)
             {
-                if (other.body[b] == nullptr)
+                for (int d = 0; d < 2 && other.body[b] != nullptr; d++)
                 {
-                    continue;
-                }
-                for (int d = 0; d < 2; d++)
-                {
-                    if (other.body[b] == changed[d])
+                    if (other.body[b] == resolved->body[d])
                     {
                         const Vector2 deltaVel = velocityChange[d] + cross(rotationChange[d], other.relativeContactPosition[b]);
                         const real sign = b == 1 ? (real)-1 : (real)1;
@@ -375,6 +400,6 @@ void ContactResolver::adjustVelocities(real duration)
                 }
             }
         }
-        velocityIterationsUsed++;
     }
+    CORE_ASSERT(velocityIterationsUsed <= limit);
 }

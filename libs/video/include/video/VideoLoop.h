@@ -12,9 +12,9 @@ namespace video
     {
     public:
         // False when the file is missing or isn't a video, leaving nothing to draw
-        bool load(const char* path);
+        [[nodiscard]] bool load(const char* path);
         void unload();
-        bool ready() const { return mpVideo != nullptr; }
+        [[nodiscard]] bool ready() const { return mpVideo != nullptr; }
 
         // Moves the clip on by the time passed, starting it over at the end
         void update(double dt);

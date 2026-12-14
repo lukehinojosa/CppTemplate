@@ -4,38 +4,33 @@
 
 #include <raylib.h>
 
+#include "Platform.h"
 #include "engine/Touch.h"
-
-#ifdef __EMSCRIPTEN__
-#include <emscripten/emscripten.h>
-
-EM_JS(double, jsPixelDensity, (), {
-    return Math.min(Math.max(window.devicePixelRatio || 1, 1), 3);
-});
-#endif
+#include "core/Assert.h"
 
 namespace engine
 {
-    float uiScaleFor(int width, int height, bool forTouch)
+    float uiScaleFor(int width, int height, Pointer pointer)
     {
+        if (!CORE_ASSERT(width >= 0) || !CORE_ASSERT(height >= 0))
+        {
+            return 1.0f;
+        }
         if (width <= 0 || height <= 0)
         {
             return 1.0f;
         }
-        return std::min((float)width / (forTouch ? TOUCH_UI_WIDTH : UI_WIDTH), (float)height / (forTouch ? TOUCH_UI_HEIGHT : UI_HEIGHT));
+        const bool isTouch = pointer == Pointer::FINGER;
+        return std::min((float)width / (isTouch ? TOUCH_UI_WIDTH : UI_WIDTH), (float)height / (isTouch ? TOUCH_UI_HEIGHT : UI_HEIGHT));
     }
 
     float uiScale()
     {
-        return uiScaleFor(GetScreenWidth(), GetScreenHeight(), touch().isPrimary());
+        return uiScaleFor(GetScreenWidth(), GetScreenHeight(), touch().isPrimary() ? Pointer::FINGER : Pointer::MOUSE);
     }
 
     float pixelDensity()
     {
-#ifdef __EMSCRIPTEN__
-        return (float)jsPixelDensity();
-#else
-        return 1.0f;
-#endif
+        return platform::pixelDensity();
     }
 }

@@ -1,10 +1,16 @@
 #include "octree.h"
 
+#include <algorithm>
+#include <cmath>
+#include "core/Assert.h"
+#include "core/FixedVector.h"
+
 using namespace cyclone;
 
 Octree::Octree(const BoundingBox& bounds, size_t capacity, int maxDepth)
-    : m_capacity(capacity == 0 ? 1 : capacity), m_maxDepth(maxDepth < 0 ? 0 : maxDepth)
+    : m_capacity(capacity == 0 ? 1 : capacity), m_maxDepth(std::clamp(maxDepth, 0, kDeepest))
 {
+    CORE_ASSERT(bounds.min.x < bounds.max.x && bounds.min.y < bounds.max.y && bounds.min.z < bounds.max.z);
     allocNode(bounds); // The root, at index 0
 }
 
@@ -17,6 +23,7 @@ int Octree::allocNode(const BoundingBox& bounds)
     }
 
     const int index = (int)m_nodeCount++;
+    CORE_ASSERT(m_nodeCount <= m_nodes.size());
     Node& node = m_nodes[index];
     node.bounds = bounds;
     node.items.clear(); // Keeps the vector's capacity for reuse
@@ -30,12 +37,16 @@ int Octree::allocNode(const BoundingBox& bounds)
 
 bool Octree::insert(const OctreeItem& item)
 {
+    if (!CORE_ASSERT(isFinite(item.position)))
+    {
+        return false;
+    }
     if (!m_nodes[0].bounds.contains(item.position))
     {
         return false;
     }
 
-    insertInto(0, item, 0);
+    m_nodes[findLeafFor(item)].items.push_back(item);
     m_itemCount++;
     return true;
 }
@@ -55,44 +66,37 @@ void Octree::clear(const BoundingBox& bounds)
     m_itemCount = 0;
 }
 
-void Octree::insertInto(int nodeIndex, const OctreeItem& item, int depth)
+int Octree::findLeafFor(const OctreeItem& item)
 {
-    // Not a leaf, so pass it down to the child it's in
-    if (!m_nodes[nodeIndex].leaf)
+    int index = 0;
+    for (int depth = 0; depth <= m_maxDepth; depth++)
     {
-        const int octant = octantOf(m_nodes[nodeIndex], item.position);
-        insertInto(m_nodes[nodeIndex].children[octant], item, depth + 1);
-        return;
-    }
-
-    // A leaf with room, or one at the max depth that has to take it anyway
-    if (m_nodes[nodeIndex].items.size() < m_capacity || depth >= m_maxDepth)
-    {
-        m_nodes[nodeIndex].items.push_back(item);
-        return;
-    }
-
-    // The leaf is full but can still split: subdivide and push its items down. That can move m_nodes, so the
-    // node is looked up again by index afterwards.
-    subdivide(nodeIndex);
-    {
-        Node& node = m_nodes[nodeIndex];
-        for (const OctreeItem& existing : node.items)
+        if (m_nodes[index].leaf)
         {
-            const int octant = octantOf(node, existing.position);
-            // Adding to a child's item vector never resizes m_nodes, so node
-            // (and the items being looped over) stay valid
-            m_nodes[node.children[octant]].items.push_back(existing);
+            // A leaf with room, or one at the max depth that has to take it anyway
+            if (m_nodes[index].items.size() < m_capacity || depth == m_maxDepth)
+            {
+                return index;
+            }
+            subdivide(index);
         }
-        node.items.clear(); // Keeps the vector's capacity for reuse
+        index = m_nodes[index].children[octantOf(m_nodes[index], item.position)];
+        if (!CORE_ASSERT(index != kNone))
+        {
+            return 0;
+        }
     }
-
-    const int octant = octantOf(m_nodes[nodeIndex], item.position);
-    insertInto(m_nodes[nodeIndex].children[octant], item, depth + 1);
+    CORE_ASSERT(m_nodes[index].leaf);
+    return index;
 }
 
 void Octree::subdivide(int nodeIndex)
 {
+    if (!CORE_ASSERT(nodeIndex >= 0 && nodeIndex < (int)m_nodeCount) || !CORE_ASSERT(m_nodes[nodeIndex].leaf))
+    {
+        return;
+    }
+
     // Copy the parent's bounds first, since allocating the children can move
     // m_nodes in memory
     const BoundingBox parent = m_nodes[nodeIndex].bounds;
@@ -115,10 +119,24 @@ void Octree::subdivide(int nodeIndex)
         node.children[i] = children[i];
     }
     node.leaf = false;
+
+    for (const OctreeItem& item : node.items)
+    {
+        // Adding to a child's item vector never resizes m_nodes, so node
+        // (and the items being looped over) stay valid
+        m_nodes[node.children[octantOf(node, item.position)]].items.push_back(item);
+    }
+    node.items.clear(); // Keeps the vector's capacity for reuse
 }
 
 int Octree::octantOf(const Node& node, Vector3 p)
 {
+    CORE_ASSERT(!node.leaf);
+    if (!CORE_ASSERT(std::isfinite(p.x + p.y + p.z)))
+    {
+        return 0;
+    }
+
     const Vector3 c = node.bounds.center();
     int octant = 0;
     if (p.x >= c.x)
@@ -138,33 +156,32 @@ int Octree::octantOf(const Node& node, Vector3 p)
 
 void Octree::queryRange(const BoundingBox& range, std::vector<OctreeItem>& out) const
 {
-    queryNode(0, range, out);
-}
-
-void Octree::queryNode(int nodeIndex, const BoundingBox& range, std::vector<OctreeItem>& out) const
-{
-    const Node& node = m_nodes[nodeIndex];
-
-    // Skip the whole subtree if its space misses the range
-    if (!node.bounds.intersects(range))
+    core::FixedVector<int, (std::size_t)kDeepest * 7 + 8> stack;
+    bool hasRoom = stack.push(0);
+    // Bounded: a node is visited once, from its one parent
+    while (!stack.empty() && CORE_ASSERT(hasRoom))
     {
-        return;
-    }
-
-    if (node.leaf)
-    {
-        for (const OctreeItem& item : node.items)
+        const Node& node = m_nodes[stack.pop()];
+        // Skip the whole subtree if its space misses the range
+        if (!node.bounds.intersects(range))
         {
-            if (range.contains(item.position))
-            {
-                out.push_back(item);
-            }
+            continue;
         }
-        return;
-    }
-
-    for (int child : node.children)
-    {
-        queryNode(child, range, out);
+        if (node.leaf)
+        {
+            for (const OctreeItem& item : node.items)
+            {
+                if (range.contains(item.position))
+                {
+                    out.push_back(item);
+                }
+            }
+            continue;
+        }
+        for (int i = 7; i >= 0; i--)
+        {
+            CORE_ASSERT(node.children[i] != kNone);
+            hasRoom = stack.push(node.children[i]) && hasRoom;
+        }
     }
 }

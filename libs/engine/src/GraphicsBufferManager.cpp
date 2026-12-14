@@ -1,10 +1,12 @@
 #include "engine/GraphicsBufferManager.h"
 
+#include "core/Assert.h"
+
 namespace engine
 {
     GraphicsBuffer* GraphicsBufferManager::loadBuffer(const std::string& key, const std::string& filename)
     {
-        auto pBuffer = std::make_unique<GraphicsBuffer>(filename);
+        std::unique_ptr<GraphicsBuffer> pBuffer = std::make_unique<GraphicsBuffer>(filename);
         if (!pBuffer->isValid())
         {
             return nullptr;
@@ -14,6 +16,10 @@ namespace engine
 
     GraphicsBuffer* GraphicsBufferManager::addBuffer(const std::string& key, std::unique_ptr<GraphicsBuffer> pBuffer)
     {
+        if (!CORE_ASSERT(pBuffer != nullptr) || !CORE_ASSERT(!key.empty()))
+        {
+            return nullptr;
+        }
         GraphicsBuffer* pRaw = pBuffer.get();
         mBuffers[key] = std::move(pBuffer);
         return pRaw;

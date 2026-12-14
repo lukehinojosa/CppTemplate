@@ -3,8 +3,14 @@
 
 #include <core/EventSystem.h>
 
+#include "core/Assert.h"
+
 InputTranslator::InputTranslator()
 {
+    if (!CORE_ASSERT(core::EventSystem::getInstance() != nullptr))
+    {
+        return;
+    }
     core::EventSystem* pEventSystem = core::EventSystem::getInstance();
     pEventSystem->addListener(engine::KEYBOARD_EVENT, this);
     pEventSystem->addListener(engine::MOUSE_EVENT, this);
@@ -12,38 +18,42 @@ InputTranslator::InputTranslator()
 
 void InputTranslator::handleEvent(const core::Event& theEvent)
 {
-    core::EventSystem* pEventSystem = core::EventSystem::getInstance();
-
     if (theEvent.getType() == engine::MOUSE_EVENT)
     {
-        const auto& mouseEvent = static_cast<const engine::MouseEvent&>(theEvent);
-        if (mouseEvent.getAction() != engine::InputAction::PRESSED)
-        {
-            return;
-        }
-        if (mouseEvent.getButton() == MOUSE_BUTTON_LEFT)
-        {
-            pEventSystem->fireEvent(UnitPositionEvent(ADD_UNIT, mouseEvent.getPosition()));
-        }
-        else if (mouseEvent.getButton() == MOUSE_BUTTON_MIDDLE)
-        {
-            pEventSystem->fireEvent(UnitPositionEvent(DELETE_UNIT_AT, mouseEvent.getPosition()));
-        }
-        return;
+        handleMouse(static_cast<const engine::MouseEvent&>(theEvent));
     }
+    else if (theEvent.getType() == engine::KEYBOARD_EVENT)
+    {
+        handleKey(static_cast<const engine::KeyboardEvent&>(theEvent));
+    }
+}
 
-    if (theEvent.getType() != engine::KEYBOARD_EVENT)
+void InputTranslator::handleMouse(const engine::MouseEvent& theEvent) const
+{
+    CORE_ASSERT(theEvent.getButton() >= 0);
+    core::EventSystem* pEventSystem = core::EventSystem::getInstance();
+    if (!CORE_ASSERT(pEventSystem != nullptr) || theEvent.getAction() != engine::InputAction::PRESSED)
     {
         return;
     }
+    if (theEvent.getButton() == MOUSE_BUTTON_LEFT)
+    {
+        pEventSystem->fireEvent(UnitPositionEvent(ADD_UNIT, theEvent.getPosition()));
+    }
+    else if (theEvent.getButton() == MOUSE_BUTTON_MIDDLE)
+    {
+        pEventSystem->fireEvent(UnitPositionEvent(DELETE_UNIT_AT, theEvent.getPosition()));
+    }
+}
 
-    const auto& keyEvent = static_cast<const engine::KeyboardEvent&>(theEvent);
-    if (keyEvent.getAction() != engine::InputAction::PRESSED)
+void InputTranslator::handleKey(const engine::KeyboardEvent& theEvent) const
+{
+    core::EventSystem* pEventSystem = core::EventSystem::getInstance();
+    if (!CORE_ASSERT(pEventSystem != nullptr) || theEvent.getAction() != engine::InputAction::PRESSED)
     {
         return;
     }
-
-    switch (keyEvent.getKey())
+    switch (theEvent.getKey())
     {
     case KEY_ESCAPE:
         pEventSystem->fireEvent(core::Event(QUIT_GAME));

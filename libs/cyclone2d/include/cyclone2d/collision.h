@@ -35,7 +35,7 @@ namespace cyclone2d
         real getBoundingRadius() const;
 
         // Whether a world point is inside the shape, using the transform from the last updateInternals()
-        bool containsPoint(const Vector2& worldPoint) const;
+        [[nodiscard]] bool containsPoint(const Vector2& worldPoint) const;
 
     protected:
         explicit Collider(ColliderType type, RigidBody* body = nullptr) : type(type), pBody(body) {}
@@ -76,7 +76,8 @@ namespace cyclone2d
         // The moment of inertia of the solid shape with this mass, about its own origin
         real computeInertia(real mass) const;
 
-        real getBoundingRadius() const { return boundingRadius; }
+        // How far the furthest corner is from the origin
+        real getCornerReach() const { return boundingRadius; }
 
     private:
         std::vector<Vector2> vertices; // Counter-clockwise
@@ -138,7 +139,7 @@ namespace cyclone2d
         void addContacts(int num);
 
         // Fills in the next contact and adds it; null when the array is full
-        Contact* addContact(RigidBody* a, RigidBody* b, const Vector2& point, const Vector2& normal, real penetration);
+        [[nodiscard]] Contact* addContact(RigidBody* a, RigidBody* b, const Vector2& point, const Vector2& normal, real penetration);
     };
 
     // Contact generation between pairs of shapes. Each test returns how many contacts it added; call each collider's
@@ -195,6 +196,6 @@ namespace cyclone2d
         real solvePosition() const;
 
         // A sleeping body on an awake one is woken; returns false when nothing on the joint can move
-        bool prepare() const;
+        [[nodiscard]] bool prepare() const;
     };
 }

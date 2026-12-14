@@ -1,10 +1,11 @@
 #pragma once
 
-#include <cassert>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
+#include "core/Assert.h"
 
 namespace net
 {
@@ -15,13 +16,17 @@ namespace net
         // Writes the lowest `bits` bits of value (1 to 32)
         void writeBits(std::uint32_t value, int bits)
         {
-            assert(bits >= 1 && bits <= 32);
+            if (!CORE_ASSERT(bits >= 1 && bits <= 32) || !CORE_ASSERT(mScratchBits < 8))
+            {
+                return;
+            }
 
             std::uint64_t mask = (bits == 32) ? 0xFFFFFFFFull : ((1ull << bits) - 1);
             mScratch |= (static_cast<std::uint64_t>(value) & mask) << mScratchBits;
             mScratchBits += bits;
             mTotalBits += bits;
 
+            // Bounded: takes 8 bits out each time, and there are never more than 64
             while (mScratchBits >= 8)
             {
                 mBuffer.push_back(static_cast<std::uint8_t>(mScratch & 0xFF));
@@ -30,10 +35,7 @@ namespace net
             }
         }
 
-        void writeBool(bool value)
-        {
-            writeBits(value ? 1u : 0u, 1);
-        }
+        void writeBool(bool value) { writeBits(value ? 1u : 0u, 1); }
 
         // Pads the last partial byte with zeros; call before reading data() or size()
         void flush()
@@ -51,6 +53,11 @@ namespace net
         void writeBytes(const std::uint8_t* data, std::size_t length)
         {
             flush();
+            if (length == 0 || !CORE_ASSERT(data != nullptr))
+            {
+                return;
+            }
+            CORE_ASSERT(mTotalBits % 8 == 0);
             mBuffer.insert(mBuffer.end(), data, data + length);
             mTotalBits += length * 8;
         }
@@ -71,13 +78,17 @@ namespace net
     class BitReader
     {
     public:
-        BitReader(const std::uint8_t* data, std::size_t size) : mpData(data), mSize(size) {}
+        BitReader(const std::uint8_t* data, std::size_t size) : mpData(data), mSize(data != nullptr ? size : 0) {}
 
         // Reading past the end returns zeros and sets hasOverflowed()
         std::uint32_t readBits(int bits)
         {
-            assert(bits >= 1 && bits <= 32);
+            if (!CORE_ASSERT(bits >= 1 && bits <= 32) || !CORE_ASSERT(mByteOffset <= mSize))
+            {
+                return 0;
+            }
 
+            // Bounded: puts 8 bits in each time, or stops
             while (mScratchBits < bits)
             {
                 if (mByteOffset >= mSize)
@@ -98,16 +109,18 @@ namespace net
             return result;
         }
 
-        bool readBool()
-        {
-            return readBits(1) != 0;
-        }
+        [[nodiscard]] bool readBool() { return readBits(1) != 0; }
 
         // Drops leftover bits of the current byte to match BitWriter::writeBytes
         void readBytes(std::uint8_t* out, std::size_t length)
         {
             mScratch = 0;
             mScratchBits = 0;
+            if (length == 0 || !CORE_ASSERT(out != nullptr))
+            {
+                return;
+            }
+            CORE_ASSERT(mByteOffset <= mSize);
             for (std::size_t i = 0; i < length; i++)
             {
                 if (mByteOffset >= mSize)
@@ -122,11 +135,11 @@ namespace net
         }
 
         std::size_t bitsRead() const { return mTotalBitsRead; }
-        bool hasOverflowed() const { return mOverflowed; }
+        [[nodiscard]] bool hasOverflowed() const { return mOverflowed; }
 
     private:
-        const std::uint8_t* mpData;
-        std::size_t mSize;
+        const std::uint8_t* mpData = nullptr;
+        std::size_t mSize = 0;
         std::size_t mByteOffset = 0;
         std::uint64_t mScratch = 0;
         int mScratchBits = 0;
@@ -134,21 +147,19 @@ namespace net
         bool mOverflowed = false;
     };
 
-    template<typename T>
-    concept IsWriter = requires(T& stream, std::uint32_t value, int bits, bool flag)
-    {
+    template <typename T>
+    concept IsWriter = requires(T& stream, std::uint32_t value, int bits, bool flag) {
         { stream.writeBits(value, bits) };
         { stream.writeBool(flag) };
         { stream.flush() };
     };
 
-    template<typename T>
-    concept IsReader = requires(T& stream, int bits)
-    {
+    template <typename T>
+    concept IsReader = requires(T& stream, int bits) {
         { stream.readBits(bits) } -> std::convertible_to<std::uint32_t>;
         { stream.readBool() } -> std::convertible_to<bool>;
     };
 
-    template<typename T>
+    template <typename T>
     concept IsStream = IsWriter<T> || IsReader<T>;
 }

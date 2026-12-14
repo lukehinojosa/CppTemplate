@@ -15,7 +15,7 @@ namespace engine
     public:
         struct Copy
         {
-            Matrix transform;
+            Matrix transform{};
             Color color = WHITE;
         };
 
@@ -31,6 +31,9 @@ namespace engine
         void draw() const;
 
     private:
+        // Points the shader's input at this place to the buffer of copies, moving on by one for each
+        void connectCopies(unsigned int location);
+
         Mesh mMesh{};
         Shader mShader{};
         unsigned int mBuffer = 0;

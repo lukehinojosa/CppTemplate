@@ -16,16 +16,14 @@
 #include <engine/Storage.h>
 #include <engine/Unit.h>
 
-#ifdef TEMPLATE_HAS_CONFIG
 #include <core/Config.h>
-#endif
 
 namespace
 {
     // Sprites without a buffer: enough for timing and hit tests, no GPU needed
-    engine::Animation makeAnimation(int frames, bool loop, double fps, float size = 10.0f)
+    engine::Animation makeAnimation(int frames, engine::Playback playback, double fps, float size = 10.0f)
     {
-        engine::Animation animation(loop, fps);
+        engine::Animation animation(playback, fps);
         for (int i = 0; i < frames; i++)
         {
             animation.addSprite(engine::Sprite(nullptr, Rectangle{ i * size, 0.0f, size, size }));
@@ -36,7 +34,7 @@ namespace
 
 TEST_CASE("Animation advances at its frame rate and loops")
 {
-    engine::Animation animation = makeAnimation(4, true, 10.0);
+    engine::Animation animation = makeAnimation(4, engine::Playback::LOOP, 10.0);
     animation.update(0.05);
     CHECK(animation.getCurrentFrame() == 0);
     animation.update(0.06);
@@ -50,7 +48,7 @@ TEST_CASE("Animation advances at its frame rate and loops")
 
 TEST_CASE("A non-looping animation holds its last frame")
 {
-    engine::Animation animation = makeAnimation(3, false, 10.0);
+    engine::Animation animation = makeAnimation(3, engine::Playback::ONCE, 10.0);
     animation.update(5.0);
     CHECK(animation.getCurrentFrame() == 2);
     CHECK(animation.isFinished());
@@ -68,8 +66,8 @@ TEST_CASE("An empty animation is safe to update and draw from")
 TEST_CASE("UnitManager hit-tests the top unit and toggles animations")
 {
     engine::UnitManager units;
-    engine::Animation primary = makeAnimation(2, true, 10.0, 20.0f);
-    engine::Animation alternate = makeAnimation(2, true, 10.0, 40.0f);
+    engine::Animation primary = makeAnimation(2, engine::Playback::LOOP, 10.0, 20.0f);
+    engine::Animation alternate = makeAnimation(2, engine::Playback::LOOP, 10.0, 40.0f);
 
     engine::Unit* pFirst = units.addUnit({ 100, 100 }, primary, alternate);
     engine::Unit* pSecond = units.addUnit({ 105, 100 }, primary, alternate);
@@ -206,7 +204,7 @@ TEST_CASE("The GUI takes up the same share of every screen of one shape, and fit
     CHECK(engine::uiScaleFor(2560, 1440) == doctest::Approx(2.0f));
     CHECK(engine::uiScaleFor(3440, 1440) == doctest::Approx(2.0f));
     CHECK(engine::uiScaleFor(1280, 1440) == doctest::Approx(1.0f));
-    CHECK(engine::uiScaleFor(1920, 1080, true) == doctest::Approx(2.0f)); // bigger for fingers
+    CHECK(engine::uiScaleFor(1920, 1080, engine::Pointer::FINGER) == doctest::Approx(2.0f)); // bigger for fingers
     CHECK(engine::uiScaleFor(0, 0) == doctest::Approx(1.0f)); // before there's a window
 }
 
@@ -238,7 +236,6 @@ TEST_CASE("A controller's brand comes from its vendor, or else its name")
     CHECK(engine::padBrandFrom(0, "Some Gamepad") == engine::PadBrand::XBOX);
 }
 
-#ifdef TEMPLATE_HAS_CONFIG
 TEST_CASE("A settings file changes bindings, and a name it gets wrong keeps the old ones")
 {
     const std::filesystem::path path = std::filesystem::temp_directory_path() / "cpptemplate_bindings.yaml";
@@ -261,7 +258,6 @@ TEST_CASE("A settings file changes bindings, and a name it gets wrong keeps the 
     CHECK(bindings.getKeys("duck") == std::vector<int>{ KEY_S });
     CHECK(bindings.getPadLabel("duck", engine::PadBrand::XBOX).empty());
 }
-#endif
 
 TEST_CASE("Samples become a wave without wrapping round")
 {

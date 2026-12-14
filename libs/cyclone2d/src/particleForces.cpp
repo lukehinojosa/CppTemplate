@@ -2,16 +2,22 @@
 
 #include <algorithm>
 
+#include "core/Assert.h"
+
 using namespace cyclone2d;
 
 namespace
 {
     Vector2 springForce(const Vector2& position, const Vector2& velocity, const Vector2& otherPosition, const Vector2& otherVelocity,
-                        real springConstant, real restLength, real damping, bool isBungee)
+                        real springConstant, real restLength, real damping, SpringKind kind)
     {
+        if (!CORE_ASSERT(restLength >= 0) || !CORE_ASSERT(isFinite(position) && isFinite(otherPosition)))
+        {
+            return Vector2();
+        }
         const Vector2 delta = position - otherPosition;
         const real length = delta.magnitude();
-        if (length <= 0 || (isBungee && length <= restLength))
+        if (length <= 0 || (kind == SpringKind::BUNGEE && length <= restLength))
         {
             return Vector2();
         }
@@ -23,29 +29,53 @@ namespace
 
 void ParticleForceRegistry::add(Particle* particle, ParticleForceGenerator* generator)
 {
+    if (!CORE_ASSERT(particle != nullptr) || !CORE_ASSERT(generator != nullptr))
+    {
+        return;
+    }
     registrations.push_back(Registration{ particle, generator });
 }
 
 void ParticleForceRegistry::remove(Particle* particle, ParticleForceGenerator* generator)
 {
-    auto found = std::find_if(registrations.begin(), registrations.end(),
-                              [&](const Registration& r) { return r.particle == particle && r.generator == generator; });
-    if (found != registrations.end())
+    if (!CORE_ASSERT(particle != nullptr) || !CORE_ASSERT(generator != nullptr))
     {
-        registrations.erase(found);
+        return;
+    }
+    const auto itFound = std::find_if(registrations.begin(), registrations.end(), [particle, generator](const Registration& r)
+    { return r.particle == particle && r.generator == generator; });
+    if (itFound != registrations.end())
+    {
+        registrations.erase(itFound);
     }
 }
 
 void ParticleForceRegistry::updateForces(real duration)
 {
+    if (!CORE_ASSERT(duration >= 0))
+    {
+        return;
+    }
     for (const Registration& r : registrations)
     {
+        if (!CORE_ASSERT(r.particle != nullptr) || !CORE_ASSERT(r.generator != nullptr))
+        {
+            return;
+        }
         r.generator->updateForce(r.particle, duration);
     }
 }
 
 void ParticleGravity::updateForce(Particle* particle, real)
 {
+    if (!CORE_ASSERT(isFinite(gravity)))
+    {
+        return;
+    }
+    if (!CORE_ASSERT(particle != nullptr))
+    {
+        return;
+    }
     if (!particle->hasFiniteMass())
     {
         return;
@@ -55,6 +85,10 @@ void ParticleGravity::updateForce(Particle* particle, real)
 
 void ParticleDrag::updateForce(Particle* particle, real)
 {
+    if (!CORE_ASSERT(particle != nullptr) || !CORE_ASSERT(k1 >= 0 && k2 >= 0))
+    {
+        return;
+    }
     const Vector2 velocity = particle->getVelocity();
     const real speed = velocity.magnitude();
     if (speed <= 0)
@@ -67,18 +101,30 @@ void ParticleDrag::updateForce(Particle* particle, real)
 
 void ParticleSpring::updateForce(Particle* particle, real)
 {
+    if (!CORE_ASSERT(particle != nullptr) || !CORE_ASSERT(other != nullptr))
+    {
+        return;
+    }
     particle->addForce(springForce(particle->getPosition(), particle->getVelocity(), other->getPosition(), other->getVelocity(),
-                                   springConstant, restLength, damping, isBungee));
+                                   springConstant, restLength, damping, kind));
 }
 
 void ParticleAnchoredSpring::updateForce(Particle* particle, real)
 {
-    particle->addForce(springForce(particle->getPosition(), particle->getVelocity(), *anchor, Vector2(), springConstant, restLength,
-                                   damping, isBungee));
+    if (!CORE_ASSERT(particle != nullptr) || !CORE_ASSERT(anchor != nullptr))
+    {
+        return;
+    }
+    particle->addForce(
+        springForce(particle->getPosition(), particle->getVelocity(), *anchor, Vector2(), springConstant, restLength, damping, kind));
 }
 
 void ParticleBuoyancy::updateForce(Particle* particle, real)
 {
+    if (!CORE_ASSERT(particle != nullptr) || !CORE_ASSERT(maxDepth > 0))
+    {
+        return;
+    }
     const real depth = particle->getPosition().y;
     if (depth >= waterHeight + maxDepth)
     {

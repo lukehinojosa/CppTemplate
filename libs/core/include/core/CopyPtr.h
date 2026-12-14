@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <memory>
 
+#include "Assert.h"
+
 namespace core
 {
     // Owns one object like unique_ptr, but copying it copies the object, so whatever holds it can be copied whole
@@ -35,7 +37,7 @@ namespace core
 
         T& operator*() const { return *mpObject; }
         T* operator->() const { return mpObject.get(); }
-        T* get() const { return mpObject.get(); }
+        [[nodiscard]] T* get() const { return mpObject.get(); }
         void reset() { mpObject.reset(); }
         bool operator==(std::nullptr_t) const { return mpObject == nullptr; }
         bool operator!=(std::nullptr_t) const { return mpObject != nullptr; }

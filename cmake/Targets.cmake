@@ -2,13 +2,17 @@
 
 set(TEMPLATE_CMAKE_DIR ${CMAKE_CURRENT_LIST_DIR})
 
-# Applies the project's warning flags to one of our own targets (never to vendor code)
+# Applies the project's warning flags to one of our own targets (never to vendor code): rule 10 of CODING_STANDARD.md
 function(template_set_warnings target)
     if(MSVC)
-        target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8)
+        target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 /external:W0)
         target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
     else()
-        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion
+            -Wnon-virtual-dtor -Woverloaded-virtual)
+    endif()
+    if(TEMPLATE_WARNINGS_AS_ERRORS)
+        target_compile_options(${target} PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/WX,-Werror>)
     endif()
 endfunction()
 

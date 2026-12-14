@@ -1,6 +1,8 @@
 #include "constraintRope.h"
 #include <cmath>
 
+#include "core/Assert.h"
+
 using namespace cyclone;
 
 namespace
@@ -42,6 +44,10 @@ namespace
 
     real Clamp01(real value)
     {
+        if (!CORE_ASSERT(std::isfinite(value)))
+        {
+            return 0;
+        }
         if (value < 0)
         {
             return 0;
@@ -58,6 +64,11 @@ namespace
     bool FindSegmentSphereContact(Vector3 a, Vector3 b, const RopeSphereCollider& sphere, real ropeRadius, real& t, Vector3& normal,
                                   real& depth)
     {
+        if (!CORE_ASSERT(ropeRadius > 0) || !CORE_ASSERT(isFinite(a) && isFinite(b)))
+        {
+            return false;
+        }
+
         const Vector3 ab = b - a;
         const real lengthSq = ab.squareMagnitude();
         if (lengthSq <= 0)
@@ -101,6 +112,11 @@ namespace
     // Can't tunnel. depth = motion removed along the normal. False if it starts inside or never enters.
     bool SweepSlideSphere(Vector3 from, Vector3 to, Vector3 center, real r, Vector3& out, real& depth)
     {
+        if (!CORE_ASSERT(r > 0) || !CORE_ASSERT(isFinite(from) && isFinite(to)))
+        {
+            return false;
+        }
+
         const Vector3 move = to - from;
         const Vector3 fromCenter = from - center;
 
@@ -157,6 +173,10 @@ namespace
     // the ring where the sphere meets that height. Returns how far it moved.
     real PushOutOfGroundCorner(Vector3& position, real minY, Vector3 center, real r)
     {
+        if (!CORE_ASSERT(r > 0) || !CORE_ASSERT(isFinite(position)))
+        {
+            return 0;
+        }
         if (position.y > minY + (real)0.0001)
         {
             return 0; // not at ground level: the sphere projection handles it
@@ -192,6 +212,11 @@ namespace
     // vertical axis on the side it's already on. `along` is the link direction, used when it's right on the axis.
     Vector3 SidewaysOutOfSphere(Vector3 point, Vector3 along, Vector3 center, real r)
     {
+        if (!CORE_ASSERT(r > 0) || !CORE_ASSERT(isFinite(point)))
+        {
+            return Vector3(0, 0, 0);
+        }
+
         const real height = point.y - center.y;
         const real ringRadiusSq = r * r - height * height;
         if (ringRadiusSq <= 0)
@@ -224,6 +249,8 @@ namespace
     // From Ericson, Real-Time Collision Detection 5.1.9.
     void ClosestPointsSegmentSegment(Vector3 p1, Vector3 q1, Vector3 p2, Vector3 q2, real& s, real& t)
     {
+        CORE_ASSERT(isFinite(p1) && isFinite(q1));
+        CORE_ASSERT(isFinite(p2) && isFinite(q2));
         const real epsilon = (real)1e-8;
         const Vector3 d1 = q1 - p1;
         const Vector3 d2 = q2 - p2;
@@ -296,6 +323,11 @@ namespace
     // Signed distance from a local point to an axis-aligned box's surface (negative inside), with the outward normal.
     real BoxSignedDistanceLocal(Vector3 p, Vector3 half, Vector3& normal)
     {
+        if (!CORE_ASSERT(isFinite(p)) || !CORE_ASSERT(half.x > 0 && half.y > 0 && half.z > 0))
+        {
+            return REAL_MAX;
+        }
+
         Vector3 q(0, 0, 0);
         bool outside = false;
         for (unsigned i = 0; i < 3; i++)
@@ -349,6 +381,11 @@ namespace
     // False if it starts inside, misses, or enters outside s in [0,1].
     bool PathEntersBox(Vector3 from, Vector3 move, Vector3 half, real& sEnter, unsigned& axis)
     {
+        if (!CORE_ASSERT(isFinite(from)) || !CORE_ASSERT(isFinite(move)))
+        {
+            return false;
+        }
+
         real sMin = (real)-1e30, sMax = (real)1e30;
         bool inside = true, found = false;
         for (unsigned i = 0; i < 3; i++)
@@ -400,11 +437,16 @@ namespace
     // depth = motion removed along the face normal. False if it starts inside the grown box or never enters.
     bool SweepSlideBox(Vector3 from, Vector3 to, const BoxFrame& box, real r, Vector3& out, real& depth)
     {
+        if (!CORE_ASSERT(r > 0) || !CORE_ASSERT(isFinite(from) && isFinite(to)))
+        {
+            return false;
+        }
+
         const Vector3 localFrom = box.toLocal(from);
         const Vector3 localMove = box.toLocal(to) - localFrom;
         const Vector3 grown = box.half + Vector3(r, r, r);
 
-        real s;
+        real s = 0;
         unsigned axis = 0;
         if (!PathEntersBox(localFrom, localMove, grown, s, axis))
         {
@@ -433,6 +475,11 @@ namespace
     // Used where pushing out through the bottom would go into the ground, which would just push it back.
     Vector3 PushOutOfBoxNotDown(Vector3 point, const BoxFrame& box, real r)
     {
+        if (!CORE_ASSERT(r > 0) || !CORE_ASSERT(isFinite(point)))
+        {
+            return Vector3(0, 0, 0);
+        }
+
         const Vector3 local = box.toLocal(point);
         real best = (real)1e30;
         Vector3 push(0, 0, 0);
@@ -460,11 +507,16 @@ namespace
     // the box's edges. False if they don't touch; minY is the ground.
     bool CollidePointBox(Vector3 from, Vector3 to, const BoxFrame& box, real r, real minY, Vector3& out, real& depth)
     {
+        if (!CORE_ASSERT(r > 0) || !CORE_ASSERT(isFinite(from) && isFinite(to)))
+        {
+            return false;
+        }
+
         Vector3 normal;
         const real distance = BoxSignedDistance(box, to, normal);
 
         const Vector3 localFrom = box.toLocal(from);
-        real s;
+        real s = 0;
         unsigned axis = 0;
         const bool reachesBox = distance < 0 || PathEntersBox(localFrom, box.toLocal(to) - localFrom, box.half, s, axis);
         if (reachesBox && SweepSlideBox(from, to, box, r, out, depth))
@@ -489,6 +541,11 @@ namespace
     // Interval [tEnter, tExit] of the ray origin + direction * t (unit direction) inside a sphere of radius r.
     bool RaySphereInterval(Vector3 origin, Vector3 direction, Vector3 center, real r, real& tEnter, real& tExit)
     {
+        if (!CORE_ASSERT(r > 0) || !CORE_ASSERT(isUnit(direction)))
+        {
+            return false;
+        }
+
         const Vector3 toOrigin = origin - center;
         const real b = toOrigin * direction;
         const real discriminant = b * b - (toOrigin.squareMagnitude() - r * r);
@@ -505,6 +562,11 @@ namespace
     // Interval [tEnter, tExit] of a world ray inside a box with the given half extents (slab test in its local space).
     bool RayBoxInterval(const BoxFrame& box, Vector3 half, Vector3 origin, Vector3 direction, real& tEnter, real& tExit)
     {
+        if (!CORE_ASSERT(isUnit(direction)) || !CORE_ASSERT(isFinite(origin)))
+        {
+            return false;
+        }
+
         const Vector3 localOrigin = box.toLocal(origin);
         const Vector3 localDirection(direction * box.axis[0], direction * box.axis[1], direction * box.axis[2]);
         tEnter = (real)-1e30;
@@ -543,10 +605,50 @@ namespace
         return true;
     }
 
+    // How far along link (a, b) it's deepest in a box, from 0 to 1. The signed distance to a convex box is convex
+    // along the link, so golden-section search finds its minimum.
+    real DeepestAlongSegment(Vector3 a, Vector3 ab, const BoxFrame& box)
+    {
+        const real g = (real)0.6180339887;
+        Vector3 ignoredNormal;
+        real lo = 0;
+        real hi = 1;
+        real x1 = hi - g * (hi - lo);
+        real x2 = lo + g * (hi - lo);
+        real f1 = BoxSignedDistance(box, a + ab * x1, ignoredNormal);
+        real f2 = BoxSignedDistance(box, a + ab * x2, ignoredNormal);
+        for (int k = 0; k < kBoxSearchSteps; k++)
+        {
+            if (f1 < f2)
+            {
+                hi = x2;
+                x2 = x1;
+                f2 = f1;
+                x1 = hi - g * (hi - lo);
+                f1 = BoxSignedDistance(box, a + ab * x1, ignoredNormal);
+            }
+            else
+            {
+                lo = x1;
+                x1 = x2;
+                f1 = f2;
+                x2 = lo + g * (hi - lo);
+                f2 = BoxSignedDistance(box, a + ab * x2, ignoredNormal);
+            }
+        }
+        CORE_ASSERT(lo >= 0 && hi <= 1);
+        CORE_ASSERT(lo <= hi);
+        return (lo + hi) * (real)0.5;
+    }
+
     // Deepest point of link (a, b) against a box rounded by r: parameter t, outward normal and depth.
     // False if the deepest point is an end particle or the link doesn't touch the box.
     bool FindSegmentBoxContact(Vector3 a, Vector3 b, const BoxFrame& box, real r, real& t, Vector3& normal, real& depth)
     {
+        if (!CORE_ASSERT(r > 0) || !CORE_ASSERT(isFinite(a) && isFinite(b)))
+        {
+            return false;
+        }
         // Cheap reject against the box's bounding sphere.
         const Vector3 ab = b - a;
         const Vector3 mid = (a + b) * (real)0.5;
@@ -556,50 +658,23 @@ namespace
             return false;
         }
 
-        // Signed distance to a convex box is convex along the link, so golden-section search finds its minimum.
-        Vector3 n;
-        auto distanceAt = [&](real u) { return BoxSignedDistance(box, a + ab * u, n); };
-        const real g = (real)0.6180339887;
-        real lo = 0, hi = 1;
-        real x1 = hi - g * (hi - lo), x2 = lo + g * (hi - lo);
-        real f1 = distanceAt(x1), f2 = distanceAt(x2);
-        for (int k = 0; k < kBoxSearchSteps; k++)
-        {
-            if (f1 < f2)
-            {
-                hi = x2;
-                x2 = x1;
-                f2 = f1;
-                x1 = hi - g * (hi - lo);
-                f1 = distanceAt(x1);
-            }
-            else
-            {
-                lo = x1;
-                x1 = x2;
-                f1 = f2;
-                x2 = lo + g * (hi - lo);
-                f2 = distanceAt(x2);
-            }
-        }
-
-        t = (lo + hi) * (real)0.5;
+        t = DeepestAlongSegment(a, ab, box);
         if (t <= kBoxSegmentEndEpsilon || t >= (real)1.0 - kBoxSegmentEndEpsilon)
         {
-            return false; // deepest point is an end particle
-        }
-        depth = r - distanceAt(t);
-        if (depth <= 0)
-        {
             return false;
-        }
-        normal = n;
-        return true;
+        } // deepest point is an end particle
+        depth = r - BoxSignedDistance(box, a + ab * t, normal);
+        return depth > 0;
     }
 }
 
 Vector3 RopeBoxCollider::getAxis(int index) const
 {
+    CORE_ASSERT(halfExtents.x > 0 && halfExtents.y > 0 && halfExtents.z > 0);
+    if (!CORE_ASSERT(index >= 0 && index < 3))
+    {
+        return Vector3(1, 0, 0);
+    }
     // Rotate the unit axis by the orientation: v + 2r(u x v) + 2u x (u x v), with u = (i, j, k).
     Quaternion q = orientation;
     q.normalise();
@@ -612,6 +687,8 @@ Vector3 RopeBoxCollider::getAxis(int index) const
 
 ConstraintRope::ConstraintRope(Vector3 start, Vector3 direction, real length, int segments, real radius) : radius(radius)
 {
+    CORE_ASSERT(segments >= 1);
+    CORE_ASSERT(length > 0 && radius > 0);
     if (segments < 1)
     {
         segments = 1;
@@ -633,16 +710,28 @@ ConstraintRope::ConstraintRope(Vector3 start, Vector3 direction, real length, in
 
 void ConstraintRope::addSphere(const RopeSphereCollider& sphere)
 {
+    if (!CORE_ASSERT(sphere.radius > 0))
+    {
+        return;
+    }
     spheres.push_back(sphere);
 }
 
 void ConstraintRope::addBox(const RopeBoxCollider& box)
 {
+    if (!CORE_ASSERT(box.halfExtents.x > 0 && box.halfExtents.y > 0 && box.halfExtents.z > 0))
+    {
+        return;
+    }
     boxes.push_back(box);
 }
 
 void ConstraintRope::step(real dt)
 {
+    if (!CORE_ASSERT(std::isfinite(dt)) || !CORE_ASSERT(particles.size() >= 2))
+    {
+        return;
+    }
     if (dt <= 0)
     {
         return;
@@ -672,6 +761,15 @@ void ConstraintRope::step(real dt)
 
 void ConstraintRope::stepOnce(real dt)
 {
+    if (!CORE_ASSERT(particles.size() >= 2))
+    {
+        return;
+    }
+    if (!CORE_ASSERT(dt > 0))
+    {
+        return;
+    }
+
     integrate(dt);
     solveConstraints();
     applyFriction();
@@ -701,6 +799,11 @@ void ConstraintRope::stepOnce(real dt)
 
 real ConstraintRope::worstColliderOverlap() const
 {
+    if (!CORE_ASSERT(radius > 0) || !CORE_ASSERT(particles.size() >= 2))
+    {
+        return 0;
+    }
+
     real worst = 0;
     for (const RopeBoxCollider& collider : boxes)
     {
@@ -716,7 +819,8 @@ real ConstraintRope::worstColliderOverlap() const
 
             if (i + 1 < particles.size())
             {
-                real t, depth;
+                real t = 0;
+                real depth = 0;
                 if (FindSegmentBoxContact(particles[i].position, particles[i + 1].position, box, radius, t, normal, depth) && depth > worst)
                 {
                     worst = depth;
@@ -737,7 +841,8 @@ real ConstraintRope::worstColliderOverlap() const
 
             if (i + 1 < particles.size())
             {
-                real t, depth;
+                real t = 0;
+                real depth = 0;
                 Vector3 normal;
                 if (FindSegmentSphereContact(particles[i].position, particles[i + 1].position, sphere, radius, t, normal, depth) &&
                     depth > worst)
@@ -752,6 +857,11 @@ real ConstraintRope::worstColliderOverlap() const
 
 void ConstraintRope::integrate(real dt)
 {
+    if (!CORE_ASSERT(dt > 0) || !CORE_ASSERT(isFinite(gravity)))
+    {
+        return;
+    }
+
     // Damping is the fraction of velocity kept per second.
     const real velocityScale = real_pow(Clamp01(damping), dt);
     const Vector3 gravityStep = gravity * (dt * dt);
@@ -780,6 +890,11 @@ void ConstraintRope::integrate(real dt)
 
 Vector3 ConstraintRope::dragMove(const VerletParticle& p, Vector3 velocity, real dt) const
 {
+    if (!CORE_ASSERT(dt > 0) || !CORE_ASSERT(dragEpsilon > 0))
+    {
+        return Vector3(0, 0, 0);
+    }
+
     Vector3 toTarget = dragTarget - p.position;
     const real distance = toTarget.magnitude();
 
@@ -824,6 +939,10 @@ Vector3 ConstraintRope::dragMove(const VerletParticle& p, Vector3 velocity, real
 
 void ConstraintRope::setDragTarget(int index, Vector3 target)
 {
+    if (!CORE_ASSERT(index < (int)particles.size()) || !CORE_ASSERT(isFinite(target)))
+    {
+        return;
+    }
     if (index != dragIndex)
     {
         lastDragTarget = target; // a new grab hasn't moved yet
@@ -846,6 +965,12 @@ bool ConstraintRope::isAnchor(size_t i) const
 
 void ConstraintRope::solveConstraints()
 {
+    if (!CORE_ASSERT(segmentLength > 0))
+    {
+        return;
+    }
+
+    CORE_ASSERT(constraintIterations >= 0);
     // Reset this step's record of how hard each particle hit each collider.
     groundContactDepth.assign(particles.size(), 0);
     sphereContactDepth.assign(particles.size() * spheres.size(), 0);
@@ -879,10 +1004,12 @@ void ConstraintRope::solveFollowTheLeader(real maxStretch)
     // Placing each particle one segment out from its leader makes every link exact in one pass. It only fixes
     // lengths, since straightening bends here would ignore collisions and make pushed rope run away.
     const int last = (int)particles.size() - 1;
+    CORE_ASSERT(last >= 1);
 
     // The free ends of the rope hang off the first and last held (or dragged) particles; between them is left
     // to relaxation.
-    int firstAnchor = -1, lastAnchor = -1;
+    int firstAnchor = -1;
+    int lastAnchor = -1;
     for (int i = 0; i <= last; i++)
     {
         if (isAnchor((size_t)i))
@@ -896,52 +1023,61 @@ void ConstraintRope::solveFollowTheLeader(real maxStretch)
     }
     if (firstAnchor < 0)
     {
-        return; // nothing held: nothing to follow
-    }
-
-    // Dynamic FTL (Muller et al. 2012): take most of each correction back off the leader's velocity,
-    // or Verlet turns it into energy and flings the rope. The held particle's velocity is left alone.
-    auto follow = [&](int leader, int follower)
-    {
-        VerletParticle& p = particles[follower];
-        VerletParticle& lead = particles[leader];
-        const Vector3 delta = p.position - lead.position;
-        const real length = delta.magnitude();
-        if (length <= 0)
-        {
-            return;
-        }
-        real target = segmentLength;
-        if (maxStretch >= 0)
-        {
-            // Only take out stretch beyond the tolerance, and never push a link apart.
-            target = segmentLength * ((real)1.0 + maxStretch);
-            if (length <= target)
-            {
-                return;
-            }
-        }
-        const Vector3 correction = lead.position + delta * (target / length) - p.position;
-        p.position += correction;
-        if (lead.inverseMass > 0 && leader != dragIndex)
-        {
-            lead.prevPosition += correction * kFollowTheLeaderVelocityCorrection;
-        }
-    };
+        return;
+    } // nothing held: nothing to follow
+    CORE_ASSERT(firstAnchor <= lastAnchor);
 
     for (int i = lastAnchor; i < last; i++)
     {
-        follow(i, i + 1);
+        followLeader(i, i + 1, maxStretch);
     }
     for (int i = firstAnchor; i > 0; i--)
     {
-        follow(i, i - 1);
+        followLeader(i, i - 1, maxStretch);
+    }
+}
+
+void ConstraintRope::followLeader(int leader, int follower, real maxStretch)
+{
+    if (!CORE_ASSERT(leader >= 0 && leader < (int)particles.size()) || !CORE_ASSERT(follower >= 0 && follower < (int)particles.size()))
+    {
+        return;
+    }
+    VerletParticle& p = particles[follower];
+    VerletParticle& lead = particles[leader];
+    const Vector3 delta = p.position - lead.position;
+    const real length = delta.magnitude();
+    if (length <= 0)
+    {
+        return;
+    }
+
+    real target = segmentLength;
+    if (maxStretch >= 0)
+    {
+        // Only take out stretch beyond the tolerance, and never push a link apart.
+        target = segmentLength * ((real)1.0 + maxStretch);
+        if (length <= target)
+        {
+            return;
+        }
+    }
+    const Vector3 correction = lead.position + delta * (target / length) - p.position;
+    p.position += correction;
+
+    // Dynamic FTL (Muller et al. 2012): take most of each correction back off the leader's velocity,
+    // or Verlet turns it into energy and flings the rope. The held particle's velocity is left alone.
+    if (lead.inverseMass > 0 && leader != dragIndex)
+    {
+        lead.prevPosition += correction * kFollowTheLeaderVelocityCorrection;
     }
 }
 
 void ConstraintRope::solveDistanceConstraints(int iteration)
 {
     const int linkCount = (int)particles.size() - 1;
+    CORE_ASSERT(linkCount >= 1);
+    CORE_ASSERT(iteration >= 0);
 
     // Solving outward from a held particle carries its pull down the whole rope in one pass;
     // solving toward it only moves the pull one link per pass.
@@ -978,6 +1114,11 @@ void ConstraintRope::solveDistanceConstraints(int iteration)
 
 void ConstraintRope::solveDistanceConstraint(int i)
 {
+    if (!CORE_ASSERT(i >= 0 && i + 1 < (int)particles.size()) || !CORE_ASSERT(segmentLength > 0))
+    {
+        return;
+    }
+
     VerletParticle& a = particles[i];
     VerletParticle& b = particles[i + 1];
     const real wa = solveWeight((size_t)i), wb = solveWeight((size_t)i + 1);
@@ -1005,24 +1146,34 @@ void ConstraintRope::solveBendConstraints()
 {
     if (maxBendAngle >= 180)
     {
-        return; // unconstrained
-    }
+        return;
+    } // unconstrained
+    CORE_ASSERT(maxBendAngle >= 0);
+    CORE_ASSERT(segmentLength > 0);
 
     // Both limits come from the triangle two links make at the largest allowed bend: how close their far ends
     // can get, and how far the middle particle can sit from the line between them.
     const real halfBend = maxBendAngle * (real)(3.14159265358979 / 180.0) * (real)0.5;
-    const real minDistance = (real)2.0 * segmentLength * real_cos(halfBend);
-    const real maxOffset = segmentLength * real_sin(halfBend);
+    limitBendOffsets(segmentLength * real_sin(halfBend));
+    limitBendFolds((real)2.0 * segmentLength * real_cos(halfBend));
+}
 
-    // b to the midpoint of ac. The a-c constraint alone never moves b, so a stiff rope has to rely on the links
-    // to drag b back into line, which converges slowly and leaves it sagging and wiggling.
+void ConstraintRope::limitBendOffsets(real maxOffset)
+{
+    if (!CORE_ASSERT(maxOffset >= 0) || !CORE_ASSERT(particles.size() >= 2))
+    {
+        return;
+    }
+    // The fold limit alone never moves the middle particle, so a stiff rope would have to rely on the links
+    // to drag it back into line, which converges slowly and leaves it sagging and wiggling.
     for (size_t i = 0; i + 2 < particles.size(); i++)
     {
         VerletParticle& a = particles[i];
         VerletParticle& b = particles[i + 1];
         VerletParticle& c = particles[i + 2];
-        const real wa = solveWeight(i), wb = solveWeight(i + 1), wc = solveWeight(i + 2);
-
+        const real wa = solveWeight(i);
+        const real wb = solveWeight(i + 1);
+        const real wc = solveWeight(i + 2);
         const Vector3 offset = b.position - (a.position + c.position) * (real)0.5;
         const real offsetLength = offset.magnitude();
         if (offsetLength <= maxOffset || offsetLength <= 0)
@@ -1030,7 +1181,7 @@ void ConstraintRope::solveBendConstraints()
             continue;
         }
 
-        // Gradients: n for b, -n/2 for a and c, so the weight is wb + (wa + wc) / 4.
+        // The outer two each get half of the push the middle one does
         const real weightSum = wb + (wa + wc) * (real)0.25;
         if (weightSum <= 0)
         {
@@ -1042,27 +1193,32 @@ void ConstraintRope::solveBendConstraints()
         a.position += n * (lambda * wa * (real)0.5);
         c.position += n * (lambda * wc * (real)0.5);
     }
+}
 
-    // a to c: one-sided distance constraint that only pushes them apart, mass-weighted like the links.
+void ConstraintRope::limitBendFolds(real minDistance)
+{
+    if (!CORE_ASSERT(std::isfinite(minDistance)) || !CORE_ASSERT(particles.size() >= 2))
+    {
+        return;
+    }
+    // Only ever pushes the two outer particles apart, mass-weighted like the links.
     for (size_t i = 0; i + 2 < particles.size(); i++)
     {
         VerletParticle& a = particles[i];
         VerletParticle& c = particles[i + 2];
-        const real wa = solveWeight(i), wc = solveWeight(i + 2);
-
+        const real wa = solveWeight(i);
+        const real wc = solveWeight(i + 2);
         const real inverseMassSum = wa + wc;
         if (inverseMassSum <= 0)
         {
             continue;
         }
-
         const Vector3 delta = c.position - a.position;
         const real deltaLength = delta.magnitude();
         if (deltaLength >= minDistance || deltaLength <= 0)
         {
-            continue; // bent less than the limit (or folded exactly flat, with no direction to push)
-        }
-
+            continue;
+        } // bent less than the limit (or folded exactly flat, with no direction to push)
         const real diff = (deltaLength - minDistance) / (deltaLength * inverseMassSum);
         a.position += delta * (wa * diff);
         c.position -= delta * (wc * diff);
@@ -1082,7 +1238,8 @@ void ConstraintRope::solveCollisionConstraints()
 
 void ConstraintRope::solveColliderCollisions()
 {
-    solveSphereCollisions();
+    solveSphereParticles();
+    solveSphereLinks();
     solveBoxCollisions();
     solveGroundCorners();
     updateSafePositions();
@@ -1094,80 +1251,96 @@ void ConstraintRope::solveSelfCollisions()
     // touch (adjacent ones share a particle), so skip them.
     const real minDistance = radius * (real)2.0;
     const int segmentCount = (int)particles.size() - 1;
+    CORE_ASSERT(segmentCount >= 1);
+    CORE_ASSERT(minDistance > 0);
     int skip = 1;
-    while (skip * segmentLength < minDistance && skip < segmentCount)
+    for (; skip < segmentCount && (real)skip * segmentLength < minDistance; skip++)
     {
-        skip++;
     }
 
     for (int i = 0; i < segmentCount; i++)
     {
         for (int j = i + 1 + skip; j < segmentCount; j++)
         {
-            VerletParticle& a = particles[i];
-            VerletParticle& b = particles[i + 1];
-            VerletParticle& c = particles[j];
-            VerletParticle& d = particles[j + 1];
-
+            const VerletParticle& a = particles[i];
+            const VerletParticle& b = particles[i + 1];
+            const VerletParticle& c = particles[j];
+            const VerletParticle& d = particles[j + 1];
             // Cheap reject: the links' midpoints are too far apart to touch.
             const Vector3 midA = (a.position + b.position) * (real)0.5;
             const Vector3 midB = (c.position + d.position) * (real)0.5;
             const real reach = (real)0.5 * ((b.position - a.position).magnitude() + (d.position - c.position).magnitude()) + minDistance;
-            if ((midA - midB).squareMagnitude() >= reach * reach)
+            if ((midA - midB).squareMagnitude() < reach * reach)
             {
-                continue;
+                separateLinks(i, j, minDistance);
             }
-
-            real s, t;
-            ClosestPointsSegmentSegment(a.position, b.position, c.position, d.position, s, t);
-            const Vector3 p = a.position + (b.position - a.position) * s;
-            const Vector3 q = c.position + (d.position - c.position) * t;
-            const Vector3 offset = p - q;
-            const real distance = offset.magnitude();
-            if (distance >= minDistance)
-            {
-                continue;
-            }
-
-            Vector3 normal;
-            if (distance > 0)
-            {
-                normal = offset * ((real)1.0 / distance);
-            }
-            else
-            {
-                // Segments cross exactly: separate along their common normal.
-                normal = (b.position - a.position) % (d.position - c.position);
-                if (normal.squareMagnitude() <= 0)
-                {
-                    normal = Vector3(0, 1, 0);
-                }
-                normal.normalise();
-            }
-
-            // Push the closest points apart, split over the four particles by
-            // inverse mass and closeness to the contact (generalised inverse mass).
-            const real wa = ((real)1.0 - s) * ((real)1.0 - s) * a.inverseMass;
-            const real wb = s * s * b.inverseMass;
-            const real wc = ((real)1.0 - t) * ((real)1.0 - t) * c.inverseMass;
-            const real wd = t * t * d.inverseMass;
-            const real weightSum = wa + wb + wc + wd;
-            if (weightSum <= 0)
-            {
-                continue;
-            }
-
-            const Vector3 push = normal * ((minDistance - distance) / weightSum);
-            a.position += push * (((real)1.0 - s) * a.inverseMass);
-            b.position += push * (s * b.inverseMass);
-            c.position -= push * (((real)1.0 - t) * c.inverseMass);
-            d.position -= push * (t * d.inverseMass);
         }
     }
 }
 
+void ConstraintRope::separateLinks(int i, int j, real minDistance)
+{
+    if (!CORE_ASSERT(i >= 0 && i + 1 < j) || !CORE_ASSERT(j + 1 < (int)particles.size()))
+    {
+        return;
+    }
+    VerletParticle& a = particles[i];
+    VerletParticle& b = particles[i + 1];
+    VerletParticle& c = particles[j];
+    VerletParticle& d = particles[j + 1];
+    real s = 0;
+    real t = 0;
+    ClosestPointsSegmentSegment(a.position, b.position, c.position, d.position, s, t);
+    const Vector3 p = a.position + (b.position - a.position) * s;
+    const Vector3 q = c.position + (d.position - c.position) * t;
+    const Vector3 offset = p - q;
+    const real distance = offset.magnitude();
+    if (distance >= minDistance)
+    {
+        return;
+    }
+
+    Vector3 normal;
+    if (distance > 0)
+    {
+        normal = offset * ((real)1.0 / distance);
+    }
+    else
+    {
+        // Segments cross exactly: separate along their common normal.
+        normal = (b.position - a.position) % (d.position - c.position);
+        if (normal.squareMagnitude() <= 0)
+        {
+            normal = Vector3(0, 1, 0);
+        }
+        normal.normalise();
+    }
+
+    // Push the closest points apart, split over the four particles by
+    // inverse mass and closeness to the contact (generalised inverse mass).
+    const real wa = ((real)1.0 - s) * ((real)1.0 - s) * a.inverseMass;
+    const real wb = s * s * b.inverseMass;
+    const real wc = ((real)1.0 - t) * ((real)1.0 - t) * c.inverseMass;
+    const real wd = t * t * d.inverseMass;
+    const real weightSum = wa + wb + wc + wd;
+    if (weightSum <= 0)
+    {
+        return;
+    }
+    const Vector3 push = normal * ((minDistance - distance) / weightSum);
+    a.position += push * (((real)1.0 - s) * a.inverseMass);
+    b.position += push * (s * b.inverseMass);
+    c.position -= push * (((real)1.0 - t) * c.inverseMass);
+    d.position -= push * (t * d.inverseMass);
+}
+
 void ConstraintRope::solveGroundCollisions()
 {
+    if (!CORE_ASSERT(groundContactDepth.size() == particles.size()) || !CORE_ASSERT(radius > 0))
+    {
+        return;
+    }
+
     // Project onto the plane. A link between two particles above a plane is above it too.
     const real minY = groundHeight + radius;
     for (size_t i = 0; i < particles.size(); i++)
@@ -1181,9 +1354,15 @@ void ConstraintRope::solveGroundCollisions()
     }
 }
 
-void ConstraintRope::solveSphereCollisions()
+void ConstraintRope::solveSphereParticles()
 {
-    // Particles: sweep from the last safe position, so each is pushed out on the side it came from.
+    if (!CORE_ASSERT(safePositions.size() == particles.size()) ||
+        !CORE_ASSERT(sphereContactDepth.size() == particles.size() * spheres.size()))
+    {
+        return;
+    }
+
+    // Sweep from the last safe position, so each is pushed out on the side it came from.
     for (size_t i = 0; i < particles.size(); i++)
     {
         VerletParticle& p = particles[i];
@@ -1197,7 +1376,7 @@ void ConstraintRope::solveSphereCollisions()
             const real r = sphere.radius + radius;
 
             Vector3 slid;
-            real depth;
+            real depth = 0;
             if (SweepSlideSphere(safePositions[i], p.position, sphere.center, r, slid, depth))
             {
                 p.position = slid;
@@ -1216,13 +1395,22 @@ void ConstraintRope::solveSphereCollisions()
             }
         }
     }
+}
 
-    // Links: a link can cut through a sphere with both ends outside, so treat each as a capsule.
+void ConstraintRope::solveSphereLinks()
+{
+    if (!CORE_ASSERT(radius > 0) || !CORE_ASSERT(sphereContactDepth.size() == particles.size() * spheres.size()))
+    {
+        return;
+    }
+
+    // A link can cut through a sphere with both ends outside, so treat each as a capsule.
     for (int i = 0; i + 1 < (int)particles.size(); i++)
     {
         for (size_t s = 0; s < spheres.size(); s++)
         {
-            real t, depth;
+            real t = 0;
+            real depth = 0;
             Vector3 normal;
             if (!FindSegmentSphereContact(particles[i].position, particles[i + 1].position, spheres[s], radius, t, normal, depth))
             {
@@ -1239,7 +1427,8 @@ void ConstraintRope::solveSphereCollisions()
                 push = SidewaysOutOfSphere(contact, b - a, spheres[s].center, spheres[s].radius + radius);
             }
 
-            real movedA = 0, movedB = 0;
+            real movedA = 0;
+            real movedB = 0;
             moveSegmentPoint(i, i + 1, t, push, &movedA, &movedB);
             sphereContactDepth[sphereDepthIndex(i, s)] += movedA;
             sphereContactDepth[sphereDepthIndex(i + 1, s)] += movedB;
@@ -1249,6 +1438,11 @@ void ConstraintRope::solveSphereCollisions()
 
 void ConstraintRope::solveBoxCollisions()
 {
+    if (!CORE_ASSERT(safePositions.size() == particles.size()) || !CORE_ASSERT(boxContactDepth.size() == particles.size() * boxes.size()))
+    {
+        return;
+    }
+
     for (size_t b = 0; b < boxes.size(); b++)
     {
         const BoxFrame box(boxes[b]);
@@ -1262,7 +1456,7 @@ void ConstraintRope::solveBoxCollisions()
                 continue;
             }
             Vector3 resolved;
-            real depth;
+            real depth = 0;
             if (CollidePointBox(safePositions[i], p.position, box, radius, groundHeight + radius, resolved, depth))
             {
                 p.position = resolved;
@@ -1273,7 +1467,8 @@ void ConstraintRope::solveBoxCollisions()
         // Links: a link can cut across an edge or corner with both ends outside.
         for (int i = 0; i + 1 < (int)particles.size(); i++)
         {
-            real t, depth;
+            real t = 0;
+            real depth = 0;
             Vector3 normal;
             if (!FindSegmentBoxContact(particles[i].position, particles[i + 1].position, box, radius, t, normal, depth))
             {
@@ -1288,7 +1483,8 @@ void ConstraintRope::solveBoxCollisions()
                 push = PushOutOfBoxNotDown(contact, box, radius);
             }
 
-            real movedA = 0, movedB = 0;
+            real movedA = 0;
+            real movedB = 0;
             moveSegmentPoint(i, i + 1, t, push, &movedA, &movedB);
             boxContactDepth[boxDepthIndex(i, b)] += movedA;
             boxContactDepth[boxDepthIndex(i + 1, b)] += movedB;
@@ -1298,6 +1494,12 @@ void ConstraintRope::solveBoxCollisions()
 
 void ConstraintRope::solveGroundCorners()
 {
+    if (!CORE_ASSERT(groundContactDepth.size() == particles.size()) ||
+        !CORE_ASSERT(sphereContactDepth.size() == particles.size() * spheres.size()))
+    {
+        return;
+    }
+
     // Lift particles pushed below ground beside a collider, then free any stuck in a sphere's crevice.
     const real minY = groundHeight + radius;
     for (size_t i = 0; i < particles.size(); i++)
@@ -1322,6 +1524,11 @@ void ConstraintRope::solveGroundCorners()
 
 void ConstraintRope::updateSafePositions()
 {
+    if (!CORE_ASSERT(safePositions.size() == particles.size()) || !CORE_ASSERT(radius > 0))
+    {
+        return;
+    }
+
     // Only remember positions that really are outside every sphere and box.
     for (size_t i = 0; i < particles.size(); i++)
     {
@@ -1350,85 +1557,57 @@ void ConstraintRope::updateSafePositions()
     }
 }
 
+bool ConstraintRope::isBeingDragged() const
+{
+    if (!CORE_ASSERT(particles.size() >= 2))
+    {
+        return false;
+    }
+    const bool havePositions = lastPositions.size() == particles.size();
+    for (size_t i = 0; i < particles.size() && havePositions; i++)
+    {
+        if (isAnchor(i) && (particles[i].position - lastPositions[i]).squareMagnitude() > (real)1e-8)
+        {
+            return true;
+        }
+    }
+    // The cursor itself may have moved
+    return dragIndex >= 0 && (dragTarget - lastDragTarget).squareMagnitude() > (real)1e-10;
+}
+
 void ConstraintRope::applyFriction()
 {
+    CORE_ASSERT(groundFriction >= 0 && groundFriction <= 1);
     if (!frictionEnabled)
     {
         return;
     }
-
-    // Is a held or dragged particle moving (being dragged), or is it held still?
-    bool anyHeld = false, dragging = false;
-    const bool havePositions = lastPositions.size() == particles.size();
-    for (size_t i = 0; i < particles.size(); i++)
-    {
-        if (isAnchor(i))
-        {
-            anyHeld = true;
-            if (havePositions && (particles[i].position - lastPositions[i]).squareMagnitude() > (real)1e-8)
-            {
-                dragging = true;
-            }
-        }
-    }
-    if (dragIndex >= 0 && (dragTarget - lastDragTarget).squareMagnitude() > (real)1e-10)
-    {
-        dragging = true; // the cursor moved
-    }
+    CORE_ASSERT(groundContactDepth.size() == particles.size());
 
     // While dragging, friction only takes away velocity: undoing this step's slide would fight the drag and
     // stretch the rope. Otherwise it also undoes the slide, so sticky contacts stay exactly in place.
-    const bool keepPositions = dragging;
-
-    std::vector<size_t> held;
+    const bool dragging = isBeingDragged();
+    bool anyHeld = false;
+    heldParticles.clear();
     for (size_t i = 0; i < particles.size(); i++)
     {
-        VerletParticle& p = particles[i];
+        // Held ones and the one pulled by the mouse go where they're put
         if (isAnchor(i))
         {
-            continue; // held, or pulled by the mouse
+            anyHeld = true;
         }
-
-        bool stopped = applyContactFriction(p, Vector3(0, 1, 0), groundContactDepth[i], groundFriction, keepPositions);
-
-        for (size_t s = 0; s < spheres.size(); s++)
+        else if (applyParticleFriction(i, dragging ? Friction::SLOW_DOWN : Friction::UNDO_SLIDE))
         {
-            const Vector3 offset = p.position - spheres[s].center;
-            const real distance = offset.magnitude();
-            if (distance > 0)
-            {
-                stopped |= applyContactFriction(p, offset * ((real)1.0 / distance), sphereContactDepth[sphereDepthIndex(i, s)],
-                                                spheres[s].friction, keepPositions);
-            }
-        }
-
-        for (size_t b = 0; b < boxes.size(); b++)
-        {
-            const real penetration = boxContactDepth[boxDepthIndex(i, b)];
-            if (penetration <= 0)
-            {
-                continue;
-            }
-            // Normal of the nearest face, edge or corner of the box.
-            Vector3 normal;
-            BoxSignedDistance(BoxFrame(boxes[b]), p.position, normal);
-            stopped |= applyContactFriction(p, normal, penetration, boxes[b].friction, keepPositions);
-        }
-
-        if (stopped)
-        {
-            held.push_back(i);
+            heldParticles.push_back(i);
         }
     }
-
     if (dragging)
     {
-        return; // positions untouched, so nothing to re-solve
-    }
+        return;
+    } // positions untouched, so nothing to re-solve
 
     // Keep the stopped particles in place and re-solve the rest against them.
-    holdFrictionContacts(held);
-
+    holdFrictionContacts();
     if (anyHeld)
     {
         // Held still: the pins can leave the rope stretched toward the hand from the last drag. Pull it taut behind
@@ -1441,20 +1620,61 @@ void ConstraintRope::applyFriction()
     }
 }
 
-void ConstraintRope::holdFrictionContacts(const std::vector<size_t>& held)
+bool ConstraintRope::applyParticleFriction(size_t i, Friction kind)
 {
-    if (held.empty())
+    if (!CORE_ASSERT(i < particles.size()) || !CORE_ASSERT(sphereContactDepth.size() == particles.size() * spheres.size()))
+    {
+        return false;
+    }
+    VerletParticle& p = particles[i];
+    bool stopped = applyContactFriction(p, Vector3(0, 1, 0), groundContactDepth[i], groundFriction, kind);
+    for (size_t s = 0; s < spheres.size(); s++)
+    {
+        const Vector3 offset = p.position - spheres[s].center;
+        const real distance = offset.magnitude();
+        if (distance > 0)
+        {
+            stopped |= applyContactFriction(p, offset * ((real)1.0 / distance), sphereContactDepth[sphereDepthIndex(i, s)],
+                                            spheres[s].friction, kind);
+        }
+    }
+    for (size_t b = 0; b < boxes.size(); b++)
+    {
+        const real penetration = boxContactDepth[boxDepthIndex(i, b)];
+        if (penetration <= 0)
+        {
+            continue;
+        }
+        // Normal of the nearest face, edge or corner of the box.
+        Vector3 normal;
+        BoxSignedDistance(BoxFrame(boxes[b]), p.position, normal);
+        stopped |= applyContactFriction(p, normal, penetration, boxes[b].friction, kind);
+    }
+    return stopped;
+}
+
+void ConstraintRope::holdFrictionContacts()
+{
+    if (!CORE_ASSERT(segmentLength > 0))
+    {
+        return;
+    }
+    if (!CORE_ASSERT(heldParticles.size() <= particles.size()))
+    {
+        return;
+    }
+    if (heldParticles.empty())
     {
         return;
     }
 
     // Friction pulled the stopped particles back after the links were solved, which stretches them.
     // Pin those particles and re-solve, so the free rope hangs off them at rest length.
-    std::vector<real> savedInverseMass(held.size());
-    for (size_t k = 0; k < held.size(); k++)
+    heldInverseMasses.resize(heldParticles.size());
+    for (size_t k = 0; k < heldParticles.size(); k++)
     {
-        savedInverseMass[k] = particles[held[k]].inverseMass;
-        particles[held[k]].inverseMass = 0;
+        heldInverseMasses[k] = particles[heldParticles[k]].inverseMass;
+        particles[heldParticles[k]].inverseMass = 0;
     }
 
     for (int pass = 0; pass < kFrictionHoldPasses; pass++)
@@ -1465,14 +1685,19 @@ void ConstraintRope::holdFrictionContacts(const std::vector<size_t>& held)
         solveCollisionConstraints();
     }
 
-    for (size_t k = 0; k < held.size(); k++)
+    for (size_t k = 0; k < heldParticles.size(); k++)
     {
-        particles[held[k]].inverseMass = savedInverseMass[k];
+        particles[heldParticles[k]].inverseMass = heldInverseMasses[k];
     }
 }
 
-bool ConstraintRope::applyContactFriction(VerletParticle& p, Vector3 normal, real penetration, real friction, bool keepPosition)
+bool ConstraintRope::applyContactFriction(VerletParticle& p, Vector3 normal, real penetration, real friction, Friction kind)
 {
+    if (!CORE_ASSERT(isUnit(normal)) || !CORE_ASSERT(friction >= 0 && friction <= 1))
+    {
+        return false;
+    }
+
     // Sliding friction that grows with how deep the contact is, slowing the sideways motion but never reversing it
     if (penetration <= 0 || friction <= 0)
     {
@@ -1501,7 +1726,7 @@ bool ConstraintRope::applyContactFriction(VerletParticle& p, Vector3 normal, rea
     }
     const Vector3 newTangentVelocity = tangentVelocity * ((real)1.0 - impulse / tangentSpeed);
 
-    if (keepPosition)
+    if (kind == Friction::SLOW_DOWN)
     {
         // Velocity only: keep where the constraints put it, carry less speed into the next step.
         p.prevPosition = p.position - (normalVelocity + newTangentVelocity);
@@ -1518,6 +1743,11 @@ bool ConstraintRope::applyContactFriction(VerletParticle& p, Vector3 normal, rea
 
 void ConstraintRope::moveSegmentPoint(int a, int b, real t, Vector3 delta, real* movedA, real* movedB)
 {
+    if (!CORE_ASSERT(a >= 0 && b < (int)particles.size()) || !CORE_ASSERT(t >= 0 && t <= 1))
+    {
+        return;
+    }
+
     VerletParticle& pa = particles[a];
     VerletParticle& pb = particles[b];
 
@@ -1548,12 +1778,21 @@ void ConstraintRope::moveSegmentPoint(int a, int b, real t, Vector3 delta, real*
 
 void ConstraintRope::setParticlePosition(int index, Vector3 position)
 {
+    if (!CORE_ASSERT(index >= 0 && index < (int)particles.size()) || !CORE_ASSERT(isFinite(position)))
+    {
+        return;
+    }
     particles[index].position = position;
     particles[index].prevPosition = position;
 }
 
 Vector3 ConstraintRope::pushOutOfColliders(Vector3 position) const
 {
+    if (!CORE_ASSERT(isFinite(position)) || !CORE_ASSERT(radius > 0))
+    {
+        return position;
+    }
+
     for (const RopeSphereCollider& sphere : spheres)
     {
         const real r = sphere.radius + radius;
@@ -1592,6 +1831,11 @@ Vector3 ConstraintRope::pushOutOfColliders(Vector3 position) const
 
 Vector3 ConstraintRope::sweepPointToward(Vector3 from, Vector3 to) const
 {
+    if (!CORE_ASSERT(isFinite(from)) || !CORE_ASSERT(isFinite(to)))
+    {
+        return from;
+    }
+
     from = pushOutOfColliders(from);
 
     // Follow the path, stopping and sliding wherever it enters a sphere or box.
@@ -1599,7 +1843,7 @@ Vector3 ConstraintRope::sweepPointToward(Vector3 from, Vector3 to) const
     for (const RopeSphereCollider& sphere : spheres)
     {
         Vector3 slid;
-        real depth;
+        real depth = 0;
         if (SweepSlideSphere(from, position, sphere.center, sphere.radius + radius, slid, depth))
         {
             position = slid;
@@ -1608,7 +1852,7 @@ Vector3 ConstraintRope::sweepPointToward(Vector3 from, Vector3 to) const
     for (const RopeBoxCollider& box : boxes)
     {
         Vector3 slid;
-        real depth;
+        real depth = 0;
         if (CollidePointBox(from, position, BoxFrame(box), radius, groundHeight + radius, slid, depth))
         {
             position = slid;
@@ -1621,13 +1865,19 @@ Vector3 ConstraintRope::sweepPointToward(Vector3 from, Vector3 to) const
 
 Vector3 ConstraintRope::constrainDragTarget(Vector3 origin, Vector3 direction, real distance) const
 {
+    if (!CORE_ASSERT(distance >= 0) || !CORE_ASSERT(isFinite(origin) && isFinite(direction)))
+    {
+        return origin;
+    }
+
     direction.normalise();
     real t = distance;
 
     // A target inside a collider moves back along the ray to where the ray enters it: the surface under the cursor.
     for (const RopeSphereCollider& sphere : spheres)
     {
-        real tEnter, tExit;
+        real tEnter = 0;
+        real tExit = 0;
         if (RaySphereInterval(origin, direction, sphere.center, sphere.radius + radius, tEnter, tExit) && t > tEnter && t < tExit &&
             tEnter > 0)
         {
@@ -1637,7 +1887,8 @@ Vector3 ConstraintRope::constrainDragTarget(Vector3 origin, Vector3 direction, r
     for (const RopeBoxCollider& collider : boxes)
     {
         const BoxFrame box(collider);
-        real tEnter, tExit;
+        real tEnter = 0;
+        real tExit = 0;
         if (RayBoxInterval(box, box.half + Vector3(radius, radius, radius), origin, direction, tEnter, tExit) && t > tEnter && t < tExit &&
             tEnter > 0)
         {

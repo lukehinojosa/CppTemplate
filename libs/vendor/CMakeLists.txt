@@ -2,6 +2,13 @@ set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
 add_subdirectory(raylib)
 
+if(EMSCRIPTEN)
+    # raylib exports only ccall, which would replace the longer list in the top CMakeLists.txt
+    get_target_property(raylibLinkOptions raylib INTERFACE_LINK_OPTIONS)
+    list(FILTER raylibLinkOptions EXCLUDE REGEX "EXPORTED_RUNTIME_METHODS")
+    set_target_properties(raylib PROPERTIES INTERFACE_LINK_OPTIONS "${raylibLinkOptions}")
+endif()
+
 add_library(imgui STATIC
     imgui/imgui.cpp
     imgui/imgui_draw.cpp

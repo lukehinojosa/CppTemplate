@@ -1,6 +1,7 @@
 #include "gpu/Context.h"
 
 #include <cstdio>
+#include <cstdlib>
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
@@ -66,6 +67,10 @@ namespace gpu
         }
         mInstance = wgpuCreateInstance(nullptr);
 #else
+#ifdef _WIN32
+        // Old AMD laptop drivers add a Vulkan layer that hangs beside a second GPU; we pick the GPU ourselves anyway
+        _putenv_s("DISABLE_LAYER_AMD_SWITCHABLE_GRAPHICS_1", "1");
+#endif
         // No OpenGL backend: it would switch the current GL context out from under the renderer
         WGPUInstanceExtras extras = {};
         extras.chain.sType = (WGPUSType)WGPUSType_InstanceExtras;

@@ -11,35 +11,16 @@
 #include <raymath.h>
 #include <rlgl.h>
 
-#ifdef __EMSCRIPTEN__
-#include <GLES3/gl3.h>
-#endif
-
 namespace engine
 {
     namespace
     {
-        unsigned int loadShadowDepthTexture(int size)
-        {
-#ifdef __EMSCRIPTEN__
-            // raylib 5.5 asks WebGL2 for an unsized depth format, which WebGL2 rejects, so make it here
-            GLuint id = 0;
-            glGenTextures(1, &id);
-            glBindTexture(GL_TEXTURE_2D, id);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, size, size, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-            glBindTexture(GL_TEXTURE_2D, 0);
-            return id;
-#else
-            return rlLoadTextureDepth(size, size, false);
-#endif
-        }
-
         // Above raylib's own texture slots, so materials never overwrite it
         constexpr int SHADOW_MAP_SLOT = 10;
+
+        // The depth range the shadow bias in lit.frag is tuned for
+        constexpr double SHADOW_NEAR = 0.01;
+        constexpr double SHADOW_FAR = 1000.0;
 
         Vector3 colorToVector(Color color, float intensity)
         {
@@ -50,7 +31,7 @@ namespace engine
     bool Lighting::init(int shadowMapSize)
     {
         mShader = loadPortableShader(shaders::LIT_VERT, shaders::LIT_FRAG);
-        if (mShader.id == rlGetShaderIdDefault())
+        if (mShader.id == 0 || mShader.id == rlGetShaderIdDefault())
         {
             return false;
         }
@@ -91,7 +72,7 @@ namespace engine
         mShadowMap.id = rlLoadFramebuffer();
         mShadowMap.texture.width = shadowMapSize;
         mShadowMap.texture.height = shadowMapSize;
-        mShadowMap.depth.id = loadShadowDepthTexture(shadowMapSize);
+        mShadowMap.depth.id = rlLoadTextureDepth(shadowMapSize, shadowMapSize, false);
         mShadowMap.depth.width = shadowMapSize;
         mShadowMap.depth.height = shadowMapSize;
         mShadowMap.depth.mipmaps = 1;
@@ -148,7 +129,11 @@ namespace engine
 
         BeginTextureMode(mShadowMap);
         ClearBackground(WHITE);
+        const double nearPlane = rlGetCullDistanceNear();
+        const double farPlane = rlGetCullDistanceFar();
+        rlSetClipPlanes(SHADOW_NEAR, SHADOW_FAR);
         BeginMode3D(lightCamera);
+        rlSetClipPlanes(nearPlane, farPlane);
         mLightViewProj = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
         return true;
     }

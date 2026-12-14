@@ -20,7 +20,7 @@ namespace engine
     bool Sky::init()
     {
         mShader = loadPortableShader(shaders::SKY_VERT, shaders::SKY_FRAG);
-        if (mShader.id == rlGetShaderIdDefault())
+        if (mShader.id == 0 || mShader.id == rlGetShaderIdDefault())
         {
             return false;
         }

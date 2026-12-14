@@ -1141,8 +1141,6 @@ void SandboxGame::pollLoopback()
 void SandboxGame::initBalls()
 {
     Shader shader = engine::loadPortableShader(shaders::BALL_VERT, shaders::BALL_FRAG);
-    // raylib 5.5 reads the per-instance matrix attribute from the model matrix slot
-    shader.locs[SHADER_LOC_MATRIX_MODEL] = GetShaderLocationAttrib(shader, "instanceTransform");
     mBallSunLocation = GetShaderLocation(shader, "sunDirection");
     mBallRangeLocation = GetShaderLocation(shader, "heightRange");
     mBallMaterial = LoadMaterialDefault();

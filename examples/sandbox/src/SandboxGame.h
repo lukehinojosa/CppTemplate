@@ -107,6 +107,7 @@ private:
     void drawPlaygroundContacts();
     void drawPlaygroundGui();
     void drawPhysicsSettings();
+    void drawQualityGui();
     void drawWorldGui();
     Vector3 getSunDirection() const;
 

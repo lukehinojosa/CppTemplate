@@ -3,7 +3,9 @@
 #include <cmath>
 
 #include <imgui.h>
+#include <raymath.h>
 
+#include "engine/Headset.h"
 #include "engine/Touch.h"
 #include "core/Assert.h"
 
@@ -11,6 +13,9 @@ namespace engine
 {
     namespace
     {
+        constexpr float STICK_DEADZONE = 0.2f;
+        constexpr float TURN_AT = 0.7f; // How far the stick goes to turn once
+        constexpr float TURN_AGAIN_AT = 0.3f; // And how far back before it can turn again
         constexpr float TOUCH_REACH = 6.0f; // seconds of flying that a slide across TOUCH_SPAN covers
         constexpr float TOUCH_SPAN = 400.0f; // GUI units
     }
@@ -68,5 +73,34 @@ namespace engine
 
         // UpdateCameraPro wants movement as (forward, right, up) and rotation as (yaw, pitch, roll)
         UpdateCameraPro(&camera, movement, rotation, -GetMouseWheelMove());
+    }
+
+    void FlyCamera::updateInHeadset(Camera3D& camera, const Headset& headset, float dt)
+    {
+        if (!CORE_ASSERT(dt >= 0.0f) || !CORE_ASSERT(headset.isShown()))
+        {
+            return;
+        }
+        const Vector2 move = headset.getHand(Hand::LEFT).stick;
+        if (Vector2Length(move) > STICK_DEADZONE)
+        {
+            const Vector3 step = Vector3Scale({ move.x, 0.0f, move.y }, headsetMoveSpeed * dt);
+            const Vector3 moved = Vector3RotateByQuaternion(step, headset.getHead().orientation);
+            camera.position = Vector3Add(camera.position, moved);
+            camera.target = Vector3Add(camera.target, moved);
+        }
+
+        // The right stick scrolls when it's on a menu
+        const bool isGuiUsingStick = ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantCaptureMouse;
+        const float turn = headset.getHand(Hand::RIGHT).stick.x;
+        if (std::abs(turn) < TURN_AGAIN_AT)
+        {
+            hasTurned = false;
+        }
+        else if (std::abs(turn) > TURN_AT && !hasTurned && !isGuiUsingStick)
+        {
+            headset.turn(camera, turn > 0.0f ? -headsetTurn * DEG2RAD : headsetTurn * DEG2RAD);
+            hasTurned = true;
+        }
     }
 }

@@ -63,6 +63,18 @@ static bool LastSuperPressed = false;
 // CppTemplate addition: screen pixels per ImGui unit
 static float GuiScale = 1.0f;
 
+// CppTemplate addition: what points at the GUI in place of the mouse
+struct GuiPointer
+{
+    bool replacesMouse = false;
+    bool present = false;
+    bool down = false;
+    float x = 0.0f;
+    float y = 0.0f;
+    float scroll = 0.0f;
+};
+static GuiPointer Pointer;
+
 // internal only functions
 bool rlImGuiIsControlDown() { return IsKeyDown(KEY_RIGHT_CONTROL) || IsKeyDown(KEY_LEFT_CONTROL); }
 bool rlImGuiIsShiftDown() { return IsKeyDown(KEY_RIGHT_SHIFT) || IsKeyDown(KEY_LEFT_SHIFT); }
@@ -490,6 +502,26 @@ void rlImGuiSetScale(float scale)
     GuiScale = scale > 0.0f ? scale : 1.0f;
 }
 
+void rlImGuiSetPointer(bool present, float x, float y, bool down, float scroll)
+{
+    Pointer.replacesMouse = true;
+    Pointer.present = present;
+    Pointer.down = present && down;
+    Pointer.x = x;
+    Pointer.y = y;
+    Pointer.scroll = scroll;
+}
+
+void rlImGuiUseMouse(void)
+{
+    if (Pointer.down && GlobalContext != nullptr)
+    {
+        ImGui::SetCurrentContext(GlobalContext);
+        ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    }
+    Pointer = GuiPointer();
+}
+
 void rlImGuiBegin(void)
 {
     ImGui::SetCurrentContext(GlobalContext);
@@ -875,7 +907,14 @@ bool ImGui_ImplRaylib_ProcessEvents(void)
     processsMouse = true;
 #endif
 
-    if (processsMouse)
+    if (Pointer.replacesMouse)
+    {
+        const float nowhere = -std::numeric_limits<float>::max();
+        io.AddMousePosEvent(Pointer.present ? Pointer.x / GuiScale : nowhere, Pointer.present ? Pointer.y / GuiScale : nowhere);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, Pointer.down);
+        io.AddMouseWheelEvent(0.0f, Pointer.scroll);
+    }
+    else if (processsMouse)
     {
         if (!io.WantSetMousePos)
         {

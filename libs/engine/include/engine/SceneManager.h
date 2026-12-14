@@ -50,6 +50,8 @@ namespace engine
 
         // How much of the screen the fade covers, from 0 to 1
         float getFadeAmount() const;
+        // The fade's colour, as see-through as it is right now
+        Color getFadeColor() const;
 
         // Advances any fade and applies the changes asked for since last frame, before any scene hook runs
         void beginFrame(double frameDt);

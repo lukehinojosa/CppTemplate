@@ -17,8 +17,16 @@ int main()
     settings.width = config.get("window.width", settings.width);
     settings.height = config.get("window.height", settings.height);
     settings.fixedHz = config.get("physics.fixed_hz", settings.fixedHz);
+    const std::string quality = config.get<std::string>("graphics.quality", engine::getName(settings.quality.level));
+    settings.quality = engine::makeQuality(engine::findQualityLevel(quality, settings.quality.level));
+    settings.quality.autoResolution = config.get("graphics.auto_resolution", settings.quality.autoResolution);
     settings.frameLog = config.get("debug.frame_log", settings.frameLog);
     settings.masterVolume = config.get("audio.master_volume", settings.masterVolume);
+    settings.vr = config.get("vr.enabled", settings.vr);
+    if (config.get("vr.standing", false))
+    {
+        settings.vrOrigin = engine::HeadsetOrigin::STANDING;
+    }
 
     engine::runGame<Game>(settings);
     return 0;

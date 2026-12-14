@@ -2,6 +2,7 @@ add_library(engine STATIC
     src/Audio.cpp
     src/Bindings.cpp
     src/Display.cpp
+    src/DrawTarget.cpp
     src/DrawUtils.cpp
     src/Game.cpp
     src/FrameProfiler.cpp
@@ -17,13 +18,17 @@ add_library(engine STATIC
     src/ShaderUtils.cpp
     src/SoundBank.cpp
     src/InstancedMesh.cpp
+    src/Headset.cpp
+    src/HeadsetPanel.cpp
     src/Lighting.cpp
     src/LiveSound.cpp
+    src/Quality.cpp
     src/Sky.cpp
     src/Terrain.cpp
     src/Touch.cpp
     src/TouchControls.cpp
     src/TouchGui.cpp
+    src/GpuTimer.cpp
     src/GraphicsBuffer.cpp
     src/GraphicsBufferManager.cpp
     src/Animation.cpp
@@ -35,8 +40,10 @@ target_link_libraries(engine PUBLIC core cyclone cyclone2d raylib imgui rlImGui 
 # One file per platform, so the rest of the engine doesn't have to check which it's on
 if(EMSCRIPTEN)
     target_sources(engine PRIVATE src/PlatformWeb.cpp)
+    target_include_directories(engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/opengl/web)
 else()
     target_sources(engine PRIVATE src/PlatformDesktop.cpp)
+    target_include_directories(engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/opengl/desktop)
     # GLFW's header, for controller details raylib doesn't pass on; GLFW itself is built into raylib
     target_include_directories(engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/raylib/src/external/glfw/include)
 endif()
@@ -45,6 +52,21 @@ if(WIN32)
     target_link_libraries(engine PRIVATE setupapi hid) # Windows' HID access, for SwitchProWindows.cpp
 else()
     target_sources(engine PRIVATE src/SwitchProNone.cpp)
+endif()
+# VR needs OpenXR and the window's own graphics handles, which only Windows has a file for so far
+if(TEMPLATE_VR AND WIN32)
+    include(${CMAKE_SOURCE_DIR}/cmake/VrDeps.cmake)
+    target_sources(engine PRIVATE
+        src/openxr/EyeImagesOpenGl.cpp
+        src/openxr/HeadsetOpenXr.cpp
+        src/openxr/OpenXrBindingOpenGlWindows.cpp
+        src/openxr/OpenXrInput.cpp
+        src/openxr/OpenXrSession.cpp
+        src/openxr/OpenXrTools.cpp
+    )
+    target_link_libraries(engine PRIVATE openxr_loader)
+else()
+    target_sources(engine PRIVATE src/HeadsetNone.cpp)
 endif()
 template_set_warnings(engine)
 template_embed_shaders(engine ${CMAKE_CURRENT_SOURCE_DIR}/shaders)

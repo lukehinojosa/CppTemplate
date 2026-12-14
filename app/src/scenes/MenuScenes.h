@@ -17,6 +17,7 @@ private:
     void onGui() override;
 
     void play();
+    void drawQualityPicker();
 
     Session& mSession;
 

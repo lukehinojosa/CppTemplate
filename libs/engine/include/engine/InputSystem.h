@@ -10,6 +10,7 @@
 #include <core/FixedVector.h>
 #include <core/Trackable.h>
 
+#include "HeadsetPad.h"
 #include "SwitchProController.h"
 
 namespace core
@@ -29,19 +30,24 @@ namespace engine
     class InputSystem : public core::Trackable
     {
     public:
-        static constexpr int MAX_PADS = 4;
+        static constexpr int MAX_PADS = 4; // That plug in
+        static constexpr int HEADSET_PAD = MAX_PADS; // A VR headset's controllers, numbered after those
+        static constexpr int NUM_PADS = MAX_PADS + 1;
         using RawButtons = core::FixedVector<bool, 64>;
         using RawAxes = core::FixedVector<float, 16>;
         using RawHats = core::FixedVector<int, 8>;
 
         void update();
 
+        // This frame's state of a VR headset's controllers, which then count as a gamepad. Set before update().
+        void setHeadsetPad(const HeadsetPad& pad);
+
         // Input ImGui is using (typing in a text box, clicking a window) is not turned into events
         void setRespectImGui(bool respect) { mRespectImGui = respect; }
 
         [[nodiscard]] bool isGamepadConnected(int gamepad) const;
 
-        // The lowest numbered connected gamepad, or -1 when none is plugged in
+        // A VR headset's controllers if they're in use, then the lowest numbered gamepad, or -1 when there's none
         int getFirstGamepad() const;
 
         // The controller's USB vendor: 0x054C Sony, 0x057E Nintendo, 0x045E Microsoft. 0 when it can't be told,
@@ -66,6 +72,7 @@ namespace engine
         // Use these rather than raylib's own: a Switch Pro controller read directly is answered from that connection
         [[nodiscard]] bool isGamepadButtonDown(int gamepad, int button) const;
         [[nodiscard]] bool isGamepadButtonPressed(int gamepad, int button) const;
+        [[nodiscard]] bool isGamepadButtonReleased(int gamepad, int button) const;
 
         // Whether this gamepad is a Switch Pro controller being read directly rather than through raylib
         [[nodiscard]] bool isDirectSwitchPro(int gamepad) const;
@@ -81,7 +88,9 @@ namespace engine
         void updateMouse(core::EventSystem& events);
 
         std::vector<KeyboardKey> mHeldKeys;
-        std::array<bool, MAX_PADS> mPadConnected{};
+        std::array<bool, NUM_PADS> mPadConnected{};
+        HeadsetPad mHeadsetPad;
+        HeadsetPad mHeadsetPadBefore; // Last frame's state, for presses
         SwitchProController mSwitchPro;
         SwitchProState mSwitchProBefore; // Last frame's state, for presses
         double mNow = 0.0;

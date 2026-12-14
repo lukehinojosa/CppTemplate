@@ -17,12 +17,27 @@ namespace engine
         Vector3 position{}; // Where the eye is in the world
     };
 
+    // How far a picture reaches each way from straight ahead, one unit in front of the eye. A headset's eyes see further
+    // outwards than inwards, so these differ; left and down are negative.
+    struct ViewEdges
+    {
+        float left = -1.0f;
+        float right = 1.0f;
+        float down = -1.0f;
+        float up = 1.0f;
+    };
+
     constexpr std::size_t MAX_VIEWS = 8;
     using ViewList = core::FixedVector<View, MAX_VIEWS>;
 
     // What a camera sees, in part of the window or over a whole texture
     View makeView(const Camera3D& camera, Rectangle area);
     View makeTextureView(const Camera3D& camera, const RenderTexture2D& target);
+    // One of a headset's eyes, which looks along its orientation's -z
+    View makeEyeView(Vector3 position, Quaternion orientation, const ViewEdges& edges, const RenderTexture2D& target);
+
+    // The same view drawn into a target standing in for the whole window, whatever its size
+    View moveView(const View& view, Rectangle window, const RenderTexture2D& target);
 
     // The whole window, for dividing up between views
     Rectangle getWindowArea();
@@ -30,5 +45,7 @@ namespace engine
     // 3D drawing between these two goes to the view, which is first cleared to a colour. Game does this for every view
     // in its list; call them only for drawing outside it.
     void beginView(const View& view, Color background);
+    // Covers the view being drawn with a colour, for fades and flashes
+    void tintView(Color color);
     void endView(const View& view);
 }

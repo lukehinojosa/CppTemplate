@@ -1,0 +1,107 @@
+#include <doctest/doctest.h>
+
+#include <engine/Quality.h>
+#include <engine/View.h>
+
+namespace
+{
+    constexpr double BUDGET = 1.0 / 60.0;
+
+    // A card whose work goes up with the number of pixels, taking this many budgets at full resolution
+    void run(engine::ResolutionScaler& scaler, double loadAtFull, int frames)
+    {
+        for (int i = 0; i < frames; i++)
+        {
+            const double gpu = loadAtFull * (double)(scaler.getScale() * scaler.getScale()) * BUDGET;
+            scaler.update(gpu, gpu > BUDGET ? gpu : BUDGET, BUDGET);
+        }
+    }
+}
+
+TEST_CASE("Quality presets get cheaper as they go down, and have names that read back")
+{
+    const engine::Quality low = engine::makeQuality(engine::QualityLevel::LOW);
+    const engine::Quality medium = engine::makeQuality(engine::QualityLevel::MEDIUM);
+    const engine::Quality high = engine::makeQuality(engine::QualityLevel::HIGH);
+    CHECK(low.resolution < medium.resolution);
+    CHECK(medium.resolution < high.resolution);
+    CHECK(low.drawDistance < medium.drawDistance);
+    CHECK(medium.drawDistance < high.drawDistance);
+    CHECK(low.edgeSamples <= medium.edgeSamples);
+    CHECK(low.shadowMapSize < high.shadowMapSize);
+    for (const engine::Quality& quality : { low, medium, high })
+    {
+        CHECK(engine::makeQuality(quality.level).level == quality.level);
+        const engine::QualityLevel other =
+            quality.level == engine::QualityLevel::LOW ? engine::QualityLevel::HIGH : engine::QualityLevel::LOW;
+        CHECK(engine::findQualityLevel(engine::getName(quality.level), other) == quality.level);
+    }
+    CHECK(engine::findQualityLevel("", engine::QualityLevel::MEDIUM) == engine::QualityLevel::MEDIUM);
+}
+
+TEST_CASE("The resolution drops until the graphics card keeps up, then stays put")
+{
+    engine::ResolutionScaler scaler;
+    scaler.reset(1.0f);
+    run(scaler, 1.5, 200);
+    const float settled = scaler.getScale();
+    CHECK(settled < 0.85f);
+    CHECK(1.5f * settled * settled < 1.0f);
+    run(scaler, 1.5, 400);
+    const float later = scaler.getScale();
+    CHECK(1.5f * later * later < 1.0f);
+    run(scaler, 1.5, 2000);
+    CHECK(scaler.getScale() == later);
+}
+
+TEST_CASE("The resolution goes back up once there's room, but not past the most it may be")
+{
+    engine::ResolutionScaler scaler;
+    scaler.reset(0.85f);
+    run(scaler, 3.0, 400);
+    CHECK(scaler.getScale() < 0.6f);
+    CHECK(scaler.getScale() >= engine::LOWEST_RESOLUTION);
+    run(scaler, 0.3, 3000);
+    CHECK(scaler.getScale() == 0.85f);
+}
+
+TEST_CASE("Frames that are late for another reason don't lower the resolution")
+{
+    engine::ResolutionScaler scaler;
+    scaler.reset(1.0f);
+    for (int i = 0; i < 1000; i++)
+    {
+        scaler.update(BUDGET * 0.4, BUDGET * 1.5, BUDGET);
+    }
+    CHECK(scaler.getScale() == 1.0f);
+}
+
+TEST_CASE("One long pause doesn't lower the resolution")
+{
+    engine::ResolutionScaler scaler;
+    scaler.reset(1.0f);
+    for (int i = 0; i < 100; i++)
+    {
+        scaler.update(BUDGET * 0.5, i == 30 ? 5.0 : BUDGET, BUDGET);
+    }
+    CHECK(scaler.getScale() == 1.0f);
+}
+
+TEST_CASE("Views drawn into a smaller target keep their share of it, and neighbours still meet")
+{
+    Camera3D camera{};
+    camera.position = { 0.0f, 0.0f, 5.0f };
+    camera.up = { 0.0f, 1.0f, 0.0f };
+    camera.fovy = 45.0f;
+    RenderTexture2D target{};
+    target.id = 7;
+    target.texture.width = 897;
+    target.texture.height = 505;
+    const Rectangle window = { 0.0f, 0.0f, 1281.0f, 721.0f };
+    const engine::View left = engine::moveView(engine::makeView(camera, { 0.0f, 0.0f, 641.0f, 721.0f }), window, target);
+    const engine::View right = engine::moveView(engine::makeView(camera, { 641.0f, 0.0f, 640.0f, 721.0f }), window, target);
+    CHECK(left.target.id == target.id);
+    CHECK(left.area.x + left.area.width == right.area.x);
+    CHECK(right.area.x + right.area.width == 897.0f);
+    CHECK(left.area.height == 505.0f);
+}

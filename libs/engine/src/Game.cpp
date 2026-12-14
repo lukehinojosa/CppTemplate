@@ -5,6 +5,7 @@
 
 #include <imgui.h>
 #include <rlImGui.h>
+#include <rlgl.h>
 
 #include <core/EventSystem.h>
 #include <core/Platform.h>
@@ -19,6 +20,8 @@ namespace engine
     namespace
     {
         constexpr double MAX_FRAME_SECONDS = 0.25;
+        constexpr double HEADSET_SHARE = 0.8; // Of the graphics card's time, as the headset's own software needs some too
+        constexpr int WINDOW_SAMPLES = 4; // What raylib gives the window for smooth edges
 
         // The page's size in the screen's real pixels, so the picture isn't stretched up and blurred on dense screens
         Vector2 canvasSize()
@@ -76,6 +79,12 @@ namespace engine
             }
         }
         rlImGuiSetup(true);
+        mGpuTimer.load();
+        setQuality(mConfig.quality);
+        if (mConfig.vr && !mHeadset.start(mConfig.vrOrigin))
+        {
+            TraceLog(LOG_INFO, "GAME: carrying on without VR");
+        }
         onInit();
         if (mConfig.frameLog && !core::IS_WEB)
         {
@@ -139,7 +148,8 @@ namespace engine
 
         mProfiler.beginFrame();
         // Clamped so a breakpoint or a dragged window doesn't trigger hundreds of catch-up steps
-        const double frameDt = std::min((double)GetFrameTime(), MAX_FRAME_SECONDS);
+        const double frameDt = std::min(beginHeadsetFrame(), MAX_FRAME_SECONDS);
+        mProfiler.lap("headset");
         fitCanvas();
         pollTouch(frameDt);
         mInput.update();
@@ -157,21 +167,126 @@ namespace engine
         mScenes.update(frameDt, alpha);
         onUpdate(frameDt, alpha);
         mProfiler.lap("update");
+        adjustResolution();
+        mGpuTimer.begin();
         mScenes.renderOffscreen();
         onRenderOffscreen();
         mProfiler.lap("offscreen");
 
         BeginDrawing();
-        draw();
-        mProfiler.lap("draw");
-        drawGui();
-        mProfiler.lap("gui");
+        if (mHeadset.isShown())
+        {
+            drawInHeadset();
+            mProfiler.lap("draw");
+        }
+        else
+        {
+            draw();
+            mProfiler.lap("draw");
+            drawGui();
+            mScenes.drawTransition(); // Over everything, GUI included, so a fade covers the whole screen
+            mProfiler.lap("gui");
+        }
+        mGpuTimer.end();
+        mHeadset.endFrame();
         EndDrawing();
         mProfiler.lap("present");
 
         static const std::string NO_SCENE;
         const Scene* pScene = mScenes.getCurrent();
         mProfiler.endFrame(steps, pScene != nullptr ? pScene->getName() : NO_SCENE);
+    }
+
+    double Game::beginHeadsetFrame()
+    {
+        mHeadset.beginFrame(mCamera);
+        setPace(mHeadset.isPacing());
+        HeadsetPad pad;
+        if (mHeadset.isShown())
+        {
+            CORE_ASSERT(mHeadset.isStarted());
+            mPanel.update(mHeadset, (float)std::min(mHeadset.getFrameSeconds(), MAX_FRAME_SECONDS));
+            pad = mHeadset.makePad();
+            // A hand on a menu is using that, not playing
+            if (mPanel.isUsing(Hand::LEFT))
+            {
+                pad.buttons[GAMEPAD_BUTTON_LEFT_TRIGGER_2] = false;
+                pad.leftStick = {};
+            }
+            if (mPanel.isUsing(Hand::RIGHT))
+            {
+                pad.buttons[GAMEPAD_BUTTON_RIGHT_TRIGGER_2] = false;
+                pad.rightStick = {};
+            }
+        }
+        else
+        {
+            mPanel.reset();
+        }
+        mInput.setHeadsetPad(pad);
+        const double seconds = mHeadset.isPacing() ? mHeadset.getFrameSeconds() : (double)GetFrameTime();
+        CORE_ASSERT(seconds >= 0.0);
+        return seconds;
+    }
+
+    void Game::setPace(bool isHeadset)
+    {
+        if (isHeadset == mIsHeadsetPacing)
+        {
+            return;
+        }
+        CORE_ASSERT(IsWindowReady());
+        CORE_ASSERT(mConfig.targetFps >= 0);
+        mIsHeadsetPacing = isHeadset;
+        if (mConfig.targetFps > 0)
+        {
+            SetTargetFPS(isHeadset ? 0 : mConfig.targetFps);
+        }
+        else if (isHeadset)
+        {
+            ClearWindowState(FLAG_VSYNC_HINT);
+        }
+        else
+        {
+            SetWindowState(FLAG_VSYNC_HINT);
+        }
+    }
+
+    void Game::setQuality(const Quality& quality)
+    {
+        CORE_ASSERT(quality.resolution >= LOWEST_RESOLUTION && quality.resolution <= 1.0f);
+        CORE_ASSERT(quality.edgeSamples >= 1 && quality.shadowMapSize >= 0);
+        CORE_ASSERT((double)quality.drawDistance > rlGetCullDistanceNear());
+        mConfig.quality = quality;
+        mScaler.reset(quality.resolution);
+        rlSetClipPlanes(rlGetCullDistanceNear(), (double)quality.drawDistance);
+    }
+
+    void Game::adjustResolution()
+    {
+        double gpuSeconds = 0.0;
+        if (!mGpuTimer.read(gpuSeconds) || !mConfig.quality.autoResolution)
+        {
+            return;
+        }
+        double budget = 1.0 / (double)platform::refreshRate();
+        if (mHeadset.isPacing() && mHeadset.getBudgetSeconds() > 0.0)
+        {
+            budget = mHeadset.getBudgetSeconds();
+            gpuSeconds /= HEADSET_SHARE;
+        }
+        else if (mConfig.targetFps > 0)
+        {
+            budget = std::max(budget, 1.0 / (double)mConfig.targetFps);
+        }
+        CORE_ASSERT(gpuSeconds >= 0.0);
+        const float before = mScaler.getScale();
+        mScaler.update(gpuSeconds, (double)GetFrameTime(), budget);
+        if (mScaler.getScale() != before)
+        {
+            TraceLog(LOG_DEBUG, "GAME: drawing 3D at %.0f%% resolution", (double)(mScaler.getScale() * 100.0f));
+        }
+        CORE_ASSERT(mScaler.getScale() <= mConfig.quality.resolution);
     }
 
     int Game::runFixedSteps(double frameDt)
@@ -202,29 +317,109 @@ namespace engine
     void Game::draw()
     {
         ClearBackground(mConfig.clearColor);
-        drawViews();
-        mScenes.draw2D();
-        onDraw2D();
-    }
-
-    void Game::drawViews()
-    {
-        CORE_ASSERT(!mIsDrawingView);
         mViews.clear();
         (void)mViews.push(makeView(mCamera, getWindowArea())); // Always fits, as the list was just emptied
         mScenes.arrangeViews(mViews);
         onArrangeViews(mViews);
+        drawWindowViews();
+        mScenes.draw2D();
+        onDraw2D();
+    }
 
-        mIsDrawingView = true;
-        for (const View& view : mViews)
+    void Game::drawWindowViews()
+    {
+        CORE_ASSERT(!mIsDrawingView);
+        const Quality& quality = mConfig.quality;
+        const float scale = mScaler.getScale();
+        CORE_ASSERT(scale > 0.0f);
+        const Rectangle window = getWindowArea();
+        const bool isWindowsOwn = scale >= 1.0f && quality.edgeSamples == (mConfig.msaa ? WINDOW_SAMPLES : 1);
+        if (isWindowsOwn ||
+            !mSceneTarget.open((int)window.width, (int)window.height, quality.resolution, scale, quality.edgeSamples))
         {
-            mView = view;
-            beginView(view, mConfig.clearColor);
+            drawViews(0, mViews.size());
+            return;
+        }
+        const RenderTexture2D target = mSceneTarget.getTarget();
+        // Anything the views don't cover is left plain, as it is in the window
+        BeginTextureMode(target);
+        ClearBackground(mConfig.clearColor);
+        EndTextureMode();
+        for (View& view : mViews)
+        {
+            if (view.target.id == 0)
+            {
+                view = moveView(view, window, target);
+            }
+        }
+        drawViews(0, mViews.size());
+        mSceneTarget.show();
+    }
+
+    void Game::drawInHeadset()
+    {
+        ClearBackground(mConfig.clearColor);
+        // Before the eyes, which then both see this frame's menus
+        mPanel.beginLayer();
+        mScenes.draw2D();
+        onDraw2D();
+        drawGui();
+        mPanel.endLayer();
+
+        const EyeDetail detail = { mConfig.quality.resolution, mScaler.getScale(), mConfig.quality.edgeSamples };
+        // A menu may just have turned VR off
+        mViews.clear();
+        if (!mHeadset.isShown() || !mHeadset.openEyes(mCamera, mViews, detail))
+        {
+            return;
+        }
+        mScenes.arrangeViews(mViews);
+        onArrangeViews(mViews);
+        CORE_ASSERT(mViews.size() >= Headset::NUM_EYES);
+        drawViews(0, Headset::NUM_EYES);
+        drawMirror(mHeadset.closeEyes());
+        drawViews(Headset::NUM_EYES, mViews.size());
+        CORE_ASSERT(mHeadset.isStarted());
+    }
+
+    void Game::drawViews(std::size_t first, std::size_t last)
+    {
+        CORE_ASSERT(!mIsDrawingView);
+        CORE_ASSERT(last <= mViews.size());
+        mIsDrawingView = true;
+        for (std::size_t i = first; i < last && i < mViews.size(); i++)
+        {
+            mView = mViews[i];
+            beginView(mView, mConfig.clearColor);
             mScenes.draw3D();
             onDraw3D();
-            endView(view);
+            if (mHeadset.isShown() && i < Headset::NUM_EYES)
+            {
+                mPanel.draw(mHeadset);
+                if (mScenes.getFadeAmount() > 0.0f)
+                {
+                    tintView(mScenes.getFadeColor());
+                }
+            }
+            endView(mView);
         }
         mIsDrawingView = false;
+    }
+
+    void Game::drawMirror(const EyePicture& picture)
+    {
+        const Rectangle& seen = picture.part;
+        if (!CORE_ASSERT(seen.width > 0.0f && seen.height > 0.0f))
+        {
+            return;
+        }
+        // As much of the middle as fits the window's shape
+        const Rectangle window = getWindowArea();
+        CORE_ASSERT(window.width > 0.0f && window.height > 0.0f);
+        const float scale = std::min(seen.width / window.width, seen.height / window.height);
+        const Vector2 size = { window.width * scale, window.height * scale };
+        drawOverWindow(picture.texture,
+                       { seen.x + (seen.width - size.x) / 2.0f, seen.y + (seen.height - size.y) / 2.0f, size.x, size.y });
     }
 
     const View& Game::getView() const
@@ -252,8 +447,6 @@ namespace engine
         mScenes.gui();
         onGui();
         rlImGuiEnd();
-        // Over everything, GUI included, so a fade covers the whole screen
-        mScenes.drawTransition();
     }
 
     void Game::shutdown()
@@ -263,6 +456,10 @@ namespace engine
         mProfiler.stop();
         onShutdown();
         mScenes.unloadAll();
+        mHeadset.stop();
+        mPanel.unload();
+        mSceneTarget.unload();
+        mGpuTimer.unload();
         mCallbacks.clear();
         mAudio.shutdown();
         rlImGuiShutdown();

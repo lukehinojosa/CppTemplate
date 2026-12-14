@@ -21,6 +21,11 @@ namespace engine::platform
     // What a shader needs at its top to compile here
     const char* shaderHeader();
 
+    // Whether the graphics card can say how long it took, which only some browsers pass on
+    [[nodiscard]] bool hasGpuTimer();
+    // How often the screen changes, per second. Browsers don't say, so there it's the usual 60.
+    int refreshRate();
+
     [[nodiscard]] bool saveText(const std::string& name, const std::string& text);
     std::string loadText(const std::string& name);
     void removeText(const std::string& name);

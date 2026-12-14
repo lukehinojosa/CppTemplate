@@ -6,9 +6,17 @@ window:
   width: 1280
   height: 720
 
+graphics:
+  quality: high # low, medium or high
+  auto_resolution: true # draws the 3D scene less sharply while the graphics card can't keep up
+
 physics:
   fixed_hz: 50 # physics steps per second, independent of frame rate
   restitution: 0.6 # bounciness of the cube on the ground (0 to 1)
+
+vr:
+  enabled: false # starts in a VR headset when one is connected (Windows only)
+  standing: false # true puts the camera's position at the player's feet instead of their head
 
 audio:
   master_volume: 0.8 # 0 to 1

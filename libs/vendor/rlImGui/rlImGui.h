@@ -84,6 +84,22 @@ RLIMGUIAPI void rlImGuiSetup(bool darkTheme);
 RLIMGUIAPI void rlImGuiSetScale(float scale);
 
 /// <summary>
+/// CppTemplate addition: something other than the mouse points at the GUI from now on, such as a VR controller
+/// Call before rlImGuiBegin. It's read whether or not the window has focus
+/// </summary>
+/// <param name="present">whether it's pointing at the GUI at all</param>
+/// <param name="x">where, in screen pixels</param>
+/// <param name="y">where, in screen pixels</param>
+/// <param name="down">as the left mouse button</param>
+/// <param name="scroll">as the mouse wheel, for this frame</param>
+RLIMGUIAPI void rlImGuiSetPointer(bool present, float x, float y, bool down, float scroll);
+
+/// <summary>
+/// CppTemplate addition: goes back to the mouse after rlImGuiSetPointer
+/// </summary>
+RLIMGUIAPI void rlImGuiUseMouse(void);
+
+/// <summary>
 /// Starts a new ImGui Frame
 /// Calls ImGui_ImplRaylib_NewFrame, ImGui_ImplRaylib_ProcessEvents, and ImGui::NewFrame together
 /// </summary>

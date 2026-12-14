@@ -18,9 +18,17 @@ int main()
     settings.game.width = config.get("window.width", settings.game.width);
     settings.game.height = config.get("window.height", settings.game.height);
     settings.game.fixedHz = config.get("physics.fixed_hz", settings.game.fixedHz);
+    const std::string quality = config.get<std::string>("graphics.quality", engine::getName(settings.game.quality.level));
+    settings.game.quality = engine::makeQuality(engine::findQualityLevel(quality, settings.game.quality.level));
+    settings.game.quality.autoResolution = config.get("graphics.auto_resolution", settings.game.quality.autoResolution);
     settings.restitution = config.get("physics.restitution", settings.restitution);
     settings.game.masterVolume = config.get("audio.master_volume", settings.game.masterVolume);
     settings.relayUrl = config.get<std::string>("net.relay_url", settings.relayUrl);
+    settings.game.vr = config.get("vr.enabled", settings.game.vr);
+    if (config.get("vr.standing", false))
+    {
+        settings.game.vrOrigin = engine::HeadsetOrigin::STANDING;
+    }
 
     engine::runGame<SandboxGame>(settings);
     core::MemoryTracker::getInstance().reportAllocations(stdout);

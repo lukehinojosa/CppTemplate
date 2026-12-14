@@ -42,6 +42,10 @@ namespace engine
         [[nodiscard]] bool init(int shadowMapSize = 2048);
         void unload();
 
+        // Changes how sharp shadows are, such as to Quality::shadowMapSize. Does nothing when it's that already, so it
+        // can be called every frame, outside renderShadows().
+        void setShadowMapSize(int size);
+
         // Assign this to a model's material: model.materials[0].shader = lighting.getShader()
         const Shader& getShader() const { return mShader; }
 
@@ -74,6 +78,7 @@ namespace engine
         [[nodiscard]] bool beginShadowPass(Vector3 focus);
         void endShadowPass();
         void createShadowMap(int size);
+        void unloadShadowMap();
         Vector3 getAmbientLight() const;
         void applyToInstanced(Vector3 eye) const;
 

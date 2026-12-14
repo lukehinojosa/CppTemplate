@@ -6,6 +6,7 @@
 
 #include <emscripten/em_js.h>
 #include <emscripten/emscripten.h>
+#include <emscripten/html5_webgl.h>
 
 #include <core/Assert.h>
 
@@ -186,6 +187,16 @@ namespace engine::platform
     void listenForFingers()
     {
         jsListenForTouch();
+    }
+
+    bool hasGpuTimer()
+    {
+        return emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(), "EXT_disjoint_timer_query_webgl2");
+    }
+
+    int refreshRate()
+    {
+        return 60;
     }
 
     bool isTouchPrimary()

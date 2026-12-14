@@ -173,9 +173,9 @@ namespace engine
         {
             return;
         }
-        for (int pad = 0; pad < MAX_PADS; ++pad)
+        for (int pad = 0; pad < NUM_PADS; ++pad)
         {
-            const bool connected = IsGamepadAvailable(pad);
+            const bool connected = pad == HEADSET_PAD ? mHeadsetPad.isConnected : IsGamepadAvailable(pad);
             if (connected != mPadConnected[pad])
             {
                 mPadConnected[pad] = connected;
@@ -205,18 +205,22 @@ namespace engine
             {
                 events.fireEvent(GamepadButtonEvent(pad, padButton, InputAction::PRESSED));
             }
-            const bool released = isDirectSwitchPro(pad) ? (!isGamepadButtonDown(pad, button) && switchProButton(mSwitchProBefore, button))
-                                                         : IsGamepadButtonReleased(pad, padButton);
-            if (released)
+            if (isGamepadButtonReleased(pad, button))
             {
                 events.fireEvent(GamepadButtonEvent(pad, padButton, InputAction::RELEASED));
             }
         }
     }
 
+    void InputSystem::setHeadsetPad(const HeadsetPad& pad)
+    {
+        mHeadsetPadBefore = mHeadsetPad;
+        mHeadsetPad = pad;
+    }
+
     bool InputSystem::isGamepadConnected(int gamepad) const
     {
-        return gamepad >= 0 && gamepad < MAX_PADS && mPadConnected[gamepad];
+        return gamepad >= 0 && gamepad < NUM_PADS && mPadConnected[gamepad];
     }
 
     int InputSystem::getGamepadVendor(int gamepad) const
@@ -262,6 +266,10 @@ namespace engine
         {
             return false;
         }
+        if (gamepad == HEADSET_PAD)
+        {
+            return button < HeadsetPad::NUM_BUTTONS && mHeadsetPad.buttons[(std::size_t)button];
+        }
         if (isDirectSwitchPro(gamepad))
         {
             return switchProButton(mSwitchPro.getState(), button);
@@ -279,6 +287,10 @@ namespace engine
         {
             return false;
         }
+        if (gamepad == HEADSET_PAD)
+        {
+            return isGamepadButtonDown(gamepad, button) && !mHeadsetPadBefore.buttons[(std::size_t)button];
+        }
         if (isDirectSwitchPro(gamepad))
         {
             return switchProButton(mSwitchPro.getState(), button) && !switchProButton(mSwitchProBefore, button);
@@ -286,9 +298,26 @@ namespace engine
         return IsGamepadButtonPressed(gamepad, button);
     }
 
+    bool InputSystem::isGamepadButtonReleased(int gamepad, int button) const
+    {
+        if (!CORE_ASSERT(gamepad >= 0) || !CORE_ASSERT(button >= 0 && button < HeadsetPad::NUM_BUTTONS))
+        {
+            return false;
+        }
+        if (gamepad == HEADSET_PAD)
+        {
+            return !isGamepadButtonDown(gamepad, button) && mHeadsetPadBefore.buttons[(std::size_t)button];
+        }
+        if (isDirectSwitchPro(gamepad))
+        {
+            return !isGamepadButtonDown(gamepad, button) && switchProButton(mSwitchProBefore, button);
+        }
+        return IsGamepadButtonReleased(gamepad, button);
+    }
+
     bool InputSystem::hasGamepadLayout(int gamepad) const
     {
-        return isDirectSwitchPro(gamepad) || platform::hasGamepadLayout(gamepad);
+        return gamepad == HEADSET_PAD || isDirectSwitchPro(gamepad) || platform::hasGamepadLayout(gamepad);
     }
 
     InputSystem::RawButtons InputSystem::getRawButtons(int gamepad) const
@@ -308,6 +337,10 @@ namespace engine
 
     int InputSystem::getFirstGamepad() const
     {
+        if (mPadConnected[HEADSET_PAD])
+        {
+            return HEADSET_PAD;
+        }
         for (int pad = 0; pad < MAX_PADS; ++pad)
         {
             if (mPadConnected[pad])
@@ -330,7 +363,11 @@ namespace engine
         }
         const bool isRight = stick == Stick::RIGHT;
         Vector2 position{};
-        if (isDirectSwitchPro(gamepad))
+        if (gamepad == HEADSET_PAD)
+        {
+            position = isRight ? mHeadsetPad.rightStick : mHeadsetPad.leftStick;
+        }
+        else if (isDirectSwitchPro(gamepad))
         {
             const SwitchProState& state = mSwitchPro.getState();
             position = isRight ? Vector2{ state.rightX, -state.rightY } : Vector2{ state.leftX, -state.leftY };

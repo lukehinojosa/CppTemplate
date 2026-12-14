@@ -69,6 +69,37 @@ namespace engine
         return view;
     }
 
+    View makeEyeView(Vector3 position, Quaternion orientation, const ViewEdges& edges, const RenderTexture2D& target)
+    {
+        CORE_ASSERT(edges.left < edges.right && edges.down < edges.up);
+        CORE_ASSERT(target.texture.width > 0 && target.texture.height > 0);
+        const double nearPlane = rlGetCullDistanceNear();
+        View view;
+        view.target = target;
+        view.area = { 0.0f, 0.0f, (float)target.texture.width, (float)target.texture.height };
+        view.view =
+            MatrixInvert(MatrixMultiply(QuaternionToMatrix(orientation), MatrixTranslate(position.x, position.y, position.z)));
+        view.projection = MatrixFrustum(edges.left * nearPlane, edges.right * nearPlane, edges.down * nearPlane, edges.up * nearPlane,
+                                        nearPlane, rlGetCullDistanceFar());
+        view.position = position;
+        return view;
+    }
+
+    View moveView(const View& view, Rectangle window, const RenderTexture2D& target)
+    {
+        CORE_ASSERT(window.width > 0.0f && window.height > 0.0f);
+        CORE_ASSERT(target.texture.width > 0 && target.texture.height > 0);
+        const float across = (float)target.texture.width / window.width;
+        const float down = (float)target.texture.height / window.height;
+        View moved = view;
+        moved.target = target;
+        moved.area.x = std::round(view.area.x * across);
+        moved.area.y = std::round(view.area.y * down);
+        moved.area.width = std::max(1.0f, std::round((view.area.x + view.area.width) * across) - moved.area.x);
+        moved.area.height = std::max(1.0f, std::round((view.area.y + view.area.height) * down) - moved.area.y);
+        return moved;
+    }
+
     Rectangle getWindowArea()
     {
         return { 0.0f, 0.0f, (float)GetRenderWidth(), (float)GetRenderHeight() };
@@ -107,6 +138,27 @@ namespace engine
         rlMatrixMode(RL_MODELVIEW);
         rlLoadIdentity();
         rlMultMatrixf(MatrixToFloatV(view.view).v);
+        rlEnableDepthTest();
+    }
+
+    void tintView(Color color)
+    {
+        CORE_ASSERT(IsWindowReady());
+        rlDrawRenderBatchActive();
+        rlDisableDepthTest();
+        rlMatrixMode(RL_PROJECTION);
+        rlPushMatrix();
+        rlLoadIdentity();
+        rlMatrixMode(RL_MODELVIEW);
+        rlPushMatrix();
+        rlLoadIdentity();
+        DrawTriangle({ -1.0f, 1.0f }, { -1.0f, -1.0f }, { 1.0f, 1.0f }, color);
+        DrawTriangle({ 1.0f, 1.0f }, { -1.0f, -1.0f }, { 1.0f, -1.0f }, color);
+        rlDrawRenderBatchActive();
+        rlPopMatrix();
+        rlMatrixMode(RL_PROJECTION);
+        rlPopMatrix();
+        rlMatrixMode(RL_MODELVIEW);
         rlEnableDepthTest();
     }
 

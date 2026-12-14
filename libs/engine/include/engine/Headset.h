@@ -1,0 +1,148 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <memory>
+
+#include <raylib.h>
+
+#include "View.h"
+
+namespace engine
+{
+    class HeadsetDevice;
+    struct HeadsetFrame;
+    struct HeadsetPad;
+
+    enum class HeadsetOrigin
+    {
+        SEATED, // The player's head starts where the camera is, so a game made for a screen needs no changes
+        STANDING // The camera's position is the floor under the player, for games where height and walking about matter
+    };
+
+    enum class Hand
+    {
+        LEFT,
+        RIGHT
+    };
+
+    struct Pose
+    {
+        Vector3 position{};
+        Quaternion orientation{ 0.0f, 0.0f, 0.0f, 1.0f }; // Facing -z with +y up
+    };
+
+    // One controller. Its poses are in the world, and everything is at rest while it isn't tracked.
+    struct HandController
+    {
+        bool isTracked = false;
+        Pose grip; // The middle of the fist
+        Pose aim; // Where it points, for lasers and shooting
+        float trigger = 0.0f; // 0 to 1
+        float squeeze = 0.0f;
+        Vector2 stick{}; // Right is +x, back is +y
+        bool lowerButton = false; // A or X
+        bool upperButton = false; // B or Y
+        bool stickButton = false;
+        bool menuButton = false;
+    };
+
+    // How finely the eyes are drawn
+    struct EyeDetail
+    {
+        float highest = 1.0f; // The most scale goes up to; changing this is slow
+        float scale = 1.0f; // Each way, of the size the headset asks for
+        int samples = 4;
+    };
+
+    // What an eye sees, in part of a texture measured from its bottom left
+    struct EyePicture
+    {
+        Texture2D texture{};
+        Rectangle part{};
+    };
+
+    // Where the player's own space sits in the world
+    struct PlayerSpace
+    {
+        Vector3 position{};
+        float yaw = 0.0f; // Radians; 0 faces -z and turning left is positive
+    };
+
+    // The space a camera gives: its position, and which way it faces along the ground. Looking up and down is left out,
+    // as tilting the world under a player makes them ill.
+    PlayerSpace playerSpaceOf(const Camera3D& camera);
+    Pose toWorld(const PlayerSpace& space, const Pose& pose);
+
+    // Which way something faces along the ground
+    float getYaw(const Pose& pose);
+
+    // A VR headset and its controllers. Game owns one and runs it; games read it, and may start and stop it.
+    class Headset
+    {
+    public:
+        static constexpr std::size_t NUM_EYES = 2;
+        static constexpr std::size_t NUM_HANDS = 2;
+
+        Headset();
+        ~Headset();
+        Headset(const Headset&) = delete;
+        Headset& operator=(const Headset&) = delete;
+
+        // False when this build has no VR, or there's no headset to be found; the log says which. Needs the window.
+        [[nodiscard]] bool start(HeadsetOrigin origin);
+        void stop();
+
+        // Whether it's been started and hasn't been stopped or lost since. It may not be on anyone's head.
+        [[nodiscard]] bool isStarted() const;
+        // Whether the player is seeing the game in it right now
+        [[nodiscard]] bool isShown() const;
+
+        // In the world. Only while it's shown.
+        Pose getHead() const;
+        const HandController& getHand(Hand hand) const;
+
+        // Where the player's space is, for things that move along with them, and where their head is within it
+        const PlayerSpace& getSpace() const { return mSpace; }
+        Pose getHeadInSpace() const;
+
+        // Whether the player has just been recentred, so where they are in their space has jumped
+        [[nodiscard]] bool wasRecentred() const;
+
+        // Shakes a controller; strength is from 0 to 1
+        void rumble(Hand hand, float strength, float seconds);
+
+        // The plain controllers drawn where the player's hands are; turn them off to draw your own
+        void setShowControllers(bool show) { mShowControllers = show; }
+        [[nodiscard]] bool showsControllers() const { return mShowControllers; }
+
+        // Turns the camera about the player's head, so they stay where they are. Radians, and left is positive.
+        void turn(Camera3D& camera, float angle) const;
+
+        // The rest is Game's. Waits until the headset wants a frame and reads where everything is.
+        void beginFrame(const Camera3D& camera);
+        // Whether the headset is pacing the game, rather than the window
+        [[nodiscard]] bool isPacing() const;
+        double getFrameSeconds() const;
+        // How long a frame lasts when the game keeps up
+        double getBudgetSeconds() const;
+        // The controllers as a gamepad, so controls made for one work in VR
+        HeadsetPad makePad() const;
+
+        // Adds a view for each eye. False when there's nothing to draw into this frame.
+        [[nodiscard]] bool openEyes(const Camera3D& camera, ViewList& views, const EyeDetail& detail);
+        // Finishes both eyes, and gives the left one's picture to show in the window until endFrame()
+        EyePicture closeEyes();
+        void endFrame();
+
+    private:
+        void placeHands();
+
+        std::unique_ptr<HeadsetDevice> mpDevice;
+        std::unique_ptr<HeadsetFrame> mpFrame;
+        PlayerSpace mSpace;
+        std::array<HandController, NUM_HANDS> mHands{};
+        bool mShowControllers = true;
+        bool mIsStarted = false;
+    };
+}

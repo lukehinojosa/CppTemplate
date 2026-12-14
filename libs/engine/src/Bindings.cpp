@@ -173,8 +173,8 @@ namespace engine
         template <typename Test> bool anyPadButton(const InputSystem& input, int gamepad, const std::vector<int>& buttons, Test test)
         {
             CORE_ASSERT(gamepad >= Bindings::NO_PAD);
-            CORE_ASSERT(gamepad < InputSystem::MAX_PADS);
-            for (int pad = 0; pad < InputSystem::MAX_PADS; pad++)
+            CORE_ASSERT(gamepad < InputSystem::NUM_PADS);
+            for (int pad = 0; pad < InputSystem::NUM_PADS; pad++)
             {
                 if ((gamepad != Bindings::ANY_PAD && gamepad != pad) || !input.isGamepadConnected(pad))
                 {

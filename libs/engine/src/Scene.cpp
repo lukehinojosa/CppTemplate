@@ -22,6 +22,11 @@ namespace engine
         return mpGame->getInput();
     }
 
+    Headset& Scene::getHeadset() const
+    {
+        return mpGame->getHeadset();
+    }
+
     AudioManager& Scene::getAudio() const
     {
         return mpGame->getAudio();
@@ -35,6 +40,16 @@ namespace engine
     const GameConfig& Scene::getConfig() const
     {
         return mpGame->getConfig();
+    }
+
+    const Quality& Scene::getQuality() const
+    {
+        return mpGame->getQuality();
+    }
+
+    void Scene::setQuality(const Quality& quality) const
+    {
+        mpGame->setQuality(quality);
     }
 
     double Scene::getTime() const

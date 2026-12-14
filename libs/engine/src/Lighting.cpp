@@ -127,15 +127,35 @@ namespace engine
         }
     }
 
-    void Lighting::unload()
+    void Lighting::setShadowMapSize(int size)
+    {
+        if (!CORE_ASSERT(mShader.id != 0) || !CORE_ASSERT(size >= 0) || size == mShadowMapSize)
+        {
+            return;
+        }
+        unloadShadowMap();
+        if (size > 0)
+        {
+            createShadowMap(size);
+        }
+    }
+
+    void Lighting::unloadShadowMap()
     {
         CORE_ASSERT(!mHasShadowMap || mShadowMap.id != 0);
         if (mShadowMap.id != 0)
         {
             rlUnloadFramebuffer(mShadowMap.id);
             rlUnloadTexture(mShadowMap.depth.id);
-            mShadowMap = RenderTexture2D{};
         }
+        mShadowMap = RenderTexture2D{};
+        mShadowMapSize = 0;
+        mHasShadowMap = false;
+    }
+
+    void Lighting::unload()
+    {
+        unloadShadowMap();
         if (mShader.id != 0)
         {
             UnloadShader(mShader);
@@ -147,7 +167,6 @@ namespace engine
             UnloadShader(mInstancedShader);
             mInstancedShader = Shader{};
         }
-        mHasShadowMap = false;
     }
 
     bool Lighting::beginShadowPass(Vector3 focus)

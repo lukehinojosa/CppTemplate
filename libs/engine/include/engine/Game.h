@@ -8,8 +8,13 @@
 #include <core/EventListener.h>
 
 #include "Audio.h"
+#include "DrawTarget.h"
 #include "FrameProfiler.h"
+#include "GpuTimer.h"
+#include "Headset.h"
+#include "HeadsetPanel.h"
 #include "InputSystem.h"
+#include "Quality.h"
 #include "SceneManager.h"
 #include "View.h"
 
@@ -23,10 +28,13 @@ namespace engine
         double fixedHz = 50.0; // Physics rate, independent of the frame rate
         int targetFps = 0; // 0 leaves it to vsync
         bool resizable = true;
-        bool msaa = true;
+        bool msaa = true; // Smooth edges in 2D; 3D goes by Quality::edgeSamples
+        Quality quality{}; // What it starts with; see Game::setQuality()
         bool audio = true;
         float masterVolume = 1.0f;
         bool frameLog = false; // Writes slow frames and where their time went to frame_log.txt beside the game (desktop only)
+        bool vr = false; // Starts in a VR headset if one is connected; see Headset for starting it later
+        HeadsetOrigin vrOrigin = HeadsetOrigin::SEATED;
         Color clearColor = { 30, 30, 36, 255 };
     };
 
@@ -59,7 +67,8 @@ namespace engine
         virtual void onRenderOffscreen() {}
 
         // The views the 3D scene is drawn into, in order. It starts as one, the camera over the whole window; change it
-        // for split screen, a map in a corner, or drawing into a texture.
+        // for split screen, a map in a corner, or drawing into a texture. In VR it starts with the player's two eyes,
+        // which have to stay first, and any views of the window are drawn over what the left one sees.
         virtual void onArrangeViews(ViewList& /*views*/) {}
 
         // Once for each view, so only draw here; getView() is the one being drawn
@@ -74,9 +83,15 @@ namespace engine
         // For what depends on where it's seen from, such as Lighting::apply(). Only while 3D is being drawn.
         const View& getView() const;
         InputSystem& getInput() { return mInput; }
+        Headset& getHeadset() { return mHeadset; }
         AudioManager& getAudio() { return mAudio; }
         SceneManager& getScenes() { return mScenes; }
         core::CallbackManager& getCallbacks() { return mCallbacks; }
+        // How much detail to draw with, which can be changed at any time
+        const Quality& getQuality() const { return mConfig.quality; }
+        void setQuality(const Quality& quality);
+        // What the 3D scene is drawn at right now, which Quality::autoResolution changes
+        float getResolution() const { return mScaler.getScale(); }
         double getFixedDt() const { return 1.0 / mConfig.fixedHz; }
         double getTime() const { return mTime; }
 
@@ -90,8 +105,19 @@ namespace engine
         void fitCanvas();
         // Runs as many fixed steps as the time passed calls for, and returns how many
         int runFixedSteps(double frameDt);
+        // Reads the headset, if there is one, and returns how long the last frame took
+        double beginHeadsetFrame();
+        // The window waits for the monitor, except while a headset is setting the pace
+        void setPace(bool isHeadset);
+        // Lowers or raises the resolution to suit what the last few frames took
+        void adjustResolution();
         void draw();
-        void drawViews();
+        // Draws the window's views, at another resolution or smoothness if the quality asks for it
+        void drawWindowViews();
+        void drawInHeadset();
+        void drawViews(std::size_t first, std::size_t last);
+        // What the headset's left eye sees, filling the window
+        static void drawMirror(const EyePicture& picture);
         void drawGui();
         void shutdown();
         static void webFrame(void* pGame);
@@ -102,10 +128,16 @@ namespace engine
         View mView; // The one being drawn
         bool mIsDrawingView = false;
         InputSystem mInput;
+        Headset mHeadset;
+        HeadsetPanel mPanel;
+        bool mIsHeadsetPacing = false;
         AudioManager mAudio;
         core::CallbackManager mCallbacks;
         SceneManager mScenes{ *this };
         FrameProfiler mProfiler;
+        GpuTimer mGpuTimer;
+        ResolutionScaler mScaler;
+        SceneTarget mSceneTarget;
         double mAccumulator = 0.0;
         double mTime = 0.0;
         bool mShouldQuit = false;

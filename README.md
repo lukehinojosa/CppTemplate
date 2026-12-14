@@ -40,6 +40,23 @@ Windows 10/11, from the repo folder in File Explorer:
 - `onDraw3D()` draws the scene once for each view, starting with one: the game's camera over the whole window. `onArrangeViews()` can change the list, for split screen, a map in a corner, or drawing into a texture; the sandbox's "Map" box shows how.
 - Only draw in `onDraw3D()`, and move things in `onUpdate()`, as it may run several times a frame. For what depends on where the scene is seen from, use `getView().position` rather than the camera's.
 
+## Picture quality
+
+- `graphics.quality` in `game.yaml` is `low`, `medium` or `high`, and players can change it on the title screen. It sets the 3D scene's resolution, how smooth edges are, how sharp shadows are and how far away things are drawn. The GUI and 2D drawing stay sharp at every level.
+- `graphics.auto_resolution` lowers the resolution further while frames are late because of the graphics card, and raises it again when there's room. It works in VR too. Some browsers don't say how long the card takes; there the resolution stays as set.
+- In code, `setQuality()` changes it at any time, starting from `makeQuality()` or with numbers of your own. Pass `getQuality().shadowMapSize` to `Lighting::setShadowMapSize()` each frame, and skip things further than `drawDistance`.
+
+## VR headsets
+
+On Windows, games run in any headset that works with OpenXR: through Virtual Desktop, SteamVR or Meta's own software. Set `vr: enabled: true` in `game.yaml`, or tick "VR headset" in the sandbox. Without a headset the game carries on in its window, and with one the window shows what the left eye sees.
+
+- `onDraw3D()` runs once for each eye, so a game that draws through it needs no changes. `onDraw2D()` and Dear ImGui go on a panel that floats in front of the player; pointing at it works like a mouse, with the trigger to click and the stick to scroll.
+- The player's head starts at the camera and moves from there, so moving the camera moves the player. `vr: standing: true` puts the floor at the camera instead. The camera looking up or down is ignored, as tilting the world makes people ill. One unit is one metre.
+- The controllers count as a gamepad, so `Bindings` work as they are. `getHeadset()` gives what a gamepad hasn't got: `getHand()` for where each hand is and points, `getHead()`, and `rumble()`.
+- `FlyCamera::updateInHeadset()` flies with the left stick and turns in steps with the right.
+- Everything is drawn twice at a high resolution, 60 to 120 times a second, so keep an eye on how much there is to draw.
+- `-DTEMPLATE_VR=OFF` leaves it out. The code for each kind of headset is behind `HeadsetDevice.h`, with OpenXR's in `libs/engine/src/openxr/`.
+
 ## Screen sizes, phones and gamepads
 
 - Lay out menus and text in GUI units, not pixels: multiply by `engine::uiScale()`, as `scenes/MenuScenes.cpp` does. Dear ImGui is scaled to match, so it needs nothing extra.

@@ -17,9 +17,11 @@ namespace engine
 {
     class AudioManager;
     class Game;
+    class Headset;
     class InputSystem;
     class SceneManager;
     struct GameConfig;
+    struct Quality;
 
     // How a switch looks: fade to a colour, swap scenes while the screen is covered, then fade back in
     struct SceneTransition
@@ -118,9 +120,12 @@ namespace engine
         Camera3D& getCamera() const;
         const View& getView() const;
         InputSystem& getInput() const;
+        Headset& getHeadset() const;
         AudioManager& getAudio() const;
         core::CallbackManager& getCallbacks() const;
         const GameConfig& getConfig() const;
+        const Quality& getQuality() const;
+        void setQuality(const Quality& quality) const;
         double getTime() const;
         double getFixedDt() const;
         void requestQuit() const;

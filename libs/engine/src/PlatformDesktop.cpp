@@ -140,6 +140,17 @@ namespace engine::platform
         return hats;
     }
 
+    bool hasGpuTimer()
+    {
+        return true;
+    }
+
+    int refreshRate()
+    {
+        const int rate = GetMonitorRefreshRate(GetCurrentMonitor());
+        return rate > 0 ? rate : 60;
+    }
+
     void listenForFingers()
     {
     }

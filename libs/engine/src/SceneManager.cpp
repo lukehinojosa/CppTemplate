@@ -358,6 +358,11 @@ namespace engine
         }
     }
 
+    Color SceneManager::getFadeColor() const
+    {
+        return ColorAlpha(mFadeColor, getFadeAmount());
+    }
+
     void SceneManager::drawTransition() const
     {
         if (!CORE_ASSERT(getFadeAmount() >= 0.0f && getFadeAmount() <= 1.0f))
@@ -367,7 +372,7 @@ namespace engine
         const float amount = getFadeAmount();
         if (amount > 0.0f)
         {
-            DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), ColorAlpha(mFadeColor, amount));
+            DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), getFadeColor());
         }
     }
 

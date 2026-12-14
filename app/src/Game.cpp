@@ -3,6 +3,8 @@
 #include <utility>
 
 #include <core/Config.h>
+#include <engine/Quality.h>
+#include <engine/Storage.h>
 
 #include "scenes/MenuScenes.h"
 #include "scenes/PlayScene.h"
@@ -24,6 +26,15 @@ void Game::onInit()
         TraceLog(LOG_WARNING, "No game.yaml, so every control is at its default");
     }
     bindings.load(settings);
+
+    // The player's own choice from the title screen, if they've made one, comes before game.yaml's
+    const engine::QualityLevel level = engine::findQualityLevel(engine::loadText("quality.txt"), getQuality().level);
+    if (level != getQuality().level)
+    {
+        engine::Quality quality = engine::makeQuality(level);
+        quality.autoResolution = getQuality().autoResolution;
+        setQuality(quality);
+    }
 
     core::Config sounds;
     if (!sounds.load(core::Config::findFile("sounds.yaml")))

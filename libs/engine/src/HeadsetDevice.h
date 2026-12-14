@@ -1,0 +1,56 @@
+#pragma once
+
+#include <array>
+#include <memory>
+
+#include <raylib.h>
+
+#include "engine/Headset.h"
+
+namespace engine
+{
+    struct HeadsetEye
+    {
+        RenderTexture2D target{}; // To draw into; only its id and size mean anything
+        Pose pose;
+        ViewEdges edges;
+    };
+
+    // Everything a headset says about a frame. Poses are in the player's own space.
+    struct HeadsetFrame
+    {
+        bool isShown = false;
+        bool wasRecentred = false; // The player's space has moved since the last one
+        double seconds = 0.0; // Since the last one
+        double shortest = 0.0; // How long each lasts when nothing is late
+        Pose head;
+        std::array<HeadsetEye, Headset::NUM_EYES> eyes{};
+        std::array<HandController, Headset::NUM_HANDS> hands{};
+    };
+
+    // What the engine asks of a kind of headset. The calls come in this order each frame, and all but start() may be
+    // made when there's nothing to do. makeHeadsetDevice() is in one file per kind, and only one is built.
+    class HeadsetDevice
+    {
+    public:
+        HeadsetDevice() = default;
+        virtual ~HeadsetDevice() = default;
+        HeadsetDevice(const HeadsetDevice&) = delete;
+        HeadsetDevice& operator=(const HeadsetDevice&) = delete;
+
+        [[nodiscard]] virtual bool start(HeadsetOrigin origin) = 0;
+        // False once the headset has gone for good and should be let go of
+        [[nodiscard]] virtual bool isAlive() const = 0;
+        [[nodiscard]] virtual bool isPacing() const = 0;
+
+        virtual void beginFrame(HeadsetFrame& frame) = 0;
+        // Reads where the eyes are as late as possible, and gets something to draw them into
+        [[nodiscard]] virtual bool openEyes(HeadsetFrame& frame, const EyeDetail& detail) = 0;
+        virtual EyePicture closeEyes() = 0;
+        virtual void endFrame() = 0;
+        virtual void rumble(Hand hand, float strength, float seconds) = 0;
+    };
+
+    // Null when this build has no VR
+    [[nodiscard]] std::unique_ptr<HeadsetDevice> makeHeadsetDevice();
+}

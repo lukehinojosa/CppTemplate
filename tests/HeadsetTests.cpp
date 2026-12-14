@@ -1,0 +1,151 @@
+#include <doctest/doctest.h>
+
+#include <engine/Bindings.h>
+#include <engine/Headset.h>
+#include <engine/HeadsetPad.h>
+#include <engine/HeadsetPanel.h>
+#include <engine/InputSystem.h>
+
+#include <raymath.h>
+
+namespace
+{
+    const Vector3 UP = { 0.0f, 1.0f, 0.0f };
+
+    void checkNear(Vector3 value, Vector3 expected)
+    {
+        CHECK(Vector3Distance(value, expected) == doctest::Approx(0.0f).epsilon(0.001));
+    }
+
+    engine::Pose headFacing(float yaw, Vector3 position = {})
+    {
+        return { position, QuaternionFromAxisAngle(UP, yaw) };
+    }
+
+    Vector3 facing(const engine::Pose& pose)
+    {
+        return Vector3RotateByQuaternion({ 0.0f, 0.0f, -1.0f }, pose.orientation);
+    }
+}
+
+TEST_CASE("The player's space takes the camera's place and heading, but stays level")
+{
+    Camera3D camera{};
+    camera.position = { 2.0f, 5.0f, 3.0f };
+    camera.target = { 12.0f, -5.0f, 3.0f }; // Towards +x and well down
+    camera.up = UP;
+    const engine::PlayerSpace space = engine::playerSpaceOf(camera);
+    const engine::Pose head = engine::toWorld(space, {});
+    checkNear(head.position, camera.position);
+    checkNear(facing(head), { 1.0f, 0.0f, 0.0f });
+
+    // A step forward in the room is a step the way the camera faces
+    checkNear(engine::toWorld(space, { { 0.0f, 0.0f, -1.0f } }).position, { 3.0f, 5.0f, 3.0f });
+}
+
+TEST_CASE("A camera looking straight down still gives the player a heading")
+{
+    Camera3D camera{};
+    camera.position = { 0.0f, 10.0f, 0.0f };
+    camera.up = { 0.0f, 0.0f, -1.0f };
+    CHECK(engine::playerSpaceOf(camera).yaw == doctest::Approx(0.0f));
+    camera.up = { -1.0f, 0.0f, 0.0f };
+    CHECK(engine::playerSpaceOf(camera).yaw == doctest::Approx(PI / 2.0f));
+}
+
+TEST_CASE("An eye's view sees further on the side its edges reach further")
+{
+    RenderTexture2D target{};
+    target.id = 3;
+    target.texture.width = 800;
+    target.texture.height = 900;
+    const engine::ViewEdges edges = { -2.0f, 1.0f, -1.0f, 1.5f };
+    const engine::View view = engine::makeEyeView({ 1.0f, 2.0f, 3.0f }, QuaternionIdentity(), edges, target);
+    CHECK(view.target.id == 3u);
+    CHECK(view.area.width == 800.0f);
+    checkNear(view.position, { 1.0f, 2.0f, 3.0f });
+
+    // The corners of what it sees, ten units ahead, land on the corners of the picture
+    const Quaternion low = QuaternionTransform(QuaternionTransform({ 1.0f - 20.0f, 2.0f - 10.0f, -7.0f, 1.0f }, view.view), view.projection);
+    CHECK(low.x / low.w == doctest::Approx(-1.0f));
+    CHECK(low.y / low.w == doctest::Approx(-1.0f));
+    const Quaternion high = QuaternionTransform(QuaternionTransform({ 1.0f + 10.0f, 2.0f + 15.0f, -7.0f, 1.0f }, view.view), view.projection);
+    CHECK(high.x / high.w == doctest::Approx(1.0f));
+    CHECK(high.y / high.w == doctest::Approx(1.0f));
+}
+
+TEST_CASE("The panel stays put for a glance, and comes round when the player turns away")
+{
+    engine::PanelPlace place = engine::placePanel(headFacing(0.0f));
+    place = engine::followHead(place, headFacing(0.5f), 0.02f);
+    CHECK(!place.isMoving);
+    CHECK(place.yaw == doctest::Approx(0.0f));
+
+    for (int i = 0; i < 200; i++)
+    {
+        place = engine::followHead(place, headFacing(1.5f, { 1.0f, 0.0f, 0.0f }), 0.02f);
+    }
+    CHECK(!place.isMoving);
+    CHECK(place.yaw == doctest::Approx(1.5f).epsilon(0.05));
+    CHECK(place.anchor.x == doctest::Approx(1.0f).epsilon(0.05));
+
+    // From just one side of behind to the other is a small turn, not nearly a whole one
+    place = engine::placePanel(headFacing(3.0f));
+    place = engine::followHead(place, headFacing(-3.0f), 0.02f);
+    CHECK(!place.isMoving);
+}
+
+TEST_CASE("Pointing at the panel gives the spot the laser lands on")
+{
+    const engine::Pose panel = engine::getPanelPose(engine::placePanel(headFacing(0.7f, { 1.0f, 1.5f, 2.0f })));
+    const Vector2 size = engine::getPanelSize(1280.0f, 720.0f);
+    CHECK(size.x / size.y == doctest::Approx(1280.0f / 720.0f));
+
+    // A hand in front of a spot a quarter across and down, pointing straight at the panel
+    const Vector3 offset = { -size.x * 0.25f, size.y * 0.25f, 0.5f };
+    engine::Pose aim = { Vector3Add(panel.position, Vector3RotateByQuaternion(offset, panel.orientation)), panel.orientation };
+    engine::PanelHit hit;
+    REQUIRE(engine::findPanelHit(panel, size, aim, hit));
+    CHECK(hit.spot.x == doctest::Approx(0.25f));
+    CHECK(hit.spot.y == doctest::Approx(0.25f));
+    CHECK(hit.distance == doctest::Approx(0.5f));
+
+    // Pointing away, past the edge, or from behind it
+    aim.orientation = QuaternionMultiply(panel.orientation, QuaternionFromAxisAngle(UP, PI));
+    CHECK(!engine::findPanelHit(panel, size, aim, hit));
+    aim.orientation = QuaternionMultiply(panel.orientation, QuaternionFromAxisAngle(UP, 1.4f));
+    CHECK(!engine::findPanelHit(panel, size, aim, hit));
+    aim.orientation = panel.orientation;
+    aim.position = Vector3Subtract(panel.position, facing(panel));
+    REQUIRE(engine::findPanelHit(panel, size, aim, hit));
+    aim.position = Vector3Add(panel.position, facing(panel));
+    CHECK(!engine::findPanelHit(panel, size, aim, hit));
+}
+
+TEST_CASE("A headset's controllers count as a gamepad, with presses that last one frame")
+{
+    engine::InputSystem input;
+    engine::HeadsetPad pad;
+    pad.isConnected = true;
+    pad.buttons[GAMEPAD_BUTTON_RIGHT_FACE_DOWN] = true;
+    input.setHeadsetPad(pad);
+    CHECK(input.isGamepadButtonDown(engine::InputSystem::HEADSET_PAD, GAMEPAD_BUTTON_RIGHT_FACE_DOWN));
+    CHECK(input.isGamepadButtonPressed(engine::InputSystem::HEADSET_PAD, GAMEPAD_BUTTON_RIGHT_FACE_DOWN));
+    input.setHeadsetPad(pad);
+    CHECK(!input.isGamepadButtonPressed(engine::InputSystem::HEADSET_PAD, GAMEPAD_BUTTON_RIGHT_FACE_DOWN));
+    input.setHeadsetPad({});
+    CHECK(input.isGamepadButtonReleased(engine::InputSystem::HEADSET_PAD, GAMEPAD_BUTTON_RIGHT_FACE_DOWN));
+}
+
+TEST_CASE("A headset that was never started does nothing")
+{
+    engine::Headset headset;
+    CHECK(!headset.isStarted());
+    CHECK(!headset.isShown());
+    CHECK(!headset.isPacing());
+    headset.beginFrame({});
+    headset.endFrame();
+    headset.rumble(engine::Hand::LEFT, 1.0f, 0.1f);
+    CHECK(!headset.makePad().isConnected);
+    headset.stop();
+}

@@ -10,6 +10,7 @@
 
 #include <core/EventSystem.h>
 #include <core/MemoryTracker.h>
+#include <core/Platform.h>
 #include <engine/Conversions.h>
 #include <engine/Display.h>
 #include <engine/DrawUtils.h>
@@ -84,7 +85,7 @@ void SandboxGame::onInit()
         pEventSystem->addListener(type, this);
     }
 
-    if (!mLighting.init(2048))
+    if (!mLighting.init(getQuality().shadowMapSize))
     {
         TraceLog(LOG_WARNING, "Couldn't start the lighting");
     }
@@ -406,7 +407,14 @@ void SandboxGame::onUpdate(double frameDt, double alpha)
 {
     CORE_ASSERT(frameDt >= 0.0);
     CORE_ASSERT(alpha >= 0.0 && alpha <= 1.0);
-    mFlyCamera.update(getCamera(), (float)frameDt);
+    if (getHeadset().isShown())
+    {
+        mFlyCamera.updateInHeadset(getCamera(), getHeadset(), (float)frameDt);
+    }
+    else
+    {
+        mFlyCamera.update(getCamera(), (float)frameDt);
+    }
     mUnits.update(frameDt);
     mRenderAlpha = (float)alpha;
 
@@ -435,6 +443,7 @@ void SandboxGame::onRenderOffscreen()
     mLighting.pointLights[0].position = Vector3Add(mRenderPosition, { 0.0f, 1.5f, 0.0f });
 
     // No sun shadows at night; the cube's point light still lights the scene
+    mLighting.setShadowMapSize(getQuality().shadowMapSize);
     mLighting.shadowsEnabled = mShadows && sunlight > 0.0f;
     mLighting.renderShadows({ 0.0f, 0.0f, 0.0f }, [this]() { drawScene(); });
 }
@@ -1077,6 +1086,7 @@ void SandboxGame::onGui()
     {
         resetScene();
     }
+    drawQualityGui();
     drawWorldGui();
     drawPlaygroundGui();
     ImGui::Separator();
@@ -1105,6 +1115,28 @@ void SandboxGame::onGui()
     ImGui::End();
 }
 
+void SandboxGame::drawQualityGui()
+{
+    CORE_ASSERT(getResolution() > 0.0f);
+    ImGui::Separator();
+    engine::Quality quality = getQuality();
+    int level = (int)quality.level;
+    CORE_ASSERT(level >= 0 && level <= 2);
+    if (ImGui::Combo("Quality", &level, "Low\0Medium\0High\0"))
+    {
+        const bool isAuto = quality.autoResolution;
+        quality = engine::makeQuality((engine::QualityLevel)level);
+        quality.autoResolution = isAuto;
+        setQuality(quality);
+    }
+    if (ImGui::Checkbox("Auto resolution", &quality.autoResolution))
+    {
+        setQuality(quality);
+    }
+    ImGui::SameLine();
+    ImGui::Text("now %.0f%%", (double)(getResolution() * 100.0f));
+}
+
 void SandboxGame::drawWorldGui()
 {
     CORE_ASSERT(mTerrainSettings.seed >= 0 && mTerrainSettings.height >= 0.0f);
@@ -1118,6 +1150,18 @@ void SandboxGame::drawWorldGui()
     ImGui::Checkbox("Trees", &mShowTrees);
     ImGui::SameLine();
     ImGui::Checkbox("Map", &mShowMap);
+    bool isInVr = getHeadset().isStarted();
+    if (core::IS_WINDOWS && ImGui::Checkbox("VR headset", &isInVr))
+    {
+        if (!isInVr)
+        {
+            getHeadset().stop();
+        }
+        else if (!getHeadset().start(getConfig().vrOrigin))
+        {
+            TraceLog(LOG_WARNING, "SANDBOX: no headset to start VR in");
+        }
+    }
     ImGui::SliderInt("Terrain seed", &mTerrainSettings.seed, 0, 9999, "%d", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("Terrain height", &mTerrainSettings.height, 0.0f, 40.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
     if (ImGui::Button("Regenerate terrain"))

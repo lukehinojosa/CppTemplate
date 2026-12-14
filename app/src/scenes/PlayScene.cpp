@@ -7,6 +7,7 @@
 #include <rlgl.h>
 
 #include <engine/Conversions.h>
+#include <engine/Headset.h>
 #include <engine/SceneManager.h>
 #include <engine/Touch.h>
 
@@ -153,7 +154,14 @@ void PlayScene::onUpdate(double frameDt, double alpha)
     {
         mTouchControls.hide();
     }
-    mFlyCamera.update(getCamera(), (float)frameDt, mTouchControls.getStick());
+    if (getHeadset().isShown())
+    {
+        mFlyCamera.updateInHeadset(getCamera(), getHeadset(), (float)frameDt);
+    }
+    else
+    {
+        mFlyCamera.update(getCamera(), (float)frameDt, mTouchControls.getStick());
+    }
 
     const engine::Bindings& bindings = mSession.bindings;
     if (bindings.isPressed(getInput(), "reset") || mTouchControls.isPressed(mResetButton))

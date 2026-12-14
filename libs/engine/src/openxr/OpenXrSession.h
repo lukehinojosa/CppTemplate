@@ -1,0 +1,74 @@
+#pragma once
+
+#include <array>
+
+#include <openxr/openxr.h>
+
+#include "engine/Headset.h"
+
+namespace engine::openxr
+{
+    // The connection to the headset's software: whether the player is there, when frames are due, and where things are.
+    // It knows nothing about how pictures are drawn.
+    class OpenXrSession
+    {
+    public:
+        using Eyes = std::array<XrView, Headset::NUM_EYES>;
+        using Layers = std::array<XrCompositionLayerProjectionView, Headset::NUM_EYES>;
+
+        OpenXrSession() = default;
+        ~OpenXrSession();
+        OpenXrSession(const OpenXrSession&) = delete;
+        OpenXrSession& operator=(const OpenXrSession&) = delete;
+
+        [[nodiscard]] bool start(HeadsetOrigin origin);
+
+        // Follows what the headset's software says is happening, such as being put on or switched off
+        void readEvents();
+        [[nodiscard]] bool isRunning() const { return mIsRunning; }
+        [[nodiscard]] bool isAlive() const { return mIsAlive; }
+
+        // Waits until the headset is ready for a frame. False when there's no frame to make.
+        [[nodiscard]] bool beginFrame();
+        // Whether anyone would see what's drawn this frame
+        [[nodiscard]] bool shouldDraw() const { return mIsFrameOpen && mShouldDraw; }
+        double getFrameSeconds() const { return mFrameSeconds; }
+        // Whether the player's space was moved since the last frame, as when they recentre the headset
+        [[nodiscard]] bool wasRecentred() const { return mWasRecentred; }
+        // The shortest the headset has asked for, as it may ask for longer ones while it fills in frames itself
+        double getShortestFrame() const { return mShortestFrame; }
+        // Shows the eyes, or nothing when there's nothing to show. Does nothing without a frame.
+        void endFrame(const Layers* pLayers);
+
+        // Where things will be when this frame is seen
+        [[nodiscard]] bool findEyes(Eyes& eyes) const;
+        [[nodiscard]] bool findPose(XrSpace space, Pose& pose) const;
+        [[nodiscard]] bool findHead(Pose& pose) const { return findPose(mHeadSpace, pose); }
+
+        XrInstance getInstance() const { return mInstance; }
+        XrSystemId getSystem() const { return mSystem; }
+        XrSession getSession() const { return mSession; }
+
+    private:
+        [[nodiscard]] bool createInstance();
+        [[nodiscard]] bool findHeadset();
+        [[nodiscard]] bool createSpaces(HeadsetOrigin origin);
+        [[nodiscard]] bool createSpace(XrReferenceSpaceType type, XrSpace& space);
+        void changeState(XrSessionState state);
+
+        XrInstance mInstance = XR_NULL_HANDLE;
+        XrSystemId mSystem = XR_NULL_SYSTEM_ID;
+        XrSession mSession = XR_NULL_HANDLE;
+        XrSpace mPlayerSpace = XR_NULL_HANDLE;
+        XrSpace mHeadSpace = XR_NULL_HANDLE;
+        XrTime mDisplayTime = 0;
+        XrTime mRecentreTime = 0; // When the player's space is about to move, or 0
+        double mFrameSeconds = 0.0;
+        double mShortestFrame = 0.0;
+        bool mIsRunning = false;
+        bool mIsAlive = false;
+        bool mIsFrameOpen = false;
+        bool mShouldDraw = false;
+        bool mWasRecentred = false;
+    };
+}

@@ -1,0 +1,59 @@
+#pragma once
+
+#include <string>
+
+namespace engine
+{
+    enum class QualityLevel
+    {
+        LOW,
+        MEDIUM,
+        HIGH
+    };
+
+    // What can be turned down on slower machines. Start from makeQuality() and change what you like. Game looks after
+    // everything here but the shadows, which a game passes on to its own Lighting.
+    struct Quality
+    {
+        QualityLevel level = QualityLevel::HIGH; // The one it started as, for showing in a menu
+        float resolution = 1.0f; // Of the 3D scene each way, from LOWEST_RESOLUTION to 1. The GUI always stays sharp.
+        bool autoResolution = true; // Drops below that while the graphics card can't keep up
+        int edgeSamples = 4; // 1, 2 or 4; more makes edges smoother
+        int shadowMapSize = 2048; // For Lighting::setShadowMapSize(); 0 turns shadows off
+        float drawDistance = 4000.0f; // Nothing further is drawn. Games can skip things beyond it to save more.
+    };
+
+    constexpr float LOWEST_RESOLUTION = 0.5f;
+
+    Quality makeQuality(QualityLevel level);
+
+    // "low", "medium" or "high", as in settings files
+    const char* getName(QualityLevel level);
+    // The fallback when it's none of those
+    QualityLevel findQualityLevel(const std::string& name, QualityLevel fallback);
+
+    // Picks the resolution for Quality::autoResolution from how long the graphics card takes. It lowers it only when
+    // frames are late and the card is why, as nothing else that makes them late would be helped.
+    class ResolutionScaler
+    {
+    public:
+        // The most it may use, which it goes back to
+        void reset(float highest);
+
+        // Call each frame with how long the card took, how long the frame lasted, and how long it should have
+        void update(double gpuSeconds, double frameSeconds, double budgetSeconds);
+        float getScale() const { return mScale; }
+
+    private:
+        void decide(float load, bool isLate);
+
+        float mHighest = 1.0f;
+        float mScale = 1.0f;
+        double mGpuSum = 0.0;
+        double mFrameSum = 0.0;
+        double mBudgetSum = 0.0;
+        int mCount = 0;
+        int mToIgnore = 0; // Frames drawn before the last change, whose times are still coming in
+        int mCalmChecks = 0;
+    };
+}

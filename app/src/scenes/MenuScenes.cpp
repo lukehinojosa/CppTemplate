@@ -5,7 +5,10 @@
 #include <core/Platform.h>
 #include <engine/Display.h>
 #include <engine/Game.h>
+#include <engine/Headset.h>
+#include <engine/Quality.h>
 #include <engine/SceneManager.h>
+#include <engine/Storage.h>
 #include <engine/Touch.h>
 
 #include "core/Assert.h"
@@ -20,7 +23,7 @@ namespace
         CORE_ASSERT(name != nullptr);
         // ImGui works in GUI units, which its display size is in too
         const ImVec2 screen = ImGui::GetIO().DisplaySize;
-        ImGui::SetNextWindowPos({ screen.x / 2, screen.y / 2 + 40.0f }, ImGuiCond_Always, { 0.5f, 0.5f });
+        ImGui::SetNextWindowPos({ screen.x / 2, screen.y / 2 + 54.0f }, ImGuiCond_Always, { 0.5f, 0.5f });
         return ImGui::Begin(name, nullptr,
                             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
                                 ImGuiWindowFlags_NoSavedSettings);
@@ -68,7 +71,7 @@ void TitleScene::onDraw2D()
     drawCentredText(engine::touch().isPrimary() ? "Tap Play to start" : "Press Enter to play", -30.0f, 20.0f, GRAY);
     if (mSession.gamesStarted > 0)
     {
-        drawCentredText(TextFormat("Games this run: %d   Boxes dropped: %d", mSession.gamesStarted, mSession.boxesDropped), 110.0f, 20.0f,
+        drawCentredText(TextFormat("Games this run: %d   Boxes dropped: %d", mSession.gamesStarted, mSession.boxesDropped), 124.0f, 20.0f,
                         LIGHTGRAY);
     }
 }
@@ -81,6 +84,7 @@ void TitleScene::onGui()
     {
         ImGui::SetNextItemWidth(160.0f);
         ImGui::SliderInt("##height", &mTowerHeight, 1, 10, "Tower of %d", ImGuiSliderFlags_AlwaysClamp);
+        drawQualityPicker();
         if (ImGui::Button("Play", { 160.0f, 0.0f }))
         {
             play();
@@ -91,6 +95,24 @@ void TitleScene::onGui()
         }
     }
     ImGui::End();
+}
+
+void TitleScene::drawQualityPicker()
+{
+    int level = (int)getQuality().level;
+    CORE_ASSERT(level >= 0 && level <= 2);
+    ImGui::SetNextItemWidth(160.0f);
+    if (!ImGui::Combo("##quality", &level, "Low quality\0Medium quality\0High quality\0"))
+    {
+        return;
+    }
+    engine::Quality quality = engine::makeQuality((engine::QualityLevel)level);
+    quality.autoResolution = getQuality().autoResolution;
+    setQuality(quality);
+    if (!engine::saveText("quality.txt", engine::getName(quality.level)))
+    {
+        TraceLog(LOG_WARNING, "Couldn't save the quality, so it goes back next time");
+    }
 }
 
 void PauseScene::onUpdate(double, double)
@@ -109,7 +131,11 @@ void PauseScene::resume()
 
 void PauseScene::onDraw2D()
 {
-    DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Fade(BLACK, 0.5f));
+    // In VR this is a panel in the world, and darkening only that looks odd
+    if (!getHeadset().isShown())
+    {
+        DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Fade(BLACK, 0.5f));
+    }
     drawCentredText("Paused", -90.0f, 40.0f, RAYWHITE);
 }
 

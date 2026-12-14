@@ -34,20 +34,44 @@ function(template_add_data_dir target sourceDir name)
     endif()
 endfunction()
 
-# Turns each .vert and .frag file in a folder into a header holding its source, so the target can include
-# "shaders/<file>.h" and use it as shaders::<FILE>_VERT or shaders::<FILE>_FRAG. Editing one rebuilds what uses it.
+# Turns each name.vert.hlsl and name.frag.hlsl in a folder into a header, so the target can include "shaders/name.vert.h"
+# and use it as shaders::NAME_VERT. Editing one converts it again and rebuilds what uses it.
 function(template_embed_shaders target sourceDir)
-    file(GLOB shaderFiles CONFIGURE_DEPENDS "${sourceDir}/*.vert" "${sourceDir}/*.frag")
+    file(GLOB shaderFiles CONFIGURE_DEPENDS "${sourceDir}/*.vert.hlsl" "${sourceDir}/*.frag.hlsl")
+    file(GLOB included CONFIGURE_DEPENDS "${sourceDir}/*.hlsli")
+    file(GLOB converted CONFIGURE_DEPENDS "${sourceDir}/generated/*")
+    find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+    if(NOT Python3_Interpreter_FOUND)
+        message(STATUS "Python wasn't found, so edits to the shaders of ${target} won't be picked up")
+    endif()
     set(outDir "${CMAKE_CURRENT_BINARY_DIR}/${target}_shaders")
+    file(MAKE_DIRECTORY "${outDir}")
     set(headers)
     foreach(shader ${shaderFiles})
-        get_filename_component(fileName "${shader}" NAME)
+        get_filename_component(fileName "${shader}" NAME_WLE)
+        set(glsl "${sourceDir}/generated/${fileName}")
+        set(inputs)
+        if(Python3_Interpreter_FOUND)
+            # Its result isn't listed as an output, or cleaning the build would delete a file that's in git
+            set(checked "${outDir}/${fileName}.checked")
+            add_custom_command(OUTPUT "${checked}"
+                COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/build_shaders.py" --in-build "${shader}"
+                COMMAND ${CMAKE_COMMAND} -E touch "${checked}"
+                DEPENDS "${shader}" ${included}
+                COMMENT "Checking ${fileName}.hlsl"
+                VERBATIM
+            )
+            list(APPEND inputs "${checked}")
+        endif()
+        if(glsl IN_LIST converted)
+            list(APPEND inputs "${glsl}")
+        endif()
         string(TOUPPER "${fileName}" name)
         string(REPLACE "." "_" name "${name}")
         set(header "${outDir}/shaders/${fileName}.h")
         add_custom_command(OUTPUT "${header}"
-            COMMAND ${CMAKE_COMMAND} -DINPUT=${shader} -DOUTPUT=${header} -DNAME=${name} -P "${TEMPLATE_CMAKE_DIR}/EmbedShader.cmake"
-            DEPENDS "${shader}" "${TEMPLATE_CMAKE_DIR}/EmbedShader.cmake"
+            COMMAND ${CMAKE_COMMAND} -DINPUT=${glsl} -DOUTPUT=${header} -DNAME=${name} -P "${TEMPLATE_CMAKE_DIR}/EmbedShader.cmake"
+            DEPENDS ${inputs} "${TEMPLATE_CMAKE_DIR}/EmbedShader.cmake"
             COMMENT "Embedding ${fileName}"
         )
         list(APPEND headers "${header}")

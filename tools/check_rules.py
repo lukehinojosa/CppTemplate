@@ -2,6 +2,7 @@
 """Checks our C++ against CODING_STANDARD.md. Run from anywhere: python tools/check_rules.py [--list] [folder ...]
 
 Exits with 1 when a rule is broken. Exceptions, each with its reason, are in tools/rule_exceptions.txt.
+It also reports shaders whose HLSL changed without tools/build_shaders.py being run.
 Recursion, shadowing and the rest of rule 10 are checked by the compiler and clang-tidy.
 """
 import re
@@ -9,6 +10,8 @@ import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
+
+from build_shaders import find_outdated
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_FUNCTION_LINES = 60
@@ -172,6 +175,7 @@ def main():
             problems.append(f"{module}: rule 4: {average:.2f} assertions per function, needs {MIN_ASSERTS:g}")
     if not folders:
         problems += [f"tools/rule_exceptions.txt: {path} no longer needs its exception to rule {rule}" for (rule, path), used in allowed.items() if not used]
+        problems += [f"{path}: {what}" for path, what in find_outdated()]
     print("\n".join(problems))
     print(f"{len(problems)} problems")
     return 1 if problems else 0

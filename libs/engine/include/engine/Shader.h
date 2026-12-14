@@ -8,8 +8,8 @@
 
 namespace engine
 {
-    // A program for the graphics card, freed with this object. Write it in GLSL without a #version line and the same one
-    // works on desktop and the web. Load it after the window opens.
+    // A program for the graphics card, freed with this object. Write it in HLSL, which the build turns into
+    // what this takes, the same on desktop and the web. Load it after the window opens.
     class Shader
     {
     public:

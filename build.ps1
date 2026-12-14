@@ -150,6 +150,11 @@ if ($GpuCompute)
 
 Assert-Tool 'cmake'
 Assert-Tool 'ninja'
+# The build does this too, but can't ask about downloading the tools it may need
+if (Get-Command python -ErrorAction SilentlyContinue)
+{
+    Invoke-Step 'Shaders' { python tools\build_shaders.py }
+}
 
 if ($Web)
 {

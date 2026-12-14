@@ -25,7 +25,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `examples/physics2d/` | The 2D physics engine on its own: stacks, a ramp, a chain on joints; click to drop shapes and drag them around |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
-| `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, pixel art canvases, saved text, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch; its shaders are in `shaders/` as `.vert` and `.frag` files, which `template_embed_shaders` builds into the target as `shaders::NAME_VERT` and `shaders::NAME_FRAG` |
+| `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, pixel art canvases, saved text, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
 | `libs/core/` | Events, components, memory pools, config, timers |
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
 | `libs/synth/` | Builds sound effects and whole songs from code, with nothing to download or record |
@@ -33,13 +33,20 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/vendor/` | Third-party code: raylib, Dear ImGui, rlImGui, FastNoiseLite. `CHANGES.md` there lists what we changed in it. |
 | `tests/` | Unit tests for every library |
 | `server/` | The WebSocket relay server |
-| `tools/` | The install script, the coding rule checks, and `make_audio`, which makes the game's sounds and music |
+| `tools/` | The install script, the coding rule checks, `build_shaders.py`, which converts the shaders, and `make_audio`, which makes the game's sounds and music |
 
 ## Drawing the 3D scene
 
 - `onDraw3D()` draws the scene once for each view, starting with one: the game's camera over the whole window. `onArrangeViews()` can change the list, for split screen, a map in a corner, or drawing into a texture; the sandbox's "Map" box shows how.
 - Draw solid things first, then `Sky`, then anything see-through, so no pixel is worked out just to be covered up. `InstancedMesh` skips copies out of sight, and `Frustum` tells you whether anything else is.
 - Only draw in `onDraw3D()`, and move things in `onUpdate()`, as it may run several times a frame. For what depends on where the scene is seen from, use `getView().position` rather than the camera's.
+
+## Shaders
+
+- Shaders are written in HLSL, as `name.vert.hlsl` and `name.frag.hlsl` in a `shaders/` folder. Building the project turns any you've edited into the GLSL that OpenGL and browsers use, in `shaders/generated/`. Commit both. CI reports any that were edited but not converted.
+- Only editing shaders needs extra tools: dxc and SPIRV-Cross. The install script, `build.ps1` and `python tools/build_shaders.py --get-tools` ask before downloading them. A build in CLion can't ask, so it stops and says what to run.
+- `template_embed_shaders` builds a folder's shaders into a target as `shaders::NAME_VERT` and `shaders::NAME_FRAG`, for `engine::Shader`.
+- Copy an existing shader to start a new one: its numbered inputs and registers are the ones the engine uses. `Shader::set` finds a value by its name in the HLSL. A texture's sampler is named after it, as in `texture0` and `texture0Sampler`.
 
 ## Picture quality
 

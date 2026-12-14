@@ -10,6 +10,9 @@ cmake-build-*/
 .vscode/
 *.user
 
+# Python's compiled scripts
+__pycache__/
+
 # Runtime files
 imgui.ini
 

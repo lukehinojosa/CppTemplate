@@ -295,9 +295,9 @@ namespace engine
         CORE_ASSERT(rates.empty() || isOurs);
         CORE_ASSERT(rates.size() <= rates.capacity());
         mRatePicker.start(rates);
-        if (!rates.empty())
+        if (mRatePicker.getRate() > 0.0f)
         {
-            mHeadset.askForFrameRate(rates[0]);
+            mHeadset.askForFrameRate(mRatePicker.getRate());
         }
     }
 
@@ -307,8 +307,7 @@ namespace engine
         {
             return;
         }
-        const bool isSharpest = mScaler.getScale() >= mConfig.quality.resolution;
-        const float rate = mRatePicker.update(mHeadset.getFrameSeconds(), mHeadset.getBudgetSeconds(), isSharpest);
+        const float rate = mRatePicker.update(mHeadset.getFrameSeconds(), mHeadset.getBudgetSeconds());
         CORE_ASSERT(rate >= 0.0f);
         if (rate > 0.0f)
         {
@@ -325,14 +324,14 @@ namespace engine
         if (!mGpuTimer.isAvailable())
         {
             // Only a headset says how long a frame should last
-            if (mConfig.quality.autoResolution && !mRatePicker.isRaised() && mHeadset.isShown() && mHeadset.getBudgetSeconds() > 0.0)
+            if (mConfig.quality.autoResolution && mHeadset.isShown() && mHeadset.getBudgetSeconds() > 0.0)
             {
                 mScaler.updateWithoutTimer(mHeadset.getFrameSeconds(), mHeadset.getBudgetSeconds());
             }
             return;
         }
         double gpuSeconds = 0.0;
-        if (!mGpuTimer.read(gpuSeconds) || !mConfig.quality.autoResolution || mRatePicker.isRaised())
+        if (!mGpuTimer.read(gpuSeconds) || !mConfig.quality.autoResolution)
         {
             return;
         }
@@ -404,7 +403,7 @@ namespace engine
         if (isWindowsOwn ||
             !mSceneTarget.open((int)window.width, (int)window.height, quality.resolution, scale, quality.edgeSamples))
         {
-            drawViews(0, mViews.size());
+            drawViews(0, mViews.size(), false);
             return;
         }
         const RenderTexture2D target = mSceneTarget.getTarget();
@@ -419,7 +418,7 @@ namespace engine
                 view = moveView(view, window, target);
             }
         }
-        drawViews(0, mViews.size());
+        drawViews(0, mViews.size(), false);
         mSceneTarget.show();
     }
 
@@ -440,20 +439,21 @@ namespace engine
         {
             return;
         }
+        const std::size_t eyes = mViews.size(); // One when both are drawn at once
         mScenes.arrangeViews(mViews);
         onArrangeViews(mViews);
-        CORE_ASSERT(mViews.size() >= Headset::NUM_EYES);
-        drawViews(0, Headset::NUM_EYES);
+        CORE_ASSERT(mViews.size() >= eyes);
+        drawViews(0, eyes, true);
         const EyePicture picture = mHeadset.closeEyes();
         if (picture.texture.id != 0)
         {
             drawMirror(picture);
         }
-        drawViews(Headset::NUM_EYES, mViews.size());
+        drawViews(eyes, mViews.size(), false);
         CORE_ASSERT(mHeadset.isStarted());
     }
 
-    void Game::drawViews(std::size_t first, std::size_t last)
+    void Game::drawViews(std::size_t first, std::size_t last, bool areEyes)
     {
         CORE_ASSERT(!mIsDrawingView);
         CORE_ASSERT(last <= mViews.size());
@@ -464,7 +464,7 @@ namespace engine
             beginView(mView, mConfig.clearColor);
             mScenes.draw3D();
             onDraw3D();
-            if (mHeadset.isShown() && i < Headset::NUM_EYES)
+            if (areEyes && mHeadset.isShown())
             {
                 mPanel.draw(mHeadset);
                 if (mScenes.getFadeAmount() > 0.0f)

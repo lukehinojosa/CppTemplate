@@ -17,6 +17,7 @@ namespace engine
         Matrix view{}; // From the world to the eye
         Matrix projection{};
         Vector3 position{}; // Where the eye is in the world
+        bool isBothEyes = false; // Of a headset, drawn at once. The eye is then between them, and sees what either does.
     };
 
     // How far a picture reaches each way from straight ahead, one unit in front of the eye. A headset's eyes see further

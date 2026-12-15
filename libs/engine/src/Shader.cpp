@@ -1,14 +1,61 @@
 #include "engine/Shader.h"
 
 #include <algorithm>
+#include <utility>
 
+#include "BothEyes.h"
 #include "Platform.h"
 #include "RaylibResources.h"
 #include "core/Assert.h"
 
 namespace engine
 {
-    Shader::Data::Data(::Shader loaded) : shader(loaded)
+    namespace
+    {
+        bool& areBothEyesDrawn()
+        {
+            static bool areDrawn = false;
+            return areDrawn;
+        }
+
+        std::unique_ptr<ShaderProgram> makeProgram(const std::string& vertex, const std::string& fragment)
+        {
+            CORE_ASSERT(!vertex.empty() && !fragment.empty());
+            const ::Shader loaded = LoadShaderFromMemory(vertex.c_str(), fragment.c_str());
+            // raylib falls back to its own plain shader when there's a mistake
+            if (loaded.id != 0 && loaded.id != rlGetShaderIdDefault())
+            {
+                return std::make_unique<ShaderProgram>(loaded);
+            }
+            if (loaded.id == 0)
+            {
+                MemFree(loaded.locs);
+            }
+            return nullptr;
+        }
+
+        ShaderProgram* pickProgram(const Shader* pShader)
+        {
+            if (pShader == nullptr || !pShader->isLoaded())
+            {
+                return nullptr;
+            }
+            const Shader::Data& data = *pShader->getData();
+            CORE_ASSERT(data.pOneEye != nullptr);
+            return areBothEyesDrawn() ? data.pBothEyes.get() : data.pOneEye.get();
+        }
+
+        // Stands in for raylib's plain shader, which only draws one
+        const Shader& getPlainForBothEyes()
+        {
+            CORE_ASSERT(bothEyes::isPossible());
+            static const Shader plain(bothEyes::getPlainVertex(), bothEyes::getPlainFragment());
+            CORE_ASSERT(plain.isLoaded());
+            return plain;
+        }
+    }
+
+    ShaderProgram::ShaderProgram(::Shader loaded) : shader(loaded)
     {
         CORE_ASSERT(loaded.id != 0);
         CORE_ASSERT(loaded.locs != nullptr);
@@ -18,7 +65,7 @@ namespace engine
         batchLocations[SHADER_LOC_MATRIX_NORMAL] = -1;
     }
 
-    Shader::Data::~Data()
+    ShaderProgram::~ShaderProgram()
     {
         if (IsWindowReady())
         {
@@ -30,7 +77,7 @@ namespace engine
         }
     }
 
-    int Shader::Data::findUniform(const char* pName)
+    int ShaderProgram::findUniform(const char* pName)
     {
         CORE_ASSERT(pName != nullptr);
         CORE_ASSERT(shader.id != 0);
@@ -56,15 +103,16 @@ namespace engine
             return;
         }
         const std::string header = platform::shaderHeader();
-        const ::Shader loaded = LoadShaderFromMemory((header + pVertex).c_str(), (header + pFragment).c_str());
-        // raylib falls back to its own plain shader when there's a mistake
-        if (loaded.id != 0 && loaded.id != rlGetShaderIdDefault())
+        std::unique_ptr<ShaderProgram> pOneEye = makeProgram(header + pVertex, header + pFragment);
+        if (pOneEye == nullptr)
         {
-            mpData = std::make_unique<Data>(loaded);
+            return;
         }
-        else if (loaded.id == 0)
+        mpData = std::make_unique<Data>();
+        mpData->pOneEye = std::move(pOneEye);
+        if (bothEyes::isPossible())
         {
-            MemFree(loaded.locs);
+            mpData->pBothEyes = makeProgram(bothEyes::makeVertex(pVertex), header + pFragment);
         }
     }
 
@@ -75,7 +123,13 @@ namespace engine
         {
             return;
         }
-        SetShaderValueV(mpData->shader, mpData->findUniform(pName), pValues, kind, (int)count);
+        for (ShaderProgram* pProgram : { mpData->pOneEye.get(), mpData->pBothEyes.get() })
+        {
+            if (pProgram != nullptr)
+            {
+                SetShaderValueV(pProgram->shader, pProgram->findUniform(pName), pValues, kind, (int)count);
+            }
+        }
     }
 
     void Shader::set(const char* pName, int value)
@@ -115,48 +169,86 @@ namespace engine
 
     void Shader::set(const char* pName, const Matrix& value)
     {
-        if (CORE_ASSERT(isLoaded()))
+        if (!CORE_ASSERT(isLoaded()))
         {
-            SetShaderValueMatrix(mpData->shader, mpData->findUniform(pName), value);
+            return;
+        }
+        for (ShaderProgram* pProgram : { mpData->pOneEye.get(), mpData->pBothEyes.get() })
+        {
+            if (pProgram != nullptr)
+            {
+                SetShaderValueMatrix(pProgram->shader, pProgram->findUniform(pName), value);
+            }
         }
     }
 
     void Shader::set(const char* pName, const TextureHandle& texture)
     {
-        if (CORE_ASSERT(isLoaded()) && CORE_ASSERT(texture.id != 0))
+        if (!CORE_ASSERT(isLoaded()) || !CORE_ASSERT(texture.id != 0))
         {
-            SetShaderValueTexture(mpData->shader, mpData->findUniform(pName), texture);
+            return;
+        }
+        for (ShaderProgram* pProgram : { mpData->pOneEye.get(), mpData->pBothEyes.get() })
+        {
+            if (pProgram != nullptr)
+            {
+                SetShaderValueTexture(pProgram->shader, pProgram->findUniform(pName), texture);
+            }
         }
     }
 
     ::Shader toRaylib(const Shader* pShader)
     {
-        if (pShader != nullptr && pShader->isLoaded())
+        const ShaderProgram* pProgram = pickProgram(pShader);
+        if (pProgram == nullptr && areBothEyesDrawn())
         {
-            return pShader->getData()->shader;
+            pProgram = pickProgram(&getPlainForBothEyes());
+        }
+        if (pProgram != nullptr)
+        {
+            return pProgram->shader;
         }
         return { rlGetShaderIdDefault(), rlGetShaderLocsDefault() };
     }
 
     void beginShader(const Shader& shader)
     {
-        if (!CORE_ASSERT(shader.isLoaded()))
+        ShaderProgram* pProgram = pickProgram(&shader);
+        if (!CORE_ASSERT(pProgram != nullptr))
         {
             return;
         }
-        Shader::Data& data = *shader.getData();
         for (const int kind : { (int)SHADER_LOC_MATRIX_MODEL, (int)SHADER_LOC_MATRIX_NORMAL })
         {
-            if (data.shader.locs[kind] >= 0)
+            if (pProgram->shader.locs[kind] >= 0)
             {
-                SetShaderValueMatrix(data.shader, data.shader.locs[kind], makeIdentity());
+                SetShaderValueMatrix(pProgram->shader, pProgram->shader.locs[kind], makeIdentity());
             }
         }
-        BeginShaderMode({ data.shader.id, data.batchLocations.data() });
+        BeginShaderMode({ pProgram->shader.id, pProgram->batchLocations.data() });
     }
 
     void endShader()
     {
         EndShaderMode();
+        if (areBothEyesDrawn())
+        {
+            beginShader(getPlainForBothEyes());
+        }
+    }
+
+    void beginBothEyes()
+    {
+        CORE_ASSERT(!areBothEyesDrawn());
+        rlDrawRenderBatchActive();
+        areBothEyesDrawn() = true;
+        beginShader(getPlainForBothEyes());
+    }
+
+    void endBothEyes()
+    {
+        CORE_ASSERT(areBothEyesDrawn());
+        areBothEyesDrawn() = false;
+        endShader();
     }
 }

@@ -2,6 +2,7 @@
 
 #include <core/Assert.h>
 
+#include "../BothEyes.h"
 #include "../HeadsetDevice.h"
 #include "EyeImages.h"
 #include "OpenXrInput.h"
@@ -70,6 +71,7 @@ namespace engine
                 {
                     return false;
                 }
+                frame.areEyesTogether = mImages.areTogether();
                 (void)mSession.findHead(frame.head); // Otherwise it stays where it was when the frame began
                 for (std::size_t i = 0; i < mEyes.size(); i++)
                 {
@@ -127,5 +129,6 @@ namespace engine
 
     void prepareForHeadset()
     {
+        bothEyes::allow();
     }
 }

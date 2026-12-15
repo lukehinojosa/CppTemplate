@@ -3,6 +3,7 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 
 #include <raylib.h>
@@ -14,12 +15,12 @@
 // What raylib holds behind the engine's own classes, for the few files that have to pass it on
 namespace engine
 {
-    struct Shader::Data
+    struct ShaderProgram
     {
-        explicit Data(::Shader loaded);
-        ~Data();
-        Data(const Data&) = delete;
-        Data& operator=(const Data&) = delete;
+        explicit ShaderProgram(::Shader loaded);
+        ~ShaderProgram();
+        ShaderProgram(const ShaderProgram&) = delete;
+        ShaderProgram& operator=(const ShaderProgram&) = delete;
 
         // -1 when the shader has none by that name
         int findUniform(const char* pName);
@@ -27,6 +28,12 @@ namespace engine
         ::Shader shader;
         std::array<int, RL_MAX_SHADER_LOCATIONS> batchLocations{};
         std::map<std::string, int, std::less<>> uniforms; // Found so far, as asking the graphics card is slow
+    };
+
+    struct Shader::Data
+    {
+        std::unique_ptr<ShaderProgram> pOneEye;
+        std::unique_ptr<ShaderProgram> pBothEyes; // Null unless both of a headset's eyes are drawn at once
     };
 
     struct Mesh::Data
@@ -41,6 +48,10 @@ namespace engine
 
     // Gives the plain shader when there's none
     ::Shader toRaylib(const Shader* pShader);
+
+    // Between these, everything is drawn with the versions of shaders that draw both eyes
+    void beginBothEyes();
+    void endBothEyes();
 
     constexpr std::size_t TEXTURES_IN_MATERIAL = 12; // As many as raylib looks at
     using MaterialMaps = std::array<MaterialMap, TEXTURES_IN_MATERIAL>;

@@ -74,6 +74,15 @@ namespace engine
     PlayerSpace playerSpaceOf(const Camera3D& camera);
     Pose toWorld(const PlayerSpace& space, const Pose& pose);
 
+    // One place between a headset's eyes that sees everything either does, for drawing both at once
+    struct JoinedEyes
+    {
+        Pose pose;
+        ViewEdges edges;
+        std::array<Matrix, 2> moves{}; // From where something lands in this view to where it does in each eye's
+    };
+    JoinedEyes joinEyes(const std::array<Pose, 2>& poses, const std::array<ViewEdges, 2>& edges);
+
     // Which way something faces along the ground
     float getYaw(const Pose& pose);
 
@@ -134,10 +143,10 @@ namespace engine
         // The controllers as a gamepad, so controls made for one work in VR
         HeadsetPad makePad() const;
 
-        // Adds a view for each eye. False when there's nothing to draw into this frame.
+        // Adds a view for each eye, or one for both where they can be drawn at once. False when there's nothing to draw into this frame.
         [[nodiscard]] bool openEyes(const Camera3D& camera, ViewList& views, const EyeDetail& detail);
         // Finishes both eyes, and gives the left one's picture to show in the window until endFrame(). It's empty in
-        // browsers, which keep it to themselves.
+        // browsers, which keep it to themselves, and where there's no window to see.
         EyePicture closeEyes();
         void endFrame();
 

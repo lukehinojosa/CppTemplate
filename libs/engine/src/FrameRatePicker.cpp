@@ -12,12 +12,9 @@ namespace engine
         constexpr int FRAMES_PER_CHECK = 40;
         constexpr int FRAMES_TO_IGNORE = 60;
         constexpr int MOST_REFUSALS = 5;
-        constexpr int LATE_CHECKS_TO_DROP = 2; // So one hitch doesn't count
         constexpr double LATE = 1.05; // How many times longer than they should frames last
         constexpr double SAME_RATE = 0.05;
-        constexpr double SECONDS_TO_PROVE = 5.0; // A new rate that fails sooner was a bad guess
-        constexpr double FIRST_SECONDS_NEEDED = 8.0;
-        constexpr double MOST_SECONDS_NEEDED = 300.0;
+        constexpr double LATE_SECONDS_TO_DROP = 8.0; // Time enough to find out whether a less sharp picture helps
     }
 
     void FrameRatePicker::start(const Rates& rates)
@@ -27,10 +24,16 @@ namespace engine
         *this = {};
         mRates = rates;
         mToIgnore = FRAMES_TO_IGNORE;
-        mSecondsNeeded = FIRST_SECONDS_NEEDED;
+        mCurrent = rates.empty() ? 0 : rates.size() - 1;
     }
 
-    float FrameRatePicker::update(double frameSeconds, double budgetSeconds, bool isSharpest)
+    float FrameRatePicker::getRate() const
+    {
+        CORE_ASSERT(mRates.empty() || mCurrent < mRates.size());
+        return mRates.empty() ? 0.0f : mRates[mCurrent];
+    }
+
+    float FrameRatePicker::update(double frameSeconds, double budgetSeconds)
     {
         if (mRates.empty() || !CORE_ASSERT(budgetSeconds > 0.0) || !CORE_ASSERT(frameSeconds >= 0.0))
         {
@@ -63,49 +66,21 @@ namespace engine
             return 0.0f;
         }
         mRefusals = 0;
-        return decide(seconds, lateness, isSharpest);
+        return decide(seconds, lateness);
     }
 
-    float FrameRatePicker::decide(double seconds, double lateness, bool isSharpest)
+    float FrameRatePicker::decide(double seconds, double lateness)
     {
         CORE_ASSERT(mCurrent < mRates.size());
         CORE_ASSERT(seconds >= 0.0 && lateness >= 0.0);
-        if (lateness > LATE)
+        mLateSeconds = lateness > LATE ? mLateSeconds + seconds : 0.0;
+        if (mLateSeconds < LATE_SECONDS_TO_DROP || mCurrent == 0)
         {
-            const bool isNew = mOnTimeSeconds < SECONDS_TO_PROVE;
-            mLateChecks++;
-            if (!isRaised())
-            {
-                mOnTimeSeconds = 0.0;
-                return 0.0f;
-            }
-            if (!isNew && mLateChecks < LATE_CHECKS_TO_DROP)
-            {
-                return 0.0f;
-            }
-            if (isNew)
-            {
-                mSecondsNeeded = std::min(mSecondsNeeded * 2.0, MOST_SECONDS_NEEDED);
-            }
-            return changeTo(mCurrent - 1);
+            return 0.0f;
         }
-        mLateChecks = 0;
-        mOnTimeSeconds = isSharpest ? mOnTimeSeconds + seconds : 0.0;
-        if (mOnTimeSeconds >= mSecondsNeeded && mCurrent + 1 < mRates.size())
-        {
-            return changeTo(mCurrent + 1);
-        }
-        return 0.0f;
-    }
-
-    float FrameRatePicker::changeTo(std::size_t index)
-    {
-        CORE_ASSERT(index < mRates.size());
-        CORE_ASSERT(index != mCurrent);
-        mCurrent = index;
+        mCurrent--;
         mToIgnore = FRAMES_TO_IGNORE;
-        mLateChecks = 0;
-        mOnTimeSeconds = 0.0;
-        return mRates[index];
+        mLateSeconds = 0.0;
+        return mRates[mCurrent];
     }
 }

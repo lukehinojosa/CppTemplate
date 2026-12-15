@@ -26,6 +26,7 @@ namespace engine
         double shortest = 0.0; // How long each lasts when nothing is late
         Pose head;
         std::array<HeadsetEye, Headset::NUM_EYES> eyes{};
+        bool areEyesTogether = false; // In one target, to be drawn at once
         std::array<HandController, Headset::NUM_HANDS> hands{};
     };
 

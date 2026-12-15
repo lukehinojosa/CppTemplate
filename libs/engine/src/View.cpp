@@ -7,6 +7,8 @@
 #include <raymath.h>
 #include <rlgl.h>
 
+#include "BothEyes.h"
+#include "RaylibResources.h"
 #include "core/Assert.h"
 
 namespace engine
@@ -115,6 +117,10 @@ namespace engine
         {
             BeginTextureMode(view.target);
         }
+        if (view.isBothEyes)
+        {
+            beginBothEyes();
+        }
         rlDrawRenderBatchActive();
         if (fillsTarget(view))
         {
@@ -154,8 +160,10 @@ namespace engine
         rlMatrixMode(RL_MODELVIEW);
         rlPushMatrix();
         rlLoadIdentity();
-        DrawTriangle({ -1.0f, 1.0f }, { -1.0f, -1.0f }, { 1.0f, 1.0f }, color);
-        DrawTriangle({ 1.0f, 1.0f }, { -1.0f, -1.0f }, { 1.0f, -1.0f }, color);
+        // Past the edges, as a headset's eyes each see it from a little to the side
+        constexpr float REACH = 4.0f;
+        DrawTriangle({ -REACH, REACH }, { -REACH, -REACH }, { REACH, REACH }, color);
+        DrawTriangle({ REACH, REACH }, { -REACH, -REACH }, { REACH, -REACH }, color);
         rlDrawRenderBatchActive();
         rlPopMatrix();
         rlMatrixMode(RL_PROJECTION);
@@ -168,6 +176,11 @@ namespace engine
     {
         CORE_ASSERT(IsWindowReady());
         EndMode3D();
+        if (view.isBothEyes)
+        {
+            endBothEyes();
+            bothEyes::forgetDepth();
+        }
         if (!fillsTarget(view))
         {
             const Vector2 size = targetSize(view);

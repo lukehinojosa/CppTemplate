@@ -1,5 +1,6 @@
 #include "engine/Headset.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include <raylib.h>
@@ -7,6 +8,7 @@
 
 #include <core/Assert.h>
 
+#include "BothEyes.h"
 #include "HeadsetDevice.h"
 #include "engine/HeadsetPad.h"
 
@@ -15,6 +17,8 @@ namespace engine
     namespace
     {
         constexpr float PRESSED = 0.5f; // How far a trigger or grip is pulled to count as a button
+        constexpr float PARALLEL = 0.999999f; // How alike the eyes' directions are when they count as the same
+        constexpr float CLOSEST = 0.25f; // Metres away that something can be and still count as seen by either eye
 
         float yawOf(Vector3 forward, Vector3 up)
         {
@@ -27,6 +31,51 @@ namespace engine
             const float yaw = std::atan2(-forward.x, -forward.z);
             CORE_ASSERT(std::isfinite(yaw));
             return yaw;
+        }
+
+        float dot(Quaternion a, Quaternion b)
+        {
+            return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+        }
+
+        void widen(ViewEdges& edges, Vector3 point)
+        {
+            CORE_ASSERT(point.z < 0.0f); // In front
+            const float x = point.x / -point.z;
+            const float y = point.y / -point.z;
+            edges.left = std::min(edges.left, x);
+            edges.right = std::max(edges.right, x);
+            edges.down = std::min(edges.down, y);
+            edges.up = std::max(edges.up, y);
+        }
+
+        // Widens the edges seen from one place until they take in what an eye beside it sees, near and far
+        void reachAround(ViewEdges& edges, const Pose& from, const Pose& eye, const ViewEdges& seen)
+        {
+            CORE_ASSERT(seen.left < seen.right);
+            CORE_ASSERT(seen.down < seen.up);
+            const Quaternion back = QuaternionInvert(from.orientation);
+            const Vector3 aside = Vector3RotateByQuaternion(Vector3Subtract(eye.position, from.position), back);
+            const Quaternion turned = QuaternionMultiply(back, eye.orientation);
+            const std::array<Vector2, 4> corners = {
+                { { seen.left, seen.down }, { seen.left, seen.up }, { seen.right, seen.down }, { seen.right, seen.up } }
+            };
+            for (const Vector2& corner : corners)
+            {
+                const Vector3 direction = Vector3RotateByQuaternion({ corner.x, corner.y, -1.0f }, turned);
+                widen(edges, direction);
+                widen(edges, Vector3Add(Vector3Scale(direction, CLOSEST), aside));
+            }
+        }
+
+        // Eyes facing the same way see everything at the same depth, which rounding would otherwise nudge
+        void keepDepth(Matrix& move)
+        {
+            CORE_ASSERT(std::abs(move.m10 - 1.0f) < 0.01f);
+            CORE_ASSERT(std::abs(move.m15 - 1.0f) < 0.01f);
+            move.m2 = move.m6 = move.m14 = 0.0f;
+            move.m3 = move.m7 = move.m11 = 0.0f;
+            move.m10 = move.m15 = 1.0f;
         }
 
         void addHand(HeadsetPad& pad, const HandController& hand, Hand side)
@@ -61,6 +110,35 @@ namespace engine
         const Quaternion turned = QuaternionFromAxisAngle({ 0.0f, 1.0f, 0.0f }, space.yaw);
         return { Vector3Add(space.position, Vector3RotateByQuaternion(pose.position, turned)),
                  QuaternionMultiply(turned, pose.orientation) };
+    }
+
+    JoinedEyes joinEyes(const std::array<Pose, 2>& poses, const std::array<ViewEdges, 2>& edges)
+    {
+        JoinedEyes both;
+        both.pose.position = Vector3Lerp(poses[0].position, poses[1].position, 0.5f);
+        both.pose.orientation = QuaternionNlerp(poses[0].orientation, poses[1].orientation, 0.5f);
+        both.edges = { 0.0f, 0.0f, 0.0f, 0.0f };
+        for (std::size_t eye = 0; eye < poses.size(); eye++)
+        {
+            reachAround(both.edges, both.pose, poses[eye], edges[eye]);
+        }
+        CORE_ASSERT(both.edges.left < both.edges.right && both.edges.down < both.edges.up);
+
+        const Rectangle anywhere = { 0.0f, 0.0f, 1.0f, 1.0f };
+        const View middle = makeEyeView(both.pose.position, both.pose.orientation, both.edges, {}, anywhere);
+        const Matrix toSpace = MatrixMultiply(MatrixInvert(middle.projection), MatrixInvert(middle.view));
+        const bool areParallel = std::abs(dot(poses[0].orientation, poses[1].orientation)) > PARALLEL;
+        for (std::size_t eye = 0; eye < poses.size(); eye++)
+        {
+            const View view = makeEyeView(poses[eye].position, poses[eye].orientation, edges[eye], {}, anywhere);
+            both.moves[eye] = MatrixMultiply(MatrixMultiply(toSpace, view.view), view.projection);
+            if (areParallel)
+            {
+                keepDepth(both.moves[eye]);
+            }
+        }
+        CORE_ASSERT(std::isfinite(both.moves[0].m0) && std::isfinite(both.moves[1].m0));
+        return both;
     }
 
     Headset::Headset() : mpFrame(std::make_unique<HeadsetFrame>())
@@ -240,6 +318,16 @@ namespace engine
         // The game may have moved the camera since the frame began
         mSpace = playerSpaceOf(camera);
         placeHands();
+        if (mpFrame->areEyesTogether)
+        {
+            const std::array<HeadsetEye, NUM_EYES>& eyes = mpFrame->eyes;
+            const JoinedEyes both = joinEyes({ eyes[0].pose, eyes[1].pose }, { eyes[0].edges, eyes[1].edges });
+            const Pose pose = toWorld(mSpace, both.pose);
+            bothEyes::placeEyes(both.moves);
+            View view = makeEyeView(pose.position, pose.orientation, both.edges, eyes[0].target, eyes[0].area);
+            view.isBothEyes = true;
+            return views.push(view);
+        }
         for (const HeadsetEye& eye : mpFrame->eyes)
         {
             const Pose pose = toWorld(mSpace, eye.pose);

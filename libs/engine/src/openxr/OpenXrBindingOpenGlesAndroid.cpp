@@ -4,9 +4,11 @@
 
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>
 #include <jni.h>
 
 #include <SDL3/SDL_system.h>
+#include <SDL3/SDL_video.h>
 
 #include <core/Assert.h>
 
@@ -111,6 +113,12 @@ namespace engine::openxr
         if (XR_FAILED(result) || XR_FAILED(result = getRequirements(instance, system, &requirements)))
         {
             return result;
+        }
+
+        // Colours come out ready for the screen already, and OpenGL ES would make them so a second time
+        if (SDL_GL_ExtensionSupported("GL_EXT_sRGB_write_control"))
+        {
+            glDisable(GL_FRAMEBUFFER_SRGB_EXT);
         }
 
         XrSessionCreateInfo info{};

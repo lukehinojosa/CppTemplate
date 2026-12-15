@@ -9,6 +9,7 @@
 #include <core/Assert.h>
 #include <core/Platform.h>
 
+#include "../BothEyes.h"
 #include "OpenXrTools.h"
 #include "engine/Graphics.h"
 
@@ -47,6 +48,7 @@ namespace engine::openxr
         {
             graphics::freeFramebuffers(eye.framebuffers.data(), eye.framebuffers.size());
             eye.draw.unload();
+            bothEyes::freeDepth(eye.depth);
             CORE_ASSERT(eye.swapchain != XR_NULL_HANDLE || eye.textures.empty());
             if (eye.swapchain != XR_NULL_HANDLE)
             {
@@ -76,9 +78,11 @@ namespace engine::openxr
             return false;
         }
         CORE_ASSERT(count == sizes.size());
-        for (std::size_t i = 0; i < mEyes.size(); i++)
+        mAreTogether = bothEyes::isPossible();
+        const std::span<Eye> eyes = getUsed();
+        for (std::size_t i = 0; i < eyes.size(); i++)
         {
-            if (!createEye(session.getSession(), format, sizes[i], mEyes[i]))
+            if (!createEye(session.getSession(), format, sizes[i], eyes[i]))
             {
                 return false;
             }
@@ -87,7 +91,7 @@ namespace engine::openxr
         return true;
     }
 
-    bool EyeImages::createEye(XrSession session, int64_t format, const XrViewConfigurationView& size, Eye& eye)
+    bool EyeImages::createEye(XrSession session, int64_t format, const XrViewConfigurationView& size, Eye& eye) const
     {
         CORE_ASSERT(eye.swapchain == XR_NULL_HANDLE);
         CORE_ASSERT(size.recommendedImageRectWidth > 0 && size.recommendedImageRectHeight > 0);
@@ -99,7 +103,7 @@ namespace engine::openxr
         info.width = size.recommendedImageRectWidth;
         info.height = size.recommendedImageRectHeight;
         info.faceCount = 1;
-        info.arraySize = 1;
+        info.arraySize = mAreTogether ? (uint32_t)Headset::NUM_EYES : 1;
         info.mipCount = 1;
         eye.width = (int)info.width;
         eye.height = (int)info.height;
@@ -108,16 +112,21 @@ namespace engine::openxr
             eye.swapchain = XR_NULL_HANDLE;
             return false;
         }
+        if (!worked(listTextures(eye.swapchain, eye.textures), "Getting the pictures for the headset"))
+        {
+            return false;
+        }
+        if (mAreTogether)
+        {
+            eye.depth = bothEyes::makeDepth({ eye.width, eye.height });
+            return eye.depth != 0; // The framebuffers wait until it's known how smooth edges should be
+        }
         return wrapTextures(eye);
     }
 
     bool EyeImages::wrapTextures(Eye& eye)
     {
-        CORE_ASSERT(eye.textures.empty());
-        if (!worked(listTextures(eye.swapchain, eye.textures), "Getting the pictures for the headset"))
-        {
-            return false;
-        }
+        CORE_ASSERT(eye.framebuffers.empty());
         for (unsigned int texture : eye.textures)
         {
             const unsigned int framebuffer = graphics::wrapHeadsetTexture(texture);
@@ -131,13 +140,38 @@ namespace engine::openxr
         return !eye.textures.empty();
     }
 
-    bool EyeImages::openEye(Eye& eye, const EyeDetail& detail)
+    bool EyeImages::wrapTogether(Eye& eye, int samples)
+    {
+        CORE_ASSERT(samples >= 1);
+        if (eye.samples == samples)
+        {
+            return true;
+        }
+        graphics::freeFramebuffers(eye.framebuffers.data(), eye.framebuffers.size());
+        eye.framebuffers.clear();
+        eye.samples = 0;
+        for (unsigned int texture : eye.textures)
+        {
+            const unsigned int framebuffer = bothEyes::wrapPictures(texture, eye.depth, samples);
+            if (framebuffer == 0)
+            {
+                return false;
+            }
+            (void)eye.framebuffers.push(framebuffer); // Has as much room as the list of textures
+        }
+        eye.samples = samples;
+        CORE_ASSERT(eye.textures.size() == eye.framebuffers.size());
+        return true;
+    }
+
+    bool EyeImages::openEye(Eye& eye, const EyeDetail& detail) const
     {
         CORE_ASSERT(eye.width > 0 && eye.height > 0);
         CORE_ASSERT(detail.scale > 0.0f && detail.scale <= detail.highest && detail.highest <= 1.0f);
         const int mostWide = std::max(1, (int)std::ceil((float)eye.width * detail.highest));
         const int mostHigh = std::max(1, (int)std::ceil((float)eye.height * detail.highest));
-        if (!eye.draw.fit(mostWide, mostHigh, detail.samples, graphics::Colors::SRGB))
+        if (mAreTogether ? !wrapTogether(eye, detail.samples)
+                         : !eye.draw.fit(mostWide, mostHigh, detail.samples, graphics::Colors::SRGB))
         {
             return false;
         }
@@ -183,14 +217,28 @@ namespace engine::openxr
         {
             return false;
         }
-        for (std::size_t i = 0; i < mEyes.size(); i++)
+        for (Eye& eye : getUsed())
         {
-            Eye& eye = mEyes[i];
             if (!openEye(eye, detail))
             {
                 return false;
             }
-            targets[i] = eye.draw.getPart(eye.part.extent.width, eye.part.extent.height);
+        }
+        for (std::size_t i = 0; i < mEyes.size(); i++)
+        {
+            const Eye& eye = mEyes[mAreTogether ? 0 : i];
+            const XrExtent2Di& size = eye.part.extent;
+            if (mAreTogether)
+            {
+                targets[i] = {};
+                targets[i].id = eye.framebuffers[eye.current];
+                targets[i].texture.width = size.width;
+                targets[i].texture.height = size.height;
+            }
+            else
+            {
+                targets[i] = eye.draw.getPart(size.width, size.height);
+            }
         }
         mAreOpen = true;
         CORE_ASSERT(targets[0].id != 0);
@@ -202,6 +250,10 @@ namespace engine::openxr
         if (!CORE_ASSERT(mAreOpen))
         {
             return {};
+        }
+        if (mAreTogether)
+        {
+            return {}; // Already in the headset's own pictures, and only headsets without a window draw this way
         }
         for (const Eye& eye : mEyes)
         {
@@ -222,7 +274,7 @@ namespace engine::openxr
         }
         rlDrawRenderBatchActive();
         mAreOpen = false;
-        for (Eye& eye : mEyes)
+        for (Eye& eye : getUsed())
         {
             CORE_ASSERT(eye.swapchain != XR_NULL_HANDLE);
             CORE_ASSERT(eye.isTaken && eye.isReady);
@@ -238,8 +290,10 @@ namespace engine::openxr
     {
         CORE_ASSERT(eye < mEyes.size());
         XrSwapchainSubImage image{};
-        image.swapchain = mEyes[eye].swapchain;
-        image.imageRect = mEyes[eye].part;
+        const Eye& used = mEyes[mAreTogether ? 0 : eye];
+        image.swapchain = used.swapchain;
+        image.imageRect = used.part;
+        image.imageArrayIndex = mAreTogether ? (uint32_t)eye : 0;
         return image;
     }
 }

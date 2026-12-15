@@ -271,6 +271,9 @@ VR_CATEGORIES = """                <category android:name="com.oculus.intent.cat
 # A headset that isn't named here may run the app as it would one made for the first Quest
 VR_DEVICES = """        <meta-data android:name="com.oculus.supportedDevices" android:value="quest2|questpro|quest3|quest3s" />
 """
+# The engine leaves most of the processor unused, so the headset may give some of its power to the graphics
+VR_SPEED = """        <meta-data android:name="com.oculus.trade_cpu_for_gpu_amount" android:value="1" />
+"""
 # In VR the window only holds the menus, so it's kept at the game's window size rather than the whole headset's
 VR_SIZE = """            <meta-data android:name="org.cpptemplate.vr_size" android:value="{width}x{height}" />
 """
@@ -312,7 +315,7 @@ def make_package(args):
     manifest = work / "AndroidManifest.xml"
     filled = template.replace("@PACKAGE@", args.package).replace("@LABEL@", args.label)
     filled = filled.replace("@VR_FEATURES@", VR_FEATURES if is_vr else "").replace("@VR_CATEGORIES@", VR_CATEGORIES if is_vr else "")
-    filled = filled.replace("@VR_SIZE@", size if is_vr else "").replace("@VR_DEVICES@", VR_DEVICES if is_vr else "")
+    filled = filled.replace("@VR_SIZE@", size if is_vr else "").replace("@VR_DEVICES@", VR_DEVICES + VR_SPEED if is_vr else "")
     manifest.write_text(filled, encoding="utf8")
     unaligned = work / "unaligned.apk"
     run(tools / f"aapt2{EXE}", "link", "-o", unaligned, "--manifest", manifest, "-I", jar, "-A", assets,

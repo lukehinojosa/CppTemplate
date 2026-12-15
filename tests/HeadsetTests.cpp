@@ -1,6 +1,9 @@
+#include <array>
+
 #include <doctest/doctest.h>
 
 #include <engine/Bindings.h>
+#include <engine/Frustum.h>
 #include <engine/Headset.h>
 #include <engine/HeadsetPad.h>
 #include <engine/HeadsetPanel.h>
@@ -151,4 +154,41 @@ TEST_CASE("A headset that was never started does nothing")
     headset.rumble(engine::Hand::LEFT, 1.0f, 0.1f);
     CHECK(!headset.makePad().isConnected);
     headset.stop();
+}
+
+TEST_CASE("Both eyes drawn at once each see things where they would alone")
+{
+    const float halfGap = 0.032f;
+    for (float apart : { 0.0f, 0.1f }) // Some headsets turn each eye's picture a little outwards
+    {
+        const engine::Pose head = headFacing(0.7f, { 1.0f, 1.6f, -2.0f });
+        std::array<engine::Pose, 2> eyes;
+        for (std::size_t i = 0; i < eyes.size(); i++)
+        {
+            const float side = i == 0 ? -1.0f : 1.0f;
+            const Vector3 aside = Vector3RotateByQuaternion({ side * halfGap, 0.0f, 0.0f }, head.orientation);
+            eyes[i] = headFacing(0.7f - side * apart, Vector3Add(head.position, aside));
+        }
+        const std::array<engine::ViewEdges, 2> edges = { { { -1.2f, 0.9f, -1.1f, 1.0f }, { -0.9f, 1.2f, -1.1f, 1.0f } } };
+        const engine::JoinedEyes both = engine::joinEyes(eyes, edges);
+        const Rectangle area = { 0.0f, 0.0f, 1.0f, 1.0f };
+        const engine::View middle = engine::makeEyeView(both.pose.position, both.pose.orientation, both.edges, {}, area);
+        const engine::Frustum seen(MatrixMultiply(middle.view, middle.projection));
+        for (Vector3 offset : { Vector3{ 0.2f, 0.1f, -0.5f }, Vector3{ -2.0f, 1.0f, -4.0f }, Vector3{ 20.0f, -5.0f, -60.0f } })
+        {
+            const Vector3 point = Vector3Add(head.position, Vector3RotateByQuaternion(offset, head.orientation));
+            CHECK(seen.canSee(point, 0.0f));
+            const Quaternion spot = { point.x, point.y, point.z, 1.0f };
+            const Quaternion joined = QuaternionTransform(QuaternionTransform(spot, middle.view), middle.projection);
+            for (std::size_t i = 0; i < eyes.size(); i++)
+            {
+                const engine::View alone = engine::makeEyeView(eyes[i].position, eyes[i].orientation, edges[i], {}, area);
+                const Quaternion expected = QuaternionTransform(QuaternionTransform(spot, alone.view), alone.projection);
+                const Quaternion moved = QuaternionTransform(joined, both.moves[i]);
+                CHECK(moved.x / moved.w == doctest::Approx(expected.x / expected.w).epsilon(0.001));
+                CHECK(moved.y / moved.w == doctest::Approx(expected.y / expected.w).epsilon(0.001));
+                CHECK(moved.w == doctest::Approx(expected.w).epsilon(0.001));
+            }
+        }
+    }
 }

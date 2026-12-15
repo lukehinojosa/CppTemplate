@@ -93,7 +93,7 @@ namespace engine
         onInit();
         if (mConfig.frameLog && !core::IS_WEB)
         {
-            mProfiler.start(std::string(GetApplicationDirectory()) + "frame_log.txt", mConfig.fixedHz);
+            mProfiler.start(platform::writableFolder() + "frame_log.txt", mConfig.fixedHz);
         }
     }
 
@@ -111,12 +111,6 @@ namespace engine
         flags |= mConfig.msaa ? FLAG_MSAA_4X_HINT : 0;
         flags |= mConfig.targetFps <= 0 ? FLAG_VSYNC_HINT : 0;
         SetConfigFlags(flags);
-        if (mConfig.resizable && core::IS_WEB)
-        {
-            const Vector2 size = canvasSize();
-            mConfig.width = (int)size.x;
-            mConfig.height = (int)size.y;
-        }
 
         if (mConfig.vr)
         {
@@ -124,6 +118,13 @@ namespace engine
         }
         listenForTouch();
         platform::prepareWindow();
+        // A page, or an Android app's whole screen, is already its size, so the game starts at that rather than asking
+        if (mConfig.resizable && (core::IS_WEB || core::IS_ANDROID))
+        {
+            const Vector2 size = canvasSize();
+            mConfig.width = (int)size.x;
+            mConfig.height = (int)size.y;
+        }
         InitWindow(mConfig.width, mConfig.height, mConfig.title.c_str());
         platform::finishWindow();
         SetExitKey(KEY_NULL); // Quitting is the game's decision, not a hardcoded Escape

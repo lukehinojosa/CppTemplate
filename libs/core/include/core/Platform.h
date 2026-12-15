@@ -15,6 +15,12 @@ namespace core
     constexpr bool HAS_THREADS = true;
 #endif
 
+#if defined(__ANDROID__)
+    constexpr bool IS_ANDROID = true;
+#else
+    constexpr bool IS_ANDROID = false;
+#endif
+
 #if defined(_WIN32)
     constexpr bool IS_WINDOWS = true;
 #else

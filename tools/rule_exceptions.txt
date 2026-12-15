@@ -4,7 +4,7 @@
 6 | libs/core/src/ConfigYaml.cpp | yaml-cpp throws; every catch is right at the call
 9 | libs/core/include/core/Platform.h | Where other code finds out which platform it's on
 7 | libs/engine/src/Platform.h | Emscripten's main loop takes a C callback
-7 | libs/engine/src/PlatformDesktop.cpp | Emscripten's main loop takes a C callback
+7 | libs/engine/src/PlatformSdl.cpp | Emscripten's main loop and raylib's log take C callbacks
 7 | libs/engine/src/PlatformWeb.cpp | Emscripten's main loop takes a C callback
 6 | libs/engine/src/PlatformWeb.cpp | The try and catch are JavaScript, for browsers that refuse storage
 2 | libs/engine/src/PlatformWeb.cpp | The new is JavaScript, making a mouse event

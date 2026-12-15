@@ -47,6 +47,15 @@ if(EMSCRIPTEN)
     add_link_options("-sEXPORTED_RUNTIME_METHODS=['ccall','UTF8ToString','HEAPF32']")
 endif()
 
+if(ANDROID)
+    set(OPENGL_VERSION "ES 3.0" CACHE STRING "What phones and standalone headsets have" FORCE)
+    set(TEMPLATE_GRAPHICS opengl CACHE STRING "OpenGL ES" FORCE)
+    set(TEMPLATE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(TEMPLATE_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON) # A game is a library there, loaded by its Java side
+    set(TEMPLATE_ANDROID_ID "org.cpptemplate" CACHE STRING "Each game's app ID is this, a dot, and its target's name")
+endif()
+
 # Build folders set up before CPM.cmake was checked in remember where it was downloaded to, which stops it loading
 unset(CPM_DIRECTORY CACHE)
 include(cmake/CPM.cmake)
@@ -71,7 +80,7 @@ if(TEMPLATE_GPU_COMPUTE)
     add_subdirectory(libs/gpu)
 endif()
 
-if(TEMPLATE_NET_RELAY AND NOT EMSCRIPTEN)
+if(TEMPLATE_NET_RELAY AND NOT EMSCRIPTEN AND NOT ANDROID)
     add_subdirectory(server)
 endif()
 

@@ -1,0 +1,361 @@
+#!/usr/bin/env python3
+"""Gets the Android tools, turns a game's build into an app, and puts it on a phone or headset.
+
+    python tools/android.py --get-tools     offers to download whatever Android pieces are missing
+    python tools/android.py --check         only reports which are missing
+    python tools/android.py run <game.apk>  installs it on the connected device, starts it and shows its log
+
+The android preset's build runs "package" itself, which makes <game>.apk beside the game's library. Android Studio
+isn't needed: the app is put together from Google's command-line tools and a JDK, which this looks for in the usual
+places, including those Android Studio and Visual Studio use.
+"""
+import argparse
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OWN_SDK = ROOT / ".cpm-cache" / "android-sdk"  # Where downloads go; ignored by git
+HOST = "windows" if sys.platform == "win32" else "macosx" if sys.platform == "darwin" else "linux"
+EXE = ".exe" if HOST == "windows" else ""
+BAT = ".bat" if HOST == "windows" else ""
+
+MIN_SDK = 26  # Android 8
+TARGET_SDK = 35
+MIN_NDK = 27  # Older ones lack parts of C++20 that the code uses
+MIN_BUILD_TOOLS = 34
+MIN_JAVA = 17
+ACTIVITY = "org.cpptemplate.GameActivity"
+REPOSITORY = "https://dl.google.com/android/repository/"
+LICENSE = "https://developer.android.com/studio/terms"
+
+# What gets downloaded when a piece is missing: its folder in the SDK, then its file, size and SHA-1 for each system
+PIECES = {
+    "NDK": ("ndk/28.2.13676358", {
+        "windows": ("android-ndk-r28c-windows.zip", 748118221, "086bba43ff2f5eb0e387b15c8278bb4e0d89ba1d"),
+        "linux": ("android-ndk-r28c-linux.zip", 722261334, "a7b54a5de87fecd125a17d54f73c446199e72a64"),
+        "macosx": ("android-ndk-r28c-darwin.zip", 952495160, "fc20a6bf15a30fb3428c9b60a7308793a362dc6d"),
+    }),
+    "build tools": ("build-tools/35.0.0", {
+        "windows": ("build-tools_r35_windows.zip", 59878107, "af059bb67cf7786f45ee0db85e2d24985df1b4b6"),
+        "linux": ("build-tools_r35_linux.zip", 61958799, "2cfaa0bbb2336e9ec18ed3ecea84fa2e2af607bc"),
+        "macosx": ("build-tools_r35_macosx.zip", 76857898, "93ab8ce91230e067b5add4bfa79919c52b27f072"),
+    }),
+    "Android 15 platform": ("platforms/android-35", {
+        "any": ("platform-35_r02.zip", 64273788, "0bb560a90a7a2cbd0dd8348224d518b638fe7949"),
+    }),
+    "platform tools": ("platform-tools", {
+        "windows": ("platform-tools_r37.0.3-win.zip", 8188601, "7fea85bc18d0480bc81d3603952d666f49496e5a"),
+        "linux": ("platform-tools_r37.0.3-linux.zip", 9571024, "e1579b288a7ae4e9bc28dedec6a154d78b3c04ed"),
+        "macosx": ("platform-tools_r37.0.3-darwin.zip", 16597626, "d48920e2650321710b4d15d3acd9e277d59cd55b"),
+    }),
+}
+
+
+def sdk_folders():
+    """Every place an Android SDK might be, this project's own first."""
+    found = [OWN_SDK]
+    for name in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        if os.environ.get(name):
+            found.append(Path(os.environ[name]))
+    home = Path.home()
+    found += [Path(os.environ.get("LOCALAPPDATA", home)) / "Android" / "Sdk", home / "Android" / "Sdk", home / "Library" / "Android" / "sdk"]
+    if HOST == "windows":
+        found.append(Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Android" / "android-sdk")
+    return [folder for folder in found if folder.is_dir()]
+
+
+def number_in(text):
+    match = re.search(r"\d+", text)
+    return int(match[0]) if match else 0
+
+
+def revision_of(folder):
+    """The version an SDK piece says it is, as numbers to compare, or () when it doesn't say."""
+    try:
+        text = (folder / "source.properties").read_text(encoding="utf8", errors="replace")
+    except OSError:
+        return ()
+    match = re.search(r"Pkg\.Revision\s*=\s*([\d.]+)", text)
+    return tuple(int(part) for part in match[1].split(".") if part) if match else ()
+
+
+def newest(candidates, minimum):
+    """The highest version of a piece among the candidates, if one is at least the minimum."""
+    usable = [(revision_of(folder), folder) for folder in candidates if revision_of(folder)[:1] >= (minimum,)]
+    return max(usable)[1] if usable else None
+
+
+def find_ndk():
+    candidates = [Path(os.environ["ANDROID_NDK_HOME"])] if os.environ.get("ANDROID_NDK_HOME") else []
+    for sdk in sdk_folders():
+        candidates += sorted((sdk / "ndk").glob("*")) + [sdk / "ndk-bundle"]
+    if HOST == "windows":
+        candidates += sorted((Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Android" / "AndroidNDK").glob("*"))
+    return newest([folder for folder in candidates if (folder / "build" / "cmake" / "android.toolchain.cmake").exists()], MIN_NDK)
+
+
+def find_build_tools():
+    candidates = [folder for sdk in sdk_folders() for folder in (sdk / "build-tools").glob("*")]
+    return newest([folder for folder in candidates if (folder / f"aapt2{EXE}").exists() and (folder / f"d8{BAT}").exists()], MIN_BUILD_TOOLS)
+
+
+def find_platform():
+    jars = [folder / "android.jar" for sdk in sdk_folders() for folder in (sdk / "platforms").glob("android-*")]
+    usable = [(number_in(jar.parent.name), jar) for jar in jars if jar.exists() and number_in(jar.parent.name) >= TARGET_SDK]
+    return max(usable)[1] if usable else None
+
+
+def find_adb():
+    return next((sdk / "platform-tools" / f"adb{EXE}" for sdk in sdk_folders() if (sdk / "platform-tools" / f"adb{EXE}").exists()), None)
+
+
+def java_version(jdk):
+    javac = jdk / "bin" / f"javac{EXE}"
+    if not javac.exists():
+        return 0
+    try:
+        result = subprocess.run([str(javac), "-version"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    match = re.search(r"javac (\d+)", result.stdout + result.stderr)
+    return int(match[1]) if match else 0
+
+
+def find_java():
+    """A JDK new enough for Google's tools: the one JAVA_HOME names, then any on PATH, then the usual folders."""
+    candidates = [Path(os.environ["JAVA_HOME"])] if os.environ.get("JAVA_HOME") else []
+    if shutil.which("javac"):
+        candidates.append(Path(shutil.which("javac")).resolve().parent.parent)
+    if HOST == "windows":
+        programs = [Path(os.environ.get(name, "")) for name in ("ProgramFiles", "ProgramFiles(x86)") if os.environ.get(name)]
+        for folder in programs:
+            for pattern in ("Android/Android Studio/jbr", "Android/openjdk/jdk-*", "Eclipse Adoptium/jdk-*", "Microsoft/jdk-*", "Java/jdk-*"):
+                candidates += sorted(folder.glob(pattern), reverse=True)
+    else:
+        candidates += sorted(Path("/usr/lib/jvm").glob("*"), reverse=True) + [Path("/opt/android-studio/jbr")]
+    return next((jdk for jdk in candidates if java_version(jdk) >= MIN_JAVA), None)
+
+
+def missing_pieces():
+    found = {"NDK": find_ndk(), "build tools": find_build_tools(), "Android 15 platform": find_platform(), "platform tools": find_adb()}
+    return [name for name, place in found.items() if place is None]
+
+
+def download(name):
+    folder, files = PIECES[name]
+    file_name, size, sha1 = files.get(HOST) or files["any"]
+    print(f"  Downloading the {name} ({size // 1_000_000} MB)...", flush=True)
+    OWN_SDK.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=OWN_SDK, ignore_cleanup_errors=True) as temp:
+        archive = Path(temp) / file_name
+        digest = hashlib.sha1()
+        with urllib.request.urlopen(REPOSITORY + file_name, timeout=60) as response, open(archive, "wb") as out:
+            while chunk := response.read(1 << 20):  # Bounded: the download's length
+                digest.update(chunk)
+                out.write(chunk)
+        if digest.hexdigest() != sha1:
+            sys.exit(f"{file_name} isn't the file this script expects, so it wasn't used")
+        print("  Unpacking it...", flush=True)
+        unpacked = Path(temp) / "u"
+        if HOST == "windows":
+            with zipfile.ZipFile(archive) as files_in:
+                files_in.extractall(unpacked)
+        else:
+            # Python's own unzipping would lose the programs' permissions and links
+            subprocess.run(["unzip", "-q", str(archive), "-d", str(unpacked)], check=True)
+        archive.unlink()
+        top = [entry for entry in unpacked.iterdir()]
+        made = top[0] if len(top) == 1 and top[0].is_dir() else unpacked
+        destination = OWN_SDK / folder
+        shutil.rmtree(destination, ignore_errors=True)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        made.rename(destination)
+
+
+def offer_tools(check_only):
+    """Whether everything an Android build needs is here, after offering to download what isn't."""
+    missing = missing_pieces()
+    has_java = find_java() is not None
+    if not has_java:
+        print(f"A JDK {MIN_JAVA} or newer is needed for Android builds and wasn't found.")
+        if HOST == "windows":
+            print("  winget install Microsoft.OpenJDK.17 installs one.")
+    if not missing:
+        if has_java:
+            print("The Android tools are installed.")
+        return has_java
+    print("Building for Android needs pieces of Google's Android SDK that aren't here yet. Nothing else needs them.")
+    for name in missing:
+        file_name, size, _ = PIECES[name][1].get(HOST) or PIECES[name][1]["any"]
+        print(f"  The {name}: {file_name}, {size // 1_000_000} MB")
+    if check_only:
+        return False
+    if not sys.stdin.isatty():
+        print("Run python tools/android.py --get-tools in a terminal to get them.")
+        return False
+    print(f"Downloading them means accepting the Android SDK licence: {LICENSE}")
+    try:
+        answer = input(f"Download them from Google into {OWN_SDK.relative_to(ROOT).as_posix()}? (Y/n) ").strip().lower()
+    except EOFError:
+        answer = "n"
+    if answer not in ("", "y", "yes"):
+        print("Nothing was downloaded.")
+        return False
+    for name in missing:
+        download(name)
+    print("The Android tools are installed." if has_java else "The Android SDK pieces are installed; a JDK is still needed.")
+    return has_java
+
+
+def run(*command, env=None):
+    result = subprocess.run([str(part) for part in command], capture_output=True, text=True, encoding="utf8", errors="replace", env=env)
+    if result.returncode != 0:
+        sys.exit(f"{Path(str(command[0])).name} failed:\n{result.stdout}{result.stderr}")
+    return result.stdout
+
+
+def java_env(jdk):
+    env = dict(os.environ, JAVA_HOME=str(jdk))
+    env["PATH"] = str(jdk / "bin") + os.pathsep + env.get("PATH", "")
+    return env
+
+
+def make_dex(java_folders, jar, tools, env, work):
+    """Compiles the Java side, unless nothing in it has changed since last time."""
+    sources = sorted(path for folder in java_folders for path in Path(folder).rglob("*.java"))
+    stamp = hashlib.sha256("".join(f"{path}{path.stat().st_mtime_ns}" for path in sources).encode()).hexdigest()
+    dex = work / "dex" / "classes.dex"
+    stamp_file = work / "dex.stamp"
+    if dex.exists() and stamp_file.exists() and stamp_file.read_text() == stamp:
+        return dex
+    classes = work / "classes"
+    shutil.rmtree(classes, ignore_errors=True)
+    shutil.rmtree(dex.parent, ignore_errors=True)
+    dex.parent.mkdir(parents=True)
+    javac = Path(env["JAVA_HOME"]) / "bin" / f"javac{EXE}"
+    run(javac, "-encoding", "UTF-8", "--release", "11", "-nowarn", "-Xlint:none", "-classpath", jar, "-d", classes, *sources, env=env)
+    class_files = sorted(classes.rglob("*.class"))
+    run(tools / f"d8{BAT}", "--release", "--min-api", MIN_SDK, "--lib", jar, "--output", dex.parent, *class_files, env=env)
+    stamp_file.write_text(stamp)
+    return dex
+
+
+def debug_key(env):
+    """The usual debug key Android's own tools make, so an app built here can replace one built in Android Studio."""
+    keystore = Path.home() / ".android" / "debug.keystore"
+    if not keystore.exists():
+        keystore.parent.mkdir(parents=True, exist_ok=True)
+        keytool = Path(env["JAVA_HOME"]) / "bin" / f"keytool{EXE}"
+        run(keytool, "-genkeypair", "-keystore", keystore, "-storepass", "android", "-alias", "androiddebugkey", "-keypass", "android",
+            "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000", "-dname", "CN=Android Debug,O=Android,C=US", env=env)
+    return keystore
+
+
+def make_package(args):
+    tools, jar, jdk = find_build_tools(), find_platform(), find_java()
+    if tools is None or jar is None or jdk is None:
+        sys.exit("Some Android tools are missing. Run python tools/android.py --get-tools, or install.bat on Windows.")
+    env = java_env(jdk)
+    out = Path(args.out)
+    work = out.parent / f"{out.stem}_apk"
+    work.mkdir(parents=True, exist_ok=True)
+    dex = make_dex(args.java, jar, tools, env, work)
+
+    template = Path(args.manifest).read_text(encoding="utf8")
+    manifest = work / "AndroidManifest.xml"
+    manifest.write_text(template.replace("@PACKAGE@", args.package).replace("@LABEL@", args.label), encoding="utf8")
+    assets = Path(args.assets)
+    assets.mkdir(parents=True, exist_ok=True)
+    unaligned = work / "unaligned.apk"
+    run(tools / f"aapt2{EXE}", "link", "-o", unaligned, "--manifest", manifest, "-I", jar, "-A", assets,
+        "--min-sdk-version", MIN_SDK, "--target-sdk-version", TARGET_SDK, "--version-code", "1", "--version-name", "1.0")
+
+    library = work / "libmain.so"
+    run(args.strip, "--strip-unneeded", "-o", library, args.library)  # The build keeps the unstripped one for debugging
+    with zipfile.ZipFile(unaligned, "a", zipfile.ZIP_DEFLATED) as apk:
+        apk.write(dex, "classes.dex")
+        apk.write(library, f"lib/{args.abi}/libmain.so")
+    aligned = work / "aligned.apk"
+    run(tools / f"zipalign{EXE}", "-f", "4", unaligned, aligned)
+    keystore = debug_key(env)
+    run(tools / f"apksigner{BAT}", "sign", "--ks", keystore, "--ks-pass", "pass:android", "--ks-key-alias", "androiddebugkey",
+        "--key-pass", "pass:android", "--out", out, aligned, env=env)
+    print(f"Made {out.name}")
+
+
+def connected_devices(adb):
+    lines = run(adb, "devices").splitlines()[1:]
+    return [line.split()[0] for line in lines if line.strip().endswith("\tdevice")]
+
+
+def run_on_device(args):
+    adb, tools = find_adb(), find_build_tools()
+    if adb is None or tools is None:
+        sys.exit("Some Android tools are missing. Run python tools/android.py --get-tools, or install.bat on Windows.")
+    apk = Path(args.apk)
+    if not apk.exists():
+        sys.exit(f"{apk} doesn't exist yet. Build with the android preset first.")
+    if not connected_devices(adb):
+        sys.exit("No phone or headset is connected. Turn on developer mode and USB debugging on it, plug it in, and accept "
+                 "the question it asks about this computer.")
+    package = re.search(r"\S+", run(tools / f"aapt2{EXE}", "dump", "packagename", apk))[0]
+    print(f"Installing {apk.name}...", flush=True)
+    result = subprocess.run([str(adb), "install", "-r", str(apk)], capture_output=True, text=True, errors="replace")
+    if result.returncode != 0:
+        hint = " It was signed by another computer, so uninstall it from the device first." if "UPDATE_INCOMPATIBLE" in result.stdout + result.stderr else ""
+        sys.exit(f"Installing failed:{hint}\n{result.stdout}{result.stderr}")
+    run(adb, "logcat", "-c")
+    run(adb, "shell", "am", "start", "-n", f"{package}/{ACTIVITY}")
+    if args.no_log:
+        return
+    print("Started. Its log follows; Ctrl+C stops showing it, and the game keeps running.", flush=True)
+    time.sleep(1)  # The new process needs a moment before logcat can follow it by its id
+    pid = subprocess.run([str(adb), "shell", "pidof", package], capture_output=True, text=True).stdout.strip()
+    follow = ["--pid", pid] if pid else ["SDL:V", "SDL/APP:V", "AndroidRuntime:E", "DEBUG:V", "*:S"]
+    try:
+        subprocess.run([str(adb), "logcat", "-v", "brief", *follow])
+    except KeyboardInterrupt:
+        pass
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--get-tools", action="store_true", help="offer to download the missing Android tools")
+    parser.add_argument("--check", action="store_true", help="only report which Android tools are missing")
+    commands = parser.add_subparsers(dest="command")
+    package = commands.add_parser("package", help="what the build runs to make an app")
+    package.add_argument("--library", required=True)
+    package.add_argument("--java", action="append", required=True)
+    package.add_argument("--manifest", required=True)
+    package.add_argument("--assets", required=True)
+    package.add_argument("--package", required=True)
+    package.add_argument("--label", required=True)
+    package.add_argument("--abi", required=True)
+    package.add_argument("--strip", required=True)
+    package.add_argument("--out", required=True)
+    install = commands.add_parser("run", help="install an app on the connected device and start it")
+    install.add_argument("apk")
+    install.add_argument("--no-log", action="store_true", help="don't show its log afterwards")
+    args = parser.parse_args()
+    if args.command == "package":
+        make_package(args)
+    elif args.command == "run":
+        run_on_device(args)
+    elif args.check or args.get_tools:
+        is_ready = offer_tools(args.check)
+        sys.exit(0 if is_ready or args.get_tools else 1)
+    else:
+        parser.print_help()
+
+
+if __name__ == "__main__":
+    main()

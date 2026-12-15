@@ -1,8 +1,8 @@
 # CppTemplate
 
-A starting point for C++20 games and simulations that runs on Windows, Linux, and in the browser, phones included. It comes with raylib rendering (lighting, shadows, sky, terrain) and audio, Dear ImGui tools, Cyclone physics in 3D and 2D, game AI, an event-driven game architecture, and netcode: TCP, UDP with LAN discovery, a WebSocket relay, and online lobbies that need no server, the last two working the same on desktop and web.
+A starting point for C++20 games and simulations that runs on Windows, Linux, Android (phones and the Quest), and in the browser, phones included. It comes with raylib rendering (lighting, shadows, sky, terrain) and audio, Dear ImGui tools, Cyclone physics in 3D and 2D, game AI, an event-driven game architecture, and netcode: TCP, UDP with LAN discovery, a WebSocket relay, and online lobbies that need no server, the last two working the same on desktop and web.
 
-**Status:** builds on Windows (MSVC) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; and the unit tests cover core, net, ai, engine, synth, and both physics engines.
+**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; and the unit tests cover core, net, ai, engine, synth, and both physics engines.
 
 ## Getting started
 
@@ -62,6 +62,21 @@ cmake --build build/windows-release-sdl3
 - Shaders have to go through `template_embed_shaders`, as GLSL text doesn't work here.
 - The environment variable `SDL_GPU_DRIVER` picks `direct3d12` or `vulkan`. `TEMPLATE_GRAPHICS_CHECKS=1` logs mistakes in how the graphics card is used, and is slow.
 - `libs/sdl_graphics` has its own version of the functions raylib draws through. Its `Graphics.h` knows nothing of raylib; only the `Rlgl` files do.
+
+## Android phones and the Quest
+
+Each game is also an Android app, which runs on phones and, in a window, on Quest headsets. VR inside the Quest comes later.
+
+```
+.\build.ps1 -Android -Run
+```
+
+- `install.bat` offers to download the Android pieces that are missing, from Google: usually the NDK (748 MB), as the rest comes with Visual Studio or Android Studio. `python tools/android.py --get-tools` does the same on its own. A JDK 17 or newer is also needed. Android Studio isn't.
+- The `android` preset builds `<game>.apk` beside each game's library in `build/android`, so CLion can build it too. `python tools/android.py run <app.apk>` installs it on the phone or headset plugged in by USB, starts it and shows its log.
+- The device needs developer mode and USB debugging. On a Quest, developer mode is turned on in Meta's phone app and needs a Meta developer account; then accept "Allow USB debugging" inside the headset.
+- On first start, and after each update, the app copies its data folders (`config/`, `assets/`) out to its own storage and runs the game there, so files are opened the same way as on desktop. Saved files and `frame_log.txt` go to the app's storage; `getWritableFolder()` says where.
+- A finger works as on the web (`engine::touch()`), and a Quest's controller points at the window like a finger. Sound stops while the app is in the background.
+- Apps are signed with the usual Android debug key, made in `~/.android` if it isn't there. Each game's app ID is `org.cpptemplate.<target>`; `TEMPLATE_ANDROID_ID` changes the first part. `android/` holds the manifest and the small Java class that starts the game.
 
 ## Picture quality
 
@@ -149,6 +164,7 @@ From PowerShell in the repo root:
 | `.\build.ps1 -SkipTests` | Skips the unit tests |
 | `.\build.ps1 -Audio` | Also makes the sounds and music again |
 | `.\build.ps1 -Web -Run` | Browser build, served on :8080 |
+| `.\build.ps1 -Android -Run` | Android build, installed and started on the phone or headset plugged in by USB; see Android below |
 | `.\build.ps1 -Web -Run -Lan` | Serves it over https to phones and headsets on the same network, and prints the address to open |
 | `.\build.ps1 -GpuCompute` | Also builds libs/gpu (WebGPU compute); stays on until set OFF |
 | `.\tools\install-windows.ps1 -CheckOnly` | Reports what's installed without changing anything |

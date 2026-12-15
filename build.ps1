@@ -4,6 +4,7 @@ param(
     [ValidateSet('Debug', 'Release')]
     [string]$Config = 'Debug',
     [switch]$Web,
+    [switch]$Android,
     [switch]$Run,
     [switch]$Lan,
     [switch]$Sandbox,
@@ -154,6 +155,22 @@ Assert-Tool 'ninja'
 if (Get-Command python -ErrorAction SilentlyContinue)
 {
     Invoke-Step 'Shaders' { python tools\build_shaders.py }
+}
+
+if ($Android)
+{
+    # cmake\AndroidToolchain.cmake finds the NDK, and the build makes an app beside each game's library
+    Invoke-Step 'Configure (Android)' { cmake --preset android @extraArgs }
+    Invoke-Step 'Build (Android)' { cmake --build --preset android }
+    $app = if ($Sandbox) { 'examples\sandbox\sandbox.apk' } elseif ($Physics2D) { 'examples\physics2d\physics2d.apk' } else { 'app\app.apk' }
+    Write-Host ""
+    Write-Host "Done. The apps are in build\android, such as build\android\$app." -ForegroundColor Green
+    if ($Run)
+    {
+        Assert-Tool 'python'
+        & python tools\android.py run "build\android\$app"
+    }
+    exit 0
 }
 
 if ($Web)

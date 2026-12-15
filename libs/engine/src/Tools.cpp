@@ -9,6 +9,8 @@
 
 #include <core/Assert.h>
 
+#include "Platform.h"
+
 namespace engine
 {
     namespace
@@ -87,8 +89,8 @@ namespace engine
         return GetTime();
     }
 
-    std::string getProgramFolder()
+    std::string getWritableFolder()
     {
-        return GetApplicationDirectory();
+        return platform::writableFolder();
     }
 }

@@ -269,11 +269,14 @@ if (-not $NoWeb)
     Write-Status 'EMSDK variable' ([bool]$emsdkUserVar) ($(if ($emsdkUserVar) { $emsdkUserVar } else { 'set for your user so the web preset can find emsdk' }))
 }
 
-# Only for editing shaders, so it asks first and nothing counts as missing without them
+# Each is only for some work, editing shaders or building for Android, so they ask first and nothing counts as missing
+# without them
 if (-not $CheckOnly -and (Get-Command python -ErrorAction SilentlyContinue))
 {
     Write-Host ""
     & python (Join-Path $PSScriptRoot 'build_shaders.py') --get-tools
+    Write-Host ""
+    & python (Join-Path $PSScriptRoot 'android.py') --get-tools
 }
 
 Write-Host ""

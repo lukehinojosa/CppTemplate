@@ -54,11 +54,18 @@ target_link_libraries(engine PUBLIC core cyclone cyclone2d imgui PRIVATE raylib 
 # One file per platform, so the rest of the engine doesn't have to check which it's on
 if(EMSCRIPTEN)
     target_sources(engine PRIVATE src/PlatformWeb.cpp)
-    set(openGlHeaderDir ${CMAKE_CURRENT_SOURCE_DIR}/src/opengl/web)
+    set(openGlHeaderDir ${CMAKE_CURRENT_SOURCE_DIR}/src/opengl/es)
 else()
-    target_sources(engine PRIVATE src/PlatformDesktop.cpp)
+    target_sources(engine PRIVATE src/PlatformSdl.cpp)
     set(openGlHeaderDir ${CMAKE_CURRENT_SOURCE_DIR}/src/opengl/desktop)
     target_link_libraries(engine PRIVATE SDL3::SDL3) # For window settings and controller details raylib doesn't pass on
+endif()
+if(ANDROID)
+    target_sources(engine PRIVATE src/AndroidStart.cpp)
+    set(openGlHeaderDir ${CMAKE_CURRENT_SOURCE_DIR}/src/opengl/es)
+    target_link_libraries(engine PRIVATE GLESv3)
+    # The app's Java side calls these by name, so they're kept although nothing in the game uses them
+    target_link_options(engine INTERFACE "-Wl,--undefined=JNI_OnLoad" "-Wl,--undefined=Java_org_cpptemplate_GameActivity_nativeEnterFolder")
 endif()
 # One file per graphics library, the only one that gets to see its header, so nothing else can come to depend on it
 if(TEMPLATE_GRAPHICS STREQUAL "sdl3")

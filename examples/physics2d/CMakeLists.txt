@@ -1,5 +1,5 @@
 # The 2D physics engine on its own; see the README for what it shows
-add_executable(physics2d
+template_add_game(physics2d
     src/main.cpp
     src/Physics2DGame.cpp
 )

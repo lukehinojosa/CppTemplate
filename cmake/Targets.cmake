@@ -18,9 +18,45 @@ function(template_set_warnings target)
     endif()
 endfunction()
 
-# Copies a data folder next to the executable as <name>/, or preloads it at /<name> in the web build.
+# Adds a game's program. On Android that's a library, which the app loads and runs main() from.
+function(template_add_game target)
+    if(NOT ANDROID)
+        add_executable(${target} ${ARGN})
+        return()
+    endif()
+    add_library(${target} SHARED ${ARGN})
+    find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+    get_target_property(binaryDir ${target} BINARY_DIR)
+    # Always run, so edited data goes in too; tools/android.py only compiles the Java side again when it has changed
+    add_custom_target(${target}_apk ALL
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/android.py" package
+            --library "$<TARGET_FILE:${target}>"
+            --java "$<TARGET_PROPERTY:SDL3::SDL3,SOURCE_DIR>/android-project/app/src/main/java"
+            --java "${PROJECT_SOURCE_DIR}/android/java"
+            --manifest "${PROJECT_SOURCE_DIR}/android/AndroidManifest.xml"
+            --assets "${binaryDir}/${target}_assets"
+            --package "${TEMPLATE_ANDROID_ID}.${target}"
+            --label "${target}"
+            --abi "${ANDROID_ABI}"
+            --strip "${CMAKE_STRIP}"
+            --out "${binaryDir}/${target}.apk"
+        COMMENT "Making ${target}.apk"
+        VERBATIM
+    )
+    add_dependencies(${target}_apk ${target})
+endfunction()
+
+# Copies a data folder next to the executable as <name>/, or preloads it at /<name> in the web build. On Android it goes
+# into the app, which copies it out to a folder the game runs in.
 function(template_add_data_dir target sourceDir name)
-    if(EMSCRIPTEN)
+    if(ANDROID)
+        get_target_property(binaryDir ${target} BINARY_DIR)
+        add_custom_target(${target}_${name}_data
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${sourceDir}" "${binaryDir}/${target}_assets/game/${name}"
+            COMMENT "Copying ${name} for ${target}"
+        )
+        add_dependencies(${target}_apk ${target}_${name}_data)
+    elseif(EMSCRIPTEN)
         # SHELL: stops CMake from merging repeated --preload-file flags into one
         target_link_options(${target} PRIVATE "SHELL:--preload-file \"${sourceDir}@/${name}\"")
         set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${sourceDir})

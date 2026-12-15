@@ -7,8 +7,8 @@
 #include "engine/InputSystem.h"
 #include "engine/Touch.h"
 
-// What the engine asks of the browser or the desktop. PlatformWeb.cpp and PlatformDesktop.cpp each answer all of it,
-// and only one of them is built, so nothing else needs to check which platform it's on.
+// What the engine asks of the browser, or of SDL on desktop and Android. PlatformWeb.cpp and PlatformSdl.cpp each answer
+// all of it, and only one of them is built, so nothing else needs to check which platform it's on.
 namespace engine::platform
 {
     // Hands the frame loop to the browser and never returns. On desktop it does nothing, leaving the loop to the caller.
@@ -32,6 +32,9 @@ namespace engine::platform
     [[nodiscard]] bool hasGpuTimer();
     // How often the screen changes, per second. Browsers don't say, so there it's the usual 60.
     int refreshRate();
+
+    // Where the game can write files, ending in a slash: beside the program on desktop, the app's own storage on Android
+    const std::string& writableFolder();
 
     [[nodiscard]] bool saveText(const std::string& name, const std::string& text);
     std::string loadText(const std::string& name);

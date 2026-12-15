@@ -173,6 +173,12 @@ namespace engine::platform
                "precision highp sampler2DShadow;\n";
     }
 
+    const std::string& writableFolder()
+    {
+        static const std::string FOLDER = "/"; // In memory, gone when the page closes; saveText() keeps things
+        return FOLDER;
+    }
+
     bool saveText(const std::string& name, const std::string& text)
     {
         return jsSaveText(name.c_str(), text.c_str()) != 0;

@@ -148,10 +148,42 @@ jobs:
         with:
           path: build/web/bin
 
+  # GitHub's Ubuntu machines come with the Android SDK, NDKs and Java 17, which the toolchain file and android.py find
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Check the Android tools
+        run: python3 tools/android.py --check
+
+      - name: Configure
+        run: |
+          for attempt in 1 2 3
+          do
+              cmake --preset android && exit 0
+              find .cpm-cache -mindepth 2 -maxdepth 2 -type d -empty -delete 2>/dev/null || true
+              sleep 15
+          done
+          exit 1
+
+      - name: Build
+        run: cmake --build --preset android
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-apps
+          path: |
+            build/android/app/*.apk
+            build/android/examples/*/*.apk
+
   # Publishes the web build to GitHub Pages, only from main and only once every build passes
   pages:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [ desktop, windows, web ]
+    needs: [ desktop, windows, web, android ]
     runs-on: ubuntu-latest
     permissions:
       pages: write

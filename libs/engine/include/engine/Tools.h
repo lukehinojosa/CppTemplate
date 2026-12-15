@@ -24,6 +24,6 @@ namespace engine
     // Seconds since the window opened
     double getTime();
 
-    // Where the game's program is, ending in a slash
-    std::string getProgramFolder();
+    // Where the game can write files, ending in a slash: beside the program on desktop, the app's own storage on Android
+    std::string getWritableFolder();
 }

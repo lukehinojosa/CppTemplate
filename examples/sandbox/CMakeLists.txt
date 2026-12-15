@@ -1,5 +1,5 @@
 # Every library working together; see the README for what it shows
-add_executable(sandbox
+template_add_game(sandbox
     src/main.cpp
     src/SandboxGame.cpp
     src/InputTranslator.cpp

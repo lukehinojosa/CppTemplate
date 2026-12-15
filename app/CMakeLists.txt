@@ -1,4 +1,4 @@
-add_executable(app
+template_add_game(app
     src/main.cpp
     src/Game.cpp
     src/scenes/MenuScenes.cpp

@@ -36,6 +36,12 @@ namespace engine::graphics
     // Reading this depth texture gives how much of a spot is lit instead of a depth, smoothed between texels
     void compareDepthWhenRead(unsigned int depthTexture);
 
+    // Makes smaller copies of what a texture now holds, and has it read from those when it's shrunk
+    void smoothWhenShrunk(unsigned int texture);
+
+    // Whether what's drawn changes how solid the picture it's drawn on is
+    void allowOpacity(bool isAllowed);
+
     // Puts a framebuffer around a texture the headset made, and sets the texture up for drawing in the window too.
     // Gives 0 when the card won't draw into it.
     [[nodiscard]] unsigned int wrapHeadsetTexture(unsigned int texture);

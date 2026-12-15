@@ -11,6 +11,15 @@ namespace engine
         HIGH
     };
 
+    // How much less finely a headset draws towards the edges of what each eye sees, where the lenses blur it anyway
+    enum class Foveation
+    {
+        NONE,
+        LOW,
+        MEDIUM,
+        HIGH
+    };
+
     // What can be turned down on slower machines. Start from makeQuality() and change what you like. Game looks after
     // everything here but the shadows, which a game passes on to its own Lighting.
     struct Quality
@@ -19,7 +28,9 @@ namespace engine
         float resolution = 1.0f; // Of the 3D scene each way, from LOWEST_RESOLUTION to 1. The GUI always stays sharp.
         bool autoResolution = true; // Drops below that while the graphics card can't keep up, or from 1 goes past it on a Quest
         int edgeSamples = 4; // 1, 2 or 4; more makes edges smoother
-        int shadowMapSize = 2048; // For Lighting::setShadowMapSize(); 0 turns shadows off
+        Foveation foveation = Foveation::LOW; // For Quest apps. More saves time, but edges look stepped nearer the middle.
+        bool sharpening = true; // Has a Quest sharpen the picture while Headset::setSharpPanel() is off
+    int shadowMapSize = 2048; // For Lighting::setShadowMapSize(); 0 turns shadows off
         float drawDistance = 4000.0f; // Nothing further is drawn. Games can skip things beyond it to save more.
     };
 
@@ -31,6 +42,9 @@ namespace engine
     const char* getName(QualityLevel level);
     // The fallback when it's none of those
     QualityLevel findQualityLevel(const std::string& name, QualityLevel fallback);
+
+    // "none", "low", "medium" or "high", and the fallback when it's none of those
+    Foveation findFoveation(const std::string& name, Foveation fallback);
 
     // Picks the resolution for Quality::autoResolution from how long the graphics card takes. It lowers it only when
     // frames are late and the card is why, as nothing else that makes them late would be helped.

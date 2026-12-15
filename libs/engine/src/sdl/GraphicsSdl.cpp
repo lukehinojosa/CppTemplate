@@ -55,6 +55,15 @@ namespace engine::graphics
         sdl_graphics::setSampling(depthTexture, sampling);
     }
 
+    // Only headsets' panels need it, and there are none here yet
+    void smoothWhenShrunk(unsigned int texture)
+    {
+        CORE_ASSERT(texture != 0);
+    }
+
+    // Also only for headsets
+    void allowOpacity(bool) {}
+
     // Headsets need a later version of SDL, so there's none to wrap a texture of yet
     unsigned int wrapHeadsetTexture(unsigned int texture)
     {

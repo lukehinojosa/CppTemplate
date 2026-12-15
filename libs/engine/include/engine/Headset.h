@@ -5,6 +5,7 @@
 #include <memory>
 
 #include "Camera.h"
+#include "Quality.h"
 #include "TextureHandle.h"
 #include "View.h"
 
@@ -53,6 +54,8 @@ namespace engine
         float highest = 1.0f; // The most scale goes up to; changing this is slow
         float scale = 1.0f; // Each way, of the size the headset asks for
         int samples = 4;
+        Foveation foveation = Foveation::NONE;
+        bool isSharpened = false;
     };
 
     // What an eye sees, in part of a texture measured from its bottom left
@@ -127,6 +130,12 @@ namespace engine
         void setShowControllers(bool show) { mShowControllers = show; }
         [[nodiscard]] bool showsControllers() const { return mShowControllers; }
 
+        // Has a Quest show the panel with the menus by itself, as sharp as its screens, rather than as part of the
+        // scene. It's on unless turned off, which saves about a millisecond a frame and can leave a busy scene sharper.
+        // Other headsets ignore it.
+        void setSharpPanel(bool isSharp) { mIsPanelSharp = isSharp; }
+        [[nodiscard]] bool isPanelSharp() const { return mIsPanelSharp; }
+
         // Turns the camera about the player's head, so they stay where they are. Radians, and left is positive.
         void turn(Camera3D& camera, float angle) const;
 
@@ -147,6 +156,12 @@ namespace engine
         // The controllers as a gamepad, so controls made for one work in VR
         HeadsetPad makePad() const;
 
+        // Somewhere to draw the panel with the menus so that the headset shows it by itself, as sharp as its screens.
+        // False where it has to be drawn along with the world.
+        [[nodiscard]] bool openPanel(int width, int height, TargetHandle& target);
+        // In the player's space, once it's been drawn
+        void placePanel(const Pose& pose, Vector2 size);
+
         // Adds a view for each eye, or one for both where they can be drawn at once. False when there's nothing to draw into this frame.
         [[nodiscard]] bool openEyes(const Camera3D& camera, ViewList& views, const EyeDetail& detail);
         // Finishes both eyes, and gives the left one's picture to show in the window until endFrame(). It's empty in
@@ -162,6 +177,7 @@ namespace engine
         PlayerSpace mSpace;
         std::array<HandController, NUM_HANDS> mHands{};
         bool mShowControllers = true;
+        bool mIsPanelSharp = true;
         bool mIsStarted = false;
     };
 }

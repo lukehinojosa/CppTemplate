@@ -135,3 +135,19 @@ function(template_make_web_page target pageName)
     )
     set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${PROJECT_SOURCE_DIR}/cmake/shell.html)
 endfunction()
+
+# Builds any file into a target, as the bytes files::NAME from "files/Name.h"
+function(template_embed_file target file name)
+    set(outDir "${CMAKE_CURRENT_BINARY_DIR}/${target}_files")
+    set(header "${outDir}/files/${name}.h")
+    string(TOUPPER "${name}" constant)
+    file(MAKE_DIRECTORY "${outDir}/files")
+    add_custom_command(OUTPUT "${header}"
+        COMMAND ${CMAKE_COMMAND} -DINPUT=${file} -DOUTPUT=${header} -DNAME=${constant} -P "${TEMPLATE_CMAKE_DIR}/EmbedFile.cmake"
+        DEPENDS "${file}" "${TEMPLATE_CMAKE_DIR}/EmbedFile.cmake"
+        COMMENT "Embedding ${name}"
+        VERBATIM
+    )
+    target_sources(${target} PRIVATE "${header}")
+    target_include_directories(${target} PRIVATE "${outDir}")
+endfunction()

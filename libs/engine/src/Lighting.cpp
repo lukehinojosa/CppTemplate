@@ -3,6 +3,7 @@
 
 #include "shaders/lit.frag.h"
 #include "shaders/lit.vert.h"
+#include "shaders/lit_animated.vert.h"
 #include "shaders/lit_instanced.vert.h"
 
 #include <algorithm>
@@ -67,7 +68,8 @@ namespace engine
 
         mShader = Shader(shaders::LIT_VERT, shaders::LIT_FRAG);
         mInstancedShader = Shader(shaders::LIT_INSTANCED_VERT, shaders::LIT_FRAG);
-        if (!mShader.isLoaded() || !mInstancedShader.isLoaded())
+        mAnimatedShader = Shader(shaders::LIT_ANIMATED_VERT, shaders::LIT_FRAG);
+        if (!mShader.isLoaded() || !mInstancedShader.isLoaded() || !mAnimatedShader.isLoaded())
         {
             return false;
         }
@@ -75,6 +77,7 @@ namespace engine
         // Even with shadows off, as it can't share a slot with ordinary textures
         mShader.set("shadowMap", SHADOW_MAP_SLOT);
         mInstancedShader.set("shadowMap", SHADOW_MAP_SLOT);
+        mAnimatedShader.set("shadowMap", SHADOW_MAP_SLOT);
         if (shadowMapSize > 0)
         {
             createShadowMap(shadowMapSize);
@@ -135,6 +138,7 @@ namespace engine
         unloadShadowMap();
         mShader = Shader();
         mInstancedShader = Shader();
+        mAnimatedShader = Shader();
     }
 
     bool Lighting::beginShadowPass(Vector3 focus)
@@ -213,10 +217,12 @@ namespace engine
     {
         CORE_ASSERT(shader.isLoaded());
         CORE_ASSERT(specularStrength >= 0.0f);
+        CORE_ASSERT(shadowSharpness >= 0.0f && shadowSharpness <= 1.0f);
         shader.set("specularStrength", specularStrength);
         shader.set("shininess", shininess);
         shader.set("shadowsEnabled", mHasShadowMap && shadowsEnabled ? 1 : 0);
         shader.set("shadowTexel", 1.0f / (float)std::max(mShadowMapSize, 1));
+        shader.set("shadowSharpness", shadowSharpness);
         shader.set("lightViewProj", mLightViewProj);
     }
 
@@ -226,7 +232,7 @@ namespace engine
         {
             return;
         }
-        for (Shader* pShader : { &mShader, &mInstancedShader })
+        for (Shader* pShader : { &mShader, &mInstancedShader, &mAnimatedShader })
         {
             uploadTo(*pShader, eye);
             uploadSurface(*pShader);

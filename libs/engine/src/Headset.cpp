@@ -318,6 +318,21 @@ namespace engine
         return pad;
     }
 
+    bool Headset::openPanel(int width, int height, TargetHandle& target)
+    {
+        CORE_ASSERT(width > 0 && height > 0);
+        return mIsPanelSharp && isShown() && mpDevice->openPanel(width, height, target);
+    }
+
+    void Headset::placePanel(const Pose& pose, Vector2 size)
+    {
+        CORE_ASSERT(size.x > 0.0f && size.y > 0.0f);
+        if (isShown())
+        {
+            mpDevice->placePanel(pose, size);
+        }
+    }
+
     bool Headset::openEyes(const Camera3D& camera, ViewList& views, const EyeDetail& detail)
     {
         if (!CORE_ASSERT(isShown()) || !CORE_ASSERT(views.empty()))
@@ -341,10 +356,13 @@ namespace engine
             view.isBothEyes = true;
             return views.push(view);
         }
+        const Vector3 middle = Vector3Lerp(toWorld(mSpace, mpFrame->eyes[0].pose).position, toWorld(mSpace, mpFrame->eyes[1].pose).position, 0.5f);
         for (const HeadsetEye& eye : mpFrame->eyes)
         {
             const Pose pose = toWorld(mSpace, eye.pose);
-            (void)views.push(makeEyeView(pose.position, pose.orientation, eye.edges, eye.target, eye.area)); // Two always fit
+            View view = makeEyeView(pose.position, pose.orientation, eye.edges, eye.target, eye.area);
+            view.head = middle;
+            (void)views.push(view); // Two always fit
         }
         return true;
     }

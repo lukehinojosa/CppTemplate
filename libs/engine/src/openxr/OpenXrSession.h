@@ -38,8 +38,9 @@ namespace engine::openxr
         // From the headset's rate when it has said that. Otherwise it's the shortest it has asked for, as it may ask for
         // longer ones while it fills in frames itself.
         double getShortestFrame() const { return mRate > 0.0f ? 1.0 / (double)mRate : mShortestFrame; }
-        // Shows the eyes, or nothing when there's nothing to show. Does nothing without a frame.
-        void endFrame(const Layers* pLayers);
+        // Shows the eyes, or nothing when there's nothing to show. A panel goes behind them, where they're see-through.
+        // Sharpening is only for the eyes, where the headset can. Does nothing without a frame.
+        void endFrame(const Layers* pLayers, XrCompositionLayerQuad* pPanel = nullptr, bool isSharpened = false);
 
         // Where things will be when this frame is seen
         [[nodiscard]] bool findEyes(Eyes& eyes) const;
@@ -58,6 +59,7 @@ namespace engine::openxr
         void changeState(XrSessionState state);
 
         XrInstance mInstance = XR_NULL_HANDLE;
+        bool mCanSmoothLayers = false; // Has the headset take more care over layers it shrinks
         XrSystemId mSystem = XR_NULL_SYSTEM_ID;
         XrSession mSession = XR_NULL_HANDLE;
         XrSpace mPlayerSpace = XR_NULL_HANDLE;

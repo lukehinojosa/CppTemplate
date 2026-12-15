@@ -60,6 +60,7 @@ namespace engine
         view.view = GetCameraMatrix(camera);
         view.projection = projectionOf(camera, (double)(view.area.width / view.area.height));
         view.position = camera.position;
+        view.head = view.position;
         return view;
     }
 
@@ -86,6 +87,7 @@ namespace engine
         view.projection = MatrixFrustum(edges.left * nearPlane, edges.right * nearPlane, edges.down * nearPlane, edges.up * nearPlane,
                                         nearPlane, rlGetCullDistanceFar());
         view.position = position;
+        view.head = view.position;
         return view;
     }
 
@@ -122,19 +124,22 @@ namespace engine
             beginBothEyes();
         }
         rlDrawRenderBatchActive();
-        if (fillsTarget(view))
+        if (fillsTarget(view) || view.isBothEyes)
         {
-            ClearBackground(background);
+            ClearBackground(background); // Nothing else is in the eyes' target, and clearing part of it is slower
         }
-        else
+        if (!fillsTarget(view))
         {
             const int x = (int)view.area.x;
             const int y = (int)view.area.y;
             const int width = (int)view.area.width;
             const int height = (int)view.area.height;
-            BeginScissorMode(x, y, width, height);
-            ClearBackground(background);
-            EndScissorMode();
+            if (!view.isBothEyes)
+            {
+                BeginScissorMode(x, y, width, height);
+                ClearBackground(background);
+                EndScissorMode();
+            }
             // The GPU counts rows from the bottom
             rlViewport(x, (int)targetSize(view).y - y - height, width, height);
         }
@@ -154,21 +159,20 @@ namespace engine
         CORE_ASSERT(IsWindowReady());
         rlDrawRenderBatchActive();
         rlDisableDepthTest();
-        rlMatrixMode(RL_PROJECTION);
-        rlPushMatrix();
-        rlLoadIdentity();
-        rlMatrixMode(RL_MODELVIEW);
-        rlPushMatrix();
-        rlLoadIdentity();
+        // Set outright, as pushing one of these leaves the camera's place in the other
+        const Matrix projection = rlGetMatrixProjection();
+        const Matrix modelview = rlGetMatrixModelview();
+        rlSetMatrixProjection(MatrixIdentity());
+        rlSetMatrixModelview(MatrixIdentity());
         // Past the edges, as a headset's eyes each see it from a little to the side
         constexpr float REACH = 4.0f;
-        DrawTriangle({ -REACH, REACH }, { -REACH, -REACH }, { REACH, REACH }, color);
-        DrawTriangle({ REACH, REACH }, { -REACH, -REACH }, { REACH, -REACH }, color);
+        // Away from the nearest they can see, where it would be cut off
+        constexpr float DEPTH = 0.0f;
+        DrawTriangle3D({ -REACH, REACH, DEPTH }, { -REACH, -REACH, DEPTH }, { REACH, REACH, DEPTH }, color);
+        DrawTriangle3D({ REACH, REACH, DEPTH }, { -REACH, -REACH, DEPTH }, { REACH, -REACH, DEPTH }, color);
         rlDrawRenderBatchActive();
-        rlPopMatrix();
-        rlMatrixMode(RL_PROJECTION);
-        rlPopMatrix();
-        rlMatrixMode(RL_MODELVIEW);
+        rlSetMatrixProjection(projection);
+        rlSetMatrixModelview(modelview);
         rlEnableDepthTest();
     }
 

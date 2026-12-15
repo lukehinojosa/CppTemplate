@@ -21,11 +21,11 @@ Windows 10/11, from the repo folder in File Explorer:
 | `app/src/` | The game, as scenes: a title screen, `scenes/PlayScene.cpp`, which drops physics boxes on a floor (Space drops another, R resets) and is where game code goes, and a pause menu (Escape or P). `Game.cpp` adds the scenes. Data a scene needs for one visit goes along with `switchTo()`, like the tower height the title hands the play scene; data that lasts the whole run lives in `Game`, which hands the scenes a reference when adding them, like the sounds, controls and counts in `Session`. |
 | `app/assets/` | Images and sounds, loaded as `"assets/name.png"`. `make_audio` makes the ones in `sounds/` and `music/`. |
 | `app/config/` | Runtime settings, including the controls, in `game.yaml`, and how sounds and music are mixed in `sounds.yaml`; changes apply without a rebuild |
-| `examples/sandbox/` | A demo of every library: lighting and shadows, terrain, the physics playground, boids, audio, networking. Reference for how to use each one. |
+| `examples/sandbox/` | A demo of every library: lighting and shadows, terrain, the physics playground, boids, animated people, audio, networking. Reference for how to use each one. |
 | `examples/physics2d/` | The 2D physics engine on its own: stacks, a ramp, a chain on joints; click to drop shapes and drag them around |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
-| `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, pixel art canvases, saved text, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
+| `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, pixel art canvases, saved text, fonts, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
 | `libs/sdl_graphics/` | Direct3D 12 and Vulkan drawing through SDL3, used with `-DTEMPLATE_GRAPHICS=sdl3` |
 | `libs/core/` | Events, components, memory pools, config, timers |
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
@@ -34,13 +34,48 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/vendor/` | Third-party code: raylib, Dear ImGui, rlImGui, FastNoiseLite. `CHANGES.md` there lists what we changed in it. On desktop, raylib uses SDL3 for the window, keyboard, mouse and controllers; CMake downloads it (14 MB) the first time you build. |
 | `tests/` | Unit tests for every library |
 | `server/` | The WebSocket relay server |
-| `tools/` | The install script, the coding rule checks, `build_shaders.py`, which converts the shaders, and `make_audio`, which makes the game's sounds and music |
+| `tools/` | The install script, the coding rule checks, `build_shaders.py`, which converts the shaders, `make_audio`, which makes the game's sounds and music, and `make_figure.py`, which makes the sandbox's animated person |
 
 ## Drawing the 3D scene
 
 - `onDraw3D()` draws the scene once for each view, starting with one: the game's camera over the whole window. `onArrangeViews()` can change the list, for split screen, a map in a corner, or drawing into a texture; the sandbox's "Map" box shows how.
 - Draw solid things first, then `Sky`, then anything see-through, so no pixel is worked out just to be covered up. `InstancedMesh` skips copies out of sight, and `Frustum` tells you whether anything else is.
 - Only draw in `onDraw3D()`, and move things in `onUpdate()`, as it may run several times a frame. For what depends on where the scene is seen from, use `getView().position` rather than the camera's.
+
+## Animated models
+
+```cpp
+engine::Model person("assets/person.glb"); // Once
+engine::Animator animator(person.getSkeleton()); // For each character
+
+animator.play("walk"); // In onUpdate(), as often as you like
+animator.update(dt);
+
+person.draw(animator, transform, lighting.getAnimatedShader()); // In onDraw3D()
+```
+
+- `play()` fades from one animation into the next. Play something once with `Playback::ONCE` and ask `isFinished()` when it's done. `setSpeed()` matches steps to how fast a character moves.
+- Characters can share one model, which has to outlive their animators. To draw something held in a hand, put `animator.getBone(person.getSkeleton().findBone("hand"))` before the model's own transform.
+- Use `.glb` files with one skeleton each. Any one mesh can use up to 72 bones; a mesh with more is drawn without moving, and the log says so.
+- The sandbox's `Walkers.cpp` is a whole example, and `tools/make_figure.py` makes the person in it.
+
+## Fonts
+
+`engine::Font font("assets/name.ttf")` loads a `.ttf`, `.otf` or `.fnt` file, and `engine::drawText(font, "Hello", { 20, 20 }, 32, engine::WHITE)` draws with it at any size. It has the letters of English and other European languages written like it; pass any others you need when loading it. Load a bigger size than the usual 48 pixels for huge titles, so they stay sharp.
+
+For text in the 3D world, such as names, signs and damage numbers, load an `engine::Font3D` at the start (it takes about a quarter of a second) and draw at the end of `onDraw3D()`, after the sky:
+
+```cpp
+engine::drawText3D(font3D, "Ada", engine::faceView(getView(), place), 0.3f, engine::WHITE); // 0.3 m tall, turned to the viewer
+```
+
+It stays sharp up close, hides behind whatever is in front of it, and works in VR. `faceView` gives a transform that turns to the viewer; use any other one for a sign that stays put.
+
+For menus and panels, give the file to Dear ImGui in `onInit()`:
+
+```cpp
+ImGui::GetIO().FontDefault = ImGui::GetIO().Fonts->AddFontFromFileTTF("assets/name.ttf");
+```
 
 ## Shaders
 
@@ -83,6 +118,7 @@ Each game is also an Android app, which runs on phones and, in a window, on Ques
 - `graphics.quality` in `game.yaml` is `low`, `medium` or `high`, and players can change it on the title screen. It sets the 3D scene's resolution, how smooth edges are, how sharp shadows are and how far away things are drawn. The GUI and 2D drawing stay sharp at every level.
 - `graphics.auto_resolution` lowers the resolution further while frames are late because of the graphics card, and raises it again when there's room. It works in VR too. Some browsers don't say how long the card takes; a headset there tries a lower resolution and keeps it only if it helped, and elsewhere the resolution stays as set.
 - In code, `setQuality()` changes it at any time, starting from `makeQuality()` or with numbers of your own. Pass `getQuality().shadowMapSize` to `Lighting::setShadowMapSize()` each frame, and skip things further than `drawDistance`.
+- `Lighting::shadowSharpness` sets how crisp shadows' edges are up close, from 0 for soft to 1, and costs next to nothing. A bigger shadow map shows more detail but is far slower on a Quest.
 
 ## VR headsets
 
@@ -93,6 +129,9 @@ On Windows, games run in any headset that works with OpenXR: through Virtual Des
 **In browsers** the same games run through WebXR, in the Quest's own browser or a desktop one with a headset connected. With `vr: enabled: true`, or the sandbox's box ticked, an "Enter VR" button appears on the page when there's a headset, as browsers only let the player start VR. The page has to be on https or localhost; `.\build.ps1 -Web -Run -Lan` serves it so a headset can open it. The page itself shows nothing of what the headset sees, and pressing the left stick stands in for the menu button, which browsers keep for themselves.
 
 - `onDraw3D()` runs once for each eye, so a game that draws through it needs no changes. `onDraw2D()` and Dear ImGui go on a panel that floats in front of the player; pointing at it works like a mouse, with the trigger to click and the stick to scroll.
+- Menus on the panel use a smooth font in a headset, unless the game has set `io.FontDefault` itself. On the Quest the headset also shows the panel by itself, as sharp as its screens whatever resolution the scene is drawn at. That takes it about a millisecond a frame, so a busy scene may get less sharp in return. `vr: sharp_panel: false` draws the panel along with the scene instead, and `getHeadset().setSharpPanel()` changes it at any time, as the sandbox's "Sharp panel" box does.
+- A Quest app draws less finely towards the edges of what each eye sees, where the lenses blur things anyway, and spends the time saved on the middle. `vr: foveation` is `none`, `low`, `medium` or `high`. It's `low` at first: `medium` and `high` save more time, but far edges look stepped from about 20 degrees off the middle, which shows when the player looks there without turning their head. In code it's `Quality::foveation`, and the sandbox has it in its menu.
+- With `sharp_panel` off, the Quest sharpens the whole picture a little, which makes the panel's text easier to read for about 0.2 ms a frame. `vr: sharpening: false` stops that. In code it's `Quality::sharpening`.
 - The player's head starts at the camera and moves from there, so moving the camera moves the player. `vr: standing: true` puts the floor at the camera instead. The camera looking up or down is ignored, as tilting the world makes people ill. One unit is one metre.
 - The controllers count as a gamepad, so `Bindings` work as they are. `getHeadset()` gives what a gamepad hasn't got: `getHand()` for where each hand is and points, `getHead()`, and `rumble()`.
 - `FlyCamera::updateInHeadset()` flies with the left stick and turns in steps with the right.
@@ -197,6 +236,6 @@ cmake --preset release && cmake --build --preset release && ctest --preset relea
 <details>
 <summary><b>Licenses</b></summary>
 
-Vendored and downloaded libraries keep their own licenses: raylib and SDL (zlib), Dear ImGui and rlImGui (MIT), FastNoiseLite (MIT), pl_mpeg (MIT), CPM.cmake (MIT), Asio (Boost), nlohmann_json (MIT), yaml-cpp (MIT), doctest (MIT), MbedTLS (Apache-2.0), libdatachannel (MPL-2.0). Choose a license for your own code before publishing.
+Vendored and downloaded libraries keep their own licenses: raylib and SDL (zlib), Dear ImGui and rlImGui (MIT), FastNoiseLite (MIT), pl_mpeg (MIT), CPM.cmake (MIT), Asio (Boost), nlohmann_json (MIT), yaml-cpp (MIT), doctest (MIT), MbedTLS (Apache-2.0), the Roboto font in VR menus and the sandbox (Apache-2.0), libdatachannel (MPL-2.0). Choose a license for your own code before publishing.
 
 </details>

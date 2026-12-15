@@ -39,6 +39,16 @@ TEST_CASE("Quality presets get cheaper as they go down, and have names that read
     CHECK(engine::findQualityLevel("", engine::QualityLevel::MEDIUM) == engine::QualityLevel::MEDIUM);
 }
 
+TEST_CASE("Foveation is found by its name in settings files")
+{
+    using engine::Foveation;
+    CHECK(engine::findFoveation("none", Foveation::HIGH) == Foveation::NONE);
+    CHECK(engine::findFoveation("low", Foveation::HIGH) == Foveation::LOW);
+    CHECK(engine::findFoveation("medium", Foveation::HIGH) == Foveation::MEDIUM);
+    CHECK(engine::findFoveation("high", Foveation::NONE) == Foveation::HIGH);
+    CHECK(engine::findFoveation("", Foveation::MEDIUM) == Foveation::MEDIUM);
+}
+
 TEST_CASE("The resolution drops until the graphics card keeps up, then stays put")
 {
     engine::ResolutionScaler scaler;

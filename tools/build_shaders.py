@@ -51,6 +51,8 @@ INPUT_NAMES = {
     "TEXCOORD0": "vertexTexCoord",
     "NORMAL": "vertexNormal",
     "COLOR0": "vertexColor",
+    "BLENDINDICES": "vertexBoneIndices",
+    "BLENDWEIGHT": "vertexBoneWeights",
     "INSTANCE0": "instanceTransform",  # Its other three rows follow it
 }
 
@@ -215,6 +217,8 @@ def suit_sdl(source, stage):
     hlsl = source.read_text(encoding="utf8")
     if stage == "frag":
         return hlsl
+    # OpenGL is given the numbers of bones as floats, and SDL3 only has whole numbers for that
+    hlsl = re.sub(r"\bfloat4 (\w+ : BLENDINDICES)\b", r"uint4 \1", hlsl)
     begins = re.search(r"^(\w+) main\((.*)\)$", hlsl, re.M)
     place = re.search(r"float4 (\w+) : SV_Position", read_whole(source))
     if not begins or not place:

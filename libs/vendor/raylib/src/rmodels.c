@@ -5472,6 +5472,20 @@ static BoneInfo *LoadBoneInfoGLTF(cgltf_skin skin, unsigned int *boneCount)
     return bones;
 }
 
+// CppTemplate: where a skinned mesh really is before anything moves, which its bones decide and not its node
+static Matrix GetSkinTransformGLTF(const cgltf_data *data)
+{
+    float m[16] = { 0 };
+    float w[16] = { 0 };
+    if (data->skins_count == 0) return MatrixIdentity();
+    const cgltf_skin *skin = &data->skins[0];
+    if ((skin->joints_count == 0) || (skin->inverse_bind_matrices == NULL) || !cgltf_accessor_read_float(skin->inverse_bind_matrices, 0, m, 16)) return MatrixIdentity();
+    cgltf_node_transform_world(skin->joints[0], w);
+    Matrix inverseBind = { m[0], m[4], m[8], m[12], m[1], m[5], m[9], m[13], m[2], m[6], m[10], m[14], m[3], m[7], m[11], m[15] };
+    Matrix joint = { w[0], w[4], w[8], w[12], w[1], w[5], w[9], w[13], w[2], w[6], w[10], w[14], w[3], w[7], w[11], w[15] };
+    return MatrixMultiply(inverseBind, joint);
+}
+
 // Load glTF file into model struct, .gltf and .glb supported
 static Model LoadGLTF(const char *fileName)
 {
@@ -5742,6 +5756,8 @@ static Model LoadGLTF(const char *fileName)
                 worldTransform[2], worldTransform[6], worldTransform[10], worldTransform[14],
                 worldTransform[3], worldTransform[7], worldTransform[11], worldTransform[15]
             };
+
+            if (node->skin != NULL) worldMatrix = GetSkinTransformGLTF(data); // CppTemplate
 
             Matrix worldMatrixNormals = MatrixTranspose(MatrixInvert(worldMatrix));
 
@@ -6232,7 +6248,7 @@ static Model LoadGLTF(const char *fileName)
                         inverseBindTransform[2], inverseBindTransform[6], inverseBindTransform[10], inverseBindTransform[14],
                         inverseBindTransform[3], inverseBindTransform[7], inverseBindTransform[11], inverseBindTransform[15]
                     };
-                    bindMatrix = MatrixInvert(inverseBindMatrix);
+                    bindMatrix = MatrixMultiply(MatrixInvert(inverseBindMatrix), GetSkinTransformGLTF(data)); // CppTemplate
                 }
                 else
                 {

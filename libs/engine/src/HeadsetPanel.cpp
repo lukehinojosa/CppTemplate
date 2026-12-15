@@ -11,6 +11,10 @@
 
 #include <core/Assert.h>
 
+#include "engine/Graphics.h"
+#include "engine/View.h"
+#include "files/Roboto.h"
+
 namespace engine
 {
     namespace
@@ -29,6 +33,8 @@ namespace engine
         constexpr float RELEASE_AT = 0.4f;
         constexpr float SCROLL_SPEED = 12.0f; // Notches of a mouse wheel each second
         constexpr float SCROLL_DEADZONE = 0.25f;
+
+        constexpr float LETTER_SIZE = 15.0f; // About as tall as the usual 13 in the built-in font
 
         constexpr Color LASER = { 120, 200, 255, 160 };
         constexpr Color HANDLE = { 70, 76, 90, 255 };
@@ -165,32 +171,94 @@ namespace engine
         }
     }
 
-    void HeadsetPanel::beginLayer()
+    void HeadsetPanel::beginGui()
+    {
+        CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
+        CORE_ASSERT(!mIsFontChanged);
+        const ImGuiIO& io = ImGui::GetIO();
+        if (io.FontDefault != nullptr)
+        {
+            return;
+        }
+        if (mpFont == nullptr)
+        {
+            ImFontConfig config;
+            config.FontDataOwnedByAtlas = false;
+            mpFont = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(files::ROBOTO), (int)sizeof(files::ROBOTO), 0.0f, &config);
+            rlImGuiAddIcons();
+        }
+        ImGui::PushFont(mpFont, LETTER_SIZE);
+        mIsFontChanged = true;
+    }
+
+    void HeadsetPanel::endGui()
+    {
+        CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
+        if (mIsFontChanged)
+        {
+            ImGui::PopFont();
+            mIsFontChanged = false;
+        }
+        CORE_ASSERT(!mIsFontChanged);
+    }
+
+    void HeadsetPanel::beginLayer(Headset& headset)
     {
         CORE_ASSERT(IsWindowReady());
         // The size of the window, so 2D drawing laid out for that fits
         const int width = std::max(1, GetScreenWidth());
         const int height = std::max(1, GetScreenHeight());
-        if (mLayer.texture.width != width || mLayer.texture.height != height)
+        mIsApart = headset.openPanel(width, height, mDrawn);
+        if (!mIsApart && (mLayer.texture.width != width || mLayer.texture.height != height))
         {
             unload();
             mLayer = LoadRenderTexture(width, height);
             SetTextureFilter(mLayer.texture, TEXTURE_FILTER_BILINEAR);
             SetTextureWrap(mLayer.texture, TEXTURE_WRAP_CLAMP); // Or the top edge shows a little of the bottom one
         }
-        CORE_ASSERT(mLayer.id != 0);
-        BeginTextureMode(mLayer);
+        if (!mIsApart)
+        {
+            mDrawn = mLayer;
+        }
+        CORE_ASSERT(mDrawn.id != 0);
+        BeginTextureMode(mDrawn);
         ClearBackground(BLANK);
         // Keeps how see-through each part is, which ordinary blending would spoil
         rlSetBlendFactorsSeparate(RL_SRC_ALPHA, RL_ONE_MINUS_SRC_ALPHA, RL_ONE, RL_ONE_MINUS_SRC_ALPHA, RL_FUNC_ADD, RL_FUNC_ADD);
         BeginBlendMode(BLEND_CUSTOM_SEPARATE);
     }
 
-    void HeadsetPanel::endLayer() const
+    void HeadsetPanel::endLayer(Headset& headset) const
     {
-        CORE_ASSERT(mLayer.id != 0);
+        CORE_ASSERT(mDrawn.id != 0);
+        CORE_ASSERT(mSize.x > 0.0f);
         EndBlendMode();
         EndTextureMode();
+        if (mIsApart)
+        {
+            headset.placePanel(getPanelPose(mPlace), mSize);
+        }
+        // A menu may just have turned VR off, which takes the headset's own pictures with it
+        if (!mIsApart || headset.isShown())
+        {
+            graphics::smoothWhenShrunk(mDrawn.texture.id);
+        }
+    }
+
+    void HeadsetPanel::beginWorld() const
+    {
+        CORE_ASSERT(IsWindowReady());
+        CORE_ASSERT(mDrawn.id != 0);
+        rlDrawRenderBatchActive();
+        graphics::allowOpacity(!mIsApart); // See-through parts of the world would let what's behind it show
+    }
+
+    void HeadsetPanel::endWorld() const
+    {
+        CORE_ASSERT(IsWindowReady());
+        CORE_ASSERT(mDrawn.id != 0);
+        rlDrawRenderBatchActive();
+        graphics::allowOpacity(true);
     }
 
     void HeadsetPanel::draw(const Headset& headset) const
@@ -199,11 +267,19 @@ namespace engine
         {
             return;
         }
+        const Pose panel = toWorld(headset.getSpace(), getPanelPose(mPlace));
         // Over the world, so a wall can't hide the way out of a menu. The hands come after, being nearer still.
+        if (mIsApart)
+        {
+            cutHole(panel);
+        }
         rlDrawRenderBatchActive();
         rlDisableDepthTest();
         rlDisableBackfaceCulling();
-        drawPanel(toWorld(headset.getSpace(), getPanelPose(mPlace)));
+        if (!mIsApart)
+        {
+            drawPanel(panel);
+        }
         if (mIsOnMenu)
         {
             drawPointer(headset);
@@ -216,16 +292,40 @@ namespace engine
             drawController(headset.getHand(Hand::LEFT));
             drawController(headset.getHand(Hand::RIGHT));
         }
+        EndBlendMode();
+    }
+
+    void HeadsetPanel::cutHole(const Pose& panel) const
+    {
+        CORE_ASSERT(mIsApart);
+        CORE_ASSERT(mDrawn.texture.id != 0);
+        // The world is dimmed by as much as the panel hides it, and the panel is added behind
+        rlSetBlendFactorsSeparate(RL_ZERO, RL_ONE_MINUS_SRC_ALPHA, RL_ZERO, RL_ZERO, RL_FUNC_ADD, RL_FUNC_ADD);
+        BeginBlendMode(BLEND_CUSTOM_SEPARATE);
+        rlDrawRenderBatchActive();
+        rlDisableDepthTest();
+        rlDisableBackfaceCulling();
+        drawCorners(panel);
+        // What comes next is solid again, so it hides the panel
+        rlSetBlendFactorsSeparate(RL_SRC_ALPHA, RL_ONE_MINUS_SRC_ALPHA, RL_ONE, RL_ONE_MINUS_SRC_ALPHA, RL_FUNC_ADD, RL_FUNC_ADD);
+        BeginBlendMode(BLEND_CUSTOM_SEPARATE);
     }
 
     void HeadsetPanel::drawPanel(const Pose& panel) const
     {
-        if (!CORE_ASSERT(mLayer.id != 0) || !CORE_ASSERT(mSize.x > 0.0f))
+        CORE_ASSERT(!mIsApart);
+        BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
+        drawCorners(panel);
+        EndBlendMode();
+    }
+
+    void HeadsetPanel::drawCorners(const Pose& panel) const
+    {
+        if (!CORE_ASSERT(mDrawn.id != 0) || !CORE_ASSERT(mSize.x > 0.0f))
         {
             return;
         }
-        BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
-        rlSetTexture(mLayer.texture.id);
+        rlSetTexture(mDrawn.texture.id);
         rlBegin(RL_QUADS);
         rlColor4ub(255, 255, 255, 255);
         for (const Vector2 corner : { Vector2{ 0.0f, 1.0f }, Vector2{ 1.0f, 1.0f }, Vector2{ 1.0f, 0.0f }, Vector2{ 0.0f, 0.0f } })
@@ -236,7 +336,6 @@ namespace engine
         }
         rlEnd();
         rlSetTexture(0);
-        EndBlendMode();
     }
 
     void HeadsetPanel::drawPointer(const Headset& headset) const

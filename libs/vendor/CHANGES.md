@@ -61,3 +61,13 @@ number of markers `libs/vendor/CMakeLists.txt` expects.
 **What:** with `TEMPLATE_SDL_GRAPHICS`, `sdl_graphics/Raylib.h` is included where `RLGL_IMPLEMENTATION` is defined
 otherwise. It's marked `// CppTemplate`. If a new release of raylib adds functions to `rlgl.h` and uses them, building
 with `-DTEMPLATE_GRAPHICS=sdl3` fails to link until they're added to `libs/sdl_graphics/src`.
+
+## raylib: `raylib/src/rmodels.c`
+
+**Why:** in a glTF file, only the bones place a mesh that has them. raylib also moved it by the node the mesh is in, so
+models whose armature is scaled or turned, as Blender makes from Mixamo's, came out the wrong size once animated.
+
+**What:** `GetSkinTransformGLTF`, above `LoadGLTF`, works out where the bones really put such a mesh before anything moves.
+`LoadGLTF` uses it for the `worldMatrix` of nodes with a `skin`, and puts it after each bone's `bindMatrix`. Each place is
+marked `// CppTemplate`. If a new release of raylib has fixed this, leave ours out and remove the check in
+`libs/vendor/CMakeLists.txt`.

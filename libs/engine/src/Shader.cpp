@@ -167,6 +167,11 @@ namespace engine
         send(pName, values.data(), SHADER_UNIFORM_VEC3, values.size());
     }
 
+    void Shader::set(const char* pName, std::span<const Vector4> values)
+    {
+        send(pName, values.data(), SHADER_UNIFORM_VEC4, values.size());
+    }
+
     void Shader::set(const char* pName, const Matrix& value)
     {
         if (!CORE_ASSERT(isLoaded()))
@@ -209,6 +214,12 @@ namespace engine
             return pProgram->shader;
         }
         return { rlGetShaderIdDefault(), rlGetShaderLocsDefault() };
+    }
+
+    int findUniformInUse(const Shader& shader, const char* pName)
+    {
+        ShaderProgram* pProgram = pickProgram(&shader);
+        return pProgram == nullptr ? -1 : pProgram->findUniform(pName);
     }
 
     void beginShader(const Shader& shader)

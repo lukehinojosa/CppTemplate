@@ -1,0 +1,71 @@
+#pragma once
+
+#include <memory>
+#include <string>
+
+#include "Color.h"
+#include "Math.h"
+#include "View.h"
+
+namespace engine
+{
+    // Letters for drawing text in 2D, from a .ttf, .otf or .fnt file, freed with this object. Load it after the window
+    // opens. Until it's loaded, or when the file is missing, text is drawn in the plain built-in font instead.
+    class Font
+    {
+    public:
+        static constexpr int USUAL_SIZE = 48;
+
+        Font();
+        // The size is how tall the letters are kept, in pixels. Text can be any size, but looks best at this or a bit
+        // smaller. It has the letters of English and other European languages written like it; list any others wanted,
+        // such as every one a translation uses.
+        explicit Font(const std::string& path, int size = USUAL_SIZE, const std::string& extraLetters = {});
+        ~Font();
+        Font(Font&& other) noexcept;
+        Font& operator=(Font&& other) noexcept;
+
+        [[nodiscard]] bool isLoaded() const { return mpData != nullptr; }
+
+        // For the engine's own files
+        struct Data;
+        [[nodiscard]] const Data* getData() const { return mpData.get(); }
+
+    private:
+        std::unique_ptr<Data> mpData;
+    };
+
+    // Placed by its top left, with letters this many pixels tall. It can have several lines.
+    void drawText(const Font& font, const char* pText, Vector2 position, float size, Color color);
+    // How much room it takes up
+    Vector2 measureText(const Font& font, const char* pText, float size);
+
+    // Letters for text in the 3D world, from a .ttf or .otf file, which stay sharp however near they're seen. It takes
+    // longer to load than a Font, so do it at the start. Text is plain without it, as with that one.
+    class Font3D
+    {
+    public:
+        Font3D();
+        explicit Font3D(const std::string& path, const std::string& extraLetters = {});
+        ~Font3D();
+        Font3D(Font3D&& other) noexcept;
+        Font3D& operator=(Font3D&& other) noexcept;
+
+        [[nodiscard]] bool isLoaded() const { return mpData != nullptr; }
+
+        // For the engine's own files
+        struct Data;
+        [[nodiscard]] const Data* getData() const { return mpData.get(); }
+
+    private:
+        std::unique_ptr<Data> mpData;
+    };
+
+    // For onDraw3D(), after the sky. The text is centred where the transform puts it, upright and facing +z, and only
+    // shows from the front. The height is a line's, in metres. It isn't lit, so it's as bright at night.
+    void drawText3D(const Font3D& font, const char* pText, const Matrix& transform, float height, Color color);
+    Vector2 measureText3D(const Font3D& font, const char* pText, float height);
+
+    // A transform for text, or anything else flat, that turns to whoever is looking while staying upright
+    Matrix faceView(const View& view, Vector3 place);
+}

@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <engine/Font.h>
 #include <engine/Frustum.h>
 #include <engine/View.h>
 
@@ -114,4 +115,45 @@ TEST_CASE("Only what no view could show counts as out of sight")
         }
         CHECK(seen > 0);
     }
+}
+
+TEST_CASE("Text in the world turns to whoever is looking, and stays upright")
+{
+    const engine::View view = engine::makeView(makeCamera(engine::Projection::PERSPECTIVE), Rectangle{ 0.0f, 0.0f, 400.0f, 200.0f });
+    const Vector3 place = { -2.0f, 1.0f, 3.0f };
+    const Matrix facing = engine::faceView(view, place);
+    const Vector3 middle = Vector3Transform({ 0.0f, 0.0f, 0.0f }, facing);
+    CHECK(Vector3Distance(middle, place) == doctest::Approx(0.0f));
+    // A step out of the front goes straight towards the eye
+    const Vector3 front = Vector3Transform({ 0.0f, 0.0f, 1.0f }, facing);
+    CHECK(Vector3Distance(front, view.position) == doctest::Approx(Vector3Distance(place, view.position) - 1.0f));
+    const Vector3 right = Vector3Transform({ 1.0f, 0.0f, 0.0f }, facing);
+    CHECK(right.y == doctest::Approx(place.y)); // Level
+    CHECK(project(view, right).x > project(view, place).x); // And not mirrored
+    CHECK(Vector3Transform({ 0.0f, 1.0f, 0.0f }, facing).y > place.y);
+}
+
+TEST_CASE("Text in the world can be straight above, below or where the eye is")
+{
+    const engine::View view = engine::makeView(makeCamera(engine::Projection::PERSPECTIVE), Rectangle{ 0.0f, 0.0f, 400.0f, 200.0f });
+    for (const float height : { -5.0f, 0.0f, 5.0f })
+    {
+        const Vector3 place = Vector3Add(view.position, { 0.0f, height, 0.0f });
+        const Matrix facing = engine::faceView(view, place);
+        CHECK(MatrixDeterminant(facing) == doctest::Approx(1.0f));
+    }
+}
+
+TEST_CASE("Both of a headset's eyes see text facing the same way")
+{
+    const engine::ViewEdges edges;
+    const Rectangle area = { 0.0f, 0.0f, 100.0f, 100.0f };
+    engine::View left = engine::makeEyeView({ -0.03f, 1.7f, 0.0f }, QuaternionIdentity(), edges, {}, area);
+    engine::View right = engine::makeEyeView({ 0.03f, 1.7f, 0.0f }, QuaternionIdentity(), edges, {}, area);
+    CHECK(left.head.x == left.position.x);
+    left.head = right.head = { 0.0f, 1.7f, 0.0f };
+    const Matrix fromLeft = engine::faceView(left, { 0.5f, 1.5f, -1.0f });
+    const Matrix fromRight = engine::faceView(right, { 0.5f, 1.5f, -1.0f });
+    CHECK(fromLeft.m0 == fromRight.m0);
+    CHECK(fromLeft.m8 == fromRight.m8);
 }

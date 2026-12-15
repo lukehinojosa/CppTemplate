@@ -31,6 +31,7 @@ namespace engine
         void set(const char* pName, const Matrix& value);
         void set(const char* pName, std::span<const float> values);
         void set(const char* pName, std::span<const Vector3> values);
+        void set(const char* pName, std::span<const Vector4> values);
         // An extra texture for drawing after beginShader; a Material has room for its own
         void set(const char* pName, const TextureHandle& texture);
 

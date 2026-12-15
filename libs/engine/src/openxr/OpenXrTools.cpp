@@ -31,6 +31,12 @@ namespace engine::openxr
                  { pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w } };
     }
 
+    XrPosef toXrPose(const Pose& pose)
+    {
+        return { { pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w },
+                 { pose.position.x, pose.position.y, pose.position.z } };
+    }
+
     void copyName(char* pTo, std::size_t size, const char* pFrom)
     {
         if (!CORE_ASSERT(pTo != nullptr && pFrom != nullptr) || !CORE_ASSERT(size > 0))

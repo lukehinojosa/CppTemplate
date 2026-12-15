@@ -42,9 +42,9 @@ namespace engine
         switch (level)
         {
         case QualityLevel::LOW:
-            return { QualityLevel::LOW, 0.7f, true, 2, 1024, 300.0f };
+            return { QualityLevel::LOW, 0.7f, true, 2, Foveation::LOW, true, 1024, 300.0f };
         case QualityLevel::MEDIUM:
-            return { QualityLevel::MEDIUM, 0.85f, true, 4, 1024, 1000.0f };
+            return { QualityLevel::MEDIUM, 0.85f, true, 4, Foveation::LOW, true, 1024, 1000.0f };
         case QualityLevel::HIGH:
             break;
         }
@@ -72,6 +72,19 @@ namespace engine
             if (name == getName(level))
             {
                 return level;
+            }
+        }
+        return fallback;
+    }
+
+    Foveation findFoveation(const std::string& name, Foveation fallback)
+    {
+        constexpr std::array<const char*, 4> NAMES = { "none", "low", "medium", "high" };
+        for (std::size_t i = 0; i < NAMES.size(); i++)
+        {
+            if (name == NAMES[i])
+            {
+                return (Foveation)i;
             }
         }
         return fallback;

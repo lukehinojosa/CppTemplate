@@ -5,6 +5,7 @@ add_library(engine STATIC
     src/DrawTarget.cpp
     src/DrawSettings.cpp
     src/Game.cpp
+    src/Font.cpp
     src/FrameProfiler.cpp
     src/Scene.cpp
     src/SceneManager.cpp
@@ -33,6 +34,7 @@ add_library(engine STATIC
     src/Model.cpp
     src/Picking.cpp
     src/Quality.cpp
+    src/Skeleton.cpp
     src/Sky.cpp
     src/Terrain.cpp
     src/Texture.cpp
@@ -45,6 +47,7 @@ add_library(engine STATIC
     src/GraphicsBuffer.cpp
     src/GraphicsBufferManager.cpp
     src/Animation.cpp
+    src/Animator.cpp
     src/Unit.cpp
     src/View.cpp
 )
@@ -92,11 +95,14 @@ elseif(TEMPLATE_VR AND WIN32)
         src/openxr/EyeImages.cpp
         src/openxr/HeadsetOpenXr.cpp
         src/openxr/OpenXrBindingOpenGlWindows.cpp
+        src/openxr/OpenXrFoveation.cpp
         src/openxr/OpenXrGpuTime.cpp
         src/openxr/OpenXrInput.cpp
         src/openxr/OpenXrRates.cpp
         src/openxr/OpenXrSession.cpp
         src/openxr/OpenXrTools.cpp
+        src/openxr/PanelImage.cpp
+        src/openxr/Swapchain.cpp
     )
     target_link_libraries(engine PRIVATE openxr_loader opengl32) # The session is given the window's OpenGL
 elseif(TEMPLATE_VR AND ANDROID)
@@ -105,11 +111,14 @@ elseif(TEMPLATE_VR AND ANDROID)
         src/openxr/EyeImages.cpp
         src/openxr/HeadsetOpenXr.cpp
         src/openxr/OpenXrBindingOpenGlesAndroid.cpp
+        src/openxr/OpenXrFoveation.cpp
         src/openxr/OpenXrGpuTime.cpp
         src/openxr/OpenXrInput.cpp
         src/openxr/OpenXrRates.cpp
         src/openxr/OpenXrSession.cpp
         src/openxr/OpenXrTools.cpp
+        src/openxr/PanelImage.cpp
+        src/openxr/Swapchain.cpp
     )
     target_link_libraries(engine PRIVATE openxr_loader EGL) # The session is given the window's OpenGL ES
 elseif(TEMPLATE_VR AND EMSCRIPTEN)
@@ -128,3 +137,4 @@ else()
 endif()
 template_set_warnings(engine)
 template_embed_shaders(engine ${CMAKE_CURRENT_SOURCE_DIR}/shaders)
+template_embed_file(engine ${CMAKE_SOURCE_DIR}/libs/vendor/imgui/misc/fonts/Roboto-Medium.ttf Roboto) # For the panel in headsets

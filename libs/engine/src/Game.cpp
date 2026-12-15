@@ -86,6 +86,7 @@ namespace engine
         rlImGuiSetup(true);
         mGpuTimer.load();
         setQuality(mConfig.quality);
+        mHeadset.setSharpPanel(mConfig.vrSharpPanel);
         if (mConfig.vr && !mHeadset.start(mConfig.vrOrigin, mConfig.vrFrameRate))
         {
             TraceLog(LOG_INFO, "GAME: carrying on without VR");
@@ -195,7 +196,7 @@ namespace engine
         {
             draw();
             mProfiler.lap("draw");
-            drawGui();
+            drawGui(false);
             mScenes.drawTransition(); // Over everything, GUI included, so a fade covers the whole screen
             mProfiler.lap("gui");
         }
@@ -441,13 +442,15 @@ namespace engine
     {
         ClearBackground(mConfig.clearColor);
         // Before the eyes, which then both see this frame's menus
-        mPanel.beginLayer();
+        mPanel.beginLayer(mHeadset);
         mScenes.draw2D();
         onDraw2D();
-        drawGui();
-        mPanel.endLayer();
+        drawGui(true);
+        mPanel.endLayer(mHeadset);
 
-        const EyeDetail detail = { mScaler.getSharpest(), mScaler.getScale(), mConfig.quality.edgeSamples };
+        const Quality& quality = mConfig.quality;
+        const bool isSharpened = quality.sharpening && !mHeadset.isPanelSharp(); // It's the menus' text that gains from it
+        const EyeDetail detail = { mScaler.getSharpest(), mScaler.getScale(), quality.edgeSamples, quality.foveation, isSharpened };
         // A menu may just have turned VR off
         mViews.clear();
         if (!mHeadset.isShown() || !mHeadset.openEyes(mCamera, mViews, detail))
@@ -476,9 +479,19 @@ namespace engine
         for (std::size_t i = first; i < last && i < mViews.size(); i++)
         {
             mView = mViews[i];
-            beginView(mView, mConfig.clearColor);
+            Color background = mConfig.clearColor;
+            background.a = areEyes ? 255 : background.a;
+            beginView(mView, background);
+            if (areEyes)
+            {
+                mPanel.beginWorld();
+            }
             mScenes.draw3D();
             onDraw3D();
+            if (areEyes)
+            {
+                mPanel.endWorld();
+            }
             if (areEyes && mHeadset.isShown())
             {
                 mPanel.draw(mHeadset);
@@ -514,7 +527,7 @@ namespace engine
         return mView;
     }
 
-    void Game::drawGui()
+    void Game::drawGui(bool isOnPanel)
     {
         if (!CORE_ASSERT(IsWindowReady()))
         {
@@ -530,8 +543,16 @@ namespace engine
             ImGui::GetIO().AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
         }
         rlImGuiBegin();
+        if (isOnPanel)
+        {
+            mPanel.beginGui();
+        }
         mScenes.gui();
         onGui();
+        if (isOnPanel)
+        {
+            mPanel.endGui();
+        }
         rlImGuiEnd();
     }
 

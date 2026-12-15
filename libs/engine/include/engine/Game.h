@@ -36,6 +36,7 @@ namespace engine
         bool frameLog = false; // Writes slow frames and where their time went to frame_log.txt beside the game (desktop only)
         bool vr = false; // Starts in a VR headset if one is connected; see Headset for starting it later
         HeadsetOrigin vrOrigin = HeadsetOrigin::SEATED;
+        bool vrSharpPanel = true; // See Headset::setSharpPanel()
         float vrFrameRate = 0.0f; // For Quest apps and browsers, which use the nearest they have; 0 for the highest
         Color clearColor = { 30, 30, 36, 255 };
     };
@@ -123,7 +124,7 @@ namespace engine
         void drawViews(std::size_t first, std::size_t last, bool areEyes);
         // What the headset's left eye sees, filling the window
         static void drawMirror(const EyePicture& picture);
-        void drawGui();
+        void drawGui(bool isOnPanel);
         void shutdown();
         static void webFrame(void* pGame);
 

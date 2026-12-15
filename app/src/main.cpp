@@ -24,6 +24,9 @@ int main()
     settings.frameLog = config.get("debug.frame_log", settings.frameLog);
     settings.masterVolume = config.get("audio.master_volume", settings.masterVolume);
     settings.vr = config.get("vr.enabled", settings.vr);
+    settings.vrSharpPanel = config.get("vr.sharp_panel", settings.vrSharpPanel);
+    settings.quality.foveation = engine::findFoveation(config.get<std::string>("vr.foveation", ""), settings.quality.foveation);
+    settings.quality.sharpening = config.get("vr.sharpening", settings.quality.sharpening);
     settings.vrFrameRate = config.get("vr.frame_rate", settings.vrFrameRate);
     if (config.get("vr.standing", false))
     {

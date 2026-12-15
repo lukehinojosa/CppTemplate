@@ -8,6 +8,7 @@
 #include <raylib.h>
 
 #include <core/Assert.h>
+#include <core/FixedVector.h>
 
 #include "OpenXrBinding.h"
 #include "OpenXrTools.h"
@@ -110,6 +111,10 @@ namespace engine::openxr
             TraceLog(LOG_INFO, "HEADSET: no VR software that can be used was found (OpenXR error %d)", (int)result);
             return false;
         }
+        mCanSmoothLayers = std::any_of(extensions.begin(), extensions.end(), [](const char* pName)
+        {
+            return std::strcmp(pName, XR_FB_COMPOSITION_LAYER_SETTINGS_EXTENSION_NAME) == 0;
+        });
         XrInstanceProperties properties{};
         properties.type = XR_TYPE_INSTANCE_PROPERTIES;
         if (worked(xrGetInstanceProperties(mInstance, &properties), "Asking which VR software this is"))
@@ -289,7 +294,7 @@ namespace engine::openxr
         return true;
     }
 
-    void OpenXrSession::endFrame(const Layers* pLayers)
+    void OpenXrSession::endFrame(const Layers* pLayers, XrCompositionLayerQuad* pPanel, bool isSharpened)
     {
         if (!mIsFrameOpen)
         {
@@ -304,14 +309,32 @@ namespace engine::openxr
         layer.space = mPlayerSpace;
         layer.viewCount = (uint32_t)Headset::NUM_EYES;
         layer.views = pLayers == nullptr ? nullptr : pLayers->data();
-        const XrCompositionLayerBaseHeader* pLayer = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&layer);
+        XrCompositionLayerSettingsFB settings{};
+        settings.type = XR_TYPE_COMPOSITION_LAYER_SETTINGS_FB;
+        settings.layerFlags = XR_COMPOSITION_LAYER_SETTINGS_NORMAL_SUPER_SAMPLING_BIT_FB;
+        XrCompositionLayerSettingsFB sharpening{};
+        sharpening.type = XR_TYPE_COMPOSITION_LAYER_SETTINGS_FB;
+        sharpening.layerFlags = XR_COMPOSITION_LAYER_SETTINGS_QUALITY_SHARPENING_BIT_FB; // The other kind leaves a grid on smooth ground
+        layer.next = isSharpened && mCanSmoothLayers ? &sharpening : nullptr;
+        core::FixedVector<const XrCompositionLayerBaseHeader*, 2> shown; // The furthest back first
+        if (pLayers != nullptr && pPanel != nullptr)
+        {
+            pPanel->space = mPlayerSpace;
+            pPanel->next = mCanSmoothLayers ? &settings : nullptr;
+            layer.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+            (void)shown.push(reinterpret_cast<const XrCompositionLayerBaseHeader*>(pPanel)); // There's room for both
+        }
+        if (pLayers != nullptr)
+        {
+            (void)shown.push(reinterpret_cast<const XrCompositionLayerBaseHeader*>(&layer));
+        }
 
         XrFrameEndInfo info{};
         info.type = XR_TYPE_FRAME_END_INFO;
         info.displayTime = mDisplayTime;
         info.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
-        info.layerCount = pLayers == nullptr ? 0 : 1;
-        info.layers = pLayers == nullptr ? nullptr : &pLayer;
+        info.layerCount = (uint32_t)shown.size();
+        info.layers = shown.empty() ? nullptr : shown.data();
         if (!worked(xrEndFrame(mSession, &info), "Showing a frame"))
         {
             mIsRunning = false;

@@ -28,6 +28,7 @@ namespace engine::openxr
 
     XrPosef identityPose();
     Pose toPose(const XrPosef& pose);
+    XrPosef toXrPose(const Pose& pose);
 
     // Copies text into one of OpenXR's fixed size names, cutting it short if it has to
     void copyName(char* pTo, std::size_t size, const char* pFrom);

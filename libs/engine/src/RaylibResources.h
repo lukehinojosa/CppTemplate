@@ -49,6 +49,9 @@ namespace engine
     // Gives the plain shader when there's none
     ::Shader toRaylib(const Shader* pShader);
 
+    // In the program toRaylib gives for it, or -1 without one
+    int findUniformInUse(const Shader& shader, const char* pName);
+
     // Between these, everything is drawn with the versions of shaders that draw both eyes
     void beginBothEyes();
     void endBothEyes();

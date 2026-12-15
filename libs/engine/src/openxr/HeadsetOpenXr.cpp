@@ -1,6 +1,7 @@
 #include <cmath>
 
 #include <core/Assert.h>
+#include <core/Platform.h>
 
 #include "../BothEyes.h"
 #include "../HeadsetDevice.h"
@@ -10,6 +11,7 @@
 #include "OpenXrRates.h"
 #include "OpenXrSession.h"
 #include "OpenXrTools.h"
+#include "PanelImage.h"
 
 namespace engine
 {
@@ -85,13 +87,14 @@ namespace engine
                 {
                     return false;
                 }
+                mIsSharpened = detail.isSharpened;
                 frame.areEyesTogether = mImages.areTogether();
                 (void)mSession.findHead(frame.head); // Otherwise it stays where it was when the frame began
                 for (std::size_t i = 0; i < mEyes.size(); i++)
                 {
                     const XrFovf& angles = mEyes[i].fov;
                     frame.eyes[i].target = targets[i];
-                    frame.eyes[i].area = { 0.0f, 0.0f, (float)targets[i].texture.width, (float)targets[i].texture.height };
+                    frame.eyes[i].area = mImages.getArea(i);
                     frame.eyes[i].pose = openxr::toPose(mEyes[i].pose);
                     frame.eyes[i].edges = { std::tan(angles.angleLeft), std::tan(angles.angleRight), std::tan(angles.angleDown),
                                             std::tan(angles.angleUp) };
@@ -102,8 +105,19 @@ namespace engine
 
             EyePicture closeEyes() override { return mImages.finish(); }
 
+            // Only on a headset by itself, as the many kinds of VR software on computers haven't been tried with it
+            [[nodiscard]] bool openPanel(int width, int height, RenderTexture2D& target) override
+            {
+                CORE_ASSERT(width > 0 && height > 0);
+                return core::IS_ANDROID && mSession.shouldDraw() && mPanel.open(mSession.getSession(), width, height, target);
+            }
+
+            void placePanel(const Pose& pose, Vector2 size) override { mPanel.place(pose, size); }
+
             void endFrame() override
             {
+                XrCompositionLayerQuad panel{};
+                const bool hasPanel = mPanel.release(panel);
                 if (!mImages.areOpen())
                 {
                     mSession.endFrame(nullptr);
@@ -120,7 +134,7 @@ namespace engine
                     layers[i].subImage = mImages.describe(i);
                 }
                 CORE_ASSERT(!mImages.areOpen());
-                mSession.endFrame(&layers);
+                mSession.endFrame(&layers, hasPanel ? &panel : nullptr, mIsSharpened);
             }
 
             void rumble(Hand hand, float strength, float seconds) override { mInput.rumble(mSession, hand, strength, seconds); }
@@ -130,9 +144,11 @@ namespace engine
             openxr::OpenXrSession mSession;
             openxr::OpenXrInput mInput;
             openxr::EyeImages mImages;
+            openxr::PanelImage mPanel;
             openxr::OpenXrRates mRates;
             openxr::OpenXrGpuTime mGpuTime;
             float mFixedRate = 0.0f; // 0 when the game hasn't asked for one
+            bool mIsSharpened = false;
             openxr::OpenXrSession::Eyes mEyes{};
         };
     }

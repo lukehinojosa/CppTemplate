@@ -55,6 +55,12 @@ namespace engine
         [[nodiscard]] virtual float getSharpest() const { return 1.0f; }
 
         virtual void beginFrame(HeadsetFrame& frame) = 0;
+        // Somewhere to draw the menus' panel by itself, where the headset can then show it at its screens' full
+        // sharpness. Comes before openEyes(). False when it has to be drawn along with the world.
+        [[nodiscard]] virtual bool openPanel(int, int, RenderTexture2D&) { return false; }
+        // In the player's own space. The eyes' pictures need a hole there for it to show through.
+        virtual void placePanel(const Pose&, Vector2) {}
+
         // Reads where the eyes are as late as possible, and gets something to draw them into
         [[nodiscard]] virtual bool openEyes(HeadsetFrame& frame, const EyeDetail& detail) = 0;
         // The left eye's picture, or an empty one if it can't be shown anywhere else

@@ -311,6 +311,12 @@ void SetupFontAwesome(void)
 
 }
 
+// CppTemplate addition: for fonts added later
+void rlImGuiAddIcons(void)
+{
+    SetupFontAwesome();
+}
+
 void SetupBackend(void)
 {
     ImGuiIO& io = ImGui::GetIO();

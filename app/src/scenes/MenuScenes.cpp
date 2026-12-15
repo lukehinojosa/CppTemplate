@@ -113,6 +113,8 @@ void TitleScene::drawQualityPicker()
     }
     engine::Quality quality = engine::makeQuality((engine::QualityLevel)level);
     quality.autoResolution = getQuality().autoResolution;
+    quality.foveation = getQuality().foveation;
+    quality.sharpening = getQuality().sharpening;
     setQuality(quality);
     if (!engine::saveText("quality.txt", engine::getName(quality.level)))
     {

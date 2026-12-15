@@ -26,6 +26,9 @@ int main()
     settings.game.masterVolume = config.get("audio.master_volume", settings.game.masterVolume);
     settings.relayUrl = config.get<std::string>("net.relay_url", settings.relayUrl);
     settings.game.vr = config.get("vr.enabled", settings.game.vr);
+    settings.game.vrSharpPanel = config.get("vr.sharp_panel", settings.game.vrSharpPanel);
+    settings.game.quality.foveation = engine::findFoveation(config.get<std::string>("vr.foveation", ""), settings.game.quality.foveation);
+    settings.game.quality.sharpening = config.get("vr.sharpening", settings.game.quality.sharpening);
     settings.game.vrFrameRate = config.get("vr.frame_rate", settings.game.vrFrameRate);
     if (config.get("vr.standing", false))
     {

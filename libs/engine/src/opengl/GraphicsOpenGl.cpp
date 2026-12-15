@@ -87,6 +87,21 @@ namespace engine::graphics
         glBindTexture(GL_TEXTURE_2D, 0);
     }
 
+    void smoothWhenShrunk(unsigned int texture)
+    {
+        CORE_ASSERT(texture != 0);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+
+    void allowOpacity(bool isAllowed)
+    {
+        CORE_ASSERT(IsWindowReady());
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, isAllowed ? GL_TRUE : GL_FALSE);
+    }
+
     unsigned int wrapHeadsetTexture(unsigned int texture)
     {
         CORE_ASSERT(texture != 0);

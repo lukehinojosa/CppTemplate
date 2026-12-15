@@ -37,6 +37,8 @@ void Game::onInit()
     {
         engine::Quality quality = engine::makeQuality(level);
         quality.autoResolution = getQuality().autoResolution;
+        quality.foveation = getQuality().foveation;
+        quality.sharpening = getQuality().sharpening;
         setQuality(quality);
     }
 

@@ -17,6 +17,7 @@ add_executable(tests
     TouchTests.cpp
     SynthTests.cpp
     SceneTests.cpp
+    SkeletonTests.cpp
     MathTests.cpp
     PictureTests.cpp
     PickingTests.cpp

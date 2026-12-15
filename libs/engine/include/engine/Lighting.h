@@ -39,6 +39,7 @@ namespace engine
         float specularStrength = 0.35f;
         float shininess = 32.0f;
         bool shadowsEnabled = true;
+        float shadowSharpness = 1.0f; // How crisp their edges are up close, from 0 for soft to 1
         float shadowExtent = 40.0f; // Half-width of the square area the shadow map covers, centered on the focus point
 
         // shadowMapSize is in texels; 0 disables shadows entirely (no depth framebuffer is made)
@@ -54,6 +55,9 @@ namespace engine
 
         // For InstancedMesh, with the same lights and shadows
         const Shader& getInstancedShader() const { return mInstancedShader; }
+
+        // For an animated Model, with the same lights and shadows
+        const Shader& getAnimatedShader() const { return mAnimatedShader; }
 
         // drawCasters is called inside the light's view; it should draw everything that casts shadows
         template<class DrawFn>
@@ -85,6 +89,7 @@ namespace engine
 
         Shader mShader;
         Shader mInstancedShader;
+        Shader mAnimatedShader;
         TargetHandle mShadowMap{};
         int mShadowMapSize = 0;
         Matrix mLightViewProj{};

@@ -83,6 +83,10 @@ namespace engine::openxr
         // On a computer the streaming software has its own setting for this, so only a headset by itself is asked
         (void)needs.wishes.push(XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME);
         (void)needs.wishes.push(XR_META_PERFORMANCE_METRICS_EXTENSION_NAME);
+        (void)needs.wishes.push(XR_FB_COMPOSITION_LAYER_SETTINGS_EXTENSION_NAME);
+        (void)needs.wishes.push(XR_FB_FOVEATION_EXTENSION_NAME);
+        (void)needs.wishes.push(XR_FB_FOVEATION_CONFIGURATION_EXTENSION_NAME);
+        (void)needs.wishes.push(XR_FB_SWAPCHAIN_UPDATE_STATE_EXTENSION_NAME);
         return CORE_ASSERT(needs.extensions.push(XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME)) &&
                CORE_ASSERT(needs.extensions.push(XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME));
     }

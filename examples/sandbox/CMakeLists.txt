@@ -4,6 +4,7 @@ template_add_game(sandbox
     src/SandboxGame.cpp
     src/InputTranslator.cpp
     src/Features.cpp
+    src/Walkers.cpp
 )
 target_link_libraries(sandbox PRIVATE engine net ai synth)
 if(TARGET net_sockets)
@@ -21,5 +22,6 @@ if(TARGET gpu)
 endif()
 template_set_warnings(sandbox)
 template_embed_shaders(sandbox ${CMAKE_CURRENT_SOURCE_DIR}/shaders)
+template_add_data_dir(sandbox ${CMAKE_CURRENT_SOURCE_DIR}/assets assets)
 template_add_data_dir(sandbox ${CMAKE_CURRENT_SOURCE_DIR}/config config)
 template_make_web_page(sandbox sandbox)

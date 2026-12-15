@@ -7,6 +7,7 @@
 #include <ai/Flocking.h>
 #include <cyclone/cyclone.h>
 #include <engine/FlyCamera.h>
+#include <engine/Font.h>
 #include <engine/Game.h>
 #include <engine/GraphicsBufferManager.h>
 #include <engine/InstancedMesh.h>
@@ -20,6 +21,7 @@
 
 #include "Feature.h"
 #include "InputTranslator.h"
+#include "Walkers.h"
 
 // A body in the physics playground; the world keeps pointers, so these live on the heap
 enum class PlaygroundShape
@@ -132,6 +134,10 @@ private:
     bool mShadows = true;
     engine::InstancedMesh mTrees;
     bool mShowTrees = true;
+    Walkers mWalkers;
+    bool mShowWalkers = true;
+    engine::Font mFont;
+    engine::Font3D mFont3D;
     bool mShowMap = false;
     float mTimeOfDay = 0.15f; // 0 sunrise, 0.25 noon, 0.5 sunset, 0.75 midnight
 

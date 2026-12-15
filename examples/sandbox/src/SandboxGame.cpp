@@ -100,6 +100,9 @@ void SandboxGame::onInit()
     plantTrees();
     createUnitSprites();
     createSounds();
+    mWalkers.load();
+    mFont = engine::Font("assets/Roboto-Medium.ttf");
+    mFont3D = engine::Font3D("assets/Roboto-Medium.ttf");
 
     const FeatureHost host{ getCallbacks(), getConfig().title, mRelayUrl, [this]() { resetScene(); } };
     mFeatures = makeFeatures(host);
@@ -380,6 +383,7 @@ void SandboxGame::onUpdate(double frameDt, double alpha)
         mFlyCamera.update(getCamera(), (float)frameDt);
     }
     mUnits.update(frameDt);
+    mWalkers.update(mPaused ? 0.0 : frameDt, mTerrain);
     mRenderAlpha = (float)alpha;
 
     // Draw between the last two physics states so motion stays smooth at any frame rate
@@ -430,6 +434,10 @@ void SandboxGame::drawScene()
     }
     drawSolid(mCube, mCubeTransform, engine::ORANGE);
     drawPlayground();
+    if (mShowWalkers)
+    {
+        mWalkers.draw(mLighting);
+    }
     if (mShowFlock)
     {
         drawFlock();
@@ -1004,15 +1012,20 @@ void SandboxGame::onDraw3D()
     {
         pFeature->onDraw3D(getSunDirection());
     }
+    if (mShowWalkers)
+    {
+        mWalkers.drawNames(getView(), mFont3D);
+    }
 }
 
 void SandboxGame::onDraw2D()
 {
     mUnits.draw();
-    engine::drawText("Right mouse + WASD fly | Left click add unit, middle delete, Enter toggle, F freeze, Backspace clear | Space pause | R reset "
-             "| Esc quit",
-             (int)(12.0f * engine::uiScale()), engine::getWindowHeight() - (int)(28.0f * engine::uiScale()), (int)(18.0f * engine::uiScale()),
-             engine::RAYWHITE);
+    engine::drawText(mFont,
+                     "Right mouse + WASD fly | Left click add unit, middle delete, Enter toggle, F freeze, Backspace clear | Space pause | R reset "
+                     "| Esc quit",
+                     { 12.0f * engine::uiScale(), (float)engine::getWindowHeight() - 28.0f * engine::uiScale() }, 20.0f * engine::uiScale(),
+                     engine::RAYWHITE);
 }
 
 void SandboxGame::onGui()
@@ -1067,9 +1080,11 @@ void SandboxGame::drawQualityGui()
     CORE_ASSERT(level >= 0 && level <= 2);
     if (ImGui::Combo("Quality", &level, "Low\0Medium\0High\0"))
     {
-        const bool isAuto = quality.autoResolution;
+        const engine::Quality before = quality;
         quality = engine::makeQuality((engine::QualityLevel)level);
-        quality.autoResolution = isAuto;
+        quality.autoResolution = before.autoResolution;
+        quality.foveation = before.foveation;
+        quality.sharpening = before.sharpening;
         setQuality(quality);
     }
     if (ImGui::Checkbox("Auto resolution", &quality.autoResolution))
@@ -1093,6 +1108,7 @@ void SandboxGame::drawWorldGui()
     ImGui::Checkbox("Trees", &mShowTrees);
     ImGui::SameLine();
     ImGui::Checkbox("Map", &mShowMap);
+    ImGui::Checkbox("Walkers", &mShowWalkers);
     bool isInVr = getHeadset().isStarted();
     if ((core::IS_WINDOWS || core::IS_WEB) && ImGui::Checkbox("VR headset", &isInVr))
     {
@@ -1103,6 +1119,25 @@ void SandboxGame::drawWorldGui()
         else if (!getHeadset().start(getConfig().vrOrigin, getConfig().vrFrameRate))
         {
             engine::logWarning("SANDBOX: no headset to start VR in");
+        }
+    }
+    if constexpr (core::IS_ANDROID)
+    {
+        engine::Quality quality = getQuality();
+        int foveation = (int)quality.foveation;
+        if (isInVr && ImGui::Combo("Foveation", &foveation, "None\0Low\0Medium\0High\0"))
+        {
+            quality.foveation = (engine::Foveation)foveation;
+            setQuality(quality);
+        }
+        bool isSharp = getHeadset().isPanelSharp();
+        if (isInVr && ImGui::Checkbox("Sharp panel", &isSharp))
+        {
+            getHeadset().setSharpPanel(isSharp);
+        }
+        if (isInVr && !isSharp && ImGui::Checkbox("Sharpening", &quality.sharpening))
+        {
+            setQuality(quality);
         }
     }
     ImGui::SliderInt("Terrain seed", &mTerrainSettings.seed, 0, 9999, "%d", ImGuiSliderFlags_AlwaysClamp);

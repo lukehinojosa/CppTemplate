@@ -99,52 +99,20 @@ namespace sdl_graphics
             CORE_ASSERT(key.samples >= 1);
         }
 
-        PipelineKey describe(const Geometry& geometry, Primitive primitive, const Shader& shader)
+        SDL_GPUColorTargetDescription describeColor(const PipelineKey& key)
         {
-            const DrawState& state = device().state;
-            PipelineKey key{};
-            std::memset(&key, 0, sizeof(key)); // The gaps between its parts too, as keys are compared whole
-            for (const std::pair<std::string, int>& input : shader.inputs)
-            {
-                const std::size_t place = (std::size_t)input.second;
-                if (!CORE_ASSERT(place < MAX_INPUTS))
-                {
-                    continue;
-                }
-                const Input& given = geometry.inputs[place];
-                const bool isConstant = given.element == Element::NONE;
-                key.inputs[place] = { (std::uint32_t)toSdl(given), isConstant ? (std::uint16_t)0 : given.stride, (std::uint16_t)(given.isPerCopy && !isConstant) };
-            }
-            describeTarget(key);
-            CORE_ASSERT(state.shader != 0);
-            key.shader = state.shader;
-            key.primitive = (std::uint8_t)primitive;
-            key.cull = (std::uint8_t)state.cull;
-            key.isWireframe = state.isWireframe;
-            key.isAlwaysInFront = state.isAlwaysInFront;
-            key.isBlending = state.isBlending;
-            if (state.isBlending)
-            {
-                const Blend& blend = state.blend;
-                key.blend = { (std::uint8_t)blend.sourceColor, (std::uint8_t)blend.targetColor, (std::uint8_t)blend.sourceAlpha,
-                              (std::uint8_t)blend.targetAlpha, (std::uint8_t)blend.color, (std::uint8_t)blend.alpha };
-            }
-            return key;
-        }
-
-        SDL_GPUColorTargetDescription describeColor(const PipelineKey& key, const Blend& blend)
-        {
+            const std::array<std::uint8_t, 6>& blend = key.blend; // In the order of Blend's parts
             CORE_ASSERT(key.samples >= 1);
-            CORE_ASSERT((std::size_t)blend.color < OPERATIONS.size() && (std::size_t)blend.alpha < OPERATIONS.size());
+            CORE_ASSERT(blend[4] < OPERATIONS.size() && blend[5] < OPERATIONS.size());
             SDL_GPUColorTargetDescription color{};
             color.format = (SDL_GPUTextureFormat)key.colorFormat;
             color.blend_state.enable_blend = key.isBlending != 0;
-            color.blend_state.src_color_blendfactor = FACTORS[(std::size_t)blend.sourceColor];
-            color.blend_state.dst_color_blendfactor = FACTORS[(std::size_t)blend.targetColor];
-            color.blend_state.color_blend_op = OPERATIONS[(std::size_t)blend.color];
-            color.blend_state.src_alpha_blendfactor = FACTORS[(std::size_t)forAlpha(blend.sourceAlpha)];
-            color.blend_state.dst_alpha_blendfactor = FACTORS[(std::size_t)forAlpha(blend.targetAlpha)];
-            color.blend_state.alpha_blend_op = OPERATIONS[(std::size_t)blend.alpha];
+            color.blend_state.src_color_blendfactor = FACTORS[blend[0]];
+            color.blend_state.dst_color_blendfactor = FACTORS[blend[1]];
+            color.blend_state.color_blend_op = OPERATIONS[blend[4]];
+            color.blend_state.src_alpha_blendfactor = FACTORS[(std::size_t)forAlpha((Factor)blend[2])];
+            color.blend_state.dst_alpha_blendfactor = FACTORS[(std::size_t)forAlpha((Factor)blend[3])];
+            color.blend_state.alpha_blend_op = OPERATIONS[blend[5]];
             return color;
         }
 
@@ -156,7 +124,7 @@ namespace sdl_graphics
             info.rasterizer_state.fill_mode = key.isWireframe != 0 ? SDL_GPU_FILLMODE_LINE : SDL_GPU_FILLMODE_FILL;
             info.rasterizer_state.cull_mode = cull == Cull::NONE ? SDL_GPU_CULLMODE_NONE : cull == Cull::FRONT ? SDL_GPU_CULLMODE_FRONT : SDL_GPU_CULLMODE_BACK;
             // Pictures are stored upside down, which turns counterclockwise into clockwise
-            info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_CLOCKWISE;
+            info.rasterizer_state.front_face = key.isRightWayUp != 0 ? SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE : SDL_GPU_FRONTFACE_CLOCKWISE;
             info.rasterizer_state.enable_depth_clip = true;
             info.multisample_state.sample_count = toSampleCount(key.samples);
             info.depth_stencil_state.enable_depth_test = key.testsDepth != 0;
@@ -184,7 +152,7 @@ namespace sdl_graphics
                 inputs[count] = { (Uint32)input.second, count, (SDL_GPUVertexElementFormat)given.format, 0 };
                 count++;
             }
-            const SDL_GPUColorTargetDescription color = describeColor(key, device().state.blend);
+            const SDL_GPUColorTargetDescription color = describeColor(key);
             SDL_GPUGraphicsPipelineCreateInfo info = describeFixed(key);
             info.vertex_shader = shader.halves[0].pShader;
             info.fragment_shader = shader.halves[1].pShader;
@@ -199,15 +167,47 @@ namespace sdl_graphics
         }
     }
 
-    SDL_GPUGraphicsPipeline* findPipeline(const Geometry& geometry, Primitive primitive)
+    PipelineKey describePipeline(const Geometry& geometry, Primitive primitive, const Shader& shader)
+    {
+        const DrawState& state = device().state;
+        PipelineKey key{};
+        std::memset(&key, 0, sizeof(key)); // The gaps between its parts too, as keys are compared whole
+        for (const std::pair<std::string, int>& input : shader.inputs)
+        {
+            const std::size_t place = (std::size_t)input.second;
+            if (!CORE_ASSERT(place < MAX_INPUTS))
+            {
+                continue;
+            }
+            const Input& given = geometry.inputs[place];
+            const bool isConstant = given.element == Element::NONE;
+            key.inputs[place] = { (std::uint32_t)toSdl(given), isConstant ? (std::uint16_t)0 : given.stride, (std::uint16_t)(given.isPerCopy && !isConstant) };
+        }
+        describeTarget(key);
+        CORE_ASSERT(state.shader != 0);
+        key.shader = state.shader;
+        key.primitive = (std::uint8_t)primitive;
+        key.cull = (std::uint8_t)state.cull;
+        key.isWireframe = state.isWireframe;
+        key.isAlwaysInFront = state.isAlwaysInFront;
+        key.isBlending = state.isBlending;
+        if (state.isBlending)
+        {
+            const Blend& blend = state.blend;
+            key.blend = { (std::uint8_t)blend.sourceColor, (std::uint8_t)blend.targetColor, (std::uint8_t)blend.sourceAlpha,
+                          (std::uint8_t)blend.targetAlpha, (std::uint8_t)blend.color, (std::uint8_t)blend.alpha };
+        }
+        return key;
+    }
+
+    SDL_GPUGraphicsPipeline* findPipeline(const PipelineKey& key)
     {
         Device& gpu = device();
-        const Shader* pShader = findShader(gpu.state.shader);
+        const Shader* pShader = findShader(key.shader);
         if (!CORE_ASSERT(pShader != nullptr))
         {
             return nullptr;
         }
-        const PipelineKey key = describe(geometry, primitive, *pShader);
         const std::uint64_t place = hash(key);
         const auto range = gpu.pipelines.equal_range(place);
         for (auto it = range.first; it != range.second; ++it)

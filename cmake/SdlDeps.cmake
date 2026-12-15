@@ -24,3 +24,37 @@ CPMAddPackage(
     EXCLUDE_FROM_ALL YES
     OPTIONS ${sdlOptions}
 )
+
+# Coming back to an Android game crashed it: SDL 3.4.22 can destroy the window's Vulkan surface twice, and before what was
+# made from it (SDL's issue 16878). When an SDL update brings its own fix, this stops the build, and can go.
+if(sdlDrawing)
+    set(sdlVulkan "${sdl_SOURCE_DIR}/src/gpu/vulkan/SDL_gpu_vulkan.c")
+    set(sdlBefore "        SDL_assert(videoDevice->Vulkan_CreateSurface);
+        renderer->vkDestroySurfaceKHR(
+                renderer->instance,
+                windowData->surface,
+                NULL);
+")
+    set(sdlAfter "        SDL_assert(videoDevice->Vulkan_CreateSurface);
+        // CppTemplate
+        if (!VULKAN_Wait((SDL_GPURenderer *)renderer)) {
+            return false;
+        }
+        VULKAN_INTERNAL_DestroySwapchain(renderer, windowData);
+        renderer->vkDestroySurfaceKHR(
+                renderer->instance,
+                windowData->surface,
+                NULL);
+        windowData->surface = VK_NULL_HANDLE;
+")
+    file(READ "${sdlVulkan}" sdlCode)
+    string(FIND "${sdlCode}" "${sdlAfter}" sdlFixed)
+    if(sdlFixed EQUAL -1)
+        string(FIND "${sdlCode}" "${sdlBefore}" sdlBroken)
+        if(sdlBroken EQUAL -1)
+            message(FATAL_ERROR "SDL's Vulkan code has changed. See whether it still needs the fix in cmake/SdlDeps.cmake.")
+        endif()
+        string(REPLACE "${sdlBefore}" "${sdlAfter}" sdlCode "${sdlCode}")
+        file(CONFIGURE OUTPUT "${sdlVulkan}" CONTENT "${sdlCode}" @ONLY NEWLINE_STYLE UNIX)
+    endif()
+endif()

@@ -38,7 +38,11 @@ namespace sdl_graphics
     {
         unsigned int color = 0;
         unsigned int depth = 0;
-        unsigned int resolved = 0; // Its colours with one sample each, made when first needed
+        unsigned int resolved = 0; // Its colours with one sample each, kept up to date by every pass
+        // Left for the next pass to do, as passes are slow on phones
+        bool clearsColor = false;
+        bool clearsDepth = false;
+        Color clearColor{};
     };
 
     enum class TextureKind
@@ -129,7 +133,9 @@ namespace sdl_graphics
         std::uint8_t writesDepth;
         std::uint8_t isBlending;
         std::uint8_t isAlwaysInFront;
-        std::array<std::uint8_t, 8> blend;
+        std::array<std::uint8_t, 6> blend;
+        std::uint8_t isRightWayUp; // Only on the screen itself
+        std::uint8_t unused;
     };
     static_assert(sizeof(PipelineKey) == MAX_INPUTS * 8 + 12 + 8 + 8);
 
@@ -137,6 +143,23 @@ namespace sdl_graphics
     {
         PipelineKey key;
         SDL_GPUGraphicsPipeline* pPipeline = nullptr;
+    };
+
+    // Everything one draw needs, so that it can be done later
+    struct Call
+    {
+        PipelineKey key;
+        SDL_GPUViewport viewport;
+        SDL_Rect scissor;
+        std::array<SDL_GPUTextureSamplerBinding, MAX_TEXTURES> textures;
+        std::array<SDL_GPUBufferBinding, MAX_INPUTS> buffers;
+        SDL_GPUBufferBinding indices;
+        Uint32 textureCount = 0;
+        Uint32 bufferCount = 0;
+        // The shader's values in Device::values, when they've changed since the draw before
+        std::size_t firstValue = 0;
+        std::array<std::size_t, 2> valueCounts{};
+        Draw what;
     };
 
     struct Device
@@ -177,6 +200,11 @@ namespace sdl_graphics
         unsigned int pushedShader = 0; // Whose values the commands have
         SDL_GPUGraphicsPipeline* pPipelineInUse = nullptr;
 
+        // Draws to the window wait here until it's known whether they make up the whole picture
+        bool isWindowDrawnLate = false;
+        std::vector<Call> calls;
+        std::vector<unsigned char> values;
+
         std::unordered_multimap<std::uint64_t, Pipeline> pipelines;
         std::vector<std::pair<Sampling, SDL_GPUSampler*>> samplers;
         std::array<unsigned int, 3> fallbacks{}; // For textures that aren't bound, by TextureKind
@@ -201,14 +229,11 @@ namespace sdl_graphics
     };
     void submit(Wait wait);
 
-    enum class Contents
-    {
-        KEEP,
-        CLEAR
-    };
-    // Null when the target can't be drawn to
-    [[nodiscard]] SDL_GPURenderPass* beginPass(Contents contents, const Color& color);
+    // The current target's. Null when it can't be drawn to.
     [[nodiscard]] SDL_GPURenderPass* pass();
+    void fitWindowTarget();
+    // Draws the window straight to the screen, with no copy. False when only part of the picture is waiting to be drawn.
+    [[nodiscard]] bool drawToScreen(SDL_GPUTexture* pScreen, int width, int height);
     // A texture with the target's colours, one sample each. 0 when there is none.
     [[nodiscard]] unsigned int resolve(unsigned int target);
 
@@ -219,6 +244,9 @@ namespace sdl_graphics
 
     [[nodiscard]] SDL_GPUTextureFormat toSdl(Format format);
     [[nodiscard]] SDL_GPUSampleCount toSampleCount(int samples);
-    [[nodiscard]] SDL_GPUGraphicsPipeline* findPipeline(const Geometry& geometry, Primitive primitive);
+    [[nodiscard]] PipelineKey describePipeline(const Geometry& geometry, Primitive primitive, const Shader& shader);
+    [[nodiscard]] SDL_GPUGraphicsPipeline* findPipeline(const PipelineKey& key);
+    // Does the draws that have waited, in the pass that's open. A height is for the screen itself, which is the other way up.
+    void drawCalls(int screenHeight = 0);
     void freePipelines(unsigned int shader);
 }

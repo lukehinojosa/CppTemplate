@@ -5,6 +5,7 @@
 #include <SDL3/SDL.h>
 
 #include <core/Assert.h>
+#include <core/Platform.h>
 
 namespace sdl_graphics
 {
@@ -12,6 +13,8 @@ namespace sdl_graphics
     {
         constexpr std::size_t CHUNK_SIZE = 4 * 1024 * 1024;
         constexpr std::size_t MOST_SPARES = 8;
+        // With SDL's usual two, Android games run at half the screen's rate
+        constexpr Uint32 MOST_FRAMES_QUEUED = core::IS_ANDROID ? 3 : 2;
 
         // Older AMD drivers add a layer to Vulkan that can freeze every program using it
         constexpr const char* BROKEN_LAYER = "DISABLE_LAYER_AMD_SWITCHABLE_GRAPHICS_1";
@@ -176,6 +179,13 @@ namespace sdl_graphics
             const SDL_PropertiesID properties = SDL_CreateProperties();
             SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
             SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN, true);
+            // Never used here, and phones without them would otherwise be turned away
+            for (const char* pFeature : { SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN,
+                                          SDL_PROP_GPU_DEVICE_CREATE_FEATURE_DEPTH_CLAMPING_BOOLEAN,
+                                          SDL_PROP_GPU_DEVICE_CREATE_FEATURE_INDIRECT_DRAW_FIRST_INSTANCE_BOOLEAN })
+            {
+                SDL_SetBooleanProperty(properties, pFeature, false);
+            }
             // Checks every call, with the tools for it installed. Slow.
             const bool isChecking = SDL_getenv("TEMPLATE_GRAPHICS_CHECKS") != nullptr;
             SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, isChecking);
@@ -227,11 +237,17 @@ namespace sdl_graphics
             gpu.pDevice = nullptr;
             return false;
         }
+        if (!SDL_SetGPUAllowedFramesInFlight(gpu.pDevice, MOST_FRAMES_QUEUED))
+        {
+            warn("Couldn't queue more frames");
+        }
         gpu.pWindow = pWindow;
         gpu.samples = samples;
         gpu.constantInputs.fill({ 0.0f, 0.0f, 0.0f, 1.0f });
         gpu.targets[WINDOW] = {};
         applySync();
+        // Phones' chips draw much faster when they needn't keep or copy anything, and their screens have the window's format
+        gpu.isWindowDrawnLate = core::IS_ANDROID && SDL_GetGPUSwapchainTextureFormat(gpu.pDevice, pWindow) == toSdl(Format::RGBA8);
         SDL_LogInfo(SDL_LOG_CATEGORY_GPU, "GRAPHICS: Drawing with SDL3 through %s", SDL_GetGPUDeviceDriver(gpu.pDevice));
         return makeFallbacks();
     }
@@ -336,9 +352,11 @@ namespace sdl_graphics
     void present()
     {
         Device& gpu = device();
-        const unsigned int picture = resolve(WINDOW);
         SDL_GPUCommandBuffer* pCommands = commands();
-        endPass();
+        if (gpu.target != WINDOW || gpu.calls.empty())
+        {
+            endPass();
+        }
         SDL_GPUTexture* pScreen = nullptr;
         Uint32 width = 0;
         Uint32 height = 0;
@@ -346,8 +364,9 @@ namespace sdl_graphics
         {
             warn("Couldn't get the next frame from the screen");
         }
-        const Texture* pPicture = findTexture(picture);
         // There's nothing to draw on while the window is minimized
+        const bool isDrawn = pScreen != nullptr && drawToScreen(pScreen, (int)width, (int)height);
+        const Texture* pPicture = isDrawn ? nullptr : findTexture(resolve(WINDOW));
         if (pScreen != nullptr && pPicture != nullptr)
         {
             CORE_ASSERT(width > 0 && height > 0);

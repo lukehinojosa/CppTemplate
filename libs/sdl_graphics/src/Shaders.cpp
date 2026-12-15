@@ -230,6 +230,7 @@ namespace sdl_graphics
             return;
         }
         CORE_ASSERT(id != 0);
+        endPass(); // Does the draws still waiting to use it
         freePipelines(id);
         release(*pShader);
         gpu.shaders.erase(id);

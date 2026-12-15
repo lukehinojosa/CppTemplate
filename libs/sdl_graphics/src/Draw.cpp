@@ -31,7 +31,7 @@ namespace sdl_graphics
         }
 
         // False when nothing would show
-        bool applyView(SDL_GPURenderPass* pPass)
+        bool describeView(Call& call)
         {
             const DrawState& state = device().state;
             const TextureShape shape = getTargetShape();
@@ -48,19 +48,16 @@ namespace sdl_graphics
             {
                 return false;
             }
-            const SDL_GPUViewport viewport{ (float)view.x, (float)view.y, (float)view.width, (float)view.height, 0.0f, 1.0f };
-            const SDL_Rect scissor{ left, low, right - left, high - low };
-            SDL_SetGPUViewport(pPass, &viewport);
-            SDL_SetGPUScissor(pPass, &scissor);
+            call.viewport = { (float)view.x, (float)view.y, (float)view.width, (float)view.height, 0.0f, 1.0f };
+            call.scissor = { left, low, right - left, high - low };
             return true;
         }
 
-        bool applyTextures(SDL_GPURenderPass* pPass, const Shader& shader)
+        bool describeTextures(Call& call, const Shader& shader)
         {
             Device& gpu = device();
-            std::array<SDL_GPUTextureSamplerBinding, MAX_TEXTURES> bindings{};
             CORE_ASSERT(shader.textureKinds.size() <= MAX_TEXTURES);
-            CORE_ASSERT(gpu.pPass == pPass);
+            CORE_ASSERT(call.textureCount == 0);
             for (std::size_t i = 0; i < shader.textureKinds.size(); i++)
             {
                 const TextureKind kind = shader.textureKinds[i];
@@ -73,12 +70,9 @@ namespace sdl_graphics
                     return false;
                 }
                 pTexture->lastUse = gpu.batch;
-                bindings[i] = { pTexture->pTexture, pTexture->pSampler };
+                call.textures[i] = { pTexture->pTexture, pTexture->pSampler };
             }
-            if (!shader.textureKinds.empty())
-            {
-                SDL_BindGPUFragmentSamplers(pPass, 0, bindings.data(), (Uint32)shader.textureKinds.size());
-            }
+            call.textureCount = (Uint32)shader.textureKinds.size();
             return true;
         }
 
@@ -98,12 +92,11 @@ namespace sdl_graphics
             return true;
         }
 
-        bool applyBuffers(SDL_GPURenderPass* pPass, const Shader& shader, const Geometry& geometry, IndexSize indexSize)
+        bool describeBuffers(Call& call, const Shader& shader, const Geometry& geometry)
         {
             Device& gpu = device();
-            std::array<SDL_GPUBufferBinding, MAX_INPUTS> bindings{};
-            Uint32 count = 0;
             CORE_ASSERT(shader.inputs.size() <= MAX_INPUTS);
+            CORE_ASSERT(call.bufferCount == 0);
             for (const std::pair<std::string, int>& input : shader.inputs)
             {
                 Input given = geometry.inputs[(std::size_t)input.second];
@@ -117,11 +110,10 @@ namespace sdl_graphics
                     return false;
                 }
                 pBuffer->lastUse = gpu.batch;
-                bindings[count] = { pBuffer->pBuffer, (Uint32)given.offset };
-                count++;
+                call.buffers[call.bufferCount] = { pBuffer->pBuffer, (Uint32)given.offset };
+                call.bufferCount++;
             }
-            SDL_BindGPUVertexBuffers(pPass, 0, bindings.data(), count);
-            if (indexSize == IndexSize::NONE)
+            if (call.what.indexSize == IndexSize::NONE)
             {
                 return true;
             }
@@ -131,32 +123,79 @@ namespace sdl_graphics
                 return false;
             }
             pIndices->lastUse = gpu.batch;
-            const SDL_GPUBufferBinding indices{ pIndices->pBuffer, 0 };
-            SDL_BindGPUIndexBuffer(pPass, &indices, indexSize == IndexSize::TWO_BYTES ? SDL_GPU_INDEXELEMENTSIZE_16BIT : SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            call.indices = { pIndices->pBuffer, 0 };
             return true;
         }
 
-        void applyUniforms(Shader& shader)
+        void describeValues(Call& call, Shader& shader)
         {
             Device& gpu = device();
+            CORE_ASSERT(gpu.state.shader != 0);
+            call.firstValue = gpu.values.size();
             if (gpu.pushedShader == gpu.state.shader && !shader.hasChanged)
             {
                 return;
             }
-            CORE_ASSERT(gpu.pCommands != nullptr);
-            CORE_ASSERT(gpu.state.shader != 0);
-            const std::vector<unsigned char>& vertex = shader.halves[0].values;
-            const std::vector<unsigned char>& fragment = shader.halves[1].values;
-            if (!vertex.empty())
+            for (std::size_t half = 0; half < call.valueCounts.size(); half++)
             {
-                SDL_PushGPUVertexUniformData(gpu.pCommands, 0, vertex.data(), (Uint32)vertex.size());
-            }
-            if (!fragment.empty())
-            {
-                SDL_PushGPUFragmentUniformData(gpu.pCommands, 0, fragment.data(), (Uint32)fragment.size());
+                const std::vector<unsigned char>& values = shader.halves[half].values;
+                gpu.values.insert(gpu.values.end(), values.begin(), values.end());
+                call.valueCounts[half] = values.size();
             }
             gpu.pushedShader = gpu.state.shader;
             shader.hasChanged = false;
+            CORE_ASSERT(gpu.values.size() >= call.firstValue);
+        }
+
+        void sendValues(const Call& call)
+        {
+            Device& gpu = device();
+            const std::size_t vertexCount = call.valueCounts[0];
+            const std::size_t fragmentCount = call.valueCounts[1];
+            CORE_ASSERT(gpu.pCommands != nullptr);
+            CORE_ASSERT(call.firstValue + vertexCount + fragmentCount <= gpu.values.size());
+            const unsigned char* pValues = gpu.values.data() + call.firstValue;
+            if (vertexCount > 0)
+            {
+                SDL_PushGPUVertexUniformData(gpu.pCommands, 0, pValues, (Uint32)vertexCount);
+            }
+            if (fragmentCount > 0)
+            {
+                SDL_PushGPUFragmentUniformData(gpu.pCommands, 0, pValues + vertexCount, (Uint32)fragmentCount);
+            }
+        }
+
+        void drawCall(const Call& call)
+        {
+            SDL_GPURenderPass* pPass = device().pPass;
+            CORE_ASSERT(pPass != nullptr);
+            CORE_ASSERT(call.what.count > 0 && call.what.copies > 0);
+            sendValues(call);
+            SDL_SetGPUViewport(pPass, &call.viewport);
+            SDL_SetGPUScissor(pPass, &call.scissor);
+            if (call.textureCount > 0)
+            {
+                SDL_BindGPUFragmentSamplers(pPass, 0, call.textures.data(), call.textureCount);
+            }
+            SDL_BindGPUVertexBuffers(pPass, 0, call.buffers.data(), call.bufferCount);
+            const Draw& what = call.what;
+            if (what.indexSize == IndexSize::NONE)
+            {
+                SDL_DrawGPUPrimitives(pPass, what.count, what.copies, what.first, 0);
+                return;
+            }
+            SDL_BindGPUIndexBuffer(pPass, &call.indices, what.indexSize == IndexSize::TWO_BYTES ? SDL_GPU_INDEXELEMENTSIZE_16BIT : SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            SDL_DrawGPUIndexedPrimitives(pPass, what.count, what.copies, what.first, what.firstVertex, 0);
+        }
+
+        void turnRightWayUp(Call& call, int height)
+        {
+            CORE_ASSERT(height > 0);
+            CORE_ASSERT(call.key.isRightWayUp == 0);
+            call.key.isRightWayUp = 1;
+            call.viewport.y = (float)height - call.viewport.y;
+            call.viewport.h = -call.viewport.h;
+            call.scissor.y = height - call.scissor.y - call.scissor.h;
         }
     }
 
@@ -181,42 +220,63 @@ namespace sdl_graphics
         }
     }
 
-    void clear(const Color& color)
+    void drawCalls(int screenHeight)
     {
-        (void)beginPass(Contents::CLEAR, color); // There's nothing to clear before a target has its textures
+        Device& gpu = device();
+        CORE_ASSERT(gpu.pPass != nullptr);
+        for (Call& call : gpu.calls)
+        {
+            if (screenHeight > 0)
+            {
+                turnRightWayUp(call, screenHeight);
+            }
+            SDL_GPUGraphicsPipeline* pPipeline = findPipeline(call.key);
+            if (pPipeline == nullptr)
+            {
+                sendValues(call); // The draws after it may count on them
+                continue;
+            }
+            if (pPipeline != gpu.pPipelineInUse)
+            {
+                SDL_BindGPUGraphicsPipeline(gpu.pPass, pPipeline);
+                gpu.pPipelineInUse = pPipeline;
+            }
+            drawCall(call);
+        }
+        gpu.calls.clear();
+        gpu.values.clear();
+        CORE_ASSERT(gpu.calls.empty());
     }
 
     void draw(const Geometry& geometry, const Draw& what)
     {
         Device& gpu = device();
         Shader* pShader = findShader(gpu.state.shader);
-        SDL_GPURenderPass* pPass = pShader != nullptr && what.count > 0 && what.copies > 0 ? pass() : nullptr;
-        if (pPass == nullptr || !applyView(pPass))
+        if (pShader == nullptr || what.count == 0 || what.copies == 0)
         {
             return;
         }
-        SDL_GPUGraphicsPipeline* pPipeline = findPipeline(geometry, what.primitive);
-        if (pPipeline == nullptr)
+        const bool isLate = gpu.isWindowDrawnLate && gpu.target == WINDOW;
+        if (isLate)
+        {
+            fitWindowTarget();
+        }
+        else if (pass() == nullptr)
         {
             return;
         }
-        if (pPipeline != gpu.pPipelineInUse)
-        {
-            SDL_BindGPUGraphicsPipeline(pPass, pPipeline);
-            gpu.pPipelineInUse = pPipeline;
-        }
-        applyUniforms(*pShader);
-        if (!applyTextures(pPass, *pShader) || !applyBuffers(pPass, *pShader, geometry, what.indexSize))
+        Call call{};
+        call.what = what;
+        if (!describeView(call) || !describeTextures(call, *pShader) || !describeBuffers(call, *pShader, geometry))
         {
             return;
         }
-        CORE_ASSERT(gpu.pPass == pPass);
-        CORE_ASSERT(gpu.pushedShader == gpu.state.shader);
-        if (what.indexSize == IndexSize::NONE)
+        call.key = describePipeline(geometry, what.primitive, *pShader);
+        describeValues(call, *pShader);
+        gpu.calls.push_back(call);
+        if (!isLate)
         {
-            SDL_DrawGPUPrimitives(pPass, what.count, what.copies, what.first, 0);
-            return;
+            drawCalls();
         }
-        SDL_DrawGPUIndexedPrimitives(pPass, what.count, what.copies, what.first, what.firstVertex, 0);
     }
 }

@@ -4,6 +4,8 @@
     python tools/android.py --get-tools     offers to download whatever Android pieces are missing
     python tools/android.py --check         only reports which are missing
     python tools/android.py run <game.apk>  installs it on the connected device, starts it and shows its log
+    python tools/android.py resume <game.apk>  leaves the game and comes back a few times, and reports any crash
+    python tools/android.py unlock          opens a window to draw a Quest's unlock pattern in
 
 The android preset's build runs "package" itself, which makes <game>.apk beside the game's library. Android Studio
 isn't needed: the app is put together from Google's command-line tools and a JDK, which this looks for in the usual
@@ -34,6 +36,11 @@ MIN_NDK = 27  # Older ones lack parts of C++20 that the code uses
 MIN_BUILD_TOOLS = 34
 MIN_JAVA = 17
 ACTIVITY = "org.cpptemplate.GameActivity"
+SECONDS_TO_START = 6
+SECONDS_AWAY = 5
+SECONDS_TO_UNLOCK = 3
+LOG_LINES = 50
+QUEST_DOTS = [(0, 1), (0, 2), (0, 3), (1, 0), (1, 4), (2, 1), (2, 2), (2, 3)]  # Rows and columns of its unlock pattern
 REPOSITORY = "https://dl.google.com/android/repository/"
 LICENSE = "https://developer.android.com/studio/terms"
 
@@ -260,6 +267,12 @@ def debug_key(env):
     return keystore
 
 
+# What a device needs to have, or stores don't offer it the app
+OPENGL_ES = """    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+"""
+VULKAN = """    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x400000" android:required="true" />
+"""
+
 # A headset starts an app with these in VR, rather than in a window; phones ignore them
 VR_FEATURES = """    <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" android:version="1" />
 """
@@ -309,11 +322,13 @@ def make_package(args):
     assets.mkdir(parents=True, exist_ok=True)
     configs = [assets / "game" / "config" / name for name in (f"{out.stem}.yaml", "game.yaml")]
     settings = read_settings(next((config for config in configs if config.exists()), configs[-1]))
-    is_vr = settings.get(("vr", "enabled")) == "true"
+    # SDL can't draw in a headset yet, so those games get a window there
+    is_vr = settings.get(("vr", "enabled")) == "true" and args.graphics == "opengl"
     size = VR_SIZE.format(width=settings.get(("window", "width"), "1280"), height=settings.get(("window", "height"), "720"))
     template = Path(args.manifest).read_text(encoding="utf8")
     manifest = work / "AndroidManifest.xml"
     filled = template.replace("@PACKAGE@", args.package).replace("@LABEL@", args.label)
+    filled = filled.replace("@GRAPHICS@", VULKAN if args.graphics == "sdl3" else OPENGL_ES)
     filled = filled.replace("@VR_FEATURES@", VR_FEATURES if is_vr else "").replace("@VR_CATEGORIES@", VR_CATEGORIES if is_vr else "")
     filled = filled.replace("@VR_SIZE@", size if is_vr else "").replace("@VR_DEVICES@", VR_DEVICES + VR_SPEED if is_vr else "")
     manifest.write_text(filled, encoding="utf8")
@@ -339,34 +354,152 @@ def connected_devices(adb):
     return [line.split()[0] for line in lines if line.strip().endswith("\tdevice")]
 
 
-def run_on_device(args):
-    adb, tools = find_adb(), find_build_tools()
-    if adb is None or tools is None:
+def is_locked(adb):
+    return "mDreamingLockscreen=true" in run(adb, "shell", "dumpsys", "window")
+
+
+def find_process(adb, package):
+    return subprocess.run([str(adb), "shell", "pidof", package], capture_output=True, text=True).stdout.strip()
+
+
+def find_device():
+    """Gives adb, or stops when nothing is plugged in."""
+    adb = find_adb()
+    if adb is None:
         sys.exit("Some Android tools are missing. Run python tools/android.py --get-tools, or install.bat on Windows.")
-    apk = Path(args.apk)
-    if not apk.exists():
-        sys.exit(f"{apk} doesn't exist yet. Build with the android preset first.")
     if not connected_devices(adb):
         sys.exit("No phone or headset is connected. Turn on developer mode and USB debugging on it, plug it in, and accept "
                  "the question it asks about this computer.")
+    return adb
+
+
+def find_pattern_dots(adb):
+    """Where each dot of a Quest's unlock pattern is on its lock screen, by row and column."""
+    screen = run(adb, "exec-out", "uiautomator", "dump", "/dev/tty")
+    view = re.search(r'<node[^>]*id/vr_lockpattern_view"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen)
+    if view is None:
+        sys.exit("There's no Quest unlock pattern on the device's screen, so unlock it by hand. PINs and phones don't work here.")
+    left, top, right, bottom = (int(number) for number in view.groups())
+    # From the layout in the headset's own lock screen: it's 200 units high, with a border, and the end dots are further in
+    scale = (bottom - top) / 200
+    side, edge = int(6 * scale + 0.5), int(10 * scale + 0.5)
+    width, height = (right - left - 2 * side) / 5, (bottom - top - 2 * edge) / 3
+    inwards = {0: 0.4, 4: -0.4}
+    return {(row, column): (round(left + side + width * (column + 0.5 + inwards.get(column, 0))), round(top + edge + height * (row + 0.5)))
+            for row, column in QUEST_DOTS}
+
+
+def draw_pattern(adb, places):
+    """Draws the pattern on the lock screen, once. Says whether that unlocked it."""
+    moves = [("DOWN", places[0])] + [("MOVE", place) for place in places] + [("UP", places[-1])]
+    commands = "".join(f"input touchscreen -d 0 motionevent {kind} {x} {y} </dev/null\n" for kind, (x, y) in moves)
+    # Sent this way rather than as arguments, which other programs on this computer could see
+    subprocess.run([str(adb), "shell"], input=commands.encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(SECONDS_TO_UNLOCK)
+    return not is_locked(adb)
+
+
+def unlock():
+    """Asks a person for the pattern each time: it's never saved, or taken from a file or an environment variable."""
+    try:
+        from unlock_window import UnlockWindow
+    except ImportError:
+        sys.exit("Python's tkinter is missing, which draws the window. On Linux it's the python3-tk package.")
+    adb = find_device()
+    if not is_locked(adb):
+        print("The device isn't locked.")
+        return
+    run(adb, "shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    time.sleep(1)
+    dots = find_pattern_dots(adb)
+    if not UnlockWindow(dots, lambda pattern: draw_pattern(adb, [dots[dot] for dot in pattern])).show():
+        sys.exit("The device is still locked.")
+    print("Unlocked.")
+
+
+def install(adb, apk):
+    """Puts an app on the device. Gives its ID."""
+    tools = find_build_tools()
+    if tools is None:
+        sys.exit("Some Android tools are missing. Run python tools/android.py --get-tools, or install.bat on Windows.")
+    apk = Path(apk)
+    if not apk.exists():
+        sys.exit(f"{apk} doesn't exist yet. Build with the android preset first.")
     package = re.search(r"\S+", run(tools / f"aapt2{EXE}", "dump", "packagename", apk))[0]
     print(f"Installing {apk.name}...", flush=True)
     result = subprocess.run([str(adb), "install", "-r", str(apk)], capture_output=True, text=True, errors="replace")
     if result.returncode != 0:
         hint = " It was signed by another computer, so uninstall it from the device first." if "UPDATE_INCOMPATIBLE" in result.stdout + result.stderr else ""
         sys.exit(f"Installing failed:{hint}\n{result.stdout}{result.stderr}")
-    run(adb, "logcat", "-c")
+    return package
+
+
+def start(adb, package):
     run(adb, "shell", "am", "start", "-n", f"{package}/{ACTIVITY}")
+
+
+def find_unlocked_device():
+    adb = find_device()
+    if is_locked(adb):
+        sys.exit("The device is locked, and a headset starts nothing while it is. Unlock it, or run python tools/android.py unlock.")
+    return adb
+
+
+def run_on_device(args):
+    adb = find_unlocked_device()
+    package = install(adb, args.apk)
+    run(adb, "logcat", "-c")
+    start(adb, package)
     if args.no_log:
         return
     print("Started. Its log follows; Ctrl+C stops showing it, and the game keeps running.", flush=True)
     time.sleep(1)  # The new process needs a moment before logcat can follow it by its id
-    pid = subprocess.run([str(adb), "shell", "pidof", package], capture_output=True, text=True).stdout.strip()
+    pid = find_process(adb, package)
     follow = ["--pid", pid] if pid else ["SDL:V", "SDL/APP:V", "AndroidRuntime:E", "DEBUG:V", "*:S"]
     try:
         subprocess.run([str(adb), "logcat", "-v", "brief", *follow])
     except KeyboardInterrupt:
         pass
+
+
+def test_resuming(args):
+    adb = find_unlocked_device()
+    package = install(adb, args.apk)
+    cover = install(adb, args.cover) if args.cover else None
+    if cover == package:
+        sys.exit("--cover needs a different game, as the same one only replaces it.")
+    run(adb, "logcat", "-c")
+    start(adb, package)
+    time.sleep(SECONDS_TO_START)
+    process = find_process(adb, package)
+    if not process:
+        sys.exit("The game didn't start, or ended by itself. python tools/android.py run shows its log.")
+    for time_away in range(1, args.times + 1):
+        # Never the sleep key, as that locks the device
+        if cover:
+            start(adb, cover)
+        else:
+            run(adb, "shell", "input", "keyevent", "KEYCODE_HOME")
+        time.sleep(SECONDS_AWAY)
+        if is_locked(adb):
+            sys.exit("The device locked itself, so the test stopped. Unlock it, then run this again.")
+        start(adb, package)
+        time.sleep(SECONDS_TO_START)
+        if find_process(adb, package) != process:
+            print(f"The game ended when left or come back to, on try {time_away}. Android's reason for it, then the log:")
+            ended = run(adb, "shell", "dumpsys", "activity", "exit-info", package)
+            print(next((line.strip() for line in ended.splitlines() if "reason=" in line), "Android gives none"))
+            log = run(adb, "logcat", "-d", "-v", "brief", "-b", "main,crash", "SDL:V", "SDL/APP:W", "SDL/GPU:W", "libc:F", "DEBUG:V", "AndroidRuntime:E", "*:S")
+            print("\n".join(log.splitlines()[-LOG_LINES:]))
+            sys.exit(1)
+        log = run(adb, "logcat", "-d", "--pid", process, "SDL:V", "*:S")
+        if min(log.count("surfaceDestroyed()"), log.count("surfaceCreated()") - 1) < time_away:
+            sys.exit(f"The device never hid the game or never showed it again, on try {time_away}, so this tested nothing. "
+                     "On a Quest, Home leaves windows showing: add --cover with another game built for VR.")
+        print(f"Left and came back, {time_away} of {args.times}", flush=True)
+    if cover:
+        run(adb, "shell", "am", "force-stop", cover)
+    print("No crash. Look at the device too, as this can't tell whether the picture is right.")
 
 
 def main():
@@ -383,15 +516,25 @@ def main():
     package.add_argument("--label", required=True)
     package.add_argument("--abi", required=True)
     package.add_argument("--strip", required=True)
+    package.add_argument("--graphics", choices=("opengl", "sdl3"), default="opengl", help="sdl3 is for Vulkan")
     package.add_argument("--out", required=True)
     install = commands.add_parser("run", help="install an app on the connected device and start it")
     install.add_argument("apk")
     install.add_argument("--no-log", action="store_true", help="don't show its log afterwards")
+    resume = commands.add_parser("resume", help="install an app, then leave it and come back a few times to see if it crashes")
+    resume.add_argument("apk")
+    resume.add_argument("--times", type=int, default=3)
+    resume.add_argument("--cover", metavar="APK", help="another game, built for VR, to hide this one with on a Quest, where Home doesn't")
+    commands.add_parser("unlock", help="open a window to draw a Quest's unlock pattern in")
     args = parser.parse_args()
     if args.command == "package":
         make_package(args)
     elif args.command == "run":
         run_on_device(args)
+    elif args.command == "resume":
+        test_resuming(args)
+    elif args.command == "unlock":
+        unlock()
     elif args.check or args.get_tools:
         is_ready = offer_tools(args.check)
         sys.exit(0 if is_ready or args.get_tools else 1)

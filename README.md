@@ -82,18 +82,23 @@ ImGui::GetIO().FontDefault = ImGui::GetIO().Fonts->AddFontFromFileTTF("assets/na
 - Shaders are written in HLSL, as `name.vert.hlsl` and `name.frag.hlsl` in a `shaders/` folder. Building the project turns any you've edited into the GLSL that OpenGL and browsers use, and into `.gpu` files for Direct3D 12 and Vulkan, in `shaders/generated/`. Commit them all. CI reports any that were edited but not converted.
 - Only editing shaders needs extra tools: dxc and SPIRV-Cross. The install script, `build.ps1` and `python tools/build_shaders.py --get-tools` ask before downloading them. A build in CLion can't ask, so it stops and says what to run.
 - `template_embed_shaders` builds a folder's shaders into a target as `shaders::NAME_VERT` and `shaders::NAME_FRAG`, for `engine::Shader`.
-- Copy an existing shader to start a new one: its numbered inputs and registers are the ones the engine uses. `Shader::set` finds a value by its name in the HLSL. A texture's sampler is named after it, as in `texture0` and `texture0Sampler`.
+- Copy an existing shader to start a new one: its numbered inputs and registers are the ones the engine uses. `Shader::set` finds a value by its name in the HLSL. A texture's sampler is named after it, as in `texture0` and `texture0Sampler`. In a fragment shader, don't count on which way up `SV_Position` and `ddy` are: with Vulkan on Android the window is the other way up from everything else.
 
 ## Direct3D 12 and Vulkan
 
-Desktop games draw with OpenGL unless you configure with `-DTEMPLATE_GRAPHICS=sdl3`. They then draw through SDL3: with Direct3D 12 or Vulkan on Windows, and Vulkan on Linux. Games need no changes. It's new, so OpenGL is still the default.
+Desktop and Android games draw with OpenGL unless you configure with `-DTEMPLATE_GRAPHICS=sdl3`. They then draw through SDL3: with Direct3D 12 or Vulkan on Windows, and Vulkan on Linux and Android. Games need no changes. It's new, so OpenGL is still the default.
 
 ```
 cmake --preset windows-release -B build/windows-release-sdl3 -DTEMPLATE_GRAPHICS=sdl3
 cmake --build build/windows-release-sdl3
+
+cmake --preset android -B build/android-sdl3 -DTEMPLATE_GRAPHICS=sdl3
+cmake --build build/android-sdl3
 ```
 
-- It has no VR yet, which needs a later version of SDL3, and doesn't measure how long the graphics card takes.
+- It has no VR yet, which needs a later version of SDL3, and doesn't measure how long the graphics card takes. On Android, a game with `vr: enabled: true` gets a window instead, so use OpenGL for VR on the Quest.
+- On a Quest 2 a frame of the sandbox's window takes about 7% less time with Vulkan than with OpenGL, and both can reach its 90 FPS. No phone has been tried yet.
+- `cmake/SdlDeps.cmake` corrects a mistake in SDL 3.4.22 that crashed Android games when the player came back to them.
 - Shaders have to go through `template_embed_shaders`, as GLSL text doesn't work here.
 - The environment variable `SDL_GPU_DRIVER` picks `direct3d12` or `vulkan`. `TEMPLATE_GRAPHICS_CHECKS=1` logs mistakes in how the graphics card is used, and is slow.
 - `libs/sdl_graphics` has its own version of the functions raylib draws through. Its `Graphics.h` knows nothing of raylib; only the `Rlgl` files do.
@@ -108,6 +113,8 @@ Each game is also an Android app, which runs on phones and, in a window, on Ques
 
 - `install.bat` offers to download the Android pieces that are missing, from Google: usually the NDK (748 MB), as the rest comes with Visual Studio or Android Studio. `python tools/android.py --get-tools` does the same on its own. A JDK 17 or newer is also needed. Android Studio isn't.
 - The `android` preset builds `<game>.apk` beside each game's library in `build/android`, so CLion can build it too. `python tools/android.py run <app.apk>` installs it on the phone or headset plugged in by USB, starts it and shows its log.
+- `python tools/android.py resume <app.apk>` starts the app, leaves it and comes back three times, and reports a crash. `--times` changes how many. Going Home doesn't hide a window on the Quest, so there add `--cover <other.apk>` with another game built for VR, which does. Both commands stop and say so if the device is locked.
+- `python tools/android.py unlock` unlocks a Quest from the computer. It opens a window with the same dots as the headset's lock screen; draw your unlock pattern there and press Unlock. It doesn't save the pattern, and doesn't work with PINs or phones.
 - The device needs developer mode and USB debugging. On a Quest, developer mode is turned on in Meta's phone app and needs a Meta developer account; then accept "Allow USB debugging" inside the headset.
 - On first start, and after each update, the app copies its data folders (`config/`, `assets/`) out to its own storage and runs the game there, so files are opened the same way as on desktop. Saved files and `frame_log.txt` go to the app's storage; `getWritableFolder()` says where.
 - A finger works as on the web (`engine::touch()`), and a Quest's controller points at the window like a finger. Sound stops while the app is in the background.

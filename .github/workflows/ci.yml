@@ -173,6 +173,11 @@ jobs:
       - name: Build
         run: cmake --build --preset android
 
+      - name: Build with Vulkan
+        run: |
+          cmake --preset android -B build/android-sdl3 -DTEMPLATE_GRAPHICS=sdl3
+          cmake --build build/android-sdl3
+
       - uses: actions/upload-artifact@v7
         with:
           name: android-apps

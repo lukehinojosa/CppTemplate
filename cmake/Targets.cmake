@@ -38,6 +38,7 @@ function(template_add_game target)
             --package "${TEMPLATE_ANDROID_ID}.${target}"
             --label "${target}"
             --abi "${ANDROID_ABI}"
+            --graphics "${TEMPLATE_GRAPHICS}"
             --strip "${CMAKE_STRIP}"
             --out "${binaryDir}/${target}.apk"
         COMMENT "Making ${target}.apk"

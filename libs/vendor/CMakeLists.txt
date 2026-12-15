@@ -33,7 +33,7 @@ if(NOT EMSCRIPTEN)
         target_compile_definitions(raylib PRIVATE TEMPLATE_SDL_GRAPHICS)
         target_link_libraries(raylib PRIVATE $<BUILD_INTERFACE:sdl_graphics>) # Not for installing, which we never do
     endif()
-    if(ANDROID)
+    if(ANDROID AND TEMPLATE_GRAPHICS STREQUAL "opengl")
         target_link_libraries(raylib PRIVATE GLESv3 EGL)
     endif()
     # Pasting more than this is cut short; raylib's own limit is 1024

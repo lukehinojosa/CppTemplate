@@ -27,7 +27,7 @@ option(TEMPLATE_VIDEO "Build libs/video: looping MPEG-1 clips (downloads pl_mpeg
 option(TEMPLATE_VR "Build VR for headsets, through OpenXR on Windows and WebXR in browsers" ON)
 option(CYCLONE_DOUBLE_PRECISION "Compile Cyclone with double instead of float" OFF)
 
-set(TEMPLATE_GRAPHICS opengl CACHE STRING "What draws on desktop: opengl, or sdl3 for Direct3D 12 and Vulkan (experimental)")
+set(TEMPLATE_GRAPHICS opengl CACHE STRING "What draws, except in browsers: opengl, or sdl3 for Direct3D 12 and Vulkan (experimental)")
 set_property(CACHE TEMPLATE_GRAPHICS PROPERTY STRINGS opengl sdl3)
 if(NOT TEMPLATE_GRAPHICS MATCHES "^(opengl|sdl3)$")
     message(FATAL_ERROR "TEMPLATE_GRAPHICS can be opengl or sdl3, not ${TEMPLATE_GRAPHICS}")
@@ -49,7 +49,6 @@ endif()
 
 if(ANDROID)
     set(OPENGL_VERSION "ES 3.0" CACHE STRING "What phones and standalone headsets have" FORCE)
-    set(TEMPLATE_GRAPHICS opengl CACHE STRING "OpenGL ES" FORCE)
     set(TEMPLATE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     set(TEMPLATE_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
     set(CMAKE_POSITION_INDEPENDENT_CODE ON) # A game is a library there, loaded by its Java side

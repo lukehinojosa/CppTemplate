@@ -7,6 +7,7 @@
 #include <rlgl.h>
 
 #include <core/Assert.h>
+#include <core/Platform.h>
 
 #include "OpenXrTools.h"
 #include "engine/Graphics.h"
@@ -142,16 +143,38 @@ namespace engine::openxr
         }
         eye.part.extent.width = std::clamp((int)std::round((float)eye.width * detail.scale), 1, mostWide);
         eye.part.extent.height = std::clamp((int)std::round((float)eye.height * detail.scale), 1, mostHigh);
-        // In the corner, as OpenGL ES can only copy a smoothed picture to the same place in another
-        eye.part.offset = { 0, 0 };
+        // In the middle, as headsets on computers differ on which way up they count. OpenGL ES can only copy a smoothed
+        // picture to the same place in another, so there it's in the corner.
+        eye.part.offset.x = core::IS_ANDROID ? 0 : (eye.width - eye.part.extent.width) / 2;
+        eye.part.offset.y = core::IS_ANDROID ? 0 : (eye.height - eye.part.extent.height) / 2;
+        return takePicture(eye);
+    }
 
-        XrSwapchainImageAcquireInfo acquireInfo{};
-        acquireInfo.type = XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO;
+    bool EyeImages::takePicture(Eye& eye)
+    {
+        CORE_ASSERT(eye.swapchain != XR_NULL_HANDLE);
+        CORE_ASSERT(eye.isTaken || !eye.isReady);
+        if (!eye.isTaken)
+        {
+            XrSwapchainImageAcquireInfo acquireInfo{};
+            acquireInfo.type = XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO;
+            eye.isTaken = worked(xrAcquireSwapchainImage(eye.swapchain, &acquireInfo, &eye.current), "Taking a picture to draw on");
+        }
+        if (!eye.isTaken || eye.isReady)
+        {
+            return eye.isReady;
+        }
         XrSwapchainImageWaitInfo waitInfo{};
         waitInfo.type = XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO;
         waitInfo.timeout = MAX_WAIT;
-        return worked(xrAcquireSwapchainImage(eye.swapchain, &acquireInfo, &eye.current), "Taking a picture to draw on") &&
-               worked(xrWaitSwapchainImage(eye.swapchain, &waitInfo), "Waiting for a picture to draw on");
+        const XrResult result = xrWaitSwapchainImage(eye.swapchain, &waitInfo);
+        if (result == XR_TIMEOUT_EXPIRED)
+        {
+            TraceLog(LOG_WARNING, "HEADSET: the next picture isn't free yet, so this frame is skipped");
+            return false; // OpenXR counts this as a success
+        }
+        eye.isReady = worked(result, "Waiting for a picture to draw on");
+        return eye.isReady;
     }
 
     bool EyeImages::open(Targets& targets, const EyeDetail& detail)
@@ -199,9 +222,12 @@ namespace engine::openxr
         }
         rlDrawRenderBatchActive();
         mAreOpen = false;
-        for (const Eye& eye : mEyes)
+        for (Eye& eye : mEyes)
         {
             CORE_ASSERT(eye.swapchain != XR_NULL_HANDLE);
+            CORE_ASSERT(eye.isTaken && eye.isReady);
+            eye.isTaken = false;
+            eye.isReady = false;
             XrSwapchainImageReleaseInfo info{};
             info.type = XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO;
             (void)worked(xrReleaseSwapchainImage(eye.swapchain, &info), "Handing over a picture"); // Ending the frame says if it's lost

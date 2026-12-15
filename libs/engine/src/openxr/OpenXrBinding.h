@@ -14,6 +14,7 @@ namespace engine::openxr
     struct InstanceNeeds
     {
         core::FixedVector<const char*, 4> extensions;
+        core::FixedVector<const char*, 4> wishes; // Extensions it can do without
         const void* pNext = nullptr; // Chained to the instance's creation details
     };
 

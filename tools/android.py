@@ -268,13 +268,16 @@ VR_CATEGORIES = """                <category android:name="com.oculus.intent.cat
 """
 
 
+# A headset that isn't named here may run the app as it would one made for the first Quest
+VR_DEVICES = """        <meta-data android:name="com.oculus.supportedDevices" android:value="quest2|questpro|quest3|quest3s" />
+"""
 # In VR the window only holds the menus, so it's kept at the game's window size rather than the whole headset's
 VR_SIZE = """            <meta-data android:name="org.cpptemplate.vr_size" android:value="{width}x{height}" />
 """
 
 
 def read_settings(settings):
-    """The "key: value" pairs one level into each section of game.yaml, by (section, key)."""
+    """The "key: value" pairs one level into each section of a game's settings file, by (section, key)."""
     found = {}
     if not settings.exists():
         return found
@@ -301,14 +304,15 @@ def make_package(args):
 
     assets = Path(args.assets)
     assets.mkdir(parents=True, exist_ok=True)
-    settings = read_settings(assets / "game" / "config" / "game.yaml")
+    configs = [assets / "game" / "config" / name for name in (f"{out.stem}.yaml", "game.yaml")]
+    settings = read_settings(next((config for config in configs if config.exists()), configs[-1]))
     is_vr = settings.get(("vr", "enabled")) == "true"
     size = VR_SIZE.format(width=settings.get(("window", "width"), "1280"), height=settings.get(("window", "height"), "720"))
     template = Path(args.manifest).read_text(encoding="utf8")
     manifest = work / "AndroidManifest.xml"
     filled = template.replace("@PACKAGE@", args.package).replace("@LABEL@", args.label)
     filled = filled.replace("@VR_FEATURES@", VR_FEATURES if is_vr else "").replace("@VR_CATEGORIES@", VR_CATEGORIES if is_vr else "")
-    filled = filled.replace("@VR_SIZE@", size if is_vr else "")
+    filled = filled.replace("@VR_SIZE@", size if is_vr else "").replace("@VR_DEVICES@", VR_DEVICES if is_vr else "")
     manifest.write_text(filled, encoding="utf8")
     unaligned = work / "unaligned.apk"
     run(tools / f"aapt2{EXE}", "link", "-o", unaligned, "--manifest", manifest, "-I", jar, "-A", assets,

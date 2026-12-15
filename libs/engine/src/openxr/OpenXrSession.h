@@ -35,8 +35,9 @@ namespace engine::openxr
         double getFrameSeconds() const { return mFrameSeconds; }
         // Whether the player's space was moved since the last frame, as when they recentre the headset
         [[nodiscard]] bool wasRecentred() const { return mWasRecentred; }
-        // The shortest the headset has asked for, as it may ask for longer ones while it fills in frames itself
-        double getShortestFrame() const { return mShortestFrame; }
+        // From the headset's rate when it has said that. Otherwise it's the shortest it has asked for, as it may ask for
+        // longer ones while it fills in frames itself.
+        double getShortestFrame() const { return mRate > 0.0f ? 1.0 / (double)mRate : mShortestFrame; }
         // Shows the eyes, or nothing when there's nothing to show. Does nothing without a frame.
         void endFrame(const Layers* pLayers);
 
@@ -65,6 +66,7 @@ namespace engine::openxr
         XrTime mRecentreTime = 0; // When the player's space is about to move, or 0
         double mFrameSeconds = 0.0;
         double mShortestFrame = 0.0;
+        float mRate = 0.0f; // Once the headset has said it changed
         int mFramesToSkip = 0; // Before the shortest frame counts, as a Quest starts at its home's faster rate
         bool mIsRunning = false;
         bool mIsAlive = false;

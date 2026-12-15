@@ -14,6 +14,8 @@
 #define XR_USE_GRAPHICS_API_OPENGL_ES
 #include <openxr/openxr_platform.h>
 
+#include "OpenXrTools.h"
+
 namespace engine::openxr
 {
     namespace
@@ -24,17 +26,6 @@ namespace engine::openxr
             JavaVM* pVm = nullptr;
             jobject activity = nullptr;
         };
-
-        // Functions that extensions add aren't exported by the loader, so they're looked up
-        template <typename Function>
-        XrResult findFunction(XrInstance instance, const char* pName, Function& function)
-        {
-            CORE_ASSERT(pName != nullptr);
-            PFN_xrVoidFunction pFound = nullptr;
-            const XrResult result = xrGetInstanceProcAddr(instance, pName, &pFound);
-            function = reinterpret_cast<Function>(pFound);
-            return XR_SUCCEEDED(result) && pFound == nullptr ? XR_ERROR_FUNCTION_UNSUPPORTED : result;
-        }
 
         bool findApp(AndroidApp& app)
         {
@@ -87,6 +78,8 @@ namespace engine::openxr
         android.applicationVM = app.pVm;
         android.applicationActivity = app.activity;
         needs.pNext = &android;
+        // On a computer the streaming software has its own setting for this, so only a headset by itself is asked
+        (void)needs.wishes.push(XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME);
         return CORE_ASSERT(needs.extensions.push(XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME)) &&
                CORE_ASSERT(needs.extensions.push(XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME));
     }

@@ -1,5 +1,10 @@
 #include "OpenXrSession.h"
 
+#include <algorithm>
+#include <cstring>
+#include <iterator>
+#include <vector>
+
 #include <raylib.h>
 
 #include <core/Assert.h>
@@ -15,6 +20,34 @@ namespace engine::openxr
         constexpr int MAX_EVENTS_PER_FRAME = 64;
         constexpr double SECONDS_PER_TICK = 1e-9;
         constexpr int FRAMES_TO_SETTLE = 10;
+
+        // Asking for an extension that isn't there would fail altogether
+        std::vector<const char*> listExtensions(const InstanceNeeds& needs)
+        {
+            CORE_ASSERT(!needs.extensions.empty());
+            std::vector<const char*> names(needs.extensions.begin(), needs.extensions.end());
+            uint32_t count = 0;
+            if (needs.wishes.empty() || XR_FAILED(xrEnumerateInstanceExtensionProperties(nullptr, 0, &count, nullptr)))
+            {
+                return names;
+            }
+            XrExtensionProperties blank{};
+            blank.type = XR_TYPE_EXTENSION_PROPERTIES;
+            std::vector<XrExtensionProperties> found(count, blank);
+            if (XR_FAILED(xrEnumerateInstanceExtensionProperties(nullptr, count, &count, found.data())))
+            {
+                return names;
+            }
+            std::copy_if(needs.wishes.begin(), needs.wishes.end(), std::back_inserter(names), [&found](const char* pName)
+            {
+                return std::any_of(found.begin(), found.end(), [pName](const XrExtensionProperties& extension)
+                {
+                    return std::strcmp(extension.extensionName, pName) == 0;
+                });
+            });
+            CORE_ASSERT(names.size() >= needs.extensions.size());
+            return names;
+        }
     }
 
     OpenXrSession::~OpenXrSession()
@@ -59,6 +92,7 @@ namespace engine::openxr
             TraceLog(LOG_INFO, "HEADSET: OpenXR can't be used here");
             return false;
         }
+        const std::vector<const char*> extensions = listExtensions(needs);
         XrInstanceCreateInfo info{};
         info.type = XR_TYPE_INSTANCE_CREATE_INFO;
         info.next = needs.pNext;
@@ -67,8 +101,8 @@ namespace engine::openxr
         info.applicationInfo.applicationVersion = 1;
         info.applicationInfo.engineVersion = 1;
         info.applicationInfo.apiVersion = XR_API_VERSION_1_0; // The oldest, which every headset's software has
-        info.enabledExtensionCount = (uint32_t)needs.extensions.size();
-        info.enabledExtensionNames = needs.extensions.data();
+        info.enabledExtensionCount = (uint32_t)extensions.size();
+        info.enabledExtensionNames = extensions.data();
         const XrResult result = xrCreateInstance(&info, &mInstance);
         if (XR_FAILED(result))
         {
@@ -154,6 +188,7 @@ namespace engine::openxr
             mIsAlive = mIsRunning;
             mDisplayTime = 0;
             mShortestFrame = 0.0;
+            mRate = 0.0f;
             mFramesToSkip = FRAMES_TO_SETTLE;
             break;
         }
@@ -201,6 +236,11 @@ namespace engine::openxr
             else if (event.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING)
             {
                 mRecentreTime = reinterpret_cast<const XrEventDataReferenceSpaceChangePending*>(&event)->changeTime;
+            }
+            else if (event.type == XR_TYPE_EVENT_DATA_DISPLAY_REFRESH_RATE_CHANGED_FB)
+            {
+                mRate = reinterpret_cast<const XrEventDataDisplayRefreshRateChangedFB*>(&event)->toDisplayRefreshRate;
+                TraceLog(LOG_INFO, "HEADSET: now running at %.0f Hz", (double)mRate);
             }
         }
     }

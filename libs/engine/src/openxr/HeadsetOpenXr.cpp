@@ -5,6 +5,7 @@
 #include "../HeadsetDevice.h"
 #include "EyeImages.h"
 #include "OpenXrInput.h"
+#include "OpenXrRates.h"
 #include "OpenXrSession.h"
 #include "OpenXrTools.h"
 
@@ -16,20 +17,35 @@ namespace engine
         class OpenXrHeadset : public HeadsetDevice
         {
         public:
-            [[nodiscard]] bool start(HeadsetOrigin origin, float) override
+            [[nodiscard]] bool start(HeadsetOrigin origin, float frameRate) override
             {
-                return mSession.start(origin) && mInput.start(mSession) && mImages.start(mSession);
+                CORE_ASSERT(frameRate >= 0.0f);
+                if (!mSession.start(origin) || !mInput.start(mSession) || !mImages.start(mSession))
+                {
+                    return false;
+                }
+                mRates.start(mSession.getInstance(), mSession.getSession());
+                mFixedRate = frameRate > 0.0f ? mRates.findNearest(frameRate) : 0.0f;
+                return true;
             }
 
             [[nodiscard]] bool isAlive() const override { return mSession.isAlive(); }
             [[nodiscard]] bool isPacing() const override { return mSession.isRunning(); }
+
+            [[nodiscard]] float findFrameRate(float atLeast) const override { return mRates.findFrom(atLeast); }
+            void askForFrameRate(float rate) override { mRates.ask(mSession.getSession(), rate); }
 
             void beginFrame(HeadsetFrame& frame) override
             {
                 frame.isShown = false;
                 frame.hands = {};
                 endFrame(); // Only if the last one was cut short
+                const bool wasRunning = mSession.isRunning();
                 mSession.readEvents();
+                if (mSession.isRunning() && !wasRunning && mFixedRate > 0.0f)
+                {
+                    askForFrameRate(mFixedRate);
+                }
                 if (!mSession.beginFrame())
                 {
                     return;
@@ -98,6 +114,8 @@ namespace engine
             openxr::OpenXrSession mSession;
             openxr::OpenXrInput mInput;
             openxr::EyeImages mImages;
+            openxr::OpenXrRates mRates;
+            float mFixedRate = 0.0f; // 0 when the game hasn't asked for one
             openxr::OpenXrSession::Eyes mEyes{};
         };
     }

@@ -91,7 +91,7 @@ namespace engine
 
         // False when this build has no VR, or there's no headset to be found; the log says which. Needs the window.
         // Browsers only let players start VR themselves, so there it puts an "Enter VR" button on the page, unless the
-        // player has just clicked something. The frame rate is for headsets in browsers, and 0 leaves it open.
+        // player has just clicked something. The frame rate is for Quest apps and browsers, and 0 leaves it open.
         [[nodiscard]] bool start(HeadsetOrigin origin, float frameRate = 0.0f);
         void stop();
 

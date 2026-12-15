@@ -88,7 +88,7 @@ Each game is also an Android app, which runs on phones and, in a window, on Ques
 
 On Windows, games run in any headset that works with OpenXR: through Virtual Desktop, SteamVR or Meta's own software. Set `vr: enabled: true` in `game.yaml`, or tick "VR headset" in the sandbox. Without a headset the game carries on in its window, and with one the window shows what the left eye sees.
 
-**On the Quest** the Android app runs in VR by itself, through OpenXR and OpenGL ES, when `vr: enabled: true` is set before building. Its window, which nobody sees, keeps the game's window size and holds the menus that float in front of the player. It runs at 72 frames a second for now, and the resolution goes down only from how late frames are, as phone graphics don't time their work reliably.
+**On the Quest** the Android app runs in VR by itself, through OpenXR and OpenGL ES, when `vr: enabled: true` is set before building. Its window, which nobody sees, keeps the game's window size and holds the menus that float in front of the player. The resolution goes down only from how late frames are, as phone graphics don't time their work reliably.
 
 **In browsers** the same games run through WebXR, in the Quest's own browser or a desktop one with a headset connected. With `vr: enabled: true`, or the sandbox's box ticked, an "Enter VR" button appears on the page when there's a headset, as browsers only let the player start VR. The page has to be on https or localhost; `.\build.ps1 -Web -Run -Lan` serves it so a headset can open it. The page itself shows nothing of what the headset sees, and pressing the left stick stands in for the menu button, which browsers keep for themselves.
 
@@ -96,7 +96,7 @@ On Windows, games run in any headset that works with OpenXR: through Virtual Des
 - The player's head starts at the camera and moves from there, so moving the camera moves the player. `vr: standing: true` puts the floor at the camera instead. The camera looking up or down is ignored, as tilting the world makes people ill. One unit is one metre.
 - The controllers count as a gamepad, so `Bindings` work as they are. `getHeadset()` gives what a gamepad hasn't got: `getHand()` for where each hand is and points, `getHead()`, and `rumble()`.
 - `FlyCamera::updateInHeadset()` flies with the left stick and turns in steps with the right.
-- Standalone headsets such as the Quest are far slower than a PC. In their browsers the game asks for a picture closer to the screen's own sharpness than the browser would choose. It starts at 72 frames a second and tries higher rates, such as 90 and 120, once the scene has been on time at full sharpness for a while; frames can be uneven for a second or two when one turns out to be too much. `vr: frame_rate:` sets a fixed rate instead.
+- Standalone headsets such as the Quest are far slower than a PC. In their browsers the game asks for a picture closer to the screen's own sharpness than the browser would choose. There and in a Quest app, it starts at 72 frames a second and tries higher rates, such as 90 and 120, once the scene has been on time at full sharpness for a while; frames can be uneven for a second or two when one turns out to be too much. `vr: frame_rate:` sets a fixed rate instead.
 - Everything is drawn twice at a high resolution, 60 to 120 times a second, so keep an eye on how much there is to draw.
 - `-DTEMPLATE_VR=OFF` leaves it out. The code for each kind of headset is behind `HeadsetDevice.h`: OpenXR's in `libs/engine/src/openxr/`, and WebXR's in `webxr/` beside it.
 

@@ -35,7 +35,7 @@
         android:hardwareAccelerated="true"
         android:enableOnBackInvokedCallback="false"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
-
+@VR_DEVICES@
         <activity android:name="org.cpptemplate.GameActivity"
             android:alwaysRetainTaskState="true"
             android:launchMode="singleInstance"

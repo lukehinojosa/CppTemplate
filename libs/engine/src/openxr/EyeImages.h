@@ -47,13 +47,15 @@ namespace engine::openxr
             core::FixedVector<unsigned int, MAX_IMAGES> framebuffers; // One around each of those
             DrawTarget draw; // Drawn into first, then copied to the headset's
             uint32_t current = 0; // Which texture is ours this frame
-            // How much of the picture is in use. It's kept in the middle, as headsets differ on which way up they count.
-            XrRect2Di part{};
+            bool isTaken = false; // Ours until it's handed over, even if a frame had to give up waiting for it
+            bool isReady = false; // To draw on
+            XrRect2Di part{}; // How much of the picture is in use
         };
 
         [[nodiscard]] static bool createEye(XrSession session, int64_t format, const XrViewConfigurationView& size, Eye& eye);
         [[nodiscard]] static bool wrapTextures(Eye& eye);
         [[nodiscard]] static bool openEye(Eye& eye, const EyeDetail& detail);
+        [[nodiscard]] static bool takePicture(Eye& eye);
 
         std::array<Eye, Headset::NUM_EYES> mEyes{};
         bool mAreOpen = false;

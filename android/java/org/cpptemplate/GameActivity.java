@@ -1,6 +1,9 @@
 package org.cpptemplate;
 
+import android.content.Context;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.os.Bundle;
 import android.content.res.AssetManager;
 import android.util.Log;
 
@@ -15,6 +18,7 @@ import java.util.Comparator;
 import java.util.stream.Stream;
 
 import org.libsdl.app.SDLActivity;
+import org.libsdl.app.SDLSurface;
 
 // Starts the game's main() from libmain.so, in a folder holding the files the app was built with
 public class GameActivity extends SDLActivity
@@ -34,6 +38,35 @@ public class GameActivity extends SDLActivity
     protected String getMainFunction()
     {
         return "main";
+    }
+
+    @Override
+    protected SDLSurface createSDLSurface(Context context)
+    {
+        SDLSurface surface = super.createSDLSurface(context);
+        String size = findVrSize();
+        String[] sides = size != null ? size.split("x") : new String[0];
+        if (sides.length == 2)
+        {
+            // A headset shows its own pictures for the eyes, so the window is only drawn on for the menus
+            surface.getHolder().setFixedSize(Integer.parseInt(sides[0]), Integer.parseInt(sides[1]));
+        }
+        return surface;
+    }
+
+    // The window size tools/android.py writes into a VR app, or null in any other
+    private String findVrSize()
+    {
+        try
+        {
+            ActivityInfo info = getPackageManager().getActivityInfo(getComponentName(), PackageManager.GET_META_DATA);
+            Bundle data = info.metaData;
+            return data != null ? data.getString("org.cpptemplate.vr_size") : null;
+        }
+        catch (PackageManager.NameNotFoundException e)
+        {
+            return null;
+        }
     }
 
     @Override

@@ -81,8 +81,8 @@ if(WIN32)
 else()
     target_sources(engine PRIVATE src/SwitchProNone.cpp)
 endif()
-# VR comes from the browser on the web. Elsewhere it needs OpenXR and the window's own graphics handles, which only
-# Windows has a file for so far.
+# VR comes from the browser on the web. Elsewhere it needs OpenXR and the window's own graphics handles, which Windows
+# and Android have a file each for.
 if(TEMPLATE_GRAPHICS STREQUAL "sdl3")
     message(STATUS "Headsets aren't supported with TEMPLATE_GRAPHICS=sdl3 yet, so VR is left out")
     target_sources(engine PRIVATE src/HeadsetNone.cpp)
@@ -97,6 +97,17 @@ elseif(TEMPLATE_VR AND WIN32)
         src/openxr/OpenXrTools.cpp
     )
     target_link_libraries(engine PRIVATE openxr_loader opengl32) # The session is given the window's OpenGL
+elseif(TEMPLATE_VR AND ANDROID)
+    include(${CMAKE_SOURCE_DIR}/cmake/VrDeps.cmake)
+    target_sources(engine PRIVATE
+        src/openxr/EyeImages.cpp
+        src/openxr/HeadsetOpenXr.cpp
+        src/openxr/OpenXrBindingOpenGlesAndroid.cpp
+        src/openxr/OpenXrInput.cpp
+        src/openxr/OpenXrSession.cpp
+        src/openxr/OpenXrTools.cpp
+    )
+    target_link_libraries(engine PRIVATE openxr_loader EGL) # The session is given the window's OpenGL ES
 elseif(TEMPLATE_VR AND EMSCRIPTEN)
     set(webXrLibrary ${CMAKE_CURRENT_SOURCE_DIR}/src/webxr/WebXr.js)
     target_sources(engine PRIVATE src/webxr/HeadsetWebXr.cpp)

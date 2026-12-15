@@ -65,7 +65,7 @@ cmake --build build/windows-release-sdl3
 
 ## Android phones and the Quest
 
-Each game is also an Android app, which runs on phones and, in a window, on Quest headsets. VR inside the Quest comes later.
+Each game is also an Android app, which runs on phones and, in a window, on Quest headsets. With `vr: enabled: true` in its `game.yaml` it's a VR app instead, which a Quest starts in VR (see VR headsets below).
 
 ```
 .\build.ps1 -Android -Run
@@ -87,6 +87,8 @@ Each game is also an Android app, which runs on phones and, in a window, on Ques
 ## VR headsets
 
 On Windows, games run in any headset that works with OpenXR: through Virtual Desktop, SteamVR or Meta's own software. Set `vr: enabled: true` in `game.yaml`, or tick "VR headset" in the sandbox. Without a headset the game carries on in its window, and with one the window shows what the left eye sees.
+
+**On the Quest** the Android app runs in VR by itself, through OpenXR and OpenGL ES, when `vr: enabled: true` is set before building. Its window, which nobody sees, keeps the game's window size and holds the menus that float in front of the player. It runs at 72 frames a second for now, and the resolution goes down only from how late frames are, as phone graphics don't time their work reliably.
 
 **In browsers** the same games run through WebXR, in the Quest's own browser or a desktop one with a headset connected. With `vr: enabled: true`, or the sandbox's box ticked, an "Enter VR" button appears on the page when there's a headset, as browsers only let the player start VR. The page has to be on https or localhost; `.\build.ps1 -Web -Run -Lan` serves it so a headset can open it. The page itself shows nothing of what the headset sees, and pressing the left stick stands in for the menu button, which browsers keep for themselves.
 

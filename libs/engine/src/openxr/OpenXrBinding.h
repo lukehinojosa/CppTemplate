@@ -10,8 +10,15 @@
 // that is. Each system and library has its own way, in its own file.
 namespace engine::openxr
 {
-    // The extension an instance needs for it
-    const char* getGraphicsExtension();
+    // What making an instance needs here, besides what every system needs
+    struct InstanceNeeds
+    {
+        core::FixedVector<const char*, 4> extensions;
+        const void* pNext = nullptr; // Chained to the instance's creation details
+    };
+
+    // Gets OpenXR's loader ready where it must be, and says what an instance needs. False when OpenXR can't be used.
+    [[nodiscard]] bool prepareInstance(InstanceNeeds& needs);
 
     // Makes a session that draws with the window's graphics, which must be current
     [[nodiscard]] XrResult createSession(XrInstance instance, XrSystemId system, XrSession& session);

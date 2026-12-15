@@ -14,6 +14,7 @@ namespace engine::openxr
         constexpr XrViewConfigurationType TWO_EYES = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
         constexpr int MAX_EVENTS_PER_FRAME = 64;
         constexpr double SECONDS_PER_TICK = 1e-9;
+        constexpr int FRAMES_TO_SETTLE = 10;
     }
 
     OpenXrSession::~OpenXrSession()
@@ -52,16 +53,22 @@ namespace engine::openxr
 
     bool OpenXrSession::createInstance()
     {
-        const char* pExtension = getGraphicsExtension();
+        InstanceNeeds needs;
+        if (!prepareInstance(needs))
+        {
+            TraceLog(LOG_INFO, "HEADSET: OpenXR can't be used here");
+            return false;
+        }
         XrInstanceCreateInfo info{};
         info.type = XR_TYPE_INSTANCE_CREATE_INFO;
+        info.next = needs.pNext;
         copyName(info.applicationInfo.applicationName, sizeof(info.applicationInfo.applicationName), "CppTemplate game");
         copyName(info.applicationInfo.engineName, sizeof(info.applicationInfo.engineName), "CppTemplate");
         info.applicationInfo.applicationVersion = 1;
         info.applicationInfo.engineVersion = 1;
         info.applicationInfo.apiVersion = XR_API_VERSION_1_0; // The oldest, which every headset's software has
-        info.enabledExtensionCount = 1;
-        info.enabledExtensionNames = &pExtension;
+        info.enabledExtensionCount = (uint32_t)needs.extensions.size();
+        info.enabledExtensionNames = needs.extensions.data();
         const XrResult result = xrCreateInstance(&info, &mInstance);
         if (XR_FAILED(result))
         {
@@ -147,6 +154,7 @@ namespace engine::openxr
             mIsAlive = mIsRunning;
             mDisplayTime = 0;
             mShortestFrame = 0.0;
+            mFramesToSkip = FRAMES_TO_SETTLE;
             break;
         }
         case XR_SESSION_STATE_STOPPING:
@@ -227,7 +235,11 @@ namespace engine::openxr
             mRecentreTime = 0;
         }
         const double period = (double)state.predictedDisplayPeriod * SECONDS_PER_TICK;
-        if (period > 0.0 && (mShortestFrame <= 0.0 || period < mShortestFrame))
+        if (mFramesToSkip > 0)
+        {
+            mFramesToSkip--;
+        }
+        else if (period > 0.0 && (mShortestFrame <= 0.0 || period < mShortestFrame))
         {
             mShortestFrame = period;
         }

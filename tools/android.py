@@ -260,6 +260,35 @@ def debug_key(env):
     return keystore
 
 
+# A headset starts an app with these in VR, rather than in a window; phones ignore them
+VR_FEATURES = """    <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" android:version="1" />
+"""
+VR_CATEGORIES = """                <category android:name="com.oculus.intent.category.VR" />
+                <category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />
+"""
+
+
+# In VR the window only holds the menus, so it's kept at the game's window size rather than the whole headset's
+VR_SIZE = """            <meta-data android:name="org.cpptemplate.vr_size" android:value="{width}x{height}" />
+"""
+
+
+def read_settings(settings):
+    """The "key: value" pairs one level into each section of game.yaml, by (section, key)."""
+    found = {}
+    if not settings.exists():
+        return found
+    section = ""
+    for line in settings.read_text(encoding="utf8", errors="replace").splitlines():
+        if re.match(r"\S", line):
+            section = line.split(":")[0].strip()
+            continue
+        pair = re.match(r"\s+(\w+):\s*([^#\s]+)", line)
+        if pair:
+            found[(section, pair.group(1))] = pair.group(2)
+    return found
+
+
 def make_package(args):
     tools, jar, jdk = find_build_tools(), find_platform(), find_java()
     if tools is None or jar is None or jdk is None:
@@ -270,11 +299,17 @@ def make_package(args):
     work.mkdir(parents=True, exist_ok=True)
     dex = make_dex(args.java, jar, tools, env, work)
 
-    template = Path(args.manifest).read_text(encoding="utf8")
-    manifest = work / "AndroidManifest.xml"
-    manifest.write_text(template.replace("@PACKAGE@", args.package).replace("@LABEL@", args.label), encoding="utf8")
     assets = Path(args.assets)
     assets.mkdir(parents=True, exist_ok=True)
+    settings = read_settings(assets / "game" / "config" / "game.yaml")
+    is_vr = settings.get(("vr", "enabled")) == "true"
+    size = VR_SIZE.format(width=settings.get(("window", "width"), "1280"), height=settings.get(("window", "height"), "720"))
+    template = Path(args.manifest).read_text(encoding="utf8")
+    manifest = work / "AndroidManifest.xml"
+    filled = template.replace("@PACKAGE@", args.package).replace("@LABEL@", args.label)
+    filled = filled.replace("@VR_FEATURES@", VR_FEATURES if is_vr else "").replace("@VR_CATEGORIES@", VR_CATEGORIES if is_vr else "")
+    filled = filled.replace("@VR_SIZE@", size if is_vr else "")
+    manifest.write_text(filled, encoding="utf8")
     unaligned = work / "unaligned.apk"
     run(tools / f"aapt2{EXE}", "link", "-o", unaligned, "--manifest", manifest, "-I", jar, "-A", assets,
         "--min-sdk-version", MIN_SDK, "--target-sdk-version", TARGET_SDK, "--version-code", "1", "--version-name", "1.0")
@@ -289,7 +324,7 @@ def make_package(args):
     keystore = debug_key(env)
     run(tools / f"apksigner{BAT}", "sign", "--ks", keystore, "--ks-pass", "pass:android", "--ks-key-alias", "androiddebugkey",
         "--key-pass", "pass:android", "--out", out, aligned, env=env)
-    print(f"Made {out.name}")
+    print(f"Made {out.name}" + (", which starts in VR on a headset" if is_vr else ""))
 
 
 def connected_devices(adb):

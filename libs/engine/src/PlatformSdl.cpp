@@ -295,7 +295,8 @@ namespace engine::platform
 
     bool hasGpuTimer()
     {
-        return !core::IS_ANDROID || SDL_GL_ExtensionSupported("GL_EXT_disjoint_timer_query");
+        // Phone graphics report its times wrongly, the Quest's even giving negative ones
+        return !core::IS_ANDROID;
     }
 
     int refreshRate()

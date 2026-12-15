@@ -25,9 +25,10 @@ extern "C"
 
 namespace engine::openxr
 {
-    const char* getGraphicsExtension()
+    bool prepareInstance(InstanceNeeds& needs)
     {
-        return XR_KHR_OPENGL_ENABLE_EXTENSION_NAME;
+        CORE_ASSERT(needs.extensions.empty());
+        return CORE_ASSERT(needs.extensions.push(XR_KHR_OPENGL_ENABLE_EXTENSION_NAME));
     }
 
     XrResult createSession(XrInstance instance, XrSystemId system, XrSession& session)

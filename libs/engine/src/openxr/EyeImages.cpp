@@ -142,8 +142,8 @@ namespace engine::openxr
         }
         eye.part.extent.width = std::clamp((int)std::round((float)eye.width * detail.scale), 1, mostWide);
         eye.part.extent.height = std::clamp((int)std::round((float)eye.height * detail.scale), 1, mostHigh);
-        eye.part.offset.x = (eye.width - eye.part.extent.width) / 2;
-        eye.part.offset.y = (eye.height - eye.part.extent.height) / 2;
+        // In the corner, as OpenGL ES can only copy a smoothed picture to the same place in another
+        eye.part.offset = { 0, 0 };
 
         XrSwapchainImageAcquireInfo acquireInfo{};
         acquireInfo.type = XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO;

@@ -65,6 +65,7 @@ namespace engine::openxr
         XrTime mRecentreTime = 0; // When the player's space is about to move, or 0
         double mFrameSeconds = 0.0;
         double mShortestFrame = 0.0;
+        int mFramesToSkip = 0; // Before the shortest frame counts, as a Quest starts at its home's faster rate
         bool mIsRunning = false;
         bool mIsAlive = false;
         bool mIsFrameOpen = false;

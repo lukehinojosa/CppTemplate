@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- tools/android.py fills in the app's ID and name. Android's SDL project has more it can ask for, such as the
-     camera or the microphone. -->
+<!-- tools/android.py fills in the app's ID and name, and the VR parts when the game's game.yaml turns VR on. Android's
+     SDL project has more it can ask for, such as the camera or the microphone. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="@PACKAGE@"
     android:installLocation="auto">
@@ -15,6 +15,19 @@
     <!-- For playing on a network -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- How OpenXR's loader finds the headset's software -->
+    <uses-permission android:name="org.khronos.openxr.permission.OPENXR" />
+    <uses-permission android:name="org.khronos.openxr.permission.OPENXR_SYSTEM" />
+    <queries>
+        <provider android:authorities="org.khronos.openxr.runtime_broker;org.khronos.openxr.system_runtime_broker" />
+        <intent>
+            <action android:name="org.khronos.openxr.OpenXRRuntimeService" />
+        </intent>
+        <intent>
+            <action android:name="org.khronos.openxr.OpenXRApiLayerService" />
+        </intent>
+    </queries>
+@VR_FEATURES@
     <application android:label="@LABEL@"
         android:allowBackup="true"
         android:appCategory="game"
@@ -31,10 +44,10 @@
             android:exported="true">
             <!-- The size a Quest's window starts at, in landscape; phones fill the screen -->
             <layout android:defaultWidth="1280dp" android:defaultHeight="720dp" />
-            <intent-filter>
+@VR_SIZE@            <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+@VR_CATEGORIES@            </intent-filter>
         </activity>
     </application>
 </manifest>

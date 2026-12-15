@@ -26,7 +26,8 @@ namespace engine::openxr
         EyeImages(const EyeImages&) = delete;
         EyeImages& operator=(const EyeImages&) = delete;
 
-        [[nodiscard]] bool start(const OpenXrSession& session);
+        // The sharpest is how many times as wide and high as the headset recommends it may ever be drawn
+        [[nodiscard]] bool start(const OpenXrSession& session, float sharpest);
 
         // Takes the next picture for each eye
         [[nodiscard]] bool open(Targets& targets, const EyeDetail& detail);
@@ -45,7 +46,7 @@ namespace engine::openxr
         struct Eye
         {
             XrSwapchain swapchain = XR_NULL_HANDLE;
-            int width = 0;
+            int width = 0; // With room for the sharpest
             int height = 0;
             TextureList textures; // The headset's own
             core::FixedVector<unsigned int, MAX_IMAGES> framebuffers; // One around each of those
@@ -68,6 +69,7 @@ namespace engine::openxr
 
         std::array<Eye, Headset::NUM_EYES> mEyes{}; // Only the first is used when they're together
         bool mAreTogether = false;
+        float mSharpest = 1.0f; // Times what the headset recommends
         bool mAreOpen = false;
     };
 }

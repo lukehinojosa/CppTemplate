@@ -114,6 +114,7 @@ namespace engine
         // Lowers or raises the resolution to suit what the last few frames took
         void startRates();
         void adjustFrameRate();
+        void resetResolution(int framesToSettle);
         void adjustResolution();
         void draw();
         // Draws the window's views, at another resolution or smoothness if the quality asks for it

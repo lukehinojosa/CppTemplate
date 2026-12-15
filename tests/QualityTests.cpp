@@ -156,3 +156,58 @@ TEST_CASE("Views drawn into a smaller target keep their share of it, and neighbo
     CHECK(right.area.x + right.area.width == 897.0f);
     CHECK(left.area.height == 505.0f);
 }
+
+namespace
+{
+    // A headset that only says about once a second how long its card took, which is this many budgets at full resolution
+    void wear(engine::ResolutionScaler& scaler, double loadAtFull, int seconds)
+    {
+        for (int i = 0; i < seconds; i++)
+        {
+            double load = 0.0;
+            for (int frame = 0; frame < 60; frame++)
+            {
+                load = loadAtFull * (double)(scaler.getScale() * scaler.getScale());
+                scaler.updateWithoutTimer(load > 1.0 ? load * BUDGET : BUDGET, BUDGET);
+            }
+            scaler.noteGpuTime(load * BUDGET, BUDGET);
+        }
+    }
+}
+
+TEST_CASE("A headset with time to spare is drawn sharper than usual, up to a limit")
+{
+    engine::ResolutionScaler scaler;
+    scaler.reset(1.0f, 0, 1.3f);
+    wear(scaler, 0.3, 30);
+    CHECK(scaler.getScale() == 1.3f);
+    scaler.reset(1.0f);
+    wear(scaler, 0.3, 30);
+    CHECK(scaler.getScale() == 1.0f);
+}
+
+TEST_CASE("Being sharper than usual is only as much as there's room for, and given up when there's none")
+{
+    engine::ResolutionScaler scaler;
+    scaler.reset(1.0f, 0, 1.3f);
+    wear(scaler, 0.7, 60);
+    const float settled = scaler.getScale();
+    CHECK(settled > 1.0f);
+    CHECK(0.7f * settled * settled < 1.0f);
+    wear(scaler, 0.7, 600);
+    CHECK(scaler.getScale() == settled);
+    wear(scaler, 0.98, 10);
+    CHECK(scaler.getScale() == 1.0f);
+    wear(scaler, 1.5, 10);
+    CHECK(scaler.getScale() < 1.0f);
+}
+
+TEST_CASE("One hitch doesn't take the extra sharpness away")
+{
+    engine::ResolutionScaler scaler;
+    scaler.reset(1.0f, 0, 1.3f);
+    wear(scaler, 0.3, 30);
+    scaler.updateWithoutTimer(BUDGET * 30.0, BUDGET);
+    wear(scaler, 0.3, 1);
+    CHECK(scaler.getScale() == 1.3f);
+}

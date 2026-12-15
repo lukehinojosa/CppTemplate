@@ -17,7 +17,7 @@ namespace engine
     {
         QualityLevel level = QualityLevel::HIGH; // The one it started as, for showing in a menu
         float resolution = 1.0f; // Of the 3D scene each way, from LOWEST_RESOLUTION to 1. The GUI always stays sharp.
-        bool autoResolution = true; // Drops below that while the graphics card can't keep up
+        bool autoResolution = true; // Drops below that while the graphics card can't keep up, or from 1 goes past it on a Quest
         int edgeSamples = 4; // 1, 2 or 4; more makes edges smoother
         int shadowMapSize = 2048; // For Lighting::setShadowMapSize(); 0 turns shadows off
         float drawDistance = 4000.0f; // Nothing further is drawn. Games can skip things beyond it to save more.
@@ -37,19 +37,26 @@ namespace engine
     class ResolutionScaler
     {
     public:
-        // The most it may use, which it goes back to, and how many frames to let things settle first
-        void reset(float highest, int framesToSettle = 0);
+        // The most it may use, which it goes back to, and how many frames to let things settle first. With noteGpuTime()
+        // it can go past that, up to the sharpest.
+        void reset(float highest, int framesToSettle = 0, float sharpest = 0.0f);
 
         // Call each frame with how long the card took, how long the frame lasted, and how long it should have
         void update(double gpuSeconds, double frameSeconds, double budgetSeconds);
         // For when nothing says how long the card took: lowers it to see whether that helps, and undoes it if not
         void updateWithoutTimer(double frameSeconds, double budgetSeconds);
+        // Goes with updateWithoutTimer(), where the time comes too seldom for update(). Goes past the highest while this
+        // shows room for it.
+        void noteGpuTime(double gpuSeconds, double budgetSeconds);
         float getScale() const { return mScale; }
+        // The most getScale() can be
+        float getSharpest() const { return mSharpest; }
 
     private:
         void decide(float load, bool isLate);
         void decideWithoutTimer(float lateness);
         void tryLower(float lateness);
+        void setPastHighest(float scale);
 
         float mHighest = 1.0f;
         float mScale = 1.0f;
@@ -66,5 +73,12 @@ namespace engine
         int mCalmNeeded = 15; // Grows each time going up turns out to be too much
         int mChecksToWait = 0;
         bool mHasJustRisen = false;
+
+        // Past the highest
+        float mSharpest = 1.0f;
+        int mReadingsToIgnore = 0; // Which still cover frames from before a change
+        int mRoomyReadings = 0;
+        int mRoomyNeeded = 2; // Grows each time it turns out to be too much
+        int mLateChecks = 0;
     };
 }

@@ -251,7 +251,7 @@ namespace engine
         CORE_ASSERT(mConfig.targetFps >= 0);
         mIsHeadsetPacing = isHeadset;
         // What suited the window says nothing about the headset, whose first frames are often late
-        mScaler.reset(mConfig.quality.resolution, FRAMES_TO_SETTLE);
+        resetResolution(FRAMES_TO_SETTLE);
         startRates();
         if (core::IS_WEB)
         {
@@ -277,8 +277,18 @@ namespace engine
         CORE_ASSERT(quality.edgeSamples >= 1 && quality.shadowMapSize >= 0);
         CORE_ASSERT((double)quality.drawDistance > rlGetCullDistanceNear());
         mConfig.quality = quality;
-        mScaler.reset(quality.resolution);
+        resetResolution(0);
         rlSetClipPlanes(rlGetCullDistanceNear(), (double)quality.drawDistance);
+    }
+
+    void Game::resetResolution(int framesToSettle)
+    {
+        const Quality& quality = mConfig.quality;
+        // Anyone who chose less than the usual doesn't want more than it
+        const bool canPass = quality.autoResolution && quality.resolution >= 1.0f && mIsHeadsetPacing;
+        mScaler.reset(quality.resolution, framesToSettle, canPass ? mHeadset.getSharpest() : quality.resolution);
+        CORE_ASSERT(mScaler.getScale() > 0.0f);
+        CORE_ASSERT(mScaler.getScale() <= mScaler.getSharpest());
     }
 
     void Game::startRates()
@@ -313,7 +323,7 @@ namespace engine
         {
             TraceLog(LOG_INFO, "GAME: asking the headset for %.0f Hz", (double)rate);
             mHeadset.askForFrameRate(rate);
-            mScaler.reset(mConfig.quality.resolution, FRAMES_TO_SETTLE);
+            resetResolution(FRAMES_TO_SETTLE);
         }
         CORE_ASSERT(mScaler.getScale() > 0.0f);
     }
@@ -326,7 +336,12 @@ namespace engine
             // Only a headset says how long a frame should last
             if (mConfig.quality.autoResolution && mHeadset.isShown() && mHeadset.getBudgetSeconds() > 0.0)
             {
-                mScaler.updateWithoutTimer(mHeadset.getFrameSeconds(), mHeadset.getBudgetSeconds());
+                const double budget = mHeadset.getBudgetSeconds();
+                mScaler.updateWithoutTimer(mHeadset.getFrameSeconds(), budget);
+                if (mHeadset.getGpuSeconds() > 0.0)
+                {
+                    mScaler.noteGpuTime(mHeadset.getGpuSeconds() / HEADSET_SHARE, budget);
+                }
             }
             return;
         }
@@ -432,7 +447,7 @@ namespace engine
         drawGui();
         mPanel.endLayer();
 
-        const EyeDetail detail = { mConfig.quality.resolution, mScaler.getScale(), mConfig.quality.edgeSamples };
+        const EyeDetail detail = { mScaler.getSharpest(), mScaler.getScale(), mConfig.quality.edgeSamples };
         // A menu may just have turned VR off
         mViews.clear();
         if (!mHeadset.isShown() || !mHeadset.openEyes(mCamera, mViews, detail))

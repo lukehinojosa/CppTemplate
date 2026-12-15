@@ -278,6 +278,19 @@ namespace engine
         return mpFrame->shortest;
     }
 
+    double Headset::getGpuSeconds() const
+    {
+        CORE_ASSERT(mpFrame->gpuSeconds >= 0.0);
+        return isShown() ? mpFrame->gpuSeconds : 0.0;
+    }
+
+    float Headset::getSharpest() const
+    {
+        const float sharpest = mIsStarted ? mpDevice->getSharpest() : 1.0f;
+        CORE_ASSERT(sharpest >= 1.0f);
+        return sharpest;
+    }
+
     float Headset::findFrameRate(float atLeast) const
     {
         CORE_ASSERT(atLeast >= 0.0f);

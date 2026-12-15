@@ -137,6 +137,10 @@ namespace engine
         double getFrameSeconds() const;
         // How long a frame lasts when the game keeps up
         double getBudgetSeconds() const;
+        // How long its graphics card has needed for each frame lately. 0 when it doesn't say, or has nothing new to say.
+        double getGpuSeconds() const;
+        // How many times its usual resolution it can be drawn at each way, when there's time to spare
+        float getSharpest() const;
         // The lowest frame rate it can be asked for from this one up, or 0 if there's none
         [[nodiscard]] float findFrameRate(float atLeast) const;
         void askForFrameRate(float rate);

@@ -57,9 +57,9 @@ namespace engine::openxr
         }
     }
 
-    bool EyeImages::start(const OpenXrSession& session)
+    bool EyeImages::start(const OpenXrSession& session, float sharpest)
     {
-        if (!CORE_ASSERT(session.getSession() != XR_NULL_HANDLE))
+        if (!CORE_ASSERT(session.getSession() != XR_NULL_HANDLE) || !CORE_ASSERT(sharpest >= 1.0f))
         {
             return false;
         }
@@ -79,6 +79,7 @@ namespace engine::openxr
         }
         CORE_ASSERT(count == sizes.size());
         mAreTogether = bothEyes::isPossible();
+        mSharpest = sharpest;
         const std::span<Eye> eyes = getUsed();
         for (std::size_t i = 0; i < eyes.size(); i++)
         {
@@ -87,7 +88,7 @@ namespace engine::openxr
                 return false;
             }
         }
-        TraceLog(LOG_INFO, "HEADSET: drawing %dx%d for each eye", mEyes[0].width, mEyes[0].height);
+        TraceLog(LOG_INFO, "HEADSET: drawing up to %dx%d for each eye", mEyes[0].width, mEyes[0].height);
         return true;
     }
 
@@ -100,8 +101,8 @@ namespace engine::openxr
         info.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | XR_SWAPCHAIN_USAGE_SAMPLED_BIT;
         info.format = format;
         info.sampleCount = 1;
-        info.width = size.recommendedImageRectWidth;
-        info.height = size.recommendedImageRectHeight;
+        info.width = std::min((uint32_t)std::ceil((float)size.recommendedImageRectWidth * mSharpest), size.maxImageRectWidth);
+        info.height = std::min((uint32_t)std::ceil((float)size.recommendedImageRectHeight * mSharpest), size.maxImageRectHeight);
         info.faceCount = 1;
         info.arraySize = mAreTogether ? (uint32_t)Headset::NUM_EYES : 1;
         info.mipCount = 1;
@@ -167,16 +168,18 @@ namespace engine::openxr
     bool EyeImages::openEye(Eye& eye, const EyeDetail& detail) const
     {
         CORE_ASSERT(eye.width > 0 && eye.height > 0);
-        CORE_ASSERT(detail.scale > 0.0f && detail.scale <= detail.highest && detail.highest <= 1.0f);
-        const int mostWide = std::max(1, (int)std::ceil((float)eye.width * detail.highest));
-        const int mostHigh = std::max(1, (int)std::ceil((float)eye.height * detail.highest));
+        CORE_ASSERT(detail.scale > 0.0f && detail.scale <= detail.highest && detail.highest <= mSharpest);
+        const float wide = (float)eye.width / mSharpest;
+        const float high = (float)eye.height / mSharpest;
+        const int mostWide = std::clamp((int)std::ceil(wide * detail.highest), 1, eye.width);
+        const int mostHigh = std::clamp((int)std::ceil(high * detail.highest), 1, eye.height);
         if (mAreTogether ? !wrapTogether(eye, detail.samples)
                          : !eye.draw.fit(mostWide, mostHigh, detail.samples, graphics::Colors::SRGB))
         {
             return false;
         }
-        eye.part.extent.width = std::clamp((int)std::round((float)eye.width * detail.scale), 1, mostWide);
-        eye.part.extent.height = std::clamp((int)std::round((float)eye.height * detail.scale), 1, mostHigh);
+        eye.part.extent.width = std::clamp((int)std::round(wide * detail.scale), 1, mostWide);
+        eye.part.extent.height = std::clamp((int)std::round(high * detail.scale), 1, mostHigh);
         // In the middle, as headsets on computers differ on which way up they count. OpenGL ES can only copy a smoothed
         // picture to the same place in another, so there it's in the corner.
         eye.part.offset.x = core::IS_ANDROID ? 0 : (eye.width - eye.part.extent.width) / 2;

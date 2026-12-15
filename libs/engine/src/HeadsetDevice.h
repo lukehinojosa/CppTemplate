@@ -24,6 +24,7 @@ namespace engine
         bool wasRecentred = false; // The player's space has moved since the last one
         double seconds = 0.0; // Since the last one
         double shortest = 0.0; // How long each lasts when nothing is late
+        double gpuSeconds = 0.0; // What the graphics card has needed lately, or 0 when there's nothing new to say
         Pose head;
         std::array<HeadsetEye, Headset::NUM_EYES> eyes{};
         bool areEyesTogether = false; // In one target, to be drawn at once
@@ -49,6 +50,9 @@ namespace engine
         // For kinds that let the game choose: the lowest rate from this one up, or 0 if there's none
         [[nodiscard]] virtual float findFrameRate(float) const { return 0.0f; }
         virtual void askForFrameRate(float) {}
+
+        // How many times the usual resolution it can be drawn at each way
+        [[nodiscard]] virtual float getSharpest() const { return 1.0f; }
 
         virtual void beginFrame(HeadsetFrame& frame) = 0;
         // Reads where the eyes are as late as possible, and gets something to draw them into

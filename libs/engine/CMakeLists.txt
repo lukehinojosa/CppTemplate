@@ -92,6 +92,7 @@ elseif(TEMPLATE_VR AND WIN32)
         src/openxr/EyeImages.cpp
         src/openxr/HeadsetOpenXr.cpp
         src/openxr/OpenXrBindingOpenGlWindows.cpp
+        src/openxr/OpenXrGpuTime.cpp
         src/openxr/OpenXrInput.cpp
         src/openxr/OpenXrRates.cpp
         src/openxr/OpenXrSession.cpp
@@ -104,6 +105,7 @@ elseif(TEMPLATE_VR AND ANDROID)
         src/openxr/EyeImages.cpp
         src/openxr/HeadsetOpenXr.cpp
         src/openxr/OpenXrBindingOpenGlesAndroid.cpp
+        src/openxr/OpenXrGpuTime.cpp
         src/openxr/OpenXrInput.cpp
         src/openxr/OpenXrRates.cpp
         src/openxr/OpenXrSession.cpp

@@ -5,6 +5,7 @@
 #include "../BothEyes.h"
 #include "../HeadsetDevice.h"
 #include "EyeImages.h"
+#include "OpenXrGpuTime.h"
 #include "OpenXrInput.h"
 #include "OpenXrRates.h"
 #include "OpenXrSession.h"
@@ -14,6 +15,9 @@ namespace engine
 {
     namespace
     {
+        // About as many pixels as a Quest's screens have, as what it recommends is fewer
+        constexpr float SHARPEST = 1.3f;
+
         // A headset on this computer, or streaming from it, through whichever VR software is in use
         class OpenXrHeadset : public HeadsetDevice
         {
@@ -21,7 +25,12 @@ namespace engine
             [[nodiscard]] bool start(HeadsetOrigin origin, float frameRate) override
             {
                 CORE_ASSERT(frameRate >= 0.0f);
-                if (!mSession.start(origin) || !mInput.start(mSession) || !mImages.start(mSession))
+                if (!mSession.start(origin) || !mInput.start(mSession))
+                {
+                    return false;
+                }
+                mGpuTime.start(mSession.getInstance(), mSession.getSession());
+                if (!mImages.start(mSession, getSharpest()))
                 {
                     return false;
                 }
@@ -36,9 +45,13 @@ namespace engine
             [[nodiscard]] float findFrameRate(float atLeast) const override { return mRates.findFrom(atLeast); }
             void askForFrameRate(float rate) override { mRates.ask(mSession.getSession(), rate); }
 
+            // Only where there's a way to tell whether there's time for it
+            [[nodiscard]] float getSharpest() const override { return mGpuTime.isAvailable() ? SHARPEST : 1.0f; }
+
             void beginFrame(HeadsetFrame& frame) override
             {
                 frame.isShown = false;
+                frame.gpuSeconds = 0.0;
                 frame.hands = {};
                 endFrame(); // Only if the last one was cut short
                 const bool wasRunning = mSession.isRunning();
@@ -58,6 +71,7 @@ namespace engine
                 if (frame.isShown)
                 {
                     mInput.read(mSession, frame.hands);
+                    (void)mGpuTime.read(mSession.getSession(), frame.gpuSeconds); // Stays at 0 when there's nothing new
                 }
                 CORE_ASSERT(std::isfinite(frame.head.position.y));
                 CORE_ASSERT(!mImages.areOpen());
@@ -117,6 +131,7 @@ namespace engine
             openxr::OpenXrInput mInput;
             openxr::EyeImages mImages;
             openxr::OpenXrRates mRates;
+            openxr::OpenXrGpuTime mGpuTime;
             float mFixedRate = 0.0f; // 0 when the game hasn't asked for one
             openxr::OpenXrSession::Eyes mEyes{};
         };

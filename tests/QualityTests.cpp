@@ -202,11 +202,13 @@ TEST_CASE("Being sharper than usual is only as much as there's room for, and giv
 {
     engine::ResolutionScaler scaler;
     scaler.reset(1.0f, 0, 1.3f);
-    wear(scaler, 0.7, 60);
+    wear(scaler, 0.8, 60);
+    CHECK(scaler.getScale() == 1.0f); // Too little more to be worth it
+    wear(scaler, 0.6, 60);
     const float settled = scaler.getScale();
-    CHECK(settled > 1.0f);
-    CHECK(0.7f * settled * settled < 1.0f);
-    wear(scaler, 0.7, 600);
+    CHECK(settled > 1.1f);
+    CHECK(0.6f * settled * settled < 1.0f);
+    wear(scaler, 0.6, 600);
     CHECK(scaler.getScale() == settled);
     wear(scaler, 0.98, 10);
     CHECK(scaler.getScale() == 1.0f);

@@ -15,6 +15,7 @@
 #include <engine/Display.h>
 #include <engine/Draw2D.h>
 #include <engine/Draw3D.h>
+#include <engine/DrawSettings.h>
 #include <engine/Texture.h>
 #include <engine/Tools.h>
 #include <engine/Transform.h>
@@ -427,6 +428,7 @@ void SandboxGame::drawScene()
     CORE_ASSERT(mCube.isLoaded());
     CORE_ASSERT(mTerrain.isGenerated());
     mCubeTransform = engine::makeRotation(engine::toEngine(mBody.getOrientation())) * engine::makeTranslation(mRenderPosition);
+    engine::setBlend(engine::Blend::NONE); // Everything here is solid
     if (mShowTrees)
     {
         mTrees.draw();
@@ -443,6 +445,7 @@ void SandboxGame::drawScene()
     }
     // After everything that stands in front of it, as hidden ground is then skipped
     drawSolid(mTerrain.getMesh(), engine::makeIdentity(), engine::WHITE);
+    engine::setBlend(engine::Blend::NORMAL);
 }
 
 void SandboxGame::drawFlock()

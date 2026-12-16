@@ -5,6 +5,7 @@ namespace engine
 {
     enum class Blend
     {
+        NONE, // For solid things: quicker where they hide each other, but see-through parts turn solid
         NORMAL,
         ADD, // For glows and fire: overlapping makes it brighter
         MULTIPLY // For shade: overlapping makes it darker

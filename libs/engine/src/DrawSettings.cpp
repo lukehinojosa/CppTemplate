@@ -10,9 +10,17 @@ namespace engine
 {
     void setBlend(Blend blend)
     {
-        // raylib draws the batch itself for these
+        rlDrawRenderBatchActive();
+        if (blend == Blend::NONE)
+        {
+            rlDisableColorBlend();
+            return;
+        }
+        rlEnableColorBlend();
         switch (blend)
         {
+        case Blend::NONE:
+            break;
         case Blend::NORMAL:
             EndBlendMode();
             break;

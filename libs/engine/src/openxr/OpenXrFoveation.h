@@ -15,14 +15,13 @@ namespace engine::openxr
 
         // Pictures have to be made ready for it. This goes in the list of what they're made with, when it's available.
         void prepare(XrSwapchainCreateInfo& info);
-        // Does nothing when it's that already. Changes what's drawn from the next picture on.
-        void set(XrSession session, XrSwapchain pictures, Foveation level);
+        // Changes what's drawn from the next picture on. They start with none.
+        void set(XrSession session, XrSwapchain pictures, Foveation level) const;
 
     private:
         XrSwapchainCreateInfoFoveationFB mReady{};
         PFN_xrCreateFoveationProfileFB mpCreate = nullptr;
         PFN_xrDestroyFoveationProfileFB mpDestroy = nullptr;
         PFN_xrUpdateSwapchainFB mpUpdate = nullptr;
-        Foveation mLevel = Foveation::NONE;
     };
 }

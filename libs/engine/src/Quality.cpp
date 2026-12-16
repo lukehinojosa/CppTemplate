@@ -31,6 +31,7 @@ namespace engine
         // With noteGpuTime()
         constexpr float ROOMY = 0.9f; // The share of a frame to fill
         constexpr float FULL = 0.95f;
+        constexpr float WORTH_PASSING = 0.15f; // Less past the highest can hardly be seen, for nearly the same cost
         constexpr int READINGS_TO_IGNORE = 2;
         constexpr int ROOMY_NEEDED = 2;
         constexpr int MOST_ROOMY_NEEDED = 64;
@@ -287,20 +288,21 @@ namespace engine
             riseTowardsHighest(fitting);
             return;
         }
+        const float wanted = fitting < mHighest + WORTH_PASSING ? mHighest : fitting;
         if (load > FULL)
         {
             mRoomyReadings = 0;
             if (mScale > mHighest)
             {
-                setFromReading(std::max(fitting, mHighest));
+                setFromReading(wanted);
             }
             return;
         }
-        const bool isRoomy = mScale < mSharpest && fitting > mScale + STEP * 0.5f;
+        const bool isRoomy = mScale < mSharpest && wanted > mScale + STEP * 0.5f;
         mRoomyReadings = isRoomy ? mRoomyReadings + 1 : 0;
         if (mRoomyReadings >= mRoomyNeeded)
         {
-            setFromReading(fitting);
+            setFromReading(wanted);
         }
     }
 

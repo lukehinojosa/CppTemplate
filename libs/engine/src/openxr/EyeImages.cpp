@@ -15,6 +15,11 @@
 
 namespace engine::openxr
 {
+    namespace
+    {
+        constexpr float SMALL = 0.75f; // For when the graphics card can't keep up
+    }
+
     EyeImages::~EyeImages()
     {
         CORE_ASSERT(IsWindowReady());
@@ -48,21 +53,23 @@ namespace engine::openxr
         }
         CORE_ASSERT(count == sizes.size());
         mAreTogether = bothEyes::isPossible();
-        mSharpest = sharpest;
         mSession = session.getSession();
         if (mAreTogether)
         {
             mFoveation.start(session.getInstance(), mSession);
         }
-        const std::span<Eye> eyes = getUsed();
-        for (std::size_t i = 0; i < eyes.size(); i++)
+        const std::array<float, MOST_SIZES> scales = { SMALL, 1.0f, sharpest };
+        mSizeCount = sharpest > 1.0f ? MOST_SIZES : MOST_SIZES - 1;
+        const std::size_t total = mAreTogether ? mSizeCount : Headset::NUM_EYES;
+        for (std::size_t i = 0; i < total; i++)
         {
-            if (!createEye(session.getSession(), format, sizes[i], eyes[i]))
+            mEyes[i].highest = mAreTogether ? scales[i] : sharpest;
+            if (!createEye(session.getSession(), format, sizes[mAreTogether ? 0 : i], mEyes[i]))
             {
                 return false;
             }
         }
-        TraceLog(LOG_INFO, "HEADSET: drawing up to %dx%d for each eye", mEyes[0].width, mEyes[0].height);
+        TraceLog(LOG_INFO, "HEADSET: drawing up to %dx%d for each eye", mEyes[total - 1].width, mEyes[total - 1].height);
         return true;
     }
 
@@ -70,8 +77,8 @@ namespace engine::openxr
     {
         CORE_ASSERT(eye.pictures.getHandle() == XR_NULL_HANDLE);
         CORE_ASSERT(size.recommendedImageRectWidth > 0 && size.recommendedImageRectHeight > 0);
-        const uint32_t width = std::min((uint32_t)std::ceil((float)size.recommendedImageRectWidth * mSharpest), size.maxImageRectWidth);
-        const uint32_t height = std::min((uint32_t)std::ceil((float)size.recommendedImageRectHeight * mSharpest), size.maxImageRectHeight);
+        const uint32_t width = std::min((uint32_t)std::ceil((float)size.recommendedImageRectWidth * eye.highest), size.maxImageRectWidth);
+        const uint32_t height = std::min((uint32_t)std::ceil((float)size.recommendedImageRectHeight * eye.highest), size.maxImageRectHeight);
         XrSwapchainCreateInfo info = describePictures(format, width, height);
         info.arraySize = mAreTogether ? (uint32_t)Headset::NUM_EYES : 1;
         if (mFoveation.isAvailable())
@@ -132,12 +139,25 @@ namespace engine::openxr
         return true;
     }
 
+    std::size_t EyeImages::findSize(float scale) const
+    {
+        CORE_ASSERT(scale > 0.0f);
+        CORE_ASSERT(mSizeCount > 0 && mSizeCount <= mEyes.size());
+        std::size_t size = 0;
+        // Bounded: stops at the last size
+        while (size + 1 < mSizeCount && mEyes[size].highest < scale - 0.001f)
+        {
+            size++;
+        }
+        return size;
+    }
+
     bool EyeImages::openEye(Eye& eye, const EyeDetail& detail)
     {
         CORE_ASSERT(eye.width > 0 && eye.height > 0);
-        CORE_ASSERT(detail.scale > 0.0f && detail.scale <= detail.highest && detail.highest <= mSharpest);
-        const float wide = (float)eye.width / mSharpest;
-        const float high = (float)eye.height / mSharpest;
+        CORE_ASSERT(detail.scale > 0.0f && detail.scale <= detail.highest);
+        const float wide = (float)eye.width / eye.highest;
+        const float high = (float)eye.height / eye.highest;
         const int mostWide = std::clamp((int)std::ceil(wide * detail.highest), 1, eye.width);
         const int mostHigh = std::clamp((int)std::ceil(high * detail.highest), 1, eye.height);
         if (mAreTogether ? !wrapTogether(eye, detail.samples)
@@ -152,7 +172,11 @@ namespace engine::openxr
         const bool isInCorner = core::IS_ANDROID && !mAreTogether;
         eye.part.offset.x = isInCorner ? 0 : (eye.width - eye.part.extent.width) / 2;
         eye.part.offset.y = isInCorner ? 0 : (eye.height - eye.part.extent.height) / 2;
-        mFoveation.set(mSession, eye.pictures.getHandle(), detail.foveation);
+        if (eye.foveation != detail.foveation)
+        {
+            eye.foveation = detail.foveation; // Even if it fails, as trying again each frame wouldn't help
+            mFoveation.set(mSession, eye.pictures.getHandle(), detail.foveation);
+        }
         return eye.pictures.take();
     }
 
@@ -162,6 +186,7 @@ namespace engine::openxr
         {
             return false;
         }
+        mSize = mAreTogether ? findSize(detail.scale) : 0;
         for (Eye& eye : getUsed())
         {
             if (!openEye(eye, detail))
@@ -169,9 +194,9 @@ namespace engine::openxr
                 return false;
             }
         }
-        for (std::size_t i = 0; i < mEyes.size(); i++)
+        for (std::size_t i = 0; i < targets.size(); i++)
         {
-            const Eye& eye = mEyes[mAreTogether ? 0 : i];
+            const Eye& eye = getEye(i);
             const XrExtent2Di& size = eye.part.extent;
             if (mAreTogether)
             {
@@ -193,8 +218,8 @@ namespace engine::openxr
     Rectangle EyeImages::getArea(std::size_t eye) const
     {
         CORE_ASSERT(mAreOpen);
-        CORE_ASSERT(eye < mEyes.size());
-        const Eye& used = mEyes[mAreTogether ? 0 : eye];
+        CORE_ASSERT(eye < Headset::NUM_EYES);
+        const Eye& used = getEye(eye);
         const XrRect2Di& part = used.part;
         Rectangle area = { 0.0f, 0.0f, (float)part.extent.width, (float)part.extent.height };
         if (mAreTogether)
@@ -215,7 +240,7 @@ namespace engine::openxr
         {
             return {}; // Already in the headset's own pictures, and only headsets without a window draw this way
         }
-        for (const Eye& eye : mEyes)
+        for (const Eye& eye : getUsed())
         {
             const XrRect2Di& part = eye.part;
             eye.draw.copyTo(eye.framebuffers[eye.pictures.getCurrent()], part.extent.width, part.extent.height, part.offset.x, part.offset.y);
@@ -242,9 +267,9 @@ namespace engine::openxr
 
     XrSwapchainSubImage EyeImages::describe(std::size_t eye) const
     {
-        CORE_ASSERT(eye < mEyes.size());
+        CORE_ASSERT(eye < Headset::NUM_EYES);
         XrSwapchainSubImage image{};
-        const Eye& used = mEyes[mAreTogether ? 0 : eye];
+        const Eye& used = getEye(eye);
         image.swapchain = used.pictures.getHandle();
         image.imageRect = used.part;
         image.imageArrayIndex = mAreTogether ? (uint32_t)eye : 0;

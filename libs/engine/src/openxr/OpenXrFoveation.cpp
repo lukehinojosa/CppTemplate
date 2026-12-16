@@ -40,7 +40,7 @@ namespace engine::openxr
         }
         mpUpdate = update;
         TraceLog(LOG_INFO, "HEADSET: can draw less finely towards the edges");
-        CORE_ASSERT(mLevel == Foveation::NONE);
+        CORE_ASSERT(isAvailable());
     }
 
     void OpenXrFoveation::prepare(XrSwapchainCreateInfo& info)
@@ -52,13 +52,12 @@ namespace engine::openxr
         info.next = &mReady;
     }
 
-    void OpenXrFoveation::set(XrSession session, XrSwapchain pictures, Foveation level)
+    void OpenXrFoveation::set(XrSession session, XrSwapchain pictures, Foveation level) const
     {
-        if (!isAvailable() || level == mLevel || !CORE_ASSERT(pictures != XR_NULL_HANDLE))
+        if (!isAvailable() || !CORE_ASSERT(pictures != XR_NULL_HANDLE))
         {
             return;
         }
-        mLevel = level; // Even if it fails, as trying again each frame wouldn't help
         XrFoveationLevelProfileCreateInfoFB wanted{};
         wanted.type = XR_TYPE_FOVEATION_LEVEL_PROFILE_CREATE_INFO_FB;
         wanted.level = toLevel(level);

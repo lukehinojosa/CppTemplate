@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <span>
@@ -46,16 +47,22 @@ namespace engine::openxr
         XrSwapchainSubImage describe(std::size_t eye) const;
 
     private:
-        // One eye's, or both eyes' in layers when they're drawn at once
+        // Both eyes drawn at once share pictures, made in several sizes. The chip goes over a whole picture however little
+        // of it is in use, and making new ones takes long enough to see.
+        static constexpr std::size_t MOST_SIZES = 3;
+
+        // One eye's, or one size of both eyes' in layers when they're drawn at once
         struct Eye
         {
             Swapchain pictures;
-            int width = 0; // With room for the sharpest
+            float highest = 1.0f; // The largest scale there's room for, of what the headset recommends
+            int width = 0;
             int height = 0;
             core::FixedVector<unsigned int, MAX_IMAGES> framebuffers; // One around each of its textures
             DrawTarget draw; // Drawn into first, then copied to the headset's, unless both eyes are drawn at once
             unsigned int depth = 0; // For when they are
             int samples = 0; // What the framebuffers were made for then
+            Foveation foveation = Foveation::NONE;
             XrRect2Di part{}; // How much of the picture is in use
         };
 
@@ -64,13 +71,17 @@ namespace engine::openxr
         [[nodiscard]] static bool wrapTogether(Eye& eye, int samples);
         [[nodiscard]] bool openEye(Eye& eye, const EyeDetail& detail);
 
-        std::span<Eye> getUsed() { return std::span(mEyes).first(mAreTogether ? 1 : mEyes.size()); }
+        // The smallest with room for it, or the largest
+        std::size_t findSize(float scale) const;
+        std::span<Eye> getUsed() { return mAreTogether ? std::span(mEyes).subspan(mSize, 1) : std::span(mEyes).first(Headset::NUM_EYES); }
+        const Eye& getEye(std::size_t eye) const { return mEyes[mAreTogether ? mSize : eye]; }
 
-        std::array<Eye, Headset::NUM_EYES> mEyes{}; // Only the first is used when they're together
+        std::array<Eye, std::max(MOST_SIZES, Headset::NUM_EYES)> mEyes{}; // The left and right, or every size of both
+        std::size_t mSizeCount = 0; // When they're together
+        std::size_t mSize = 0; // The one in use
         OpenXrFoveation mFoveation; // Only for when they are, as it works on what's drawn straight into the headset's pictures
         XrSession mSession = XR_NULL_HANDLE;
         bool mAreTogether = false;
-        float mSharpest = 1.0f; // Times what the headset recommends
         bool mAreOpen = false;
     };
 }

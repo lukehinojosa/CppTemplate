@@ -444,7 +444,7 @@ void SandboxGame::drawScene()
         drawFlock();
     }
     // After everything that stands in front of it, as hidden ground is then skipped
-    drawSolid(mTerrain.getMesh(), engine::makeIdentity(), engine::WHITE);
+    mTerrain.draw(mLighting);
     engine::setBlend(engine::Blend::NORMAL);
 }
 

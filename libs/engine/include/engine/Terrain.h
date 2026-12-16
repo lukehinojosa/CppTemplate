@@ -2,11 +2,15 @@
 
 #include <vector>
 
+#include "Color.h"
 #include "Math.h"
 #include "Mesh.h"
+#include "TerrainPatches.h"
 
 namespace engine
 {
+    class Lighting;
+
     struct TerrainSettings
     {
         int resolution = 129; // Vertices per side, up to 256
@@ -26,9 +30,14 @@ namespace engine
         void generate(const TerrainSettings& settings);
         void unload();
 
+        // Lit, with shadows, and right where getHeight() says it is. Skips what's out of sight, and inside renderShadows()
+        // what can't shade the ground or anything on it, so things below it or past its edges don't get its shadow.
+        void draw(const Lighting& lighting, Color color = WHITE);
+
         // Bilinear height at a world position; 0 outside the terrain
         float getHeight(float x, float z) const;
 
+        // For drawing all of it another way
         const Mesh& getMesh() const { return mMesh; }
         const TerrainSettings& getSettings() const { return mSettings; }
         [[nodiscard]] bool isGenerated() const { return mMesh.isLoaded(); }
@@ -39,9 +48,14 @@ namespace engine
         float heightAt(int x, int z) const;
         Vector3 normalAt(int x, int z) const;
         MeshData makeMesh() const;
+        void findCasters(Vector3 toSun);
+        void drawPatches(const std::vector<bool>& isWanted) const;
 
         TerrainSettings mSettings;
         std::vector<float> mHeights;
         Mesh mMesh;
+        TerrainPatches mPatches;
+        std::vector<bool> mCasters; // Which patches can cast shadows from this sun
+        Vector3 mCastersSun{};
     };
 }

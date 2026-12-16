@@ -38,6 +38,7 @@ add_library(engine STATIC
     src/Skeleton.cpp
     src/Sky.cpp
     src/Terrain.cpp
+    src/TerrainPatches.cpp
     src/Texture.cpp
     src/Touch.cpp
     src/TouchControls.cpp

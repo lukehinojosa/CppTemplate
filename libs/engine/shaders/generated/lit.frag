@@ -1,4 +1,4 @@
-// Made from lit.frag.hlsl by tools/build_shaders.py; edit that file instead. 355d8726de3974a0
+// Made from lit.frag.hlsl by tools/build_shaders.py; edit that file instead. 012f0fab46119a56
 uniform vec4 colDiffuse;
 uniform vec3 viewPos;
 uniform float specularStrength;
@@ -26,104 +26,113 @@ layout(location = 0) out vec4 finalColor;
 
 void main()
 {
-    vec4 _87 = texture(texture0, pass_TEXCOORD1);
-    vec4 _91 = (_87 * colDiffuse) * pass_TEXCOORD2;
-    vec3 _92 = normalize(pass_TEXCOORD3);
-    vec3 _96 = normalize(viewPos - pass_TEXCOORD0);
-    vec3 _99 = normalize(sunDirection);
-    float _104 = dot(_92, _99);
-    float _249;
-    do
+    vec4 _89 = texture(texture0, pass_TEXCOORD1);
+    vec4 _93 = (_89 * colDiffuse) * pass_TEXCOORD2;
+    vec3 _94 = normalize(pass_TEXCOORD3);
+    vec3 _98 = normalize(viewPos - pass_TEXCOORD0);
+    vec3 _101 = normalize(sunDirection);
+    vec3 _259;
+    if (any(greaterThan(sunColor, vec3(0.0))))
     {
-        vec3 _126 = ((pass_TEXCOORD4.xyz / vec3(pass_TEXCOORD4.w)) * 0.5) + vec3(0.5);
-        vec3 _127 = dFdx(_126);
-        vec3 _128 = dFdy(_126);
-        if (shadowsEnabled == 0)
+        float _110 = dot(_94, _101);
+        float _255;
+        do
         {
-            _249 = 0.0;
-            break;
-        }
-        if (_104 <= 0.0)
-        {
-            _249 = 1.0;
-            break;
-        }
-        float _137 = _126.z;
-        bool _144;
-        if (_137 <= 1.0)
-        {
-            _144 = any(lessThan(_126.xy, vec2(0.0)));
-        }
-        else
-        {
-            _144 = true;
-        }
-        bool _151;
-        if (!_144)
-        {
-            _151 = any(greaterThan(_126.xy, vec2(1.0)));
-        }
-        else
-        {
-            _151 = true;
-        }
-        if (_151)
-        {
-            _249 = 0.0;
-            break;
-        }
-        float _157 = _137 - max(0.0040000001899898052215576171875 * (1.0 - _104), 0.0007999999797903001308441162109375);
-        float _160 = shadowTexel * 0.75;
-        vec2 _168 = abs(_127.xy) + abs(_128.xy);
-        float _172 = max(max(_168.x, _168.y), 1.0000000116860974230803549289703e-07);
-        float _175 = min(1.0, (10.0 * shadowTexel) / _172);
-        float _176 = 0.560000002384185791015625 * _175;
-        vec3 _177 = _127 * _176;
-        float _178 = 0.189999997615814208984375 * _175;
-        vec3 _179 = _127 * _178;
-        vec3 _180 = _128 * _176;
-        vec3 _181 = _128 * _178;
-        float _183 = shadowTexel * (-0.75);
-        vec3 _185 = (_179 + _180) + vec3(_183, _183, 0.0);
-        vec2 _188 = vec3(_126.xy, _157).xy;
-        vec3 _198 = (_177 - _181) + vec3(_160, _183, 0.0);
-        vec3 _211 = (_181 - _177) + vec3(_183, _160, 0.0);
-        vec3 _224 = (vec3(_160, _160, 0.0) - _179) - _180;
-        float _236 = 2.5 * shadowTexel;
-        _249 = 1.0 - clamp(((((((texture(shadowMap, vec3(_188 + _185.xy, _157 + min(_185.z, 0.0))) + texture(shadowMap, vec3(_188 + _198.xy, _157 + min(_198.z, 0.0)))) + texture(shadowMap, vec3(_188 + _211.xy, _157 + min(_211.z, 0.0)))) + texture(shadowMap, vec3(_188 + _224.xy, _157 + min(_224.z, 0.0)))) * 0.25) - 0.5) * mix(1.0, _236 / clamp(1.5 * _172, shadowTexel * 0.3125, _236), shadowSharpness)) + 0.5, 0.0, 1.0);
-        break;
-    } while(false);
-    vec3 _254;
-    _254 = ambientLight + ((sunColor * (max(_104, 0.0) + (pow(max(dot(_92, normalize(_99 + _96)), 0.0), shininess) * specularStrength))) * (1.0 - _249));
-    vec3 _255;
-    int _257 = 0;
-    for (;;)
-    {
-        bool _267;
-        if (_257 < 8)
-        {
-            _267 = _257 < pointLightCount;
-        }
-        else
-        {
-            _267 = false;
-        }
-        if (_267)
-        {
-            vec3 _271 = pointLightPosition[_257] - pass_TEXCOORD0;
-            float _272 = length(_271);
-            if (_272 < pointLightRange[_257])
+            vec3 _132 = ((pass_TEXCOORD4.xyz / vec3(pass_TEXCOORD4.w)) * 0.5) + vec3(0.5);
+            vec3 _133 = dFdx(_132);
+            vec3 _134 = dFdy(_132);
+            if (shadowsEnabled == 0)
             {
-                float _280 = clamp(1.0 - (_272 / pointLightRange[_257]), 0.0, 1.0);
-                vec3 _282 = _271 / vec3(_272);
-                _255 = _254 + ((pointLightColor[_257] * (max(dot(_92, _282), 0.0) + (pow(max(dot(_92, normalize(_282 + _96)), 0.0), shininess) * specularStrength))) * (_280 * _280));
+                _255 = 0.0;
+                break;
+            }
+            if (_110 <= 0.0)
+            {
+                _255 = 1.0;
+                break;
+            }
+            float _143 = _132.z;
+            bool _150;
+            if (_143 <= 1.0)
+            {
+                _150 = any(lessThan(_132.xy, vec2(0.0)));
             }
             else
             {
-                _255 = _254;
+                _150 = true;
             }
-            _254 = _255;
-            _257++;
+            bool _157;
+            if (!_150)
+            {
+                _157 = any(greaterThan(_132.xy, vec2(1.0)));
+            }
+            else
+            {
+                _157 = true;
+            }
+            if (_157)
+            {
+                _255 = 0.0;
+                break;
+            }
+            float _163 = _143 - max(0.0040000001899898052215576171875 * (1.0 - _110), 0.0007999999797903001308441162109375);
+            float _166 = shadowTexel * 0.75;
+            vec2 _174 = abs(_133.xy) + abs(_134.xy);
+            float _178 = max(max(_174.x, _174.y), 1.0000000116860974230803549289703e-07);
+            float _181 = min(1.0, (10.0 * shadowTexel) / _178);
+            float _182 = 0.560000002384185791015625 * _181;
+            vec3 _183 = _133 * _182;
+            float _184 = 0.189999997615814208984375 * _181;
+            vec3 _185 = _133 * _184;
+            vec3 _186 = _134 * _182;
+            vec3 _187 = _134 * _184;
+            float _189 = shadowTexel * (-0.75);
+            vec3 _191 = (_185 + _186) + vec3(_189, _189, 0.0);
+            vec2 _194 = vec3(_132.xy, _163).xy;
+            vec3 _204 = (_183 - _187) + vec3(_166, _189, 0.0);
+            vec3 _217 = (_187 - _183) + vec3(_189, _166, 0.0);
+            vec3 _230 = (vec3(_166, _166, 0.0) - _185) - _186;
+            float _242 = 2.5 * shadowTexel;
+            _255 = 1.0 - clamp(((((((texture(shadowMap, vec3(_194 + _191.xy, _163 + min(_191.z, 0.0))) + texture(shadowMap, vec3(_194 + _204.xy, _163 + min(_204.z, 0.0)))) + texture(shadowMap, vec3(_194 + _217.xy, _163 + min(_217.z, 0.0)))) + texture(shadowMap, vec3(_194 + _230.xy, _163 + min(_230.z, 0.0)))) * 0.25) - 0.5) * mix(1.0, _242 / clamp(1.5 * _178, shadowTexel * 0.3125, _242), shadowSharpness)) + 0.5, 0.0, 1.0);
+            break;
+        } while(false);
+        _259 = ambientLight + ((sunColor * (max(_110, 0.0) + (pow(max(dot(_94, normalize(_101 + _98)), 0.0), shininess) * specularStrength))) * (1.0 - _255));
+    }
+    else
+    {
+        _259 = ambientLight;
+    }
+    vec3 _261;
+    _261 = _259;
+    vec3 _262;
+    int _264 = 0;
+    for (;;)
+    {
+        bool _274;
+        if (_264 < 8)
+        {
+            _274 = _264 < pointLightCount;
+        }
+        else
+        {
+            _274 = false;
+        }
+        if (_274)
+        {
+            vec3 _278 = pointLightPosition[_264] - pass_TEXCOORD0;
+            float _279 = length(_278);
+            if (_279 < pointLightRange[_264])
+            {
+                float _287 = clamp(1.0 - (_279 / pointLightRange[_264]), 0.0, 1.0);
+                vec3 _289 = _278 / vec3(_279);
+                _262 = _261 + ((pointLightColor[_264] * (max(dot(_94, _289), 0.0) + (pow(max(dot(_94, normalize(_289 + _98)), 0.0), shininess) * specularStrength))) * (_287 * _287));
+            }
+            else
+            {
+                _262 = _261;
+            }
+            _261 = _262;
+            _264++;
             continue;
         }
         else
@@ -131,5 +140,5 @@ void main()
             break;
         }
     }
-    finalColor = vec4(_91.xyz * _254, _91.w);
+    finalColor = vec4(_93.xyz * _261, _93.w);
 }

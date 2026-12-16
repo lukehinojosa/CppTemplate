@@ -39,7 +39,7 @@ Windows 10/11, from the repo folder in File Explorer:
 ## Drawing the 3D scene
 
 - `onDraw3D()` draws the scene once for each view, starting with one: the game's camera over the whole window. `onArrangeViews()` can change the list, for split screen, a map in a corner, or drawing into a texture; the sandbox's "Map" box shows how.
-- Draw solid things first, with the ground last of them, then `Sky`, then anything see-through, so no pixel is worked out just to be covered up. Phones and the Quest only skip hidden pixels well with `setBlend(Blend::NONE)` around the solid things. `InstancedMesh` skips copies out of sight, and `Frustum` tells you whether anything else is.
+- Draw solid things first, with the ground last of them, then `Sky`, then anything see-through, so no pixel is worked out just to be covered up. Phones and the Quest only skip hidden pixels well with `setBlend(Blend::NONE)` around the solid things. `InstancedMesh` skips copies out of sight, `Terrain::draw` does the same for ground and for shadows it can't cast, and `Frustum` tells you whether anything else is.
 - Only draw in `onDraw3D()`, and move things in `onUpdate()`, as it may run several times a frame. For what depends on where the scene is seen from, use `getView().position` rather than the camera's.
 
 ## Animated models

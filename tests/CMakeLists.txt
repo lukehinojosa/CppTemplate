@@ -25,6 +25,7 @@ add_executable(tests
     HeadsetTests.cpp
     FrameRateTests.cpp
     QualityTests.cpp
+    TerrainTests.cpp
     GpuTests.cpp
 )
 # raylib is only here to compare our maths and keys with its own

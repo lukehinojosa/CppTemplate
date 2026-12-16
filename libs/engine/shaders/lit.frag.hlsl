@@ -94,7 +94,10 @@ float4 main(LitVertex input) : SV_Target0
 
     const float3 sunDir = normalize(sunDirection);
     float3 light = ambientLight;
-    light += (1.0 - sunShadow(input.seenFromSun, normal, sunDir)) * blinnPhong(normal, sunDir, viewDir, sunColor);
+    if (any(sunColor > 0.0)) // Not at night
+    {
+        light += (1.0 - sunShadow(input.seenFromSun, normal, sunDir)) * blinnPhong(normal, sunDir, viewDir, sunColor);
+    }
 
     for (int i = 0; i < MAX_POINT_LIGHTS && i < pointLightCount; i++)
     {

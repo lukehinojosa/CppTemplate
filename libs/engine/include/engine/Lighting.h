@@ -60,6 +60,9 @@ namespace engine
         // For an animated Model, with the same lights and shadows
         const Shader& getAnimatedShader() const { return getShaders().animated; }
 
+        // Inside renderShadows(), where only what can cast a shadow needs drawing
+        [[nodiscard]] bool isCasting() const { return mIsCasting; }
+
         // drawCasters is called inside the light's view; it should draw everything that casts shadows
         template<class DrawFn>
         void renderShadows(Vector3 focus, DrawFn drawCasters)
@@ -105,6 +108,6 @@ namespace engine
         int mShadowMapSize = 0;
         Matrix mLightViewProj{};
         bool mHasShadowMap = false;
-        bool mIsCasting = false; // Inside renderShadows()
+        bool mIsCasting = false;
     };
 }

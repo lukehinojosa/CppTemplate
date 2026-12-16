@@ -5,8 +5,12 @@
 
 #include <FastNoiseLite.h>
 #include <raylib.h>
+#include <rlgl.h>
 
+#include "RaylibResources.h"
 #include "core/Assert.h"
+#include "engine/Frustum.h"
+#include "engine/Lighting.h"
 
 namespace engine
 {
@@ -39,27 +43,6 @@ namespace engine
                 }
             }
             return bands[0].color;
-        }
-
-        // Two triangles for every square between four vertices
-        std::vector<unsigned short> makeIndices(int n)
-        {
-            CORE_ASSERT(n >= 2);
-            CORE_ASSERT(n <= 256);
-            std::vector<unsigned short> indices;
-            indices.reserve((std::size_t)(n - 1) * (std::size_t)(n - 1) * 6);
-            for (int z = 0; z < n - 1; z++)
-            {
-                for (int x = 0; x < n - 1; x++)
-                {
-                    const unsigned short topLeft = (unsigned short)(z * n + x);
-                    const unsigned short topRight = (unsigned short)(topLeft + 1);
-                    const unsigned short bottomLeft = (unsigned short)((z + 1) * n + x);
-                    const unsigned short bottomRight = (unsigned short)(bottomLeft + 1);
-                    indices.insert(indices.end(), { topLeft, bottomLeft, topRight, topRight, bottomLeft, bottomRight });
-                }
-            }
-            return indices;
         }
     }
 
@@ -139,7 +122,7 @@ namespace engine
                 data.colors.push_back(color);
             }
         }
-        data.indices = makeIndices(n);
+        data.indices = mPatches.getIndices();
         return data;
     }
 
@@ -152,6 +135,7 @@ namespace engine
         // 256 per side is the most that 16-bit mesh indices can address
         mSettings.resolution = std::clamp(settings.resolution, 2, 256);
         makeHeights();
+        mPatches.make(mHeights, mSettings.resolution, mSettings.size);
         mMesh = Mesh(makeMesh());
     }
 
@@ -159,6 +143,91 @@ namespace engine
     {
         mMesh = Mesh();
         mHeights.clear();
+        mPatches.clear();
+        mCasters.clear();
+    }
+
+    void Terrain::findCasters(Vector3 toSun)
+    {
+        CORE_ASSERT(isGenerated());
+        const bool isSameSun = toSun.x == mCastersSun.x && toSun.y == mCastersSun.y && toSun.z == mCastersSun.z;
+        if (isSameSun && !mCasters.empty())
+        {
+            return;
+        }
+        mCasters = mPatches.findCasters(toSun);
+        mCastersSun = toSun;
+        CORE_ASSERT(mCasters.size() == mPatches.getPatches().size());
+    }
+
+    void Terrain::drawPatches(const std::vector<bool>& isWanted) const
+    {
+        const std::vector<TerrainPatches::Patch>& patches = mPatches.getPatches();
+        CORE_ASSERT(!patches.empty());
+        if (!CORE_ASSERT(isWanted.size() == patches.size()) || !rlEnableVertexArray(mMesh.getData()->mesh.vaoId))
+        {
+            return;
+        }
+        // Patches that follow each other are drawn together
+        int first = 0;
+        int count = 0;
+        for (std::size_t i = 0; i <= patches.size(); i++)
+        {
+            if (i < patches.size() && isWanted[i])
+            {
+                first = count == 0 ? patches[i].firstIndex : first;
+                count += patches[i].indexCount;
+            }
+            else if (count > 0)
+            {
+                rlDrawVertexArrayElements(first, count, nullptr);
+                count = 0;
+            }
+        }
+        rlDisableVertexArray();
+    }
+
+    void Terrain::draw(const Lighting& lighting, Color color)
+    {
+        if (!CORE_ASSERT(isGenerated()) || !CORE_ASSERT(lighting.getShader().isLoaded()))
+        {
+            return;
+        }
+        const Matrix toPicture = rlGetMatrixModelview() * rlGetMatrixProjection();
+        std::vector<bool> isWanted;
+        if (lighting.isCasting())
+        {
+            findCasters(normalize(lighting.sun.direction));
+            isWanted = mCasters;
+        }
+        else
+        {
+            const Frustum frustum(toPicture);
+            for (const TerrainPatches::Patch& patch : mPatches.getPatches())
+            {
+                isWanted.push_back(frustum.canSee(patch.center, patch.radius));
+            }
+        }
+        if (std::find(isWanted.begin(), isWanted.end(), true) == isWanted.end())
+        {
+            return;
+        }
+
+        rlDrawRenderBatchActive();
+        const int slot = 0;
+        const float tint[4] = { (float)color.r / 255.0f, (float)color.g / 255.0f, (float)color.b / 255.0f, (float)color.a / 255.0f };
+        const ::Shader shader = toRaylib(&lighting.getShader());
+        SetShaderValueMatrix(shader, shader.locs[SHADER_LOC_MATRIX_MVP], toPicture);
+        SetShaderValueMatrix(shader, shader.locs[SHADER_LOC_MATRIX_MODEL], makeIdentity());
+        SetShaderValueMatrix(shader, shader.locs[SHADER_LOC_MATRIX_NORMAL], makeIdentity());
+        SetShaderValue(shader, shader.locs[SHADER_LOC_COLOR_DIFFUSE], tint, SHADER_UNIFORM_VEC4);
+        SetShaderValue(shader, shader.locs[SHADER_LOC_MAP_DIFFUSE], &slot, SHADER_UNIFORM_INT);
+        rlEnableShader(shader.id);
+        rlActiveTextureSlot(slot);
+        rlEnableTexture(rlGetTextureIdDefault());
+        drawPatches(isWanted);
+        rlDisableTexture();
+        rlDisableShader();
     }
 
     float Terrain::getHeight(float x, float z) const

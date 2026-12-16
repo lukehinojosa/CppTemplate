@@ -64,7 +64,7 @@ namespace engine
         CORE_ASSERT(lighting.getInstancedShader().isLoaded());
         unload();
         mMesh = std::move(mesh);
-        mpShader = &lighting.getInstancedShader();
+        mpLighting = &lighting;
     }
 
     void InstancedMesh::unload()
@@ -75,7 +75,7 @@ namespace engine
             rlUnloadVertexBuffer(mBuffer);
         }
         mMesh = Mesh();
-        mpShader = nullptr;
+        mpLighting = nullptr;
         mGroups.clear();
         mBuffer = 0;
         mLocation = -1;
@@ -118,7 +118,7 @@ namespace engine
         }
         mCount = 0;
         mGroups.clear();
-        mLocation = mpShader != nullptr ? toRaylib(mpShader).locs[SHADER_LOC_VERTEX_INSTANCETRANSFORM] : -1;
+        mLocation = mpLighting != nullptr ? toRaylib(&mpLighting->getInstancedShader()).locs[SHADER_LOC_VERTEX_INSTANCETRANSFORM] : -1;
         if (copies.empty() || mLocation < 0 || !mMesh.isLoaded())
         {
             return;
@@ -190,7 +190,7 @@ namespace engine
         {
             return;
         }
-        if (mCount == 0)
+        if (mCount == 0 || !CORE_ASSERT(mpLighting != nullptr))
         {
             return;
         }
@@ -198,7 +198,7 @@ namespace engine
         const Matrix toPicture = rlGetMatrixTransform() * rlGetMatrixModelview() * rlGetMatrixProjection();
         const int slot = 0;
         const float white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-        const ::Shader shader = toRaylib(mpShader);
+        const ::Shader shader = toRaylib(&mpLighting->getInstancedShader());
         SetShaderValueMatrix(shader, shader.locs[SHADER_LOC_MATRIX_MVP], toPicture);
         SetShaderValueMatrix(shader, shader.locs[SHADER_LOC_MATRIX_MODEL], rlGetMatrixTransform());
         SetShaderValue(shader, shader.locs[SHADER_LOC_COLOR_DIFFUSE], white, SHADER_UNIFORM_VEC4);

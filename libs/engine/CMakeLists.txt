@@ -31,6 +31,7 @@ add_library(engine STATIC
     src/LiveSound.cpp
     src/Math.cpp
     src/Mesh.cpp
+    src/MeshShapes.cpp
     src/Model.cpp
     src/Picking.cpp
     src/Quality.cpp

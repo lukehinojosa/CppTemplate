@@ -50,14 +50,15 @@ namespace engine
         // can be called every frame, outside renderShadows().
         void setShadowMapSize(int size);
 
-        // For a Material, or beginShader for the shapes in Draw3D.h
-        const Shader& getShader() const { return mShader; }
+        // For a Material, or beginShader for the shapes in Draw3D.h. Ask for these each time, as inside renderShadows()
+        // they give simpler shaders that only draw what a shadow needs.
+        const Shader& getShader() const { return getShaders().plain; }
 
         // For InstancedMesh, with the same lights and shadows
-        const Shader& getInstancedShader() const { return mInstancedShader; }
+        const Shader& getInstancedShader() const { return getShaders().instanced; }
 
         // For an animated Model, with the same lights and shadows
-        const Shader& getAnimatedShader() const { return mAnimatedShader; }
+        const Shader& getAnimatedShader() const { return getShaders().animated; }
 
         // drawCasters is called inside the light's view; it should draw everything that casts shadows
         template<class DrawFn>
@@ -79,6 +80,17 @@ namespace engine
         void uploadTo(Shader& shader, Vector3 eye) const;
 
     private:
+        // For what's drawn as it is, as many copies, and with bones
+        struct Shaders
+        {
+            Shader plain;
+            Shader instanced;
+            Shader animated;
+
+            [[nodiscard]] bool areLoaded() const { return plain.isLoaded() && instanced.isLoaded() && animated.isLoaded(); }
+        };
+
+        const Shaders& getShaders() const { return mIsCasting ? mCasterShaders : mLitShaders; }
         [[nodiscard]] bool beginShadowPass(Vector3 focus);
         void endShadowPass();
         void createShadowMap(int size);
@@ -87,12 +99,12 @@ namespace engine
         // The shine and the shadows, which only our own shaders have
         void uploadSurface(Shader& shader) const;
 
-        Shader mShader;
-        Shader mInstancedShader;
-        Shader mAnimatedShader;
+        Shaders mLitShaders;
+        Shaders mCasterShaders; // For the shadow map, which only needs to know where things are
         TargetHandle mShadowMap{};
         int mShadowMapSize = 0;
         Matrix mLightViewProj{};
         bool mHasShadowMap = false;
+        bool mIsCasting = false; // Inside renderShadows()
     };
 }

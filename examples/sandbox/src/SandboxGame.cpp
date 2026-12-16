@@ -427,7 +427,6 @@ void SandboxGame::drawScene()
     CORE_ASSERT(mCube.isLoaded());
     CORE_ASSERT(mTerrain.isGenerated());
     mCubeTransform = engine::makeRotation(engine::toEngine(mBody.getOrientation())) * engine::makeTranslation(mRenderPosition);
-    drawSolid(mTerrain.getMesh(), engine::makeIdentity(), engine::WHITE);
     if (mShowTrees)
     {
         mTrees.draw();
@@ -442,6 +441,8 @@ void SandboxGame::drawScene()
     {
         drawFlock();
     }
+    // After everything that stands in front of it, as hidden ground is then skipped
+    drawSolid(mTerrain.getMesh(), engine::makeIdentity(), engine::WHITE);
 }
 
 void SandboxGame::drawFlock()

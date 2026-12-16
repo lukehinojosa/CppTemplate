@@ -50,7 +50,7 @@ namespace engine
         void drawCopies(int first, int count) const;
 
         Mesh mMesh;
-        const Shader* mpShader = nullptr;
+        const Lighting* mpLighting = nullptr;
         std::vector<Group> mGroups;
         unsigned int mBuffer = 0;
         int mLocation = -1;

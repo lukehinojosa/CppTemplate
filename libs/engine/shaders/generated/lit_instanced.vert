@@ -1,4 +1,4 @@
-// Made from lit_instanced.vert.hlsl by tools/build_shaders.py; edit that file instead. 7c62e8d9dfeea7b9
+// Made from lit_instanced.vert.hlsl by tools/build_shaders.py; edit that file instead. 1891b670642277e3
 uniform mat4 mvp;
 uniform mat4 matModel;
 uniform mat4 lightViewProj;
@@ -25,7 +25,7 @@ void main()
     pass_TEXCOORD0 = _66.xyz;
     pass_TEXCOORD1 = vertexTexCoord;
     pass_TEXCOORD2 = vec4(vertexColor.xyz * vec3(instanceTransform.w, inputInstance1.w, inputInstance2.w), vertexColor.w);
-    pass_TEXCOORD3 = normalize(mat3(matModel[0].xyz, matModel[1].xyz, matModel[2].xyz) * (_52 * (vertexNormal / vec3(dot(instanceTransform.xyz, instanceTransform.xyz), dot(inputInstance1.xyz, inputInstance1.xyz), dot(inputInstance2.xyz, inputInstance2.xyz)))));
+    pass_TEXCOORD3 = normalize(mat3(matModel[0].xyz, matModel[1].xyz, matModel[2].xyz) * (_52 * (vertexNormal / vec3(dot(instanceTransform.xyz, instanceTransform.xyz), dot(inputInstance1.xyz, inputInstance1.xyz), dot(inputInstance2.xyz, inputInstance2.xyz))))) * length(vertexNormal);
     pass_TEXCOORD4 = lightViewProj * _66;
     gl_Position = mvp * _63;
 }

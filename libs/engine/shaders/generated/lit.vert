@@ -1,4 +1,4 @@
-// Made from lit.vert.hlsl by tools/build_shaders.py; edit that file instead. 56a46d4f4f9ecd47
+// Made from lit.vert.hlsl by tools/build_shaders.py; edit that file instead. a000f03250652b95
 uniform mat4 mvp;
 uniform mat4 matModel;
 uniform mat4 matNormal;
@@ -21,7 +21,7 @@ void main()
     pass_TEXCOORD0 = _48.xyz;
     pass_TEXCOORD1 = vertexTexCoord;
     pass_TEXCOORD2 = vertexColor;
-    pass_TEXCOORD3 = normalize((matNormal * vec4(vertexNormal, 0.0)).xyz);
+    pass_TEXCOORD3 = normalize((matNormal * vec4(vertexNormal, 0.0)).xyz) * length(vertexNormal);
     pass_TEXCOORD4 = lightViewProj * _48;
     gl_Position = mvp * _45;
 }

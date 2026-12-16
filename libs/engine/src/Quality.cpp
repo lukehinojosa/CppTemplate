@@ -26,13 +26,18 @@ namespace engine
         constexpr float WORTH_IT = 0.97f; // Frames have to get at least this much shorter
         constexpr int MOST_CALM_NEEDED = 480;
         constexpr int CHECKS_AFTER_NO_HELP = 120;
+        constexpr int LATE_CHECKS_TO_DROP = 2; // So one hitch doesn't count
 
-        // Past the highest, which is a bonus, so it's given up sooner than sharpness below that
+        // With noteGpuTime()
         constexpr float ROOMY = 0.9f; // The share of a frame to fill
         constexpr float FULL = 0.95f;
         constexpr int READINGS_TO_IGNORE = 2;
+        constexpr int ROOMY_NEEDED = 2;
         constexpr int MOST_ROOMY_NEEDED = 64;
-        constexpr int LATE_CHECKS_TO_DROP = 2; // So one hitch doesn't count
+        constexpr int LATE_CHECKS_TO_GIVE_UP = 6; // Without waiting for a reading, when it was a change that was too much
+        constexpr float EASIER = 0.02f; // How much the load has to fall to be worth trying again sooner
+        constexpr int READINGS_TO_COMPARE = 4; // As one alone can be well off
+        constexpr int MOST_CHECKS_BETWEEN = 60; // After which the readings have stopped
 
         constexpr std::array<QualityLevel, 3> LEVELS = { QualityLevel::LOW, QualityLevel::MEDIUM, QualityLevel::HIGH };
     }
@@ -193,13 +198,18 @@ namespace engine
     {
         CORE_ASSERT(lateness >= 0.0f);
         CORE_ASSERT(mScale >= LOWEST_RESOLUTION && mScale <= mSharpest);
+        mLateChecks = lateness > LATE_BY_CLOCK ? mLateChecks + 1 : 0;
+        if (mChecksSinceReading >= 0 && mChecksSinceReading < MOST_CHECKS_BETWEEN)
+        {
+            mChecksSinceReading++;
+            decideWithReadings();
+            return;
+        }
         if (mScale > mHighest)
         {
-            mLateChecks = lateness > LATE_BY_CLOCK ? mLateChecks + 1 : 0;
             if (mLateChecks >= LATE_CHECKS_TO_DROP)
             {
-                mRoomyNeeded = std::min(mRoomyNeeded * 2, MOST_ROOMY_NEEDED);
-                setPastHighest(mHighest);
+                setFromReading(mHighest);
             }
             return;
         }
@@ -215,9 +225,12 @@ namespace engine
             mChecksToWait--;
             return;
         }
-        if (lateness > LATE_BY_CLOCK)
+        if (mLateChecks > 0)
         {
-            tryLower(lateness);
+            if (mLateChecks >= LATE_CHECKS_TO_DROP)
+            {
+                tryLower(lateness);
+            }
             return;
         }
         mHasJustRisen = false;
@@ -230,33 +243,56 @@ namespace engine
         }
     }
 
+    void ResolutionScaler::decideWithReadings()
+    {
+        CORE_ASSERT(mLateChecks >= 0);
+        CORE_ASSERT(mLoad >= 0.0f);
+        mScaleBefore = 0.0f;
+        // Frames that are late while the card has time left are late for another reason
+        const bool isTooMuch = mHasJustRisen && mLateChecks >= LATE_CHECKS_TO_GIVE_UP;
+        if (mScale <= LOWEST_RESOLUTION || (!isTooMuch && (mLateChecks < LATE_CHECKS_TO_DROP || mLoad <= FULL)))
+        {
+            return;
+        }
+        mRoomyNeeded = std::min(mRoomyNeeded * 2, MOST_ROOMY_NEEDED);
+        if (mScale > mHighest)
+        {
+            setFromReading(mHighest);
+            return;
+        }
+        const float fitting = mLoad > FULL ? mScale * std::sqrt(ROOMY / mLoad) : mScale;
+        setFromReading(std::floor(std::min(fitting, mScale - STEP * 2.0f) / STEP + 0.01f) * STEP);
+        mReadingsSinceLowered = 0;
+    }
+
     void ResolutionScaler::noteGpuTime(double gpuSeconds, double budgetSeconds)
     {
         if (!CORE_ASSERT(gpuSeconds > 0.0) || !CORE_ASSERT(budgetSeconds > 0.0))
         {
             return;
         }
-        const float load = (float)(gpuSeconds / budgetSeconds);
-        if (load > FULL)
-        {
-            mChecksToWait = 0; // The card is what's slow after all, so being less sharp is worth another try
-        }
-        if (mScale < mHighest)
-        {
-            return;
-        }
+        mChecksSinceReading = 0;
         if (mReadingsToIgnore > 0)
         {
             mReadingsToIgnore--;
             return;
         }
+        const float load = (float)(gpuSeconds / budgetSeconds);
+        mLoad = load;
+        mHasJustRisen = false;
+        // At least this much fits, and often more, as some of the card's work stays the same at any resolution
         const float fitting = std::floor(mScale * std::sqrt(ROOMY / load) / STEP + 0.01f) * STEP;
+        if (mScale < mHighest)
+        {
+            riseTowardsHighest(fitting);
+            return;
+        }
         if (load > FULL)
         {
             mRoomyReadings = 0;
             if (mScale > mHighest)
             {
-                setPastHighest(fitting);
+                setFromReading(std::max(fitting, mHighest));
             }
             return;
         }
@@ -264,19 +300,51 @@ namespace engine
         mRoomyReadings = isRoomy ? mRoomyReadings + 1 : 0;
         if (mRoomyReadings >= mRoomyNeeded)
         {
-            setPastHighest(fitting);
+            setFromReading(fitting);
         }
     }
 
-    void ResolutionScaler::setPastHighest(float scale)
+    void ResolutionScaler::riseTowardsHighest(float fitting)
+    {
+        CORE_ASSERT(fitting > 0.0f);
+        CORE_ASSERT(mScale < mHighest);
+        mRoomyReadings = mLoad < ROOMY ? mRoomyReadings + 1 : 0;
+        if (mReadingsSinceLowered < READINGS_TO_COMPARE)
+        {
+            mLoadWhenLowered = mReadingsSinceLowered == 0 ? mLoad : std::min(mLoad, mLoadWhenLowered);
+            mReadingsSinceLowered++;
+        }
+        else if (mLoad < mLoadWhenLowered - EASIER)
+        {
+            mRoomyNeeded = ROOMY_NEEDED; // There's less to draw than when it was too much
+        }
+        float wanted = mScale;
+        if (mRoomyReadings >= mRoomyNeeded)
+        {
+            wanted = std::max(fitting, mScale + STEP * 2.0f);
+        }
+        else if (mRoomyReadings >= ROOMY_NEEDED)
+        {
+            wanted = fitting;
+        }
+        if (wanted > mScale + STEP * 0.5f)
+        {
+            setFromReading(std::min(wanted, mHighest));
+            mHasJustRisen = true;
+        }
+    }
+
+    void ResolutionScaler::setFromReading(float scale)
     {
         CORE_ASSERT(scale > 0.0f);
         CORE_ASSERT(mHighest <= mSharpest);
-        mScale = std::clamp(scale, mHighest, mSharpest);
+        mScale = std::clamp(scale, LOWEST_RESOLUTION, mSharpest);
         mScaleBefore = 0.0f;
+        mLoad = 0.0f;
         mRoomyReadings = 0;
         mLateChecks = 0;
         mReadingsToIgnore = READINGS_TO_IGNORE;
+        mHasJustRisen = false;
     }
 
     void ResolutionScaler::tryLower(float lateness)

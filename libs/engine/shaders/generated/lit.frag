@@ -1,4 +1,4 @@
-// Made from lit.frag.hlsl by tools/build_shaders.py; edit that file instead. bc704922db1f566c
+// Made from lit.frag.hlsl by tools/build_shaders.py; edit that file instead. 355d8726de3974a0
 uniform vec4 colDiffuse;
 uniform vec3 viewPos;
 uniform float specularStrength;

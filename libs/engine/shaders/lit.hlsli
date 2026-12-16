@@ -8,3 +8,9 @@ struct LitVertex
     float4 seenFromSun : TEXCOORD4;
     float4 clipPosition : SV_Position;
 };
+
+// Keeps the length the mesh gave it, which says how much that corner counts between it and the others
+float3 turnNormal(float3 turned, float3 given)
+{
+    return normalize(turned) * length(given);
+}

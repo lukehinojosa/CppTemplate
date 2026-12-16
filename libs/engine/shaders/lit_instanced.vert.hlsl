@@ -34,7 +34,7 @@ LitVertex main(Input input)
     output.position = world.xyz;
     output.texturePlace = input.texturePlace;
     output.color = float4(input.color.rgb * tint, input.color.a);
-    output.normal = normalize(mul(mul(input.normal / scale, turn), (float3x3)matModel));
+    output.normal = turnNormal(mul(mul(input.normal / scale, turn), (float3x3)matModel), input.normal);
     output.seenFromSun = mul(world, lightViewProj);
     output.clipPosition = mul(local, mvp);
     return output;

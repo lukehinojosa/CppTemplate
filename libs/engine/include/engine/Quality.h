@@ -30,7 +30,7 @@ namespace engine
         int edgeSamples = 4; // 1, 2 or 4; more makes edges smoother
         Foveation foveation = Foveation::LOW; // For Quest apps. More saves time, but edges look stepped nearer the middle.
         bool sharpening = true; // Has a Quest sharpen the picture while Headset::setSharpPanel() is off
-    int shadowMapSize = 2048; // For Lighting::setShadowMapSize(); 0 turns shadows off
+        int shadowMapSize = 2048; // For Lighting::setShadowMapSize(); 0 turns shadows off
         float drawDistance = 4000.0f; // Nothing further is drawn. Games can skip things beyond it to save more.
     };
 
@@ -59,8 +59,8 @@ namespace engine
         void update(double gpuSeconds, double frameSeconds, double budgetSeconds);
         // For when nothing says how long the card took: lowers it to see whether that helps, and undoes it if not
         void updateWithoutTimer(double frameSeconds, double budgetSeconds);
-        // Goes with updateWithoutTimer(), where the time comes too seldom for update(). Goes past the highest while this
-        // shows room for it.
+        // Goes with updateWithoutTimer(), where the time comes too seldom for update(). Late frames then only lower it
+        // while the card is busy, and it goes past the highest while there's room.
         void noteGpuTime(double gpuSeconds, double budgetSeconds);
         float getScale() const { return mScale; }
         // The most getScale() can be
@@ -70,7 +70,9 @@ namespace engine
         void decide(float load, bool isLate);
         void decideWithoutTimer(float lateness);
         void tryLower(float lateness);
-        void setPastHighest(float scale);
+        void decideWithReadings();
+        void riseTowardsHighest(float fitting);
+        void setFromReading(float scale);
 
         float mHighest = 1.0f;
         float mScale = 1.0f;
@@ -87,12 +89,16 @@ namespace engine
         int mCalmNeeded = 15; // Grows each time going up turns out to be too much
         int mChecksToWait = 0;
         bool mHasJustRisen = false;
+        int mLateChecks = 0; // In a row
 
-        // Past the highest
+        // With noteGpuTime()
         float mSharpest = 1.0f;
+        float mLoad = 0.0f; // The share of a frame the card was busy for, or 0 until that's known after a change
+        float mLoadWhenLowered = 0.0f; // Just after that, to notice when there's less to draw
+        int mReadingsSinceLowered = 0;
+        int mChecksSinceReading = -1; // Or -1 without any
         int mReadingsToIgnore = 0; // Which still cover frames from before a change
         int mRoomyReadings = 0;
         int mRoomyNeeded = 2; // Grows each time it turns out to be too much
-        int mLateChecks = 0;
     };
 }

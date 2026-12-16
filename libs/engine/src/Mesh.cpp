@@ -138,27 +138,6 @@ namespace engine
         return Mesh(wrap(GenMeshCube(size.x, size.y, size.z)));
     }
 
-    Mesh Mesh::makeSphere(float radius, int rings, int sides)
-    {
-        CORE_ASSERT(IsWindowReady());
-        CORE_ASSERT(rings >= 3 && sides >= 3);
-        return Mesh(wrap(GenMeshSphere(radius, rings, sides)));
-    }
-
-    Mesh Mesh::makeCylinder(float radius, float height, int sides)
-    {
-        CORE_ASSERT(IsWindowReady());
-        CORE_ASSERT(sides >= 3);
-        return Mesh(wrap(GenMeshCylinder(radius, height, sides)));
-    }
-
-    Mesh Mesh::makeCone(float radius, float height, int sides)
-    {
-        CORE_ASSERT(IsWindowReady());
-        CORE_ASSERT(sides >= 3);
-        return Mesh(wrap(GenMeshCone(radius, height, sides)));
-    }
-
     Mesh Mesh::makePlane(Vector2 size, int squaresX, int squaresZ)
     {
         CORE_ASSERT(IsWindowReady());

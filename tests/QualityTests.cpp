@@ -3,6 +3,8 @@
 #include <engine/Quality.h>
 #include <engine/View.h>
 
+#include <algorithm>
+
 namespace
 {
     constexpr double BUDGET = 1.0 / 60.0;
@@ -210,6 +212,58 @@ TEST_CASE("Being sharper than usual is only as much as there's room for, and giv
     CHECK(scaler.getScale() == 1.0f);
     wear(scaler, 1.5, 10);
     CHECK(scaler.getScale() < 1.0f);
+}
+
+TEST_CASE("A headset whose card has time left stays sharp, however many frames are late")
+{
+    engine::ResolutionScaler scaler;
+    scaler.reset(1.0f, 0, 1.3f);
+    float lowest = 1.0f;
+    for (int i = 0; i < 100 * 60; i++)
+    {
+        scaler.updateWithoutTimer(i % 13 == 0 ? BUDGET * 2.0 : BUDGET, BUDGET);
+        if (i % 60 == 0)
+        {
+            scaler.noteGpuTime(BUDGET * 0.85, BUDGET);
+        }
+        lowest = std::min(lowest, scaler.getScale());
+    }
+    CHECK(lowest == 1.0f);
+}
+
+TEST_CASE("A headset goes back to full sharpness when the card has time, even if most of its work never shrinks")
+{
+    engine::ResolutionScaler scaler;
+    scaler.reset(1.0f);
+    const auto play = [&scaler](double fixedLoad, int seconds)
+    {
+        for (int i = 0; i < seconds * 60; i++)
+        {
+            const double load = fixedLoad + 0.1 * (double)(scaler.getScale() * scaler.getScale());
+            scaler.updateWithoutTimer(load > 1.0 ? load * BUDGET : BUDGET, BUDGET);
+            if (i % 60 == 0)
+            {
+                scaler.noteGpuTime(load * BUDGET, BUDGET);
+            }
+        }
+    };
+    play(1.1, 60);
+    CHECK(scaler.getScale() < 0.8f);
+    play(0.75, 90);
+    CHECK(scaler.getScale() == 1.0f);
+}
+
+TEST_CASE("Without a timer, one late frame now and then doesn't lower the resolution")
+{
+    engine::ResolutionScaler scaler;
+    scaler.reset(1.0f);
+    float lowest = 1.0f;
+    for (int i = 0; i < 6000; i++)
+    {
+        scaler.updateWithoutTimer(i % 100 == 50 ? BUDGET * 2.1 : BUDGET, BUDGET);
+        lowest = std::min(lowest, scaler.getScale());
+    }
+    CHECK(lowest == 1.0f);
 }
 
 TEST_CASE("One hitch doesn't take the extra sharpness away")

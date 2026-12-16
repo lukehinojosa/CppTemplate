@@ -17,7 +17,7 @@ namespace engine
     struct MeshData
     {
         std::vector<Vector3> positions;
-        std::vector<Vector3> normals;
+        std::vector<Vector3> normals; // Shorter ones count for less between corners, with Lighting's shaders
         std::vector<Vector2> texturePlaces; // From 0 to 1 across the texture
         std::vector<Color> colors;
         // Three for each triangle, anticlockwise from the front. Without any, the positions are used in order.
@@ -45,7 +45,8 @@ namespace engine
         static Mesh makeCube(Vector3 size);
         static Mesh makeSphere(float radius, int rings, int sides);
         static Mesh makeCylinder(float radius, float height, int sides);
-        static Mesh makeCone(float radius, float height, int sides);
+        // Cones need more rings only for a texture, which bends at each side otherwise
+        static Mesh makeCone(float radius, float height, int sides, int rings = 1);
         // Flat on the ground, split into squares so a shader can bend it
         static Mesh makePlane(Vector2 size, int squaresX, int squaresZ);
 

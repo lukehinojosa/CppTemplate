@@ -5,6 +5,10 @@
 #include "shaders/lit.vert.h"
 #include "shaders/lit_animated.vert.h"
 #include "shaders/lit_instanced.vert.h"
+#include "shaders/shadow.frag.h"
+#include "shaders/shadow.vert.h"
+#include "shaders/shadow_animated.vert.h"
+#include "shaders/shadow_instanced.vert.h"
 
 #include <algorithm>
 #include <cmath>
@@ -61,23 +65,25 @@ namespace engine
 
     bool Lighting::init(int shadowMapSize)
     {
-        if (!CORE_ASSERT(!mShader.isLoaded()) || !CORE_ASSERT(shadowMapSize >= 0))
+        if (!CORE_ASSERT(!mLitShaders.areLoaded()) || !CORE_ASSERT(shadowMapSize >= 0))
         {
             return false;
         }
 
-        mShader = Shader(shaders::LIT_VERT, shaders::LIT_FRAG);
-        mInstancedShader = Shader(shaders::LIT_INSTANCED_VERT, shaders::LIT_FRAG);
-        mAnimatedShader = Shader(shaders::LIT_ANIMATED_VERT, shaders::LIT_FRAG);
-        if (!mShader.isLoaded() || !mInstancedShader.isLoaded() || !mAnimatedShader.isLoaded())
+        mLitShaders = { Shader(shaders::LIT_VERT, shaders::LIT_FRAG), Shader(shaders::LIT_INSTANCED_VERT, shaders::LIT_FRAG),
+                        Shader(shaders::LIT_ANIMATED_VERT, shaders::LIT_FRAG) };
+        mCasterShaders = { Shader(shaders::SHADOW_VERT, shaders::SHADOW_FRAG), Shader(shaders::SHADOW_INSTANCED_VERT, shaders::SHADOW_FRAG),
+                           Shader(shaders::SHADOW_ANIMATED_VERT, shaders::SHADOW_FRAG) };
+        if (!mLitShaders.areLoaded() || !mCasterShaders.areLoaded())
         {
             return false;
         }
         mLightViewProj = makeIdentity();
         // Even with shadows off, as it can't share a slot with ordinary textures
-        mShader.set("shadowMap", SHADOW_MAP_SLOT);
-        mInstancedShader.set("shadowMap", SHADOW_MAP_SLOT);
-        mAnimatedShader.set("shadowMap", SHADOW_MAP_SLOT);
+        for (Shader* pShader : { &mLitShaders.plain, &mLitShaders.instanced, &mLitShaders.animated })
+        {
+            pShader->set("shadowMap", SHADOW_MAP_SLOT);
+        }
         if (shadowMapSize > 0)
         {
             createShadowMap(shadowMapSize);
@@ -109,7 +115,7 @@ namespace engine
 
     void Lighting::setShadowMapSize(int size)
     {
-        if (!CORE_ASSERT(mShader.isLoaded()) || !CORE_ASSERT(size >= 0) || size == mShadowMapSize)
+        if (!CORE_ASSERT(mLitShaders.areLoaded() && !mIsCasting) || !CORE_ASSERT(size >= 0) || size == mShadowMapSize)
         {
             return;
         }
@@ -136,9 +142,8 @@ namespace engine
     void Lighting::unload()
     {
         unloadShadowMap();
-        mShader = Shader();
-        mInstancedShader = Shader();
-        mAnimatedShader = Shader();
+        mLitShaders = {};
+        mCasterShaders = {};
     }
 
     bool Lighting::beginShadowPass(Vector3 focus)
@@ -177,6 +182,7 @@ namespace engine
         BeginMode3D(lightCamera);
         rlSetClipPlanes(nearPlane, farPlane);
         mLightViewProj = rlGetMatrixModelview() * rlGetMatrixProjection();
+        mIsCasting = true;
         return true;
     }
 
@@ -188,6 +194,7 @@ namespace engine
         }
         EndMode3D();
         EndTextureMode();
+        mIsCasting = false;
     }
 
     Vector3 Lighting::getAmbientLight() const
@@ -228,11 +235,11 @@ namespace engine
 
     void Lighting::apply(Vector3 eye)
     {
-        if (!CORE_ASSERT(mShader.isLoaded()) || !CORE_ASSERT(mInstancedShader.isLoaded()))
+        if (!CORE_ASSERT(mLitShaders.areLoaded()) || !CORE_ASSERT(!mIsCasting))
         {
             return;
         }
-        for (Shader* pShader : { &mShader, &mInstancedShader, &mAnimatedShader })
+        for (Shader* pShader : { &mLitShaders.plain, &mLitShaders.instanced, &mLitShaders.animated })
         {
             uploadTo(*pShader, eye);
             uploadSurface(*pShader);

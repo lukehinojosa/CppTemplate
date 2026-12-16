@@ -4,6 +4,7 @@
 
 #include <engine/Animator.h>
 #include <engine/Camera.h>
+#include <engine/Feet.h>
 #include <engine/FollowCamera.h>
 #include <engine/Headset.h>
 #include <engine/Lighting.h>
@@ -17,6 +18,7 @@ struct Wishes
     bool isRunning = false;
     bool isCrouching = false;
     bool hasJumped = false;
+    bool hasWaved = false;
 };
 
 // The person being played: how they move, what they look like and the camera that follows them. In VR they're seen
@@ -53,12 +55,16 @@ public:
 private:
     // Keeps the player's own space around the character, who follows their head about the room
     void updateInHeadset(engine::Camera3D& camera, const engine::Headset& headset, float dt);
-    void turnBody(float dt);
+    void turnBody(const cyclone::World& world, float dt);
+    void animate(const cyclone::World& world, float speed, float dt);
+    engine::Matrix getPlace() const;
 
     cyclone::Character mCharacter;
     const cyclone::RigidBody* mpBody = &mCharacter.getBody();
     engine::Model mModel;
     engine::Animator mAnimator;
+    engine::Feet mFeetOnGround;
+    int mHead = -1;
     engine::FollowCamera mFollow;
     engine::CameraShake mShake;
     Wishes mWishes;
@@ -68,10 +74,9 @@ private:
     engine::Vector3 mNext{};
     engine::Vector3 mFeet{}; // Between the two
     engine::Vector3 mRoomMove{}; // How far they've walked about their room since the last step
-    engine::Vector3 mHead{}; // Where their head is from the middle of their space
+    engine::Vector3 mHeadInSpace{}; // Where their head is from the middle of their space
     float mFacing = 0.0f; // Radians
     float mFallSpeed = 0.0f;
-    float mStride = 0.0f; // Metres since the last footstep
     bool mHasStepped = false;
     bool mIsSeen = true;
     bool mIsInHeadset = false;

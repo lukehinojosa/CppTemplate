@@ -3,10 +3,14 @@
 #include <utility>
 
 #include "engine/Game.h"
+#include "engine/Loader.h"
 #include "engine/SceneManager.h"
 
 namespace engine
 {
+    Scene::Scene() = default;
+    Scene::~Scene() = default;
+
     Camera3D& Scene::getCamera() const
     {
         return mpGame->getCamera();

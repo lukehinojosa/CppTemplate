@@ -18,11 +18,20 @@ namespace engine
         Vector3 scale = { 1.0f, 1.0f, 1.0f };
     };
 
+    // A moment in an animation that something should go with, such as the sound of a footstep
+    struct AnimationEvent
+    {
+        float seconds = 0.0f;
+        std::string name;
+    };
+
     // The bones inside a model and the animations that move them. A Model loads its own, and an Animator plays them, so
     // games seldom need this directly. Nothing here needs a window.
     class Skeleton
     {
     public:
+        Skeleton();
+
         // The parent is a bone added before it, or -1. The place is where it is in the model before anything moves.
         // Gives the bone's number, or -1 if the parent isn't there.
         int addBone(const std::string& name, int parent, const BonePlace& inModel);
@@ -30,6 +39,13 @@ namespace engine
         // -1 if the frames aren't whole.
         int addAnimation(const std::string& name, float framesPerSecond, std::span<const BonePlace> inModel);
 
+        // From Blender, give the action a custom property called events, such as "footstep 0.2, footstep 0.7", which are
+        // the seconds they happen at, and export with custom properties.
+        void addEvent(int animation, float seconds, const std::string& name);
+        std::span<const AnimationEvent> getEvents(int animation) const { return mAnimations[(std::size_t)animation].events; }
+
+        // Changes when the model is loaded again
+        int getId() const { return mId; }
         int getBoneCount() const { return (int)mBones.size(); }
         int getParent(int bone) const { return mBones[(std::size_t)bone].parent; }
         int getAnimationCount() const { return (int)mAnimations.size(); }
@@ -43,6 +59,7 @@ namespace engine
         // from the bone it hangs on.
         void getPose(int animation, float seconds, std::span<BonePlace> pose) const;
         void getRestPose(std::span<BonePlace> pose) const;
+        const BonePlace& getRestInModel(int bone) const { return mBones[(std::size_t)bone].restInModel; }
         // Changes a pose into where each bone is in the model
         void placeInModel(std::span<BonePlace> pose) const;
         // From those, how each bone moves the parts of the model around it
@@ -64,12 +81,14 @@ namespace engine
             float framesPerSecond = 60.0f;
             std::size_t frames = 0;
             std::vector<BonePlace> places; // A frame at a time
+            std::vector<AnimationEvent> events;
         };
 
         [[nodiscard]] bool isPose(std::size_t size) const { return size == mBones.size(); }
 
         std::vector<Bone> mBones;
         std::vector<Animation> mAnimations;
+        int mId = 0;
     };
 
     // Somewhere between the two, from 0 to 1

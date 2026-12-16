@@ -18,10 +18,18 @@ function(template_set_warnings target)
     endif()
 endfunction()
 
+# Lets crash reports on Linux name the functions they list. Windows reads them from the .pdb file instead.
+function(template_name_functions target)
+    if(UNIX AND NOT ANDROID AND NOT EMSCRIPTEN)
+        set_target_properties(${target} PROPERTIES ENABLE_EXPORTS ON)
+    endif()
+endfunction()
+
 # Adds a game's program. On Android that's a library, which the app loads and runs main() from.
 function(template_add_game target)
     if(NOT ANDROID)
         add_executable(${target} ${ARGN})
+        template_name_functions(${target})
         return()
     endif()
     add_library(${target} SHARED ${ARGN})
@@ -65,6 +73,7 @@ function(template_add_data_dir target sourceDir name)
         target_link_options(${target} PRIVATE "SHELL:--preload-file \"${sourceDir}@/${name}\"")
         set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${sourceDir})
     else()
+        set_property(GLOBAL APPEND PROPERTY TEMPLATE_LIVE_FILES "copied|${name}|${sourceDir}")
         # Its own target, so edited data is copied even when no code changed
         add_custom_target(${target}_${name}_data
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${sourceDir}" "$<TARGET_FILE_DIR:${target}>/${name}"
@@ -85,6 +94,7 @@ function(template_embed_shaders target sourceDir)
     if(NOT Python3_Interpreter_FOUND)
         message(STATUS "Python wasn't found, so edits to the shaders of ${target} won't be picked up")
     endif()
+    set_property(GLOBAL APPEND PROPERTY TEMPLATE_LIVE_FILES "shaders|${sourceDir}")
     set(outDir "${CMAKE_CURRENT_BINARY_DIR}/${target}_shaders")
     file(MAKE_DIRECTORY "${outDir}")
     set(headers)
@@ -159,4 +169,18 @@ function(template_embed_file target file name)
     )
     target_sources(${target} PRIVATE "${header}")
     target_include_directories(${target} PRIVATE "${outDir}")
+endfunction()
+
+# Tells games where their files came from, so that editing those shows while a game runs: see WatchedFiles.h. Leave the
+# list out of what players get. To be called last.
+function(template_list_live_files)
+    if(ANDROID OR EMSCRIPTEN)
+        return()
+    endif()
+    find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+    get_property(files GLOBAL PROPERTY TEMPLATE_LIVE_FILES)
+    list(REMOVE_DUPLICATES files)
+    list(JOIN files "\n" lines)
+    file(WRITE "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/live_reload.txt"
+        "project|${PROJECT_SOURCE_DIR}\npython|${Python3_EXECUTABLE}\ngraphics|${TEMPLATE_GRAPHICS}\n${lines}\n")
 endfunction()

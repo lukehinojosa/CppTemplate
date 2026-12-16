@@ -28,8 +28,13 @@ namespace engine
         Model(Model&& other) noexcept;
         Model& operator=(Model&& other) noexcept;
 
-        // False when the file is missing or has no meshes in it
-        [[nodiscard]] bool isLoaded() const { return mpData != nullptr; }
+        // The same in two parts, for a Loader. Any thread can read a .glb, which is the slow one; then the main thread calls
+        // finish() until it gives true. False when the file is missing or has no meshes in it.
+        [[nodiscard]] bool read(const std::string& path);
+        [[nodiscard]] bool finish();
+
+        // False when the file couldn't be read, or isn't finished
+        [[nodiscard]] bool isLoaded() const;
         Box getBox() const;
         // In the file's own colours and textures, tinted
         void draw(const Matrix& transform, const Shader& shader, Color tint = WHITE) const;
@@ -47,6 +52,8 @@ namespace engine
 
     private:
         struct Data;
+        friend class Level; // Which has things of its own for each part, so only all of it can be loaded again
+        void ignoreEdits();
         void drawMeshes(const Animator* pAnimator, const Matrix& transform, const Shader& shader, Color tint) const;
         // Gives a mesh to the rays in place of drawing it
         void gatherPart(std::size_t part, const Animator* pAnimator, const Matrix& transform, Color tint, PartMarks marks) const;

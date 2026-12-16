@@ -48,6 +48,9 @@ namespace engine
     public:
         Font3D();
         explicit Font3D(const std::string& path, const std::string& extraLetters = {});
+        // The same in two parts, for a Loader: any thread can read it, then the main one calls finish() until it gives true
+        [[nodiscard]] bool read(const std::string& path, const std::string& extraLetters = {});
+        [[nodiscard]] bool finish();
         // The one that comes with the engine, Roboto
         static Font3D makePlain(const std::string& extraLetters = {});
         ~Font3D();
@@ -80,8 +83,10 @@ namespace engine
 
     private:
         struct FileBytes;
-        void load(const FileBytes& file, const std::string& extraLetters);
+        struct Letters; // Until the graphics card has them
+        [[nodiscard]] bool read(const FileBytes& file, const std::string& extraLetters);
 
+        std::unique_ptr<Letters> mpLetters;
         std::unique_ptr<Data> mpData;
     };
 

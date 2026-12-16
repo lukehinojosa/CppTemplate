@@ -165,7 +165,7 @@ static Model LoadIQM(const char *fileName);     // Load IQM mesh data
 static ModelAnimation *LoadModelAnimationsIQM(const char *fileName, int *animCount);   // Load IQM animation data
 #endif
 #if SUPPORT_FILEFORMAT_GLTF
-static Model LoadGLTF(const char *fileName);    // Load GLTF mesh data
+static Model LoadGLTF(const char *fileName, Image **images); // CppTemplate: images    // Load GLTF mesh data
 static ModelAnimation *LoadModelAnimationsGLTF(const char *fileName, int *animCount);  // Load GLTF animation data
 #endif
 #if SUPPORT_FILEFORMAT_VOX
@@ -1109,8 +1109,9 @@ void DrawGrid(int slices, float spacing)
     rlEnd();
 }
 
-// Load model from files (mesh and material)
-Model LoadModel(const char *fileName)
+// CppTemplate: a model without giving its meshes to the graphics card. Nor a .glb's pictures, so another thread can read
+// one of those; they come as a list with MAX_MATERIAL_MAPS for each material.
+Model LoadModelParts(const char *fileName, Image **images)
 {
     Model model = { 0 };
 
@@ -1121,7 +1122,7 @@ Model LoadModel(const char *fileName)
     if (IsFileExtension(fileName, ".iqm")) model = LoadIQM(fileName);
 #endif
 #if SUPPORT_FILEFORMAT_GLTF
-    if (IsFileExtension(fileName, ".gltf") || IsFileExtension(fileName, ".glb")) model = LoadGLTF(fileName);
+    if (IsFileExtension(fileName, ".gltf") || IsFileExtension(fileName, ".glb")) model = LoadGLTF(fileName, images);
 #endif
 #if SUPPORT_FILEFORMAT_VOX
     if (IsFileExtension(fileName, ".vox")) model = LoadVOX(fileName);
@@ -1133,12 +1134,7 @@ Model LoadModel(const char *fileName)
     // Make sure model transform is set to identity matrix!
     model.transform = MatrixIdentity();
 
-    if ((model.meshCount != 0) && (model.meshes != NULL))
-    {
-        // Upload vertex data to GPU (static meshes)
-        for (int i = 0; i < model.meshCount; i++) UploadMesh(&model.meshes[i], false);
-    }
-    else TRACELOG(LOG_WARNING, "MESH: [%s] Failed to load model mesh(es) data", fileName);
+    if ((model.meshCount == 0) || (model.meshes == NULL)) TRACELOG(LOG_WARNING, "MESH: [%s] Failed to load model mesh(es) data", fileName);
 
     if (model.materialCount == 0)
     {
@@ -1150,6 +1146,17 @@ Model LoadModel(const char *fileName)
 
         if (model.meshMaterial == NULL) model.meshMaterial = (int *)RL_CALLOC(model.meshCount, sizeof(int));
     }
+
+    return model;
+}
+
+// Load model from files (mesh and material)
+Model LoadModel(const char *fileName)
+{
+    Model model = LoadModelParts(fileName, NULL); // CppTemplate: the rest of this is above
+
+    // Upload vertex data to GPU (static meshes)
+    for (int i = 0; i < model.meshCount; i++) UploadMesh(&model.meshes[i], false);
 
     return model;
 }
@@ -5487,7 +5494,16 @@ static Matrix GetSkinTransformGLTF(const cgltf_data *data)
 }
 
 // Load glTF file into model struct, .gltf and .glb supported
-static Model LoadGLTF(const char *fileName)
+// CppTemplate: while a list is given, a picture is kept in it for the graphics card to have later
+static Texture2D LoadOrKeepTexture(Image image, Image *images, int index)
+{
+    Texture2D none = { 0 };
+    if (images == NULL) return LoadTextureFromImage(image);
+    images[index] = ImageCopy(image);
+    return none;
+}
+
+static Model LoadGLTF(const char *fileName, Image **images)
 {
     /*********************************************************************************************
 
@@ -5609,6 +5625,9 @@ static Model LoadGLTF(const char *fileName)
         model.materialCount = (int)data->materials_count + 1;
         model.materials = (Material *)RL_CALLOC(model.materialCount, sizeof(Material));
         model.materials[0] = LoadMaterialDefault();     // Load default material (index: 0)
+        // CppTemplate: one for every map of every material
+        if (images != NULL) *images = (Image *)RL_CALLOC(model.materialCount*MAX_MATERIAL_MAPS, sizeof(Image));
+        Image *kept = (images != NULL)? *images : NULL;
 
         // Load mesh-material indices, by default all meshes are mapped to material index: 0
         model.meshMaterial = (int *)RL_CALLOC(model.meshCount, sizeof(int));
@@ -5618,7 +5637,7 @@ static Model LoadGLTF(const char *fileName)
         for (unsigned int i = 0, j = 1; i < data->materials_count; i++, j++)
         {
             model.materials[j] = LoadMaterialDefault();
-            const char *texPath = GetDirectoryPath(fileName);
+            const char *texPath = (kept != NULL)? "" : GetDirectoryPath(fileName); // CppTemplate: its answer is shared by every thread
 
             // Check glTF material flow: PBR metallic/roughness flow
             // NOTE: Alternatively, materials can follow PBR specular/glossiness flow
@@ -5630,7 +5649,7 @@ static Model LoadGLTF(const char *fileName)
                     Image imAlbedo = LoadImageFromCgltfImage(data->materials[i].pbr_metallic_roughness.base_color_texture.texture->image, texPath);
                     if (imAlbedo.data != NULL)
                     {
-                        model.materials[j].maps[MATERIAL_MAP_ALBEDO].texture = LoadTextureFromImage(imAlbedo);
+                        model.materials[j].maps[MATERIAL_MAP_ALBEDO].texture = LoadOrKeepTexture(imAlbedo, kept, j*MAX_MATERIAL_MAPS + MATERIAL_MAP_ALBEDO);
                         UnloadImage(imAlbedo);
                     }
                 }
@@ -5669,8 +5688,8 @@ static Model LoadGLTF(const char *fileName)
                             }
                         }
 
-                        model.materials[j].maps[MATERIAL_MAP_ROUGHNESS].texture = LoadTextureFromImage(imRoughness);
-                        model.materials[j].maps[MATERIAL_MAP_METALNESS].texture = LoadTextureFromImage(imMetallic);
+                        model.materials[j].maps[MATERIAL_MAP_ROUGHNESS].texture = LoadOrKeepTexture(imRoughness, kept, j*MAX_MATERIAL_MAPS + MATERIAL_MAP_ROUGHNESS);
+                        model.materials[j].maps[MATERIAL_MAP_METALNESS].texture = LoadOrKeepTexture(imMetallic, kept, j*MAX_MATERIAL_MAPS + MATERIAL_MAP_METALNESS);
 
                         UnloadImage(imRoughness);
                         UnloadImage(imMetallic);
@@ -5691,7 +5710,7 @@ static Model LoadGLTF(const char *fileName)
                     Image imNormal = LoadImageFromCgltfImage(data->materials[i].normal_texture.texture->image, texPath);
                     if (imNormal.data != NULL)
                     {
-                        model.materials[j].maps[MATERIAL_MAP_NORMAL].texture = LoadTextureFromImage(imNormal);
+                        model.materials[j].maps[MATERIAL_MAP_NORMAL].texture = LoadOrKeepTexture(imNormal, kept, j*MAX_MATERIAL_MAPS + MATERIAL_MAP_NORMAL);
                         UnloadImage(imNormal);
                     }
                 }
@@ -5702,7 +5721,7 @@ static Model LoadGLTF(const char *fileName)
                     Image imOcclusion = LoadImageFromCgltfImage(data->materials[i].occlusion_texture.texture->image, texPath);
                     if (imOcclusion.data != NULL)
                     {
-                        model.materials[j].maps[MATERIAL_MAP_OCCLUSION].texture = LoadTextureFromImage(imOcclusion);
+                        model.materials[j].maps[MATERIAL_MAP_OCCLUSION].texture = LoadOrKeepTexture(imOcclusion, kept, j*MAX_MATERIAL_MAPS + MATERIAL_MAP_OCCLUSION);
                         UnloadImage(imOcclusion);
                     }
                 }
@@ -5713,7 +5732,7 @@ static Model LoadGLTF(const char *fileName)
                     Image imEmissive = LoadImageFromCgltfImage(data->materials[i].emissive_texture.texture->image, texPath);
                     if (imEmissive.data != NULL)
                     {
-                        model.materials[j].maps[MATERIAL_MAP_EMISSION].texture = LoadTextureFromImage(imEmissive);
+                        model.materials[j].maps[MATERIAL_MAP_EMISSION].texture = LoadOrKeepTexture(imEmissive, kept, j*MAX_MATERIAL_MAPS + MATERIAL_MAP_EMISSION);
                         UnloadImage(imEmissive);
                     }
 

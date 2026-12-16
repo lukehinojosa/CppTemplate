@@ -10,10 +10,13 @@
 
 #include <core/EventSystem.h>
 #include <core/Platform.h>
+#include <core/Threads.h>
 
 #include "HeadsetDevice.h"
+#include "LiveReload.h"
 #include "Platform.h"
 #include "ToolLook.h"
+#include "engine/CrashReports.h"
 #include "engine/Display.h"
 #include "engine/Input.h"
 #include "engine/Touch.h"
@@ -70,6 +73,11 @@ namespace engine
     {
         CORE_ASSERT(!IsWindowReady());
         CORE_ASSERT(mConfig.fixedHz > 0.0);
+        core::becomeMainThread();
+        if (mConfig.crashReports)
+        {
+            startCrashReports({ mConfig.title, mConfig.version });
+        }
         if (core::EventSystem::getInstance() == nullptr)
         {
             core::EventSystem::createInstance();
@@ -88,6 +96,10 @@ namespace engine
         rlImGuiSetup(true);
         styleTools();
         mGpuTimer.load();
+        if (mConfig.liveReload)
+        {
+            live::start();
+        }
         setQuality(mConfig.quality);
         mHeadset.setSharpPanel(mConfig.vrSharpPanel);
         if (mConfig.vr && !mHeadset.start(mConfig.vrOrigin, mConfig.vrFrameRate))
@@ -172,6 +184,7 @@ namespace engine
         mProfiler.lap("input");
         mProfiler.note("switchpro", mInput.getSwitchProSeconds());
         mGizmos.beginFrame(frameDt);
+        live::update();
         onBeginFrame(frameDt);
         mCallbacks.update(frameDt);
         mScenes.beginFrame(frameDt);
@@ -619,6 +632,7 @@ namespace engine
         CORE_ASSERT(IsWindowReady());
         CORE_ASSERT(!mOwnsEventSystem || core::EventSystem::getInstance() != nullptr);
         mProfiler.stop();
+        live::stop();
         onShutdown();
         mScenes.unloadAll();
         mHeadset.stop();

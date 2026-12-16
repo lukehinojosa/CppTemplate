@@ -2,9 +2,10 @@
 
 #include <algorithm>
 #include <climits>
-#include <cstdarg>
 #include <cstdio>
+#include <filesystem>
 #include <memory>
+#include <system_error>
 
 #include <raylib.h>
 
@@ -55,13 +56,6 @@ namespace engine::platform
             TraceLog(level, "%s", pMessage);
         }
 
-        // On Android, SDL's log is the one that reaches the system's, so raylib's goes the other way
-        void sendLogToSdl(int level, const char* pText, va_list args)
-        {
-            const SDL_LogPriority priority = level >= LOG_ERROR ? SDL_LOG_PRIORITY_ERROR : level >= LOG_WARNING ? SDL_LOG_PRIORITY_WARN : SDL_LOG_PRIORITY_INFO;
-            SDL_LogMessageV(SDL_LOG_CATEGORY_APPLICATION, priority, pText, args);
-        }
-
         // Sound would otherwise carry on while the app is in the background, where SDL holds up the game's loop
         bool SDLCALL quietenInBackground(void*, SDL_Event* pEvent)
         {
@@ -93,11 +87,7 @@ namespace engine::platform
     void prepareWindow()
     {
         CORE_ASSERT(!IsWindowReady());
-        if (core::IS_ANDROID)
-        {
-            SetTraceLogCallback(sendLogToSdl);
-        }
-        else
+        if (!core::IS_ANDROID) // Where it's the other way round; see printLog()
         {
             SDL_SetLogOutputFunction(passOnLog, nullptr);
         }
@@ -197,14 +187,56 @@ namespace engine::platform
         return folder;
     }
 
+    void printLog(int level, const char* pLevel, const char* pText)
+    {
+        CORE_ASSERT(pLevel != nullptr && pText != nullptr);
+        if (core::IS_ANDROID) // SDL's log is the one that reaches the system's
+        {
+            const SDL_LogPriority priority = level >= LOG_ERROR ? SDL_LOG_PRIORITY_ERROR : level >= LOG_WARNING ? SDL_LOG_PRIORITY_WARN : SDL_LOG_PRIORITY_INFO;
+            SDL_LogMessage(SDL_LOG_CATEGORY_APPLICATION, priority, "%s", pText);
+            return;
+        }
+        std::printf("%s%s\n", pLevel, pText);
+        std::fflush(stdout);
+    }
+
+    std::vector<std::string> languages()
+    {
+        std::vector<std::string> codes;
+        int count = 0;
+        SDL_Locale** ppLocales = SDL_GetPreferredLocales(&count);
+        for (int i = 0; ppLocales != nullptr && i < count; i++)
+        {
+            const SDL_Locale& locale = *ppLocales[i];
+            CORE_ASSERT(locale.language != nullptr);
+            codes.push_back(locale.country != nullptr ? std::string(locale.language) + "-" + locale.country : locale.language);
+        }
+        SDL_free(static_cast<void*>(ppLocales));
+        CORE_ASSERT(codes.size() <= (std::size_t)std::max(count, 0));
+        return codes;
+    }
+
     bool saveText(const std::string& name, const std::string& text)
     {
         if (!CORE_ASSERT(text.size() <= (std::size_t)INT_MAX))
         {
             return false;
         }
+        // Written next to the old one, which it then replaces whole, so being cut off halfway can't lose both
+        const std::string path = pathFor(name);
+        const std::string unfinished = path + ".new";
         std::string copy = text; // SaveFileData asks for data it could change, though it doesn't
-        return SaveFileData(pathFor(name).c_str(), copy.data(), (int)copy.size());
+        if (!SaveFileData(unfinished.c_str(), copy.data(), (int)copy.size()))
+        {
+            return false;
+        }
+        std::error_code error;
+        std::filesystem::rename(unfinished, path, error);
+        if (error)
+        {
+            TraceLog(LOG_WARNING, "STORAGE: couldn't replace %s", path.c_str());
+        }
+        return !error;
     }
 
     std::string loadText(const std::string& name)

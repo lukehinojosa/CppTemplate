@@ -469,12 +469,14 @@ namespace ui
             return;
         }
         const float sharpness = std::max(engine::Font3D::REACH * placed.scale, 1.0f);
+        // An outline can't be wider than the room there is round a letter in the picture
+        const float extra = std::min(look.extra, std::max((sharpness - 1.0f) / 2.0f, 0.0f));
         Corners4 corners;
         for (std::size_t i = 0; i < corners.size(); i++)
         {
             const Cut& x = across[ROUND[i][0]];
             const Cut& y = down[ROUND[i][1]];
-            corners[i] = { twist({ x.at, y.at }, placed.turn, placed.move), { x.place, y.place }, { sharpness, look.extra, -1.0f }, 0.0f, look.color };
+            corners[i] = { twist({ x.at, y.at }, placed.turn, placed.move), { x.place, y.place }, { sharpness, extra, -1.0f }, 0.0f, look.color };
         }
         drawCut(picture, corners, placed);
     }

@@ -12,7 +12,7 @@ import struct
 from pathlib import Path
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
-OUTS = [EXAMPLES / name / "assets" / "figure.glb" for name in ("sandbox", "playground")]
+OUTS = [EXAMPLES / name / "assets" / "figure.glb" for name in ("sandbox", "playground", "paths")]
 SIDES = 10
 FRAMES = 24  # In each animation, which the engine fills in between
 
@@ -29,6 +29,8 @@ BONES = {
     "lower_leg_left": ("upper_leg_left", (10, 50, 0)),
     "upper_leg_right": ("hips", (-9, 90, 0)),
     "lower_leg_right": ("upper_leg_right", (-10, 50, 0)),
+    "foot_left": ("lower_leg_left", (10, 9, 0)),
+    "foot_right": ("lower_leg_right", (-10, 9, 0)),
 }
 NAMES = list(BONES)
 
@@ -110,7 +112,7 @@ def make_shapes():
     for side, way in (("left", 1), ("right", -1)):
         limb(clothes, f"upper_leg_{side}", f"lower_leg_{side}", (way * 10, 8, 0), 8, 6)
         limb(skin, f"upper_arm_{side}", f"lower_arm_{side}", (way * 22, 86, 0), 5, 4)
-        skin.add_tube([((way * 10, 5, -3), 5, {f"lower_leg_{side}": 1.0}), ((way * 10, 5, 12), 5, {f"lower_leg_{side}": 1.0})])
+        skin.add_tube([((way * 10, 5, -3), 5, {f"foot_{side}": 1.0}), ((way * 10, 5, 12), 5, {f"foot_{side}": 1.0})])
     skin.add_tube([((0, 146, 0), 5, {"spine": 0.5, "head": 0.5}), ((0, 154, 0), 6, {"head": 1.0}),
                    ((0, 163, 0), 11.5, {"head": 1.0}), ((0, 168, 0), 11.5, {"head": 1.0})])
     # Counted from the head, as it hangs on that
@@ -133,9 +135,24 @@ def walk(t):
         lift = max(0.0, math.cos(2 * math.pi * t) * way)
         pose[f"upper_leg_{side}"] = turn(-26 * swing * way)
         pose[f"lower_leg_{side}"] = turn(8 + 45 * lift)
+        pose[f"foot_{side}"] = turn(26 * swing * way - 8 - 30 * lift)
         pose[f"upper_arm_{side}"] = turn(24 * swing * way, 5 * way)
         pose[f"lower_arm_{side}"] = turn(-25 - 12 * swing * -way)
     return pose, -1.5 + 1.5 * math.cos(4 * math.pi * t)
+
+
+def run(t):
+    """The same steps, longer and leaning into them, with a moment in the air between."""
+    swing = math.sin(2 * math.pi * t)
+    pose = {"spine": turn(12, 4 * swing), "head": turn(-9)}
+    for side, way in (("left", 1), ("right", -1)):
+        lift = max(0.0, math.cos(2 * math.pi * t) * way)
+        pose[f"upper_leg_{side}"] = turn(-14 - 42 * swing * way)
+        pose[f"lower_leg_{side}"] = turn(22 + 85 * lift)
+        pose[f"foot_{side}"] = turn(12 * swing * way - 4)
+        pose[f"upper_arm_{side}"] = turn(8 + 42 * swing * way, 6 * way)
+        pose[f"lower_arm_{side}"] = turn(-85)
+    return pose, -3 + 3.5 * math.cos(4 * math.pi * t)
 
 
 def idle(t):
@@ -157,7 +174,12 @@ def jump(t):
     sway = 3 * math.sin(2 * math.pi * t)
     return {"spine": turn(6), "head": turn(-6), "upper_arm_left": turn(-10, 48 + sway), "upper_arm_right": turn(-10, -48 - sway),
             "lower_arm_left": turn(-30), "lower_arm_right": turn(-30), "upper_leg_left": turn(-48), "lower_leg_left": turn(62),
-            "upper_leg_right": turn(8), "lower_leg_right": turn(28)}, 0.0
+            "upper_leg_right": turn(8), "lower_leg_right": turn(28), "foot_left": turn(15), "foot_right": turn(30)}, 0.0
+
+
+def nod(t):
+    """For adding to what the rest of the body does."""
+    return {"head": turn(14 * math.sin(math.pi * t) * abs(math.sin(3 * math.pi * t)))}, 0.0
 
 
 class Glb:
@@ -184,7 +206,7 @@ class Glb:
             attributes["WEIGHTS_0"] = self.add(shape.weights, "f", "VEC4", 5126)
         return {"attributes": attributes, "indices": self.add([(i,) for i in shape.indices], "H", "SCALAR", 5123), "material": material}
 
-    def add_animation(self, name, seconds, pose_at):
+    def add_animation(self, name, seconds, pose_at, events=""):
         times = self.add([(seconds * i / FRAMES,) for i in range(FRAMES + 1)], "f", "SCALAR", 5126, True)
         poses = [pose_at(i / FRAMES) for i in range(FRAMES + 1)]
         samplers, channels = [], []
@@ -197,7 +219,10 @@ class Glb:
             add_channel(bone, "rotation", [pose.get(bone, turn()) for pose, _ in poses], "VEC4")
         place = BONES["hips"][1]
         add_channel("hips", "translation", [(place[0], place[1] + height, place[2]) for _, height in poses], "VEC3")
-        return {"name": name, "samplers": samplers, "channels": channels}
+        animation = {"name": name, "samplers": samplers, "channels": channels}
+        if events:
+            animation["extras"] = {"events": events}
+        return animation
 
 
 def make_nodes():
@@ -218,7 +243,9 @@ def main():
     clothes, skin, hat = make_shapes()
     meshes = [{"primitives": [glb.add_shape(clothes, 0, True), glb.add_shape(skin, 1, True)]}, {"primitives": [glb.add_shape(hat, 2, False)]}]
     undo = glb.add([(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, *(-x for x in BONES[name][1]), 1) for name in NAMES], "f", "MAT4", 5126)
-    animations = [glb.add_animation("walk", 1.0, walk), glb.add_animation("idle", 3.0, idle), glb.add_animation("wave", 2.0, wave),
+    animations = [glb.add_animation("walk", 1.0, walk, "footstep 0.25, footstep 0.75"),
+                  glb.add_animation("run", 0.7, run, "footstep 0.2, footstep 0.55"), glb.add_animation("nod", 1.2, nod),
+                  glb.add_animation("idle", 3.0, idle), glb.add_animation("wave", 2.0, wave),
                   glb.add_animation("jump", 0.6, jump)]
     colors = {"clothes": (0.22, 0.4, 0.72), "skin": (0.95, 0.72, 0.55), "hat": (0.8, 0.22, 0.2)}
     text = json.dumps({

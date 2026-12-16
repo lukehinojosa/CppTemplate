@@ -6,6 +6,8 @@
 #include <raylib.h>
 
 #include "core/Assert.h"
+#include "engine/CrashReports.h"
+#include "engine/Loader.h"
 
 namespace engine
 {
@@ -113,21 +115,128 @@ namespace engine
 
     void SceneManager::applyRequests()
     {
-        // A fading switch holds back everything asked for after it until the screen is covered. Scenes may ask for more
-        // as these are applied, so this stops after a frame's worth and leaves the rest for the next.
-        for (int i = 0; i < MAX_REQUESTS_PER_FRAME && !mRequests.empty() && mFade != FadeState::Out; i++)
+        // A fading switch holds back everything asked for after it until the screen is covered, and so does a scene that
+        // isn't loaded yet. Scenes may ask for more as these are applied, so this stops after a frame's worth.
+        for (int i = 0; i < MAX_REQUESTS_PER_FRAME && !mRequests.empty() && mFade != FadeState::Out && !mIsWaiting; i++)
         {
             const Request request = mRequests.front();
             mRequests.pop_front();
-            if (request.type == RequestType::Switch && request.transition.fadeOutSeconds > 0.0f && !mStack.empty())
+            Scene* pScene = request.type != RequestType::Pop ? find(request.name) : nullptr;
+            if (pScene != nullptr && !isPrepared(*pScene))
             {
-                startFadeOut(request);
+                startWaiting(request);
                 return;
             }
-            apply(request);
-            if (request.type == RequestType::Switch)
+            start(request);
+        }
+    }
+
+    void SceneManager::start(const Request& request)
+    {
+        CORE_ASSERT(mFade != FadeState::Out);
+        if (request.type == RequestType::Switch && request.transition.fadeOutSeconds > 0.0f && !mStack.empty())
+        {
+            startFadeOut(request);
+            return;
+        }
+        apply(request);
+        if (request.type == RequestType::Switch)
+        {
+            startFadeIn(request.transition);
+        }
+    }
+
+    bool SceneManager::isPrepared(Scene& scene)
+    {
+        CORE_ASSERT(scene.mpManager == this);
+        if (!scene.mLoaded && scene.mpLoader == nullptr)
+        {
+            scene.mpLoader = std::make_unique<Loader>();
+            scene.onPrepare(*scene.mpLoader);
+        }
+        return scene.mLoaded || scene.mpLoader->isDone();
+    }
+
+    void SceneManager::prepare(const std::string& name)
+    {
+        if (known(name, "prepare"))
+        {
+            (void)isPrepared(*find(name)); // It's only asked for here
+        }
+    }
+
+    void SceneManager::setLoadingScene(const std::string& name, float leastSeconds)
+    {
+        CORE_ASSERT(leastSeconds >= 0.0f);
+        if (known(name, "load with"))
+        {
+            mLoadingScene = name;
+            mLeastLoadingSeconds = leastSeconds;
+        }
+    }
+
+    float SceneManager::getLoadingProgress() const
+    {
+        const Scene* pScene = mIsWaiting ? find(mWaitingFor.name) : nullptr;
+        const float progress = pScene != nullptr && pScene->mpLoader != nullptr ? pScene->mpLoader->getProgress() : 1.0f;
+        CORE_ASSERT(progress >= 0.0f && progress <= 1.0f);
+        return progress;
+    }
+
+    void SceneManager::startWaiting(const Request& request)
+    {
+        CORE_ASSERT(!mIsWaiting);
+        mWaitingFor = request;
+        mIsWaiting = true;
+        const bool isShowing = request.type == RequestType::Switch && !mLoadingScene.empty() && request.name != mLoadingScene;
+        if (!isShowing)
+        {
+            return;
+        }
+        if (request.transition.fadeOutSeconds > 0.0f && !mStack.empty())
+        {
+            startFadeOut(request); // It may well be ready by the end of it
+            return;
+        }
+        showLoadingScene();
+    }
+
+    void SceneManager::showLoadingScene()
+    {
+        Request loading = mWaitingFor;
+        loading.name = mLoadingScene;
+        loading.value.reset();
+        CORE_ASSERT(loading.type == RequestType::Switch);
+        applySwitch(loading);
+        startFadeIn(loading.transition);
+        mLoadingSeconds = 0.0f;
+    }
+
+    void SceneManager::keepWaiting()
+    {
+        Scene* pScene = find(mWaitingFor.name);
+        if (!CORE_ASSERT(mIsWaiting) || !CORE_ASSERT(pScene != nullptr))
+        {
+            mIsWaiting = false;
+            return;
+        }
+        const Scene* pCurrent = getCurrent();
+        const bool isShowing = pCurrent != nullptr && pCurrent->getName() == mLoadingScene;
+        if (mFade != FadeState::None || !isPrepared(*pScene) || (isShowing && mLoadingSeconds < mLeastLoadingSeconds))
+        {
+            return;
+        }
+        mIsWaiting = false;
+        start(mWaitingFor);
+    }
+
+    void SceneManager::updateLoaders()
+    {
+        for (const std::pair<const std::string, std::unique_ptr<Scene>>& entry : mScenes)
+        {
+            if (entry.second->mpLoader != nullptr)
             {
-                startFadeIn(request.transition);
+                entry.second->mpLoader->update();
             }
         }
     }
@@ -145,8 +254,13 @@ namespace engine
         scene.mParameter = value;
         if (!scene.mLoaded)
         {
+            if (!isPrepared(scene))
+            {
+                scene.mpLoader->finishAll(); // Only a loading scene with files of its own
+            }
             scene.onLoad();
             scene.mLoaded = true;
+            scene.mpLoader.reset();
         }
         mStack.push_back(&scene);
         scene.onEnter();
@@ -180,6 +294,7 @@ namespace engine
             return;
         }
         exitAll();
+        noteForCrash("Scene", request.name);
         enter(*pScene, request.value);
         CORE_ASSERT(!mStack.empty());
     }
@@ -205,6 +320,7 @@ namespace engine
         {
             mStack.back()->onPause();
         }
+        noteForCrash("Scene on top", request.name);
         enter(*pScene, request.value);
     }
 
@@ -217,6 +333,7 @@ namespace engine
         }
         Scene* pTop = mStack.back();
         mStack.pop_back();
+        noteForCrash("Scene on top", "none");
         pTop->onExit();
         if (!mStack.empty())
         {
@@ -268,28 +385,45 @@ namespace engine
             return;
         }
 
+        updateLoaders();
+        mLoadingSeconds += (float)frameDt;
+        if (mIsWaiting)
+        {
+            keepWaiting();
+        }
         // Requests first, so a fade starts moving on the frame it was asked for
         applyRequests();
+        updateFade((float)frameDt);
+    }
+
+    void SceneManager::updateFade(float seconds)
+    {
         if (mFade == FadeState::None)
         {
             return;
         }
-        mFadeTime += (float)frameDt;
+        mFadeTime += seconds;
         if (mFadeTime < mFadeDuration)
         {
             return;
         }
-        if (mFade == FadeState::Out)
-        {
-            // Swapped while the screen is fully covered, which this frame then draws
-            apply(mFadingSwitch);
-            startFadeIn(mFadingSwitch.transition);
-            applyRequests();
-        }
-        else
+        if (mFade == FadeState::In)
         {
             mFade = FadeState::None;
+            return;
         }
+        CORE_ASSERT(mFade == FadeState::Out);
+        // Swapped while the screen is fully covered, which this frame then draws
+        Scene* pNext = find(mFadingSwitch.name);
+        if (mIsWaiting && CORE_ASSERT(pNext != nullptr) && !isPrepared(*pNext))
+        {
+            showLoadingScene();
+            return;
+        }
+        mIsWaiting = false;
+        apply(mFadingSwitch);
+        startFadeIn(mFadingSwitch.transition);
+        applyRequests();
     }
 
     void SceneManager::update(double frameDt, double alpha)
@@ -384,9 +518,11 @@ namespace engine
         exitAll();
         mRequests.clear();
         mFade = FadeState::None;
+        mIsWaiting = false;
         for (const std::pair<const std::string, std::unique_ptr<Scene>>& entry : mScenes)
         {
             Scene& scene = *entry.second;
+            scene.mpLoader.reset();
             if (scene.mLoaded)
             {
                 scene.onUnload();

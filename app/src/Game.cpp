@@ -64,5 +64,5 @@ void Game::onInit()
 void Game::onUpdate(double frameDt, double)
 {
     mSession.sounds.update((float)frameDt);
-    mSession.theme.reloadIfEdited((float)frameDt);
+    mSession.theme.reloadIfEdited();
 }

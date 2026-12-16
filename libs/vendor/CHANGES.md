@@ -69,8 +69,15 @@ models whose armature is scaled or turned, as Blender makes from Mixamo's, came 
 
 **What:** `GetSkinTransformGLTF`, above `LoadGLTF`, works out where the bones really put such a mesh before anything moves.
 `LoadGLTF` uses it for the `worldMatrix` of nodes with a `skin`, and puts it after each bone's `bindMatrix`. Each place is
-marked `// CppTemplate`. If a new release of raylib has fixed this, leave ours out and remove the check in
-`libs/vendor/CMakeLists.txt`.
+marked `// CppTemplate`. If a new release of raylib has fixed this, leave ours out and lower the number of markers
+`libs/vendor/CMakeLists.txt` expects.
+
+**Why:** raylib gives a model to the graphics card as it reads it, which only the main thread may do, so a large one
+stops the game while it loads.
+
+**What:** `LoadModelParts` is all of `LoadModel` but giving the meshes to the graphics card, which is left in there.
+`libs/engine/src/ModelFile.cpp` calls it. `LoadGLTF` takes a list to keep the pictures in, where `LoadOrKeepTexture` puts
+them instead of calling `LoadTextureFromImage`.
 
 ## rlImGui: `rlImGui/rlImGui.h`, `rlImGui.cpp`
 

@@ -1,0 +1,106 @@
+#pragma once
+
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "Color.h"
+#include "Math.h"
+#include "Playback.h"
+#include "Texture.h"
+#include "WatchedFiles.h"
+
+namespace engine
+{
+    // A picture with the frames of many animations, each with a name. From Aseprite (exported as JSON with its tags) or
+    // any other picture cut into equal frames. Several SpritePlayers can share one.
+    class SpriteSheet
+    {
+    public:
+        struct Frame
+        {
+            Rectangle part{}; // Of the picture
+            Vector2 offset{}; // Where that goes, when the empty edges were cut off
+            float seconds = 0.1f;
+        };
+
+        struct Motion
+        {
+            std::string name;
+            std::vector<int> frames; // In the order they're shown
+        };
+
+        // A .json from Aseprite, whose picture is beside it
+        [[nodiscard]] bool load(const std::string& path);
+        // Frames this size, left to right then top to bottom. Add animations with addMotion().
+        [[nodiscard]] bool load(const std::string& picture, int frameWidth, int frameHeight);
+        // The first of those in two parts, for a Loader: any thread can read it, then the main one finishes it
+        [[nodiscard]] bool read(const std::string& path);
+        [[nodiscard]] bool finish();
+        // Loads it again if its files have been edited. One cut into equal frames does that by itself.
+        [[nodiscard]] bool reloadIfEdited();
+
+        void addMotion(const std::string& name, int first, int count, float framesPerSecond);
+
+        int findMotion(std::string_view name) const; // -1 when there's none
+        const Motion& getMotion(int motion) const { return mMotions[(std::size_t)motion]; }
+        int getMotionCount() const { return (int)mMotions.size(); }
+        const Frame& getFrame(int frame) const { return mFrames[(std::size_t)frame]; }
+        int getFrameCount() const { return (int)mFrames.size(); }
+        Vector2 getSize() const { return mSize; } // Of a whole frame
+        const Texture& getTexture() const { return mTexture; }
+
+    private:
+        Vector2 mSize{};
+        std::vector<Frame> mFrames;
+        std::vector<Motion> mMotions;
+        Image mPicture; // Until it's on the graphics card
+        Texture mTexture;
+        std::string mPath;
+        WatchedFiles mFiles;
+    };
+
+    struct SpriteLook
+    {
+        float scale = 1.0f;
+        float angle = 0.0f; // Degrees clockwise
+        bool isFlipped = false; // Faces the other way
+        Vector2 origin = { 0.5f, 1.0f }; // The part of the frame that goes at the position, such as between their feet
+        Color tint = WHITE;
+    };
+
+    // Plays a sheet's animations by name, for one character
+    class SpritePlayer
+    {
+    public:
+        SpritePlayer() = default;
+        explicit SpritePlayer(const SpriteSheet& sheet) : mpSheet(&sheet) {}
+
+        // Nothing changes while the same one is still playing, so it can be called every frame
+        void play(const std::string& name, Playback playback = Playback::LOOP);
+        void update(double dt);
+        void setSpeed(float speed) { mSpeed = speed; }
+        void draw(Vector2 position, const SpriteLook& look = {}) const;
+
+        const std::string& getPlaying() const { return mName; }
+        [[nodiscard]] bool isFinished() const { return mIsFinished; }
+        int getStep() const { return (int)mStep; } // How many frames in it is
+        // Whether the last update got to this many frames in, such as for the sound of a footstep
+        [[nodiscard]] bool hasReached(int step) const { return mHasMoved && mStep == (std::size_t)step; }
+
+    private:
+        [[nodiscard]] bool isStepThere() const;
+
+        const SpriteSheet* mpSheet = nullptr;
+        std::string mName;
+        int mMotion = -1;
+        std::size_t mStep = 0;
+        float mSeconds = 0.0f; // Into the frame
+        float mSpeed = 1.0f;
+        Playback mPlayback = Playback::LOOP;
+        bool mIsFinished = false;
+        bool mHasMoved = false;
+        bool mIsFresh = false;
+    };
+}

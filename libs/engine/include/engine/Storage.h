@@ -2,14 +2,25 @@
 
 #include <string>
 
+#include <core/Data.h>
+#include <core/Result.h>
+
 namespace engine
 {
     // Small text kept between runs, such as settings or a save: a file next to the game on desktop, the browser's
-    // local storage on the web. Names are file names, such as "settings.txt".
+    // local storage on the web. Names are file names, such as "settings.txt". If it fails, what was there before stays. For a
+    // game's progress, see Saves.
     [[nodiscard]] bool saveText(const std::string& name, const std::string& text);
 
     // Empty when nothing has been saved under that name
     std::string loadText(const std::string& name);
 
     void removeText(const std::string& name);
+
+    // A text file that came with the game, such as "assets/words.yaml", from any thread. Empty when it isn't there.
+    std::string readText(const std::string& path);
+    // The same for JSON
+    core::Result<core::Data> readData(const std::string& path);
+    // The path of a file named inside another, counted from that one's folder
+    std::string findBeside(const std::string& path, const std::string& name);
 }

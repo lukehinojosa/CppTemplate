@@ -20,8 +20,7 @@ namespace
     constexpr float HEIGHT = 1.8f;
     constexpr float CROUCHED = 1.1f;
     constexpr float EYES = 0.14f; // Below the top of their head
-    constexpr float STRIDE = 1.15f; // Metres to a footstep
-    constexpr float ANIMATION_PACE = 1.5f; // Metres a second the walking animation suits
+    constexpr float TURNS_HEAD = 1.0f; // Radians, to look where the player does
     constexpr float THIRD_PERSON = 4.5f;
     constexpr float HEADSET_TURN = 30.0f; // Degrees in each step, which is easier on the stomach than turning smoothly
     constexpr float TURN_AT = 0.7f;
@@ -31,6 +30,12 @@ namespace
     {
         return { v.x, 0.0f, v.z };
     }
+
+    const engine::MoveSet& getGaits()
+    {
+        static const engine::MoveSet GAITS = { "gaits", { { "idle", {} }, { "walk", { 0.0f, 1.6f } }, { "run", { 0.0f, 4.2f } } } };
+        return GAITS;
+    }
 }
 
 void Player::load()
@@ -39,6 +44,8 @@ void Player::load()
     if (mModel.isLoaded())
     {
         mAnimator = engine::Animator(mModel.getSkeleton());
+        mFeetOnGround = engine::Feet(mModel.getSkeleton(), { "foot_left", "foot_right" });
+        mHead = mModel.getSkeleton().findBone("head");
     }
     CORE_ASSERT(mCharacter.getSettings().height > 0);
 }
@@ -64,6 +71,10 @@ void Player::want(const Wishes& wishes)
     CORE_ASSERT(std::isfinite(wishes.walk.x + wishes.walk.y));
     mWishes = wishes;
     mWantsJump = mWantsJump || wishes.hasJumped;
+    if (wishes.hasWaved && mModel.isLoaded())
+    {
+        mAnimator.playOver("wave", { .fromBone = "spine" });
+    }
 }
 
 void Player::launch(Vector3 velocity)
@@ -120,15 +131,9 @@ void Player::step(cyclone::World& world, float dt)
     }
     mLast = mNext;
     mNext = toEngine(mCharacter.getFeet());
-    mStride += mCharacter.isOnGround() ? (float)mCharacter.getVelocity().magnitude() * dt : 0.0f;
-    if (mStride > STRIDE)
-    {
-        mStride = 0.0f;
-        mHasStepped = true;
-    }
 }
 
-void Player::turnBody(float dt)
+void Player::turnBody(const cyclone::World& world, float dt)
 {
     const Vector3 velocity = flatten(toEngine(mCharacter.getVelocity()));
     const float speed = length(velocity);
@@ -139,14 +144,43 @@ void Player::turnBody(float dt)
         const float turn = std::remainder(std::atan2(velocity.x, velocity.z) - mFacing, 2.0f * std::numbers::pi_v<float>);
         mFacing += turn * (1.0f - std::exp(-12.0f * dt));
     }
-    if (!mModel.isLoaded())
+    if (mModel.isLoaded())
     {
-        return;
+        animate(world, speed, dt);
     }
-    const bool isInAir = !mCharacter.isOnGround();
-    mAnimator.play(isInAir ? "jump" : speed > 0.3f ? "walk" : "idle");
-    mAnimator.setSpeed(!isInAir && speed > 0.3f ? speed / ANIMATION_PACE : 1.0f);
+}
+
+void Player::animate(const cyclone::World& world, float speed, float dt)
+{
+    const bool isOnGround = mCharacter.isOnGround();
+    CORE_ASSERT(mModel.isLoaded());
+    CORE_ASSERT(speed >= 0.0f);
+    mAnimator.setMove(speed);
+    if (isOnGround)
+    {
+        mAnimator.play(getGaits());
+    }
+    else
+    {
+        mAnimator.play("jump");
+    }
     mAnimator.update(dt);
+    mHasStepped = mHasStepped || (isOnGround && mAnimator.hasHappened("footstep"));
+    mFeetOnGround.setOn(isOnGround);
+    mFeetOnGround.update(mAnimator, getPlace(), world, getOthers(), dt);
+    if (mHead >= 0)
+    {
+        const Vector3 way = rotate(mFollow.getForward(), engine::fromAxisAngle({ 0.0f, 1.0f, 0.0f }, -mFacing));
+        mAnimator.lookAt(mHead, mAnimator.getBonePlace(mHead).position + way, TURNS_HEAD, way.z > -0.5f ? 0.8f : 0.0f);
+    }
+}
+
+engine::Matrix Player::getPlace() const
+{
+    const float squash = (float)mCharacter.getSettings().height / HEIGHT;
+    CORE_ASSERT(squash > 0.0f);
+    return engine::makeScale({ 1.0f, squash, 1.0f }) * engine::makeRotation(engine::fromAxisAngle({ 0.0f, 1.0f, 0.0f }, mFacing)) *
+           engine::makeTranslation(mFeet);
 }
 
 void Player::update(engine::Camera3D& camera, const engine::Headset& headset, const cyclone::World& world, float dt, float alpha)
@@ -154,7 +188,7 @@ void Player::update(engine::Camera3D& camera, const engine::Headset& headset, co
     CORE_ASSERT(dt >= 0.0f);
     CORE_ASSERT(alpha >= 0.0f && alpha <= 1.0f);
     mFeet = lerp(mLast, mNext, alpha);
-    turnBody(dt);
+    turnBody(world, dt);
     if (headset.isShown())
     {
         updateInHeadset(camera, headset, dt);
@@ -182,7 +216,7 @@ void Player::updateInHeadset(engine::Camera3D& camera, const engine::Headset& he
     {
         const float turn = engine::toRadians(stick > 0.0f ? -HEADSET_TURN : HEADSET_TURN);
         mFollow.yaw += turn;
-        mHead = rotate(mHead, engine::fromAxisAngle({ 0.0f, 1.0f, 0.0f }, turn));
+        mHeadInSpace = rotate(mHeadInSpace, engine::fromAxisAngle({ 0.0f, 1.0f, 0.0f }, turn));
         mHasTurned = true;
     }
     if (!mIsInHeadset)
@@ -194,14 +228,14 @@ void Player::updateInHeadset(engine::Camera3D& camera, const engine::Headset& he
     const Vector3 head = flatten(rotate(headset.getHeadInSpace().position, yaw));
     if (!mIsInHeadset || headset.wasRecentred())
     {
-        mHead = head;
+        mHeadInSpace = head;
         mIsInHeadset = true;
     }
-    mRoomMove += head - mHead;
-    mHead = head;
+    mRoomMove += head - mHeadInSpace;
+    mHeadInSpace = head;
     mIsSeen = false;
     // Where they've yet to be moved to shows at once, so the view never lags behind their head
-    camera.position = mFeet + mRoomMove - mHead;
+    camera.position = mFeet + mRoomMove - mHeadInSpace;
     camera.target = camera.position + rotate({ 0.0f, 0.0f, -1.0f }, yaw);
     camera.up = { 0.0f, 1.0f, 0.0f };
 }
@@ -214,8 +248,5 @@ void Player::draw(const engine::Lighting& lighting) const
         return;
     }
     CORE_ASSERT(lighting.getAnimatedShader().isLoaded());
-    const float squash = (float)mCharacter.getSettings().height / HEIGHT;
-    const engine::Matrix place = engine::makeScale({ 1.0f, squash, 1.0f }) * engine::makeRotation(engine::fromAxisAngle({ 0.0f, 1.0f, 0.0f }, mFacing)) *
-                                 engine::makeTranslation(mFeet);
-    mModel.draw(mAnimator, place, lighting.getAnimatedShader());
+    mModel.draw(mAnimator, getPlace(), lighting.getAnimatedShader());
 }

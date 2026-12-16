@@ -19,11 +19,15 @@ namespace engine
         float speed = 18.0f;
         float calmsIn = 0.7f; // Seconds from full strength to none
 
+        // For a 2D view, where the reach is in pixels
+        static CameraShake inPixels(float reach);
+
         // From 0 to 1; several add up, as far as 1
         void add(float strength);
         void update(float dt);
         // After the camera has been placed, every frame
         void apply(Camera3D& camera) const;
+        void apply(Camera2D& camera) const;
         float getStrength() const { return mStrength; }
 
     private:

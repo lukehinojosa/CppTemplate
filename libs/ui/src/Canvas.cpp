@@ -121,6 +121,7 @@ namespace ui
         {
             return;
         }
+        mTheme.matchLanguage();
         if (mTime <= 0.0f)
         {
             startEntrances(ROOT);

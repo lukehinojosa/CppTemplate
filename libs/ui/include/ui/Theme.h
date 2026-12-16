@@ -9,6 +9,7 @@
 #include <engine/Font.h>
 #include <engine/Shader.h>
 #include <engine/Texture.h>
+#include <engine/WatchedFiles.h>
 
 #include "Look.h"
 #include "Motion.h"
@@ -17,6 +18,11 @@
 namespace core
 {
     class Config;
+}
+
+namespace engine
+{
+    class Translations;
 }
 
 namespace ui
@@ -74,6 +80,7 @@ namespace ui
         FOCUS, // Around whatever a controller or the keyboard is on
         SCROLL, // Beside a list, showing which part of it is seen
         DIM, // Over the game, behind a menu
+        LOADING, // Behind a loading bar
         COUNT
     };
 
@@ -118,9 +125,17 @@ namespace ui
         void loadFiles();
         // Both, from a file in the config folder. False when there isn't one, leaving the theme as it was.
         [[nodiscard]] bool open(const std::string& fileName, const std::string& assets = "assets");
-        // Reads the file again if it's been saved since, so a theme can be edited while the game runs. Looks at the
-        // file about twice a second.
-        void reloadIfEdited(float dt);
+        // Reads the file again if it's been saved since, or a font it uses, so a theme can be edited while the game runs.
+        // Quick enough for every frame.
+        void reloadIfEdited();
+
+        // Where words come from for text that starts with @, as in "@menu.play". It has to outlive the theme. Menus
+        // change by themselves when another language is chosen, which may load the letters it needs.
+        void setTranslations(const engine::Translations* pTranslations);
+        // What to show for it: itself unless it starts with @. It lasts until the words are read again.
+        const char* translate(const std::string& text) const;
+        // A Canvas does this every frame
+        void matchLanguage();
 
         // By name, or PLAIN when there's none by that name. Its number stays the same when the theme is loaded again.
         int findStyle(const std::string& name) const;
@@ -156,6 +171,7 @@ namespace ui
             engine::Texture image;
         };
 
+        void loadFonts();
         void readColors(const core::Config& settings);
         Style readStyle(const core::Config& settings, const std::string& name, const Style& start) const;
         void readLook(const core::Config& settings, const std::string& section, Look& look) const;
@@ -169,9 +185,11 @@ namespace ui
         std::string mFontPath;
         std::string mTitleFontPath;
         std::string mExtraLetters;
+        std::string mLoadedFonts; // Which files and letters, so they're only loaded again when those change
+        const engine::Translations* mpTranslations = nullptr;
+        int mWordsVersion = 0;
         std::string mFileName; // Opened last
-        long long mFileTime = 0;
-        float mSinceLook = 0.0f;
+        engine::WatchedFiles mFiles;
         float mMotion = 1.0f;
         float mStagger = 0.04f;
         int mVersion = 0;

@@ -1,10 +1,9 @@
 #include "ui/Theme.h"
 
-#include <filesystem>
-
 #include <core/Assert.h>
 #include <core/Config.h>
 #include <engine/Tools.h>
+#include <engine/Translations.h>
 
 #include "BaseThemes.h"
 
@@ -12,14 +11,24 @@ namespace ui
 {
     namespace
     {
-        constexpr float SECONDS_BETWEEN_LOOKS = 0.5f;
-
-        // 0 when there's no such file, as inside an Android app
-        long long getFileTime(const std::string& path)
+        // Along with the letters, for styles shown in capitals
+        std::string addCapitals(const std::string& letters)
         {
-            std::error_code error;
-            const std::filesystem::file_time_type time = std::filesystem::last_write_time(path, error);
-            return error ? 0 : (long long)time.time_since_epoch().count();
+            std::string all = letters;
+            const char* pNext = letters.c_str();
+            int letter = readLetter(pNext);
+            // Bounded: each letter is read once, up to the end of the text
+            while (letter != 0)
+            {
+                const int capital = toUpper(letter);
+                if (capital != letter)
+                {
+                    appendLetter(all, capital);
+                }
+                letter = readLetter(pNext);
+            }
+            CORE_ASSERT(all.size() >= letters.size());
+            return all;
         }
 
         engine::Font3D loadFont(const std::string& path, const std::string& extraLetters)
@@ -73,14 +82,77 @@ namespace ui
         return mStyles.back().style;
     }
 
-    void Theme::loadFiles()
+    void Theme::loadFonts()
     {
-        mFont = loadFont(mFontPath, mExtraLetters);
+        std::string path = mFontPath;
+        std::string titlePath = mTitleFontPath;
+        std::string letters = mExtraLetters;
+        if (mpTranslations != nullptr)
+        {
+            // The theme's own fonts seldom have the letters of a language that asks for another
+            const std::string& font = mpTranslations->getFont();
+            const std::string& title = mpTranslations->getTitleFont();
+            path = font.empty() ? path : mAssets + "/" + font;
+            titlePath = !title.empty() ? mAssets + "/" + title : font.empty() ? titlePath : "";
+            letters += addCapitals(mpTranslations->getLetters());
+        }
+        CORE_ASSERT(letters.size() >= mExtraLetters.size());
+        CORE_ASSERT(!mAssets.empty());
+        const std::string wanted = path + "\n" + titlePath + "\n" + letters;
+        CORE_ASSERT(wanted.size() >= 2);
+        if (wanted == mLoadedFonts)
+        {
+            return;
+        }
+        mLoadedFonts = wanted;
+        mFont = loadFont(path, letters);
         if (!mFont.isLoaded())
         {
-            mFont = engine::Font3D::makePlain(mExtraLetters);
+            mFont = engine::Font3D::makePlain(letters);
         }
-        mTitleFont = loadFont(mTitleFontPath, mExtraLetters);
+        mTitleFont = loadFont(titlePath, letters);
+        mVersion++;
+        CORE_ASSERT(mFont.isLoaded());
+    }
+
+    void Theme::setTranslations(const engine::Translations* pTranslations)
+    {
+        mpTranslations = pTranslations;
+        mWordsVersion = -1;
+        matchLanguage();
+        CORE_ASSERT(mVersion > 0);
+    }
+
+    const char* Theme::translate(const std::string& text) const
+    {
+        if (mpTranslations == nullptr || text.size() < 2 || text.front() != '@')
+        {
+            return text.c_str();
+        }
+        const std::string* pWords = mpTranslations->find(std::string_view(text).substr(1));
+        return pWords != nullptr ? pWords->c_str() : text.c_str();
+    }
+
+    void Theme::matchLanguage()
+    {
+        const int version = mpTranslations != nullptr ? mpTranslations->getVersion() : 0;
+        if (version == mWordsVersion)
+        {
+            return;
+        }
+        mWordsVersion = version;
+        if (mFont.isLoaded()) // Otherwise loadFiles() is yet to come
+        {
+            loadFonts();
+        }
+        mVersion++;
+        CORE_ASSERT(mWordsVersion >= 0);
+    }
+
+    void Theme::loadFiles()
+    {
+        mLoadedFonts.clear();
+        loadFonts();
         for (NamedStyle& named : mStyles)
         {
             named.image = {};
@@ -112,28 +184,27 @@ namespace ui
         {
             load(settings, assets);
             mFileName = path;
-            mFileTime = getFileTime(path);
         }
         loadFiles();
+        mFiles.clear();
+        for (const std::string* pFile : { &mFileName, &mFontPath, &mTitleFontPath })
+        {
+            if (!pFile->empty())
+            {
+                mFiles.add(*pFile);
+            }
+        }
         CORE_ASSERT(mVersion > 0);
         return isLoaded;
     }
 
-    void Theme::reloadIfEdited(float dt)
+    void Theme::reloadIfEdited()
     {
-        CORE_ASSERT(dt >= 0.0f);
-        mSinceLook += dt;
-        if (mFileName.empty() || mSinceLook < SECONDS_BETWEEN_LOOKS)
+        if (!mFiles.haveChanged())
         {
             return;
         }
-        mSinceLook = 0.0f;
-        const long long time = getFileTime(mFileName);
-        if (time == 0 || time == mFileTime)
-        {
-            return;
-        }
-        mFileTime = time;
+        CORE_ASSERT(!mFileName.empty());
         core::Config settings;
         if (settings.load(mFileName)) // Otherwise it's half saved or has a mistake, so the old one stays
         {

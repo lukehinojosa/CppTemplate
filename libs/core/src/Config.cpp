@@ -88,6 +88,22 @@ namespace core
         return keys;
     }
 
+    std::vector<Config::Setting> Config::getAll(const std::string& section) const
+    {
+        std::vector<Setting> settings;
+        CORE_ASSERT(!section.empty());
+        const std::string prefix = section + ".";
+        for (const Entry& entry : mEntries)
+        {
+            if (entry.hasValue && entry.key.size() > prefix.size() && entry.key.compare(0, prefix.size(), prefix) == 0)
+            {
+                settings.push_back({ entry.key.substr(prefix.size()), entry.text });
+            }
+        }
+        CORE_ASSERT(settings.size() <= mEntries.size());
+        return settings;
+    }
+
     const std::string* Config::find(const std::string& key) const
     {
         if (!CORE_ASSERT(!key.empty()) || !CORE_ASSERT(key.front() != '.' && key.back() != '.'))

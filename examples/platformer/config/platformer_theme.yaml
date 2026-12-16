@@ -1,0 +1,43 @@
+# How the platformer's menus look; see "Menus" in the README. Edit and save while it runs to see the change.
+
+base: arcade
+
+colors:
+  accent: "#F0A030"
+  second: "#E06848"
+  surface: "#3A3358"
+  ink: "#FFF6E4"
+  shade: "#181425"
+  sun: "#FFD870"
+
+stagger: 0.05
+
+styles:
+  loading:
+    fill: shade
+  hud:
+    like: tag
+    padding: 16, 10
+    gap: 6
+  sign:
+    like: panel
+    padding: 24, 16
+  sign_words:
+    like: text
+    upper: false
+    text_size: 24
+  slot: # a save, with its words from the left
+    like: button
+    align: left
+    upper: false
+    text_size: 19
+  title:
+    text: sun
+    text_edge: shade
+    text_edge_width: 4
+    text_size: 96
+    idle: { kind: bob, seconds: 4, amount: 0.8 }
+
+sounds:
+  move: select
+  click: select

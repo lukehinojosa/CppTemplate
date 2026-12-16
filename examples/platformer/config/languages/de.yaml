@@ -1,0 +1,46 @@
+name: Deutsch
+decimal_point: ","
+thousands: "."
+words:
+  menu:
+    name: Juwelenhügel
+    loading: Lädt
+    continue: Weiter
+    play: Spielen
+    language: Sprache
+    quit: Beenden
+    slots: Spielstand wählen
+    slot: "{slot}   {level}, {gems}, {time}"
+    empty: "{slot}   Neues Spiel"
+    newer: "{slot}   Aus einer neueren Version des Spiels"
+    broken: "{slot}   Beschädigt"
+    gems:
+      0: keine Juwelen
+      one: "{count} Juwel"
+      other: "{count} Juwelen"
+    erase: Löschen
+    sure: Sicher?
+    back: Zurück
+    paused: Pause
+    resume: Weiterspielen
+    restart: Level neu starten
+    title: Titelbildschirm
+    done: Geschafft!
+    all_done: Ende. Gut gemacht!
+    next: Nächstes Level
+  hud:
+    gems: Juwelen
+    saved: Gespeichert
+  levels:
+    meadow: Die Wiese
+    climb: Der Aufstieg
+  signs:
+    meadow:
+      1: Halte die Sprungtaste länger, um höher zu springen.
+      2: Spring auf eine Schnecke, um sie zu plätten. Lauf nicht in sie hinein!
+      3: Laternen merken sich, wo du bist. Halte unten, um durch ein Brett zu fallen.
+      4: Federn werfen dich höher, als du springen kannst.
+      5: Vorsicht, Stacheln. Die Tür ist gleich dahinter.
+    climb:
+      1: Von hier ist es ein weiter Weg nach oben.
+      2: Fast geschafft!

@@ -26,6 +26,7 @@ namespace engine
     struct GameConfig
     {
         std::string title = "CppTemplate";
+        std::string version = "1.0"; // For crash reports
         int width = 1280;
         int height = 720;
         double fixedHz = 50.0; // Physics rate, independent of the frame rate
@@ -35,6 +36,8 @@ namespace engine
         Quality quality{}; // What it starts with; see Game::setQuality()
         bool audio = true;
         float masterVolume = 1.0f;
+        bool liveReload = true; // Edited files show while the game runs, on a computer; see WatchedFiles.h
+        bool crashReports = true; // Writes what happened to the crashes folder beside the game; see CrashReports.h
         bool frameLog = false; // Writes slow frames and where their time went to frame_log.txt beside the game (desktop only)
         bool vr = false; // Starts in a VR headset if one is connected; see Headset for starting it later
         HeadsetOrigin vrOrigin = HeadsetOrigin::SEATED;

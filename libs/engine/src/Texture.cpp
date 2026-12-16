@@ -1,9 +1,12 @@
 #include "engine/Texture.h"
 
+#include <map>
+#include <memory>
 #include <utility>
 
 #include <raylib.h>
 
+#include "LiveReload.h"
 #include "core/Assert.h"
 
 namespace engine
@@ -29,6 +32,64 @@ namespace engine
             }
             UnloadImage(image);
             return pixels;
+        }
+
+        // By the number the graphics card knows them by, which stays the same wherever they're moved to
+        struct LiveTexture
+        {
+            TextureHandle handle{};
+            std::string path;
+            live::Watch watch;
+        };
+        using LiveTextures = std::map<unsigned int, LiveTexture>;
+
+        LiveTextures& getLiveTextures()
+        {
+            static LiveTextures textures;
+            return textures;
+        }
+
+        void replacePixels(unsigned int id, const Image& image)
+        {
+            const auto it = getLiveTextures().find(id);
+            if (it == getLiveTextures().end() || !CORE_ASSERT(!image.isEmpty()))
+            {
+                return; // It went while this was being read
+            }
+            TextureHandle& handle = it->second.handle;
+            CORE_ASSERT(handle.width > 0 && handle.height > 0);
+            ::Image fitted = ImageCopy(borrow(image.getPixels(), image.getWidth(), image.getHeight()));
+            if (fitted.width != handle.width || fitted.height != handle.height)
+            {
+                TraceLog(LOG_WARNING, "LIVE: %s is another size, so it's only as sharp as before until the game starts again", it->second.path.c_str());
+                ImageResize(&fitted, handle.width, handle.height);
+            }
+            ImageFormat(&fitted, handle.format);
+            UpdateTexture(handle, fitted.data);
+            UnloadImage(fitted);
+            if (handle.mipmaps > 1)
+            {
+                GenTextureMipmaps(&handle);
+            }
+            TraceLog(LOG_INFO, "LIVE: loaded %s again", it->second.path.c_str());
+        }
+
+        void readAgain(unsigned int id, const std::string& path)
+        {
+            const std::shared_ptr<Image> pImage = std::make_shared<Image>();
+            const auto read = [pImage, path]
+            {
+                *pImage = Image(path);
+                return !pImage->isEmpty();
+            };
+            const auto finish = [pImage, id]
+            {
+                replacePixels(id, *pImage);
+                return true;
+            };
+            CORE_ASSERT(id != 0);
+            CORE_ASSERT(!path.empty());
+            live::getLoader().run(path, read, finish);
         }
     }
 
@@ -112,10 +173,33 @@ namespace engine
 
     Texture::Texture(const std::string& path)
     {
-        if (CORE_ASSERT(IsWindowReady()))
+        if (!CORE_ASSERT(IsWindowReady()))
+        {
+            return;
+        }
+        if (!live::isOn())
         {
             mHandle = LoadTexture(path.c_str());
+            return;
         }
+        // With room for see-through parts, which it may be given while the game runs
+        const Image image(path);
+        if (!image.isEmpty())
+        {
+            *this = Texture(image);
+            reloadWhenEdited(path);
+        }
+    }
+
+    void Texture::reloadWhenEdited(const std::string& path)
+    {
+        if (!live::isOn() || !CORE_ASSERT(isLoaded()))
+        {
+            return;
+        }
+        CORE_ASSERT(!path.empty());
+        const unsigned int id = mHandle.id;
+        getLiveTextures()[id] = { mHandle, path, live::Watch(path, [id, path] { readAgain(id, path); }) };
     }
 
     Texture::Texture(const Image& image)
@@ -146,6 +230,10 @@ namespace engine
         // Closing the window has already freed everything on the graphics card
         if (isLoaded() && IsWindowReady())
         {
+            if (live::isOn())
+            {
+                getLiveTextures().erase(mHandle.id);
+            }
             UnloadTexture(mHandle);
         }
     }
@@ -181,6 +269,11 @@ namespace engine
         {
             GenTextureMipmaps(&mHandle);
             SetTextureFilter(mHandle, TEXTURE_FILTER_TRILINEAR);
+            const auto it = live::isOn() ? getLiveTextures().find(mHandle.id) : getLiveTextures().end();
+            if (it != getLiveTextures().end())
+            {
+                it->second.handle = mHandle;
+            }
             return;
         }
         SetTextureFilter(mHandle, smoothing == Smoothing::NONE ? TEXTURE_FILTER_POINT : TEXTURE_FILTER_BILINEAR);

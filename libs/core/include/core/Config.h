@@ -24,6 +24,14 @@ namespace core
         // The names directly under a section, such as every sound listed under "sounds"; empty if it isn't there
         [[nodiscard]] std::vector<std::string> getKeys(const std::string& section) const;
 
+        struct Setting
+        {
+            std::string key; // From the section on
+            std::string text;
+        };
+        // Everything under a section that has a value, however deep
+        [[nodiscard]] std::vector<Setting> getAll(const std::string& section) const;
+
         [[nodiscard]] bool isLoaded() const { return !mLoadedPath.empty(); }
         const std::string& getLoadedPath() const { return mLoadedPath; }
 

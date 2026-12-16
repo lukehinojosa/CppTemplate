@@ -1,5 +1,5 @@
-# How the menus and on-screen display look: edit and save, no rebuild needed. Changes show while the game runs, if it's
-# this copy of the file it reads: the build copies it beside the game. Missing keys keep what the base has.
+# How the menus and on-screen display look: edit and save, no rebuild needed. Changes show while the game runs.
+# Missing keys keep what the base has.
 # game.yaml says which theme file to use; arcade.yaml is another. See "Menus" in the README for every key.
 
 base: glass # glass, flat, arcade or paper

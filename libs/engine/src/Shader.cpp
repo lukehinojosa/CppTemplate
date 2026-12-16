@@ -1,9 +1,11 @@
 #include "engine/Shader.h"
 
 #include <algorithm>
+#include <cstring>
 #include <utility>
 
 #include "BothEyes.h"
+#include "LiveReload.h"
 #include "Platform.h"
 #include "RaylibResources.h"
 #include "core/Assert.h"
@@ -32,6 +34,96 @@ namespace engine
                 MemFree(loaded.locs);
             }
             return nullptr;
+        }
+
+        constexpr int MATRIX = -1; // A kind of value raylib has no name for
+
+        // Those that can be given an edited file
+        std::vector<Shader::Data*>& getLiveShaders()
+        {
+            static std::vector<Shader::Data*> shaders;
+            return shaders;
+        }
+
+        // False when there's a mistake in it
+        [[nodiscard]] bool makePrograms(Shader::Data& data, const std::string& vertex, const std::string& fragment)
+        {
+            CORE_ASSERT(!vertex.empty() && !fragment.empty());
+            const std::string header = platform::shaderHeader();
+            std::unique_ptr<ShaderProgram> pOneEye = makeProgram(header + vertex, header + fragment);
+            if (pOneEye == nullptr)
+            {
+                return false;
+            }
+            data.pOneEye = std::move(pOneEye);
+            if (bothEyes::isPossible())
+            {
+                data.pBothEyes = makeProgram(bothEyes::makeVertex(vertex.c_str()), header + fragment);
+            }
+            CORE_ASSERT(data.pOneEye != nullptr);
+            return true;
+        }
+
+        std::size_t getValueSize(int kind)
+        {
+            switch (kind)
+            {
+            case SHADER_UNIFORM_VEC2:
+                return sizeof(Vector2);
+            case SHADER_UNIFORM_VEC3:
+                return sizeof(Vector3);
+            case SHADER_UNIFORM_VEC4:
+                return sizeof(Vector4);
+            case MATRIX:
+                return sizeof(Matrix);
+            default:
+                CORE_ASSERT(kind == SHADER_UNIFORM_INT || kind == SHADER_UNIFORM_FLOAT);
+                return sizeof(float);
+            }
+        }
+
+        // So a new version of the shader can be told the same
+        void keep(Shader::Data& data, const char* pName, const void* pValues, int kind, std::size_t count)
+        {
+            CORE_ASSERT(pName != nullptr && pValues != nullptr);
+            const auto it = data.kept.find(pName);
+            Shader::Data::Kept& kept = it != data.kept.end() ? it->second : data.kept[pName];
+            const std::byte* pBytes = static_cast<const std::byte*>(pValues);
+            kept.kind = kind;
+            kept.count = count;
+            kept.values.assign(pBytes, pBytes + count * getValueSize(kind));
+            CORE_ASSERT(kept.values.size() >= count);
+        }
+
+        void tellAgain(const Shader::Data& data)
+        {
+            for (ShaderProgram* pProgram : { data.pOneEye.get(), data.pBothEyes.get() })
+            {
+                for (const std::pair<const std::string, Shader::Data::Kept>& each : data.kept)
+                {
+                    const Shader::Data::Kept& kept = each.second;
+                    const int place = pProgram != nullptr ? pProgram->findUniform(each.first.c_str()) : -1;
+                    if (kept.kind != MATRIX && place >= 0)
+                    {
+                        SetShaderValueV(pProgram->shader, place, kept.values.data(), kept.kind, (int)kept.count);
+                    }
+                    else if (place >= 0 && CORE_ASSERT(kept.values.size() == sizeof(Matrix)))
+                    {
+                        Matrix matrix{};
+                        std::memcpy(&matrix, kept.values.data(), sizeof(matrix));
+                        SetShaderValueMatrix(pProgram->shader, place, matrix);
+                    }
+                }
+            }
+            CORE_ASSERT(data.pOneEye != nullptr);
+        }
+
+        // The first line of what's made from a file says which one it was
+        [[nodiscard]] bool isMadeFrom(const std::string& made, const std::string& file)
+        {
+            CORE_ASSERT(!file.empty());
+            const std::string beginning = "// Made from " + file + " ";
+            return made.compare(0, beginning.size(), beginning) == 0 || made.compare(1, beginning.size(), beginning) == 0;
         }
 
         ShaderProgram* pickProgram(const Shader* pShader)
@@ -105,18 +197,55 @@ namespace engine
         {
             return;
         }
-        const std::string header = platform::shaderHeader();
-        std::unique_ptr<ShaderProgram> pOneEye = makeProgram(header + pVertex, header + pFragment);
-        if (pOneEye == nullptr)
+        std::unique_ptr<Data> pData = std::make_unique<Data>();
+        if (!makePrograms(*pData, pVertex, pFragment))
         {
             return;
         }
-        mpData = std::make_unique<Data>();
-        mpData->pOneEye = std::move(pOneEye);
-        if (bothEyes::isPossible())
+        mpData = std::move(pData);
+        if (live::isOn())
         {
-            mpData->pBothEyes = makeProgram(bothEyes::makeVertex(pVertex), header + pFragment);
+            mpData->vertex = pVertex;
+            mpData->fragment = pFragment;
+            getLiveShaders().push_back(mpData.get());
         }
+    }
+
+    Shader::Data::~Data()
+    {
+        if (!vertex.empty())
+        {
+            CORE_ASSERT(!fragment.empty());
+            const std::size_t erased = std::erase(getLiveShaders(), this);
+            CORE_ASSERT(erased == 1);
+        }
+    }
+
+    void live::replaceShaders(const std::string& file, const std::string& made)
+    {
+        CORE_ASSERT(!made.empty());
+        int count = 0;
+        for (Shader::Data* pData : getLiveShaders())
+        {
+            const bool isVertex = isMadeFrom(pData->vertex, file);
+            if (!isVertex && !isMadeFrom(pData->fragment, file))
+            {
+                continue;
+            }
+            const std::string vertex = isVertex ? made : pData->vertex;
+            const std::string fragment = isVertex ? pData->fragment : made;
+            if (!makePrograms(*pData, vertex, fragment))
+            {
+                TraceLog(LOG_WARNING, "LIVE: %s doesn't work, so the old one stays", file.c_str());
+                continue;
+            }
+            pData->vertex = vertex;
+            pData->fragment = fragment;
+            tellAgain(*pData);
+            count++;
+        }
+        CORE_ASSERT(count >= 0);
+        TraceLog(LOG_INFO, "LIVE: %s is now in use in %d shaders", file.c_str(), count);
     }
 
     void Shader::send(const char* pName, const void* pValues, int kind, std::size_t count)
@@ -125,6 +254,10 @@ namespace engine
         if (!CORE_ASSERT(isLoaded()) || count == 0)
         {
             return;
+        }
+        if (!mpData->vertex.empty())
+        {
+            keep(*mpData, pName, pValues, kind, count);
         }
         for (ShaderProgram* pProgram : { mpData->pOneEye.get(), mpData->pBothEyes.get() })
         {
@@ -180,6 +313,10 @@ namespace engine
         if (!CORE_ASSERT(isLoaded()))
         {
             return;
+        }
+        if (!mpData->vertex.empty())
+        {
+            keep(*mpData, pName, &value, MATRIX, 1);
         }
         for (ShaderProgram* pProgram : { mpData->pOneEye.get(), mpData->pBothEyes.get() })
         {

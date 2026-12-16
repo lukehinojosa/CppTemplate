@@ -17,6 +17,11 @@ namespace engine
         thread_local bool tInParallelFor = false;
     }
 
+    void runLoopsHere()
+    {
+        tInParallelFor = true;
+    }
+
     void parallelFor(int count, const std::function<void(int first, int end)>& body, int minPerRange)
     {
         if (!CORE_ASSERT(body != nullptr) || !CORE_ASSERT(minPerRange > 0))

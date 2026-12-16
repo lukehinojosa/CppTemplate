@@ -10,6 +10,7 @@
 
 #include <raylib.h>
 
+#include "LiveReload.h"
 #include "core/Assert.h"
 
 namespace engine
@@ -93,7 +94,7 @@ namespace engine
     // Decoded up front, since raylib's own streaming decodes while the mixer waits, which crackles
     struct AudioManager::LoadedMusic
     {
-        Wave wave{};
+        SoundData data;
         AudioStream stream{};
         unsigned int loopStart = 0; // In frames
         unsigned int next = 0;
@@ -105,6 +106,8 @@ namespace engine
     {
         std::unordered_map<std::string, SoundSet> sounds;
         std::unordered_map<std::string, LoadedMusic> music;
+        std::unordered_map<std::string, live::Watch> soundFiles;
+        std::unordered_map<std::string, live::Watch> musicFiles;
     };
 
     SoundData makeTone(const ToneSettings& settings)
@@ -142,6 +145,23 @@ namespace engine
         SoundData sound{ std::vector<std::int16_t>(samples.size()), sampleRate, channels };
         std::transform(samples.begin(), samples.end(), sound.samples.begin(),
                        [](float sample) { return (std::int16_t)std::lround(std::clamp(sample, -1.0f, 1.0f) * 32767.0f); });
+        return sound;
+    }
+
+    SoundData readSound(const std::string& path)
+    {
+        Wave wave = LoadWave(path.c_str());
+        if (wave.data == nullptr || wave.channels == 0)
+        {
+            UnloadWave(wave);
+            return {};
+        }
+        WaveFormat(&wave, (int)wave.sampleRate, 16, (int)wave.channels);
+        const std::int16_t* pSamples = (const std::int16_t*)wave.data;
+        CORE_ASSERT(pSamples != nullptr);
+        SoundData sound{ std::vector<std::int16_t>(pSamples, pSamples + (std::size_t)wave.frameCount * wave.channels), (int)wave.sampleRate,
+                         (int)wave.channels };
+        UnloadWave(wave);
         return sound;
     }
 
@@ -215,6 +235,7 @@ namespace engine
             return false;
         }
         unloadSound(name);
+        mpLibrary->soundFiles.erase(name);
         for (int i = 1; i < voices; i++)
         {
             set.aliases.push_back(LoadSoundAlias(set.source));
@@ -238,7 +259,50 @@ namespace engine
         set.source = LoadSoundFromWave(wave);
         set.pSamples = toSamples(wave);
         UnloadWave(wave);
-        return addSoundSet(name, set, voices);
+        const bool isAdded = addSoundSet(name, set, voices);
+        reloadSoundWhenEdited(name, path, voices);
+        return isAdded;
+    }
+
+    void AudioManager::reloadSoundWhenEdited(const std::string& name, const std::string& path, int voices)
+    {
+        CORE_ASSERT(!name.empty());
+        if (!live::isOn() || !hasSound(name))
+        {
+            return;
+        }
+        mpLibrary->soundFiles[name] = live::Watch(path, [this, name, path, voices]
+        {
+            if (loadSound(name, path, voices))
+            {
+                TraceLog(LOG_INFO, "LIVE: loaded %s again", path.c_str());
+            }
+        });
+        CORE_ASSERT(mpLibrary->soundFiles.contains(name));
+    }
+
+    void AudioManager::reloadMusicWhenEdited(const std::string& name, const std::string& path, float loopFrom)
+    {
+        CORE_ASSERT(!name.empty());
+        if (!live::isOn() || !mpLibrary->music.contains(name))
+        {
+            return;
+        }
+        mpLibrary->musicFiles[name] = live::Watch(path, [this, name, path, loopFrom]
+        {
+            const bool wasPlaying = mCurrentMusic == name;
+            const Playback playback = wasPlaying && !mpLibrary->music[name].looping ? Playback::ONCE : Playback::LOOP;
+            if (!loadMusic(name, path, loopFrom))
+            {
+                return;
+            }
+            TraceLog(LOG_INFO, "LIVE: loaded %s again", path.c_str());
+            if (wasPlaying)
+            {
+                playMusic(name, playback);
+            }
+        });
+        CORE_ASSERT(mpLibrary->musicFiles.contains(name));
     }
 
     bool AudioManager::addSound(const std::string& name, const SoundData& sound, int voices)
@@ -344,29 +408,31 @@ namespace engine
 
     bool AudioManager::loadMusic(const std::string& name, const std::string& path, float loopFrom)
     {
-        if (!CORE_ASSERT(!name.empty()) || !CORE_ASSERT(loopFrom >= 0.0f))
+        const bool isAdded = mReady && addMusic(name, readSound(path), loopFrom);
+        reloadMusicWhenEdited(name, path, loopFrom);
+        return isAdded;
+    }
+
+    bool AudioManager::addMusic(const std::string& name, SoundData music, float loopFrom)
+    {
+        if (!CORE_ASSERT(!name.empty()) || !CORE_ASSERT(loopFrom >= 0.0f) || !mReady || music.isEmpty())
         {
             return false;
         }
-        if (!mReady)
+        LoadedMusic added;
+        added.loopStart = (unsigned int)std::lround(std::max(loopFrom, 0.0f) * (float)music.sampleRate);
+        if (added.loopStart >= music.countFrames())
         {
             return false;
         }
-        LoadedMusic music;
-        music.wave = LoadWave(path.c_str());
-        music.loopStart = (unsigned int)std::lround(std::max(loopFrom, 0.0f) * (float)music.wave.sampleRate);
-        if (music.wave.data == nullptr || music.wave.channels == 0 || music.loopStart >= music.wave.frameCount)
-        {
-            UnloadWave(music.wave);
-            return false;
-        }
-        WaveFormat(&music.wave, (int)music.wave.sampleRate, 16, (int)music.wave.channels);
-        SetAudioStreamBufferSizeDefault(kMusicBufferFrames);
-        music.stream = LoadAudioStream(music.wave.sampleRate, 16, music.wave.channels);
-        SetAudioStreamBufferSizeDefault(0);
-        mMusicSamples.reserve((std::size_t)kMusicBufferFrames * music.wave.channels);
         unloadMusic(name);
-        mpLibrary->music[name] = music;
+        mpLibrary->musicFiles.erase(name);
+        SetAudioStreamBufferSizeDefault(kMusicBufferFrames);
+        added.stream = LoadAudioStream((unsigned int)music.sampleRate, 16, (unsigned int)music.channels);
+        SetAudioStreamBufferSizeDefault(0);
+        mMusicSamples.reserve((std::size_t)kMusicBufferFrames * (std::size_t)music.channels);
+        added.data = std::move(music);
+        mpLibrary->music[name] = std::move(added);
         return true;
     }
 
@@ -384,18 +450,18 @@ namespace engine
         if (it != mpLibrary->music.end())
         {
             UnloadAudioStream(it->second.stream);
-            UnloadWave(it->second.wave);
             mpLibrary->music.erase(it);
         }
     }
 
     bool AudioManager::fillStream(LoadedMusic& music)
     {
-        if (!CORE_ASSERT(music.wave.data != nullptr) || !CORE_ASSERT(music.wave.channels > 0))
+        if (!CORE_ASSERT(!music.data.isEmpty()) || !CORE_ASSERT(music.data.channels > 0))
         {
             return false;
         }
-        const unsigned int frames = music.wave.frameCount;
+        const unsigned int frames = (unsigned int)music.data.countFrames();
+        const unsigned int channels = (unsigned int)music.data.channels;
         const unsigned int loopStart = music.looping ? music.loopStart : frames;
         for (int buffer = 0; buffer < kStreamBuffers && IsAudioStreamProcessed(music.stream); buffer++)
         {
@@ -403,8 +469,8 @@ namespace engine
             {
                 ++music.buffersPastEnd;
             }
-            mMusicSamples.assign((std::size_t)kMusicBufferFrames * music.wave.channels, 0);
-            music.next = readLooped((const short*)music.wave.data, frames, music.wave.channels, loopStart, music.next, mMusicSamples);
+            mMusicSamples.assign((std::size_t)kMusicBufferFrames * channels, 0);
+            music.next = readLooped(music.data.samples.data(), frames, channels, loopStart, music.next, mMusicSamples);
             UpdateAudioStream(music.stream, mMusicSamples.data(), kMusicBufferFrames);
         }
         return music.buffersPastEnd < kStreamBuffers; // By then the last of the music has played
@@ -470,7 +536,7 @@ namespace engine
         // raylib's timing works on any stream once it knows the song's length
         Music timing{};
         timing.stream = it->second.stream;
-        timing.frameCount = it->second.wave.frameCount;
+        timing.frameCount = (unsigned int)it->second.data.countFrames();
         CORE_ASSERT(timing.frameCount > 0);
         timing.looping = it->second.looping;
         return GetMusicTimePlayed(timing);
@@ -523,9 +589,10 @@ namespace engine
         for (std::pair<const std::string, LoadedMusic>& music : mpLibrary->music)
         {
             UnloadAudioStream(music.second.stream);
-            UnloadWave(music.second.wave);
         }
         mpLibrary->music.clear();
+        mpLibrary->soundFiles.clear();
+        mpLibrary->musicFiles.clear();
         CORE_ASSERT(mCurrentMusic.empty());
     }
 }

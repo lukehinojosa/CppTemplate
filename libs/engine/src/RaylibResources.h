@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <raylib.h>
 #include <rlgl.h>
@@ -35,6 +36,21 @@ namespace engine
         std::unique_ptr<ShaderProgram> pOneEye;
         std::unique_ptr<ShaderProgram> pBothEyes; // Null unless both of a headset's eyes are drawn at once
         const Shader* pForHoles = nullptr; // Used instead for what its picture leaves holes in
+
+        // For when its files are edited while the game runs: what it was made from, and everything it has been told
+        struct Kept
+        {
+            int kind = 0;
+            std::size_t count = 0;
+            std::vector<std::byte> values;
+        };
+        Data() = default;
+        ~Data();
+        Data(const Data&) = delete;
+        Data& operator=(const Data&) = delete;
+        std::string vertex;
+        std::string fragment;
+        std::map<std::string, Kept, std::less<>> kept;
     };
 
     struct Mesh::Data

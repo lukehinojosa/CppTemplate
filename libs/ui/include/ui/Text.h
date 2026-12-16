@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 #include <engine/Font.h>
 
 #include "Look.h"
@@ -25,6 +27,8 @@ namespace ui
 
     // The next letter's Unicode number, moving past it; 0 at the end
     int readLetter(const char*& pText);
+    void appendLetter(std::string& text, int letter);
+    // For the Latin, Greek and Cyrillic letters
     int toUpper(int letter);
 
     struct TextLine

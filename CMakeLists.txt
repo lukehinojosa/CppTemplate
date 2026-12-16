@@ -98,9 +98,13 @@ if(TEMPLATE_BUILD_EXAMPLES)
     add_subdirectory(examples/menus)
     add_subdirectory(examples/playground)
     add_subdirectory(examples/gallery)
+    add_subdirectory(examples/platformer)
+    add_subdirectory(examples/paths)
 endif()
 
 if(TEMPLATE_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
+
+template_list_live_files()

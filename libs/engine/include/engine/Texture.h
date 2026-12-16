@@ -82,6 +82,8 @@ namespace engine
         void setSmoothing(Smoothing smoothing);
         // Past its edges, start again instead of stretching the last pixels
         void setRepeating(bool isRepeating);
+        // Shows the file again when it's edited while the game runs, as one made from a path does anyway
+        void reloadWhenEdited(const std::string& path);
 
     private:
         TextureHandle mHandle{};

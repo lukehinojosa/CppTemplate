@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include <raylib.h>
 
@@ -32,6 +33,12 @@ namespace engine::platform
     [[nodiscard]] bool hasGpuTimer();
     // How often the screen changes, per second. Browsers don't say, so there it's the usual 60.
     int refreshRate();
+
+    // To wherever this platform shows a program's log, with what kind of line it is in front
+    void printLog(int level, const char* pLevel, const char* pText);
+
+    // What the player's device is set to, such as "en-GB", with the one they like most first
+    std::vector<std::string> languages();
 
     // Where the game can write files, ending in a slash: beside the program on desktop, the app's own storage on Android
     const std::string& writableFolder();

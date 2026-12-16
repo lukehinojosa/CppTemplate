@@ -18,9 +18,15 @@ add_executable(tests
     AiTests.cpp
     EngineTests.cpp
     ParallelTests.cpp
+    TileTests.cpp
     TouchTests.cpp
     SynthTests.cpp
     SceneTests.cpp
+    DataTests.cpp
+    LoaderTests.cpp
+    NavMapTests.cpp
+    SavesTests.cpp
+    AnimationTests.cpp
     SkeletonTests.cpp
     MathTests.cpp
     PictureTests.cpp
@@ -30,6 +36,9 @@ add_executable(tests
     FrameRateTests.cpp
     QualityTests.cpp
     TerrainTests.cpp
+    CrashTests.cpp
+    TranslationsTests.cpp
+    WatchedFilesTests.cpp
     UiTests.cpp
     GpuTests.cpp
 )
@@ -53,3 +62,11 @@ endif()
 add_test(NAME tests COMMAND tests)
 target_compile_definitions(tests PRIVATE PLAYGROUND_LEVEL="${CMAKE_SOURCE_DIR}/examples/playground/assets/playground.glb"
                            GALLERY_LEVEL="${CMAKE_SOURCE_DIR}/examples/gallery/assets/gallery.glb")
+
+# CrashTests.cpp runs this, which crashes, to read the report it leaves
+add_executable(crash_dummy crash_dummy.cpp)
+target_link_libraries(crash_dummy PRIVATE engine)
+template_set_warnings(crash_dummy)
+template_name_functions(crash_dummy)
+add_dependencies(tests crash_dummy)
+target_compile_definitions(tests PRIVATE CRASH_DUMMY="$<TARGET_FILE:crash_dummy>")

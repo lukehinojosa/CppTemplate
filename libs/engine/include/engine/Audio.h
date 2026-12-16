@@ -47,6 +47,9 @@ namespace engine
     // The same from samples a game made itself, from -1 to 1 with the channels taking turns, such as one of synth's sounds
     SoundData makeSound(const std::vector<float>& samples, int sampleRate, int channels = 1);
 
+    // From a .wav, .qoa, .ogg or .mp3, on any thread. Empty when it can't be read.
+    SoundData readSound(const std::string& path);
+
     // Copies frames from next onward into out, going back to loopStart at the end, and returns where to carry on from.
     // With a loopStart past the end it plays once, leaving whatever is left of out alone.
     unsigned int readLooped(const short* pSamples, unsigned int frames, unsigned int channels, unsigned int loopStart, unsigned int next, std::vector<short>& out);
@@ -81,9 +84,13 @@ namespace engine
 
         // With loopFrom, in seconds, everything before it plays only once. Music is decoded here, so load it up front.
         [[nodiscard]] bool loadMusic(const std::string& name, const std::string& path, float loopFrom = 0.0f);
+        [[nodiscard]] bool addMusic(const std::string& name, SoundData music, float loopFrom = 0.0f);
         void playMusic(const std::string& name, Playback playback = Playback::LOOP);
         void stopMusic();
         void setMusicVolume(float volume);
+        // Loads a file again when it's edited while the game runs, as anything loaded from a path does anyway
+        void reloadSoundWhenEdited(const std::string& name, const std::string& path, int voices = 4);
+        void reloadMusicWhenEdited(const std::string& name, const std::string& path, float loopFrom = 0.0f);
         const std::string& getCurrentMusic() const { return mCurrentMusic; }
 
         // Seconds into the current music, or below 0 when there is none or it has an intro

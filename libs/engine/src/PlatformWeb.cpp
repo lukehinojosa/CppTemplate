@@ -1,6 +1,7 @@
 #include "Platform.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <memory>
 
@@ -41,6 +42,10 @@ EM_JS(int, jsSaveText, (const char* pName, const char* pText), {
         return 0;
     }
     return 1;
+});
+
+EM_JS(char*, jsLanguages, (), {
+    return stringToNewUTF8((navigator.languages || [navigator.language || ""]).join(","));
 });
 
 EM_JS(void, jsRemoveText, (const char* pName), {
@@ -218,6 +223,31 @@ namespace engine::platform
     InputSystem::RawHats rawHats(int)
     {
         return {};
+    }
+
+    void printLog(int, const char* pLevel, const char* pText)
+    {
+        CORE_ASSERT(pLevel != nullptr && pText != nullptr);
+        std::printf("%s%s\n", pLevel, pText);
+    }
+
+    std::vector<std::string> languages()
+    {
+        std::vector<std::string> codes;
+        char* pList = jsLanguages();
+        const std::string list = pList != nullptr ? pList : "";
+        std::free(pList);
+        std::size_t start = 0;
+        // Bounded: each time moves past another comma
+        while (start < list.size())
+        {
+            const std::size_t end = std::min(list.find(',', start), list.size());
+            CORE_ASSERT(end >= start);
+            codes.push_back(list.substr(start, end - start));
+            start = end + 1;
+        }
+        CORE_ASSERT(codes.size() <= list.size());
+        return codes;
     }
 
     void listenForFingers()

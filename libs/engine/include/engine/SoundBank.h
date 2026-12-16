@@ -13,6 +13,8 @@ namespace core
 
 namespace engine
 {
+    class Loader;
+
     // Sounds and music played by name, mixed by a settings file rather than in code: volumes, a little variety in
     // pitch, and music that drops under jingles and fades between tracks.
     enum class TrackChange
@@ -44,6 +46,8 @@ namespace engine
         // Loads every sound and track the settings list, from sounds/<name>.wav and music/<name> in the folder.
         // app/config/sounds.yaml shows the layout. Files that can't be read are logged and skipped.
         void load(const core::Config& config, const std::string& assets = "assets");
+        // The same in the background
+        void load(const core::Config& config, const std::string& assets, Loader& loader);
 
         // Only the volumes and other settings, to hear an edit without loading the files again
         void readSettings(const core::Config& config);
@@ -74,7 +78,8 @@ namespace engine
         KnownSound* findReady(const std::string& name);
         static float pickPitch(const SoundSetting& setting);
 
-        [[nodiscard]] bool loadTrack(const std::string& name, const std::string& assets, float loopFrom);
+        // Empty when there's no file by that name
+        static std::string findTrack(const std::string& name, const std::string& assets);
 
         AudioManager& mAudio;
         struct KnownSound

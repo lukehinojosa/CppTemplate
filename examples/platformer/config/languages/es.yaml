@@ -1,0 +1,46 @@
+name: Español
+decimal_point: ","
+thousands: "."
+words:
+  menu:
+    name: Colina de Gemas
+    loading: Cargando
+    continue: Continuar
+    play: Jugar
+    language: Idioma
+    quit: Salir
+    slots: Elige una partida
+    slot: "{slot}   {level}, {gems}, {time}"
+    empty: "{slot}   Partida nueva"
+    newer: "{slot}   De una versión más nueva del juego"
+    broken: "{slot}   Dañada"
+    gems:
+      0: ninguna gema
+      one: "{count} gema"
+      other: "{count} gemas"
+    erase: Borrar
+    sure: ¿Seguro?
+    back: Volver
+    paused: En pausa
+    resume: Seguir
+    restart: Empezar el nivel otra vez
+    title: Pantalla de título
+    done: ¡Lo lograste!
+    all_done: Fin. ¡Muy bien!
+    next: Siguiente nivel
+  hud:
+    gems: Gemas
+    saved: Guardado
+  levels:
+    meadow: El Prado
+    climb: La Subida
+  signs:
+    meadow:
+      1: Mantén pulsado el salto para llegar más alto.
+      2: Cae sobre una babosa para aplastarla. ¡No choques con ella!
+      3: Los faroles guardan tu lugar. Mantén abajo para atravesar una tabla.
+      4: Los muelles te lanzan más alto de lo que puedes saltar.
+      5: Cuidado con los pinchos. La puerta está justo después.
+    climb:
+      1: Queda un largo camino hacia arriba.
+      2: ¡Ya casi llegas!

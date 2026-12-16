@@ -10,6 +10,7 @@
 #include "Lighting.h"
 #include "Math.h"
 #include "Mesh.h"
+#include "WatchedFiles.h"
 
 namespace engine
 {
@@ -87,7 +88,13 @@ namespace engine
         // Replaces what was there, so take that out of the world first. Before the window opens only what can't be seen
         // is loaded, such as for tests. False when the file can't be read.
         [[nodiscard]] bool load(const std::string& path);
+        // The same in two parts, for a Loader: any thread can read it, then the main one calls finish() until it gives true
+        [[nodiscard]] bool read(const std::string& path);
+        [[nodiscard]] bool finish();
         void unload();
+        // Whether its file has been edited since it was loaded. The game has things of its own in a level, so loading it
+        // again is up to the game, such as by starting the scene again.
+        [[nodiscard]] bool hasBeenEdited() { return mFiles.haveChanged(); }
 
         void addTo(cyclone::World& world);
         void removeFrom(cyclone::World& world);
@@ -154,6 +161,7 @@ namespace engine
         bool mHasSun = false;
         cyclone::MeshCollider mScenery;
         Box mBox;
+        WatchedFiles mFiles;
         std::unique_ptr<Model> mpModel;
     };
 }

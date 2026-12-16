@@ -1,6 +1,7 @@
 #include "engine/Skeleton.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <utility>
 
@@ -55,6 +56,13 @@ namespace engine
         return makeScale(place.scale) * makeRotation(place.turn) * makeTranslation(place.position);
     }
 
+    Skeleton::Skeleton()
+    {
+        static std::atomic<int> lastId = 0; // Models can be read on any thread
+        lastId++;
+        mId = lastId;
+    }
+
     int Skeleton::addBone(const std::string& name, int parent, const BonePlace& inModel)
     {
         CORE_ASSERT(mAnimations.empty());
@@ -78,7 +86,7 @@ namespace engine
         {
             return -1;
         }
-        Animation animation{ name, framesPerSecond, inModel.size() / bones, {} };
+        Animation animation{ name, framesPerSecond, inModel.size() / bones, {}, {} };
         animation.places.reserve(inModel.size());
         for (std::size_t i = 0; i < inModel.size(); i++)
         {
@@ -90,6 +98,14 @@ namespace engine
         CORE_ASSERT(animation.places.size() == animation.frames * bones);
         mAnimations.push_back(std::move(animation));
         return getAnimationCount() - 1;
+    }
+
+    void Skeleton::addEvent(int animation, float seconds, const std::string& name)
+    {
+        if (CORE_ASSERT(animation >= 0 && animation < getAnimationCount()) && CORE_ASSERT(seconds >= 0.0f && !name.empty()))
+        {
+            mAnimations[(std::size_t)animation].events.push_back({ seconds, name });
+        }
     }
 
     const std::string& Skeleton::getAnimationName(int animation) const

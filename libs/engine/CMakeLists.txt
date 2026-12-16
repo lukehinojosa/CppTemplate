@@ -2,13 +2,18 @@ add_library(engine STATIC
     src/Audio.cpp
     src/BakedLight.cpp
     src/Bindings.cpp
+    src/CrashNotes.cpp
+    src/CrashReports.cpp
     src/Display.cpp
+    src/FileWatcher.cpp
+    src/LiveReload.cpp
     src/DrawTarget.cpp
     src/DrawSettings.cpp
     src/Game.cpp
     src/Font.cpp
     src/FrameProfiler.cpp
     src/Reflections.cpp
+    src/Saves.cpp
     src/Scene.cpp
     src/SceneManager.cpp
     src/InputSystem.cpp
@@ -16,8 +21,10 @@ add_library(engine STATIC
     src/EffectPictures.cpp
     src/EffectSettings.cpp
     src/Effects.cpp
+    src/Feet.cpp
     src/FlyCamera.cpp
     src/FollowCamera.cpp
+    src/FollowCamera2D.cpp
     src/Gizmos.cpp
     src/OrbitCamera.cpp
     src/Parallel.cpp
@@ -49,12 +56,16 @@ add_library(engine STATIC
     src/Math.cpp
     src/Mesh.cpp
     src/MeshShapes.cpp
+    src/Loader.cpp
     src/Model.cpp
+    src/ModelFile.cpp
+    src/PathGizmos.cpp
     src/PhysicsGizmos.cpp
     src/Picking.cpp
     src/Quality.cpp
     src/Skeleton.cpp
     src/SixFaces.cpp
+    src/SpriteSheet.cpp
     src/Sky.cpp
     src/Terrain.cpp
     src/Paths.cpp
@@ -67,26 +78,37 @@ add_library(engine STATIC
     src/ToolLook.cpp
     src/Tools.cpp
     src/TouchGui.cpp
+    src/Plurals.cpp
+    src/Tilemap.cpp
+    src/TilemapReader.cpp
+    src/Translations.cpp
+    src/TileMover.cpp
     src/Transform.cpp
     src/GpuTimer.cpp
     src/GraphicsBuffer.cpp
     src/GraphicsBufferManager.cpp
     src/Animation.cpp
+    src/AnimationLayer.cpp
     src/Animator.cpp
     src/Unit.cpp
     src/View.cpp
 )
 target_include_directories(engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # raylib stays private, so nothing outside the engine can come to depend on it
-target_link_libraries(engine PUBLIC core cyclone cyclone2d imgui PRIVATE raylib rlImGui FastNoiseLite)
+target_link_libraries(engine PUBLIC core ai cyclone cyclone2d imgui PRIVATE raylib rlImGui FastNoiseLite)
 # One file per platform, so the rest of the engine doesn't have to check which it's on
 if(EMSCRIPTEN)
-    target_sources(engine PRIVATE src/PlatformWeb.cpp)
+    target_sources(engine PRIVATE src/PlatformWeb.cpp src/CrashWeb.cpp)
     set(openGlHeaderDir ${CMAKE_CURRENT_SOURCE_DIR}/src/opengl/es)
 else()
     target_sources(engine PRIVATE src/PlatformSdl.cpp)
     set(openGlHeaderDir ${CMAKE_CURRENT_SOURCE_DIR}/src/opengl/desktop)
     target_link_libraries(engine PRIVATE SDL3::SDL3) # For window settings and controller details raylib doesn't pass on
+endif()
+if(NOT WIN32 AND NOT EMSCRIPTEN)
+    target_sources(engine PRIVATE src/CrashPosix.cpp)
+    target_link_libraries(engine PRIVATE ${CMAKE_DL_LIBS})
+    target_link_options(engine INTERFACE -rdynamic) # Keeps the names of functions, for crash reports
 endif()
 if(ANDROID)
     target_sources(engine PRIVATE src/AndroidStart.cpp)
@@ -106,8 +128,9 @@ else()
     set_source_files_properties(src/opengl/GraphicsOpenGl.cpp PROPERTIES INCLUDE_DIRECTORIES ${openGlHeaderDir})
 endif()
 if(WIN32)
-    target_sources(engine PRIVATE src/SwitchProWindows.cpp)
-    target_link_libraries(engine PRIVATE setupapi hid) # Windows' HID access, for SwitchProWindows.cpp
+    target_sources(engine PRIVATE src/SwitchProWindows.cpp src/CrashWindows.cpp)
+    # Windows' HID access, for SwitchProWindows.cpp, and what finds the names of functions, for CrashWindows.cpp
+    target_link_libraries(engine PRIVATE setupapi hid dbghelp)
 else()
     target_sources(engine PRIVATE src/SwitchProNone.cpp)
 endif()

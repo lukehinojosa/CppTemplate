@@ -8,7 +8,7 @@ namespace ui
     {
         constexpr std::array<const char*, (std::size_t)Part::COUNT> PART_NAMES = {
             "plain", "panel", "button", "primary", "text", "title", "heading", "hint", "tag", "image", "slider", "switch",
-            "picker", "bar", "track", "fill", "knob", "switch_track", "switch_knob", "arrow", "bar_fill", "bar_trail", "focus", "scroll", "dim"
+            "picker", "bar", "track", "fill", "knob", "switch_track", "switch_knob", "arrow", "bar_fill", "bar_trail", "focus", "scroll", "dim", "loading"
         };
 
         // What the bases differ in. The rest follows from these.
@@ -236,6 +236,10 @@ namespace ui
             Look dim = makeFill(fade(colors.shade, 0.55f), fade(colors.shade, 0.55f), 90.0f, 0.0f);
             setEveryLook(styles[(std::size_t)Part::DIM], dim);
             styles[(std::size_t)Part::DIM].enter = { Entrance::FADE, 0.2f };
+            Look loading = dim;
+            loading.fill = mix(colors.surface, colors.shade, 0.5f);
+            loading.fill.a = 255;
+            setEveryLook(styles[(std::size_t)Part::LOADING], loading);
             setEveryLook(styles[(std::size_t)Part::IMAGE], makeFill(engine::WHITE, engine::WHITE, 90.0f, 0.0f));
             CORE_ASSERT(panel.gap >= 0.0f);
             CORE_ASSERT(tag.text.size > 0.0f);

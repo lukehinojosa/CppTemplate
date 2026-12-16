@@ -5,6 +5,7 @@
 #include <cmath>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <raylib.h>
@@ -85,8 +86,8 @@ namespace engine
             MemFree(font.recs);
         }
 
-        // Each letter's picture holds distances to its edge. The texture's id is 0 when the file can't be read.
-        ::Font loadDistances(const unsigned char* pFile, int size, const std::vector<int>& letters)
+        // Each letter's picture holds distances to its edge. The atlas they're all on is empty when the file can't be read.
+        ::Font readDistances(const unsigned char* pFile, int size, const std::vector<int>& letters, ::Image& atlas)
         {
             CORE_ASSERT(pFile != nullptr && size > 0);
             CORE_ASSERT(!letters.empty());
@@ -99,10 +100,8 @@ namespace engine
             }
             constexpr int ROOM = 2; // Between letters, so they don't run together when seen small
             constexpr int PACK_TIGHTLY = 1;
-            const Image atlas = GenImageFontAtlas(font.glyphs, &font.recs, font.glyphCount, DISTANCE_SIZE, ROOM, PACK_TIGHTLY);
-            font.texture = LoadTextureFromImage(atlas);
-            UnloadImage(atlas);
-            CORE_ASSERT(font.texture.id != 0);
+            atlas = GenImageFontAtlas(font.glyphs, &font.recs, font.glyphCount, DISTANCE_SIZE, ROOM, PACK_TIGHTLY);
+            CORE_ASSERT(atlas.data != nullptr);
             return font;
         }
     }
@@ -190,6 +189,22 @@ namespace engine
         return MeasureTextEx(toRaylib(font), pText, size, getGap(font, size));
     }
 
+    struct Font3D::Letters
+    {
+        Letters() = default;
+        Letters(const Letters&) = delete;
+        Letters& operator=(const Letters&) = delete;
+        ~Letters()
+        {
+            UnloadImage(atlas);
+            UnloadFontData(font.glyphs, font.glyphCount);
+            MemFree(font.recs);
+        }
+
+        ::Font font{};
+        ::Image atlas{};
+    };
+
     Font3D::Font3D() = default;
     Font3D::~Font3D() = default;
     Font3D::Font3D(Font3D&& other) noexcept = default;
@@ -203,48 +218,60 @@ namespace engine
 
     Font3D::Font3D(const std::string& path, const std::string& extraLetters)
     {
-        if (!CORE_ASSERT(IsWindowReady()))
+        if (CORE_ASSERT(IsWindowReady()) && read(path, extraLetters))
         {
-            return;
-        }
-        if (!FileExists(path.c_str()))
-        {
-            TraceLog(LOG_WARNING, "FONT: couldn't find %s", path.c_str());
-            return;
-        }
-        int size = 0;
-        unsigned char* pFile = LoadFileData(path.c_str(), &size);
-        if (pFile != nullptr && size > 0)
-        {
-            load({ pFile, size }, extraLetters);
-        }
-        UnloadFileData(pFile);
-        if (!isLoaded())
-        {
-            TraceLog(LOG_WARNING, "FONT: couldn't read %s", path.c_str());
+            const bool isFinished = finish();
+            CORE_ASSERT(isFinished);
         }
     }
 
     Font3D Font3D::makePlain(const std::string& extraLetters)
     {
         Font3D font;
-        if (CORE_ASSERT(IsWindowReady()))
+        if (CORE_ASSERT(IsWindowReady()) && font.read({ (const unsigned char*)files::ROBOTO, (int)sizeof(files::ROBOTO) }, extraLetters))
         {
-            font.load({ (const unsigned char*)files::ROBOTO, (int)sizeof(files::ROBOTO) }, extraLetters);
+            const bool isFinished = font.finish();
+            CORE_ASSERT(isFinished);
         }
         CORE_ASSERT(font.isLoaded());
         return font;
     }
 
-    void Font3D::load(const FileBytes& file, const std::string& extraLetters)
+    bool Font3D::read(const std::string& path, const std::string& extraLetters)
     {
-        ::Font loaded = loadDistances(file.pBytes, file.size, listLetters(extraLetters));
-        if (loaded.texture.id == 0)
+        int size = 0;
+        unsigned char* pFile = FileExists(path.c_str()) ? LoadFileData(path.c_str(), &size) : nullptr;
+        const bool isRead = pFile != nullptr && size > 0 && read({ pFile, size }, extraLetters);
+        UnloadFileData(pFile);
+        if (!isRead)
         {
-            UnloadFontData(loaded.glyphs, loaded.glyphCount);
-            MemFree(loaded.recs);
-            return;
+            TraceLog(LOG_WARNING, "FONT: couldn't read %s", path.c_str());
         }
+        return isRead;
+    }
+
+    bool Font3D::read(const FileBytes& file, const std::string& extraLetters)
+    {
+        CORE_ASSERT(file.pBytes != nullptr && file.size > 0);
+        mpLetters = std::make_unique<Letters>();
+        mpLetters->font = readDistances(file.pBytes, file.size, listLetters(extraLetters), mpLetters->atlas);
+        if (mpLetters->atlas.data == nullptr)
+        {
+            mpLetters.reset();
+        }
+        return mpLetters != nullptr;
+    }
+
+    bool Font3D::finish()
+    {
+        if (mpLetters == nullptr)
+        {
+            return true;
+        }
+        ::Font loaded = std::exchange(mpLetters->font, {});
+        loaded.texture = LoadTextureFromImage(mpLetters->atlas);
+        mpLetters.reset();
+        CORE_ASSERT(loaded.texture.id != 0);
         GenTextureMipmaps(&loaded.texture);
         SetTextureFilter(loaded.texture, TEXTURE_FILTER_TRILINEAR);
         mpData = std::make_unique<Data>(loaded);
@@ -253,6 +280,7 @@ namespace engine
             const Vector2 edgeSize = { REACH / (float)loaded.texture.width, REACH / (float)loaded.texture.height };
             mpData->shader.set("edgeSize", edgeSize);
         }
+        return true;
     }
 
     Font3D::Letter Font3D::getLetter(int number) const

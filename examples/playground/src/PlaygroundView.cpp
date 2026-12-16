@@ -70,6 +70,7 @@ Wishes PlaygroundGame::readControls(float dt)
         wishes.look = {};
     }
     wishes.isRunning = mBindings.isDown(input, "run") || length(mTouchControls.getStick()) > 0.95f;
+    wishes.hasWaved = mBindings.isPressed(input, "wave");
     wishes.isCrouching = mBindings.isDown(input, "crouch");
     wishes.hasJumped = mBindings.isPressed(input, "jump") || mTouchControls.isPressed(mJumpButton);
     CORE_ASSERT(std::isfinite(wishes.walk.x + wishes.walk.y));

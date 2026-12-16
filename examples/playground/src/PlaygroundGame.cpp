@@ -83,6 +83,7 @@ void PlaygroundGame::bindControls()
     mBindings.bind("jump", { Key::SPACE }, { PadButton::FACE_DOWN });
     mBindings.bind("throw", { Key::F }, { PadButton::RIGHT_BUMPER });
     mBindings.bind("run", { Key::LEFT_SHIFT }, { PadButton::LEFT_STICK });
+    mBindings.bind("wave", { Key::E }, { PadButton::LEFT_BUMPER });
     mBindings.bind("crouch", { Key::C }, { PadButton::FACE_RIGHT });
     mBindings.bind("view", { Key::V }, { PadButton::FACE_LEFT });
     mBindings.bind("gizmos", { Key::G }, { PadButton::FACE_UP });
@@ -103,7 +104,7 @@ void PlaygroundGame::addHud()
     mCoinText = mHud.addText(row, "0", "heading");
     mCoinBar = mHud.addBar(tag, 0.0f);
     mHelp = mHud.addBox(ui::ROOT, ui::Flow::COLUMN, "panel");
-    mHud.addText(mHelp, "Click to look around, WASD to walk, Space to jump, Shift to run, C to crouch, F to throw, V for the view, G for gizmos",
+    mHud.addText(mHelp, "Click to look around, WASD to walk, Space to jump, Shift to run, C to crouch, E to wave, F to throw, V for the view, G for gizmos",
                  "hint");
     mHud.setAnchor(mHelp, ui::Anchor::BOTTOM_LEFT, { 20.0f, 20.0f });
     mHud.setUsesKeys(false);

@@ -7,6 +7,7 @@ add_library(ui STATIC
     src/CanvasInput.cpp
     src/CanvasLayout.cpp
     src/Input.cpp
+    src/LoadingScreen.cpp
     src/Look.cpp
     src/Motion.cpp
     src/Painter.cpp

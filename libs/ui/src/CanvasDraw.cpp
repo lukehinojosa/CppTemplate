@@ -118,7 +118,7 @@ namespace ui
         case Element::Kind::TEXT:
         case Element::Kind::IMAGE:
         case Element::Kind::BUTTON:
-            drawLabel(element, look, element.text.c_str(), style.text.align);
+            drawLabel(element, look, mTheme.translate(element.text), style.text.align);
             break;
         }
     }
@@ -231,7 +231,7 @@ namespace ui
         const Rectangle track = getSliderTrack(element);
         const Vector2 knob = mTheme.getStyle(Part::KNOB).size;
         const float at = track.width * getPart(element, element.shownValue);
-        drawLabel(element, look, element.text.c_str(), TextAlign::LEFT);
+        drawLabel(element, look, mTheme.translate(element.text), TextAlign::LEFT);
         drawLabel(element, look, element.valueText.c_str(), TextAlign::RIGHT);
         // The knob stops where its edge meets the end of the track
         const float spare = knob.x / 2.0f;
@@ -250,7 +250,7 @@ namespace ui
         const Rectangle track = { inner.x + inner.width - size.x, inner.y + (inner.height - size.y) / 2.0f, size.x, size.y };
         const float along = std::max(track.width - 2.0f * edge - knob.x, 0.0f) * ease(Ease::IN_OUT, element.on);
         CORE_ASSERT(along >= 0.0f);
-        drawLabel(element, look, element.text.c_str(), TextAlign::LEFT);
+        drawLabel(element, look, mTheme.translate(element.text), TextAlign::LEFT);
         drawPart(element, Part::SWITCH_TRACK, track);
         drawPart(element, Part::SWITCH_KNOB, { track.x + edge + along, track.y + edge, knob.x, knob.y });
     }
@@ -261,14 +261,14 @@ namespace ui
         const Style& arrow = mTheme.getStyle(Part::ARROW);
         const Rectangle area = getPickerArea(element, style);
         const std::size_t choice = (std::size_t)element.value;
-        drawLabel(element, look, element.text.c_str(), TextAlign::LEFT);
+        drawLabel(element, look, mTheme.translate(element.text), TextAlign::LEFT);
         if (!CORE_ASSERT(choice < element.options.size()) || !CORE_ASSERT(arrow.size.x > 0.0f))
         {
             return;
         }
         TextSpec spec = style.text;
         spec.align = TextAlign::MIDDLE;
-        mPainter.drawText(mTheme.getFont(style), spec, element.space, area, element.options[choice].c_str(), { look.text, 0.0f, {} });
+        mPainter.drawText(mTheme.getFont(style), spec, element.space, area, mTheme.translate(element.options[choice]), { look.text, 0.0f, {} });
 
         // Two short bars make each arrow
         const float reach = arrow.size.x * 0.35f;

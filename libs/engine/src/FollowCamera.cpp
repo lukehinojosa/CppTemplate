@@ -39,6 +39,15 @@ namespace engine
         }
     }
 
+    CameraShake CameraShake::inPixels(float reach)
+    {
+        CameraShake shake;
+        shake.reach = reach;
+        shake.turn = 0.0f;
+        shake.speed = 28.0f;
+        return shake;
+    }
+
     void CameraShake::add(float strength)
     {
         if (CORE_ASSERT(strength >= 0.0f))
@@ -72,6 +81,14 @@ namespace engine
         camera.position += offset;
         camera.target += offset + (right * wander(mTime, 3.0f) + up * wander(mTime, 4.0f)) * (std::tan(sway) * away);
         camera.up = rotate(camera.up, fromAxisAngle(forward, wander(mTime, 5.0f) * sway));
+    }
+
+    void CameraShake::apply(Camera2D& camera) const
+    {
+        const float amount = mStrength * mStrength;
+        CORE_ASSERT(amount <= 1.0f);
+        camera.target += Vector2{ wander(mTime, 1.0f), wander(mTime, 2.0f) } * (reach * amount);
+        camera.rotation += wander(mTime, 3.0f) * turn * amount;
     }
 
     void FollowCamera::look(Vector2 turn)

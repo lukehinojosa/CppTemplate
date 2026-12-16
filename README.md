@@ -1,8 +1,8 @@
 # CppTemplate
 
-A starting point for C++20 games and simulations that runs on Windows, Linux, Android (phones and the Quest), and in the browser, phones included. It comes with raylib rendering (realistic materials, lights and shadows, baked light, reflections, ray tracing, sky, terrain) and audio, animated menus with themes, Dear ImGui tools, Cyclone physics in 3D and 2D, game AI, an event-driven game architecture, and netcode: TCP, UDP with LAN discovery, a WebSocket relay, and online lobbies that need no server, the last two working the same on desktop and web.
+A starting point for C++20 games and simulations that runs on Windows, Linux, Android (phones and the Quest), and in the browser, phones included. It comes with raylib rendering (realistic materials, lights and shadows, baked light, reflections, ray tracing, sky, terrain) and audio, background loading, saved games, translations, 2D tilemaps and sprites, animated menus with themes, Dear ImGui tools, Cyclone physics in 3D and 2D, game AI that finds its way over any surface, an event-driven game architecture, and netcode: TCP, UDP with LAN discovery, a WebSocket relay, and online lobbies that need no server, the last two working the same on desktop and web.
 
-**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; the playground example is a level to walk around; the gallery example shows off the graphics; and the unit tests cover core, net, ai, engine, synth, ui, and both physics engines.
+**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; the playground example is a level to walk around; the gallery example shows off the graphics; the platformer example is a small 2D game; the paths example has characters finding their way about odd places; and the unit tests cover core, net, ai, engine, synth, ui, and both physics engines.
 
 ## Getting started
 
@@ -26,9 +26,11 @@ Windows 10/11, from the repo folder in File Explorer:
 | `examples/menus/` | Every kind of menu element, picture and animation on one screen, in four looks |
 | `examples/playground/` | A level made in Blender to walk, jump and throw things around in, with effects, sounds that come from somewhere, and debug gizmos |
 | `examples/gallery/` | Two rooms that show off the graphics, with a switch for each part: materials, kinds of lamp, baked light, reflections, screen effects, and ray and path tracing |
+| `examples/platformer/` | A small 2D game with two levels made of tiles, save slots, and a choice of four languages |
+| `examples/paths/` | People, beetles and birds finding their way over stairs, round a planet, along ceilings and through the air |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
-| `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, pixel art canvases, saved text, fonts, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
+| `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, tilemaps and sprites, saved games, translations, crash reports, fonts, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
 | `libs/renderer/` | Direct3D 12 and Vulkan drawing, through SDL3 or our own Vulkan code, used with `-DTEMPLATE_GRAPHICS=sdl3` or `vulkan` |
 | `libs/core/` | Events, components, memory pools, config, timers |
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
@@ -38,7 +40,61 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/vendor/` | Third-party code: raylib, Dear ImGui, rlImGui, FastNoiseLite. `CHANGES.md` there lists what we changed in it. On desktop, raylib uses SDL3 for the window, keyboard, mouse and controllers; CMake downloads it (14 MB) the first time you build. |
 | `tests/` | Unit tests for every library |
 | `server/` | The WebSocket relay server |
-| `tools/` | The install script, the coding rule checks, `build_shaders.py`, which converts the shaders, `make_audio`, which makes the game's sounds and music, `make_menu_art.py`, which draws the pictures in its menus, `make_figure.py`, which makes the examples' animated person, `make_level.py` and `make_gallery.py`, which make the playground's and the gallery's levels, and `bake_light.py`, which works out a level's light beforehand |
+| `tools/` | The install script, the coding rule checks, `build_shaders.py`, which converts the shaders, `make_audio`, which makes the game's sounds and music, `make_menu_art.py`, which draws the pictures in its menus, `make_figure.py`, which makes the examples' animated person, `make_level.py` and `make_gallery.py`, which make the playground's and the gallery's levels, `make_platformer.py`, which draws the platformer's pictures and maps, and `bake_light.py`, which works out a level's light beforehand |
+
+## Loading in the background
+
+A scene says what it needs in `onPrepare()`, and it's read while whatever came before still shows:
+
+```cpp
+void CaveScene::onPrepare(engine::Loader& loader)
+{
+    loader.load(mLevel, "assets/cave.glb");
+    loader.loadMusic(getAudio(), "cave", "assets/music/cave.qoa");
+    loader.run("monsters", [this] { return mMonsters.plan(); }); // Anything else slow
+}
+```
+
+- By `onLoad()` it's all there. `loader.getMissing()` names what couldn't be read.
+- For a loading screen, add `ui::LoadingScreen` to the scenes and call `getScenes().setLoadingScene("loading")`. It shows only when reading takes longer than the fade, and the theme's `loading` style says how it looks. Any scene of your own works too, with `getLoadingProgress()` for its bar.
+- `getScenes().prepare("cave")` starts early, such as during the title screen or the level before, so there's nothing left to wait for.
+- An `engine::Loader` also works without scenes: call `update()` every frame until `isDone()`. `examples/paths/` makes its maps that way.
+- Work given to `run()` is on another thread, so it can't draw or touch what the game is using just then. Its second function runs on the main thread afterwards. Browsers have one thread for everything, so there it's done a little each frame, and one long piece of work holds the game up.
+
+## Saved games
+
+A thing that's saved lists its values once, and both saving and loading go by that:
+
+```cpp
+struct Progress
+{
+    int level = 0;
+    std::vector<bool> keys;
+
+    template<typename Visitor> void visit(Visitor& v)
+    {
+        v("level", level);
+        v("keys", keys);
+    }
+};
+
+engine::Saves saves(2); // The version of what's saved
+saves.addUpgrade(1, [](core::Data& data) { data.rename("stage", "level"); });
+
+if (!saves.save(slot, progress, "The caves", secondsPlayed))
+{
+    // The disk is full, say
+}
+```
+
+- **Slots** are numbered. `getInfo(slot)` has what a menu shows: the title, the time played, when it was saved, and whether it's empty or broken. `findLatest()` is for a Continue button.
+- **Updates:** a value added later keeps its default in older saves, so most updates need nothing. When one is renamed or means something else, raise the version and add an upgrade from the one before. An old save goes through each in turn.
+- A save from a newer version of the game than this one isn't loaded or written over.
+- Each slot keeps the save before too, and goes back to that when the file is damaged or the power went out while saving.
+- Things inside things, lists and maps all work, as long as each has a `visit()`. `core/Data.h` reads and writes JSON for anything else.
+- Saves are files beside the game, in the app's own storage on Android, and in the browser's storage on the web.
+
+`Progress.cpp` and `MenuScenes.cpp` in `examples/platformer/` are a whole example, with three slots to choose from.
 
 ## Drawing the 3D scene
 
@@ -80,6 +136,11 @@ person.draw(animator, transform, lighting.getAnimatedShader()); // In onDraw3D()
 ```
 
 - `play()` fades from one animation into the next. Play something once with `Playback::ONCE` and ask `isFinished()` when it's done. `setSpeed()` matches steps to how fast a character moves.
+- **Walking to running:** give `play()` a `MoveSet`, with how fast each animation was made to go, and `setMove()` how fast they're going. It blends the nearest ones and keeps their steps together. Ones for stepping back and aside can be in it too.
+- **A wave over a walk:** `animator.playOver("wave", { .fromBone = "spine" })` moves only that bone and what hangs on it. `LayerKind::ADD` adds a movement to the one underneath, such as a flinch.
+- **Feet that follow the ground:** `engine::Feet` bends the legs for stairs and slopes. Call its `update()` right after the animator's.
+- **Events,** such as a footstep: ask `animator.hasHappened("footstep")` after `update()`. In Blender, give the action a custom property called `events`, such as `footstep 0.2, footstep 0.7`, or call `Skeleton::addEvent()`.
+- `lookAt()` turns a head, `reach()` puts a hand or a foot somewhere, and `turnBone()` is for anything else.
 - Characters can share one model, which has to outlive their animators. To draw something held in a hand, put `animator.getBone(person.getSkeleton().findBone("hand"))` before the model's own transform.
 - Use `.glb` files with one skeleton each. Any one mesh can use up to 72 bones; a mesh with more is drawn without moving, and the log says so.
 - The sandbox's `Walkers.cpp` is a whole example, and `tools/make_figure.py` makes the person in it.
@@ -153,6 +214,42 @@ showPhysics(gizmos, world); // Every collider, contact and trigger
 
 It can also draw a camera's view, lights and a model's bones.
 
+## Finding a way
+
+`examples/paths/` has people on stairs and bridges, round a planet and inside a spinning space station, beetles on walls and ceilings, and birds flying through windows. Click to send them somewhere or put a crate in their way. `libs/ai` does the work:
+
+```cpp
+const ai::Walker person = { .radius = 0.3f, .height = 1.7f, .step = 0.4f }; // Metres
+ai::SurfaceMap map(engine::collectTriangles(level), person); // While loading
+ai::PathFinder finder;
+ai::Path path;
+if (finder.find(map, engine::toAi(from), engine::toAi(to), path))
+{
+    follower.follow(path); // An ai::PathFollower, one for each character
+}
+```
+
+- **Which way is up** is the third thing a `SurfaceMap` takes, an `ai::UpRule`: `oneWay()` for ordinary ground, `awayFrom()` a planet's middle, `towards()` the middle of a hollow ball, `towardsLine()` for a spinning station, `awayFromLine()` for a tree trunk, `anySurface()` for things that climb, or `custom()` for a function of your own.
+- `ai::AirMap` is for what flies or swims, in a box of space. `ai::GridMap` is for flat 2D maps, and `Tilemap::makeGridMap()` makes one.
+- **Following:** `advance()` and `getFooting()` move something along the path exactly, with its up turning over corners. `steer()` only says which way to go, for a `cyclone::Character` or anything else with physics.
+- **In the way:** `addObstacle()`, `moveObstacle()` and `removeObstacle()` are quick enough while playing. When `map.getVersion()` changes, find the way again.
+- **Ground that's slow or forbidden:** mark it with `setArea()`, then say what each kind costs in a `PathWish`.
+- **Leaps and ladders:** `addJump()` joins two places. The follower stops there, `getJump()` says which it is, and the game makes the jump in its own way.
+- When there's no way there, the path goes as near as it can and `find()` gives false.
+- A map for a large level takes a moment to make, so do it in `onPrepare()` with `loader.run()`.
+- `showMap()` and `showPath()` in `engine/PathGizmos.h` draw them.
+
+## 2D games
+
+`examples/platformer/` is a small but whole 2D game: two levels, a title screen with save slots and four languages, and sounds made in code.
+
+- **Levels:** `engine::Tilemap` loads maps from [Tiled](https://www.mapeditor.org) saved as JSON (`.tmj`), with their tilesets, animated tiles, pictures further back, and objects. Give tiles the properties `solid`, `platform` or `slope` (such as `0 1`, its height at the left and at the right) in Tiled, and `TileMover` walks and falls by them. `matchEdges()` picks edge and corner tiles for maps made in code.
+- **Physics:** `TileMover` needs no physics world. For one, `findSolidAreas()` joins the tiles into a few rectangles for `cyclone2d`.
+- **The view:** `FollowCamera2D` follows someone, looks ahead of them, stays inside the map and keeps to whole pixels. Draw into a `PixelCanvas` for pixel art, between `beginCamera2D(camera.getView())` and `endCamera2D()`.
+- **Characters:** `SpriteSheet` loads animations from [Aseprite](https://www.aseprite.org) (exported as JSON with tags) or cuts up a plain picture. Each character has a `SpritePlayer`, and `hasReached()` is for things like footsteps.
+- Seen from above works too: leave out gravity, and use `makeGridMap()` to find ways.
+- `python tools/make_platformer.py` draws the example's pictures and writes its maps. Once you edit them in Tiled, don't run it again, as it would write over them.
+
 ## Fonts
 
 `engine::Font font("assets/name.ttf")` loads a `.ttf`, `.otf` or `.fnt` file, and `engine::drawText(font, "Hello", { 20, 20 }, 32, engine::WHITE)` draws with it at any size. It has the letters of English and other European languages written like it; pass any others you need when loading it. Load a bigger size than the usual 48 pixels for huge titles, so they stay sharp.
@@ -204,7 +301,7 @@ mMenu.draw();
 
 ### Themes
 
-`menus: theme:` in `game.yaml` names the theme file in `config/`. There are two to compare: `theme.yaml` is smooth and see-through, and `arcade.yaml` is bright and chunky, with a picture for its buttons. To see another without changing that, set the `GAME_THEME` environment variable to the file's path. Saving the file while the game runs shows the change straight away, if it's the copy beside the program.
+`menus: theme:` in `game.yaml` names the theme file in `config/`. There are two to compare: `theme.yaml` is smooth and see-through, and `arcade.yaml` is bright and chunky, with a picture for its buttons. To see another without changing that, set the `GAME_THEME` environment variable to the file's path. Saving the file while the game runs shows the change straight away.
 
 A theme starts from a `base` (`glass`, `flat`, `arcade` or `paper`) and only lists what's different:
 
@@ -226,7 +323,7 @@ In a style:
 | `corners` | How round: one number, or four clockwise from the top left. A large one, such as 999, makes round ends. |
 | `border`, `border_width` | An outline's colour and width |
 | `shadow`, `shadow_size`, `shadow_shift` | Its colour, softness and place, such as `0, 8`. A bright one makes a glow, and one with no softness a thick edge. |
-| `text`, `text_edge`, `text_edge_width`, `text_shadow`, `text_shadow_shift` | The colour of the letters, and an outline and a shadow for them |
+| `text`, `text_edge`, `text_edge_width`, `text_shadow`, `text_shadow_shift` | The colour of the letters, and an outline and a shadow for them. An outline can be up to about a 25th of the text's size |
 | `scale`, `shift` | Size and place, mostly for the states below |
 | `on`, `hover`, `pressed`, `disabled` | Any of the above that's different while it's chosen, pointed at, held or switched off. It glides from one to the next. |
 | `seconds` | How long that takes |
@@ -235,6 +332,27 @@ In a style:
 | `padding`, `gap`, `size` | Room inside its edges, between what's in it, and its smallest size |
 | `enter`, `leave` | How it arrives and leaves: `fade`, `rise`, `drop`, `from_left`, `from_right`, `pop` or `spin`, or `{ kind: pop, seconds: 0.4, distance: 30, ease: back }` |
 | `idle` | What it does all the time: `pulse`, `bob`, `sway`, `spin`, `blink` or `sheen`, or `{ kind: sheen, seconds: 4, amount: 1 }` |
+
+### Languages
+
+Words go in `config/languages/en.yaml`, and the same for each other language:
+
+```yaml
+name: English
+words:
+  menu:
+    play: Play
+    gems:
+      0: no gems yet
+      one: "{count} gem"
+      other: "{count} gems"
+```
+
+- `mWords.open({ "en", "de", "pl" })` reads them, the first being used for anything the others don't have, and the log lists what's missing. `chooseSystemLanguage()` picks the one the player's computer uses.
+- After `mTheme.setTranslations(&mWords)`, an element whose text is `@menu.play` shows that word, and changes as soon as another language is chosen.
+- In code, `get("menu.play")`, `fill("hello", { { "name", name } })` and `count("menu.gems", 3)`. Languages differ in how many forms a word has for numbers; the language's own rules choose between `zero`, `one`, `two`, `few`, `many` and `other`, or an exact number.
+- Letters the font needs are loaded by themselves. Where it doesn't have them, as with Japanese, name one that does with `font:` in that language's file.
+- Right-to-left writing and letters that change shape, such as in Arabic and Hindi, aren't drawn properly yet.
 
 ## Shaders
 
@@ -332,6 +450,24 @@ On Windows, games run in any headset that works with OpenXR: through Virtual Des
 - `engine::SoundBank` plays them by name, mixed by `sounds.yaml`: volumes, varied pitch, fades between songs, and music that drops under jingles.
 - `playAt()` and `startAt()` play a sound from a place in the 3D world: louder up close and on the side it comes from. `full_within` and `silent_past` in the settings say how far it carries. The ears are wherever the camera or the headset is. `getAudio().getField()` can move, muffle or stop one that's playing.
 - `engine::LiveSound` plays a sound made up on the spot. With `synth::Roar` it makes a rocket engine that follows the throttle, which the sandbox's "Engine roar" box turns on.
+
+## Editing while the game runs
+
+On a computer, saving a file shows the change in the running game: models, levels, pictures, sounds, music, shaders, tilemaps, sprite sheets, words and themes. It works on the project's own copy, so there's no need to build first, and a file with a mistake in it changes nothing.
+
+- Shaders are converted with the same tools as when building, which have to be there already.
+- A scene that made things out of a level or a map has to make them again: ask `mLevel.hasBeenEdited()` or `mMap.reloadIfEdited()` each frame, as the playground and the platformer do.
+- The build lists where those files are in `live_reload.txt` beside the game. Leave it out of what you give to players. `GameConfig::liveReload = false` turns it all off.
+
+## When a game crashes
+
+The game writes a report to a `crashes` folder, in the same place as its saves: what went wrong, the functions it was in, what computer it was on, and the last lines of the log. The last five are kept.
+
+- `engine::noteForCrash("level", name)` adds something worth knowing.
+- `findCrashReports()` finds them the next time the game starts, to ask the player whether to send one. Nothing is sent by itself.
+- On Windows, functions have names and line numbers when the game's `.pdb` file is beside it. Without it there's an offset for each, and a `.dmp` file that Visual Studio opens along with the `.pdb`, so keep the one from each version you give out.
+- On Linux and Android functions are named as the compiler writes them, which `c++filt` makes readable, and `addr2line` turns offsets into lines. On the web there are fewer details.
+- `engine::crashOnPurpose()` is for trying it.
 
 ## Working together
 

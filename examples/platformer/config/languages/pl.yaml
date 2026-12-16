@@ -1,0 +1,48 @@
+name: Polski
+decimal_point: ","
+thousands: " "
+words:
+  menu:
+    name: Wzgórze Klejnotów
+    loading: Wczytywanie
+    continue: Kontynuuj
+    play: Graj
+    language: Język
+    quit: Wyjdź
+    slots: Wybierz zapis gry
+    slot: "{slot}   {level}, {gems}, {time}"
+    empty: "{slot}   Nowa gra"
+    newer: "{slot}   Z nowszej wersji gry"
+    broken: "{slot}   Uszkodzony"
+    gems: # Polish has more forms than most
+      0: brak klejnotów
+      one: "{count} klejnot"
+      few: "{count} klejnoty"
+      many: "{count} klejnotów"
+      other: "{count} klejnotu"
+    erase: Usuń
+    sure: Na pewno?
+    back: Wróć
+    paused: Pauza
+    resume: Wznów
+    restart: Zacznij poziom od nowa
+    title: Ekran tytułowy
+    done: Udało się!
+    all_done: Koniec. Brawo!
+    next: Następny poziom
+  hud:
+    gems: Klejnoty
+    saved: Zapisano
+  levels:
+    meadow: Łąka
+    climb: Wspinaczka
+  signs:
+    meadow:
+      1: Przytrzymaj skok dłużej, aby skoczyć wyżej.
+      2: Wyląduj na ślimaku, aby go zgnieść. Nie wchodź na niego z boku!
+      3: Latarnie zapamiętują twoje miejsce. Przytrzymaj dół, aby spaść przez deskę.
+      4: Sprężyny wyrzucają cię wyżej, niż umiesz skoczyć.
+      5: Uważaj na kolce. Drzwi są tuż za nimi.
+    climb:
+      1: Stąd droga w górę jest długa.
+      2: Już prawie!

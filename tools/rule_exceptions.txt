@@ -7,6 +7,7 @@
 7 | libs/engine/src/PlatformSdl.cpp | Emscripten's main loop and raylib's log take C callbacks
 7 | libs/engine/src/PlatformWeb.cpp | Emscripten's main loop takes a C callback
 6 | libs/engine/src/PlatformWeb.cpp | The try and catch are JavaScript, for browsers that refuse storage
+6 | libs/engine/src/CrashWeb.cpp | The try and catch are JavaScript, for a game too broken to write a report
 2 | libs/engine/src/PlatformWeb.cpp | The new is JavaScript, making a mouse event
 9 | libs/gpu/src/PlatformDesktop.cpp | Setting an environment variable for AMD's driver is Windows only
 6 | libs/net/src/WebSocketNative.cpp | libdatachannel throws; every catch is right at the call

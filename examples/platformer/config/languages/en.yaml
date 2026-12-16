@@ -1,0 +1,45 @@
+# Every word in the game. The others in this folder have the same keys, and anything they leave out is shown from here.
+name: English
+words:
+  menu:
+    name: Gem Hill
+    loading: Loading
+    continue: Continue
+    play: Play
+    language: Language
+    quit: Quit
+    slots: Choose a save
+    slot: "{slot}   {level}, {gems}, {time}"
+    empty: "{slot}   New game"
+    newer: "{slot}   From a newer version of the game"
+    broken: "{slot}   Damaged"
+    gems: # in the forms a language has for different numbers
+      0: no gems
+      one: "{count} gem"
+      other: "{count} gems"
+    erase: Erase
+    sure: Sure?
+    back: Back
+    paused: Paused
+    resume: Resume
+    restart: Start the level again
+    title: Title screen
+    done: You made it!
+    all_done: The end. Well done!
+    next: Next level
+  hud:
+    gems: Gems
+    saved: Saved
+  levels:
+    meadow: The Meadow
+    climb: The Climb
+  signs:
+    meadow:
+      1: Hold jump for longer to go higher.
+      2: Land on a slug to squash it. Don't walk into one!
+      3: Lanterns save your place. Hold down to drop through a plank.
+      4: Springs throw you higher than you can jump.
+      5: Mind the spikes. The door is just past them.
+    climb:
+      1: It's a long way up from here.
+      2: Nearly there!

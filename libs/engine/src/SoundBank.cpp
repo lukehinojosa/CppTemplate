@@ -9,6 +9,7 @@
 #include <core/Config.h>
 
 #include "core/Assert.h"
+#include "engine/Loader.h"
 
 namespace engine
 {
@@ -44,33 +45,33 @@ namespace engine
         }
     }
 
-    bool SoundBank::loadTrack(const std::string& name, const std::string& assets, float loopFrom)
+    std::string SoundBank::findTrack(const std::string& name, const std::string& assets)
     {
-        if (!CORE_ASSERT(!name.empty()) || !CORE_ASSERT(loopFrom >= 0.0f))
+        CORE_ASSERT(!name.empty());
+        std::string path = assets;
+        path += "/music/";
+        path += name;
+        for (const char* pType : { ".qoa", ".ogg", ".mp3", ".wav" })
         {
-            return false;
-        }
-        for (const char* type : { ".qoa", ".ogg", ".mp3", ".wav" })
-        {
-            std::string path = assets;
-            path += "/music/";
-            path += name;
-            path += type;
-            if (FileExists(path.c_str()))
+            if (FileExists((path + pType).c_str()))
             {
-                return mAudio.loadMusic(name, path, loopFrom);
+                return path + pType;
             }
         }
-        return false;
+        TraceLog(LOG_WARNING, "SOUND: couldn't find the music %s", name.c_str());
+        return {};
     }
 
     void SoundBank::load(const core::Config& config, const std::string& assets)
     {
-        if (!CORE_ASSERT(!assets.empty()))
-        {
-            return;
-        }
+        Loader loader;
+        load(config, assets, loader);
+        loader.finishAll();
+    }
 
+    void SoundBank::load(const core::Config& config, const std::string& assets, Loader& loader)
+    {
+        CORE_ASSERT(!assets.empty());
         readSettings(config);
         if (!mAudio.isReady())
         {
@@ -78,17 +79,17 @@ namespace engine
         }
         for (const std::pair<const std::string, KnownSound>& entry : mSounds)
         {
-            const std::string path = assets + "/sounds/" + entry.first + ".wav";
-            if (!mAudio.hasSound(entry.first) && !mAudio.loadSound(entry.first, path))
+            if (!mAudio.hasSound(entry.first))
             {
-                TraceLog(LOG_WARNING, "SOUND: couldn't load %s", path.c_str());
+                loader.loadSound(mAudio, entry.first, assets + "/sounds/" + entry.first + ".wav");
             }
         }
         for (const std::pair<const std::string, MusicSetting>& entry : mMusic)
         {
-            if (!loadTrack(entry.first, assets, entry.second.loopFrom))
+            const std::string path = findTrack(entry.first, assets);
+            if (!path.empty())
             {
-                TraceLog(LOG_WARNING, "SOUND: couldn't load the music %s", entry.first.c_str());
+                loader.loadMusic(mAudio, entry.first, path, entry.second.loopFrom);
             }
         }
     }

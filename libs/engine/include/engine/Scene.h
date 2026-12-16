@@ -1,6 +1,7 @@
 #pragma once
 
 #include <any>
+#include <memory>
 #include <string>
 #include <type_traits>
 
@@ -20,6 +21,7 @@ namespace engine
     class Gizmos;
     class Headset;
     class InputSystem;
+    class Loader;
     class SceneManager;
     struct GameConfig;
     struct Quality;
@@ -39,7 +41,12 @@ namespace engine
     class Scene
     {
     public:
-        virtual ~Scene() = default;
+        Scene();
+        virtual ~Scene();
+
+        // Before onLoad(), while whatever came before still shows, or a loading screen: ask for what the scene needs, and it's
+        // read in the background. It's all there by the time of onLoad(). Don't play or draw anything yet.
+        virtual void onPrepare(Loader& /*loader*/) {}
 
         // Once, the first time the scene is entered: load textures and models here rather than in the constructor
         virtual void onLoad() {}
@@ -139,6 +146,7 @@ namespace engine
         SceneManager* mpManager = nullptr;
         std::string mName;
         std::any mParameter;
+        std::unique_ptr<Loader> mpLoader; // From onPrepare() until onLoad()
         bool mLoaded = false;
     };
 }

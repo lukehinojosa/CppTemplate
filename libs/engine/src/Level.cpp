@@ -127,9 +127,23 @@ namespace engine
         mBox = {};
         mpModel.reset();
         mBakedLight.unload();
+        mFiles.clear();
     }
 
     bool Level::load(const std::string& path)
+    {
+        if (!read(path))
+        {
+            return false;
+        }
+        // Bounded: each of these is another piece of the model
+        while (!finish())
+        {
+        }
+        return mpModel != nullptr || !IsWindowReady() || mParts.empty();
+    }
+
+    bool Level::read(const std::string& path)
     {
         unload();
         const GltfFile file(path);
@@ -137,22 +151,37 @@ namespace engine
         {
             return false;
         }
+        mFiles.add(path);
         Reader(*this, file.get()).read();
         placeBodies();
         measure();
-        if (!mBakedLight.load(path))
+        if (!mBakedLight.read(path))
         {
             TraceLog(LOG_INFO, "LEVEL: %s has no baked light", path.c_str());
         }
         if (IsWindowReady() && !mParts.empty())
         {
-            mpModel = std::make_unique<Model>(path);
+            mpModel = std::make_unique<Model>();
             mSeen.reserve(mParts.size());
-            if (!CORE_ASSERT(mpModel->getPartCount() == mParts.size()))
+            const bool isRead = mpModel->read(path);
+            if (isRead)
             {
-                mpModel.reset();
-                return false;
+                mpModel->ignoreEdits();
             }
+            return isRead;
+        }
+        return true;
+    }
+
+    bool Level::finish()
+    {
+        if (!mBakedLight.finish() || (mpModel != nullptr && !mpModel->finish()))
+        {
+            return false;
+        }
+        if (mpModel != nullptr && !CORE_ASSERT(mpModel->getPartCount() == mParts.size()))
+        {
+            mpModel.reset();
         }
         return true;
     }

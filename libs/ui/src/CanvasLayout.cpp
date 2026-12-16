@@ -36,7 +36,7 @@ namespace ui
         const float room = element.size.x > 0.0f && element.kind == Element::Kind::TEXT ? element.size.x - 2.0f * style.padding.x : 0.0f;
         if (element.measuredVersion != mTheme.getVersion() || element.measuredWidth != room)
         {
-            element.textSize = measureText(mTheme.getFont(style), style.text, element.text.c_str(), room);
+            element.textSize = measureText(mTheme.getFont(style), style.text, mTheme.translate(element.text), room);
             element.measuredVersion = mTheme.getVersion();
             element.measuredWidth = room;
         }

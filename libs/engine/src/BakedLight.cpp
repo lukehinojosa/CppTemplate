@@ -58,23 +58,15 @@ namespace engine
         }
     }
 
-    BakedLight::~BakedLight()
-    {
-        unload();
-    }
-
     void BakedLight::unload()
     {
-        if (mPicture.id != 0 && IsWindowReady())
-        {
-            UnloadTexture(mPicture);
-        }
-        mPicture = {};
+        mUnfinished = Image();
+        mPicture = Texture();
         mCubes.clear();
         CORE_ASSERT(!isLoaded());
     }
 
-    bool BakedLight::read(const std::string& path)
+    bool BakedLight::readCubes(const std::string& path)
     {
         int size = 0;
         unsigned char* pBytes = LoadFileData(path.c_str(), &size);
@@ -105,6 +97,11 @@ namespace engine
 
     bool BakedLight::load(const std::string& levelPath)
     {
+        return read(levelPath) && finish() && isLoaded();
+    }
+
+    bool BakedLight::read(const std::string& levelPath)
+    {
         unload();
         const std::string start = levelPath.substr(0, levelPath.find_last_of('.')) + ".light";
         CORE_ASSERT(start.size() > 6);
@@ -112,7 +109,7 @@ namespace engine
         {
             return false;
         }
-        if (!read(start + ".bin"))
+        if (!readCubes(start + ".bin"))
         {
             TraceLog(LOG_WARNING, "LEVEL: %s.bin isn't whole, so bake the light again", start.c_str());
             return false;
@@ -121,14 +118,29 @@ namespace engine
         {
             return true;
         }
-        mPicture = LoadTexture((start + ".png").c_str());
-        if (mPicture.id == 0)
+        mUnfinished = Image(start + ".png");
+        if (mUnfinished.isEmpty())
         {
             unload();
-            return false;
         }
-        SetTextureFilter(mPicture, TEXTURE_FILTER_BILINEAR);
-        SetTextureWrap(mPicture, TEXTURE_WRAP_CLAMP);
+        return isLoaded();
+    }
+
+    bool BakedLight::finish()
+    {
+        if (mUnfinished.isEmpty())
+        {
+            return true;
+        }
+        mPicture = Texture(mUnfinished);
+        mUnfinished = Image();
+        if (!CORE_ASSERT(mPicture.isLoaded()))
+        {
+            unload();
+            return true;
+        }
+        mPicture.setSmoothing(Smoothing::SMOOTH);
+        mPicture.setRepeating(false);
         CORE_ASSERT(isLoaded());
         return true;
     }

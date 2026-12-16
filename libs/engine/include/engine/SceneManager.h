@@ -43,9 +43,18 @@ namespace engine
         void push(const std::string& name, std::any value = {});
         void pop();
 
+        // Shows this scene while another one's files are read, if that takes any longer than fading out. It's entered each
+        // time, for at least this long so it doesn't just flash by, and it mustn't need much loading itself. Without one,
+        // the scene that's leaving carries on until the next is ready. ui::LoadingScreen is a ready-made one.
+        void setLoadingScene(const std::string& name, float leastSeconds = 0.6f);
+        // Starts reading a scene's files early, such as the first level's during the title screen
+        void prepare(const std::string& name);
+        // From 0 to 1, for what the loading scene is waiting for
+        float getLoadingProgress() const;
+
         [[nodiscard]] Scene* getCurrent() const { return mStack.empty() ? nullptr : mStack.back(); }
         std::size_t getDepth() const { return mStack.size(); }
-        [[nodiscard]] bool isTransitioning() const { return mFade != FadeState::None || !mRequests.empty(); }
+        [[nodiscard]] bool isTransitioning() const { return mFade != FadeState::None || !mRequests.empty() || mIsWaiting; }
 
         // How much of the screen the fade covers, from 0 to 1
         float getFadeAmount() const;
@@ -90,6 +99,15 @@ namespace engine
         };
 
         void applyRequests();
+        void start(const Request& request);
+        // Asks the scene what it needs, unless that has been done. False while there's some of it left to read.
+        [[nodiscard]] bool isPrepared(Scene& scene);
+        // Until the scene that mWaitingFor wants can be shown
+        void startWaiting(const Request& request);
+        void keepWaiting();
+        void updateLoaders();
+        void showLoadingScene();
+        void updateFade(float seconds);
         void startFadeOut(const Request& request);
         void apply(const Request& request);
         void applySwitch(const Request& request);
@@ -113,5 +131,11 @@ namespace engine
         float mFadeDuration = 0.0f;
         Color mFadeColor = BLACK;
         Request mFadingSwitch;
+
+        std::string mLoadingScene; // Empty when there's none
+        float mLeastLoadingSeconds = 0.0f;
+        float mLoadingSeconds = 0.0f; // How long it has been shown
+        Request mWaitingFor;
+        bool mIsWaiting = false;
     };
 }

@@ -12,6 +12,9 @@ add_library(core STATIC
     src/EventListener.cpp
     src/CallbackManager.cpp
     src/Config.cpp
+    src/Data.cpp
+    src/DataJson.cpp
+    src/Threads.cpp
 )
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(core PUBLIC core_assert)

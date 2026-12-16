@@ -18,7 +18,7 @@
 9 | libs/net/src/UdpSocket.cpp | Windows needs one socket option nothing else has
 6 | server/relay/main.cpp | libdatachannel throws; every catch is right at the call
 9 | examples/sandbox/src/Features.cpp | the one place that lists which optional parts this build has
-9 | libs/sdl_graphics/include/sdl_graphics/Raylib.h | raylib includes it from C, which has no extern "C"
-5 | libs/sdl_graphics/include/sdl_graphics/Raylib.h | raylib includes it from C, which has no [[nodiscard]]
-2 | libs/sdl_graphics/src/RlglState.cpp | raylib frees the pixels of a screenshot with C's free()
-2 | libs/sdl_graphics/src/RlglTextures.cpp | raylib frees the pixels it reads back with C's free()
+9 | libs/renderer/include/renderer/Raylib.h | raylib includes it from C, which has no extern "C"
+5 | libs/renderer/include/renderer/Raylib.h | raylib includes it from C, which has no [[nodiscard]]
+2 | libs/renderer/src/rlgl/RlglState.cpp | raylib frees the pixels of a screenshot with C's free()
+2 | libs/renderer/src/rlgl/RlglTextures.cpp | raylib frees the pixels it reads back with C's free()

@@ -43,7 +43,7 @@ namespace engine::openxr
         CORE_ASSERT(width > 0 && height > 0);
         XrSwapchainCreateInfo info{};
         info.type = XR_TYPE_SWAPCHAIN_CREATE_INFO;
-        info.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | XR_SWAPCHAIN_USAGE_SAMPLED_BIT;
+        info.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | XR_SWAPCHAIN_USAGE_SAMPLED_BIT | getPictureRules().extraUsage;
         info.format = format;
         info.sampleCount = 1;
         info.width = width;
@@ -68,7 +68,7 @@ namespace engine::openxr
             mHandle = XR_NULL_HANDLE;
             return false;
         }
-        return worked(listTextures(mHandle, mTextures), "Getting the pictures for the headset");
+        return worked(listTextures(mHandle, info, mTextures), "Getting the pictures for the headset");
     }
 
     void Swapchain::destroy()
@@ -76,6 +76,7 @@ namespace engine::openxr
         CORE_ASSERT(mHandle != XR_NULL_HANDLE || mTextures.empty());
         if (mHandle != XR_NULL_HANDLE)
         {
+            forgetTextures(mTextures);
             (void)worked(xrDestroySwapchain(mHandle), "Letting go of the pictures"); // They go with the session anyway
         }
         mHandle = XR_NULL_HANDLE;
@@ -118,6 +119,7 @@ namespace engine::openxr
         CORE_ASSERT(mIsTaken && mIsReady);
         mIsTaken = false;
         mIsReady = false;
+        finishDrawing(mTextures[mCurrent]);
         XrSwapchainImageReleaseInfo info{};
         info.type = XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO;
         (void)worked(xrReleaseSwapchainImage(mHandle, &info), "Handing over a picture"); // Ending the frame says if it's lost

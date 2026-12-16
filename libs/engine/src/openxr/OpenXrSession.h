@@ -4,6 +4,7 @@
 
 #include <openxr/openxr.h>
 
+#include "OpenXrBinding.h"
 #include "engine/Headset.h"
 
 namespace engine::openxr
@@ -47,6 +48,9 @@ namespace engine::openxr
         [[nodiscard]] bool findPose(XrSpace space, Pose& pose) const;
         [[nodiscard]] bool findHead(Pose& pose) const { return findPose(mHeadSpace, pose); }
 
+        // Whether a panel can be shown the right way up
+        [[nodiscard]] bool canShowPanel() const { return !mIsPanelFlipped || mCanFlipLayers; }
+
         XrInstance getInstance() const { return mInstance; }
         XrSystemId getSystem() const { return mSystem; }
         XrSession getSession() const { return mSession; }
@@ -60,6 +64,8 @@ namespace engine::openxr
 
         XrInstance mInstance = XR_NULL_HANDLE;
         bool mCanSmoothLayers = false; // Has the headset take more care over layers it shrinks
+        bool mCanFlipLayers = false;
+        bool mIsPanelFlipped = getPictureRules().startsAtTop; // As pictures are drawn with their bottom row first
         XrSystemId mSystem = XR_NULL_SYSTEM_ID;
         XrSession mSession = XR_NULL_HANDLE;
         XrSpace mPlayerSpace = XR_NULL_HANDLE;

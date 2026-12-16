@@ -75,9 +75,9 @@ if(ANDROID)
     target_link_options(engine INTERFACE "-Wl,--undefined=JNI_OnLoad" "-Wl,--undefined=Java_org_cpptemplate_GameActivity_nativeEnterFolder")
 endif()
 # One file per graphics library, the only one that gets to see its header, so nothing else can come to depend on it
-if(TEMPLATE_GRAPHICS STREQUAL "sdl3")
-    target_sources(engine PRIVATE src/sdl/GraphicsSdl.cpp)
-    target_link_libraries(engine PRIVATE sdl_graphics)
+if(NOT TEMPLATE_GRAPHICS STREQUAL "opengl")
+    target_sources(engine PRIVATE src/renderer/GraphicsRenderer.cpp)
+    target_link_libraries(engine PRIVATE renderer)
 else()
     target_sources(engine PRIVATE src/opengl/GraphicsOpenGl.cpp)
     set_source_files_properties(src/opengl/GraphicsOpenGl.cpp PROPERTIES INCLUDE_DIRECTORIES ${openGlHeaderDir})
@@ -90,8 +90,8 @@ else()
 endif()
 # VR comes from the browser on the web. Elsewhere it needs OpenXR and the window's own graphics handles, which Windows
 # and Android have a file each for.
-if(TEMPLATE_GRAPHICS STREQUAL "sdl3")
-    message(STATUS "Headsets aren't supported with TEMPLATE_GRAPHICS=sdl3 yet, so VR is left out")
+if(TEMPLATE_GRAPHICS STREQUAL "sdl3" OR (TEMPLATE_GRAPHICS STREQUAL "vulkan" AND NOT ANDROID))
+    message(STATUS "Headsets aren't supported here with TEMPLATE_GRAPHICS=${TEMPLATE_GRAPHICS}, so VR is left out")
     target_sources(engine PRIVATE src/HeadsetNone.cpp)
 elseif(TEMPLATE_VR AND WIN32)
     include(${CMAKE_SOURCE_DIR}/cmake/VrDeps.cmake)
@@ -114,7 +114,7 @@ elseif(TEMPLATE_VR AND ANDROID)
     target_sources(engine PRIVATE
         src/openxr/EyeImages.cpp
         src/openxr/HeadsetOpenXr.cpp
-        src/openxr/OpenXrBindingOpenGlesAndroid.cpp
+        src/openxr/OpenXrAndroid.cpp
         src/openxr/OpenXrFoveation.cpp
         src/openxr/OpenXrGpuTime.cpp
         src/openxr/OpenXrInput.cpp
@@ -124,7 +124,14 @@ elseif(TEMPLATE_VR AND ANDROID)
         src/openxr/PanelImage.cpp
         src/openxr/Swapchain.cpp
     )
-    target_link_libraries(engine PRIVATE openxr_loader EGL) # The session is given the window's OpenGL ES
+    target_link_libraries(engine PRIVATE openxr_loader)
+    # The session is given the window's graphics
+    if(TEMPLATE_GRAPHICS STREQUAL "vulkan")
+        target_sources(engine PRIVATE src/openxr/OpenXrBindingVulkanAndroid.cpp)
+    else()
+        target_sources(engine PRIVATE src/openxr/OpenXrBindingOpenGlesAndroid.cpp)
+        target_link_libraries(engine PRIVATE EGL)
+    endif()
 elseif(TEMPLATE_VR AND EMSCRIPTEN)
     set(webXrLibrary ${CMAKE_CURRENT_SOURCE_DIR}/src/webxr/WebXr.js)
     target_sources(engine PRIVATE src/webxr/HeadsetWebXr.cpp)
@@ -133,9 +140,13 @@ elseif(TEMPLATE_VR AND EMSCRIPTEN)
 else()
     target_sources(engine PRIVATE src/HeadsetNone.cpp)
 endif()
-if(TEMPLATE_VR AND ANDROID AND TEMPLATE_GRAPHICS STREQUAL "opengl")
-    target_sources(engine PRIVATE src/BothEyesEs.cpp)
-    template_embed_shaders(engine ${CMAKE_SOURCE_DIR}/libs/sdl_graphics/shaders) # raylib's plain shader is among them
+if(TEMPLATE_VR AND ANDROID AND NOT TEMPLATE_GRAPHICS STREQUAL "sdl3")
+    if(TEMPLATE_GRAPHICS STREQUAL "vulkan")
+        target_sources(engine PRIVATE src/BothEyesVulkan.cpp)
+    else()
+        target_sources(engine PRIVATE src/BothEyesEs.cpp)
+    endif()
+    template_embed_shaders(engine ${CMAKE_SOURCE_DIR}/libs/renderer/shaders) # raylib's plain shader is among them
 else()
     target_sources(engine PRIVATE src/BothEyesNone.cpp)
 endif()

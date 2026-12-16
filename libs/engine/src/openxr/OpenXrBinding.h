@@ -30,6 +30,19 @@ namespace engine::openxr
     // The library's own number for pictures whose colours are ready for the screen, as raylib's are
     int64_t getSrgbFormat();
 
-    // Gets the textures the headset made, for the graphics library to draw into
-    [[nodiscard]] XrResult listTextures(XrSwapchain swapchain, TextureList& textures);
+    // Gets the textures the headset made as it was asked to, for the graphics library to draw into
+    [[nodiscard]] XrResult listTextures(XrSwapchain swapchain, const XrSwapchainCreateInfo& made, TextureList& textures);
+    // Before the headset takes them away
+    void forgetTextures(const TextureList& textures);
+    // Has the card get on with what was drawn into one, which is about to be handed over
+    void finishDrawing(unsigned int texture);
+
+    // Where the libraries differ in how they and the headset treat pictures. These are OpenGL's.
+    struct PictureRules
+    {
+        XrSwapchainUsageFlags extraUsage = 0;
+        XrSwapchainCreateFoveationFlagsFB foveation = XR_SWAPCHAIN_CREATE_FOVEATION_SCALED_BIN_BIT_FB;
+        bool startsAtTop = false; // The row that headsets count from
+    };
+    PictureRules getPictureRules();
 }

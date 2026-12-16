@@ -29,9 +29,9 @@ if(NOT EMSCRIPTEN)
     if(NOT coreChangesCount EQUAL 1)
         message(FATAL_ERROR "rcore.c has lost CppTemplate's change, probably in an update. libs/vendor/CHANGES.md says how to put it back.")
     endif()
-    if(TEMPLATE_GRAPHICS STREQUAL "sdl3")
-        target_compile_definitions(raylib PRIVATE TEMPLATE_SDL_GRAPHICS)
-        target_link_libraries(raylib PRIVATE $<BUILD_INTERFACE:sdl_graphics>) # Not for installing, which we never do
+    if(NOT TEMPLATE_GRAPHICS STREQUAL "opengl")
+        target_compile_definitions(raylib PRIVATE TEMPLATE_RENDERER)
+        target_link_libraries(raylib PRIVATE $<BUILD_INTERFACE:renderer>) # Not for installing, which we never do
     endif()
     if(ANDROID AND TEMPLATE_GRAPHICS STREQUAL "opengl")
         target_link_libraries(raylib PRIVATE GLESv3 EGL)

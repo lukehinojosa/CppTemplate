@@ -270,8 +270,9 @@ def debug_key(env):
 # What a device needs to have, or stores don't offer it the app
 OPENGL_ES = """    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
 """
-VULKAN = """    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x400000" android:required="true" />
+VULKAN = """    <uses-feature android:name="android.hardware.vulkan.version" android:version="{version}" android:required="true" />
 """
+NEEDS = {"opengl": OPENGL_ES, "sdl3": VULKAN.format(version="0x400000"), "vulkan": VULKAN.format(version="0x401000")}
 
 # A headset starts an app with these in VR, rather than in a window; phones ignore them
 VR_FEATURES = """    <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" android:version="1" />
@@ -323,12 +324,12 @@ def make_package(args):
     configs = [assets / "game" / "config" / name for name in (f"{out.stem}.yaml", "game.yaml")]
     settings = read_settings(next((config for config in configs if config.exists()), configs[-1]))
     # SDL can't draw in a headset yet, so those games get a window there
-    is_vr = settings.get(("vr", "enabled")) == "true" and args.graphics == "opengl"
+    is_vr = settings.get(("vr", "enabled")) == "true" and args.graphics != "sdl3"
     size = VR_SIZE.format(width=settings.get(("window", "width"), "1280"), height=settings.get(("window", "height"), "720"))
     template = Path(args.manifest).read_text(encoding="utf8")
     manifest = work / "AndroidManifest.xml"
     filled = template.replace("@PACKAGE@", args.package).replace("@LABEL@", args.label)
-    filled = filled.replace("@GRAPHICS@", VULKAN if args.graphics == "sdl3" else OPENGL_ES)
+    filled = filled.replace("@GRAPHICS@", NEEDS[args.graphics])
     filled = filled.replace("@VR_FEATURES@", VR_FEATURES if is_vr else "").replace("@VR_CATEGORIES@", VR_CATEGORIES if is_vr else "")
     filled = filled.replace("@VR_SIZE@", size if is_vr else "").replace("@VR_DEVICES@", VR_DEVICES + VR_SPEED if is_vr else "")
     manifest.write_text(filled, encoding="utf8")
@@ -516,7 +517,7 @@ def main():
     package.add_argument("--label", required=True)
     package.add_argument("--abi", required=True)
     package.add_argument("--strip", required=True)
-    package.add_argument("--graphics", choices=("opengl", "sdl3"), default="opengl", help="sdl3 is for Vulkan")
+    package.add_argument("--graphics", choices=tuple(NEEDS), default="opengl", help="the last two are for Vulkan")
     package.add_argument("--out", required=True)
     install = commands.add_parser("run", help="install an app on the connected device and start it")
     install.add_argument("apk")

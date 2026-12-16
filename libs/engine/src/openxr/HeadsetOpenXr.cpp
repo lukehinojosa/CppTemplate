@@ -109,7 +109,7 @@ namespace engine
             [[nodiscard]] bool openPanel(int width, int height, RenderTexture2D& target) override
             {
                 CORE_ASSERT(width > 0 && height > 0);
-                return core::IS_ANDROID && mSession.shouldDraw() && mPanel.open(mSession.getSession(), width, height, target);
+                return core::IS_ANDROID && mSession.canShowPanel() && mSession.shouldDraw() && mPanel.open(mSession.getSession(), width, height, target);
             }
 
             void placePanel(const Pose& pose, Vector2 size) override { mPanel.place(pose, size); }

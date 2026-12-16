@@ -26,7 +26,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
 | `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, pixel art canvases, saved text, fonts, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
-| `libs/sdl_graphics/` | Direct3D 12 and Vulkan drawing through SDL3, used with `-DTEMPLATE_GRAPHICS=sdl3` |
+| `libs/renderer/` | Direct3D 12 and Vulkan drawing, through SDL3 or our own Vulkan code, used with `-DTEMPLATE_GRAPHICS=sdl3` or `vulkan` |
 | `libs/core/` | Events, components, memory pools, config, timers |
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
 | `libs/synth/` | Builds sound effects and whole songs from code, with nothing to download or record |
@@ -86,22 +86,31 @@ ImGui::GetIO().FontDefault = ImGui::GetIO().Fonts->AddFontFromFileTTF("assets/na
 
 ## Direct3D 12 and Vulkan
 
-Desktop and Android games draw with OpenGL unless you configure with `-DTEMPLATE_GRAPHICS=sdl3`. They then draw through SDL3: with Direct3D 12 or Vulkan on Windows, and Vulkan on Linux and Android. Games need no changes. It's new, so OpenGL is still the default.
+Desktop and Android games draw with OpenGL unless you configure with `-DTEMPLATE_GRAPHICS=` and one of these. Games need no changes. Both are new, so OpenGL is still the default.
+
+| Choice | Draws with | VR |
+|---|---|---|
+| `opengl` | OpenGL, and OpenGL ES on Android | Windows and Quest apps |
+| `sdl3` | SDL3: Direct3D 12 or Vulkan on Windows, Vulkan on Linux and Android | none, which needs a later version of SDL3 |
+| `vulkan` | our own Vulkan code, on Windows, Linux and Android | Quest apps only |
+
+Browsers always use WebGL.
 
 ```
-cmake --preset windows-release -B build/windows-release-sdl3 -DTEMPLATE_GRAPHICS=sdl3
-cmake --build build/windows-release-sdl3
+cmake --preset windows-release -B build/windows-release-vulkan -DTEMPLATE_GRAPHICS=vulkan
+cmake --build build/windows-release-vulkan
 
-cmake --preset android -B build/android-sdl3 -DTEMPLATE_GRAPHICS=sdl3
-cmake --build build/android-sdl3
+cmake --preset android -B build/android-vulkan -DTEMPLATE_GRAPHICS=vulkan
+cmake --build build/android-vulkan
 ```
 
-- It has no VR yet, which needs a later version of SDL3, and doesn't measure how long the graphics card takes. On Android, a game with `vr: enabled: true` gets a window instead, so use OpenGL for VR on the Quest.
-- On a Quest 2 a frame of the sandbox's window takes about 7% less time with Vulkan than with OpenGL, and both can reach its 90 FPS. No phone has been tried yet.
-- `cmake/SdlDeps.cmake` corrects a mistake in SDL 3.4.22 that crashed Android games when the player came back to them.
+- In VR on a Quest 2, the sandbox takes 5 to 11% less graphics time with `vulkan` than with OpenGL ES, and about a fifth less processor time. It looks the same. No other headset and no phone has been tried yet.
+- `sdl3` can't tell how long the graphics card takes, and makes a game with `vr: enabled: true` a windowed one on Android.
+- `vulkan` breaks one of Vulkan's rules on the Quest on purpose, as keeping it costs a quarter more graphics time: see `getPictureRules` in `OpenXrBindingVulkanAndroid.cpp`. If a headset ever shows wrong colours, look there first.
+- `cmake/SdlDeps.cmake` corrects a mistake in SDL 3.4.22 that crashed Android games using `sdl3` when the player came back to them.
 - Shaders have to go through `template_embed_shaders`, as GLSL text doesn't work here.
-- The environment variable `SDL_GPU_DRIVER` picks `direct3d12` or `vulkan`. `TEMPLATE_GRAPHICS_CHECKS=1` logs mistakes in how the graphics card is used, and is slow.
-- `libs/sdl_graphics` has its own version of the functions raylib draws through. Its `Graphics.h` knows nothing of raylib; only the `Rlgl` files do.
+- `TEMPLATE_GRAPHICS_CHECKS=1` in the environment logs mistakes in how the graphics card is used, and is slow. For Vulkan it needs the Vulkan SDK. With `sdl3`, `SDL_GPU_DRIVER` picks `direct3d12` or `vulkan`.
+- `libs/renderer` has its own version of the functions raylib draws through. Its `Graphics.h` knows nothing of raylib; only the `rlgl` folder does. `src/sdl` and `src/vulkan` each carry it out in their own way.
 
 ## Android phones and the Quest
 
@@ -131,7 +140,7 @@ Each game is also an Android app, which runs on phones and, in a window, on Ques
 
 On Windows, games run in any headset that works with OpenXR: through Virtual Desktop, SteamVR or Meta's own software. Set `vr: enabled: true` in `game.yaml`, or tick "VR headset" in the sandbox. Without a headset the game carries on in its window, and with one the window shows what the left eye sees.
 
-**On the Quest** the Android app runs in VR by itself, through OpenXR and OpenGL ES, when `vr: enabled: true` is set before building. Its window, which nobody sees, keeps the game's window size and holds the menus that float in front of the player. Phone graphics don't time their work reliably, but the headset itself says about once a second how long the graphics took. The resolution goes down only when frames are late and that shows the graphics are why. While it leaves room, the picture goes up to 1.3 times the usual resolution each way, about as sharp as a Quest's screens. That needs `auto_resolution` and the high quality. There are pictures for the eyes ready in three sizes, as the chip goes over a whole one however little of it is in use. Both eyes are drawn at once, so `getView()` there is one view from between them, and edges are smoothed inside the graphics chip, which makes 4x smoothing far cheaper. The engine writes a second version of each shader for this by itself; the code is in `libs/engine/src/BothEyesEs.cpp`.
+**On the Quest** the Android app runs in VR by itself, through OpenXR and OpenGL ES (or Vulkan, see above), when `vr: enabled: true` is set before building. Its window, which nobody sees, keeps the game's window size and holds the menus that float in front of the player. Phone graphics don't time their work reliably, but the headset itself says about once a second how long the graphics took. The resolution goes down only when frames are late and that shows the graphics are why. While it leaves room, the picture goes up to 1.3 times the usual resolution each way, about as sharp as a Quest's screens. That needs `auto_resolution` and the high quality. There are pictures for the eyes ready in three sizes, as the chip goes over a whole one however little of it is in use. Both eyes are drawn at once, so `getView()` there is one view from between them, and edges are smoothed inside the graphics chip, which makes 4x smoothing far cheaper. The engine makes a second version of each shader for this by itself; the code is in `BothEyesEs.cpp` and `BothEyesVulkan.cpp` in `libs/engine/src/`.
 
 **In browsers** the same games run through WebXR, in the Quest's own browser or a desktop one with a headset connected. With `vr: enabled: true`, or the sandbox's box ticked, an "Enter VR" button appears on the page when there's a headset, as browsers only let the player start VR. The page has to be on https or localhost; `.\build.ps1 -Web -Run -Lan` serves it so a headset can open it. The page itself shows nothing of what the headset sees, and pressing the left stick stands in for the menu button, which browsers keep for themselves.
 

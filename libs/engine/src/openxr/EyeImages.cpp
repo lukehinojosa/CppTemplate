@@ -225,7 +225,7 @@ namespace engine::openxr
         if (mAreTogether)
         {
             area.x = (float)part.offset.x;
-            area.y = (float)(used.height - part.offset.y - part.extent.height);
+            area.y = (float)(getPictureRules().startsAtTop ? part.offset.y : used.height - part.offset.y - part.extent.height);
         }
         return area;
     }

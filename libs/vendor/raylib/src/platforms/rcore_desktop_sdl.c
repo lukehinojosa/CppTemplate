@@ -67,7 +67,7 @@
     #include "SDL.h"
 #endif
 
-#if !defined(GRAPHICS_API_OPENGL_SOFTWARE) && !defined(TEMPLATE_SDL_GRAPHICS) // CppTemplate: no need for OpenGL's header
+#if !defined(GRAPHICS_API_OPENGL_SOFTWARE) && !defined(TEMPLATE_RENDERER) // CppTemplate: no need for OpenGL's header
   #if defined(GRAPHICS_API_OPENGL_ES2)
       // It seems it does not need to be included to work
       //#include "SDL_opengles2.h"
@@ -83,9 +83,9 @@
   #endif
 #endif
 
-#if defined(TEMPLATE_SDL_GRAPHICS) // CppTemplate: drawing through SDL instead of OpenGL
-    #define SDL_GL_SwapWindow(window) SdlGraphicsPresent()
-    #define SDL_GL_SetSwapInterval(interval) SdlGraphicsSetSwapInterval(interval)
+#if defined(TEMPLATE_RENDERER) // CppTemplate: drawing through SDL instead of OpenGL
+    #define SDL_GL_SwapWindow(window) RendererPresent()
+    #define SDL_GL_SetSwapInterval(interval) RendererSetSwapInterval(interval)
 #endif
 
 //----------------------------------------------------------------------------------
@@ -2091,9 +2091,9 @@ int InitPlatform(void)
     {
         platform.glContext = SDL_GL_CreateContext(platform.window);
     }
-#if defined(TEMPLATE_SDL_GRAPHICS) // CppTemplate: the same for SDL's graphics
+#if defined(TEMPLATE_RENDERER) // CppTemplate: the same for SDL's graphics
     SDL_GL_SetSwapInterval(FLAG_IS_SET(CORE.Window.flags, FLAG_VSYNC_HINT)? 1 : 0);
-    if ((platform.window != NULL) && !SdlGraphicsOpen(platform.window, FLAG_IS_SET(CORE.Window.flags, FLAG_MSAA_4X_HINT)? 4 : 1))
+    if ((platform.window != NULL) && !RendererOpen(platform.window, FLAG_IS_SET(CORE.Window.flags, FLAG_MSAA_4X_HINT)? 4 : 1))
     {
         TRACELOG(LOG_FATAL, "PLATFORM: Failed to initialize graphics device");
         return -1;

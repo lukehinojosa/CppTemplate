@@ -49,6 +49,12 @@ namespace engine::openxr
             CORE_ASSERT(names.size() >= needs.extensions.size());
             return names;
         }
+
+        bool isListed(const std::vector<const char*>& extensions, const char* pWanted)
+        {
+            CORE_ASSERT(pWanted != nullptr);
+            return std::any_of(extensions.begin(), extensions.end(), [pWanted](const char* pName) { return std::strcmp(pName, pWanted) == 0; });
+        }
     }
 
     OpenXrSession::~OpenXrSession()
@@ -111,10 +117,8 @@ namespace engine::openxr
             TraceLog(LOG_INFO, "HEADSET: no VR software that can be used was found (OpenXR error %d)", (int)result);
             return false;
         }
-        mCanSmoothLayers = std::any_of(extensions.begin(), extensions.end(), [](const char* pName)
-        {
-            return std::strcmp(pName, XR_FB_COMPOSITION_LAYER_SETTINGS_EXTENSION_NAME) == 0;
-        });
+        mCanSmoothLayers = isListed(extensions, XR_FB_COMPOSITION_LAYER_SETTINGS_EXTENSION_NAME);
+        mCanFlipLayers = isListed(extensions, XR_FB_COMPOSITION_LAYER_IMAGE_LAYOUT_EXTENSION_NAME);
         XrInstanceProperties properties{};
         properties.type = XR_TYPE_INSTANCE_PROPERTIES;
         if (worked(xrGetInstanceProperties(mInstance, &properties), "Asking which VR software this is"))
@@ -312,6 +316,9 @@ namespace engine::openxr
         XrCompositionLayerSettingsFB settings{};
         settings.type = XR_TYPE_COMPOSITION_LAYER_SETTINGS_FB;
         settings.layerFlags = XR_COMPOSITION_LAYER_SETTINGS_NORMAL_SUPER_SAMPLING_BIT_FB;
+        XrCompositionLayerImageLayoutFB flip{};
+        flip.type = XR_TYPE_COMPOSITION_LAYER_IMAGE_LAYOUT_FB;
+        flip.flags = XR_COMPOSITION_LAYER_IMAGE_LAYOUT_VERTICAL_FLIP_BIT_FB;
         XrCompositionLayerSettingsFB sharpening{};
         sharpening.type = XR_TYPE_COMPOSITION_LAYER_SETTINGS_FB;
         sharpening.layerFlags = XR_COMPOSITION_LAYER_SETTINGS_QUALITY_SHARPENING_BIT_FB; // The other kind leaves a grid on smooth ground
@@ -320,7 +327,8 @@ namespace engine::openxr
         if (pLayers != nullptr && pPanel != nullptr)
         {
             pPanel->space = mPlayerSpace;
-            pPanel->next = mCanSmoothLayers ? &settings : nullptr;
+            settings.next = mIsPanelFlipped ? &flip : nullptr;
+            pPanel->next = mCanSmoothLayers ? &settings : settings.next;
             layer.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
             (void)shown.push(reinterpret_cast<const XrCompositionLayerBaseHeader*>(pPanel)); // There's room for both
         }

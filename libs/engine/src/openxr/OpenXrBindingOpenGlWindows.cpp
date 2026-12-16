@@ -69,7 +69,7 @@ namespace engine::openxr
         return 0x8C43; // GL_SRGB8_ALPHA8, which Windows' own header leaves out
     }
 
-    XrResult listTextures(XrSwapchain swapchain, TextureList& textures)
+    XrResult listTextures(XrSwapchain swapchain, const XrSwapchainCreateInfo&, TextureList& textures)
     {
         CORE_ASSERT(swapchain != XR_NULL_HANDLE);
         CORE_ASSERT(textures.empty());
@@ -90,5 +90,17 @@ namespace engine::openxr
             (void)textures.push(images[i].image); // Both hold as many as were asked for
         }
         return result;
+    }
+
+    void forgetTextures(const TextureList&) {}
+
+    void finishDrawing(unsigned int texture)
+    {
+        CORE_ASSERT(texture != 0); // OpenGL sees to it by itself
+    }
+
+    PictureRules getPictureRules()
+    {
+        return {};
     }
 }

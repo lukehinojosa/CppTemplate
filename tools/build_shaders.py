@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Turns the HLSL shaders into what OpenGL, browsers and SDL3 use. Building the project runs this by itself.
+"""Turns the HLSL shaders into what OpenGL, browsers, SDL3 and Vulkan use. Building the project runs this by itself.
 
     python tools/build_shaders.py [--all | --check | --get-tools]
 
 Every shaders/<name>.vert.hlsl and .frag.hlsl becomes two files in shaders/generated/: GLSL, named <name>.vert or .frag,
-and the same with .gpu added, which holds compiled code for SDL3. Both are committed, so only someone who edits a shader
+and the same with .gpu added, which holds compiled code for SDL3 and Vulkan. Both are committed, so only someone who edits a shader
 needs the tools. Run by hand, it converts whatever was edited and offers
 to download the tools if they're missing. --all converts every shader again, for after changing this script. --check
 only reports what's out of date, and --get-tools only offers the tools. The build uses --in-build <file>, which never asks.
@@ -62,7 +62,7 @@ def find_shaders():
 
 
 def get_outputs(source):
-    """The GLSL, and the compiled code for SDL3."""
+    """The GLSL, and the compiled code for SDL3 and Vulkan."""
     glsl = source.parent / "generated" / source.name.removesuffix(".hlsl")
     return glsl, glsl.with_name(glsl.name + ".gpu")
 
@@ -211,9 +211,10 @@ def tidy(glsl, stage):
     return glsl.strip() + "\n"
 
 
-def suit_sdl(source, stage):
-    """SDL3's depth runs from 0 rather than -1, and its pictures are stored the other way up. Vertex shaders get an
-    ending that turns OpenGL's way into that, so nothing else has to know."""
+def suit_sdl(source, stage, for_both_eyes=False):
+    """SDL3's and Vulkan's depth runs from 0 rather than -1, and their pictures are stored the other way up. Vertex
+    shaders get an ending that turns OpenGL's way into that, so nothing else has to know. The one for both eyes runs once
+    for each of them, and moves what was drawn for the place between them to where that eye sees it."""
     hlsl = source.read_text(encoding="utf8")
     if stage == "frag":
         return hlsl
@@ -226,10 +227,13 @@ def suit_sdl(source, stage):
     given = ", ".join(re.sub(r"\s*:.*", "", part).split()[-1] for part in re.sub(r"\[\[.*?\]\]", "", begins[2]).split(","))
     hlsl = hlsl[:begins.start()] + f"{begins[1]} drawn({begins[2]})" + hlsl[begins.end():]
     out = f"output.{place[1]}"
-    return hlsl + f"""
-{begins[1]} main({begins[2]})
+    block = "\ncbuffer Eyes : register(b1, space1)\n{\n    float4x4 eyeMoves[2];\n};\n" if for_both_eyes else ""
+    eye = ", uint eye : SV_ViewID" if for_both_eyes else ""
+    move = f"\n    {out} = mul({out}, eyeMoves[eye]);" if for_both_eyes else ""
+    return hlsl + block + f"""
+{begins[1]} main({begins[2]}{eye})
 {{
-    {begins[1]} output = drawn({given});
+    {begins[1]} output = drawn({given});{move}
     {out}.y = -{out}.y;
     {out}.z = ({out}.z + {out}.w) * 0.5;
     return output;
@@ -272,7 +276,14 @@ def compile_for_sdl(source, stage, profile, temp):
     # Direct3D finds a vertex's parts by their names, and SDL3 calls them all TEXCOORD with their number
     text.write_text(re.sub(r"\[\[vk::location\((\d+)\)\]\]\s*(\w+ \w+) : \w+", r"\2 : TEXCOORD\1", hlsl), encoding="utf8")
     run(DXC, "-Qstrip_debug", "-Qstrip_reflect", *shared, "-Fo", dxil)
-    return describe(reflected, stage, re.findall(r"SamplerComparisonState (\w+)Sampler", hlsl)) + pack("spirv", spirv.read_bytes()) + pack("dxil", dxil.read_bytes()) + "end\n"
+    made = describe(reflected, stage, re.findall(r"SamplerComparisonState (\w+)Sampler", hlsl)) + pack("spirv", spirv.read_bytes()) + pack("dxil", dxil.read_bytes())
+    if stage == "vert":
+        both = temp / "both.spv"
+        text.write_text(suit_sdl(source, stage, for_both_eyes=True), encoding="utf8")
+        shared[1] = "vs_6_1"  # The oldest that knows which eye it's drawing
+        run(DXC, "-spirv", "-fspv-target-env=vulkan1.1", "-fvk-use-dx-layout", *shared, "-Fo", both)
+        made += pack("spirv-both-eyes", both.read_bytes())
+    return made + "end\n"
 
 
 def convert(source):

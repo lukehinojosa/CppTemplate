@@ -4,6 +4,7 @@
 
 #include <core/Assert.h>
 
+#include "OpenXrBinding.h"
 #include "OpenXrTools.h"
 
 namespace engine::openxr
@@ -46,9 +47,9 @@ namespace engine::openxr
     void OpenXrFoveation::prepare(XrSwapchainCreateInfo& info)
     {
         CORE_ASSERT(isAvailable());
-        CORE_ASSERT(info.next == nullptr);
         mReady.type = XR_TYPE_SWAPCHAIN_CREATE_INFO_FOVEATION_FB;
-        mReady.flags = XR_SWAPCHAIN_CREATE_FOVEATION_SCALED_BIN_BIT_FB;
+        mReady.flags = getPictureRules().foveation;
+        CORE_ASSERT(info.next == nullptr);
         info.next = &mReady;
     }
 

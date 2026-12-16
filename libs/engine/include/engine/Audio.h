@@ -6,7 +6,9 @@
 #include <string>
 #include <vector>
 
+#include "LiveSound.h"
 #include "Playback.h"
+#include "SoundField.h"
 
 namespace engine
 {
@@ -70,6 +72,13 @@ namespace engine
         void stopSound(const std::string& name);
         [[nodiscard]] bool hasSound(const std::string& name) const;
 
+        // The same sounds, coming from somewhere in the world. Use the handle to move or stop one that's still going; it
+        // does nothing once the sound has ended. One that's only played once isn't started when it's too far to hear.
+        SoundHandle playSoundAt(const std::string& name, const PlacedSound& sound);
+        SoundField& getField() { return mField; }
+        // Where the player's ears are. Game does this every frame, from the camera or their head in VR.
+        void setListener(Vector3 position, Vector3 forward, Vector3 up) { mField.setListener(position, forward, up); }
+
         // With loopFrom, in seconds, everything before it plays only once. Music is decoded here, so load it up front.
         [[nodiscard]] bool loadMusic(const std::string& name, const std::string& path, float loopFrom = 0.0f);
         void playMusic(const std::string& name, Playback playback = Playback::LOOP);
@@ -99,6 +108,8 @@ namespace engine
         [[nodiscard]] bool fillStream(LoadedMusic& music); // False once a track that doesn't loop has played out
 
         std::unique_ptr<Library> mpLibrary;
+        SoundField mField;
+        LiveSound mFieldSound; // Plays what the field mixes, from the first placed sound on
         std::vector<short> mMusicSamples; // What's next for the stream, kept so queueing it doesn't allocate
         std::string mCurrentMusic;
         float mMusicVolume = 1.0f;

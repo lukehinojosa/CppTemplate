@@ -29,6 +29,8 @@ namespace engine
             float volume = 1.0f;
             float vary = 0.0f; // How far the pitch wanders each time, so repeats don't sound identical
             float duck = 0.0f; // Seconds the music stays quiet under it
+            float fullWithin = 1.5f; // For ones played somewhere, as in PlacedSound
+            float silentPast = 40.0f;
         };
 
         struct MusicSetting
@@ -51,6 +53,10 @@ namespace engine
         void setMusic(const std::string& name, MusicSetting setting) { mMusic[name] = setting; }
 
         void play(const std::string& name);
+        // From somewhere in the world
+        SoundHandle playAt(const std::string& name, Vector3 position);
+        // The same, over and over until it's stopped, such as a fire. Move it with AudioManager::getField().
+        SoundHandle startAt(const std::string& name, Vector3 position);
 
         // Fades to a looping track, or cuts straight to it. Asking for the one already playing lets it carry on.
         void playMusic(const std::string& name, TrackChange change = TrackChange::FADE);
@@ -63,6 +69,11 @@ namespace engine
         void update(float dt);
 
     private:
+        struct KnownSound;
+        // The sound, unless it played only just now
+        KnownSound* findReady(const std::string& name);
+        static float pickPitch(const SoundSetting& setting);
+
         [[nodiscard]] bool loadTrack(const std::string& name, const std::string& assets, float loopFrom);
 
         AudioManager& mAudio;

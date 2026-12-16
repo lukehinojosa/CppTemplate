@@ -11,7 +11,7 @@ namespace engine
     public:
         using Fill = std::function<void(float* pOut, unsigned int frames)>;
 
-        static constexpr int MAX_PLAYING = 8; // At once, over the whole program
+        static constexpr int MAX_PLAYING = 9; // At once, over the whole program. AudioManager uses one for placed sounds.
 
         LiveSound() = default;
         ~LiveSound();
@@ -19,9 +19,9 @@ namespace engine
         LiveSound(const LiveSound&) = delete;
         LiveSound& operator=(const LiveSound&) = delete;
 
-        // Mono samples from -1 to 1. False when there's no audio device or too many are playing. A shorter buffer
+        // Samples from -1 to 1, with the channels taking turns when there are two. False when there's no audio device or too many are playing. A shorter buffer
         // answers changes sooner but is likelier to crackle.
-        [[nodiscard]] bool start(Fill fill, int sampleRate = 44100, int bufferFrames = 2048);
+        [[nodiscard]] bool start(Fill fill, int sampleRate = 44100, int bufferFrames = 2048, int channels = 1);
 
         // Call before the audio device closes, such as in onShutdown
         void stop();

@@ -30,6 +30,9 @@ namespace engine
         case Blend::MULTIPLY:
             BeginBlendMode(BLEND_MULTIPLIED);
             break;
+        case Blend::PREMULTIPLIED:
+            BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
+            break;
         }
     }
 

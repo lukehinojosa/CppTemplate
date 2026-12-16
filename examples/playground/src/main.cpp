@@ -1,0 +1,22 @@
+#include <core/Config.h>
+#include <engine/RunGame.h>
+#include <engine/Tools.h>
+
+#include "PlaygroundGame.h"
+
+int main()
+{
+    engine::GameConfig settings;
+    settings.title = "CppTemplate Playground";
+    settings.vrOrigin = engine::HeadsetOrigin::STANDING; // The player stands on the level's floor
+    core::Config config;
+    if (!config.load(core::Config::findFile("playground.yaml")))
+    {
+        engine::logWarning("No settings file, so everything is at its default");
+    }
+    const std::string quality = config.get<std::string>("graphics.quality", engine::getName(settings.quality.level));
+    settings.quality = engine::makeQuality(engine::findQualityLevel(quality, settings.quality.level));
+    settings.vr = config.get("vr.enabled", settings.vr);
+    engine::runGame<PlaygroundGame>(settings, config);
+    return 0;
+}

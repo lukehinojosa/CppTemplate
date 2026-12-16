@@ -8,7 +8,8 @@ namespace engine
         NONE, // For solid things: quicker where they hide each other, but see-through parts turn solid
         NORMAL,
         ADD, // For glows and fire: overlapping makes it brighter
-        MULTIPLY // For shade: overlapping makes it darker
+        MULTIPLY, // For shade: overlapping makes it darker
+        PREMULTIPLIED // For colours already multiplied by how solid they are, which can mix NORMAL and ADD
     };
 
     void setBlend(Blend blend);

@@ -17,6 +17,7 @@ namespace engine
 {
     class AudioManager;
     class Game;
+    class Gizmos;
     class Headset;
     class InputSystem;
     class SceneManager;
@@ -122,6 +123,7 @@ namespace engine
         InputSystem& getInput() const;
         Headset& getHeadset() const;
         AudioManager& getAudio() const;
+        Gizmos& getGizmos() const;
         core::CallbackManager& getCallbacks() const;
         const GameConfig& getConfig() const;
         const Quality& getQuality() const;

@@ -47,6 +47,9 @@ function(template_add_game target)
     add_dependencies(${target}_apk ${target})
 endfunction()
 
+# One at a time, as programs share the folder their data goes in and some have files by the same name
+set_property(GLOBAL APPEND PROPERTY JOB_POOLS data_copies=1)
+
 # Copies a data folder next to the executable as <name>/, or preloads it at /<name> in the web build. On Android it goes
 # into the app, which copies it out to a folder the game runs in.
 function(template_add_data_dir target sourceDir name)
@@ -66,6 +69,7 @@ function(template_add_data_dir target sourceDir name)
         add_custom_target(${target}_${name}_data
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${sourceDir}" "$<TARGET_FILE_DIR:${target}>/${name}"
             COMMENT "Copying ${name} for ${target}"
+            JOB_POOL data_copies
         )
         add_dependencies(${target} ${target}_${name}_data)
     endif()

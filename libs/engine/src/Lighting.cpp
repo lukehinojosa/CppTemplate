@@ -25,7 +25,6 @@ namespace engine
         // Above raylib's own texture slots, so materials never overwrite it
         constexpr int SHADOW_MAP_SLOT = 10;
 
-        // The depth range the shadow bias in lit.frag is tuned for
         constexpr double SHADOW_NEAR = 0.01;
         constexpr double SHADOW_FAR = 1000.0;
 
@@ -230,6 +229,8 @@ namespace engine
         shader.set("shadowsEnabled", mHasShadowMap && shadowsEnabled ? 1 : 0);
         shader.set("shadowTexel", 1.0f / (float)std::max(mShadowMapSize, 1));
         shader.set("shadowSharpness", shadowSharpness);
+        const double texel = 2.0 * (double)shadowExtent / std::max(mShadowMapSize, 1);
+        shader.set("shadowTexelDepth", (float)(texel / (SHADOW_FAR - SHADOW_NEAR)));
         shader.set("lightViewProj", mLightViewProj);
     }
 

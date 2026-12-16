@@ -38,10 +38,10 @@ namespace engine
         stop();
     }
 
-    bool LiveSound::start(Fill fill, int sampleRate, int bufferFrames)
+    bool LiveSound::start(Fill fill, int sampleRate, int bufferFrames, int channels)
     {
         CORE_ASSERT(mSlot < (int)sFills.size());
-        if (!CORE_ASSERT(sampleRate > 0) || !CORE_ASSERT(bufferFrames > 0))
+        if (!CORE_ASSERT(sampleRate > 0) || !CORE_ASSERT(bufferFrames > 0 && (channels == 1 || channels == 2)))
         {
             return false;
         }
@@ -58,7 +58,7 @@ namespace engine
                 continue;
             }
             SetAudioStreamBufferSizeDefault(bufferFrames);
-            const AudioStream stream = LoadAudioStream((unsigned int)sampleRate, 32, 1);
+            const AudioStream stream = LoadAudioStream((unsigned int)sampleRate, 32, (unsigned int)channels);
             SetAudioStreamBufferSizeDefault(0);
             if (!IsAudioStreamValid(stream))
             {

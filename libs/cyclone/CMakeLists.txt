@@ -1,5 +1,7 @@
 add_library(cyclone STATIC
     src/broadPhase.cpp
+    src/capsule.cpp
+    src/character.cpp
     src/collision.cpp
     src/constraintRope.cpp
     src/contactGeneration.cpp
@@ -7,8 +9,11 @@ add_library(cyclone STATIC
     src/core.cpp
     src/forceGenerator.cpp
     src/fracture.cpp
+    src/hull.cpp
     src/joints.cpp
     src/keyTable.cpp
+    src/meshCollider.cpp
+    src/meshContacts.cpp
     src/octree.cpp
     src/particle.cpp
     src/particleContacts.cpp
@@ -16,11 +21,13 @@ add_library(cyclone STATIC
     src/rigidBody.cpp
     src/rigidBodyForces.cpp
     src/rigidContactResolver.cpp
+    src/shapeQueries.cpp
     src/simultaneousResolver.cpp
     src/threadPool.cpp
     src/uniformGrid.cpp
     src/verletRope.cpp
     src/world.cpp
+    src/worldQueries.cpp
 )
 
 # Consumers write <cyclone/cyclone.h>; the sources include their siblings directly

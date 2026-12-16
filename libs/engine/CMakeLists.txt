@@ -11,28 +11,39 @@ add_library(engine STATIC
     src/SceneManager.cpp
     src/InputSystem.cpp
     src/SwitchProController.cpp
+    src/EffectPictures.cpp
+    src/EffectSettings.cpp
+    src/Effects.cpp
     src/FlyCamera.cpp
+    src/FollowCamera.cpp
+    src/Gizmos.cpp
     src/OrbitCamera.cpp
     src/Parallel.cpp
     src/PixelCanvas.cpp
     src/Storage.cpp
     src/Shader.cpp
     src/SoundBank.cpp
+    src/SoundField.cpp
     src/FrameRatePicker.cpp
     src/Frustum.cpp
     src/InstancedMesh.cpp
+    src/GltfFile.cpp
     src/Headset.cpp
     src/HeadsetPanel.cpp
     src/Color.cpp
     src/Draw2D.cpp
     src/Draw3D.cpp
     src/Input.cpp
+    src/Level.cpp
+    src/LevelHull.cpp
+    src/LevelReader.cpp
     src/Lighting.cpp
     src/LiveSound.cpp
     src/Math.cpp
     src/Mesh.cpp
     src/MeshShapes.cpp
     src/Model.cpp
+    src/PhysicsGizmos.cpp
     src/Picking.cpp
     src/Quality.cpp
     src/Skeleton.cpp

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes examples/sandbox/assets/figure.glb, a small person with bones for showing off animation.
+"""Makes figure.glb, a small person with bones for showing off animation, for the examples that have them in.
 
     python tools/make_figure.py
 
@@ -11,7 +11,8 @@ import math
 import struct
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent.parent / "examples" / "sandbox" / "assets" / "figure.glb"
+EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
+OUTS = [EXAMPLES / name / "assets" / "figure.glb" for name in ("sandbox", "playground")]
 SIDES = 10
 FRAMES = 24  # In each animation, which the engine fills in between
 
@@ -30,6 +31,11 @@ BONES = {
     "lower_leg_right": ("upper_leg_right", (-10, 50, 0)),
 }
 NAMES = list(BONES)
+
+
+def to_light(shown):
+    """Files hold colours as amounts of light rather than as they look."""
+    return shown / 12.92 if shown <= 0.04045 else ((shown + 0.055) / 1.055) ** 2.4
 
 
 def blend(a, b, amount):
@@ -146,6 +152,14 @@ def wave(t):
     return pose, height
 
 
+def jump(t):
+    """In the air, with arms out and one knee up."""
+    sway = 3 * math.sin(2 * math.pi * t)
+    return {"spine": turn(6), "head": turn(-6), "upper_arm_left": turn(-10, 48 + sway), "upper_arm_right": turn(-10, -48 - sway),
+            "lower_arm_left": turn(-30), "lower_arm_right": turn(-30), "upper_leg_left": turn(-48), "lower_leg_left": turn(62),
+            "upper_leg_right": turn(8), "lower_leg_right": turn(28)}, 0.0
+
+
 class Glb:
     def __init__(self):
         self.data, self.views, self.accessors = bytearray(), [], []
@@ -204,7 +218,8 @@ def main():
     clothes, skin, hat = make_shapes()
     meshes = [{"primitives": [glb.add_shape(clothes, 0, True), glb.add_shape(skin, 1, True)]}, {"primitives": [glb.add_shape(hat, 2, False)]}]
     undo = glb.add([(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, *(-x for x in BONES[name][1]), 1) for name in NAMES], "f", "MAT4", 5126)
-    animations = [glb.add_animation("walk", 1.0, walk), glb.add_animation("idle", 3.0, idle), glb.add_animation("wave", 2.0, wave)]
+    animations = [glb.add_animation("walk", 1.0, walk), glb.add_animation("idle", 3.0, idle), glb.add_animation("wave", 2.0, wave),
+                  glb.add_animation("jump", 0.6, jump)]
     colors = {"clothes": (0.22, 0.4, 0.72), "skin": (0.95, 0.72, 0.55), "hat": (0.8, 0.22, 0.2)}
     text = json.dumps({
         "asset": {"version": "2.0", "generator": "CppTemplate tools/make_figure.py"},
@@ -213,7 +228,7 @@ def main():
         "nodes": make_nodes(),
         "meshes": meshes,
         "skins": [{"joints": [1 + i for i in range(len(NAMES))], "inverseBindMatrices": undo, "skeleton": 1}],
-        "materials": [{"name": n, "pbrMetallicRoughness": {"baseColorFactor": [*c, 1.0], "metallicFactor": 0.0}} for n, c in colors.items()],
+        "materials": [{"name": n, "pbrMetallicRoughness": {"baseColorFactor": [*map(to_light, c), 1.0], "metallicFactor": 0.0}} for n, c in colors.items()],
         "animations": animations,
         "accessors": glb.accessors,
         "bufferViews": glb.views,
@@ -221,10 +236,12 @@ def main():
     }, separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)
     data = bytes(glb.data) + b"\0" * (-len(glb.data) % 4)
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_bytes(struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(data)) + struct.pack("<I4s", len(text), b"JSON") + text
-                    + struct.pack("<I4s", len(data), b"BIN\0") + data)
-    print(f"{OUT.name}: {OUT.stat().st_size // 1024} KB, {sum(len(s.positions) for s in (clothes, skin, hat))} corners")
+    whole = (struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(data)) + struct.pack("<I4s", len(text), b"JSON") + text
+             + struct.pack("<I4s", len(data), b"BIN\0") + data)
+    for out in OUTS:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(whole)
+    print(f"figure.glb: {len(whole) // 1024} KB, {sum(len(s.positions) for s in (clothes, skin, hat))} corners")
 
 
 if __name__ == "__main__":

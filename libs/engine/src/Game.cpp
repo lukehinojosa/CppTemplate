@@ -171,8 +171,8 @@ namespace engine
         mInput.update();
         mProfiler.lap("input");
         mProfiler.note("switchpro", mInput.getSwitchProSeconds());
+        mGizmos.beginFrame(frameDt);
         onBeginFrame(frameDt);
-        mAudio.update();
         mCallbacks.update(frameDt);
         mScenes.beginFrame(frameDt);
         mProfiler.lap("begin");
@@ -182,6 +182,8 @@ namespace engine
         const double alpha = mAccumulator / getFixedDt();
         mScenes.update(frameDt, alpha);
         onUpdate(frameDt, alpha);
+        placeEars();
+        mAudio.update();
         mProfiler.lap("update");
         adjustResolution();
         mGpuTimer.begin();
@@ -374,6 +376,22 @@ namespace engine
         CORE_ASSERT(mScaler.getScale() <= mConfig.quality.resolution);
     }
 
+    void Game::placeEars()
+    {
+        if (mHeadset.isShown())
+        {
+            const Pose head = mHeadset.getHead();
+            mAudio.setListener(head.position, rotate({ 0.0f, 0.0f, -1.0f }, head.orientation), rotate({ 0.0f, 1.0f, 0.0f }, head.orientation));
+            return;
+        }
+        const Vector3 forward = mCamera.target - mCamera.position;
+        // Nothing sensible to hear from a camera looking straight along its own up
+        if (length(cross(forward, mCamera.up)) > 0.0f)
+        {
+            mAudio.setListener(mCamera.position, forward, mCamera.up);
+        }
+    }
+
     int Game::runFixedSteps(double frameDt)
     {
         if (!CORE_ASSERT(mAccumulator >= 0.0))
@@ -391,11 +409,13 @@ namespace engine
         int steps = 0;
         for (; steps < mostSteps && mAccumulator >= fixedDt; steps++)
         {
+            mGizmos.beginStep();
             mScenes.fixedUpdate(fixedDt);
             onFixedUpdate(fixedDt);
             mAccumulator -= fixedDt;
             mTime += fixedDt;
         }
+        mGizmos.endSteps();
         return steps;
     }
 
@@ -491,6 +511,7 @@ namespace engine
             }
             mScenes.draw3D();
             onDraw3D();
+            mGizmos.draw(mView);
             if (areEyes)
             {
                 mPanel.endWorld();
@@ -561,6 +582,7 @@ namespace engine
         mScenes.unloadAll();
         mHeadset.stop();
         mPanel.unload();
+        mGizmos.unload();
         mSceneTarget.unload();
         mGpuTimer.unload();
         mCallbacks.clear();

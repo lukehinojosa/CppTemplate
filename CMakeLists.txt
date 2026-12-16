@@ -96,6 +96,7 @@ if(TEMPLATE_BUILD_EXAMPLES)
     add_subdirectory(examples/sandbox)
     add_subdirectory(examples/physics2d)
     add_subdirectory(examples/menus)
+    add_subdirectory(examples/playground)
 endif()
 
 if(TEMPLATE_BUILD_TESTS)

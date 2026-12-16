@@ -1,0 +1,367 @@
+#include "character.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "core/Assert.h"
+
+using namespace cyclone;
+
+namespace
+{
+    constexpr real SKIN = (real)0.02; // How much thinner the ball that feels for the ground is, so walls aren't in its way
+    constexpr real GAP = (real)0.001; // Kept above the ground, so standing on something doesn't press into it
+    constexpr real FLAT = (real)0.05; // A normal this near to level is a wall's
+    constexpr int MOST_PIECES = 16; // That one move is split into, so a fast one can't skip over a wall
+    constexpr int MOST_PUSHES = 4;
+
+    Vector3 flatten(const Vector3& v)
+    {
+        return Vector3(v.x, 0, v.z);
+    }
+}
+
+Character::Character(const CharacterSettings& wanted) : settings(wanted)
+{
+    CORE_ASSERT(settings.radius > 0 && settings.height >= 2 * settings.radius);
+    CORE_ASSERT(settings.gravity > 0 && settings.jumpHeight >= 0);
+    settings.stepHeight = std::min(settings.stepHeight, settings.radius * (real)0.9);
+    lowestFooting = real_cos(settings.steepest * (real)R_PI / 180);
+    collider.radius = settings.radius;
+    collider.halfHeight = settings.height / 2 - settings.radius;
+    collider.pBody = &body;
+    body.setMass(0);
+    body.setAcceleration(Vector3());
+    body.setCanSleep(false);
+    placeBody();
+}
+
+void Character::addTo(World& world)
+{
+    if (CORE_ASSERT(std::find(world.colliders.begin(), world.colliders.end(), &collider) == world.colliders.end()))
+    {
+        world.bodies.push_back(&body);
+        world.colliders.push_back(&collider);
+    }
+}
+
+void Character::removeFrom(World& world)
+{
+    std::erase(world.bodies, &body);
+    world.removeCollider(collider);
+}
+
+void Character::placeBody()
+{
+    CORE_ASSERT(isFinite(feet));
+    body.setPosition(getMiddle());
+    collider.updateInternals();
+}
+
+void Character::setFeet(const Vector3& place)
+{
+    CORE_ASSERT(isFinite(place));
+    feet = place;
+    velocity = Vector3();
+    onGround = false;
+    pGround = nullptr;
+    body.setLinearVelocity(Vector3());
+    placeBody();
+}
+
+void Character::launch(const Vector3& velocityChange)
+{
+    CORE_ASSERT(isFinite(velocityChange));
+    velocity += velocityChange;
+    if (velocityChange.y > 0)
+    {
+        onGround = false;
+        sinceGround = settings.jumpGrace;
+    }
+}
+
+bool Character::setHeight(const World& world, real height)
+{
+    if (!CORE_ASSERT(height >= 2 * settings.radius))
+    {
+        return false;
+    }
+    if (height > settings.height)
+    {
+        const Vector3 top = feet + Vector3(0, settings.height - settings.radius, 0);
+        QueryFilter filter;
+        filter.layers = collider.touches;
+        filter.pIgnore = &body;
+        if (world.castSphere(top, Vector3(0, 1, 0), settings.radius - SKIN, height - settings.height + SKIN, filter).isHit())
+        {
+            return false;
+        }
+    }
+    settings.height = height;
+    collider.halfHeight = height / 2 - settings.radius;
+    CORE_ASSERT(collider.halfHeight >= 0);
+    placeBody();
+    return true;
+}
+
+Vector3 Character::getGroundVelocity() const
+{
+    if (!onGround || pGround == nullptr || pGround->pBody == nullptr)
+    {
+        return Vector3();
+    }
+    const RigidBody& ground = *pGround->pBody;
+    return ground.getLinearVelocity() + ground.getAngularVelocity() % (feet - ground.getPosition());
+}
+
+void Character::steer(const Vector3& wanted, real duration)
+{
+    CORE_ASSERT(duration > 0);
+    const Vector3 change = flatten(wanted) - flatten(velocity);
+    const real most = (onGround ? settings.groundGrip : settings.airGrip) * duration;
+    const real needed = change.magnitude();
+    velocity += needed > most ? change * (most / needed) : change;
+
+    sinceGround = onGround ? 0 : sinceGround + duration;
+    if (jumpWanted > 0 && sinceGround < settings.jumpGrace)
+    {
+        const Vector3 ground = getGroundVelocity();
+        velocity += flatten(ground);
+        velocity.y = real_sqrt(2 * settings.gravity * settings.jumpHeight) + std::max(ground.y, (real)0);
+        sinceGround = settings.jumpGrace;
+        jumpWanted = 0;
+        onGround = false;
+        pGround = nullptr;
+    }
+    jumpWanted = std::max(jumpWanted - duration, (real)0);
+    if (onGround)
+    {
+        velocity.y = 0;
+    }
+    else
+    {
+        velocity.y = std::max(velocity.y - settings.gravity * duration, -settings.fastestFall);
+    }
+    CORE_ASSERT(isFinite(velocity));
+}
+
+Vector3 Character::followSlope(const Vector3& travel) const
+{
+    if (!onGround || groundNormal.y < FLAT)
+    {
+        return travel;
+    }
+    return Vector3(travel.x, travel.y - (groundNormal.x * travel.x + groundNormal.z * travel.z) / groundNormal.y, travel.z);
+}
+
+void Character::move(World& world, const Vector3& wanted, real duration)
+{
+    if (!CORE_ASSERT(std::isfinite(duration) && duration > 0) || !CORE_ASSERT(isFinite(wanted)))
+    {
+        return;
+    }
+    const Vector3 before = feet;
+    const bool wasOnGround = onGround;
+    const Vector3 carried = getGroundVelocity() * duration;
+    steer(wanted, duration);
+    pressGround();
+
+    const Vector3 travel = followSlope(velocity * duration) + carried;
+    const real pieceLength = settings.radius / 2;
+    const int pieces = std::clamp((int)std::ceil(travel.magnitude() / pieceLength), 1, MOST_PIECES);
+    for (int i = 0; i < pieces; i++)
+    {
+        feet += travel * ((real)1 / (real)pieces);
+        moveOut(world, duration / (real)pieces);
+    }
+    findGround(world);
+    landed = onGround && !wasOnGround;
+    placeBody();
+    body.setLinearVelocity((feet - before) * (1 / duration));
+    CORE_ASSERT(isFinite(feet));
+}
+
+bool Character::isFooting(const World& world, const Vector3& point, const Vector3& normal, Vector3& top) const
+{
+    CORE_ASSERT(isUnit(normal));
+    top = normal;
+    if (normal.y >= lowestFooting)
+    {
+        return true;
+    }
+    if (normal.y < FLAT || point.y > feet.y + settings.stepHeight)
+    {
+        return false;
+    }
+    // On an edge the normal leans, so look at what's just past it, seen from above
+    const Vector3 past = flatten(point - feet);
+    const real length = past.magnitude();
+    if (length <= 0)
+    {
+        return false;
+    }
+    constexpr real LOOK = (real)0.05;
+    QueryFilter filter;
+    filter.layers = collider.touches;
+    filter.pIgnore = &body;
+    const Vector3 ahead = past * (SKIN / length);
+    const Vector3 aside(-ahead.z, 0, ahead.x);
+    // To either side too, for someone walking right along where the steps end
+    for (const Vector3& away : { ahead, ahead + aside, ahead - aside })
+    {
+        const WorldHit hit = world.castRay(point + away + Vector3(0, LOOK, 0), Vector3(0, -1, 0), 2 * LOOK, filter);
+        CORE_ASSERT(!hit.isHit() || isUnit(hit.normal));
+        if (hit.isHit() && hit.normal.y >= lowestFooting)
+        {
+            top = hit.normal;
+            return true;
+        }
+    }
+    return false;
+}
+
+Character::Push Character::findPush(const World& world, const Contact& contact) const
+{
+    CORE_ASSERT(isUnit(contact.normal));
+    CORE_ASSERT(contact.penetration > 0);
+    Vector3 top;
+    const bool isLow = contact.point.y < feet.y + settings.radius;
+    if (isLow && velocity.y <= 0 && isFooting(world, contact.point, contact.normal, top))
+    {
+        if (contact.normal.y >= lowestFooting)
+        {
+            return { Vector3(0, contact.penetration / contact.normal.y, 0), top };
+        }
+        // Just high enough for the round end to rest on the edge, so steps are climbed smoothly
+        const Vector3 centre = feet + Vector3(0, settings.radius, 0);
+        const real across = flatten(contact.point - centre).magnitude();
+        const real rise = real_sqrt(std::max(settings.radius * settings.radius - across * across, (real)0));
+        return { Vector3(0, std::clamp(contact.point.y + rise - centre.y, (real)0, settings.stepHeight), 0), top };
+    }
+    // Too steep to stand on is a wall to someone walking, or they'd creep up it
+    const Vector3 level = flatten(contact.normal);
+    const real length = level.magnitude();
+    if (onGround && contact.normal.y > 0 && length > FLAT)
+    {
+        return { level * (std::min(contact.penetration / length, settings.radius) / length), level * (1 / length) };
+    }
+    return { contact.normal * contact.penetration, contact.normal };
+}
+
+void Character::pushLoose(const Contact& contact, const Vector3& normal, real duration) const
+{
+    RigidBody* pOther = contact.body[1];
+    if (pOther == nullptr || !pOther->hasFiniteMass() || real_abs(normal.y) > (real)0.5)
+    {
+        return;
+    }
+    CORE_ASSERT(pOther != &body);
+    CORE_ASSERT(duration > 0);
+    const real closing = (pOther->getLinearVelocity() - velocity) * normal;
+    if (closing > 0)
+    {
+        const real change = std::min(closing, settings.strength * duration * pOther->getInverseMass());
+        pOther->setAwake(true);
+        pOther->setLinearVelocity(pOther->getLinearVelocity() - flatten(normal) * change);
+    }
+}
+
+void Character::moveOut(const World& world, real duration)
+{
+    QueryFilter filter;
+    filter.layers = collider.touches;
+    filter.pIgnore = &body;
+    for (int i = 0; i < MOST_PUSHES; i++)
+    {
+        placeBody();
+        CollisionData data;
+        data.contactArray = contacts.data();
+        data.reset(MOST_CONTACTS);
+        const int count = world.findContacts(collider, data, filter);
+        CORE_ASSERT(count <= MOST_CONTACTS);
+        Vector3 shift;
+        for (int c = 0; c < count; c++)
+        {
+            Contact contact = contacts[(std::size_t)c];
+            // Other way round when the world put the capsule second
+            if (contact.body[0] != &body)
+            {
+                std::swap(contact.body[0], contact.body[1]);
+                contact.normal = contact.normal * -1;
+            }
+            contact.penetration -= shift * contact.normal;
+            if (contact.penetration <= GAP / 2)
+            {
+                continue;
+            }
+            const Push push = findPush(world, contact);
+            shift += push.shift;
+            if (i == 0)
+            {
+                pushLoose(contact, push.normal, duration);
+            }
+            const Vector3 other = contact.body[1] != nullptr ? contact.body[1]->getLinearVelocity() : Vector3();
+            const real into = (velocity - other) * push.normal;
+            // Footing is dealt with by findGround, which keeps the speed along a slope
+            if (into < 0 && push.normal.y < lowestFooting)
+            {
+                velocity -= push.normal * into;
+            }
+        }
+        feet += shift;
+        if (shift.squareMagnitude() < GAP * GAP)
+        {
+            break;
+        }
+    }
+    CORE_ASSERT(isFinite(feet));
+}
+
+void Character::findGround(const World& world)
+{
+    const bool wasOnGround = onGround;
+    onGround = false;
+    pGround = nullptr;
+    groundNormal = Vector3(0, 1, 0);
+    if (velocity.y > 0)
+    {
+        return;
+    }
+    // Feels further down when already walking, to stay on slopes and steps going down
+    QueryFilter filter;
+    filter.layers = collider.touches;
+    filter.pIgnore = &body;
+    const Vector3 centre = feet + Vector3(0, settings.radius, 0);
+    const real furthest = wasOnGround ? settings.stepHeight + SKIN : SKIN * 2;
+    const WorldHit hit = world.castSphere(centre, Vector3(0, -1, 0), settings.radius - SKIN, furthest, filter);
+    Vector3 top;
+    if (!hit.isHit() || !isFooting(world, hit.point, hit.normal, top))
+    {
+        return;
+    }
+    CORE_ASSERT(isUnit(top));
+    onGround = true;
+    pGround = hit.pCollider;
+    groundNormal = top;
+    velocity.y = 0;
+    const real rest = SKIN / std::max(hit.normal.y, (real)0.5) + GAP;
+    feet.y -= std::max(hit.distance - rest, (real)0);
+    CORE_ASSERT(isFinite(feet));
+}
+
+void Character::pressGround() const
+{
+    if (!onGround || pGround == nullptr || pGround->pBody == nullptr)
+    {
+        return;
+    }
+    RigidBody& ground = *pGround->pBody;
+    CORE_ASSERT(settings.mass >= 0);
+    CORE_ASSERT(&ground != &body);
+    // Left asleep once it has settled, or it never would
+    if (ground.hasFiniteMass() && (landed || ground.isAwake()))
+    {
+        ground.setAwake(true);
+        ground.addForceAtPoint(Vector3(0, -settings.mass * settings.gravity, 0), feet);
+    }
+}

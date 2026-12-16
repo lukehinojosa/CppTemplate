@@ -2,6 +2,7 @@
 
 #define MAX_POINT_LIGHTS 8
 #define MOST_SQUEEZED 8.0 // More would bring the steps back
+#define MOST_SLOPE 8.0
 #define MOST_SPREAD 10.0 // Texels; more puts dark specks on ground seen from the side
 
 Texture2D texture0 : register(t0, space2);
@@ -22,6 +23,7 @@ cbuffer Uniforms : register(b0, space3)
     int shadowsEnabled;
     float shadowTexel;
     float shadowSharpness;
+    float shadowTexelDepth; // How much of the map's depth is as long as a texel is wide
     float3 pointLightPosition[MAX_POINT_LIGHTS];
     float3 pointLightColor[MAX_POINT_LIGHTS];
     float pointLightRange[MAX_POINT_LIGHTS];
@@ -52,8 +54,9 @@ float sunShadow(float4 seenFromSun, float3 normal, float3 lightDir)
         return 0.0;
     }
 
-    // Steeper light angles need more bias to avoid acne
-    const float bias = max(0.004 * (1.0 - facing), 0.0008);
+    // Enough for the texels read around the spot, or it would shade itself; any more and shadows come away from feet
+    const float slope = min(sqrt(1.0 - min(facing * facing, 1.0)) / facing, MOST_SLOPE);
+    const float bias = shadowTexelDepth * (1.0 + 2.5 * slope);
     const float depth = place.z - bias;
     const float reach = shadowTexel * 0.75;
     const float3 near = float3(place.xy, depth);

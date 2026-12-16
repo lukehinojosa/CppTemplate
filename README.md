@@ -2,7 +2,7 @@
 
 A starting point for C++20 games and simulations that runs on Windows, Linux, Android (phones and the Quest), and in the browser, phones included. It comes with raylib rendering (lighting, shadows, sky, terrain) and audio, animated menus with themes, Dear ImGui tools, Cyclone physics in 3D and 2D, game AI, an event-driven game architecture, and netcode: TCP, UDP with LAN discovery, a WebSocket relay, and online lobbies that need no server, the last two working the same on desktop and web.
 
-**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; and the unit tests cover core, net, ai, engine, synth, ui, and both physics engines.
+**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; the playground example is a level to walk around; and the unit tests cover core, net, ai, engine, synth, ui, and both physics engines.
 
 ## Getting started
 
@@ -24,6 +24,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `examples/sandbox/` | A demo of every library: lighting and shadows, terrain, the physics playground, boids, animated people, audio, networking. Reference for how to use each one. |
 | `examples/physics2d/` | The 2D physics engine on its own: stacks, a ramp, a chain on joints; click to drop shapes and drag them around |
 | `examples/menus/` | Every kind of menu element, picture and animation on one screen, in four looks |
+| `examples/playground/` | A level made in Blender to walk, jump and throw things around in, with effects, sounds that come from somewhere, and debug gizmos |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
 | `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, pixel art canvases, saved text, fonts, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
@@ -36,7 +37,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/vendor/` | Third-party code: raylib, Dear ImGui, rlImGui, FastNoiseLite. `CHANGES.md` there lists what we changed in it. On desktop, raylib uses SDL3 for the window, keyboard, mouse and controllers; CMake downloads it (14 MB) the first time you build. |
 | `tests/` | Unit tests for every library |
 | `server/` | The WebSocket relay server |
-| `tools/` | The install script, the coding rule checks, `build_shaders.py`, which converts the shaders, `make_audio`, which makes the game's sounds and music, `make_menu_art.py`, which draws the pictures in its menus, and `make_figure.py`, which makes the sandbox's animated person |
+| `tools/` | The install script, the coding rule checks, `build_shaders.py`, which converts the shaders, `make_audio`, which makes the game's sounds and music, `make_menu_art.py`, which draws the pictures in its menus, `make_figure.py`, which makes the examples' animated person, and `make_level.py`, which makes the playground's level |
 
 ## Drawing the 3D scene
 
@@ -60,6 +61,69 @@ person.draw(animator, transform, lighting.getAnimatedShader()); // In onDraw3D()
 - Characters can share one model, which has to outlive their animators. To draw something held in a hand, put `animator.getBone(person.getSkeleton().findBone("hand"))` before the model's own transform.
 - Use `.glb` files with one skeleton each. Any one mesh can use up to 72 bones; a mesh with more is drawn without moving, and the log says so.
 - The sandbox's `Walkers.cpp` is a whole example, and `tools/make_figure.py` makes the person in it.
+
+## A 3D world to walk around
+
+`examples/playground/` puts everything in this section together: a level made in Blender with a character to walk round it, in a window, by touch or in VR (`vr.enabled` in its `playground.yaml`). Press G in it to see what the physics sees.
+
+### Levels
+
+Make the level in Blender, export it as glTF (`.glb`) with **Custom Properties** and **Punctual Lights** ticked under Include, and load it:
+
+```cpp
+level.load("assets/level.glb"); // Once
+level.addTo(world);
+level.setUpLights(lighting);
+
+world.runPhysics(dt); // Each fixed step
+level.afterStep();
+
+level.update(alpha); // In onUpdate()
+level.draw(lighting.getShader(), &frustum); // In onDraw3D()
+```
+
+Whatever has no custom properties is scenery: solid, drawn and never moving. Give an object properties (Object Properties > Custom Properties) to make it more than that:
+
+| Property | What it does |
+| --- | --- |
+| `mass` | Falls and gets pushed around, weighing this many kilograms |
+| `moves` | Goes where `level.carry()` takes it each step, along with whoever stands on it: lifts, doors, platforms. Whatever is parented to it goes too. |
+| `solid` | The shape it has for physics: `mesh`, `hull`, `box`, `ball` or `none` |
+| `trigger` | Lets everything through, but the world says what's in it |
+| `hidden` | Isn't drawn |
+| `kind` and any others | For the game: `level.findKind("coin")` and `level.find("door")` find objects, and `object.getNumber("seconds", 2.0f)` reads a property. Empties work well for places such as where the player starts. |
+| `intensity` and `range` | On a light, how bright it is and how many metres it reaches |
+
+`tools/make_level.py` makes the playground's level from code, which is also a way to see how each thing is set up: run it with `blender --background --python tools/make_level.py`.
+
+### Characters and the camera
+
+- `cyclone::Character` walks, jumps, climbs steps, slides along walls, stays on slopes, rides lifts and pushes loose things. Each step, call `move()` with the velocity you want, before `runPhysics()`. `CharacterSettings` has its height, jump and steepest slope.
+- `engine::FollowCamera` follows behind or looks through their eyes when its distance is 0, and moves in when a wall is in the way. `getWalk()` turns a stick or keys into a direction as seen by the camera. `CameraShake` is for explosions; leave it out in VR.
+
+### Asking the physics world
+
+- `world.castRay()` and `castSphere()` find the first thing in a direction, `findInSphere()` everything near a place, and `findContacts()` what a shape would touch. A `QueryFilter` leaves things out.
+- `layers` and `touches` on a collider decide what it can hit. With `isTrigger` it hits nothing, and `getEntered()`, `getInside()` and `getLeft()` say who's been in it after each step.
+- `world.getContacts()` lists what's touching, and each contact's `speed` is how hard it hit, for sounds and damage.
+
+### Effects
+
+`engine::Effects` draws particles: `effects.play("explosion", place)` for something that happens once, and `start()`, `move()` and `stop()` for something that goes on, like a torch. Dust, sparks, smoke, fire, explosion and pickup are built in. Add your own or change those in a settings file, as `examples/playground/config/playground.yaml` does. Draw them last in `onDraw3D()`.
+
+### Debug gizmos
+
+`getGizmos()` draws lines, arrows, shapes and labels from anywhere, even in a fixed step, until the next frame or for as many seconds as you say:
+
+```cpp
+engine::Gizmos& gizmos = getGizmos();
+gizmos.setShown(true); // They're off to start with, and cost next to nothing then
+gizmos.arrow(place, place + velocity, engine::YELLOW);
+gizmos.label(place, "target", engine::WHITE, { .seconds = 2.0f, .isOnTop = true });
+showPhysics(gizmos, world); // Every collider, contact and trigger
+```
+
+It can also draw a camera's view, lights and a model's bones.
 
 ## Fonts
 
@@ -237,6 +301,7 @@ On Windows, games run in any headset that works with OpenXR: through Virtual Des
 - Songs are in `Music.cpp`: a tune and a chord for each bar, and a style saying what the band does with them. They loop without a gap, with an intro that plays only once if wanted.
 - `.\build.ps1 -Audio` makes the files and reports how loud and harsh each one is, and whether it clicks or clips. Run `make_audio` with `--check` to only get the report.
 - `engine::SoundBank` plays them by name, mixed by `sounds.yaml`: volumes, varied pitch, fades between songs, and music that drops under jingles.
+- `playAt()` and `startAt()` play a sound from a place in the 3D world: louder up close and on the side it comes from. `full_within` and `silent_past` in the settings say how far it carries. The ears are wherever the camera or the headset is. `getAudio().getField()` can move, muffle or stop one that's playing.
 - `engine::LiveSound` plays a sound made up on the spot. With `synth::Roar` it makes a rocket engine that follows the throttle, which the sandbox's "Engine roar" box turns on.
 
 ## Working together

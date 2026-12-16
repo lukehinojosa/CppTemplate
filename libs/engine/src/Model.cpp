@@ -6,6 +6,7 @@
 #include <span>
 #include <vector>
 
+#include "GltfFile.h"
 #include "RaylibResources.h"
 #include "core/Assert.h"
 #include "engine/Animator.h"
@@ -124,6 +125,26 @@ namespace engine
             }
         }
 
+        // raylib takes the numbers as they are, which makes everything from Blender look too dark
+        void fixColors(const std::string& path, ::Model& model)
+        {
+            const GltfFile file(path);
+            if (!file.isLoaded())
+            {
+                return;
+            }
+            const std::span<const cgltf_material> materials(file.get().materials, file.get().materials_count);
+            CORE_ASSERT((std::size_t)model.materialCount == materials.size() + 1); // The first is for what has none
+            for (std::size_t i = 0; i < materials.size() && i + 1 < (std::size_t)model.materialCount; i++)
+            {
+                const float* pColor = materials[i].pbr_metallic_roughness.base_color_factor;
+                if (materials[i].has_pbr_metallic_roughness != 0)
+                {
+                    model.materials[i + 1].maps[MATERIAL_MAP_DIFFUSE].color = readLightColor(pColor, pColor[3]);
+                }
+            }
+        }
+
         Skeleton readSkeleton(const ::Model& model)
         {
             Skeleton skeleton;
@@ -214,6 +235,10 @@ namespace engine
             mpData.reset();
             return;
         }
+        if (IsFileExtension(path.c_str(), ".glb"))
+        {
+            fixColors(path, mpData->model);
+        }
         mpData->skeleton = readSkeleton(mpData->model);
         if (mpData->skeleton.getBoneCount() > 0)
         {
@@ -255,29 +280,44 @@ namespace engine
         drawMeshes(&animator, transform, shader, tint);
     }
 
+    std::size_t Model::getPartCount() const
+    {
+        return isLoaded() ? (std::size_t)mpData->model.meshCount : 0;
+    }
+
+    void Model::drawPart(std::size_t part, const Matrix& transform, const Shader& shader, Color tint) const
+    {
+        if (!CORE_ASSERT(part < getPartCount()))
+        {
+            return;
+        }
+        const ::Model& model = mpData->model;
+        const ::Material& from = model.materials[model.meshMaterial[part]];
+        CORE_ASSERT(from.maps != nullptr);
+        MaterialMaps maps{};
+        std::copy_n(from.maps, maps.size(), maps.begin());
+        maps[MATERIAL_MAP_DIFFUSE].color = mix(maps[MATERIAL_MAP_DIFFUSE].color, tint);
+        ::Material material = from;
+        material.shader = toRaylib(&shader);
+        material.maps = maps.data();
+        DrawMesh(model.meshes[part], material, model.transform * transform);
+    }
+
     void Model::drawMeshes(const Animator* pAnimator, const Matrix& transform, const Shader& shader, Color tint) const
     {
         if (!CORE_ASSERT(isLoaded()))
         {
             return;
         }
-        const ::Model& model = mpData->model;
         const std::size_t bones = (std::size_t)mpData->skeleton.getBoneCount();
         const bool isAnimated = pAnimator != nullptr && bones > 0 && CORE_ASSERT(pAnimator->getMoves().size() == bones);
-        for (int i = 0; i < model.meshCount; i++)
+        for (std::size_t i = 0; i < getPartCount(); i++)
         {
-            const ::Material& from = model.materials[model.meshMaterial[i]];
-            MaterialMaps maps{};
-            std::copy_n(from.maps, maps.size(), maps.begin());
-            maps[MATERIAL_MAP_DIFFUSE].color = mix(maps[MATERIAL_MAP_DIFFUSE].color, tint);
-            ::Material material = from;
-            material.shader = toRaylib(&shader);
-            material.maps = maps.data();
             if (isAnimated)
             {
-                sendBones(shader, pAnimator->getMoves(), mpData->bones[(std::size_t)i]);
+                sendBones(shader, pAnimator->getMoves(), mpData->bones[i]);
             }
-            DrawMesh(model.meshes[i], material, model.transform * transform);
+            drawPart(i, transform, shader, tint);
         }
     }
 }

@@ -27,6 +27,10 @@ namespace engine
         // In the file's own colours and textures, tinted
         void draw(const Matrix& transform, const Shader& shader, Color tint = WHITE) const;
 
+        // One mesh on its own. They're in the order the file has them.
+        std::size_t getPartCount() const;
+        void drawPart(std::size_t part, const Matrix& transform, const Shader& shader, Color tint = WHITE) const;
+
         // The bones and animations in the file, with none in most. An animation plays at its own speed from .glb, the
         // kind to use. A mesh can be moved by up to 72 bones, which is plenty for a person with fingers.
         const Skeleton& getSkeleton() const;

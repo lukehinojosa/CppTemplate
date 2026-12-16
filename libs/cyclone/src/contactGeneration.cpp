@@ -1,4 +1,5 @@
 #include "collision.h"
+#include "meshCollider.h"
 
 #include "core/Assert.h"
 #include "core/FixedVector.h"
@@ -554,9 +555,40 @@ int CollisionTests::GenerateConvex(const Collider& a, const Collider& b, Collisi
         return ConvexBox(convex, static_cast<const BoxCollider&>(other), data, cache);
     case ColliderType::Convex:
         return ConvexConvex(static_cast<const ConvexCollider&>(a), static_cast<const ConvexCollider&>(b), data, cache);
+    case ColliderType::Capsule:
+    case ColliderType::Mesh:
+        break;
     }
     CORE_ASSERT(other.type == ColliderType::Convex);
     return 0;
+}
+
+int CollisionTests::GenerateCapsuleOrMesh(const Collider& a, const Collider& b, CollisionData* data)
+{
+    CORE_ASSERT(data != nullptr);
+    if (a.type == ColliderType::Mesh || b.type == ColliderType::Mesh)
+    {
+        const bool isMeshFirst = a.type == ColliderType::Mesh;
+        const Collider& other = isMeshFirst ? b : a;
+        if (other.type == ColliderType::Mesh || other.type == ColliderType::Plane)
+        {
+            return 0;
+        }
+        return SolidMesh(other, static_cast<const MeshCollider&>(isMeshFirst ? a : b), data);
+    }
+    const bool isCapsuleFirst = a.type == ColliderType::Capsule;
+    const CapsuleCollider& capsule = static_cast<const CapsuleCollider&>(isCapsuleFirst ? a : b);
+    const Collider& other = isCapsuleFirst ? b : a;
+    CORE_ASSERT(capsule.type == ColliderType::Capsule);
+    if (other.type == ColliderType::Plane)
+    {
+        return CapsuleHalfspace(capsule, static_cast<const PlaneCollider&>(other), data);
+    }
+    if (other.type == ColliderType::Capsule)
+    {
+        return CapsuleCapsule(capsule, static_cast<const CapsuleCollider&>(other), data);
+    }
+    return CapsuleSolid(capsule, other, data);
 }
 
 int CollisionTests::Generate(const Collider& one, const Collider& two, CollisionData* data, SatCache* cache)
@@ -564,6 +596,11 @@ int CollisionTests::Generate(const Collider& one, const Collider& two, Collision
     if (!CORE_ASSERT(data != nullptr) || !CORE_ASSERT(&one != &two))
     {
         return 0;
+    }
+    const auto isCapsuleOrMesh = [](const Collider& collider) { return collider.type == ColliderType::Capsule || collider.type == ColliderType::Mesh; };
+    if (isCapsuleOrMesh(one) || isCapsuleOrMesh(two))
+    {
+        return GenerateCapsuleOrMesh(one, two, data);
     }
     if (one.type == ColliderType::Convex || two.type == ColliderType::Convex)
     {
@@ -594,6 +631,8 @@ int CollisionTests::Generate(const Collider& one, const Collider& two, Collision
     case ColliderType::Box:
         return BoxBox(box, static_cast<const BoxCollider&>(b), data, cache);
     case ColliderType::Convex:
+    case ColliderType::Capsule:
+    case ColliderType::Mesh:
         break;
     }
     return 0;

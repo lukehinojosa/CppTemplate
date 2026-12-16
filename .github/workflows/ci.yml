@@ -51,12 +51,12 @@ jobs:
       - name: Build with SDL3's graphics
         run: |
           cmake --preset release -B build/sdl3 -DTEMPLATE_GRAPHICS=sdl3
-          cmake --build build/sdl3 --target app sandbox physics2d menus
+          cmake --build build/sdl3 --target app sandbox physics2d menus playground
 
       - name: Build with our own Vulkan
         run: |
           cmake --preset release -B build/vulkan -DTEMPLATE_GRAPHICS=vulkan
-          cmake --build build/vulkan --target app sandbox physics2d menus
+          cmake --build build/vulkan --target app sandbox physics2d menus playground
 
   windows:
     runs-on: windows-latest

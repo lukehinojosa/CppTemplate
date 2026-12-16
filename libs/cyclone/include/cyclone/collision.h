@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <functional>
 #include <vector>
 #include "core.h"
@@ -12,8 +13,14 @@ namespace cyclone
         Sphere = 0,
         Plane = 1,
         Box = 2,
-        Convex = 3
+        Convex = 3,
+        Capsule = 4,
+        Mesh = 5
     };
+
+    // Groups of colliders, one bit each, for choosing what touches what. A game names its own from the rest.
+    constexpr std::uint32_t DEFAULT_LAYER = 1;
+    constexpr std::uint32_t ALL_LAYERS = 0xFFFFFFFF;
 
     // Base class for collision shapes. Attach one to a rigid body, or leave it unattached as static scenery.
     class Collider
@@ -24,6 +31,10 @@ namespace cyclone
         Matrix4 offset; // Transform of this collider relative to the center of the rigidbody's local space
         Matrix4 transform; // Total local to world transform, accounting for rigidbody transform and offset
         int overlapCount = 0; // How many colliders this collider is currently overlapping
+        std::uint32_t layers = DEFAULT_LAYER; // The groups it's in
+        std::uint32_t touches = ALL_LAYERS; // The groups it can touch; both sides have to agree
+        bool isTrigger = false; // Solid to nothing. World::getEntered() and getLeft() tell what comes and goes instead.
+        int id = 0; // For the game to use, such as to find which object this belongs to
 
         virtual ~Collider() = default;
 
@@ -71,6 +82,32 @@ namespace cyclone
         {
         }
     };
+
+    // A cylinder with round ends, standing along its own y axis: good for people, as it doesn't catch on edges
+    class CapsuleCollider : public Collider
+    {
+    public:
+        real radius;
+        real halfHeight; // Of the straight part, so from the middle to where each round end starts
+
+        explicit CapsuleCollider(real radius = (real)0.5, real halfHeight = (real)0.5, RigidBody* body = nullptr)
+            : Collider(ColliderType::Capsule, body), radius(radius), halfHeight(halfHeight)
+        {
+        }
+
+        // The middle of each round end, in the world
+        Vector3 getTop() const { return getAxis(3) + getAxis(1) * halfHeight; }
+        Vector3 getBottom() const { return getAxis(3) - getAxis(1) * halfHeight; }
+        Matrix3 computeInertiaTensor(real mass) const;
+    };
+
+    class MeshCollider;
+
+    // Whether the layers of both let them touch
+    [[nodiscard]] inline bool canTouch(const Collider& a, const Collider& b)
+    {
+        return (a.layers & b.touches) != 0 && (b.layers & a.touches) != 0;
+    }
 
     // A convex polyhedron from vertices and faces in its own space (chapter 13.4.3). Centre the vertices on the
     // centre of mass, since that's where the body's centre is.
@@ -153,12 +190,13 @@ namespace cyclone
     class Contact
     {
     public:
+        RigidBody* body[2] = { nullptr, nullptr }; // The two bodies involved. Either may be null for static geometry.
         Vector3 point; // The point of contact (or an approximation)
         Vector3 normal; // The direction, pointing from B to A
         real penetration = 0; // How deeply the objects overlap along the normal
-        RigidBody* body[2] = { nullptr, nullptr }; // The two bodies involved. Either may be null for static geometry.
         real friction = 0; // Used by RigidContactResolver; ContactResolver ignores it
         real restitution = 0; // Used by RigidContactResolver; ContactResolver has its own
+        real speed = 0; // How fast they came together before World stopped them, such as for how loud a knock is
     };
 
     // The contact array the collision tests write into. Point contactArray at enough contacts and call reset()
@@ -219,12 +257,22 @@ namespace cyclone
         static int ConvexConvex(const ConvexCollider& a, const ConvexCollider& b, CollisionData* data, SatCache* cache = nullptr);
         static int ConvexBox(const ConvexCollider& convex, const BoxCollider& box, CollisionData* data, SatCache* cache = nullptr);
 
+        static int CapsuleHalfspace(const CapsuleCollider& capsule, const PlaneCollider& plane, CollisionData* data);
+        static int CapsuleCapsule(const CapsuleCollider& a, const CapsuleCollider& b, CollisionData* data);
+        // A sphere, box or convex shape
+        static int CapsuleSolid(const CapsuleCollider& capsule, const Collider& solid, CollisionData* data);
+
+        // Against each triangle nearby, from its front. Anything but a plane or another mesh.
+        static int SolidMesh(const Collider& solid, const MeshCollider& mesh, CollisionData* data);
+
         // Checks both types and calls the matching test. Planes count as half-spaces; plane-plane adds nothing.
         static int Generate(const Collider& a, const Collider& b, CollisionData* data, SatCache* cache = nullptr);
 
     private:
         // Generate() for when at least one of the two is convex
         static int GenerateConvex(const Collider& a, const Collider& b, CollisionData* data, SatCache* cache);
+        // And when at least one is a capsule or a mesh
+        static int GenerateCapsuleOrMesh(const Collider& a, const Collider& b, CollisionData* data);
     };
 
     // Anything besides collision tests that creates contacts each frame, such as joints. Chapter 17.

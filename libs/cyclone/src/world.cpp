@@ -6,6 +6,7 @@
 #include <functional>
 
 #include "core/Assert.h"
+#include "shapeQueries.h"
 
 using namespace cyclone;
 
@@ -14,6 +15,13 @@ namespace
     // Pairs of shapes to remember an axis for, as a power of two, and how many places each one may go
     constexpr std::size_t SAT_CACHES = 8192;
     constexpr std::size_t SAT_PLACES = 8;
+
+    // A body of infinite mass that the game is moving, such as a lift, which wakes what it touches
+    bool isCarried(const RigidBody* body)
+    {
+        return body != nullptr && !body->hasFiniteMass() &&
+               (body->getLinearVelocity().squareMagnitude() > 0 || body->getAngularVelocity().squareMagnitude() > 0);
+    }
 
     // Nothing to do when neither side can move, or both are asleep
     bool worthTesting(const Collider& a, const Collider& b)
@@ -33,24 +41,7 @@ namespace
         CORE_ASSERT(bodyA != bodyB);
         const bool awakeA = movesA && bodyA->isAwake();
         const bool awakeB = movesB && bodyB->isAwake();
-        return awakeA || awakeB;
-    }
-
-    // How far the collider reaches from its centre; planes reach everywhere
-    real reachOf(const Collider& collider)
-    {
-        switch (collider.type)
-        {
-        case ColliderType::Sphere:
-            return static_cast<const SphereCollider&>(collider).radius;
-        case ColliderType::Box:
-            return static_cast<const BoxCollider&>(collider).halfSize.magnitude();
-        case ColliderType::Convex:
-            return static_cast<const ConvexCollider&>(collider).getBoundingRadius();
-        case ColliderType::Plane:
-            return -1;
-        }
-        return -1;
+        return awakeA || awakeB || isCarried(bodyA) || isCarried(bodyB);
     }
 
     bool usesSat(const Collider& collider)
@@ -84,7 +75,7 @@ void World::testPair(Collider& a, Collider& b, CollisionData& data)
     {
         return;
     }
-    if (!worthTesting(a, b) || joined(a.pBody, b.pBody))
+    if (!canTouch(a, b) || noteTrigger(a, b) || !worthTesting(a, b) || joined(a.pBody, b.pBody))
     {
         return;
     }
@@ -146,6 +137,10 @@ void World::reserveSpace()
     constexpr std::size_t SMALLEST = 64;
     const std::size_t room = std::bit_ceil(std::max(colliders.size(), SMALLEST));
     items.reserve(room);
+    for (std::vector<TriggerTouch>* pList : { &inside, &wasInside, &entered, &left })
+    {
+        pList->reserve(room);
+    }
     planes.reserve(room);
     switch (broadPhase)
     {
@@ -186,7 +181,7 @@ void World::findPairs()
     planes.clear();
     for (int i = 0; i < (int)colliders.size(); i++)
     {
-        const real reach = reachOf(*colliders[i]);
+        const real reach = ShapeQueries::getReach(*colliders[i]);
         if (reach < 0)
         {
             planes.push_back(i);
@@ -256,11 +251,7 @@ unsigned World::generateContacts()
         return 0;
     }
 
-    for (Collider* pCollider : colliders)
-    {
-        CORE_ASSERT(pCollider != nullptr);
-        pCollider->updateInternals();
-    }
+    updateColliders();
 
     // Pairs of sleeping bodies aren't tested, so a sleeper touched by an awake body is woken and the contacts found
     // again; otherwise it would be pushed into its sleeping neighbours with no contact to stop it
@@ -288,6 +279,13 @@ bool World::wakeTouchedSleepers(unsigned count)
     {
         RigidBody* pA = contacts[c].body[0];
         RigidBody* pB = contacts[c].body[1];
+        const bool isLifted = (isCarried(pA) && pB != nullptr && !pB->isAwake()) || (isCarried(pB) && pA != nullptr && !pA->isAwake());
+        if (isLifted)
+        {
+            (isCarried(pA) ? pB : pA)->setAwake(true);
+            woke = true;
+            continue;
+        }
         if (pA == nullptr || pB == nullptr || !pA->hasFiniteMass() || !pB->hasFiniteMass() || pA->isAwake() == pB->isAwake())
         {
             continue;
@@ -312,6 +310,7 @@ unsigned World::generateContactsOnce()
     data.reset((int)contacts.size());
     pairsTested = 0;
     coherenceHits = 0;
+    inside.clear();
 
     findPairs();
     for (const PotentialContact& pair : pairs)
@@ -351,6 +350,7 @@ void World::runPhysics(real duration)
     forces.updateForces(duration);
     integrate(duration);
     contactCount = generateContacts();
+    measureContacts();
     if (resolverType == Resolver::SIMULTANEOUS)
     {
         simultaneousResolver.resolveContacts(contacts.data(), contactCount, duration);
@@ -362,6 +362,29 @@ void World::runPhysics(real duration)
     CORE_ASSERT(contactCount <= contacts.size());
     solveJoints();
     updateSleep();
+    updateColliders(); // Solving moved some, and anyone asking about the world wants them where they are now
+    compareTriggers();
+}
+
+void World::measureContacts()
+{
+    CORE_ASSERT(contactCount <= contacts.size());
+    CORE_ASSERT(contacts.empty() || contactCount == 0 || isUnit(contacts.front().normal));
+    for (Contact& contact : std::span(contacts.data(), contactCount))
+    {
+        real apart = 0;
+        for (int i = 0; i < 2; i++)
+        {
+            const RigidBody* pBody = contact.body[i];
+            if (pBody != nullptr)
+            {
+                const Vector3 velocity = pBody->getLinearVelocity() + (pBody->getAngularVelocity() % (contact.point - pBody->getPosition()));
+                apart += (velocity * contact.normal) * (real)(i == 0 ? 1 : -1);
+            }
+        }
+        contact.speed = std::max(-apart, (real)0);
+        CORE_ASSERT(contact.speed >= 0);
+    }
 }
 
 void World::solveJoints()

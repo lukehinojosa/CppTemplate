@@ -1,0 +1,37 @@
+# The playground's settings: edit and re-run, no rebuild needed.
+
+graphics:
+  quality: high # low, medium or high
+
+vr:
+  enabled: false # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)
+
+volume: 1.0 # of every sound effect
+
+# full_within is how many metres away a sound is still at its loudest, and it's gone by silent_past.
+sounds:
+  fire: { volume: 0.9, full_within: 1.2, silent_past: 22 }
+  lift: { volume: 0.8, full_within: 2.0, silent_past: 25 }
+  step: { volume: 0.7, vary: 0.15 }
+  jump: { volume: 0.7, vary: 0.08 }
+  land: { volume: 0.9, vary: 0.1 }
+  throw: { volume: 0.8, vary: 0.1 }
+  knock: { volume: 0.9, vary: 0.2 }
+  door: { volume: 0.9 }
+  spring: { volume: 0.9 }
+  coin: { volume: 0.9 }
+  boom: { volume: 1.0, vary: 0.1, full_within: 6.0, silent_past: 90 }
+
+# Each effect is one or more layers of particles. These are added to the engine's own, which are dust, sparks, smoke,
+# fire, explosion and pickup, and one by the same name takes its place. Two numbers are picked between.
+#   picture: glow, dot, spark, ring or smoke, or a picture file in assets
+#   glowing: false for what covers things, like smoke, rather than shining over them
+#   burst, rate, seconds, delay: how many at once, how many a second, for how long and how late
+#   life, speed, size, grow: in seconds and metres; grow is how many times its size it ends at
+#   spread, radius: degrees away from the effect's direction, and how far from its middle they start
+#   lift, drag, swirl, spin, stretch, bounce: how they move; see ParticleSettings in engine/Effects.h
+#   color, color_middle, color_end: as #rrggbb, or #rrggbbaa for see-through
+effects:
+  ring:
+    wave: { picture: ring, burst: 1, life: 0.5, speed: 0, size: 0.8, grow: 3.5, fade_in: 0, fade_out: 1, color: "#ffe28c" }
+    streaks: { picture: spark, burst: 18, life: 0.3 0.6, speed: 4 8, size: 0.04 0.06, spread: 18, radius: 0.5, stretch: 0.05, drag: 2, color: "#ffe9a8", color_end: "#ff9c38" }

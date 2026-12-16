@@ -11,6 +11,7 @@
 #include "DrawTarget.h"
 #include "FrameProfiler.h"
 #include "FrameRatePicker.h"
+#include "Gizmos.h"
 #include "GpuTimer.h"
 #include "Headset.h"
 #include "HeadsetPanel.h"
@@ -89,6 +90,8 @@ namespace engine
         Headset& getHeadset() { return mHeadset; }
         AudioManager& getAudio() { return mAudio; }
         SceneManager& getScenes() { return mScenes; }
+        // Lines and labels for seeing what the game is doing, drawn after everything else in 3D
+        Gizmos& getGizmos() { return mGizmos; }
         core::CallbackManager& getCallbacks() { return mCallbacks; }
         // How much detail to draw with, which can be changed at any time
         const Quality& getQuality() const { return mConfig.quality; }
@@ -106,6 +109,8 @@ namespace engine
         void frame();
         // Keeps the browser's canvas the size of the page, in the screen's real pixels so it isn't blurred
         void fitCanvas();
+        // Puts the player's ears where they see from
+        void placeEars();
         // Runs as many fixed steps as the time passed calls for, and returns how many
         int runFixedSteps(double frameDt);
         // Reads the headset, if there is one, and returns how long the last frame took
@@ -141,6 +146,7 @@ namespace engine
         core::CallbackManager mCallbacks;
         SceneManager mScenes{ *this };
         FrameProfiler mProfiler;
+        Gizmos mGizmos;
         GpuTimer mGpuTimer;
         ResolutionScaler mScaler;
         FrameRatePicker mRatePicker;

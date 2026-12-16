@@ -32,6 +32,11 @@ namespace engine
         return mpGame->getAudio();
     }
 
+    Gizmos& Scene::getGizmos() const
+    {
+        return mpGame->getGizmos();
+    }
+
     core::CallbackManager& Scene::getCallbacks() const
     {
         return mpGame->getCallbacks();

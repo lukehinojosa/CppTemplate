@@ -31,6 +31,7 @@ namespace engine
         int addAnimation(const std::string& name, float framesPerSecond, std::span<const BonePlace> inModel);
 
         int getBoneCount() const { return (int)mBones.size(); }
+        int getParent(int bone) const { return mBones[(std::size_t)bone].parent; }
         int getAnimationCount() const { return (int)mAnimations.size(); }
         const std::string& getAnimationName(int animation) const;
         float getSeconds(int animation) const;

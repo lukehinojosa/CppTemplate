@@ -17,6 +17,8 @@ namespace engine
     namespace
     {
         const int kMusicBufferFrames = 16384; // Enough music queued to play through a slow frame
+        constexpr int FIELD_RATE = 48000; // For placed sounds
+        constexpr int FIELD_FRAMES = 1024; // Short, so they start at once
         const int kStreamBuffers = 2; // How many of those raylib queues for a stream
     }
 
@@ -54,12 +56,37 @@ namespace engine
             wave.data = const_cast<std::int16_t*>(sound.samples.data());
             return wave;
         }
+
+        // For a SoundField, which wants one channel, as a sound in one place has no left and right of its own
+        std::shared_ptr<const SoundField::Samples> toSamples(const Wave& wave)
+        {
+            std::shared_ptr<SoundField::Samples> pSamples = std::make_shared<SoundField::Samples>();
+            float* pValues = LoadWaveSamples(wave);
+            if (pValues == nullptr || !CORE_ASSERT(wave.channels > 0 && wave.sampleRate > 0))
+            {
+                return pSamples;
+            }
+            pSamples->sampleRate = (int)wave.sampleRate;
+            pSamples->values.resize(wave.frameCount);
+            for (std::size_t frame = 0; frame < pSamples->values.size(); frame++)
+            {
+                float sum = 0.0f;
+                for (std::size_t channel = 0; channel < wave.channels; channel++)
+                {
+                    sum += pValues[frame * wave.channels + channel];
+                }
+                pSamples->values[frame] = sum / (float)wave.channels;
+            }
+            UnloadWaveSamples(pValues);
+            return pSamples;
+        }
     }
 
     struct AudioManager::SoundSet
     {
         Sound source{};
         std::vector<Sound> aliases;
+        std::shared_ptr<const SoundField::Samples> pSamples;
         std::size_t next = 0;
     };
 
@@ -154,6 +181,8 @@ namespace engine
         {
             return;
         }
+        mFieldSound.stop();
+        mField.stopAll();
         unloadAll();
         CloseAudioDevice();
         mReady = false;
@@ -200,8 +229,15 @@ namespace engine
         {
             return false;
         }
+        const Wave wave = LoadWave(path.c_str());
+        if (wave.data == nullptr)
+        {
+            return false;
+        }
         SoundSet set;
-        set.source = LoadSound(path.c_str());
+        set.source = LoadSoundFromWave(wave);
+        set.pSamples = toSamples(wave);
+        UnloadWave(wave);
         return addSoundSet(name, set, voices);
     }
 
@@ -213,6 +249,7 @@ namespace engine
         }
         SoundSet set;
         set.source = LoadSoundFromWave(toWave(sound));
+        set.pSamples = toSamples(toWave(sound));
         return addSoundSet(name, set, voices);
     }
 
@@ -243,6 +280,25 @@ namespace engine
         SetSoundVolume(voice, volume);
         SetSoundPitch(voice, pitch);
         PlaySound(voice);
+    }
+
+    SoundHandle AudioManager::playSoundAt(const std::string& name, const PlacedSound& sound)
+    {
+        const auto it = mpLibrary->sounds.find(name);
+        if (!mReady || it == mpLibrary->sounds.end() || !CORE_ASSERT(it->second.pSamples != nullptr) || it->second.pSamples->values.empty())
+        {
+            return {};
+        }
+        if (!mFieldSound.isPlaying())
+        {
+            const auto fill = [this](float* pOut, unsigned int frames) { mField.mix(pOut, frames, FIELD_RATE); };
+            if (!mFieldSound.start(fill, FIELD_RATE, FIELD_FRAMES, 2))
+            {
+                return {};
+            }
+        }
+        CORE_ASSERT(mFieldSound.isPlaying());
+        return mField.start(it->second.pSamples, sound);
     }
 
     void AudioManager::stopSound(const std::string& name)
@@ -439,6 +495,7 @@ namespace engine
         {
             return;
         }
+        mField.update();
         auto it = mpLibrary->music.find(mCurrentMusic);
         if (mReady && it != mpLibrary->music.end() && !fillStream(it->second))
         {

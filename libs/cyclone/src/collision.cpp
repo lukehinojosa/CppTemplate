@@ -176,8 +176,8 @@ bool IntersectionTests::Overlap(const Collider& one, const Collider& two)
     const Collider& a = one.type > two.type ? two : one;
     const Collider& b = one.type > two.type ? one : two;
 
-    // Convex shapes have no separate yes/no test: ask the contact test whether it finds anything
-    if (b.type == ColliderType::Convex)
+    // The rest have no separate yes/no test: ask the contact test whether it finds anything
+    if (b.type == ColliderType::Convex || b.type == ColliderType::Capsule || b.type == ColliderType::Mesh)
     {
         constexpr int MAX_CONTACTS = 16;
         Contact scratch[MAX_CONTACTS];
@@ -200,7 +200,9 @@ bool IntersectionTests::Overlap(const Collider& one, const Collider& two)
         case ColliderType::Box:
             return SphereBox(sphere, static_cast<const BoxCollider&>(b));
         case ColliderType::Convex:
-            break;
+        case ColliderType::Capsule:
+        case ColliderType::Mesh:
+            break; // Dealt with above
         }
         return false;
     }
@@ -280,6 +282,7 @@ Contact* CollisionData::addContact(RigidBody* a, RigidBody* b, const Vector3& po
     contact->penetration = penetration;
     contact->friction = friction;
     contact->restitution = restitution;
+    contact->speed = 0;
     addContacts(1);
     return contact;
 }

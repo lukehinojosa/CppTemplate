@@ -1,11 +1,13 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "broadPhase.h"
 #include "collision.h"
 #include "joints.h"
+#include "meshCollider.h"
 #include "rigidBody.h"
 #include "rigidBodyForces.h"
 #include "rigidContactResolver.h"
@@ -13,6 +15,32 @@
 
 namespace cyclone
 {
+    // What a question about the world should leave out
+    struct QueryFilter
+    {
+        std::uint32_t layers = ALL_LAYERS; // Only colliders in one of these
+        const RigidBody* pIgnore = nullptr; // Such as whoever is asking
+        bool includesTriggers = false;
+    };
+
+    // The first thing in the way
+    struct WorldHit
+    {
+        Collider* pCollider = nullptr; // Null when nothing was
+        Vector3 point;
+        Vector3 normal;
+        real distance = REAL_MAX;
+
+        [[nodiscard]] bool isHit() const { return pCollider != nullptr; }
+    };
+
+    // Something with a body inside a trigger
+    struct TriggerTouch
+    {
+        Collider* pTrigger = nullptr;
+        Collider* pOther = nullptr;
+    };
+
     // The rigid-body engine (chapters 11 and 17): forces, integration, contacts and resolution each frame. It doesn't
     // own what's added. Static scenery is simplest as a collider with no body.
     class World
@@ -71,7 +99,32 @@ namespace cyclone
         unsigned getCoherenceHits() const { return coherenceHits; }
         void clearCoherence();
 
+        // What came into and went out of triggers in the last step, and everything inside one now. Only things with a
+        // body count, even one of infinite mass, so a level's own walls never do.
+        std::span<const TriggerTouch> getEntered() const { return entered; }
+        std::span<const TriggerTouch> getLeft() const { return left; }
+        std::span<const TriggerTouch> getInside() const { return inside; }
+
+        // Takes a collider out, and out of every trigger without saying it left. Use it before deleting one.
+        void removeCollider(const Collider& collider);
+
+        // The first thing along a line. Like every question here, it looks at where things were after the last step.
+        [[nodiscard]] WorldHit castRay(const Vector3& from, const Vector3& direction, real furthest, const QueryFilter& filter = {}) const;
+        // The same for a ball, which needs more room than a line. The distance is how far its middle gets.
+        [[nodiscard]] WorldHit castSphere(const Vector3& from, const Vector3& direction, real radius, real furthest,
+                                          const QueryFilter& filter = {}) const;
+        // Everything touching a ball, such as an explosion. Returns how many it put in `found`, stopping when it's full.
+        int findInSphere(const Vector3& centre, real radius, std::span<Collider*> found, const QueryFilter& filter = {}) const;
+        // Where a shape touches the world, for one that needn't be in it. Returns how many contacts it added.
+        int findContacts(const Collider& shape, CollisionData& data, const QueryFilter& filter = {}) const;
+        // Moves every collider to where its body is now, after moving bodies by hand
+        void updateColliders();
+
     private:
+        // Notes a pair when one is a trigger and the other is inside it. True when either is a trigger.
+        [[nodiscard]] bool noteTrigger(Collider& a, Collider& b);
+        void compareTriggers();
+        void measureContacts();
         // Touching bodies only sleep together, or an awake one would keep waking its sleeping neighbour
         void updateSleep();
         unsigned generateContactsOnce();
@@ -123,6 +176,11 @@ namespace cyclone
         std::vector<BodyIndex> bodyIndices; // Sorted by body
         std::vector<int> islands;
         std::vector<char> restless;
+
+        std::vector<TriggerTouch> inside;
+        std::vector<TriggerTouch> wasInside;
+        std::vector<TriggerTouch> entered;
+        std::vector<TriggerTouch> left;
 
         BoundingVolumeHierarchy hierarchy;
         MultiResolutionMap multiResolution{ (real)0.25, 10 };

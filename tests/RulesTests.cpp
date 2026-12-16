@@ -8,11 +8,15 @@
 #include <core/Assert.h>
 #include <core/FixedVector.h>
 #include <core/Result.h>
+#include <cyclone/character.h>
 #include <cyclone/constraintRope.h>
 #include <cyclone/keyTable.h>
 #include <cyclone/verletRope.h>
 #include <cyclone/world.h>
 #include <cyclone2d/world.h>
+#include <engine/Effects.h>
+#include <engine/Level.h>
+#include <engine/SoundField.h>
 #include <ui/Canvas.h>
 #include <ui/Theme.h>
 
@@ -196,6 +200,52 @@ TEST_CASE("After its first step, a 3D world never allocates, whatever the broad 
             CHECK(pile.world.getContactCount() > 10u);
         }
     }
+}
+
+TEST_CASE("Once warmed up, a level with people, triggers, effects and sounds in it never allocates")
+{
+    engine::Level level;
+    REQUIRE(level.load(PLAYGROUND_LEVEL));
+    cyclone::World world;
+    level.addTo(world);
+    cyclone::Character character;
+    character.addTo(world);
+    engine::SoundField field;
+    std::shared_ptr<engine::SoundField::Samples> pSamples = std::make_shared<engine::SoundField::Samples>();
+    pSamples->sampleRate = 48000;
+    pSamples->values.resize(4800, 0.1f);
+    engine::Effects effects;
+    std::vector<float> mixed(512);
+    const std::string explosion = "explosion";
+    engine::LevelObject* pFerry = level.find("ferry");
+    REQUIRE(pFerry != nullptr);
+
+    const auto run = [&](int steps)
+    {
+        for (int i = 0; i < steps; i++)
+        {
+            level.carry(*pFerry, pFerry->getStart(), engine::Level::getStartTurn(*pFerry), DT);
+            character.move(world, cyclone::Vector3(i % 100 < 50 ? 3.0f : -3.0f, 0, -1), DT);
+            world.runPhysics(DT);
+            level.afterStep();
+            level.update(0.5f);
+            if (i % 10 == 0)
+            {
+                effects.play(explosion, { 0.0f, 1.0f, 0.0f });
+                (void)field.start(pSamples, {}); // Nothing to stop later
+            }
+            effects.update(DT);
+            field.update();
+            field.mix(mixed.data(), 256, 48000);
+        }
+    };
+    character.setFeet(cyclone::Vector3(8, 0, 10));
+    run(400);
+    character.setFeet(cyclone::Vector3(8, 0, 10));
+    const int before = gNumAllocations;
+    run(400);
+    const int allocations = gNumAllocations - before;
+    CHECK(allocations == 0);
 }
 
 TEST_CASE("After its first step, a 2D world never allocates")

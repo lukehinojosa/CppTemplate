@@ -1,4 +1,5 @@
 #include "Rlgl.h"
+#include "renderer/Rays.h"
 
 #include <algorithm>
 
@@ -24,13 +25,8 @@ namespace
         return CORE_ASSERT(index < MAX_INPUTS);
     }
 
-    void drawArray(IndexSize indexSize, std::size_t first, int count, int copies)
+    Geometry describeArray(const VertexArray& array)
     {
-        const VertexArray& array = currentArray();
-        if (!CORE_ASSERT(count >= 0 && copies >= 0) || !CORE_ASSERT(indexSize == IndexSize::NONE || array.indices != 0))
-        {
-            return;
-        }
         Geometry geometry;
         geometry.indices = array.indices;
         for (std::size_t i = 0; i < MAX_INPUTS; i++)
@@ -40,7 +36,17 @@ namespace
                 geometry.inputs[i] = array.inputs[i];
             }
         }
-        draw(geometry, { Primitive::TRIANGLES, indexSize, (std::uint32_t)first, (std::uint32_t)count, (std::uint32_t)copies });
+        return geometry;
+    }
+
+    void drawArray(IndexSize indexSize, std::size_t first, int count, int copies)
+    {
+        const VertexArray& array = currentArray();
+        if (!CORE_ASSERT(count >= 0 && copies >= 0) || !CORE_ASSERT(indexSize == IndexSize::NONE || array.indices != 0))
+        {
+            return;
+        }
+        draw(describeArray(array), { Primitive::TRIANGLES, indexSize, (std::uint32_t)first, (std::uint32_t)count, (std::uint32_t)copies });
     }
 
     std::size_t getUniformSize(int type)
@@ -48,6 +54,23 @@ namespace
         constexpr std::array<std::size_t, RL_SHADER_UNIFORM_SAMPLER2D + 1> SIZES = { 4, 8, 12, 16, 4, 8, 12, 16, 4, 8, 12, 16, 4 };
         return CORE_ASSERT(type >= 0 && type < (int)SIZES.size()) ? SIZES[(std::size_t)type] : 0;
     }
+}
+
+unsigned int renderer::findRayShape(unsigned int vertexArray, std::uint32_t vertices, std::uint32_t indices, bool isMoving)
+{
+    const auto it = state().vertexArrays.find(vertexArray);
+    if (!hasRays() || !CORE_ASSERT(it != state().vertexArrays.end()) || !CORE_ASSERT(vertices > 0))
+    {
+        return 0;
+    }
+    VertexArray& array = it->second;
+    if (array.rayShape == 0)
+    {
+        const bool isIndexed = array.indices != 0 && indices > 0;
+        const Draw what = { Primitive::TRIANGLES, isIndexed ? IndexSize::TWO_BYTES : IndexSize::NONE, 0, isIndexed ? indices : vertices };
+        array.rayShape = makeRayShape(describeArray(array), what, isMoving);
+    }
+    return array.rayShape;
 }
 
 extern "C"
@@ -62,6 +85,7 @@ extern "C"
 
     void rlUnloadVertexArray(unsigned int vaoId)
     {
+        freeRayShape(state().vertexArrays[vaoId].rayShape);
         state().vertexArrays.erase(vaoId);
         state().vertexArray = 0;
     }

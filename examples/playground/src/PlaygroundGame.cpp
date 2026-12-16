@@ -47,10 +47,8 @@ void PlaygroundGame::onInit()
     }
     mLighting.shadowExtent = 26.0f;
     mLighting.shadowSharpness = 0.0f;
-    mLighting.ambient = 0.5f;
-    mLighting.ambientColor = { 205, 222, 255, 255 };
     mSky.ground = { 118, 138, 98, 255 };
-    CORE_ASSERT(mLighting.ambient > 0.0f);
+    CORE_ASSERT(mLighting.shadowExtent > 0.0f);
 
     addSounds(getAudio());
     mSounds.load(mSettings, "assets");
@@ -165,7 +163,7 @@ void PlaygroundGame::startLevel()
         mEffects.start("smoke", pFire->getPosition() + Vector3{ 0.0f, 0.7f, 0.0f });
         mFires.push_back({ pFire->getPosition(), mSounds.startAt("fire", pFire->getPosition()) });
     }
-    for (const engine::PointLight& light : mLevel.getLights())
+    for (const engine::Light& light : mLevel.getLights())
     {
         const std::span<const LevelObject> objects = mLevel.getObjects();
         mFlickers.push_back(std::any_of(objects.begin(), objects.end(),
@@ -494,7 +492,7 @@ void PlaygroundGame::onUpdate(double frameDt, double alpha)
     updateSounds();
     updateHud(dt);
     showGizmos();
-    CORE_ASSERT(mLighting.pointLights.size() <= (std::size_t)engine::Lighting::MAX_POINT_LIGHTS);
+    CORE_ASSERT(mLighting.lights.size() == mLevel.getLights().size());
 }
 
 void PlaygroundGame::spinCoins()
@@ -528,11 +526,11 @@ void PlaygroundGame::updateSounds()
         field.setVolume(mover.sound, isMoving ? 1.0f : 0.0f);
     }
     // Fires flicker, each in its own time
-    for (std::size_t i = 0; i < mLighting.pointLights.size() && i < mLevel.getLights().size(); i++)
+    for (std::size_t i = 0; i < mLighting.lights.size() && i < mLevel.getLights().size(); i++)
     {
-        const engine::PointLight& light = mLevel.getLights()[i];
+        const engine::Light& light = mLevel.getLights()[i];
         const float t = mTime * 9.0f + (float)i * 5.0f;
-        mLighting.pointLights[i].intensity = light.intensity * (mFlickers[i] ? 0.88f + 0.08f * std::sin(t) + 0.06f * std::sin(t * 2.7f) : 1.0f);
-        CORE_ASSERT(mLighting.pointLights[i].intensity >= 0.0f);
+        mLighting.lights[i].intensity = light.intensity * (mFlickers[i] ? 0.88f + 0.08f * std::sin(t) + 0.06f * std::sin(t * 2.7f) : 1.0f);
+        CORE_ASSERT(mLighting.lights[i].intensity >= 0.0f);
     }
 }

@@ -44,6 +44,32 @@ namespace engine
         mShader = Shader();
     }
 
+    Sky::Colors Sky::mix(Vector3 sun) const
+    {
+        CORE_ASSERT(std::abs(length(sun) - 1.0f) < 0.01f);
+        const float day = ease(-0.15f, 0.35f, sun.y); // 1 at noon, 0 once the sun is a little below the horizon
+        Colors colors;
+        colors.zenith = lerp(toVector(nightZenith), toVector(dayZenith), day);
+        colors.horizon = lerp(toVector(nightHorizon), toVector(dayHorizon), day);
+        colors.below = toVector(ground) * lerp(0.3f, 1.0f, day);
+        colors.sunset = toVector(sunsetHorizon);
+        colors.sunsetAmount = std::clamp(1.0f - std::abs(sun.y) * 3.0f, 0.0f, 1.0f) * ease(-0.2f, 0.05f, sun.y);
+        return colors;
+    }
+
+    Surroundings Sky::getSurroundings(Vector3 sunDirection) const
+    {
+        if (!CORE_ASSERT(length(sunDirection) > 0.0f))
+        {
+            return {};
+        }
+        const Colors colors = mix(normalize(sunDirection));
+        const auto toAmount = [](Vector3 shown) { return Vector3{ std::pow(shown.x, 2.2f), std::pow(shown.y, 2.2f), std::pow(shown.z, 2.2f) }; };
+        const Vector3 level = lerp(colors.horizon, colors.sunset, colors.sunsetAmount * 0.6f); // All the way around, on average
+        CORE_ASSERT(level.y >= 0.0f);
+        return { toAmount(colors.zenith), toAmount(level), toAmount(colors.below) };
+    }
+
     void Sky::draw(Vector3 sunDirection)
     {
         if (!CORE_ASSERT(mShader.isLoaded() && mCube.isLoaded()) || !CORE_ASSERT(length(sunDirection) > 0.0f))
@@ -53,14 +79,14 @@ namespace engine
 
         const Vector3 sun = normalize(sunDirection);
         const Vector2 heading = { sun.x, sun.z };
-        const float day = ease(-0.15f, 0.35f, sun.y); // 1 at noon, 0 once the sun is a little below the horizon
         mShader.set("sunDirection", sun);
         mShader.set("sunHeading", length(heading) > 0.0001f ? normalize(heading) : Vector2{});
-        mShader.set("zenith", lerp(toVector(nightZenith), toVector(dayZenith), day));
-        mShader.set("horizon", lerp(toVector(nightHorizon), toVector(dayHorizon), day));
-        mShader.set("below", toVector(ground) * lerp(0.3f, 1.0f, day));
-        mShader.set("sunsetColor", toVector(sunsetHorizon));
-        mShader.set("sunsetAmount", std::clamp(1.0f - std::abs(sun.y) * 3.0f, 0.0f, 1.0f) * ease(-0.2f, 0.05f, sun.y));
+        const Colors colors = mix(sun);
+        mShader.set("zenith", colors.zenith);
+        mShader.set("horizon", colors.horizon);
+        mShader.set("below", colors.below);
+        mShader.set("sunsetColor", colors.sunset);
+        mShader.set("sunsetAmount", colors.sunsetAmount);
         mShader.set("sunGlow", Vector3{ 1.0f, 0.92f, 0.75f } * ease(-0.05f, 0.02f, sun.y));
 
         // Seen from inside the cube, so its faces are back faces; no depth write so the scene draws over it

@@ -438,14 +438,27 @@ namespace engine
         const float scale = mScaler.getScale();
         CORE_ASSERT(scale > 0.0f);
         const Rectangle window = getWindowArea();
+        if (quality.hasScreenEffects && drawWithEffects(window))
+        {
+            return;
+        }
         const bool isWindowsOwn = scale >= 1.0f && quality.edgeSamples == (mConfig.msaa ? WINDOW_SAMPLES : 1);
         if (isWindowsOwn ||
-            !mSceneTarget.open((int)window.width, (int)window.height, quality.resolution, scale, quality.edgeSamples))
+            !mSceneTarget.open((int)window.width, (int)window.height, quality.resolution, scale, quality.edgeSamples, graphics::Colors::PLAIN))
         {
             drawViews(0, mViews.size(), false);
             return;
         }
+        moveViewsToScene(window);
+        drawViews(0, mViews.size(), false);
+        mSceneTarget.show();
+    }
+
+    void Game::moveViewsToScene(Rectangle window)
+    {
+        CORE_ASSERT(window.width > 0.0f && window.height > 0.0f);
         const RenderTexture2D target = mSceneTarget.getTarget();
+        CORE_ASSERT(target.id != 0);
         // Anything the views don't cover is left plain, as it is in the window
         BeginTextureMode(target);
         ClearBackground(mConfig.clearColor);
@@ -457,8 +470,36 @@ namespace engine
                 view = moveView(view, window, target);
             }
         }
+    }
+
+    bool Game::drawWithEffects(Rectangle window)
+    {
+        const Quality& quality = mConfig.quality;
+        CORE_ASSERT(quality.hasScreenEffects);
+        const graphics::Colors colors = graphics::Colors::UNBOUNDED;
+        if (!mSceneTarget.open((int)window.width, (int)window.height, quality.resolution, mScaler.getScale(), quality.edgeSamples, colors))
+        {
+            TraceLog(LOG_WARNING, "GAME: the graphics driver has no room for colours brighter than white, so there are no screen effects");
+            mConfig.quality.hasScreenEffects = false;
+            return false;
+        }
+        for (View& view : mViews)
+        {
+            view.isUnbounded = view.target.id == 0;
+        }
+        moveViewsToScene(window);
         drawViews(0, mViews.size(), false);
-        mSceneTarget.show();
+        if (!mScreenEffects.show(mSceneTarget.finish(), mSceneTarget.getPart(), mLook))
+        {
+            mConfig.quality.hasScreenEffects = false; // Only this frame is lost
+        }
+        return true;
+    }
+
+    View Game::getMainView() const
+    {
+        CORE_ASSERT(IsWindowReady());
+        return mHeadset.isShown() ? View{} : makeView(mCamera, getWindowArea());
     }
 
     void Game::drawInHeadset()
@@ -584,6 +625,7 @@ namespace engine
         mPanel.unload();
         mGizmos.unload();
         mSceneTarget.unload();
+        mScreenEffects.unload();
         mGpuTimer.unload();
         mCallbacks.clear();
         mAudio.shutdown();

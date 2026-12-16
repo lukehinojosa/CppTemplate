@@ -103,10 +103,20 @@ namespace renderer
         PFN_vkCmdBlitImage cmdBlitImage = nullptr;
         PFN_vkCmdResetQueryPool cmdResetQueryPool = nullptr;
         PFN_vkCmdWriteTimestamp cmdWriteTimestamp = nullptr;
+
+        // Only there on cards that can follow rays
+        PFN_vkGetBufferDeviceAddressKHR getBufferDeviceAddressKHR = nullptr;
+        PFN_vkCreateAccelerationStructureKHR createAccelerationStructureKHR = nullptr;
+        PFN_vkDestroyAccelerationStructureKHR destroyAccelerationStructureKHR = nullptr;
+        PFN_vkGetAccelerationStructureBuildSizesKHR getAccelerationStructureBuildSizesKHR = nullptr;
+        PFN_vkGetAccelerationStructureDeviceAddressKHR getAccelerationStructureDeviceAddressKHR = nullptr;
+        PFN_vkCmdBuildAccelerationStructuresKHR cmdBuildAccelerationStructuresKHR = nullptr;
     };
 
     // Each gives false when one is missing. First those that need nothing, then the instance's, then the device's.
     [[nodiscard]] bool findFirstFunctions(Functions& vk);
     [[nodiscard]] bool findFunctions(Functions& vk, VkInstance instance);
     [[nodiscard]] bool findFunctions(Functions& vk, VkDevice device);
+    // For a card that can follow rays
+    [[nodiscard]] bool findRayFunctions(Functions& vk, VkDevice device);
 }

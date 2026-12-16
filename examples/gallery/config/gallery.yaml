@@ -1,0 +1,17 @@
+# The gallery's settings: edit and re-run, no rebuild needed.
+
+graphics:
+  quality: high # low, medium or high
+
+vr:
+  enabled: false # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)
+
+# How the finished picture looks; see ScreenLook in engine/ScreenEffects.h
+look:
+  exposure: 1.4
+  bloom: 0.35 # How much light spills out around bright things
+  contrast: 1.05
+  saturation: 1.05
+  warmth: 0.05 # From -1 for cold to 1 for warm
+  vignette: 0.25 # How dark the corners get
+  grain: 0.0

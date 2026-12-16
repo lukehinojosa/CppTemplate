@@ -265,15 +265,49 @@ namespace engine
         }
     }
 
+    void Gizmos::outline(const Light& light, GizmoStyle style)
+    {
+        CORE_ASSERT(light.range >= 0.0f);
+        if (light.kind == LightKind::POINT)
+        {
+            sphere(light.position, light.range, light.color, style);
+            return;
+        }
+        const Vector3 side = normalize(light.across) * (light.area.x * 0.5f);
+        if (light.kind == LightKind::TUBE)
+        {
+            line(light.position - side, light.position + side, light.color, style);
+            return;
+        }
+        const Vector3 ahead = normalize(light.direction);
+        CORE_ASSERT(std::isfinite(ahead.x));
+        if (light.kind == LightKind::SPOT)
+        {
+            const Vector3 right = normalize(cross(ahead, std::abs(ahead.y) > 0.9f ? Vector3{ 1.0f, 0.0f, 0.0f } : Vector3{ 0.0f, 1.0f, 0.0f }));
+            const float spread = std::tan(toRadians(light.outerAngle));
+            for (const Vector3 way : { right, -right, cross(right, ahead), -cross(right, ahead) })
+            {
+                line(light.position, light.position + normalize(ahead + way * spread) * light.range, light.color, style);
+            }
+            return;
+        }
+        const Vector3 up = normalize(cross(ahead, side)) * (light.area.y * 0.5f);
+        line(light.position - side - up, light.position + side - up, light.color, style);
+        line(light.position + side - up, light.position + side + up, light.color, style);
+        line(light.position + side + up, light.position - side + up, light.color, style);
+        line(light.position - side + up, light.position - side - up, light.color, style);
+        arrow(light.position, light.position + ahead, light.color, style);
+    }
+
     void Gizmos::lights(const Lighting& lighting, Vector3 around, GizmoStyle style)
     {
         const Vector3 toSun = normalize(lighting.sun.direction);
         arrow(around + toSun * 3.0f, around + toSun * 1.5f, lighting.sun.color, style);
-        for (const PointLight& light : lighting.pointLights)
+        for (const Light& light : lighting.lights)
         {
             CORE_ASSERT(light.range >= 0.0f);
             point(light.position, 0.3f, light.color, style);
-            sphere(light.position, light.range, light.color, style);
+            outline(light, style);
         }
     }
 

@@ -13,18 +13,12 @@ namespace renderer
         // Holds back what's copied into buffers until earlier draws and copies are done with them
         void waitForReaders(VkCommandBuffer commands)
         {
-            constexpr VkPipelineStageFlags EARLIER = VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT;
+            constexpr VkPipelineStageFlags DRAWS = VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT;
+            constexpr VkPipelineStageFlags RAYS = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
+            const VkPipelineStageFlags earlier = device().hasRays ? DRAWS | RAYS : DRAWS;
             const VkMemoryBarrier barrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT };
             CORE_ASSERT(commands != VK_NULL_HANDLE);
-            device().vk.cmdPipelineBarrier(commands, EARLIER, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
-        }
-
-        void release(const Buffer& buffer)
-        {
-            Garbage& garbage = getGarbage();
-            CORE_ASSERT(buffer.buffer != VK_NULL_HANDLE);
-            garbage.buffers.push_back(buffer.buffer);
-            garbage.memory.push_back(buffer.memory);
+            device().vk.cmdPipelineBarrier(commands, earlier, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
         }
 
         // Draws waiting in this batch keep the old one, and whatever comes next gets a new one with the same in it
@@ -54,16 +48,29 @@ namespace renderer
         return it == buffers.end() ? nullptr : &it->second;
     }
 
-    bool makeHandle(Buffer& buffer, MemoryUse use)
+    void release(const Buffer& buffer)
+    {
+        Garbage& garbage = getGarbage();
+        CORE_ASSERT(buffer.buffer != VK_NULL_HANDLE);
+        garbage.buffers.push_back(buffer.buffer);
+        garbage.memory.push_back(buffer.memory);
+    }
+
+    bool makeHandle(Buffer& buffer, MemoryUse use, VkBufferUsageFlags more)
     {
         Device& gpu = device();
         VkBufferCreateInfo info{};
         info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
         info.size = buffer.size;
-        info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | more;
         if (use != MemoryUse::READING_BACK)
         {
             info.usage |= VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+        }
+        if (gpu.hasRays && use != MemoryUse::READING_BACK)
+        {
+            info.usage |= VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                          VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
         }
         if (use == MemoryUse::SENDING)
         {

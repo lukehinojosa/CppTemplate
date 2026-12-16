@@ -20,6 +20,7 @@ if(TEMPLATE_GRAPHICS STREQUAL "vulkan")
         src/vulkan/Memory.cpp
         src/vulkan/Passes.cpp
         src/vulkan/Pipelines.cpp
+        src/vulkan/Rays.cpp
         src/vulkan/Screen.cpp
         src/vulkan/Shaders.cpp
         src/vulkan/Start.cpp
@@ -36,6 +37,7 @@ else()
         src/sdl/Device.cpp
         src/sdl/Draw.cpp
         src/sdl/Pipelines.cpp
+        src/sdl/Rays.cpp
         src/sdl/Shaders.cpp
         src/sdl/Targets.cpp
         src/sdl/Textures.cpp

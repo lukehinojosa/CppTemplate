@@ -27,6 +27,7 @@ namespace engine
         void load(Mesh mesh, const Lighting& lighting);
         void unload();
 
+        void setSurface(const Surface& surface) { mSurface = surface; }
         // Replaces every copy. Sending them to the GPU is the slow part, so avoid doing it every frame.
         void setCopies(const std::vector<Copy>& copies);
         int getCount() const { return mCount; }
@@ -50,8 +51,10 @@ namespace engine
         void drawCopies(int first, int count) const;
 
         Mesh mMesh;
+        Surface mSurface; // Without its pictures
         const Lighting* mpLighting = nullptr;
         std::vector<Group> mGroups;
+        std::vector<Copy> mCopies; // Only kept where rays can be followed
         unsigned int mBuffer = 0;
         int mLocation = -1;
         int mCount = 0;

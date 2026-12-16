@@ -18,6 +18,7 @@ struct Input
     [[vk::location(1)]] float2 texturePlace : TEXCOORD0;
     [[vk::location(2)]] float3 normal : NORMAL;
     [[vk::location(3)]] float4 color : COLOR0;
+    [[vk::location(5)]] float2 bakedPlace : TEXCOORD1;
     [[vk::location(7)]] float4 bones : BLENDINDICES;
     [[vk::location(8)]] float4 weights : BLENDWEIGHT;
 };
@@ -43,6 +44,7 @@ LitVertex main(Input input)
     output.texturePlace = input.texturePlace;
     output.color = input.color;
     output.normal = turnNormal(mul(float4(mul((float3x3)move, input.normal), 0.0), matNormal).xyz, input.normal);
+    output.bakedPlace = input.bakedPlace;
     output.seenFromSun = mul(world, lightViewProj);
     output.clipPosition = mul(local, mvp);
     return output;

@@ -7,9 +7,12 @@
 #include <vector>
 
 #include "GltfFile.h"
+#include "RayScene.h"
 #include "RaylibResources.h"
+#include "SurfaceValues.h"
 #include "core/Assert.h"
 #include "engine/Animator.h"
+#include "engine/Graphics.h"
 
 namespace engine
 {
@@ -34,6 +37,25 @@ namespace engine
                     UnloadTexture(texture);
                 }
             }
+        }
+
+        // Or they'd sparkle further away
+        void smoothTextures(const ::Model& model)
+        {
+            CORE_ASSERT(model.materialCount > 0);
+            for (const ::Material& material : std::span(model.materials, (std::size_t)model.materialCount))
+            {
+                for (const MaterialMap& map : std::span(material.maps, TEXTURES_IN_MATERIAL))
+                {
+                    if (map.texture.id != 0 && map.texture.id != rlGetTextureIdDefault())
+                    {
+                        graphics::smoothWhenShrunk(map.texture.id);
+                        rlTextureParameters(map.texture.id, RL_TEXTURE_MAG_FILTER, RL_TEXTURE_FILTER_LINEAR);
+                        rlTextureParameters(map.texture.id, RL_TEXTURE_FILTER_ANISOTROPIC, 8);
+                    }
+                }
+            }
+            CORE_ASSERT(model.materials != nullptr);
         }
 
         constexpr std::size_t MOST_BONES = 72; // For one mesh, the same number as in lit_animated.vert.hlsl
@@ -125,24 +147,49 @@ namespace engine
             }
         }
 
-        // raylib takes the numbers as they are, which makes everything from Blender look too dark
-        void fixColors(const std::string& path, ::Model& model)
+        Surface readSurface(const cgltf_material& from, std::span<const MaterialMap> maps)
         {
+            CORE_ASSERT(maps.size() == TEXTURES_IN_MATERIAL);
+            const cgltf_pbr_metallic_roughness& numbers = from.pbr_metallic_roughness;
+            Surface surface;
+            surface.metalness = std::clamp(numbers.metallic_factor, 0.0f, 1.0f);
+            surface.roughness = std::clamp(numbers.roughness_factor, 0.0f, 1.0f);
+            surface.cutout = from.alpha_mode == cgltf_alpha_mode_mask ? from.alpha_cutoff : 0.0f;
+            surface.bumpiness = from.normal_texture.texture != nullptr ? from.normal_texture.scale : 1.0f;
+            surface.glow = readLightColor(from.emissive_factor, 1.0f);
+            surface.glowStrength = from.has_emissive_strength != 0 ? from.emissive_strength.emissive_strength : 1.0f;
+            surface.metalnessMap = maps[MATERIAL_MAP_METALNESS].texture;
+            surface.roughnessMap = maps[MATERIAL_MAP_ROUGHNESS].texture;
+            surface.nooksMap = maps[MATERIAL_MAP_OCCLUSION].texture;
+            surface.bumpMap = maps[MATERIAL_MAP_NORMAL].texture;
+            surface.glowMap = maps[MATERIAL_MAP_EMISSION].texture;
+            CORE_ASSERT(surface.glowStrength >= 0.0f);
+            return surface;
+        }
+
+        // raylib takes the colours as they are, which makes everything from Blender look too dark, and leaves out most
+        // of what a surface is like
+        std::vector<Surface> readMaterials(const std::string& path, ::Model& model)
+        {
+            std::vector<Surface> surfaces((std::size_t)std::max(model.materialCount, 0));
             const GltfFile file(path);
             if (!file.isLoaded())
             {
-                return;
+                return surfaces;
             }
             const std::span<const cgltf_material> materials(file.get().materials, file.get().materials_count);
-            CORE_ASSERT((std::size_t)model.materialCount == materials.size() + 1); // The first is for what has none
-            for (std::size_t i = 0; i < materials.size() && i + 1 < (std::size_t)model.materialCount; i++)
+            CORE_ASSERT(surfaces.size() == materials.size() + 1); // The first is for what has none
+            for (std::size_t i = 0; i < materials.size() && i + 1 < surfaces.size(); i++)
             {
+                const std::span<MaterialMap> maps(model.materials[i + 1].maps, TEXTURES_IN_MATERIAL);
                 const float* pColor = materials[i].pbr_metallic_roughness.base_color_factor;
                 if (materials[i].has_pbr_metallic_roughness != 0)
                 {
-                    model.materials[i + 1].maps[MATERIAL_MAP_DIFFUSE].color = readLightColor(pColor, pColor[3]);
+                    maps[MATERIAL_MAP_DIFFUSE].color = readLightColor(pColor, pColor[3]);
+                    surfaces[i + 1] = readSurface(materials[i], maps);
                 }
             }
+            return surfaces;
         }
 
         Skeleton readSkeleton(const ::Model& model)
@@ -208,6 +255,7 @@ namespace engine
         }
 
         ::Model model;
+        std::vector<Surface> surfaces; // For each material
         Skeleton skeleton;
         std::vector<BoneNumbers> bones; // For each mesh, when there's a skeleton
     };
@@ -235,9 +283,11 @@ namespace engine
             mpData.reset();
             return;
         }
+        mpData->surfaces.resize((std::size_t)mpData->model.materialCount);
         if (IsFileExtension(path.c_str(), ".glb"))
         {
-            fixColors(path, mpData->model);
+            mpData->surfaces = readMaterials(path, mpData->model);
+            smoothTextures(mpData->model);
         }
         mpData->skeleton = readSkeleton(mpData->model);
         if (mpData->skeleton.getBoneCount() > 0)
@@ -285,10 +335,25 @@ namespace engine
         return isLoaded() ? (std::size_t)mpData->model.meshCount : 0;
     }
 
-    void Model::drawPart(std::size_t part, const Matrix& transform, const Shader& shader, Color tint) const
+    bool Model::hasHoles(std::size_t part) const
     {
         if (!CORE_ASSERT(part < getPartCount()))
         {
+            return false;
+        }
+        const std::size_t material = (std::size_t)mpData->model.meshMaterial[part];
+        return CORE_ASSERT(material < mpData->surfaces.size()) && mpData->surfaces[material].cutout > 0.0f;
+    }
+
+    void Model::drawPart(std::size_t part, const Matrix& transform, const Shader& shader, Color tint, PartMarks marks) const
+    {
+        if (!CORE_ASSERT(part < getPartCount()))
+        {
+            return;
+        }
+        if (RayScene::getGathering() != nullptr)
+        {
+            gatherPart(part, nullptr, transform, tint, marks);
             return;
         }
         const ::Model& model = mpData->model;
@@ -298,9 +363,40 @@ namespace engine
         std::copy_n(from.maps, maps.size(), maps.begin());
         maps[MATERIAL_MAP_DIFFUSE].color = mix(maps[MATERIAL_MAP_DIFFUSE].color, tint);
         ::Material material = from;
-        material.shader = toRaylib(&shader);
         material.maps = maps.data();
+        Surface surface = mpData->surfaces[(std::size_t)model.meshMaterial[part]];
+        surface.hasBakedLight = marks.hasBakedLight;
+        const Shader* pShader = pickShader(&shader, surface);
+        material.shader = toRaylib(pShader);
+        sendSurface(pShader, surface);
         DrawMesh(model.meshes[part], material, model.transform * transform);
+    }
+
+    void Model::gatherPart(std::size_t part, const Animator* pAnimator, const Matrix& transform, Color tint, PartMarks marks) const
+    {
+        RayScene* pScene = RayScene::getGathering();
+        if (!CORE_ASSERT(pScene != nullptr) || !CORE_ASSERT(part < getPartCount()))
+        {
+            return;
+        }
+        const ::Model& model = mpData->model;
+        const std::size_t material = (std::size_t)model.meshMaterial[part];
+        const MaterialMap& map = model.materials[material].maps[MATERIAL_MAP_DIFFUSE];
+        Surface surface = mpData->surfaces[material];
+        surface.hasBakedLight = marks.hasBakedLight;
+        surface.isLamp = marks.isLamp;
+        const Matrix place = model.transform * transform;
+        if (pAnimator == nullptr)
+        {
+            pScene->add(model.meshes[part], place, mix(map.color, tint), map.texture, surface);
+            return;
+        }
+        // In the order the mesh numbers its bones
+        const BoneNumbers& bones = mpData->bones[part];
+        std::array<Matrix, MOST_BONES> moves{};
+        CORE_ASSERT(bones.size() <= moves.size());
+        std::transform(bones.begin(), bones.end(), moves.begin(), [pAnimator](std::size_t bone) { return pAnimator->getMoves()[bone]; });
+        pScene->addBent(model.meshes[part], std::span<const Matrix>(moves.data(), bones.size()), place, mix(map.color, tint), map.texture, surface);
     }
 
     void Model::drawMeshes(const Animator* pAnimator, const Matrix& transform, const Shader& shader, Color tint) const
@@ -313,6 +409,11 @@ namespace engine
         const bool isAnimated = pAnimator != nullptr && bones > 0 && CORE_ASSERT(pAnimator->getMoves().size() == bones);
         for (std::size_t i = 0; i < getPartCount(); i++)
         {
+            if (isAnimated && RayScene::getGathering() != nullptr)
+            {
+                gatherPart(i, pAnimator, transform, tint, {});
+                continue;
+            }
             if (isAnimated)
             {
                 sendBones(shader, pAnimator->getMoves(), mpData->bones[i]);

@@ -33,16 +33,19 @@ namespace engine
     {
     public:
         // Room is made for the highest resolution, so changing to a lower one costs nothing
-        [[nodiscard]] bool open(int width, int height, float highest, float scale, int samples);
+        [[nodiscard]] bool open(int width, int height, float highest, float scale, int samples, graphics::Colors colors);
         void unload();
 
         // To draw into, after open()
         TargetHandle getTarget() const;
         // Covers the window with what was drawn
         void show() const;
+        // Gives what was drawn as a picture instead. The part in use starts at its bottom left.
+        const TextureHandle& finish() const;
+        Vector2 getPart() const { return { (float)mWidth, (float)mHeight }; }
 
     private:
-        [[nodiscard]] bool createTexture(int width, int height);
+        [[nodiscard]] bool createTexture(int width, int height, graphics::Colors colors);
         void unloadTexture();
 
         DrawTarget mDraw;
@@ -51,6 +54,7 @@ namespace engine
         int mWidth = 0; // The part in use
         int mHeight = 0;
         bool mIsStretched = false;
+        graphics::Colors mColors = graphics::Colors::PLAIN;
     };
 
     // Covers the window with part of a picture from the GPU, measured from its bottom left

@@ -13,6 +13,7 @@ struct Input
     [[vk::location(1)]] float2 texturePlace : TEXCOORD0;
     [[vk::location(2)]] float3 normal : NORMAL;
     [[vk::location(3)]] float4 color : COLOR0;
+    [[vk::location(5)]] float2 bakedPlace : TEXCOORD1;
     // The copy's transform. Each row's last number is always the same, so the copy's colour travels there instead.
     [[vk::location(9)]] float4 row0 : INSTANCE0;
     [[vk::location(10)]] float4 row1 : INSTANCE1;
@@ -35,6 +36,7 @@ LitVertex main(Input input)
     output.texturePlace = input.texturePlace;
     output.color = float4(input.color.rgb * tint, input.color.a);
     output.normal = turnNormal(mul(mul(input.normal / scale, turn), (float3x3)matModel), input.normal);
+    output.bakedPlace = input.bakedPlace;
     output.seenFromSun = mul(world, lightViewProj);
     output.clipPosition = mul(local, mvp);
     return output;

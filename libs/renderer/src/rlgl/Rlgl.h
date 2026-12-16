@@ -71,6 +71,7 @@ namespace renderer::rlgl
         std::array<Input, MAX_INPUTS> inputs;
         std::array<bool, MAX_INPUTS> isEnabled{};
         unsigned int indices = 0;
+        unsigned int rayShape = 0;
     };
 
     struct State

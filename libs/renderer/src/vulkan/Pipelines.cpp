@@ -130,7 +130,7 @@ namespace renderer
             parts.samples.rasterizationSamples = toSampleCount(key.target.samples);
         }
 
-        std::array<VkPipelineShaderStageCreateInfo, HALVES> describeHalves(const Shader& shader)
+        std::array<VkPipelineShaderStageCreateInfo, HALVES> describeHalves(const Shader& shader, bool followsRays)
         {
             std::array<VkPipelineShaderStageCreateInfo, HALVES> halves{};
             CORE_ASSERT(shader.halves[VERTEX] != VK_NULL_HANDLE);
@@ -142,6 +142,7 @@ namespace renderer
                 halves[i].module = shader.halves[i];
                 halves[i].pName = "main";
             }
+            halves[FRAGMENT].module = followsRays ? shader.rays : halves[FRAGMENT].module;
             return halves;
         }
 
@@ -152,7 +153,7 @@ namespace renderer
             FixedParts fixed;
             describeVertices(key, shader, vertices);
             describeFixed(key, fixed);
-            const std::array<VkPipelineShaderStageCreateInfo, HALVES> halves = describeHalves(shader);
+            const std::array<VkPipelineShaderStageCreateInfo, HALVES> halves = describeHalves(shader, key.followsRays != 0);
             const VkPipelineRasterizationStateCreateInfo shapes = describeShapes(key);
             const VkPipelineDepthStencilStateCreateInfo depth = describeDepth(key);
             const VkPipelineColorBlendAttachmentState blend = describeBlend(key);
@@ -196,8 +197,8 @@ namespace renderer
         }
     }
 
-    // Where tools/build_shaders.py has each kind of thing a shader is given: 1 is the vertex half's values, 2 the
-    // textures, and 3 the fragment half's values
+    // Where tools/build_shaders.py has each kind of thing a shader is given: 0 is the scene rays go through, 1 the vertex
+    // half's values, 2 the textures, and 3 the fragment half's values
     bool makeLayouts()
     {
         Device& gpu = device();
@@ -209,7 +210,8 @@ namespace renderer
         {
             textures[i] = { (std::uint32_t)i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr };
         }
-        if (!makeSetLayout(0, nullptr, 0) || !makeSetLayout(1, vertex.data(), (std::uint32_t)vertex.size()) ||
+        const bool hasFirst = gpu.hasRays ? makeSceneLayout(gpu.setLayouts[0]) : makeSetLayout(0, nullptr, 0);
+        if (!hasFirst || !makeSetLayout(1, vertex.data(), (std::uint32_t)vertex.size()) ||
             !makeSetLayout(2, textures.data(), (std::uint32_t)textures.size()) || !makeSetLayout(3, &fragment, 1))
         {
             return false;

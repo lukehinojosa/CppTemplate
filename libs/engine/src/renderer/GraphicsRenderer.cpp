@@ -1,8 +1,12 @@
 #include <algorithm>
+#include <array>
+#include <iterator>
+#include <vector>
 
 #include <core/Assert.h>
 #include <core/Platform.h>
 #include <renderer/Graphics.h>
+#include <renderer/Rays.h>
 
 #include "engine/Graphics.h"
 
@@ -14,8 +18,8 @@ namespace engine::graphics
         {
             return false;
         }
-        const renderer::Format format = colors == Colors::SRGB ? renderer::Format::SRGB8 : renderer::Format::RGBA8;
-        target.color = renderer::makeTexture({ size.width, size.height, format, 1, samples });
+        constexpr std::array<renderer::Format, 3> FORMATS = { renderer::Format::RGBA8, renderer::Format::SRGB8, renderer::Format::RGBA16F };
+        target.color = renderer::makeTexture({ size.width, size.height, FORMATS[(std::size_t)colors], 1, samples });
         target.depth = renderer::makeTexture({ size.width, size.height, renderer::Format::DEPTH, 1, samples });
         target.framebuffer = renderer::makeTarget();
         renderer::attachColor(target.framebuffer, target.color);
@@ -85,6 +89,40 @@ namespace engine::graphics
     {
         CORE_ASSERT(pFramebuffers != nullptr);
         std::for_each(pFramebuffers, pFramebuffers + count, renderer::freeTarget);
+    }
+
+    bool hasRays()
+    {
+        return renderer::hasRays();
+    }
+
+    unsigned int findRayShape(unsigned int vertexArray, int vertices, int indices, bool isMoving)
+    {
+        CORE_ASSERT(vertices > 0 && indices >= 0);
+        return renderer::findRayShape(vertexArray, (std::uint32_t)vertices, (std::uint32_t)indices, isMoving);
+    }
+
+    void updateRayShape(unsigned int shape)
+    {
+        renderer::updateRayShape(shape);
+    }
+
+    void setRayScene(std::span<const RaySolid> solids)
+    {
+        static std::vector<renderer::RaySolid> scene; // Keeps its room from frame to frame
+        scene.clear();
+        std::transform(solids.begin(), solids.end(), std::back_inserter(scene), [](const RaySolid& solid)
+        {
+            return renderer::RaySolid{ solid.place, solid.shape, solid.marks, solid.groups, solid.hasHoles, solid.textures, solid.color, solid.numbers, solid.glow };
+        });
+        CORE_ASSERT(scene.size() == solids.size());
+        renderer::setRayScene(scene);
+    }
+
+    void followRays(bool areFollowed)
+    {
+        CORE_ASSERT(renderer::isOpen());
+        renderer::getState().followsRays = areFollowed;
     }
 
     bool hasTimers()

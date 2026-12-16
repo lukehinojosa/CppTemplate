@@ -1,54 +1,67 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <vector>
 
+#include "BakedLight.h"
 #include "Color.h"
+#include "Frustum.h"
+#include "Light.h"
+#include "LightShadows.h"
 #include "Math.h"
+#include "Nooks.h"
+#include "Paths.h"
+#include "Rays.h"
+#include "Reflections.h"
 #include "Shader.h"
 #include "TextureHandle.h"
 
 namespace engine
 {
-    struct PointLight
+    // The light that comes from all around rather than from a lamp, as amounts. Sky::getSurroundings() gives the sky's.
+    struct Surroundings
     {
-        Vector3 position = { 0.0f, 3.0f, 0.0f };
-        Color color = WHITE;
-        float intensity = 1.0f;
-        float range = 15.0f; // Distance where the light has faded to about 1%
+        Vector3 above = { 0.30f, 0.36f, 0.45f };
+        Vector3 level = { 0.36f, 0.38f, 0.40f }; // At the horizon
+        Vector3 below = { 0.14f, 0.13f, 0.12f }; // Thrown back up by the ground
     };
 
-    struct SunLight
-    {
-        Vector3 direction = { 0.4f, 1.0f, 0.3f }; // Points toward the sun
-        Color color = { 255, 244, 214, 255 };
-        float intensity = 1.0f;
-    };
-
-    // Blinn-Phong lighting with one sun, up to MAX_POINT_LIGHTS point lights, and a PCF shadow map from the sun.
-    // Each frame: renderShadows(...) in onRenderOffscreen() with a function that draws the shadow casters. Then in
-    // onDraw3D(), apply(getView().position) before anything lit, as highlights depend on where they're seen from.
+    // Lights surfaces the way real ones behave, from a sun with a shadow map, the surroundings, and up to MOST_LIGHTS
+    // others that can cast shadows too. Each frame: renderShadows(...) in onRenderOffscreen() with a function that draws
+    // everything solid. Then in onDraw3D(), apply(getView()) before anything lit.
     class Lighting
     {
     public:
-        static constexpr int MAX_POINT_LIGHTS = 8;
+        static constexpr int MOST_LIGHTS = 32; // At once. With more, the ones that matter least from where the eye is are left out.
 
         SunLight sun;
-        std::vector<PointLight> pointLights;
-        float ambient = 0.25f;
-        Color ambientColor = BLANK; // the sky's colour for the ambient light; BLANK tints it like the sun
-        float specularStrength = 0.35f;
-        float shininess = 32.0f;
+        std::vector<Light> lights;
+        Surroundings surroundings;
+        float ambient = 1.0f; // Multiplies the light from the surroundings, or the baked light
+        // Used in place of the surroundings when there is some. Level::setUpLights() sets it, and the level has to outlive it.
+        const BakedLight* pBakedLight = nullptr;
+        float exposure = 1.0f; // Multiplies all light, as a camera does in the dark
+        int lightsAtOnce = MOST_LIGHTS; // Fewer are quicker, such as Quality::lightsAtOnce
         bool shadowsEnabled = true;
-        float shadowSharpness = 1.0f; // How crisp their edges are up close, from 0 for soft to 1
-        float shadowExtent = 40.0f; // Half-width of the square area the shadow map covers, centered on the focus point
+        float shadowSharpness = 1.0f; // How crisp the sun's are up close, from 0 for soft to 1
+        float shadowExtent = 40.0f; // Half-width of the square area the sun's shadow map covers, centered on the focus point
 
-        // shadowMapSize is in texels; 0 disables shadows entirely (no depth framebuffer is made)
+        RayParts rays; // See renderRays()
+
+        // shadowMapSize is in texels; 0 disables the sun's shadows entirely (no depth framebuffer is made)
         [[nodiscard]] bool init(int shadowMapSize = 2048);
         void unload();
 
         // Changes how sharp shadows are, such as to Quality::shadowMapSize. Does nothing when it's that already, so it
         // can be called every frame, outside renderShadows().
         void setShadowMapSize(int size);
+        // The same for all the other lights together, such as Quality::lightShadowMapSize. They have none until it's set.
+        void setLightShadowMapSize(int size);
+
+        // Lights everything more simply, such as for Quality::hasPlainLight. It's several times as quick, with no
+        // shadows but the sun's, and simpler reflections, panels and tubes. Nothing follows rays with it.
+        void setPlain(bool isPlain);
 
         // For a Material, or beginShader for the shapes in Draw3D.h. Ask for these each time, as inside renderShadows()
         // they give simpler shaders that only draw what a shadow needs.
@@ -62,25 +75,124 @@ namespace engine
 
         // Inside renderShadows(), where only what can cast a shadow needs drawing
         [[nodiscard]] bool isCasting() const { return mIsCasting; }
+        // The same, for the sun's alone
+        [[nodiscard]] bool isSunCasting() const { return mIsCasting && mIsSun; }
+        // Inside renderReflections(), where what shouldn't see itself can be left out
+        [[nodiscard]] bool isReflecting() const { return mIsReflecting; }
+        // What the light being drawn for can see, for skipping the rest
+        const Frustum& getCasterFrustum() const { return mCasterFrustum; }
 
-        // drawCasters is called inside the light's view; it should draw everything that casts shadows
+        // drawCasters is called for each picture that the lights need; it should draw everything that casts shadows
         template<class DrawFn>
         void renderShadows(Vector3 focus, DrawFn drawCasters)
         {
-            if (!beginShadowPass(focus))
+            if (beginShadowPass(focus))
+            {
+                drawCasters();
+                endShadowPass();
+            }
+            const std::size_t pictures = shadowsEnabled && !hasRayShadows() ? mLightShadows.start(lights, focus) : 0;
+            for (std::size_t i = 0; i < pictures; i++)
+            {
+                beginLightShadow(i);
+                drawCasters();
+                endLightShadow();
+            }
+            mHasLightShadows = pictures > 0;
+        }
+
+        // Darkens corners, with drawSolids as in renderShadows() and a view such as Game::getMainView(). It's skipped when
+        // that view has no size, so it can be called with an empty one to turn it off.
+        template<class DrawFn>
+        void renderNooks(const View& view, DrawFn drawSolids)
+        {
+            if (beginNooks(view))
+            {
+                drawSolids();
+                endNooks();
+            }
+        }
+        Nooks& getNooks() { return mNooks; }
+
+        // Pictures each room for shiny things to reflect. It's a lot of drawing, so do it once everything is in place, and
+        // again only when that has changed a lot. drawAll gets a view to draw everything in, sky included, starting with
+        // apply(). Set a size first, such as Quality::reflectionSize, as without one there are none.
+        template<class DrawFn>
+        void renderReflections(std::span<const Room> rooms, DrawFn drawAll)
+        {
+            // Twice, so that shiny things show up in each other
+            for (int pass = 0; pass < 2; pass++)
+            {
+                const std::size_t pictures = mReflections.start(rooms);
+                for (std::size_t i = 0; i < pictures; i++)
+                {
+                    const View& view = beginReflection(i);
+                    drawAll(view);
+                    endReflection(i);
+                }
+            }
+        }
+        void setReflectionSize(int size) { mReflections.setSize(size); }
+
+        // Whether this computer can follow rays. It takes a graphics card made for it, and our own Vulkan renderer.
+        [[nodiscard]] static bool canFollowRays();
+
+        // Follows rays of light for whatever is on in rays, with drawSolids and a view as in renderNooks(). Call it after
+        // renderShadows() and before renderReflections(). It does nothing with none on, or where rays can't be followed.
+        // Things out of sight can still be met, so skip only what getCasterFrustum() can't see.
+        template<class DrawFn>
+        void renderRays(const View& view, DrawFn drawSolids)
+        {
+            if (!rays.isAny())
+            {
+                mRays.rest();
+                return;
+            }
+            if (!beginGathering())
             {
                 return;
             }
-            drawCasters();
-            endShadowPass();
+            drawSolids();
+            endGathering();
+            if (beginRays(view))
+            {
+                drawSolids();
+                endRays(view);
+            }
         }
 
-        // Uploads lights, where the eye is, and the shadow map; call before drawing lit models
-        void apply(Vector3 eye);
+        // Adds to a picture of how light really travels, which drawPaths() then shows in place of what's solid. It starts
+        // again whenever something moves.
+        template<class DrawFn>
+        void renderPaths(const View& view, DrawFn drawSolids)
+        {
+            if (beginGathering())
+            {
+                drawSolids();
+                endGathering();
+                addPaths(view);
+            }
+        }
+        // In onDraw3D(), over the sky. Draw as usual while there's none for this view.
+        [[nodiscard]] bool hasPaths(const View& view) const { return mPaths.areFor(view); }
+        void drawPaths(const View& view);
+        // How many times each spot has been followed back from, out of Paths::MOST_FRAMES. It's fairly smooth by 500.
+        [[nodiscard]] int getPathFrames() const { return mPaths.getFrames(); }
+
+        // Uploads lights, where the eye is, and the shadow maps; call before drawing lit models
+        void apply(const View& view);
+
+        // Before drawing something that moves, gives it the baked light of where it is, rather than of where the eye is.
+        // Does nothing when there's none. The other one puts it back for whatever is drawn next.
+        void lightFor(const Shader& shader, Vector3 place) const;
+        void lightForRest(const Shader& shader) const;
+
+        // Where the eye was at the last apply()
+        Vector3 getEye() const { return mEye; }
 
         // Uploads the same lights and eye position to another shader that names its uniforms as lit.frag does,
         // for materials of its own; shadows stay with the built-in shader
-        void uploadTo(Shader& shader, Vector3 eye) const;
+        void uploadTo(Shader& shader, const View& view) const;
 
     private:
         // For what's drawn as it is, as many copies, and with bones
@@ -93,21 +205,68 @@ namespace engine
             [[nodiscard]] bool areLoaded() const { return plain.isLoaded() && instanced.isLoaded() && animated.isLoaded(); }
         };
 
-        const Shaders& getShaders() const { return mIsCasting ? mCasterShaders : mLitShaders; }
+        struct PlainShaders
+        {
+            Shaders solid;
+            Shaders holed; // For what has holes in its picture
+        };
+
+        const Shaders& getShaders() const { return mIsFacing ? mSolidShaders : mIsCasting ? mCasterShaders : mIsPlain ? mPlainShaders[mPlainInUse].solid : mLitShaders; }
         [[nodiscard]] bool beginShadowPass(Vector3 focus);
         void endShadowPass();
+        [[nodiscard]] bool beginNooks(const View& view);
+        void endNooks();
+        const View& beginReflection(std::size_t picture);
+        void endReflection(std::size_t picture);
+        void beginLightShadow(std::size_t picture);
+        void endLightShadow();
+        static void setSlots(Shaders& shaders);
+        [[nodiscard]] static bool loadPlain(PlainShaders& made, const char* pSolid, const char* pHoled);
+        void applyTo(Shaders& shaders, const View& view) const;
         void createShadowMap(int size);
         void unloadShadowMap();
-        Vector3 getAmbientLight() const;
-        // The shine and the shadows, which only our own shaders have
-        void uploadSurface(Shader& shader) const;
+        [[nodiscard]] bool hasRayShadows() const { return rays.hasShadows && shadowsEnabled && mHasRays; }
+        [[nodiscard]] bool beginGathering();
+        void endGathering();
+        [[nodiscard]] bool beginRays(const View& view);
+        void endRays(const View& view);
+        void addPaths(const View& view);
+        // Which of the lights that are picked get their shadows from rays that are smoothed, by what's most important
+        void pickSources(Vector3 eye);
+        void uploadRays(Shader& shader) const;
+        void uploadLights(Shader& shader, Vector3 eye) const;
+        void uploadSurroundings(Shader& shader) const;
+        [[nodiscard]] bool hasBakedLight() const { return pBakedLight != nullptr && pBakedLight->isLoaded(); }
+        // The shadows, which only our own shaders have
+        void uploadShadows(Shader& shader) const;
 
         Shaders mLitShaders;
+        std::array<PlainShaders, 2> mPlainShaders; // In place of those, once it's plain. The second can reflect rooms.
+        std::size_t mPlainInUse = 0;
+        Shaders mSolidShaders; // For rays, which need to know how things face as well. Only where they can be followed.
+        Shader mHoledSolid;
+        Shader mHoledCaster; // For what has holes in its picture
         Shaders mCasterShaders; // For the shadow map, which only needs to know where things are
         TargetHandle mShadowMap{};
         int mShadowMapSize = 0;
         Matrix mLightViewProj{};
+        LightCube mAround{}; // Where the eye is
+        Vector3 mEye{};
+        LightShadows mLightShadows;
+        Nooks mNooks;
+        Reflections mReflections;
+        Rays mRays;
+        Paths mPaths;
+        std::array<int, Rays::MOST_SOURCES> mSources{}; // Numbers in lights, with -1 for the sun and -2 for none
+        float mKeptExposure = 1.0f; // While reflections are drawn
+        Frustum mCasterFrustum{ Matrix{} };
         bool mHasShadowMap = false;
+        bool mIsPlain = false;
+        bool mHasLightShadows = false;
         bool mIsCasting = false;
+        bool mIsSun = false;
+        bool mIsReflecting = false;
+        bool mIsFacing = false; // While those are in use
+        bool mHasRays = false; // There's something to follow them through
     };
 }

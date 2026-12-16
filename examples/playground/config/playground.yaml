@@ -2,6 +2,7 @@
 
 graphics:
   quality: high # low, medium or high
+  rays: false # real light paths for shadows, reflections and bounced light, with our Vulkan renderer and a card made for it
 
 vr:
   enabled: false # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)

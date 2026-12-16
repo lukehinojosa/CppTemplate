@@ -16,6 +16,7 @@
 #include "Functions.h"
 #include "Memory.h"
 #include "renderer/Graphics.h"
+#include "renderer/Rays.h"
 
 // What the files of this folder share. There is one window and one graphics card, so there is one of these.
 //
@@ -73,6 +74,7 @@ namespace renderer
     struct Shader : ShaderText
     {
         std::array<VkShaderModule, HALVES> halves{};
+        VkShaderModule rays = VK_NULL_HANDLE; // In place of the fragment half, for following rays
         bool drawsBothEyes = false;
         // Where its values were last written, and in which batch
         std::uint64_t batch = 0;
@@ -111,6 +113,7 @@ namespace renderer
         std::vector<VkPipeline> pipelines;
         std::vector<VkShaderModule> shaders;
         std::vector<VkQueryPool> queries;
+        std::vector<VkAccelerationStructureKHR> structures;
         std::vector<Allocation> memory;
     };
 
@@ -131,6 +134,8 @@ namespace renderer
         std::vector<Chunk> chunks;
         std::vector<VkDescriptorPool> pools;
         std::vector<TextureSet> textureSets;
+        std::vector<VkDescriptorPool> scenePools;
+        std::size_t scenes = 0; // Given out from those
         Garbage garbage;
     };
 
@@ -206,6 +211,7 @@ namespace renderer
         std::array<std::uint32_t, HALVES> valueOffsets{};
         std::uint32_t eyesOffset = 0;
         VkDescriptorSet textures = VK_NULL_HANDLE;
+        VkDescriptorSet scene = VK_NULL_HANDLE; // Only when it follows rays
         Draw what;
     };
 
@@ -231,6 +237,34 @@ namespace renderer
         std::uint64_t batch = 0; // The one it ended in
     };
 
+    // Triangles, or a whole scene of them, sorted so that rays quickly find what they meet
+    struct RayStructure
+    {
+        VkAccelerationStructureKHR structure = VK_NULL_HANDLE;
+        Buffer memory;
+    };
+
+    struct RayShape
+    {
+        RayStructure sorted;
+        VkDeviceAddress address = 0;
+        Geometry geometry;
+        Draw what;
+        bool isMoving = false;
+    };
+
+    struct RayScene
+    {
+        std::vector<RaySolid> solids;
+        std::vector<unsigned int> textures; // In the order shaders count them
+        RayStructure sorted;
+        std::size_t room = 0; // For this many solids
+        std::uint64_t sortedBatch = 0; // Which it was last sorted in
+        std::uint64_t batch = 0; // Which the set is for
+        VkDescriptorSet set = VK_NULL_HANDLE;
+        bool isNew = false;
+    };
+
     // Where each eye sees what's drawn for both, as shaders read it
     using EyeMoves = std::array<std::array<float, 16>, EYES>;
 
@@ -249,6 +283,7 @@ namespace renderer
         bool canDrawBothEyes = false;
         bool hasDensity = false;
         bool canTime = false;
+        bool hasRays = false;
         bool isWindowChecked = false; // That its target is still the window's size
         bool isWindowResized = false; // This frame, which raylib may not know yet
         bool isBatchOpen = false;
@@ -265,6 +300,9 @@ namespace renderer
         std::unordered_map<unsigned int, Target> targets;
         std::unordered_map<unsigned int, Shader> shaders;
         std::unordered_map<unsigned int, Timer> timers;
+        std::unordered_map<unsigned int, RayShape> rayShapes;
+        RayScene rayScene;
+        Buffer rayScratch; // Where the card works things out while sorting
         unsigned int lastId = 0;
 
         Batch current;
@@ -343,12 +381,20 @@ namespace renderer
     [[nodiscard]] int fitSamples(int samples); // To what the card can do
     [[nodiscard]] unsigned int addTexture(Texture& texture); // Makes its picture too. Gives 0 when it can't.
     [[nodiscard]] bool makeViews(Texture& texture);
+    [[nodiscard]] VkSampler findSampler(const Sampling& sampling);
     void release(const Texture& texture);
     // From one layout to another, after whatever came before and ahead of whatever comes next
     void moveLayout(VkCommandBuffer commands, const Texture& texture, VkImageLayout from, VkImageLayout to);
 
     // Buffers.cpp
-    [[nodiscard]] bool makeHandle(Buffer& buffer, MemoryUse use);
+    [[nodiscard]] bool makeHandle(Buffer& buffer, MemoryUse use, VkBufferUsageFlags more = 0);
+    void release(const Buffer& buffer);
+
+    // Rays.cpp
+    [[nodiscard]] bool makeSceneLayout(VkDescriptorSetLayout& layout);
+    // The scene as shaders in this batch are given it, or null when there's none
+    [[nodiscard]] VkDescriptorSet findRayScene();
+    void freeRays();
 
     // Passes.cpp
     [[nodiscard]] VkRenderPass findPass(const PassKind& kind);

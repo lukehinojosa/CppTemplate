@@ -49,6 +49,7 @@ CROSS = CROSS_DIR / "bin" / f"spirv-cross{EXE}"
 INPUT_NAMES = {
     "POSITION": "vertexPosition",
     "TEXCOORD0": "vertexTexCoord",
+    "TEXCOORD1": "vertexTexCoord2",
     "NORMAL": "vertexNormal",
     "COLOR0": "vertexColor",
     "BLENDINDICES": "vertexBoneIndices",
@@ -211,6 +212,11 @@ def tidy(glsl, stage):
     return glsl.strip() + "\n"
 
 
+def follows_rays(source):
+    """Whether it has parts for cards that can follow rays. Those get a version of their own, next to one without."""
+    return "#ifdef HAS_RAYS" in read_whole(source)
+
+
 def suit_sdl(source, stage, for_both_eyes=False):
     """SDL3's and Vulkan's depth runs from 0 rather than -1, and their pictures are stored the other way up. Vertex
     shaders get an ending that turns OpenGL's way into that, so nothing else has to know. The one for both eyes runs once
@@ -241,10 +247,10 @@ def suit_sdl(source, stage, for_both_eyes=False):
 """
 
 
-def describe(reflected, stage, compared):
+def describe(reflected, stage, compared, beginning="gpu-shader"):
     """The names and places of what a shader is given, a line each, from SPIRV-Cross's JSON."""
     sizes = {"float": 4, "int": 4, "uint": 4, "vec2": 8, "vec3": 12, "vec4": 16, "ivec2": 8, "ivec3": 12, "ivec4": 16, "mat4": 64}
-    lines = [f"gpu-shader {stage}"]
+    lines = [f"{beginning} {stage}"]
     for block in reflected.get("ubos", []):
         lines.append(f"block {block['block_size']}")
         for member in reflected["types"][block["type"]]["members"]:
@@ -252,6 +258,8 @@ def describe(reflected, stage, compared):
             stride = member.get("array_stride", sizes[member["type"]])
             lines.append(f"uniform {member['name']} {member['offset']} {sizes[member['type']]} {count} {stride}")
     for texture in reflected.get("separate_images", []):
+        if texture["set"] != 2:  # Those of the scene that rays go through
+            continue
         kind = "cube" if "Cube" in texture["type"] else "compared" if texture["name"] in compared else "plain"
         lines.append(f"texture {texture['name']} {texture['binding']} {kind}")
     if stage == "vert":
@@ -266,6 +274,15 @@ def pack(kind, code):
     return f"{kind} {len(code)}\n" + "\n".join(text[i:i + 120] for i in range(0, len(text), 120)) + "\n"
 
 
+def compile_rays(source, stage, temp):
+    """A second part of the file, with its own description, as following rays can take more than doing without."""
+    rays = temp / "rays.spv"
+    run(DXC, "-spirv", "-fspv-target-env=vulkan1.1spirv1.4", "-fvk-use-dx-layout", "-T", "ps_6_5", "-E", "main", "-Zpr", "-WX", "-D", "HAS_RAYS", source, "-Fo", rays)
+    reflected = json.loads(run(CROSS, rays, "--reflect"))
+    compared = re.findall(r"SamplerComparisonState (\w+)Sampler", read_whole(source))
+    return describe(reflected, stage, compared, "rays-shader") + pack("spirv", rays.read_bytes())
+
+
 def compile_for_sdl(source, stage, profile, temp):
     spirv, dxil, text = (temp / name for name in ("sdl.spv", "sdl.dxil", "sdl.hlsl"))
     hlsl = suit_sdl(source, stage)
@@ -276,13 +293,15 @@ def compile_for_sdl(source, stage, profile, temp):
     # Direct3D finds a vertex's parts by their names, and SDL3 calls them all TEXCOORD with their number
     text.write_text(re.sub(r"\[\[vk::location\((\d+)\)\]\]\s*(\w+ \w+) : \w+", r"\2 : TEXCOORD\1", hlsl), encoding="utf8")
     run(DXC, "-Qstrip_debug", "-Qstrip_reflect", *shared, "-Fo", dxil)
-    made = describe(reflected, stage, re.findall(r"SamplerComparisonState (\w+)Sampler", hlsl)) + pack("spirv", spirv.read_bytes()) + pack("dxil", dxil.read_bytes())
+    made = describe(reflected, stage, re.findall(r"SamplerComparisonState (\w+)Sampler", read_whole(source))) + pack("spirv", spirv.read_bytes()) + pack("dxil", dxil.read_bytes())
     if stage == "vert":
         both = temp / "both.spv"
         text.write_text(suit_sdl(source, stage, for_both_eyes=True), encoding="utf8")
         shared[1] = "vs_6_1"  # The oldest that knows which eye it's drawing
         run(DXC, "-spirv", "-fspv-target-env=vulkan1.1", "-fvk-use-dx-layout", *shared, "-Fo", both)
         made += pack("spirv-both-eyes", both.read_bytes())
+    if follows_rays(source):
+        made += compile_rays(source, stage, temp)
     return made + "end\n"
 
 

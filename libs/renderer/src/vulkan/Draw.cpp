@@ -296,6 +296,10 @@ namespace renderer
                 gpu.vk.cmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, gpu.pipelineLayout, 3, 1, &call.values[FRAGMENT], 1,
                                              &call.valueOffsets[FRAGMENT]);
             }
+            if (call.scene != VK_NULL_HANDLE && (pLast == nullptr || call.scene != pLast->scene))
+            {
+                gpu.vk.cmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, gpu.pipelineLayout, 0, 1, &call.scene, 0, nullptr);
+            }
             if (call.textures != VK_NULL_HANDLE && (pLast == nullptr || call.textures != pLast->textures))
             {
                 gpu.vk.cmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, gpu.pipelineLayout, 2, 1, &call.textures, 0, nullptr);
@@ -400,6 +404,8 @@ namespace renderer
             return;
         }
         call.key = describePipeline(gpu.state, geometry, what.primitive, *pShader, describeTarget(*pTarget));
+        call.scene = gpu.state.followsRays && pShader->rays != VK_NULL_HANDLE ? findRayScene() : VK_NULL_HANDLE;
+        call.key.followsRays = call.scene != VK_NULL_HANDLE ? 1 : 0;
         gpu.calls.push_back(call);
     }
 }

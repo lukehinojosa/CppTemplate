@@ -1,6 +1,9 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
+#include <cstdint>
+#include <span>
 
 // What the engine needs of the graphics card that raylib doesn't offer. Each graphics library answers all of it in a
 // file of its own, and only one is built. Nothing else may call the library directly, and no raylib types belong here.
@@ -9,7 +12,8 @@ namespace engine::graphics
     enum class Colors
     {
         PLAIN,
-        SRGB // What headsets want. The colours themselves are the same.
+        SRGB, // What headsets want. The colours themselves are the same.
+        UNBOUNDED // They can be brighter than white
     };
 
     // Somewhere to draw with several samples for each pixel. Its framebuffer is 0 when there's none.
@@ -46,6 +50,30 @@ namespace engine::graphics
     // Gives 0 when the card won't draw into it.
     [[nodiscard]] unsigned int wrapHeadsetTexture(unsigned int texture);
     void freeFramebuffers(const unsigned int* pFramebuffers, std::size_t count);
+
+    // Whether it can follow rays of light through everything solid, which takes a newer card and our own Vulkan renderer.
+    // Without, the rest of these do nothing.
+    [[nodiscard]] bool hasRays();
+
+    // One thing for rays to meet
+    struct RaySolid
+    {
+        std::array<float, 12> place{}; // Three rows, from its own space to the world
+        unsigned int shape = 0;
+        std::uint32_t marks = 0; // Whatever the shaders make of it
+        std::uint8_t groups = 0xff; // Rays say which of the eight they can meet
+        bool hasHoles = false; // Its picture says where
+        std::array<unsigned int, 5> textures{}; // Its colour, roughness, metalness, glow and bumps, 0 being none
+        std::array<float, 4> color{};
+        std::array<float, 4> numbers{};
+        std::array<float, 4> glow{};
+    };
+    // The triangles of a vertex array, freed along with it. Moving ones can be updated once their corners have moved.
+    [[nodiscard]] unsigned int findRayShape(unsigned int vertexArray, int vertices, int indices, bool isMoving);
+    void updateRayShape(unsigned int shape);
+    void setRayScene(std::span<const RaySolid> solids);
+    // Shaders that can follow rays do so in what's drawn from now on
+    void followRays(bool areFollowed);
 
     // Some browsers have no timers
     [[nodiscard]] bool hasTimers();

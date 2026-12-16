@@ -1,0 +1,150 @@
+// What every way of lighting things starts from: their pictures, the values they take, and reading them
+#include "lit.hlsli"
+#include "colors.hlsli"
+#include "surface.hlsli"
+#include "lights.hlsli"
+
+// What a surface has pictures for, the same numbers as in Surface.cpp
+#define HAS_METALNESS 1
+#define HAS_BUMPS 2
+#define HAS_ROUGHNESS 4
+#define HAS_OCCLUSION 8
+#define HAS_GLOW 16
+#define HAS_BAKED 32
+
+Texture2D texture0 : register(t0, space2);
+SamplerState texture0Sampler : register(s0, space2);
+Texture2D texture1 : register(t1, space2); // How metallic it is
+SamplerState texture1Sampler : register(s1, space2);
+Texture2D texture2 : register(t2, space2); // Which way its bumps face
+SamplerState texture2Sampler : register(s2, space2);
+Texture2D texture3 : register(t3, space2); // How rough it is
+SamplerState texture3Sampler : register(s3, space2);
+Texture2D texture4 : register(t4, space2); // Its nooks, where less light reaches
+SamplerState texture4Sampler : register(s4, space2);
+Texture2D texture5 : register(t5, space2); // Its glow
+SamplerState texture5Sampler : register(s5, space2);
+Texture2D shadowMap : register(t6, space2);
+SamplerComparisonState shadowMapSampler : register(s6, space2); // Compares for us, and blends the four nearest results
+Texture2D lightShadowMap : register(t7, space2);
+SamplerComparisonState lightShadowMapSampler : register(s7, space2);
+Texture2D bakedMap : register(t8, space2);
+SamplerState bakedMapSampler : register(s8, space2);
+Texture2D nookMap : register(t9, space2); // Around each spot on the screen, and how far away it is
+SamplerState nookMapSampler : register(s9, space2);
+Texture2D reflectionMap : register(t10, space2); // A row for each room, from sharp to blurry
+SamplerState reflectionMapSampler : register(s10, space2);
+
+#ifdef HAS_RAYS
+Texture2D rayShadowMap : register(t11, space2); // How lit each spot on the screen is, by the sun and three lamps
+SamplerState rayShadowMapSampler : register(s11, space2);
+Texture2D moreRayShadowMap : register(t12, space2); // And by four more
+SamplerState moreRayShadowMapSampler : register(s12, space2);
+Texture2D bounceMap : register(t13, space2); // Light thrown onto it by everything else
+SamplerState bounceMapSampler : register(s13, space2);
+Texture2D raySolidMap : register(t14, space2); // How far away what those are about is, as the card stores it
+SamplerState raySolidMapSampler : register(s14, space2);
+#endif
+
+cbuffer Uniforms : register(b0, space3)
+{
+    float4 colDiffuse;
+    float4 surfaceNumbers; // Metalness, roughness, the height of its bumps, and how solid is solid enough
+    float4 surfaceGlow;
+    float3 viewPos;
+    int surfaceMaps;
+    float3 viewForward;
+    float exposure;
+    int isUnbounded; // Screen effects come after, and fit the brightness to the screen
+    int shadowsEnabled;
+    float shadowTexel;
+    float shadowSharpness;
+    float4 nookPlace; // The corner of the view in pixels, then how many of the map's pixels there are to each, or 0
+    float2 nookTexel; // Of the map's size
+    float shadowTexelDepth; // How much of the map's depth is as long as a texel is wide
+    float lightShadowTexel;
+    float4 rayPlace; // As nookPlace, for the maps made by following rays
+    float2 raySize; // Of the pictures rays left
+    float2 rayPad;
+    int roomCount;
+    float reflectionSize; // Of the sharpest, in pixels
+    float2 roomPad;
+    float4 roomPlace[MOST_ROOMS]; // Where its reflections were seen from
+    float4 roomLow[MOST_ROOMS];
+    float4 roomHigh[MOST_ROOMS];
+    float4 lightShadowPlace[MOST_LIGHT_SHADOWS];
+#include "light_values.hlsli"
+};
+
+#include "six.hlsli"
+#include "shadows.hlsli"
+#include "lamps.hlsli"
+
+// Works out which way the picture lies from how it runs across the screen, so meshes needn't say
+float3 addBumps(float3 normal, float3 position, float2 place, float height)
+{
+    const float3 bump = (texture2.Sample(texture2Sampler, place).xyz * 2.0 - 1.0) * float3(height, height, 1.0);
+    const float3 across = ddx(position);
+    const float3 down = ddy(position);
+    const float2 placeAcross = ddx(place);
+    const float2 placeDown = ddy(place);
+    const float3 downSide = cross(down, normal);
+    const float3 acrossSide = cross(normal, across);
+    const float3 tangent = downSide * placeAcross.x + acrossSide * placeDown.x;
+    const float3 bitangent = downSide * placeAcross.y + acrossSide * placeDown.y;
+    const float scale = rsqrt(max(max(dot(tangent, tangent), dot(bitangent, bitangent)), 1e-20)) * (dot(across, downSide) < 0.0 ? -1.0 : 1.0);
+    return normalize(tangent * scale * bump.x - bitangent * scale * bump.y + normal * bump.z);
+}
+
+// Shiny things with fine bumps would sparkle as they move, so they're rougher where the bumps are too small to see
+float calmRoughness(float roughness, float3 normal)
+{
+    const float3 across = ddx(normal);
+    const float3 down = ddy(normal);
+    const float variance = 0.25 * (dot(across, across) + dot(down, down));
+    const float alpha = roughness * roughness;
+    return sqrt(sqrt(saturate(alpha * alpha + min(variance, 0.18))));
+}
+
+float3 getReflected(float3 direction, float roughness)
+{
+    if (bakedRange > 0.0)
+    {
+        return getAround(direction); // Indoors there's a room out there rather than a horizon
+    }
+    const float3 above = lerp(skyLevel, skyAbove, sqrt(saturate(direction.y)));
+    const float blur = 0.02 + roughness * roughness;
+    return lerp(skyBelow, above, smoothstep(-blur, blur, direction.y));
+}
+
+Surface readSurface(LitVertex input, float3 color, out float nooks)
+{
+    float metalness = surfaceNumbers.x;
+    float roughness = surfaceNumbers.y;
+    nooks = 1.0;
+    Surface surface;
+    surface.position = input.position;
+    surface.normal = normalize(input.normal);
+    surface.toEye = normalize(viewPos - input.position);
+    if ((surfaceMaps & HAS_METALNESS) != 0)
+    {
+        metalness *= texture1.Sample(texture1Sampler, input.texturePlace).r;
+    }
+    if ((surfaceMaps & HAS_ROUGHNESS) != 0)
+    {
+        roughness *= texture3.Sample(texture3Sampler, input.texturePlace).r;
+    }
+    if ((surfaceMaps & HAS_OCCLUSION) != 0)
+    {
+        nooks = texture4.Sample(texture4Sampler, input.texturePlace).r;
+    }
+    if ((surfaceMaps & HAS_BUMPS) != 0)
+    {
+        surface.normal = addBumps(surface.normal, input.position, input.texturePlace, surfaceNumbers.z);
+    }
+    surface.roughness = calmRoughness(clamp(roughness, 0.08, 1.0), surface.normal);
+    surface.diffuse = color * (1.0 - metalness);
+    surface.mirror = lerp(0.04, color, metalness);
+    surface.facingEye = max(dot(surface.normal, surface.toEye), 1e-3);
+    return surface;
+}

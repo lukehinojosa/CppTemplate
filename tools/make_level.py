@@ -34,6 +34,10 @@ COLORS = {
 }
 
 
+# How much of each is bare metal, with everything else left matte
+METALS = {"gold": 0.9, "metal": 0.7}
+
+
 def to_light(shown):
     """Blender keeps colours as amounts of light rather than as they look."""
     return shown / 12.92 if shown <= 0.04045 else ((shown + 0.055) / 1.055) ** 2.4
@@ -44,6 +48,9 @@ def material(name):
         made = bpy.data.materials.new(name)
         made.use_nodes = True
         made.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*map(to_light, COLORS[name]), 1.0)
+        shader = made.node_tree.nodes["Principled BSDF"]
+        shader.inputs["Metallic"].default_value = METALS.get(name, 0.0)
+        shader.inputs["Roughness"].default_value = 0.35 if name in METALS else 0.75
     return bpy.data.materials[name]
 
 
@@ -178,13 +185,13 @@ def make_house():
     add_shape("table", "wood", (x - 1.5, y + 2.0, 0.72), box((1.8, 1.0, 0.08)), bevel=0.02)
     for i, (dx, dy) in enumerate(((-0.8, -0.4), (0.8, -0.4), (-0.8, 0.4), (0.8, 0.4))):
         add_shape(f"table_leg_{i}", "wood_dark", (x - 1.5 + dx, y + 2.0 + dy, 0.04), box((0.1, 0.1, 0.68)))
-    add_light("house_light", "POINT", (x, y, 2.7), (1.0, 0.8, 0.55), intensity=0.8, range=9.0)
+    add_light("house_light", "POINT", (x, y, 2.7), (1.0, 0.8, 0.55), intensity=2.5, range=9.0)
 
 
 def make_fire(name, place):
     add_shape(f"{name}_bowl", "metal", place, cylinder(0.32, 0.5, 10, 0.5), bevel=0.02)
     add_empty(name, (place[0], place[1], place[2] + 0.5), kind="fire")
-    add_light(f"{name}_light", "POINT", (place[0], place[1], place[2] + 1.2), (1.0, 0.58, 0.25), intensity=1.1, range=8.0, flickers=True)
+    add_light(f"{name}_light", "POINT", (place[0], place[1], place[2] + 1.2), (1.0, 0.58, 0.25), intensity=3.5, range=9.0, flickers=True)
 
 
 def make_loose_things():

@@ -10,6 +10,13 @@ namespace engine
 {
     class Animator;
 
+    // What a level knows of a mesh that the file doesn't, as in Surface
+    struct PartMarks
+    {
+        bool hasBakedLight = false;
+        bool isLamp = false;
+    };
+
     // Meshes with their materials from a file, such as .glb or .obj, freed with this object. Load it after the window
     // opens.
     class Model
@@ -29,7 +36,8 @@ namespace engine
 
         // One mesh on its own. They're in the order the file has them.
         std::size_t getPartCount() const;
-        void drawPart(std::size_t part, const Matrix& transform, const Shader& shader, Color tint = WHITE) const;
+        [[nodiscard]] bool hasHoles(std::size_t part) const; // In its picture
+        void drawPart(std::size_t part, const Matrix& transform, const Shader& shader, Color tint = WHITE, PartMarks marks = {}) const;
 
         // The bones and animations in the file, with none in most. An animation plays at its own speed from .glb, the
         // kind to use. A mesh can be moved by up to 72 bones, which is plenty for a person with fingers.
@@ -40,6 +48,8 @@ namespace engine
     private:
         struct Data;
         void drawMeshes(const Animator* pAnimator, const Matrix& transform, const Shader& shader, Color tint) const;
+        // Gives a mesh to the rays in place of drawing it
+        void gatherPart(std::size_t part, const Animator* pAnimator, const Matrix& transform, Color tint, PartMarks marks) const;
 
         std::unique_ptr<Data> mpData;
     };

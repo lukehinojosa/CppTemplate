@@ -1,8 +1,8 @@
 # CppTemplate
 
-A starting point for C++20 games and simulations that runs on Windows, Linux, Android (phones and the Quest), and in the browser, phones included. It comes with raylib rendering (lighting, shadows, sky, terrain) and audio, animated menus with themes, Dear ImGui tools, Cyclone physics in 3D and 2D, game AI, an event-driven game architecture, and netcode: TCP, UDP with LAN discovery, a WebSocket relay, and online lobbies that need no server, the last two working the same on desktop and web.
+A starting point for C++20 games and simulations that runs on Windows, Linux, Android (phones and the Quest), and in the browser, phones included. It comes with raylib rendering (realistic materials, lights and shadows, baked light, reflections, ray tracing, sky, terrain) and audio, animated menus with themes, Dear ImGui tools, Cyclone physics in 3D and 2D, game AI, an event-driven game architecture, and netcode: TCP, UDP with LAN discovery, a WebSocket relay, and online lobbies that need no server, the last two working the same on desktop and web.
 
-**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; the playground example is a level to walk around; and the unit tests cover core, net, ai, engine, synth, ui, and both physics engines.
+**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; the playground example is a level to walk around; the gallery example shows off the graphics; and the unit tests cover core, net, ai, engine, synth, ui, and both physics engines.
 
 ## Getting started
 
@@ -25,6 +25,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `examples/physics2d/` | The 2D physics engine on its own: stacks, a ramp, a chain on joints; click to drop shapes and drag them around |
 | `examples/menus/` | Every kind of menu element, picture and animation on one screen, in four looks |
 | `examples/playground/` | A level made in Blender to walk, jump and throw things around in, with effects, sounds that come from somewhere, and debug gizmos |
+| `examples/gallery/` | Two rooms that show off the graphics, with a switch for each part: materials, kinds of lamp, baked light, reflections, screen effects, and ray and path tracing |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
 | `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, pixel art canvases, saved text, fonts, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
@@ -37,13 +38,34 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/vendor/` | Third-party code: raylib, Dear ImGui, rlImGui, FastNoiseLite. `CHANGES.md` there lists what we changed in it. On desktop, raylib uses SDL3 for the window, keyboard, mouse and controllers; CMake downloads it (14 MB) the first time you build. |
 | `tests/` | Unit tests for every library |
 | `server/` | The WebSocket relay server |
-| `tools/` | The install script, the coding rule checks, `build_shaders.py`, which converts the shaders, `make_audio`, which makes the game's sounds and music, `make_menu_art.py`, which draws the pictures in its menus, `make_figure.py`, which makes the examples' animated person, and `make_level.py`, which makes the playground's level |
+| `tools/` | The install script, the coding rule checks, `build_shaders.py`, which converts the shaders, `make_audio`, which makes the game's sounds and music, `make_menu_art.py`, which draws the pictures in its menus, `make_figure.py`, which makes the examples' animated person, `make_level.py` and `make_gallery.py`, which make the playground's and the gallery's levels, and `bake_light.py`, which works out a level's light beforehand |
 
 ## Drawing the 3D scene
 
 - `onDraw3D()` draws the scene once for each view, starting with one: the game's camera over the whole window. `onArrangeViews()` can change the list, for split screen, a map in a corner, or drawing into a texture; the sandbox's "Map" box shows how.
 - Draw solid things first, with the ground last of them, then `Sky`, then anything see-through, so no pixel is worked out just to be covered up. Phones and the Quest only skip hidden pixels well with `setBlend(Blend::NONE)` around the solid things. `InstancedMesh` skips copies out of sight, `Terrain::draw` does the same for ground and for shadows it can't cast, and `Frustum` tells you whether anything else is.
 - Only draw in `onDraw3D()`, and move things in `onUpdate()`, as it may run several times a frame. For what depends on where the scene is seen from, use `getView().position` rather than the camera's.
+
+## Light and materials
+
+`examples/gallery/` shows all of this, with switches to see what each part does. `Lighting` draws surfaces the way real ones behave, from the sun, the sky and up to 32 lamps at once.
+
+- **Materials:** Blender's Principled BSDF comes through with a model: colour, metal, roughness, normal maps, glow, shadowed nooks and see-through holes. In code, they're `Material::surface`.
+- **Lamps:** points, spotlights, flat panels and tubes, as `Lighting::lights`. An intensity of 1 makes white paper a metre away look white. Those with `castsShadows` cost a picture of what's around them each frame, or six for a point or a tube. Up to 8 have shadows at once.
+- **Baked light:** `blender --background level.blend --python tools/bake_light.py -- assets/level.glb` exports the level along with its light, worked out by Blender with everything it bounces off. `Level` then uses it by itself, also for what moves through it. Bake again after moving things. It's slow to make but the quickest to draw, so it's the best way to light a room on phones and the Quest.
+- **Reflections:** `Lighting::renderReflections()` pictures each of `level.getRooms()` once, so shiny things show the room they're in.
+- **Dark corners:** `Lighting::renderNooks()` darkens places where little light gets in.
+- **Screen effects:** `Game::getLook()` has exposure, bloom, contrast, colour, vignette, sharpening and grain. With them, light can be brighter than white. A headset never uses them, as they cost too much there.
+- `Quality` sets how much of this there is at each level, and a game passes its numbers on to its own `Lighting`, as `GalleryGame::onRenderOffscreen()` does.
+- **Phones, the Quest and `low`** get plainer light, with `Lighting::setPlain()`. Materials, baked light and reflections stay, but only the sun casts shadows as you play, so bake the lamps' into rooms. On a Quest 2 the gallery runs at 72 Hz at about 80% of full resolution each way, and the playground at 120 Hz at 85 to 90%.
+
+### Ray tracing
+
+Newer graphics cards can follow rays of light through the scene. It needs our own Vulkan renderer (see [Direct3D 12 and Vulkan](#direct3d-12-and-vulkan)) and an NVIDIA RTX, AMD RX 6000 or Intel Arc card, or later. Everywhere else nothing changes, and `Lighting::canFollowRays()` says which it is.
+
+- `Lighting::rays` turns on shadows that are sharp up close and softer further away, reflections of everything wherever it is, and light thrown from one thing onto another as it happens. Call `renderRays()` each frame with the same function as `renderShadows()`. In the playground and the sandbox it's `graphics.rays` in the settings file, and in the gallery it's key 8.
+- On a laptop's RTX 3060, the gallery at 1280 x 720 takes 5 to 7 ms of graphics time with all three, against 1 to 2 ms without.
+- **Path tracing** (`renderPaths()` and `drawPaths()`, key 9 in the gallery) follows light through every bounce, the way film studios do it. The picture starts grainy and is clean after a few seconds of nothing moving, so it's for stills and for seeing how close the quicker ways come.
 
 ## Animated models
 
@@ -79,7 +101,7 @@ world.runPhysics(dt); // Each fixed step
 level.afterStep();
 
 level.update(alpha); // In onUpdate()
-level.draw(lighting.getShader(), &frustum); // In onDraw3D()
+level.draw(lighting, &frustum); // In onDraw3D()
 ```
 
 Whatever has no custom properties is scenery: solid, drawn and never moving. Give an object properties (Object Properties > Custom Properties) to make it more than that:
@@ -93,6 +115,12 @@ Whatever has no custom properties is scenery: solid, drawn and never moving. Giv
 | `hidden` | Isn't drawn |
 | `kind` and any others | For the game: `level.findKind("coin")` and `level.find("door")` find objects, and `object.getNumber("seconds", 2.0f)` reads a property. Empties work well for places such as where the player starts. |
 | `intensity` and `range` | On a light, how bright it is and how many metres it reaches |
+| `shadows` | On a light, it casts shadows |
+| `shape`, `width`, `height`, `size` | On a light, `panel` is a flat one `width` by `height` metres, like a window, and `tube` is a line `width` metres long, like a neon sign. `size` is the radius of a tube, or of a bulb or torch; larger ones have softer highlights, and softer shadows when ray traced. |
+| `baked` | On a light, `bake_light.py` works its light out beforehand, so it costs less. It can't move or change then. |
+| `room` | On an empty shaped like a box, what's inside it is pictured for shiny things in there to reflect |
+| `unreflected` | Left out of those pictures, such as a mirror ball that would see itself |
+| `live` | On something that glows, one of the level's lights gives its light, so it isn't counted twice |
 
 `tools/make_level.py` makes the playground's level from code, which is also a way to see how each thing is set up: run it with `blender --background --python tools/make_level.py`.
 
@@ -240,6 +268,7 @@ cmake --build build/android-vulkan
 - `vulkan` breaks one of Vulkan's rules on the Quest on purpose, as keeping it costs a quarter more graphics time: see `getPictureRules` in `OpenXrBindingVulkanAndroid.cpp`. If a headset ever shows wrong colours, look there first.
 - `cmake/SdlDeps.cmake` corrects a mistake in SDL 3.4.22 that crashed Android games using `sdl3` when the player came back to them.
 - Shaders have to go through `template_embed_shaders`, as GLSL text doesn't work here.
+- A shader can use rays inside `#ifdef HAS_RAYS`. It then gets a second version, which is used while `Lighting` follows rays. `rays.hlsli` has what it takes.
 - `TEMPLATE_GRAPHICS_CHECKS=1` in the environment logs mistakes in how the graphics card is used, and is slow. For Vulkan it needs the Vulkan SDK. With `sdl3`, `SDL_GPU_DRIVER` picks `direct3d12` or `vulkan`.
 - `libs/renderer` has its own version of the functions raylib draws through. Its `Graphics.h` knows nothing of raylib; only the `rlgl` folder does. `src/sdl` and `src/vulkan` each carry it out in their own way.
 

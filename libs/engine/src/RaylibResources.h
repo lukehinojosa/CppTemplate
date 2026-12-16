@@ -34,6 +34,7 @@ namespace engine
     {
         std::unique_ptr<ShaderProgram> pOneEye;
         std::unique_ptr<ShaderProgram> pBothEyes; // Null unless both of a headset's eyes are drawn at once
+        const Shader* pForHoles = nullptr; // Used instead for what its picture leaves holes in
     };
 
     struct Mesh::Data
@@ -49,6 +50,11 @@ namespace engine
     // Gives the plain shader when there's none
     ::Shader toRaylib(const Shader* pShader);
 
+    // Drawing only what casts shadows is quicker without looking at its picture, so holes get a shader of their own. It
+    // has to outlive the other.
+    void useForHoles(const Shader& shader, const Shader& holed);
+    [[nodiscard]] const Shader* pickShader(const Shader* pShader, const Surface& surface);
+
     // In the program toRaylib gives for it, or -1 without one
     int findUniformInUse(const Shader& shader, const char* pName);
 
@@ -58,6 +64,9 @@ namespace engine
 
     constexpr std::size_t TEXTURES_IN_MATERIAL = 12; // As many as raylib looks at
     using MaterialMaps = std::array<MaterialMap, TEXTURES_IN_MATERIAL>;
+
+    // Puts the pictures a surface has where the lit shaders look for them
+    void addSurfaceMaps(const Surface& surface, MaterialMaps& maps);
 
     // Frees its memory even when the window has closed, which takes everything on the graphics card with it
     void freeMesh(::Mesh mesh);

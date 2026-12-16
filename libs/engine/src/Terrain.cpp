@@ -7,7 +7,9 @@
 #include <raylib.h>
 #include <rlgl.h>
 
+#include "RayScene.h"
 #include "RaylibResources.h"
+#include "SurfaceValues.h"
 #include "core/Assert.h"
 #include "engine/Frustum.h"
 #include "engine/Lighting.h"
@@ -193,9 +195,14 @@ namespace engine
         {
             return;
         }
+        if (RayScene* pScene = RayScene::getGathering())
+        {
+            pScene->add(mMesh.getData()->mesh, makeIdentity(), color, {}, { .roughness = 0.9f });
+            return;
+        }
         const Matrix toPicture = rlGetMatrixModelview() * rlGetMatrixProjection();
         std::vector<bool> isWanted;
-        if (lighting.isCasting())
+        if (lighting.isSunCasting())
         {
             findCasters(normalize(lighting.sun.direction));
             isWanted = mCasters;
@@ -222,6 +229,7 @@ namespace engine
         SetShaderValueMatrix(shader, shader.locs[SHADER_LOC_MATRIX_NORMAL], makeIdentity());
         SetShaderValue(shader, shader.locs[SHADER_LOC_COLOR_DIFFUSE], tint, SHADER_UNIFORM_VEC4);
         SetShaderValue(shader, shader.locs[SHADER_LOC_MAP_DIFFUSE], &slot, SHADER_UNIFORM_INT);
+        sendSurface(&lighting.getShader(), { .roughness = 0.9f });
         rlEnableShader(shader.id);
         rlActiveTextureSlot(slot);
         rlEnableTexture(rlGetTextureIdDefault());

@@ -1,5 +1,6 @@
 add_library(engine STATIC
     src/Audio.cpp
+    src/BakedLight.cpp
     src/Bindings.cpp
     src/Display.cpp
     src/DrawTarget.cpp
@@ -7,6 +8,7 @@ add_library(engine STATIC
     src/Game.cpp
     src/Font.cpp
     src/FrameProfiler.cpp
+    src/Reflections.cpp
     src/Scene.cpp
     src/SceneManager.cpp
     src/InputSystem.cpp
@@ -38,6 +40,11 @@ add_library(engine STATIC
     src/LevelHull.cpp
     src/LevelReader.cpp
     src/Lighting.cpp
+    src/LightShadows.cpp
+    src/Nooks.cpp
+    src/PictureTarget.cpp
+    src/ScreenEffects.cpp
+    src/SurfaceValues.cpp
     src/LiveSound.cpp
     src/Math.cpp
     src/Mesh.cpp
@@ -47,8 +54,12 @@ add_library(engine STATIC
     src/Picking.cpp
     src/Quality.cpp
     src/Skeleton.cpp
+    src/SixFaces.cpp
     src/Sky.cpp
     src/Terrain.cpp
+    src/Paths.cpp
+    src/Rays.cpp
+    src/RayScene.cpp
     src/TerrainPatches.cpp
     src/Texture.cpp
     src/Touch.cpp

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 
 #include <OpenGl.h>
 
@@ -40,7 +41,8 @@ namespace engine::graphics
         GLint most = 0;
         glGetIntegerv(GL_MAX_SAMPLES, &most);
         const GLsizei count = samples == 1 ? 0 : std::min(samples, most);
-        target.color = makeBuffer(colors == Colors::SRGB ? GL_SRGB8_ALPHA8 : GL_RGBA8, size, count);
+        constexpr std::array<GLenum, 3> FORMATS = { GL_RGBA8, GL_SRGB8_ALPHA8, GL_RGBA16F };
+        target.color = makeBuffer(FORMATS[(std::size_t)colors], size, count);
         target.depth = makeBuffer(GL_DEPTH_COMPONENT24, size, count);
 
         glGenFramebuffers(1, &target.framebuffer);
@@ -128,6 +130,28 @@ namespace engine::graphics
     {
         CORE_ASSERT(pFramebuffers != nullptr);
         glDeleteFramebuffers((GLsizei)count, pFramebuffers);
+    }
+
+    bool hasRays()
+    {
+        return false; // OpenGL never got them
+    }
+
+    unsigned int findRayShape(unsigned int, int, int, bool)
+    {
+        return 0;
+    }
+
+    void updateRayShape(unsigned int)
+    {
+    }
+
+    void setRayScene(std::span<const RaySolid>)
+    {
+    }
+
+    void followRays(bool)
+    {
     }
 
     bool hasTimers()

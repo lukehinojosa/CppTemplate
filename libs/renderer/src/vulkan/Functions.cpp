@@ -166,4 +166,17 @@ namespace renderer
         const Finder finder{ vk, VK_NULL_HANDLE, device };
         return findMakers(finder, vk) && findMoreMakers(finder, vk) && findCommands(finder, vk);
     }
+
+    bool findRayFunctions(Functions& vk, VkDevice device)
+    {
+        CORE_ASSERT(device != VK_NULL_HANDLE);
+        CORE_ASSERT(vk.getDeviceProcAddr != nullptr);
+        const Finder finder{ vk, VK_NULL_HANDLE, device };
+        return finder.find(vk.getBufferDeviceAddressKHR, "vkGetBufferDeviceAddressKHR") &&
+               finder.find(vk.createAccelerationStructureKHR, "vkCreateAccelerationStructureKHR") &&
+               finder.find(vk.destroyAccelerationStructureKHR, "vkDestroyAccelerationStructureKHR") &&
+               finder.find(vk.getAccelerationStructureBuildSizesKHR, "vkGetAccelerationStructureBuildSizesKHR") &&
+               finder.find(vk.getAccelerationStructureDeviceAddressKHR, "vkGetAccelerationStructureDeviceAddressKHR") &&
+               finder.find(vk.cmdBuildAccelerationStructuresKHR, "vkCmdBuildAccelerationStructuresKHR");
+    }
 }

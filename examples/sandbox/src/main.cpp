@@ -21,6 +21,8 @@ int main()
     settings.game.fixedHz = config.get("physics.fixed_hz", settings.game.fixedHz);
     const std::string quality = config.get<std::string>("graphics.quality", engine::getName(settings.game.quality.level));
     settings.game.quality = engine::makeQuality(engine::findQualityLevel(quality, settings.game.quality.level));
+    const bool hasRays = config.get("graphics.rays", false);
+    settings.game.quality.rays = { .hasShadows = hasRays, .hasReflections = hasRays, .hasBounces = hasRays };
     settings.game.quality.autoResolution = config.get("graphics.auto_resolution", settings.game.quality.autoResolution);
     settings.restitution = config.get("physics.restitution", settings.restitution);
     settings.game.masterVolume = config.get("audio.master_volume", settings.game.masterVolume);

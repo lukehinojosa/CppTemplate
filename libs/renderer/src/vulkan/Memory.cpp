@@ -82,7 +82,10 @@ namespace renderer
             block.kind = kind;
             block.size = size;
             block.gaps.push_back({ 0, size });
-            const VkMemoryAllocateInfo info{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, size, type };
+            // Rays find their way to buffers by address
+            const VkMemoryAllocateFlagsInfo flags{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO, nullptr, VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT, 0 };
+            const bool hasAddress = gpu.hasRays && kind == MemoryKind::BUFFER;
+            const VkMemoryAllocateInfo info{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, hasAddress ? &flags : nullptr, size, type };
             if (gpu.vk.allocateMemory(gpu.device, &info, nullptr, &block.memory) != VK_SUCCESS)
             {
                 return 0;

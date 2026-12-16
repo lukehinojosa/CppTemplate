@@ -10,6 +10,7 @@ add_executable(tests
     CycloneTests.cpp
     PhysicsTests.cpp
     LevelTests.cpp
+    LightTests.cpp
     WorldQueryTests.cpp
     WorldEffectsTests.cpp
     AdvancedPhysicsTests.cpp
@@ -50,4 +51,5 @@ if(TARGET net_relay)
 endif()
 
 add_test(NAME tests COMMAND tests)
-target_compile_definitions(tests PRIVATE PLAYGROUND_LEVEL="${CMAKE_SOURCE_DIR}/examples/playground/assets/playground.glb")
+target_compile_definitions(tests PRIVATE PLAYGROUND_LEVEL="${CMAKE_SOURCE_DIR}/examples/playground/assets/playground.glb"
+                           GALLERY_LEVEL="${CMAKE_SOURCE_DIR}/examples/gallery/assets/gallery.glb")

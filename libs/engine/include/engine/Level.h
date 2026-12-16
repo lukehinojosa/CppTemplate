@@ -6,6 +6,7 @@
 
 #include <cyclone/cyclone.h>
 
+#include "BakedLight.h"
 #include "Lighting.h"
 #include "Math.h"
 #include "Mesh.h"
@@ -33,6 +34,8 @@ namespace engine
         int owner = -1; // The moving object it's fixed to, if any
         bool isHidden = false;
         bool isTrigger = false;
+        bool isLamp = false; // Its glow stands for a light of the level's, so it lights nothing by itself
+        bool isUnreflected = false; // Left out of rooms' reflections, such as a mirror that would see itself
         // Null for what never moves. Attach joints or forces to it as to any other.
         std::unique_ptr<cyclone::RigidBody> pBody;
         std::unique_ptr<cyclone::Collider> pCollider; // Null for plain scenery, which shares one for the whole level
@@ -99,9 +102,9 @@ namespace engine
         // The turn it started with, for carry()
         static Quaternion getStartTurn(const LevelObject& object);
 
-        // Everything, or only what a view can see
-        void draw(const Shader& shader, const Frustum* pSeen = nullptr) const;
-        // Puts the level's lights in, replacing the ones there, and its sun when it has one
+        // Everything, or only what a view can see, with the lighting's own shader
+        void draw(const Lighting& lighting, const Frustum* pSeen = nullptr) const;
+        // Puts the level's lights in, replacing the ones there, and its sun and baked light when it has them
         void setUpLights(Lighting& lighting) const;
 
         std::vector<LevelObject>& getObjects() { return mObjects; }
@@ -113,7 +116,10 @@ namespace engine
 
         const cyclone::MeshCollider& getScenery() const { return mScenery; }
         Box getBox() const { return mBox; }
-        const std::vector<PointLight>& getLights() const { return mLights; }
+        const std::vector<Light>& getLights() const { return mLights; }
+        // Those with the property "room", for Lighting::renderReflections()
+        const std::vector<Room>& getRooms() const { return mRooms; }
+        const BakedLight& getBakedLight() const { return mBakedLight; }
 
     private:
         class Reader; // Makes all this from a file
@@ -124,15 +130,27 @@ namespace engine
             int object = 0;
             Vector3 middle{}; // In its object's own space
             float radius = 0.0f;
+            bool hasBakedPlaces = false; // On the picture of the baked light
+        };
+
+        struct Seen
+        {
+            float order = 0.0f;
+            std::size_t part = 0;
         };
 
         void placeBodies();
         void measure();
+        // Leaves what can be seen in mSeen. The nearest come first, so less is lit only to be covered up.
+        void sortSeen(const Lighting& lighting, const Frustum* pSeen) const;
 
         std::vector<LevelObject> mObjects;
         std::vector<Part> mParts; // One for each of the model's, in the same order
-        std::vector<PointLight> mLights;
+        mutable std::vector<Seen> mSeen; // Only while drawing, and kept so that drawing needn't make room for it
+        std::vector<Light> mLights;
+        std::vector<Room> mRooms;
         SunLight mSun;
+        BakedLight mBakedLight;
         bool mHasSun = false;
         cyclone::MeshCollider mScenery;
         Box mBox;

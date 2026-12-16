@@ -18,6 +18,7 @@
 #include "InputSystem.h"
 #include "Quality.h"
 #include "SceneManager.h"
+#include "ScreenEffects.h"
 #include "View.h"
 
 namespace engine
@@ -95,6 +96,10 @@ namespace engine
         core::CallbackManager& getCallbacks() { return mCallbacks; }
         // How much detail to draw with, which can be changed at any time
         const Quality& getQuality() const { return mConfig.quality; }
+        // How the 3D scene is shown, such as its bloom; change it whenever you like
+        ScreenLook& getLook() { return mLook; }
+        // What getCamera() sees in the whole window, for Lighting::renderNooks(). Empty in a headset.
+        View getMainView() const;
         void setQuality(const Quality& quality);
         // What the 3D scene is drawn at right now, which Quality::autoResolution changes
         float getResolution() const { return mScaler.getScale(); }
@@ -125,6 +130,8 @@ namespace engine
         void draw();
         // Draws the window's views, at another resolution or smoothness if the quality asks for it
         void drawWindowViews();
+        void moveViewsToScene(Rectangle window);
+        [[nodiscard]] bool drawWithEffects(Rectangle window);
         void drawInHeadset();
         void drawViews(std::size_t first, std::size_t last, bool areEyes);
         // What the headset's left eye sees, filling the window
@@ -151,6 +158,8 @@ namespace engine
         ResolutionScaler mScaler;
         FrameRatePicker mRatePicker;
         SceneTarget mSceneTarget;
+        ScreenEffects mScreenEffects;
+        ScreenLook mLook;
         double mAccumulator = 0.0;
         double mTime = 0.0;
         bool mShouldQuit = false;

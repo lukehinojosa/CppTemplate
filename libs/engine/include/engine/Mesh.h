@@ -19,6 +19,7 @@ namespace engine
         std::vector<Vector3> positions;
         std::vector<Vector3> normals; // Shorter ones count for less between corners, with Lighting's shaders
         std::vector<Vector2> texturePlaces; // From 0 to 1 across the texture
+        std::vector<Vector2> bakedPlaces; // And across the picture of baked light, where no two triangles may overlap
         std::vector<Color> colors;
         // Three for each triangle, anticlockwise from the front. Without any, the positions are used in order.
         std::vector<unsigned short> indices;
@@ -62,12 +63,32 @@ namespace engine
         std::unique_ptr<Data> mpData;
     };
 
+    // What Lighting's shaders need to know about a surface besides its colour. The pictures are optional, belong to
+    // someone else, and multiply the number beside them.
+    struct Surface
+    {
+        float metalness = 0.0f; // 0 for nearly everything, and 1 for bare metal
+        float roughness = 0.6f; // From 0 for a mirror to 1 for chalk
+        float bumpiness = 1.0f; // How strongly the bump map shows
+        float cutout = 0.0f; // Pixels less solid than this aren't drawn at all, for leaves and fences
+        Color glow = BLACK; // Light of its own, which shows in the dark
+        float glowStrength = 1.0f; // Above 1 it's brighter than white, and blooms
+        bool hasBakedLight = false;
+        bool isLamp = false; // Its glow stands for one of Lighting::lights, so it lights nothing by itself
+        TextureHandle metalnessMap{}; // These read the red part
+        TextureHandle roughnessMap{};
+        TextureHandle nooksMap{}; // Also called ambient occlusion: darker in corners that light hardly reaches
+        TextureHandle bumpMap{}; // Also called a normal map, with green pointing up
+        TextureHandle glowMap{};
+    };
+
     // How to draw a mesh. It owns nothing, so the shader and textures have to outlive it.
     struct Material
     {
         const Shader* pShader = nullptr; // Plain and unlit when there's none; Lighting has a lit one
         Color color = WHITE;
         std::array<TextureHandle, 3> textures{}; // texture0 to texture2 in the shader; the first is white when missing
+        Surface surface{}; // For Lighting's shaders, which use its pictures in place of all textures but the first
     };
 
     void drawMesh(const Mesh& mesh, const Matrix& transform, const Material& material);

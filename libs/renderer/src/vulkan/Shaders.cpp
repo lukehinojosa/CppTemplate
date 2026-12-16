@@ -10,9 +10,31 @@ namespace renderer
 {
     namespace
     {
-        bool makeHalf(const char* pText, Shader& shader, std::size_t half)
+        bool makeModule(const std::vector<unsigned char>& code, VkShaderModule& made)
         {
             Device& gpu = device();
+            std::vector<std::uint32_t> words(code.size() / sizeof(std::uint32_t));
+            CORE_ASSERT(!words.empty());
+            CORE_ASSERT(made == VK_NULL_HANDLE);
+            std::memcpy(words.data(), code.data(), words.size() * sizeof(std::uint32_t));
+            VkShaderModuleCreateInfo info{};
+            info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+            info.codeSize = words.size() * sizeof(std::uint32_t);
+            info.pCode = words.data();
+            return worked(gpu.vk.createShaderModule(gpu.device, &info, nullptr, &made), "Couldn't make a shader");
+        }
+
+        // What it's given then comes from the half that follows rays, which has all that the other one has
+        bool makeRaysHalf(const char* pText, Shader& shader)
+        {
+            std::vector<unsigned char> code;
+            CORE_ASSERT(pText != nullptr);
+            CORE_ASSERT(shader.rays == VK_NULL_HANDLE);
+            return readHalf(pText, FRAGMENT, Code::SPIRV_RAYS, shader, code) && makeModule(code, shader.rays);
+        }
+
+        bool makeHalf(const char* pText, Shader& shader, std::size_t half)
+        {
             if (pText == nullptr || !CORE_ASSERT(half <= FRAGMENT))
             {
                 return false;
@@ -21,18 +43,14 @@ namespace renderer
             const std::size_t markSize = std::strlen(BOTH_EYES_MARK);
             const bool isForEyes = std::strncmp(pText, BOTH_EYES_MARK, markSize) == 0;
             std::vector<unsigned char> code;
-            if (!readHalf(isForEyes ? pText + markSize : pText, half, isForEyes ? Code::SPIRV_BOTH_EYES : Code::SPIRV, shader, code))
+            const bool hasRays = half == FRAGMENT && device().hasRays && makeRaysHalf(pText, shader);
+            ShaderText known;
+            if (!readHalf(isForEyes ? pText + markSize : pText, half, isForEyes ? Code::SPIRV_BOTH_EYES : Code::SPIRV, hasRays ? known : shader, code))
             {
                 return false;
             }
-            std::vector<std::uint32_t> words(code.size() / sizeof(std::uint32_t));
-            std::memcpy(words.data(), code.data(), words.size() * sizeof(std::uint32_t));
-            VkShaderModuleCreateInfo info{};
-            info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-            info.codeSize = words.size() * sizeof(std::uint32_t);
-            info.pCode = words.data();
             shader.drawsBothEyes = shader.drawsBothEyes || isForEyes;
-            return worked(gpu.vk.createShaderModule(gpu.device, &info, nullptr, &shader.halves[half]), "Couldn't make a shader");
+            return makeModule(code, shader.halves[half]);
         }
 
         void release(const Shader& shader)
@@ -40,6 +58,7 @@ namespace renderer
             Garbage& garbage = getGarbage();
             CORE_ASSERT(isOpen());
             garbage.shaders.insert(garbage.shaders.end(), shader.halves.begin(), shader.halves.end());
+            garbage.shaders.push_back(shader.rays); // Freeing none does nothing
         }
     }
 

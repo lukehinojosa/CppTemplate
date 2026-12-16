@@ -41,7 +41,8 @@ namespace renderer
         std::uint8_t isAlwaysInFront = 0;
         std::uint8_t writesAlpha = 0;
         std::array<std::uint8_t, 6> blend{}; // In the order of Blend's parts
-        std::array<std::uint8_t, 2> unused{};
+        std::uint8_t followsRays = 0;
+        std::uint8_t unused = 0;
     };
     static_assert(sizeof(PipelineKey) == MAX_INPUTS * 8 + 4 + sizeof(TargetKind) + 16);
 

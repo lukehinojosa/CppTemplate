@@ -60,6 +60,9 @@ namespace engine
         CORE_ASSERT(loaded.id != 0);
         CORE_ASSERT(loaded.locs != nullptr);
         // Shapes are moved into place before they reach the shader, so raylib mustn't have it move them again
+        shader.locs[SHADER_LOC_MAP_ROUGHNESS] = GetShaderLocation(shader, "texture3");
+        shader.locs[SHADER_LOC_MAP_OCCLUSION] = GetShaderLocation(shader, "texture4");
+        shader.locs[SHADER_LOC_MAP_EMISSION] = GetShaderLocation(shader, "texture5");
         std::copy_n(shader.locs, batchLocations.size(), batchLocations.begin());
         batchLocations[SHADER_LOC_MATRIX_MODEL] = -1;
         batchLocations[SHADER_LOC_MATRIX_NORMAL] = -1;
@@ -200,6 +203,20 @@ namespace engine
                 SetShaderValueTexture(pProgram->shader, pProgram->findUniform(pName), texture);
             }
         }
+    }
+
+    void useForHoles(const Shader& shader, const Shader& holed)
+    {
+        if (CORE_ASSERT(shader.isLoaded() && holed.isLoaded()))
+        {
+            shader.getData()->pForHoles = &holed;
+        }
+    }
+
+    const Shader* pickShader(const Shader* pShader, const Surface& surface)
+    {
+        const bool hasHoles = surface.cutout > 0.0f && pShader != nullptr && pShader->isLoaded() && pShader->getData()->pForHoles != nullptr;
+        return hasHoles ? pShader->getData()->pForHoles : pShader;
     }
 
     ::Shader toRaylib(const Shader* pShader)

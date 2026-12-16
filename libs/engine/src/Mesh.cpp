@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <utility>
 
+#include "RayScene.h"
 #include "RaylibResources.h"
+#include "SurfaceValues.h"
 #include "core/Assert.h"
 #include "engine/Draw3D.h"
 
@@ -38,7 +40,7 @@ namespace engine
             const auto isInRange = [count](unsigned short index) { return index < count; };
             return CORE_ASSERT(count >= 3 && corners % 3 == 0) && CORE_ASSERT(data.indices.empty() || count <= MAX_INDEXED) &&
                    CORE_ASSERT(isRightSize(data.normals.size()) && isRightSize(data.texturePlaces.size())) &&
-                   CORE_ASSERT(isRightSize(data.colors.size())) &&
+                   CORE_ASSERT(isRightSize(data.colors.size()) && isRightSize(data.bakedPlaces.size())) &&
                    CORE_ASSERT(std::all_of(data.indices.begin(), data.indices.end(), isInRange));
         }
 
@@ -56,6 +58,7 @@ namespace engine
             {
                 maps[i].texture = material.textures[i];
             }
+            addSurfaceMaps(material.surface, maps);
             if (maps[0].texture.id == 0)
             {
                 maps[0].texture.id = rlGetTextureIdDefault();
@@ -82,6 +85,28 @@ namespace engine
                 return {};
             }
             return transform({ mesh.vertices[vertex * 3], mesh.vertices[vertex * 3 + 1], mesh.vertices[vertex * 3 + 2] }, matrix);
+        }
+    }
+
+    void addSurfaceMaps(const Surface& surface, MaterialMaps& maps)
+    {
+        struct Picture
+        {
+            MaterialMapIndex index;
+            const TextureHandle* pTexture;
+        };
+        const std::array<Picture, 5> pictures = {
+            { { MATERIAL_MAP_METALNESS, &surface.metalnessMap }, { MATERIAL_MAP_NORMAL, &surface.bumpMap },
+              { MATERIAL_MAP_ROUGHNESS, &surface.roughnessMap }, { MATERIAL_MAP_OCCLUSION, &surface.nooksMap },
+              { MATERIAL_MAP_EMISSION, &surface.glowMap } }
+        };
+        for (const Picture& picture : pictures)
+        {
+            CORE_ASSERT(picture.pTexture != nullptr);
+            if (picture.pTexture->id != 0)
+            {
+                maps[picture.index].texture = *picture.pTexture;
+            }
         }
     }
 
@@ -126,6 +151,7 @@ namespace engine
         mesh.vertices = copyForRaylib<float>(data.positions);
         mesh.normals = copyForRaylib<float>(data.normals);
         mesh.texcoords = copyForRaylib<float>(data.texturePlaces);
+        mesh.texcoords2 = copyForRaylib<float>(data.bakedPlaces);
         mesh.colors = copyForRaylib<unsigned char>(data.colors);
         mesh.indices = copyForRaylib<unsigned short>(data.indices);
         UploadMesh(&mesh, false);
@@ -161,8 +187,17 @@ namespace engine
         {
             return;
         }
+        if (RayScene* pScene = RayScene::getGathering())
+        {
+            pScene->add(mesh.getData()->mesh, transform, material.color, material.textures[0], material.surface);
+            return;
+        }
         MaterialMaps maps = makeMaps(material);
-        DrawMesh(mesh.getData()->mesh, toRaylib(material, maps), transform);
+        ::Material converted = toRaylib(material, maps);
+        const Shader* pShader = pickShader(material.pShader, material.surface);
+        converted.shader = toRaylib(pShader);
+        sendSurface(pShader, material.surface);
+        DrawMesh(mesh.getData()->mesh, converted, transform);
     }
 
     void drawMeshCopies(const Mesh& mesh, std::span<const Matrix> transforms, const Material& material)
@@ -171,7 +206,16 @@ namespace engine
         {
             return;
         }
+        if (RayScene* pScene = RayScene::getGathering())
+        {
+            std::for_each(transforms.begin(), transforms.end(), [pScene, &mesh, &material](const Matrix& transform)
+            {
+                pScene->add(mesh.getData()->mesh, transform, material.color, material.textures[0], material.surface);
+            });
+            return;
+        }
         MaterialMaps maps = makeMaps(material);
+        sendSurface(material.pShader, material.surface);
         DrawMeshInstanced(mesh.getData()->mesh, toRaylib(material, maps), transforms.data(), (int)transforms.size());
     }
 

@@ -31,6 +31,9 @@ TEST_CASE("Quality presets get cheaper as they go down, and have names that read
     CHECK(medium.drawDistance < high.drawDistance);
     CHECK(low.edgeSamples <= medium.edgeSamples);
     CHECK(low.shadowMapSize < high.shadowMapSize);
+    CHECK(low.hasPlainLight);
+    CHECK(!high.hasPlainLight);
+    CHECK(low.reflectionSize < high.reflectionSize);
     for (const engine::Quality& quality : { low, medium, high })
     {
         CHECK(engine::makeQuality(quality.level).level == quality.level);

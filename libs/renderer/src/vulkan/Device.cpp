@@ -51,6 +51,7 @@ namespace renderer
                 release(texture.second);
             }
             freePipelines(0);
+            freeRays();
             freeBatches();
             for (const std::pair<const unsigned int, Buffer>& buffer : gpu.buffers)
             {

@@ -52,6 +52,8 @@ namespace renderer
             std::for_each(garbage.framebuffers.begin(), garbage.framebuffers.end(), [&gpu](VkFramebuffer old) { gpu.vk.destroyFramebuffer(gpu.device, old, nullptr); });
             std::for_each(garbage.views.begin(), garbage.views.end(), [&gpu](VkImageView old) { gpu.vk.destroyImageView(gpu.device, old, nullptr); });
             std::for_each(garbage.images.begin(), garbage.images.end(), [&gpu](VkImage old) { gpu.vk.destroyImage(gpu.device, old, nullptr); });
+            std::for_each(garbage.structures.begin(), garbage.structures.end(),
+                          [&gpu](VkAccelerationStructureKHR old) { gpu.vk.destroyAccelerationStructureKHR(gpu.device, old, nullptr); });
             std::for_each(garbage.buffers.begin(), garbage.buffers.end(), [&gpu](VkBuffer old) { gpu.vk.destroyBuffer(gpu.device, old, nullptr); });
             std::for_each(garbage.pipelines.begin(), garbage.pipelines.end(), [&gpu](VkPipeline old) { gpu.vk.destroyPipeline(gpu.device, old, nullptr); });
             std::for_each(garbage.shaders.begin(), garbage.shaders.end(), [&gpu](VkShaderModule old) { gpu.vk.destroyShaderModule(gpu.device, old, nullptr); });
@@ -64,6 +66,7 @@ namespace renderer
             garbage.pipelines.clear();
             garbage.shaders.clear();
             garbage.queries.clear();
+            garbage.structures.clear();
             garbage.memory.clear();
         }
 
@@ -101,9 +104,13 @@ namespace renderer
             }
             batch.chunks.clear();
             batch.textureSets.clear();
-            for (VkDescriptorPool pool : batch.pools)
+            batch.scenes = 0;
+            for (const std::vector<VkDescriptorPool>* pPools : { &batch.pools, &batch.scenePools })
             {
-                (void)gpu.vk.resetDescriptorPool(gpu.device, pool, 0); // Can't fail
+                for (VkDescriptorPool pool : *pPools)
+                {
+                    (void)gpu.vk.resetDescriptorPool(gpu.device, pool, 0); // Can't fail
+                }
             }
             (void)worked(gpu.vk.resetCommandPool(gpu.device, batch.pool, 0), "Couldn't reuse room for commands"); // Beginning them says so again
             gpu.spareBatches.push_back(std::move(batch));
@@ -153,10 +160,16 @@ namespace renderer
         // Everything drawn can read what was copied into buffers. Textures each see to themselves.
         void finishCopies(VkCommandBuffer commands)
         {
-            const VkMemoryBarrier barrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT,
-                                           VK_ACCESS_INDEX_READ_BIT | VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT };
+            VkMemoryBarrier barrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT,
+                                     VK_ACCESS_INDEX_READ_BIT | VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT };
+            VkPipelineStageFlags readers = VK_PIPELINE_STAGE_VERTEX_INPUT_BIT;
+            if (device().hasRays)
+            {
+                barrier.dstAccessMask |= VK_ACCESS_SHADER_READ_BIT;
+                readers |= VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+            }
             CORE_ASSERT(commands != VK_NULL_HANDLE);
-            device().vk.cmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+            device().vk.cmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, readers, 0, 1, &barrier, 0, nullptr, 0, nullptr);
         }
 
         bool end(const Batch& batch)
@@ -379,6 +392,8 @@ namespace renderer
         for (const Batch& batch : gpu.spareBatches)
         {
             std::for_each(batch.pools.begin(), batch.pools.end(), [&gpu](VkDescriptorPool pool) { gpu.vk.destroyDescriptorPool(gpu.device, pool, nullptr); });
+            std::for_each(batch.scenePools.begin(), batch.scenePools.end(),
+                          [&gpu](VkDescriptorPool pool) { gpu.vk.destroyDescriptorPool(gpu.device, pool, nullptr); });
             gpu.vk.destroyCommandPool(gpu.device, batch.pool, nullptr);
             gpu.vk.destroySemaphore(gpu.device, batch.acquired, nullptr);
             gpu.vk.destroyFence(gpu.device, batch.fence, nullptr);

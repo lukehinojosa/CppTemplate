@@ -61,7 +61,7 @@ namespace engine
         graphics::copySmoothTarget(mTarget, framebuffer, { width, height }, x, y);
     }
 
-    bool SceneTarget::open(int width, int height, float highest, float scale, int samples)
+    bool SceneTarget::open(int width, int height, float highest, float scale, int samples, graphics::Colors colors)
     {
         if (!CORE_ASSERT(width > 0 && height > 0) || !CORE_ASSERT(scale > 0.0f && scale <= highest && highest <= 1.0f))
         {
@@ -69,11 +69,12 @@ namespace engine
         }
         const int mostWide = std::max(1, (int)std::ceil((float)width * highest));
         const int mostHigh = std::max(1, (int)std::ceil((float)height * highest));
-        if (!mDraw.fit(mostWide, mostHigh, samples, graphics::Colors::PLAIN))
+        if (!mDraw.fit(mostWide, mostHigh, samples, colors))
         {
             return false;
         }
-        if ((mTexture.width != mostWide || mTexture.height != mostHigh) && !createTexture(mostWide, mostHigh))
+        const bool isSame = mTexture.width == mostWide && mTexture.height == mostHigh && mColors == colors;
+        if (!isSame && !createTexture(mostWide, mostHigh, colors))
         {
             return false;
         }
@@ -83,13 +84,15 @@ namespace engine
         return true;
     }
 
-    bool SceneTarget::createTexture(int width, int height)
+    bool SceneTarget::createTexture(int width, int height, graphics::Colors colors)
     {
         CORE_ASSERT(width > 0);
         CORE_ASSERT(height > 0);
         unloadTexture();
-        mTexture = { rlLoadTexture(nullptr, width, height, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, 1), width, height, 1,
-                     PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
+        const PixelFormat format =
+            colors == graphics::Colors::UNBOUNDED ? PIXELFORMAT_UNCOMPRESSED_R16G16B16A16 : PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
+        mTexture = { rlLoadTexture(nullptr, width, height, format, 1), width, height, 1, format };
+        mColors = colors;
         SetTextureFilter(mTexture, TEXTURE_FILTER_BILINEAR);
         SetTextureWrap(mTexture, TEXTURE_WRAP_CLAMP);
         mFramebuffer = rlLoadFramebuffer();
@@ -126,11 +129,18 @@ namespace engine
         return mDraw.getPart(mWidth, mHeight);
     }
 
-    void SceneTarget::show() const
+    const Texture2D& SceneTarget::finish() const
     {
         CORE_ASSERT(mFramebuffer != 0);
         CORE_ASSERT(mWidth > 0 && mHeight > 0);
         mDraw.copyTo(mFramebuffer, mWidth, mHeight, 0, 0);
+        return mTexture;
+    }
+
+    void SceneTarget::show() const
+    {
+        CORE_ASSERT(mColors != graphics::Colors::UNBOUNDED);
+        (void)finish(); // It's the same picture that's drawn below
         // Stretching blends neighbouring pixels, and those past the edge are left over from larger frames
         const float edge = mIsStretched && mWidth > 1 && mHeight > 1 ? 0.5f : 0.0f;
         drawOverWindow(mTexture, { edge, edge, (float)mWidth - edge * 2.0f, (float)mHeight - edge * 2.0f });

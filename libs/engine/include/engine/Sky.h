@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Color.h"
+#include "Lighting.h"
 #include "Math.h"
 #include "Mesh.h"
 #include "Shader.h"
@@ -22,10 +23,23 @@ namespace engine
         [[nodiscard]] bool init();
         void unload();
 
+        // The light it gives, for Lighting::surroundings
+        Surroundings getSurroundings(Vector3 sunDirection) const;
+
         // sunDirection points toward the sun
         void draw(Vector3 sunDirection);
 
     private:
+        struct Colors
+        {
+            Vector3 zenith{};
+            Vector3 horizon{};
+            Vector3 below{};
+            Vector3 sunset{};
+            float sunsetAmount = 0.0f;
+        };
+        [[nodiscard]] Colors mix(Vector3 sun) const;
+
         Shader mShader;
         Mesh mCube;
     };

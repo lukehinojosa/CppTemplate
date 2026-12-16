@@ -1,117 +1,255 @@
-#include "lit.hlsli"
+#include "lit_surface.hlsli"
+#include "rooms.hlsli"
+#ifdef HAS_RAYS
+#include "chance.hlsli"
+#include "rays.hlsli"
+#include "ray_light.hlsli"
+#endif
 
-#define MAX_POINT_LIGHTS 8
-#define MOST_SQUEEZED 8.0 // More would bring the steps back
-#define MOST_SLOPE 8.0
-#define MOST_SPREAD 10.0 // Texels; more puts dark specks on ground seen from the side
-
-Texture2D texture0 : register(t0, space2);
-SamplerState texture0Sampler : register(s0, space2);
-Texture2D shadowMap : register(t1, space2);
-SamplerComparisonState shadowMapSampler : register(s1, space2); // Compares for us, and blends the four nearest results
-
-cbuffer Uniforms : register(b0, space3)
+// The map is smaller than the picture, so this blends only those of its pixels that lie as far away as the spot
+float getNooks(float2 pixel, float depth)
 {
-    float4 colDiffuse;
-    float3 viewPos;
-    float specularStrength;
-    float3 sunDirection;
-    float shininess;
-    float3 sunColor;
-    int pointLightCount;
-    float3 ambientLight;
-    int shadowsEnabled;
-    float shadowTexel;
-    float shadowSharpness;
-    float shadowTexelDepth; // How much of the map's depth is as long as a texel is wide
-    float3 pointLightPosition[MAX_POINT_LIGHTS];
-    float3 pointLightColor[MAX_POINT_LIGHTS];
-    float pointLightRange[MAX_POINT_LIGHTS];
-};
-
-// Never any deeper than the spot itself, as ground that curves would shade itself
-float isLit(float3 place, float3 offset)
-{
-    return shadowMap.SampleCmp(shadowMapSampler, place.xy + offset.xy, place.z + min(offset.z, 0.0));
-}
-
-float sunShadow(float4 seenFromSun, float3 normal, float3 lightDir)
-{
-    const float3 place = seenFromSun.xyz / seenFromSun.w * 0.5 + 0.5;
-    const float3 across = ddx(place); // Every pixel has to ask for these, so before any of them leave
-    const float3 down = ddy(place);
-    if (shadowsEnabled == 0)
-    {
-        return 0.0;
-    }
-    const float facing = dot(normal, lightDir);
-    if (facing <= 0.0)
+    if (nookPlace.z <= 0.0)
     {
         return 1.0;
     }
-    if (place.z > 1.0 || any(place.xy < 0.0) || any(place.xy > 1.0))
+    const float2 place = (pixel - nookPlace.xy) * nookPlace.zw - 0.5;
+    const float2 corner = floor(place);
+    const float2 part = place - corner;
+    float total = 0.0;
+    float weights = 0.0;
+    for (int i = 0; i < 4; i++)
+    {
+        const float2 offset = float2(i % 2, i / 2);
+        const float2 seen = nookMap.SampleLevel(nookMapSampler, (corner + offset + 0.5) * nookTexel, 0.0).rg;
+        const float2 near = lerp(1.0 - part, part, offset);
+        const float weight = (near.x * near.y + 0.01) / (0.02 + abs(seen.y - depth) / max(depth, 0.1));
+        total += seen.x * weight;
+        weights += weight;
+    }
+    return total / weights;
+}
+
+#ifdef HAS_RAYS
+// What was found with rays for this spot on the screen
+struct Rayed
+{
+    float lit[8]; // By the sun, then by lamps
+    float3 bounced;
+    bool isFound; // Or it's for another view, or something in front of this
+};
+
+// There's one spot for each pixel, so at edges it looks for a neighbour that's part of the same thing
+Rayed readRayed(float2 pixel, float depth, float slope, float3 normal)
+{
+    Rayed rayed = (Rayed)0;
+    if (rayPlace.z <= 0.0)
+    {
+        return rayed;
+    }
+    const float2 middle = floor((pixel - rayPlace.xy) * rayPlace.zw) + 0.5;
+    const float enough = 0.004 * depth + 1.5 * slope;
+    float2 best = middle;
+    float least = 1e9;
+    for (int i = 0; i < 9 && least > enough; i++)
+    {
+        const int turn = (i + 4) % 9; // The middle comes first
+        const float2 near = middle + float2(turn % 3 - 1, turn / 3 - 1);
+        const float4 solid = raySolidMap.SampleLevel(raySolidMapSampler, near / raySize, 0.0);
+        // Round a corner is as good as further away
+        const float away = abs(solid.w - depth) + (1.0 - saturate(dot(solid.xyz, normal))) * depth * 0.05;
+        best = away < least ? near : best;
+        least = min(least, away);
+    }
+    const float2 place = best / raySize;
+    rayed.isFound = least < enough * 3.0 + 0.02;
+    const float4 first = rayShadowMap.SampleLevel(rayShadowMapSampler, place, 0.0);
+    const float4 rest = moreRayShadowMap.SampleLevel(moreRayShadowMapSampler, place, 0.0);
+    for (int j = 0; j < 4; j++)
+    {
+        rayed.lit[j] = first[j];
+        rayed.lit[j + 4] = rest[j];
+    }
+    rayed.bounced = bounceMap.SampleLevel(bounceMapSampler, place, 0.0).rgb;
+    return rayed;
+}
+
+// What's in the mirror, where the room's picture doesn't have it: up close, in the way, or moving
+float4 followMirrored(Surface surface, float3 flatNormal, float3 bounced, float away, Rayed rayed)
+{
+    const float spread = surface.roughness * surface.roughness;
+    // Bumps can point it into the surface itself
+    const float into = dot(bounced, flatNormal);
+    const float3 direction = into < 0.02 ? normalize(bounced + flatNormal * (0.02 - into)) : bounced;
+    const Met met = findMet(leave(surface.position, flatNormal, away), direction, spread + 0.001);
+    if (!met.isSolid)
+    {
+        // Through a window, say
+        return float4(getOpenSky(direction), 1.0 - smoothstep(0.02, 0.12, spread));
+    }
+    const float blur = spread * met.distance / (met.distance + away);
+    const float share = 1.0 - smoothstep(0.006, 0.03, blur);
+    if (share <= 0.0)
     {
         return 0.0;
     }
-
-    // Enough for the texels read around the spot, or it would shade itself; any more and shadows come away from feet
-    const float slope = min(sqrt(1.0 - min(facing * facing, 1.0)) / facing, MOST_SLOPE);
-    const float bias = shadowTexelDepth * (1.0 + 2.5 * slope);
-    const float depth = place.z - bias;
-    const float reach = shadowTexel * 0.75;
-    const float3 near = float3(place.xy, depth);
-    const float2 perPixel = abs(across.xy) + abs(down.xy);
-    const float widest = max(max(perPixel.x, perPixel.y), 1e-7);
-    // Spread over the whole pixel as well as the map's texels, so far edges don't turn into steps
-    const float spread = min(1.0, MOST_SPREAD * shadowTexel / widest);
-    const float3 most = 0.56 * spread * across;
-    const float3 least = 0.19 * spread * across;
-    const float3 mostDown = 0.56 * spread * down;
-    const float3 leastDown = 0.19 * spread * down;
-    float lit = isLit(near, least + mostDown + float3(-reach, -reach, 0.0));
-    lit += isLit(near, most - leastDown + float3(reach, -reach, 0.0));
-    lit += isLit(near, leastDown - most + float3(-reach, reach, 0.0));
-    lit += isLit(near, float3(reach, reach, 0.0) - least - mostDown);
-    lit *= 0.25;
-
-    // Squeezes the soft edge to about a pixel and a half, which hides the steps between the map's texels
-    const float softEdge = 2.5 * shadowTexel;
-    const float wanted = clamp(1.5 * widest, softEdge / MOST_SQUEEZED, softEdge);
-    const float squeeze = lerp(1.0, softEdge / wanted, shadowSharpness);
-    return 1.0 - saturate((lit - 0.5) * squeeze + 0.5);
+    const Surface seen = toSurface(met, direction);
+    float3 light = met.glow;
+    float3 around = getAround(met.normal);
+    if ((met.marks & SOLID_IS_BAKED) != 0)
+    {
+        const float3 baked = bakedMap.SampleLevel(bakedMapSampler, met.bakedPlace, 0.0).rgb;
+        around = baked * baked * bakedRange;
+    }
+    else if (bakedRange <= 0.0 && (rayParts & RAYS_FOR_BOUNCES) != 0 && rayed.isFound &&
+             isBlocked(leave(met.position, met.flatNormal, away + met.distance), met.normal, 30.0))
+    {
+        around = rayed.bounced; // With a roof over it, it's about as bright there as here
+    }
+    light += around * seen.diffuse;
+    const float3 again = reflect(direction, met.normal);
+    const float4 room = getRoom(met.position, again, seen.roughness);
+    light += lerp(getReflected(again, seen.roughness), room.rgb, room.a) * reflectAround(seen.mirror, seen.roughness, seen.facingEye);
+    light += lightFromAll(seen, leave(met.position, met.flatNormal, away + met.distance), (met.marks & SOLID_IS_BAKED) != 0);
+    return float4(light, share);
 }
 
-float3 blinnPhong(float3 normal, float3 lightDir, float3 viewDir, float3 color)
+// Clear mirrors are where rough edges would show, so they get several within each pixel
+float4 getMirrored(Surface surface, float3 flatNormal, float3 bounced, float away, float importance, Rayed rayed)
 {
-    const float diffuse = max(dot(normal, lightDir), 0.0);
-    const float3 halfway = normalize(lightDir + viewDir);
-    const float specular = pow(max(dot(normal, halfway), 0.0), shininess) * specularStrength;
-    return color * (diffuse + specular);
+    const float3 across = ddx(bounced);
+    const float3 along = ddy(bounced);
+    const bool isCurved = dot(across, across) + dot(along, along) > 0.01;
+    const int count = surface.roughness < 0.35 && (importance > 0.15 || isCurved) ? 4 : 1;
+    const float3 acrossPlace = ddx(surface.position);
+    const float3 alongPlace = ddy(surface.position);
+    const float2 places[4] = { float2(-0.125, -0.375), float2(0.375, -0.125), float2(-0.375, 0.125), float2(0.125, 0.375) };
+    float4 total = 0.0;
+    float weights = 0.0;
+    for (int i = 0; i < count; i++)
+    {
+        const float2 place = count > 1 ? places[i] : 0.0;
+        Surface near = surface;
+        near.position += acrossPlace * place.x + alongPlace * place.y;
+        const float4 found = followMirrored(near, flatNormal, normalize(bounced + across * place.x + along * place.y), away, rayed);
+        // Very bright ones would leave the edge as rough as it was
+        const float weight = 1.0 / (1.0 + max(found.r, max(found.g, found.b)));
+        total += found * weight;
+        weights += weight;
+    }
+    return total / weights;
 }
+#endif
 
 float4 main(LitVertex input) : SV_Target0
 {
     const float4 base = texture0.Sample(texture0Sampler, input.texturePlace) * colDiffuse * input.color;
-    const float3 normal = normalize(input.normal);
-    const float3 viewDir = normalize(viewPos - input.position);
+    if (base.a < surfaceNumbers.w)
+    {
+        discard;
+    }
+    float nooks;
+    const Surface surface = readSurface(input, toLight(base.rgb), nooks);
+    const float depth = dot(input.position - viewPos, viewForward);
+    const float seenNooks = getNooks(input.clipPosition.xy, depth);
+    const float3 flatNormal = normalize(input.normal);
+    const bool isBaked = (surfaceMaps & HAS_BAKED) != 0;
+    nooks = min(nooks, isBaked ? lerp(1.0, seenNooks, 0.5) : seenNooks); // The larger ones are in the baked light
+
+    // From all around
+    const float3 cubeLight = getAround(surface.normal);
+    float3 around = cubeLight;
+    if (isBaked)
+    {
+        const float3 baked = bakedMap.Sample(bakedMapSampler, input.bakedPlace).rgb;
+        // The picture knows nothing of the bumps, so they're shaded by what the air around is like
+        const float3 bumped = cubeLight / max(getAround(flatNormal), 1e-4);
+        around = baked * baked * bakedRange * clamp(bumped, 0.4, 1.6);
+    }
+    bool hasBounces = false; // In place of the baked light
+#ifdef HAS_RAYS
+    const float eyeDistance = length(input.position - viewPos);
+    const Rayed rayed = readRayed(input.clipPosition.xy, depth, fwidth(depth), flatNormal);
+    const float3 leaving = leave(input.position, flatNormal, eyeDistance);
+    const bool hasRayShadows = (rayParts & RAYS_FOR_SHADOWS) != 0;
+    if ((rayParts & RAYS_FOR_BOUNCES) != 0 && rayed.isFound)
+    {
+        hasBounces = true;
+        around = rayed.bounced * clamp(cubeLight / max(getAround(flatNormal), 1e-4), 0.4, 1.6);
+        nooks = 1.0;
+    }
+#endif
+    const float3 bounced = reflect(-surface.toEye, surface.normal);
+    const float4 room = getRoom(surface.position, bounced, surface.roughness);
+    const float4 roomAround = getRoom(surface.position, surface.normal, 1.0);
+    const float3 expected = lerp(getReflected(surface.normal, 1.0), roomAround.rgb, roomAround.a);
+    // Where less light arrives than that, such as under a table, there's as little to reflect
+    const float openness = saturate(dot(around, 0.333) / max(dot(expected, 0.333), 1e-4));
+    const float3 mirrored = reflectAround(surface.mirror, surface.roughness, surface.facingEye);
+    float3 outside = getReflected(bounced, surface.roughness) * openness;
+#ifdef HAS_RAYS
+    if (hasBounces && bakedRange <= 0.0)
+    {
+        // Where less light gets in than under open sky, there's less of it to reflect
+        outside *= saturate(dot(rayed.bounced, 0.333) / max(dot(getAround(flatNormal), 0.333), 1e-4));
+    }
+#endif
+    float3 reflected = lerp(outside, room.rgb * lerp(1.0, openness, saturate(surface.roughness * 2.0)), room.a);
+#ifdef HAS_RAYS
+    if ((rayParts & RAYS_FOR_REFLECTIONS) != 0 && surface.roughness < 0.6 && dot(mirrored, 0.333) > 0.004)
+    {
+        const float4 met = getMirrored(surface, flatNormal, bounced, eyeDistance, dot(mirrored, 0.333), rayed);
+        reflected = lerp(reflected, met.rgb, met.a);
+    }
+#endif
+    reflected *= mirrored;
+    const float shinyNooks = saturate(pow(surface.facingEye + nooks, exp2(-16.0 * surface.roughness - 1.0)) - 1.0 + nooks);
+    float3 light = around * surface.diffuse * nooks + reflected * shinyNooks;
 
     const float3 sunDir = normalize(sunDirection);
-    float3 light = ambientLight;
     if (any(sunColor > 0.0)) // Not at night
     {
-        light += (1.0 - sunShadow(input.seenFromSun, normal, sunDir)) * blinnPhong(normal, sunDir, viewDir, sunColor);
+        float sunLit = 1.0 - sunShadow(input.seenFromSun, flatNormal, sunDir);
+#ifdef HAS_RAYS
+        if (hasRayShadows)
+        {
+            sunLit = rayed.isFound ? rayed.lit[0] : (isBlocked(leaving, sunDir, FURTHEST_RAY) ? 0.0 : 1.0);
+        }
+#endif
+        light += sunLit * shine(surface, sunDir, sunColor, 0.0);
+    }
+    for (int i = 0; i < MOST_LIGHTS && i < lightCount; i++)
+    {
+        const Lamp lamp = getLamp(i);
+        Surface lit = surface;
+        if (lamp.isBaked && (!hasBounces || lamp.kind == LIGHT_TUBE))
+        {
+            lit.diffuse = 0.0; // Only its shine is left to do
+        }
+        float3 given = lightFromLamp(lit, lamp);
+#ifdef HAS_RAYS
+        if (hasRayShadows)
+        {
+            if (lamp.casts && any(given > 0.0))
+            {
+                given *= rayed.isFound && lamp.shadow >= 0 ? rayed.lit[lamp.shadow + 1] : (isLampBlocked(leaving, lamp, 0.5) ? 0.0 : 1.0);
+            }
+            light += given;
+            continue;
+        }
+#endif
+        if (lamp.shadow >= 0 && any(given > 0.0))
+        {
+            given *= lampShadow(surface, lamp);
+        }
+        light += given;
     }
 
-    for (int i = 0; i < MAX_POINT_LIGHTS && i < pointLightCount; i++)
+    float3 glow = surfaceGlow.rgb;
+    if ((surfaceMaps & HAS_GLOW) != 0)
     {
-        const float3 toLight = pointLightPosition[i] - input.position;
-        const float distance = length(toLight);
-        if (distance < pointLightRange[i])
-        {
-            // Smooth falloff that reaches zero at the light's range
-            const float falloff = saturate(1.0 - distance / pointLightRange[i]);
-            light += falloff * falloff * blinnPhong(normal, toLight / distance, viewDir, pointLightColor[i]);
-        }
+        glow *= toLight(texture5.Sample(texture5Sampler, input.texturePlace).rgb);
     }
-    return float4(base.rgb * light, base.a);
+    light = (light + glow) * exposure;
+    return float4(toScreen(isUnbounded != 0 ? light : fitBrightness(light)), base.a);
 }

@@ -175,6 +175,8 @@ namespace engine
         object.toOwn = invertPlace(object.start);
         object.isHidden = object.getFlag("hidden", false);
         object.isTrigger = object.getFlag("trigger", false);
+        object.isUnreflected = object.getFlag("unreflected", false);
+        object.isLamp = object.getFlag("live", false);
         CORE_ASSERT(scale.x > 0.0f && scale.y > 0.0f && scale.z > 0.0f);
 
         GltfShape shape;
@@ -188,9 +190,15 @@ namespace engine
         }
         // Something empty is a box as big as Blender draws it
         object.box = shape.corners.empty() ? Box{ -scale, scale } : findBox(shape.corners);
-        if (node.light != nullptr)
+        const std::string form = object.getText("shape", "");
+        if (node.light != nullptr || form == "panel" || form == "tube")
         {
             readLight(node, object);
+        }
+        if (object.getFlag("room", false))
+        {
+            const Vector3 eye = object.getPosition();
+            mLevel.mRooms.push_back({ { eye + object.box.lowest, eye + object.box.highest }, eye });
         }
         mShapes.push_back(std::move(shape));
         mLevel.mObjects.push_back(std::move(object));
@@ -199,18 +207,41 @@ namespace engine
 
     void Level::Reader::readLight(const cgltf_node& node, const LevelObject& object)
     {
-        CORE_ASSERT(node.light != nullptr);
-        const Color color = readLightColor(node.light->color, 1.0f);
+        // A .glb has no room for panels, so those bring their colour along as properties
+        const std::array<float, 3> own = { object.getNumber("red", 1.0f), object.getNumber("green", 1.0f), object.getNumber("blue", 1.0f) };
+        const Color color = readLightColor(node.light != nullptr ? node.light->color : own.data(), 1.0f);
         const float intensity = std::max(object.getNumber("intensity", 1.0f), 0.0f);
-        if (node.light->type == cgltf_light_type_directional)
+        if (node.light != nullptr && node.light->type == cgltf_light_type_directional)
         {
             mLevel.mSun = { object.getForward(), color, intensity }; // Lights shine backwards
             mLevel.mHasSun = true;
             return;
         }
-        const float range = node.light->range > 0.0f ? node.light->range : USUAL_LIGHT_RANGE;
-        mLevel.mLights.push_back({ object.getPosition(), color, intensity, std::max(object.getNumber("range", range), SMALLEST) });
-        CORE_ASSERT(mLevel.mLights.back().range > 0.0f);
+        Light light;
+        light.position = object.getPosition();
+        light.color = color;
+        light.intensity = intensity;
+        const float given = node.light != nullptr ? node.light->range : 0.0f;
+        light.range = std::max(object.getNumber("range", given > 0.0f ? given : USUAL_LIGHT_RANGE), SMALLEST);
+        light.direction = -object.getForward(); // As the sun does
+        light.across = { object.place.m0, object.place.m1, object.place.m2 };
+        light.area = { std::max(object.getNumber("width", 1.0f), SMALLEST), std::max(object.getNumber("height", 1.0f), SMALLEST) };
+        light.size = std::max(object.getNumber("size", 0.0f), 0.0f);
+        light.castsShadows = object.getFlag("shadows", false);
+        light.isBaked = object.getFlag("baked", false);
+        const std::string shape = object.getText("shape", "");
+        if (shape == "panel" || shape == "tube")
+        {
+            light.kind = shape == "panel" ? LightKind::PANEL : LightKind::TUBE; // Blender's own don't fit in a .glb
+        }
+        else if (node.light != nullptr && node.light->type == cgltf_light_type_spot)
+        {
+            light.kind = LightKind::SPOT;
+            light.outerAngle = std::clamp(node.light->spot_outer_cone_angle * RAD2DEG, 1.0f, 80.0f);
+            light.innerAngle = std::min(node.light->spot_inner_cone_angle * RAD2DEG, light.outerAngle);
+        }
+        mLevel.mLights.push_back(light);
+        CORE_ASSERT(light.range > 0.0f);
     }
 
     void Level::Reader::findOwner(int node)
@@ -366,7 +397,11 @@ namespace engine
             CORE_ASSERT(primitive.attributes_count > 0);
             if (primitive.type == cgltf_primitive_type_triangles)
             {
-                mLevel.mParts.push_back({ node, (box.lowest + box.highest) * 0.5f, length(box.highest - box.lowest) * 0.5f });
+                const std::span<const cgltf_attribute> attributes(primitive.attributes, primitive.attributes_count);
+                const bool hasBakedPlaces = std::any_of(attributes.begin(), attributes.end(),
+                                                        [](const cgltf_attribute& attribute)
+                                                        { return attribute.type == cgltf_attribute_type_texcoord && attribute.index == 1; });
+                mLevel.mParts.push_back({ node, (box.lowest + box.highest) * 0.5f, length(box.highest - box.lowest) * 0.5f, hasBakedPlaces });
             }
         }
     }

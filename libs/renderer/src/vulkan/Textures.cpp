@@ -168,42 +168,6 @@ namespace renderer
             return filter == Filter::LINEAR ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
         }
 
-        VkSampler findSampler(const Sampling& sampling)
-        {
-            Device& gpu = device();
-            for (const std::pair<Sampling, VkSampler>& known : gpu.samplers)
-            {
-                if (known.first == sampling)
-                {
-                    return known.second;
-                }
-            }
-            VkSamplerCreateInfo info{};
-            CORE_ASSERT(sampling.sharpness >= 1 && sampling.sharpness <= 16);
-            CORE_ASSERT(gpu.samplers.size() < MOST_SAMPLERS);
-            info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-            info.minFilter = toVulkan(sampling.shrink);
-            info.magFilter = toVulkan(sampling.grow);
-            info.mipmapMode = sampling.betweenLevels == Filter::LINEAR ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
-            info.addressModeU = toVulkan(sampling.wrapX);
-            info.addressModeV = toVulkan(sampling.wrapY);
-            info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-            info.mipLodBias = sampling.levelOffset;
-            info.anisotropyEnable = sampling.sharpness > 1;
-            info.maxAnisotropy = std::min((float)sampling.sharpness, gpu.properties.limits.maxSamplerAnisotropy);
-            info.compareEnable = sampling.comparesDepth;
-            info.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-            // Without levels, just enough that the card can still tell growing from shrinking
-            info.maxLod = sampling.usesLevels ? VK_LOD_CLAMP_NONE : 0.25f;
-            VkSampler sampler = VK_NULL_HANDLE;
-            if (!worked(gpu.vk.createSampler(gpu.device, &info, nullptr, &sampler), "Couldn't make a sampler"))
-            {
-                return VK_NULL_HANDLE;
-            }
-            gpu.samplers.push_back({ sampling, sampler });
-            return sampler;
-        }
-
         // The same part of every level from one texture to another that has at least as many
         void copyLevels(VkCommandBuffer commands, const Texture& from, const Texture& to)
         {
@@ -426,6 +390,42 @@ namespace renderer
         const unsigned int id = nextId();
         gpu.textures[id] = texture;
         return id;
+    }
+
+    VkSampler findSampler(const Sampling& sampling)
+    {
+        Device& gpu = device();
+        for (const std::pair<Sampling, VkSampler>& known : gpu.samplers)
+        {
+            if (known.first == sampling)
+            {
+                return known.second;
+            }
+        }
+        VkSamplerCreateInfo info{};
+        CORE_ASSERT(sampling.sharpness >= 1 && sampling.sharpness <= 16);
+        CORE_ASSERT(gpu.samplers.size() < MOST_SAMPLERS);
+        info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+        info.minFilter = toVulkan(sampling.shrink);
+        info.magFilter = toVulkan(sampling.grow);
+        info.mipmapMode = sampling.betweenLevels == Filter::LINEAR ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        info.addressModeU = toVulkan(sampling.wrapX);
+        info.addressModeV = toVulkan(sampling.wrapY);
+        info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        info.mipLodBias = sampling.levelOffset;
+        info.anisotropyEnable = sampling.sharpness > 1;
+        info.maxAnisotropy = std::min((float)sampling.sharpness, gpu.properties.limits.maxSamplerAnisotropy);
+        info.compareEnable = sampling.comparesDepth;
+        info.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+        // Without levels, just enough that the card can still tell growing from shrinking
+        info.maxLod = sampling.usesLevels ? VK_LOD_CLAMP_NONE : 0.25f;
+        VkSampler sampler = VK_NULL_HANDLE;
+        if (!worked(gpu.vk.createSampler(gpu.device, &info, nullptr, &sampler), "Couldn't make a sampler"))
+        {
+            return VK_NULL_HANDLE;
+        }
+        gpu.samplers.push_back({ sampling, sampler });
+        return sampler;
     }
 
     unsigned int makeTexture(const TextureShape& shape)

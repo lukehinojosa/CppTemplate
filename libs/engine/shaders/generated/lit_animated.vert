@@ -1,4 +1,4 @@
-// Made from lit_animated.vert.hlsl by tools/build_shaders.py; edit that file instead. bb970d55fa32b846
+// Made from lit_animated.vert.hlsl by tools/build_shaders.py; edit that file instead. 4ff5979eb3ad537a
 uniform mat4 mvp;
 uniform mat4 matModel;
 uniform mat4 matNormal;
@@ -9,6 +9,7 @@ layout(location = 0) in vec3 vertexPosition;
 layout(location = 1) in vec2 vertexTexCoord;
 layout(location = 2) in vec3 vertexNormal;
 layout(location = 3) in vec4 vertexColor;
+layout(location = 5) in vec2 vertexTexCoord2;
 layout(location = 7) in vec4 vertexBoneIndices;
 layout(location = 8) in vec4 vertexBoneWeights;
 out vec3 pass_TEXCOORD0;
@@ -16,27 +17,29 @@ out vec2 pass_TEXCOORD1;
 out vec4 pass_TEXCOORD2;
 out vec3 pass_TEXCOORD3;
 out vec4 pass_TEXCOORD4;
+out vec2 pass_TEXCOORD5;
 
 void main()
 {
-    mat3x4 _60 = mat3x4(vec4(1.0, 0.0, 0.0, 0.0), vec4(0.0, 1.0, 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0)) * (1.0 - dot(vertexBoneWeights, vec4(1.0)));
-    int _63 = int(vertexBoneIndices.x) * 3;
-    mat3x4 _74 = mat3x4(boneRows[_63], boneRows[_63 + 1], boneRows[_63 + 2]) * vertexBoneWeights.x;
-    int _86 = int(vertexBoneIndices.y) * 3;
-    mat3x4 _97 = mat3x4(boneRows[_86], boneRows[_86 + 1], boneRows[_86 + 2]) * vertexBoneWeights.y;
-    int _106 = int(vertexBoneIndices.z) * 3;
-    mat3x4 _117 = mat3x4(boneRows[_106], boneRows[_106 + 1], boneRows[_106 + 2]) * vertexBoneWeights.z;
-    int _126 = int(vertexBoneIndices.w) * 3;
-    mat3x4 _137 = mat3x4(boneRows[_126], boneRows[_126 + 1], boneRows[_126 + 2]) * vertexBoneWeights.w;
-    vec4 _139 = (((_60[0] + _74[0]) + _97[0]) + _117[0]) + _137[0];
-    vec4 _141 = (((_60[1] + _74[1]) + _97[1]) + _117[1]) + _137[1];
-    vec4 _143 = (((_60[2] + _74[2]) + _97[2]) + _117[2]) + _137[2];
-    vec4 _153 = vec4(vec4(vertexPosition, 1.0) * mat3x4(_139, _141, _143), 1.0);
-    vec4 _156 = matModel * _153;
-    pass_TEXCOORD0 = _156.xyz;
+    mat3x4 _63 = mat3x4(vec4(1.0, 0.0, 0.0, 0.0), vec4(0.0, 1.0, 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0)) * (1.0 - dot(vertexBoneWeights, vec4(1.0)));
+    int _66 = int(vertexBoneIndices.x) * 3;
+    mat3x4 _77 = mat3x4(boneRows[_66], boneRows[_66 + 1], boneRows[_66 + 2]) * vertexBoneWeights.x;
+    int _89 = int(vertexBoneIndices.y) * 3;
+    mat3x4 _100 = mat3x4(boneRows[_89], boneRows[_89 + 1], boneRows[_89 + 2]) * vertexBoneWeights.y;
+    int _109 = int(vertexBoneIndices.z) * 3;
+    mat3x4 _120 = mat3x4(boneRows[_109], boneRows[_109 + 1], boneRows[_109 + 2]) * vertexBoneWeights.z;
+    int _129 = int(vertexBoneIndices.w) * 3;
+    mat3x4 _140 = mat3x4(boneRows[_129], boneRows[_129 + 1], boneRows[_129 + 2]) * vertexBoneWeights.w;
+    vec4 _142 = (((_63[0] + _77[0]) + _100[0]) + _120[0]) + _140[0];
+    vec4 _144 = (((_63[1] + _77[1]) + _100[1]) + _120[1]) + _140[1];
+    vec4 _146 = (((_63[2] + _77[2]) + _100[2]) + _120[2]) + _140[2];
+    vec4 _156 = vec4(vec4(vertexPosition, 1.0) * mat3x4(_142, _144, _146), 1.0);
+    vec4 _159 = matModel * _156;
+    pass_TEXCOORD0 = _159.xyz;
     pass_TEXCOORD1 = vertexTexCoord;
     pass_TEXCOORD2 = vertexColor;
-    pass_TEXCOORD3 = normalize((matNormal * vec4(vertexNormal * mat3(_139.xyz, _141.xyz, _143.xyz), 0.0)).xyz) * length(vertexNormal);
-    pass_TEXCOORD4 = lightViewProj * _156;
-    gl_Position = mvp * _153;
+    pass_TEXCOORD3 = normalize((matNormal * vec4(vertexNormal * mat3(_142.xyz, _144.xyz, _146.xyz), 0.0)).xyz) * length(vertexNormal);
+    pass_TEXCOORD4 = lightViewProj * _159;
+    pass_TEXCOORD5 = vertexTexCoord2;
+    gl_Position = mvp * _156;
 }

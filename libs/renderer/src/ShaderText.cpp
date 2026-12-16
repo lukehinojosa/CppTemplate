@@ -13,6 +13,7 @@ namespace renderer
     {
         constexpr std::size_t MOST_LINES = 10000;
         constexpr std::string_view BEGINNING = "gpu-shader";
+        constexpr std::string_view RAYS_BEGINNING = "rays-shader"; // Of a second part, with a description of its own
 
         // Goes through a .gpu file a word at a time
         struct Reader
@@ -114,7 +115,7 @@ namespace renderer
 
         std::string_view getName(Code code)
         {
-            return code == Code::DXIL ? "dxil" : code == Code::SPIRV ? "spirv" : "spirv-both-eyes";
+            return code == Code::DXIL ? "dxil" : code == Code::SPIRV_BOTH_EYES ? "spirv-both-eyes" : "spirv";
         }
 
         // False for a line that shouldn't be there
@@ -152,8 +153,9 @@ namespace renderer
         CORE_ASSERT(half <= FRAGMENT);
         CORE_ASSERT(code.empty());
         const std::string_view text = pText != nullptr ? pText : "";
-        const std::size_t start = text.find(BEGINNING);
-        Reader reader{ start != std::string_view::npos ? text.substr(start + BEGINNING.size()) : "" };
+        const std::string_view beginning = wanted == Code::SPIRV_RAYS ? RAYS_BEGINNING : BEGINNING;
+        const std::size_t start = text.find(beginning);
+        Reader reader{ start != std::string_view::npos ? text.substr(start + beginning.size()) : "" };
         if (reader.word() != (half == VERTEX ? "vert" : "frag"))
         {
             return false;

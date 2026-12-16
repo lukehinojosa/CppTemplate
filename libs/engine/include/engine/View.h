@@ -17,7 +17,8 @@ namespace engine
         Matrix view{}; // From the world to the eye
         Matrix projection{};
         Vector3 position{}; // Where the eye is in the world
-    Vector3 head{}; // Between a headset's eyes, for what should look the same to both. Otherwise the same as position.
+        Vector3 head{}; // Between a headset's eyes, for what should look the same to both. Otherwise the same as position.
+        bool isUnbounded = false; // Colours can be brighter than white, as screen effects come after
         bool isBothEyes = false; // Of a headset, drawn at once. The eye is then between them, and sees what either does.
     };
 

@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 
 #include <raylib.h>
 
@@ -118,11 +119,14 @@ namespace engine
     {
         mObjects.clear();
         mParts.clear();
+        mSeen.clear();
         mLights.clear();
+        mRooms.clear();
         mHasSun = false;
         mScenery.setTriangles({}, {});
         mBox = {};
         mpModel.reset();
+        mBakedLight.unload();
     }
 
     bool Level::load(const std::string& path)
@@ -136,9 +140,14 @@ namespace engine
         Reader(*this, file.get()).read();
         placeBodies();
         measure();
+        if (!mBakedLight.load(path))
+        {
+            TraceLog(LOG_INFO, "LEVEL: %s has no baked light", path.c_str());
+        }
         if (IsWindowReady() && !mParts.empty())
         {
             mpModel = std::make_unique<Model>(path);
+            mSeen.reserve(mParts.size());
             if (!CORE_ASSERT(mpModel->getPartCount() == mParts.size()))
             {
                 mpModel.reset();
@@ -297,7 +306,11 @@ namespace engine
         {
             if (object.pBody != nullptr)
             {
-                const Quaternion turn = slerp(object.lastTurn, object.nextTurn, alpha);
+                // What stays still does so exactly, as Lighting::renderPaths() starts again at the slightest change
+                const Quaternion& last = object.lastTurn;
+                const Quaternion& next = object.nextTurn;
+                const bool isTurning = last.x != next.x || last.y != next.y || last.z != next.z || last.w != next.w;
+                const Quaternion turn = isTurning ? slerp(last, next, alpha) : next;
                 const Vector3 position = lerp(object.lastPosition, object.nextPosition, alpha) - rotate(object.middle, turn);
                 object.setPlace(makeRotation(turn) * makeTranslation(position));
             }
@@ -312,24 +325,53 @@ namespace engine
         }
     }
 
-    void Level::draw(const Shader& shader, const Frustum* pSeen) const
+    void Level::sortSeen(const Lighting& lighting, const Frustum* pSeen) const
+    {
+        CORE_ASSERT(mSeen.capacity() >= mParts.size());
+        mSeen.clear();
+        for (std::size_t i = 0; i < mParts.size(); i++)
+        {
+            const Part& part = mParts[i];
+            const LevelObject& object = mObjects[(std::size_t)part.object];
+            const Vector3 middle = transform(part.middle, object.place);
+            const bool isLeftOut = object.isHidden || (object.isUnreflected && lighting.isReflecting());
+            if (isLeftOut || (pSeen != nullptr && !pSeen->canSee(middle, part.radius)))
+            {
+                continue;
+            }
+            // Large things such as the ground are mostly behind others. What has holes can't hide anything early, so it's last.
+            const float furthest = distance(middle, lighting.getEye()) + part.radius;
+            mSeen.push_back({ mpModel->hasHoles(i) ? std::numeric_limits<float>::max() : furthest, i });
+        }
+        if (!lighting.isCasting())
+        {
+            std::sort(mSeen.begin(), mSeen.end(), [](const Seen& a, const Seen& b) { return a.order != b.order ? a.order < b.order : a.part < b.part; });
+        }
+        CORE_ASSERT(mSeen.size() <= mParts.size());
+    }
+
+    void Level::draw(const Lighting& lighting, const Frustum* pSeen) const
     {
         if (mpModel == nullptr)
         {
             return;
         }
         CORE_ASSERT(mpModel->getPartCount() == mParts.size());
-        for (std::size_t i = 0; i < mParts.size(); i++)
+        const Shader& shader = lighting.getShader();
+        sortSeen(lighting, pSeen);
+        for (const Seen& seen : mSeen)
         {
-            const Part& part = mParts[i];
+            const Part& part = mParts[seen.part];
             const LevelObject& object = mObjects[(std::size_t)part.object];
-            if (object.isHidden || (pSeen != nullptr && !pSeen->canSee(transform(part.middle, object.place), part.radius)))
+            const bool isBaked = part.hasBakedPlaces && !object.hasLeft && lighting.pBakedLight == &mBakedLight && mBakedLight.isLoaded();
+            if (!isBaked)
             {
-                continue;
+                lighting.lightFor(shader, transform(part.middle, object.place));
             }
             // Left exactly as it was made where it can be, so no gaps show between neighbours
-            mpModel->drawPart(i, object.hasLeft ? object.toOwn * object.place : makeIdentity(), shader);
+            mpModel->drawPart(seen.part, object.hasLeft ? object.toOwn * object.place : makeIdentity(), shader, WHITE, { isBaked, object.isLamp });
         }
+        lighting.lightForRest(shader);
     }
 
     void Level::setUpLights(Lighting& lighting) const
@@ -338,13 +380,9 @@ namespace engine
         {
             lighting.sun = mSun;
         }
-        if (mLights.size() > (std::size_t)Lighting::MAX_POINT_LIGHTS)
-        {
-            TraceLog(LOG_WARNING, "LEVEL: it has %d lights, and only the first %d shine", (int)mLights.size(), Lighting::MAX_POINT_LIGHTS);
-        }
-        const std::size_t count = std::min(mLights.size(), (std::size_t)Lighting::MAX_POINT_LIGHTS);
-        lighting.pointLights.assign(mLights.begin(), mLights.begin() + (std::ptrdiff_t)count);
-        CORE_ASSERT(lighting.pointLights.size() <= mLights.size());
+        lighting.lights = mLights;
+        lighting.pBakedLight = mBakedLight.isLoaded() ? &mBakedLight : nullptr;
+        CORE_ASSERT(lighting.lights.size() == mLights.size());
     }
 
     LevelObject* Level::find(const std::string& name)

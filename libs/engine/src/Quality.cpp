@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 
+#include "Platform.h"
 #include "core/Assert.h"
 
 namespace engine
@@ -41,20 +42,36 @@ namespace engine
         constexpr int MOST_CHECKS_BETWEEN = 60; // After which the readings have stopped
 
         constexpr std::array<QualityLevel, 3> LEVELS = { QualityLevel::LOW, QualityLevel::MEDIUM, QualityLevel::HIGH };
+
+        Quality makeForComputer(QualityLevel level)
+        {
+            switch (level)
+            {
+            case QualityLevel::LOW:
+                return { QualityLevel::LOW, 0.7f, true, 2, Foveation::LOW, true, 1024, 0, 8, 256, false, false, true, 300.0f, {} };
+            case QualityLevel::MEDIUM:
+                return { QualityLevel::MEDIUM, 0.85f, true, 4, Foveation::LOW, true, 1024, 2048, 16, 512, true, true, false, 1000.0f, {} };
+            case QualityLevel::HIGH:
+                break;
+            }
+            return {};
+        }
     }
 
     Quality makeQuality(QualityLevel level)
     {
-        switch (level)
+        Quality quality = makeForComputer(level);
+        if (platform::isTouchPrimary())
         {
-        case QualityLevel::LOW:
-            return { QualityLevel::LOW, 0.7f, true, 2, Foveation::LOW, true, 1024, 300.0f };
-        case QualityLevel::MEDIUM:
-            return { QualityLevel::MEDIUM, 0.85f, true, 4, Foveation::LOW, true, 1024, 1000.0f };
-        case QualityLevel::HIGH:
-            break;
+            quality.hasPlainLight = true;
+            quality.lightShadowMapSize = 0;
+            quality.lightsAtOnce = 8;
+            quality.reflectionSize = std::min(quality.reflectionSize, 256);
+            quality.hasNooks = false;
         }
-        return {};
+        CORE_ASSERT(quality.level == level);
+        CORE_ASSERT(quality.lightsAtOnce > 0);
+        return quality;
     }
 
     const char* getName(QualityLevel level)

@@ -51,6 +51,7 @@ namespace renderer
     {
         SPIRV,
         SPIRV_BOTH_EYES, // Draws two pictures at once. Only vertex halves have it.
+        SPIRV_RAYS, // Follows rays. Only some fragment halves have it, and it can be given more than the others.
         DXIL
     };
 

@@ -14,6 +14,7 @@ namespace engine
     class Animator;
     class Font3D;
     class Lighting;
+    struct Light;
     class Skeleton;
     struct View;
 
@@ -75,6 +76,8 @@ namespace engine
         void unload();
 
     private:
+        void outline(const Light& light, GizmoStyle style);
+
         struct Life
         {
             double until = 0.0;

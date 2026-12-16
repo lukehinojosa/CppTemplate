@@ -214,6 +214,7 @@ namespace renderer
         bool writesAlpha = true;
         bool isAlwaysInFront = false; // Whatever the depth says, though its own is still written
         bool isWireframe = false;
+        bool followsRays = false; // See Rays.h
         Cull cull = Cull::BACK; // Fronts are counterclockwise
         bool hasScissor = false;
         Region scissor;

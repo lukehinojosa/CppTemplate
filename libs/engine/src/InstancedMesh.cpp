@@ -4,7 +4,9 @@
 #include <cmath>
 #include <utility>
 
+#include "RayScene.h"
 #include "RaylibResources.h"
+#include "SurfaceValues.h"
 #include "engine/Frustum.h"
 #include "engine/Lighting.h"
 #include "core/Assert.h"
@@ -77,6 +79,7 @@ namespace engine
         mMesh = Mesh();
         mpLighting = nullptr;
         mGroups.clear();
+        mCopies.clear();
         mBuffer = 0;
         mLocation = -1;
         mCount = 0;
@@ -118,6 +121,7 @@ namespace engine
         }
         mCount = 0;
         mGroups.clear();
+        mCopies.clear();
         mLocation = mpLighting != nullptr ? toRaylib(&mpLighting->getInstancedShader()).locs[SHADER_LOC_VERTEX_INSTANCETRANSFORM] : -1;
         if (copies.empty() || mLocation < 0 || !mMesh.isLoaded())
         {
@@ -146,6 +150,10 @@ namespace engine
         }
         mBuffer = rlLoadVertexBuffer(data.data(), (int)(data.size() * sizeof(float)), false);
         mCount = (int)copies.size();
+        if (graphics::hasRays())
+        {
+            mCopies = std::move(sorted);
+        }
     }
 
     void InstancedMesh::connectCopies(int first) const
@@ -194,6 +202,11 @@ namespace engine
         {
             return;
         }
+        if (RayScene* pScene = RayScene::getGathering())
+        {
+            pScene->addCopies(mMesh.getData()->mesh, mCopies, mSurface);
+            return;
+        }
         rlDrawRenderBatchActive();
         const Matrix toPicture = rlGetMatrixTransform() * rlGetMatrixModelview() * rlGetMatrixProjection();
         const int slot = 0;
@@ -203,6 +216,7 @@ namespace engine
         SetShaderValueMatrix(shader, shader.locs[SHADER_LOC_MATRIX_MODEL], rlGetMatrixTransform());
         SetShaderValue(shader, shader.locs[SHADER_LOC_COLOR_DIFFUSE], white, SHADER_UNIFORM_VEC4);
         SetShaderValue(shader, shader.locs[SHADER_LOC_MAP_DIFFUSE], &slot, SHADER_UNIFORM_INT);
+        sendSurface(&mpLighting->getInstancedShader(), mSurface);
 
         rlEnableShader(shader.id);
         rlActiveTextureSlot(slot);

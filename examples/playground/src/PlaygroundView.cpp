@@ -151,7 +151,7 @@ void PlaygroundGame::drawSolids(const engine::Frustum* pSeen)
 {
     CORE_ASSERT(mBallMesh.isLoaded());
     engine::setBlend(engine::Blend::NONE); // Everything here is solid
-    mLevel.draw(mLighting.getShader(), pSeen);
+    mLevel.draw(mLighting, pSeen);
     for (const Ball& ball : mBalls)
     {
         if (ball.isInPlay)
@@ -167,8 +167,15 @@ void PlaygroundGame::drawSolids(const engine::Frustum* pSeen)
 
 void PlaygroundGame::onRenderOffscreen()
 {
+    mLighting.setPlain(getQuality().hasPlainLight);
     mLighting.setShadowMapSize(getQuality().shadowMapSize);
-    mLighting.renderShadows(mPlayer.getFeet(), [this]() { drawSolids(nullptr); });
+    mLighting.setLightShadowMapSize(getQuality().lightShadowMapSize);
+    mLighting.lightsAtOnce = getQuality().lightsAtOnce;
+    mLighting.surroundings = mSky.getSurroundings(mLighting.sun.direction);
+    mLighting.renderShadows(mPlayer.getFeet(), [this]() { drawSolids(&mLighting.getCasterFrustum()); });
+    mLighting.renderNooks(getQuality().hasNooks ? getMainView() : engine::View{}, [this]() { drawSolids(&mLighting.getCasterFrustum()); });
+    mLighting.rays = getQuality().rays;
+    mLighting.renderRays(getMainView(), [this]() { drawSolids(&mLighting.getCasterFrustum()); });
 }
 
 void PlaygroundGame::onDraw3D()
@@ -176,7 +183,7 @@ void PlaygroundGame::onDraw3D()
     const engine::View& view = getView();
     CORE_ASSERT(view.projection.m0 != 0.0f);
     CORE_ASSERT(!mLighting.isCasting());
-    mLighting.apply(view.position);
+    mLighting.apply(view);
     const engine::Frustum seen(view.view * view.projection);
     drawSolids(&seen);
     mSky.draw(mLighting.sun.direction);

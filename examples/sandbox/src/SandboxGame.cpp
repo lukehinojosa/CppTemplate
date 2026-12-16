@@ -83,7 +83,7 @@ void SandboxGame::onInit()
         engine::logWarning("Couldn't start the lighting");
     }
     mLighting.shadowExtent = 65.0f;
-    mLighting.pointLights.push_back(engine::PointLight{ {}, { 255, 150, 60, 255 }, 1.5f, 14.0f });
+    mLighting.lights.push_back(engine::Light{ {}, { 255, 150, 60, 255 }, 6.0f, 18.0f });
     if (!mSky.init())
     {
         engine::logWarning("Couldn't start the sky");
@@ -399,7 +399,7 @@ void SandboxGame::onUpdate(double frameDt, double alpha)
 void SandboxGame::onRenderOffscreen()
 {
     CORE_ASSERT(mTimeOfDay >= 0.0f && mTimeOfDay <= 1.0f);
-    if (!CORE_ASSERT(!mLighting.pointLights.empty()))
+    if (!CORE_ASSERT(!mLighting.lights.empty()))
     {
         return;
     }
@@ -408,13 +408,16 @@ void SandboxGame::onRenderOffscreen()
     float sunlight = std::clamp(sunDirection.y * 4.0f, 0.0f, 1.0f);
     mLighting.sun.direction = sunDirection;
     mLighting.sun.intensity = sunlight;
-    mLighting.ambient = 0.06f + 0.22f * sunlight;
-    mLighting.pointLights[0].position = mRenderPosition + engine::Vector3{ 0.0f, 1.5f, 0.0f };
+    mLighting.surroundings = mSky.getSurroundings(sunDirection);
+    mLighting.lights[0].position = mRenderPosition + engine::Vector3{ 0.0f, 1.5f, 0.0f };
 
     // No sun shadows at night; the cube's point light still lights the scene
+    mLighting.setPlain(getQuality().hasPlainLight);
     mLighting.setShadowMapSize(getQuality().shadowMapSize);
     mLighting.shadowsEnabled = mShadows && sunlight > 0.0f;
     mLighting.renderShadows({ 0.0f, 0.0f, 0.0f }, [this]() { drawScene(); });
+    mLighting.rays = getQuality().rays;
+    mLighting.renderRays(getMainView(), [this]() { drawScene(); });
 }
 
 void SandboxGame::drawSolid(const engine::Mesh& mesh, const engine::Matrix& transform, engine::Color color) const
@@ -1000,7 +1003,7 @@ void SandboxGame::onDraw3D()
 {
     CORE_ASSERT(mConvexMeshes.size() == mConvexShapes.size());
     CORE_ASSERT(mCube.isLoaded());
-    mLighting.apply(getView().position);
+    mLighting.apply(getView());
     drawScene();
     mSky.draw(getSunDirection());
 
@@ -1089,6 +1092,7 @@ void SandboxGame::drawQualityGui()
         quality.autoResolution = before.autoResolution;
         quality.foveation = before.foveation;
         quality.sharpening = before.sharpening;
+        quality.rays = before.rays;
         setQuality(quality);
     }
     if (ImGui::Checkbox("Auto resolution", &quality.autoResolution))

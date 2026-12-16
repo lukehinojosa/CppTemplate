@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "Rays.h"
+
 namespace engine
 {
     enum class QualityLevel
@@ -21,7 +23,8 @@ namespace engine
     };
 
     // What can be turned down on slower machines. Start from makeQuality() and change what you like. Game looks after
-    // everything here but the shadows, which a game passes on to its own Lighting.
+    // everything here but the shadows, which a game passes on to its own Lighting. On phones, and headsets that run games by
+    // themselves, every level starts with the plainer light.
     struct Quality
     {
         QualityLevel level = QualityLevel::HIGH; // The one it started as, for showing in a menu
@@ -31,7 +34,14 @@ namespace engine
         Foveation foveation = Foveation::LOW; // For Quest apps. More saves time, but edges look stepped nearer the middle.
         bool sharpening = true; // Has a Quest sharpen the picture while Headset::setSharpPanel() is off
         int shadowMapSize = 2048; // For Lighting::setShadowMapSize(); 0 turns shadows off
+        int lightShadowMapSize = 4096; // For Lighting::setLightShadowMapSize(), shared by every light but the sun; 0 turns them off
+        int lightsAtOnce = 32; // For Lighting::lightsAtOnce
+        int reflectionSize = 1024; // For Lighting::setReflectionSize(); 0 turns them off
+        bool hasScreenEffects = true; // Game::getLook(), and light that's brighter than white. Never in a headset.
+        bool hasNooks = true; // For Lighting::renderNooks()
+        bool hasPlainLight = false; // For Lighting::setPlain()
         float drawDistance = 4000.0f; // Nothing further is drawn. Games can skip things beyond it to save more.
+        RayParts rays; // For Lighting::rays. Off at every level, as few graphics cards do them quickly.
     };
 
     constexpr float LOWEST_RESOLUTION = 0.5f;

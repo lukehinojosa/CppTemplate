@@ -2,21 +2,37 @@
 #include "engine/Graphics.h"
 
 #include "shaders/lit.frag.h"
+#include "shaders/lit_plain.frag.h"
+#include "shaders/lit_plain_holes.frag.h"
+#include "shaders/lit_plain_rooms.frag.h"
+#include "shaders/lit_plain_rooms_holes.frag.h"
 #include "shaders/lit.vert.h"
 #include "shaders/lit_animated.vert.h"
 #include "shaders/lit_instanced.vert.h"
 #include "shaders/shadow.frag.h"
 #include "shaders/shadow.vert.h"
 #include "shaders/shadow_animated.vert.h"
+#include "shaders/shadow_holes.frag.h"
+#include "shaders/shadow_holes.vert.h"
 #include "shaders/shadow_instanced.vert.h"
+#include "shaders/solid.frag.h"
+#include "shaders/solid_holes.frag.h"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
+#include <cstdint>
+#include <numeric>
+#include <span>
 
 #include <raylib.h>
 #include <rlgl.h>
 
+#include "RayScene.h"
+#include "RaylibResources.h"
 #include "core/Assert.h"
+#include "engine/View.h"
 
 namespace engine
 {
@@ -28,37 +44,132 @@ namespace engine
         constexpr double SHADOW_NEAR = 0.01;
         constexpr double SHADOW_FAR = 1000.0;
 
-        Vector3 colorToVector(Color color, float intensity)
+        // The rest of the lit shader's pictures that aren't a material's
+        constexpr int LIGHT_SHADOW_MAP_SLOT = 11;
+        constexpr int BAKED_MAP_SLOT = 12;
+        constexpr int NOOK_MAP_SLOT = 13;
+        constexpr int REFLECTION_MAP_SLOT = 14;
+        constexpr int RAY_MAP_SLOT = 6; // And the next three, which materials leave free
+
+        constexpr int NO_SOURCE = -2;
+        constexpr int SUN_SOURCE = -1;
+
+        // The shader is told the kind, the shadow and whether it's baked in one number
+        constexpr int KINDS = 4;
+        constexpr int BAKED = 64;
+        constexpr int CASTS = 128;
+        static_assert(KINDS * ((int)LightShadows::MOST + 1) <= BAKED);
+        constexpr float SMALLEST = 0.001f;
+
+        // Lights laid out the way the shader wants them
+        struct LightValues
         {
-            return { color.r / 255.0f * intensity, color.g / 255.0f * intensity, color.b / 255.0f * intensity };
+            std::array<Vector4, Lighting::MOST_LIGHTS> places{};
+            std::array<Vector4, Lighting::MOST_LIGHTS> colors{};
+            std::array<Vector4, Lighting::MOST_LIGHTS> aims{};
+            std::array<Vector4, Lighting::MOST_LIGHTS> sides{};
+        };
+
+        struct Candidate
+        {
+            std::size_t light = 0;
+            float importance = 0.0f;
+        };
+        using Candidates = core::FixedVector<Candidate, Lighting::MOST_LIGHTS>;
+
+        std::array<Vector4, 6> toValues(const LightCube& cube, float strength)
+        {
+            CORE_ASSERT(strength >= 0.0f);
+            std::array<Vector4, 6> values{};
+            std::transform(cube.begin(), cube.end(), values.begin(),
+                           [strength](Vector3 light) { return Vector4{ light.x * strength, light.y * strength, light.z * strength, 0.0f }; });
+            CORE_ASSERT(values[0].x >= 0.0f);
+            return values;
+        }
+
+        LightCube makeCube(const Surroundings& from)
+        {
+            CORE_ASSERT(from.above.y >= 0.0f && from.below.y >= 0.0f);
+            const Vector3 side = lerp(from.below, from.level, 0.6f);
+            return { side, side, lerp(from.level, from.above, 0.6f), from.below, side, side };
+        }
+
+        Vector4 join(Vector3 values, float last)
+        {
+            return { values.x, values.y, values.z, last };
+        }
+
+        // Keeps those that light up the most around the eye, in the order they're given
+        Candidates pickLights(std::span<const Light> lights, Vector3 eye, int most)
+        {
+            CORE_ASSERT(most >= 0 && most <= Lighting::MOST_LIGHTS);
+            Candidates picked;
+            for (std::size_t i = 0; i < lights.size(); i++)
+            {
+                const Light& light = lights[i];
+                CORE_ASSERT(light.intensity >= 0.0f && light.range >= 0.0f);
+                if (light.intensity <= 0.0f || most == 0)
+                {
+                    continue;
+                }
+                const float away = std::max(distance(light.position, eye) - light.range, 1.0f);
+                const Candidate next = { i, light.intensity / (away * away) };
+                if ((int)picked.size() < most)
+                {
+                    (void)picked.push(next); // Just checked for room
+                    continue;
+                }
+                const auto least = std::min_element(picked.begin(), picked.end(),
+                                                    [](const Candidate& a, const Candidate& b) { return a.importance < b.importance; });
+                if (least->importance < next.importance)
+                {
+                    *least = next;
+                }
+            }
+            return picked;
+        }
+
+        void addLight(LightValues& values, std::size_t place, const Light& light, int shadow, int marks)
+        {
+            CORE_ASSERT(place < values.places.size());
+            CORE_ASSERT(light.kind == LightKind::POINT || length(light.kind == LightKind::TUBE ? light.across : light.direction) > 0.0f);
+            const Vector3 ahead = length(light.direction) > 0.0f ? normalize(light.direction) : Vector3{ 0.0f, -1.0f, 0.0f };
+            values.places[place] = join(light.position, std::max(light.range, 0.1f));
+            values.colors[place] = join(toLight(light.color, light.intensity), (float)((int)light.kind + KINDS * (shadow + 1) + marks));
+            values.aims[place] = join(ahead, light.size);
+            if (light.kind == LightKind::SPOT)
+            {
+                CORE_ASSERT(light.outerAngle > 0.0f && light.outerAngle <= 80.0f);
+                const float outer = std::cos(toRadians(light.outerAngle));
+                const float inner = std::cos(toRadians(std::min(light.innerAngle, light.outerAngle - 0.1f)));
+                values.sides[place] = { outer, 1.0f / std::max(inner - outer, SMALLEST), 0.0f, 0.0f };
+                return;
+            }
+            Vector3 across = light.across;
+            if (light.kind == LightKind::PANEL)
+            {
+                // Square to where it faces, whatever it was given
+                across = across - ahead * dot(across, ahead);
+                across = length(across) > SMALLEST ? across : cross(ahead, Vector3{ 0.31f, 0.52f, 0.79f });
+            }
+            values.sides[place] = join(normalize(across) * std::max(light.area.x * 0.5f, SMALLEST), std::max(light.area.y * 0.5f, SMALLEST));
         }
     }
 
     namespace
     {
-        // Point lights laid out the way the shader wants them
-        struct PointLightValues
+        void setAround(const Shader& shader, const std::array<Vector4, 6>& cube)
         {
-            int count = 0;
-            Vector3 positions[Lighting::MAX_POINT_LIGHTS]{};
-            Vector3 colors[Lighting::MAX_POINT_LIGHTS]{};
-            float ranges[Lighting::MAX_POINT_LIGHTS]{};
-        };
-
-        PointLightValues collect(const std::vector<PointLight>& lights)
-        {
-            PointLightValues values;
-            values.count = std::min((int)lights.size(), Lighting::MAX_POINT_LIGHTS);
-            for (int i = 0; i < values.count; i++)
+            Surface holed;
+            holed.cutout = 1.0f;
+            for (const Shader* pShader : { &shader, pickShader(&shader, holed) })
             {
-                const PointLight& light = lights[i];
-                CORE_ASSERT(light.range >= 0.0f);
-                CORE_ASSERT(light.intensity >= 0.0f);
-                values.positions[i] = light.position;
-                values.colors[i] = colorToVector(light.color, light.intensity);
-                values.ranges[i] = std::max(light.range, 0.01f);
+                const int uniform = findUniformInUse(*pShader, "ambientCube");
+                if (uniform >= 0)
+                {
+                    SetShaderValueV(toRaylib(pShader), uniform, cube.data(), SHADER_UNIFORM_VEC4, (int)cube.size());
+                }
             }
-            return values;
         }
     }
 
@@ -73,21 +184,71 @@ namespace engine
                         Shader(shaders::LIT_ANIMATED_VERT, shaders::LIT_FRAG) };
         mCasterShaders = { Shader(shaders::SHADOW_VERT, shaders::SHADOW_FRAG), Shader(shaders::SHADOW_INSTANCED_VERT, shaders::SHADOW_FRAG),
                            Shader(shaders::SHADOW_ANIMATED_VERT, shaders::SHADOW_FRAG) };
-        if (!mLitShaders.areLoaded() || !mCasterShaders.areLoaded())
+        mHoledCaster = Shader(shaders::SHADOW_HOLES_VERT, shaders::SHADOW_HOLES_FRAG);
+        if (!mLitShaders.areLoaded() || !mCasterShaders.areLoaded() || !mHoledCaster.isLoaded())
         {
             return false;
         }
+        useForHoles(mCasterShaders.plain, mHoledCaster);
         mLightViewProj = makeIdentity();
-        // Even with shadows off, as it can't share a slot with ordinary textures
-        for (Shader* pShader : { &mLitShaders.plain, &mLitShaders.instanced, &mLitShaders.animated })
-        {
-            pShader->set("shadowMap", SHADOW_MAP_SLOT);
-        }
+        setSlots(mLitShaders);
         if (shadowMapSize > 0)
         {
             createShadowMap(shadowMapSize);
         }
         return true;
+    }
+
+    void Lighting::setSlots(Shaders& shaders)
+    {
+        CORE_ASSERT(shaders.areLoaded());
+        // Even with shadows off, as they can't share a slot with ordinary textures
+        for (Shader* pShader : { &shaders.plain, &shaders.instanced, &shaders.animated })
+        {
+            CORE_ASSERT(pShader->isLoaded());
+            pShader->set("shadowMap", SHADOW_MAP_SLOT);
+            pShader->set("lightShadowMap", LIGHT_SHADOW_MAP_SLOT);
+            pShader->set("bakedMap", BAKED_MAP_SLOT);
+            pShader->set("nookMap", NOOK_MAP_SLOT);
+            pShader->set("reflectionMap", REFLECTION_MAP_SLOT);
+            pShader->set("rayShadowMap", RAY_MAP_SLOT);
+            pShader->set("moreRayShadowMap", RAY_MAP_SLOT + 1);
+            pShader->set("bounceMap", RAY_MAP_SLOT + 2);
+            pShader->set("raySolidMap", RAY_MAP_SLOT + 3);
+        }
+    }
+
+    bool Lighting::loadPlain(PlainShaders& made, const char* pSolid, const char* pHoled)
+    {
+        CORE_ASSERT(pSolid != nullptr && pHoled != nullptr);
+        if (made.solid.areLoaded() && made.holed.areLoaded())
+        {
+            return true;
+        }
+        made.solid = { Shader(shaders::LIT_VERT, pSolid), Shader(shaders::LIT_INSTANCED_VERT, pSolid), Shader(shaders::LIT_ANIMATED_VERT, pSolid) };
+        made.holed = { Shader(shaders::LIT_VERT, pHoled), Shader(shaders::LIT_INSTANCED_VERT, pHoled), Shader(shaders::LIT_ANIMATED_VERT, pHoled) };
+        if (!CORE_ASSERT(made.solid.areLoaded() && made.holed.areLoaded()))
+        {
+            return false;
+        }
+        setSlots(made.solid);
+        setSlots(made.holed);
+        useForHoles(made.solid.plain, made.holed.plain);
+        useForHoles(made.solid.instanced, made.holed.instanced);
+        useForHoles(made.solid.animated, made.holed.animated);
+        return true;
+    }
+
+    void Lighting::setPlain(bool isPlain)
+    {
+        CORE_ASSERT(mLitShaders.areLoaded());
+        CORE_ASSERT(!mIsCasting);
+        if (isPlain && !loadPlain(mPlainShaders[0], shaders::LIT_PLAIN_FRAG, shaders::LIT_PLAIN_HOLES_FRAG))
+        {
+            return;
+        }
+        mIsPlain = isPlain;
+        mHasRays = mHasRays && !isPlain;
     }
 
     void Lighting::createShadowMap(int size)
@@ -125,6 +286,14 @@ namespace engine
         }
     }
 
+    void Lighting::setLightShadowMapSize(int size)
+    {
+        if (CORE_ASSERT(!mIsCasting) && CORE_ASSERT(size >= 0))
+        {
+            mLightShadows.setSize(size);
+        }
+    }
+
     void Lighting::unloadShadowMap()
     {
         CORE_ASSERT(!mHasShadowMap || mShadowMap.id != 0);
@@ -141,8 +310,20 @@ namespace engine
     void Lighting::unload()
     {
         unloadShadowMap();
+        mLightShadows.unload();
+        mNooks.unload();
+        mReflections.unload();
+        mRays.unload();
+        mPaths.unload();
+        mHasRays = false;
         mLitShaders = {};
+        mPlainShaders = {};
+        mPlainInUse = 0;
+        mIsPlain = false;
         mCasterShaders = {};
+        mSolidShaders = {};
+        mHoledCaster = {};
+        mHoledSolid = {};
     }
 
     bool Lighting::beginShadowPass(Vector3 focus)
@@ -155,7 +336,7 @@ namespace engine
         {
             return false;
         }
-        if (!mHasShadowMap || !shadowsEnabled)
+        if (!mHasShadowMap || !shadowsEnabled || hasRayShadows())
         {
             return false;
         }
@@ -181,7 +362,9 @@ namespace engine
         BeginMode3D(lightCamera);
         rlSetClipPlanes(nearPlane, farPlane);
         mLightViewProj = rlGetMatrixModelview() * rlGetMatrixProjection();
+        mCasterFrustum = Frustum(mLightViewProj);
         mIsCasting = true;
+        mIsSun = true;
         return true;
     }
 
@@ -194,38 +377,311 @@ namespace engine
         EndMode3D();
         EndTextureMode();
         mIsCasting = false;
+        mIsSun = false;
     }
 
-    Vector3 Lighting::getAmbientLight() const
+    void Lighting::beginLightShadow(std::size_t picture)
     {
-        return ambientColor.a == 0 ? colorToVector(sun.color, sun.intensity * ambient) : colorToVector(ambientColor, ambient);
+        CORE_ASSERT(!mIsCasting);
+        // As with the sun's, it can't be read while it's drawn into
+        rlActiveTextureSlot(LIGHT_SHADOW_MAP_SLOT);
+        rlDisableTexture();
+        rlActiveTextureSlot(0);
+        mLightShadows.beginPicture(picture);
+        mCasterFrustum = Frustum(rlGetMatrixModelview() * rlGetMatrixProjection());
+        mIsCasting = true;
+        CORE_ASSERT(!mIsSun);
     }
 
-    void Lighting::uploadTo(Shader& shader, Vector3 eye) const
+    void Lighting::endLightShadow()
+    {
+        CORE_ASSERT(mIsCasting);
+        mLightShadows.endPicture();
+        mIsCasting = false;
+    }
+
+    bool Lighting::beginNooks(const View& view)
+    {
+        CORE_ASSERT(!mIsCasting);
+        rlActiveTextureSlot(NOOK_MAP_SLOT);
+        rlDisableTexture();
+        rlActiveTextureSlot(0);
+        mIsCasting = mNooks.begin(view);
+        mCasterFrustum = Frustum(view.view * view.projection);
+        return mIsCasting;
+    }
+
+    void Lighting::endNooks()
+    {
+        CORE_ASSERT(mIsCasting);
+        mNooks.end();
+        mIsCasting = false;
+    }
+
+    const View& Lighting::beginReflection(std::size_t picture)
+    {
+        CORE_ASSERT(!mIsCasting);
+        mKeptExposure = exposure;
+        mIsReflecting = true;
+        exposure = 1.0f; // It's applied to what reflects them
+        CORE_ASSERT(mKeptExposure >= 0.0f);
+        return mReflections.beginPicture(picture);
+    }
+
+    void Lighting::endReflection(std::size_t picture)
+    {
+        CORE_ASSERT(!mIsCasting);
+        exposure = mKeptExposure;
+        mIsReflecting = false;
+        // It can't be read while the blurrier ones are drawn into it
+        rlActiveTextureSlot(REFLECTION_MAP_SLOT);
+        rlDisableTexture();
+        rlActiveTextureSlot(0);
+        mReflections.endPicture(picture);
+        CORE_ASSERT(exposure >= 0.0f);
+    }
+
+    bool Lighting::canFollowRays()
+    {
+        return graphics::hasRays();
+    }
+
+    bool Lighting::beginGathering()
+    {
+        CORE_ASSERT(!mIsCasting);
+        if (!canFollowRays() || mIsPlain)
+        {
+            return false;
+        }
+        mRays.getScene().begin();
+        Matrix everything{};
+        everything.m15 = 1.0f;
+        mCasterFrustum = Frustum(everything);
+        mIsCasting = true;
+        return true;
+    }
+
+    void Lighting::endGathering()
+    {
+        CORE_ASSERT(mIsCasting);
+        mRays.getScene().end();
+        mIsCasting = false;
+        mHasRays = !mRays.getScene().isEmpty();
+    }
+
+    void Lighting::pickSources(Vector3 eye)
+    {
+        const Candidates picked = pickLights(lights, eye, std::clamp(lightsAtOnce, 0, MOST_LIGHTS));
+        std::array<Candidate, MOST_LIGHTS> casting{};
+        const auto end = std::copy_if(picked.begin(), picked.end(), casting.begin(), [this](const Candidate& each) { return lights[each.light].castsShadows; });
+        const std::size_t count = std::min((std::size_t)(end - casting.begin()), mSources.size() - 1);
+        std::partial_sort(casting.begin(), casting.begin() + (std::ptrdiff_t)count, end,
+                          [](const Candidate& a, const Candidate& b) { return a.importance > b.importance; });
+        // In the order they're in, so each stays in its place from frame to frame
+        std::sort(casting.begin(), casting.begin() + (std::ptrdiff_t)count, [](const Candidate& a, const Candidate& b) { return a.light < b.light; });
+        std::array<int, Rays::MOST_SOURCES> sources{};
+        sources.fill(NO_SOURCE);
+        sources[0] = sun.intensity > 0.0f ? SUN_SOURCE : NO_SOURCE;
+        std::transform(casting.begin(), casting.begin() + (std::ptrdiff_t)count, sources.begin() + 1, [](const Candidate& each) { return (int)each.light; });
+        if (sources != mSources)
+        {
+            mRays.forgetShadows(); // They were other lights'
+        }
+        mSources = sources;
+        CORE_ASSERT(count < mSources.size());
+        CORE_ASSERT(mSources[0] == SUN_SOURCE || mSources[0] == NO_SOURCE);
+    }
+
+    bool Lighting::beginRays(const View& view)
+    {
+        CORE_ASSERT(!mIsCasting);
+        for (int i = 0; i < 4; i++)
+        {
+            rlActiveTextureSlot(RAY_MAP_SLOT + i);
+            rlDisableTexture();
+        }
+        rlActiveTextureSlot(0);
+        if (!rays.hasShadows && !rays.hasBounces)
+        {
+            mRays.forget();
+            return false; // Reflections are followed while drawing
+        }
+        if (!mSolidShaders.areLoaded())
+        {
+            mSolidShaders = { Shader(shaders::SHADOW_VERT, shaders::SOLID_FRAG), Shader(shaders::SHADOW_INSTANCED_VERT, shaders::SOLID_FRAG),
+                              Shader(shaders::SHADOW_ANIMATED_VERT, shaders::SOLID_FRAG) };
+            mHoledSolid = Shader(shaders::SHADOW_HOLES_VERT, shaders::SOLID_HOLES_FRAG);
+            if (!mSolidShaders.areLoaded() || !mHoledSolid.isLoaded())
+            {
+                return false;
+            }
+            useForHoles(mSolidShaders.plain, mHoledSolid);
+        }
+        const std::array<Shader*, 4> shaders = { &mSolidShaders.plain, &mSolidShaders.instanced, &mSolidShaders.animated, &mHoledSolid };
+        mIsCasting = mRays.beginSolids(view, shaders);
+        mIsFacing = mIsCasting;
+        mCasterFrustum = Frustum(view.view * view.projection);
+        return mIsCasting;
+    }
+
+    void Lighting::endRays(const View& view)
+    {
+        CORE_ASSERT(mIsCasting);
+        mRays.endSolids();
+        mIsCasting = false;
+        mIsFacing = false;
+        mAround = hasBakedLight() ? pBakedLight->measure(view.position) : makeCube(surroundings);
+        graphics::followRays(true);
+        if (hasRayShadows())
+        {
+            pickSources(view.position);
+            uploadTo(mRays.getShadowShader(), view);
+            // The shader knows lamps by their place among those picked
+            const Candidates picked = pickLights(lights, view.position, std::clamp(lightsAtOnce, 0, MOST_LIGHTS));
+            std::array<int, Rays::MOST_SOURCES> places = mSources;
+            for (int& place : places)
+            {
+                const auto found = std::find_if(picked.begin(), picked.end(), [place](const Candidate& each) { return (int)each.light == place; });
+                place = place >= 0 ? (int)(found - picked.begin()) : place;
+            }
+            mRays.traceShadows(places);
+        }
+        if (rays.hasBounces)
+        {
+            uploadTo(mRays.getBounceShader(), view);
+            mRays.traceBounces(hasBakedLight() ? pBakedLight->getPicture() : TextureHandle{});
+        }
+        graphics::followRays(false);
+    }
+
+    void Lighting::addPaths(const View& view)
+    {
+        CORE_ASSERT(!mIsCasting);
+        mAround = makeCube(surroundings);
+        const auto mixIn = [](std::uint64_t hash, std::span<const float> values)
+        {
+            return std::accumulate(values.begin(), values.end(), hash,
+                                   [](std::uint64_t so, float value) { return (so ^ std::bit_cast<std::uint32_t>(value)) * 1099511628211u; });
+        };
+        std::uint64_t hash = mixIn(mRays.getScene().getHash(), std::array{ sun.direction.x, sun.direction.y, sun.direction.z, sun.intensity, sun.size, ambient,
+                                                                         surroundings.above.x, surroundings.level.x, surroundings.below.x });
+        for (const Light& light : lights)
+        {
+            hash = mixIn(hash, std::array{ light.position.x, light.position.y, light.position.z, light.direction.x, light.direction.y, light.direction.z,
+                                           light.intensity, light.range, light.size, (float)light.color.r, (float)light.color.g, (float)light.color.b });
+        }
+        if (!mHasRays || !mPaths.begin(view, hash))
+        {
+            return;
+        }
+        uploadTo(mPaths.getShader(), view);
+        graphics::followRays(true);
+        mPaths.add();
+        graphics::followRays(false);
+        CORE_ASSERT(mPaths.getFrames() > 0);
+    }
+
+    void Lighting::drawPaths(const View& view)
+    {
+        CORE_ASSERT(!mIsCasting);
+        CORE_ASSERT(exposure >= 0.0f);
+        mPaths.draw(view, exposure);
+    }
+
+    void Lighting::uploadRays(Shader& shader) const
+    {
+        CORE_ASSERT(shader.isLoaded());
+        CORE_ASSERT(sun.size >= 0.0f);
+        const int parts = mHasRays ? (hasRayShadows() ? 1 : 0) + (rays.hasReflections ? 2 : 0) + (rays.hasBounces ? 4 : 0) : 0;
+        shader.set("rayParts", parts);
+        shader.set("raySeed", mRays.getSeed());
+        shader.set("sunSize", toRadians(sun.size * 0.5f));
+        shader.set("openAbove", surroundings.above * ambient);
+        shader.set("openLevel", surroundings.level * ambient);
+        shader.set("openBelow", surroundings.below * ambient);
+    }
+
+    void Lighting::uploadLights(Shader& shader, Vector3 eye) const
+    {
+        const Candidates picked = pickLights(lights, eye, std::clamp(lightsAtOnce, 0, MOST_LIGHTS));
+        LightValues values;
+        for (std::size_t i = 0; i < picked.size(); i++)
+        {
+            const std::size_t light = picked[i].light;
+            int shadow = mHasLightShadows ? mLightShadows.findPlace(light) : -1;
+            if (hasRayShadows())
+            {
+                const auto source = std::find(mSources.begin() + 1, mSources.end(), (int)light);
+                shadow = source != mSources.end() ? (int)(source - mSources.begin()) - 1 : -1;
+            }
+            const int marks = (lights[light].isBaked && hasBakedLight() ? BAKED : 0) + (lights[light].castsShadows && shadowsEnabled ? CASTS : 0);
+            addLight(values, i, lights[light], shadow, marks);
+        }
+        CORE_ASSERT(picked.size() <= lights.size());
+        shader.set("lightCount", (int)picked.size());
+        if (picked.empty())
+        {
+            return;
+        }
+        shader.set("lightPlace", std::span<const Vector4>(values.places.data(), picked.size()));
+        shader.set("lightColor", std::span<const Vector4>(values.colors.data(), picked.size()));
+        shader.set("lightAim", std::span<const Vector4>(values.aims.data(), picked.size()));
+        shader.set("lightSide", std::span<const Vector4>(values.sides.data(), picked.size()));
+        mLightShadows.upload(shader);
+    }
+
+    void Lighting::uploadSurroundings(Shader& shader) const
+    {
+        CORE_ASSERT(ambient >= 0.0f);
+        CORE_ASSERT(shader.isLoaded());
+        const std::array<Vector4, 6> cube = toValues(mAround, ambient);
+        shader.set("ambientCube", std::span<const Vector4>(cube));
+        const bool isBaked = hasBakedLight();
+        shader.set("skyAbove", surroundings.above);
+        shader.set("skyLevel", surroundings.level);
+        shader.set("skyBelow", surroundings.below);
+        shader.set("bakedRange", isBaked ? pBakedLight->getRange() * ambient : 0.0f);
+    }
+
+    void Lighting::lightFor(const Shader& shader, Vector3 place) const
+    {
+        CORE_ASSERT(shader.isLoaded());
+        if (hasBakedLight() && !mIsCasting)
+        {
+            setAround(shader, toValues(pBakedLight->measure(place), ambient));
+        }
+    }
+
+    void Lighting::lightForRest(const Shader& shader) const
+    {
+        CORE_ASSERT(shader.isLoaded());
+        if (hasBakedLight() && !mIsCasting)
+        {
+            setAround(shader, toValues(mAround, ambient));
+        }
+    }
+
+    void Lighting::uploadTo(Shader& shader, const View& view) const
     {
         if (!CORE_ASSERT(shader.isLoaded()) || !CORE_ASSERT(length(sun.direction) > 0.0f))
         {
             return;
         }
-        shader.set("viewPos", eye);
+        shader.set("viewPos", view.position);
+        shader.set("viewForward", normalize(Vector3{ -view.view.m2, -view.view.m6, -view.view.m10 }));
+        shader.set("exposure", exposure);
+        shader.set("isUnbounded", view.isUnbounded ? 1 : 0);
         shader.set("sunDirection", normalize(sun.direction));
-        shader.set("sunColor", colorToVector(sun.color, sun.intensity));
-        shader.set("ambientLight", getAmbientLight());
-
-        const PointLightValues lights = collect(pointLights);
-        shader.set("pointLightCount", lights.count);
-        shader.set("pointLightPosition", std::span<const Vector3>(lights.positions));
-        shader.set("pointLightColor", std::span<const Vector3>(lights.colors));
-        shader.set("pointLightRange", std::span<const float>(lights.ranges));
+        shader.set("sunColor", toLight(sun.color, sun.intensity));
+        uploadSurroundings(shader);
+        uploadRays(shader);
+        uploadLights(shader, view.position);
     }
 
-    void Lighting::uploadSurface(Shader& shader) const
+    void Lighting::uploadShadows(Shader& shader) const
     {
         CORE_ASSERT(shader.isLoaded());
-        CORE_ASSERT(specularStrength >= 0.0f);
         CORE_ASSERT(shadowSharpness >= 0.0f && shadowSharpness <= 1.0f);
-        shader.set("specularStrength", specularStrength);
-        shader.set("shininess", shininess);
         shader.set("shadowsEnabled", mHasShadowMap && shadowsEnabled ? 1 : 0);
         shader.set("shadowTexel", 1.0f / (float)std::max(mShadowMapSize, 1));
         shader.set("shadowSharpness", shadowSharpness);
@@ -234,21 +690,54 @@ namespace engine
         shader.set("lightViewProj", mLightViewProj);
     }
 
-    void Lighting::apply(Vector3 eye)
+    void Lighting::applyTo(Shaders& shaders, const View& view) const
+    {
+        CORE_ASSERT(shaders.areLoaded());
+        for (Shader* pShader : { &shaders.plain, &shaders.instanced, &shaders.animated })
+        {
+            CORE_ASSERT(pShader->isLoaded());
+            uploadTo(*pShader, view);
+            uploadShadows(*pShader);
+            mRays.upload(*pShader, view);
+            mNooks.upload(*pShader, view);
+            mReflections.upload(*pShader);
+        }
+    }
+
+    void Lighting::apply(const View& view)
     {
         if (!CORE_ASSERT(mLitShaders.areLoaded()) || !CORE_ASSERT(!mIsCasting))
         {
             return;
         }
-        for (Shader* pShader : { &mLitShaders.plain, &mLitShaders.instanced, &mLitShaders.animated })
+        mEye = view.position;
+        mAround = hasBakedLight() ? pBakedLight->measure(view.position) : makeCube(surroundings);
+        if (mIsPlain)
         {
-            uploadTo(*pShader, eye);
-            uploadSurface(*pShader);
+            const bool hasRooms = mReflections.areReady() && loadPlain(mPlainShaders[1], shaders::LIT_PLAIN_ROOMS_FRAG, shaders::LIT_PLAIN_ROOMS_HOLES_FRAG);
+            mPlainInUse = hasRooms ? 1 : 0;
+            applyTo(mPlainShaders[mPlainInUse].solid, view);
+            applyTo(mPlainShaders[mPlainInUse].holed, view);
+        }
+        else
+        {
+            applyTo(mLitShaders, view);
         }
         if (mHasShadowMap && shadowsEnabled)
         {
             rlActiveTextureSlot(SHADOW_MAP_SLOT);
             rlEnableTexture(mShadowMap.depth.id);
+            rlActiveTextureSlot(0);
+        }
+        graphics::followRays(mHasRays && rays.isAny());
+        mRays.bind(RAY_MAP_SLOT);
+        mLightShadows.bind(LIGHT_SHADOW_MAP_SLOT);
+        mNooks.bind(NOOK_MAP_SLOT);
+        mReflections.bind(REFLECTION_MAP_SLOT);
+        if (hasBakedLight())
+        {
+            rlActiveTextureSlot(BAKED_MAP_SLOT);
+            rlEnableTexture(pBakedLight->getPicture().id);
             rlActiveTextureSlot(0);
         }
     }

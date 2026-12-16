@@ -6,6 +6,7 @@ struct LitVertex
     float4 color : TEXCOORD2;
     float3 normal : TEXCOORD3;
     float4 seenFromSun : TEXCOORD4;
+    float2 bakedPlace : TEXCOORD5; // In the picture of baked light
     float4 clipPosition : SV_Position;
 };
 

@@ -88,6 +88,10 @@ function(template_embed_shaders target sourceDir)
     set(outDir "${CMAKE_CURRENT_BINARY_DIR}/${target}_shaders")
     file(MAKE_DIRECTORY "${outDir}")
     set(headers)
+    set(hasRays OFF)
+    if(TEMPLATE_GRAPHICS STREQUAL "vulkan" AND NOT ANDROID)
+        set(hasRays ON)
+    endif()
     foreach(shader ${shaderFiles})
         get_filename_component(fileName "${shader}" NAME_WLE)
         set(made "${sourceDir}/generated/${fileName}")
@@ -114,7 +118,7 @@ function(template_embed_shaders target sourceDir)
         string(REPLACE "." "_" name "${name}")
         set(header "${outDir}/shaders/${fileName}.h")
         add_custom_command(OUTPUT "${header}"
-            COMMAND ${CMAKE_COMMAND} -DINPUT=${made} -DOUTPUT=${header} -DNAME=${name} -P "${TEMPLATE_CMAKE_DIR}/EmbedShader.cmake"
+            COMMAND ${CMAKE_COMMAND} -DINPUT=${made} -DOUTPUT=${header} -DNAME=${name} -DHAS_RAYS=${hasRays} -P "${TEMPLATE_CMAKE_DIR}/EmbedShader.cmake"
             DEPENDS ${inputs} "${TEMPLATE_CMAKE_DIR}/EmbedShader.cmake"
             COMMENT "Embedding ${fileName}"
         )

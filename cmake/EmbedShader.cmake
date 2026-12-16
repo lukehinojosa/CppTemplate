@@ -1,6 +1,12 @@
 # Run as a script at build time: writes a header holding one shader file's source as a string.
-# Takes INPUT (the shader file), OUTPUT (the header to write), and NAME (the constant to declare).
+# Takes INPUT (the shader file), OUTPUT (the header to write), NAME (the constant to declare), and HAS_RAYS (whether to
+# keep the version that follows rays, which only our own Vulkan renderer on a computer has a use for).
 file(READ "${INPUT}" SOURCE)
+string(FIND "${SOURCE}" "\nrays-shader " raysStart)
+if(NOT HAS_RAYS AND NOT raysStart EQUAL -1)
+    math(EXPR raysStart "${raysStart} + 1")
+    string(SUBSTRING "${SOURCE}" 0 ${raysStart} SOURCE)
+endif()
 get_filename_component(FILE_NAME "${INPUT}" NAME)
 # MSVC refuses longer strings than this, but joins ones that follow each other
 set(longest 15000)
@@ -10,4 +16,4 @@ foreach(start RANGE 0 ${length} ${longest})
     string(SUBSTRING "${SOURCE}" ${start} ${longest} piece)
     string(APPEND PIECES "${piece})glsl\" R\"glsl(")
 endforeach()
-file(WRITE "${OUTPUT}" "#pragma once\n\n// Made at build time from ${FILE_NAME}; edit that file instead\nnamespace shaders\n{\n    inline constexpr const char* ${NAME} = R\"glsl(${PIECES})glsl\";\n}\n")
+file(WRITE "${OUTPUT}" "#pragma once\n\n// Made at build time from ${FILE_NAME}; edit that file instead\n#ifdef __clang__\n#pragma clang diagnostic ignored \"-Woverlength-strings\"\n#endif\nnamespace shaders\n{\n    inline constexpr const char* ${NAME} = R\"glsl(${PIECES})glsl\";\n}\n")

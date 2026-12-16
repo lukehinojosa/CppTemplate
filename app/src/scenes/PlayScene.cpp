@@ -2,8 +2,6 @@
 
 #include <algorithm>
 
-#include <imgui.h>
-
 #include <engine/Conversions.h>
 #include <engine/Draw3D.h>
 #include <engine/Headset.h>
@@ -28,7 +26,7 @@ namespace
     constexpr std::size_t MAX_BOXES = 250;
 }
 
-PlayScene::PlayScene(Session& session) : mSession(session)
+PlayScene::PlayScene(Session& session) : mSession(session), mHud(session.theme)
 {
     using Corner = engine::TouchControls::Corner;
     mDropButton = mTouchControls.addButton({ .label = "Drop", .size = 1.3f, .color = engine::ORANGE });
@@ -43,6 +41,58 @@ void PlayScene::onLoad()
     mBoxes.reserve(MAX_BOXES);
     mWorld.bodies.reserve(MAX_BOXES);
     mWorld.colliders.reserve(MAX_BOXES + 1);
+    addHud();
+}
+
+void PlayScene::addHud()
+{
+    const engine::Bindings& bindings = mSession.bindings;
+    const ui::Id tag = mHud.addBox(ui::ROOT, ui::Flow::COLUMN, "hud");
+    mHud.setAnchor(tag, ui::Anchor::TOP_LEFT, { 20.0f, 20.0f });
+    const ui::Id row = mHud.addRow(tag);
+    mHud.addText(row, "Boxes");
+    mHud.addSpace(row, 0.0f, 1.0f);
+    mCount = mHud.addText(row, "0", "heading");
+    mRoom = mHud.addBar(tag, 0.0f);
+    mDetails = mHud.addText(tag, "", "hint");
+
+    const ui::Id buttons = mHud.addRow(ui::ROOT);
+    mHud.setAnchor(buttons, ui::Anchor::BOTTOM_RIGHT, { 20.0f, 20.0f });
+    mDrop = mHud.addButton(buttons, "Drop box", "primary");
+    mReset = mHud.addButton(buttons, "Reset", "hud_button");
+    mHelp = mHud.addText(ui::ROOT, engine::format("Right mouse + WASD to fly, %s to pause", bindings.getKeyLabel("pause").c_str()), "hint");
+    mHud.setAnchor(mHelp, ui::Anchor::BOTTOM_LEFT, { 24.0f, 24.0f });
+    mHud.setUsesKeys(false); // They fly the camera
+    mHud.setSound(mDrop, "none"); // Dropping a box makes its own
+    mHud.setSounds(&mSession.sounds);
+    CORE_ASSERT(mDrop != ui::ROOT);
+    CORE_ASSERT(mRoom != ui::ROOT);
+}
+
+void PlayScene::nameButtons()
+{
+    const engine::Bindings& bindings = mSession.bindings;
+    CORE_ASSERT(mDrop != ui::ROOT);
+    CORE_ASSERT(mReset != ui::ROOT);
+    // A headset has no keyboard to mention
+    const bool hasKeys = !getHeadset().isShown();
+    mHud.setText(mDrop, hasKeys ? engine::format("Drop box (%s)", bindings.getKeyLabel("drop").c_str()).c_str() : "Drop box");
+    mHud.setText(mReset, hasKeys ? engine::format("Reset (%s)", bindings.getKeyLabel("reset").c_str()).c_str() : "Reset");
+}
+
+void PlayScene::updateHud(float dt)
+{
+    CORE_ASSERT(mWorld.getAwakeCount() <= mBoxes.size());
+    CORE_ASSERT(mSession.gamesStarted > 0);
+    mHud.setText(mCount, engine::format("%d", (int)mBoxes.size()).c_str());
+    mHud.setValue(mRoom, (float)mBoxes.size() / (float)MAX_BOXES);
+    mHud.setText(mDetails, engine::format("%u awake, %u contacts", mWorld.getAwakeCount(), mWorld.getContactCount()).c_str());
+    // On a phone the round buttons do this instead
+    const bool hasRoom = !mTouchControls.isVisible();
+    mHud.setVisible(mDrop, hasRoom);
+    mHud.setVisible(mReset, hasRoom);
+    mHud.setVisible(mHelp, hasRoom && !getHeadset().isShown());
+    mHud.update(getInput(), dt);
 }
 
 void PlayScene::onEnter()
@@ -55,6 +105,7 @@ void PlayScene::onEnter()
     const float height = (float)mTowerHeight;
     getCamera().position = { 9.0f, 3.0f + height, 9.0f + height };
     getCamera().target = { 0.0f, height / 2.0f, 0.0f };
+    nameButtons();
     resetScene();
     CORE_ASSERT(!mBoxes.empty());
 }
@@ -169,12 +220,13 @@ void PlayScene::onUpdate(double frameDt, double alpha)
         mFlyCamera.update(getCamera(), (float)frameDt, mTouchControls.getStick());
     }
 
+    updateHud((float)frameDt);
     const engine::Bindings& bindings = mSession.bindings;
-    if (bindings.isPressed(getInput(), "reset") || mTouchControls.isPressed(mResetButton))
+    if (bindings.isPressed(getInput(), "reset") || mTouchControls.isPressed(mResetButton) || mHud.isClicked(mReset))
     {
         resetScene();
     }
-    if (bindings.isPressed(getInput(), "drop") || mTouchControls.isPressed(mDropButton))
+    if (bindings.isPressed(getInput(), "drop") || mTouchControls.isPressed(mDropButton) || mHud.isClicked(mDrop))
     {
         dropBox();
     }
@@ -209,35 +261,10 @@ void PlayScene::onDraw3D()
 
 void PlayScene::onDraw2D()
 {
+    mHud.draw();
     // Not under the pause menu, where they don't do anything
     if (getScenes().getCurrent() == this)
     {
         mTouchControls.draw();
     }
-}
-
-void PlayScene::onGui()
-{
-    // On a phone the window would only cover the controls
-    if (mTouchControls.isVisible())
-    {
-        return;
-    }
-    const engine::Bindings& bindings = mSession.bindings;
-    CORE_ASSERT(mWorld.getAwakeCount() <= mBoxes.size());
-    CORE_ASSERT(mSession.gamesStarted > 0);
-    ImGui::Begin("Game");
-    ImGui::Text("Boxes: %d (%u awake)", (int)mBoxes.size(), mWorld.getAwakeCount());
-    ImGui::Text("Contacts: %u", mWorld.getContactCount());
-    if (ImGui::Button(engine::format("Drop box (%s)", bindings.getKeyLabel("drop").c_str()).c_str()))
-    {
-        dropBox();
-    }
-    ImGui::SameLine();
-    if (ImGui::Button(engine::format("Reset (%s)", bindings.getKeyLabel("reset").c_str()).c_str()))
-    {
-        resetScene();
-    }
-    ImGui::TextDisabled("Right mouse + WASD to fly the camera, %s to pause", bindings.getKeyLabel("pause").c_str());
-    ImGui::End();
 }

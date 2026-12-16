@@ -42,6 +42,7 @@ add_library(engine STATIC
     src/Texture.cpp
     src/Touch.cpp
     src/TouchControls.cpp
+    src/ToolLook.cpp
     src/Tools.cpp
     src/TouchGui.cpp
     src/Transform.cpp
@@ -152,4 +153,4 @@ else()
 endif()
 template_set_warnings(engine)
 template_embed_shaders(engine ${CMAKE_CURRENT_SOURCE_DIR}/shaders)
-template_embed_file(engine ${CMAKE_SOURCE_DIR}/libs/vendor/imgui/misc/fonts/Roboto-Medium.ttf Roboto) # For the panel in headsets
+template_embed_file(engine ${CMAKE_SOURCE_DIR}/libs/vendor/imgui/misc/fonts/Roboto-Medium.ttf Roboto)

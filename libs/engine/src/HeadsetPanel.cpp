@@ -13,7 +13,6 @@
 
 #include "engine/Graphics.h"
 #include "engine/View.h"
-#include "files/Roboto.h"
 
 namespace engine
 {
@@ -33,8 +32,6 @@ namespace engine
         constexpr float RELEASE_AT = 0.4f;
         constexpr float SCROLL_SPEED = 12.0f; // Notches of a mouse wheel each second
         constexpr float SCROLL_DEADZONE = 0.25f;
-
-        constexpr float LETTER_SIZE = 15.0f; // About as tall as the usual 13 in the built-in font
 
         constexpr Color LASER = { 120, 200, 255, 160 };
         constexpr Color HANDLE = { 70, 76, 90, 255 };
@@ -169,37 +166,6 @@ namespace engine
             UnloadRenderTexture(mLayer);
             mLayer = {};
         }
-    }
-
-    void HeadsetPanel::beginGui()
-    {
-        CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
-        CORE_ASSERT(!mIsFontChanged);
-        const ImGuiIO& io = ImGui::GetIO();
-        if (io.FontDefault != nullptr)
-        {
-            return;
-        }
-        if (mpFont == nullptr)
-        {
-            ImFontConfig config;
-            config.FontDataOwnedByAtlas = false;
-            mpFont = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(files::ROBOTO), (int)sizeof(files::ROBOTO), 0.0f, &config);
-            rlImGuiAddIcons();
-        }
-        ImGui::PushFont(mpFont, LETTER_SIZE);
-        mIsFontChanged = true;
-    }
-
-    void HeadsetPanel::endGui()
-    {
-        CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
-        if (mIsFontChanged)
-        {
-            ImGui::PopFont();
-            mIsFontChanged = false;
-        }
-        CORE_ASSERT(!mIsFontChanged);
     }
 
     void HeadsetPanel::beginLayer(Headset& headset)

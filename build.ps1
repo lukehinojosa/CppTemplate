@@ -9,6 +9,7 @@ param(
     [switch]$Lan,
     [switch]$Sandbox,
     [switch]$Physics2D,
+    [switch]$Menus,
     [switch]$SkipTests,
     [switch]$Audio,
     [switch]$GpuCompute
@@ -162,7 +163,7 @@ if ($Android)
     # cmake\AndroidToolchain.cmake finds the NDK, and the build makes an app beside each game's library
     Invoke-Step 'Configure (Android)' { cmake --preset android @extraArgs }
     Invoke-Step 'Build (Android)' { cmake --build --preset android }
-    $app = if ($Sandbox) { 'examples\sandbox\sandbox.apk' } elseif ($Physics2D) { 'examples\physics2d\physics2d.apk' } else { 'app\app.apk' }
+    $app = if ($Sandbox) { 'examples\sandbox\sandbox.apk' } elseif ($Physics2D) { 'examples\physics2d\physics2d.apk' } elseif ($Menus) { 'examples\menus\menus.apk' } else { 'app\app.apk' }
     Write-Host ""
     Write-Host "Done. The apps are in build\android, such as build\android\$app." -ForegroundColor Green
     if ($Run)
@@ -183,7 +184,7 @@ if ($Web)
     if ($Run)
     {
         Assert-Tool 'python'
-        $page = if ($Sandbox) { 'sandbox.html' } elseif ($Physics2D) { 'physics2d.html' } else { '' }
+        $page = if ($Sandbox) { 'sandbox.html' } elseif ($Physics2D) { 'physics2d.html' } elseif ($Menus) { 'menus.html' } else { '' }
         if ($Lan)
         {
             & python tools\serve_web.py build\web\bin $page
@@ -227,7 +228,7 @@ if ($Run)
     Push-Location $binDir
     try
     {
-        $exe = if ($Sandbox) { 'sandbox.exe' } elseif ($Physics2D) { 'physics2d.exe' } else { 'app.exe' }
+        $exe = if ($Sandbox) { 'sandbox.exe' } elseif ($Physics2D) { 'physics2d.exe' } elseif ($Menus) { 'menus.exe' } else { 'app.exe' }
         & (Join-Path $binDir $exe)
     }
     finally

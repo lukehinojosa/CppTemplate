@@ -10,6 +10,9 @@ graphics:
   quality: high # low, medium or high
   auto_resolution: true # draws the 3D scene less sharply while the graphics card can't keep up
 
+menus:
+  theme: theme.yaml # how they look, from this folder; arcade.yaml is another
+
 physics:
   fixed_hz: 50 # physics steps per second, independent of frame rate
 

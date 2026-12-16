@@ -518,6 +518,16 @@ void rlImGuiSetPointer(bool present, float x, float y, bool down, float scroll)
     Pointer.scroll = scroll;
 }
 
+bool rlImGuiGetPointer(bool* present, float* x, float* y, bool* down, float* scroll)
+{
+    *present = Pointer.present;
+    *x = Pointer.x;
+    *y = Pointer.y;
+    *down = Pointer.down;
+    *scroll = Pointer.scroll;
+    return Pointer.replacesMouse;
+}
+
 void rlImGuiUseMouse(void)
 {
     if (Pointer.down && GlobalContext != nullptr)

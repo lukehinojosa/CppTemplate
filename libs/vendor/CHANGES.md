@@ -71,3 +71,11 @@ models whose armature is scaled or turned, as Blender makes from Mixamo's, came 
 `LoadGLTF` uses it for the `worldMatrix` of nodes with a `skin`, and puts it after each bone's `bindMatrix`. Each place is
 marked `// CppTemplate`. If a new release of raylib has fixed this, leave ours out and remove the check in
 `libs/vendor/CMakeLists.txt`.
+
+## rlImGui: `rlImGui/rlImGui.h`, `rlImGui.cpp`
+
+**Why:** the GUI is sized by the engine instead of the monitor's setting, can be pointed at by a hand in VR, and shares
+what's pointing at it with `libs/ui`.
+
+**What:** `rlImGuiSetScale`, `rlImGuiSetPointer`, `rlImGuiUseMouse`, `rlImGuiGetPointer` and `rlImGuiAddIcons`, and how
+the scale is used when drawing. The larger ones are marked `CppTemplate`.

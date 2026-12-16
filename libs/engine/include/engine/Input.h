@@ -27,13 +27,22 @@ namespace engine
     // Notches, away from the player being positive
     float getMouseWheel();
 
-    enum class Cursor
+    // What points at menus: the mouse, a finger, or a hand at the panel in VR
+    struct MenuPointer
     {
-        ARROW,
-        HAND // For things that can be clicked
+        Vector2 position{}; // In pixels
+        bool isPresent = false; // False while it's over an ImGui window, which is using it
+        bool isDown = false;
+        float scroll = 0.0f;
     };
 
-    void setCursor(Cursor cursor);
+    MenuPointer getMenuPointer();
+    // Says a menu that isn't ImGui's is using it, so a click on that doesn't also turn the camera. Every frame it is.
+    void claimMenuPointer();
+
+    // Shows a hand for this frame, as something that can be clicked is under the mouse
+    void showHand();
+    void useCursor(); // Called by Game
     // Hides the cursor and keeps it in the window, so the mouse can turn a camera without end
     void lockMouse(bool isLocked);
     [[nodiscard]] bool isMouseLocked();

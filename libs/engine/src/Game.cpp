@@ -13,7 +13,9 @@
 
 #include "HeadsetDevice.h"
 #include "Platform.h"
+#include "ToolLook.h"
 #include "engine/Display.h"
+#include "engine/Input.h"
 #include "engine/Touch.h"
 #include "core/Assert.h"
 
@@ -84,6 +86,7 @@ namespace engine
             }
         }
         rlImGuiSetup(true);
+        styleTools();
         mGpuTimer.load();
         setQuality(mConfig.quality);
         mHeadset.setSharpPanel(mConfig.vrSharpPanel);
@@ -196,7 +199,7 @@ namespace engine
         {
             draw();
             mProfiler.lap("draw");
-            drawGui(false);
+            drawGui();
             mScenes.drawTransition(); // Over everything, GUI included, so a fade covers the whole screen
             mProfiler.lap("gui");
         }
@@ -445,7 +448,7 @@ namespace engine
         mPanel.beginLayer(mHeadset);
         mScenes.draw2D();
         onDraw2D();
-        drawGui(true);
+        drawGui();
         mPanel.endLayer(mHeadset);
 
         const Quality& quality = mConfig.quality;
@@ -527,7 +530,7 @@ namespace engine
         return mView;
     }
 
-    void Game::drawGui(bool isOnPanel)
+    void Game::drawGui()
     {
         if (!CORE_ASSERT(IsWindowReady()))
         {
@@ -543,16 +546,9 @@ namespace engine
             ImGui::GetIO().AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
         }
         rlImGuiBegin();
-        if (isOnPanel)
-        {
-            mPanel.beginGui();
-        }
+        useCursor();
         mScenes.gui();
         onGui();
-        if (isOnPanel)
-        {
-            mPanel.endGui();
-        }
         rlImGuiEnd();
     }
 

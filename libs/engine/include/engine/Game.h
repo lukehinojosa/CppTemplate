@@ -124,7 +124,7 @@ namespace engine
         void drawViews(std::size_t first, std::size_t last, bool areEyes);
         // What the headset's left eye sees, filling the window
         static void drawMirror(const EyePicture& picture);
-        void drawGui(bool isOnPanel);
+        void drawGui();
         void shutdown();
         static void webFrame(void* pGame);
 

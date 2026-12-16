@@ -3,8 +3,6 @@
 #include "Headset.h"
 #include "TextureHandle.h"
 
-struct ImFont;
-
 namespace engine
 {
     // Where the panel floats, in the player's own space. It stays put until the player turns or walks away from it,
@@ -45,10 +43,6 @@ namespace engine
         // Everything drawn between these goes on the panel
         void beginLayer(Headset& headset);
         void endLayer(Headset& headset) const;
-        // Around the GUI, for letters that can be read in a headset: the usual ones are made of single pixels, which
-        // only look right on a screen. A font the game chose itself is kept.
-        void beginGui();
-        void endGui();
         // Around everything in the world, so that a panel shown by the headset itself only shows through its own hole
         void beginWorld() const;
         void endWorld() const;
@@ -70,9 +64,7 @@ namespace engine
 
         TargetHandle mLayer{}; // For when the headset has nowhere to draw it
         TargetHandle mDrawn{}; // What this frame's went into
-        ImFont* mpFont = nullptr; // Dear ImGui's own
         bool mIsApart = false; // Whether the headset shows it by itself
-        bool mIsFontChanged = false;
         PanelPlace mPlace;
         Vector2 mSize{};
         PanelHit mHit;

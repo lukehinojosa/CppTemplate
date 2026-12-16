@@ -51,6 +51,19 @@ namespace engine
     // is, from 0 to 1.
     void drawTexture(const TextureHandle& texture, const Vector2 (&corners)[4], const Vector2 (&places)[4], Color tint = WHITE);
 
+    // A corner of something drawn with a game's own shader, which gets the spare numbers as its normal and as z
+    struct ShaderCorner
+    {
+        Vector2 position{};
+        Vector2 place{}; // In the texture, from 0 to 1
+        Vector3 spare{};
+        float spareZ = 0.0f;
+        Color color = WHITE;
+    };
+
+    // Four for each shape: top left, bottom left, bottom right, top right. Plain white without a texture.
+    void drawCorners(const TextureHandle& texture, std::span<const ShaderCorner> corners);
+
     // Placed by its top left, with letters this many pixels tall
     void drawText(const char* pText, int x, int y, int size, Color color);
     int measureText(const char* pText, int size);

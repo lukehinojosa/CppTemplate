@@ -4,8 +4,9 @@ template_add_game(app
     src/scenes/MenuScenes.cpp
     src/scenes/PlayScene.cpp
 )
-target_link_libraries(app PRIVATE engine)
+target_link_libraries(app PRIVATE engine ui)
 template_set_warnings(app)
+template_embed_shaders(app ${CMAKE_CURRENT_SOURCE_DIR}/shaders)
 template_add_data_dir(app ${CMAKE_CURRENT_SOURCE_DIR}/assets assets)
 template_add_data_dir(app ${CMAKE_CURRENT_SOURCE_DIR}/config config)
 template_make_web_page(app index)

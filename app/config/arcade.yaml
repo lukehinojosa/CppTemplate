@@ -1,0 +1,49 @@
+# A second look for the same menus: set theme to arcade.yaml in game.yaml, or GAME_THEME to this file's path.
+
+base: arcade
+
+colors:
+  accent: "#FF7A29"
+  second: "#FF4858"
+  surface: "#4A3A82"
+  ink: "#FFFAEC"
+  shade: "#1C1238"
+  backdrop: "#2B1F5C"
+  sun: "#FFD23F"
+
+stagger: 0.07
+
+styles:
+  backdrop: # a style of the game's own, which the title screen draws with a shader
+    fill: backdrop
+  hud: # in the corner while playing
+    like: tag
+    size: 230, 0
+    padding: 18, 14
+    gap: 8
+  title:
+    text: sun
+    text_edge: shade
+    text_edge_width: 3
+    text_size: 92
+    idle: { kind: sway, seconds: 3.5, amount: 0.8 }
+    enter: { kind: drop, seconds: 0.9, distance: 260, ease: bounce }
+  # A picture whose corners stay whole while the middle stretches. The fill colours it, and corners rounds it off.
+  button:
+    image: ui/plate.png
+    slice: 32
+    slice_size: 18
+    fill: "#8E7BE0"
+    corners: 12
+    size: 0, 52
+  hud_button:
+    like: button
+  primary:
+    image: ui/plate.png
+    slice: 32
+    slice_size: 18
+    size: 0, 58
+    corners: 12
+    idle: { kind: pulse, seconds: 1.4, amount: 0.8 }
+  focus:
+    border: sun

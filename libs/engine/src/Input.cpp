@@ -1,6 +1,8 @@
 #include "engine/Input.h"
 
+#include <imgui.h>
 #include <raylib.h>
+#include <rlImGui.h>
 
 #include <core/Assert.h>
 
@@ -12,6 +14,11 @@ namespace engine
     static_assert((int)PadButton::DPAD_UP == GAMEPAD_BUTTON_LEFT_FACE_UP && (int)PadButton::FACE_DOWN == GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
     static_assert((int)PadButton::LEFT_BUMPER == GAMEPAD_BUTTON_LEFT_TRIGGER_1 && (int)PadButton::BACK == GAMEPAD_BUTTON_MIDDLE_LEFT);
     static_assert((int)PadButton::RIGHT_STICK == GAMEPAD_BUTTON_RIGHT_THUMB);
+
+    namespace
+    {
+        bool gHasHand = false;
+    }
 
     bool isKeyDown(Key key)
     {
@@ -68,9 +75,43 @@ namespace engine
         return GetMouseWheelMove();
     }
 
-    void setCursor(Cursor cursor)
+    MenuPointer getMenuPointer()
     {
-        SetMouseCursor(cursor == Cursor::HAND ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT);
+        CORE_ASSERT(IsWindowReady());
+        MenuPointer pointer;
+        if (!rlImGuiGetPointer(&pointer.isPresent, &pointer.position.x, &pointer.position.y, &pointer.isDown, &pointer.scroll))
+        {
+            pointer = { GetMousePosition(), true, IsMouseButtonDown(MOUSE_BUTTON_LEFT), GetMouseWheelMove() };
+        }
+        constexpr ImGuiHoveredFlags ANY_WINDOW = ImGuiHoveredFlags_AnyWindow | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem;
+        if (ImGui::GetCurrentContext() != nullptr && ImGui::IsWindowHovered(ANY_WINDOW))
+        {
+            pointer.isPresent = false;
+        }
+        return pointer;
+    }
+
+    void claimMenuPointer()
+    {
+        if (CORE_ASSERT(ImGui::GetCurrentContext() != nullptr))
+        {
+            ImGui::SetNextFrameWantCaptureMouse(true);
+        }
+    }
+
+    void showHand()
+    {
+        gHasHand = true;
+    }
+
+    void useCursor()
+    {
+        // ImGui is what sets the cursor, so it's told instead
+        if (gHasHand && CORE_ASSERT(ImGui::GetCurrentContext() != nullptr))
+        {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        }
+        gHasHand = false;
     }
 
     void lockMouse(bool isLocked)

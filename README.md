@@ -1,8 +1,8 @@
 # CppTemplate
 
-A starting point for C++20 games and simulations that runs on Windows, Linux, Android (phones and the Quest), and in the browser, phones included. It comes with raylib rendering (lighting, shadows, sky, terrain) and audio, Dear ImGui tools, Cyclone physics in 3D and 2D, game AI, an event-driven game architecture, and netcode: TCP, UDP with LAN discovery, a WebSocket relay, and online lobbies that need no server, the last two working the same on desktop and web.
+A starting point for C++20 games and simulations that runs on Windows, Linux, Android (phones and the Quest), and in the browser, phones included. It comes with raylib rendering (lighting, shadows, sky, terrain) and audio, animated menus with themes, Dear ImGui tools, Cyclone physics in 3D and 2D, game AI, an event-driven game architecture, and netcode: TCP, UDP with LAN discovery, a WebSocket relay, and online lobbies that need no server, the last two working the same on desktop and web.
 
-**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; and the unit tests cover core, net, ai, engine, synth, and both physics engines.
+**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; and the unit tests cover core, net, ai, engine, synth, ui, and both physics engines.
 
 ## Getting started
 
@@ -20,9 +20,10 @@ Windows 10/11, from the repo folder in File Explorer:
 | --- | --- |
 | `app/src/` | The game, as scenes: a title screen, `scenes/PlayScene.cpp`, which drops physics boxes on a floor (Space drops another, R resets) and is where game code goes, and a pause menu (Escape or P). `Game.cpp` adds the scenes. Data a scene needs for one visit goes along with `switchTo()`, like the tower height the title hands the play scene; data that lasts the whole run lives in `Game`, which hands the scenes a reference when adding them, like the sounds, controls and counts in `Session`. |
 | `app/assets/` | Images and sounds, loaded as `"assets/name.png"`. `make_audio` makes the ones in `sounds/` and `music/`. |
-| `app/config/` | Runtime settings, including the controls, in `game.yaml`, and how sounds and music are mixed in `sounds.yaml`; changes apply without a rebuild |
+| `app/config/` | Runtime settings, including the controls, in `game.yaml`, how menus look in `theme.yaml`, and how sounds and music are mixed in `sounds.yaml`; changes apply without a rebuild |
 | `examples/sandbox/` | A demo of every library: lighting and shadows, terrain, the physics playground, boids, animated people, audio, networking. Reference for how to use each one. |
 | `examples/physics2d/` | The 2D physics engine on its own: stacks, a ramp, a chain on joints; click to drop shapes and drag them around |
+| `examples/menus/` | Every kind of menu element, picture and animation on one screen, in four looks |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
 | `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, pixel art canvases, saved text, fonts, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
@@ -30,11 +31,12 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/core/` | Events, components, memory pools, config, timers |
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
 | `libs/synth/` | Builds sound effects and whole songs from code, with nothing to download or record |
+| `libs/ui/` | Menus and on-screen displays: elements, animations and themes |
 | `libs/video/` | Looping MPEG-1 video drawn as a texture; `-DTEMPLATE_VIDEO=OFF` leaves it out |
 | `libs/vendor/` | Third-party code: raylib, Dear ImGui, rlImGui, FastNoiseLite. `CHANGES.md` there lists what we changed in it. On desktop, raylib uses SDL3 for the window, keyboard, mouse and controllers; CMake downloads it (14 MB) the first time you build. |
 | `tests/` | Unit tests for every library |
 | `server/` | The WebSocket relay server |
-| `tools/` | The install script, the coding rule checks, `build_shaders.py`, which converts the shaders, `make_audio`, which makes the game's sounds and music, and `make_figure.py`, which makes the sandbox's animated person |
+| `tools/` | The install script, the coding rule checks, `build_shaders.py`, which converts the shaders, `make_audio`, which makes the game's sounds and music, `make_menu_art.py`, which draws the pictures in its menus, and `make_figure.py`, which makes the sandbox's animated person |
 
 ## Drawing the 3D scene
 
@@ -71,11 +73,76 @@ engine::drawText3D(font3D, "Ada", engine::faceView(getView(), place), 0.3f, engi
 
 It stays sharp up close, hides behind whatever is in front of it, and works in VR. `faceView` gives a transform that turns to the viewer; use any other one for a sign that stays put.
 
-For menus and panels, give the file to Dear ImGui in `onInit()`:
+A menu's font is set in its theme, below.
+
+## Menus
+
+Menus and on-screen displays are made with `libs/ui`, and how they look is in a theme file. The title screen, pause menu and box counter in `app/` use it, and `examples/menus/` has everything it can do on one screen, in four looks. Dear ImGui is still there for tools and debugging, as in the sandbox.
+
+Add the elements once, then each frame update the canvas, ask what happened, and draw it:
 
 ```cpp
-ImGui::GetIO().FontDefault = ImGui::GetIO().Fonts->AddFontFromFileTTF("assets/name.ttf");
+// The scene has a ui::Canvas mMenu(session.theme). In onLoad():
+const ui::Id panel = mMenu.addPanel();
+mMenu.setAnchor(panel, ui::Anchor::MIDDLE);
+mMenu.addText(panel, "Options", "heading");
+mVolume = mMenu.addSlider(panel, "Music", { .low = 0.0f, .high = 100.0f, .step = 5.0f, .unit = "%" }, 70.0f);
+mDone = mMenu.addButton(panel, "Done", "primary");
+
+// In onUpdate():
+mMenu.update(getInput(), (float)frameDt);
+if (mMenu.isChanged(mVolume))
+{
+    setMusicVolume(mMenu.getValue(mVolume));
+}
+if (mMenu.isClicked(mDone))
+{
+    pop();
+}
+
+// In onDraw2D():
+mMenu.draw();
 ```
+
+- **Elements** are panels, rows, text, pictures, buttons, sliders, switches, pickers, bars, and lists that scroll. They all work with a mouse, a finger, the keyboard, a controller, and a hand in VR. Columns and rows place what's in them; `setSize`, `setShare` and `setAnchor` change that.
+- **Something that stays up**, such as a score, is a canvas that's never hidden. Make it in the scene, or in `Game` to keep it across scenes, and change what it says with `setText` and `setValue`. `setUsesKeys(false)` leaves the keyboard to the game.
+- **Animations:** elements arrive and leave by themselves when they're shown and hidden. `setIdle` gives one something to do all the time: pulse, bob, sway, spin, blink, or a band of light. `play` does something once: bump, shake, hop or flash. `animate` moves, turns, resizes or fades one, with a choice of easing. `setFrames` plays the frames of a sprite sheet.
+- **Pictures:** `setPicture` puts one on anything. With `slice`, how many pixels its corners take up, those keep their size while the middle stretches, so one picture fits a button of any size. `sliceSize` is how large the corners are drawn. The style's `corners` round the result off, and stay sharp at any roundness and size, so leave the picture itself square.
+- **Shaders:** `setShader` draws an element with the game's own. Start from `examples/menus/shaders/energy.frag.hlsl`: `ui.hlsli` gives the rounded shape, and the values named `size`, `time` and `scale` are set for you. Make it with `engine::Shader(ui::Painter::getVertexShader(), shaders::NAME_FRAG)`.
+
+### Themes
+
+`menus: theme:` in `game.yaml` names the theme file in `config/`. There are two to compare: `theme.yaml` is smooth and see-through, and `arcade.yaml` is bright and chunky, with a picture for its buttons. To see another without changing that, set the `GAME_THEME` environment variable to the file's path. Saving the file while the game runs shows the change straight away, if it's the copy beside the program.
+
+A theme starts from a `base` (`glass`, `flat`, `arcade` or `paper`) and only lists what's different:
+
+| Key | What it is |
+| --- | --- |
+| `colors` | `accent`, `second`, `surface`, `ink`, `shade`, `good` and `bad`, which the base's styles are made from, and any of the game's own. Wherever a colour goes, use a name or `"#RRGGBB"`, with how solid it is after it if needed: `accent 40%`. |
+| `font`, `title_font`, `extra_letters` | Files in the assets folder, and letters they need beyond European ones |
+| `motion` | How long animations take. 1 is as designed, and 0 turns them off, for players who get ill from them |
+| `stagger` | Seconds between one element arriving and the next |
+| `sounds` | `move` and `click`, named as in `sounds.yaml` |
+| `styles` | One entry for each style: `plain`, `panel`, `button`, `primary`, `text`, `title`, `heading`, `hint`, `tag`, `image`, `slider`, `switch`, `picker`, `bar`, `track`, `fill`, `knob`, `switch_track`, `switch_knob`, `arrow`, `bar_fill`, `bar_trail`, `focus`, `scroll`, `dim`, and any of the game's own |
+
+In a style:
+
+| Key | What it is |
+| --- | --- |
+| `like` | Starts a style of the game's own from another |
+| `fill`, `fill_end`, `angle` | The colour, the one it fades into, and which way. `fill` alone makes it one colour. |
+| `corners` | How round: one number, or four clockwise from the top left. A large one, such as 999, makes round ends. |
+| `border`, `border_width` | An outline's colour and width |
+| `shadow`, `shadow_size`, `shadow_shift` | Its colour, softness and place, such as `0, 8`. A bright one makes a glow, and one with no softness a thick edge. |
+| `text`, `text_edge`, `text_edge_width`, `text_shadow`, `text_shadow_shift` | The colour of the letters, and an outline and a shadow for them |
+| `scale`, `shift` | Size and place, mostly for the states below |
+| `on`, `hover`, `pressed`, `disabled` | Any of the above that's different while it's chosen, pointed at, held or switched off. It glides from one to the next. |
+| `seconds` | How long that takes |
+| `image`, `slice`, `slice_size` | A picture from the assets folder to draw it with, tinted by `fill` |
+| `text_size`, `letter_gap`, `upper`, `align`, `title_font` | Letters: their size, extra room between them, all capitals, `left`, `middle` or `right`, and whether they're in the title font |
+| `padding`, `gap`, `size` | Room inside its edges, between what's in it, and its smallest size |
+| `enter`, `leave` | How it arrives and leaves: `fade`, `rise`, `drop`, `from_left`, `from_right`, `pop` or `spin`, or `{ kind: pop, seconds: 0.4, distance: 30, ease: back }` |
+| `idle` | What it does all the time: `pulse`, `bob`, `sway`, `spin`, `blink` or `sheen`, or `{ kind: sheen, seconds: 4, amount: 1 }` |
 
 ## Shaders
 
@@ -145,7 +212,7 @@ On Windows, games run in any headset that works with OpenXR: through Virtual Des
 **In browsers** the same games run through WebXR, in the Quest's own browser or a desktop one with a headset connected. With `vr: enabled: true`, or the sandbox's box ticked, an "Enter VR" button appears on the page when there's a headset, as browsers only let the player start VR. The page has to be on https or localhost; `.\build.ps1 -Web -Run -Lan` serves it so a headset can open it. The page itself shows nothing of what the headset sees, and pressing the left stick stands in for the menu button, which browsers keep for themselves.
 
 - `onDraw3D()` runs once for each eye, so a game that draws through it needs no changes. `onDraw2D()` and Dear ImGui go on a panel that floats in front of the player; pointing at it works like a mouse, with the trigger to click and the stick to scroll.
-- Menus on the panel use a smooth font in a headset, unless the game has set `io.FontDefault` itself. On the Quest the headset also shows the panel by itself, as sharp as its screens whatever resolution the scene is drawn at. That takes it about a millisecond a frame, so a busy scene may get less sharp in return. `vr: sharp_panel: false` draws the panel along with the scene instead, and `getHeadset().setSharpPanel()` changes it at any time, as the sandbox's "Sharp panel" box does.
+- On the Quest the headset also shows the panel by itself, as sharp as its screens whatever resolution the scene is drawn at. That takes it about a millisecond a frame, so a busy scene may get less sharp in return. `vr: sharp_panel: false` draws the panel along with the scene instead, and `getHeadset().setSharpPanel()` changes it at any time, as the sandbox's "Sharp panel" box does.
 - A Quest app draws less finely towards the edges of what each eye sees, where the lenses blur things anyway, and spends the time saved on the middle. `vr: foveation` is `none`, `low`, `medium` or `high`. It's `low` at first: `medium` and `high` save more time, but far edges look stepped from about 20 degrees off the middle, which shows when the player looks there without turning their head. In code it's `Quality::foveation`, and the sandbox has it in its menu.
 - With `sharp_panel` off, the Quest sharpens the whole picture a little, which makes the panel's text easier to read for about 0.2 ms a frame. `vr: sharpening: false` stops that. In code it's `Quality::sharpening`.
 - The player's head starts at the camera and moves from there, so moving the camera moves the player. `vr: standing: true` puts the floor at the camera instead. The camera looking up or down is ignored, as tilting the world makes people ill. One unit is one metre.
@@ -157,7 +224,7 @@ On Windows, games run in any headset that works with OpenXR: through Virtual Des
 
 ## Screen sizes, phones and gamepads
 
-- Lay out menus and text in GUI units, not pixels: multiply by `engine::uiScale()`, as `scenes/MenuScenes.cpp` does. Dear ImGui is scaled to match, so it needs nothing extra.
+- Lay out menus and text in GUI units, not pixels: multiply by `engine::uiScale()`, as `TouchControls.cpp` does. `ui::Canvas` and Dear ImGui are scaled to match, so they need nothing extra.
 - `engine::touch()` gives taps, drags, pinches and on-screen zones. One finger also acts as the left mouse button, so menus work as they are, and `TouchGui.h` has helpers that make Dear ImGui easier with a finger: roomier widgets and scrolling by dragging.
 - `engine::TouchControls` draws a thumb stick and buttons over the game; `scenes/PlayScene.cpp` shows them once the screen is touched.
 - `engine::Bindings` names each action's keys and controller buttons, reads them from `game.yaml`, and gives the names to show players, matched to an Xbox, PlayStation or Nintendo controller.
@@ -217,6 +284,7 @@ From PowerShell in the repo root:
 | `.\build.ps1 -Run` | Also starts the game |
 | `.\build.ps1 -Run -Sandbox` | Starts the sandbox example instead |
 | `.\build.ps1 -Run -Physics2D` | Starts the 2D physics example instead |
+| `.\build.ps1 -Run -Menus` | Starts the menus example instead |
 | `.\build.ps1 -Config Release` | Release build |
 | `.\build.ps1 -SkipTests` | Skips the unit tests |
 | `.\build.ps1 -Audio` | Also makes the sounds and music again |

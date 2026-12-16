@@ -31,6 +31,11 @@ void Game::onInit()
     }
     bindings.load(settings);
 
+    if (!mSession.theme.open(settings.get<std::string>("menus.theme", "theme.yaml")))
+    {
+        engine::logWarning("No theme file, so menus look as the engine has them");
+    }
+
     // The player's own choice from the title screen, if they've made one, comes before game.yaml's
     const engine::QualityLevel level = engine::findQualityLevel(engine::loadText("quality.txt"), getQuality().level);
     if (level != getQuality().level)
@@ -59,4 +64,5 @@ void Game::onInit()
 void Game::onUpdate(double frameDt, double)
 {
     mSession.sounds.update((float)frameDt);
+    mSession.theme.reloadIfEdited((float)frameDt);
 }

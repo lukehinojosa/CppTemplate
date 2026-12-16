@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -11,6 +12,7 @@
 
 #include "engine/DrawSettings.h"
 #include "engine/Shader.h"
+#include "files/Roboto.h"
 #include "shaders/text3d.frag.h"
 #include "shaders/text3d.vert.h"
 
@@ -21,7 +23,6 @@ namespace engine
     namespace
     {
         constexpr int DISTANCE_SIZE = 48; // Pixels each 3D letter is kept at
-        constexpr float DISTANCE_REACH = 4.0f; // Pixels from all the way outside to all the way inside, as raylib has it
 
         struct LetterRange
         {
@@ -85,19 +86,13 @@ namespace engine
         }
 
         // Each letter's picture holds distances to its edge. The texture's id is 0 when the file can't be read.
-        ::Font loadDistances(const std::string& path, const std::vector<int>& letters)
+        ::Font loadDistances(const unsigned char* pFile, int size, const std::vector<int>& letters)
         {
-            CORE_ASSERT(!path.empty() && !letters.empty());
+            CORE_ASSERT(pFile != nullptr && size > 0);
+            CORE_ASSERT(!letters.empty());
             ::Font font{};
-            int size = 0;
-            unsigned char* pFile = LoadFileData(path.c_str(), &size);
-            if (pFile == nullptr)
-            {
-                return font;
-            }
             font.baseSize = DISTANCE_SIZE;
             font.glyphs = LoadFontData(pFile, size, DISTANCE_SIZE, letters.data(), (int)letters.size(), FONT_SDF, &font.glyphCount);
-            UnloadFileData(pFile);
             if (font.glyphs == nullptr || font.glyphCount == 0)
             {
                 return font;
@@ -200,6 +195,12 @@ namespace engine
     Font3D::Font3D(Font3D&& other) noexcept = default;
     Font3D& Font3D::operator=(Font3D&& other) noexcept = default;
 
+    struct Font3D::FileBytes
+    {
+        const unsigned char* pBytes = nullptr;
+        int size = 0;
+    };
+
     Font3D::Font3D(const std::string& path, const std::string& extraLetters)
     {
         if (!CORE_ASSERT(IsWindowReady()))
@@ -211,10 +212,35 @@ namespace engine
             TraceLog(LOG_WARNING, "FONT: couldn't find %s", path.c_str());
             return;
         }
-        ::Font loaded = loadDistances(path, listLetters(extraLetters));
-        if (loaded.texture.id == 0)
+        int size = 0;
+        unsigned char* pFile = LoadFileData(path.c_str(), &size);
+        if (pFile != nullptr && size > 0)
+        {
+            load({ pFile, size }, extraLetters);
+        }
+        UnloadFileData(pFile);
+        if (!isLoaded())
         {
             TraceLog(LOG_WARNING, "FONT: couldn't read %s", path.c_str());
+        }
+    }
+
+    Font3D Font3D::makePlain(const std::string& extraLetters)
+    {
+        Font3D font;
+        if (CORE_ASSERT(IsWindowReady()))
+        {
+            font.load({ (const unsigned char*)files::ROBOTO, (int)sizeof(files::ROBOTO) }, extraLetters);
+        }
+        CORE_ASSERT(font.isLoaded());
+        return font;
+    }
+
+    void Font3D::load(const FileBytes& file, const std::string& extraLetters)
+    {
+        ::Font loaded = loadDistances(file.pBytes, file.size, listLetters(extraLetters));
+        if (loaded.texture.id == 0)
+        {
             UnloadFontData(loaded.glyphs, loaded.glyphCount);
             MemFree(loaded.recs);
             return;
@@ -224,9 +250,46 @@ namespace engine
         mpData = std::make_unique<Data>(loaded);
         if (CORE_ASSERT(mpData->shader.isLoaded()))
         {
-            const Vector2 edgeSize = { DISTANCE_REACH / (float)loaded.texture.width, DISTANCE_REACH / (float)loaded.texture.height };
+            const Vector2 edgeSize = { REACH / (float)loaded.texture.width, REACH / (float)loaded.texture.height };
             mpData->shader.set("edgeSize", edgeSize);
         }
+    }
+
+    Font3D::Letter Font3D::getLetter(int number) const
+    {
+        if (!CORE_ASSERT(isLoaded()) || !CORE_ASSERT(number >= 0))
+        {
+            return {};
+        }
+        // They're kept in order, so finding one is quick
+        const ::Font& font = mpData->font;
+        const std::span<const GlyphInfo> letters(font.glyphs, (std::size_t)font.glyphCount);
+        const auto isBefore = [](const GlyphInfo& letter, int wanted)
+        {
+            return letter.value < wanted;
+        };
+        auto found = std::lower_bound(letters.begin(), letters.end(), number, isBefore);
+        if (found == letters.end() || found->value != number)
+        {
+            found = std::lower_bound(letters.begin(), letters.end(), (int)'?', isBefore);
+        }
+        if (found == letters.end())
+        {
+            return {};
+        }
+        const Rectangle part = font.recs[found - letters.begin()];
+        const float advance = found->advanceX != 0 ? (float)found->advanceX : part.width;
+        return { part, { (float)found->offsetX, (float)found->offsetY }, advance };
+    }
+
+    TextureHandle Font3D::getPicture() const
+    {
+        return isLoaded() ? mpData->font.texture : TextureHandle{};
+    }
+
+    float Font3D::getLineHeight() const
+    {
+        return isLoaded() ? (float)mpData->font.baseSize : (float)DISTANCE_SIZE;
     }
 
     namespace

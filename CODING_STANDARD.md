@@ -69,4 +69,5 @@ The average is per folder and counts functions of 10 lines or more. Write checks
 | `engine/Input.h`, `Keys.h` | Keyboard, mouse and clipboard |
 | `engine/Tools.h` | Random numbers, text with numbers in it, logging, the window's size and the time |
 | `engine/RunGame.h` | Runs a game from `main()`, the same on every platform |
+| `ui/Canvas.h`, `Theme.h` | Menus and on-screen displays, and how they look |
 | `net/Json.h` | Reads messages from outside without exceptions |

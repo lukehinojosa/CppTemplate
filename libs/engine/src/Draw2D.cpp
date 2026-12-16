@@ -151,6 +151,26 @@ namespace engine
         rlSetTexture(0);
     }
 
+    void drawCorners(const TextureHandle& texture, std::span<const ShaderCorner> corners)
+    {
+        if (!CORE_ASSERT(corners.size() % 4 == 0) || corners.empty())
+        {
+            return;
+        }
+        rlSetTexture(texture.id != 0 ? texture.id : rlGetTextureIdDefault());
+        rlBegin(RL_QUADS);
+        for (const ShaderCorner& corner : corners)
+        {
+            rlColor4ub(corner.color.r, corner.color.g, corner.color.b, corner.color.a);
+            rlTexCoord2f(corner.place.x, corner.place.y);
+            rlNormal3f(corner.spare.x, corner.spare.y, corner.spare.z);
+            rlVertex3f(corner.position.x, corner.position.y, corner.spareZ);
+        }
+        rlNormal3f(0.0f, 0.0f, 1.0f);
+        rlEnd();
+        rlSetTexture(0);
+    }
+
     void drawText(const char* pText, int x, int y, int size, Color color)
     {
         if (!CORE_ASSERT(pText != nullptr))

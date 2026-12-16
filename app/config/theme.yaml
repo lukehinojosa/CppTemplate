@@ -1,0 +1,44 @@
+# How the menus and on-screen display look: edit and save, no rebuild needed. Changes show while the game runs, if it's
+# this copy of the file it reads: the build copies it beside the game. Missing keys keep what the base has.
+# game.yaml says which theme file to use; arcade.yaml is another. See "Menus" in the README for every key.
+
+base: glass # glass, flat, arcade or paper
+
+# Colours can be used by name below, with how solid to make them: "accent 40%". The game can add its own.
+colors:
+  accent: "#5B7CFA" # buttons, sliders and whatever is chosen
+  second: "#A855F7" # what the accent fades into
+  surface: "#12162A" # panels
+  ink: "#F0F3FF" # text
+  backdrop: "#070916" # behind the title screen
+
+# From the assets folder. Without them it's Roboto.
+# font: fonts/name.ttf
+# title_font: fonts/name.ttf
+# extra_letters: "ł€"
+
+motion: 1.0 # how long animations take; 0 turns them off
+stagger: 0.04 # seconds between one thing arriving and the next
+
+styles:
+  backdrop: # a style of the game's own, which the title screen draws with a shader
+    fill: backdrop
+  hud: # in the corner while playing
+    like: tag
+    size: 230, 0
+    padding: 18, 14
+    gap: 8
+  hud_button: # darker than the usual, to stand out over the game
+    like: button
+    fill: surface 85%
+    hover: { fill: "#2A3260" }
+  title:
+    text_size: 84
+    letter_gap: 0.02
+    idle: { kind: bob, seconds: 6, amount: 1 }
+  primary:
+    idle: { kind: sheen, seconds: 4.5 }
+
+sounds: # from sounds.yaml
+  move: select
+  click: select

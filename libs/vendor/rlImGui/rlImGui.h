@@ -95,6 +95,11 @@ RLIMGUIAPI void rlImGuiSetScale(float scale);
 RLIMGUIAPI void rlImGuiSetPointer(bool present, float x, float y, bool down, float scroll);
 
 /// <summary>
+/// CppTemplate addition: what rlImGuiSetPointer was last given; false when the mouse is in use
+/// </summary>
+RLIMGUIAPI bool rlImGuiGetPointer(bool* present, float* x, float* y, bool* down, float* scroll);
+
+/// <summary>
 /// CppTemplate addition: adds the icons to the font that was added last, as the built-in one has
 /// </summary>
 RLIMGUIAPI void rlImGuiAddIcons(void);

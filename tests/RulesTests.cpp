@@ -13,6 +13,8 @@
 #include <cyclone/verletRope.h>
 #include <cyclone/world.h>
 #include <cyclone2d/world.h>
+#include <ui/Canvas.h>
+#include <ui/Theme.h>
 
 namespace
 {
@@ -254,6 +256,38 @@ TEST_CASE("Once warmed up, stepping a rope never allocates")
     {
         rope.step(DT);
         band.integrate(DT);
+    }
+    const int allocations = gNumAllocations - before;
+    CHECK(allocations == 0);
+}
+
+TEST_CASE("Once warmed up, a menu that's being used never allocates")
+{
+    ui::Theme theme;
+    ui::Canvas canvas(theme);
+    const ui::Id panel = canvas.addPanel();
+    const ui::Id slider = canvas.addSlider(panel, "Speed", { .low = 0.0f, .high = 1.0f }, 0.5f);
+    const ui::Id list = canvas.addList(panel, 80.0f);
+    for (int i = 0; i < 6; i++)
+    {
+        canvas.setIdle(canvas.addButton(list, "A button"), { ui::Idle::PULSE });
+    }
+
+    int before = 0;
+    for (int i = 0; i < 240; i++)
+    {
+        if (i == 120)
+        {
+            before = gNumAllocations;
+        }
+        ui::Input input;
+        const engine::Rectangle area = canvas.getArea(slider);
+        input.pointer = { area.x + (float)(i % 120), area.y + area.height / 2.0f };
+        input.isPointing = true;
+        input.isPointerDown = i % 120 > 10;
+        input.way.y = i % 30 == 0 ? 1.0f : 0.0f;
+        canvas.update(input, DT, { 1280.0f, 720.0f }, 1.0f);
+        canvas.setText(slider, "Speed"); // The same as before, as a HUD does each frame
     }
     const int allocations = gNumAllocations - before;
     CHECK(allocations == 0);

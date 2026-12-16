@@ -6,6 +6,7 @@
 #include <engine/FlyCamera.h>
 #include <engine/Scene.h>
 #include <engine/TouchControls.h>
+#include <ui/Canvas.h>
 
 #include "../Session.h"
 
@@ -33,8 +34,10 @@ private:
     void onUpdate(double frameDt, double alpha) override;
     void onDraw3D() override;
     void onDraw2D() override;
-    void onGui() override;
 
+    void addHud();
+    void nameButtons();
+    void updateHud(float dt);
     void resetScene();
     void addBox(engine::Vector3 position, engine::Vector3 halfSize, engine::Color color,
                 engine::Quaternion orientation = engine::identity());
@@ -49,6 +52,14 @@ private:
     int mTowerHeight = 4;
     engine::FlyCamera mFlyCamera;
     float mAlpha = 0.0f;
+
+    ui::Canvas mHud; // Stays up while playing
+    ui::Id mCount = ui::ROOT;
+    ui::Id mRoom = ui::ROOT;
+    ui::Id mDetails = ui::ROOT;
+    ui::Id mDrop = ui::ROOT;
+    ui::Id mReset = ui::ROOT;
+    ui::Id mHelp = ui::ROOT;
 
     // A stick and buttons for phones, shown once the screen is touched
     engine::TouchControls mTouchControls;

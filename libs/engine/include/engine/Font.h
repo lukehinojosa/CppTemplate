@@ -5,6 +5,7 @@
 
 #include "Color.h"
 #include "Math.h"
+#include "TextureHandle.h"
 #include "View.h"
 
 namespace engine
@@ -47,17 +48,40 @@ namespace engine
     public:
         Font3D();
         explicit Font3D(const std::string& path, const std::string& extraLetters = {});
+        // The one that comes with the engine, Roboto
+        static Font3D makePlain(const std::string& extraLetters = {});
         ~Font3D();
         Font3D(Font3D&& other) noexcept;
         Font3D& operator=(Font3D&& other) noexcept;
 
         [[nodiscard]] bool isLoaded() const { return mpData != nullptr; }
 
+        // For drawing letters with a shader of your own. The picture holds distances to their edges, which take REACH
+        // pixels to go from all the way outside to all the way inside.
+        static constexpr float REACH = 4.0f;
+        static constexpr float ROOM = 4.0f; // Around each letter in the picture, in its pixels
+
+        struct Letter
+        {
+            Rectangle part{}; // In the picture, in its pixels
+            Vector2 offset{}; // From the start and top of the line
+            float advance = 0.0f; // To the next letter
+        };
+
+        // By its Unicode number; a question mark when the font doesn't have it
+        Letter getLetter(int number) const;
+        TextureHandle getPicture() const;
+        // In the picture's pixels
+        float getLineHeight() const;
+
         // For the engine's own files
         struct Data;
         [[nodiscard]] const Data* getData() const { return mpData.get(); }
 
     private:
+        struct FileBytes;
+        void load(const FileBytes& file, const std::string& extraLetters);
+
         std::unique_ptr<Data> mpData;
     };
 

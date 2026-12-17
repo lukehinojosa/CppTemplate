@@ -12,7 +12,7 @@ import struct
 from pathlib import Path
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
-OUTS = [EXAMPLES / name / "assets" / "figure.glb" for name in ("sandbox", "playground", "paths")]
+OUTS = [EXAMPLES / name / "assets" / "figure.glb" for name in ("sandbox", "playground", "paths", "creatures")]
 SIDES = 10
 FRAMES = 24  # In each animation, which the engine fills in between
 

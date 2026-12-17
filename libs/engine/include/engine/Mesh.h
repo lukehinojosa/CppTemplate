@@ -23,7 +23,14 @@ namespace engine
         std::vector<Color> colors;
         // Three for each triangle, anticlockwise from the front. Without any, the positions are used in order.
         std::vector<unsigned short> indices;
+
+        // For a mesh that bends: which bones move each position, up to four of them, and how much each counts, adding up to 1.
+        // Bones are numbered from 0, up to MOST_BONES of them. Draw it with drawBentMesh().
+        std::vector<std::array<unsigned char, 4>> bones;
+        std::vector<std::array<float, 4>> boneShares;
     };
+
+    constexpr std::size_t MOST_BONES = 72; // For one mesh, the same number as in lit_animated.vert.hlsl
 
     // A box around something, with its sides along the axes
     struct Box
@@ -92,6 +99,9 @@ namespace engine
     };
 
     void drawMesh(const Mesh& mesh, const Matrix& transform, const Material& material);
+    // With where each of its bones has moved it to since rest. The shader has to be one for bones, such as Lighting's animated
+    // one.
+    void drawBentMesh(const Mesh& mesh, std::span<const Matrix> moves, const Matrix& transform, const Material& material);
     // One copy for each transform, all in one go. The shader takes it as "in mat4 instanceTransform". InstancedMesh is
     // faster for copies that stay put.
     void drawMeshCopies(const Mesh& mesh, std::span<const Matrix> transforms, const Material& material);

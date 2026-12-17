@@ -63,6 +63,8 @@ add_library(engine STATIC
     src/PhysicsGizmos.cpp
     src/Picking.cpp
     src/Quality.cpp
+    src/PoseSwitch.cpp
+    src/BoneMap.cpp
     src/Skeleton.cpp
     src/SixFaces.cpp
     src/SpriteSheet.cpp

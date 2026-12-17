@@ -47,6 +47,7 @@ namespace engine
         // Changes when the model is loaded again
         int getId() const { return mId; }
         int getBoneCount() const { return (int)mBones.size(); }
+        const std::string& getBoneName(int bone) const { return mBones[(std::size_t)bone].name; }
         int getParent(int bone) const { return mBones[(std::size_t)bone].parent; }
         int getAnimationCount() const { return (int)mAnimations.size(); }
         const std::string& getAnimationName(int animation) const;
@@ -62,6 +63,8 @@ namespace engine
         const BonePlace& getRestInModel(int bone) const { return mBones[(std::size_t)bone].restInModel; }
         // Changes a pose into where each bone is in the model
         void placeInModel(std::span<BonePlace> pose) const;
+        // And back again
+        void countFromParents(std::span<const BonePlace> inModel, std::span<BonePlace> pose) const;
         // From those, how each bone moves the parts of the model around it
         void getMoves(std::span<const BonePlace> inModel, std::span<Matrix> moves) const;
 

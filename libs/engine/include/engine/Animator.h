@@ -9,6 +9,7 @@
 #include "AnimationLayer.h"
 #include "Math.h"
 #include "Playback.h"
+#include "PoseSwitch.h"
 #include "Skeleton.h"
 
 namespace engine
@@ -27,8 +28,8 @@ namespace engine
         std::vector<Part> parts;
     };
 
-    // Plays an animated Model's animations by name, fading from one into the next. Each character has its own, and they
-    // can all share one Model, which has to outlive them.
+    // Plays an animated Model's animations by name, going smoothly from one into the next. Each character has its own, and
+    // they can all share one Model, which has to outlive them.
     class Animator
     {
     public:
@@ -46,6 +47,11 @@ namespace engine
         void play(const MoveSet& moves, float fadeSeconds = USUAL_FADE);
         void setMove(Vector2 speed) { mWantedMove = speed; }
         void setMove(float speed) { mWantedMove = { 0.0f, speed }; }
+
+        // A pose the game works out for itself, such as a creature's, in place of an animation. Give where every bone is in
+        // the model each frame before update(), until playing something else.
+        void follow(std::span<const BonePlace> inModel, float switchSeconds = USUAL_FADE);
+        [[nodiscard]] bool isFollowing() const { return mIsFollowing; }
 
         // One over the top of that, such as a wave while walking. Higher layers go over lower ones.
         void playOver(const std::string& name, const LayerSettings& settings = {}, int layer = 0);
@@ -89,6 +95,10 @@ namespace engine
         const Skeleton* getSkeleton() const { return mpSkeleton; }
         // For the engine's own files: how each bone moves the model
         std::span<const Matrix> getMoves() const { return mMoves; }
+        // Every bone's place in the model. After changing any, finish.
+        std::span<const BonePlace> getPlaces() const { return mInModel; }
+        std::span<BonePlace> changePlaces() { return mInModel; }
+        void finishPlaces();
 
     private:
         // One of the animations being blended
@@ -108,6 +118,8 @@ namespace engine
         void advanceSteps(float dt);
         void wrapTime();
         void place();
+        void pose();
+        void switchOver();
         void blendClips();
         void spin(int bone, Quaternion turn);
         [[nodiscard]] bool isBone(int bone) const { return bone >= 0 && bone < (int)mInModel.size(); }
@@ -124,6 +136,8 @@ namespace engine
         bool mIsFinished = false;
         bool mHasStarted = false; // Anything has been played
         bool mIsFresh = false; // It hasn't moved on from its start
+        bool mIsFollowing = false;
+        bool mIsSwitching = false; // Something new has started since the last pose
 
         MoveSet mSet; // Without parts for a single animation
         std::vector<Clip> mClips;
@@ -136,7 +150,10 @@ namespace engine
         // One for each bone
         std::vector<BonePlace> mPose;
         std::vector<BonePlace> mOther; // While blending
-        std::vector<BonePlace> mFadingFrom; // Held still while the next one takes over
+        std::vector<BonePlace> mBefore; // In the last update
+        std::vector<BonePlace> mGiven; // What to follow
+        PoseSwitch mSwitch;
+        float mBeforeSeconds = 0.0f;
         std::vector<BonePlace> mInModel;
         std::vector<Matrix> mMoves;
         std::vector<bool> mIsUnder; // While turning a bone

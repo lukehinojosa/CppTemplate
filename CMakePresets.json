@@ -12,9 +12,15 @@
       }
     },
     {
-      "name": "windows",
+      "name": "desktop",
       "hidden": true,
       "inherits": "base",
+      "cacheVariables": { "TEMPLATE_GRAPHICS": "vulkan" }
+    },
+    {
+      "name": "windows",
+      "hidden": true,
+      "inherits": "desktop",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
       "vendor": {
         "jetbrains.com/clion": { "toolchain": "Visual Studio" }
@@ -33,15 +39,27 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
     },
     {
+      "name": "windows-debug-opengl",
+      "displayName": "Windows Debug with OpenGL, for VR headsets",
+      "inherits": "windows-debug",
+      "cacheVariables": { "TEMPLATE_GRAPHICS": "opengl" }
+    },
+    {
+      "name": "windows-release-opengl",
+      "displayName": "Windows Release with OpenGL, for VR headsets",
+      "inherits": "windows-release",
+      "cacheVariables": { "TEMPLATE_GRAPHICS": "opengl" }
+    },
+    {
       "name": "debug",
       "displayName": "Debug (Ninja)",
-      "inherits": "base",
+      "inherits": "desktop",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
     },
     {
       "name": "release",
       "displayName": "Release (Ninja)",
-      "inherits": "base",
+      "inherits": "desktop",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
@@ -62,6 +80,8 @@
   "buildPresets": [
     { "name": "windows-debug", "configurePreset": "windows-debug" },
     { "name": "windows-release", "configurePreset": "windows-release" },
+    { "name": "windows-debug-opengl", "configurePreset": "windows-debug-opengl" },
+    { "name": "windows-release-opengl", "configurePreset": "windows-release-opengl" },
     { "name": "debug", "configurePreset": "debug" },
     { "name": "release", "configurePreset": "release" },
     { "name": "web", "configurePreset": "web" },
@@ -70,6 +90,8 @@
   "testPresets": [
     { "name": "windows-debug", "configurePreset": "windows-debug", "output": { "outputOnFailure": true } },
     { "name": "windows-release", "configurePreset": "windows-release", "output": { "outputOnFailure": true } },
+    { "name": "windows-debug-opengl", "configurePreset": "windows-debug-opengl", "output": { "outputOnFailure": true } },
+    { "name": "windows-release-opengl", "configurePreset": "windows-release-opengl", "output": { "outputOnFailure": true } },
     { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
     { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } }
   ]

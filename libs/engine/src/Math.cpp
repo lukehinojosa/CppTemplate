@@ -159,4 +159,13 @@ namespace engine
                  matrix.m1 * point.x + matrix.m5 * point.y + matrix.m9 * point.z + matrix.m13,
                  matrix.m2 * point.x + matrix.m6 * point.y + matrix.m10 * point.z + matrix.m14 };
     }
+
+    float easeReach(float wanted, float longest, float share)
+    {
+        CORE_ASSERT(wanted >= 0.0f);
+        CORE_ASSERT(longest > 0.0f && share > 0.0f);
+        const float easing = longest * share;
+        const float past = wanted - (longest - easing);
+        return past <= 0.0f ? wanted : longest - easing * std::exp(-past / easing);
+    }
 }

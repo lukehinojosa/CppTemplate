@@ -14,6 +14,8 @@ namespace engine
         constexpr float MOVE_CATCH_UP = 12.0f; // Each second, of what's left
         constexpr float SLOWEST = 0.4f; // How much the steps slow down or speed up for a speed no animation has
         constexpr float FASTEST = 2.5f;
+        constexpr float EASING = 0.012f; // The share of a limb's length over which it comes to full stretch
+        constexpr float MOMENT = 1.0f / 60.0f;
     }
 
     Animator::Animator(const Skeleton& skeleton) : mpSkeleton(&skeleton)
@@ -35,8 +37,11 @@ namespace engine
         mInModel.resize(bones);
         mMoves.resize(bones);
         mIsUnder.resize(bones);
+        mGiven.resize(bones);
         mpSkeleton->getRestPose(mPose);
-        mFadingFrom = mPose;
+        mpSkeleton->getRestPose(mGiven);
+        mBefore = mPose;
+        mSwitch.reserve(bones);
         mFadeSeconds = 0.0f;
         mEvents.clear();
         findClips();
@@ -50,7 +55,8 @@ namespace engine
     void Animator::start(const std::string& name, Playback playback, float fadeSeconds)
     {
         CORE_ASSERT(fadeSeconds >= 0.0f);
-        mFadingFrom = mPose;
+        mIsFollowing = false;
+        mIsSwitching = fadeSeconds > 0.0f;
         mFadeSeconds = fadeSeconds;
         mFade = 0.0f;
         mName = name;
@@ -60,7 +66,30 @@ namespace engine
         mIsFinished = false;
         mIsFresh = true;
         mHasStarted = true;
-        CORE_ASSERT(mFadingFrom.size() == mInModel.size());
+        CORE_ASSERT(mBefore.size() == mInModel.size());
+    }
+
+    void Animator::follow(std::span<const BonePlace> inModel, float switchSeconds)
+    {
+        if (!CORE_ASSERT(mpSkeleton != nullptr) || !CORE_ASSERT(switchSeconds >= 0.0f))
+        {
+            return;
+        }
+        refit();
+        if (!CORE_ASSERT(inModel.size() == mGiven.size()))
+        {
+            return; // Made for other bones
+        }
+        mpSkeleton->countFromParents(inModel, mGiven);
+        if (mIsFollowing)
+        {
+            return;
+        }
+        start({}, Playback::LOOP, switchSeconds);
+        mIsFollowing = true;
+        mSet = {};
+        mClips.clear();
+        place();
     }
 
     void Animator::play(const std::string& name, Playback playback, float fadeSeconds)
@@ -112,7 +141,7 @@ namespace engine
     void Animator::findClips()
     {
         mClips.clear();
-        if (!mHasStarted)
+        if (!mHasStarted || mIsFollowing)
         {
             return;
         }
@@ -221,6 +250,8 @@ namespace engine
         refit();
         mEvents.clear();
         mFade += (float)dt;
+        std::copy(mPose.begin(), mPose.end(), mBefore.begin());
+        mBeforeSeconds = (float)dt;
         if (!mClips.empty())
         {
             advance((float)dt);
@@ -350,17 +381,50 @@ namespace engine
         CORE_ASSERT(sofar > 0.0f);
     }
 
+    void Animator::switchOver()
+    {
+        // Where the new one is heading, so that it takes over the old one's speed as well as its place
+        const float seconds = mSeconds;
+        const float step = mStep;
+        CORE_ASSERT(mFadeSeconds > 0.0f);
+        CORE_ASSERT(mOther.size() == mPose.size());
+        mSwitch.start(mPose, mBefore, mBeforeSeconds, mFadeSeconds);
+        pose();
+        mSwitch.aim(mPose);
+        mSeconds += mIsFollowing ? 0.0f : MOMENT * mSpeed;
+        mStep += mSet.parts.empty() || mClips.empty() ? 0.0f : MOMENT * mSpeed / std::max(mpSkeleton->getSeconds(mClips.back().animation), MOMENT);
+        pose();
+        mSwitch.aimNext(mPose, MOMENT);
+        mSeconds = seconds;
+        mStep = step;
+        mIsSwitching = false;
+    }
+
+    void Animator::pose()
+    {
+        if (mIsFollowing)
+        {
+            std::copy(mGiven.begin(), mGiven.end(), mPose.begin());
+        }
+        else if (!mClips.empty())
+        {
+            blendClips();
+        }
+        CORE_ASSERT(mGiven.size() == mPose.size());
+    }
+
     void Animator::place()
     {
         CORE_ASSERT(mpSkeleton != nullptr);
-        CORE_ASSERT(mPose.size() == mFadingFrom.size());
-        if (!mClips.empty())
+        CORE_ASSERT(mPose.size() == mBefore.size());
+        if (mIsSwitching)
         {
-            blendClips();
-            for (std::size_t i = 0; i < mPose.size() && mFade < mFadeSeconds; i++)
-            {
-                mPose[i] = mix(mFadingFrom[i], mPose[i], mFade / mFadeSeconds);
-            }
+            switchOver();
+        }
+        pose();
+        if (mFade < mFadeSeconds)
+        {
+            mSwitch.apply(mFade, mPose);
         }
         mInModel = mPose;
         for (const AnimationLayer& layer : mLayers)
@@ -379,6 +443,14 @@ namespace engine
     BonePlace Animator::getBonePlace(int bone) const
     {
         return CORE_ASSERT(isBone(bone)) ? mInModel[(std::size_t)bone] : BonePlace{};
+    }
+
+    void Animator::finishPlaces()
+    {
+        if (CORE_ASSERT(mpSkeleton != nullptr))
+        {
+            mpSkeleton->getMoves(mInModel, mMoves);
+        }
     }
 
     void Animator::spin(int bone, Quaternion turn)
@@ -443,8 +515,7 @@ namespace engine
         {
             return;
         }
-        // Not quite straight, or the joint would snap
-        const float wanted = std::clamp(distance(start, aim), std::abs(upper - lower) * 1.001f, (upper + lower) * 0.9995f);
+        const float wanted = std::max(easeReach(distance(start, aim), upper + lower, EASING), std::abs(upper - lower) * 1.001f);
         const Vector3 toStart = (start - joint) / upper;
         const Vector3 toEnd = (old.position - joint) / lower;
         const float now = std::acos(std::clamp(dot(toStart, toEnd), -1.0f, 1.0f));

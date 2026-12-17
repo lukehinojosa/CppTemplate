@@ -123,4 +123,8 @@ namespace engine
     Matrix operator*(const Matrix& first, const Matrix& second);
     // Moves a point, as drawing with the matrix would
     Vector3 transform(Vector3 point, const Matrix& matrix);
+
+    // How far a limb stretches towards something: right to it up close, and gently up to its full length over the last
+    // share of that, so its joints don't snap straight
+    float easeReach(float wanted, float longest, float share);
 }

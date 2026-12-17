@@ -24,6 +24,10 @@ namespace engine
         float steepest = 40.0f; // The most a foot tilts, in degrees
         float liftToFree = 0.12f; // How far a foot is off the ground in the animation before it no longer tilts to it
         Vector3 kneesTowards = { 0.0f, 0.0f, 1.0f }; // In the model
+        // A foot on the ground stays where it came down, until the animation has taken it this far away, in metres. It hides
+        // how animations never quite match the speed. 0 lets them slide.
+        float holdWithin = 0.2f;
+        float holdBelow = 0.03f; // How far off the ground a foot is in the animation before it's let go, in metres
     };
 
     // Sets a character's feet on the ground there really is, such as stairs, slopes and rocks, instead of the flat one they
@@ -54,11 +58,15 @@ namespace engine
             float restHeight = 0.0f; // Of the ankle, in the model
             float height = 0.0f; // Of the ground, above where the character stands
             Vector3 normal = { 0.0f, 1.0f, 0.0f }; // In the model
+            Vector3 held{}; // Where it came down, in the world
+            Vector3 aside{}; // How far that is from where the animation has it
+            bool isHeld = false;
         };
 
         void findBones(const Skeleton& skeleton);
         void feel(Foot& foot, const Animator& animator, const Matrix& transform, const FindGround& findGround, float dt) const;
-        void plant(const Foot& foot, Animator& animator, Vector3 animated, float scale) const;
+        void hold(Foot& foot, Vector3 animated, const Matrix& transform, float dt) const;
+        void plant(const Foot& foot, Animator& animator, Vector3 animated, const Matrix& transform) const;
 
         FootSettings mSettings;
         std::vector<Foot> mFeet;

@@ -8,6 +8,7 @@ param(
     [switch]$Run,
     [switch]$Lan,
     [switch]$Sandbox,
+    [switch]$OpenGl,
     [switch]$Physics2D,
     [switch]$Menus,
     [switch]$SkipTests,
@@ -197,7 +198,7 @@ if ($Web)
     exit 0
 }
 
-$preset = "windows-$($Config.ToLower())"
+$preset = "windows-$($Config.ToLower())$(if ($OpenGl) { '-opengl' })"
 $buildDir = Join-Path $PSScriptRoot "build\$preset"
 $compiler = Enter-Msvc $buildDir
 

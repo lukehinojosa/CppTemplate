@@ -51,12 +51,12 @@ jobs:
       - name: Build with SDL3's graphics
         run: |
           cmake --preset release -B build/sdl3 -DTEMPLATE_GRAPHICS=sdl3
-          cmake --build build/sdl3 --target app sandbox physics2d menus playground gallery platformer paths
+          cmake --build build/sdl3 --target app sandbox physics2d menus playground gallery platformer paths creature_garden
 
-      - name: Build with our own Vulkan
+      - name: Build with OpenGL
         run: |
-          cmake --preset release -B build/vulkan -DTEMPLATE_GRAPHICS=vulkan
-          cmake --build build/vulkan --target app sandbox physics2d menus playground gallery platformer paths
+          cmake --preset release -B build/opengl -DTEMPLATE_GRAPHICS=opengl
+          cmake --build build/opengl --target app sandbox physics2d menus playground gallery platformer paths creature_garden
 
   windows:
     runs-on: windows-latest
@@ -102,6 +102,17 @@ jobs:
 
       - name: Test
         run: ctest --preset windows-release
+
+      # The only one with VR headsets
+      - name: Build with OpenGL
+        shell: pwsh
+        run: |
+          cmake --preset windows-release-opengl -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          if ($LASTEXITCODE -ne 0)
+          {
+              exit 1
+          }
+          cmake --build --preset windows-release-opengl --target app sandbox physics2d menus playground gallery platformer paths creature_garden
 
       - name: Run clang-tidy
         run: python tools/run_clang_tidy.py build/windows-release --clang-tidy "C:/Program Files/LLVM/bin/clang-tidy.exe"

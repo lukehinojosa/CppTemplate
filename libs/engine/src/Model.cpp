@@ -21,25 +21,15 @@ namespace engine
             return { part(color.r, tint.r), part(color.g, tint.g), part(color.b, tint.b), part(color.a, tint.a) };
         }
 
-        constexpr std::size_t ROWS = 3; // Of each bone's matrix, as the last never changes
+        using Moves = std::array<Matrix, MOST_BONES>;
 
-        void sendBones(const Shader& shader, std::span<const Matrix> moves, const BoneNumbers& bones)
+        // In the order the mesh numbers its bones
+        Moves pickMoves(const Animator& animator, const BoneNumbers& bones)
         {
-            CORE_ASSERT(bones.size() <= MOST_BONES);
-            std::array<Vector4, MOST_BONES * ROWS> rows{};
-            for (std::size_t i = 0; i < bones.size(); i++)
-            {
-                const Matrix& move = moves[bones[i]];
-                rows[i * ROWS] = { move.m0, move.m4, move.m8, move.m12 };
-                rows[i * ROWS + 1] = { move.m1, move.m5, move.m9, move.m13 };
-                rows[i * ROWS + 2] = { move.m2, move.m6, move.m10, move.m14 };
-            }
-            const int place = findUniformInUse(shader, "boneRows");
-            CORE_ASSERT(place >= 0); // Only a shader that moves bones can draw an animated model
-            if (!bones.empty())
-            {
-                SetShaderValueV(toRaylib(&shader), place, rows.data(), SHADER_UNIFORM_VEC4, (int)(bones.size() * ROWS));
-            }
+            Moves moves{};
+            CORE_ASSERT(bones.size() <= moves.size());
+            std::transform(bones.begin(), bones.end(), moves.begin(), [&animator](std::size_t bone) { return animator.getMoves()[bone]; });
+            return moves;
         }
     }
 
@@ -144,11 +134,8 @@ namespace engine
             pScene->add(model.meshes[part], place, mix(map.color, tint), map.texture, surface);
             return;
         }
-        // In the order the mesh numbers its bones
         const BoneNumbers& bones = mpData->bones[part];
-        std::array<Matrix, MOST_BONES> moves{};
-        CORE_ASSERT(bones.size() <= moves.size());
-        std::transform(bones.begin(), bones.end(), moves.begin(), [pAnimator](std::size_t bone) { return pAnimator->getMoves()[bone]; });
+        const Moves moves = pickMoves(*pAnimator, bones);
         pScene->addBent(model.meshes[part], std::span<const Matrix>(moves.data(), bones.size()), place, mix(map.color, tint), map.texture, surface);
     }
 
@@ -169,7 +156,8 @@ namespace engine
             }
             if (isAnimated)
             {
-                sendBones(shader, pAnimator->getMoves(), mpData->bones[i]);
+                const Moves moves = pickMoves(*pAnimator, mpData->bones[i]);
+                sendBones(shader, std::span<const Matrix>(moves.data(), mpData->bones[i].size()));
             }
             drawPart(i, transform, shader, tint);
         }

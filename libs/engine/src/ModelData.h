@@ -14,8 +14,6 @@
 
 namespace engine
 {
-    constexpr std::size_t MOST_BONES = 72; // For one mesh, the same number as in lit_animated.vert.hlsl
-
     using BoneNumbers = std::vector<std::size_t>; // Of the bones a mesh uses, in the order the shader gets them
 
     struct Model::Data

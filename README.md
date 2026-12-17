@@ -2,7 +2,7 @@
 
 A starting point for C++20 games and simulations that runs on Windows, Linux, Android (phones and the Quest), and in the browser, phones included. It comes with raylib rendering (realistic materials, lights and shadows, baked light, reflections, ray tracing, sky, terrain) and audio, background loading, saved games, translations, 2D tilemaps and sprites, animated menus with themes, Dear ImGui tools, Cyclone physics in 3D and 2D, game AI that finds its way over any surface, an event-driven game architecture, and netcode: TCP, UDP with LAN discovery, a WebSocket relay, and online lobbies that need no server, the last two working the same on desktop and web.
 
-**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; the playground example is a level to walk around; the gallery example shows off the graphics; the platformer example is a small 2D game; the paths example has characters finding their way about odd places; and the unit tests cover core, net, ai, engine, synth, ui, and both physics engines.
+**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; the playground example is a level to walk around; the gallery example shows off the graphics; the platformer example is a small 2D game; the paths example has characters finding their way about odd places; the creatures example has animals with any number of legs that work out their own steps; and the unit tests cover core, net, ai, engine, synth, ui, and both physics engines.
 
 ## Getting started
 
@@ -28,12 +28,14 @@ Windows 10/11, from the repo folder in File Explorer:
 | `examples/gallery/` | Two rooms that show off the graphics, with a switch for each part: materials, kinds of lamp, baked light, reflections, screen effects, and ray and path tracing |
 | `examples/platformer/` | A small 2D game with two levels made of tiles, save slots, and a choice of four languages |
 | `examples/paths/` | People, beetles and birds finding their way over stairs, round a planet, along ceilings and through the air |
+| `examples/creatures/` | Twelve animals, from a dog to a centipede and a centaur, walking over hills, walls and a planet, with sliders for their speed, size and legs |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
 | `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, tilemaps and sprites, saved games, translations, crash reports, fonts, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
-| `libs/renderer/` | Direct3D 12 and Vulkan drawing, through SDL3 or our own Vulkan code, used with `-DTEMPLATE_GRAPHICS=sdl3` or `vulkan` |
+| `libs/renderer/` | Direct3D 12 and Vulkan drawing, through SDL3 or our own Vulkan code, unless `TEMPLATE_GRAPHICS` is `opengl` |
 | `libs/core/` | Events, components, memory pools, config, timers |
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
+| `libs/creatures/` | Creatures with any number of legs that work out how to walk, climb, jump and grab. See [Creatures](#creatures). |
 | `libs/synth/` | Builds sound effects and whole songs from code, with nothing to download or record |
 | `libs/ui/` | Menus and on-screen displays: elements, animations and themes |
 | `libs/video/` | Looping MPEG-1 video drawn as a texture; `-DTEMPLATE_VIDEO=OFF` leaves it out |
@@ -117,7 +119,7 @@ if (!saves.save(slot, progress, "The caves", secondsPlayed))
 
 ### Ray tracing
 
-Newer graphics cards can follow rays of light through the scene. It needs our own Vulkan renderer (see [Direct3D 12 and Vulkan](#direct3d-12-and-vulkan)) and an NVIDIA RTX, AMD RX 6000 or Intel Arc card, or later. Everywhere else nothing changes, and `Lighting::canFollowRays()` says which it is.
+Newer graphics cards can follow rays of light through the scene. It needs our own Vulkan renderer (see [Direct3D 12 and Vulkan](#direct3d-12-and-vulkan)), the usual one on Windows and Linux, and an NVIDIA RTX, AMD RX 6000 or Intel Arc card, or later. Everywhere else nothing changes, and `Lighting::canFollowRays()` says which it is.
 
 - `Lighting::rays` turns on shadows that are sharp up close and softer further away, reflections of everything wherever it is, and light thrown from one thing onto another as it happens. Call `renderRays()` each frame with the same function as `renderShadows()`. In the playground and the sandbox it's `graphics.rays` in the settings file, and in the gallery it's key 8.
 - On a laptop's RTX 3060, the gallery at 1280 x 720 takes 5 to 7 ms of graphics time with all three, against 1 to 2 ms without.
@@ -138,7 +140,9 @@ person.draw(animator, transform, lighting.getAnimatedShader()); // In onDraw3D()
 - `play()` fades from one animation into the next. Play something once with `Playback::ONCE` and ask `isFinished()` when it's done. `setSpeed()` matches steps to how fast a character moves.
 - **Walking to running:** give `play()` a `MoveSet`, with how fast each animation was made to go, and `setMove()` how fast they're going. It blends the nearest ones and keeps their steps together. Ones for stepping back and aside can be in it too.
 - **A wave over a walk:** `animator.playOver("wave", { .fromBone = "spine" })` moves only that bone and what hangs on it. `LayerKind::ADD` adds a movement to the one underneath, such as a flinch.
-- **Feet that follow the ground:** `engine::Feet` bends the legs for stairs and slopes. Call its `update()` right after the animator's.
+- **Feet that follow the ground:** `engine::Feet` bends the legs for stairs and slopes. Call its `update()` right after the animator's. It also keeps a foot from sliding while it's down, up to `FootSettings::holdWithin`.
+- **Poses of your own:** `animator.follow()` takes a pose the game works out, and goes smoothly to and from animations.
+- **Sharing animations between bodies:** an `engine::BoneMap` puts some bones' movement on another skeleton, such as a person's waving arms on a centaur. The two can be of any size.
 - **Events,** such as a footstep: ask `animator.hasHappened("footstep")` after `update()`. In Blender, give the action a custom property called `events`, such as `footstep 0.2, footstep 0.7`, or call `Skeleton::addEvent()`.
 - `lookAt()` turns a head, `reach()` puts a hand or a foot somewhere, and `turnBone()` is for anything else.
 - Characters can share one model, which has to outlive their animators. To draw something held in a hand, put `animator.getBone(person.getSkeleton().findBone("hand"))` before the model's own transform.
@@ -238,6 +242,37 @@ if (finder.find(map, engine::toAi(from), engine::toAi(to), path))
 - When there's no way there, the path goes as near as it can and `find()` gives false.
 - A map for a large level takes a moment to make, so do it in `onPrepare()` with `loader.run()`.
 - `showMap()` and `showPath()` in `engine/PathGizmos.h` draw them.
+
+## Creatures
+
+`libs/creatures` moves things with legs: it decides when and where each foot comes down, and the body goes along with it. No animations are needed, and the dog shows how it looks with some. `examples/creatures/` has them all to try.
+
+```cpp
+const creatures::Design design = creatures::makeAnimal("dog"); // Or loadDesign("assets/tripod.json")
+const creatures::Skin skin(design); // Something to look at, once for all of them
+creatures::Creature creature(design); // For each one
+creatures::Mover mover(design);
+
+mover.update(wanted, up, findGround, dt); // Which way and how fast, in metres a second
+creature.update(mover.getMotion(), findGround, dt);
+
+skin.draw(creature, lighting); // In drawSolids()
+```
+
+`findGround` is a function that gives what's hit between two places as an `engine::RayHit`, from a physics world, an `ai::TriangleTree` or anything else.
+
+- **Animals:** person, dog, cat, horse, bird, lizard, spider, ant, crab, centipede, centaur and oddity. `scaleDesign()`, `addLegs()` and `removeLeg()` change them, and they still know how to walk. A big one takes slow steps and a small one quick ones, without being told.
+- **Your own:** a creature's file lists a spine, limbs and details, and `"moves_like"` says which animal it takes after. `assets/tripod.json` in the example is a short one. `design.check()` says what's wrong with one. Files from older versions still load.
+- **Ground:** feet stay where they're put, aim for where the body is going, step onto and over things, and keep off edges and out of each other's way. Lizards, spiders and ants also go up walls and along ceilings. On a planet, give `update()` the way that's up there.
+- **Moving about:** a `Mover` walks, climbs, stops at walls and cliffs, and leaps over gaps. `jump()` goes to a place, and `jumpAhead()` takes it as far as its speed does. One that's running keeps its speed through a jump and lands back in its run. Something else can do the moving, such as a `cyclone::Character`: fill in a `creatures::Motion` with where the body is.
+- **Limbs with a job:** `creature.reach()`, `carry()`, `strike()` and `release()` work on any limb, found with `findLimb("arm", 1)`. When it's a leg, the others spread out and carry on walking. The dog strikes with its mouth, also while it runs: a neck with `"jaw": true` has one more part at its end, which opens.
+- **Movements:** `creature.setMoves()` gives it whole-body poses to go by from a file made with `loadMoves()`, which are fitted to its size, its steps and the ground. They hold for other bone lengths too, such as a dog with a longer back or shorter legs. Only the dog has one so far, `examples/creatures/assets/dog.moves.json`, written by `tools/make_dog.py`. `creature.act("sit")` does one of its own once it's standing; the dog also has sniff, stretch and shake, and its own ways to jump, to jump while running and to bite.
+- **A mind of its own:** `creatures::Mind` picks somewhere to go, steers round what's in the way, slows down near things, looks before it turns, and stops to look about or rest. Give what its `update()` returns to the `Mover`. `goTo()`, `notice()` and `wantTo("sniff")` tell it what to do.
+- **Solid all over:** the body, neck, head, tail and knees keep out of walls, slopes and ceilings. On rough ground at speed a leg can still brush into a rock for a moment.
+- `lookAt()` turns the head. `getFootfalls()` has each foot that came down this frame, and how hard, for sounds and dust.
+- **Models from Blender:** a `creatures::Rig` takes the names of the bones in the spine and at both ends of each limb, and puts the creature's pose on the model. The model's own animations still play, and an `Animator` goes smoothly between the two.
+- **Crowds:** `updateCrowd()` uses every CPU core and goes to less trouble for those far away. 300 dogs take about 5 ms on a gaming laptop.
+- **Slow frames:** long ones are worked through in short pieces, so legs don't go wrong when the game stutters. Past 0.15 seconds a crowd just falls behind for a moment.
 
 ## 2D games
 
@@ -363,7 +398,13 @@ words:
 
 ## Direct3D 12 and Vulkan
 
-Desktop and Android games draw with OpenGL unless you configure with `-DTEMPLATE_GRAPHICS=` and one of these. Games need no changes. Both are new, so OpenGL is still the default.
+Games on Windows and Linux draw with our own Vulkan code, and Android ones with OpenGL ES. `TEMPLATE_GRAPHICS` picks something else, and games need no changes. Our Vulkan code is new, so if something looks wrong, try OpenGL.
+
+- **In CLion:** enable the `Windows Release with OpenGL, for VR headsets` profile, or the debug one, and pick it at the top of the window.
+- **With `build.ps1`:** add `-OpenGl`.
+- **For good:** change `TEMPLATE_GRAPHICS` in the `desktop` preset in `CMakePresets.json`.
+
+Headsets on Windows need OpenGL. raylib still makes the window, the sound and the input with every choice.
 
 | Choice | Draws with | VR |
 |---|---|---|
@@ -374,8 +415,8 @@ Desktop and Android games draw with OpenGL unless you configure with `-DTEMPLATE
 Browsers always use WebGL.
 
 ```
-cmake --preset windows-release -B build/windows-release-vulkan -DTEMPLATE_GRAPHICS=vulkan
-cmake --build build/windows-release-vulkan
+cmake --preset windows-release-opengl
+cmake --build --preset windows-release-opengl
 
 cmake --preset android -B build/android-vulkan -DTEMPLATE_GRAPHICS=vulkan
 cmake --build build/android-vulkan
@@ -416,7 +457,7 @@ Each game is also an Android app, which runs on phones and, in a window, on Ques
 
 ## VR headsets
 
-On Windows, games run in any headset that works with OpenXR: through Virtual Desktop, SteamVR or Meta's own software. Set `vr: enabled: true` in `game.yaml`, or tick "VR headset" in the sandbox. Without a headset the game carries on in its window, and with one the window shows what the left eye sees.
+On Windows, games built with OpenGL (see [Direct3D 12 and Vulkan](#direct3d-12-and-vulkan)) run in any headset that works with OpenXR: through Virtual Desktop, SteamVR or Meta's own software. Set `vr: enabled: true` in `game.yaml`, or tick "VR headset" in the sandbox. Without a headset the game carries on in its window, and with one the window shows what the left eye sees.
 
 **On the Quest** the Android app runs in VR by itself, through OpenXR and OpenGL ES (or Vulkan, see above), when `vr: enabled: true` is set before building. Its window, which nobody sees, keeps the game's window size and holds the menus that float in front of the player. Phone graphics don't time their work reliably, but the headset itself says about once a second how long the graphics took. The resolution goes down only when frames are late and that shows the graphics are why. While it leaves room, the picture goes up to 1.3 times the usual resolution each way, about as sharp as a Quest's screens. That needs `auto_resolution` and the high quality. There are pictures for the eyes ready in three sizes, as the chip goes over a whole one however little of it is in use. Both eyes are drawn at once, so `getView()` there is one view from between them, and edges are smoothed inside the graphics chip, which makes 4x smoothing far cheaper. The engine makes a second version of each shader for this by itself; the code is in `BothEyesEs.cpp` and `BothEyesVulkan.cpp` in `libs/engine/src/`.
 
@@ -516,6 +557,7 @@ From PowerShell in the repo root:
 | `.\build.ps1 -Run -Physics2D` | Starts the 2D physics example instead |
 | `.\build.ps1 -Run -Menus` | Starts the menus example instead |
 | `.\build.ps1 -Config Release` | Release build |
+| `.\build.ps1 -OpenGl` | Draws with OpenGL instead of Vulkan, which VR headsets need |
 | `.\build.ps1 -SkipTests` | Skips the unit tests |
 | `.\build.ps1 -Audio` | Also makes the sounds and music again |
 | `.\build.ps1 -Web -Run` | Browser build, served on :8080 |

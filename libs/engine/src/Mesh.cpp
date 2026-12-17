@@ -41,6 +41,7 @@ namespace engine
             return CORE_ASSERT(count >= 3 && corners % 3 == 0) && CORE_ASSERT(data.indices.empty() || count <= MAX_INDEXED) &&
                    CORE_ASSERT(isRightSize(data.normals.size()) && isRightSize(data.texturePlaces.size())) &&
                    CORE_ASSERT(isRightSize(data.colors.size()) && isRightSize(data.bakedPlaces.size())) &&
+                   CORE_ASSERT(isRightSize(data.bones.size()) && data.bones.size() == data.boneShares.size()) &&
                    CORE_ASSERT(std::all_of(data.indices.begin(), data.indices.end(), isInRange));
         }
 
@@ -154,6 +155,8 @@ namespace engine
         mesh.texcoords2 = copyForRaylib<float>(data.bakedPlaces);
         mesh.colors = copyForRaylib<unsigned char>(data.colors);
         mesh.indices = copyForRaylib<unsigned short>(data.indices);
+        mesh.boneIndices = copyForRaylib<unsigned char>(data.bones);
+        mesh.boneWeights = copyForRaylib<float>(data.boneShares);
         UploadMesh(&mesh, false);
         mpData = wrap(mesh);
     }
@@ -198,6 +201,43 @@ namespace engine
         converted.shader = toRaylib(pShader);
         sendSurface(pShader, material.surface);
         DrawMesh(mesh.getData()->mesh, converted, transform);
+    }
+
+    void sendBones(const Shader& shader, std::span<const Matrix> moves)
+    {
+        constexpr std::size_t ROWS = 3; // Of each bone's matrix, as the last never changes
+        std::array<Vector4, MOST_BONES * ROWS> rows{};
+        const std::size_t count = std::min(moves.size(), MOST_BONES);
+        for (std::size_t i = 0; i < count; i++)
+        {
+            const Matrix& move = moves[i];
+            rows[i * ROWS] = { move.m0, move.m4, move.m8, move.m12 };
+            rows[i * ROWS + 1] = { move.m1, move.m5, move.m9, move.m13 };
+            rows[i * ROWS + 2] = { move.m2, move.m6, move.m10, move.m14 };
+        }
+        const int place = findUniformInUse(shader, "boneRows");
+        CORE_ASSERT(moves.size() <= MOST_BONES);
+        CORE_ASSERT(place >= 0); // Only a shader that moves bones can draw what bends
+        if (count > 0)
+        {
+            SetShaderValueV(toRaylib(&shader), place, rows.data(), SHADER_UNIFORM_VEC4, (int)(count * ROWS));
+        }
+    }
+
+    void drawBentMesh(const Mesh& mesh, std::span<const Matrix> moves, const Matrix& transform, const Material& material)
+    {
+        if (!CORE_ASSERT(mesh.isLoaded()) || !CORE_ASSERT(material.pShader != nullptr))
+        {
+            return;
+        }
+        CORE_ASSERT(mesh.getData()->mesh.boneIndices != nullptr);
+        if (RayScene* pScene = RayScene::getGathering())
+        {
+            pScene->addBent(mesh.getData()->mesh, moves, transform, material.color, material.textures[0], material.surface);
+            return;
+        }
+        sendBones(*material.pShader, moves);
+        drawMesh(mesh, transform, material);
     }
 
     void drawMeshCopies(const Mesh& mesh, std::span<const Matrix> transforms, const Material& material)

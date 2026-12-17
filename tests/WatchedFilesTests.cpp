@@ -17,6 +17,8 @@ namespace
 
     void write(const fs::path& path, const std::string& text)
     {
+        // Windows only notes when a file was written to the nearest few milliseconds, so two edits need to be further apart
+        std::this_thread::sleep_for(std::chrono::milliseconds(40));
         fs::create_directories(path.parent_path());
         std::ofstream file(path, std::ios::binary);
         file << text;

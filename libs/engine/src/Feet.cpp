@@ -17,6 +17,7 @@ namespace engine
         constexpr float FOOT_CATCH_UP = 18.0f; // Each second, of what's left
         constexpr float HIP_CATCH_UP = 10.0f;
         constexpr float EASE_SECONDS = 0.15f;
+        constexpr float LET_GO_CATCH_UP = 14.0f;
 
         Vector3 getUp(const Matrix& transform)
         {
@@ -101,6 +102,7 @@ namespace engine
             {
                 mAnimated[i] = animator.getBonePlace(mFeet[i].bone).position;
                 feel(mFeet[i], animator, transform, findGround, dt);
+                hold(mFeet[i], mAnimated[i], transform, dt);
                 lowest = std::min(lowest, mFeet[i].height);
             }
         }
@@ -111,7 +113,7 @@ namespace engine
         {
             if (mFeet[i].bone >= 0)
             {
-                plant(mFeet[i], animator, mAnimated[i], scale);
+                plant(mFeet[i], animator, mAnimated[i], transform);
             }
         }
     }
@@ -132,11 +134,37 @@ namespace engine
         foot.normal = normalize(lerp(foot.normal, normal, amount));
     }
 
-    void Feet::plant(const Foot& foot, Animator& animator, Vector3 animated, float scale) const
+    void Feet::hold(Foot& foot, Vector3 animated, const Matrix& transform, float dt) const
     {
+        const Vector3 up = getUp(transform);
+        const float scale = length(up);
+        const Vector3 now = engine::transform(animated, transform);
+        const float lift = (animated.y - foot.restHeight) * scale;
+        CORE_ASSERT(scale > 0.0f);
+        CORE_ASSERT(dt >= 0.0f);
+        Vector3 aside = foot.held - now;
+        aside = aside - up * (dot(aside, up) / (scale * scale));
+        if (foot.isHeld && (lift > mSettings.holdBelow || length(aside) > mSettings.holdWithin))
+        {
+            foot.isHeld = false;
+        }
+        else if (!foot.isHeld && lift < mSettings.holdBelow * 0.7f && length(foot.aside) < mSettings.holdWithin * 0.5f)
+        {
+            foot.isHeld = mIsOn;
+            foot.held = now + foot.aside;
+            aside = foot.aside;
+        }
+        foot.aside = foot.isHeld ? aside : foot.aside * std::exp(-LET_GO_CATCH_UP * dt);
+    }
+
+    void Feet::plant(const Foot& foot, Animator& animator, Vector3 animated, const Matrix& transform) const
+    {
+        const float scale = length(getUp(transform));
         CORE_ASSERT(foot.bone >= 0);
         CORE_ASSERT(scale > 0.0f);
-        animator.reach(foot.bone, animated + Vector3{ 0.0f, foot.height * mStrength / scale, 0.0f }, 1.0f, mSettings.kneesTowards);
+        const float aside = length(foot.aside);
+        const Vector3 held = aside > 1e-5f ? toModel(foot.aside, transform) * (aside * mStrength / scale) : Vector3{};
+        animator.reach(foot.bone, animated + held + Vector3{ 0.0f, foot.height * mStrength / scale, 0.0f }, 1.0f, mSettings.kneesTowards);
         const Quaternion tilt = fromTo({ 0.0f, 1.0f, 0.0f }, foot.normal);
         const float angle = std::acos(std::clamp(foot.normal.y, -1.0f, 1.0f));
         const float most = toRadians(mSettings.steepest);

@@ -41,9 +41,12 @@ add_executable(tests
     WatchedFilesTests.cpp
     UiTests.cpp
     GpuTests.cpp
+    CreatureTests.cpp
+    LifelikeTests.cpp
+    PoseTests.cpp
 )
 # raylib is only here to compare our maths and keys with its own
-target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai engine synth ui raylib doctest::doctest)
+target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai engine synth ui creatures raylib doctest::doctest)
 template_set_warnings(tests)
 
 if(TARGET net_sockets)
@@ -61,7 +64,8 @@ endif()
 
 add_test(NAME tests COMMAND tests)
 target_compile_definitions(tests PRIVATE PLAYGROUND_LEVEL="${CMAKE_SOURCE_DIR}/examples/playground/assets/playground.glb"
-                           GALLERY_LEVEL="${CMAKE_SOURCE_DIR}/examples/gallery/assets/gallery.glb")
+                           GALLERY_LEVEL="${CMAKE_SOURCE_DIR}/examples/gallery/assets/gallery.glb"
+                           DOG_MOVES_FILE="${CMAKE_SOURCE_DIR}/examples/creatures/assets/dog.moves.json")
 
 # CrashTests.cpp runs this, which crashes, to read the report it leaves
 add_executable(crash_dummy crash_dummy.cpp)

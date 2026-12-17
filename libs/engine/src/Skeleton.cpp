@@ -185,6 +185,19 @@ namespace engine
         }
     }
 
+    void Skeleton::countFromParents(std::span<const BonePlace> inModel, std::span<BonePlace> pose) const
+    {
+        if (!CORE_ASSERT(isPose(inModel.size())) || !CORE_ASSERT(isPose(pose.size())))
+        {
+            return;
+        }
+        for (std::size_t i = 0; i < pose.size(); i++)
+        {
+            const int parent = mBones[i].parent;
+            pose[i] = parent < 0 ? inModel[i] : countFrom(inModel[(std::size_t)parent], inModel[i]);
+        }
+    }
+
     void Skeleton::getMoves(std::span<const BonePlace> inModel, std::span<Matrix> moves) const
     {
         if (!CORE_ASSERT(isPose(inModel.size())) || !CORE_ASSERT(isPose(moves.size())))

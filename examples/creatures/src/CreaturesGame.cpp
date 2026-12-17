@@ -21,6 +21,11 @@ namespace
     constexpr float FAR_AWAY = 200.0f;
     constexpr int STARS = 700;
     constexpr std::array<const char*, 4> ACTS = { "sniff", "sit", "stretch", "shake" };
+    constexpr std::array<float, 3> GRIPS = { 1.0f, 0.45f, 0.15f }; // Dry, wet and icy
+    constexpr float BALL_SIZE = 0.13f;
+    constexpr float BALL_SPEED = 6.5f; // Metres a second at the most, which a dog can just about keep up with
+    constexpr float BALL_CATCH_UP = 7.0f; // Each second, of how far it still has to go
+    constexpr std::array<const char*, 4> HINTS = { "Click to send them there, drag right to look", "They go where the ball goes", "They're after the ball", "They keep away from the ball" };
     constexpr Vector3 UP = { 0.0f, 1.0f, 0.0f };
 
     // Small triangles all round, in one mesh
@@ -65,12 +70,14 @@ void CreaturesGame::onInit()
     mLighting.sun.direction = normalize(Vector3{ 0.5f, 0.75f, 0.45f });
     mSky.ground = { 118, 138, 98, 255 };
     mStars = engine::Mesh(makeStars());
+    mBall = engine::Mesh::makeSphere(BALL_SIZE, 16, 24);
     for (int i = 0; i < Ground::PLACES; i++)
     {
         mPlaces[(std::size_t)i] = Ground::make(i);
     }
     mHerd.load();
     addHud();
+    addDust();
     mOrbit.distance = 7.0f;
     mOrbit.minDistance = 0.6f;
     mOrbit.minFocusHeight = -20.0f;
@@ -86,8 +93,34 @@ void CreaturesGame::onInit()
 void CreaturesGame::onShutdown()
 {
     CORE_ASSERT(!mLighting.isCasting());
+    mEffects.unload();
     mSky.unload();
     mLighting.unload();
+}
+
+void CreaturesGame::addDust()
+{
+    engine::ParticleSettings puff;
+    puff.picture = "smoke";
+    puff.isGlowing = false;
+    puff.burst = 2;
+    puff.seconds = 0.0f;
+    puff.life = { 0.35f, 0.9f };
+    puff.speed = { 0.3f, 1.4f };
+    puff.size = { 0.1f, 0.22f };
+    puff.grow = 3.0f;
+    puff.spread = 35.0f;
+    puff.radius = 0.04f;
+    puff.lift = 0.3f;
+    puff.drag = 3.0f;
+    puff.spin = 60.0f;
+    puff.shade = 0.5f;
+    puff.fadeOut = 0.8f;
+    puff.colors = { engine::Color{ 190, 174, 140, 90 }, engine::Color{ 190, 176, 146, 60 }, engine::Color{ 190, 178, 152, 0 } };
+    mEffects.load();
+    mEffects.addEffect("scrape", { puff });
+    CORE_ASSERT(mEffects.hasEffect("scrape"));
+    CORE_ASSERT(puff.burst > 0);
 }
 
 void CreaturesGame::addHud()
@@ -108,6 +141,7 @@ void CreaturesGame::addHud()
     mHud.setGap(panel, 2.0f);
     mWho = mHud.addPicker(panel, "Creature", shown, 1);
     mWhere = mHud.addPicker(panel, "Place", { "Hills", "Walls", "Planet" }, 0);
+    mFooting = mHud.addPicker(panel, "Ground", { "Dry", "Wet", "Icy" }, 0);
     mStyle = mHud.addPicker(panel, "Moves like", styles, 0);
     mSpeed = mHud.addSlider(panel, "Speed", { 0.0f, 3.0f, 0.05f, 2 }, 0.5f);
     mSize = mHud.addSlider(panel, "Size", { 0.25f, 4.0f, 0.25f, 2 }, 1.0f);
@@ -117,29 +151,35 @@ void CreaturesGame::addHud()
     mShowsBones = mHud.addSwitch(panel, "Show bones and footholds", false);
     mWanders = mHud.addSwitch(panel, "Does as it likes", true);
     mPlays = mHud.addSwitch(panel, "Play Blender's animations", false);
+    addActs();
+    CORE_ASSERT(mWho != ui::ROOT);
+    CORE_ASSERT(shown.size() == mNames.size() && styles.size() == mStyles.size());
+}
+
+void CreaturesGame::addActs()
+{
+    // Apart from the settings, so that both fit on a small window
+    const ui::Id panel = mHud.addPanel();
+    mHud.setAnchor(panel, ui::Anchor::BOTTOM_RIGHT, { 16.0f, 16.0f });
+    mHud.setGap(panel, 8.0f);
     const ui::Id row = mHud.addRow(panel);
     const ui::Id other = mHud.addRow(panel);
-    addActs(panel);
+    const ui::Id acts = mHud.addRow(panel);
+    mStop = mHud.addButton(row, "Stop");
     mJump = mHud.addButton(row, "Jump");
     mStrike = mHud.addButton(row, "Strike");
     mCarry = mHud.addButton(other, "Hold");
     mWave = mHud.addButton(other, "Wave");
     mGait = mHud.addText(panel, "walk", "hint");
-    mHud.addText(panel, "Click to send them there, drag right to look", "hint");
-    CORE_ASSERT(mWho != ui::ROOT);
-    CORE_ASSERT(shown.size() == mNames.size() && styles.size() == mStyles.size());
-}
-
-void CreaturesGame::addActs(ui::Id panel)
-{
-    const ui::Id row = mHud.addRow(panel);
+    mBallPicker = mHud.addPicker(panel, "Ball", { "None", "Leads", "Chased", "Scares" }, 0);
+    mHint = mHud.addText(panel, HINTS[0], "hint");
     CORE_ASSERT(panel != ui::ROOT);
     CORE_ASSERT(mActs.size() == ACTS.size());
     for (std::size_t i = 0; i < ACTS.size(); i++)
     {
         std::string label = ACTS[i];
         label.front() = (char)std::toupper((unsigned char)label.front());
-        mActs[i] = mHud.addButton(row, label);
+        mActs[i] = mHud.addButton(acts, label);
     }
 }
 
@@ -187,6 +227,7 @@ void CreaturesGame::useHud()
         mOrbit.frame = engine::identity();
         mOrbit.freeTilt = mPlaces[(std::size_t)place].isInSpace();
     }
+    mPlaces[(std::size_t)mPlace].setGrip(GRIPS[(std::size_t)mHud.getChoice(mFooting)]);
     mHerd.setSpeed(mHud.getValue(mSpeed));
     mHerd.setPlaying(mHud.isOn(mPlays));
     const bool isModel = mSettings.who == "person from blender";
@@ -196,6 +237,10 @@ void CreaturesGame::useHud()
         mHud.setVisible(shape, !isModel); // Those only change what's made from a design
     }
     mHud.setVisible(mWave, mSettings.who == "centaur" || mSettings.who == "everyone");
+    if (mHud.isClicked(mStop))
+    {
+        mHerd.halt();
+    }
     if (mHud.isClicked(mJump))
     {
         mHerd.jump(mPlaces[(std::size_t)mPlace]);
@@ -216,6 +261,42 @@ void CreaturesGame::useHud()
     CORE_ASSERT(!mHerd.isEmpty());
 }
 
+engine::RayHit CreaturesGame::findPointed()
+{
+    const engine::Ray ray = engine::makeRay(engine::getMousePosition(), getCamera(), engine::getWindowArea());
+    CORE_ASSERT(length(ray.direction) > 0.0f);
+    CORE_ASSERT(mPlace >= 0 && mPlace < Ground::PLACES);
+    return mPlaces[(std::size_t)mPlace].cast(ray.origin, ray.origin + normalize(ray.direction) * FAR_AWAY);
+}
+
+void CreaturesGame::rollBall(float dt)
+{
+    const Ground& ground = mPlaces[(std::size_t)mPlace];
+    const Ball ball = (Ball)mHud.getChoice(mBallPicker);
+    const creatures::Frame& first = mHerd.getFirst().getPlace();
+    CORE_ASSERT(dt >= 0.0f);
+    mHud.setText(mHint, HINTS[(std::size_t)mHud.getChoice(mBallPicker)]);
+    if (ball == Ball::NONE || distance(mBallPlace, first.position) > FAR_AWAY)
+    {
+        mBallPlace = first.position + first.getForward() * 2.0f;
+        mBallSpeed = {};
+    }
+    const bool isLooking = engine::isMouseDown(engine::MouseButton::RIGHT) || mHud.isUsingPointer();
+    const engine::RayHit hit = isLooking ? engine::RayHit{} : findPointed();
+    const Vector3 before = mBallPlace;
+    if (ball != Ball::NONE && hit.isHit && dt > 0.0f)
+    {
+        const Vector3 way = hit.point - mBallPlace;
+        const float far = length(way);
+        const float step = std::min(far * creatures::catchUp(BALL_CATCH_UP, dt), BALL_SPEED * dt);
+        mBallPlace = far > 1e-4f ? ground.findFloor(mBallPlace + way * (step / far)) : mBallPlace;
+    }
+    const Vector3 speed = dt > 0.0f ? (mBallPlace - before) / dt : Vector3{};
+    mBallSpeed = engine::lerp(mBallSpeed, speed, creatures::catchUp(20.0f, dt));
+    mHerd.showBall(ball, mBallPlace, mBallSpeed);
+    CORE_ASSERT(std::isfinite(dot(mBallPlace, mBallPlace)));
+}
+
 void CreaturesGame::usePointer()
 {
     const Vector2 mouse = engine::getMousePosition();
@@ -227,11 +308,10 @@ void CreaturesGame::usePointer()
     {
         return;
     }
-    const engine::Ray ray = engine::makeRay(mouse, getCamera(), engine::getWindowArea());
-    const engine::RayHit hit = mPlaces[(std::size_t)mPlace].cast(ray.origin, ray.origin + normalize(ray.direction) * FAR_AWAY);
-    CORE_ASSERT(length(ray.direction) > 0.0f);
+    const engine::RayHit hit = findPointed();
+    CORE_ASSERT(CLICK_SLACK > 0.0f);
     CORE_ASSERT(std::isfinite(hit.distance));
-    if (hit.isHit)
+    if (hit.isHit && mHud.getChoice(mBallPicker) == 0)
     {
         mHerd.sendTo(hit.point);
     }
@@ -271,7 +351,13 @@ void CreaturesGame::onUpdate(double frameDt, double)
     mHud.update(getInput(), dt);
     useHud();
     usePointer();
+    rollBall(dt);
     mHerd.update(mPlaces[(std::size_t)mPlace], getCamera().position, dt);
+    if (mHud.getChoice(mFooting) == 0)
+    {
+        mHerd.scrape(mEffects, dt);
+    }
+    mEffects.update(dt);
     follow(dt);
     const creatures::Steps& steps = mHerd.getFirst().getSteps();
     mHud.setText(mGait, engine::format("Gait: %s", steps.isMoving() ? steps.getGait().name.c_str() : "standing").c_str());
@@ -289,6 +375,11 @@ void CreaturesGame::drawSolids() const
     engine::setBlend(engine::Blend::NONE); // Everything here is solid
     mPlaces[(std::size_t)mPlace].draw(mLighting.getShader());
     mHerd.draw(mLighting);
+    if (mHud.getChoice(mBallPicker) != 0)
+    {
+        const Vector3 up = mPlaces[(std::size_t)mPlace].getUp(mBallPlace);
+        engine::drawMesh(mBall, engine::makeTranslation(mBallPlace + up * BALL_SIZE), { &mLighting.getShader(), engine::ORANGE });
+    }
     engine::setBlend(engine::Blend::NORMAL);
 }
 
@@ -319,6 +410,7 @@ void CreaturesGame::onDraw3D()
         return;
     }
     mSky.draw(mLighting.sun.direction);
+    mEffects.draw(view);
     CORE_ASSERT(view.projection.m0 != 0.0f);
 }
 

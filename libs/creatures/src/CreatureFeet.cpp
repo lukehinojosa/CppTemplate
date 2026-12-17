@@ -25,7 +25,7 @@ namespace creatures
         constexpr float TOES_UP = -0.2f;
         constexpr float OVERSTRETCHED = 0.995f;
         constexpr float PULLED_OFF = 0.97f;
-
+        constexpr float MOST_BUMP = 0.1f; // Hip heights a foot slides up or down at once
     }
 
     float Creature::getAlong(const Foot& foot, float part) const
@@ -50,10 +50,30 @@ namespace creatures
     {
         const Limb& limb = mLimbs[(std::size_t)foot.limb];
         CORE_ASSERT(limb.foot >= 0);
+        CORE_ASSERT(mHeight > 0.0f);
+        return toBase(limb.design.spinePoint, foot.rest + getSpread(foot));
+    }
+
+    Vector3 Creature::getSpread(const Foot& foot) const
+    {
         // Wider apart when there are fewer of them to stand on
         const bool isShort = mSteps.countWalking() < (int)mFeet.size();
-        const Vector3 spread = isShort ? Vector3{ foot.rest.x * 0.12f, 0.0f, (foot.rest.z - mMiddle.z) * 0.12f } : Vector3{};
-        return toBase(limb.design.spinePoint, foot.rest + spread);
+        CORE_ASSERT(!mFeet.empty());
+        CORE_ASSERT(std::isfinite(foot.rest.z));
+        return isShort ? Vector3{ foot.rest.x * 0.12f, 0.0f, (foot.rest.z - mMiddle.z) * 0.12f } : Vector3{};
+    }
+
+    Vector3 Creature::findRest(const Foot& foot) const
+    {
+        CORE_ASSERT(foot.step >= 0);
+        if (!foot.isActing || !mPerformance.isActing())
+        {
+            return foot.rest + getSpread(foot);
+        }
+        const PawPlace paw = mPerformance.getActPaw(foot.step, mPerformance.getSeconds());
+        const float side = foot.rest.x < 0.0f ? -1.0f : 1.0f;
+        CORE_ASSERT(std::isfinite(paw.offset.z));
+        return foot.rest + Vector3{ paw.offset.x * side, 0.0f, paw.offset.z } * (mHeight * foot.share);
     }
 
     RayHit Creature::castRay(Vector3 from, Vector3 to) const
@@ -240,7 +260,7 @@ namespace creatures
         CORE_ASSERT(seconds >= 0.0f && groundSeconds >= 0.0f);
         // Where its hip will be half way through its time on the ground
         const Frame next = predict(foot, seconds + groundSeconds / 2.0f);
-        foot.aim = next.position + shift;
+        foot.aim = next.position + shift - (mVelocity - mStriding) * (groundSeconds / 2.0f); // It'll slide that bit of the way
         foot.hasGround = true;
         foot.to = { foot.aim, next.turn };
         if (mCare == Care::LITTLE)
@@ -298,6 +318,33 @@ namespace creatures
         CORE_ASSERT(mFootfalls.size() <= mFeet.size());
     }
 
+    void Creature::slideFoot(Foot& foot, Vector3 way)
+    {
+        CORE_ASSERT(!foot.isUp);
+        CORE_ASSERT(std::isfinite(dot(way, way)));
+        if (length(way) < mHeight * 1e-5f)
+        {
+            return;
+        }
+        const Vector3 up = mSpine[(std::size_t)mLimbs[(std::size_t)foot.limb].design.spinePoint].base.getUp();
+        // Along the slope it's on
+        const Vector3 normal = foot.place.getUp();
+        const Vector3 spot = foot.place.position + way - up * (dot(way, normal) / std::max(dot(up, normal), 0.3f));
+        RayHit hit;
+        const bool hasGround = mCare != Care::LITTLE && probe(spot, up, foot, hit);
+        const float bump = hasGround ? dot(hit.point - spot, up) : 0.0f;
+        if (std::abs(bump) > mHeight * MOST_BUMP)
+        {
+            return; // Caught on it, until the leg comes away
+        }
+        const Vector3 before = foot.place.position;
+        foot.place.position = hasGround ? hit.point : spot;
+        foot.place.turn = engine::normalize(engine::fromTo(normal, hasGround ? hit.normal : normal) * foot.place.turn);
+        foot.slip.now -= std::abs(bump) > mHeight * 0.02f ? up * bump : Vector3{};
+        foot.aim += foot.place.position - before;
+        foot.to = foot.place;
+    }
+
     void Creature::standFoot(Foot& foot, float part, float dt)
     {
         CORE_ASSERT(part >= 0.0f && part <= 1.0f);
@@ -305,8 +352,9 @@ namespace creatures
         {
             plant(foot, 0.3f + mSteps.getRelativeSpeed() * 0.5f);
         }
+        slideFoot(foot, mSkid * dt);
         const bool hasToes = mLimbs[(std::size_t)foot.limb].design.foot.x > 0.0f;
-        const float forward = dot(mVelocity, foot.place.getForward()) * mBeat / mHeight * 2.2f; // All the way at a good walk
+        const float forward = dot(getStriding(), foot.place.getForward()) * mBeat / mHeight * 2.2f; // All the way at a good walk
         const float most = hasToes ? MOST_HEEL * mSteps.getLiveliness() * std::clamp(forward, 0.0f, 1.0f) : 0.0f;
         const float tipped = mpMoves != nullptr ? mPerformance.getHeel(foot.step, false, part) * std::min(mPerformance.getStride(), 1.0f) * std::clamp(forward * 2.0f, 0.0f, 1.0f) : 0.0f;
         const float wanted = mpMoves != nullptr ? tipped : most * ease(std::clamp(part * 2.0f - 1.0f, 0.0f, 1.0f));
@@ -317,7 +365,7 @@ namespace creatures
     void Creature::joinStep(Foot& foot, const Steps::Leg& leg, float left, float dt)
     {
         const Vector3 up = foot.to.getUp();
-        const Vector3 travel = flatten(mVelocity, up);
+        const Vector3 travel = flatten(getStriding(), up);
         CORE_ASSERT(foot.isJoining);
         CORE_ASSERT(left >= 0.0f);
         // Where it would have left from, had it been walking all along
@@ -468,12 +516,15 @@ namespace creatures
         {
             return;
         }
-        float worst = mHeight * (mNext >= 0 ? GATHERED : 0.16f);
+        float worst = 1.0f;
         int chosen = -1;
         for (const Foot& foot : mFeet)
         {
             const Vector3 base = mSpine[(std::size_t)mLimbs[(std::size_t)foot.limb].design.spinePoint].base.getUp();
-            const float off = length(flatten(getHome(foot) - foot.aim, base));
+            const Vector3 away = flatten(foot.aim - getHome(foot), base);
+            // Feet bunched up under the body look worse than feet spread out
+            const bool isBunched = dot(away, flatten(getHome(foot) - mPlace.position, base)) < 0.0f;
+            const float off = length(away) / (mHeight * (mNext >= 0 ? READY : isBunched ? BUNCHED : COMFORTABLE));
             if (!foot.isUp && mLimbs[(std::size_t)foot.limb].job == Job::NONE && off > worst)
             {
                 worst = off;
@@ -494,7 +545,7 @@ namespace creatures
         {
             const int point = mLimbs[(std::size_t)foot.limb].design.spinePoint;
             const Vector3 up = mSpine[(std::size_t)point].base.getUp();
-            fastest = std::max(fastest, length(flatten(getSpeedAt(point, getHome(foot)), up)));
+            fastest = std::max(fastest, length(flatten(getSpeedAt(point, getHome(foot)) - mVelocity + mStriding, up)));
         }
         CORE_ASSERT(std::isfinite(fastest));
         return fastest;

@@ -34,6 +34,7 @@ struct CreatureWorld
     std::vector<Box> boxes;
     std::vector<Block> blocks;
     std::vector<Ball> balls;
+    float grip = 1.0f; // Of all of it
 
     static engine::RayHit hitBox(const Box& box, engine::Vector3 from, engine::Vector3 to)
     {
@@ -113,6 +114,7 @@ struct CreatureWorld
             hit.normal = rotate(hit.normal, block.turn);
             keep(hit);
         }
+        best.grip = grip;
         return best;
     }
 

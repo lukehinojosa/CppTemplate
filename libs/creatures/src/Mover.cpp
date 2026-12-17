@@ -18,7 +18,18 @@ namespace creatures
         constexpr float PI = std::numbers::pi_v<float>;
         constexpr float TURNING = 1.2f; // Radians in each beat that suits its size
         constexpr float SHARPEST = 0.45f; // The most it's pulled aside in a turn, as a share of its weight
-        constexpr float STARTING = 0.9f;
+        constexpr float STARTING = 0.8f; // How hard it speeds up, as a share of its weight
+        constexpr float SLOWING = 0.45f; // The same for slowing down a little
+        constexpr float STOPPING = 0.4f; // And how much harder for each bit of speed it has to lose
+        constexpr float CAREFUL = 0.42f; // How hard it slows down when there's no hurry, as a share of its weight
+        constexpr float WITHIN = 0.7f; // The share of what the ground holds that it uses then, for slowing and for turning
+        constexpr float DARING_TURN = 1.5f; // How much quicker it whips round when it doesn't mind slipping
+        constexpr float CATCHING_UP = 5.0f; // In each beat that suits its size
+        constexpr float SCRABBLING = 0.5f; // How fast its legs keep going through a turn like that, for its size
+        constexpr float OVER_THE_EDGE = 0.35f; // How fast it has to be sliding to go over, for its size
+        constexpr float SLIDING = 0.62f; // The share of its grip that's left once its feet slip
+        constexpr float LOOSE = 2.5f; // How much quicker legs change speed when nothing holds them
+        constexpr float MOST_SPIN = 0.9f; // How much faster than it's going they run on the spot, for its size
         constexpr float CROUCHING = 1.3f; // Beats
         constexpr float PUSHING = 0.86f;
         constexpr float CROUCHING_RUNNING = 0.86f;
@@ -125,7 +136,14 @@ namespace creatures
             {
                 continue;
             }
-            const bool isGround = dot(one.normal, mUp) > std::cos(engine::toRadians(mSteepest));
+            bool isGround = dot(one.normal, mUp) > std::cos(engine::toRadians(mSteepest));
+            const Vector3 toFeet = flatten(now.position - middle, mUp);
+            if (isGround && mState == State::FALLING && length(toFeet) > mHeight * 0.1f)
+            {
+                // Its belly came down on an edge that its feet went past, so it slips off on their side
+                one.normal = normalize(toFeet);
+                isGround = false;
+            }
             if (!isGround)
             {
                 touch = one;
@@ -167,7 +185,8 @@ namespace creatures
             const Vector3 flat = flatten(touch.normal, mUp);
             if (length(flat) < 0.2f)
             {
-                now.position = mBefore.position; // Too low to go under at all
+                // Too low to go under at all
+                now.position = mState == State::FALLING ? now.position : mBefore.position;
                 mIsBlocked = true;
                 break;
             }
@@ -188,6 +207,9 @@ namespace creatures
         mMotion.place = place;
         mUp = place.getUp();
         mVelocity = {};
+        mGoing = {};
+        mNormal = mUp;
+        mIsSkidding = false;
         mSpeed = 0.0f;
         mSeconds = 0.0f;
         mProgress = 1.0f;
@@ -237,6 +259,10 @@ namespace creatures
             mVelocity = (mMotion.place.position - before) / dt;
         }
         mMotion.isInAir = mState == State::LEAPING || mState == State::FALLING;
+        mIsSkidding = mIsSkidding && mState == State::WALKING;
+        const Vector3 up = mMotion.place.getUp();
+        mMotion.wanted = flatten(wanted, up);
+        mMotion.skid = mIsSkidding ? flatten(mVelocity, up) - mDrive : Vector3{};
     }
 
     void Mover::turnTowards(Vector3 way, float dt)
@@ -256,8 +282,10 @@ namespace creatures
             wanted = dot(aside, facing) >= 0.0f ? aside : -aside;
         }
         const float angle = std::atan2(dot(cross(facing, wanted), up), dot(facing, wanted));
-        float most = TURNING * mNimbleness * settings.turning / mBeat * dt;
-        most = std::min(most, SHARPEST * settings.turning * mGravity / std::max(mSpeed, 0.001f) * dt);
+        const float daring = std::clamp(settings.daring, 0.0f, 1.0f);
+        const float quickest = TURNING * mNimbleness * settings.turning / mBeat;
+        const float sharpest = std::min(SHARPEST * mGravity, WITHIN * findHold()) * settings.turning / std::max({ mSpeed, length(mGoing), 0.001f });
+        float most = engine::lerp(std::min(quickest, sharpest), quickest * DARING_TURN, daring) * dt;
         if (mIsLong)
         {
             most = std::min(most, mSpeed * dt / (mHeight * 4.0f)); // Too long to turn on the spot
@@ -266,6 +294,77 @@ namespace creatures
         mMotion.place.turn = engine::normalize(engine::fromAxisAngle(up, turned) * mMotion.place.turn);
         CORE_ASSERT(std::isfinite(turned));
         CORE_ASSERT(std::abs(angle) <= PI + 0.01f);
+    }
+
+    float Mover::findHold() const
+    {
+        const float steady = std::max(dot(mNormal, mMotion.place.getUp()), 0.0f);
+        const float downhill = std::sqrt(std::max(1.0f - steady * steady, 0.0f)) * std::max(1.0f - mGrip, 0.0f);
+        CORE_ASSERT(std::isfinite(steady));
+        CORE_ASSERT(mGrip >= 0.0f);
+        return mIsClinging || mIsLong ? mGravity : std::max(settings.grip * mGrip * steady - downhill, 0.03f) * mGravity;
+    }
+
+    float Mover::findTrying(float size, float facing) const
+    {
+        const float aligned = std::max(facing, mIsLong ? 0.5f : 0.0f);
+        const float daring = mIsClinging || mIsLong ? 0.0f : std::clamp(settings.daring, 0.0f, 1.0f);
+        const float going = length(mGoing);
+        CORE_ASSERT(size >= 0.0f);
+        CORE_ASSERT(facing >= -1.01f && facing <= 1.01f);
+        // Its legs never stop for a turn when it's in a hurry, and dig in the new way as soon as it faces that
+        const float digging = size * (0.5f + 0.5f * facing);
+        const float least = std::min({ SCRABBLING * mHeight / mBeat, going * 0.6f, size });
+        return engine::lerp(size * aligned * aligned, std::max(digging, least), daring);
+    }
+
+    void Mover::pace(float speed, float dt)
+    {
+        const float unit = mHeight / mBeat;
+        const float lost = std::max(mSpeed - speed, 0.0f) / unit;
+        const float daring = std::clamp(settings.daring, 0.0f, 1.0f);
+        const float hard = (speed < mSpeed ? SLOWING + STOPPING * lost : STARTING) * (mIsSkidding ? LOOSE : 1.0f) * mGravity;
+        const float careful = std::min((speed < mSpeed ? CAREFUL : STARTING) * mGravity, WITHIN * findHold());
+        const float most = engine::lerp(careful, hard, daring) * settings.starting * dt;
+        CORE_ASSERT(unit > 0.0f);
+        mSpeed += std::clamp((speed - mSpeed) * catchUp(6.0f / mBeat, dt), -most, most);
+        mSpeed = mIsSkidding ? std::min(mSpeed, length(mGoing) + MOST_SPIN * unit) : mSpeed;
+        if (mIsSkidding && daring < 1.0f)
+        {
+            // Keeps its legs up with the ground until they hold again
+            const float along = std::max(dot(mGoing, mMotion.place.getForward()), 0.0f);
+            mSpeed = engine::lerp(mSpeed, along, (1.0f - daring) * catchUp(CATCHING_UP / mBeat, dt));
+        }
+        CORE_ASSERT(std::isfinite(mSpeed));
+    }
+
+    void Mover::holdOn(Vector3 drive, float dt)
+    {
+        mDrive = drive;
+        if (mIsClinging || mIsLong)
+        {
+            mGoing = drive; // Too many feet, or too good a hold, to slip
+            return;
+        }
+        const Vector3 up = mMotion.place.getUp();
+        const Vector3 flat = flatten(mGoing, up);
+        mGoing = length(flat) > 1e-5f ? normalize(flat) * length(mGoing) : Vector3{};
+        // Good ground holds it on any slope it can stand on, and what's slippery doesn't
+        const float steady = std::max(dot(mNormal, up), 0.0f);
+        const Vector3 downhill = flatten(mNormal, up) * (steady * std::max(1.0f - mGrip, 0.0f) * mGravity * dt);
+        const Vector3 change = drive - mGoing - downhill;
+        const float hold = settings.grip * mGrip * steady * mGravity * dt * (mIsSkidding ? SLIDING : 1.0f);
+        mIsSkidding = length(change) > hold;
+        mGoing = mIsSkidding ? mGoing + downhill + normalize(change) * std::min(hold, length(change)) : drive;
+        CORE_ASSERT(hold >= 0.0f);
+        CORE_ASSERT(std::isfinite(dot(mGoing, mGoing)));
+    }
+
+    void Mover::findFeet()
+    {
+        mSpeed = mIsSkidding ? length(mGoing) : mSpeed;
+        mIsSkidding = false;
+        CORE_ASSERT(std::isfinite(mSpeed));
     }
 
     void Mover::walk(Vector3 wanted, const FindGround& findGround, float dt)
@@ -282,10 +381,8 @@ namespace creatures
         heading = mIsSideways ? (dot(side, flat) >= 0.0f ? side : -side) : heading;
         const float size = length(flat);
         const float facing = size > 1e-5f ? dot(heading, flat / size) : 0.0f;
-        const float aligned = std::max(facing, mIsLong ? 0.5f : 0.0f);
-        const float speed = size * aligned * aligned;
-        const float most = STARTING * settings.starting * mGravity * dt * (speed < mSpeed ? 1.5f : 1.0f);
-        mSpeed += std::clamp((speed - mSpeed) * catchUp(6.0f / mBeat, dt), -most, most);
+        pace(size > 1e-5f ? findTrying(size, facing) : 0.0f, dt);
+        holdOn(heading * mSpeed, dt);
         mMotion.crouch = engine::lerp(mMotion.crouch, 0.0f, catchUp(4.0f / mBeat, dt));
         mIsBlocked = false;
         CORE_ASSERT(std::isfinite(mSpeed));
@@ -294,7 +391,7 @@ namespace creatures
             cling(heading * (mSpeed * dt), findGround, dt);
             return;
         }
-        stride(heading * (mSpeed * dt), findGround, dt);
+        stride(mGoing * dt, findGround, dt);
         CORE_ASSERT(std::isfinite(dot(mMotion.place.position, mMotion.place.position)));
     }
 
@@ -397,7 +494,10 @@ namespace creatures
         now.turn = engine::normalize(engine::fromTo(now.getUp(), up) * now.turn);
         const Vector3 moved = slide(travel, findGround);
         mIsBlocked = length(moved) < length(travel) * 0.5f;
-        const Vector3 next = now.position + moved;
+        mGoing = mIsSkidding ? moved / dt : mGoing;
+        // Along the slope, and what's left of the way to the ground a little at a time
+        const float rise = -dot(moved, mNormal) / std::max(dot(mUp, mNormal), 0.3f);
+        const Vector3 next = now.position + moved + mUp * rise;
         const RayHit hit = findGround(next + mUp * (mHeight * STEP_UP), next - mUp * (mHeight * STEP_DOWN));
         const bool isGood = hit.isHit && dot(hit.normal, mUp) > std::cos(engine::toRadians(mSteepest));
         CORE_ASSERT(std::isfinite(dot(next, next)));
@@ -405,6 +505,8 @@ namespace creatures
         {
             const float off = dot(hit.point - next, mUp);
             now.position = next + mUp * (off * catchUp(HEIGHT_CATCH_UP, dt));
+            mNormal = normalize(engine::lerp(mNormal, hit.normal, catchUp(HEIGHT_CATCH_UP, dt)));
+            mGrip = std::max(hit.grip, 0.0f);
             fit(findGround, dt);
             noticeBlock(travel, dt);
             if (isRunning() && settings.leapsGaps && !mIsBlocked && length(travel) > 0.0f)
@@ -417,11 +519,14 @@ namespace creatures
         {
             return;
         }
+        // Too late to stop, when it's sliding
+        const bool isGoingOver = !hit.isHit && mIsSkidding && length(mGoing) > OVER_THE_EDGE * mHeight / mBeat;
         const RayHit here = findGround(now.position + mUp * (mHeight * STEP_UP), now.position - mUp * (mHeight * STEP_DOWN));
-        if (here.isHit && (settings.stopsAtEdges || hit.isHit))
+        if (here.isHit && !isGoingOver && (settings.stopsAtEdges || hit.isHit))
         {
             mIsBlocked = true;
             mSpeed *= 1.0f - catchUp(20.0f, dt);
+            mGoing *= 1.0f - catchUp(20.0f, dt);
             return;
         }
         mVelocity = travel / dt;
@@ -438,7 +543,9 @@ namespace creatures
         CORE_ASSERT(dt > 0.0f);
         CORE_ASSERT(std::isfinite(got));
         mProgress = engine::lerp(mProgress, mIsBlocked ? 0.0f : got, catchUp(1.5f / mBeat, dt));
-        mSpeed *= engine::lerp(1.0f, 0.3f + 0.7f * got, catchUp(6.0f / mBeat, dt));
+        const float kept = engine::lerp(1.0f, 0.3f + 0.7f * got, catchUp(6.0f / mBeat, dt));
+        mSpeed *= kept;
+        mGoing *= kept;
         mIsBlocked = mIsBlocked || mProgress < 0.45f;
     }
 
@@ -470,13 +577,24 @@ namespace creatures
             const RayHit hit = findGround(spot + mUp * mHeight, spot - mUp * (mHeight * 1.5f));
             if (hit.isHit && dot(hit.normal, mUp) > std::cos(engine::toRadians(mSteepest)))
             {
-                // Far enough on for the back feet too
-                const Vector3 further = hit.point + way * std::min(mBack, far * 0.2f);
-                const RayHit better = findGround(further + mUp * mHeight, further - mUp * (mHeight * 1.5f));
-                return jump(better.isHit ? better.point : hit.point);
+                return jump(findRoom(hit.point, way, far * 0.2f, findGround));
             }
         }
         return false;
+    }
+
+    Vector3 Mover::findRoom(Vector3 spot, Vector3 way, float most, const FindGround& findGround) const
+    {
+        // Far enough on for the back feet, and for its back end to clear what it jumped down from
+        const Vector3 hips = spot + mUp * (mHeight * 0.6f);
+        const float needed = mBack * ROOMY + mHeight * 0.1f;
+        const RayHit behind = findGround(hips, hips - way * needed);
+        const bool isWall = behind.isHit && dot(behind.normal, mUp) < 0.5f;
+        const Vector3 further = spot + way * (isWall ? needed - behind.distance : std::min(mBack, most));
+        const RayHit better = findGround(further + mUp * mHeight, further - mUp * (mHeight * 1.5f));
+        CORE_ASSERT(std::abs(length(way) - 1.0f) < 0.01f);
+        CORE_ASSERT(mBack > 0.0f);
+        return better.isHit ? better.point : spot;
     }
 
     bool Mover::jump(Vector3 to, Vector3 normal)
@@ -487,6 +605,7 @@ namespace creatures
         {
             return false;
         }
+        findFeet();
         const Vector3 up = length(normal) > 0.1f ? normalize(normal) : mUp;
         const Vector3 flat = flatten(way, mUp);
         const float far = length(flat);
@@ -521,6 +640,7 @@ namespace creatures
         {
             return false;
         }
+        findFeet();
         const Frame& now = mMotion.place;
         const Vector3 up = now.getUp();
         const Vector3 left = now.getLeft();
@@ -678,11 +798,30 @@ namespace creatures
             return;
         }
         now.position = next;
+        keepClear(findGround, dt);
         const float speed = -dot(mVelocity, mUp);
-        const RayHit below = findGround(next, next - mUp * (mHeight * 20.0f));
+        const RayHit below = findGround(now.position, now.position - mUp * (mHeight * 20.0f));
         const float height = below.isHit ? below.distance : 1.0e6f;
         mMotion.secondsLeft = (std::sqrt(std::max(speed * speed + 2.0f * mGravity * height, 0.0f)) - speed) / mGravity;
         CORE_ASSERT(std::isfinite(mMotion.secondsLeft));
+    }
+
+    void Mover::keepClear(const FindGround& findGround, float dt)
+    {
+        CORE_ASSERT(mState == State::FALLING);
+        CORE_ASSERT(dt > 0.0f);
+        if (mIsClinging || mIsLong)
+        {
+            return;
+        }
+        const Vector3 before = mMotion.place.position;
+        fit(findGround, dt);
+        const Vector3 pushed = flatten(mMotion.place.position - before, mUp);
+        if (length(pushed) > 1e-5f)
+        {
+            const Vector3 out = normalize(pushed);
+            mVelocity -= out * std::min(dot(mVelocity, out), 0.0f);
+        }
     }
 
     void Mover::land(const Frame& place)
@@ -691,6 +830,8 @@ namespace creatures
         mSpeed = std::min(length(flatten(mState == State::LEAPING ? mLeap.speed : mVelocity, place.getUp())), mHeight * 3.0f / mBeat);
         mMotion.place.position = place.position;
         mMotion.place.turn = place.turn;
+        mGoing = flatten(mState == State::LEAPING ? mLeap.speed : mVelocity, place.getUp());
+        mGoing = length(mGoing) > 1e-5f ? normalize(mGoing) * mSpeed : Vector3{};
         mMotion.secondsLeft = 1.0e9f;
         mState = State::WALKING;
         mSeconds = 0.0f;

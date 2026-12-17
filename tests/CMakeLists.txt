@@ -43,6 +43,7 @@ add_executable(tests
     GpuTests.cpp
     CreatureTests.cpp
     LifelikeTests.cpp
+    UrgencyTests.cpp
     PoseTests.cpp
 )
 # raylib is only here to compare our maths and keys with its own

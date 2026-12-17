@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include <engine/Effects.h>
 #include <engine/Game.h>
 #include <engine/Lighting.h>
 #include <engine/OrbitCamera.h>
@@ -29,10 +30,14 @@ private:
     void onDraw2D() override;
 
     void addHud();
-    void addActs(ui::Id panel);
+    void addDust();
+    void addActs();
     void useHud();
     void useActs();
     void usePointer();
+    // Rolls the ball after the pointer, for them to follow, chase or run from
+    void rollBall(float dt);
+    engine::RayHit findPointed();
     void follow(float dt);
     HerdSettings getWanted() const;
     void drawSolids() const;
@@ -44,14 +49,19 @@ private:
 
     engine::Lighting mLighting;
     engine::Sky mSky;
+    engine::Effects mEffects;
     engine::Mesh mStars;
     engine::OrbitCamera mOrbit;
+    engine::Mesh mBall;
+    engine::Vector3 mBallPlace{};
+    engine::Vector3 mBallSpeed{};
     engine::Vector2 mPressed{}; // Where the mouse went down, to tell a click from a drag
 
     ui::Theme mTheme;
     ui::Canvas mHud;
     ui::Id mWho = ui::ROOT;
     ui::Id mWhere = ui::ROOT;
+    ui::Id mFooting = ui::ROOT;
     ui::Id mStyle = ui::ROOT;
     ui::Id mSpeed = ui::ROOT;
     ui::Id mSize = ui::ROOT;
@@ -60,6 +70,7 @@ private:
     ui::Id mCount = ui::ROOT;
     ui::Id mShowsBones = ui::ROOT;
     ui::Id mPlays = ui::ROOT;
+    ui::Id mStop = ui::ROOT;
     ui::Id mJump = ui::ROOT;
     ui::Id mStrike = ui::ROOT;
     ui::Id mCarry = ui::ROOT;
@@ -67,6 +78,8 @@ private:
     ui::Id mWanders = ui::ROOT;
     std::array<ui::Id, 4> mActs{};
     ui::Id mGait = ui::ROOT;
+    ui::Id mBallPicker = ui::ROOT;
+    ui::Id mHint = ui::ROOT;
     std::vector<std::string> mNames; // In the order of the picker
     std::vector<std::string> mStyles;
 };

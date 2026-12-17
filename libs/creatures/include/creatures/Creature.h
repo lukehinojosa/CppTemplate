@@ -30,6 +30,8 @@ namespace creatures
         float pushing = 0.2f; // The last of those, when it's on its way up, in seconds
         bool isRunning = false; // Into a jump, without slowing down for it
         engine::Vector3 launch{}; // How fast it will leave the ground, in the world
+        engine::Vector3 wanted{}; // Which way and how fast it's trying to go, so that it only digs its feet in to stop
+        engine::Vector3 skid{}; // How fast its feet slide over the ground, in the world. 0 while they hold.
     };
 
     // How much trouble to go to
@@ -113,6 +115,8 @@ namespace creatures
         engine::Matrix getTransform() const;
         const Frame& getPlace() const { return mPlace; }
         engine::Vector3 getVelocity() const { return mVelocity; }
+        // How fast the feet that are down slide over the ground, for dust and scraping
+        engine::Vector3 getSkid() const { return mSkid; }
 
         const Design& getDesign() const { return mDesign; }
         const Steps& getSteps() const { return mSteps; }
@@ -150,6 +154,7 @@ namespace creatures
             bool isActing = false; // Going where an act puts it
             bool isLate = false; // Too far behind to wait for the act
             float ground = 0.0f; // How far the ground there is from level with the body's
+            float share = 1.0f; // How much of the way out an act has it there's ground for
         };
         std::span<const Foot> getFeet() const { return mFeet; }
 
@@ -210,12 +215,18 @@ namespace creatures
         // Into the middle of a step from wherever it is, and however fast it's going
         void joinStep(Foot& foot, const Steps::Leg& leg, float left, float dt);
         void standFoot(Foot& foot, float part, float dt);
+        // Over the ground without lifting it
+        void slideFoot(Foot& foot, engine::Vector3 way);
+        // How fast its legs are going, whatever the body does
+        engine::Vector3 getStriding() const { return mStriding; }
         void flyFoot(Foot& foot, const Motion& motion, float dt);
         engine::Vector3 findHip(const Limb& limb, float dt) const;
         engine::Vector3 findLanding(Foot& foot, const Motion& motion, float dt);
         void touchDown(Foot& foot);
         void plant(Foot& foot, float strength);
-        static constexpr float GATHERED = 0.06f; // Hip heights a paw may be from where it stands, before an act
+        static constexpr float COMFORTABLE = 0.3f; // Hip heights from its place under the body that a foot is left at
+        static constexpr float BUNCHED = 0.24f; // The same towards the middle of it
+        static constexpr float READY = 0.2f; // Hip heights a paw may be from where it stands, before an act
         void shuffle();
         // Picks where a foot will come down, in so many seconds
         void aim(Foot& foot, float seconds, float groundSeconds, engine::Vector3 shift = {});
@@ -233,6 +244,14 @@ namespace creatures
         // Not round the far side of a corner
         void shortenReach(const Foot& foot, engine::RayHit& hit) const;
         engine::Vector3 getHome(const Foot& foot) const;
+        // Where that is at rest, or where an act has it by now, as seen from the body
+        engine::Vector3 findRest(const Foot& foot) const;
+        engine::Vector3 getSpread(const Foot& foot) const;
+        // The shift and turn that get its body nicely over the feet it's standing on
+        engine::Vector3 findStance() const;
+        // As much of that as there's room for
+        engine::Vector3 fitStance(engine::Vector3 stance) const;
+        void settle(const Motion& motion, float dt);
 
         // Following its Moves
         void perform(const Motion& motion, float dt);
@@ -240,6 +259,9 @@ namespace creatures
         void startNext(float dt);
         void performJump(const Motion& motion);
         void performBite(float dt);
+        // Leans back against its own speed, with its legs out ahead of it
+        void brace(const Motion& motion);
+        [[nodiscard]] bool isBracing() const { return mPerformance.isActing(mSkidding); }
         void aimBite(Limb& limb);
         // Out of a running jump and into the next stride
         void runOn();
@@ -247,8 +269,15 @@ namespace creatures
         engine::Vector3 findPush() const;
         engine::Vector3 findActGoal(Foot& foot, const PawPlace& paw, const Motion& motion, bool isDown, float dt);
         void actFoot(Foot& foot, const Motion& motion, float dt);
+        // What's under a paw in an act, or under as far out as there's something to put it on
+        [[nodiscard]] bool findActGround(Foot& foot, engine::Vector3& spot, engine::RayHit& hit, float dt) const;
+        // Whether it's doing something where it stands, such as stretching
+        [[nodiscard]] bool isOnTheSpot() const;
+        // Further out over legs that can't quite get to where they stand
+        void reachOut(float dt);
         float findGroundAhead(const Foot& foot, const Motion& motion, engine::Vector3 below) const;
         void leaveAct(Foot& foot);
+        void landAct(Foot& foot);
         engine::Vector3 findActPlace(const Foot& foot, const PawPlace& paw) const;
         float getAlong(const Foot& foot, float part) const;
         float getArch(const Foot& foot, float part) const;
@@ -331,8 +360,14 @@ namespace creatures
         std::vector<Footfall> mFootfalls;
         const FindGround* mpGround = nullptr; // Only during an update
 
-        Frame mPlace;
+        Frame mAsked; // Where it was told to be
+        Frame mPlace; // And where it is, over its feet
+        Glide mReaching; // How far its body goes after a paw that's a long way off, in the world
+        float mFitting = 0.0f; // From 0 to 1, how closely it lies along the ground under its paws
+        Glide mStance; // Between those two, seen from the first. The y is how far it's turned, in radians.
         engine::Vector3 mVelocity{};
+        engine::Vector3 mSkid{};
+        engine::Vector3 mStriding{};
         engine::Vector3 mSpin{};
         engine::Vector3 mPush{}; // Smoothed acceleration, seen from the body
         bool mIsPlaced = false;
@@ -385,6 +420,7 @@ namespace creatures
         float mBounce = 0.0f;
         float mBounceSpeed = 0.0f;
         Glide mDrop;
+        float mHeldDrop = 0.0f; // What that's heading for
         float mPitch = 0.0f;
         float mTurning = 0.0f;
         float mTwistBack = 0.0f;
@@ -404,6 +440,7 @@ namespace creatures
         int mRunningJump = -1;
         int mJumping = -1; // The one it's doing, or did last
         int mBite = -1;
+        int mSkidding = -1;
         float mWindUp = 0.0f; // How long it gets ready for a jump, in seconds
         float mFlight = 0.0f; // How long it's in the air
         float mPushing = 0.0f; // How far through the push it is

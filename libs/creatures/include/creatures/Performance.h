@@ -28,7 +28,7 @@ namespace creatures
 
         Performance() = default;
         // The moves have to outlive this. The beat is how many seconds suit the creature's size.
-        Performance(const Moves& moves, const engine::Skeleton& skeleton, std::span<const Leg> legs, float beat, float gravity);
+        Performance(const Moves& moves, const engine::Skeleton& skeleton, std::span<const Leg> legs, float hipHeight, float beat, float gravity);
 
         void update(const Steps& steps, float dt);
 
@@ -104,6 +104,7 @@ namespace creatures
         int mGait = -1;
         float mPace = 1.0f;
         float mBeat = 0.3f;
+        float mHeight = 1.0f;
         float mStride = 1.0f;
         float mIdleSeconds = 0.0f;
         float mLively = 0.0f;

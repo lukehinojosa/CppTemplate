@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 #include <engine/Math.h>
 
@@ -24,6 +25,10 @@ namespace creatures
         constexpr float MOST_PART = 0.5f; // Of its way through the air that's behind a leg as it lands from a jump
         constexpr float LIGHT_HEIGHT = 2.0f; // Legs longer than this belong to something too heavy to leap along
         constexpr float HEAVY_HEIGHT = 4.0f;
+        constexpr float BACK_SHARE = 0.72f; // Of the pushing that the hind legs do, going by real dogs
+        constexpr float SPRINGY = 0.44f; // Shares of a step on the ground, where the body starts to fly between steps
+        constexpr float STIFF = 0.54f;
+        constexpr float MOST_RISE = 0.2f; // Hip heights
 
         float wrap(float share)
         {
@@ -35,6 +40,18 @@ namespace creatures
         float findShortWay(float from, float to)
         {
             return wrap(to - from + 0.5f) - 0.5f;
+        }
+
+        // How high a push that comes round once in every step keeps something, where gravity and the step both last 1
+        float findPushed(float part, float share)
+        {
+            CORE_ASSERT(part >= 0.0f && part <= 1.0f);
+            CORE_ASSERT(share > 0.0f && share < 1.0f);
+            constexpr float PI = std::numbers::pi_v<float>;
+            const float first = (share - 1.0f) / 2.0f;
+            const float middle = share * share * (0.25f - 1.0f / (PI * PI)) + (1.0f - share * share) / 2.0f - share * (1.0f - share) / 2.0f - 1.0f / 6.0f + first / 2.0f;
+            const float pushed = part < share ? part / 2.0f - share * std::sin(PI * part / share) / (2.0f * PI) : part - share / 2.0f;
+            return pushed - part * part / 2.0f + first * part - middle;
         }
 
         float findTime(const Gait& gait, int pair, int side)
@@ -261,6 +278,40 @@ namespace creatures
         CORE_ASSERT(std::isfinite(mNow.lift));
     }
 
+    float Steps::getSpring() const
+    {
+        CORE_ASSERT(mGroundSeconds > 0.0f);
+        const float share = std::clamp((STIFF - getGroundShare()) / (STIFF - SPRINGY), 0.0f, 1.0f);
+        CORE_ASSERT(std::isfinite(share));
+        return share * share * (3.0f - 2.0f * share);
+    }
+
+    float Steps::findRise() const
+    {
+        const float share = getGroundShare();
+        const float whole = mGroundSeconds + mAirSeconds;
+        float rise = 0.0f;
+        float strength = 0.0f;
+        CORE_ASSERT(share > 0.0f && share < 1.0f);
+        for (const Leg& leg : mLegs)
+        {
+            const float push = !leg.isWalking ? 0.0f : mPairs != 2 ? 1.0f : leg.pair == 0 ? BACK_SHARE : 1.0f - BACK_SHARE;
+            rise += push * findPushed(findWanted(leg, mPhase), share);
+            strength += push;
+        }
+        const float most = mHeight * MOST_RISE;
+        CORE_ASSERT(std::isfinite(rise));
+        return strength > 0.0f ? std::clamp(rise / strength * mGravity * whole * whole, -most, most) : 0.0f;
+    }
+
+    void Steps::updateRise(float dt)
+    {
+        CORE_ASSERT(dt >= 0.0f);
+        mRiseLeft *= std::exp(-CHANGE_SPEED * dt);
+        mRise = findRise() + mRiseLeft;
+        CORE_ASSERT(std::isfinite(mRise));
+    }
+
     void Steps::advance(Leg& leg, float dt) const
     {
         CORE_ASSERT(std::isfinite(mPhase));
@@ -295,8 +346,10 @@ namespace creatures
         const int gait = mStyle.findGait(mRelativeSpeed, mGait);
         if (gait != mGait)
         {
+            const float before = findRise();
             mGait = gait;
             placeStarts();
+            mRiseLeft += before - findRise();
         }
         blendGait(dt);
         pickTimes(speed, longestStep);
@@ -315,6 +368,7 @@ namespace creatures
                 advance(leg, dt);
             }
         }
+        updateRise(dt);
         CORE_ASSERT(mPhase >= 0.0f && mPhase <= 1.0f);
     }
 }

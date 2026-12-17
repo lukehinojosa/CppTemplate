@@ -35,9 +35,10 @@ namespace creatures
         }
     }
 
-    Performance::Performance(const Moves& moves, const engine::Skeleton& skeleton, std::span<const Leg> legs, float beat, float gravity)
-        : mpMoves(&moves), mIdle(moves.find("idle")), mPace(std::sqrt(moves.getHeight() / gravity) / beat), mBeat(beat)
+    Performance::Performance(const Moves& moves, const engine::Skeleton& skeleton, std::span<const Leg> legs, float hipHeight, float beat, float gravity)
+        : mpMoves(&moves), mIdle(moves.find("idle")), mPace(std::sqrt(moves.getHeight() / gravity) / beat), mBeat(beat), mHeight(hipHeight)
     {
+        CORE_ASSERT(hipHeight > 0.0f);
         CORE_ASSERT(beat > 0.0f);
         CORE_ASSERT(gravity > 0.0f);
         const std::size_t count = (std::size_t)skeleton.getBoneCount();
@@ -261,7 +262,8 @@ namespace creatures
         }
         const Moves::Move& gait = mpMoves->get(mGait);
         const Vector3 still = mIdle >= 0 ? mpMoves->getPlace(mpMoves->get(mIdle), mIdleSeconds / mpMoves->get(mIdle).seconds) : Vector3{};
-        const Vector3 moving = gait.usualPlace + (mpMoves->getPlace(gait, steps.getPhase()) - gait.usualPlace) * mStride;
+        Vector3 moving = gait.usualPlace + (mpMoves->getPlace(gait, steps.getPhase()) - gait.usualPlace) * mStride;
+        moving.y = engine::lerp(moving.y, gait.usualPlace.y + steps.getRise() / mHeight, steps.getSpring());
         const Vector3 place = engine::lerp(still, moving, ease(mLively));
         mLeftPlace = before != mGait && before >= 0 ? mBasePlace - place : mLeftPlace * (1.0f - catchUp(rate * 0.6f, dt));
         mBasePlace = place + mLeftPlace;

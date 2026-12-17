@@ -17,11 +17,14 @@ namespace creatures
         float curiosity = 1.0f; // How often it stops to look into something
         float liveliness = 1.0f; // How long it goes before it wants a rest
         float roam = 12.0f; // How far from its home it goes, in metres
+        float fastest = 0.0f; // Flat out, when it chases something or runs away. 0 for as fast as suits its size.
+        float sense = 1.0f; // How well it judges what the ground can hold and where that ends. At 0 it runs on regardless.
         bool isWandering = true; // Finds itself somewhere to go when it isn't told
     };
 
     // Decides what a creature does next, and has it look before it goes: it picks somewhere to go and steers round what's in
     // the way, slows down for what's close, stops to think when it has to turn back, looks at things it passes, and rests.
+    // When it stops or turns in its own time it slows down for that beforehand, and only slides when something can't wait.
     // Acts such as "sniff" and "sit" are only done by creatures whose Moves have them.
     class Mind
     {
@@ -44,6 +47,15 @@ namespace creatures
 
         // Drops what it's doing and goes there
         void goTo(engine::Vector3 place);
+        // Pulls up as hard as it can, and looks about before it goes anywhere
+        void halt();
+        // These three are for something that moves, so call them every frame for as long as it lasts. Following stays a little
+        // way off, and pulls up short if what it follows does.
+        void follow(engine::Vector3 place, engine::Vector3 velocity);
+        // Flat out to where it's going to be, whatever that takes
+        void chase(engine::Vector3 place, engine::Vector3 velocity);
+        // And away from it, until that's far enough off
+        void flee(engine::Vector3 place);
         // Something caught its eye. It looks, and may go and see what it is.
         void notice(engine::Vector3 place);
         // Stops where it is to do that once it's standing
@@ -51,12 +63,22 @@ namespace creatures
 
         Mood getMood() const { return mMood; }
         engine::Vector3 getGoal() const { return mGoal; }
+        // For MoverSettings::daring, each time after update()
+        float getDaring() const { return mDaring; }
         [[nodiscard]] bool isSent() const { return mIsSent; }
 
         MindSettings settings;
 
     private:
         static constexpr int WAYS = 11;
+
+        enum class Errand
+        {
+            NONE,
+            FOLLOWING,
+            CHASING,
+            FLEEING
+        };
 
         // What it knows of its body and where that is, worked out again each time
         struct Body
@@ -67,6 +89,9 @@ namespace creatures
             float beat = 0.3f;
             float length = 1.0f; // From its middle to its nose
             float width = 0.2f;
+
+            float getUnit() const { return height / beat; } // The speed that suits its size
+            float getGravity() const { return height / (beat * beat); }
         };
 
         float pick(float least, float most);
@@ -75,8 +100,18 @@ namespace creatures
         engine::Vector3 chooseWay(engine::Vector3 towards) const;
         void pickGoal(const FindGround& findGround);
         void think(float seconds);
+        void calmDown();
         void chooseNext(Creature& creature, const FindGround& findGround);
         void arrive(const FindGround& findGround);
+        void startErrand(Errand errand, engine::Vector3 place, engine::Vector3 velocity);
+        engine::Vector3 runErrand(const FindGround& findGround, engine::Vector3 push, float dt);
+        // Round what's in the way, and no faster than it can pull up or turn
+        engine::Vector3 steer(const FindGround& findGround, engine::Vector3 towards, float speed, engine::Vector3 push, float dt);
+        float findBraking(const engine::RayHit& ground, engine::Vector3 way) const;
+        engine::RayHit findFloor(const FindGround& findGround, engine::Vector3 chest) const;
+        // How far along that way the ground goes
+        float findEdge(const FindGround& findGround, engine::Vector3 from, engine::Vector3 way) const;
+        float findSafeSpeed(const FindGround& findGround, engine::Vector3 way) const;
         engine::Vector3 go(const Mover& mover, const FindGround& findGround, engine::Vector3 push, float dt);
         void stand(Creature& creature, const FindGround& findGround, float dt);
         void look(Creature& creature, float dt);
@@ -102,6 +137,14 @@ namespace creatures
         engine::Vector3 mEye{}; // What it's looking at
         float mUntilGlance = 1.0f;
         float mGlance = 0.0f; // Seconds left of looking at that rather than where it's going
+        Errand mErrand = Errand::NONE;
+        engine::Vector3 mOther{}; // What it follows, chases or runs from
+        engine::Vector3 mOtherSpeed{};
+        float mErrandLeft = 0.0f; // Seconds that it goes on for without being told again
+        float mDaring = 0.0f;
+        float mSlowing = 1.0f; // How hard it can slow down here, in metres a second each second
+        float mSafe = 1.0e9f; // As fast as it dares go
+        engine::Vector3 mVelocity{};
         std::string_view mAct; // That it's about to do, or doing
         bool mHasStarted = false;
         bool mIsSent = false;

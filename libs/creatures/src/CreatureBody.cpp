@@ -20,11 +20,19 @@ namespace creatures
         constexpr float GROUND_CATCH_UP = 9.0f; // Each second, of what's left
         constexpr float BALANCE_CATCH_UP = 9.0f;
         constexpr float SHIFT_CATCH_UP = 4.0f;
+        constexpr float STANCE_CATCH_UP = 2.6f; // In each beat that suits its size
+        constexpr float STANCE_LETTING_GO = 1.1f; // The same once it's walking
+        constexpr float FITTED = 0.95f; // How much of the slope under its paws it leans along
+        constexpr float MOST_STANCE = 0.36f; // Hip heights
+        constexpr float MOST_STANCE_TURN = 0.2f; // Radians
         constexpr float MOST_DROP = 0.4f; // Hip heights that it goes down for a foot that's too far off
+        constexpr float MOST_DROP_RUNNING = 0.07f; // It lets go of the ground instead
         constexpr float LEAST_CROUCH_UP = 0.3f;
         constexpr float LEAST_CROUCH = 0.42f; // Of a leg's length that stays between its ends as it does
         constexpr float DROP_CATCH_UP = 60.0f;
         constexpr float RISE_CATCH_UP = 3.0f; // In each beat that suits its size
+        constexpr float LETTING_UP = 0.35f; // The same while it runs, so it stays down instead of bobbing to every foot
+        constexpr float LETTING_UP_WALKING = 12.0f;
         constexpr float SPRING = 2.2f;
         constexpr float LOWEST = 0.34f; // Of the hip height, before a jump
         constexpr float HIGHEST = 0.12f; // As it leaves the ground
@@ -72,7 +80,10 @@ namespace creatures
             riseX += place.x * place.y;
         }
         const float share = mIsFlying ? 0.0f : catchUp(GROUND_CATCH_UP, dt);
-        const float tilt = mDesign.style.tilt;
+        // A movement made for flat ground is turned to lie along this, or its legs wouldn't fit
+        mFitting = engine::lerp(mFitting, isOnTheSpot() ? 1.0f : 0.0f, catchUp(STANCE_CATCH_UP / mBeat, dt));
+        const float tilt = engine::lerp(mDesign.style.tilt, std::max(mDesign.style.tilt, FITTED), mFitting);
+        height -= middle.z * riseZ / alongZ * tilt * mFitting;
         mRise = engine::lerp(mRise, limitLength(height, mHeight * 0.6f), share);
         mSlopeForward = engine::lerp(mSlopeForward, std::atan(riseZ / alongZ) * tilt, share);
         mSlopeAside = engine::lerp(mSlopeAside, std::atan(riseX / alongX) * tilt, share);
@@ -102,6 +113,79 @@ namespace creatures
         CORE_ASSERT(weight > 0.0f);
         CORE_ASSERT(std::isfinite(sum));
         return limitLength(sum / weight, mHeight * 0.8f);
+    }
+
+    Vector3 Creature::findStance() const
+    {
+        Vector3 restMiddle{};
+        Vector3 middle{};
+        float down = 0.0f;
+        const auto isPlanted = [this](const Foot& foot) { return !foot.isUp && !foot.isFlying && mLimbs[(std::size_t)foot.limb].job == Job::NONE; };
+        for (const Foot& foot : mFeet)
+        {
+            const float share = isPlanted(foot) ? 1.0f : 0.0f;
+            restMiddle += findRest(foot) * share;
+            middle += mAsked.toLocal(foot.place.position) * share;
+            down += share;
+        }
+        if (down < 1.0f)
+        {
+            return {};
+        }
+        restMiddle = restMiddle / down;
+        middle = middle / down;
+        float along = mHeight * mHeight * 0.05f;
+        float across = 0.0f;
+        for (const Foot& foot : mFeet)
+        {
+            const Vector3 rest = findRest(foot) - restMiddle;
+            const Vector3 place = mAsked.toLocal(foot.place.position) - middle;
+            along += isPlanted(foot) ? place.x * rest.x + place.z * rest.z : 0.0f;
+            across += isPlanted(foot) ? place.x * rest.z - place.z * rest.x : 0.0f;
+        }
+        const float turn = limitLength(std::atan2(across, along), MOST_STANCE_TURN);
+        const Vector3 shift = flatten(middle - rotate(restMiddle, engine::fromAxisAngle(UP, turn)), UP);
+        const float far = length(shift);
+        const float most = mHeight * MOST_STANCE;
+        CORE_ASSERT(std::isfinite(far) && std::isfinite(turn));
+        CORE_ASSERT(down <= (float)mFeet.size());
+        const Vector3 held = far > most ? shift * (most / far) : shift;
+        return { held.x, turn, held.z };
+    }
+
+    Vector3 Creature::fitStance(Vector3 stance) const
+    {
+        const Vector3 shift = { stance.x, 0.0f, stance.z };
+        const float far = length(shift);
+        CORE_ASSERT(std::isfinite(far));
+        CORE_ASSERT(!mSpine.empty());
+        if (!mIsNear || far < mHeight * 0.01f)
+        {
+            return stance;
+        }
+        const Vector3 way = shift / far;
+        const float front = std::max(mSnout.z + mSnoutRadius, mSpine.back().rest.z + mHeight * 0.2f);
+        const float back = mHeight * 0.3f - mSpine.front().rest.z;
+        const float sticks = std::abs(way.z) * (way.z > 0.0f ? front : back) + std::abs(way.x) * mHeight * 0.3f;
+        float room = far;
+        for (const float up : { 0.35f, 0.75f, 1.2f })
+        {
+            const Vector3 from = { 0.0f, mHeight * up, 0.0f };
+            const engine::RayHit hit = castRay(mAsked.toWorld(from), mAsked.toWorld(from + way * (sticks + far)));
+            const bool isWall = hit.isHit && !isStandable(hit, mAsked.getUp());
+            room = isWall ? std::clamp(hit.distance - sticks, 0.0f, room) : room;
+        }
+        return { way.x * room, stance.y * room / far, way.z * room };
+    }
+
+    void Creature::settle(const Motion& motion, float dt)
+    {
+        // Those that cling go round corners, and long ones follow their heads
+        const bool canSettle = !mDesign.style.isClinging && !mDesign.style.isLong;
+        const bool isStanding = canSettle && !motion.isInAir && !mIsFlying && motion.untilLeap <= 0.0f && !mSteps.isMoving();
+        CORE_ASSERT(dt > 0.0f);
+        mStance.update(isStanding ? fitStance(findStance()) : Vector3{}, (isStanding ? STANCE_CATCH_UP : STANCE_LETTING_GO) / mBeat, dt);
+        CORE_ASSERT(std::isfinite(dot(mStance.now, mStance.now)));
     }
 
     void Creature::feelBalance(float dt)
@@ -135,7 +219,7 @@ namespace creatures
         const Vector3 round = rotate(cross(mSpin, mVelocity), inverse(mPlace.turn));
         const Vector3 push = flatten(mPush + round, UP);
         const float most = std::tan(engine::toRadians(MOST_LEAN));
-        const Vector3 asked = push * (mDesign.style.lean / mGravity);
+        const Vector3 asked = push * (isBracing() ? 0.0f : mDesign.style.lean / mGravity); // It leans back enough for that as it is
         const Vector3 held = length(asked) > most ? normalize(asked) * most : asked;
         mLean = slerp(mLean, engine::fromTo(UP, normalize(UP + held)), catchUp(BALANCE_CATCH_UP, dt));
         const float turning = limitLength(dot(mSpin, up) * 0.25f, engine::toRadians(28.0f)) * mDesign.style.bendiness;
@@ -203,7 +287,7 @@ namespace creatures
         const float twice = vault * wave(2.0f * (phase - ground / 2.0f));
         const float single = -wave(phase - (gait.along + gait.across + ground) / 2.0f);
         Sway sway;
-        sway.rise = gait.bob * mHeight * lively * engine::lerp(twice, single, once);
+        sway.rise = lively * engine::lerp(gait.bob * mHeight * engine::lerp(twice, single, once), mSteps.getRise(), mSteps.getSpring());
         sway.pitch = engine::toRadians(gait.pitch) * lively * engine::lerp(wave(2.0f * phase + 0.25f), wave(phase - (gait.across + ground) / 2.0f), once);
         sway.flex = engine::toRadians(gait.flex) * lively * wave(phase - gait.across / 2.0f + 0.04f);
         const float breath = std::sin(mSeconds * 0.35f / std::sqrt(mBeat) * WHOLE_TURN);
@@ -412,7 +496,8 @@ namespace creatures
     {
         const Vector3 up = mPlace.getUp();
         float needed = -mHeight;
-        float most = mHeight * MOST_DROP;
+        const float running = mSteps.getSpring() * mSteps.getLiveliness();
+        float most = mHeight * engine::lerp(MOST_DROP, MOST_DROP_RUNNING, running);
         for (const Foot& foot : mFeet)
         {
             const Limb& limb = mLimbs[(std::size_t)foot.limb];
@@ -435,7 +520,9 @@ namespace creatures
         }
         const float wanted = std::clamp(mDrop.now.y + needed, 0.0f, std::max(most, 0.0f));
         const float before = mDrop.now.y;
-        mDrop.update({ 0.0f, wanted, 0.0f }, wanted > before ? std::max(DROP_CATCH_UP, 16.0f / mBeat) : RISE_CATCH_UP / mBeat, dt);
+        mHeldDrop = std::clamp(mHeldDrop * (1.0f - catchUp(std::lerp(LETTING_UP_WALKING, LETTING_UP, running) / mBeat, dt)), wanted, std::max(most, wanted));
+        const float quick = std::max(DROP_CATCH_UP, 16.0f / mBeat);
+        mDrop.update({ 0.0f, mHeldDrop, 0.0f }, mHeldDrop > before ? quick : engine::lerp(RISE_CATCH_UP / mBeat, quick, running), dt);
         mDrop.now.y = std::max(mDrop.now.y, 0.0f);
         for (SpineState& point : mSpine)
         {
@@ -462,6 +549,7 @@ namespace creatures
             poseSpine(findBody({}));
             if (!motion.isInAir && mPushing <= 0.0f)
             {
+                reachOut(dt);
                 keepInReach(dt);
             }
             clearBelly(dt);

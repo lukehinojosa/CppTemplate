@@ -57,8 +57,8 @@ namespace creatures
                             { "trot", 0.56f, 0.5f, 0.5f, false, 0.015f, 0.4f, 0.0f, 0.18f },
                             { "gallop", 1.44f, 0.5f, 0.1f, true, 0.05f, 5.0f, 22.0f, 0.3f } };
             style.swing = 1.3f;
-            style.ground = 0.45f;
-            style.groundDrop = 0.14f;
+            style.ground = 0.43f;
+            style.groundDrop = 0.2f;
             style.roll = 0.8f;
             style.twist = 4.0f;
             style.steadyHead = 0.95f;

@@ -358,11 +358,23 @@ def walk_body(pose, t):
     pose.tail_aside = tuple(11 * wave(t, 1, 0.88 + 0.11 * i) for i in range(3))
 
 
+def get_rise(gait, t):
+    """How high the body is, in hip heights. Each paw pushes while it's down, the hind ones hardest, and in between the dog falls."""
+    rise = 0.0
+    for leg in LEGS:
+        part, share = (t - gait.starts[leg]) % 1.0, gait.ground[leg[0]]
+        first = (share - 1) / 2
+        middle = share ** 2 * (0.25 - 1 / math.pi ** 2) + (1 - share ** 2) / 2 - share * (1 - share) / 2 - 1 / 6 + first / 2
+        pushed = part / 2 - share * math.sin(math.pi * part / share) / (2 * math.pi) if part < share else part - share / 2
+        rise += (0.36 if leg[0] == "hind" else 0.14) * (pushed - part ** 2 / 2 + first * part - middle)
+    return rise * 9.81 * gait.seconds ** 2 / HIPS
+
+
 def trot_body(pose, t):
     """Sinks onto each pair of legs and springs off again, rolling towards the pair in the air, with a steady head."""
     bounce = wave(t, 2, 2 * 0.2)  # Lowest half way through a pair's time on the ground
     side = wave(t, 1, 0.98)  # 1 as the left hind paw comes down
-    pose.place = (0.018 * wave(t, 1, 0.25), -0.03 - 0.042 * bounce, 0.01 * wave(t, 2, 0.15))
+    pose.place = (0.018 * wave(t, 1, 0.25), -0.03 + get_rise(GAITS["trot"], t), 0.01 * wave(t, 2, 0.15))
     pose.pitch = 0.5 + 0.9 * wave(t, 2, 0.5)
     pose.roll = 5.0 * side
     pose.twist = 2.0 * wave(t, 1, 0.22)
@@ -376,16 +388,15 @@ def trot_body(pose, t):
     pose.tail_aside = tuple(8 * wave(t, 1, 0.2 + 0.1 * i) for i in range(3))
 
 
-def make_run_body(strength, reach):
+def make_run_body(name, strength, reach, rump):
     """Stretches out over the hind legs as they push, and comes down onto the forelegs, rounding its back to bring the hind
     legs under again."""
-    arch = [(0.0, -2.0), (0.27, -15.0), (0.57, 17.0), (0.8, 11.0)]
-
     def body(pose, t):
-        rock = wave(t, 1, 0.17)  # 1 with its nose highest
-        pose.place = (0.0, 0.01 + 0.09 * strength * wave(t, 1, 0.70), 0.025 * strength * wave(t, 1, 0.35))
-        pose.pitch = 1.0 + 9.5 * strength * rock
-        pose.arch = strength * smooth(arch, t, True)
+        # The two halves of its back rock at different times: nose up, in degrees
+        back, front = rump * wave(t, 1, 0.97), 15.5 * wave(t, 1, 0.23)
+        pose.place = (0.0, 0.01 + get_rise(GAITS[name], t), 0.025 * strength * wave(t, 1, 0.35))
+        pose.pitch = 1.0 + (back + front) / 2
+        pose.arch = 3.0 + back - front
         pose.roll = 4.0 * wave(t, 1, 0.36)
         pose.twist = 3.0 * wave(t, 1, 0.45)
         pose.bend = 5.0 * wave(t, 1, 0.08)
@@ -414,9 +425,9 @@ GAITS = {
     "walk": Gait(0.38, 0.82, start(0.15, 0.5), {"hind": 0.61, "fore": 0.61}, make_fronts(0.46, 0.65), {"hind": 0.13, "fore": 0.15}, WALK_LEGS, walk_body),
     "trot": Gait(0.95, 0.56, start(0.46, 0.5), {"hind": 0.41, "fore": 0.44}, make_fronts(0.45, 0.6), {"hind": 0.18, "fore": 0.23}, TROT_LEGS, trot_body),
     "gallop": Gait(1.6, 0.49, start(0.31, 0.17, True), {"hind": 0.3, "fore": 0.33}, make_fronts(0.43, 0.66, 0.51, 0.59), {"hind": 0.44, "fore": 0.44}, RUN_LEGS,
-                   make_run_body(1.0, 29)),
+                   make_run_body("gallop", 1.0, 29, 6.0)),
     "fast gallop": Gait(2.6, 0.42, start(0.42, 0.13, True), {"hind": 0.22, "fore": 0.22}, make_fronts(0.47, 0.64, 0.53, 0.58), {"hind": 0.54, "fore": 0.5}, RUN_LEGS,
-                        make_run_body(1.2, 34)),
+                        make_run_body("fast gallop", 1.2, 34, 9.5)),
 }
 
 
@@ -500,33 +511,68 @@ def make_shake():
 
 
 def make_stretch():
-    """Down on its elbows with its rump in the air."""
-    low = {"place": (0, -0.23, -0.17), "pitch": -24.0, "arch": -13.0, "neck": (14, 8), "head": 4.0, "fore.L": (0.03, 0, 0.4, 0), "fore.R": (0.03, 0, 0.4, 0),
-           "fore.L.shank": 62.0, "fore.R.shank": 62.0, "fore.L.blade": 30.0, "fore.R.blade": 30.0, "tail": (-26, -10, -6)}
+    """Walks its forepaws out until its forelegs are straight, with its chest nearly on the ground and its rump in the air."""
+    out = {"fore.L": (0.03, 0, 0.8, 0), "fore.R": (0.03, 0, 0.8, 0), "fore.L.shank": 72.0, "fore.R.shank": 72.0, "fore.L.blade": 38.0, "fore.R.blade": 38.0}
     home = {"fore.L": (0, 0, 0, 0), "fore.R": (0, 0, 0, 0), "fore.L.shank": 10.0, "fore.R.shank": 10.0, "fore.L.blade": 0.0, "fore.R.blade": 0.0}
-    keys = [(0.0, home), (0.35, {"fore.L": (0.02, 0.07, 0.22, 10), "fore.L.shank": 0.0, "place": (-0.02, -0.06, -0.06), "pitch": -5.0}),
-            (0.6, {"fore.L": low["fore.L"], "fore.L.shank": 40.0, "fore.R": (0, 0, 0, 0)}), (0.8, {"fore.R": (0.02, 0.07, 0.22, 10), "fore.R.shank": 0.0}),
-            (1.05, {"fore.R": low["fore.R"]}), (1.3, low), (1.7, {"tail_aside": (14, 12, 8), "arch": -15.0}), (2.1, {"tail_aside": (-14, -12, -8)}),
-            (2.4, {**low, "tail_aside": (6, 6, 4)}), (2.8, {"fore.L": (0.02, 0.08, 0.2, 18), "fore.L.shank": -20.0, "fore.R": low["fore.R"], "place": (-0.02, -0.08, -0.06), "pitch": -8.0}),
-            (3.05, {"fore.L": (0, 0, 0, 0), "fore.L.shank": 10.0, "fore.L.blade": 0.0}), (3.15, {"fore.R": (0.02, 0.08, 0.2, 18), "fore.R.shank": -20.0}),
-            (3.5, {**STAND, **home})]
+    low = {"place": (0, -0.34, -0.22), "pitch": -31.0, "arch": -16.0, "neck": (26, 10), "head": 8.0, "tail": (-30, -12, -8), **out}
+    keys = [(0.0, home), (0.22, {"fore.L": (0.02, 0.08, 0.2, 12), "fore.L.shank": 14.0, "place": (-0.02, -0.04, -0.05), "pitch": -4.0}),
+            (0.42, {"fore.L": (0.02, 0, 0.42, 0), "fore.L.shank": 44.0, "fore.L.blade": 18.0, "fore.R": (0, 0, 0, 0), "fore.R.shank": 4.0}),
+            (0.66, {"fore.R": (0.03, 0.08, 0.42, 10), "fore.R.shank": 38.0, "place": (0.01, -0.14, -0.14), "pitch": -14.0, "arch": -5.0}),
+            (0.9, {"fore.R": out["fore.R"], "fore.R.shank": 66.0, "fore.R.blade": 34.0, "fore.L": (0.02, 0, 0.42, 0)}),
+            (1.1, {"fore.L": (0.03, 0.06, 0.62, 8), "fore.L.shank": 58.0, "place": (0, -0.26, -0.2), "pitch": -24.0}),
+            (1.3, {"fore.L": out["fore.L"]}), (1.6, low), (2.0, {"tail_aside": (14, 12, 8), "arch": -19.0, "place": (0, -0.35, -0.24)}), (2.4, {"tail_aside": (-14, -12, -8)}),
+            (2.75, {**low, "tail_aside": (6, 6, 4)}), (2.95, {"fore.L": (0.03, 0.06, 0.58, 14), "fore.L.shank": 50.0, "place": (0, -0.25, -0.16), "pitch": -22.0}),
+            (3.15, {"fore.L": (0.02, 0, 0.36, 0), "fore.L.shank": 34.0, "fore.L.blade": 16.0, "fore.R": out["fore.R"]}),
+            (3.4, {"fore.R": (0.02, 0.08, 0.36, 18), "fore.R.shank": 14.0, "place": (0.01, -0.1, -0.05), "pitch": -9.0, "arch": -4.0}),
+            (3.62, {"fore.R": (0, 0, 0, 0), "fore.R.shank": 10.0, "fore.R.blade": 0.0, "fore.L": (0.02, 0, 0.36, 0)}),
+            (3.85, {"fore.L": (0.01, 0.07, 0.16, 18), "fore.L.shank": -8.0, "place": (-0.01, -0.02, 0)}), (4.1, {**STAND, **home})]
     return Act(keys, rate=15)
 
 
 def make_sit():
-    """Down at 1.1 seconds, up again from 3.6. In between can go on for as long as it likes."""
-    folded = {"hind.L.shank": 74.0, "hind.R.shank": 74.0, "hind.L": (0.07, 0, 0.12, 0), "hind.R": (0.07, 0, 0.12, 0)}
-    home = {"hind.L.shank": 12.5, "hind.R.shank": 12.5, "hind.L": (0, 0, 0, 0), "hind.R": (0, 0, 0, 0)}
-    down = {"place": (0, -0.19, -0.07), "pitch": 35.0, "arch": 14.0, "neck": (-24, -10), "head": -3.0, "tail": (48, -22, -18), **folded,
-            "fore.L.blade": -8.0, "fore.R.blade": -8.0, "fore.L.shank": 4.0, "fore.R.shank": 4.0}
-    up = {**STAND, **home, "fore.L.blade": 0.0, "fore.R.blade": 0.0, "fore.L.shank": 10.0, "fore.R.shank": 10.0}
-    keys = [(0.0, home), (0.35, {"place": (0, -0.04, -0.04), "pitch": 6.0, "neck": (-12, -4), "hind.L": (0.03, 0.05, 0.06, 8), "hind.R": (0, 0, 0, 0), "hind.L.shank": 25.0}),
-            (0.6, {"hind.L": folded["hind.L"], "hind.R": (0.03, 0.05, 0.06, 8), "hind.R.shank": 35.0}), (0.85, {"hind.R": folded["hind.R"]}), (1.1, down)]
+    """Rocks back, folds its hind legs and lowers its bottom to the ground, walking its forepaws back as it goes. It's down at
+    1.35 seconds and up again from 3.85. In between can go on for as long as it likes."""
+    hind = {"hind.L": (0.09, 0, 0.38, 0), "hind.R": (0.09, 0, 0.38, 0), "hind.L.shank": 84.0, "hind.R.shank": 84.0}
+    fore = {"fore.L": (0, 0, -0.17, 0), "fore.R": (0, 0, -0.12, 0), "fore.L.shank": 4.0, "fore.R.shank": 4.0, "fore.L.blade": -14.0, "fore.R.blade": -14.0}
+    home = {"hind.L": (0, 0, 0, 0), "hind.R": (0, 0, 0, 0), "hind.L.shank": 12.5, "hind.R.shank": 12.5, "fore.L": (0, 0, 0, 0), "fore.R": (0, 0, 0, 0),
+            "fore.L.shank": 10.0, "fore.R.shank": 10.0, "fore.L.blade": 0.0, "fore.R.blade": 0.0}
+    down = {"place": (0, -0.315, -0.2), "pitch": 47.0, "arch": 13.0, "neck": (-28, -12), "head": 0.0, "tail": (17, 20, -27), **hind, **fore}
+    keys = [(0.0, home), (0.2, {"place": (0, -0.02, -0.06), "pitch": 2.0, "neck": (-8, -4), "hind.L": (0.03, 0.07, 0.2, 6), "hind.R": (0, 0, 0, 0), "hind.L.shank": 22.0}),
+            (0.36, {"hind.L": (0.09, 0, 0.38, 0), "hind.R": (0, 0, 0, 0)}), (0.5, {"hind.R": (0.04, 0.07, 0.2, 6), "hind.L.shank": 46.0, "hind.R.shank": 30.0, "tail": (16, -8, -6)}),
+            (0.62, {"place": (0, -0.12, -0.15), "pitch": 14.0, "arch": 10.0, "hind.R": (0.09, 0, 0.38, 0), "fore.L": (0, 0, 0, 0), "fore.R": (0, 0, 0, 0)}),
+            (0.8, {"fore.L": (0, 0.05, -0.09, 18), "fore.L.shank": -8.0}), (0.94, {"fore.L": fore["fore.L"], "fore.R": (0, 0, 0, 0), "fore.L.shank": 4.0}),
+            (1.08, {"fore.R": (0, 0.05, -0.06, 18), "fore.R.shank": -8.0}), (1.2, {**down, "place": (0, -0.322, -0.195)}), (1.35, down)]
     for i in range(1, 6):
-        breath = 1 if i % 2 else 0
-        keys.append((1.1 + 0.5 * i, {"place": (0, -0.19 + 0.006 * breath, -0.07), "arch": 14.0 + breath, "neck": (-24 + 2 * breath, -10)}))
-    keys[-1] = (3.6, down)
-    return Act(keys + [(3.95, {"place": (0, -0.14, 0.04), "pitch": 18.0, "neck": (-34, -10)}), (4.5, up)], {"held": 1.1, "let go": 3.6}, rate=15)
+        breath = i % 2
+        keys.append((1.35 + 0.5 * i, {"place": (0, -0.315 + 0.005 * breath, -0.2), "arch": 13.0 + breath, "neck": (-28 + 2 * breath, -12)}))
+    keys[-1] = (3.85, down)
+    # Forepaws out again first, and then it pushes itself up off its hind legs
+    up = [(4.05, {"place": (0, -0.29, -0.13), "pitch": 40.0, "neck": (-46, -12), "fore.L": (0, 0.05, -0.06, 18), "fore.R": fore["fore.R"]}),
+          (4.2, {"fore.L": (0, 0, 0.04, 0), "fore.R": (0, 0.05, -0.04, 18), "place": (0, -0.22, -0.03), "pitch": 25.0, "hind.L.shank": 62.0, "hind.R.shank": 62.0}),
+          (4.35, {"fore.R": (0, 0, 0, 0), "hind.L": hind["hind.L"], "hind.R": hind["hind.R"]}), (4.5, {"place": (0, -0.05, 0.03), "pitch": 6.0, "neck": (-14, -6), "hind.L": (0.04, 0.05, 0.1, 18), "hind.L.shank": 14.0}),
+          (4.62, {"hind.L": (0, 0, 0, 0), "hind.R": hind["hind.R"], "fore.L": (0, 0, 0.04, 0)}), (4.75, {"hind.R": (0.04, 0.05, 0.1, 18), "hind.R.shank": 14.0, "fore.L": (0, 0.04, 0.02, 14)}),
+          (4.95, {**STAND, **home})]
+    return Act(keys + up, {"held": 1.35, "let go": 3.85}, rate=15)
+
+
+def make_skid():
+    """Stops short: throws its weight back and slides on all four paws, with its hind legs under it and its forelegs out ahead.
+    Braced by 0.24 seconds, for as long as it slides, and then it rocks forward over its paws and stands up."""
+    braced = {"place": (0, -0.2, -0.28), "pitch": 19.0, "arch": 14.0, "neck": (-14, -8), "head": -2.0, "jaw": 6.0, "tail": (4, 6, 4),
+              "hind.L": (0.05, 0, 0.42, 0), "hind.R": (0.05, 0, 0.34, 0), "hind.L.shank": 62.0, "hind.R.shank": 58.0,
+              "fore.L": (0.04, 0, 0.3, -4), "fore.R": (0.04, 0, 0.38, -4), "fore.L.shank": 34.0, "fore.R.shank": 38.0, "fore.L.blade": 12.0, "fore.R.blade": 15.0}
+    home = {"hind.L": (0, 0, 0, 0), "hind.R": (0, 0, 0, 0), "hind.L.shank": 12.5, "hind.R.shank": 12.5, "fore.L": (0, 0, 0, 0), "fore.R": (0, 0, 0, 0),
+            "fore.L.shank": 10.0, "fore.R.shank": 10.0, "fore.L.blade": 0.0, "fore.R.blade": 0.0}
+    keys = [(0.0, {**home, "jaw": 0.0}), (0.07, {"hind.L": (0.03, 0.07, 0.2, 6), "hind.R": (0.03, 0.05, 0.12, 6), "fore.L": (0.02, 0.05, 0.14, 0), "fore.R": (0.02, 0.08, 0.2, -6)}),
+            (0.17, {"hind.L": braced["hind.L"], "fore.R": braced["fore.R"], "place": (0, -0.14, -0.19), "pitch": 14.0}), (0.24, braced)]
+    for i in range(1, 5):
+        shake = 1 if i % 2 else -1
+        keys.append((0.24 + 0.07 * i, {"place": (0, -0.2 + 0.008 * shake, -0.28), "head": -2.0 + 1.5 * shake}))
+    keys[-1] = (0.52, braced)
+    # Its paws stay where they've stopped, and the rest of it comes forward over them
+    after = [(0.72, {"place": (0, -0.12, -0.08), "pitch": 6.0, "arch": 9.0, "neck": (-16, -6), "head": -8.0, "tail": (-10, 0, 2)}),
+             (1.0, {"place": (0, -0.02, 0.03), "pitch": -2.0, "arch": 2.0}), (1.3, {**STAND, **home, "jaw": 0.0})]
+    return Act(keys + after, {"held": 0.24, "let go": 0.52})
 
 
 def make_jump():
@@ -595,7 +641,7 @@ def make_bite():
 
 
 ACTS = {"idle": make_idle(), "sniff": make_sniff(), "shake": make_shake(), "stretch": make_stretch(), "sit": make_sit(), "jump": make_jump(), "running jump": make_running_jump(),
-        "bite": make_bite()}
+        "bite": make_bite(), "skid": make_skid()}
 
 
 def get_parent(bone):

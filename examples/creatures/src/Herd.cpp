@@ -16,6 +16,10 @@ namespace
 {
     constexpr float HIPS = 0.7f; // How high they're all made to be, so that an ant can be seen next to a horse
     constexpr float LONGEST = 3.2f;
+    constexpr float HARD = 0.95f; // How hard a foot comes down to raise dust
+    constexpr float PUFFS = 14.0f; // From each foot each second, for how fast it slides
+    constexpr float FLAT_OUT = 2.2f; // For their size
+    constexpr float LOST = -12.0f; // Metres down, where there's nothing left to land on
     constexpr const char* PERSON = "person from blender";
     constexpr const char* FILE_START = "assets/";
 
@@ -139,7 +143,7 @@ void Herd::addWalker(std::size_t number, const Ground& ground)
     place = ground.findFloor(place);
     creatures::MoverSettings settings;
     settings.stopsAtEdges = true;
-    Walker walker{ number, creatures::Creature(kind.design), creatures::Mover(kind.design, settings), {}, place, 0.0f, 0.0f, round, false, false, {}, {} };
+    Walker walker{ number, creatures::Creature(kind.design), creatures::Mover(kind.design, settings), {}, place, 0.0f, 0.0f, 0.0f, round, false, false, {}, {} };
     walker.mover.place(creatures::makeFrame(place, ground.getUp(place), { std::sin(round), 0.1f, std::cos(round) }));
     if (kind.design.name == "dog" && mDogMoves.getCount() > 0)
     {
@@ -178,7 +182,70 @@ Vector3 Herd::mind(Walker& walker, const Ground& ground, float dt) const
             walker.mind.notice(other.creature.getPlace().toWorld({ 0.0f, other.creature.getHipHeight() * 1.2f, 0.0f }));
         }
     }
-    return walker.mind.update(walker.creature, walker.mover, ground.getUp(place), findGround, dt, keepApart(walker));
+    mindBall(walker);
+    const Vector3 wanted = walker.mind.update(walker.creature, walker.mover, ground.getUp(place), findGround, dt, keepApart(walker));
+    walker.mover.settings.daring = walker.mind.getDaring();
+    return wanted;
+}
+
+void Herd::mindBall(Walker& walker) const
+{
+    CORE_ASSERT(walker.creature.hasMoves());
+    CORE_ASSERT(std::isfinite(dot(mBallPlace, mBallPlace)));
+    switch (mBall)
+    {
+    case Ball::LEADS:
+        walker.mind.follow(mBallPlace, mBallSpeed);
+        break;
+    case Ball::CHASED:
+        walker.mind.chase(mBallPlace, mBallSpeed);
+        break;
+    case Ball::SCARES:
+        walker.mind.flee(mBallPlace);
+        break;
+    case Ball::NONE:
+        break;
+    }
+}
+
+Vector3 Herd::goByBall(Walker& walker) const
+{
+    const creatures::Frame& now = walker.mover.getPlace();
+    const float height = walker.creature.getHipHeight();
+    const float flatOut = FLAT_OUT * std::sqrt(height * 9.81f);
+    const Vector3 way = creatures::flatten(mBallPlace - now.position, now.getUp());
+    const float far = length(way);
+    const float near = height * 1.3f + getLength(walker.creature.getDesign()) * 0.5f;
+    CORE_ASSERT(mBall != Ball::NONE);
+    CORE_ASSERT(near > 0.0f);
+    walker.goal = now.position;
+    walker.hurry = mBall == Ball::LEADS ? 0.0f : 0.1f;
+    const Vector3 apart = keepApart(walker) * flatOut;
+    if (mBall == Ball::SCARES)
+    {
+        const bool isScared = far < height * 12.0f && far > 0.01f;
+        return apart + (isScared ? way * (-flatOut / far) : Vector3{});
+    }
+    if (far < near)
+    {
+        return apart;
+    }
+    const float speed = mBall == Ball::CHASED ? flatOut : std::min(length(mBallSpeed) + std::sqrt((far - near) * 6.0f), flatOut);
+    return apart + way * (speed / far);
+}
+
+void Herd::rescue(Walker& walker, const Ground& ground) const
+{
+    const creatures::Frame& now = walker.mover.getPlace();
+    CORE_ASSERT(std::isfinite(dot(now.position, now.position)));
+    CORE_ASSERT(ground.getSize() > 0.0f);
+    if (ground.isInSpace() || now.position.y > LOST)
+    {
+        return;
+    }
+    walker.mover.place(creatures::makeFrame(ground.getStart(), { 0.0f, 1.0f, 0.0f }, now.getForward()));
+    walker.mind.halt();
+    walker.goal = ground.getStart();
 }
 
 void Herd::act(std::string_view name)
@@ -288,8 +355,18 @@ Vector3 Herd::decide(Walker& walker, const Ground& ground, float dt) const
     CORE_ASSERT(speed >= 0.0f);
     if (walker.creature.getDesign().style.isClinging)
     {
+        walker.isSent = walker.isSent || mBall == Ball::LEADS || mBall == Ball::CHASED;
+        walker.goal = mBall == Ball::LEADS || mBall == Ball::CHASED ? mBallPlace : walker.goal;
         return climb(walker, ground, speed, dt);
     }
+    if (mBall != Ball::NONE)
+    {
+        const Vector3 wanted = goByBall(walker);
+        walker.mover.settings.daring = walker.hurry > 0.0f ? 1.0f : 0.0f;
+        return wanted;
+    }
+    walker.hurry = std::max(walker.hurry - dt, 0.0f);
+    walker.mover.settings.daring = walker.hurry > 0.0f ? 1.0f : 0.0f;
     if (walker.rest > 0.0f)
     {
         walker.rest -= dt;
@@ -324,6 +401,7 @@ void Herd::update(const Ground& ground, Vector3 eye, float dt)
     mWaving = std::max(mWaving - dt, 0.0f);
     for (Walker& walker : mMembers)
     {
+        rescue(walker, ground);
         animate(walker, ground, dt);
     }
 }
@@ -386,6 +464,55 @@ void Herd::sendTo(Vector3 place)
         walker.isSent = true;
     }
     CORE_ASSERT(std::isfinite(dot(place, place)));
+}
+
+void Herd::showBall(Ball ball, Vector3 place, Vector3 velocity)
+{
+    mBall = ball;
+    mBallPlace = place;
+    mBallSpeed = velocity;
+    CORE_ASSERT(std::isfinite(dot(place, place)));
+    CORE_ASSERT(std::isfinite(dot(velocity, velocity)));
+}
+
+void Herd::halt()
+{
+    for (Walker& walker : mMembers)
+    {
+        walker.mind.halt();
+        walker.rest = 2.0f;
+        walker.hurry = 2.0f;
+        walker.isSent = false;
+        CORE_ASSERT(walker.rest > 0.0f);
+    }
+    CORE_ASSERT(!mMembers.empty());
+}
+
+void Herd::scrape(engine::Effects& effects, float dt) const
+{
+    CORE_ASSERT(effects.hasEffect("scrape"));
+    CORE_ASSERT(dt >= 0.0f);
+    for (const Walker& walker : mMembers)
+    {
+        const Vector3 skid = walker.creature.getSkid();
+        const float height = walker.creature.getHipHeight();
+        const float fast = length(skid) * walker.creature.getBeat() / height;
+        for (const creatures::Footfall& footfall : walker.creature.getFootfalls())
+        {
+            if (footfall.strength > HARD)
+            {
+                effects.play("scrape", footfall.place, footfall.normal, height * 0.7f);
+            }
+        }
+        for (const creatures::Creature::Foot& foot : walker.creature.getFeet())
+        {
+            const bool isPuff = !foot.isUp && fast > 0.2f && (float)engine::randomInt(0, 1000) < PUFFS * fast * dt * 1000.0f;
+            if (isPuff)
+            {
+                effects.play("scrape", foot.place.position, normalize(foot.place.getUp() + normalize(skid) * 0.8f), height);
+            }
+        }
+    }
 }
 
 void Herd::jump(const Ground& ground)

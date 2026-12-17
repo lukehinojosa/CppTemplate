@@ -19,6 +19,7 @@ namespace engine
         float distance = 0.0f;
         Vector3 point{};
         Vector3 normal{}; // Straight out of the surface
+        float grip = 1.0f; // How well feet hold on to it, where 1 is dry ground and ice is about 0.15
     };
 
     // From the camera through a spot in the part of the window it's drawn in, such as getWindowArea()

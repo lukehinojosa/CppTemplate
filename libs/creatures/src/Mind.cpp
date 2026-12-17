@@ -20,6 +20,23 @@ namespace creatures
         constexpr float GIVES_UP = 5.0f; // Seconds without getting nearer
         constexpr float TIRING = 1.0f / 55.0f; // Each second of walking
         constexpr float RESTING = 1.0f / 12.0f;
+        constexpr float FLAT_OUT = 2.4f; // For its size
+        constexpr float GENTLE = 0.34f; // How hard it means to slow down, as a share of its weight
+        constexpr float WITHIN = 0.58f; // And of what the ground can hold
+        constexpr float SLIDING = 0.55f; // What it counts on when it lets its feet slip
+        constexpr float FORESIGHT = 9.0f; // Hip heights that it likes to be able to pull up in
+        constexpr float FORESIGHT_HURRIED = 20.0f;
+        constexpr int DROP_LOOKS = 6;
+        constexpr float A_DROP = 1.3f; // Hip heights down that it would rather not go
+        constexpr int EDGE_LOOKS = 4; // Closer and closer, to find just where it starts
+        constexpr float EDGE_ROOM = 0.5f; // Hip heights that it stays back from one
+        constexpr float EDGE_CARE = 0.8f; // The share of its best braking that it counts on there
+        constexpr float ERRAND_LASTS = 0.4f; // Seconds
+        constexpr float HALTING = 2.0f; // Seconds that it takes whatever it takes for
+        constexpr float FAR_ENOUGH = 16.0f; // Hip heights
+        constexpr float TOO_NEAR = 10.0f; // That something it ran from has to come back to
+        constexpr float HEADWAY = 0.45f; // Beats behind what it follows
+        constexpr float CLOSING = 2.0f; // Beats ahead that it looks at where something will be
 
         Vector3 turnRound(Vector3 way, Vector3 up, float degrees)
         {
@@ -58,10 +75,57 @@ namespace creatures
         mSinceGoal = 0.0f;
         mNearest = 1.0e9f;
         mStuck = 0.0f;
+        mErrandLeft = 0.0f;
         mEye = place;
         mGlance = 0.6f;
         mMood = Mood::GOING;
         CORE_ASSERT(mMood == Mood::GOING);
+    }
+
+    void Mind::halt()
+    {
+        mHasGoal = false;
+        mIsSent = false;
+        mIsCurious = false;
+        mMood = Mood::LOOKING;
+        mSeconds = pick(2.0f, 4.0f);
+        mErrand = Errand::NONE;
+        mErrandLeft = HALTING;
+        mDaring = 1.0f;
+        CORE_ASSERT(mSeconds > 0.0f);
+    }
+
+    void Mind::startErrand(Errand errand, Vector3 place, Vector3 velocity)
+    {
+        CORE_ASSERT(std::isfinite(dot(place, place)) && std::isfinite(dot(velocity, velocity)));
+        CORE_ASSERT(errand != Errand::NONE);
+        if (mErrand == Errand::NONE)
+        {
+            mHasGoal = false;
+            mIsSent = false;
+            mIsCurious = false;
+            mHeading = {};
+            mAct = {};
+        }
+        mErrand = errand;
+        mErrandLeft = ERRAND_LASTS;
+        mOther = place;
+        mOtherSpeed = velocity;
+    }
+
+    void Mind::follow(Vector3 place, Vector3 velocity)
+    {
+        startErrand(Errand::FOLLOWING, place, velocity);
+    }
+
+    void Mind::chase(Vector3 place, Vector3 velocity)
+    {
+        startErrand(Errand::CHASING, place, velocity);
+    }
+
+    void Mind::flee(Vector3 place)
+    {
+        startErrand(Errand::FLEEING, place, {});
     }
 
     void Mind::notice(Vector3 place)
@@ -210,6 +274,146 @@ namespace creatures
         }
     }
 
+    float Mind::findBraking(const engine::RayHit& ground, Vector3 way) const
+    {
+        // What it takes the ground to be like, which is dry and flat unless it knows better
+        const float grip = engine::lerp(1.0f, std::max(ground.grip, 0.0f), std::clamp(settings.sense, 0.0f, 1.0f));
+        const float downhill = std::max(dot(ground.normal, way), 0.0f) * std::max(1.0f - grip, 0.0f);
+        const float careful = std::min(GENTLE, grip * WITHIN);
+        CORE_ASSERT(ground.isHit);
+        CORE_ASSERT(std::isfinite(downhill));
+        return std::max(engine::lerp(careful, std::max(grip * SLIDING, careful), mDaring) - downhill, 0.02f) * mBody.getGravity();
+    }
+
+    float Mind::findSafeSpeed(const FindGround& findGround, Vector3 way) const
+    {
+        const Vector3 chest = mBody.place.position + mBody.up * (mBody.height * CHEST);
+        const engine::RayHit here = findGround(chest, chest - mBody.up * (mBody.height * A_DROP * 2.0f));
+        CORE_ASSERT(std::abs(length(way) - 1.0f) < 0.05f);
+        CORE_ASSERT(mBody.height > 0.0f);
+        if (!here.isHit)
+        {
+            return 1.0e9f; // In the air
+        }
+        float slowing = findBraking(here, way);
+        // In a hurry it outruns what it can see, though never by much
+        const float seen = mBody.height * engine::lerp(FORESIGHT, FORESIGHT_HURRIED, mDaring);
+        const float now = length(mVelocity);
+        const float needed = std::min(now * now / (2.0f * slowing * EDGE_CARE) + mBody.length + mBody.height * 2.0f, seen) * std::clamp(settings.sense, 0.0f, 1.0f);
+        Vector3 spot = chest;
+        for (int i = 1; i <= DROP_LOOKS && needed > 0.0f; i++)
+        {
+            spot += way * (needed / (float)DROP_LOOKS);
+            const engine::RayHit floor = findFloor(findGround, spot);
+            if (!floor.isHit)
+            {
+                const float step = needed / (float)DROP_LOOKS;
+                const float edge = step * (float)(i - 1) + findEdge(findGround, spot - way * step, way * step);
+                const float room = std::max(edge - mBody.length - mBody.height * EDGE_ROOM, 0.0f);
+                return std::sqrt(2.0f * slowing * EDGE_CARE * room) + mBody.getUnit() * 0.02f;
+            }
+            slowing = std::min(slowing, findBraking(floor, way));
+            spot = floor.point + mBody.up * (mBody.height * CHEST);
+        }
+        CORE_ASSERT(slowing > 0.0f);
+        return std::sqrt(2.0f * slowing * seen);
+    }
+
+    engine::RayHit Mind::findFloor(const FindGround& findGround, Vector3 chest) const
+    {
+        CORE_ASSERT(std::isfinite(dot(chest, chest)));
+        CORE_ASSERT(mBody.height > 0.0f);
+        return findGround(chest + mBody.up * mBody.height, chest - mBody.up * (mBody.height * (A_DROP + CHEST)));
+    }
+
+    float Mind::findEdge(const FindGround& findGround, Vector3 from, Vector3 way) const
+    {
+        float good = 0.0f;
+        float bad = 1.0f;
+        for (int i = 0; i < EDGE_LOOKS; i++)
+        {
+            const float middle = (good + bad) / 2.0f;
+            const bool hasFloor = findFloor(findGround, from + way * middle).isHit;
+            good = hasFloor ? middle : good;
+            bad = hasFloor ? bad : middle;
+        }
+        CORE_ASSERT(good < bad);
+        CORE_ASSERT(std::isfinite(length(way)));
+        return good * length(way);
+    }
+
+    Vector3 Mind::steer(const FindGround& findGround, Vector3 towards, float speed, Vector3 push, float dt)
+    {
+        CORE_ASSERT(std::abs(length(towards) - 1.0f) < 0.05f);
+        CORE_ASSERT(speed >= 0.0f);
+        if (length(mHeading) < 0.5f)
+        {
+            mHeading = mBody.place.getForward();
+        }
+        feelWays(findGround, towards);
+        const Vector3 chosen = chooseWay(towards) + push * 1.5f;
+        mWay = length(chosen) > 0.05f ? normalize(flatten(chosen, mBody.up) + towards * 1e-3f) : towards;
+        const float quick = engine::lerp(1.1f, 6.0f, mDaring);
+        const Vector3 blended = flatten(engine::lerp(mHeading, mWay, catchUp(quick / mBody.beat, dt)), mBody.up);
+        mHeading = length(blended) > 0.05f ? normalize(blended) : turnRound(mWay, mBody.up, 90.0f);
+        // Slower into what's close and round corners
+        const float reach = mBody.length + mBody.height + settings.speed * LOOK_AHEAD * mPace;
+        const float room = findRoom(findGround, mBody.place.getForward(), reach);
+        const float care = std::clamp((room * reach - mBody.length) / std::max(reach - mBody.length, 0.01f), 0.3f, 1.0f);
+        const float turning = std::clamp(dot(mBody.place.getForward(), mWay) * 0.5f + 0.6f, engine::lerp(0.45f, 1.0f, mDaring), 1.0f);
+        // Down at once, and up again once it's sure
+        const Vector3 going = flatten(mVelocity, mBody.up);
+        const bool isGoing = length(going) > mBody.getUnit() * 0.2f;
+        const float safe = std::min(findSafeSpeed(findGround, mHeading), isGoing ? findSafeSpeed(findGround, normalize(going)) : 1.0e9f);
+        mSafe = safe < mSafe ? safe : engine::lerp(std::min(mSafe, settings.speed + FLAT_OUT * mBody.getUnit()), safe, catchUp(0.5f / mBody.beat, dt));
+        CORE_ASSERT(std::isfinite(care) && std::isfinite(turning));
+        return mHeading * std::min(speed * care * turning, mSafe);
+    }
+
+    Vector3 Mind::runErrand(const FindGround& findGround, Vector3 push, float dt)
+    {
+        const bool isFleeing = mErrand == Errand::FLEEING;
+        const float flatOut = settings.fastest > 0.0f ? settings.fastest : std::max(FLAT_OUT * mBody.getUnit(), settings.speed);
+        const Vector3 here = mBody.place.position;
+        const Vector3 apart = flatten(mOther - here, mBody.up);
+        const Vector3 going = flatten(mOtherSpeed, mBody.up);
+        // To where it's going to be, unless it's nearly there
+        const float ahead = mErrand == Errand::CHASING ? std::min(length(apart) / flatOut, CLOSING * mBody.beat) : 0.0f;
+        const Vector3 left = apart + going * ahead;
+        const float far = length(left);
+        const float headway = length(going) * HEADWAY * mBody.beat;
+        const float near = mBody.length + (mErrand == Errand::FOLLOWING ? mBody.height * 1.3f + headway : mBody.height * 0.5f);
+        CORE_ASSERT(mErrand != Errand::NONE);
+        CORE_ASSERT(flatOut > 0.0f);
+        const bool isRunning = mMood == Mood::GOING;
+        const bool isThere = isFleeing ? far > mBody.height * (isRunning ? FAR_ENOUGH : TOO_NEAR) : far < near && length(going) < mBody.getUnit() * 0.15f;
+        mEye = mOther + mBody.up * (mBody.height * 0.5f);
+        mGlance = isFleeing && !isThere ? 0.0f : 0.5f;
+        const Vector3 towards = far > 0.01f ? left * ((isFleeing ? -1.0f : 1.0f) / far) : mBody.place.getForward();
+        const float closing = dot(mVelocity, towards);
+        const float gap = std::max(far - near, 0.0f);
+        if (mErrand == Errand::FOLLOWING)
+        {
+            // Easily, until what it's following pulls up and it can't
+            const float over = std::max(closing - std::max(dot(going, towards), 0.0f), 0.0f);
+            const float needed = over * over / (2.0f * std::max(gap, mBody.height * 0.3f));
+            mDaring = std::clamp((needed / std::max(mSlowing, 0.01f) - 1.0f) * 1.5f, mDaring * std::exp(-dt / mBody.beat), 1.0f);
+        }
+        else
+        {
+            mDaring = isThere ? 0.0f : 1.0f;
+        }
+        mMood = isThere ? Mood::LOOKING : Mood::GOING;
+        if (isThere)
+        {
+            mHeading = {};
+            return push * settings.speed;
+        }
+        const float matched = std::max(dot(going, towards), 0.0f) + std::sqrt(2.0f * mSlowing * gap);
+        const float speed = mErrand == Errand::FOLLOWING ? std::min(matched, flatOut) : flatOut;
+        return steer(findGround, towards, speed, push, dt);
+    }
+
     Vector3 Mind::go(const Mover& mover, const FindGround& findGround, Vector3 push, float dt)
     {
         const Vector3 here = mBody.place.position;
@@ -234,24 +438,10 @@ namespace creatures
             think(pick(0.5f, 1.3f));
             return {};
         }
-        const Vector3 towards = left / far;
-        if (mSinceGoal == 0.0f && mHeading.x == 0.0f && mHeading.z == 0.0f && mHeading.y == 0.0f)
-        {
-            mHeading = mBody.place.getForward();
-        }
-        feelWays(findGround, towards);
-        const Vector3 chosen = chooseWay(towards) + push * 1.5f;
-        mWay = length(chosen) > 0.05f ? normalize(flatten(chosen, mBody.up) + towards * 1e-3f) : towards;
-        const Vector3 blended = flatten(engine::lerp(mHeading, mWay, catchUp(1.1f / mBody.beat, dt)), mBody.up);
-        mHeading = length(blended) > 0.05f ? normalize(blended) : turnRound(mWay, mBody.up, 90.0f);
-        // Slower into what's close, round corners and as it gets there
-        const float reach = mBody.length + mBody.height + settings.speed * LOOK_AHEAD * mPace;
-        const float room = findRoom(findGround, mBody.place.getForward(), reach);
-        const float care = std::clamp((room * reach - mBody.length) / std::max(reach - mBody.length, 0.01f), 0.3f, 1.0f);
-        const float arriving = std::clamp((far - near) / (settings.speed * 0.8f + 0.01f) + 0.35f, 0.0f, 1.0f);
-        const float turning = std::clamp(dot(mBody.place.getForward(), mWay) * 0.5f + 0.6f, 0.45f, 1.0f);
-        CORE_ASSERT(std::isfinite(care) && std::isfinite(arriving));
-        return mHeading * (settings.speed * mPace * care * arriving * turning);
+        // So that it's down to a slow walk as it gets there
+        const float arriving = std::sqrt(2.0f * mSlowing * (far - near)) + mBody.getUnit() * 0.15f;
+        CORE_ASSERT(std::isfinite(arriving));
+        return steer(findGround, left / far, std::min(settings.speed * mPace, arriving), push, dt);
     }
 
     void Mind::chooseNext(Creature& creature, const FindGround& findGround)
@@ -373,6 +563,20 @@ namespace creatures
         CORE_ASSERT(creature.getHipHeight() > 0.0f);
     }
 
+    void Mind::calmDown()
+    {
+        const bool wasBusy = mErrand != Errand::NONE;
+        mErrand = Errand::NONE;
+        mDaring = 0.0f;
+        if (wasBusy)
+        {
+            mMood = Mood::LOOKING;
+            mSeconds = pick(1.0f, 2.5f);
+            mHeading = {};
+        }
+        CORE_ASSERT(mSeconds >= 0.0f || !wasBusy);
+    }
+
     Vector3 Mind::update(Creature& creature, const Mover& mover, Vector3 up, const FindGround& findGround, float dt, Vector3 push)
     {
         if (!CORE_ASSERT(findGround != nullptr) || !CORE_ASSERT(length(up) > 0.5f) || dt <= 0.0f)
@@ -395,8 +599,21 @@ namespace creatures
         mPace = engine::lerp(mPace, mPaceWanted, catchUp(1.2f, dt));
         const bool isWalking = creature.getSteps().isMoving();
         mTired = std::clamp(mTired + dt * (isWalking ? TIRING * mPace / std::max(settings.liveliness, 0.1f) : -RESTING), 0.0f, 1.0f);
+        mVelocity = mover.getVelocity();
+        const Vector3 chest = mBody.place.position + up * (mBody.height * CHEST);
+        const engine::RayHit ground = findGround(chest, chest - up * (mBody.height * A_DROP * 2.0f));
+        mSlowing = ground.isHit ? findBraking(ground, length(mVelocity) > 0.01f ? normalize(mVelocity) : mBody.place.getForward()) : mSlowing;
+        mErrandLeft = std::max(mErrandLeft - dt, 0.0f);
         Vector3 wanted{};
-        if (mMood == Mood::GOING && settings.speed > 0.01f)
+        if (mErrandLeft <= 0.0f)
+        {
+            calmDown();
+        }
+        if (mErrand != Errand::NONE)
+        {
+            wanted = runErrand(findGround, push, dt);
+        }
+        else if (mMood == Mood::GOING && settings.speed > 0.01f)
         {
             wanted = go(mover, findGround, push, dt);
         }

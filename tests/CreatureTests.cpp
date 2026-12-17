@@ -149,6 +149,7 @@ TEST_CASE("Feet stay put on the ground at every animal's every gait")
             walker.walk(wanted, 60.0f * std::sqrt(design.getHipHeight() / 9.81f) + 1.0f);
             // Ants step too quickly for the usual frames to show
             const float beat = std::sqrt(design.getHipHeight() / 9.81f);
+            walker.walk(wanted, beat * 8.0f, UP, std::min(1.0f / 60.0f, beat / 4.0f));
             const FootReport report = walker.walk(wanted, 4.0f, UP, std::min(1.0f / 60.0f, beat / 4.0f));
             CHECK(length(walker.mover.getVelocity()) == doctest::Approx(length(wanted)).epsilon(0.03));
             CHECK(report.slid < 0.004f);

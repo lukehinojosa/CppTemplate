@@ -11,7 +11,11 @@ namespace creatures
     {
         float turning = 1.0f; // Times as quick as suits its size
         float starting = 1.0f; // The same for speeding up and stopping
-        bool stopsAtEdges = true; // Otherwise it walks off and falls
+        float grip = 1.0f; // How hard it can push off dry ground before its feet slip, as a share of its weight
+        // How far it lets its feet slip to stop, turn or get away sooner. At 0 it stays within what the ground can hold, so it
+        // takes longer to pull up, and at 1 it does whatever it takes. Change it as things happen; see Mind::getDaring().
+        float daring = 0.0f;
+        bool stopsAtEdges = true; // Otherwise it walks off and falls, as it does anyway when it slides over one
         bool leapsGaps = true; // Jumps across on its own when there's ground it can get to
         float longestLeap = 6.0f; // Times as high as its hips
     };
@@ -43,6 +47,8 @@ namespace creatures
         engine::Vector3 getVelocity() const { return mVelocity; }
         [[nodiscard]] bool isJumping() const { return mState != State::WALKING; }
         [[nodiscard]] bool isBlocked() const { return mIsBlocked; }
+        // Its feet aren't holding: it asked for more than the ground can give, such as stopping short from a run
+        [[nodiscard]] bool isSkidding() const { return mIsSkidding; }
 
         MoverSettings settings;
 
@@ -86,11 +92,22 @@ namespace creatures
         void turnTowards(engine::Vector3 way, float dt);
         void advance(engine::Vector3 wanted, const FindGround& findGround, float dt);
         void walk(engine::Vector3 wanted, const FindGround& findGround, float dt);
+        // How fast its legs go, next to how fast it's really going
+        void pace(float speed, float dt);
+        // How hard it can push without slipping, in metres a second each second
+        float findHold() const;
+        // How fast to go while it faces that far from where it wants to
+        float findTrying(float size, float facing) const;
+        void holdOn(engine::Vector3 drive, float dt);
+        // Ready to push off, whatever its feet were doing
+        void findFeet();
         void cling(engine::Vector3 travel, const FindGround& findGround, float dt);
         void stride(engine::Vector3 travel, const FindGround& findGround, float dt);
         // Along a wall instead of into it
         engine::Vector3 slide(engine::Vector3 travel, const FindGround& findGround) const;
         [[nodiscard]] bool feel(engine::Vector3 spot, const FindGround& findGround, engine::RayHit& hit) const;
+        // Where it lands from there with room for all of it, and no more than most on when there's nothing behind
+        engine::Vector3 findRoom(engine::Vector3 spot, engine::Vector3 way, float most, const FindGround& findGround) const;
         // Across what starts there, on the way it's going
         [[nodiscard]] bool leapGap(engine::Vector3 start, engine::Vector3 way, const FindGround& findGround);
         // The same while there's still room to run up to it
@@ -105,6 +122,8 @@ namespace creatures
         // Drops down from a wall in the way, or holds on to it
         [[nodiscard]] bool hitWall(const FindGround& findGround);
         void fall(const FindGround& findGround, float dt);
+        // Off whatever it falls past
+        void keepClear(const FindGround& findGround, float dt);
         void land(const Frame& place);
 
         Motion mMotion;
@@ -116,7 +135,12 @@ namespace creatures
         float mGravity = 9.81f;
         float mHeight = 1.0f;
         float mBeat = 0.3f;
-        float mSpeed = 0.0f;
+        float mSpeed = 0.0f; // That its legs are going at, which is how fast it goes unless they slip
+        engine::Vector3 mDrive{}; // The same, with which way they're pushing it
+        engine::Vector3 mGoing{}; // Along the ground
+        engine::Vector3 mNormal = { 0.0f, 1.0f, 0.0f }; // Of the ground under it
+        float mGrip = 1.0f; // And how well that holds
+        bool mIsSkidding = false;
         float mSeconds = 0.0f; // In this state
         float mFront = 0.5f; // How far the body sticks out ahead
         float mBack = 0.5f;

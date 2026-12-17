@@ -13,6 +13,7 @@
 #include <creatures/Skin.h>
 #include <engine/Animator.h>
 #include <engine/BoneMap.h>
+#include <engine/Effects.h>
 #include <engine/Feet.h>
 #include <engine/Lighting.h>
 #include <engine/Model.h>
@@ -37,6 +38,15 @@ struct HerdSettings
     friend bool operator==(const HerdSettings&, const HerdSettings&) = default;
 };
 
+// What the ball they can see means to them
+enum class Ball
+{
+    NONE,
+    LEADS, // They go along with it
+    CHASED,
+    SCARES
+};
+
 // Creatures wandering about. The first is the one that's followed and told what to do.
 class Herd
 {
@@ -59,6 +69,12 @@ public:
     // Whether the first knows how to sniff, sit and so on
     [[nodiscard]] bool canAct() const { return !mMembers.empty() && getFirst().hasMoves(); }
     void sendTo(engine::Vector3 place);
+    // Each frame, for as long as there's one to see
+    void showBall(Ball ball, engine::Vector3 place, engine::Vector3 velocity);
+    // Short, so that those going fast slide
+    void halt();
+    // Dust from under feet that slide
+    void scrape(engine::Effects& effects, float dt) const;
     void jump(const Ground& ground);
     void strike();
     // Holds a leg or arm up, or lets it down again
@@ -88,6 +104,7 @@ private:
         engine::Vector3 goal{};
         float rest = 0.0f; // Seconds left of standing about
         float stuck = 0.0f;
+        float hurry = 0.0f; // Seconds left that it lets its feet slip for
         float wander = 0.0f;
         bool isCarrying = false;
         bool isSent = false; // On its way to where it was told to go
@@ -100,6 +117,10 @@ private:
     void addWalker(std::size_t kind, const Ground& ground);
     engine::Vector3 decide(Walker& walker, const Ground& ground, float dt) const;
     engine::Vector3 mind(Walker& walker, const Ground& ground, float dt) const;
+    void mindBall(Walker& walker) const;
+    engine::Vector3 goByBall(Walker& walker) const;
+    // Back to the start, when it has gone off the end of the world
+    void rescue(Walker& walker, const Ground& ground) const;
     engine::Vector3 climb(Walker& walker, const Ground& ground, float speed, float dt) const;
     engine::Vector3 keepApart(const Walker& walker) const;
     void animate(Walker& walker, const Ground& ground, float dt);
@@ -114,6 +135,9 @@ private:
     std::vector<Kind> mKinds;
     std::vector<Walker> mMembers;
     std::vector<creatures::Member> mCrowd;
+    Ball mBall = Ball::NONE;
+    engine::Vector3 mBallPlace{};
+    engine::Vector3 mBallSpeed{};
     float mSpeed = 0.5f;
     float mWaving = 0.0f;
     bool mIsPlaying = false;

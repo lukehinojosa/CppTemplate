@@ -252,6 +252,9 @@ namespace creatures
         mSpin = {};
         mPush = {};
         mShift = {};
+        mStance = {};
+        mReaching = {};
+        mFitting = 0.0f;
         mLean = engine::identity();
         mLook = engine::identity();
         mLooking = {};
@@ -260,6 +263,7 @@ namespace creatures
         mBounce = 0.0f;
         mBounceSpeed = 0.0f;
         mDrop = {};
+        mHeldDrop = 0.0f;
         mRise = 0.0f;
         mPitch = 0.0f;
         mBelly = {};
@@ -312,11 +316,11 @@ namespace creatures
 
     void Creature::measure(const Motion& motion, float dt)
     {
-        const Vector3 moved = motion.place.position - mPlace.position;
+        const Vector3 moved = motion.place.position - mAsked.position;
         CORE_ASSERT(dt > 0.0f);
         CORE_ASSERT(std::isfinite(dot(moved, moved)));
         const Vector3 velocity = moved / dt;
-        const Vector3 spin = findTurn(mPlace.turn, motion.place.turn) / dt;
+        const Vector3 spin = findTurn(mAsked.turn, motion.place.turn) / dt;
         const Vector3 before = mVelocity;
         const float share = catchUp(SPEED_CATCH_UP, dt);
         if (mIsFlying && !motion.isInAir)
@@ -325,12 +329,16 @@ namespace creatures
             mVelocity = flatten(mVelocity, motion.place.getUp());
         }
         mVelocity = engine::lerp(mVelocity, velocity, motion.isInAir ? 1.0f : share);
+        mSkid = motion.isInAir ? Vector3{} : motion.skid;
+        mStriding = motion.isInAir ? mVelocity : engine::lerp(mStriding, velocity - mSkid, share);
         mSpin = engine::lerp(mSpin, spin, share);
         // Seen from the body, so that it goes round with it. Turning is dealt with on its own.
         const Vector3 sped = (mVelocity - before) / dt - cross(mSpin, mVelocity);
         const Vector3 push = motion.isInAir || mIsFlying ? Vector3{} : rotate(sped, inverse(motion.place.turn));
         mPush = engine::lerp(mPush, push, catchUp(PUSH_CATCH_UP, dt));
-        mPlace = motion.place;
+        mAsked = motion.place;
+        settle(motion, dt);
+        mPlace = { mAsked.toWorld({ mStance.now.x, 0.0f, mStance.now.z }), engine::normalize(mAsked.turn * engine::fromAxisAngle({ 0.0f, 1.0f, 0.0f }, mStance.now.y)) };
         if (mDesign.style.isLong)
         {
             follow(dot(moved, mPlace.getForward()));
@@ -353,13 +361,14 @@ namespace creatures
             return;
         }
         mpGround = &findGround;
-        if (!mIsPlaced || distance(motion.place.position, mPlace.position) > mHeight * FARTHEST_FRAME + length(mVelocity) * dt * 2.0f)
+        if (!mIsPlaced || distance(motion.place.position, mAsked.position) > mHeight * FARTHEST_FRAME + length(mVelocity) * dt * 2.0f)
         {
+            mAsked = motion.place;
             mPlace = motion.place;
             placeAtRest();
             mIsPlaced = true;
         }
-        const Frame from = mPlace;
+        const Frame from = mAsked;
         const int pieces = countPieces(dt, mCare == Care::FULL ? LONGEST_PIECE : LONGEST_PIECE_FAR);
         const float step = dt / (float)pieces;
         for (int i = 1; i <= pieces; i++)

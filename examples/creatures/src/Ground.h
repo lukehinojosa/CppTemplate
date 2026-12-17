@@ -19,6 +19,9 @@ public:
 
     void draw(const engine::Shader& shader) const;
     engine::RayHit cast(engine::Vector3 from, engine::Vector3 to) const;
+    // How well it holds feet, where 1 is dry ground
+    void setGrip(float grip) { mGrip = grip; }
+    float getGrip() const { return mGrip; }
     // Away from the middle on a planet
     engine::Vector3 getUp(engine::Vector3 place) const;
     // Somewhere to go, up to so far away. It's on the ground.
@@ -46,5 +49,6 @@ private:
     ai::TriangleTree mTree;
     engine::Vector3 mStart{};
     float mSize = 28.0f;
+    float mGrip = 1.0f;
     bool mIsPlanet = false;
 };

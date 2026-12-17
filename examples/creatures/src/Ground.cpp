@@ -260,7 +260,7 @@ engine::RayHit Ground::cast(Vector3 from, Vector3 to) const
     const Vector3 normal = engine::toEngine(mTree.getTriangles()[(std::size_t)hit.triangle].getNormal());
     const Vector3 place = engine::toEngine(hit.place);
     CORE_ASSERT(std::isfinite(dot(place, place)));
-    return { true, distance(from, place), place, dot(normal, to - from) > 0.0f ? -normal : normal };
+    return { true, distance(from, place), place, dot(normal, to - from) > 0.0f ? -normal : normal, mGrip };
 }
 
 Vector3 Ground::getUp(Vector3 place) const

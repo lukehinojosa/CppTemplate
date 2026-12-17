@@ -57,6 +57,10 @@ namespace creatures
         // Standing still is 0 and walking on is 1, with everything between when starting and stopping
         float getLiveliness() const { return mLiveliness; }
         int countWalking() const;
+        // How far the body is above its middle height, in metres. Each foot pushes while it's down, and in between it falls.
+        float getRise() const { return mRise; }
+        // From 0 for a walk to 1 for a run, which has times with no foot down
+        float getSpring() const;
 
     private:
         void pickTimes(float speed, float longestStep);
@@ -64,6 +68,8 @@ namespace creatures
         void setOff();
         void blendGait(float dt);
         void advance(Leg& leg, float dt) const;
+        void updateRise(float dt);
+        float findRise() const;
         // Where in a whole step a leg should be
         float findWanted(const Leg& leg, float phase) const;
 
@@ -79,6 +85,8 @@ namespace creatures
         float mAirSeconds = 0.25f;
         float mPhase = 0.0f;
         float mLiveliness = 0.0f;
+        float mRise = 0.0f;
+        float mRiseLeft = 0.0f; // Of how it was before a change of gait, fading away
         bool mIsMoving = false;
     };
 }

@@ -16,11 +16,18 @@ namespace creatures
         constexpr float TOUCHING = 0.004f; // In hip heights, how high a paw is in a movement when it's as good as down
         constexpr float FALLING_PART = 0.55f; // How far through the air part of a jump it holds when it falls
         constexpr float LATE = 1.02f; // How far past its reach a leg is left behind
+        constexpr float LATE_STANDING = 1.15f; // The same when the body can go after it
+        constexpr float STRAIGHT = 0.985f; // The share of its length that a leg is kept within
+        constexpr float MOST_REACHING = 0.3f; // Hip heights
+        constexpr float REACHING = 8.0f; // In each beat that suits its size
+        constexpr int REACHES = 4;
+        constexpr float DEEP = 0.5f; // Hip heights down that it won't put a paw
         constexpr float MOST_WARP = 0.4f; // Hip heights
         constexpr float MOST_SWING = 0.9f; // Radians that the neck turns to bite at something
         constexpr float SETTLING = 1.2f; // In each beat that suits its size
         constexpr float GROUND_CATCH_UP = 18.0f;
         constexpr float SETTLED = 0.012f; // Hip heights from where it should be when it comes down
+        constexpr float SETTLED_SLIDING = 0.15f;
         constexpr float LONGEST_WAIT = 3.0f; // Seconds for it to stand still before an act is given up
         constexpr float EASY_REACH = 0.12f; // The share of a leg over which a paw in an act comes to full stretch
         constexpr float KNEE_SPEED = 3.0f; // Radians in each beat that a knee goes round at the most
@@ -28,6 +35,9 @@ namespace creatures
         constexpr float WOUND_UP = 0.55f; // How far through the way to a hit it starts making for its target
         constexpr float SOON = 0.25f; // Seconds
         constexpr float JOINING = 5.0f; // In each beat that suits its size
+        constexpr float GATHERING = 2.0f; // The same for paws that slide to where an act has them
+        constexpr float BRACE_START = 0.25f; // How fast it slides before it leans back against it, for its size
+        constexpr float BRACE_END = 0.45f;
 
         std::string getPawName(const LimbDesign& design, int side)
         {
@@ -47,11 +57,12 @@ namespace creatures
             legs.push_back({ getPawName(limb.design, side), getPawName(limb.design, -side), limb.firstBone, bones });
         }
         mpMoves = &moves;
-        mPerformance = Performance(moves, mSkeleton, legs, mBeat, mGravity);
+        mPerformance = Performance(moves, mSkeleton, legs, mHeight, mBeat, mGravity);
         mJump = moves.find("jump");
         mRunningJump = moves.find("running jump");
         mJumping = mJump;
         mBite = moves.find("bite");
+        mSkidding = moves.find("skid");
         CORE_ASSERT(legs.size() == mFeet.size());
         CORE_ASSERT(!mDesign.style.isLong); // Those follow a trail, which movements know nothing of
     }
@@ -72,16 +83,14 @@ namespace creatures
             foot.isActing = true;
             foot.isLate = false;
             foot.ground = 0.0f;
+            foot.share = 1.0f;
             foot.place.position += foot.isUp ? foot.dodge.now : Vector3{};
             foot.dodge = {};
             foot.wanted = findActPlace(foot, mPerformance.getActPaw(foot.step, 0.0f));
             foot.place.position += foot.isUp ? foot.slip.now : Vector3{};
             foot.slip = foot.isUp ? Glide{} : foot.slip;
-            foot.joining = {};
-            if (foot.isUp)
-            {
-                foot.joining = { foot.place.position - foot.wanted, (foot.place.position - foot.before) / mLastPiece - mVelocity };
-            }
+            foot.joining = { {}, (foot.place.position - foot.before) / mLastPiece };
+            foot.isJoining = true;
             mSteps.setWalking(foot.step, false);
         }
         CORE_ASSERT(mPerformance.isActing(move));
@@ -111,12 +120,13 @@ namespace creatures
     void Creature::startNext(float dt)
     {
         const auto isUp = [](const Foot& foot) { return foot.isUp; };
-        const auto isAway = [this](const Foot& foot) { return length(flatten(getHome(foot) - foot.place.position, mPlace.getUp())) > mHeight * GATHERED * 1.3f; };
-        const bool isStill = !mSteps.isMoving() && std::none_of(mFeet.begin(), mFeet.end(), isUp) && (mCare == Care::LITTLE || std::none_of(mFeet.begin(), mFeet.end(), isAway) || mWaited > LONGEST_WAIT * 0.6f);
-        mWaited += dt;
+        const auto isAway = [this](const Foot& foot) { return length(flatten(getHome(foot) - foot.place.position, mPlace.getUp())) > mHeight * READY * 1.15f; };
+        const bool isSliding = isBracing() || length(mSkid) > mHeight / mBeat * 0.05f;
+        const bool isStill = !isSliding && !mSteps.isMoving() && std::none_of(mFeet.begin(), mFeet.end(), isUp) && (mCare == Care::LITTLE || std::none_of(mFeet.begin(), mFeet.end(), isAway) || mWaited > LONGEST_WAIT * 0.6f);
+        mWaited += isSliding ? 0.0f : dt;
         CORE_ASSERT(mNext >= 0);
         CORE_ASSERT(dt > 0.0f);
-        if (isStill || mPerformance.isActing())
+        if (isStill || (mPerformance.isActing() && !isSliding))
         {
             startAct(mNext, mIsNextMirrored);
             mNext = -1;
@@ -274,6 +284,38 @@ namespace creatures
         CORE_ASSERT(std::isfinite(dot(mWarp, mWarp)));
     }
 
+    void Creature::brace(const Motion& motion)
+    {
+        const float unit = mHeight / mBeat;
+        const Vector3 going = flatten(mVelocity, mPlace.getUp());
+        const float speed = length(going);
+        const float trying = length(flatten(getStriding(), mPlace.getUp()));
+        CORE_ASSERT(unit > 0.0f);
+        CORE_ASSERT(std::isfinite(trying));
+        const float asked = length(flatten(motion.wanted, mPlace.getUp()));
+        if (mSkidding < 0 || motion.isInAir || motion.untilLeap > 0.0f)
+        {
+            return;
+        }
+        if (isBracing())
+        {
+            if (std::max(trying, asked) > std::max(speed * 0.8f, unit * 0.3f))
+            {
+                mPerformance.fadeOut(); // It's off again
+            }
+            else if (speed < unit * BRACE_END)
+            {
+                mPerformance.letGo();
+            }
+            return;
+        }
+        const bool isAhead = dot(going, mPlace.getForward()) > speed * 0.7f;
+        if (isAhead && speed > unit * BRACE_END * 1.3f && length(mSkid) > unit * BRACE_START && trying < speed * 0.85f && asked < speed * 0.6f && !mPerformance.isActing())
+        {
+            startAct(mSkidding, false);
+        }
+    }
+
     void Creature::perform(const Motion& motion, float dt)
     {
         CORE_ASSERT(mpMoves != nullptr);
@@ -285,9 +327,8 @@ namespace creatures
         {
             startNext(dt);
         }
-        const Moves::Move* pAct = mPerformance.getAct();
-        const bool isOnTheSpot = pAct != nullptr && !mPerformance.isActing(mJumping) && !mPerformance.isActing(mBite);
-        if (isOnTheSpot && mSteps.isMoving() && mSteps.getRelativeSpeed() > 0.08f)
+        brace(motion);
+        if (isOnTheSpot() && mSteps.isMoving() && mSteps.getRelativeSpeed() > 0.08f)
         {
             mPerformance.fadeOut(); // It has somewhere to go
         }
@@ -304,6 +345,60 @@ namespace creatures
         CORE_ASSERT(mStriker < (int)mLimbs.size());
     }
 
+    bool Creature::isOnTheSpot() const
+    {
+        CORE_ASSERT(mHeight > 0.0f);
+        return mPerformance.getAct() != nullptr && !mPerformance.isFading() && !isBracing() && !mPerformance.isActing(mJumping) && !mPerformance.isActing(mBite);
+    }
+
+    void Creature::reachOut(float dt)
+    {
+        Vector3 shift{};
+        CORE_ASSERT(dt > 0.0f);
+        for (int i = 0; i < REACHES && isOnTheSpot(); i++)
+        {
+            for (const Foot& foot : mFeet)
+            {
+                const Limb& limb = mLimbs[(std::size_t)foot.limb];
+                const SpineState& point = mSpine[(std::size_t)limb.design.spinePoint];
+                const Vector3 way = findAnkle(foot) - point.now.toWorld(limb.design.joints.front() - point.rest) - shift;
+                const float far = length(way);
+                const float over = foot.isUp ? 0.0f : far - limb.shape.getLength() * STRAIGHT;
+                shift += over > 0.0f ? way * (over / far) : Vector3{};
+            }
+        }
+        const float far = length(shift);
+        const float most = mHeight * MOST_REACHING;
+        mReaching.update(far > most ? shift * (most / far) : shift, REACHING / mBeat, dt);
+        CORE_ASSERT(std::isfinite(dot(mReaching.now, mReaching.now)));
+        for (SpineState& point : mSpine)
+        {
+            point.now.position += mReaching.now;
+        }
+    }
+
+    bool Creature::findActGround(Foot& foot, Vector3& spot, engine::RayHit& hit, float dt) const
+    {
+        const Vector3 up = mPlace.getUp();
+        const Vector3 home = getHome(foot);
+        const Vector3 out = flatten(spot - home, up);
+        CORE_ASSERT(dt > 0.0f);
+        CORE_ASSERT(foot.share >= 0.0f);
+        float found = 0.0f;
+        for (const float share : { 1.0f, 0.75f, 0.5f, 0.25f })
+        {
+            const bool isGood = probe(spot + out * (share - 1.0f), up, foot, hit) && dot(hit.point - mPlace.position, up) > mHeight * -DEEP;
+            found = isGood ? share : found;
+            if (isGood)
+            {
+                break;
+            }
+        }
+        foot.share = engine::lerp(foot.share, found, catchUp(GROUND_CATCH_UP / mBeat * 0.23f, dt));
+        spot += out * (foot.share - 1.0f);
+        return probe(spot, up, foot, hit);
+    }
+
     Vector3 Creature::findActPlace(const Foot& foot, const PawPlace& paw) const
     {
         const float side = foot.rest.x < 0.0f ? -1.0f : 1.0f;
@@ -316,9 +411,10 @@ namespace creatures
     {
         CORE_ASSERT(foot.isActing);
         foot.isActing = false;
+        foot.isJoining = false;
         foot.isLate = false;
         mSteps.setWalking(foot.step, true);
-        const bool isHome = !foot.isUp && length(flatten(getHome(foot) - foot.place.position, mPlace.getUp())) < mHeight * 0.1f;
+        const bool isHome = !foot.isUp && length(flatten(getHome(foot) - foot.place.position, mPlace.getUp())) < mHeight * (mSteps.isMoving() ? 0.1f : COMFORTABLE);
         if (isHome)
         {
             mSteps.land(foot.step);
@@ -359,7 +455,9 @@ namespace creatures
             // Where it's about to be put down, rather than under it now
             const Vector3 later = isDown ? Vector3{} : flatten(mVelocity, up) * (0.12f / mPerformance.getPace());
             engine::RayHit hit;
-            const bool hasGround = mCare != Care::LITTLE && probe(wanted + later - up * paw.offset.y * mHeight, up, foot, hit);
+            Vector3 spot = wanted + later - up * paw.offset.y * mHeight;
+            const bool hasGround = mCare != Care::LITTLE && findActGround(foot, spot, hit, dt);
+            wanted = spot - later + up * paw.offset.y * mHeight;
             const float height = hasGround ? dot(hit.point - mPlace.position, up) : 0.0f;
             foot.ground = engine::lerp(foot.ground, height, catchUp(GROUND_CATCH_UP / mBeat * 0.23f, dt));
             foot.to.turn = engine::normalize(engine::fromTo(up, hasGround ? hit.normal : up) * mPlace.turn);
@@ -378,14 +476,33 @@ namespace creatures
         return wanted;
     }
 
+    void Creature::landAct(Foot& foot)
+    {
+        const Vector3 up = mPlace.getUp();
+        CORE_ASSERT(foot.isActing);
+        CORE_ASSERT(foot.isUp);
+        const Vector3 before = foot.place.position;
+        engine::RayHit hit;
+        const bool hasGround = mCare != Care::LITTLE && probe(before, up, foot, hit);
+        foot.ground = hasGround ? dot(hit.point - mPlace.position, up) : foot.ground;
+        foot.place.position += up * (dot(mPlace.position - foot.place.position, up) + foot.ground);
+        foot.to = { foot.place.position, foot.to.turn };
+        foot.aim = foot.to.position;
+        foot.hasGround = true;
+        foot.slip.now = before - foot.place.position;
+        plant(foot, mPerformance.isActing(mJumping) ? 1.0f : 0.5f);
+    }
+
     void Creature::actFoot(Foot& foot, const Motion& motion, float dt)
     {
         const Limb& limb = mLimbs[(std::size_t)foot.limb];
         const PawPlace paw = mPerformance.isActing() ? mPerformance.getActPaw(foot.step, mPerformance.getSeconds()) : PawPlace{};
-        const bool isDown = paw.offset.y < TOUCHING && !motion.isInAir && (!foot.isUp || length(foot.joining.now) < mHeight * SETTLED);
+        // While it slides, a paw can come down before it's quite there
+        const float settled = mHeight * (isBracing() ? SETTLED_SLIDING : SETTLED);
+        const bool isDown = paw.offset.y < TOUCHING && !motion.isInAir && (!foot.isUp || (!foot.isJoining && length(foot.joining.now) < settled && dot(foot.joining.now, mPlace.getUp()) < mHeight * SETTLED));
         const Vector3 up = mPlace.getUp();
         const Vector3 hip = findHip(limb, dt);
-        const bool isStretched = !foot.isUp && distance(findAnkle(foot), hip) > limb.shape.getLength() * LATE;
+        const bool isStretched = !foot.isUp && distance(findAnkle(foot), hip) > limb.shape.getLength() * (isOnTheSpot() ? LATE_STANDING : LATE);
         CORE_ASSERT(foot.isActing);
         if (!motion.isInAir && motion.untilLeap <= 0.0f && (!mPerformance.isPawActing(foot.step) || isStretched))
         {
@@ -393,12 +510,14 @@ namespace creatures
             return;
         }
         const Vector3 wanted = findActGoal(foot, paw, motion, isDown, dt);
-        const Vector3 wantedSpeed = motion.isInAir ? mVelocity : (wanted - foot.wanted) / dt;
+        const Vector3 wantedSpeed = motion.isInAir || foot.isJoining ? mVelocity : (wanted - foot.wanted) / dt;
         foot.wanted = wanted;
         if (isDown && !foot.isUp)
         {
             foot.slip.update({}, 10.0f / mBeat, dt);
             foot.heel = engine::lerp(foot.heel, paw.heel, catchUp(30.0f, dt));
+            const bool isLoose = length(mSkid) > mHeight / mBeat * 0.05f;
+            slideFoot(foot, isLoose ? mSkid * dt + flatten(wanted - foot.place.position, up) * catchUp(GATHERING / mBeat, dt) : mSkid * dt);
             return;
         }
         if (!foot.isUp)
@@ -406,23 +525,28 @@ namespace creatures
             foot.isUp = true;
             foot.place.position += foot.slip.now;
             foot.slip = {};
-            foot.joining = { foot.place.position - wanted, -wantedSpeed }; // It was standing still
+            foot.joining = { {}, mSkid };
+            foot.isJoining = true;
         }
         // Into the movement from wherever it was and however fast it was going
-        foot.joining.update({}, JOINING / mBeat, dt);
+        if (foot.isJoining)
+        {
+            foot.joining = { foot.place.position + foot.joining.speed * dt - wanted, foot.joining.speed - wantedSpeed };
+            foot.isJoining = false;
+        }
+        else
+        {
+            foot.joining.update({}, JOINING / mBeat, dt);
+        }
         foot.place.position = wanted + foot.joining.now;
+        const float under = motion.isInAir ? 0.0f : dot(mPlace.position - foot.place.position, up) + foot.ground;
+        foot.place.position += up * std::max(under, 0.0f); // Never through the ground on the way
         foot.place.turn = slerp(foot.place.turn, motion.isInAir ? mPlace.turn : foot.to.turn, catchUp(3.0f / mBeat, dt));
         foot.heel = engine::lerp(foot.heel, paw.heel, catchUp(30.0f, dt));
         foot.isFlying = motion.isInAir;
         if (isDown)
         {
-            const Vector3 before = foot.place.position;
-            foot.place.position += up * (dot(mPlace.position - foot.place.position, up) + foot.ground);
-            foot.to = { foot.place.position, foot.to.turn };
-            foot.aim = foot.to.position;
-            foot.hasGround = true;
-            foot.slip.now = before - foot.place.position;
-            plant(foot, mPerformance.isActing(mJumping) ? 1.0f : 0.5f);
+            landAct(foot);
         }
         CORE_ASSERT(std::isfinite(dot(foot.place.position, foot.place.position)));
     }

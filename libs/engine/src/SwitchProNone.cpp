@@ -20,6 +20,11 @@ namespace engine
         return false;
     }
 
+    void SwitchProController::rumble(float, float, double until)
+    {
+        mRumbleUntil = until;
+    }
+
     void SwitchProController::update(double now, bool)
     {
         mNextSearch = now;

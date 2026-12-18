@@ -8,6 +8,7 @@
 #include "Element.h"
 #include "Input.h"
 #include "Painter.h"
+#include "TextEdit.h"
 #include "Theme.h"
 
 namespace engine
@@ -37,6 +38,8 @@ namespace ui
         Id addSlider(Id parent, const std::string& label, const Range& range, float value);
         Id addSwitch(Id parent, const std::string& label, bool isOn);
         Id addPicker(Id parent, const std::string& label, std::vector<std::string> options, int choice);
+        // For typing in. The hint shows while it's empty.
+        Id addTextBox(Id parent, const std::string& label, const std::string& text, std::size_t mostLetters = 24, const std::string& hint = "");
         // Full at 1
         Id addBar(Id parent, float value, const std::string& style = "bar");
         // Takes up this much, or the given share of what's left over when it's 0
@@ -63,6 +66,10 @@ namespace ui
         void setValue(Id id, float value);
         void setOn(Id id, bool isOn);
         void setChoice(Id id, int choice);
+        void setOptions(Id id, std::vector<std::string> options, int choice);
+        void setTyped(Id id, const std::string& text);
+        // Shows stars in place of the letters, as for a password
+        void setSecret(Id id, bool isSecret) { get(id).isSecret = isSecret; }
         void setEnabled(Id id, bool isEnabled);
         // Arrives and leaves with its animation, and takes up no room once it's gone
         void setVisible(Id id, bool isVisible);
@@ -82,6 +89,8 @@ namespace ui
         void setFirst(Id id) { mFirst = id; }
         // Whether the keyboard and controllers can use it, as they can unless a game needs them for playing meanwhile
         void setUsesKeys(bool usesKeys) { mUsesKeys = usesKeys; }
+        // Takes no notice of the player for now, as while something else waits for a key
+        void setWaiting(bool isWaiting);
         // To play the theme's sounds with, and one a button has instead of the usual ("none" for silence)
         void setSounds(engine::SoundBank* pSounds) { mpSounds = pSounds; }
         void setSound(Id id, const std::string& sound) { get(id).sound = sound; }
@@ -92,7 +101,7 @@ namespace ui
         void update(const Input& input, float dt, Vector2 screen, float scale);
         void draw();
 
-        // What the player did in the last update()
+        // What the player did in the last update(). Pressing Enter in a text box clicks it, and each letter changes it.
         [[nodiscard]] bool isClicked(Id id) const { return mClicked == id; }
         [[nodiscard]] bool isChanged(Id id) const { return mChanged == id; }
         // Escape or a controller's back button
@@ -101,10 +110,16 @@ namespace ui
         // Whether the pointer is on any of it that takes clicks
         [[nodiscard]] bool isUsingPointer() const { return mIsUsingPointer; }
 
+        // Whether one of its text boxes is being typed in
+        [[nodiscard]] bool isTyping() const { return mTyped != ROOT; }
+
         [[nodiscard]] bool isVisible(Id id) const { return get(id).isVisible; }
         float getValue(Id id) const { return get(id).value; }
         [[nodiscard]] bool isOn(Id id) const { return get(id).isOn; }
         int getChoice(Id id) const { return (int)get(id).value; }
+        const std::string& getTyped(Id id) const { return get(id).valueText; }
+        Element::Kind getKind(Id id) const { return get(id).kind; }
+        const Range& getRange(Id id) const { return get(id).range; }
         // Where it is on the screen, in GUI units, before anything moves it
         Rectangle getArea(Id id) const { return get(id).area; }
 
@@ -167,6 +182,22 @@ namespace ui
         [[nodiscard]] static bool canUse(const Element& element);
         Id findList(Id id) const;
 
+        // In CanvasTyping.cpp
+        void startTyping(Id id);
+        void stopTyping();
+        void useTyping(const Typing& typing, float dt);
+        [[nodiscard]] bool useClipboard(const Typing& typing, bool isSecret);
+        // Asks for it with a phone's own keyboard
+        void typeWithFingers();
+        Rectangle getField(const Element& element) const;
+        static std::string getShown(const Element& element);
+        // How far along its field a place in the text is, and the other way round
+        float findAcross(const Element& element, std::size_t place) const;
+        std::size_t findPlace(const Element& element, Vector2 point) const;
+        // Keeps the caret in sight when there's more text than fits
+        void followCaret(const Element& element);
+        void drawTextBox(const Element& element, const Look& look);
+
         // In CanvasDraw.cpp
         void drawElement(const Element& element);
         void drawFace(const Element& element, const Look& look);
@@ -200,6 +231,7 @@ namespace ui
         Vector2 mScreen{}; // In GUI units
         bool mIsShown = true;
         bool mUsesKeys = true;
+        bool mIsWaiting = false;
         bool mIsNew = true; // Whatever is held from before it was shown is ignored
 
         Vector2 mPointer{}; // In GUI units
@@ -214,6 +246,12 @@ namespace ui
         Id mClicked = ROOT;
         Id mChanged = ROOT;
         bool mIsGoingBack = false;
+
+        TextEdit mEdit; // Of the text box being typed in
+        Id mTyped = ROOT; // Which one that is
+        float mTypedShift = 0.0f; // How far its text has moved along
+        float mCaretTime = 0.0f;
+        bool mHasKeyboard = false;
 
         Id mFirst = ROOT;
         Id mFocus = ROOT;

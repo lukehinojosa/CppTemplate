@@ -5,6 +5,7 @@
 
 #include <raylib.h>
 
+#include "engine/Display.h"
 #include "engine/InputSystem.h"
 #include "engine/Touch.h"
 
@@ -26,6 +27,13 @@ namespace engine::platform
     Vector2 pageSize();
     float pixelDensity();
 
+    // As in Display.h. The order of the monitors stays the same while none is plugged in or out.
+    [[nodiscard]] bool canFillScreen();
+    WindowMode getWindowMode();
+    void setWindowMode(WindowMode mode);
+    std::vector<std::string> monitors();
+    void moveToMonitor(int monitor);
+
     // What a shader needs at its top to compile here
     const char* shaderHeader();
 
@@ -40,7 +48,13 @@ namespace engine::platform
     // What the player's device is set to, such as "en-GB", with the one they like most first
     std::vector<std::string> languages();
 
-    // Where the game can write files, ending in a slash: beside the program on desktop, the app's own storage on Android
+    // Names the folder that a finished game writes to, before anything asks where that is
+    void setGameName(const std::string& maker, const std::string& game);
+    // Goes to the folder the program is in when the game's files are there and not here, as when a shortcut starts it
+    void enterGameFolder();
+
+    // Where the game can write files, ending in a slash: the player's own folder for it on desktop, or beside the program
+    // while it's being made, and the app's own storage on Android
     const std::string& writableFolder();
 
     [[nodiscard]] bool saveText(const std::string& name, const std::string& text);
@@ -57,6 +71,8 @@ namespace engine::platform
     // Must come before the window opens, so raylib doesn't handle fingers as well
     void listenForFingers();
     [[nodiscard]] bool isTouchPrimary();
+    // The one that comes up on a phone's screen, to type with
+    void showKeyboard(bool isShown);
 
     // Each finger on the screen, placed from 0 to 1 across it.
     using FingerList = core::FixedVector<Touch::Contact, Touch::MAX_FINGERS>;

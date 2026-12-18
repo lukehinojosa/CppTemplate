@@ -2,6 +2,7 @@
 template_add_game(menus
     src/main.cpp
     src/MenusGame.cpp
+    src/SettingsPage.cpp
 )
 target_link_libraries(menus PRIVATE engine ui)
 template_set_warnings(menus)

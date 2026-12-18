@@ -7,7 +7,7 @@
 #include <engine/Draw2D.h>
 #include <engine/Loader.h>
 #include <engine/SceneManager.h>
-#include <engine/Storage.h>
+#include <engine/Settings.h>
 #include <engine/Tools.h>
 #include <engine/Transform.h>
 
@@ -173,10 +173,7 @@ void TitleScene::play(int slot)
 void TitleScene::chooseLanguage(int choice)
 {
     mSession.words.choose(choice);
-    if (!engine::saveText("language.txt", mSession.words.getLanguage()))
-    {
-        engine::logWarning("Couldn't save the language, so it goes back next time");
-    }
+    getSettings().setChoice("language", choice);
     CORE_ASSERT(mSession.words.getChoice() == choice);
 }
 

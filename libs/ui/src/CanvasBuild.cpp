@@ -95,6 +95,17 @@ namespace ui
         return id;
     }
 
+    Id Canvas::addTextBox(Id parent, const std::string& label, const std::string& text, std::size_t mostLetters, const std::string& hint)
+    {
+        CORE_ASSERT(mostLetters > 0);
+        const Id id = add(Element::Kind::TEXT_BOX, parent, "text_box", label);
+        get(id).mostLetters = mostLetters;
+        get(id).hint = hint;
+        setTyped(id, text);
+        CORE_ASSERT(get(id).valueText.size() <= text.size());
+        return id;
+    }
+
     Id Canvas::addBar(Id parent, float value, const std::string& style)
     {
         const Id id = add(Element::Kind::BAR, parent, style, "");
@@ -242,6 +253,39 @@ namespace ui
         {
             element.value = (float)choice;
         }
+    }
+
+    void Canvas::setOptions(Id id, std::vector<std::string> options, int choice)
+    {
+        if (CORE_ASSERT(!options.empty()) && CORE_ASSERT(get(id).kind == Element::Kind::PICKER))
+        {
+            get(id).options = std::move(options);
+            setChoice(id, choice);
+        }
+    }
+
+    void Canvas::setTyped(Id id, const std::string& text)
+    {
+        Element& element = get(id);
+        if (!CORE_ASSERT(element.kind == Element::Kind::TEXT_BOX) || element.valueText == text)
+        {
+            return;
+        }
+        TextEdit fitted;
+        fitted.start(text, element.mostLetters);
+        element.valueText = fitted.getText();
+        if (id == mTyped)
+        {
+            mEdit = fitted;
+        }
+        CORE_ASSERT(TextEdit::countLetters(element.valueText) <= element.mostLetters);
+    }
+
+    void Canvas::setWaiting(bool isWaiting)
+    {
+        // Whatever is held when it ends isn't meant for it
+        mIsNew = mIsNew || mIsWaiting;
+        mIsWaiting = isWaiting;
     }
 
     void Canvas::setEnabled(Id id, bool isEnabled)

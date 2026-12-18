@@ -110,7 +110,11 @@ namespace engine
         KP_SUBTRACT = 333,
         KP_ADD = 334,
         KP_ENTER = 335,
-        KP_EQUAL = 336
+        KP_EQUAL = 336,
+        // So that controls can be put on the mouse as well
+        MOUSE_LEFT = 1000,
+        MOUSE_RIGHT,
+        MOUSE_MIDDLE
     };
 
     enum class MouseButton : int

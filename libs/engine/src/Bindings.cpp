@@ -8,6 +8,7 @@
 
 #include "engine/Input.h"
 #include "engine/InputSystem.h"
+#include "engine/Settings.h"
 #include "engine/Tools.h"
 
 #include <core/Config.h>
@@ -60,6 +61,13 @@ namespace engine
             { "KeypadEnter", Key::KP_ENTER },
             { "KeypadAdd", Key::KP_ADD },
             { "KeypadSubtract", Key::KP_SUBTRACT },
+            { "KeypadMultiply", Key::KP_MULTIPLY },
+            { "KeypadDivide", Key::KP_DIVIDE },
+            { "KeypadDecimal", Key::KP_DECIMAL },
+            { "CapsLock", Key::CAPS_LOCK },
+            { "LeftMouse", Key::MOUSE_LEFT },
+            { "RightMouse", Key::MOUSE_RIGHT },
+            { "MiddleMouse", Key::MOUSE_MIDDLE },
         };
 
         struct NamedButton
@@ -168,9 +176,83 @@ namespace engine
             }
         }
 
-        bool isTyping()
+        constexpr float SECONDS_TO_LISTEN = 8.0f;
+        constexpr const char* SAVED_AS = "controls";
+
+        bool isOnMenu()
         {
-            return ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantTextInput;
+            return ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantCaptureMouse;
+        }
+
+        // Whether any of these passes the test, leaving out those meant for a menu
+        template <typename Test> bool anyKey(const std::vector<Key>& keys, Test test)
+        {
+            if (keys.empty() || isTyping())
+            {
+                return false;
+            }
+            const bool hasMouse = !isOnMenu();
+            return std::any_of(keys.begin(), keys.end(), [hasMouse, &test](Key key) { return (key < Key::MOUSE_LEFT || hasMouse) && test(key); });
+        }
+
+        // Every key with a name, which are those a control can be on
+        const std::vector<Key>& getNamedKeys()
+        {
+            static std::vector<Key> keys;
+            if (keys.empty())
+            {
+                for (int number = 1; number <= (int)Key::MOUSE_MIDDLE; number++)
+                {
+                    if (keyName((Key)number) != "?")
+                    {
+                        keys.push_back((Key)number);
+                    }
+                }
+            }
+            CORE_ASSERT(!keys.empty());
+            return keys;
+        }
+
+        std::string getName(Key key)
+        {
+            return keyName(key);
+        }
+
+        std::string getName(PadButton button)
+        {
+            return padButtonName(button);
+        }
+
+        // As players read it, so "LeftShift" becomes "Left Shift"
+        std::string spaceOut(const std::string& name)
+        {
+            std::string label;
+            for (const char letter : name)
+            {
+                const bool isNewWord = !label.empty() && std::isupper((unsigned char)letter) != 0 && std::islower((unsigned char)label.back()) != 0;
+                label += isNewWord ? std::string(" ") + letter : std::string(1, letter);
+            }
+            CORE_ASSERT(label.size() >= name.size());
+            return label;
+        }
+
+        // As settings files have them, such as "Space, W"
+        template <typename T> std::string writeNames(const std::vector<T>& values)
+        {
+            std::string names;
+            for (const T value : values)
+            {
+                names += (names.empty() ? "" : ", ") + getName(value);
+            }
+            return names;
+        }
+
+        template <typename T> void readSaved(const core::Data& group, const std::string& action, T (&lookup)(const std::string&), std::vector<T>& out)
+        {
+            if (group.has(action))
+            {
+                out = readNames(action, group.get(action).getText(), lookup);
+            }
         }
 
         // Looks at the one gamepad, or all of them, for any of these buttons
@@ -225,6 +307,13 @@ namespace engine
             return PadBrand::NINTENDO;
         }
         return PadBrand::XBOX;
+    }
+
+    PadBrand findPadBrand(const InputSystem& input)
+    {
+        const int pad = input.getFirstGamepad();
+        CORE_ASSERT(pad < InputSystem::NUM_PADS);
+        return pad >= 0 && pad != InputSystem::HEADSET_PAD ? padBrandFrom(input.getGamepadVendor(pad), input.getGamepadName(pad)) : PadBrand::XBOX;
     }
 
     Key keyFromName(const std::string& name)
@@ -315,13 +404,13 @@ namespace engine
         return "?";
     }
 
-    void Bindings::bind(const std::string& action, std::vector<Key> keys, std::vector<PadButton> padButtons)
+    void Bindings::bind(const std::string& action, const std::vector<Key>& keys, const std::vector<PadButton>& padButtons, const std::string& group)
     {
         if (!CORE_ASSERT(!action.empty()) || !CORE_ASSERT(!keys.empty() || !padButtons.empty()))
         {
             return;
         }
-        mBindings[action] = { std::move(keys), std::move(padButtons) };
+        mBindings[action] = { keys, padButtons, keys, padButtons, group };
     }
 
     void Bindings::load(const core::Config& config)
@@ -330,7 +419,236 @@ namespace engine
         {
             readList(config, "controls.keyboard." + entry.first, keyFromName, entry.second.keys);
             readList(config, "controls.gamepad." + entry.first, padButtonFromName, entry.second.padButtons);
+            entry.second.usualKeys = entry.second.keys;
+            entry.second.usualPadButtons = entry.second.padButtons;
         }
+    }
+
+    void Bindings::remember(Settings& settings)
+    {
+        CORE_ASSERT(!mBindings.empty());
+        mpSettings = &settings;
+        const core::Data& saved = settings.getExtra(SAVED_AS);
+        for (std::pair<const std::string, Binding>& entry : mBindings)
+        {
+            readSaved(saved.get("keyboard"), entry.first, keyFromName, entry.second.keys);
+            readSaved(saved.get("gamepad"), entry.first, padButtonFromName, entry.second.padButtons);
+        }
+        CORE_ASSERT(mpSettings != nullptr);
+    }
+
+    void Bindings::save()
+    {
+        mVersion++;
+        if (mpSettings == nullptr)
+        {
+            return;
+        }
+        // Only what's different, so a new version of the game can change the rest
+        core::Data keyboard = core::Data::makeGroup();
+        core::Data gamepad = core::Data::makeGroup();
+        for (const std::pair<const std::string, Binding>& entry : mBindings)
+        {
+            const Binding& binding = entry.second;
+            if (binding.keys != binding.usualKeys)
+            {
+                keyboard.set(entry.first, writeNames(binding.keys));
+            }
+            if (binding.padButtons != binding.usualPadButtons)
+            {
+                gamepad.set(entry.first, writeNames(binding.padButtons));
+            }
+        }
+        core::Data controls = core::Data::makeGroup();
+        controls.set("keyboard", keyboard);
+        controls.set("gamepad", gamepad);
+        CORE_ASSERT(controls.getCount() == 2);
+        mpSettings->setExtra(SAVED_AS, controls);
+    }
+
+    template <typename T> void Bindings::put(const std::string& action, std::vector<T> Binding::* pList, std::size_t place, T value)
+    {
+        const auto it = mBindings.find(action);
+        if (!CORE_ASSERT(it != mBindings.end()) || !CORE_ASSERT(value != T::NONE))
+        {
+            return;
+        }
+        std::vector<T>& list = it->second.*pList;
+        const auto already = std::find(list.begin(), list.end(), value);
+        if (already != list.end())
+        {
+            std::swap(*already, list[std::min(place, list.size() - 1)]);
+            save();
+            return;
+        }
+        const T before = place < list.size() ? list[place] : T::NONE;
+        if (before != T::NONE)
+        {
+            list[place] = value;
+        }
+        else
+        {
+            list.push_back(value);
+        }
+        for (std::pair<const std::string, Binding>& entry : mBindings)
+        {
+            std::vector<T>& other = entry.second.*pList;
+            const auto found = std::find(other.begin(), other.end(), value);
+            if (entry.first == action || entry.second.group != it->second.group || found == other.end())
+            {
+                continue;
+            }
+            if (before != T::NONE && std::find(other.begin(), other.end(), before) == other.end())
+            {
+                *found = before;
+            }
+            else
+            {
+                other.erase(found);
+            }
+        }
+        save();
+    }
+
+    void Bindings::change(const std::string& action, Key key, std::size_t place)
+    {
+        put(action, &Binding::keys, place, key);
+    }
+
+    void Bindings::change(const std::string& action, PadButton button, std::size_t place)
+    {
+        put(action, &Binding::padButtons, place, button);
+    }
+
+    void Bindings::reset(const std::string& action)
+    {
+        const auto it = mBindings.find(action);
+        if (CORE_ASSERT(it != mBindings.end()))
+        {
+            it->second.keys = it->second.usualKeys;
+            it->second.padButtons = it->second.usualPadButtons;
+            save();
+        }
+    }
+
+    void Bindings::resetAll()
+    {
+        for (std::pair<const std::string, Binding>& entry : mBindings)
+        {
+            entry.second.keys = entry.second.usualKeys;
+            entry.second.padButtons = entry.second.usualPadButtons;
+        }
+        save();
+    }
+
+    bool Bindings::isUsual(const std::string& action) const
+    {
+        const Binding& binding = find(action);
+        return binding.keys == binding.usualKeys && binding.padButtons == binding.usualPadButtons;
+    }
+
+    std::vector<std::string> Bindings::getActions() const
+    {
+        std::vector<std::string> actions;
+        actions.reserve(mBindings.size());
+        for (const std::pair<const std::string, Binding>& entry : mBindings)
+        {
+            actions.push_back(entry.first);
+        }
+        return actions;
+    }
+
+    void Bindings::listen(const std::string& action, ControlKind kind, std::size_t place)
+    {
+        if (CORE_ASSERT(mBindings.find(action) != mBindings.end()))
+        {
+            mListening = {};
+            mListening.phase = Phase::WAITING;
+            mListening.action = action;
+            mListening.kind = kind;
+            mListening.place = place;
+            mListening.left = SECONDS_TO_LISTEN;
+        }
+    }
+
+    void Bindings::stopListening()
+    {
+        mListening = {};
+    }
+
+    bool Bindings::isListeningFor(const std::string& action, ControlKind kind, std::size_t place) const
+    {
+        return mListening.phase == Phase::WAITING && mListening.kind == kind && mListening.place == place && mListening.action == action;
+    }
+
+    bool Bindings::hear(const InputSystem& input)
+    {
+        CORE_ASSERT(mListening.phase == Phase::WAITING);
+        if (mListening.kind == ControlKind::KEY)
+        {
+            const std::vector<Key>& keys = getNamedKeys();
+            const auto it = std::find_if(keys.begin(), keys.end(), isKeyPressed);
+            mListening.key = it != keys.end() ? *it : Key::NONE;
+            return mListening.key != Key::NONE;
+        }
+        CORE_ASSERT(mListening.key == Key::NONE);
+        for (int number = (int)PadButton::DPAD_UP; number < NUM_PAD_BUTTONS; number++)
+        {
+            const PadButton button = (PadButton)number;
+            for (int pad = 0; pad < InputSystem::NUM_PADS; pad++)
+            {
+                if (button != PadButton::GUIDE && input.isGamepadConnected(pad) && input.isGamepadButtonPressed(pad, button))
+                {
+                    mListening.button = button;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    bool Bindings::updateListening(const InputSystem& input, float dt)
+    {
+        CORE_ASSERT(dt >= 0.0f);
+        if (mListening.phase == Phase::LETTING_GO)
+        {
+            const PadButton button = mListening.button;
+            const bool isHeld = (mListening.key != Key::NONE && isKeyDown(mListening.key)) ||
+                                (button != PadButton::NONE && anyPadButton(input, ANY_PAD, { button },
+                                                                           [&input](int pad, PadButton held) { return input.isGamepadButtonDown(pad, held); }));
+            mListening.phase = isHeld ? Phase::LETTING_GO : Phase::OFF;
+        }
+        if (mListening.phase != Phase::WAITING)
+        {
+            return false;
+        }
+        mListening.left -= dt;
+        if (!mListening.hasStarted)
+        {
+            mListening.hasStarted = true;
+            return false;
+        }
+        if (isKeyPressed(Key::ESCAPE) || mListening.left <= 0.0f)
+        {
+            mListening.key = Key::ESCAPE;
+            mListening.phase = Phase::LETTING_GO;
+            return false;
+        }
+        if (!hear(input))
+        {
+            return false;
+        }
+        mListening.phase = Phase::LETTING_GO;
+        if (mListening.kind == ControlKind::KEY)
+        {
+            change(mListening.action, mListening.key, mListening.place);
+        }
+        else
+        {
+            change(mListening.action, mListening.button, mListening.place);
+        }
+        CORE_ASSERT(isListening());
+        return true;
     }
 
     const Bindings::Binding& Bindings::find(const std::string& action) const
@@ -344,7 +662,11 @@ namespace engine
     bool Bindings::isDown(const InputSystem& input, const std::string& action, int gamepad) const
     {
         const Binding& binding = find(action);
-        if (!isTyping() && std::any_of(binding.keys.begin(), binding.keys.end(), isKeyDown))
+        if (isListening())
+        {
+            return false;
+        }
+        if (anyKey(binding.keys, isKeyDown))
         {
             return true;
         }
@@ -355,7 +677,11 @@ namespace engine
     bool Bindings::isPressed(const InputSystem& input, const std::string& action, int gamepad) const
     {
         const Binding& binding = find(action);
-        if (!isTyping() && std::any_of(binding.keys.begin(), binding.keys.end(), isKeyPressed))
+        if (isListening())
+        {
+            return false;
+        }
+        if (anyKey(binding.keys, isKeyPressed))
         {
             return true;
         }
@@ -363,15 +689,15 @@ namespace engine
                             [&input](int pad, PadButton button) { return input.isGamepadButtonPressed(pad, button); });
     }
 
-    std::string Bindings::getKeyLabel(const std::string& action) const
+    std::string Bindings::getKeyLabel(const std::string& action, std::size_t place) const
     {
         const Binding& binding = find(action);
-        return binding.keys.empty() ? "" : keyName(binding.keys.front());
+        return place < binding.keys.size() ? spaceOut(keyName(binding.keys[place])) : "";
     }
 
-    std::string Bindings::getPadLabel(const std::string& action, PadBrand brand) const
+    std::string Bindings::getPadLabel(const std::string& action, PadBrand brand, std::size_t place) const
     {
         const Binding& binding = find(action);
-        return binding.padButtons.empty() ? "" : padButtonName(binding.padButtons.front(), brand);
+        return place < binding.padButtons.size() ? padButtonName(binding.padButtons[place], brand) : "";
     }
 }

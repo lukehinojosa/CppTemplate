@@ -6,13 +6,17 @@ add_library(ui STATIC
     src/CanvasDraw.cpp
     src/CanvasInput.cpp
     src/CanvasLayout.cpp
+    src/CanvasTyping.cpp
+    src/ControlsLink.cpp
     src/Input.cpp
     src/LoadingScreen.cpp
     src/Look.cpp
     src/Motion.cpp
     src/Painter.cpp
+    src/SettingsLink.cpp
     src/Space.cpp
     src/Text.cpp
+    src/TextEdit.cpp
     src/Theme.cpp
     src/ThemeFile.cpp
 )

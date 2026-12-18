@@ -8,7 +8,7 @@ namespace ui
     {
         constexpr std::array<const char*, (std::size_t)Part::COUNT> PART_NAMES = {
             "plain", "panel", "button", "primary", "text", "title", "heading", "hint", "tag", "image", "slider", "switch",
-            "picker", "bar", "track", "fill", "knob", "switch_track", "switch_knob", "arrow", "bar_fill", "bar_trail", "focus", "scroll", "dim", "loading"
+            "picker", "text_box", "bar", "track", "fill", "knob", "switch_track", "switch_knob", "arrow", "field", "caret", "selection", "bar_fill", "bar_trail", "focus", "scroll", "dim", "loading"
         };
 
         // What the bases differ in. The rest follows from these.
@@ -131,7 +131,12 @@ namespace ui
         {
             Look face = makeFill(recipe.button, recipe.button, 90.0f, recipe.round);
             face.text = colors.ink;
-            styles[(std::size_t)Part::BUTTON] = makeButton(recipe, face);
+            Style button = makeButton(recipe, face);
+            button.on.fill = fade(colors.accent, 0.75f); // For one of several that's chosen
+            button.on.fillEnd = button.on.fill;
+            button.on.text = recipe.primaryText;
+            button.on.border = colors.accent;
+            styles[(std::size_t)Part::BUTTON] = button;
             face = makeFill(colors.accent, colors.second, 20.0f, recipe.round);
             face.text = recipe.primaryText;
             Style primary = makeButton(recipe, face);
@@ -148,7 +153,7 @@ namespace ui
             styles[(std::size_t)Part::PRIMARY] = primary;
 
             // Settings are rows that light up, with their controls on the right
-            for (const Part part : { Part::SLIDER, Part::SWITCH, Part::PICKER })
+            for (const Part part : { Part::SLIDER, Part::SWITCH, Part::PICKER, Part::TEXT_BOX })
             {
                 Style& row = styles[(std::size_t)part];
                 Look look = makeFill(fade(colors.ink, 0.0f), fade(colors.ink, 0.0f), 90.0f, recipe.round);
@@ -207,6 +212,28 @@ namespace ui
             setPart(Part::FOCUS, focus, {});
             styles[(std::size_t)Part::FOCUS].padding = { 4.0f, 4.0f };
             CORE_ASSERT(styles[(std::size_t)Part::KNOB].size.x > 0.0f);
+        }
+
+        void addTyping(PartStyles& styles, const Recipe& recipe, const Palette& colors)
+        {
+            Style& field = styles[(std::size_t)Part::FIELD];
+            Look look = makeFill(recipe.well, recipe.well, 90.0f, recipe.round * 0.6f);
+            look.border = recipe.hasSolidShadow ? colors.shade : fade(colors.ink, 0.2f);
+            look.borderWidth = recipe.hasSolidShadow ? 2.0f : 1.0f;
+            setEveryLook(field, look);
+            field.hover.border = recipe.hasSolidShadow ? colors.shade : fade(colors.ink, 0.45f);
+            for (Look* pLook : { &field.on, &field.pressed })
+            {
+                pLook->border = colors.accent;
+                pLook->borderWidth = 2.0f;
+            }
+            field.padding = { 10.0f, 0.0f };
+            setEveryLook(styles[(std::size_t)Part::CARET], makeFill(colors.ink, colors.ink, 90.0f, 1.0f));
+            styles[(std::size_t)Part::CARET].size = { 2.0f, 0.0f };
+            const Color selected = fade(colors.accent, 0.55f);
+            setEveryLook(styles[(std::size_t)Part::SELECTION], makeFill(selected, selected, 90.0f, 3.0f));
+            CORE_ASSERT(look.borderWidth > 0.0f);
+            CORE_ASSERT(field.padding.x > 0.0f);
         }
 
         void addPanels(PartStyles& styles, const Recipe& recipe, const Palette& colors)
@@ -335,6 +362,7 @@ namespace ui
         addTexts(styles, recipe, palette);
         addButtons(styles, recipe, palette);
         addControls(styles, recipe, palette);
+        addTyping(styles, recipe, palette);
         CORE_ASSERT(styles[(std::size_t)Part::BUTTON].size.y > 0.0f);
         return styles;
     }

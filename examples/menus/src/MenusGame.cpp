@@ -28,18 +28,25 @@ void MenusGame::onInit()
     mEnergy = engine::Shader(ui::Painter::getVertexShader(), shaders::ENERGY_FRAG);
     useLook(0);
 
-    const ui::Id row = mMenu.addRow(ui::ROOT);
-    mMenu.setAnchor(row, ui::Anchor::MIDDLE);
-    mMenu.setGap(row, 20.0f);
-    addControls(mMenu.addPanel(row));
-    addPictures(mMenu.addPanel(row));
-    addMotion(mMenu.addPanel(row));
+    mRow = mMenu.addRow(ui::ROOT);
+    mMenu.setAnchor(mRow, ui::Anchor::MIDDLE);
+    mMenu.setGap(mRow, 20.0f);
+    addControls(mMenu.addPanel(mRow));
+    addPictures(mMenu.addPanel(mRow));
+    addMotion(mMenu.addPanel(mRow));
     mMenu.setFirst(mLook);
 
     const ui::Id notice = mNotice.addBox(ui::ROOT, ui::Flow::ROW, "tag");
     mNotice.setAnchor(notice, ui::Anchor::BOTTOM, { 0.0f, 24.0f });
     mNoticeText = mNotice.addText(notice, "");
     mNotice.hide();
+
+    mBindings.bind("jump", { engine::Key::SPACE, engine::Key::W }, { engine::PadButton::FACE_DOWN });
+    mBindings.bind("run", { engine::Key::LEFT_SHIFT }, { engine::PadButton::FACE_LEFT });
+    mBindings.remember(getSettings());
+    getSettings().addText("player_name", "", 16);
+    getSettings().addSwitch("subtitles", true);
+    mPage.load();
     CORE_ASSERT(mPlate.isLoaded());
     CORE_ASSERT(mEnergy.isLoaded());
 }
@@ -59,8 +66,9 @@ void MenusGame::addControls(ui::Id parent)
     mMenu.addPicker(list, "Language", { "English", "Deutsch", "Français", "Español" }, 0);
     mUseless = mMenu.addButton(list, "Not available");
     mMenu.setEnabled(mUseless, false);
-    mMenu.addButton(list, "The last one");
-    mMenu.addButton(parent, "The main button", "primary");
+    mMenu.addTextBox(list, "Name", "", 16, "Type one");
+    mMenu.setSecret(mMenu.addTextBox(list, "Secret", "", 16), true);
+    mOpenPage = mMenu.addButton(parent, "A page of settings", "primary");
     CORE_ASSERT(mLook != ui::ROOT);
     CORE_ASSERT(mMotion != ui::ROOT);
 }
@@ -160,7 +168,14 @@ void MenusGame::useLook(int look)
 void MenusGame::onUpdate(double frameDt, double)
 {
     const float dt = (float)frameDt;
+    mPage.update(getInput(), dt);
+    mMenu.setVisible(mRow, !mPage.isOpen());
+    mMenu.setWaiting(mPage.isOpen());
     mMenu.update(getInput(), dt);
+    if (mMenu.isClicked(mOpenPage))
+    {
+        mPage.open();
+    }
     if (mMenu.isChanged(mLook))
     {
         useLook(mMenu.getChoice(mLook));
@@ -226,5 +241,6 @@ void MenusGame::onDraw2D()
 {
     engine::clearTo(ui::mix(mTheme.getColor("surface"), mTheme.getColor("shade"), 0.35f));
     mMenu.draw();
+    mPage.draw();
     mNotice.draw();
 }

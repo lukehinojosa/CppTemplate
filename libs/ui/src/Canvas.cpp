@@ -79,6 +79,7 @@ namespace ui
         mIsShown = false;
         mPressed = ROOT;
         mHovered = ROOT;
+        stopTyping();
     }
 
     bool Canvas::isGone() const
@@ -101,7 +102,17 @@ namespace ui
     void Canvas::update(const engine::InputSystem& input, float dt)
     {
         const Vector2 screen = { (float)engine::getWindowWidth(), (float)engine::getWindowHeight() };
-        update(readInput(input), dt, screen, engine::uiScale());
+        Input read = readInput(input);
+        if (isTyping())
+        {
+            read.typing = readTyping(input);
+        }
+        update(read, dt, screen, engine::uiScale());
+        if (isTyping())
+        {
+            engine::claimTyping();
+            typeWithFingers();
+        }
         if (mIsUsingPointer)
         {
             engine::claimMenuPointer();
@@ -135,10 +146,14 @@ namespace ui
         arrange(mScreen);
         placeSpaces();
         mIsUsingPointer = false;
-        if (mIsShown)
+        if (mIsShown && !mIsWaiting)
         {
             usePointer(input);
-            if (mUsesKeys)
+            if (isTyping())
+            {
+                useTyping(input.typing, dt);
+            }
+            else if (mUsesKeys)
             {
                 useWay(input, dt);
                 mIsGoingBack = input.isGoingBack && !mIsNew;

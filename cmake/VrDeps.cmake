@@ -9,6 +9,7 @@ CPMAddPackage(
     EXCLUDE_FROM_ALL YES
     OPTIONS "DYNAMIC_LOADER OFF"
 )
+template_add_license("OpenXR" ${openxr_SOURCE_DIR}/LICENSE)
 
 # It asks for its own C runtime, which has to match ours when that's chosen, as it is for the builds CI makes
 if(MSVC AND CMAKE_MSVC_RUNTIME_LIBRARY)

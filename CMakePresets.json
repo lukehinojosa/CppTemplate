@@ -39,6 +39,12 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
     },
     {
+      "name": "windows-package",
+      "displayName": "Windows, to give to players",
+      "inherits": "windows-release",
+      "cacheVariables": { "TEMPLATE_FOR_PLAYERS": "ON", "TEMPLATE_BUILD_TESTS": "OFF", "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded" }
+    },
+    {
       "name": "windows-debug-opengl",
       "displayName": "Windows Debug with OpenGL, for VR headsets",
       "inherits": "windows-debug",
@@ -63,6 +69,12 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
+      "name": "package",
+      "displayName": "Release, to give to players",
+      "inherits": "release",
+      "cacheVariables": { "TEMPLATE_FOR_PLAYERS": "ON", "TEMPLATE_BUILD_TESTS": "OFF" }
+    },
+    {
       "name": "web",
       "displayName": "Web (Emscripten)",
       "inherits": "base",
@@ -82,8 +94,10 @@
     { "name": "windows-release", "configurePreset": "windows-release" },
     { "name": "windows-debug-opengl", "configurePreset": "windows-debug-opengl" },
     { "name": "windows-release-opengl", "configurePreset": "windows-release-opengl" },
+    { "name": "windows-package", "configurePreset": "windows-package" },
     { "name": "debug", "configurePreset": "debug" },
     { "name": "release", "configurePreset": "release" },
+    { "name": "package", "configurePreset": "package" },
     { "name": "web", "configurePreset": "web" },
     { "name": "android", "configurePreset": "android" }
   ],

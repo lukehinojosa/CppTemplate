@@ -51,6 +51,11 @@ namespace engine
         return mpGame->getConfig();
     }
 
+    Settings& Scene::getSettings() const
+    {
+        return mpGame->getSettings();
+    }
+
     const Quality& Scene::getQuality() const
     {
         return mpGame->getQuality();

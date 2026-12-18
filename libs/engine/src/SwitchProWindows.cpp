@@ -1,6 +1,7 @@
 #include "engine/SwitchProController.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -27,6 +28,7 @@ namespace engine
         const unsigned short kProController = 0x2009;
         const double kSearchInterval = 2.0;
         const double kLiveWindow = 0.5;
+        const double kRumbleInterval = 0.05; // It stops by itself when it isn't told again
         const DWORD kMostDevices = 1024; // To look through in a search
         const int kMostReports = 32; // To read in an update
 
@@ -50,6 +52,9 @@ namespace engine
         std::size_t outputLength = 49;
         unsigned char counter = 0;
         double lastRequest = 0.0;
+        std::array<unsigned char, MAX_REPORT> rumbleReport{}; // Kept, as it's sent in the background
+        OVERLAPPED rumbleOverlap{};
+        bool isSendingRumble = false;
 
         ~Device()
         {
@@ -57,12 +62,46 @@ namespace engine
             if (handle != INVALID_HANDLE_VALUE)
             {
                 CancelIo(handle);
+                DWORD sent = 0;
+                if (isSendingRumble && !GetOverlappedResult(handle, &rumbleOverlap, &sent, TRUE))
+                {
+                    isSendingRumble = false; // Cancelled, as it should be
+                }
                 CloseHandle(handle);
             }
             if (readEvent != nullptr)
             {
                 CloseHandle(readEvent);
             }
+            if (rumbleOverlap.hEvent != nullptr)
+            {
+                CloseHandle(rumbleOverlap.hEvent);
+            }
+        }
+
+        // Without waiting for it, as that could take longer than a frame. Skipped while the last is still on its way.
+        void sendRumble(const std::array<unsigned char, 4>& side)
+        {
+            DWORD sent = 0;
+            if (isSendingRumble && !GetOverlappedResult(handle, &rumbleOverlap, &sent, FALSE) && GetLastError() == ERROR_IO_INCOMPLETE)
+            {
+                return;
+            }
+            if (rumbleOverlap.hEvent == nullptr)
+            {
+                rumbleOverlap.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+            }
+            if (!CORE_ASSERT(rumbleOverlap.hEvent != nullptr) || !CORE_ASSERT(outputLength <= rumbleReport.size()))
+            {
+                return;
+            }
+            ResetEvent(rumbleOverlap.hEvent);
+            rumbleReport.fill(0);
+            rumbleReport[0] = 0x10;
+            rumbleReport[1] = (unsigned char)(counter++ & 0x0F);
+            std::copy(side.begin(), side.end(), rumbleReport.begin() + 2);
+            std::copy(side.begin(), side.end(), rumbleReport.begin() + 6);
+            isSendingRumble = !WriteFile(handle, rumbleReport.data(), (DWORD)outputLength, nullptr, &rumbleOverlap) && GetLastError() == ERROR_IO_PENDING;
         }
 
         [[nodiscard]] bool write(const unsigned char* pData, std::size_t size)
@@ -126,6 +165,8 @@ namespace engine
             (void)write(handshake, sizeof(handshake));
             (void)write(noTimeout, sizeof(noTimeout));
             (void)subcommand(0x03, &fullMode, 1);
+            const unsigned char isShaking = 1;
+            (void)subcommand(0x48, &isShaking, 1); // It's just still if this doesn't get through
             lastRequest = now;
         }
     };
@@ -335,6 +376,28 @@ namespace engine
         return Read::REPORT;
     }
 
+    void SwitchProController::rumble(float heavy, float light, double until)
+    {
+        CORE_ASSERT(std::isfinite(until) && until >= 0.0);
+        mRumble = makeRumble(heavy, light);
+        mRumbleUntil = until;
+        mNextRumble = 0.0;
+    }
+
+    void SwitchProController::updateRumble(double now)
+    {
+        if (mRumbleUntil < 0.0 || now < mNextRumble || !CORE_ASSERT(mpDevice != nullptr))
+        {
+            return;
+        }
+        const bool isOver = now >= mRumbleUntil;
+        mpDevice->sendRumble(isOver ? makeRumble(0.0f, 0.0f) : mRumble);
+        mNextRumble = now + kRumbleInterval;
+        // Told to stop for a little while, in case one of those doesn't arrive
+        mRumbleUntil = now >= mRumbleUntil + kRumbleInterval * 3.0 ? -1.0 : mRumbleUntil;
+        CORE_ASSERT(mNextRumble > now);
+    }
+
     void SwitchProController::update(double now, bool nintendoConnected)
     {
         if (!CORE_ASSERT(std::isfinite(now)))
@@ -357,6 +420,7 @@ namespace engine
             close();
             return;
         }
+        updateRumble(now);
 
         // A controller that stays quiet may have missed the request, or been reset by another program
         const bool quiet = mLastReport < 0.0 || now - mLastReport > 1.0;

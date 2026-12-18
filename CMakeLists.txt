@@ -25,6 +25,7 @@ option(TEMPLATE_NET_RELAY "Build online play: peer-to-peer lobbies, and the WebS
 option(TEMPLATE_GPU_COMPUTE "Build libs/gpu: WebGPU compute (wgpu-native on desktop, the browser on the web)" OFF)
 option(TEMPLATE_VIDEO "Build libs/video: looping MPEG-1 clips (downloads pl_mpeg)" ON)
 option(TEMPLATE_VR "Build VR for headsets, through OpenXR on Windows and Android and WebXR in browsers" ON)
+option(TEMPLATE_FOR_PLAYERS "Build games to give out: no console window, and saves go in the player's own folder" OFF)
 option(CYCLONE_DOUBLE_PRECISION "Compile Cyclone with double instead of float" OFF)
 
 set(defaultGraphics vulkan)
@@ -117,3 +118,4 @@ if(TEMPLATE_BUILD_TESTS)
 endif()
 
 template_list_live_files()
+template_write_licenses()

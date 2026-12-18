@@ -86,7 +86,7 @@ jobs:
         run: |
           foreach ($attempt in 1..3)
           {
-              cmake --preset windows-release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+              cmake --preset windows-release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DTEMPLATE_FOR_PLAYERS=ON
               if ($LASTEXITCODE -eq 0)
               {
                   exit 0
@@ -102,6 +102,9 @@ jobs:
 
       - name: Test
         run: ctest --preset windows-release
+
+      - name: Package the game
+        run: cmake --build --preset windows-release --target app_package
 
       # The only one with VR headsets
       - name: Build with OpenGL
@@ -126,6 +129,11 @@ jobs:
             build/windows-release/bin/assets
             build/windows-release/bin/config
             !build/windows-release/bin/tests.exe
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-package
+          path: build/windows-release/packages/*.zip
 
   web:
     runs-on: ubuntu-latest

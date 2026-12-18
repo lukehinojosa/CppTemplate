@@ -7,11 +7,13 @@
 #include <engine/Texture.h>
 #include <ui/Canvas.h>
 
+#include "SettingsPage.h"
+
 // One screen with everything the ui library has on it, in any of the four looks it comes with
 class MenusGame : public engine::Game
 {
 public:
-    explicit MenusGame(const engine::GameConfig& config) : engine::Game(config), mMenu(mTheme), mNotice(mTheme) {}
+    explicit MenusGame(const engine::GameConfig& config) : engine::Game(config), mMenu(mTheme), mNotice(mTheme), mPage(mTheme, getSettings(), mBindings) {}
 
 private:
     void onInit() override;
@@ -36,6 +38,8 @@ private:
     ui::Id mHurt = ui::ROOT;
     ui::Id mHeal = ui::ROOT;
     ui::Id mUseless = ui::ROOT;
+    ui::Id mRow = ui::ROOT;
+    ui::Id mOpenPage = ui::ROOT;
     ui::Id mRound = ui::ROOT;
     ui::Id mCard = ui::ROOT;
     ui::Id mSpin = ui::ROOT;
@@ -48,4 +52,7 @@ private:
     ui::Canvas mNotice;
     ui::Id mNoticeText = ui::ROOT;
     float mNoticeTime = 0.0f;
+
+    engine::Bindings mBindings;
+    SettingsPage mPage; // Instead of the rest while it's open
 };

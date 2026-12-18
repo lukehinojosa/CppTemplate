@@ -8,6 +8,7 @@
 #include "Audio.h"
 #include "Camera.h"
 #include "Color.h"
+#include "Display.h"
 #include "DrawTarget.h"
 #include "FrameProfiler.h"
 #include "FrameRatePicker.h"
@@ -19,6 +20,7 @@
 #include "Quality.h"
 #include "SceneManager.h"
 #include "ScreenEffects.h"
+#include "Settings.h"
 #include "View.h"
 
 namespace engine
@@ -27,10 +29,15 @@ namespace engine
     {
         std::string title = "CppTemplate";
         std::string version = "1.0"; // For crash reports
+        std::string maker{}; // You or your studio, which players find their saves under once the game is packaged
+        std::string icon = "assets/icon.png"; // The window's on Linux, if it's there. On Windows it's the program's own.
         int width = 1280;
         int height = 720;
         double fixedHz = 50.0; // Physics rate, independent of the frame rate
-        int targetFps = 0; // 0 leaves it to vsync
+        int targetFps = 0; // 0 goes at the screen's own rate, with vsync
+        WindowMode windowMode = WindowMode::WINDOW; // Until the player chooses another
+        bool keepsSettings = true; // Saves what the player changes in getSettings(), and starts with that next time
+        bool altEnter = true; // Fills the screen, or goes back to a window, on a computer
         bool resizable = true;
         bool msaa = true; // Smooth edges in 2D; 3D goes by Quality::edgeSamples
         Quality quality{}; // What it starts with; see Game::setQuality()
@@ -97,12 +104,15 @@ namespace engine
         // Lines and labels for seeing what the game is doing, drawn after everything else in 3D
         Gizmos& getGizmos() { return mGizmos; }
         core::CallbackManager& getCallbacks() { return mCallbacks; }
+        // What the player can change, whatever menu shows it. Those in setting:: are applied as soon as they change.
+        Settings& getSettings() { return mSettings; }
         // How much detail to draw with, which can be changed at any time
         const Quality& getQuality() const { return mConfig.quality; }
         // How the 3D scene is shown, such as its bloom; change it whenever you like
         ScreenLook& getLook() { return mLook; }
         // What getCamera() sees in the whole window, for Lighting::renderNooks(). Empty in a headset.
         View getMainView() const;
+        // What it is until the player chooses a level themselves; see setting::QUALITY
         void setQuality(const Quality& quality);
         // What the 3D scene is drawn at right now, which Quality::autoResolution changes
         float getResolution() const { return mScaler.getScale(); }
@@ -114,7 +124,21 @@ namespace engine
 
         void init();
         void openWindow();
+        void showIcon();
+        // What was asked of every controller goes to the headset's as well
+        void rumbleHands();
         void frame();
+
+        // In GameSettings.cpp
+        void startSettings();
+        void updateSettings(float dt);
+        void applyWindow();
+        void applyQuality();
+        void useQuality(const Quality& quality);
+        void useFrameRate(int perSecond);
+        // Puts the setting right when the page stops filling the screen by itself, or the browser won't let it
+        void followPage(float dt);
+
         // Keeps the browser's canvas the size of the page, in the screen's real pixels so it isn't blurred
         void fitCanvas();
         // Puts the player's ears where they see from
@@ -163,6 +187,14 @@ namespace engine
         SceneTarget mSceneTarget;
         ScreenEffects mScreenEffects;
         ScreenLook mLook;
+        Settings mSettings;
+        int mSettingsVersion = 0; // Applied last, as are these
+        int mUsedLevel = 0;
+        float mUsedResolution = 1.0f;
+        int mUsedMonitor = 0;
+        int mUsedWindowMode = 0;
+        int mFillingMode = (int)WindowMode::BORDERLESS; // What Alt and Enter go to
+        float mPageDiffers = 0.0f; // For how many seconds
         double mAccumulator = 0.0;
         double mTime = 0.0;
         bool mShouldQuit = false;

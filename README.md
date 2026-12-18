@@ -357,7 +357,9 @@ if (mMenu.isClicked(mDone))
 mMenu.draw();
 ```
 
-- **Elements** are panels, rows, text, pictures, buttons, sliders, switches, pickers, bars, and lists that scroll. They all work with a mouse, a finger, the keyboard, a controller, and a hand in VR. Columns and rows place what's in them; `setSize`, `setShare` and `setAnchor` change that.
+- **Elements** are panels, rows, text, pictures, buttons, sliders, switches, pickers, boxes to type in, bars, and lists that scroll. They all work with a mouse, a finger, the keyboard, a controller, and a hand in VR. Columns and rows place what's in them; `setSize`, `setShare` and `setAnchor` change that.
+- **Text boxes:** `addTextBox` is for typing a name and the like: `getTyped` is what's in it, `isChanged` says when a letter changes it, and `isClicked` when the player presses Enter. Phones bring up their own keyboard. There's no keyboard on the screen for controllers and VR, so don't make players type to get on.
+- **One of several:** `setOn` on a button shows that it's the chosen one, as for tabs. The theme's `on` says how that looks.
 - **Something that stays up**, such as a score, is a canvas that's never hidden. Make it in the scene, or in `Game` to keep it across scenes, and change what it says with `setText` and `setValue`. `setUsesKeys(false)` leaves the keyboard to the game.
 - **Animations:** elements arrive and leave by themselves when they're shown and hidden. `setIdle` gives one something to do all the time: pulse, bob, sway, spin, blink, or a band of light. `play` does something once: bump, shake, hop or flash. `animate` moves, turns, resizes or fades one, with a choice of easing. `setFrames` plays the frames of a sprite sheet.
 - **Pictures:** `setPicture` puts one on anything. With `slice`, how many pixels its corners take up, those keep their size while the middle stretches, so one picture fits a button of any size. `sliceSize` is how large the corners are drawn. The style's `corners` round the result off, and stay sharp at any roundness and size, so leave the picture itself square.
@@ -376,7 +378,7 @@ A theme starts from a `base` (`glass`, `flat`, `arcade` or `paper`) and only lis
 | `motion` | How long animations take. 1 is as designed, and 0 turns them off, for players who get ill from them |
 | `stagger` | Seconds between one element arriving and the next |
 | `sounds` | `move` and `click`, named as in `sounds.yaml` |
-| `styles` | One entry for each style: `plain`, `panel`, `button`, `primary`, `text`, `title`, `heading`, `hint`, `tag`, `image`, `slider`, `switch`, `picker`, `bar`, `track`, `fill`, `knob`, `switch_track`, `switch_knob`, `arrow`, `bar_fill`, `bar_trail`, `focus`, `scroll`, `dim`, and any of the game's own |
+| `styles` | One entry for each style: `plain`, `panel`, `button`, `primary`, `text`, `title`, `heading`, `hint`, `tag`, `image`, `slider`, `switch`, `picker`, `text_box`, `bar`, `track`, `fill`, `knob`, `switch_track`, `switch_knob`, `arrow`, `field`, `caret`, `selection`, `bar_fill`, `bar_trail`, `focus`, `scroll`, `dim`, and any of the game's own |
 
 In a style:
 
@@ -417,6 +419,44 @@ words:
 - In code, `get("menu.play")`, `fill("hello", { { "name", name } })` and `count("menu.gems", 3)`. Languages differ in how many forms a word has for numbers; the language's own rules choose between `zero`, `one`, `two`, `few`, `many` and `other`, or an exact number.
 - Letters the font needs are loaded by themselves. Where it doesn't have them, as with Japanese, name one that does with `font:` in that language's file.
 - Right-to-left writing and letters that change shape, such as in Arabic and Hindi, aren't drawn properly yet.
+
+## Settings
+
+What a setting does and how a menu shows it are kept apart, so a settings menu can look and be laid out in any way.
+
+`getSettings()` in a game or scene has what the player can change, by name. These are in every game, and take effect as soon as they change: `window_mode` (a window, borderless or fullscreen), `monitor`, `frame_rate`, `quality`, `resolution`, `volume`, `music`, `effects` and `rumble`. In code they're in `engine::setting::`. One that can't be changed where the game is running, such as the monitor in a browser, isn't there. Add the game's own in `onInit()`, with what each is until the player changes it:
+
+```cpp
+getSettings().addSwitch("subtitles", true);
+getSettings().addNumber("aim_speed", { .low = 0.1f, .high = 3.0f, .step = 0.1f }, 1.0f);
+getSettings().addChoice("difficulty", { { "easy", "Easy" }, { "hard", "Hard" } }, 0);
+
+// Anywhere, at any time
+if (getSettings().isOn("subtitles"))
+```
+
+Only what the player has chosen is saved, half a second after they change it, and it's back the next time. So a later version of the game can still change what the rest are, or add to them.
+
+`ui::SettingsLink` connects a menu to them:
+
+```cpp
+// In the scene: ui::SettingsLink mLink(mMenu, getSettings())
+mLink.add(panel, engine::setting::VOLUME, "Volume"); // a slider, switch, picker or text box, whichever suits it
+mLink.connect(myBar, engine::setting::VOLUME); // or any element of your own, to show it, change it or both
+mLink.connectStep(myArrow, engine::setting::VOLUME, 1); // a button that moves it along
+mLink.connectOption(myButton, engine::setting::QUALITY, "low"); // a button for one choice, "on" while it's chosen
+mLink.connectReset(myReset);
+
+// Each frame, after mMenu.update()
+mLink.update();
+```
+
+- Several elements can share a setting, and stay in step. One whose setting isn't there is hidden, or never added.
+- `ui::ControlsLink` does the same for the controls: each button shows the key or controller button an action is on, and clicking it waits for another. Two actions swap when one takes the other's, unless `bind()` put them in different groups. Call `bindings.remember(getSettings())` after `bindings.load()` to have the changes saved.
+- `app/src/scenes/SettingsMenu.cpp` is one to start from, in three pages. `examples/menus/src/SettingsPage.cpp` is the same settings as one screen of buttons and bars. Both are only layout: change or replace them freely.
+- `mark()` and `goBack()` are for menus with a Cancel button.
+- Alt and Enter fill the screen on a computer, unless `GameConfig::altEnter` is false.
+- `getInput().rumble()` shakes a controller, as hard as the `rumble` setting allows.
 
 ## Shaders
 
@@ -509,6 +549,7 @@ On Windows, games built with OpenGL (see [Direct3D 12 and Vulkan](#direct3d-12-a
 - `engine::touch()` gives taps, drags, pinches and on-screen zones. One finger also acts as the left mouse button, so menus work as they are, and `TouchGui.h` has helpers that make Dear ImGui easier with a finger: roomier widgets and scrolling by dragging.
 - `engine::TouchControls` draws a thumb stick and buttons over the game; `scenes/PlayScene.cpp` shows them once the screen is touched.
 - `engine::Bindings` names each action's keys and controller buttons, reads them from `game.yaml`, and gives the names to show players, matched to an Xbox, PlayStation or Nintendo controller.
+- Players can change their controls, with any menu: see "Settings".
 - `InputSystem` sends events for gamepad buttons and for pads being plugged in or out, and reads their sticks. A Switch Pro Controller on USB is woken up by `SwitchProController` on Windows.
 - `debug.frame_log` in `game.yaml` makes a desktop build write a log of slow frames and what they spent their time on.
 
@@ -527,7 +568,18 @@ On a computer, saving a file shows the change in the running game: models, level
 
 - Shaders are converted with the same tools as when building, which have to be there already.
 - A scene that made things out of a level or a map has to make them again: ask `mLevel.hasBeenEdited()` or `mMap.reloadIfEdited()` each frame, as the playground and the platformer do.
-- The build lists where those files are in `live_reload.txt` beside the game. Leave it out of what you give to players. `GameConfig::liveReload = false` turns it all off.
+- The build lists where those files are in `live_reload.txt` beside the game. Packages don't have it. `GameConfig::liveReload = false` turns it all off.
+
+## Giving a game to players
+
+`.\build.ps1 -Package` makes one zip in `build\windows-package\packages`, with the program, its files and the licences of what it's made with. It runs on computers with nothing else installed, without a console window. On Linux, `cmake --preset package` and then `cmake --build --preset package --target app_package` make a `.tar.gz`. `.\build.ps1 -Web -Package` makes a zip with an `index.html`, as sites such as itch.io ask for.
+
+- `template_describe_game()` in the game's `CMakeLists.txt` says what it's called, which version it is, and who made it. Code has them as `GAME_NAME`, `GAME_VERSION` and `GAME_MAKER`.
+- The icon is `assets/icon.png`, a square picture 256 pixels across or more. The build makes the Windows program's, the Android app's and the web page's from it. `tools/make_icon.py` drew the one that's there.
+- A packaged game keeps saves, settings and crash reports in the player's own folder (`%APPDATA%\<maker>\<title>`, or `~/.local/share` on Linux), as it can't write beside itself in Program Files. While you're making the game they stay beside it.
+- The `.pdb` next to the zip is for reading crash reports. Keep the one from each version, and don't give it out.
+- Every game has a `<target>_package`, such as `platformer_package`.
+- Windows warns about programs that aren't signed, which takes a certificate you buy. Android apps are signed with a key for testing, and stores want one of your own.
 
 ## When a game crashes
 
@@ -535,7 +587,7 @@ The game writes a report to a `crashes` folder, in the same place as its saves: 
 
 - `engine::noteForCrash("level", name)` adds something worth knowing.
 - `findCrashReports()` finds them the next time the game starts, to ask the player whether to send one. Nothing is sent by itself.
-- On Windows, functions have names and line numbers when the game's `.pdb` file is beside it. Without it there's an offset for each, and a `.dmp` file that Visual Studio opens along with the `.pdb`, so keep the one from each version you give out.
+- On Windows, functions have names and line numbers when the game's `.pdb` file is beside it. Without it there's an offset for each, and a `.dmp` file that Visual Studio opens along with the `.pdb`, so keep the one that's made with each package.
 - On Linux and Android functions are named as the compiler writes them, which `c++filt` makes readable, and `addr2line` turns offsets into lines. On the web there are fewer details.
 - `engine::crashOnPurpose()` is for trying it.
 
@@ -588,6 +640,7 @@ From PowerShell in the repo root:
 | `.\build.ps1 -Config Release` | Release build |
 | `.\build.ps1 -OpenGl` | Draws with OpenGL instead of Vulkan, which VR headsets need |
 | `.\build.ps1 -SkipTests` | Skips the unit tests |
+| `.\build.ps1 -Package` | One zip to give to players, also with `-Web`; see "Giving a game to players" |
 | `.\build.ps1 -Audio` | Also makes the sounds and music again |
 | `.\build.ps1 -Web -Run` | Browser build, served on :8080 |
 | `.\build.ps1 -Android -Run` | Android build, installed and started on the phone or headset plugged in by USB; see Android below |

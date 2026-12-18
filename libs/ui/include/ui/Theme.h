@@ -68,6 +68,7 @@ namespace ui
         SLIDER,
         SWITCH,
         PICKER,
+        TEXT_BOX,
         BAR,
         TRACK, // What a slider's knob runs along
         FILL, // The part of a slider's track before the knob
@@ -75,6 +76,9 @@ namespace ui
         SWITCH_TRACK,
         SWITCH_KNOB,
         ARROW, // At either end of a picker
+        FIELD, // Where a text box is typed in, which is "on" while it is
+        CARET, // Where the next letter goes
+        SELECTION, // Behind letters that are selected
         BAR_FILL,
         BAR_TRAIL, // What a bar has just lost
         FOCUS, // Around whatever a controller or the keyboard is on
@@ -156,8 +160,10 @@ namespace ui
         const ThemeSounds& getSounds() const { return mSounds; }
 
         // 1 as designed, 0 for no animation at all, which some players need
-        float getMotion() const { return mMotion; }
+        float getMotion() const { return mIsStill ? 0.0f : mMotion; }
         void setMotion(float motion) { mMotion = motion; }
+        // Turns animations off whatever the theme says, for players who'd rather there were none
+        void setStill(bool isStill) { mIsStill = isStill; }
         // Between one element arriving and the next
         float getStagger() const { return mStagger; }
         // Goes up with every change, so what was measured with the old one can be measured again
@@ -191,6 +197,7 @@ namespace ui
         std::string mFileName; // Opened last
         engine::WatchedFiles mFiles;
         float mMotion = 1.0f;
+        bool mIsStill = false;
         float mStagger = 0.04f;
         int mVersion = 0;
     };

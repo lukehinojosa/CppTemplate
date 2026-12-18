@@ -28,7 +28,7 @@
     </queries>
 @VR_FEATURES@
     <application android:label="@LABEL@"
-        android:allowBackup="true"
+@ICON@        android:allowBackup="true"
         android:appCategory="game"
         android:extractNativeLibs="true"
         android:hardwareAccelerated="true"

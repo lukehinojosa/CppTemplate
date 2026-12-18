@@ -5,6 +5,10 @@
 
 namespace engine
 {
+    // Goes to the folder the program is in if its files are there and not here, so that it can be started from anywhere.
+    // Call it before reading any files; Game does it as well.
+    void enterGameFolder();
+
     // Makes a game and runs it until it quits, which is all main() needs to do once it has the settings
     template<typename T, typename... Args>
     void runGame(Args&&... args)

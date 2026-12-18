@@ -1,7 +1,29 @@
 #pragma once
 
+#include <string>
+#include <vector>
+
 namespace engine
 {
+    // How the game takes up the screen. Games usually leave this to the player: see setting::WINDOW_MODE.
+    enum class WindowMode
+    {
+        WINDOW,
+        BORDERLESS, // All of the screen, and quick to switch away from
+        FULLSCREEN // All of it, with the screen given over to the game, which can be a little smoother
+    };
+
+    // False where it can't change, such as on a phone, or in a browser that doesn't let pages fill the screen
+    [[nodiscard]] bool canFillScreen();
+    WindowMode getWindowMode();
+    // Browsers have only one way to fill the screen, and only do it just after a click or a key
+    void setWindowMode(WindowMode mode);
+
+    // By name, with the main one first. Empty in browsers and on phones.
+    std::vector<std::string> getMonitors();
+    // Moves the window to the middle of one, numbered as in that list
+    void moveToMonitor(int monitor);
+
     enum class Pointer
     {
         MOUSE,

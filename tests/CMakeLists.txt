@@ -48,6 +48,8 @@ add_executable(tests
     ReflexTests.cpp
     UrgencyTests.cpp
     PoseTests.cpp
+    SettingsTests.cpp
+    TypingTests.cpp
 )
 # raylib is only here to compare our maths and keys with its own
 target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai engine synth ui creatures creatures2d raylib doctest::doctest)

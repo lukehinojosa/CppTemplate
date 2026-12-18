@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -82,6 +83,7 @@ namespace ui
             SLIDER,
             SWITCH,
             PICKER,
+            TEXT_BOX,
             BAR
         };
 
@@ -103,7 +105,10 @@ namespace ui
         float shownValue = 0.0f; // Follows the value smoothly
         float trail = 0.0f; // Follows that, slowly
         std::vector<std::string> options;
-        std::string valueText;
+        std::string valueText; // What a slider shows, or what's in a text box
+        std::string hint; // Shown in a text box while it's empty
+        std::size_t mostLetters = 0;
+        bool isSecret = false;
 
         engine::TextureHandle texture{};
         float slice = 0.0f;

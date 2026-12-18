@@ -6,9 +6,13 @@
 
 int main()
 {
+    engine::enterGameFolder();
+
     // Window and timing settings come from config/game.yaml; missing keys keep these defaults
     engine::GameConfig settings;
-    settings.title = "Game";
+    settings.title = GAME_NAME;
+    settings.maker = GAME_MAKER;
+    settings.version = GAME_VERSION;
     core::Config config;
     if (!config.load(core::Config::findFile("game.yaml", "GAME_CONFIG")))
     {

@@ -28,6 +28,7 @@ CPMAddPackage(
     EXCLUDE_FROM_ALL YES
     OPTIONS ${sdlOptions}
 )
+template_add_license("SDL" ${sdl_SOURCE_DIR}/LICENSE.txt)
 
 # Coming back to an Android game crashed it: SDL 3.4.22 can destroy the window's Vulkan surface twice, and before what was
 # made from it (SDL's issue 16878). When an SDL update brings its own fix, this stops the build, and can go.

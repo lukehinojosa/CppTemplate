@@ -26,11 +26,26 @@ namespace ui
         }
     }
 
+    namespace
+    {
+        // Whether the theme shows that it's on at all, as with a switch but not the row it's in
+        bool showsOn(const Style& style)
+        {
+            const auto isSame = [](Color a, Color b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; };
+            const Look& on = style.on;
+            const Look& normal = style.normal;
+            return !isSame(on.fill, normal.fill) || !isSame(on.fillEnd, normal.fillEnd) || !isSame(on.border, normal.border) || !isSame(on.text, normal.text);
+        }
+    }
+
     Look Canvas::getLook(const Style& style, const Element& element)
     {
         CORE_ASSERT(element.hover >= 0.0f && element.hover <= 1.0f);
-        Look look = mix(style.normal, style.on, ease(Ease::IN_OUT, element.on));
-        look = mix(look, style.hover, ease(Ease::IN_OUT, element.hover));
+        constexpr float HOVER_WHILE_ON = 0.25f; // Enough to notice, while it still looks on
+        const float on = ease(Ease::IN_OUT, element.on);
+        const float most = showsOn(style) ? 1.0f - (1.0f - HOVER_WHILE_ON) * on : 1.0f;
+        Look look = mix(style.normal, style.on, on);
+        look = mix(look, style.hover, ease(Ease::IN_OUT, element.hover) * most);
         look = mix(look, style.pressed, ease(Ease::IN_OUT, element.press));
         look = mix(look, style.disabled, ease(Ease::IN_OUT, element.off));
         CORE_ASSERT(look.scale > 0.0f);
@@ -113,6 +128,9 @@ namespace ui
             break;
         case Element::Kind::PICKER:
             drawPicker(element, look);
+            break;
+        case Element::Kind::TEXT_BOX:
+            drawTextBox(element, look);
             break;
         case Element::Kind::BOX:
         case Element::Kind::TEXT:

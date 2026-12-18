@@ -1,6 +1,7 @@
 #include "engine/SwitchProController.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include <core/Assert.h>
 
@@ -97,6 +98,26 @@ namespace engine
             state.rightY = -wideStickValue(pData[10] | (pData[11] << 8));
             return state;
         }
+    }
+
+    std::array<unsigned char, 4> SwitchProController::makeRumble(float heavy, float light)
+    {
+        // The controller has a hundred levels, closer together the quieter they are
+        const auto getLevel = [](float strength)
+        {
+            constexpr float LEVELS = 100.0f;
+            return (int)std::lround(LEVELS * std::sqrt(std::clamp(strength, 0.0f, 1.0f)));
+        };
+        CORE_ASSERT(std::isfinite(heavy) && std::isfinite(light));
+        const int low = getLevel(heavy);
+        const int high = getLevel(light);
+        // At about 160 and 320 shakes a second, where it's strongest
+        std::array<unsigned char, 4> data = { 0x00, 0x01, 0x40, 0x40 };
+        data[1] = (unsigned char)(data[1] | (high * 2));
+        data[2] = (unsigned char)(data[2] | ((low % 2) << 7));
+        data[3] = (unsigned char)(data[3] + low / 2);
+        CORE_ASSERT(data[3] <= 0x72);
+        return data;
     }
 
     void SwitchProController::parse(const unsigned char* pData, unsigned long length, double now)

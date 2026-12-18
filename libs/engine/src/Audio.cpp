@@ -542,6 +542,15 @@ namespace engine
         return GetMusicTimePlayed(timing);
     }
 
+    void AudioManager::setLevels(float music, float effects)
+    {
+        if (CORE_ASSERT(std::isfinite(music)) && CORE_ASSERT(std::isfinite(effects)))
+        {
+            mMusicLevel = std::clamp(music, 0.0f, 1.0f);
+            mEffectsLevel = std::clamp(effects, 0.0f, 1.0f);
+        }
+    }
+
     void AudioManager::setMasterVolume(float volume)
     {
         if (!CORE_ASSERT(std::isfinite(volume)))

@@ -6,6 +6,8 @@
 
 #include <core/Assert.h>
 
+#include "Platform.h"
+
 namespace engine
 {
     // Both follow the same numbering, so nothing needs looking up
@@ -18,21 +20,39 @@ namespace engine
     namespace
     {
         bool gHasHand = false;
+        int gTypingFrames = 0; // Left until the claim runs out
+
+        bool isMouse(Key key)
+        {
+            return key >= Key::MOUSE_LEFT;
+        }
+
+        MouseButton toMouse(Key key)
+        {
+            CORE_ASSERT(key <= Key::MOUSE_MIDDLE);
+            return (MouseButton)((int)key - (int)Key::MOUSE_LEFT);
+        }
     }
 
     bool isKeyDown(Key key)
     {
-        return IsKeyDown((int)key);
+        return isMouse(key) ? isMouseDown(toMouse(key)) : IsKeyDown((int)key);
     }
 
     bool isKeyPressed(Key key)
     {
-        return IsKeyPressed((int)key);
+        return isMouse(key) ? isMousePressed(toMouse(key)) : IsKeyPressed((int)key);
     }
 
     bool isKeyReleased(Key key)
     {
-        return IsKeyReleased((int)key);
+        return isMouse(key) ? isMouseReleased(toMouse(key)) : IsKeyReleased((int)key);
+    }
+
+    bool isKeyRepeated(Key key)
+    {
+        CORE_ASSERT(!isMouse(key));
+        return IsKeyPressed((int)key) || IsKeyPressedRepeat((int)key);
     }
 
     int readTypedLetter()
@@ -97,6 +117,27 @@ namespace engine
         {
             ImGui::SetNextFrameWantCaptureMouse(true);
         }
+    }
+
+    void claimTyping()
+    {
+        gTypingFrames = 2; // Through the next frame, whatever order things are updated in
+    }
+
+    bool isTyping()
+    {
+        return gTypingFrames > 0 || (ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantTextInput);
+    }
+
+    void showKeyboard(bool isShown)
+    {
+        platform::showKeyboard(isShown);
+    }
+
+    void startInput()
+    {
+        CORE_ASSERT(gTypingFrames >= 0);
+        gTypingFrames = gTypingFrames > 0 ? gTypingFrames - 1 : 0;
     }
 
     void showHand()

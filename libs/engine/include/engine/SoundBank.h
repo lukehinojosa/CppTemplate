@@ -66,9 +66,6 @@ namespace engine
         void playMusic(const std::string& name, TrackChange change = TrackChange::FADE);
         void stopMusic();
 
-        // The player's own levels from 0 to 1, on top of the mix in the settings
-        void setLevels(float music, float effects);
-
         // Every frame, to ease the music up and down
         void update(float dt);
 
@@ -94,7 +91,5 @@ namespace engine
         std::string mTrack; // What should be playing, once any fade is done
         float mVolume = 1.0f;
         float mDuckedMusic = 0.35f; // How loud music stays under a jingle
-        float mMusicLevel = 1.0f;
-        float mEffectsLevel = 1.0f;
     };
 }

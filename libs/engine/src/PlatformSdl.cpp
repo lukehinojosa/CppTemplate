@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <climits>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <system_error>
@@ -34,6 +35,82 @@ namespace engine::platform
                 SDL_free(pMemory);
             }
         };
+
+        std::string& getMaker()
+        {
+            static std::string maker;
+            return maker;
+        }
+
+        std::string& getGameName()
+        {
+            static std::string name;
+            return name;
+        }
+
+        // Without what folders can't be called
+        std::string cleanName(const std::string& name)
+        {
+            std::string clean;
+            for (const char letter : name)
+            {
+                const bool isBad = (unsigned char)letter < 32 || std::strchr("<>:\"/\\|?*", letter) != nullptr;
+                clean += isBad ? '_' : letter;
+            }
+            // Windows drops dots and spaces at the end
+            const std::size_t end = clean.find_last_not_of(" .");
+            CORE_ASSERT(clean.size() == name.size());
+            return end == std::string::npos ? std::string() : clean.substr(0, end + 1);
+        }
+
+        // The list of live files is only there where the game was built
+        bool isBeingMade()
+        {
+            return FileExists((std::string(GetApplicationDirectory()) + "live_reload.txt").c_str());
+        }
+
+        std::string findPlayersFolder()
+        {
+            // Android has it all in the app's own storage, whatever the names
+            const std::string maker = core::IS_ANDROID ? "CppTemplate" : getMaker();
+            const std::string game = core::IS_ANDROID ? "game" : getGameName();
+            CORE_ASSERT(!game.empty());
+            const std::unique_ptr<char, SdlFree> pPath(SDL_GetPrefPath(maker.c_str(), game.c_str()));
+            if (pPath == nullptr)
+            {
+                TraceLog(LOG_WARNING, "SDL: %s", SDL_GetError());
+                return {};
+            }
+            return pPath.get();
+        }
+
+        // Null before it opens
+        SDL_Window* findWindow()
+        {
+            int count = 0;
+            const std::unique_ptr<SDL_Window*, SdlFree> pWindows(SDL_GetWindows(&count));
+            CORE_ASSERT(count >= 0);
+            return pWindows != nullptr && count > 0 ? *pWindows : nullptr;
+        }
+
+        // With the main one first
+        std::vector<SDL_DisplayID> findDisplays()
+        {
+            int count = 0;
+            const std::unique_ptr<SDL_DisplayID, SdlFree> pDisplays(SDL_GetDisplays(&count));
+            std::vector<SDL_DisplayID> displays;
+            for (int i = 0; pDisplays != nullptr && i < count; i++)
+            {
+                displays.push_back(pDisplays.get()[i]);
+            }
+            const auto it = std::find(displays.begin(), displays.end(), SDL_GetPrimaryDisplay());
+            if (it != displays.end())
+            {
+                std::rotate(displays.begin(), it, it + 1);
+            }
+            CORE_ASSERT(displays.size() <= (std::size_t)std::max(count, 0));
+            return displays;
+        }
 
         std::string pathFor(const std::string& name)
         {
@@ -156,6 +233,88 @@ namespace engine::platform
         return 1.0f;
     }
 
+    bool canFillScreen()
+    {
+        return !core::IS_ANDROID;
+    }
+
+    WindowMode getWindowMode()
+    {
+        SDL_Window* pWindow = findWindow();
+        if (pWindow == nullptr || (SDL_GetWindowFlags(pWindow) & SDL_WINDOW_FULLSCREEN) == 0)
+        {
+            return WindowMode::WINDOW;
+        }
+        return SDL_GetWindowFullscreenMode(pWindow) == nullptr ? WindowMode::BORDERLESS : WindowMode::FULLSCREEN;
+    }
+
+    void setWindowMode(WindowMode mode)
+    {
+        SDL_Window* pWindow = findWindow();
+        if (!CORE_ASSERT(pWindow != nullptr) || !canFillScreen())
+        {
+            return;
+        }
+        const bool isFilling = mode != WindowMode::WINDOW;
+        const SDL_DisplayMode* pMode = mode == WindowMode::FULLSCREEN ? SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(pWindow)) : nullptr;
+        bool hasWorked = !isFilling || SDL_SetWindowFullscreenMode(pWindow, pMode);
+        hasWorked = SDL_SetWindowFullscreen(pWindow, isFilling) && hasWorked;
+        if (!hasWorked)
+        {
+            TraceLog(LOG_WARNING, "SDL: couldn't change how the window fills the screen: %s", SDL_GetError());
+        }
+        (void)SDL_SyncWindow(pWindow); // Taking longer than usual is fine, as the size arrives by itself
+        CORE_ASSERT(pMode == nullptr || isFilling);
+    }
+
+    std::vector<std::string> monitors()
+    {
+        std::vector<std::string> names;
+        if (core::IS_ANDROID)
+        {
+            return names;
+        }
+        for (const SDL_DisplayID display : findDisplays())
+        {
+            const char* pName = SDL_GetDisplayName(display);
+            const std::string name = pName != nullptr ? pName : "Monitor";
+            // Two of the same kind need telling apart
+            std::string unique = name;
+            for (int number = 2; std::find(names.begin(), names.end(), unique) != names.end(); number++)
+            {
+                unique = name + " " + std::to_string(number);
+            }
+            names.push_back(unique);
+        }
+        CORE_ASSERT(names.size() < 64);
+        return names;
+    }
+
+    void moveToMonitor(int monitor)
+    {
+        SDL_Window* pWindow = findWindow();
+        const std::vector<SDL_DisplayID> displays = findDisplays();
+        if (!CORE_ASSERT(pWindow != nullptr) || !CORE_ASSERT(monitor >= 0) || (std::size_t)monitor >= displays.size())
+        {
+            return;
+        }
+        const SDL_DisplayID display = displays[(std::size_t)monitor];
+        if (SDL_GetDisplayForWindow(pWindow) == display)
+        {
+            return;
+        }
+        // It goes there as a window, as filling one screen and then another isn't possible everywhere
+        const WindowMode mode = platform::getWindowMode();
+        platform::setWindowMode(WindowMode::WINDOW);
+        const int middle = (int)SDL_WINDOWPOS_CENTERED_DISPLAY(display);
+        if (!SDL_SetWindowPosition(pWindow, middle, middle))
+        {
+            TraceLog(LOG_WARNING, "SDL: couldn't move the window: %s", SDL_GetError());
+        }
+        (void)SDL_SyncWindow(pWindow); // As above
+        platform::setWindowMode(mode);
+    }
+
     const char* shaderHeader()
     {
         if (core::IS_ANDROID)
@@ -166,6 +325,30 @@ namespace engine::platform
         return "#version 330\n";
     }
 
+    void setGameName(const std::string& maker, const std::string& game)
+    {
+        getMaker() = cleanName(maker);
+        getGameName() = cleanName(game);
+        CORE_ASSERT(!getGameName().empty());
+    }
+
+    void enterGameFolder()
+    {
+        // Players can start it from anywhere, such as a folder where something else keeps its assets
+        const bool isThereAlready = DirectoryExists("assets") || DirectoryExists("config");
+        if (core::IS_ANDROID || (isBeingMade() && isThereAlready))
+        {
+            return;
+        }
+        const std::string folder = GetApplicationDirectory();
+        CORE_ASSERT(!folder.empty());
+        const bool isThere = DirectoryExists((folder + "assets").c_str()) || DirectoryExists((folder + "config").c_str());
+        if (isThere && ChangeDirectory(folder.c_str()) != 0)
+        {
+            TraceLog(LOG_WARNING, "STORAGE: couldn't go to %s, so the game's files won't be found", folder.c_str());
+        }
+    }
+
     const std::string& writableFolder()
     {
         static std::string folder;
@@ -173,15 +356,14 @@ namespace engine::platform
         {
             return folder;
         }
-        if (core::IS_ANDROID)
+        // Programs that aren't games, such as tests, never say what they're called
+        if (core::IS_ANDROID || (!getGameName().empty() && !isBeingMade()))
         {
-            // There it's the app's own storage, whatever the names
-            const std::unique_ptr<char, SdlFree> pPath(SDL_GetPrefPath("CppTemplate", "game"));
-            folder = CORE_ASSERT(pPath != nullptr) ? pPath.get() : "./";
+            folder = findPlayersFolder();
         }
-        else
+        if (folder.empty())
         {
-            folder = GetApplicationDirectory();
+            folder = core::IS_ANDROID ? "./" : GetApplicationDirectory();
         }
         CORE_ASSERT(!folder.empty() && (folder.back() == '/' || folder.back() == '\\'));
         return folder;
@@ -344,6 +526,20 @@ namespace engine::platform
     bool isTouchPrimary()
     {
         return core::IS_ANDROID;
+    }
+
+    void showKeyboard(bool isShown)
+    {
+        SDL_Window* pWindow = isTouchPrimary() ? findWindow() : nullptr; // On desktop typing is always on
+        if (pWindow == nullptr)
+        {
+            return;
+        }
+        const bool hasWorked = isShown ? SDL_StartTextInput(pWindow) : SDL_StopTextInput(pWindow);
+        if (!hasWorked)
+        {
+            TraceLog(LOG_WARNING, "SDL: %s", SDL_GetError());
+        }
     }
 
     FingerList readFingers()

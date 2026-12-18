@@ -98,6 +98,10 @@ namespace engine
 
         void setMasterVolume(float volume);
         float getMasterVolume() const { return mMasterVolume; }
+        // The player's own levels from 0 to 1, which a SoundBank mixes in. Game sets them from setting::MUSIC and EFFECTS.
+        void setLevels(float music, float effects);
+        float getMusicLevel() const { return mMusicLevel; }
+        float getEffectsLevel() const { return mEffectsLevel; }
 
         // Keeps music streaming; Game calls this every frame
         void update();
@@ -121,6 +125,8 @@ namespace engine
         std::string mCurrentMusic;
         float mMusicVolume = 1.0f;
         float mMasterVolume = 1.0f;
+        float mMusicLevel = 1.0f;
+        float mEffectsLevel = 1.0f;
         bool mReady = false;
     };
 }

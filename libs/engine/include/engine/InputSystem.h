@@ -27,6 +27,14 @@ namespace engine
         RIGHT
     };
 
+    // How a controller shakes, for a moment
+    struct Rumble
+    {
+        float heavy = 0.5f; // The slow motor, from 0 to 1, for thuds
+        float light = 0.5f; // The quick one, for buzzing
+        float seconds = 0.2f;
+    };
+
     class InputSystem : public core::Trackable
     {
     public:
@@ -77,6 +85,13 @@ namespace engine
         [[nodiscard]] bool isGamepadButtonPressed(int gamepad, PadButton button) const;
         [[nodiscard]] bool isGamepadButtonReleased(int gamepad, PadButton button) const;
 
+        // Shakes one, if it can, in place of whatever it was doing. In VR that's both hands.
+        void rumble(int gamepad, const Rumble& rumble);
+        // How hard the player wants it, from 0 for never to 1. Game sets it from setting::RUMBLE.
+        void setRumbleStrength(float strength);
+        // What a headset's controllers were asked to do since the last time, which Game passes on
+        Rumble takeHeadsetRumble();
+
         // Whether this gamepad is a Switch Pro controller being read directly rather than through raylib
         [[nodiscard]] bool isDirectSwitchPro(int gamepad) const;
         const SwitchProController& getSwitchPro() const { return mSwitchPro; }
@@ -96,6 +111,8 @@ namespace engine
         HeadsetPad mHeadsetPadBefore; // Last frame's state, for presses
         SwitchProController mSwitchPro;
         SwitchProState mSwitchProBefore; // Last frame's state, for presses
+        Rumble mHeadsetRumble{ 0.0f, 0.0f, 0.0f };
+        float mRumbleStrength = 1.0f;
         double mNow = 0.0;
         double mSwitchProSeconds = 0.0;
         bool mRespectImGui = true;

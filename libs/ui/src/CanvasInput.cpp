@@ -20,7 +20,8 @@ namespace ui
     bool Canvas::canUse(const Element& element)
     {
         const bool isControl = element.kind == Element::Kind::BUTTON || element.kind == Element::Kind::SLIDER ||
-                               element.kind == Element::Kind::SWITCH || element.kind == Element::Kind::PICKER;
+                               element.kind == Element::Kind::SWITCH || element.kind == Element::Kind::PICKER ||
+                               element.kind == Element::Kind::TEXT_BOX;
         return element.isLive && isControl;
     }
 
@@ -110,6 +111,10 @@ namespace ui
         mPressed = mHovered;
         mPressStart = point;
         mIsDragging = false;
+        if (mTyped != ROOT && mPressed != mTyped)
+        {
+            stopTyping();
+        }
         if (mPressed == ROOT)
         {
             return;
@@ -119,6 +124,11 @@ namespace ui
         if (get(mPressed).kind == Element::Kind::SLIDER)
         {
             dragPress(point);
+        }
+        else if (mPressed == mTyped)
+        {
+            mEdit.moveTo(findPlace(get(mPressed), point), false);
+            mCaretTime = 0.0f;
         }
     }
 
@@ -131,6 +141,11 @@ namespace ui
             const Rectangle track = getSliderTrack(pressed);
             const float part = (fromScreen(pressed.space, point).x - track.x) / track.width;
             changeTo(mPressed, engine::lerp(pressed.range.low, pressed.range.high, std::clamp(part, 0.0f, 1.0f)));
+            return;
+        }
+        if (mPressed != ROOT && mPressed == mTyped)
+        {
+            mEdit.moveTo(findPlace(pressed, point), true);
             return;
         }
         if (mDraggedList == ROOT)
@@ -171,7 +186,12 @@ namespace ui
             changeBy(pressed, isBack ? -1 : 1);
             return;
         }
+        const bool isStarting = element.kind == Element::Kind::TEXT_BOX && mTyped != pressed;
         click(pressed);
+        if (isStarting)
+        {
+            mEdit.moveTo(findPlace(element, point), false);
+        }
     }
 
     void Canvas::changeTo(Id id, float value)
@@ -232,6 +252,10 @@ namespace ui
         else if (element.kind == Element::Kind::PICKER)
         {
             changeBy(id, 1);
+        }
+        else if (element.kind == Element::Kind::TEXT_BOX)
+        {
+            startTyping(id);
         }
         CORE_ASSERT(id != ROOT);
     }

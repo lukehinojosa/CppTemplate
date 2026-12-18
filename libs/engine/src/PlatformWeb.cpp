@@ -83,6 +83,20 @@ EM_JS(void, jsListenForTouch, (), {
     });
 });
 
+EM_JS(int, jsCanFillScreen, (), {
+    return document.fullscreenEnabled ? 1 : 0;
+});
+
+EM_JS(int, jsFillsScreen, (), {
+    return document.fullscreenElement ? 1 : 0;
+});
+
+// Refused unless the player has just done something, which changes nothing
+EM_JS(void, jsFillScreen, (int isFilling), {
+    var done = isFilling ? document.documentElement.requestFullscreen() : document.exitFullscreen();
+    done.catch(function (reason) { console.warn("Couldn't change how the page fills the screen: " + reason); });
+});
+
 EM_JS(int, jsTouchIsPrimary, (), {
     return window.matchMedia('(pointer: coarse)').matches ? 1 : 0;
 });
@@ -176,6 +190,45 @@ namespace engine::platform
     {
         return "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n"
                "precision highp sampler2DShadow;\n";
+    }
+
+    bool canFillScreen()
+    {
+        return jsCanFillScreen() != 0;
+    }
+
+    WindowMode getWindowMode()
+    {
+        return jsFillsScreen() != 0 ? WindowMode::BORDERLESS : WindowMode::WINDOW;
+    }
+
+    void setWindowMode(WindowMode mode)
+    {
+        if (canFillScreen())
+        {
+            jsFillScreen(mode != WindowMode::WINDOW ? 1 : 0);
+        }
+    }
+
+    std::vector<std::string> monitors()
+    {
+        return {};
+    }
+
+    void moveToMonitor(int)
+    {
+    }
+
+    void setGameName(const std::string&, const std::string&)
+    {
+    }
+
+    void enterGameFolder()
+    {
+    }
+
+    void showKeyboard(bool)
+    {
     }
 
     const std::string& writableFolder()

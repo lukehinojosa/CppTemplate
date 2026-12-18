@@ -1,15 +1,20 @@
 #pragma once
 
 #include <engine/Bindings.h>
+#include <engine/Settings.h>
 #include <engine/SoundBank.h>
 #include <ui/Theme.h>
+
+// A setting of this game's own, beside those every game has
+constexpr const char* MENU_MOTION = "menu_motion";
 
 // What the scenes share for as long as the game runs, across every visit to every scene. Game owns it and hands a
 // reference to each scene that needs it when adding the scene.
 struct Session
 {
-    explicit Session(engine::AudioManager& audio) : sounds(audio) {}
+    Session(engine::AudioManager& audio, engine::Settings& playersSettings) : settings(playersSettings), sounds(audio) {}
 
+    engine::Settings& settings; // What the player has chosen, which is saved by itself
     engine::SoundBank sounds; // Mixed by config/sounds.yaml
     engine::Bindings bindings; // Changed by controls in config/game.yaml
 

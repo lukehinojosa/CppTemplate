@@ -13,6 +13,8 @@ namespace engine
     // Only on the frame it goes down or comes up
     [[nodiscard]] bool isKeyPressed(Key key);
     [[nodiscard]] bool isKeyReleased(Key key);
+    // When it goes down, then again and again while it's held, as for moving through text
+    [[nodiscard]] bool isKeyRepeated(Key key);
     // The next letter typed this frame as a Unicode number, or 0 when there are no more
     int readTypedLetter();
 
@@ -40,9 +42,17 @@ namespace engine
     // Says a menu that isn't ImGui's is using it, so a click on that doesn't also turn the camera. Every frame it is.
     void claimMenuPointer();
 
+    // Says the player is typing, so what they press isn't meant for the game. Every frame they are.
+    void claimTyping();
+    // Into a menu or an ImGui text box
+    [[nodiscard]] bool isTyping();
+    // Brings up a phone's own keyboard, or puts it away. Nothing happens elsewhere.
+    void showKeyboard(bool isShown);
+
     // Shows a hand for this frame, as something that can be clicked is under the mouse
     void showHand();
     void useCursor(); // Called by Game
+    void startInput(); // Called by Game, as each frame starts
     // Hides the cursor and keeps it in the window, so the mouse can turn a camera without end
     void lockMouse(bool isLocked);
     [[nodiscard]] bool isMouseLocked();

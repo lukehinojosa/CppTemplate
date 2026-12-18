@@ -56,6 +56,7 @@ function(template_copy_webgpu_runtime target)
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:webgpu>" "$<TARGET_FILE_DIR:${target}>"
     )
+    set_property(TARGET ${target} APPEND PROPERTY TEMPLATE_EXTRA "$<TARGET_FILE:webgpu>")
     if(NOT WIN32)
         set_target_properties(${target} PROPERTIES BUILD_RPATH "$ORIGIN")
     endif()

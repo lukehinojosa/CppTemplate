@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <future>
 #include <memory>
 #include <string>
@@ -50,6 +51,11 @@ namespace engine
         // Reporting recently, so its state can be trusted over raylib's
         [[nodiscard]] bool isLive(double now) const;
 
+        // Shakes it until that time, each part from 0 to 1. It goes on as update() is called.
+        void rumble(float heavy, float light, double until);
+        // That in the controller's own form, for each of its two sides
+        static std::array<unsigned char, 4> makeRumble(float heavy, float light);
+
         const SwitchProState& getState() const { return mState; }
 
         // Reports read since it was opened, to tell a live connection from a silent one
@@ -75,11 +81,15 @@ namespace engine
         };
         [[nodiscard]] Read readReport(double now);
         void close();
+        void updateRumble(double now);
         void parse(const unsigned char* pData, unsigned long length, double now);
 
         std::unique_ptr<Device> mpDevice;
         std::future<std::unique_ptr<Device>> mSearch;
         SwitchProState mState;
+        std::array<unsigned char, 4> mRumble{};
+        double mRumbleUntil = -1.0; // Below 0 while it's still
+        double mNextRumble = 0.0;
         double mNextSearch = 0.0;
         double mLastReport = -1.0;
         int mReports = 0;

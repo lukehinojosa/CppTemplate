@@ -74,6 +74,8 @@ namespace engine
         CORE_ASSERT(!IsWindowReady());
         CORE_ASSERT(mConfig.fixedHz > 0.0);
         core::becomeMainThread();
+        platform::enterGameFolder();
+        startSettings();
         if (mConfig.crashReports)
         {
             startCrashReports({ mConfig.title, mConfig.version });
@@ -94,13 +96,17 @@ namespace engine
             }
         }
         rlImGuiSetup(true);
+        static std::string windowsFile; // ImGui keeps only where it is
+        windowsFile = platform::writableFolder() + "imgui.ini";
+        ImGui::GetIO().IniFilename = core::IS_WEB ? nullptr : windowsFile.c_str();
         styleTools();
         mGpuTimer.load();
         if (mConfig.liveReload)
         {
             live::start();
         }
-        setQuality(mConfig.quality);
+        useQuality(mConfig.quality);
+        updateSettings(0.0f);
         mHeadset.setSharpPanel(mConfig.vrSharpPanel);
         if (mConfig.vr && !mHeadset.start(mConfig.vrOrigin, mConfig.vrFrameRate))
         {
@@ -143,11 +149,41 @@ namespace engine
         }
         InitWindow(mConfig.width, mConfig.height, mConfig.title.c_str());
         platform::finishWindow();
+        showIcon();
         SetExitKey(KEY_NULL); // Quitting is the game's decision, not a hardcoded Escape
         if (raylibPaces)
         {
             SetTargetFPS(mConfig.targetFps);
         }
+    }
+
+    void Game::rumbleHands()
+    {
+        const Rumble rumble = mInput.takeHeadsetRumble();
+        if (rumble.seconds > 0.0f)
+        {
+            const float strength = std::max(rumble.heavy, rumble.light);
+            CORE_ASSERT(strength >= 0.0f && strength <= 1.0f);
+            mHeadset.rumble(Hand::LEFT, strength, rumble.seconds);
+            mHeadset.rumble(Hand::RIGHT, strength, rumble.seconds);
+        }
+    }
+
+    void Game::showIcon()
+    {
+        CORE_ASSERT(IsWindowReady());
+        const bool hasOwn = core::IS_WINDOWS || core::IS_WEB || core::IS_ANDROID;
+        if (!FileExists(mConfig.icon.c_str()) || hasOwn)
+        {
+            return; // Those have their own from when the game was built
+        }
+        ::Image icon = LoadImage(mConfig.icon.c_str());
+        ImageFormat(&icon, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+        if (icon.data != nullptr)
+        {
+            SetWindowIcon(icon);
+        }
+        UnloadImage(icon);
     }
 
     void Game::fitCanvas()
@@ -181,6 +217,7 @@ namespace engine
         fitCanvas();
         pollTouch(frameDt);
         mInput.update();
+        updateSettings((float)frameDt);
         mProfiler.lap("input");
         mProfiler.note("switchpro", mInput.getSwitchProSeconds());
         mGizmos.beginFrame(frameDt);
@@ -231,6 +268,7 @@ namespace engine
     double Game::beginHeadsetFrame()
     {
         mHeadset.beginFrame(mCamera);
+        rumbleHands();
         setPace(mHeadset.isPacing());
         HeadsetPad pad;
         if (mHeadset.isShown())
@@ -290,7 +328,7 @@ namespace engine
         }
     }
 
-    void Game::setQuality(const Quality& quality)
+    void Game::useQuality(const Quality& quality)
     {
         CORE_ASSERT(quality.resolution >= LOWEST_RESOLUTION && quality.resolution <= 1.0f);
         CORE_ASSERT(quality.edgeSamples >= 1 && quality.shadowMapSize >= 0);
@@ -633,6 +671,10 @@ namespace engine
         CORE_ASSERT(!mOwnsEventSystem || core::EventSystem::getInstance() != nullptr);
         mProfiler.stop();
         live::stop();
+        if (!mSettings.save())
+        {
+            TraceLog(LOG_WARNING, "GAME: couldn't save the settings");
+        }
         onShutdown();
         mScenes.unloadAll();
         mHeadset.stop();

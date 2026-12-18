@@ -25,14 +25,153 @@ function(template_name_functions target)
     endif()
 endfunction()
 
-# Adds a game's program. On Android that's a library, which the app loads and runs main() from.
+# Adds a game's program. On Android that's a library, which the app loads and runs main() from. The icon is icon.png in
+# its assets folder, or the one in app/ if it has none.
 function(template_add_game target)
     if(NOT ANDROID)
         add_executable(${target} ${ARGN})
         template_name_functions(${target})
+    else()
+        add_library(${target} SHARED ${ARGN})
+    endif()
+    template_describe_game(${target} NAME "${target}" VERSION "1.0")
+    # Once the rest of the game's CMakeLists.txt has been read
+    cmake_language(EVAL CODE "cmake_language(DEFER CALL template_finish_game [[${target}]])")
+endfunction()
+
+# What a game is called when it's given to players, which version it is, and who made it. They're GAME_NAME, GAME_VERSION
+# and GAME_MAKER in its code too. Use it after template_add_game().
+function(template_describe_game target)
+    cmake_parse_arguments(PARSE_ARGV 1 GAME "" "NAME;VERSION;MAKER" "")
+    foreach(what NAME VERSION MAKER)
+        set_target_properties(${target} PROPERTIES TEMPLATE_${what} "${GAME_${what}}")
+    endforeach()
+endfunction()
+
+# Called by itself for each game
+function(template_finish_game target)
+    foreach(what NAME VERSION MAKER)
+        get_target_property(GAME_${what} ${target} TEMPLATE_${what})
+        target_compile_definitions(${target} PRIVATE "GAME_${what}=\"${GAME_${what}}\"")
+    endforeach()
+    set(GAME_TARGET ${target})
+    set(icon "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon.png")
+    if(NOT EXISTS "${icon}")
+        set(icon "${PROJECT_SOURCE_DIR}/app/assets/icon.png")
+    endif()
+    find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+    set(hasIcon OFF)
+    if(Python3_Interpreter_FOUND AND EXISTS "${icon}")
+        set(hasIcon ON)
+    endif()
+    set(makeIcon "${PROJECT_SOURCE_DIR}/tools/make_icon.py")
+
+    if(ANDROID)
+        template_make_app(${target} "${icon}")
         return()
     endif()
-    add_library(${target} SHARED ${ARGN})
+    if(WIN32)
+        string(REGEX MATCHALL "[0-9]+" parts "${GAME_VERSION}")
+        list(APPEND parts 0 0 0 0)
+        list(SUBLIST parts 0 4 parts)
+        list(JOIN parts "," GAME_VERSION_PARTS)
+        set(resources "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc")
+        set(GAME_ICON_LINE "")
+        if(hasIcon)
+            set(GAME_ICON_LINE "1 ICON \"${target}.ico\"")
+            add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${target}.ico"
+                COMMAND "${Python3_EXECUTABLE}" "${makeIcon}" ico "${icon}" "${CMAKE_CURRENT_BINARY_DIR}/${target}.ico"
+                DEPENDS "${icon}" "${makeIcon}"
+                COMMENT "Making the icon for ${target}"
+                VERBATIM
+            )
+            set_source_files_properties("${resources}" PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/${target}.ico")
+        endif()
+        configure_file("${TEMPLATE_CMAKE_DIR}/Game.rc.in" "${resources}" @ONLY)
+        target_sources(${target} PRIVATE "${resources}")
+        target_include_directories(${target} PRIVATE "$<$<COMPILE_LANGUAGE:RC>:${CMAKE_CURRENT_BINARY_DIR}>")
+    endif()
+    if(TEMPLATE_FOR_PLAYERS AND MSVC)
+        target_link_options(${target} PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup) # No console window
+    elseif(TEMPLATE_FOR_PLAYERS AND MINGW)
+        target_link_options(${target} PRIVATE -mwindows -static)
+    elseif(TEMPLATE_FOR_PLAYERS AND UNIX AND NOT EMSCRIPTEN)
+        target_link_options(${target} PRIVATE -static-libgcc -static-libstdc++) # Those of other Linuxes may be older
+    endif()
+
+    get_target_property(page ${target} TEMPLATE_PAGE)
+    if(EMSCRIPTEN AND page)
+        set(GAME_PAGE "${page}")
+        configure_file("${PROJECT_SOURCE_DIR}/cmake/shell.html" "${CMAKE_CURRENT_BINARY_DIR}/${target}_shell.html" @ONLY)
+        if(hasIcon)
+            add_custom_command(TARGET ${target} POST_BUILD
+                COMMAND "${Python3_EXECUTABLE}" "${makeIcon}" scale "${icon}" 192 "$<TARGET_FILE_DIR:${target}>/${page}_icon.png"
+                COMMENT "Making the icon for ${page}.html"
+                VERBATIM
+            )
+        endif()
+    endif()
+    template_package_game(${target})
+endfunction()
+
+# Adds <game>_package, which makes one file to give to players, in packages/ in the build folder. Build it with the
+# windows-package or package preset, or web for a page.
+function(template_package_game target)
+    if(EMSCRIPTEN)
+        set(platform web)
+    elseif(WIN32)
+        set(platform windows)
+    else()
+        string(TOLOWER "${CMAKE_SYSTEM_NAME}" platform)
+    endif()
+    foreach(what NAME VERSION DATA EXTRA)
+        get_target_property(${what} ${target} TEMPLATE_${what})
+        if(NOT ${what})
+            set(${what} "")
+        endif()
+        list(JOIN ${what} "|" ${what})
+    endforeach()
+    set(symbols "")
+    if(MSVC)
+        set(symbols "$<TARGET_PDB_FILE:${target}>")
+    endif()
+    add_custom_target(${target}_package
+        COMMAND ${CMAKE_COMMAND} "-DNAME=${NAME}" "-DVERSION=${VERSION}" "-DPROGRAM=$<TARGET_FILE:${target}>" "-DDATA=${DATA}"
+            "-DEXTRA=${EXTRA}" "-DLICENSES=${CMAKE_BINARY_DIR}/licenses.txt" "-DSYMBOLS=${symbols}" "-DPLATFORM=${platform}"
+            "-DOUT=${CMAKE_BINARY_DIR}/packages" -P "${TEMPLATE_CMAKE_DIR}/PackageGame.cmake"
+        COMMENT "Packaging ${NAME}"
+        VERBATIM
+    )
+    add_dependencies(${target}_package ${target})
+endfunction()
+
+# What goes into every package, as most licences ask: which library it is, and the file with its licence
+function(template_add_license name file)
+    set_property(GLOBAL APPEND PROPERTY TEMPLATE_LICENSES "${name}|${file}")
+endfunction()
+
+# To be called after everything that adds one
+function(template_write_licenses)
+    get_property(entries GLOBAL PROPERTY TEMPLATE_LICENSES)
+    set(text "This game was made with the following, whose licences are below.\n")
+    set(licenses "")
+    foreach(entry ${entries})
+        string(REPLACE "|" ";" parts "${entry}")
+        list(GET parts 0 name)
+        list(GET parts 1 file)
+        string(APPEND text "- ${name}\n")
+        if(EXISTS "${file}")
+            file(READ "${file}" license)
+            string(APPEND licenses "\n\n==== ${name} ====\n\n${license}")
+        else()
+            message(WARNING "The licence of ${name} isn't at ${file}, so packages won't have it")
+        endif()
+    endforeach()
+    file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/licenses.txt" CONTENT "@text@@licenses@" @ONLY)
+endfunction()
+
+# Makes an app out of a game's library
+function(template_make_app target icon)
     find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
     get_target_property(binaryDir ${target} BINARY_DIR)
     # Always run, so edited data goes in too; tools/android.py only compiles the Java side again when it has changed
@@ -44,7 +183,9 @@ function(template_add_game target)
             --manifest "${PROJECT_SOURCE_DIR}/android/AndroidManifest.xml"
             --assets "${binaryDir}/${target}_assets"
             --package "${TEMPLATE_ANDROID_ID}.${target}"
-            --label "${target}"
+            --label "$<TARGET_PROPERTY:${target},TEMPLATE_NAME>"
+            --version "$<TARGET_PROPERTY:${target},TEMPLATE_VERSION>"
+            --icon "${icon}"
             --abi "${ANDROID_ABI}"
             --graphics "${TEMPLATE_GRAPHICS}"
             --strip "${CMAKE_STRIP}"
@@ -53,6 +194,10 @@ function(template_add_game target)
         VERBATIM
     )
     add_dependencies(${target}_apk ${target})
+    get_target_property(copies ${target} TEMPLATE_COPIES)
+    if(copies)
+        add_dependencies(${target}_apk ${copies})
+    endif()
 endfunction()
 
 # One at a time, as programs share the folder their data goes in and some have files by the same name
@@ -67,13 +212,14 @@ function(template_add_data_dir target sourceDir name)
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${sourceDir}" "${binaryDir}/${target}_assets/game/${name}"
             COMMENT "Copying ${name} for ${target}"
         )
-        add_dependencies(${target}_apk ${target}_${name}_data)
+        set_property(TARGET ${target} APPEND PROPERTY TEMPLATE_COPIES ${target}_${name}_data)
     elseif(EMSCRIPTEN)
         # SHELL: stops CMake from merging repeated --preload-file flags into one
         target_link_options(${target} PRIVATE "SHELL:--preload-file \"${sourceDir}@/${name}\"")
         set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${sourceDir})
     else()
         set_property(GLOBAL APPEND PROPERTY TEMPLATE_LIVE_FILES "copied|${name}|${sourceDir}")
+        set_property(TARGET ${target} APPEND PROPERTY TEMPLATE_DATA "${name}=${sourceDir}")
         # Its own target, so edited data is copied even when no code changed
         add_custom_target(${target}_${name}_data
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${sourceDir}" "$<TARGET_FILE_DIR:${target}>/${name}"
@@ -143,16 +289,16 @@ function(template_make_web_page target pageName)
     if(NOT EMSCRIPTEN)
         return()
     endif()
-    set_target_properties(${target} PROPERTIES SUFFIX ".html" OUTPUT_NAME "${pageName}")
+    set_target_properties(${target} PROPERTIES SUFFIX ".html" OUTPUT_NAME "${pageName}" TEMPLATE_PAGE "${pageName}")
     target_link_options(${target} PRIVATE
         "-sUSE_GLFW=3"
         "-sMIN_WEBGL_VERSION=2"
         "-sMAX_WEBGL_VERSION=2"
         "-sALLOW_MEMORY_GROWTH=1"
         "-sSTACK_SIZE=1MB"
-        "--shell-file=${PROJECT_SOURCE_DIR}/cmake/shell.html"
+        "--shell-file=${CMAKE_CURRENT_BINARY_DIR}/${target}_shell.html"
     )
-    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${PROJECT_SOURCE_DIR}/cmake/shell.html)
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/${target}_shell.html")
 endfunction()
 
 # Builds any file into a target, as the bytes files::NAME from "files/Name.h"
@@ -171,10 +317,14 @@ function(template_embed_file target file name)
     target_include_directories(${target} PRIVATE "${outDir}")
 endfunction()
 
-# Tells games where their files came from, so that editing those shows while a game runs: see WatchedFiles.h. Leave the
-# list out of what players get. To be called last.
+# Tells games where their files came from, so that editing those shows while a game runs: see WatchedFiles.h. It also
+# marks the build as one for making the game, so saves stay beside it. To be called last.
 function(template_list_live_files)
     if(ANDROID OR EMSCRIPTEN)
+        return()
+    endif()
+    if(TEMPLATE_FOR_PLAYERS)
+        file(REMOVE "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/live_reload.txt")
         return()
     endif()
     find_package(Python3 3.9 QUIET COMPONENTS Interpreter)

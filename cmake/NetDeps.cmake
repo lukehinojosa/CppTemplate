@@ -27,6 +27,8 @@ CPMAddPackage(
     SYSTEM YES
     OPTIONS "JSON_BuildTests OFF"
 )
+template_add_license("JSON for Modern C++" ${nlohmann_json_SOURCE_DIR}/LICENSE.MIT)
+template_add_license("Roboto, the usual font of menus" ${nlohmann_json_SOURCE_DIR}/LICENSES/Apache-2.0.txt)
 
 if(EMSCRIPTEN)
     return() # The browser provides WebSockets
@@ -73,6 +75,11 @@ CPMAddPackage(
     SYSTEM YES
     GIT_SUBMODULES_RECURSE YES
 )
+template_add_license("Mbed TLS" ${mbedtls_SOURCE_DIR}/LICENSE)
+template_add_license("libdatachannel" ${libdatachannel_SOURCE_DIR}/LICENSE)
+template_add_license("libjuice" ${libdatachannel_SOURCE_DIR}/deps/libjuice/LICENSE)
+template_add_license("plog" ${libdatachannel_SOURCE_DIR}/deps/plog/LICENSE)
+template_add_license("usrsctp" ${libdatachannel_SOURCE_DIR}/deps/usrsctp/LICENSE.md)
 
 # Visual Studio generators need to be told where the MbedTLS .lib files land
 if(TARGET datachannel-static)

@@ -12,6 +12,7 @@ param(
     [switch]$Physics2D,
     [switch]$Menus,
     [switch]$SkipTests,
+    [switch]$Package,
     [switch]$Audio,
     [switch]$GpuCompute
 )
@@ -157,6 +158,23 @@ Assert-Tool 'ninja'
 if (Get-Command python -ErrorAction SilentlyContinue)
 {
     Invoke-Step 'Shaders' { python tools\build_shaders.py }
+}
+
+$game = if ($Sandbox) { 'sandbox' } elseif ($Physics2D) { 'physics2d' } elseif ($Menus) { 'menus' } else { 'app' }
+
+if ($Package -and -not $Android)
+{
+    # One file to give to players: a zip with the program and its files, or with a page for -Web
+    $preset = if ($Web) { 'web' } else { 'windows-package' }
+    if (-not $Web)
+    {
+        Enter-Msvc (Join-Path $PSScriptRoot "build\$preset") | Out-Null
+    }
+    Invoke-Step 'Configure' { cmake --preset $preset @extraArgs }
+    Invoke-Step 'Package' { cmake --build --preset $preset --target "${game}_package" }
+    Write-Host ""
+    Write-Host "Done. It's in build\$preset\packages." -ForegroundColor Green
+    exit 0
 }
 
 if ($Android)

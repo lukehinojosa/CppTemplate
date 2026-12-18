@@ -23,6 +23,7 @@ namespace engine
     class InputSystem;
     class Loader;
     class SceneManager;
+    class Settings;
     struct GameConfig;
     struct Quality;
 
@@ -133,6 +134,7 @@ namespace engine
         Gizmos& getGizmos() const;
         core::CallbackManager& getCallbacks() const;
         const GameConfig& getConfig() const;
+        Settings& getSettings() const;
         const Quality& getQuality() const;
         void setQuality(const Quality& quality) const;
         double getTime() const;

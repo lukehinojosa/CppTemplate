@@ -31,6 +31,7 @@ if(TEMPLATE_YAML_CONFIG)
         OPTIONS "YAML_CPP_BUILD_TESTS OFF" "YAML_CPP_BUILD_TOOLS OFF" "YAML_CPP_BUILD_CONTRIB OFF"
     )
     unset(CMAKE_POLICY_VERSION_MINIMUM)
+    template_add_license("yaml-cpp" ${yaml-cpp_SOURCE_DIR}/LICENSE)
 
     target_sources(core PRIVATE src/ConfigYaml.cpp)
     target_link_libraries(core PRIVATE yaml-cpp::yaml-cpp)

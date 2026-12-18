@@ -5,9 +5,7 @@
 #include <core/Platform.h>
 #include <engine/Game.h>
 #include <engine/Headset.h>
-#include <engine/Quality.h>
 #include <engine/SceneManager.h>
-#include <engine/Storage.h>
 #include <engine/Tools.h>
 #include <engine/Touch.h>
 
@@ -32,23 +30,24 @@ void TitleScene::onLoad()
     mMenu.setAnchor(mBackdrop, ui::Anchor::FILL);
     mMenu.setShader(mBackdrop, &mBackdropShader);
 
-    const ui::Id column = mMenu.addBox(ui::ROOT, ui::Flow::COLUMN);
-    mMenu.setAnchor(column, ui::Anchor::MIDDLE);
-    mMenu.addText(column, getConfig().title, "title");
-    mMenu.addText(column, engine::touch().isPrimary() ? "Tap Play to start" : "Press Enter to play", "hint");
-    mMenu.addSpace(column, 4.0f);
+    mColumn = mMenu.addBox(ui::ROOT, ui::Flow::COLUMN);
+    mMenu.setAnchor(mColumn, ui::Anchor::MIDDLE);
+    mMenu.addText(mColumn, getConfig().title, "title");
+    mMenu.addText(mColumn, engine::touch().isPrimary() ? "Tap Play to start" : "Press Enter to play", "hint");
+    mMenu.addSpace(mColumn, 4.0f);
 
-    const ui::Id panel = mMenu.addPanel(column);
+    const ui::Id panel = mMenu.addPanel(mColumn);
     mMenu.setSize(panel, { MENU_WIDTH, 0.0f });
     mTower = mMenu.addSlider(panel, "Tower height", { .low = 1.0f, .high = 10.0f, .step = 1.0f }, 4.0f);
-    mQuality = mMenu.addPicker(panel, "Quality", { "Low", "Medium", "High" }, (int)getQuality().level);
     mPlay = mMenu.addButton(panel, "Play", "primary");
+    mOpenSettings = mMenu.addButton(panel, "Settings");
     mQuit = mMenu.addButton(panel, "Quit");
     mMenu.setVisible(mQuit, !core::IS_WEB);
-    mTally = mMenu.addText(column, "", "hint");
+    mTally = mMenu.addText(mColumn, "", "hint");
     mMenu.setFirst(mPlay);
     mMenu.setSound(mPlay, "start");
     mMenu.setSounds(&mSession.sounds);
+    mSettings.load();
     CORE_ASSERT(mBackdropShader.isLoaded());
     CORE_ASSERT(mPlay != ui::ROOT);
 }
@@ -81,16 +80,24 @@ void TitleScene::onUpdate(double frameDt, double)
     CORE_ASSERT(frameDt >= 0.0);
     mBackdropShader.set("glowA", toNumbers(mSession.theme.getColor("accent")));
     mBackdropShader.set("glowB", toNumbers(mSession.theme.getColor("second")));
+    mSettings.update(getInput(), (float)frameDt);
+    mMenu.setVisible(mColumn, !mSettings.isOpen());
+    mMenu.setWaiting(mSettings.isOpen());
     mMenu.update(getInput(), (float)frameDt);
-    if (mMenu.isChanged(mQuality))
-    {
-        pickQuality(mMenu.getChoice(mQuality));
-    }
+    useMenu();
+}
+
+void TitleScene::useMenu()
+{
     if (mMenu.isClicked(mPlay))
     {
         play();
     }
-    if (mMenu.isClicked(mQuit))
+    else if (mMenu.isClicked(mOpenSettings))
+    {
+        mSettings.open();
+    }
+    else if (mMenu.isClicked(mQuit))
     {
         requestQuit();
     }
@@ -99,40 +106,28 @@ void TitleScene::onUpdate(double frameDt, double)
 void TitleScene::onDraw2D()
 {
     mMenu.draw();
-}
-
-void TitleScene::pickQuality(int level)
-{
-    CORE_ASSERT(level >= 0 && level <= 2);
-    engine::Quality quality = engine::makeQuality((engine::QualityLevel)level);
-    quality.autoResolution = getQuality().autoResolution;
-    quality.foveation = getQuality().foveation;
-    quality.sharpening = getQuality().sharpening;
-    CORE_ASSERT(quality.level == (engine::QualityLevel)level);
-    setQuality(quality);
-    if (!engine::saveText("quality.txt", engine::getName(quality.level)))
-    {
-        engine::logWarning("Couldn't save the quality, so it goes back next time");
-    }
+    mSettings.draw();
 }
 
 void PauseScene::onLoad()
 {
     mDim = mMenu.addBox(ui::ROOT, ui::Flow::STACK, "dim");
     mMenu.setAnchor(mDim, ui::Anchor::FILL);
-    const ui::Id panel = mMenu.addPanel();
-    mMenu.setAnchor(panel, ui::Anchor::MIDDLE);
-    mMenu.setSize(panel, { MENU_WIDTH, 0.0f });
-    mMenu.addText(panel, "Paused", "heading");
-    mMenu.addSpace(panel, 4.0f);
-    mResume = mMenu.addButton(panel, "Resume", "primary");
-    mRestart = mMenu.addButton(panel, "Restart");
-    mTitle = mMenu.addButton(panel, "Title screen");
-    mQuit = mMenu.addButton(panel, "Quit");
+    mPanel = mMenu.addPanel();
+    mMenu.setAnchor(mPanel, ui::Anchor::MIDDLE);
+    mMenu.setSize(mPanel, { MENU_WIDTH, 0.0f });
+    mMenu.addText(mPanel, "Paused", "heading");
+    mMenu.addSpace(mPanel, 4.0f);
+    mResume = mMenu.addButton(mPanel, "Resume", "primary");
+    mOpenSettings = mMenu.addButton(mPanel, "Settings");
+    mRestart = mMenu.addButton(mPanel, "Restart");
+    mTitle = mMenu.addButton(mPanel, "Title screen");
+    mQuit = mMenu.addButton(mPanel, "Quit");
     mMenu.setVisible(mQuit, !core::IS_WEB);
     mMenu.setFirst(mResume);
     mMenu.setSound(mResume, "none"); // Resuming makes its own
     mMenu.setSounds(&mSession.sounds);
+    mSettings.load();
     CORE_ASSERT(mResume != ui::ROOT);
     CORE_ASSERT(mResume != mQuit);
 }
@@ -147,10 +142,27 @@ void PauseScene::onUpdate(double frameDt, double)
     // In VR this is a panel in the world, and darkening only that looks odd
     CORE_ASSERT(frameDt >= 0.0);
     mMenu.setVisible(mDim, !getHeadset().isShown());
+    const bool wasOpen = mSettings.isOpen(); // What closes it isn't for this as well
+    mSettings.update(getInput(), (float)frameDt);
+    mMenu.setVisible(mPanel, !mSettings.isOpen());
+    mMenu.setWaiting(mSettings.isOpen());
     mMenu.update(getInput(), (float)frameDt);
+    if (!wasOpen)
+    {
+        useMenu();
+    }
+    CORE_ASSERT(mMenu.isShown());
+}
+
+void PauseScene::useMenu()
+{
     if (mSession.bindings.isPressed(getInput(), "pause") || mMenu.isGoingBack() || mMenu.isClicked(mResume))
     {
         resume();
+    }
+    else if (mMenu.isClicked(mOpenSettings))
+    {
+        mSettings.open();
     }
     else if (mMenu.isClicked(mRestart))
     {
@@ -169,7 +181,7 @@ void PauseScene::onUpdate(double frameDt, double)
     {
         requestQuit();
     }
-    CORE_ASSERT(mMenu.isShown());
+    CORE_ASSERT(mPanel != ui::ROOT);
 }
 
 void PauseScene::resume()
@@ -181,4 +193,5 @@ void PauseScene::resume()
 void PauseScene::onDraw2D()
 {
     mMenu.draw();
+    mSettings.draw();
 }

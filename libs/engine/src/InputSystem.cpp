@@ -80,6 +80,7 @@ namespace engine
         {
             return;
         }
+        startInput();
 
         core::EventSystem* pEventSystem = core::EventSystem::getInstance();
         if (pEventSystem == nullptr)
@@ -321,6 +322,47 @@ namespace engine
             return !isGamepadButtonDown(gamepad, button) && switchProButton(mSwitchProBefore, button);
         }
         return IsGamepadButtonReleased(gamepad, (int)button);
+    }
+
+    void InputSystem::setRumbleStrength(float strength)
+    {
+        if (CORE_ASSERT(std::isfinite(strength)))
+        {
+            mRumbleStrength = std::clamp(strength, 0.0f, 1.0f);
+        }
+    }
+
+    void InputSystem::rumble(int gamepad, const Rumble& rumble)
+    {
+        if (!CORE_ASSERT(rumble.seconds > 0.0f) || !CORE_ASSERT(std::isfinite(rumble.heavy) && std::isfinite(rumble.light)))
+        {
+            return;
+        }
+        if (mRumbleStrength <= 0.0f || !isGamepadConnected(gamepad))
+        {
+            return;
+        }
+        const Rumble wanted = { std::clamp(rumble.heavy, 0.0f, 1.0f) * mRumbleStrength, std::clamp(rumble.light, 0.0f, 1.0f) * mRumbleStrength,
+                                rumble.seconds };
+        if (gamepad == HEADSET_PAD)
+        {
+            mHeadsetRumble = wanted;
+        }
+        else if (isDirectSwitchPro(gamepad))
+        {
+            mSwitchPro.rumble(wanted.heavy, wanted.light, mNow + (double)wanted.seconds);
+        }
+        else
+        {
+            SetGamepadVibration(gamepad, wanted.heavy, wanted.light, wanted.seconds);
+        }
+    }
+
+    Rumble InputSystem::takeHeadsetRumble()
+    {
+        const Rumble taken = mHeadsetRumble;
+        mHeadsetRumble = { 0.0f, 0.0f, 0.0f };
+        return taken;
     }
 
     bool InputSystem::hasGamepadLayout(int gamepad) const

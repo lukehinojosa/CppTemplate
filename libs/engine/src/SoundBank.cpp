@@ -97,7 +97,7 @@ namespace engine
     SoundBank::KnownSound* SoundBank::findReady(const std::string& name)
     {
         const auto it = mSounds.find(name);
-        if (it == mSounds.end() || mEffectsLevel <= 0.0f)
+        if (it == mSounds.end() || mAudio.getEffectsLevel() <= 0.0f)
         {
             return nullptr;
         }
@@ -122,7 +122,7 @@ namespace engine
         {
             const SoundSetting& setting = pSound->setting;
             CORE_ASSERT(setting.volume >= 0.0f);
-            mAudio.playSound(name, mVolume * setting.volume * mEffectsLevel, pickPitch(setting));
+            mAudio.playSound(name, mVolume * setting.volume * mAudio.getEffectsLevel(), pickPitch(setting));
             mFade.duck(setting.duck);
         }
     }
@@ -181,16 +181,6 @@ namespace engine
         mFade.leaveTrack();
     }
 
-    void SoundBank::setLevels(float music, float effects)
-    {
-        if (!CORE_ASSERT(std::isfinite(music)) || !CORE_ASSERT(std::isfinite(effects)))
-        {
-            return;
-        }
-        mMusicLevel = std::clamp(music, 0.0f, 1.0f);
-        mEffectsLevel = std::clamp(effects, 0.0f, 1.0f);
-    }
-
     void SoundBank::update(float dt)
     {
         if (!CORE_ASSERT(dt >= 0.0f) || !CORE_ASSERT(mDuckedMusic >= 0.0f))
@@ -198,7 +188,7 @@ namespace engine
             return;
         }
 
-        mAudio.getField().setLevel(mVolume * mEffectsLevel);
+        mAudio.getField().setLevel(mVolume * mAudio.getEffectsLevel());
         mFade.update(dt, mDuckedMusic);
         if (mFade.isTrackOver())
         {
@@ -209,7 +199,7 @@ namespace engine
         const auto it = mMusic.find(mAudio.getCurrentMusic());
         if (it != mMusic.end())
         {
-            mAudio.setMusicVolume(it->second.volume * mFade.getLevel() * mMusicLevel);
+            mAudio.setMusicVolume(it->second.volume * mFade.getLevel() * mAudio.getMusicLevel());
         }
     }
 }

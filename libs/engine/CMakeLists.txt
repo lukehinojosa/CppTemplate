@@ -10,10 +10,12 @@ add_library(engine STATIC
     src/DrawTarget.cpp
     src/DrawSettings.cpp
     src/Game.cpp
+    src/GameSettings.cpp
     src/Font.cpp
     src/FrameProfiler.cpp
     src/Reflections.cpp
     src/Saves.cpp
+    src/Settings.cpp
     src/Scene.cpp
     src/SceneManager.cpp
     src/InputSystem.cpp

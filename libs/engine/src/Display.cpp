@@ -29,6 +29,37 @@ namespace engine
         return uiScaleFor(GetScreenWidth(), GetScreenHeight(), touch().isPrimary() ? Pointer::FINGER : Pointer::MOUSE);
     }
 
+    bool canFillScreen()
+    {
+        return platform::canFillScreen();
+    }
+
+    WindowMode getWindowMode()
+    {
+        return platform::getWindowMode();
+    }
+
+    void setWindowMode(WindowMode mode)
+    {
+        if (CORE_ASSERT(mode <= WindowMode::FULLSCREEN) && CORE_ASSERT(IsWindowReady()) && mode != getWindowMode())
+        {
+            platform::setWindowMode(mode);
+        }
+    }
+
+    std::vector<std::string> getMonitors()
+    {
+        return platform::monitors();
+    }
+
+    void moveToMonitor(int monitor)
+    {
+        if (CORE_ASSERT(IsWindowReady()) && CORE_ASSERT(monitor >= 0))
+        {
+            platform::moveToMonitor(monitor);
+        }
+    }
+
     float pixelDensity()
     {
         return platform::pixelDensity();

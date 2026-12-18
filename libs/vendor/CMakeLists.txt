@@ -61,6 +61,10 @@ add_library(rlImGui STATIC rlImGui/rlImGui.cpp)
 target_include_directories(rlImGui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/rlImGui)
 target_link_libraries(rlImGui PUBLIC raylib imgui)
 
+template_add_license("raylib" ${CMAKE_CURRENT_SOURCE_DIR}/raylib/LICENSE)
+template_add_license("Dear ImGui" ${CMAKE_CURRENT_SOURCE_DIR}/imgui/LICENSE.txt)
+template_add_license("rlImGui" ${CMAKE_CURRENT_SOURCE_DIR}/rlImGui/LICENSE)
+
 # Their headers are included as system ones, so our own warning flags skip them
 set_target_properties(raylib imgui rlImGui PROPERTIES SYSTEM ON)
 

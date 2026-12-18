@@ -48,7 +48,8 @@ namespace ui
         input.scroll = pointer.scroll;
         input.way = { getWay(engine::isKeyDown(Key::LEFT) || engine::isKeyDown(Key::A), engine::isKeyDown(Key::RIGHT) || engine::isKeyDown(Key::D)),
                       getWay(engine::isKeyDown(Key::UP) || engine::isKeyDown(Key::W), engine::isKeyDown(Key::DOWN) || engine::isKeyDown(Key::S)) };
-        input.isAccepting = engine::isKeyPressed(Key::ENTER) || engine::isKeyPressed(Key::SPACE);
+        const bool isAltHeld = engine::isKeyDown(Key::LEFT_ALT) || engine::isKeyDown(Key::RIGHT_ALT); // With Enter it fills the screen
+        input.isAccepting = (engine::isKeyPressed(Key::ENTER) && !isAltHeld) || engine::isKeyPressed(Key::SPACE);
         input.isGoingBack = engine::isKeyPressed(Key::ESCAPE);
         for (int pad = 0; pad < engine::InputSystem::NUM_PADS; pad++)
         {
@@ -60,5 +61,39 @@ namespace ui
         CORE_ASSERT(std::abs(input.way.x) <= 1.0f);
         CORE_ASSERT(std::abs(input.way.y) <= 1.0f);
         return input;
+    }
+
+    Typing readTyping(const engine::InputSystem& system)
+    {
+        Typing typing;
+        int letter = engine::readTypedLetter();
+        // Bounded: ends when there are no more, or the list is full
+        while (letter != 0 && !typing.letters.isFull())
+        {
+            (void)typing.letters.push(letter); // Just checked for room
+            letter = engine::readTypedLetter();
+        }
+        const bool isControlHeld = engine::isKeyDown(Key::LEFT_CONTROL) || engine::isKeyDown(Key::RIGHT_CONTROL);
+        typing.isByWord = isControlHeld;
+        typing.isSelecting = engine::isKeyDown(Key::LEFT_SHIFT) || engine::isKeyDown(Key::RIGHT_SHIFT);
+        typing.across = (engine::isKeyRepeated(Key::RIGHT) ? 1 : 0) - (engine::isKeyRepeated(Key::LEFT) ? 1 : 0);
+        typing.isAtStart = engine::isKeyPressed(Key::HOME);
+        typing.isAtEnd = engine::isKeyPressed(Key::END);
+        typing.isErasing = engine::isKeyRepeated(Key::BACKSPACE);
+        typing.isDeleting = engine::isKeyRepeated(Key::DEL);
+        typing.isSelectingAll = isControlHeld && engine::isKeyPressed(Key::A);
+        typing.isCopying = isControlHeld && engine::isKeyPressed(Key::C);
+        typing.isCutting = isControlHeld && engine::isKeyPressed(Key::X);
+        typing.isPasting = isControlHeld && engine::isKeyPressed(Key::V);
+        typing.isDone = engine::isKeyPressed(Key::ENTER) || engine::isKeyPressed(Key::KP_ENTER);
+        typing.isLeaving = engine::isKeyPressed(Key::ESCAPE);
+        for (int pad = 0; pad < engine::InputSystem::NUM_PADS; pad++)
+        {
+            const bool isThere = system.isGamepadConnected(pad);
+            typing.isDone = typing.isDone || (isThere && system.isGamepadButtonPressed(pad, PadButton::FACE_DOWN));
+            typing.isLeaving = typing.isLeaving || (isThere && system.isGamepadButtonPressed(pad, PadButton::FACE_RIGHT));
+        }
+        CORE_ASSERT(std::abs(typing.across) <= 1);
+        return typing;
     }
 }

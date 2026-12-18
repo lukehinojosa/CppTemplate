@@ -23,6 +23,9 @@ import time
 import urllib.request
 import zipfile
 from pathlib import Path
+from xml.sax.saxutils import escape
+
+import make_icon
 
 ROOT = Path(__file__).resolve().parent.parent
 OWN_SDK = ROOT / ".cpm-cache" / "android-sdk"  # Where downloads go; ignored by git
@@ -293,6 +296,17 @@ VR_SIZE = """            <meta-data android:name="org.cpptemplate.vr_size" andro
 """
 
 
+ICON = """        android:icon="@mipmap/icon"
+"""
+ICON_SIZE = 192
+
+
+def version_code(version):
+    """A number that goes up with the version, as updates need: 10203 for 1.2.3."""
+    parts = ([int(part) for part in re.findall(r"\d+", version)] + [0, 0, 0])[:3]
+    return max(parts[0] * 10000 + parts[1] * 100 + parts[2], 1)
+
+
 def read_settings(settings):
     """The "key: value" pairs one level into each section of a game's settings file, by (section, key)."""
     found = {}
@@ -328,14 +342,22 @@ def make_package(args):
     size = VR_SIZE.format(width=settings.get(("window", "width"), "1280"), height=settings.get(("window", "height"), "720"))
     template = Path(args.manifest).read_text(encoding="utf8")
     manifest = work / "AndroidManifest.xml"
-    filled = template.replace("@PACKAGE@", args.package).replace("@LABEL@", args.label)
+    filled = template.replace("@PACKAGE@", args.package).replace("@LABEL@", escape(args.label, {'"': "&quot;"}))
+    has_icon = args.icon is not None and Path(args.icon).exists()
+    filled = filled.replace("@ICON@", ICON if has_icon else "")
     filled = filled.replace("@GRAPHICS@", NEEDS[args.graphics])
     filled = filled.replace("@VR_FEATURES@", VR_FEATURES if is_vr else "").replace("@VR_CATEGORIES@", VR_CATEGORIES if is_vr else "")
     filled = filled.replace("@VR_SIZE@", size if is_vr else "").replace("@VR_DEVICES@", VR_DEVICES + VR_SPEED if is_vr else "")
     manifest.write_text(filled, encoding="utf8")
+    pictures = []
+    if has_icon:
+        picture = work / "res" / "mipmap-xxxhdpi" / "icon.png"
+        make_icon.write_scaled(args.icon, ICON_SIZE, picture)
+        pictures = [work / "pictures.zip"]
+        run(tools / f"aapt2{EXE}", "compile", "--dir", work / "res", "-o", pictures[0])
     unaligned = work / "unaligned.apk"
     run(tools / f"aapt2{EXE}", "link", "-o", unaligned, "--manifest", manifest, "-I", jar, "-A", assets,
-        "--min-sdk-version", MIN_SDK, "--target-sdk-version", TARGET_SDK, "--version-code", "1", "--version-name", "1.0")
+        "--min-sdk-version", MIN_SDK, "--target-sdk-version", TARGET_SDK, "--version-code", str(version_code(args.version)), "--version-name", args.version, *pictures)
 
     library = work / "libmain.so"
     run(args.strip, "--strip-unneeded", "-o", library, args.library)  # The build keeps the unstripped one for debugging
@@ -515,6 +537,8 @@ def main():
     package.add_argument("--assets", required=True)
     package.add_argument("--package", required=True)
     package.add_argument("--label", required=True)
+    package.add_argument("--version", default="1.0")
+    package.add_argument("--icon")
     package.add_argument("--abi", required=True)
     package.add_argument("--strip", required=True)
     package.add_argument("--graphics", choices=tuple(NEEDS), default="opengl", help="the last two are for Vulkan")

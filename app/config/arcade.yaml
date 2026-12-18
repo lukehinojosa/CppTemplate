@@ -36,6 +36,7 @@ styles:
     fill: "#8E7BE0"
     corners: 12
     size: 0, 52
+    on: { fill: sun, text: shade } # one of several that's chosen
   hud_button:
     like: button
   primary:

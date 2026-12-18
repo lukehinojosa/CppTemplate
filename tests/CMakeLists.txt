@@ -44,12 +44,15 @@ add_executable(tests
     CreatureTests.cpp
     LifelikeTests.cpp
     Creatures2DTests.cpp
+    SkinTests.cpp
     UrgencyTests.cpp
     PoseTests.cpp
 )
 # raylib is only here to compare our maths and keys with its own
 target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai engine synth ui creatures creatures2d raylib doctest::doctest)
 template_set_warnings(tests)
+# To check the smooth skin as it's made, before its limbs are folded back
+target_include_directories(tests PRIVATE ${CMAKE_SOURCE_DIR}/libs/creatures/src)
 
 if(TARGET net_sockets)
     target_link_libraries(tests PRIVATE net_sockets)

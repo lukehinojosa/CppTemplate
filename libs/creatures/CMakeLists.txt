@@ -21,7 +21,11 @@ add_library(creatures STATIC
     src/Performance.cpp
     src/Rig.cpp
     src/Skin.cpp
+    src/BodyField.cpp
+    src/DetailBones.cpp
     src/SkinBuilder.cpp
+    src/SmoothSkin.cpp
+    src/Wrap.cpp
     src/Solid.cpp
     src/Steps.cpp
     src/Style.cpp

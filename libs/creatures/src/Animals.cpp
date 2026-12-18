@@ -76,7 +76,7 @@ namespace creatures
             person.belly = shirt;
             LimbDesign leg = makeLeg("leg", 0, { 0.25f, 0.095f }, { { { 0.095f, 0.93f, 0.0f }, 0.085f }, { { 0.1f, 0.5f, 0.02f }, 0.058f }, { { 0.1f, 0.085f, -0.02f }, 0.042f } });
             leg.color = trousers;
-            LimbDesign arm = makeLimb("arm", LimbKind::ARM, 3, { { { 0.17f, 1.4f, -0.01f }, 0.055f }, { { 0.24f, 1.13f, -0.03f }, 0.042f }, { { 0.27f, 0.88f, 0.04f }, 0.032f } });
+            LimbDesign arm = makeLimb("arm", LimbKind::ARM, 3, { { { 0.2f, 1.4f, -0.01f }, 0.055f }, { { 0.255f, 1.13f, -0.03f }, 0.042f }, { { 0.28f, 0.88f, 0.04f }, 0.032f } });
             arm.canGrab = true;
             arm.canStrike = true;
             LimbDesign neck = makeSingle("neck", LimbKind::NECK, 3, { { { 0.0f, 1.45f, 0.0f }, 0.06f }, { { 0.0f, 1.56f, 0.01f }, 0.055f }, { { 0.0f, 1.72f, 0.03f }, 0.09f } });
@@ -86,7 +86,7 @@ namespace creatures
                                makeOne(DetailShape::BALL, "neck", { 0.0f, 1.72f, -0.005f }, { 0.185f, 0.2f, 0.2f }, { 70, 48, 36, 255 }),
                                makeOne(DetailShape::BALL, "neck", { 0.0f, 1.655f, 0.137f }, { 0.03f, 0.04f, 0.04f }, { 196, 146, 118, 255 }),
                                makePair(DetailShape::BALL, "neck", { 0.035f, 1.685f, 0.12f }, { 0.024f, 0.024f, 0.02f }, { 30, 26, 28, 255 }),
-                               makePair(DetailShape::BALL, "arm", { 0.272f, 0.845f, 0.05f }, { 0.065f, 0.12f, 0.075f }, { 206, 158, 128, 255 }) };
+                               makePair(DetailShape::BALL, "arm", { 0.282f, 0.845f, 0.05f }, { 0.065f, 0.12f, 0.075f }, { 206, 158, 128, 255 }) };
             CORE_ASSERT(person.check().isOk());
             return person;
         }

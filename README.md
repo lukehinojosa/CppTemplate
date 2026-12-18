@@ -29,6 +29,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `examples/platformer/` | A small 2D game with two levels made of tiles, save slots, and a choice of four languages |
 | `examples/paths/` | People, beetles and birds finding their way over stairs, round a planet, along ceilings and through the air |
 | `examples/creatures/` | Twelve animals, from a dog to a centipede and a centaur, walking over hills, walls and a planet, with sliders for their speed, size and legs, on dry, wet or icy ground, and a ball for them to follow, chase or run from |
+| `examples/creaturestudio/` | The first step of a creature creator: any of the twelve animals in one seamless skin, in clay or painted, on a stage to look at from every side and underneath while it walks, runs, coils its spine and bends its joints as far as they go |
 | `examples/creatures2d/` | The twelve animals in 2D in a cave of tiles, climbing walls and poles, jumping gaps and finding their own way about, with soft blobs, a flag in the wind and a pixel art look |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
@@ -279,6 +280,7 @@ skin.draw(creature, lighting); // In drawSolids()
 - **Models from Blender:** a `creatures::Rig` takes the names of the bones in the spine and at both ends of each limb, and puts the creature's pose on the model. The model's own animations still play, and an `Animator` goes smoothly between the two.
 - **Crowds:** `updateCrowd()` uses every CPU core and goes to less trouble for those far away. 300 dogs take about 5 ms on a gaming laptop.
 - **Slow frames:** long ones are worked through in short pieces, so legs don't go wrong when the game stutters. Past 0.15 seconds a crowd just falls behind for a moment.
+- **Skin:** `creatures::Skin(design)` draws a creature with a tube for its spine and each limb. `Skin(design, SkinShape::SMOOTH)` instead wraps one seamless skin over the whole body, the way clay would go over a wire frame: the body flows into each hip, shoulder, neck and tail, and each part of it bends with the bones nearest it. It's made with any arm, leg or wing that lies against the body swung out just far enough to clear the body and the other limbs, as in an X pose, and then folded back, so it never webs to them. Heads, muzzles and hands are part of the same skin, while eyes, ears and jaws stay as they are. It's drawn from both sides, so skin squeezed inside out at a tight bend still shows. It takes a few tenths of a second to make, so make it once for each design. `examples/creaturestudio/` (`creature_studio`) shows it from every side, next to the tubes.
 
 ### Creatures in 2D
 

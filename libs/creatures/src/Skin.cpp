@@ -5,9 +5,12 @@
 #include <string>
 
 #include <engine/Animator.h>
+#include <engine/DrawSettings.h>
 #include <engine/Lighting.h>
 
+#include "DetailBones.h"
 #include "SkinBuilder.h"
+#include "SmoothSkin.h"
 #include "core/Assert.h"
 
 using engine::Color;
@@ -51,35 +54,6 @@ namespace creatures
             return found;
         }
 
-        // The bone a detail moves with
-        std::size_t findBone(const Design& design, const std::vector<LimbBones>& limbs, const Detail& detail, bool isOtherSide)
-        {
-            const std::size_t lengths = design.spine.size() - 1;
-            CORE_ASSERT(lengths > 0);
-            for (const LimbBones& limb : limbs)
-            {
-                const bool isLeft = limb.pLimb->joints.back().x > 0.0f;
-                const bool isThisSide = !limb.pLimb->isMirrored || isLeft == ((detail.place.x > 0.0f) != isOtherSide);
-                if (limb.pLimb->name == detail.limb && isThisSide)
-                {
-                    const std::size_t usual = limb.count - (limb.pLimb->kind == LimbKind::NECK && limb.pLimb->hasJaw ? 2 : 1);
-                    const std::size_t part = detail.part < 0 ? usual : std::min((std::size_t)detail.part, limb.count - 1);
-                    return limb.first + part;
-                }
-            }
-            if (detail.part >= 0)
-            {
-                return std::min((std::size_t)detail.part, lengths - 1);
-            }
-            std::size_t nearest = 0;
-            for (std::size_t i = 0; i < lengths; i++)
-            {
-                const auto middle = [&design](std::size_t bone) { return engine::lerp(design.spine[bone].place, design.spine[bone + 1].place, 0.5f); };
-                nearest = distance(middle(i), detail.place) < distance(middle(nearest), detail.place) ? i : nearest;
-            }
-            return nearest;
-        }
-
         void addFoot(SkinBuilder& builder, const LimbBones& bones, Color color)
         {
             const LimbDesign& limb = *bones.pLimb;
@@ -91,76 +65,110 @@ namespace creatures
             builder.addBall(engine::makeScale({ limb.foot.y, height * 1.2f, limb.foot.x * 1.08f }) * engine::makeTranslation(middle), bones.first + bones.count - 1, color, 0.0f);
         }
 
+        void addTubes(SkinBuilder& builder, const Design& design, const std::vector<LimbBones>& bones);
+        void addDetails(SkinBuilder& builder, const Design& design, bool isSmooth);
+
         Matrix findMove(const engine::BonePlace& now, Vector3 rest)
         {
             return engine::makeTranslation(-rest) * engine::makeRotation(now.turn) * engine::makeTranslation(now.position);
         }
     }
 
-    std::vector<Skin::Part> Skin::build(const Design& design, float rounder)
+    std::vector<Skin::Part> Skin::build(const Design& design, float rounder, SkinShape shape)
     {
         SkinBuilder builder(rounder);
         if (!CORE_ASSERT(design.check().isOk()))
         {
             return {};
         }
-        SkinBuilder::Tube body;
-        for (const SpinePoint& point : design.spine)
-        {
-            body.places.push_back(point.place);
-            body.radii.push_back(point.radius);
-            body.flatness.push_back(point.flatness);
-        }
-        body.color = design.color;
-        body.under = design.belly;
-        builder.addTube(body);
         const std::vector<LimbDesign> limbs = design.getAllLimbs();
         const std::vector<LimbBones> bones = countBones(design, limbs);
-        for (const LimbBones& limb : bones)
+        std::vector<Part> parts = shape == SkinShape::SMOOTH ? makeSmoothParts(design, rounder) : std::vector<Part>{};
+        if (shape == SkinShape::TUBES)
         {
-            const bool hasColor = limb.pLimb->color.a > 0;
-            const Color color = hasColor ? limb.pLimb->color : design.color;
-            builder.addTube({ limb.pLimb->joints, limb.pLimb->radii, {}, limb.first, color, hasColor || limb.pLimb->kind == LimbKind::LEG ? color : design.belly });
-            if (limb.pLimb->kind == LimbKind::LEG && limb.pLimb->foot.x > 0.0f)
+            addTubes(builder, design, bones);
+        }
+        addDetails(builder, design, shape == SkinShape::SMOOTH);
+        for (Part& part : builder.takeParts())
+        {
+            if (!part.shape.positions.empty())
             {
-                addFoot(builder, limb, color);
+                parts.push_back(std::move(part));
             }
         }
-        for (const Detail& detail : design.details)
-        {
-            for (int side = 0; side < (detail.isMirrored ? 2 : 1); side++)
-            {
-                const std::size_t bone = findBone(design, bones, detail, side == 1);
-                const Matrix place = placeDetail(detail, side == 1);
-                switch (detail.shape)
-                {
-                    case DetailShape::BALL:
-                        builder.addBall(place, bone, detail.color);
-                        break;
-                    case DetailShape::BOX:
-                        builder.addBox(place, bone, detail.color);
-                        break;
-                    case DetailShape::CONE:
-                        builder.addCone(place, bone, detail.color);
-                        break;
-                }
-            }
-        }
-        std::vector<Part> parts = builder.takeParts();
         CORE_ASSERT(!parts.empty());
         return parts;
     }
 
-    Skin::Skin(const Design& design)
+    namespace
+    {
+        void addTubes(SkinBuilder& builder, const Design& design, const std::vector<LimbBones>& bones)
+        {
+            SkinBuilder::Tube body;
+            for (const SpinePoint& point : design.spine)
+            {
+                body.places.push_back(point.place);
+                body.radii.push_back(point.radius);
+                body.flatness.push_back(point.flatness);
+            }
+            body.color = design.color;
+            body.under = design.belly;
+            builder.addTube(body);
+            CORE_ASSERT(!body.places.empty());
+            for (const LimbBones& limb : bones)
+            {
+                const bool hasColor = limb.pLimb->color.a > 0;
+                const Color color = hasColor ? limb.pLimb->color : design.color;
+                builder.addTube({ limb.pLimb->joints, limb.pLimb->radii, {}, limb.first, color, hasColor || limb.pLimb->kind == LimbKind::LEG ? color : design.belly });
+                if (limb.pLimb->kind == LimbKind::LEG && limb.pLimb->foot.x > 0.0f)
+                {
+                    addFoot(builder, limb, color);
+                }
+            }
+            CORE_ASSERT(body.radii.size() == body.places.size());
+        }
+
+        void addDetails(SkinBuilder& builder, const Design& design, bool isSmooth)
+        {
+            CORE_ASSERT(design.spine.size() >= 2);
+            for (const Detail& detail : design.details)
+            {
+                if (isSmooth && isMeltedIn(design, detail) && !isOnJaw(design, detail))
+                {
+                    continue; // Already part of the smooth skin
+                }
+                for (int side = 0; side < (detail.isMirrored ? 2 : 1); side++)
+                {
+                    const std::size_t bone = findDetailBone(design, detail, side == 1);
+                    const Matrix place = placeDetail(detail, side == 1);
+                    switch (detail.shape)
+                    {
+                        case DetailShape::BALL:
+                            builder.addBall(place, bone, detail.color);
+                            break;
+                        case DetailShape::BOX:
+                            builder.addBox(place, bone, detail.color);
+                            break;
+                        case DetailShape::CONE:
+                            builder.addCone(place, bone, detail.color);
+                            break;
+                    }
+                }
+            }
+            CORE_ASSERT(!design.spine.empty());
+        }
+    }
+
+    Skin::Skin(const Design& design, SkinShape shape)
     {
         surface.roughness = 0.72f;
-        for (Part& part : build(design, 1.0f))
+        for (Part& part : build(design, 1.0f, shape))
         {
-            mFine.push_back({ engine::Mesh(part.shape), std::move(part.bones) });
+            mFine.push_back({ engine::Mesh(part.shape), std::move(part.bones), part.isBothSides });
         }
-        for (Part& part : build(design, 0.0f))
+        for (Part& part : build(design, 0.0f, shape))
         {
-            mCoarse.push_back({ engine::Mesh(part.shape), std::move(part.bones) });
+            mCoarse.push_back({ engine::Mesh(part.shape), std::move(part.bones), part.isBothSides });
         }
         CORE_ASSERT(!mFine.empty());
         CORE_ASSERT(!mCoarse.empty());
@@ -177,7 +185,15 @@ namespace creatures
             engine::Material material;
             material.pShader = &lighting.getAnimatedShader();
             material.surface = surface;
+            if (piece.isBothSides)
+            {
+                engine::setBothSides(true);
+            }
             engine::drawBentMesh(piece.mesh, std::span<const Matrix>(moves.data(), piece.bones.size()), transform, material);
+            if (piece.isBothSides)
+            {
+                engine::setBothSides(false);
+            }
         }
     }
 
@@ -189,6 +205,14 @@ namespace creatures
         CORE_ASSERT((int)places.size() == skeleton.getBoneCount());
         const auto find = [places, &skeleton](std::size_t bone) { return findMove(places[bone], skeleton.getRestInModel((int)bone).position); };
         drawPieces(creature.getCare() == Care::FULL ? mFine : mCoarse, creature.getTransform(), lighting, find);
+    }
+
+    void Skin::draw(std::span<const engine::BonePlace> places, const engine::Skeleton& skeleton, const Matrix& transform, const engine::Lighting& lighting, Care care) const
+    {
+        CORE_ASSERT(isLoaded());
+        CORE_ASSERT((int)places.size() == skeleton.getBoneCount());
+        const auto find = [places, &skeleton](std::size_t bone) { return findMove(places[bone], skeleton.getRestInModel((int)bone).position); };
+        drawPieces(care == Care::FULL ? mFine : mCoarse, transform, lighting, find);
     }
 
     void Skin::draw(const engine::Animator& animator, const Matrix& transform, const engine::Lighting& lighting, Care care) const

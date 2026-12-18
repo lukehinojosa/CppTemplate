@@ -35,3 +35,4 @@ add_library(creatures STATIC
 target_include_directories(creatures PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(creatures PUBLIC core cyclone engine)
 template_set_warnings(creatures)
+template_precompile(creatures)

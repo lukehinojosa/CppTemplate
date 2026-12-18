@@ -82,6 +82,12 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
+      "name": "web-check",
+      "displayName": "Web, only to check that it builds",
+      "inherits": "web",
+      "cacheVariables": { "TEMPLATE_QUICK_WEB_LINKS": "ON" }
+    },
+    {
       "name": "android",
       "displayName": "Android",
       "inherits": "base",
@@ -99,6 +105,7 @@
     { "name": "release", "configurePreset": "release" },
     { "name": "package", "configurePreset": "package" },
     { "name": "web", "configurePreset": "web" },
+    { "name": "web-check", "configurePreset": "web-check" },
     { "name": "android", "configurePreset": "android" }
   ],
   "testPresets": [

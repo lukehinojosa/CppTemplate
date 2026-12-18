@@ -50,4 +50,5 @@ target_include_directories(renderer SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/libs/vend
 target_compile_definitions(renderer PRIVATE RAYMATH_DISABLE_CPP_OPERATORS)
 target_link_libraries(renderer PRIVATE core_assert SDL3::SDL3)
 template_set_warnings(renderer)
+template_precompile(renderer)
 template_embed_shaders(renderer ${CMAKE_CURRENT_SOURCE_DIR}/shaders)

@@ -18,6 +18,14 @@ function(template_set_warnings target)
     endif()
 endfunction()
 
+# Compiles the standard headers most files use once for the whole target. Files still have to include what they use, as
+# builds without this fail otherwise.
+function(template_precompile target)
+    if(TEMPLATE_PRECOMPILE)
+        target_precompile_headers(${target} PRIVATE <algorithm> <array> <cmath> <functional> <memory> <span> <string> <utility> <vector>)
+    endif()
+endfunction()
+
 # Lets crash reports on Linux name the functions they list. Windows reads them from the .pdb file instead.
 function(template_name_functions target)
     if(UNIX AND NOT ANDROID AND NOT EMSCRIPTEN)

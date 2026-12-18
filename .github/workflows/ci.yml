@@ -53,9 +53,10 @@ jobs:
           cmake --preset release -B build/sdl3 -DTEMPLATE_GRAPHICS=sdl3
           cmake --build build/sdl3 --target app sandbox physics2d menus playground gallery platformer paths creature_garden creature_caves creature_studio echoes
 
+      # Without precompiled headers, to find files that don't include everything they use
       - name: Build with OpenGL
         run: |
-          cmake --preset release -B build/opengl -DTEMPLATE_GRAPHICS=opengl
+          cmake --preset release -B build/opengl -DTEMPLATE_GRAPHICS=opengl -DTEMPLATE_PRECOMPILE=OFF
           cmake --build build/opengl --target app sandbox physics2d menus playground gallery platformer paths creature_garden creature_caves creature_studio echoes
 
   windows:

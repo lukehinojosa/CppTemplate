@@ -75,6 +75,8 @@ CPMAddPackage(
     SYSTEM YES
     GIT_SUBMODULES_RECURSE YES
 )
+# The copy for sharing between programs, which nothing here uses
+set_target_properties(datachannel PROPERTIES EXCLUDE_FROM_ALL ON)
 template_add_license("Mbed TLS" ${mbedtls_SOURCE_DIR}/LICENSE)
 template_add_license("libdatachannel" ${libdatachannel_SOURCE_DIR}/LICENSE)
 template_add_license("libjuice" ${libdatachannel_SOURCE_DIR}/deps/libjuice/LICENSE)

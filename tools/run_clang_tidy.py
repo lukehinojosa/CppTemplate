@@ -11,11 +11,14 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OURS = re.compile(r"(libs/(?!vendor/)|app/|examples/|server/|tools/)")
+# What makes a compiler use precompiled headers, which clang-tidy can't read when another compiler made them
+PRECOMPILED = re.compile(r'\s(?:[/-](?:Yu|Fp|FI)|-include\s+|-include-pch\s+|-Xclang\s+-include-pch\s+-Xclang\s+)"?[^\s"]*cmake_pch[^\s"]*"?|\s-Winvalid-pch')
 FINDING = re.compile(r"(.+?):(\d+):\d+: (?:warning|error): (.*)")
 
 
@@ -24,6 +27,11 @@ def relative(path):
         return Path(path).resolve().relative_to(ROOT).as_posix()
     except ValueError:
         return ""
+
+
+def write_plain_commands(commands, folder):
+    plain = [{**command, "command": PRECOMPILED.sub("", command["command"])} for command in commands]
+    (Path(folder) / "compile_commands.json").write_text(json.dumps(plain), encoding="utf8")
 
 
 def main():
@@ -46,8 +54,8 @@ def main():
         print("Nothing to check")
         return 2
 
-    def check(path):
-        result = subprocess.run([tool, "-p", str(build), "--quiet", str(ROOT / path)], cwd=ROOT, capture_output=True, text=True,
+    def check(path, folder):
+        result = subprocess.run([tool, "-p", folder, "--quiet", str(ROOT / path)], cwd=ROOT, capture_output=True, text=True,
                                 encoding="utf8", errors="replace")
         found = set()
         for line in result.stdout.splitlines():
@@ -60,8 +68,9 @@ def main():
         return found
 
     problems = set()
-    with ThreadPoolExecutor(os.cpu_count()) as pool:
-        for found in pool.map(check, files):
+    with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(os.cpu_count()) as pool:
+        write_plain_commands(commands, folder)
+        for found in pool.map(lambda path: check(path, folder), files):
             problems |= found
     for path, line, what in sorted(problems):
         print(f"{path}:{line}: {what}")

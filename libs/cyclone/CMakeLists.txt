@@ -38,6 +38,7 @@ target_include_directories(cyclone PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include/c
 find_package(Threads REQUIRED)
 target_link_libraries(cyclone PUBLIC core_assert Threads::Threads)
 template_set_warnings(cyclone)
+template_precompile(cyclone)
 
 if(CYCLONE_DOUBLE_PRECISION)
     target_compile_definitions(cyclone PUBLIC CYCLONE_DOUBLE_PRECISION)

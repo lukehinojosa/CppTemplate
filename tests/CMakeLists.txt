@@ -55,6 +55,7 @@ add_executable(tests
 # raylib is only here to compare our maths and keys with its own
 target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai acoustics engine synth ui creatures creatures2d raylib doctest::doctest)
 template_set_warnings(tests)
+template_precompile(tests)
 # To check the smooth skin as it's made, before its limbs are folded back
 target_include_directories(tests PRIVATE ${CMAKE_SOURCE_DIR}/libs/creatures/src)
 
@@ -71,7 +72,13 @@ if(TARGET net_relay)
     target_link_libraries(tests PRIVATE net_relay)
 endif()
 
-add_test(NAME tests COMMAND tests)
+# Several files of tests at once where there's Python, which is quicker
+find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME tests COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tools/run_tests.py ${CMAKE_BINARY_DIR})
+else()
+    add_test(NAME tests COMMAND tests)
+endif()
 target_compile_definitions(tests PRIVATE PLAYGROUND_LEVEL="${CMAKE_SOURCE_DIR}/examples/playground/assets/playground.glb"
                            GALLERY_LEVEL="${CMAKE_SOURCE_DIR}/examples/gallery/assets/gallery.glb"
                            DOG_MOVES_FILE="${CMAKE_SOURCE_DIR}/examples/creatures/assets/dog.moves.json"

@@ -13,3 +13,4 @@ add_library(creatures2d STATIC
 target_include_directories(creatures2d PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(creatures2d PUBLIC ai core creatures engine)
 template_set_warnings(creatures2d)
+template_precompile(creatures2d)

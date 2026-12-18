@@ -235,7 +235,14 @@ if ($Audio)
 Invoke-Step "Build ($Config)" { cmake --build --preset $preset }
 if (-not $SkipTests)
 {
-    Invoke-Step 'Unit tests' { ctest --preset $preset }
+    if (Get-Command python -ErrorAction SilentlyContinue)
+    {
+        Invoke-Step 'Unit tests' { python tools\run_tests.py "build\$preset" --changed }
+    }
+    else
+    {
+        Invoke-Step 'Unit tests' { ctest --preset $preset }
+    }
 }
 
 $binDir = Join-Path $PSScriptRoot "build\$preset\bin"

@@ -664,7 +664,7 @@ From PowerShell in the repo root:
 
 | Command | What it does |
 | --- | --- |
-| `.\build.ps1` | Debug build, then the unit tests |
+| `.\build.ps1` | Debug build, then the unit tests that something changed for since they last passed |
 | `.\build.ps1 -Run` | Also starts the game |
 | `.\build.ps1 -Run -Sandbox` | Starts the sandbox example instead |
 | `.\build.ps1 -Run -Physics2D` | Starts the 2D physics example instead |
@@ -672,6 +672,8 @@ From PowerShell in the repo root:
 | `.\build.ps1 -Config Release` | Release build |
 | `.\build.ps1 -OpenGl` | Draws with OpenGL instead of Vulkan, which VR headsets need |
 | `.\build.ps1 -SkipTests` | Skips the unit tests |
+| `python tools/run_tests.py build/windows-debug` | Every unit test of a build, several at once. `--changed` leaves out those that nothing changed for |
+| `cmake --preset web-check` and `cmake --build --preset web-check` | Checks that the browser build works, in much less time. Its pages are bigger and slower, so give players the ones from `web` |
 | `.\build.ps1 -Package` | One zip to give to players, also with `-Web`; see "Giving a game to players" |
 | `.\build.ps1 -Audio` | Also makes the sounds and music again |
 | `.\build.ps1 -Web -Run` | Browser build, served on :8080 |

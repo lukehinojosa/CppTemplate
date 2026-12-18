@@ -23,4 +23,5 @@ add_library(ui STATIC
 target_include_directories(ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(ui PUBLIC engine)
 template_set_warnings(ui)
+template_precompile(ui)
 template_embed_shaders(ui ${CMAKE_CURRENT_SOURCE_DIR}/shaders)

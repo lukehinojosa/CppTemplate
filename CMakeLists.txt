@@ -26,6 +26,8 @@ option(TEMPLATE_GPU_COMPUTE "Build libs/gpu: WebGPU compute (wgpu-native on desk
 option(TEMPLATE_VIDEO "Build libs/video: looping MPEG-1 clips (downloads pl_mpeg)" ON)
 option(TEMPLATE_VR "Build VR for headsets, through OpenXR on Windows and Android and WebXR in browsers" ON)
 option(TEMPLATE_FOR_PLAYERS "Build games to give out: no console window, and saves go in the player's own folder" OFF)
+option(TEMPLATE_PRECOMPILE "Read the standard library's headers once for each library, so building is quicker" ON)
+option(TEMPLATE_QUICK_WEB_LINKS "Leave web pages bigger and slower, so checking that they build is quicker" OFF)
 option(CYCLONE_DOUBLE_PRECISION "Compile Cyclone with double instead of float" OFF)
 
 set(defaultGraphics vulkan)
@@ -50,6 +52,9 @@ if(EMSCRIPTEN)
     add_link_options(-fwasm-exceptions)
     # One list for everything: a second flag would replace this one. HEAPF32 is for raylib's web audio.
     add_link_options("-sEXPORTED_RUNTIME_METHODS=['ccall','UTF8ToString','HEAPF32']")
+    if(TEMPLATE_QUICK_WEB_LINKS)
+        add_link_options(-O1) # Skips making the finished program smaller, which takes longer than everything else
+    endif()
 endif()
 
 if(ANDROID)

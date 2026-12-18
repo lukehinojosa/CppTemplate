@@ -43,11 +43,12 @@ add_executable(tests
     GpuTests.cpp
     CreatureTests.cpp
     LifelikeTests.cpp
+    Creatures2DTests.cpp
     UrgencyTests.cpp
     PoseTests.cpp
 )
 # raylib is only here to compare our maths and keys with its own
-target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai engine synth ui creatures raylib doctest::doctest)
+target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai engine synth ui creatures creatures2d raylib doctest::doctest)
 template_set_warnings(tests)
 
 if(TARGET net_sockets)

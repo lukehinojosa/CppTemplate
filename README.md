@@ -2,7 +2,7 @@
 
 A starting point for C++20 games and simulations that runs on Windows, Linux, Android (phones and the Quest), and in the browser, phones included. It comes with raylib rendering (realistic materials, lights and shadows, baked light, reflections, ray tracing, sky, terrain) and audio, background loading, saved games, translations, 2D tilemaps and sprites, animated menus with themes, Dear ImGui tools, Cyclone physics in 3D and 2D, game AI that finds its way over any surface, an event-driven game architecture, and netcode: TCP, UDP with LAN discovery, a WebSocket relay, and online lobbies that need no server, the last two working the same on desktop and web.
 
-**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; the playground example is a level to walk around; the gallery example shows off the graphics; the platformer example is a small 2D game; the paths example has characters finding their way about odd places; the creatures example has animals with any number of legs that work out their own steps; and the unit tests cover core, net, ai, engine, synth, ui, and both physics engines.
+**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; the playground example is a level to walk around; the gallery example shows off the graphics; the platformer example is a small 2D game; the paths example has characters finding their way about odd places; the creatures example has animals with any number of legs that work out their own steps; the caves example has the same animals in 2D, climbing about a cave; and the unit tests cover core, net, ai, engine, synth, ui, and both physics engines.
 
 ## Getting started
 
@@ -29,6 +29,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `examples/platformer/` | A small 2D game with two levels made of tiles, save slots, and a choice of four languages |
 | `examples/paths/` | People, beetles and birds finding their way over stairs, round a planet, along ceilings and through the air |
 | `examples/creatures/` | Twelve animals, from a dog to a centipede and a centaur, walking over hills, walls and a planet, with sliders for their speed, size and legs, on dry, wet or icy ground, and a ball for them to follow, chase or run from |
+| `examples/creatures2d/` | The twelve animals in 2D in a cave of tiles, climbing walls and poles, jumping gaps and finding their own way about, with soft blobs, a flag in the wind and a pixel art look |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
 | `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, tilemaps and sprites, saved games, translations, crash reports, fonts, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
@@ -36,6 +37,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/core/` | Events, components, memory pools, config, timers |
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
 | `libs/creatures/` | Creatures with any number of legs that work out how to walk, climb, jump and grab. See [Creatures](#creatures). |
+| `libs/creatures2d/` | The same animals as soft bodies of points on a 2D tile map, with limbs that find their own holds. See [Creatures in 2D](#creatures-in-2d). |
 | `libs/synth/` | Builds sound effects and whole songs from code, with nothing to download or record |
 | `libs/ui/` | Menus and on-screen displays: elements, animations and themes |
 | `libs/video/` | Looping MPEG-1 video drawn as a texture; `-DTEMPLATE_VIDEO=OFF` leaves it out |
@@ -277,6 +279,24 @@ skin.draw(creature, lighting); // In drawSolids()
 - **Models from Blender:** a `creatures::Rig` takes the names of the bones in the spine and at both ends of each limb, and puts the creature's pose on the model. The model's own animations still play, and an `Animator` goes smoothly between the two.
 - **Crowds:** `updateCrowd()` uses every CPU core and goes to less trouble for those far away. 300 dogs take about 5 ms on a gaming laptop.
 - **Slow frames:** long ones are worked through in short pieces, so legs don't go wrong when the game stutters. Past 0.15 seconds a crowd just falls behind for a moment.
+
+### Creatures in 2D
+
+`libs/creatures2d` makes 2D creatures from the same designs, for side-on games on a tile map. Each body is points held together by links, with its limbs reaching for holds on the tiles and pulling it along, so it bends, slumps and gets knocked about. `examples/creatures2d/` (`creature_caves`) has all twelve in a cave to drive or watch.
+
+```cpp
+const creatures::Design design = creatures::makeAnimal("lizard");
+creatures2d::Creature lizard(design, pixelsPerMetre, feet, 628.0f); // Gravity in pixels a second, each second
+lizard.setGoal({ 1.0f, 0.0f }, 0.45f); // Which way, and how fast for its size
+lizard.update(map, physics, dt); // Each fixed step
+creatures2d::drawCreature(lizard, look);
+```
+
+- **Getting about:** legs step to the gait of the animal they come from. Climbers such as the lizard, spider, ant and centipede go up walls, along ceilings and over edges. Arms grab poles and the tops of ledges, and a person pulls up onto one at their waist. `jump()` crouches and leaps; `setLimp()` lets it fall in a heap and get up again; `knock()` sends it flying.
+- **Tiles:** the same tilemaps as 2D games, with `solid`, `platform` and `slope`, and also `pole`: `up` for one to climb and `across` for a bar to hang from.
+- **Finding a way:** `creatures2d::Ways` works out where a body of that size can go: walking, stepping up and down, dropping off edges, jumps and, for climbers, walls and ceilings. A small one squeezes through a tunnel a big one goes round. `WayFollower` steers along what `find()` gives.
+- **Soft things:** `Blob` keeps its size as it squashes, and splits in two; `Cloth` hangs and blows in the wind.
+- **Looks:** an outline, the far legs a shade darker, and turning round drawn as the body squashing through side-on. Draw into a `PixelCanvas` for pixel art.
 
 ## 2D games
 

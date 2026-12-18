@@ -13,10 +13,15 @@
 #include <cyclone/keyTable.h>
 #include <cyclone/verletRope.h>
 #include <cyclone/world.h>
+#include <creatures/Animals.h>
+#include <creatures2d/Creature.h>
+#include <creatures2d/Soft.h>
+#include <creatures2d/Ways.h>
 #include <cyclone2d/world.h>
 #include <engine/Effects.h>
 #include <engine/Level.h>
 #include <engine/SoundField.h>
+#include <engine/Tilemap.h>
 #include <ui/Canvas.h>
 #include <ui/Theme.h>
 
@@ -309,6 +314,58 @@ TEST_CASE("Once warmed up, stepping a rope never allocates")
     }
     const int allocations = gNumAllocations - before;
     CHECK(allocations == 0);
+}
+
+TEST_CASE("Once warmed up, 2D creatures, blobs, cloth and finding ways never allocate")
+{
+    engine::Tilemap map(40, 12, 16, 16);
+    engine::TileSet set;
+    set.count = 1;
+    set.columns = 1;
+    set.infos.resize(1);
+    set.infos[0].shape.isSolid = true;
+    (void)map.addTileSet(set, engine::Image());
+    const int layer = map.addLayer("rock");
+    for (int x = 0; x < map.getWidth(); x++)
+    {
+        map.setTile(layer, x, 10, { 1 });
+        map.setTile(layer, x, 11, { 1 });
+        map.setTile(layer, x, 0, { 1 });
+    }
+    std::vector<creatures2d::Creature> animals;
+    for (const char* pName : { "dog", "person", "spider", "centipede" })
+    {
+        const creatures::Design design = creatures::makeAnimal(pName);
+        animals.emplace_back(design, 20.0f / design.getHipHeight(), engine::Vector2{ 160.0f + 80.0f * (float)animals.size(), 160.0f }, 628.0f);
+        animals.back().setGoal({ 1.0f, 0.0f }, 0.6f);
+    }
+    creatures2d::Blob blob({ 100.0f, 60.0f }, 10.0f);
+    creatures2d::Cloth cloth({ 300.0f, 20.0f }, 40.0f, 60.0f, 6, 8);
+    creatures2d::Ways ways;
+    ways.build(map, animals.front().getAbilities());
+    std::vector<creatures2d::WayPoint> path;
+    path.reserve(256);
+    const creatures2d::PhysicsSettings settings;
+    const auto stepAll = [&animals, &blob, &cloth, &ways, &path, &map, &settings](int steps) {
+        for (int i = 0; i < steps; i++)
+        {
+            for (creatures2d::Creature& animal : animals)
+            {
+                animal.update(map, settings, DT);
+            }
+            animals[1].jump({ 0.0f, -1.0f });
+            animals[2].setLimp(i % 120 < 60);
+            blob.update(map, settings, DT);
+            cloth.update(map, settings, { 40.0f, 0.0f }, DT);
+            (void)ways.find({ 40.0f, 159.0f }, { 600.0f, 159.0f }, path);
+        }
+    };
+    stepAll(120);
+    const int before = gNumAllocations;
+    stepAll(240);
+    const int allocations = gNumAllocations - before;
+    CHECK(allocations == 0);
+    CHECK(path.size() > 1u);
 }
 
 TEST_CASE("Once warmed up, a menu that's being used never allocates")

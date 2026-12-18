@@ -349,7 +349,8 @@ namespace engine
             {
                 return shape;
             }
-            most = shape.isSolid || (shape.isPlatform && !most.isSolid) ? shape : most;
+            const bool isHeld = shape.pole != Pole::NONE && !most.isSolid && !most.isPlatform;
+            most = shape.isSolid || (shape.isPlatform && !most.isSolid) || isHeld ? shape : most;
         }
         CORE_ASSERT(!most.isBlock());
         CORE_ASSERT(most.left >= 0.0f && most.left <= 1.0f && most.right >= 0.0f && most.right <= 1.0f);

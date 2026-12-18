@@ -45,6 +45,8 @@ namespace engine
             TileShape shape;
             shape.isSolid = properties.get("solid").getFlag();
             shape.isPlatform = properties.get("platform").getFlag();
+            const std::string pole = properties.get("pole").getText();
+            shape.pole = pole == "up" ? Pole::UP : pole == "across" ? Pole::ACROSS : Pole::NONE;
             const std::string slope = properties.get("slope").getText();
             if (!slope.empty())
             {

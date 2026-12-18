@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "broadPhase.h"
@@ -130,7 +131,13 @@ namespace cyclone
         unsigned generateContactsOnce();
         [[nodiscard]] bool wakeTouchedSleepers(unsigned count);
         void testPair(Collider& a, Collider& b, CollisionData& data);
-        void solveJoints();
+        void prepareJoints(real duration);
+        void solveJointVelocities();
+        void solveJointPositions();
+        // Contacts and joints by turns, as each undoes some of the other's work
+        void solveTogether(real duration);
+        // Lists which bodies a joint holds together, so joined() can look a pair up
+        void findJoined();
         [[nodiscard]] bool joined(const RigidBody* a, const RigidBody* b) const;
         // Fills pairs with everything the exact tests should look at
         void findPairs();
@@ -172,7 +179,8 @@ namespace cyclone
         std::vector<PotentialContact> pairs;
         std::vector<BroadPhaseItem> items;
         std::vector<int> planes;
-        std::vector<const Joint*> activeJoints;
+        std::vector<Joint*> activeJoints;
+        std::vector<std::pair<const RigidBody*, const RigidBody*>> joinedBodies; // Sorted, and so is each pair
         std::vector<BodyIndex> bodyIndices; // Sorted by body
         std::vector<int> islands;
         std::vector<char> restless;

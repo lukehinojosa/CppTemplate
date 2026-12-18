@@ -147,6 +147,7 @@ void CreaturesGame::addHud()
     mSize = mHud.addSlider(panel, "Size", { 0.25f, 4.0f, 0.25f, 2 }, 1.0f);
     mExtra = mHud.addSlider(panel, "More pairs of legs", { 0.0f, 5.0f, 1.0f }, 0.0f);
     mMissing = mHud.addSlider(panel, "Legs missing", { 0.0f, 3.0f, 1.0f }, 0.0f);
+    mHurt = mHud.addSlider(panel, "Hurt leg", { 0.0f, 1.0f, 0.05f, 2 }, 0.0f);
     mCount = mHud.addSlider(panel, "How many", { 1.0f, (float)Herd::MOST, 1.0f }, 1.0f);
     mShowsBones = mHud.addSwitch(panel, "Show bones and footholds", false);
     mWanders = mHud.addSwitch(panel, "Does as it likes", true);
@@ -170,6 +171,10 @@ void CreaturesGame::addActs()
     mStrike = mHud.addButton(row, "Strike");
     mCarry = mHud.addButton(other, "Hold");
     mWave = mHud.addButton(other, "Wave");
+    const ui::Id knocks = mHud.addRow(panel);
+    mNudge = mHud.addButton(knocks, "Nudge");
+    mShove = mHud.addButton(knocks, "Knock over");
+    mLimp = mHud.addButton(knocks, "Go limp");
     mGait = mHud.addText(panel, "walk", "hint");
     mBallPicker = mHud.addPicker(panel, "Ball", { "None", "Leads", "Chased", "Scares" }, 0);
     mHint = mHud.addText(panel, HINTS[0], "hint");
@@ -197,6 +202,25 @@ void CreaturesGame::useActs()
         {
             mHerd.act(ACTS[i]);
         }
+    }
+}
+
+void CreaturesGame::useKnocks()
+{
+    CORE_ASSERT(!mHerd.isEmpty());
+    CORE_ASSERT(mNudge != ui::ROOT);
+    mHerd.setHurt(mHud.getValue(mHurt));
+    if (mHud.isClicked(mNudge))
+    {
+        mHerd.shove(0.8f);
+    }
+    if (mHud.isClicked(mShove))
+    {
+        mHerd.shove(2.4f);
+    }
+    if (mHud.isClicked(mLimp))
+    {
+        mHerd.goLimp();
     }
 }
 
@@ -254,6 +278,7 @@ void CreaturesGame::useHud()
         mHerd.carry();
     }
     useActs();
+    useKnocks();
     if (mHud.isClicked(mWave))
     {
         mHerd.wave();

@@ -164,13 +164,18 @@ int BoundingVolumeHierarchy::findSibling(const BoundingSphere& volume) const
     {
         return root;
     }
-    // Down whichever side would have to grow least to take it
+    // Down whichever side would have to grow least to take it. Next to a single object it needs a new sphere around both,
+    // and all of that counts, or everything would line up behind something huge such as the ground.
+    const auto findCost = [this, &volume](int child) {
+        const BoundingSphere& own = nodes[child].volume;
+        return own.getGrowth(volume) + (nodes[child].isLeaf() ? own.radius * own.radius : 0);
+    };
     int index = root;
     for (std::size_t steps = 0; steps < nodes.size() && !nodes[index].isLeaf(); steps++)
     {
         const int c0 = nodes[index].children[0];
         const int c1 = nodes[index].children[1];
-        index = nodes[c0].volume.getGrowth(volume) < nodes[c1].volume.getGrowth(volume) ? c0 : c1;
+        index = findCost(c0) < findCost(c1) ? c0 : c1;
     }
     CORE_ASSERT(nodes[index].isLeaf());
     return index;

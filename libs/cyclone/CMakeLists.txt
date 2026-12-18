@@ -11,6 +11,7 @@ add_library(cyclone STATIC
     src/fracture.cpp
     src/hull.cpp
     src/joints.cpp
+    src/jointTurning.cpp
     src/keyTable.cpp
     src/meshCollider.cpp
     src/meshContacts.cpp

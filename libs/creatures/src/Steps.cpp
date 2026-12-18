@@ -26,6 +26,7 @@ namespace creatures
         constexpr float LIGHT_HEIGHT = 2.0f; // Legs longer than this belong to something too heavy to leap along
         constexpr float HEAVY_HEIGHT = 4.0f;
         constexpr float BACK_SHARE = 0.72f; // Of the pushing that the hind legs do, going by real dogs
+        constexpr float HURT_PUSH = 0.8f; // Of its push that a leg loses when it's as hurt as can be
         constexpr float SPRINGY = 0.44f; // Shares of a step on the ground, where the body starts to fly between steps
         constexpr float STIFF = 0.54f;
         constexpr float MOST_RISE = 0.2f; // Hip heights
@@ -169,6 +170,25 @@ namespace creatures
         CORE_ASSERT(countWalking() <= (int)mLegs.size());
     }
 
+    void Steps::setHurt(int leg, float hurt)
+    {
+        if (CORE_ASSERT(leg >= 0 && leg < (int)mLegs.size()) && CORE_ASSERT(std::isfinite(hurt)))
+        {
+            mLegs[(std::size_t)leg].hurt = std::clamp(hurt, 0.0f, 1.0f);
+        }
+    }
+
+    float Steps::getGroundSeconds(int leg) const
+    {
+        const bool isLeg = CORE_ASSERT(leg >= 0 && leg < (int)mLegs.size());
+        return isLeg ? (mGroundSeconds + mAirSeconds) * getGroundShare(mLegs[(std::size_t)leg]) : mGroundSeconds;
+    }
+
+    float Steps::getAirSeconds(int leg) const
+    {
+        return mGroundSeconds + mAirSeconds - getGroundSeconds(leg);
+    }
+
     void Steps::lift(int leg)
     {
         if (!CORE_ASSERT(leg >= 0 && leg < (int)mLegs.size()) || mLegs[(std::size_t)leg].isUp)
@@ -201,10 +221,10 @@ namespace creatures
 
     void Steps::landRunning()
     {
-        const float share = getGroundShare();
+        const float usual = getGroundShare();
         const auto isBefore = [](const Leg& a, const Leg& b) { return a.pair != b.pair ? a.pair > b.pair : a.start < b.start; };
         const auto itFirst = std::min_element(mLegs.begin(), mLegs.end(), isBefore);
-        CORE_ASSERT(share > 0.0f && share < 1.0f);
+        CORE_ASSERT(usual > 0.0f && usual < 1.0f);
         if (itFirst == mLegs.end())
         {
             return;
@@ -213,6 +233,7 @@ namespace creatures
         mIsMoving = true;
         for (Leg& leg : mLegs)
         {
+            const float share = getGroundShare(leg);
             const float now = findWanted(leg, mPhase);
             leg.isUp = &leg != &*itFirst;
             leg.part = leg.isUp ? std::clamp((now - share) / (1.0f - share), 0.0f, MOST_PART) : 0.0f;
@@ -223,7 +244,8 @@ namespace creatures
     float Steps::findWanted(const Leg& leg, float phase) const
     {
         CORE_ASSERT(phase >= 0.0f && phase <= 1.0f);
-        return wrap(phase - leg.start);
+        // A leg that's down for less of the time still comes through the middle when the others expect it to
+        return wrap(phase - leg.start - (getGroundShare() - getGroundShare(leg)) * 0.5f);
     }
 
     void Steps::setOff()
@@ -238,7 +260,7 @@ namespace creatures
             float late = 0.0f;
             for (const Leg& leg : mLegs)
             {
-                late += leg.isWalking ? std::max(findWanted(leg, phase) - share, 0.0f) : 0.0f;
+                late += leg.isWalking ? std::max(findWanted(leg, phase) - getGroundShare(leg), 0.0f) : 0.0f;
             }
             if (first.isWalking && late < least - 1e-4f)
             {
@@ -251,7 +273,7 @@ namespace creatures
         {
             if (!leg.isUp)
             {
-                leg.part = std::clamp(findWanted(leg, mPhase) / share, 0.0f, 1.0f);
+                leg.part = std::clamp(findWanted(leg, mPhase) / getGroundShare(leg), 0.0f, 1.0f);
             }
         }
         CORE_ASSERT(share > 0.0f && share < 1.0f);
@@ -295,8 +317,9 @@ namespace creatures
         CORE_ASSERT(share > 0.0f && share < 1.0f);
         for (const Leg& leg : mLegs)
         {
-            const float push = !leg.isWalking ? 0.0f : mPairs != 2 ? 1.0f : leg.pair == 0 ? BACK_SHARE : 1.0f - BACK_SHARE;
-            rise += push * findPushed(findWanted(leg, mPhase), share);
+            const float usual = !leg.isWalking ? 0.0f : mPairs != 2 ? 1.0f : leg.pair == 0 ? BACK_SHARE : 1.0f - BACK_SHARE;
+            const float push = usual * (1.0f - HURT_PUSH * leg.hurt);
+            rise += push * findPushed(findWanted(leg, mPhase), getGroundShare(leg));
             strength += push;
         }
         const float most = mHeight * MOST_RISE;
@@ -315,7 +338,8 @@ namespace creatures
     void Steps::advance(Leg& leg, float dt) const
     {
         CORE_ASSERT(std::isfinite(mPhase));
-        const float share = getGroundShare();
+        const float share = getGroundShare(leg);
+        const float whole = mGroundSeconds + mAirSeconds;
         float rate = 1.0f;
         if (mIsMoving)
         {
@@ -326,10 +350,10 @@ namespace creatures
         {
             return;
         }
-        leg.part += dt * rate / (leg.isUp ? mAirSeconds : mGroundSeconds);
+        leg.part += dt * rate / (whole * (leg.isUp ? 1.0f - share : share));
         if (leg.part >= 1.0f)
         {
-            const float left = (leg.part - 1.0f) * (leg.isUp ? mAirSeconds / mGroundSeconds : mGroundSeconds / mAirSeconds);
+            const float left = (leg.part - 1.0f) * (leg.isUp ? (1.0f - share) / share : share / (1.0f - share));
             leg.isUp = !leg.isUp;
             leg.part = std::clamp(left, 0.0f, 0.5f);
         }

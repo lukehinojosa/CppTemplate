@@ -4,6 +4,7 @@
 #include <cmath>
 #include <numbers>
 
+#include <engine/Conversions.h>
 #include <engine/PathGizmos.h>
 #include <engine/Tools.h>
 
@@ -237,6 +238,15 @@ Ground Ground::make(int place)
     }
     ground.mTree = ai::TriangleTree(ground.mTriangles);
     ground.mMesh = engine::Mesh(ground.mShape);
+    std::vector<cyclone::Vector3> corners;
+    std::vector<int> indices;
+    for (const Vector3& corner : ground.mShape.positions)
+    {
+        indices.push_back((int)corners.size());
+        corners.push_back(engine::toCyclone(corner));
+    }
+    ground.mpSolid = std::make_unique<cyclone::MeshCollider>();
+    ground.mpSolid->setTriangles(corners, indices);
     ground.mStart = ground.findFloor(ground.mStart);
     CORE_ASSERT(ground.mMesh.isLoaded());
     return ground;

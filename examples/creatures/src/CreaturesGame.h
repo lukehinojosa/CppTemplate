@@ -34,6 +34,7 @@ private:
     void addActs();
     void useHud();
     void useActs();
+    void useKnocks();
     void usePointer();
     // Rolls the ball after the pointer, for them to follow, chase or run from
     void rollBall(float dt);
@@ -75,6 +76,10 @@ private:
     ui::Id mStrike = ui::ROOT;
     ui::Id mCarry = ui::ROOT;
     ui::Id mWave = ui::ROOT;
+    ui::Id mHurt = ui::ROOT;
+    ui::Id mNudge = ui::ROOT;
+    ui::Id mShove = ui::ROOT;
+    ui::Id mLimp = ui::ROOT;
     ui::Id mWanders = ui::ROOT;
     std::array<ui::Id, 4> mActs{};
     ui::Id mGait = ui::ROOT;

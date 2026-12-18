@@ -25,7 +25,11 @@ namespace cyclone
 
         bool warmStarting = true;
 
-        void resolveContacts(Contact* contacts, unsigned numContacts, real duration);
+        void resolveContacts(const Contact* contacts, unsigned numContacts, real duration);
+        // The same in steps, for solving joints in between: prepare() once, solve() once for each iteration, then finish()
+        void prepare(const Contact* contacts, unsigned numContacts, real duration);
+        void solve();
+        void finish();
         // Makes room for this many contacts, so resolving up to that many never allocates
         void reserve(std::size_t maxContacts);
 
@@ -34,6 +38,7 @@ namespace cyclone
         {
             RigidBody* body[2] = { nullptr, nullptr };
             Vector3 relative[2];
+            Matrix3 inverseInertia[2]; // In the world. Solving changes how bodies move, but not how they're turned.
             Vector3 normal;
             Vector3 tangent[2];
             real normalMass = 0;
@@ -47,6 +52,7 @@ namespace cyclone
 
         // The steps of resolveContacts(). makeRow returns false for a contact that nothing can move.
         [[nodiscard]] bool makeRow(const Contact& contact, real duration, Row& row) const;
+        void sortPrevious();
         void warmStart(Row& row) const;
         void solveRow(Row& row) const;
 
@@ -56,5 +62,6 @@ namespace cyclone
 
         std::vector<Row> rows;
         std::vector<Row> previous;
+        std::vector<unsigned> previousOrder; // By first body, so last frame's contacts are quick to find
     };
 }

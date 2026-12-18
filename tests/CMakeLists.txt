@@ -45,6 +45,7 @@ add_executable(tests
     LifelikeTests.cpp
     Creatures2DTests.cpp
     SkinTests.cpp
+    ReflexTests.cpp
     UrgencyTests.cpp
     PoseTests.cpp
 )

@@ -19,6 +19,10 @@ namespace creatures
         constexpr float WHOLE_TURN = 2.0f * std::numbers::pi_v<float>;
         constexpr float GROUND_CATCH_UP = 9.0f; // Each second, of what's left
         constexpr float BALANCE_CATCH_UP = 9.0f;
+        constexpr float SPARED = 0.6f; // How much less of it a leg that's as sore as can be carries
+        constexpr float NODDING = 2.5f; // How quickly it lifts itself off one, each beat
+        constexpr float NOD = 0.05f; // Hip heights
+        constexpr float NOD_TIP = 0.07f; // Radians
         constexpr float SHIFT_CATCH_UP = 4.0f;
         constexpr float STANCE_CATCH_UP = 2.6f; // In each beat that suits its size
         constexpr float STANCE_LETTING_GO = 1.1f; // The same once it's walking
@@ -195,19 +199,28 @@ namespace creatures
         float walking = 0.0f;
         Vector3 middle{};
         Vector3 all{};
+        float nod = 0.0f;
+        float tip = 0.0f;
         for (const Foot& foot : mFeet)
         {
-            const bool isFree = mLimbs[(std::size_t)foot.limb].job == Job::NONE;
+            const Steps::Leg& leg = mSteps.getLegs()[(std::size_t)foot.step];
+            const float isFree = mLimbs[(std::size_t)foot.limb].job == Job::NONE ? 1.0f - leg.hurt * SPARED : 0.0f;
+            // Its head and that end go up off a sore leg, and down onto a good one
+            const float favoured = leg.isWalking && !foot.isUp ? leg.hurt * mSteps.getLiveliness() : 0.0f;
+            nod += favoured;
+            tip += favoured * limitLength((foot.rest.z - mMiddle.z) / mHeight * 2.0f, 1.0f);
             const float isDown = foot.isUp ? 0.0f : 1.0f;
             support += foot.rest.x * isDown;
             down += isDown;
-            middle += isFree ? foot.rest : Vector3{};
-            walking += isFree ? 1.0f : 0.0f;
+            middle += foot.rest * isFree;
+            walking += isFree;
             all += foot.rest;
         }
         const float side = down > 0.0f && mHalfWidth > 0.0f ? limitLength(support / down / std::max(mHalfWidth, 0.001f), 1.0f) : 0.0f;
         mSupport = mpMoves != nullptr ? 0.0f : engine::lerp(mSupport, side * mSteps.getLiveliness(), catchUp(1.5f / mBeat, dt)); // Already in its movements
-        // Over the legs that are left, when some are busy
+        mNod = engine::lerp(mNod, std::min(nod, 1.0f), catchUp(NODDING / mBeat, dt));
+        mNodTip = engine::lerp(mNodTip, limitLength(tip, 1.0f), catchUp(NODDING / mBeat, dt));
+        // Over the legs that are left, when some are busy or sore
         Vector3 shift{};
         if (walking > 0.0f && walking < (float)mFeet.size())
         {
@@ -303,11 +316,11 @@ namespace creatures
         const Style& style = mDesign.style;
         const float lively = mSteps.getLiveliness();
         CORE_ASSERT(std::isfinite(mRise) && std::isfinite(mDrop.now.y));
-        const Quaternion slope = engine::fromAxisAngle(AHEAD, mSlopeAside) * engine::fromAxisAngle(ASIDE, -mSlopeForward - mPitch - sway.pitch);
+        const Quaternion slope = engine::fromAxisAngle(AHEAD, mSlopeAside) * engine::fromAxisAngle(ASIDE, -mSlopeForward - mPitch - sway.pitch - mNodTip * NOD_TIP);
         const Quaternion roll = engine::fromAxisAngle(AHEAD, engine::toRadians(style.roll) * mSupport * lively);
         Frame body;
         body.turn = engine::normalize(mPlace.turn * mLean * slope * roll);
-        const Vector3 aside = { mShift.x + sway.aside + mSupport * style.sway * mHeight, mRise + mBounce - mDrop.now.y - mDuck + sway.rise, mShift.z };
+        const Vector3 aside = { mShift.x + sway.aside + mSupport * style.sway * mHeight, mRise + mBounce - mDrop.now.y - mDuck + sway.rise + mNod * NOD * mHeight, mShift.z };
         const Vector3 middle = { 0.0f, mMiddle.y, mMiddle.z };
         body.position = mPlace.toWorld(middle + aside) - rotate(middle, body.turn);
         CORE_ASSERT(std::isfinite(dot(body.position, body.position)));

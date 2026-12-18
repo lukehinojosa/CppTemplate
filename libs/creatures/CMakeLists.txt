@@ -1,5 +1,5 @@
 # Creatures with any number of limbs that move without animations: how they're described, when and where they step, how
-# they carry their bodies, and a skin to draw them with
+# they carry their bodies, how they fall and get up, and a skin to draw them with
 add_library(creatures STATIC
     src/Animals.cpp
     src/AnimalsFourLegged.cpp
@@ -19,6 +19,8 @@ add_library(creatures STATIC
     src/Mover.cpp
     src/Moves.cpp
     src/Performance.cpp
+    src/Ragdoll.cpp
+    src/Reflexes.cpp
     src/Rig.cpp
     src/Skin.cpp
     src/BodyField.cpp
@@ -31,5 +33,5 @@ add_library(creatures STATIC
     src/Style.cpp
 )
 target_include_directories(creatures PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(creatures PUBLIC core engine)
+target_link_libraries(creatures PUBLIC core cyclone engine)
 template_set_warnings(creatures)

@@ -143,6 +143,32 @@ namespace creatures
         return CORE_ASSERT(isLimb(limb)) && mLimbs[(std::size_t)limb].hasStruckInFrame;
     }
 
+    void Creature::setHurt(int limb, float hurt)
+    {
+        if (!CORE_ASSERT(isLimb(limb)) || !CORE_ASSERT(std::isfinite(hurt)) || mLimbs[(std::size_t)limb].foot < 0)
+        {
+            return;
+        }
+        mSteps.setHurt(mFeet[(std::size_t)mLimbs[(std::size_t)limb].foot].step, hurt);
+    }
+
+    float Creature::getHurt(int limb) const
+    {
+        const int foot = CORE_ASSERT(isLimb(limb)) ? mLimbs[(std::size_t)limb].foot : -1;
+        return foot < 0 ? 0.0f : mSteps.getLegs()[(std::size_t)mFeet[(std::size_t)foot].step].hurt;
+    }
+
+    float Creature::getLameness() const
+    {
+        float hurt = 0.0f;
+        for (const Steps::Leg& leg : mSteps.getLegs())
+        {
+            hurt += leg.hurt;
+        }
+        CORE_ASSERT(std::isfinite(hurt));
+        return mFeet.empty() ? 0.0f : hurt / (float)mFeet.size();
+    }
+
     bool Creature::isBusy(int limb) const
     {
         return CORE_ASSERT(isLimb(limb)) && (mLimbs[(std::size_t)limb].job != Job::NONE || mStriker == limb);

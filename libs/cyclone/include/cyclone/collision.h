@@ -33,6 +33,9 @@ namespace cyclone
         int overlapCount = 0; // How many colliders this collider is currently overlapping
         std::uint32_t layers = DEFAULT_LAYER; // The groups it's in
         std::uint32_t touches = ALL_LAYERS; // The groups it can touch; both sides have to agree
+        int family = 0; // Those in the same one, such as the parts of one body, only touch the parts they say. 0 is none.
+        int part = 0; // Which of the family this is, from 0 to 63
+        std::uint64_t touchesParts = 0; // One bit for each part of its family it can touch; both sides have to agree
         bool isTrigger = false; // Solid to nothing. World::getEntered() and getLeft() tell what comes and goes instead.
         int id = 0; // For the game to use, such as to find which object this belongs to
 
@@ -103,10 +106,12 @@ namespace cyclone
 
     class MeshCollider;
 
-    // Whether the layers of both let them touch
+    // Whether the families and layers of both let them touch
     [[nodiscard]] inline bool canTouch(const Collider& a, const Collider& b)
     {
-        return (a.layers & b.touches) != 0 && (b.layers & a.touches) != 0;
+        const bool isKin = a.family != 0 && a.family == b.family;
+        const bool isWanted = !isKin || (((a.touchesParts >> b.part) & (b.touchesParts >> a.part) & 1) != 0);
+        return isWanted && (a.layers & b.touches) != 0 && (b.layers & a.touches) != 0;
     }
 
     // A convex polyhedron from vertices and faces in its own space (chapter 13.4.3). Centre the vertices on the

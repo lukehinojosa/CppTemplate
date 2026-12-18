@@ -18,6 +18,7 @@ namespace creatures
             int pair = 0; // Counted from the back
             int side = 0; // 1 for left, -1 for right and 0 for one in the middle
             bool isWalking = true; // Not while it's busy with something else
+            float hurt = 0.0f; // From 0 to 1
 
             bool isUp = false;
             float part = 0.5f; // How far it is through its time in the air, or its time on the ground
@@ -33,6 +34,8 @@ namespace creatures
         std::span<const Leg> getLegs() const { return mLegs; }
         // Busy legs are left out, and the others share the steps between them
         void setWalking(int leg, bool isWalking);
+        // A hurt leg limps: it's on the ground for less of each step, and pushes less
+        void setHurt(int leg, float hurt);
         // Off the ground now, whether or not it's time, such as when it can't stretch any further
         void lift(int leg);
         // Down again before it was expected
@@ -50,6 +53,10 @@ namespace creatures
         float getGroundShare() const { return mGroundSeconds / (mGroundSeconds + mAirSeconds); }
         float getGroundSeconds() const { return mGroundSeconds; }
         float getAirSeconds() const { return mAirSeconds; }
+        // The same for one leg, which is only different when it's hurt
+        float getGroundShare(const Leg& leg) const { return getGroundShare() * (1.0f - SPARED * leg.hurt); }
+        float getGroundSeconds(int leg) const;
+        float getAirSeconds(int leg) const;
         // How far through a whole step they are together, from 0 to 1
         float getPhase() const { return mPhase; }
         // Speed for the size of the legs, which styles go by
@@ -63,6 +70,8 @@ namespace creatures
         float getSpring() const;
 
     private:
+        static constexpr float SPARED = 0.5f; // Of its time on the ground that a leg loses when it's as hurt as can be
+
         void pickTimes(float speed, float longestStep);
         void placeStarts();
         void setOff();

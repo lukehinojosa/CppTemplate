@@ -441,6 +441,13 @@ namespace creatures
         return CORE_ASSERT(isLimb(limb)) ? mLimbs[(std::size_t)limb].firstBone : 0;
     }
 
+    void Creature::setPlace(const Frame& place)
+    {
+        CORE_ASSERT(std::isfinite(dot(place.position, place.position)));
+        mPlace = place;
+        mIsPlaced = false;
+    }
+
     engine::Matrix Creature::getTransform() const
     {
         return engine::makeRotation(mPlace.turn) * engine::makeTranslation(mPlace.position);

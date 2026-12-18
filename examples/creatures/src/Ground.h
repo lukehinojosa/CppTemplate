@@ -1,8 +1,10 @@
 #pragma once
 
+#include <memory>
 #include <vector>
 
 #include <ai/TriangleTree.h>
+#include <cyclone/meshCollider.h>
 #include <engine/Color.h>
 #include <engine/Math.h>
 #include <engine/Mesh.h>
@@ -19,6 +21,8 @@ public:
 
     void draw(const engine::Shader& shader) const;
     engine::RayHit cast(engine::Vector3 from, engine::Vector3 to) const;
+    // The same triangles for physics
+    cyclone::MeshCollider& getSolid() const { return *mpSolid; }
     // How well it holds feet, where 1 is dry ground
     void setGrip(float grip) { mGrip = grip; }
     float getGrip() const { return mGrip; }
@@ -47,6 +51,7 @@ private:
     std::vector<ai::Triangle> mTriangles;
     engine::Mesh mMesh;
     ai::TriangleTree mTree;
+    std::unique_ptr<cyclone::MeshCollider> mpSolid; // Stays where it is when this moves, as the world points at it
     engine::Vector3 mStart{};
     float mSize = 28.0f;
     float mGrip = 1.0f;

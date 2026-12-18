@@ -23,6 +23,12 @@ namespace
                (body->getLinearVelocity().squareMagnitude() > 0 || body->getAngularVelocity().squareMagnitude() > 0);
     }
 
+    std::pair<const RigidBody*, const RigidBody*> sortPair(const RigidBody* a, const RigidBody* b)
+    {
+        CORE_ASSERT(a != nullptr && b != nullptr);
+        return std::less<>()(b, a) ? std::pair(b, a) : std::pair(a, b);
+    }
+
     // Nothing to do when neither side can move, or both are asleep
     bool worthTesting(const Collider& a, const Collider& b)
     {
@@ -128,6 +134,7 @@ void World::reserveSpace()
     resolver.reserve(resolverType == Resolver::SEQUENTIAL ? contacts.size() : 0);
     simultaneousResolver.reserve(resolverType == Resolver::SIMULTANEOUS ? contacts.size() : 0);
     activeJoints.reserve(joints.size());
+    joinedBodies.reserve(joints.size());
     if (colliders.size() <= reservedObjects && broadPhase == reservedBroadPhase)
     {
         return;
@@ -252,6 +259,7 @@ unsigned World::generateContacts()
     }
 
     updateColliders();
+    findJoined();
 
     // Pairs of sleeping bodies aren't tested, so a sleeper touched by an awake body is woken and the contacts found
     // again; otherwise it would be pushed into its sleeping neighbours with no contact to stop it
@@ -353,14 +361,19 @@ void World::runPhysics(real duration)
     measureContacts();
     if (resolverType == Resolver::SIMULTANEOUS)
     {
-        simultaneousResolver.resolveContacts(contacts.data(), contactCount, duration);
+        solveTogether(duration);
     }
     else
     {
         resolver.resolveContacts(contacts.data(), contactCount, duration);
+        prepareJoints(duration);
+        for (unsigned i = 0; i < jointVelocityIterations; i++)
+        {
+            solveJointVelocities();
+        }
     }
     CORE_ASSERT(contactCount <= contacts.size());
-    solveJoints();
+    solveJointPositions();
     updateSleep();
     updateColliders(); // Solving moved some, and anyone asking about the world wants them where they are now
     compareTriggers();
@@ -387,25 +400,56 @@ void World::measureContacts()
     }
 }
 
-void World::solveJoints()
+void World::solveTogether(real duration)
+{
+    CORE_ASSERT(contactCount <= contacts.size());
+    CORE_ASSERT(duration >= 0);
+    prepareJoints(duration);
+    simultaneousResolver.prepare(contacts.data(), contactCount, duration);
+    // Contacts go last, so nothing is left sinking into the ground
+    const unsigned passes = std::max(simultaneousResolver.iterations, jointVelocityIterations);
+    for (unsigned toGo = passes; toGo > 0; toGo--)
+    {
+        if (toGo <= jointVelocityIterations)
+        {
+            solveJointVelocities();
+        }
+        if (toGo <= simultaneousResolver.iterations)
+        {
+            simultaneousResolver.solve();
+        }
+    }
+    simultaneousResolver.finish();
+}
+
+void World::prepareJoints(real duration)
 {
     CORE_ASSERT(jointPositionIterations > 0 || jointVelocityIterations > 0);
     activeJoints.clear();
-    for (const Joint* pJoint : joints)
+    for (Joint* pJoint : joints)
     {
         if (pJoint->prepare())
         {
+            pJoint->prepareHolding();
+            pJoint->prepareTurning(duration);
             activeJoints.push_back(pJoint);
         }
     }
-    for (unsigned i = 0; i < jointVelocityIterations; i++)
-    {
-        for (const Joint* pJoint : activeJoints)
-        {
-            pJoint->solveVelocity();
-        }
-    }
+}
 
+void World::solveJointVelocities()
+{
+    CORE_ASSERT(activeJoints.size() <= joints.size());
+    for (Joint* pJoint : activeJoints)
+    {
+        pJoint->solveTurning();
+        pJoint->solveVelocity();
+    }
+}
+
+void World::solveJointPositions()
+{
+    CORE_ASSERT(activeJoints.size() <= joints.size());
     // Each pass works from where the bodies are now, so it converges even when they have turned a long way
     for (unsigned i = 0; i < jointPositionIterations; i++)
     {
@@ -422,6 +466,21 @@ void World::solveJoints()
     }
 }
 
+void World::findJoined()
+{
+    joinedBodies.clear();
+    for (const Joint* pJoint : joints)
+    {
+        CORE_ASSERT(pJoint != nullptr);
+        if (pJoint->body[0] != nullptr && pJoint->body[1] != nullptr)
+        {
+            joinedBodies.push_back(sortPair(pJoint->body[0], pJoint->body[1]));
+        }
+    }
+    std::sort(joinedBodies.begin(), joinedBodies.end());
+    CORE_ASSERT(joinedBodies.size() <= joints.size());
+}
+
 bool World::joined(const RigidBody* a, const RigidBody* b) const
 {
     if (a == nullptr || b == nullptr)
@@ -429,14 +488,7 @@ bool World::joined(const RigidBody* a, const RigidBody* b) const
         return false;
     }
     CORE_ASSERT(a != b);
-    for (const Joint* pJoint : joints)
-    {
-        if ((pJoint->body[0] == a && pJoint->body[1] == b) || (pJoint->body[0] == b && pJoint->body[1] == a))
-        {
-            return true;
-        }
-    }
-    return false;
+    return std::binary_search(joinedBodies.begin(), joinedBodies.end(), sortPair(a, b));
 }
 
 int World::indexOf(const RigidBody* body) const

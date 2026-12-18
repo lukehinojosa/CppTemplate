@@ -28,7 +28,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `examples/gallery/` | Two rooms that show off the graphics, with a switch for each part: materials, kinds of lamp, baked light, reflections, screen effects, and ray and path tracing |
 | `examples/platformer/` | A small 2D game with two levels made of tiles, save slots, and a choice of four languages |
 | `examples/paths/` | People, beetles and birds finding their way over stairs, round a planet, along ceilings and through the air |
-| `examples/creatures/` | Twelve animals, from a dog to a centipede and a centaur, walking over hills, walls and a planet, with sliders for their speed, size and legs, on dry, wet or icy ground, and a ball for them to follow, chase or run from |
+| `examples/creatures/` | Twelve animals, from a dog to a centipede and a centaur, walking over hills, walls and a planet, with sliders for their speed, size and legs, on dry, wet or icy ground, a ball for them to follow, chase or run from, and buttons to nudge them, knock them over or make them go limp |
 | `examples/creaturestudio/` | The first step of a creature creator: any of the twelve animals in one seamless skin, in clay or painted, on a stage to look at from every side and underneath while it walks, runs, coils its spine and bends its joints as far as they go |
 | `examples/creatures2d/` | The twelve animals in 2D in a cave of tiles, climbing walls and poles, jumping gaps and finding their own way about, with soft blobs, a flag in the wind and a pixel art look |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
@@ -194,6 +194,7 @@ Whatever has no custom properties is scenery: solid, drawn and never moving. Giv
 
 ### Characters and the camera
 
+- A `cyclone::Joint` is a ball joint until you give it `limits`, for how far it turns and swings, and a `muscle`, which turns it towards `wanted` without ever pulling harder than its `strength`. Call `setRest()` with the bodies where they belong first. Colliders with the same `family` only touch each other when both agree in `touchesParts`.
 - `cyclone::Character` walks, jumps, climbs steps, slides along walls, stays on slopes, rides lifts and pushes loose things. Each step, call `move()` with the velocity you want, before `runPhysics()`. `CharacterSettings` has its height, jump and steepest slope.
 - `engine::FollowCamera` follows behind or looks through their eyes when its distance is 0, and moves in when a wall is in the way. `getWalk()` turns a stick or keys into a direction as seen by the camera. `CameraShake` is for explosions; leave it out in VR.
 
@@ -280,6 +281,8 @@ skin.draw(creature, lighting); // In drawSolids()
 - **Models from Blender:** a `creatures::Rig` takes the names of the bones in the spine and at both ends of each limb, and puts the creature's pose on the model. The model's own animations still play, and an `Animator` goes smoothly between the two.
 - **Crowds:** `updateCrowd()` uses every CPU core and goes to less trouble for those far away. 300 dogs take about 5 ms on a gaming laptop.
 - **Slow frames:** long ones are worked through in short pieces, so legs don't go wrong when the game stutters. Past 0.15 seconds a crowd just falls behind for a moment.
+- **Knocks and falls:** give each `Member` of a crowd a `creatures::Reflexes`, and call `updateReflexes()` after `updateCrowd()` with a `cyclone::World` that has the ground in it. `knock()` hits one somewhere: a light knock makes it flinch and step to catch itself, and a hard one floors it, after which it lies still for a moment and gets up. `drop()` makes it go limp. `ReflexSettings` has how hard it is to floor, how long it lies there and whether it gets up without `getUp()`. Call `quicken()` on the world once, for speed: 24 animals all falling at once take about 11 ms a frame on a gaming laptop, 100 take about 50, and those that lie still cost little. Physics isn't exact for animals with hips under about 5 cm, so make an ant bigger before knocking it over.
+- **Limping:** `creature.setHurt(limb, 0.6f)` makes a leg sore. It spends less time on the ground, only its toes rest, and the body comes up off it. From 0.9 the leg is held up and the others do the walking. Crowds slow down for it.
 - **Skin:** `creatures::Skin(design)` draws a creature with a tube for its spine and each limb. `Skin(design, SkinShape::SMOOTH)` instead wraps one seamless skin over the whole body, the way clay would go over a wire frame: the body flows into each hip, shoulder, neck and tail, and each part of it bends with the bones nearest it. It's made with any arm, leg or wing that lies against the body swung out just far enough to clear the body and the other limbs, as in an X pose, and then folded back, so it never webs to them. Heads, muzzles and hands are part of the same skin, while eyes, ears and jaws stay as they are. It's drawn from both sides, so skin squeezed inside out at a tight bend still shows. It takes a few tenths of a second to make, so make it once for each design. `examples/creaturestudio/` (`creature_studio`) shows it from every side, next to the tubes.
 
 ### Creatures in 2D

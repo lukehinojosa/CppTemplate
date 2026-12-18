@@ -714,3 +714,125 @@ TEST_CASE("A box landing off-centre on a stack rests flat instead of rocking and
     CHECK((landed.getPosition() - settled).magnitude() < 0.03f);
     CHECK(world.getAwakeCount() == 0u);
 }
+
+namespace
+{
+    // An arm a metre long, held at one end by something that can't move, and sticking out along x
+    struct Arm
+    {
+        World world;
+        RigidBody wall;
+        RigidBody body;
+        Joint joint;
+
+        Arm()
+        {
+            wall.setMass(0);
+            body.setMass(2);
+            Matrix3 inertia;
+            inertia.setBlockInertiaTensor(Vector3(0.5f, 0.05f, 0.05f), 2);
+            body.setInertiaTensor(inertia);
+            body.setPosition(Vector3(0.5f, 0, 0));
+            body.setCanSleep(false);
+            joint.set(&wall, Vector3(), &body, Vector3(-0.5f, 0, 0), 0);
+            joint.setRest();
+            world.bodies = { &wall, &body };
+            world.joints = { &joint };
+        }
+
+        // Above level, in radians
+        real getAngle() const
+        {
+            const Vector3 way = body.getDirectionInWorldSpace(Vector3(1, 0, 0));
+            return std::atan2(way.y, way.x);
+        }
+    };
+}
+
+TEST_CASE("A joint's limits stop it turning too far, and not before")
+{
+    Arm arm;
+    arm.joint.limits.isOn = true;
+    arm.joint.limits.axis = Vector3(0, 0, 1);
+    arm.joint.limits.lowest = -0.8f;
+    arm.joint.limits.highest = 0.3f;
+    arm.joint.limits.swing = 0.1f;
+    run(arm.world, 3);
+    CHECK(arm.getAngle() == doctest::Approx(-0.8).epsilon(0.05));
+
+    // Thrown up, it stops at the other end
+    arm.body.setAngularVelocity(Vector3(0, 0, 8));
+    arm.body.setLinearVelocity(Vector3(0, 0, 8) % arm.body.getPosition());
+    real highest = -1;
+    for (int i = 0; i < 60; i++)
+    {
+        arm.world.runPhysics(1.0f / 60);
+        highest = std::max(highest, arm.getAngle());
+    }
+    CHECK(highest > 0.25f);
+    CHECK(highest < 0.4f);
+
+    // And hardly goes sideways at all
+    arm.body.setAngularVelocity(Vector3(0, 6, 0));
+    for (int i = 0; i < 60; i++)
+    {
+        arm.world.runPhysics(1.0f / 60);
+        REQUIRE(std::abs(arm.body.getDirectionInWorldSpace(Vector3(1, 0, 0)).z) < 0.2f);
+    }
+}
+
+TEST_CASE("A muscle goes where it's wanted, for as long as it's strong enough")
+{
+    Arm arm;
+    arm.joint.muscle.stiffness = 2000;
+    arm.joint.muscle.damping = 60;
+    arm.joint.muscle.strength = 100;
+    run(arm.world, 2);
+    CHECK(std::abs(arm.getAngle()) < 0.02f);
+
+    const real half = 0.6f / 2;
+    arm.joint.muscle.wanted = Quaternion(std::cos(half), 0, 0, std::sin(half));
+    run(arm.world, 2);
+    CHECK(arm.getAngle() == doctest::Approx(0.6).epsilon(0.05));
+
+    // It takes about ten to hold up its weight
+    arm.joint.muscle.strength = 5;
+    arm.joint.muscle.wanted = Quaternion();
+    run(arm.world, 4);
+    CHECK(arm.getAngle() < -0.8f);
+    CHECK((arm.joint.getWorldPosition(0) - arm.joint.getWorldPosition(1)).magnitude() < 0.02f);
+}
+
+TEST_CASE("Very stiff muscles stay steady with long steps")
+{
+    Arm arm;
+    arm.joint.muscle.stiffness = 1.0e6f;
+    arm.joint.muscle.damping = 1.0e4f;
+    arm.joint.muscle.strength = 1.0e6f;
+    arm.body.setAngularVelocity(Vector3(3, 4, 5));
+    for (int i = 0; i < 100; i++)
+    {
+        arm.world.runPhysics(1.0f / 20);
+        REQUIRE(arm.body.getAngularVelocity().magnitude() < 12);
+    }
+    CHECK(std::abs(arm.getAngle()) < 0.12f);
+}
+
+TEST_CASE("Shapes of one family only touch the parts they say")
+{
+    SphereCollider one(1);
+    SphereCollider other(1);
+    CHECK(canTouch(one, other));
+    one.family = 3;
+    CHECK(canTouch(one, other));
+    other.family = 3;
+    CHECK_FALSE(canTouch(one, other));
+    one.touchesParts = 1u << 5;
+    other.part = 5;
+    CHECK_FALSE(canTouch(one, other));
+    other.touchesParts = 1;
+    CHECK(canTouch(one, other));
+    other.touchesParts = 0;
+    other.family = 4;
+    CHECK(canTouch(one, other));
+}

@@ -95,6 +95,12 @@ namespace creatures
         [[nodiscard]] bool isBusy(int limb) const;
         // Whether what it was given is out of reach, or too close to bend to
         [[nodiscard]] bool isStretched(int limb) const;
+        // How badly a leg is hurt, from 0 to 1. It limps on it, and a useless one is held up off the ground. Crowds slow down for
+        // it; without one, go by getLameness().
+        void setHurt(int limb, float hurt);
+        float getHurt(int limb) const;
+        // How much of its legs' strength it's missing, from 0 to 1
+        float getLameness() const;
         // Back to walking, or hanging
         void release(int limb);
         // How far it could reach from where it hangs now
@@ -111,6 +117,10 @@ namespace creatures
         // each limb's in turn, with a foot at the end if it has one.
         const engine::Skeleton& getSkeleton() const { return mSkeleton; }
         std::span<const engine::BonePlace> getPlaces() const { return mPlaces; }
+        // Shows it in another pose until its next update, such as one from physics
+        std::span<engine::BonePlace> changePlaces() { return mPlaces; }
+        // Where it's drawn while something else moves it. Its next update starts it standing, as after reset().
+        void setPlace(const Frame& place);
         // What those are counted from
         engine::Matrix getTransform() const;
         const Frame& getPlace() const { return mPlace; }
@@ -145,6 +155,7 @@ namespace creatures
             float delay = 0.0f; // Going up before going over
             float heelFrom = 0.0f;
             float sinceLook = 0.0f;
+            bool isSpared = false; // Held up, as it's too badly hurt to walk on
             bool isJoining = false; // Going into a step that the others are half way through
             Glide joining; // What's left between it and an act it's joining
             Feeler feeler;
@@ -213,6 +224,8 @@ namespace creatures
         void updateFeet(const Motion& motion, float dt);
         void stepFoot(Foot& foot, float dt);
         // Into the middle of a step from wherever it is, and however fast it's going
+        // Holds up legs that are no use, and lets them down once they've healed
+        void spareLegs();
         void joinStep(Foot& foot, const Steps::Leg& leg, float left, float dt);
         void standFoot(Foot& foot, float part, float dt);
         // Over the ground without lifting it
@@ -403,6 +416,8 @@ namespace creatures
         float mLastPiece = 1.0f / 60.0f; // Seconds that the last one took
         Glide mBelly; // How much higher it has to go to clear what's under it
         float mDuck = 0.0f;
+        float mNod = 0.0f; // How far it's lifting itself off a sore leg, from 0 to 1
+        float mNodTip = 0.0f; // The same, with which end it's at
         engine::Vector3 mSnout{}; // Where its nose is at rest
         float mSnoutRadius = 0.0f; // 0 without one
         std::vector<engine::Quaternion> mSpineTurns; // Of each length

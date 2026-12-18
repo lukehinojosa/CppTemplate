@@ -48,6 +48,8 @@ namespace creatures
         constexpr float DUCKING = 25.0f; // Each second, of what's left
         constexpr float RISING_AGAIN = 5.0f;
         constexpr int FITS = 6;
+        constexpr float MOST_SHOVE = 1.2f; // Hip heights a beat
+        constexpr float CATCHING_ITSELF = 0.9f; // How quickly a stumble ends, each beat
         constexpr float LEG_ROOM = 0.5f; // How far up its legs
     }
 
@@ -218,12 +220,28 @@ namespace creatures
         mGoing = {};
         mNormal = mUp;
         mIsSkidding = false;
+        mShove = {};
         mSpeed = 0.0f;
         mSeconds = 0.0f;
         mProgress = 1.0f;
         mState = State::WALKING;
         CORE_ASSERT(std::isfinite(dot(place.position, place.position)));
         CORE_ASSERT(length(mUp) > 0.5f);
+    }
+
+    void Mover::shove(Vector3 speed)
+    {
+        const float most = MOST_SHOVE * mHeight / mBeat;
+        CORE_ASSERT(std::isfinite(dot(speed, speed)));
+        CORE_ASSERT(most > 0.0f);
+        mShove += flatten(speed, mMotion.place.getUp());
+        mShove = length(mShove) > most ? normalize(mShove) * most : mShove;
+    }
+
+    void Mover::setLow(float low)
+    {
+        mLow = CORE_ASSERT(std::isfinite(low) && low >= 0.0f) ? low : 0.0f;
+        mMotion.duck = std::max(mDuck, mLow);
     }
 
     void Mover::update(Vector3 wanted, Vector3 up, const FindGround& findGround, float dt)
@@ -266,6 +284,7 @@ namespace creatures
         {
             mVelocity = (mMotion.place.position - before) / dt;
         }
+        mMotion.duck = std::max(mDuck, mLow);
         mMotion.isInAir = mState == State::LEAPING || mState == State::FALLING;
         mIsSkidding = mIsSkidding && mState == State::WALKING;
         const Vector3 up = mMotion.place.getUp();
@@ -394,12 +413,14 @@ namespace creatures
         mMotion.crouch = engine::lerp(mMotion.crouch, 0.0f, catchUp(4.0f / mBeat, dt));
         mIsBlocked = false;
         CORE_ASSERT(std::isfinite(mSpeed));
+        mShove = flatten(mShove, up) * std::exp(-dt * CATCHING_ITSELF / mBeat);
+        mShove = length(mShove) < 0.02f * mHeight / mBeat ? Vector3{} : mShove;
         if (mIsClinging)
         {
-            cling(heading * (mSpeed * dt), findGround, dt);
+            cling((heading * mSpeed + mShove) * dt, findGround, dt);
             return;
         }
-        stride(mGoing * dt, findGround, dt);
+        stride((mGoing + mShove) * dt, findGround, dt);
         CORE_ASSERT(std::isfinite(dot(mMotion.place.position, mMotion.place.position)));
     }
 
@@ -502,7 +523,7 @@ namespace creatures
         now.turn = engine::normalize(engine::fromTo(now.getUp(), up) * now.turn);
         const Vector3 moved = slide(travel, findGround);
         mIsBlocked = length(moved) < length(travel) * 0.5f;
-        mGoing = mIsSkidding ? moved / dt : mGoing;
+        mGoing = mIsSkidding ? moved / dt - mShove : mGoing;
         // Along the slope, and what's left of the way to the ground a little at a time
         const float rise = -dot(moved, mNormal) / std::max(dot(mUp, mNormal), 0.3f);
         const Vector3 next = now.position + moved + mUp * rise;

@@ -10,6 +10,7 @@
 #include <creatures/Mind.h>
 #include <creatures/Mover.h>
 #include <creatures/Moves.h>
+#include <creatures/Reflexes.h>
 #include <creatures/Rig.h>
 #include <creatures/Skin.h>
 #include <engine/Animator.h>
@@ -81,6 +82,12 @@ public:
     // Holds a leg or arm up, or lets it down again
     void carry();
     void wave();
+    // Knocks them all over the place, harder the higher it is. 1 is about as much as a person can take without falling.
+    void shove(float strength);
+    // Lets them drop where they stand, until they're dropped again
+    void goLimp();
+    // How badly one leg of each is hurt, from 0 to 1
+    void setHurt(float hurt);
 
     [[nodiscard]] bool isEmpty() const { return mMembers.empty(); }
     const creatures::Creature& getFirst() const { return mMembers.front().creature; }
@@ -101,6 +108,7 @@ private:
         std::size_t kind = 0;
         creatures::Creature creature;
         creatures::Mover mover;
+        creatures::Reflexes reflexes;
         creatures::Mind mind; // For those with movements of their own
         engine::Vector3 goal{};
         float rest = 0.0f; // Seconds left of standing about
@@ -135,6 +143,7 @@ private:
     engine::BoneMap mArms; // Of the person's animation, while its legs are worked out
     engine::Animator mActor; // Plays what the arms do
     std::vector<Kind> mKinds;
+    cyclone::World mWorld{ 8192 }; // For those that fall over. It has to outlast them.
     std::vector<Walker> mMembers;
     std::vector<creatures::Member> mCrowd;
     Ball mBall = Ball::NONE;

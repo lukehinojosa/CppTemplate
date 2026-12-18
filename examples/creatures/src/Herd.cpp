@@ -19,6 +19,7 @@ namespace
     constexpr float HARD = 0.95f; // How hard a foot comes down to raise dust
     constexpr float PUFFS = 14.0f; // From each foot each second, for how fast it slides
     constexpr float FLAT_OUT = 2.2f; // For their size
+    constexpr float SHOVE = 0.4f; // Hip heights a beat
     constexpr float LOST = -12.0f; // Metres down, where there's nothing left to land on
     constexpr const char* PERSON = "person from blender";
     constexpr const char* FILE_START = "assets/";
@@ -148,7 +149,7 @@ void Herd::addWalker(std::size_t number, const Ground& ground)
     place = ground.findFloor(place);
     creatures::MoverSettings settings;
     settings.stopsAtEdges = true;
-    Walker walker{ number, creatures::Creature(kind.design), creatures::Mover(kind.design, settings), {}, place, 0.0f, 0.0f, 0.0f, round, false, false, {}, {} };
+    Walker walker{ number, creatures::Creature(kind.design), creatures::Mover(kind.design, settings), creatures::Reflexes(kind.design), {}, place, 0.0f, 0.0f, 0.0f, round, false, false, {}, {} };
     walker.mover.place(creatures::makeFrame(place, ground.getUp(place), { std::sin(round), 0.1f, std::cos(round) }));
     const creatures::Moves* pMoves = findMoves(kind.design.name);
     if (pMoves != nullptr)
@@ -271,6 +272,8 @@ void Herd::start(const HerdSettings& settings, const Ground& ground)
 {
     mMembers.clear();
     mKinds.clear();
+    mWorld.colliders = { &ground.getSolid() };
+    creatures::quicken(mWorld);
     if (settings.who == "everyone")
     {
         for (const std::string& name : creatures::getAnimalNames())
@@ -302,6 +305,7 @@ void Herd::start(const HerdSettings& settings, const Ground& ground)
         creatures::Member member;
         member.pCreature = &walker.creature;
         member.pMover = &walker.mover;
+        member.pReflexes = &walker.reflexes;
         mCrowd.push_back(member);
     }
     CORE_ASSERT(mCrowd.size() == mMembers.size());
@@ -403,6 +407,7 @@ void Herd::update(const Ground& ground, Vector3 eye, float dt)
     }
     const creatures::FindGround findGround = [&ground](Vector3 from, Vector3 to) { return ground.cast(from, to); };
     creatures::updateCrowd(mCrowd, eye, findGround, dt);
+    creatures::updateReflexes(mCrowd, mWorld, findGround, dt);
     mActor.update(dt);
     mWaving = std::max(mWaving - dt, 0.0f);
     for (Walker& walker : mMembers)
@@ -613,6 +618,60 @@ void Herd::carry()
         }
     }
     CORE_ASSERT(!mMembers.empty());
+}
+
+void Herd::shove(float strength)
+{
+    CORE_ASSERT(strength >= 0.0f);
+    CORE_ASSERT(mCrowd.size() == mMembers.size());
+    for (std::size_t i = 0; i < mMembers.size(); i++)
+    {
+        Walker& walker = mMembers[i];
+        const creatures::Frame& now = walker.creature.getPlace();
+        const float height = walker.creature.getHipHeight();
+        const float round = pickSeconds(0, 62);
+        const Vector3 way = now.getLeft() * std::cos(round) + now.getForward() * std::sin(round);
+        const float speed = strength * SHOVE * height / walker.creature.getBeat();
+        walker.reflexes.knock(mWorld, mCrowd[i], now.toWorld({ 0.0f, height * 1.1f, 0.0f }) - way * height, way * (speed * walker.reflexes.getMass()));
+    }
+}
+
+void Herd::setHurt(float hurt)
+{
+    CORE_ASSERT(hurt >= 0.0f && hurt <= 1.0f);
+    for (Walker& walker : mMembers)
+    {
+        // The leg furthest forward on its left
+        int sore = -1;
+        float ahead = -1.0e9f;
+        for (const creatures::Creature::Foot& foot : walker.creature.getFeet())
+        {
+            const bool isLeft = foot.rest.x >= 0.0f;
+            sore = isLeft && foot.rest.z > ahead ? foot.limb : sore;
+            ahead = isLeft ? std::max(ahead, foot.rest.z) : ahead;
+        }
+        if (sore >= 0)
+        {
+            walker.creature.setHurt(sore, hurt);
+        }
+        CORE_ASSERT(sore < walker.creature.getLimbCount());
+    }
+}
+
+void Herd::goLimp()
+{
+    CORE_ASSERT(!mMembers.empty());
+    CORE_ASSERT(mCrowd.size() == mMembers.size());
+    for (std::size_t i = 0; i < mMembers.size(); i++)
+    {
+        creatures::Reflexes& reflexes = mMembers[i].reflexes;
+        const bool isLimp = reflexes.isDown() && !reflexes.settings.getsUp;
+        reflexes.settings.getsUp = isLimp;
+        if (!isLimp)
+        {
+            reflexes.drop(mWorld, mCrowd[i]);
+        }
+    }
 }
 
 void Herd::wave()

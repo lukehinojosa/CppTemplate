@@ -21,6 +21,9 @@ namespace creatures
         constexpr float LOOK_BEATS = 0.4f; // Small ones look sooner
         constexpr float SETTLED = 0.6f; // How far through a step the foot has made up its mind
         constexpr float MOST_DELAY = 0.2f; // Of a step, spent going up first when something's in the way
+        constexpr float USELESS = 0.9f; // As hurt as this, a leg isn't walked on
+        constexpr float HELD_UP = 0.32f; // Of its length
+        constexpr float ON_TOES = 0.45f; // Radians
         constexpr float MOST_HEEL = 0.8f; // Radians a foot tips onto its toes
         constexpr float TOES_UP = -0.2f;
         constexpr float OVERSTRETCHED = 0.995f;
@@ -208,7 +211,7 @@ namespace creatures
             const float apart = length(away);
             // It can step right where another has been, once that's gone
             const Steps::Leg& leg = mSteps.getLegs()[(std::size_t)other.step];
-            const bool isLeaving = mSteps.isMoving() && !other.isUp && !leg.isUp && (1.0f - leg.part) * mSteps.getGroundSeconds() < seconds;
+            const bool isLeaving = mSteps.isMoving() && !other.isUp && !leg.isUp && (1.0f - leg.part) * mSteps.getGroundSeconds(other.step) < seconds;
             if (&other == &foot || apart >= least || isLeaving)
             {
                 continue;
@@ -357,7 +360,9 @@ namespace creatures
         const float forward = dot(getStriding(), foot.place.getForward()) * mBeat / mHeight * 2.2f; // All the way at a good walk
         const float most = hasToes ? MOST_HEEL * mSteps.getLiveliness() * std::clamp(forward, 0.0f, 1.0f) : 0.0f;
         const float tipped = mpMoves != nullptr ? mPerformance.getHeel(foot.step, false, part) * std::min(mPerformance.getStride(), 1.0f) * std::clamp(forward * 2.0f, 0.0f, 1.0f) : 0.0f;
-        const float wanted = mpMoves != nullptr ? tipped : most * ease(std::clamp(part * 2.0f - 1.0f, 0.0f, 1.0f));
+        const float gone = mpMoves != nullptr ? tipped : most * ease(std::clamp(part * 2.0f - 1.0f, 0.0f, 1.0f));
+        // A hurt one only rests on its toes
+        const float wanted = std::max(gone, hasToes ? mSteps.getLegs()[(std::size_t)foot.step].hurt * ON_TOES : 0.0f);
         foot.heel = engine::lerp(foot.heel, wanted, catchUp(std::max(25.0f, 6.0f / mBeat), dt));
         CORE_ASSERT(std::isfinite(foot.heel));
     }
@@ -369,14 +374,14 @@ namespace creatures
         CORE_ASSERT(foot.isJoining);
         CORE_ASSERT(left >= 0.0f);
         // Where it would have left from, had it been walking all along
-        const Vector3 home = foot.to.position - travel * (left + mSteps.getGroundSeconds() / 2.0f);
-        foot.from = { home - travel * (mSteps.getGroundSeconds() / 2.0f + mSteps.getAirSeconds() * leg.part), foot.to.turn };
+        const Vector3 home = foot.to.position - travel * (left + mSteps.getGroundSeconds(foot.step) / 2.0f);
+        foot.from = { home - travel * (mSteps.getGroundSeconds(foot.step) / 2.0f + mSteps.getAirSeconds(foot.step) * leg.part), foot.to.turn };
         foot.heelFrom = foot.heel;
         foot.lift = findLift(foot);
         const auto find = [this, &foot, up](float part) { return engine::lerp(foot.from.position, foot.to.position, getAlong(foot, part)) + up * (foot.lift * getArch(foot, part)); };
         const Vector3 planned = find(leg.part);
         const Vector3 speed = (foot.place.position - foot.before) / mLastPiece;
-        const Vector3 plannedSpeed = (planned - find(std::max(leg.part - dt / mSteps.getAirSeconds(), 0.0f))) / dt;
+        const Vector3 plannedSpeed = (planned - find(std::max(leg.part - dt / mSteps.getAirSeconds(foot.step), 0.0f))) / dt;
         foot.slip = { foot.place.position + speed * dt - planned, speed - plannedSpeed };
         foot.isJoining = false;
     }
@@ -384,8 +389,8 @@ namespace creatures
     void Creature::stepFoot(Foot& foot, float dt)
     {
         const Steps::Leg& leg = mSteps.getLegs()[(std::size_t)foot.step];
-        const float left = (1.0f - leg.part) * mSteps.getAirSeconds();
-        const float ground = mSteps.isMoving() ? mSteps.getGroundSeconds() : 0.0f;
+        const float left = (1.0f - leg.part) * mSteps.getAirSeconds(foot.step);
+        const float ground = mSteps.isMoving() ? mSteps.getGroundSeconds(foot.step) : 0.0f;
         const Vector3 off = mpMoves != nullptr && mSteps.isMoving() ? mPlace.getForward() * (mPerformance.getMiddle(foot.step) * mHeight) : Vector3{};
         foot.slip.update({}, std::max(SLIP_CATCH_UP, SLIP_CATCH_UP_BEAT / mBeat), dt);
         CORE_ASSERT(foot.lift >= 0.0f);
@@ -551,6 +556,31 @@ namespace creatures
         return fastest;
     }
 
+    void Creature::spareLegs()
+    {
+        CORE_ASSERT(mIsPlaced);
+        CORE_ASSERT(mSteps.getLegs().size() == mFeet.size());
+        for (Foot& foot : mFeet)
+        {
+            Limb& limb = mLimbs[(std::size_t)foot.limb];
+            const bool isUseless = mSteps.getLegs()[(std::size_t)foot.step].hurt >= USELESS;
+            if (isUseless && limb.job == Job::NONE && !foot.isActing && mSteps.countWalking() > 1)
+            {
+                const float reach = limb.shape.getLength();
+                carry(foot.limb, { 0.0f, reach * HELD_UP, reach * -HELD_UP * 0.4f });
+                foot.isSpared = true;
+            }
+            else if (!isUseless && foot.isSpared)
+            {
+                foot.isSpared = false;
+                if (limb.job == Job::CARRY)
+                {
+                    release(foot.limb);
+                }
+            }
+        }
+    }
+
     void Creature::updateFeet(const Motion& motion, float dt)
     {
         CORE_ASSERT(mLongestStep > 0.0f);
@@ -558,6 +588,7 @@ namespace creatures
         {
             return;
         }
+        spareLegs();
         if (mIsFlying && !motion.isInAir)
         {
             mSteps.landAll();

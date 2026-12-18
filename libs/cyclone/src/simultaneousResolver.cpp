@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <utility>
 
 #include "core/Assert.h"
 
@@ -49,7 +51,7 @@ real SimultaneousContactResolver::effectiveMass(const Row& row, const Vector3& d
         {
             continue;
         }
-        const Vector3 rotated = body->getInverseInertiaTensorWorld().transform(row.relative[b] % direction);
+        const Vector3 rotated = row.inverseInertia[b].transform(row.relative[b] % direction);
         k += body->getInverseMass() + (rotated % row.relative[b]) * direction;
     }
     return k > 0 ? 1 / k : 0;
@@ -97,7 +99,7 @@ void SimultaneousContactResolver::applyImpulse(Row& row, const Vector3& impulse)
         }
         const Vector3 p = b == 0 ? impulse : impulse * -1;
         body->setLinearVelocity(body->getLinearVelocity() + p * body->getInverseMass());
-        body->setAngularVelocity(body->getAngularVelocity() + body->getInverseInertiaTensorWorld().transform(row.relative[b] % p));
+        body->setAngularVelocity(body->getAngularVelocity() + row.inverseInertia[b].transform(row.relative[b] % p));
     }
 }
 
@@ -126,6 +128,7 @@ bool SimultaneousContactResolver::makeRow(const Contact& contact, real duration,
         if (row.body[b] != nullptr)
         {
             row.relative[b] = contact.point - row.body[b]->getPosition();
+            row.inverseInertia[b] = movable(row.body[b]) ? row.body[b]->getInverseInertiaTensorWorld() : Matrix3();
         }
     }
     tangentsFor(row.normal, row.tangent[0], row.tangent[1]);
@@ -149,14 +152,32 @@ bool SimultaneousContactResolver::makeRow(const Contact& contact, real duration,
     return true;
 }
 
+void SimultaneousContactResolver::sortPrevious()
+{
+    previousOrder.clear();
+    for (unsigned i = 0; i < previous.size(); i++)
+    {
+        previousOrder.push_back(i);
+    }
+    std::sort(previousOrder.begin(), previousOrder.end(), [this](unsigned a, unsigned b) {
+        const RigidBody* pA = previous[a].body[0];
+        const RigidBody* pB = previous[b].body[0];
+        return pA != pB ? std::less<>()(pA, pB) : a < b;
+    });
+    CORE_ASSERT(previousOrder.size() == previous.size());
+}
+
 void SimultaneousContactResolver::warmStart(Row& row) const
 {
     CORE_ASSERT(row.normalImpulse == 0);
     CORE_ASSERT(row.body[0] != nullptr);
     // A contact between the same bodies at nearly the same spot keeps last frame's impulses
-    for (const Row& old : previous)
+    const auto isBefore = [this](unsigned index, const RigidBody* pBody) { return std::less<>()((const RigidBody*)previous[index].body[0], pBody); };
+    auto it = std::lower_bound(previousOrder.begin(), previousOrder.end(), (const RigidBody*)row.body[0], isBefore);
+    for (; it != previousOrder.end() && previous[*it].body[0] == row.body[0]; ++it)
     {
-        if (old.body[0] == row.body[0] && old.body[1] == row.body[1] && (old.localPoint - row.localPoint).squareMagnitude() < (real)0.0025)
+        const Row& old = previous[*it];
+        if (old.body[1] == row.body[1] && (old.localPoint - row.localPoint).squareMagnitude() < (real)0.0025)
         {
             row.normalImpulse = old.normalImpulse;
             row.tangentImpulse[0] = old.tangentImpulse[0];
@@ -193,14 +214,26 @@ void SimultaneousContactResolver::reserve(std::size_t maxContacts)
 {
     rows.reserve(maxContacts);
     previous.reserve(maxContacts);
+    previousOrder.reserve(maxContacts);
 }
 
-void SimultaneousContactResolver::resolveContacts(Contact* contacts, unsigned numContacts, real duration)
+void SimultaneousContactResolver::resolveContacts(const Contact* contacts, unsigned numContacts, real duration)
+{
+    CORE_ASSERT(contacts != nullptr || numContacts == 0);
+    CORE_ASSERT(std::isfinite(duration));
+    prepare(contacts, numContacts, duration);
+    for (unsigned iteration = 0; iteration < iterations; iteration++)
+    {
+        solve();
+    }
+    finish();
+}
+
+void SimultaneousContactResolver::prepare(const Contact* contacts, unsigned numContacts, real duration)
 {
     rows.clear();
     if (numContacts == 0 || duration <= 0)
     {
-        previous.clear();
         return;
     }
     if (!CORE_ASSERT(contacts != nullptr) || !CORE_ASSERT(std::isfinite(duration)))
@@ -218,18 +251,24 @@ void SimultaneousContactResolver::resolveContacts(Contact* contacts, unsigned nu
     }
     if (warmStarting)
     {
+        sortPrevious();
         for (Row& row : rows)
         {
             warmStart(row);
         }
     }
+}
+
+void SimultaneousContactResolver::solve()
+{
     // Projected Gauss-Seidel over the Jacobian rows
-    for (unsigned iteration = 0; iteration < iterations; iteration++)
+    for (Row& row : rows)
     {
-        for (Row& row : rows)
-        {
-            solveRow(row);
-        }
+        solveRow(row);
     }
-    previous = rows;
+}
+
+void SimultaneousContactResolver::finish()
+{
+    std::swap(previous, rows);
 }

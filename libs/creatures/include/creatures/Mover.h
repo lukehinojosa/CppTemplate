@@ -41,6 +41,11 @@ namespace creatures
         // nowhere to land as well.
         [[nodiscard]] bool jumpAhead(const FindGround& findGround);
 
+        // Sends it off that fast along the ground, on top of how it was going, until its steps have caught it
+        void shove(engine::Vector3 speed);
+        // Keeps its body at least so much lower than usual, in metres, such as while it gets up
+        void setLow(float low);
+
         // For Creature::update()
         const Motion& getMotion() const { return mMotion; }
         const Frame& getPlace() const { return mMotion.place; }
@@ -141,6 +146,8 @@ namespace creatures
         engine::Vector3 mNormal = { 0.0f, 1.0f, 0.0f }; // Of the ground under it
         float mGrip = 1.0f; // And how well that holds
         bool mIsSkidding = false;
+        engine::Vector3 mShove{}; // How fast it's stumbling
+        float mLow = 0.0f;
         float mSeconds = 0.0f; // In this state
         float mFront = 0.5f; // How far the body sticks out ahead
         float mBack = 0.5f;

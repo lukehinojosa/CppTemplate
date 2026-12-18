@@ -93,12 +93,13 @@ namespace
         return side;
     }
 
-    // The impulse that changes the gap between the two joint points by exactly wanted
-    Vector3 jointImpulse(const JointSide& a, const JointSide& b, const Vector3& wanted)
+    // Turns a wanted change of the gap between the two joint points into the impulse that makes it, or into nothing when
+    // no impulse can
+    Matrix3 jointMass(const JointSide& a, const JointSide& b)
     {
-        if (!CORE_ASSERT(isFinite(wanted)) || !CORE_ASSERT(a.pBody != nullptr || b.pBody != nullptr))
+        if (!CORE_ASSERT(a.pBody != nullptr || b.pBody != nullptr))
         {
-            return Vector3();
+            return Matrix3();
         }
 
         Matrix3 k;
@@ -125,9 +126,9 @@ namespace
             d[0] * (d[4] * d[8] - d[5] * d[7]) - d[1] * (d[3] * d[8] - d[5] * d[6]) + d[2] * (d[3] * d[7] - d[4] * d[6]);
         if (real_abs(determinant) < (real)1e-12)
         {
-            return Vector3();
+            return Matrix3();
         }
-        return k.inverse().transform(wanted);
+        return k.inverse();
     }
 
     Vector3 velocityAtPoint(const RigidBody* pBody, const Vector3& arm)
@@ -170,37 +171,48 @@ bool Joint::prepare() const
     return true;
 }
 
-void Joint::solveVelocity() const
+void Joint::prepareHolding()
 {
     if (!CORE_ASSERT(body[0] != body[1]))
     {
         return;
     }
-
     const JointSide a = jointSide(body[0], getWorldPosition(0));
     const JointSide b = jointSide(body[1], getWorldPosition(1));
+    inertia0 = a.inverseInertia;
+    inertia1 = b.inverseInertia;
+    arms[0] = a.arm;
+    arms[1] = b.arm;
+    holdMass = jointMass(a, b);
+    CORE_ASSERT(isFinite(arms[0]) && isFinite(arms[1]));
+}
 
+void Joint::solveVelocity() const
+{
+    CORE_ASSERT(body[0] != body[1]);
+    RigidBody* pA = body[0] != nullptr && body[0]->hasFiniteMass() ? body[0] : nullptr;
+    RigidBody* pB = body[1] != nullptr && body[1]->hasFiniteMass() ? body[1] : nullptr;
     Vector3 relativeVelocity;
-    if (b.pBody != nullptr)
+    if (pB != nullptr)
     {
-        relativeVelocity += velocityAtPoint(b.pBody, b.arm);
+        relativeVelocity += velocityAtPoint(pB, arms[1]);
     }
-    if (a.pBody != nullptr)
+    if (pA != nullptr)
     {
-        relativeVelocity -= velocityAtPoint(a.pBody, a.arm);
+        relativeVelocity -= velocityAtPoint(pA, arms[0]);
     }
 
-    const Vector3 impulse = jointImpulse(a, b, relativeVelocity);
+    const Vector3 impulse = holdMass.transform(relativeVelocity);
     CORE_ASSERT(isFinite(impulse));
-    if (a.pBody != nullptr)
+    if (pA != nullptr)
     {
-        a.pBody->setLinearVelocity(a.pBody->getLinearVelocity() + impulse * a.inverseMass);
-        a.pBody->setAngularVelocity(a.pBody->getAngularVelocity() + a.inverseInertia.transform(a.arm % impulse));
+        pA->setLinearVelocity(pA->getLinearVelocity() + impulse * pA->getInverseMass());
+        pA->setAngularVelocity(pA->getAngularVelocity() + inertia0.transform(arms[0] % impulse));
     }
-    if (b.pBody != nullptr)
+    if (pB != nullptr)
     {
-        b.pBody->setLinearVelocity(b.pBody->getLinearVelocity() - impulse * b.inverseMass);
-        b.pBody->setAngularVelocity(b.pBody->getAngularVelocity() - b.inverseInertia.transform(b.arm % impulse));
+        pB->setLinearVelocity(pB->getLinearVelocity() - impulse * pB->getInverseMass());
+        pB->setAngularVelocity(pB->getAngularVelocity() - inertia1.transform(arms[1] % impulse));
     }
 }
 
@@ -223,7 +235,7 @@ real Joint::solvePosition() const
 
     const JointSide a = jointSide(body[0], point0);
     const JointSide b = jointSide(body[1], point1);
-    const Vector3 move = jointImpulse(a, b, gap);
+    const Vector3 move = jointMass(a, b).transform(gap);
     if (a.pBody != nullptr)
     {
         a.pBody->setPosition(a.pBody->getPosition() + move * a.inverseMass);

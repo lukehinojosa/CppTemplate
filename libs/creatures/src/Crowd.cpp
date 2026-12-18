@@ -7,6 +7,7 @@
 #include <engine/Parallel.h>
 
 #include "core/Assert.h"
+#include "creatures/Reflexes.h"
 
 namespace creatures
 {
@@ -14,11 +15,16 @@ namespace creatures
     {
         constexpr float A_TURN = 1.0f / 31.0f; // Seconds that those far away wait for
         constexpr float LONGEST = 0.15f; // Seconds gone through at once, so that a slow frame doesn't make the next one slower
+        constexpr float SLOWED = 0.8f; // How much of its speed it loses when every leg is hurt
         constexpr int FEWEST = 4; // For each core, or handing them out takes longer than updating them
 
         void updateOne(Member& member, engine::Vector3 eye, const FindGround& findGround, float dt, const CrowdSettings& settings)
         {
             if (!CORE_ASSERT(member.pCreature != nullptr))
+            {
+                return;
+            }
+            if (member.pReflexes != nullptr && member.pReflexes->isDown())
             {
                 return;
             }
@@ -34,7 +40,8 @@ namespace creatures
             }
             if (member.pMover != nullptr)
             {
-                member.pMover->update(member.wanted, member.up, findGround, member.waited);
+                const bool isRising = member.pReflexes != nullptr && member.pReflexes->getFooting() == Footing::RISING;
+                member.pMover->update(isRising ? engine::Vector3{} : member.wanted * (1.0f - SLOWED * creature.getLameness()), member.up, findGround, member.waited);
             }
             creature.update(member.pMover != nullptr ? member.pMover->getMotion() : member.motion, findGround, member.waited);
             member.waited = 0.0f;

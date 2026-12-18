@@ -9,11 +9,14 @@
 
 namespace creatures
 {
+    class Reflexes;
+
     // One creature among many. With a mover it's told where to go, and without one it's told where it is.
     struct Member
     {
         Creature* pCreature = nullptr;
         Mover* pMover = nullptr;
+        Reflexes* pReflexes = nullptr; // For one that can be knocked about
         engine::Vector3 wanted{}; // Which way and how fast, for the mover
         engine::Vector3 up = { 0.0f, 1.0f, 0.0f };
         Motion motion; // Without one

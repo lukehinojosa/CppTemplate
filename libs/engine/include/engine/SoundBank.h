@@ -33,6 +33,7 @@ namespace engine
             float duck = 0.0f; // Seconds the music stays quiet under it
             float fullWithin = 1.5f; // For ones played somewhere, as in PlacedSound
             float silentPast = 40.0f;
+            SoundGroup group = SoundGroup::EFFECTS; // Which of the player's volumes it goes by
         };
 
         struct MusicSetting

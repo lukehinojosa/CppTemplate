@@ -123,6 +123,8 @@ namespace engine
         mLights.clear();
         mRooms.clear();
         mHasSun = false;
+        mSolids.clear();
+        mpSpace = nullptr;
         mScenery.setTriangles({}, {});
         mBox = {};
         mpModel.reset();
@@ -352,6 +354,7 @@ namespace engine
                 object.setPlace(object.toOwner * mObjects[(std::size_t)object.owner].place);
             }
         }
+        moveSounds();
     }
 
     void Level::sortSeen(const Lighting& lighting, const Frustum* pSeen) const

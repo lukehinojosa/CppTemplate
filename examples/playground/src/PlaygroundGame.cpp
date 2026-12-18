@@ -26,6 +26,8 @@ namespace
     constexpr float KNOCK_GAP = 0.07f;
     constexpr float FUSE_SPEED = 4.0f; // A bomb hit harder than this goes off
     constexpr float FELL_OUT = -15.0f;
+    constexpr Vector3 FLAMES = { 0.0f, 0.4f, 0.0f }; // Above the middle of a fire
+    constexpr float BESIDE = 0.25f;
 
     constexpr float ease(float t) { return t * t * (3.0f - 2.0f * t); }
 }
@@ -48,6 +50,7 @@ void PlaygroundGame::onInit()
     mLighting.shadowExtent = 26.0f;
     mLighting.shadowSharpness = 0.0f;
     mSky.ground = { 118, 138, 98, 255 };
+    getAudio().getField().setTracing(engine::EchoTracing::GRAPHICS_CARD); // The processor does it where it can't
     CORE_ASSERT(mLighting.shadowExtent > 0.0f);
 
     addSounds(getAudio());
@@ -114,9 +117,9 @@ void PlaygroundGame::addHud()
 
 void PlaygroundGame::leaveLevel()
 {
-    for (const Fire& fire : mFires)
+    for (const engine::SoundHandle fire : mFires)
     {
-        getAudio().getField().stop(fire.sound);
+        getAudio().getField().stop(fire);
     }
     for (const Mover& mover : mMovers)
     {
@@ -130,6 +133,7 @@ void PlaygroundGame::leaveLevel()
     mLit.clear();
     mEffects.clear();
     mPlayer.removeFrom(mWorld);
+    mLevel.leave(getAudio().getField().getSpace());
     mLevel.removeFrom(mWorld);
     for (Ball& ball : mBalls)
     {
@@ -151,6 +155,7 @@ void PlaygroundGame::startLevel()
         return;
     }
     mLevel.addTo(mWorld);
+    mLevel.addTo(getAudio().getField().getSpace());
     mPlayer.addTo(mWorld);
     startBalls();
     mLevel.setUpLights(mLighting);
@@ -162,7 +167,7 @@ void PlaygroundGame::startLevel()
     {
         mEffects.start("fire", pFire->getPosition());
         mEffects.start("smoke", pFire->getPosition() + Vector3{ 0.0f, 0.7f, 0.0f });
-        mFires.push_back({ pFire->getPosition(), mSounds.startAt("fire", pFire->getPosition()) });
+        mFires.push_back(mSounds.startAt("fire", pFire->getPosition() + FLAMES));
     }
     for (const engine::Light& light : mLevel.getLights())
     {
@@ -339,7 +344,7 @@ void PlaygroundGame::meetTriggers()
                                      });
         if (mover.isWanted != wasWanted)
         {
-            mSounds.playAt("door", mover.pObject->getPosition() + Vector3{ 0.0f, 1.2f, 0.0f });
+            mSounds.playAt("door", findNearSide(mover.pObject->getPosition() + Vector3{ 0.0f, 1.2f, 0.0f }));
         }
         CORE_ASSERT(mover.time >= 0.0f && mover.time <= 1.0f);
     }
@@ -404,7 +409,7 @@ void PlaygroundGame::hearKnocks()
         if (mSinceKnock > KNOCK_GAP)
         {
             mSinceKnock = 0.0f;
-            mSounds.playAt("knock", place);
+            mSounds.playAt("knock", findNearSide(place));
             if (speed > KNOCK_SPEED * 3.0f)
             {
                 mEffects.play("sparks", place, toEngine(contact.normal), 0.7f);
@@ -507,22 +512,21 @@ void PlaygroundGame::spinCoins()
     }
 }
 
+Vector3 PlaygroundGame::findNearSide(Vector3 place)
+{
+    const Vector3 ears = getHeadset().isShown() ? getHeadset().getHead().position : getCamera().position;
+    const Vector3 way = ears - place;
+    CORE_ASSERT(std::isfinite(way.x + way.y + way.z));
+    return length(way) > BESIDE ? place + normalize(way) * BESIDE : place;
+}
+
 void PlaygroundGame::updateSounds()
 {
     engine::SoundField& field = getAudio().getField();
     CORE_ASSERT(mFlickers.size() == mLevel.getLights().size());
-    const Vector3 ears = getHeadset().isShown() ? getHeadset().getHead().position : getCamera().position;
-    for (const Fire& fire : mFires)
-    {
-        // Quieter and duller from behind a wall
-        const Vector3 way = fire.place + Vector3{ 0.0f, 0.3f, 0.0f } - ears;
-        const float away = length(way);
-        const bool isHidden = away > 0.5f && mWorld.castRay(toCyclone(ears), toCyclone(way), (cyclone::real)(away - 0.4f), mPlayer.getOthers()).isHit();
-        field.setMuffled(fire.sound, isHidden ? 0.8f : 0.0f);
-    }
     for (const Mover& mover : mMovers)
     {
-        field.move(mover.sound, mover.pObject->getPosition());
+        field.move(mover.sound, findNearSide(mover.pObject->getPosition() + Vector3{ 0.0f, mover.pObject->box.highest.y + 0.2f, 0.0f }));
         const bool isMoving = std::fmod(mover.time, mover.seconds + mover.wait) < mover.seconds;
         field.setVolume(mover.sound, isMoving ? 1.0f : 0.0f);
     }

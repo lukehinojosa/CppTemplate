@@ -125,6 +125,26 @@ namespace engine::graphics
         renderer::getState().followsRays = areFollowed;
     }
 
+    unsigned int makeReader(std::size_t size)
+    {
+        return renderer::makeReader(size);
+    }
+
+    void freeReader(unsigned int reader)
+    {
+        renderer::freeReader(reader);
+    }
+
+    bool startReading(unsigned int reader, unsigned int texture)
+    {
+        return renderer::startReading(reader, texture);
+    }
+
+    bool finishReading(unsigned int reader, void* pPixels, std::size_t size)
+    {
+        return renderer::finishReading(reader, pPixels, size);
+    }
+
     bool hasTimers()
     {
         return !core::IS_ANDROID && renderer::hasTimers(); // Phone chips work on two frames at once, so they'd say far too much

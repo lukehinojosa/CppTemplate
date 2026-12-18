@@ -2,7 +2,7 @@
 
 A starting point for C++20 games and simulations that runs on Windows, Linux, Android (phones and the Quest), and in the browser, phones included. It comes with raylib rendering (realistic materials, lights and shadows, baked light, reflections, ray tracing, sky, terrain) and audio, background loading, saved games, translations, 2D tilemaps and sprites, animated menus with themes, Dear ImGui tools, Cyclone physics in 3D and 2D, game AI that finds its way over any surface, an event-driven game architecture, and netcode: TCP, UDP with LAN discovery, a WebSocket relay, and online lobbies that need no server, the last two working the same on desktop and web.
 
-**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; the playground example is a level to walk around; the gallery example shows off the graphics; the platformer example is a small 2D game; the paths example has characters finding their way about odd places; the creatures example has animals with any number of legs that work out their own steps; the caves example has the same animals in 2D, climbing about a cave; and the unit tests cover core, net, ai, engine, synth, ui, and both physics engines.
+**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; the playground example is a level to walk around; the gallery example shows off the graphics; the platformer example is a small 2D game; the paths example has characters finding their way about odd places; the creatures example has animals with any number of legs that work out their own steps; the caves example has the same animals in 2D, climbing about a cave; the echoes example has places to hear walls and echoes in; and the unit tests cover acoustics, core, net, ai, engine, synth, ui, and both physics engines.
 
 ## Getting started
 
@@ -31,12 +31,14 @@ Windows 10/11, from the repo folder in File Explorer:
 | `examples/creatures/` | Twelve animals, from a dog to a centipede and a centaur, walking over hills, walls and a planet, with sliders for their speed, size and legs, on dry, wet or icy ground, a ball for them to follow, chase or run from, and buttons to nudge them, knock them over or make them go limp |
 | `examples/creaturestudio/` | The first step of a creature creator: any of the twelve animals in one seamless skin, in clay or painted, on a stage to look at from every side and underneath while it walks, runs, coils its spine and bends its joints as far as they go |
 | `examples/creatures2d/` | The twelve animals in 2D in a cave of tiles, climbing walls and poles, jumping gaps and finding their own way about, with soft blobs, a flag in the wind and a pixel art look |
+| `examples/echoes/` | A field by a cliff, a gorge, a stone hall, a carpeted room and a cave to hear sounds in, with both ways of working out echoes to switch between and compare |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
 | `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, tilemaps and sprites, saved games, translations, crash reports, fonts, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
 | `libs/renderer/` | Direct3D 12 and Vulkan drawing, through SDL3 or our own Vulkan code, unless `TEMPLATE_GRAPHICS` is `opengl` |
 | `libs/core/` | Events, components, memory pools, config, timers |
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
+| `libs/acoustics/` | How walls hold sounds back and what echoes off them, worked out by following rays. See [Walls and echoes](#walls-and-echoes). |
 | `libs/creatures/` | Creatures with any number of legs that work out how to walk, climb, jump and grab. See [Creatures](#creatures). |
 | `libs/creatures2d/` | The same animals as soft bodies of points on a 2D tile map, with limbs that find their own holds. See [Creatures in 2D](#creatures-in-2d). |
 | `libs/synth/` | Builds sound effects and whole songs from code, with nothing to download or record |
@@ -181,6 +183,7 @@ Whatever has no custom properties is scenery: solid, drawn and never moving. Giv
 | `solid` | The shape it has for physics: `mesh`, `hull`, `box`, `ball` or `none` |
 | `trigger` | Lets everything through, but the world says what's in it |
 | `hidden` | Isn't drawn |
+| `echo` | What it's made of to sound: `stone`, `plaster`, `wood`, `metal`, `glass`, `cloth`, `earth`, `water`, or `none` to let sound through. Without it, the name of its material in Blender says, such as "old bricks" or "Wood floor", and anything else counts as plaster. |
 | `kind` and any others | For the game: `level.findKind("coin")` and `level.find("door")` find objects, and `object.getNumber("seconds", 2.0f)` reads a property. Empties work well for places such as where the player starts. |
 | `intensity` and `range` | On a light, how bright it is and how many metres it reaches |
 | `shadows` | On a light, it casts shadows |
@@ -424,7 +427,7 @@ words:
 
 What a setting does and how a menu shows it are kept apart, so a settings menu can look and be laid out in any way.
 
-`getSettings()` in a game or scene has what the player can change, by name. These are in every game, and take effect as soon as they change: `window_mode` (a window, borderless or fullscreen), `monitor`, `frame_rate`, `quality`, `resolution`, `volume`, `music`, `effects` and `rumble`. In code they're in `engine::setting::`. One that can't be changed where the game is running, such as the monitor in a browser, isn't there. Add the game's own in `onInit()`, with what each is until the player changes it:
+`getSettings()` in a game or scene has what the player can change, by name. These are in every game, and take effect as soon as they change: `window_mode` (a window, borderless or fullscreen), `monitor`, `frame_rate`, `quality`, `resolution`, `volume`, `music`, `effects`, `voices`, `surroundings`, `menu_sounds` and `rumble`. In code they're in `engine::setting::`. One that can't be changed where the game is running, such as the monitor in a browser, isn't there. Add the game's own in `onInit()`, with what each is until the player changes it:
 
 ```cpp
 getSettings().addSwitch("subtitles", true);
@@ -533,6 +536,7 @@ On Windows, games built with OpenGL (see [Direct3D 12 and Vulkan](#direct3d-12-a
 **In browsers** the same games run through WebXR, in the Quest's own browser or a desktop one with a headset connected. With `vr: enabled: true`, or the sandbox's box ticked, an "Enter VR" button appears on the page when there's a headset, as browsers only let the player start VR. The page has to be on https or localhost; `.\build.ps1 -Web -Run -Lan` serves it so a headset can open it. The page itself shows nothing of what the headset sees, and pressing the left stick stands in for the menu button, which browsers keep for themselves.
 
 - `onDraw3D()` runs once for each eye, so a game that draws through it needs no changes. `onDraw2D()` and Dear ImGui go on a panel that floats in front of the player; pointing at it works like a mouse, with the trigger to click and the stick to scroll.
+- Players can move the panel out of the way. Pointing at it or just below it shows a bar: gripping there carries it, and pushing the stick meanwhile sends it nearer or further. Gripping anywhere with the other hand too makes it bigger or smaller, by just as much as the hands move apart or together. The trigger on the button beside the bar hides it. Once moved it stays where it was put, facing the player. The menu button brings a hidden panel back in front of them, and the game doesn't see that press. `getHeadsetPanel()` has the same for games: `setShown()` (call it when a menu opens by itself, as the player may have hidden the panel), `setMovable()`, and `setMenuButton(PanelButton::TOGGLES)` to have the menu button hide the panel too.
 - On the Quest the headset also shows the panel by itself, as sharp as its screens whatever resolution the scene is drawn at. That takes it about a millisecond a frame, so a busy scene may get less sharp in return. `vr: sharp_panel: false` draws the panel along with the scene instead, and `getHeadset().setSharpPanel()` changes it at any time, as the sandbox's "Sharp panel" box does.
 - A Quest app draws less finely towards the edges of what each eye sees, where the lenses blur things anyway, and spends the time saved on the middle. `vr: foveation` is `none`, `low`, `medium` or `high`. It's `low` at first: `medium` and `high` save more time, but far edges look stepped from about 20 degrees off the middle, which shows when the player looks there without turning their head. In code it's `Quality::foveation`, and the sandbox has it in its menu.
 - With `sharp_panel` off, the Quest sharpens the whole picture a little, which makes the panel's text easier to read for about 0.2 ms a frame. `vr: sharpening: false` stops that. In code it's `Quality::sharpening`.
@@ -561,6 +565,34 @@ On Windows, games built with OpenGL (see [Direct3D 12 and Vulkan](#direct3d-12-a
 - `engine::SoundBank` plays them by name, mixed by `sounds.yaml`: volumes, varied pitch, fades between songs, and music that drops under jingles.
 - `playAt()` and `startAt()` play a sound from a place in the 3D world: louder up close and on the side it comes from. `full_within` and `silent_past` in the settings say how far it carries. The ears are wherever the camera or the headset is. `getAudio().getField()` can move, muffle or stop one that's playing.
 - `engine::LiveSound` plays a sound made up on the spot. With `synth::Roar` it makes a rocket engine that follows the throttle, which the sandbox's "Engine roar" box turns on.
+
+- `group:` in `sounds.yaml` says which volume a sound goes by: `effects` (the usual), `voices`, `surroundings` or `menus`. Each has a setting of its own, and so does music.
+
+### Walls and echoes
+
+Sounds that come from a place are held back and dulled by walls, come round corners and through doorways, and echo as the place they're in would. It starts once the sounds know what's around:
+
+```cpp
+acoustics::Space& space = getAudio().getField().getSpace();
+level.addTo(space); // After level.load(). Lifts and doors are followed as they move.
+level.leave(space); // Before loading another
+
+acoustics::Solid wall; // Or without a level
+wall.pShape = acoustics::makeBoxShape({ 4.0f, 3.0f, 0.2f });
+wall.material = acoustics::Material::WOOD;
+const std::size_t number = space.getScene().add(wall); // Move it with getScene().move()
+```
+
+Rays go out from the listener's head and bounce around. What they find is a short list of echoes, each with a direction, a delay and a loudness in low, middle and high notes, and each ear hears every echo at its own time and loudness. The clearest twelve are played one by one, each after a ray has followed its exact way, bounce by bounce. Between two cliffs that gives the same clap back again and again. The rest is a lingering sound that lasts as long as the place would make it. It comes from wherever the rays found it, such as a doorway, and stays there as the player turns their head.
+
+- `getField().setTracing()` picks what follows the rays. `PROCESSOR` is the usual and works everywhere, on a thread of its own, or a little each frame in the browser. `GRAPHICS_CARD` uses the card's ray tracing, so it needs what [Ray tracing](#ray-tracing) does, and the processor takes over where there isn't any. `NONE` turns it off.
+- Both give the same echoes, to within about 0.2 dB in the echoes example's hall. The card is for more rays: with 1024, the processor takes about 32 ms for each picture of the echoes, on its own thread, and the card takes 0.5 to 1.1 ms in every third frame while something moves, on a laptop with an RTX 3060.
+- The processor traces at least 192 rays for each picture, and up to 768 while that takes no more than a quarter of one core. `space.settings` has those as `rays`, `mostRays` and `busiest`, how many times they bounce, and `smoothing`, how many seconds echoes take to settle. `getSoundRays()` has the rays and bounces for the card. With 192 rays and no smoothing, echoes waver by 0.3 dB in the hall and 3 dB from another room. At the usual 0.4 seconds that's under 0.1 and about 0.5, less than people notice, so there's no denoiser.
+- Sounds take as long to arrive as they really would for the way they come, round corners too, so a blast 340 metres off is heard a second late, and whatever comes closer sounds higher. `getField().setDoppler()` is how much moving changes the pitch: 1 is true to life, where running past a tune at 7 metres a second bends it by a third of a semitone, and 0 keeps everything in tune. `getField().setTravelTime(false)` has them start at once, with echoes still as far behind them. Moving something or the camera somewhere else all at once makes a short gap rather than a screech.
+- Echoes are worked out 20 times a second, and 4 times while neither the listener, the sounds nor anything in the way moves. Those are blended for longer, so they waver no more. `space.settings.picturesWhenStill` changes it.
+- `getField().setEchoes()` is how loud echoes are: 1 is true to life. `setBounces()` lifts only those that come back on their own, such as off a cliff. They really are 30 to 40 dB quieter than a clap, which is hard to notice through headphones. 0 is true to life, and the echoes example starts at 0.5.
+- The 8 loudest sounds have echoes of their own. Others are still held back by walls.
+- Put a sound just outside whatever makes it, or that thing muffles it. The ground is taken care of.
 
 ## Editing while the game runs
 

@@ -258,6 +258,25 @@ namespace renderer
             copy.imageExtent = { (std::uint32_t)region.width, (std::uint32_t)region.height, 1 };
             return copy;
         }
+
+        // Into memory we can read once the card is done with this batch
+        bool copyOut(const Texture& texture, VkBuffer to)
+        {
+            Device& gpu = device();
+            endPass();
+            VkCommandBuffer commands = draws();
+            if (commands == VK_NULL_HANDLE || !CORE_ASSERT(texture.shape.samples == 1) || !CORE_ASSERT(to != VK_NULL_HANDLE))
+            {
+                return false;
+            }
+            const VkBufferImageCopy copy = describeCopy(texture, { 0, 0, texture.shape.width, texture.shape.height }, 0);
+            const VkMemoryBarrier barrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT };
+            moveLayout(commands, texture, texture.rest, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+            gpu.vk.cmdCopyImageToBuffer(commands, texture.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to, 1, &copy);
+            moveLayout(commands, texture, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, texture.rest);
+            gpu.vk.cmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+            return true;
+        }
     }
 
     Texture* findTexture(unsigned int id)
@@ -581,29 +600,81 @@ namespace renderer
     {
         Device& gpu = device();
         const Texture* pTexture = findTexture(id);
-        if (pTexture == nullptr || !CORE_ASSERT(pPixels != nullptr) || !CORE_ASSERT(pTexture->shape.samples == 1))
+        if (pTexture == nullptr || !CORE_ASSERT(pPixels != nullptr))
         {
             return false;
         }
-        endPass();
         Buffer buffer;
         buffer.size = getNumBytes(pTexture->shape.format, pTexture->shape.width, pTexture->shape.height);
-        VkCommandBuffer commands = draws();
-        if (commands == VK_NULL_HANDLE || !makeHandle(buffer, MemoryUse::READING_BACK))
+        if (!makeHandle(buffer, MemoryUse::READING_BACK))
         {
             return false;
         }
-        const VkBufferImageCopy copy = describeCopy(*pTexture, { 0, 0, pTexture->shape.width, pTexture->shape.height }, 0);
-        const VkMemoryBarrier barrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT };
-        moveLayout(commands, *pTexture, pTexture->rest, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-        gpu.vk.cmdCopyImageToBuffer(commands, pTexture->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer.buffer, 1, &copy);
-        moveLayout(commands, *pTexture, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, pTexture->rest);
-        gpu.vk.cmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
-        submit(Wait::FOR_CARD);
-        CORE_ASSERT(buffer.memory.pData != nullptr);
-        std::memcpy(pPixels, buffer.memory.pData, buffer.size);
+        const bool isCopied = copyOut(*pTexture, buffer.buffer);
+        if (isCopied)
+        {
+            submit(Wait::FOR_CARD);
+            CORE_ASSERT(buffer.memory.pData != nullptr);
+            std::memcpy(pPixels, buffer.memory.pData, buffer.size);
+        }
         gpu.vk.destroyBuffer(gpu.device, buffer.buffer, nullptr);
         giveBack(buffer.memory);
+        return isCopied;
+    }
+
+    unsigned int makeReader(std::size_t size)
+    {
+        Reader reader;
+        reader.buffer.size = size;
+        if (!CORE_ASSERT(size > 0) || !makeHandle(reader.buffer, MemoryUse::READING_BACK))
+        {
+            return 0;
+        }
+        const unsigned int id = nextId();
+        CORE_ASSERT(id != 0);
+        device().readers[id] = reader;
+        return id;
+    }
+
+    void freeReader(unsigned int id)
+    {
+        std::unordered_map<unsigned int, Reader>& readers = device().readers;
+        const auto it = readers.find(id);
+        if (it != readers.end())
+        {
+            CORE_ASSERT(it->second.buffer.buffer != VK_NULL_HANDLE);
+            release(it->second.buffer);
+            readers.erase(it);
+        }
+    }
+
+    bool startReading(unsigned int id, unsigned int texture)
+    {
+        Device& gpu = device();
+        const auto it = gpu.readers.find(id);
+        const Texture* pTexture = findTexture(texture);
+        if (it == gpu.readers.end() || !CORE_ASSERT(pTexture != nullptr) ||
+            !CORE_ASSERT(getNumBytes(pTexture->shape.format, pTexture->shape.width, pTexture->shape.height) <= it->second.buffer.size))
+        {
+            return false;
+        }
+        const bool isCopied = copyOut(*pTexture, it->second.buffer.buffer);
+        it->second.batch = isCopied ? gpu.batch : 0;
+        return isCopied;
+    }
+
+    bool finishReading(unsigned int id, void* pPixels, std::size_t size)
+    {
+        Device& gpu = device();
+        const auto it = gpu.readers.find(id);
+        if (it == gpu.readers.end() || it->second.batch == 0 || it->second.batch > gpu.finished || !CORE_ASSERT(pPixels != nullptr) ||
+            !CORE_ASSERT(size <= it->second.buffer.size))
+        {
+            return false;
+        }
+        CORE_ASSERT(it->second.buffer.memory.pData != nullptr);
+        std::memcpy(pPixels, it->second.buffer.memory.pData, size);
+        it->second.batch = 0;
         return true;
     }
 }

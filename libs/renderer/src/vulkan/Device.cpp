@@ -42,6 +42,11 @@ namespace renderer
                 freeShader(gpu.shaders.begin()->first);
             }
             // Bounded: as above
+            while (!gpu.readers.empty())
+            {
+                freeReader(gpu.readers.begin()->first);
+            }
+            // Bounded: as above
             while (!gpu.timers.empty())
             {
                 freeTimer(gpu.timers.begin()->first);

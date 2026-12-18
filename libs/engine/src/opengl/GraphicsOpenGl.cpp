@@ -154,6 +154,25 @@ namespace engine::graphics
     {
     }
 
+    unsigned int makeReader(std::size_t)
+    {
+        return 0;
+    }
+
+    void freeReader(unsigned int)
+    {
+    }
+
+    bool startReading(unsigned int, unsigned int)
+    {
+        return false;
+    }
+
+    bool finishReading(unsigned int, void*, std::size_t)
+    {
+        return false;
+    }
+
     bool hasTimers()
     {
         return platform::hasGpuTimer();

@@ -253,6 +253,13 @@ namespace renderer
         bool isMoving = false;
     };
 
+    // Where the card puts a texture for us to read
+    struct Reader
+    {
+        Buffer buffer;
+        std::uint64_t batch = 0; // Which it's written by, or 0 for none
+    };
+
     struct RayScene
     {
         std::vector<RaySolid> solids;
@@ -300,6 +307,7 @@ namespace renderer
         std::unordered_map<unsigned int, Target> targets;
         std::unordered_map<unsigned int, Shader> shaders;
         std::unordered_map<unsigned int, Timer> timers;
+        std::unordered_map<unsigned int, Reader> readers;
         std::unordered_map<unsigned int, RayShape> rayShapes;
         RayScene rayScene;
         Buffer rayScratch; // Where the card works things out while sorting

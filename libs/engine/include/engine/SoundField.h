@@ -5,41 +5,39 @@
 #include <memory>
 #include <vector>
 
+#include <acoustics/Reverb.h>
+#include <acoustics/Space.h>
+
 #include "Math.h"
-#include "Playback.h"
+#include "SoundVoice.h"
 
 namespace engine
 {
-    // A sound somewhere in the world
-    struct PlacedSound
-    {
-        Vector3 position{};
-        float volume = 1.0f;
-        float pitch = 1.0f;
-        float fullWithin = 1.5f; // Metres where it's as loud as it gets; it halves each time the distance doubles after that
-        float silentPast = 40.0f;
-        Playback playback = Playback::ONCE;
-    };
-
     struct SoundHandle
     {
         unsigned int id = 0; // 0 is none
     };
 
-    // Mixes sounds so each comes from where it is: later, quieter and duller in the ear that's further from it. Games
-    // use it through AudioManager or SoundBank. mix() is for the audio thread and everything else for the game's; they
-    // never wait for each other.
+    // What finds out how walls and echoes change sounds
+    enum class EchoTracing
+    {
+        NONE, // Sounds go straight through everything
+        PROCESSOR,
+        GRAPHICS_CARD // With many more rays. The processor does it where the card can't.
+    };
+
+    // For what's in a SoundField's space, from a matrix without any scale
+    acoustics::Place toSoundPlace(const Matrix& place);
+
+    // Mixes sounds so each comes from where it is: later, quieter and duller in the ear that's further from it. Once it's
+    // told what's around, in getSpace(), walls hold sounds back and everything echoes as that place would. Games use it
+    // through AudioManager or SoundBank. mix() is for the audio thread and everything else for the game's; they never wait
+    // for each other.
     class SoundField
     {
     public:
         static constexpr std::size_t MOST_VOICES = 32; // At once; any more don't play
-
-        // One channel, from -1 to 1
-        struct Samples
-        {
-            std::vector<float> values;
-            int sampleRate = 44100;
-        };
+        using Samples = SoundVoice::Samples;
 
         // Keeps the samples until it's done with them
         SoundHandle start(std::shared_ptr<const Samples> pSamples, const PlacedSound& sound);
@@ -49,66 +47,87 @@ namespace engine
         void move(SoundHandle handle, Vector3 position);
         void setVolume(SoundHandle handle, float volume);
         void setPitch(SoundHandle handle, float pitch);
-        // For something in the way, from 0 to 1
+        // For something in the way, from 0 to 1. Walls in getSpace() do this by themselves.
         void setMuffled(SoundHandle handle, float amount);
         [[nodiscard]] bool isPlaying(SoundHandle handle) const;
         std::size_t countPlaying() const;
 
+        // What's around that sounds bounce off and are held back by. Empty until a game or Level adds to it.
+        acoustics::Space& getSpace() { return mSpace; }
+        const acoustics::Space& getSpace() const { return mSpace; }
+        void setTracing(EchoTracing tracing) { mTracing = tracing; }
+        EchoTracing getTracing() const { return mTracing; }
+        // How loud echoes are. 1 is true to life, and 0 is none.
+        void setEchoes(float amount);
+
+        // Whether sounds take time to arrive, as they really do, so thunder comes after its flash and whatever goes by
+        // drops in pitch. Echoes come after the sound by just as much either way.
+        void setTravelTime(bool isOn) { mHasTravelTime = isOn; }
+        [[nodiscard]] bool hasTravelTime() const { return mHasTravelTime; }
+
+        // How much moving changes a sound's pitch, where it takes time to arrive: 1 is true to life, and 0 keeps all in tune
+        void setDoppler(float amount);
+        // Lifts bounces that come back on their own, such as off a cliff, as they're often too quiet to notice through
+        // headphones. 0 is true to life and 1 makes most of them nearly as loud as the sound.
+        void setBounces(float amount);
+
         // Where the ears are
         void setListener(Vector3 position, Vector3 forward, Vector3 up);
-        // Over every sound at once, such as from a menu
+        // Over every sound at once
         void setLevel(float level) { mLevel = level; }
+        // And over each group of them, such as from a menu
+        void setLevels(const std::array<float, SOUND_GROUPS>& levels) { mGroupLevels = levels; }
         // Once a frame, after moving things
-        void update();
+        void update(float dt = 1.0f / 60.0f);
 
+        // Makes room for echoes, before the first mix()
+        void prepare(int sampleRate);
         // Fills in both channels, taking turns from the left
         void mix(float* pOut, unsigned int frames, int sampleRate);
 
     private:
-        enum class State
-        {
-            FREE,
-            PLAYING,
-            STOPPING, // Fades out first, so it doesn't click
-            DONE // Waiting for the game's side to take it back
-        };
+        static constexpr unsigned int PIECE = 1024; // Frames mixed in one go
 
-        // What one ear hears
-        struct Ear
-        {
-            std::atomic<float> volume = 0.0f;
-            std::atomic<float> delay = 0.0f; // Seconds
-            std::atomic<float> brightness = 1.0f; // Hertz it's dulled above
-            // The audio thread's own
-            float volumeNow = 0.0f;
-            float delayNow = 0.0f;
-            float dulled = 0.0f;
-        };
+        SoundVoice* find(SoundHandle handle);
+        const SoundVoice* find(SoundHandle handle) const;
+        float getLevel(const SoundVoice& voice) const;
+        void traceSounds(float dt);
+        void mixAround(const acoustics::Sources& sources);
+        // What each ear hears of the lingering echo, which stays where it is as the head turns
+        void aimAround();
+        [[nodiscard]] bool isTracing() const { return mTracing != EchoTracing::NONE && mSpace.isInUse(); }
+        // Works out what each ear hears of a sound that seems to be somewhere
+        void aimEars(std::array<SoundVoice::Ear, 2>& ears, Vector3 from, float volume, float brightness, float delay) const;
+        void aim(SoundVoice& voice, float dt) const;
+        // Eases what walls do to it towards how it is now
+        void hear(SoundVoice& voice, const acoustics::Heard* pHeard, float dt) const;
+        void aimEchoes(SoundVoice& voice, const acoustics::Heard& heard) const;
+        // How long it takes to arrive
+        void aimTravel(SoundVoice& voice, float further, float dt) const;
+        void aimLate(SoundVoice& voice, const acoustics::Bands& energy, float after) const;
 
-        struct Voice
-        {
-            std::atomic<State> state = State::FREE;
-            std::atomic<float> pitch = 1.0f;
-            std::array<Ear, 2> ears;
-            std::shared_ptr<const Samples> pSamples;
-            PlacedSound sound;
-            float muffled = 0.0f;
-            unsigned int id = 0;
-            // The audio thread's own
-            double place = 0.0; // In samples
-            bool isNew = false;
-        };
-
-        Voice* find(SoundHandle handle);
-        const Voice* find(SoundHandle handle) const;
-        void aim(Voice& voice) const;
-        static void mixVoice(Voice& voice, float* pOut, unsigned int frames, int sampleRate);
-
-        std::array<Voice, MOST_VOICES> mVoices;
+        std::array<SoundVoice, MOST_VOICES> mVoices;
+        acoustics::Space mSpace;
+        acoustics::Bands mUsualLate{}; // For sounds without echoes of their own
+        acoustics::Around mAround = acoustics::EVENLY; // Where the lingering echo comes from
+        std::array<float, SOUND_GROUPS> mGroupLevels = { 1.0f, 1.0f, 1.0f, 1.0f };
         Vector3 mEars{};
         Vector3 mForward = { 0.0f, 0.0f, -1.0f };
         Vector3 mRight = { 1.0f, 0.0f, 0.0f };
         float mLevel = 1.0f;
+        float mEchoes = 1.0f;
+        bool mHasTravelTime = true;
+        float mDoppler = 1.0f;
+        float mBounces = 0.0f;
+        EchoTracing mTracing = EchoTracing::PROCESSOR;
         unsigned int mNextId = 1;
+        std::array<std::atomic<float>, acoustics::BANDS> mSeconds; // How long echoes last
+        std::array<std::array<std::atomic<float>, acoustics::WAYS>, 2> mSides; // For each ear
+
+        // The audio thread's own
+        acoustics::Reverb mReverb;
+        acoustics::Bands mSecondsNow{};
+        std::array<float, PIECE> mLate{};
+        int mReverbRate = 0;
     };
 }

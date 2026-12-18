@@ -2,10 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 #include <utility>
 
 #include "core/Assert.h"
+#include "engine/PathGizmos.h"
 
 namespace engine
 {
@@ -20,6 +20,16 @@ namespace engine
         constexpr float MUFFLED_VOLUME = 0.45f;
         constexpr float INSIDE_HEAD = 0.3f; // Metres where it stops having a side
         constexpr float LOUDEST = 0.8f; // Above this the mix is eased down rather than cut off
+        constexpr float LONGEST_WAIT = 0.06f; // Seconds that a sound is held up to find out how it echoes
+        constexpr float EASING = 0.07f; // Seconds that going behind something is spread over
+        constexpr float MOST_SIDED = 0.85f; // How much of an echo can come from one way, as a few delays alone sound thin
+        constexpr float HEARD_AS_ONE = 0.03f; // Seconds between two sounds before they start to be told apart
+        constexpr float MOST_LIFT = 0.8f;
+        constexpr float LOUDEST_ECHO = 3.0f; // Against the sound itself
+        constexpr float SUDDEN = 170.0f; // Metres a second. Anything faster is somewhere else at once, not on its way.
+        constexpr float FAR_OFF = 34.0f; // Metres, or a tenth of a second
+        constexpr float MOVED_ON = 5.0f; // Metres that make a place sound different
+        constexpr float STAYS_TRACED = 1.5f; // How much louder another has to be to take its place
 
         // Brightness is heard by how many times over it is, so it's mixed that way too
         float mixBrightness(float from, float to, float amount)
@@ -28,42 +38,41 @@ namespace engine
             return from * std::pow(to / from, amount);
         }
 
-        // How loud it still is this far away
-        float findVolume(float distance, float fullWithin, float silentPast)
+        // How much is left near where it can't be heard any more
+        float fade(float distance, float fullWithin, float silentPast)
         {
             CORE_ASSERT(fullWithin > 0.0f);
             CORE_ASSERT(distance >= 0.0f);
-            if (distance <= fullWithin)
-            {
-                return 1.0f;
-            }
-            if (distance >= silentPast)
-            {
-                return 0.0f;
-            }
-            const float left = (silentPast - distance) / (silentPast - fullWithin);
-            return fullWithin / distance * std::min(left * 2.0f, 1.0f);
+            return std::clamp((silentPast - distance) / std::max(silentPast - fullWithin, 0.01f) * 2.0f, 0.0f, 1.0f);
         }
 
-        // Between the samples either side. Before the start, and past the end of one that doesn't loop, is silence.
-        float readAt(const std::vector<float>& values, double place, bool isLooping)
+        // How loud it still is this far away
+        float findVolume(float distance, float fullWithin, float silentPast)
         {
-            const double whole = std::floor(place);
-            const float between = (float)(place - whole);
-            const long long size = (long long)values.size();
-            const auto get = [&values, size, isLooping](long long index)
-            {
-                if (index < 0 || (index >= size && !isLooping))
-                {
-                    return 0.0f;
-                }
-                return values[(std::size_t)(index % size)];
-            };
-            const long long first = (long long)whole;
-            return lerp(get(first), get(first + 1), between);
+            return distance <= fullWithin ? 1.0f : fullWithin / distance * fade(distance, fullWithin, silentPast);
         }
 
-        float ease(float value)
+        struct Tone
+        {
+            float volume = 0.0f;
+            float brightness = BRIGHT;
+        };
+
+        // The nearest to these bands that a volume and a brightness can get
+        Tone findTone(const acoustics::Bands& energy)
+        {
+            CORE_ASSERT(energy[0] >= 0.0f && energy[1] >= 0.0f && energy[2] >= 0.0f);
+            const float volume = std::sqrt((energy[0] + energy[1]) * 0.5f);
+            if (volume <= 1e-6f)
+            {
+                return {};
+            }
+            const float high = std::clamp(std::sqrt(energy[2]) / volume, 0.03f, 1.0f);
+            const float brightness = high > 0.97f ? BRIGHT : acoustics::BAND_HERTZ[2] / std::sqrt(1.0f / (high * high) - 1.0f);
+            return { volume, std::min(brightness, BRIGHT) };
+        }
+
+        float limit(float value)
         {
             const float size = std::abs(value);
             if (size <= LOUDEST)
@@ -73,11 +82,23 @@ namespace engine
             constexpr float ROOM = 1.0f - LOUDEST;
             return std::copysign(LOUDEST + ROOM * std::tanh((size - LOUDEST) / ROOM), value);
         }
+
+        bool isGoing(const SoundVoice& voice)
+        {
+            const SoundVoice::State state = voice.state.load(std::memory_order_acquire);
+            return state == SoundVoice::State::PLAYING || state == SoundVoice::State::WAITING;
+        }
     }
 
-    const SoundField::Voice* SoundField::find(SoundHandle handle) const
+    acoustics::Place toSoundPlace(const Matrix& place)
     {
-        for (const Voice& voice : mVoices)
+        CORE_ASSERT(std::abs(place.m0 * place.m0 + place.m1 * place.m1 + place.m2 * place.m2 - 1.0f) < 0.01f);
+        return { { place.m12, place.m13, place.m14 }, { place.m0, place.m1, place.m2 }, { place.m4, place.m5, place.m6 }, { place.m8, place.m9, place.m10 } };
+    }
+
+    const SoundVoice* SoundField::find(SoundHandle handle) const
+    {
+        for (const SoundVoice& voice : mVoices)
         {
             if (handle.id != 0 && voice.id == handle.id)
             {
@@ -87,9 +108,9 @@ namespace engine
         return nullptr;
     }
 
-    SoundField::Voice* SoundField::find(SoundHandle handle)
+    SoundVoice* SoundField::find(SoundHandle handle)
     {
-        return const_cast<Voice*>(std::as_const(*this).find(handle));
+        return const_cast<SoundVoice*>(std::as_const(*this).find(handle));
     }
 
     SoundHandle SoundField::start(std::shared_ptr<const Samples> pSamples, const PlacedSound& sound)
@@ -99,21 +120,37 @@ namespace engine
             return {};
         }
         const bool isHeard = sound.playback == Playback::LOOP || distance(sound.position, mEars) < sound.silentPast;
-        for (Voice& voice : mVoices)
+        for (SoundVoice& voice : mVoices)
         {
-            if (!isHeard || voice.state.load(std::memory_order_acquire) != State::FREE)
+            if (!isHeard || voice.state.load(std::memory_order_acquire) != SoundVoice::State::FREE)
             {
                 continue;
             }
             voice.pSamples = std::move(pSamples);
             voice.sound = sound;
+            voice.left = { 1.0f, 1.0f, 1.0f };
+            voice.aside = {};
+            voice.away = distance(sound.position, mEars);
+            voice.route = voice.away;
+            voice.firstRoute = voice.away;
+            voice.lateAfter = 0.0f;
+            voice.sinceLate = 0.0f;
+            voice.hasOwnLate = false;
+            voice.before = sound.position;
+            voice.heardFrom = mEars;
             voice.muffled = 0.0f;
+            voice.waited = 0.0f;
+            voice.hasHeard = false;
             voice.id = mNextId;
             voice.place = 0.0;
             voice.isNew = true;
-            aim(voice);
+            for (SoundVoice::Echo& echo : voice.echoes)
+            {
+                echo.id.store(0, std::memory_order_relaxed);
+            }
+            aim(voice, 0.0f);
             mNextId++;
-            voice.state.store(State::PLAYING, std::memory_order_release);
+            voice.state.store(isTracing() ? SoundVoice::State::WAITING : SoundVoice::State::PLAYING, std::memory_order_release);
             return { voice.id };
         }
         return {};
@@ -121,17 +158,20 @@ namespace engine
 
     void SoundField::stop(SoundHandle handle)
     {
-        if (Voice* pVoice = find(handle))
+        if (SoundVoice* pVoice = find(handle))
         {
-            State expected = State::PLAYING;
-            pVoice->state.compare_exchange_strong(expected, State::STOPPING);
+            SoundVoice::State expected = SoundVoice::State::PLAYING;
+            if (!pVoice->state.compare_exchange_strong(expected, SoundVoice::State::STOPPING) && expected == SoundVoice::State::WAITING)
+            {
+                pVoice->state.store(SoundVoice::State::DONE, std::memory_order_release); // It was never heard
+            }
             pVoice->id = 0;
         }
     }
 
     void SoundField::stopAll()
     {
-        for (const Voice& voice : mVoices)
+        for (const SoundVoice& voice : mVoices)
         {
             stop({ voice.id });
         }
@@ -139,7 +179,7 @@ namespace engine
 
     void SoundField::move(SoundHandle handle, Vector3 position)
     {
-        Voice* pVoice = find(handle);
+        SoundVoice* pVoice = find(handle);
         if (pVoice != nullptr && CORE_ASSERT(std::isfinite(position.x + position.y + position.z)))
         {
             pVoice->sound.position = position;
@@ -148,7 +188,7 @@ namespace engine
 
     void SoundField::setVolume(SoundHandle handle, float volume)
     {
-        Voice* pVoice = find(handle);
+        SoundVoice* pVoice = find(handle);
         if (pVoice != nullptr && CORE_ASSERT(volume >= 0.0f))
         {
             pVoice->sound.volume = volume;
@@ -157,7 +197,7 @@ namespace engine
 
     void SoundField::setPitch(SoundHandle handle, float pitch)
     {
-        Voice* pVoice = find(handle);
+        SoundVoice* pVoice = find(handle);
         if (pVoice != nullptr && CORE_ASSERT(pitch > 0.0f))
         {
             pVoice->sound.pitch = pitch;
@@ -166,22 +206,45 @@ namespace engine
 
     void SoundField::setMuffled(SoundHandle handle, float amount)
     {
-        if (Voice* pVoice = find(handle))
+        if (SoundVoice* pVoice = find(handle))
         {
             pVoice->muffled = std::clamp(amount, 0.0f, 1.0f);
         }
     }
 
+    void SoundField::setEchoes(float amount)
+    {
+        if (CORE_ASSERT(std::isfinite(amount)))
+        {
+            mEchoes = std::clamp(amount, 0.0f, 1.0f);
+        }
+    }
+
     bool SoundField::isPlaying(SoundHandle handle) const
     {
-        const Voice* pVoice = find(handle);
-        return pVoice != nullptr && pVoice->state.load(std::memory_order_acquire) == State::PLAYING;
+        const SoundVoice* pVoice = find(handle);
+        return pVoice != nullptr && isGoing(*pVoice);
     }
 
     std::size_t SoundField::countPlaying() const
     {
-        return (std::size_t)std::count_if(mVoices.begin(), mVoices.end(), [](const Voice& voice)
-                                          { return voice.state.load(std::memory_order_acquire) == State::PLAYING; });
+        return (std::size_t)std::count_if(mVoices.begin(), mVoices.end(), isGoing);
+    }
+
+    void SoundField::setDoppler(float amount)
+    {
+        if (CORE_ASSERT(std::isfinite(amount)))
+        {
+            mDoppler = std::clamp(amount, 0.0f, 1.0f);
+        }
+    }
+
+    void SoundField::setBounces(float amount)
+    {
+        if (CORE_ASSERT(std::isfinite(amount)))
+        {
+            mBounces = std::clamp(amount, 0.0f, 1.0f);
+        }
     }
 
     void SoundField::setListener(Vector3 position, Vector3 forward, Vector3 up)
@@ -196,96 +259,294 @@ namespace engine
         mRight = normalize(right);
     }
 
-    void SoundField::aim(Voice& voice) const
+    float SoundField::getLevel(const SoundVoice& voice) const
     {
-        const Vector3 toSound = voice.sound.position - mEars;
+        const std::size_t group = (std::size_t)voice.sound.group;
+        return voice.sound.volume * mLevel * mGroupLevels[CORE_ASSERT(group < SOUND_GROUPS) ? group : 0];
+    }
+
+    void SoundField::aimEars(std::array<SoundVoice::Ear, 2>& ears, Vector3 from, float volume, float brightness, float delay) const
+    {
+        const Vector3 toSound = from - mEars;
         const float away = length(toSound);
         const Vector3 way = away > 0.0f ? toSound / away : mForward;
         const float placed = std::min(away / INSIDE_HEAD, 1.0f);
         const float side = dot(way, mRight) * placed;
         const float behind = std::max(-dot(way, mForward), 0.0f) * placed;
-        const float volume = voice.sound.volume * mLevel * findVolume(away, voice.sound.fullWithin, voice.sound.silentPast) *
-                             lerp(1.0f, MUFFLED_VOLUME, voice.muffled);
         CORE_ASSERT(std::isfinite(volume));
-        for (std::size_t i = 0; i < voice.ears.size(); i++)
+        for (std::size_t i = 0; i < ears.size(); i++)
         {
             const float far = std::max(i == 0 ? side : -side, 0.0f); // How far round the head it has to come
-            Ear& ear = voice.ears[i];
-            float brightness = mixBrightness(BRIGHT, FAR_EAR_BRIGHTNESS, far);
-            brightness = std::min(brightness, mixBrightness(BRIGHT, BEHIND_BRIGHTNESS, behind));
-            brightness = std::min(brightness, mixBrightness(BRIGHT, MUFFLED_BRIGHTNESS, voice.muffled));
-            ear.volume.store(volume * lerp(1.0f, FAR_EAR_VOLUME, far), std::memory_order_relaxed);
-            ear.delay.store(ACROSS_HEAD * far, std::memory_order_relaxed);
-            ear.brightness.store(brightness, std::memory_order_relaxed);
+            float bright = std::min(brightness, mixBrightness(BRIGHT, FAR_EAR_BRIGHTNESS, far));
+            bright = std::min(bright, mixBrightness(BRIGHT, BEHIND_BRIGHTNESS, behind));
+            ears[i].set(volume * lerp(1.0f, FAR_EAR_VOLUME, far), delay + ACROSS_HEAD * far, bright);
         }
+    }
+
+    void SoundField::aimEchoes(SoundVoice& voice, const acoustics::Heard& heard) const
+    {
+        CORE_ASSERT(voice.route >= 0.0f);
+        float longest = std::min(heard.lateAfter / acoustics::SOUND_SPEED, SoundVoice::LONGEST_ECHO);
+        CORE_ASSERT(longest >= 0.0f);
+        for (std::size_t i = 0; i < voice.echoes.size(); i++)
+        {
+            const acoustics::Mirror& mirror = heard.mirrors[i];
+            const Vector3 from = toEngine(mirror.from);
+            const float path = distance(from, mEars);
+            const float after = std::max(path - voice.route, 0.0f) / acoustics::SOUND_SPEED;
+            SoundVoice::Echo& echo = voice.echoes[i];
+            echo.first = echo.id.load(std::memory_order_relaxed) == mirror.id ? echo.first : after;
+            const float delay = lerp(echo.first, after, mDoppler);
+            const bool isHeard = mirror.id != 0 && delay <= SoundVoice::LONGEST_ECHO;
+            if (isHeard)
+            {
+                const Tone tone = findTone(mirror.energy);
+                // Those close behind the sound are heard as part of it, so they stay as they are
+                const float apart = std::clamp((after - HEARD_AS_ONE) / HEARD_AS_ONE, 0.0f, 1.0f);
+                const float lifted = std::pow(std::min(tone.volume * voice.sound.fullWithin, 1.0f), 1.0f - mBounces * MOST_LIFT * apart);
+                const float volume = lifted * fade(path, voice.sound.fullWithin, voice.sound.silentPast);
+                aimEars(echo.ears, from, volume * getLevel(voice) * mEchoes, tone.brightness, delay);
+                longest = std::max(longest, delay);
+            }
+            echo.id.store(isHeard ? mirror.id : 0, std::memory_order_release);
+        }
+        voice.longest.store(longest, std::memory_order_relaxed);
+        CORE_ASSERT(longest <= SoundVoice::LONGEST_ECHO);
+    }
+
+    void SoundField::aimLate(SoundVoice& voice, const acoustics::Bands& energy, float after) const
+    {
+        const Tone tone = findTone(energy);
+        const float away = distance(voice.sound.position, mEars);
+        const float volume = std::min(tone.volume * voice.sound.fullWithin, LOUDEST_ECHO) * fade(away, voice.sound.fullWithin, voice.sound.silentPast);
+        CORE_ASSERT(after >= 0.0f);
+        CORE_ASSERT(volume >= 0.0f);
+        voice.late.set(volume * getLevel(voice) * mEchoes, std::min(after / acoustics::SOUND_SPEED, SoundVoice::LONGEST_ECHO), tone.brightness);
+    }
+
+    void SoundField::hear(SoundVoice& voice, const acoustics::Heard* pHeard, float dt) const
+    {
+        acoustics::Bands left = { 1.0f, 1.0f, 1.0f };
+        Vector3 aside{};
+        if (pHeard != nullptr)
+        {
+            left = pHeard->direct.left;
+            aside = toEngine(pHeard->direct.from - pHeard->position);
+        }
+        else if (isTracing())
+        {
+            left = mSpace.getScene().pass(toAi(mEars), toAi(voice.sound.position)); // Too quiet to look for a way round
+        }
+        const float share = voice.hasHeard ? 1.0f - std::exp(-dt / EASING) : 1.0f;
+        CORE_ASSERT(share >= 0.0f && share <= 1.0f);
+        for (std::size_t band = 0; band < acoustics::BANDS; band++)
+        {
+            voice.left[band] = lerp(voice.left[band], left[band], share);
+        }
+        voice.aside = lerp(voice.aside, aside, share);
+        voice.hasHeard = voice.hasHeard || pHeard != nullptr;
+        CORE_ASSERT(std::isfinite(voice.aside.x + voice.aside.y + voice.aside.z));
+    }
+
+    void SoundField::aimTravel(SoundVoice& voice, float further, float dt) const
+    {
+        const Vector3 position = voice.sound.position;
+        const float away = distance(position, mEars);
+        const float moved = distance(position, voice.before) + distance(mEars, voice.heardFrom);
+        const float wanted = away + further;
+        const bool isSudden = moved > SUDDEN * dt + 1.0f || std::abs(wanted - voice.route) > FAR_OFF;
+        // A way can only get longer or shorter as fast as either end of it moves. Going faster than that, to catch up with
+        // another way that was found, would put it out of tune.
+        const bool isFirst = !voice.hasHeard && voice.state.load(std::memory_order_relaxed) != SoundVoice::State::PLAYING;
+        voice.route = isSudden || isFirst ? wanted : std::clamp(wanted, voice.route - moved, voice.route + moved);
+        voice.firstRoute = isSudden || isFirst ? voice.route : voice.firstRoute;
+        voice.away = away;
+        voice.sinceLate += moved;
+        voice.before = position;
+        voice.heardFrom = mEars;
+        const float seconds = mHasTravelTime ? lerp(voice.firstRoute, voice.route, mDoppler) / acoustics::SOUND_SPEED : 0.0f;
+        const float before = voice.travel.load(std::memory_order_relaxed);
+        CORE_ASSERT(std::isfinite(seconds) && seconds >= 0.0f);
+        voice.travel.store(std::min(seconds, SoundVoice::LONGEST_TRAVEL), std::memory_order_relaxed);
+        if (isSudden || std::abs(seconds - before) * acoustics::SOUND_SPEED > SUDDEN * dt + 1.0f)
+        {
+            voice.jumps.fetch_add(1, std::memory_order_release);
+        }
+    }
+
+    void SoundField::aim(SoundVoice& voice, float dt) const
+    {
+        const acoustics::Heard* pHeard = isTracing() ? mSpace.find(voice.id) : nullptr;
+        aimTravel(voice, pHeard != nullptr ? pHeard->direct.further : 0.0f, dt);
+        hear(voice, pHeard, dt);
+        if (pHeard != nullptr)
+        {
+            aimEchoes(voice, *pHeard);
+        }
+        else
+        {
+            for (SoundVoice::Echo& echo : voice.echoes)
+            {
+                echo.id.store(0, std::memory_order_release);
+            }
+        }
+        const acoustics::Bands usual = isTracing() ? mUsualLate : acoustics::Bands{};
+        const float after = pHeard != nullptr ? std::max(pHeard->lateAfter + voice.away - voice.route, 0.0f) : 1.0f;
+        // The rays never agree quite when it starts, so it stays as it was until something has really moved
+        if (voice.sinceLate > MOVED_ON || voice.lateAfter <= 0.0f || (pHeard != nullptr) != voice.hasOwnLate)
+        {
+            const bool isBetter = std::abs(after - voice.lateAfter) > voice.lateAfter * 0.3f;
+            voice.lateAfter = isBetter ? std::max(after, 0.01f) : voice.lateAfter;
+            voice.sinceLate = 0.0f;
+            voice.hasOwnLate = pHeard != nullptr;
+        }
+        aimLate(voice, pHeard != nullptr ? pHeard->late : usual, voice.lateAfter);
+        const float away = voice.away;
+        const Tone tone = findTone(voice.left);
+        const float volume = getLevel(voice) * findVolume(away, voice.sound.fullWithin, voice.sound.silentPast) * tone.volume;
+        const float brightness = std::min(tone.brightness, mixBrightness(BRIGHT, MUFFLED_BRIGHTNESS, voice.muffled));
+        CORE_ASSERT(std::isfinite(volume));
+        aimEars(voice.ears, voice.sound.position + voice.aside, volume * lerp(1.0f, MUFFLED_VOLUME, voice.muffled), brightness, 0.0f);
         voice.pitch.store(voice.sound.pitch, std::memory_order_relaxed);
     }
 
-    void SoundField::update()
+    // The loudest get echoes of their own
+    void SoundField::traceSounds(float dt)
     {
-        CORE_ASSERT(mLevel >= 0.0f);
-        for (Voice& voice : mVoices)
+        struct Candidate
         {
-            const State state = voice.state.load(std::memory_order_acquire);
-            if (state == State::PLAYING)
+            const SoundVoice* pVoice = nullptr;
+            float loudness = 0.0f;
+        };
+        core::FixedVector<Candidate, MOST_VOICES> candidates;
+        for (const SoundVoice& voice : mVoices)
+        {
+            const float away = distance(voice.sound.position, mEars);
+            if (isGoing(voice) && voice.id != 0 && voice.sound.volume > 0.0f && away < voice.sound.silentPast)
             {
-                aim(voice);
+                const float loudness = getLevel(voice) * findVolume(away, voice.sound.fullWithin, voice.sound.silentPast);
+                CORE_ASSERT(!candidates.isFull());
+                (void)candidates.push({ &voice, loudness * (mSpace.find(voice.id) != nullptr ? STAYS_TRACED : 1.0f) }); // There's room for all
             }
-            else if (state == State::DONE)
+        }
+        std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) { return a.loudness > b.loudness; });
+        acoustics::Sources sources;
+        for (const Candidate& candidate : candidates)
+        {
+            if (!sources.isFull())
             {
-                voice.pSamples.reset();
-                voice.id = 0;
-                voice.state.store(State::FREE, std::memory_order_release);
+                (void)sources.push({ candidate.pVoice->id, mSpace.getScene().liftOff(toAi(candidate.pVoice->sound.position)) }); // Just checked for room
+            }
+        }
+        mSpace.update(dt, toAi(mEars), sources);
+        mUsualLate = {};
+        for (const acoustics::Source& source : sources)
+        {
+            const acoustics::Heard* pHeard = mSpace.find(source.id);
+            for (std::size_t band = 0; pHeard != nullptr && band < acoustics::BANDS; band++)
+            {
+                mUsualLate[band] += pHeard->late[band] / (float)sources.size();
+            }
+        }
+        mixAround(sources);
+        CORE_ASSERT(sources.size() <= acoustics::MOST_SOURCES);
+    }
+
+    // They all share one echo, so where it comes from is mostly up to the loudest
+    void SoundField::mixAround(const acoustics::Sources& sources)
+    {
+        acoustics::Around sum{};
+        for (const acoustics::Source& source : sources)
+        {
+            const acoustics::Heard* pHeard = mSpace.find(source.id);
+            const SoundVoice* pVoice = find(SoundHandle{ source.id });
+            if (pHeard == nullptr || !CORE_ASSERT(pVoice != nullptr))
+            {
+                continue;
+            }
+            const float loudness = getLevel(*pVoice) * pVoice->sound.fullWithin;
+            for (std::size_t way = 0; way < acoustics::WAYS; way++)
+            {
+                sum[way] += pHeard->around[way] * loudness * loudness * pHeard->late[1];
+            }
+        }
+        mAround = acoustics::toShares(sum);
+        CORE_ASSERT(mAround[0] >= 0.0f && mAround[0] <= 1.0f);
+    }
+
+    void SoundField::aimAround()
+    {
+        CORE_ASSERT(std::isfinite(mRight.x + mRight.y + mRight.z));
+        for (std::size_t ear = 0; ear < mSides.size(); ear++)
+        {
+            acoustics::Around heard{};
+            float all = 0.0f;
+            for (std::size_t way = 0; way < acoustics::WAYS; way++)
+            {
+                const float side = dot(toEngine(acoustics::getWay(way)), mRight);
+                heard[way] = lerp(1.0f, FAR_EAR_VOLUME, std::max(ear == 0 ? side : -side, 0.0f));
+                all += heard[way] * heard[way] / (float)acoustics::WAYS;
+            }
+            CORE_ASSERT(all > 0.0f);
+            for (std::size_t way = 0; way < acoustics::WAYS; way++)
+            {
+                // As loud as before when it's the same all around
+                const float share = lerp(acoustics::EVENLY[way], mAround[way], MOST_SIDED) * (float)acoustics::WAYS;
+                mSides[ear][way].store(heard[way] * std::sqrt(share / all), std::memory_order_relaxed);
             }
         }
     }
 
-    void SoundField::mixVoice(Voice& voice, float* pOut, unsigned int frames, int sampleRate)
+    void SoundField::update(float dt)
     {
-        CORE_ASSERT(voice.pSamples != nullptr);
-        CORE_ASSERT(frames > 0);
-        const std::vector<float>& values = voice.pSamples->values;
-        const bool isLooping = voice.sound.playback == Playback::LOOP;
-        const bool isStopping = voice.state.load(std::memory_order_relaxed) == State::STOPPING;
-        const double rate = (double)voice.pSamples->sampleRate;
-        const double step = rate / (double)sampleRate * (double)voice.pitch.load(std::memory_order_relaxed);
-        const double start = voice.place;
-        for (std::size_t i = 0; i < voice.ears.size(); i++)
+        CORE_ASSERT(mLevel >= 0.0f);
+        CORE_ASSERT(dt >= 0.0f);
+        if (isTracing())
         {
-            Ear& ear = voice.ears[i];
-            const float volume = isStopping ? 0.0f : ear.volume.load(std::memory_order_relaxed);
-            const float delay = ear.delay.load(std::memory_order_relaxed);
-            if (voice.isNew)
+            traceSounds(dt);
+            for (std::size_t band = 0; band < acoustics::BANDS; band++)
             {
-                ear.volumeNow = volume;
-                ear.delayNow = delay;
-                ear.dulled = 0.0f;
+                mSeconds[band].store(mSpace.getRoom().seconds[band], std::memory_order_relaxed);
             }
-            const float brightness = ear.brightness.load(std::memory_order_relaxed);
-            const float follow = brightness >= BRIGHT * 0.99f ? 1.0f : 1.0f - std::exp(-2.0f * std::numbers::pi_v<float> * brightness / (float)sampleRate);
-            for (unsigned int f = 0; f < frames; f++)
+        }
+        aimAround();
+        for (SoundVoice& voice : mVoices)
+        {
+            const SoundVoice::State state = voice.state.load(std::memory_order_acquire);
+            if (state == SoundVoice::State::PLAYING || state == SoundVoice::State::WAITING)
             {
-                // Eased over the whole piece, so nothing clicks as things move
-                const float t = (float)(f + 1) / (float)frames;
-                const double place = start + step * (double)f - (double)lerp(ear.delayNow, delay, t) * rate;
-                ear.dulled += (readAt(values, place, isLooping) - ear.dulled) * follow;
-                pOut[(std::size_t)f * 2 + i] += ear.dulled * lerp(ear.volumeNow, volume, t);
+                aim(voice, dt);
             }
-            ear.volumeNow = volume;
-            ear.delayNow = delay;
+            if (state == SoundVoice::State::WAITING)
+            {
+                voice.waited += dt;
+                if (voice.hasHeard || voice.waited > LONGEST_WAIT || !isTracing())
+                {
+                    // It has been on its way while it waited
+                    const float gone = std::min(voice.waited, voice.travel.load(std::memory_order_relaxed));
+                    voice.place = (double)(gone * voice.sound.pitch) * (double)voice.pSamples->sampleRate;
+                    voice.state.store(SoundVoice::State::PLAYING, std::memory_order_release);
+                }
+            }
+            else if (state == SoundVoice::State::DONE)
+            {
+                voice.pSamples.reset();
+                voice.id = 0;
+                voice.state.store(SoundVoice::State::FREE, std::memory_order_release);
+            }
         }
-        voice.isNew = false;
-        voice.place = start + step * (double)frames;
-        const double size = (double)values.size();
-        if (isLooping && voice.place >= size * 2.0)
+    }
+
+    void SoundField::prepare(int sampleRate)
+    {
+        CORE_ASSERT(sampleRate > 0);
+        if (mReverbRate != sampleRate)
         {
-            voice.place = std::fmod(voice.place, size) + size; // Past the first time round, so the delay never reads silence
+            mReverb.start(sampleRate);
+            mReverbRate = sampleRate;
+            mSecondsNow = {};
         }
-        const bool isOver = !isLooping && voice.place > size + (double)ACROSS_HEAD * rate;
-        if (isOver || isStopping)
-        {
-            voice.state.store(State::DONE, std::memory_order_release);
-        }
+        CORE_ASSERT(mReverb.isStarted());
     }
 
     void SoundField::mix(float* pOut, unsigned int frames, int sampleRate)
@@ -294,16 +555,38 @@ namespace engine
         {
             return;
         }
-        const std::size_t count = (std::size_t)frames * 2;
-        std::fill_n(pOut, count, 0.0f);
-        for (Voice& voice : mVoices)
+        prepare(sampleRate);
+        std::fill_n(pOut, (std::size_t)frames * 2, 0.0f);
+        for (unsigned int done = 0; done < frames; done += PIECE)
         {
-            const State state = voice.state.load(std::memory_order_acquire);
-            if (state == State::PLAYING || state == State::STOPPING)
+            const unsigned int count = std::min(PIECE, frames - done);
+            float* pPiece = pOut + (std::size_t)done * 2;
+            mLate.fill(0.0f);
+            for (SoundVoice& voice : mVoices)
             {
-                mixVoice(voice, pOut, frames, sampleRate);
+                const SoundVoice::State state = voice.state.load(std::memory_order_acquire);
+                if (state == SoundVoice::State::PLAYING || state == SoundVoice::State::STOPPING)
+                {
+                    voice.mix(pPiece, mLate.data(), count, sampleRate);
+                }
             }
+            acoustics::Bands seconds{};
+            std::transform(mSeconds.begin(), mSeconds.end(), seconds.begin(),
+                           [](const std::atomic<float>& value) { return std::max(value.load(std::memory_order_relaxed), 0.1f); });
+            if (seconds != mSecondsNow)
+            {
+                mReverb.setSeconds(seconds);
+                mSecondsNow = seconds;
+            }
+            acoustics::Reverb::Sides sides{};
+            for (std::size_t way = 0; way < acoustics::WAYS; way++)
+            {
+                sides[0][way] = mSides[0][way].load(std::memory_order_relaxed);
+                sides[1][way] = mSides[1][way].load(std::memory_order_relaxed);
+            }
+            mReverb.setSides(sides);
+            mReverb.mix(mLate.data(), pPiece, count);
+            std::transform(pPiece, pPiece + (std::size_t)count * 2, pPiece, limit);
         }
-        std::transform(pOut, pOut + count, pOut, ease);
     }
 }

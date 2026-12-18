@@ -1,0 +1,7 @@
+# The echoes example's settings: edit and re-run, no rebuild needed.
+
+graphics:
+  quality: high # low, medium or high
+
+vr:
+  enabled: false # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)

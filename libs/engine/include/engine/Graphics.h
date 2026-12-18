@@ -75,6 +75,13 @@ namespace engine::graphics
     // Shaders that can follow rays do so in what's drawn from now on
     void followRays(bool areFollowed);
 
+    // Reads a texture a few frames after it's drawn, without waiting for it. Gives 0 where there are no rays either.
+    [[nodiscard]] unsigned int makeReader(std::size_t size);
+    void freeReader(unsigned int reader);
+    [[nodiscard]] bool startReading(unsigned int reader, unsigned int texture);
+    // The first so many bytes, or false until they're there
+    [[nodiscard]] bool finishReading(unsigned int reader, void* pPixels, std::size_t size);
+
     // Some browsers have no timers
     [[nodiscard]] bool hasTimers();
     [[nodiscard]] bool makeTimers(unsigned int* pTimers, std::size_t count);

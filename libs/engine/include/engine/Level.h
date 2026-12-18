@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include <acoustics/Space.h>
 #include <cyclone/cyclone.h>
 
 #include "BakedLight.h"
@@ -98,6 +99,10 @@ namespace engine
 
         void addTo(cyclone::World& world);
         void removeFrom(cyclone::World& world);
+        // Has sounds bounce off it and be held back by it, following whatever moves; see "Walls and echoes" in the README
+        void addTo(acoustics::Space& space);
+        // Empties the space, with whatever else the game put in it
+        void leave(acoustics::Space& space);
         // Once a fixed step, after runPhysics()
         void afterStep();
         // Once a frame, with onUpdate()'s alpha: works out where moving things are between steps
@@ -146,7 +151,17 @@ namespace engine
             std::size_t part = 0;
         };
 
+        // Something sound meets: one object, or everything of one material that never moves
+        struct SoundSolid
+        {
+            std::shared_ptr<const acoustics::Shape> pShape;
+            acoustics::Material material = acoustics::Material::PLASTER;
+            int object = -1; // Below 0 for what never moves
+            std::size_t number = 0; // In the space
+        };
+
         void placeBodies();
+        void moveSounds();
         void measure();
         // Leaves what can be seen in mSeen. The nearest come first, so less is lit only to be covered up.
         void sortSeen(const Lighting& lighting, const Frustum* pSeen) const;
@@ -159,6 +174,8 @@ namespace engine
         SunLight mSun;
         BakedLight mBakedLight;
         bool mHasSun = false;
+        std::vector<SoundSolid> mSolids;
+        acoustics::Space* mpSpace = nullptr;
         cyclone::MeshCollider mScenery;
         Box mBox;
         WatchedFiles mFiles;

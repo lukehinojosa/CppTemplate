@@ -11,8 +11,8 @@ volume: 1.0 # of every sound effect
 
 # full_within is how many metres away a sound is still at its loudest, and it's gone by silent_past.
 sounds:
-  fire: { volume: 0.9, full_within: 1.2, silent_past: 22 }
-  lift: { volume: 0.8, full_within: 2.0, silent_past: 25 }
+  fire: { volume: 0.9, full_within: 1.2, silent_past: 22, group: surroundings }
+  lift: { volume: 0.8, full_within: 2.0, silent_past: 25, group: surroundings }
   step: { volume: 0.7, vary: 0.15 }
   jump: { volume: 0.7, vary: 0.08 }
   land: { volume: 0.9, vary: 0.1 }

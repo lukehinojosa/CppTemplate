@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -98,13 +99,14 @@ namespace engine
 
         void setMasterVolume(float volume);
         float getMasterVolume() const { return mMasterVolume; }
-        // The player's own levels from 0 to 1, which a SoundBank mixes in. Game sets them from setting::MUSIC and EFFECTS.
-        void setLevels(float music, float effects);
+        // The player's own levels from 0 to 1, which a SoundBank mixes in. Game sets them from the settings.
+        void setMusicLevel(float level);
+        void setLevel(SoundGroup group, float level);
         float getMusicLevel() const { return mMusicLevel; }
-        float getEffectsLevel() const { return mEffectsLevel; }
+        float getLevel(SoundGroup group) const { return mLevels[(std::size_t)group]; }
 
-        // Keeps music streaming; Game calls this every frame
-        void update();
+        // Keeps music streaming and works out echoes; Game calls this every frame
+        void update(float dt);
         void unloadAll();
 
     private:
@@ -126,7 +128,7 @@ namespace engine
         float mMusicVolume = 1.0f;
         float mMasterVolume = 1.0f;
         float mMusicLevel = 1.0f;
-        float mEffectsLevel = 1.0f;
+        std::array<float, SOUND_GROUPS> mLevels = { 1.0f, 1.0f, 1.0f, 1.0f };
         bool mReady = false;
     };
 }

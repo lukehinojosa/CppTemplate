@@ -366,4 +366,23 @@ namespace renderer
         SDL_ReleaseGPUTransferBuffer(gpu.pDevice, pTransfer);
         return pData != nullptr;
     }
+
+    unsigned int makeReader(std::size_t)
+    {
+        return 0; // Only what rays find is read this way, and SDL3 can't follow any
+    }
+
+    void freeReader(unsigned int)
+    {
+    }
+
+    bool startReading(unsigned int, unsigned int)
+    {
+        return false;
+    }
+
+    bool finishReading(unsigned int, void*, std::size_t)
+    {
+        return false;
+    }
 }

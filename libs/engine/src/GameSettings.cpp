@@ -1,3 +1,4 @@
+#include <array>
 #include <cctype>
 #include <charconv>
 #include <string>
@@ -21,6 +22,13 @@ namespace engine
         constexpr int FRAME_RATES[] = { 30, 60, 120, 144, 240 };
         constexpr float PAGE_SECONDS = 1.0f; // For the browser to do as it was asked
         constexpr const char* SCREENS_OWN = "screen";
+        // How loud the player has each group of sounds
+        constexpr std::array<std::pair<SoundGroup, const char*>, SOUND_GROUPS> LEVELS = { {
+            { SoundGroup::EFFECTS, setting::EFFECTS },
+            { SoundGroup::VOICES, setting::VOICES },
+            { SoundGroup::SURROUNDINGS, setting::SURROUNDINGS },
+            { SoundGroup::MENUS, setting::MENU_SOUNDS },
+        } };
 
         // Games being made share a folder, so each needs a file of its own
         std::string makeFileName(const std::string& title)
@@ -109,7 +117,10 @@ namespace engine
         mSettings.addNumber(setting::RESOLUTION, { LOWEST_RESOLUTION, 1.0f, 0.05f, true }, mConfig.quality.resolution);
         mSettings.addNumber(setting::VOLUME, { 0.0f, 1.0f, 0.05f, true }, mConfig.masterVolume);
         mSettings.addNumber(setting::MUSIC, { 0.0f, 1.0f, 0.05f, true }, 1.0f);
-        mSettings.addNumber(setting::EFFECTS, { 0.0f, 1.0f, 0.05f, true }, 1.0f);
+        for (const std::pair<SoundGroup, const char*>& level : LEVELS)
+        {
+            mSettings.addNumber(level.second, { 0.0f, 1.0f, 0.05f, true }, 1.0f);
+        }
         mSettings.addNumber(setting::RUMBLE, { 0.0f, 1.0f, 0.05f, true }, 1.0f);
     }
 
@@ -147,7 +158,11 @@ namespace engine
             mUsedWindowMode = core::IS_WEB ? mSettings.getChoice(setting::WINDOW_MODE) : (int)WindowMode::WINDOW;
         }
         mAudio.setMasterVolume(mSettings.getNumber(setting::VOLUME));
-        mAudio.setLevels(mSettings.getNumber(setting::MUSIC), mSettings.getNumber(setting::EFFECTS));
+        mAudio.setMusicLevel(mSettings.getNumber(setting::MUSIC));
+        for (const std::pair<SoundGroup, const char*>& level : LEVELS)
+        {
+            mAudio.setLevel(level.first, mSettings.getNumber(level.second));
+        }
         mInput.setRumbleStrength(mSettings.getNumber(setting::RUMBLE));
         applyQuality();
         applyWindow();

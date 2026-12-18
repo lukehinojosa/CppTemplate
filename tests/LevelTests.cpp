@@ -175,3 +175,33 @@ TEST_CASE("A spinner turns to where it's told without wandering off")
     const Vector3 ahead = rotate({ 0.0f, 0.0f, 1.0f }, turn);
     CHECK(dot(pSpinner->getForward(), ahead) > 0.999f);
 }
+
+TEST_CASE("Sound meets a level's ground and walls, and follows what moves")
+{
+    Level level;
+    REQUIRE(level.load(PLAYGROUND_LEVEL));
+    acoustics::Space space;
+    level.addTo(space);
+    const acoustics::Scene& scene = space.getScene();
+    CHECK(scene.getCount() > 2u);
+    const LevelObject* pStart = level.find("start");
+    REQUIRE(pStart != nullptr);
+    const Vector3 start = pStart->getPosition();
+    const acoustics::Hit ground = scene.cast({ start.x, start.y + 1.0f, start.z }, { 0.0f, -1.0f, 0.0f }, 5.0f);
+    CHECK(ground.isSolid);
+
+    LevelObject* pFerry = level.find("ferry");
+    REQUIRE(pFerry != nullptr);
+    const Vector3 away = pFerry->getStart() + Vector3{ 0.0f, 50.0f, 0.0f };
+    const acoustics::Vec3 above = { away.x, away.y + 2.0f, away.z };
+    CHECK_FALSE(scene.cast(above, { 0.0f, -1.0f, 0.0f }, 4.0f).isSolid);
+    for (int i = 0; i < 2; i++)
+    {
+        level.carry(*pFerry, away, Level::getStartTurn(*pFerry), 1.0f / 60.0f);
+        level.afterStep();
+        level.update(1.0f);
+    }
+    CHECK(scene.cast(above, { 0.0f, -1.0f, 0.0f }, 4.0f).isSolid);
+    level.leave(space);
+    CHECK_FALSE(space.isInUse());
+}

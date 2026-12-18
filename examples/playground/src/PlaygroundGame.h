@@ -40,12 +40,6 @@ private:
         engine::SoundHandle sound;
     };
 
-    struct Fire
-    {
-        engine::Vector3 place{};
-        engine::SoundHandle sound;
-    };
-
     struct Ball
     {
         cyclone::RigidBody body;
@@ -80,6 +74,8 @@ private:
     void explode(engine::Vector3 place);
     void lightFuses();
 
+    // Just out of whatever makes a sound, towards whoever is listening, so it isn't muffled by that
+    engine::Vector3 findNearSide(engine::Vector3 place);
     void updateSounds();
     void updateHud(float dt);
     void spinCoins();
@@ -101,7 +97,7 @@ private:
     int mGizmoButton = 0;
 
     std::vector<Mover> mMovers;
-    std::vector<Fire> mFires;
+    std::vector<engine::SoundHandle> mFires;
     std::vector<bool> mFlickers; // For each of the level's lights
     std::vector<engine::LevelObject*> mCoins; // Those still to be found
     std::vector<engine::LevelObject*> mBombs; // Those that haven't gone off

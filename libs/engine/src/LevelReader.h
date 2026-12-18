@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <memory>
 #include <string>
 #include <vector>
@@ -33,11 +34,16 @@ namespace engine
                                                                           Vector3& middle);
         void addScenery(const LevelObject& object, const GltfShape& shape);
         void addParts(int node);
+        // Goes by the property "echo", or else by the name of its material in Blender
+        [[nodiscard]] static acoustics::Material findSoundMaterial(const LevelObject& object, const cgltf_node& node);
+        void addSoundShape(int index, const std::string& solid);
+        void finishSoundShapes();
 
         Level& mLevel;
         const cgltf_data& mFile;
         std::vector<GltfShape> mShapes; // Of each object, in its own space at its full size
         std::vector<cyclone::Vector3> mSceneryCorners;
         std::vector<int> mSceneryIndices;
+        std::array<std::vector<ai::Triangle>, (std::size_t)acoustics::Material::COUNT> mSoundScenery; // All that never moves
     };
 }

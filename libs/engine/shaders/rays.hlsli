@@ -253,8 +253,43 @@ float3 leave(float3 position, float3 flatNormal, float eyeDistance)
     return position + flatNormal * (0.0008 + 0.0003 * eyeDistance);
 }
 
-float3 getOpenSky(float3 direction)
+// Just the first surface on the way, with nothing about how it looks
+struct Flat
 {
-    const float3 above = lerp(openLevel, openAbove, sqrt(saturate(direction.y)));
-    return lerp(openBelow, above, smoothstep(-0.02, 0.02, direction.y));
+    bool isSolid;
+    float distance;
+    float3 position;
+    float3 normal; // On the side the ray came from
+    uint marks;
+};
+
+Flat findFlat(float3 from, float3 direction, float furthest)
+{
+    RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
+    RayDesc ray;
+    ray.Origin = from;
+    ray.Direction = direction;
+    ray.TMin = 0.0;
+    ray.TMax = furthest;
+    query.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, ray);
+    query.Proceed();
+    Flat flat = (Flat)0;
+    if (query.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
+    {
+        return flat;
+    }
+    const Solid solid = solids[NonUniformResourceIndex(query.CommittedInstanceID())];
+    const uint3 corners = getCorners(solid, query.CommittedPrimitiveIndex());
+    const uint stride = solid.strides & 0xff;
+    const float3 a = getFloat3(solid.places.xy, stride, corners.x);
+    const float3 sideB = getFloat3(solid.places.xy, stride, corners.y) - a;
+    const float3 sideC = getFloat3(solid.places.xy, stride, corners.z) - a;
+    const float3x3 turn = (float3x3)query.CommittedObjectToWorld3x4();
+    flat.isSolid = true;
+    flat.distance = query.CommittedRayT();
+    flat.position = from + direction * flat.distance;
+    flat.normal = normalize(cross(mul(turn, sideB), mul(turn, sideC)));
+    flat.normal *= dot(flat.normal, direction) > 0.0 ? -1.0 : 1.0;
+    flat.marks = solid.marks;
+    return flat;
 }

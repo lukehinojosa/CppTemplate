@@ -79,6 +79,9 @@ void SettingsMenu::addSound(ui::Id page)
     mSettings.add(page, engine::setting::VOLUME, "Volume");
     mSettings.add(page, engine::setting::MUSIC, "Music");
     mSettings.add(page, engine::setting::EFFECTS, "Effects");
+    mSettings.add(page, engine::setting::VOICES, "Voices");
+    mSettings.add(page, engine::setting::SURROUNDINGS, "Surroundings");
+    mSettings.add(page, engine::setting::MENU_SOUNDS, "Menus");
 }
 
 void SettingsMenu::addControls(ui::Id page)

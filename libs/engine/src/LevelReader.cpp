@@ -357,6 +357,7 @@ namespace engine
         cyclone::RigidBody* pBody = pOwner != nullptr ? pOwner->pBody.get() : object.pBody.get();
         const bool hasShape = !shape.indices.empty();
         const std::string solid = findSolid(object, hasShape, pBody != nullptr && pBody->hasFiniteMass());
+        addSoundShape(index, solid);
         if (solid == "none")
         {
             return;
@@ -428,6 +429,7 @@ namespace engine
                 }
             }
         }
+        finishSoundShapes();
         mLevel.mScenery.setTriangles(mSceneryCorners, mSceneryIndices);
         mLevel.mScenery.id = -1; // So it's never taken for an object's
         CORE_ASSERT(mLevel.mObjects.size() == mFile.nodes_count);

@@ -1,6 +1,7 @@
 #include "engine/SoundBank.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <utility>
 
@@ -16,6 +17,19 @@ namespace engine
     namespace
     {
         constexpr double REPEAT_GAP = 0.04; // Seconds before the same sound can start again, so a pile-up doesn't get loud
+        constexpr std::array<const char*, SOUND_GROUPS> GROUP_NAMES = { "effects", "voices", "surroundings", "menus" };
+
+        SoundGroup findGroup(const std::string& name)
+        {
+            const auto it = std::find(GROUP_NAMES.begin(), GROUP_NAMES.end(), name);
+            if (it == GROUP_NAMES.end())
+            {
+                TraceLog(LOG_WARNING, "SOUND: there's no group of sounds called %s", name.c_str());
+                return SoundGroup::EFFECTS;
+            }
+            CORE_ASSERT(!name.empty());
+            return (SoundGroup)(it - GROUP_NAMES.begin());
+        }
     }
 
     void SoundBank::readSettings(const core::Config& config)
@@ -32,6 +46,7 @@ namespace engine
             setting.duck = std::max(config.get(key + "duck", setting.duck), 0.0f);
             setting.fullWithin = std::max(config.get(key + "full_within", setting.fullWithin), 0.1f);
             setting.silentPast = std::max(config.get(key + "silent_past", setting.silentPast), setting.fullWithin + 0.1f);
+            setting.group = findGroup(config.get(key + "group", std::string(GROUP_NAMES[0])));
             CORE_ASSERT(setting.vary < 1.0f);
             mSounds[name].setting = setting;
         }
@@ -97,7 +112,7 @@ namespace engine
     SoundBank::KnownSound* SoundBank::findReady(const std::string& name)
     {
         const auto it = mSounds.find(name);
-        if (it == mSounds.end() || mAudio.getEffectsLevel() <= 0.0f)
+        if (it == mSounds.end() || mAudio.getLevel(it->second.setting.group) <= 0.0f)
         {
             return nullptr;
         }
@@ -122,7 +137,7 @@ namespace engine
         {
             const SoundSetting& setting = pSound->setting;
             CORE_ASSERT(setting.volume >= 0.0f);
-            mAudio.playSound(name, mVolume * setting.volume * mAudio.getEffectsLevel(), pickPitch(setting));
+            mAudio.playSound(name, mVolume * setting.volume * mAudio.getLevel(setting.group), pickPitch(setting));
             mFade.duck(setting.duck);
         }
     }
@@ -136,7 +151,7 @@ namespace engine
         }
         const SoundSetting& setting = pSound->setting;
         mFade.duck(setting.duck);
-        return mAudio.playSoundAt(name, { position, setting.volume, pickPitch(setting), setting.fullWithin, setting.silentPast });
+        return mAudio.playSoundAt(name, { position, setting.volume, pickPitch(setting), setting.fullWithin, setting.silentPast, Playback::ONCE, setting.group });
     }
 
     SoundHandle SoundBank::startAt(const std::string& name, Vector3 position)
@@ -148,7 +163,7 @@ namespace engine
         }
         const SoundSetting& setting = it->second.setting;
         CORE_ASSERT(setting.silentPast > setting.fullWithin);
-        return mAudio.playSoundAt(name, { position, setting.volume, 1.0f, setting.fullWithin, setting.silentPast, Playback::LOOP });
+        return mAudio.playSoundAt(name, { position, setting.volume, 1.0f, setting.fullWithin, setting.silentPast, Playback::LOOP, setting.group });
     }
 
     void SoundBank::playMusic(const std::string& name, TrackChange change)
@@ -188,7 +203,7 @@ namespace engine
             return;
         }
 
-        mAudio.getField().setLevel(mVolume * mAudio.getEffectsLevel());
+        mAudio.getField().setLevel(mVolume);
         mFade.update(dt, mDuckedMusic);
         if (mFade.isTrackOver())
         {

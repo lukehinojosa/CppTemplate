@@ -21,6 +21,7 @@
 #include "SceneManager.h"
 #include "ScreenEffects.h"
 #include "Settings.h"
+#include "SoundRays.h"
 #include "View.h"
 
 namespace engine
@@ -99,7 +100,11 @@ namespace engine
         const View& getView() const;
         InputSystem& getInput() { return mInput; }
         Headset& getHeadset() { return mHeadset; }
+        // The panel in front of the player with the menus on it, while the headset is shown
+        HeadsetPanel& getHeadsetPanel() { return mPanel; }
         AudioManager& getAudio() { return mAudio; }
+        // How many rays the graphics card follows for echoes, when the sound field is set to use it
+        SoundRays& getSoundRays() { return mSoundRays; }
         SceneManager& getScenes() { return mScenes; }
         // Lines and labels for seeing what the game is doing, drawn after everything else in 3D
         Gizmos& getGizmos() { return mGizmos; }
@@ -142,7 +147,9 @@ namespace engine
         // Keeps the browser's canvas the size of the page, in the screen's real pixels so it isn't blurred
         void fitCanvas();
         // Puts the player's ears where they see from
+        void updateSound(float dt);
         void placeEars();
+        void traceEchoes(float dt);
         // Runs as many fixed steps as the time passed calls for, and returns how many
         int runFixedSteps(double frameDt);
         // Reads the headset, if there is one, and returns how long the last frame took
@@ -177,6 +184,7 @@ namespace engine
         HeadsetPanel mPanel;
         bool mIsHeadsetPacing = false;
         AudioManager mAudio;
+        SoundRays mSoundRays;
         core::CallbackManager mCallbacks;
         SceneManager mScenes{ *this };
         FrameProfiler mProfiler;

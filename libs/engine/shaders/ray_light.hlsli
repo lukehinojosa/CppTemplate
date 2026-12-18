@@ -1,5 +1,11 @@
 // The light on what rays meet. Needs light_values.hlsli, lights.hlsli, lamps.hlsli, chance.hlsli and rays.hlsli before it.
 
+float3 getOpenSky(float3 direction)
+{
+    const float3 above = lerp(openLevel, openAbove, sqrt(saturate(direction.y)));
+    return lerp(openBelow, above, smoothstep(-0.02, 0.02, direction.y));
+}
+
 // A place on a lamp, so that larger ones have softer shadows. Chances of a half give its middle.
 float3 pickOnLamp(Lamp lamp, float3 from, float2 chances)
 {

@@ -30,6 +30,7 @@ void SettingsPage::load()
     addLoudness(left, engine::setting::VOLUME, "All");
     addLoudness(left, engine::setting::MUSIC, "Music");
     addLoudness(left, engine::setting::EFFECTS, "Effects");
+    addLoudness(left, engine::setting::MENU_SOUNDS, "Menus");
     addPlayer(right);
     addControls(right);
 

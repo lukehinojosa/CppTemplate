@@ -355,6 +355,7 @@ namespace engine
         }
         if (!mFieldSound.isPlaying())
         {
+            mField.prepare(FIELD_RATE);
             const auto fill = [this](float* pOut, unsigned int frames) { mField.mix(pOut, frames, FIELD_RATE); };
             if (!mFieldSound.start(fill, FIELD_RATE, FIELD_FRAMES, 2))
             {
@@ -542,12 +543,20 @@ namespace engine
         return GetMusicTimePlayed(timing);
     }
 
-    void AudioManager::setLevels(float music, float effects)
+    void AudioManager::setMusicLevel(float level)
     {
-        if (CORE_ASSERT(std::isfinite(music)) && CORE_ASSERT(std::isfinite(effects)))
+        if (CORE_ASSERT(std::isfinite(level)))
         {
-            mMusicLevel = std::clamp(music, 0.0f, 1.0f);
-            mEffectsLevel = std::clamp(effects, 0.0f, 1.0f);
+            mMusicLevel = std::clamp(level, 0.0f, 1.0f);
+        }
+    }
+
+    void AudioManager::setLevel(SoundGroup group, float level)
+    {
+        if (CORE_ASSERT(std::isfinite(level)) && CORE_ASSERT((std::size_t)group < SOUND_GROUPS))
+        {
+            mLevels[(std::size_t)group] = std::clamp(level, 0.0f, 1.0f);
+            mField.setLevels(mLevels);
         }
     }
 
@@ -564,13 +573,13 @@ namespace engine
         }
     }
 
-    void AudioManager::update()
+    void AudioManager::update(float dt)
     {
-        if (!CORE_ASSERT(mReady || mCurrentMusic.empty()))
+        if (!CORE_ASSERT(dt >= 0.0f) || !CORE_ASSERT(mReady || mCurrentMusic.empty()))
         {
             return;
         }
-        mField.update();
+        mField.update(dt);
         auto it = mpLibrary->music.find(mCurrentMusic);
         if (mReady && it != mpLibrary->music.end() && !fillStream(it->second))
         {

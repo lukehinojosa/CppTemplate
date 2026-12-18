@@ -108,6 +108,15 @@ namespace renderer
     // Waits for the card, so it's for screenshots and the like. pPixels needs room for the full size.
     [[nodiscard]] bool readTexture(unsigned int texture, void* pPixels);
 
+    // Reads a texture without waiting, a few frames after it's drawn. Makes room for one this large, or gives 0 when it
+    // can't, as with SDL3.
+    [[nodiscard]] unsigned int makeReader(std::size_t size);
+    void freeReader(unsigned int reader);
+    // The texture has to fit the reader
+    [[nodiscard]] bool startReading(unsigned int reader, unsigned int texture);
+    // The first so many bytes, or false until they're there
+    [[nodiscard]] bool finishReading(unsigned int reader, void* pPixels, std::size_t size);
+
     enum class BufferUse
     {
         VERTICES,

@@ -1,4 +1,4 @@
-// Made from ray_bounces.frag.hlsl by tools/build_shaders.py; edit that file instead. c6d2b185508f3a19
+// Made from ray_bounces.frag.hlsl by tools/build_shaders.py; edit that file instead. fc4ffdfa988d97b4
 gpu-shader frag
 spirv 320
 AwIjBwAAAQAAAA4ACwAAAAAAAAARAAIAAQAAAA4AAwAAAAAAAQAAAA8ABgAEAAAAAQAAAG1haW4AAAAAAgAAABAAAwABAAAABwAAAAMAAwAFAAAAWAIAAAUA

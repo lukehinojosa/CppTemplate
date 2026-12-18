@@ -101,6 +101,58 @@ TEST_CASE("The panel stays put for a glance, and comes round when the player tur
     CHECK(!place.isMoving);
 }
 
+TEST_CASE("A panel the player puts somewhere faces them, and stays there until it's called back")
+{
+    const engine::Pose head = headFacing(0.4f, { 1.0f, 1.6f, 2.0f });
+    for (const Vector3 middle : { Vector3{ 2.5f, 1.0f, 1.0f }, Vector3{ -0.5f, 2.6f, 3.0f }, Vector3{ 1.0f, 1.6f, 4.0f } })
+    {
+        engine::PanelPlace place = engine::setPanel(engine::placePanel(head), head, middle);
+        const engine::Pose panel = engine::getPanelPose(place);
+        checkNear(panel.position, middle);
+        // Its front is towards their eyes
+        checkNear(facing(panel), Vector3Normalize(Vector3Subtract(middle, head.position)));
+
+        place = engine::followHead(place, headFacing(3.0f), 1.0f);
+        checkNear(engine::getPanelPose(place).position, middle);
+
+        const engine::Pose later = headFacing(2.0f, { 0.0f, 1.2f, 0.0f });
+        const engine::Pose back = engine::getPanelPose(engine::returnPanel(place, later));
+        const Vector3 ahead = Vector3Subtract(back.position, later.position);
+        CHECK(std::atan2(-ahead.x, -ahead.z) == doctest::Approx(2.0f));
+        CHECK(std::abs(ahead.y) < 0.51f);
+    }
+    // Straight overhead there's no telling which way it is, so it keeps the way it had
+    const engine::PanelPlace above = engine::setPanel(engine::placePanel(head), head, { 1.0f, 3.0f, 2.0f });
+    CHECK(above.yaw == doctest::Approx(0.4f));
+}
+
+TEST_CASE("Two hands stretch the panel by as much as they move apart")
+{
+    CHECK(engine::stretchPanel(1.7f, 0.4f, 0.4f) == doctest::Approx(1.7f));
+    CHECK(engine::stretchPanel(1.7f, 0.4f, 0.65f) == doctest::Approx(1.95f));
+    CHECK(engine::stretchPanel(1.7f, 0.8f, 0.5f) == doctest::Approx(1.4f));
+    CHECK(engine::stretchPanel(0.6f, 1.5f, 0.1f) == doctest::Approx(0.5f)); // Never too small to take hold of again
+}
+
+TEST_CASE("Under the panel are a bar to carry it by and a button to hide it")
+{
+    const engine::Pose panel = engine::getPanelPose(engine::placePanel(headFacing(0.7f, { 1.0f, 1.5f, 2.0f })));
+    const Vector2 size = engine::getPanelSize(1280.0f, 720.0f);
+    const auto find = [&panel, &size](float x, float below)
+    {
+        const Vector3 offset = { x, -size.y * 0.5f - below, 1.0f };
+        float distance = 0.0f;
+        const engine::Pose aim = { Vector3Add(panel.position, Vector3RotateByQuaternion(offset, panel.orientation)), panel.orientation };
+        return engine::findPanelPart(panel, size, aim, distance);
+    };
+    CHECK(find(0.0f, 0.06f) == engine::PanelPart::BAR);
+    CHECK(find(-0.2f, 0.06f) == engine::PanelPart::BAR);
+    CHECK(find(0.2f, 0.06f) == engine::PanelPart::HIDE);
+    CHECK(find(0.4f, 0.06f) == engine::PanelPart::NONE);
+    CHECK(find(0.0f, -0.05f) == engine::PanelPart::NONE); // On the panel itself, where the menus are
+    CHECK(find(0.0f, 0.3f) == engine::PanelPart::NONE);
+}
+
 TEST_CASE("Pointing at the panel gives the spot the laser lands on")
 {
     const engine::Pose panel = engine::getPanelPose(engine::placePanel(headFacing(0.7f, { 1.0f, 1.5f, 2.0f })));

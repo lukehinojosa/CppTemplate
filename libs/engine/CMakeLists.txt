@@ -35,6 +35,8 @@ add_library(engine STATIC
     src/Shader.cpp
     src/SoundBank.cpp
     src/SoundField.cpp
+    src/SoundRays.cpp
+    src/SoundVoice.cpp
     src/FrameRatePicker.cpp
     src/Frustum.cpp
     src/InstancedMesh.cpp
@@ -48,6 +50,7 @@ add_library(engine STATIC
     src/Level.cpp
     src/LevelHull.cpp
     src/LevelReader.cpp
+    src/LevelSound.cpp
     src/Lighting.cpp
     src/LightShadows.cpp
     src/Nooks.cpp
@@ -99,7 +102,7 @@ add_library(engine STATIC
 )
 target_include_directories(engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # raylib stays private, so nothing outside the engine can come to depend on it
-target_link_libraries(engine PUBLIC core ai cyclone cyclone2d imgui PRIVATE raylib rlImGui FastNoiseLite)
+target_link_libraries(engine PUBLIC acoustics core ai cyclone cyclone2d imgui PRIVATE raylib rlImGui FastNoiseLite)
 # One file per platform, so the rest of the engine doesn't have to check which it's on
 if(EMSCRIPTEN)
     target_sources(engine PRIVATE src/PlatformWeb.cpp src/CrashWeb.cpp)

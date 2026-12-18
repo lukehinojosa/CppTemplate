@@ -128,7 +128,7 @@ TEST_CASE("AudioManager without a device ignores every call")
     CHECK_FALSE(audio.addSound("blip", {}));
     audio.playSound("blip");
     audio.playMusic("missing");
-    audio.update();
+    audio.update(0.0f);
     CHECK(audio.getCurrentMusic().empty());
 }
 

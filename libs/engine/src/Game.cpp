@@ -232,11 +232,11 @@ namespace engine
         const double alpha = mAccumulator / getFixedDt();
         mScenes.update(frameDt, alpha);
         onUpdate(frameDt, alpha);
-        placeEars();
-        mAudio.update();
+        updateSound((float)frameDt);
         mProfiler.lap("update");
         adjustResolution();
         mGpuTimer.begin();
+        traceEchoes((float)frameDt);
         mScenes.renderOffscreen();
         onRenderOffscreen();
         mProfiler.lap("offscreen");
@@ -277,14 +277,17 @@ namespace engine
             mPanel.update(mHeadset, (float)std::min(mHeadset.getFrameSeconds(), MAX_FRAME_SECONDS));
             pad = mHeadset.makePad();
             // A hand on a menu is using that, not playing
+            pad.set(PadButton::START, pad.isDown(PadButton::START) && !mPanel.isUsingMenuButton());
             if (mPanel.isUsing(Hand::LEFT))
             {
                 pad.set(PadButton::LEFT_TRIGGER, false);
+                pad.set(PadButton::LEFT_BUMPER, false);
                 pad.leftStick = {};
             }
             if (mPanel.isUsing(Hand::RIGHT))
             {
                 pad.set(PadButton::RIGHT_TRIGGER, false);
+                pad.set(PadButton::RIGHT_BUMPER, false);
                 pad.rightStick = {};
             }
         }
@@ -425,6 +428,27 @@ namespace engine
             TraceLog(LOG_DEBUG, "GAME: drawing 3D at %.0f%% resolution", (double)(mScaler.getScale() * 100.0f));
         }
         CORE_ASSERT(mScaler.getScale() <= mConfig.quality.resolution);
+    }
+
+    void Game::updateSound(float dt)
+    {
+        CORE_ASSERT(dt >= 0.0f);
+        placeEars();
+        mAudio.update(dt);
+    }
+
+    void Game::traceEchoes(float dt)
+    {
+        SoundField& field = mAudio.getField();
+        CORE_ASSERT(dt >= 0.0f);
+        if (field.getTracing() == EchoTracing::GRAPHICS_CARD)
+        {
+            mSoundRays.update(field.getSpace(), dt);
+        }
+        else
+        {
+            mSoundRays.rest(field.getSpace());
+        }
     }
 
     void Game::placeEars()
@@ -684,6 +708,7 @@ namespace engine
         mScreenEffects.unload();
         mGpuTimer.unload();
         mCallbacks.clear();
+        mSoundRays.unload();
         mAudio.shutdown();
         rlImGuiShutdown();
         CloseWindow();

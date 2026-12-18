@@ -216,6 +216,7 @@ TEST_CASE("Once warmed up, a level with people, triggers, effects and sounds in 
     cyclone::Character character;
     character.addTo(world);
     engine::SoundField field;
+    level.addTo(field.getSpace());
     std::shared_ptr<engine::SoundField::Samples> pSamples = std::make_shared<engine::SoundField::Samples>();
     pSamples->sampleRate = 48000;
     pSamples->values.resize(4800, 0.1f);

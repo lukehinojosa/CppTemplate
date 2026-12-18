@@ -19,8 +19,6 @@ namespace engine
     namespace
     {
         // In metres, seconds and radians
-        constexpr float PANEL_DISTANCE = 1.6f;
-        constexpr float PANEL_DROP = 0.1f; // Below eye level, where it's comfortable to look
         constexpr float PANEL_WIDTH = 1.7f;
         constexpr float PANEL_HEIGHT = 1.2f; // At most
         constexpr float TURN_BEFORE_MOVING = 0.8f;
@@ -28,17 +26,51 @@ namespace engine
         constexpr float CLOSE_ENOUGH = 0.03f;
         constexpr float GLIDE_SPEED = 6.0f;
 
+        constexpr float SHORTEST_REACH = 0.5f; // For carrying the panel
+        constexpr float LONGEST_REACH = 5.0f;
+        constexpr float LEAST_LEVEL = 0.25f; // Nearer overhead than this, which way the panel is from the player means little
+        constexpr float NARROWEST = 0.5f;
+        constexpr float WIDEST = 5.0f;
+        constexpr float REEL_SPEED = 1.2f; // How fast the stick sends it away, as a share of how far it is
+        constexpr float CARRY_SPEED = 18.0f; // Slow enough to hide a shaking hand
+        constexpr float NEAREST_RETURN = 0.6f;
+        constexpr float FURTHEST_RETURN = 3.0f;
+        constexpr float MOST_DROP = 0.5f;
+
+        constexpr float BAR_BELOW = 0.06f; // From the panel's edge to the middle of the bar
+        constexpr Vector2 BAR_AREA = { 0.5f, 0.09f }; // Where pointing counts, with the button at its right end
+        constexpr float BAR_SHARE = 0.8f; // Of that, before the button starts
+        constexpr float BAR_SECONDS = 0.7f; // It stays this long after it was last pointed near
+
         constexpr float PRESS_AT = 0.6f; // The trigger has to come back further than this to let go, so it can't flicker
         constexpr float RELEASE_AT = 0.4f;
         constexpr float SCROLL_SPEED = 12.0f; // Notches of a mouse wheel each second
         constexpr float SCROLL_DEADZONE = 0.25f;
 
+        constexpr int HIDDEN_SIZE = 16; // Pixels
+
         constexpr Color LASER = { 120, 200, 255, 160 };
+        constexpr Color BAR = { 205, 210, 222, 255 };
+        constexpr Color BAR_HELD = { 120, 200, 255, 255 };
+        constexpr Color BUTTON = { 38, 42, 54, 255 };
         constexpr Color HANDLE = { 70, 76, 90, 255 };
 
         Vector3 pointOn(const Pose& panel, Vector2 size, float x, float y)
         {
             return Vector3Add(panel.position, Vector3RotateByQuaternion({ (x - 0.5f) * size.x, (0.5f - y) * size.y, 0.0f }, panel.orientation));
+        }
+
+        Pose getBarPose(const Pose& panel, Vector2 size)
+        {
+            CORE_ASSERT(size.y > 0.0f);
+            return { pointOn(panel, size, 0.5f, 1.0f + BAR_BELOW / size.y), panel.orientation };
+        }
+
+        // Something in the world as the player's own space has it
+        Pose toSpace(const PlayerSpace& space, const Pose& pose)
+        {
+            const Quaternion back = QuaternionFromAxisAngle({ 0.0f, 1.0f, 0.0f }, -space.yaw);
+            return { Vector3RotateByQuaternion(Vector3Subtract(pose.position, space.position), back), QuaternionMultiply(back, pose.orientation) };
         }
 
         // Whether the GUI wants the mouse; false before there is one
@@ -50,12 +82,12 @@ namespace engine
 
     PanelPlace placePanel(const Pose& head)
     {
-        return { head.position, getYaw(head), false };
+        return { .anchor = head.position, .yaw = getYaw(head) };
     }
 
     PanelPlace followHead(const PanelPlace& place, const Pose& head, float dt)
     {
-        if (!CORE_ASSERT(dt >= 0.0f))
+        if (!CORE_ASSERT(dt >= 0.0f) || place.isSet)
         {
             return place;
         }
@@ -79,7 +111,51 @@ namespace engine
 
     Pose getPanelPose(const PanelPlace& place)
     {
-        return toWorld({ place.anchor, place.yaw }, { { 0.0f, -PANEL_DROP, -PANEL_DISTANCE }, QuaternionIdentity() });
+        return toWorld({ place.anchor, place.yaw }, { { 0.0f, -place.drop, -place.distance }, QuaternionFromAxisAngle({ 1.0f, 0.0f, 0.0f }, place.tilt) });
+    }
+
+    PanelPlace setPanel(const PanelPlace& place, const Pose& head, Vector3 middle)
+    {
+        const Vector3 from = Vector3Subtract(middle, head.position);
+        const float level = std::hypot(from.x, from.z);
+        if (!CORE_ASSERT(std::isfinite(level)))
+        {
+            return place;
+        }
+        PanelPlace next = place;
+        next.anchor = head.position;
+        next.yaw = level > LEAST_LEVEL ? std::atan2(-from.x, -from.z) : place.yaw;
+        next.distance = std::max(level, LEAST_LEVEL);
+        next.drop = -from.y;
+        next.tilt = -std::atan2(next.drop, next.distance);
+        next.isMoving = false;
+        next.isSet = true;
+        CORE_ASSERT(std::isfinite(next.yaw + next.tilt));
+        return next;
+    }
+
+    PanelPlace returnPanel(const PanelPlace& place, const Pose& head)
+    {
+        CORE_ASSERT(place.distance > 0.0f);
+        PanelPlace next = placePanel(head);
+        if (place.isSet)
+        {
+            next.distance = std::clamp(place.distance, NEAREST_RETURN, FURTHEST_RETURN);
+            next.drop = std::clamp(place.drop, -MOST_DROP, MOST_DROP);
+            next.tilt = -std::atan2(next.drop, next.distance);
+            next.isSet = true;
+        }
+        CORE_ASSERT(std::isfinite(next.tilt));
+        return next;
+    }
+
+    float stretchPanel(float width, float apartBefore, float apart)
+    {
+        if (!CORE_ASSERT(width > 0.0f) || !CORE_ASSERT(apartBefore >= 0.0f && apart >= 0.0f))
+        {
+            return width;
+        }
+        return std::clamp(width + apart - apartBefore, NARROWEST, WIDEST);
     }
 
     Vector2 getPanelSize(float width, float height)
@@ -118,6 +194,25 @@ namespace engine
         return true;
     }
 
+    PanelPart findPanelPart(const Pose& panel, Vector2 size, const Pose& aim, float& distance)
+    {
+        CORE_ASSERT(size.x > 0.0f && size.y > 0.0f);
+        PanelHit hit;
+        if (!findPanelHit(getBarPose(panel, size), BAR_AREA, aim, hit))
+        {
+            return PanelPart::NONE;
+        }
+        distance = hit.distance;
+        CORE_ASSERT(distance > 0.0f);
+        return hit.spot.x < BAR_SHARE ? PanelPart::BAR : PanelPart::HIDE;
+    }
+
+    void HeadsetPanel::setShown(bool isShown)
+    {
+        mIsReturning = mIsReturning || (isShown && !mIsShown);
+        mIsShown = isShown;
+    }
+
     bool HeadsetPanel::point(const Headset& headset, Hand hand, PanelHit& hit) const
     {
         const HandController& controller = headset.getHand(hand);
@@ -130,19 +225,19 @@ namespace engine
         {
             return;
         }
+        readMenuButton(headset);
         const Pose head = headset.getHeadInSpace();
-        mPlace = mIsPlaced && !headset.wasRecentred() ? followHead(mPlace, head, dt) : placePanel(head);
+        const bool isLost = !mIsPlaced || mIsReturning || headset.wasRecentred();
+        mPlace = isLost ? returnPanel(mPlace, head) : followHead(mPlace, head, dt);
         mIsPlaced = true;
+        mIsReturning = false;
         mSize = getPanelSize((float)std::max(1, GetScreenWidth()), (float)std::max(1, GetScreenHeight()));
+        mSize = Vector2Scale(mSize, mScale);
 
-        // Pulling the other trigger swaps hands, unless this one is in the middle of a drag
-        const Hand other = mPointing == Hand::LEFT ? Hand::RIGHT : Hand::LEFT;
-        if (!mIsDown && (headset.getHand(other).trigger > PRESS_AT || !headset.getHand(mPointing).isTracked) && headset.getHand(other).isTracked)
-        {
-            mPointing = other;
-        }
+        pickHand(headset);
+        useBar(headset, dt);
         const HandController& hand = headset.getHand(mPointing);
-        mIsHit = point(headset, mPointing, mHit);
+        mIsHit = mIsShown && !mIsHolding && point(headset, mPointing, mHit);
         mIsDown = mIsHit && hand.trigger > (mIsDown ? RELEASE_AT : PRESS_AT);
         mIsOnMenu = mIsHit && isGuiUsingMouse();
 
@@ -150,8 +245,144 @@ namespace engine
         rlImGuiSetPointer(mIsHit, mHit.spot.x * (float)GetScreenWidth(), mHit.spot.y * (float)GetScreenHeight(), mIsDown, scroll);
     }
 
+    void HeadsetPanel::readMenuButton(const Headset& headset)
+    {
+        CORE_ASSERT(headset.isShown());
+        const bool isDown = headset.getHand(Hand::LEFT).menuButton || headset.getHand(Hand::RIGHT).menuButton;
+        if (isDown && !mIsMenuDown && (!mIsShown || mMenuButton == PanelButton::TOGGLES))
+        {
+            setShown(!mIsShown);
+            mIsMenuTaken = true;
+        }
+        mIsMenuTaken = mIsMenuTaken && isDown;
+        mIsMenuDown = isDown;
+        CORE_ASSERT(mIsMenuDown || !mIsMenuTaken);
+    }
+
+    void HeadsetPanel::pickHand(const Headset& headset)
+    {
+        // Pulling the other trigger, or gripping the bar with that hand, swaps them unless this one is busy
+        const Hand other = mPointing == Hand::LEFT ? Hand::RIGHT : Hand::LEFT;
+        CORE_ASSERT(other != mPointing);
+        if (mIsDown || mIsHolding || !headset.getHand(other).isTracked)
+        {
+            return;
+        }
+        const HandController& hand = headset.getHand(other);
+        float distance = 0.0f;
+        const bool isGrabbing = mIsShown && mIsMovable && !mIsStretching && hand.squeeze > PRESS_AT &&
+                                findPanelPart(toWorld(headset.getSpace(), getPanelPose(mPlace)), mSize, hand.aim, distance) == PanelPart::BAR;
+        if (hand.trigger > PRESS_AT || isGrabbing || !headset.getHand(mPointing).isTracked)
+        {
+            mPointing = other;
+            mIsPulled = false;
+            mIsGripped = false;
+        }
+        CORE_ASSERT(!mIsCarrying);
+    }
+
+    void HeadsetPanel::useBar(const Headset& headset, float dt)
+    {
+        const HandController& hand = headset.getHand(mPointing);
+        const bool wasPulled = mIsPulled;
+        mIsPulled = hand.trigger > (wasPulled ? RELEASE_AT : PRESS_AT);
+        const bool wasGripped = mIsGripped;
+        mIsGripped = hand.squeeze > (wasGripped ? RELEASE_AT : PRESS_AT);
+        mIsHolding = mIsHolding && (mIsPulled || mIsGripped) && hand.isTracked;
+        mIsCarrying = mIsCarrying && mIsGripped && mIsHolding && mIsShown && mIsMovable;
+        stretch(headset);
+        if (mIsCarrying)
+        {
+            carry(headset, dt);
+            return;
+        }
+        const Pose panel = toWorld(headset.getSpace(), getPanelPose(mPlace));
+        const bool canUse = mIsShown && mIsMovable && hand.isTracked && !mIsHolding;
+        mPart = canUse ? findPanelPart(panel, mSize, hand.aim, mReach) : PanelPart::NONE;
+        PanelHit hit;
+        // The bar shows for either hand, as either can take it
+        const bool isNear = mPart != PanelPart::NONE || (canUse && (point(headset, Hand::LEFT, hit) || point(headset, Hand::RIGHT, hit)));
+        mBarSeconds = isNear ? BAR_SECONDS : std::max(0.0f, mBarSeconds - dt);
+        const bool isTaking = mPart == PanelPart::BAR && mIsGripped && !wasGripped;
+        const bool isHiding = mPart == PanelPart::HIDE && mIsPulled && !wasPulled;
+        if (!isTaking && !isHiding)
+        {
+            return;
+        }
+        mIsHolding = true;
+        mIsCarrying = isTaking;
+        if (mIsCarrying)
+        {
+            const Pose aim = toSpace(headset.getSpace(), hand.aim);
+            const Vector3 away = Vector3Subtract(getBarPose(getPanelPose(mPlace), mSize).position, aim.position);
+            mHeldAt = Vector3RotateByQuaternion(away, QuaternionInvert(aim.orientation));
+            return;
+        }
+        mPart = PanelPart::NONE;
+        setShown(false);
+        CORE_ASSERT(!mIsShown);
+    }
+
+    void HeadsetPanel::stretch(const Headset& headset)
+    {
+        const HandController& hand = headset.getHand(mPointing);
+        const HandController& other = headset.getHand(mPointing == Hand::LEFT ? Hand::RIGHT : Hand::LEFT);
+        const bool isGripping = other.isTracked && other.squeeze > (mIsStretching ? RELEASE_AT : PRESS_AT);
+        CORE_ASSERT(mSize.x > 0.0f);
+        if (!mIsCarrying || !isGripping)
+        {
+            mIsStretching = mIsStretching && isGripping; // Still not the game's until it lets go
+            mApart = -1.0f;
+            return;
+        }
+        const float apart = Vector3Distance(hand.grip.position, other.grip.position);
+        if (mApart < 0.0f)
+        {
+            mApart = apart;
+            mWidthBefore = mSize.x;
+            mIsStretching = true;
+        }
+        const float change = stretchPanel(mWidthBefore, mApart, apart) / mSize.x;
+        mScale *= change;
+        mSize = Vector2Scale(mSize, change);
+        CORE_ASSERT(mScale > 0.0f);
+    }
+
+    void HeadsetPanel::carry(const Headset& headset, float dt)
+    {
+        CORE_ASSERT(mIsCarrying && mIsHolding);
+        const HandController& hand = headset.getHand(mPointing);
+        const float reach = Vector3Length(mHeldAt);
+        if (!CORE_ASSERT(reach > 0.0f))
+        {
+            return;
+        }
+        const float push = std::abs(hand.stick.y) > SCROLL_DEADZONE ? -hand.stick.y : 0.0f;
+        const float wanted = std::clamp(reach * (1.0f + push * REEL_SPEED * dt), SHORTEST_REACH, LONGEST_REACH);
+        mHeldAt = Vector3Scale(mHeldAt, wanted / reach);
+        const Pose aim = toSpace(headset.getSpace(), hand.aim);
+        const Pose panel = getPanelPose(mPlace);
+        const Vector3 above = Vector3Subtract(panel.position, getBarPose(panel, mSize).position); // The bar stays in the hand as it grows
+        const Vector3 middle = Vector3Add(Vector3Add(aim.position, Vector3RotateByQuaternion(mHeldAt, aim.orientation)), above);
+        const float part = 1.0f - std::exp(-CARRY_SPEED * dt);
+        mPlace = setPanel(mPlace, headset.getHeadInSpace(), Vector3Lerp(panel.position, middle, part));
+        mReach = Vector3Distance(getBarPose(getPanelPose(mPlace), mSize).position, aim.position);
+        mBarSeconds = BAR_SECONDS;
+        CORE_ASSERT(mPlace.isSet);
+    }
+
     void HeadsetPanel::reset()
     {
+        mPlace = {};
+        mPart = PanelPart::NONE;
+        mIsHolding = false;
+        mIsCarrying = false;
+        mIsStretching = false;
+        mIsPulled = false;
+        mIsGripped = false;
+        mIsMenuDown = false;
+        mIsMenuTaken = false;
+        mBarSeconds = 0.0f;
         mIsPlaced = false;
         mIsHit = false;
         mIsDown = false;
@@ -171,10 +402,11 @@ namespace engine
     void HeadsetPanel::beginLayer(Headset& headset)
     {
         CORE_ASSERT(IsWindowReady());
-        // The size of the window, so 2D drawing laid out for that fits
-        const int width = std::max(1, GetScreenWidth());
-        const int height = std::max(1, GetScreenHeight());
-        mIsApart = headset.openPanel(width, height, mDrawn);
+        mIsDrawn = mIsShown;
+        // The size of the window, so 2D drawing laid out for that fits. A hidden one still has to go somewhere.
+        const int width = mIsDrawn ? std::max(1, GetScreenWidth()) : HIDDEN_SIZE;
+        const int height = mIsDrawn ? std::max(1, GetScreenHeight()) : HIDDEN_SIZE;
+        mIsApart = mIsDrawn && headset.openPanel(width, height, mDrawn);
         if (!mIsApart && (mLayer.texture.width != width || mLayer.texture.height != height))
         {
             unload();
@@ -242,11 +474,15 @@ namespace engine
         rlDrawRenderBatchActive();
         rlDisableDepthTest();
         rlDisableBackfaceCulling();
-        if (!mIsApart)
+        if (!mIsApart && mIsDrawn)
         {
             drawPanel(panel);
         }
-        if (mIsOnMenu)
+        if (mIsDrawn && mBarSeconds > 0.0f)
+        {
+            drawBar(panel);
+        }
+        if (mIsDrawn && (mIsOnMenu || mIsCarrying || mPart != PanelPart::NONE))
         {
             drawPointer(headset);
         }
@@ -304,15 +540,38 @@ namespace engine
         rlSetTexture(0);
     }
 
+    void HeadsetPanel::drawBar(const Pose& panel) const
+    {
+        CORE_ASSERT(mIsShown || mIsDrawn);
+        CORE_ASSERT(mSize.x > 0.0f);
+        const Pose bar = getBarPose(panel, mSize);
+        const bool isOnBar = mIsCarrying || mPart == PanelPart::BAR;
+        const float thickness = isOnBar ? 0.011f : 0.008f;
+        DrawCapsule(pointOn(bar, BAR_AREA, 0.04f, 0.5f), pointOn(bar, BAR_AREA, BAR_SHARE - 0.06f, 0.5f), thickness, 10, 6, mIsCarrying ? BAR_HELD : isOnBar ? RAYWHITE : BAR);
+
+        // A round button with a cross on it
+        const bool isOnButton = mPart == PanelPart::HIDE;
+        const Vector3 middle = pointOn(bar, BAR_AREA, (1.0f + BAR_SHARE) * 0.5f, 0.5f);
+        const Vector3 thin = Vector3RotateByQuaternion({ 0.0f, 0.0f, 0.001f }, bar.orientation);
+        DrawCylinderEx(middle, Vector3Add(middle, thin), 0.03f, 0.03f, 28, isOnButton ? BAR_HELD : BUTTON);
+        const float arm = 0.011f;
+        for (const float side : { -1.0f, 1.0f })
+        {
+            const Vector3 along = Vector3RotateByQuaternion({ arm * side, arm, 0.0f }, bar.orientation);
+            DrawCapsule(Vector3Subtract(middle, along), Vector3Add(middle, along), 0.0022f, 6, 3, isOnButton ? BUTTON : RAYWHITE);
+        }
+    }
+
     void HeadsetPanel::drawPointer(const Headset& headset) const
     {
-        CORE_ASSERT(mIsHit);
-        CORE_ASSERT(mHit.distance > 0.0f);
+        const float distance = mIsOnMenu ? mHit.distance : mReach;
+        CORE_ASSERT(distance > 0.0f);
+        CORE_ASSERT(!mIsOnMenu || mIsHit);
         const Pose& aim = headset.getHand(mPointing).aim;
         const Vector3 forward = Vector3RotateByQuaternion({ 0.0f, 0.0f, -1.0f }, aim.orientation);
-        const Vector3 end = Vector3Add(aim.position, Vector3Scale(forward, mHit.distance));
+        const Vector3 end = Vector3Add(aim.position, Vector3Scale(forward, distance));
         DrawCylinderEx(aim.position, end, 0.0015f, 0.0015f, 6, LASER);
-        DrawSphereEx(end, mIsDown ? 0.006f : 0.009f, 6, 10, RAYWHITE);
+        DrawSphereEx(end, mIsDown || mIsHolding ? 0.006f : 0.009f, 6, 10, RAYWHITE);
     }
 
     void HeadsetPanel::drawController(const HandController& hand)

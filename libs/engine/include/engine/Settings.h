@@ -21,6 +21,9 @@ namespace engine
         constexpr const char* VOLUME = "volume"; // Of everything
         constexpr const char* MUSIC = "music";
         constexpr const char* EFFECTS = "effects";
+        constexpr const char* VOICES = "voices";
+        constexpr const char* SURROUNDINGS = "surroundings"; // Wind, rivers and the like
+        constexpr const char* MENU_SOUNDS = "menu_sounds";
         constexpr const char* RUMBLE = "rumble"; // How hard controllers shake
     }
 

@@ -100,6 +100,14 @@ namespace creatures
                 const Vector3 foot = limb.joints.back();
                 mBalls.push_back({ engine::lerp(foot, hip, LEG_ROOM), mHeight * 0.07f, {} });
                 mBalls.push_back({ mirror(mBalls.back().place), mBalls.back().radius, {} });
+                // And where it sticks out furthest, such as a shoulder or an elbow
+                std::size_t widest = 1;
+                for (std::size_t i = 1; i + 1 < limb.joints.size(); i++)
+                {
+                    widest = std::abs(limb.joints[i].x) + limb.radii[i] > std::abs(limb.joints[widest].x) + limb.radii[widest] ? i : widest;
+                }
+                mBalls.push_back({ limb.joints[widest], limb.radii[widest], {} });
+                mBalls.push_back({ mirror(mBalls.back().place), mBalls.back().radius, {} });
             }
             const bool isTail = limb.kind == LimbKind::TAIL;
             if (isTail)

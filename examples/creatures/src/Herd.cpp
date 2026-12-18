@@ -35,6 +35,8 @@ namespace
         return (float)engine::randomInt(least * 10, most * 10) / 10.0f;
     }
 
+    constexpr std::array<const char*, 2> MOVES_FOR = { "dog", "cat" };
+
     float getLength(const creatures::Design& design)
     {
         CORE_ASSERT(design.spine.size() >= 2);
@@ -44,14 +46,17 @@ namespace
 
 void Herd::load()
 {
-    core::Result<creatures::Moves> moves = creatures::loadMoves("assets/dog.moves.json");
-    if (moves)
+    for (std::size_t i = 0; i < MOVES_FOR.size(); i++)
     {
-        mDogMoves = moves.getValue();
-    }
-    else
-    {
-        engine::logWarning("CREATURES: can't read %s", moves.getError().c_str());
+        core::Result<creatures::Moves> moves = creatures::loadMoves(std::string("assets/") + MOVES_FOR[i] + ".moves.json");
+        if (moves)
+        {
+            mMoves[i] = moves.getValue();
+        }
+        else
+        {
+            engine::logWarning("CREATURES: can't read %s", moves.getError().c_str());
+        }
     }
     mPerson = engine::Model("assets/figure.glb");
     if (!mPerson.isLoaded())
@@ -145,9 +150,10 @@ void Herd::addWalker(std::size_t number, const Ground& ground)
     settings.stopsAtEdges = true;
     Walker walker{ number, creatures::Creature(kind.design), creatures::Mover(kind.design, settings), {}, place, 0.0f, 0.0f, 0.0f, round, false, false, {}, {} };
     walker.mover.place(creatures::makeFrame(place, ground.getUp(place), { std::sin(round), 0.1f, std::cos(round) }));
-    if (kind.design.name == "dog" && mDogMoves.getCount() > 0)
+    const creatures::Moves* pMoves = findMoves(kind.design.name);
+    if (pMoves != nullptr)
     {
-        walker.creature.setMoves(mDogMoves);
+        walker.creature.setMoves(*pMoves);
         creatures::MindSettings wishes;
         wishes.roam = ground.isInSpace() ? ground.getSize() * 4.0f : std::min(ground.getSize() * 0.8f, 16.0f);
         walker.mind = creatures::Mind(wishes, place, (std::uint32_t)mMembers.size() + 1u);
@@ -524,6 +530,20 @@ void Herd::jump(const Ground& ground)
         walker.rest = isJumping ? 0.0f : walker.rest;
     }
     CORE_ASSERT(!mMembers.empty());
+}
+
+const creatures::Moves* Herd::findMoves(const std::string& animal) const
+{
+    CORE_ASSERT(MOVES_FOR.size() == mMoves.size());
+    for (std::size_t i = 0; i < MOVES_FOR.size(); i++)
+    {
+        if (animal == MOVES_FOR[i])
+        {
+            return mMoves[i].getCount() > 0 ? &mMoves[i] : nullptr;
+        }
+    }
+    CORE_ASSERT(!animal.empty());
+    return nullptr;
 }
 
 int Herd::findWorker(const creatures::Creature& creature)

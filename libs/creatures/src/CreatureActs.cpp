@@ -31,6 +31,7 @@ namespace creatures
         constexpr float LONGEST_WAIT = 3.0f; // Seconds for it to stand still before an act is given up
         constexpr float EASY_REACH = 0.12f; // The share of a leg over which a paw in an act comes to full stretch
         constexpr float KNEE_SPEED = 3.0f; // Radians in each beat that a knee goes round at the most
+        constexpr float KNEE_LAG = 1.0f; // Radians a knee can fall behind, or it would come round the other way all at once
         constexpr float CLOSE = 0.5f; // And under which it's kept from folding right up
         constexpr float WOUND_UP = 0.55f; // How far through the way to a hit it starts making for its target
         constexpr float SOON = 0.25f; // Seconds
@@ -618,7 +619,12 @@ namespace creatures
         CORE_ASSERT(dt > 0.0f);
         CORE_ASSERT(count >= 2);
         const Vector3 axis = length(line) > 1e-5f ? normalize(line) : mPlace.getUp();
-        const Vector3 out = flatten(mJoints[first + 1] - hip, axis);
+        // All the joints in between, as a short first bone such as a shoulder blade can lie right along the line
+        Vector3 out{};
+        for (std::size_t i = 1; i + 1 < count; i++)
+        {
+            out += flatten(mJoints[first + i] - hip, axis);
+        }
         const Vector3 before = flatten(rotate(limb.knee, body), axis);
         if (length(out) < mHeight * 0.02f)
         {
@@ -633,7 +639,7 @@ namespace creatures
         const Vector3 from = normalize(before);
         const float angle = std::atan2(dot(cross(from, wanted), axis), dot(from, wanted));
         const float most = KNEE_SPEED * dt / mBeat;
-        const float over = angle - std::clamp(angle, -most, most);
+        const float over = std::clamp(angle - std::clamp(angle, -most, most), -KNEE_LAG, KNEE_LAG);
         const Quaternion turn = engine::fromAxisAngle(axis, -over);
         limb.knee = rotate(rotate(wanted, turn), inverse(body));
         for (std::size_t i = 0; i + 1 < count && over != 0.0f; i++)

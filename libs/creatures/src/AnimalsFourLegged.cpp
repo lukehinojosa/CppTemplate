@@ -47,11 +47,13 @@ namespace creatures::build
         cat.style = getStyle("cat");
         cat.color = { 92, 92, 100, 255 };
         cat.belly = { 196, 194, 196, 255 };
-        cat.spine = { { { 0.0f, 0.25f, -0.185f }, 0.046f }, { { 0.0f, 0.262f, -0.1f }, 0.052f }, { { 0.0f, 0.255f, 0.0f }, 0.056f }, { { 0.0f, 0.245f, 0.1f }, 0.056f }, { { 0.0f, 0.25f, 0.17f }, 0.044f } };
-        cat.limbs = { makeLeg("hind", 0, { 0.045f, 0.03f }, { { { 0.032f, 0.245f, -0.155f }, 0.044f }, { { 0.045f, 0.15f, -0.075f }, 0.026f }, { { 0.044f, 0.085f, -0.2f }, 0.013f }, { { 0.044f, 0.016f, -0.17f }, 0.012f } }),
-                      makeLeg("fore", 3, { 0.045f, 0.03f }, { { { 0.03f, 0.245f, 0.09f }, 0.036f }, { { 0.042f, 0.19f, 0.135f }, 0.027f }, { { 0.043f, 0.13f, 0.08f }, 0.018f }, { { 0.042f, 0.045f, 0.1f }, 0.012f }, { { 0.042f, 0.016f, 0.108f }, 0.012f } }),
-                      makeSingle("neck", LimbKind::NECK, 4, { { { 0.0f, 0.265f, 0.17f }, 0.04f }, { { 0.0f, 0.3f, 0.215f }, 0.034f }, { { 0.0f, 0.325f, 0.245f }, 0.033f }, { { 0.0f, 0.325f, 0.29f }, 0.03f } }),
-                      makeSingle("tail", LimbKind::TAIL, 0, { { { 0.0f, 0.262f, -0.215f }, 0.016f }, { { 0.0f, 0.225f, -0.27f }, 0.0135f }, { { 0.0f, 0.175f, -0.315f }, 0.0125f }, { { 0.0f, 0.14f, -0.37f }, 0.012f }, { { 0.0f, 0.135f, -0.43f }, 0.0115f }, { { 0.0f, 0.165f, -0.485f }, 0.008f } }) };
+        // As long between its joints as a real house cat, which is what its movements were made for. Its elbows sit tucked under
+        // its narrow chest, its paws come down nearly in a line and its hind legs stay bent.
+        cat.spine = { { { 0.0f, 0.232f, -0.17f }, 0.045f }, { { 0.0f, 0.242f, -0.085f }, 0.05f }, { { 0.0f, 0.238f, 0.0f }, 0.054f }, { { 0.0f, 0.232f, 0.085f }, 0.054f }, { { 0.0f, 0.238f, 0.15f }, 0.044f } };
+        cat.limbs = { makeLeg("hind", 0, { 0.04f, 0.028f }, { { { 0.032f, 0.218f, -0.14f }, 0.042f }, { { 0.036f, 0.132f, -0.08f }, 0.026f }, { { 0.031f, 0.062f, -0.166f }, 0.013f }, { { 0.029f, 0.014f, -0.152f }, 0.012f } }),
+                      makeLeg("fore", 3, { 0.04f, 0.028f }, { { { 0.026f, 0.238f, 0.1f }, 0.034f }, { { 0.029f, 0.178f, 0.13f }, 0.025f }, { { 0.031f, 0.135f, 0.04f }, 0.019f }, { { 0.029f, 0.04f, 0.05f }, 0.013f }, { { 0.027f, 0.012f, 0.065f }, 0.012f } }),
+                      makeSingle("neck", LimbKind::NECK, 4, { { { 0.0f, 0.258f, 0.16f }, 0.04f }, { { 0.0f, 0.3f, 0.215f }, 0.034f }, { { 0.0f, 0.325f, 0.245f }, 0.033f }, { { 0.0f, 0.325f, 0.29f }, 0.03f } }),
+                      makeSingle("tail", LimbKind::TAIL, 0, { { { 0.0f, 0.255f, -0.2f }, 0.016f }, { { 0.0f, 0.222f, -0.248f }, 0.0135f }, { { 0.0f, 0.18f, -0.288f }, 0.0125f }, { { 0.0f, 0.15f, -0.34f }, 0.012f }, { { 0.0f, 0.145f, -0.395f }, 0.0115f }, { { 0.0f, 0.168f, -0.445f }, 0.008f } }) };
         cat.details = { makeOne(DetailShape::BALL, "neck", { 0.0f, 0.335f, 0.278f }, { 0.084f, 0.074f, 0.08f }, cat.color), makeOne(DetailShape::BALL, "neck", { 0.0f, 0.32f, 0.312f }, { 0.036f, 0.028f, 0.032f }, cat.belly),
                         makeOne(DetailShape::BALL, "neck", { 0.0f, 0.326f, 0.328f }, { 0.01f, 0.008f, 0.008f }, { 190, 120, 122, 255 }), makePair(DetailShape::BALL, "neck", { 0.022f, 0.344f, 0.308f }, { 0.017f, 0.018f, 0.014f }, { 150, 190, 80, 255 }),
                         makePair(DetailShape::BALL, "neck", { 0.0235f, 0.344f, 0.3145f }, { 0.006f, 0.013f, 0.006f }, DARK), makePair(DetailShape::CONE, "neck", { 0.026f, 0.378f, 0.268f }, { 0.032f, 0.036f, 0.014f }, cat.color, { -6.0f, 0.0f, -12.0f }) };

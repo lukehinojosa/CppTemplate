@@ -37,6 +37,22 @@ namespace
         return loaded.getValue();
     }
 
+    struct Moving
+    {
+        const char* pName;
+        const char* pMoves;
+    };
+
+    // The animals with movements made for them
+    constexpr std::array<Moving, 2> MOVING = { { { "dog", DOG_MOVES_FILE }, { "cat", CAT_MOVES_FILE } } };
+
+    creatures::Moves loadMovesOf(const Moving& animal)
+    {
+        const auto loaded = creatures::loadMoves(animal.pMoves);
+        REQUIRE(loaded);
+        return loaded.getValue();
+    }
+
     engine::Quaternion turnRound(float degrees)
     {
         return engine::fromAxisAngle(UP, engine::toRadians(degrees));
@@ -245,84 +261,93 @@ namespace
     }
 }
 
-TEST_CASE("A dog keeps its whole body out of walls, slopes, ceilings and rocks")
+TEST_CASE("Dogs and cats keep their whole bodies out of walls, slopes, ceilings and rocks")
 {
-    const creatures::Moves moves = loadDogMoves();
-    const Design design = creatures::makeAnimal("dog");
-    for (const char* kind : { "walls", "slopes", "sloped ceiling", "rocks" })
+    for (const Moving& animal : MOVING)
     {
-        CAPTURE(std::string(kind));
-        const CreatureWorld world = makeRoom(kind);
-        for (const float speed : { 0.35f, 0.8f })
+        CAPTURE(std::string(animal.pName));
+        const creatures::Moves moves = loadMovesOf(animal);
+        const Design own = creatures::makeAnimal(animal.pName);
+        const Design design = creatures::scaleDesign(own, 0.53f / own.getHipHeight()); // The rooms are laid out for a dog's size
+        for (const char* kind : { "walls", "slopes", "sloped ceiling", "rocks" })
         {
-            CAPTURE(speed);
-            CreatureWalker walker(design, world);
-            walker.creature.setMoves(moves);
-            walker.mover.place({});
-            const int frames = 1500;
-            int clips = 0;
-            float deepest = 0.0f;
-            float went = 0.0f;
-            for (int i = 0; i < frames; i++)
+            CAPTURE(std::string(kind));
+            const CreatureWorld world = makeRoom(kind);
+            for (const float speed : { 0.35f, 0.8f })
             {
-                const float turning = walker.mover.isBlocked() ? 1.2f : 0.15f * std::sin((float)i * 0.01f);
-                const Vector3 way = rotate(walker.mover.getPlace().getForward(), engine::fromAxisAngle(UP, turning));
-                walker.step(way * (speed * walker.getUnit()));
-                const float clip = findClip(walker.creature, world);
-                clips += clip > 0.1f ? 1 : 0;
-                deepest = std::max(deepest, clip);
-                went += length(walker.mover.getVelocity()) * FRAME;
+                CAPTURE(speed);
+                CreatureWalker walker(design, world);
+                walker.creature.setMoves(moves);
+                walker.mover.place({});
+                const int frames = 1500;
+                int clips = 0;
+                float deepest = 0.0f;
+                float went = 0.0f;
+                for (int i = 0; i < frames; i++)
+                {
+                    const float turning = walker.mover.isBlocked() ? 1.2f : 0.15f * std::sin((float)i * 0.01f);
+                    const Vector3 way = rotate(walker.mover.getPlace().getForward(), engine::fromAxisAngle(UP, turning));
+                    walker.step(way * (speed * walker.getUnit()));
+                    const float clip = findClip(walker.creature, world);
+                    clips += clip > 0.1f ? 1 : 0;
+                    deepest = std::max(deepest, clip);
+                    went += length(walker.mover.getVelocity()) * FRAME;
+                }
+                CHECK((float)clips / (float)frames < 0.04f);
+                CHECK(deepest < 0.35f);
+                CHECK(went > 0.6f * speed * walker.getUnit() * (float)frames * FRAME); // Rather than by standing still
             }
-            CHECK((float)clips / (float)frames < 0.04f);
-            CHECK(deepest < 0.35f);
-            CHECK(went > 0.6f * speed * walker.getUnit() * (float)frames * FRAME); // Rather than by standing still
         }
     }
 }
 
-TEST_CASE("A dog goes into every movement and out of it without a jolt")
+TEST_CASE("Dogs and cats go into every movement and out of it without a jolt")
 {
-    const creatures::Moves moves = loadDogMoves();
-    const Design dog = creatures::makeAnimal("dog");
-    const Design design = creatures::scaleDesign(dog, 0.7f / dog.getHipHeight());
-    const CreatureWorld world = makeFlatWorld();
-    for (const char* act : { "strike", "jump", "sit", "sniff", "stretch", "shake", "stop" })
+    for (const Moving& animal : MOVING)
     {
-        CAPTURE(std::string(act));
-        for (const float speed : { 0.0f, 0.5f, 1.8f })
+        CAPTURE(std::string(animal.pName));
+        const creatures::Moves moves = loadMovesOf(animal);
+        const Design dog = creatures::makeAnimal(animal.pName);
+        const Design design = creatures::scaleDesign(dog, 0.7f / dog.getHipHeight());
+        const CreatureWorld world = makeFlatWorld();
+        for (const char* act : { "strike", "jump", "sit", "sniff", "stretch", "shake", "stop" })
         {
-            CAPTURE(speed);
-            for (int when = 120; when < 160; when += 5)
+            CAPTURE(std::string(act));
+            for (const float speed : { 0.0f, 0.5f, 1.8f })
             {
-                CAPTURE(when);
-                CreatureWalker walker(design, world);
-                walker.creature.setMoves(moves);
-                walker.mover.place({});
-                Jolts jolts;
-                float worst = 0.0f;
-                for (int i = 0; i < 330; i++)
+                CAPTURE(speed);
+                for (int when = 120; when < 160; when += 5)
                 {
-                    const Vector3 ahead = walker.mover.getPlace().getForward();
-                    const std::string_view name = act;
-                    if (i == when && name == "strike")
+                    CAPTURE(when);
+                    CreatureWalker walker(design, world);
+                    walker.creature.setMoves(moves);
+                    walker.mover.place({});
+                    Jolts jolts;
+                    float worst = 0.0f;
+                    for (int i = 0; i < 330; i++)
                     {
-                        const int limb = walker.creature.findLimb("neck");
-                        walker.creature.strike(limb, walker.creature.getTip(limb) + walker.mover.getVelocity() * 0.3f + ahead * 0.2f);
+                        const Vector3 ahead = walker.mover.getPlace().getForward();
+                        const std::string_view name = act;
+                        if (i == when && name == "strike")
+                        {
+                            const int limb = walker.creature.findLimb("neck");
+                            walker.creature.strike(limb, walker.creature.getTip(limb) + walker.mover.getVelocity() * 0.3f + ahead * 0.2f);
+                        }
+                        else if (i == when && name == "jump")
+                        {
+                            REQUIRE(walker.mover.jumpAhead(world.getFinder()));
+                        }
+                        else if (i == when && name != "stop")
+                        {
+                            CHECK(walker.creature.act(act));
+                        }
+                        const bool isStaying = i > when && name != "strike" && name != "jump";
+                        walker.step(isStaying ? Vector3{} : ahead * (speed * walker.getUnit()));
+                        const float jolt = jolts.update(walker.creature);
+                        worst = i > 100 ? std::max(worst, jolt) : worst;
                     }
-                    else if (i == when && name == "jump")
-                    {
-                        REQUIRE(walker.mover.jumpAhead(world.getFinder()));
-                    }
-                    else if (i == when && name != "stop")
-                    {
-                        CHECK(walker.creature.act(act));
-                    }
-                    const bool isStaying = i > when && name != "strike" && name != "jump";
-                    walker.step(isStaying ? Vector3{} : ahead * (speed * walker.getUnit()));
-                    const float jolt = jolts.update(walker.creature);
-                    worst = i > 100 ? std::max(worst, jolt) : worst;
+                    CHECK(worst < 90.0f);
                 }
-                CHECK(worst < 90.0f);
             }
         }
     }
@@ -460,61 +485,70 @@ TEST_CASE("A dog bites what's in front of it, and only once, with its paws left 
     }
 }
 
-TEST_CASE("A running dog keeps its speed through a jump, and goes further the faster it runs")
+TEST_CASE("Running dogs and cats keep their speed through a jump, and go further the faster they run")
 {
-    const creatures::Moves moves = loadDogMoves();
-    const CreatureWorld world = makeFlatWorld();
-    const Design design = creatures::makeAnimal("dog");
-    float before = 0.0f;
-    for (const float speed : { 1.0f, 1.6f, 2.6f })
+    for (const Moving& animal : MOVING)
     {
-        CAPTURE(speed);
-        CreatureWalker walker(design, world);
-        walker.creature.setMoves(moves);
-        walker.mover.place({});
-        const Vector3 wanted = Vector3{ 0.0f, 0.0f, 1.0f } * (speed * walker.getUnit());
-        walker.walk(wanted, 2.0f);
-        REQUIRE(walker.mover.jumpAhead(world.getFinder()));
-        float slowest = 1.0e9f;
-        float flown = 0.0f;
-        int airborne = 0;
-        for (int i = 0; i < 120; i++)
+        CAPTURE(std::string(animal.pName));
+        const creatures::Moves moves = loadMovesOf(animal);
+        const CreatureWorld world = makeFlatWorld();
+        const Design design = creatures::makeAnimal(animal.pName);
+        float before = 0.0f;
+        for (const float speed : { 1.0f, 1.6f, 2.6f })
         {
-            walker.step(wanted);
-            const float now = walker.mover.getVelocity().z;
-            slowest = std::min(slowest, now / length(wanted));
-            flown += walker.mover.getMotion().isInAir ? now * FRAME : 0.0f;
-            airborne += walker.mover.getMotion().isInAir ? 1 : 0;
+            CAPTURE(speed);
+            CreatureWalker walker(design, world);
+            walker.creature.setMoves(moves);
+            walker.mover.place({});
+            const Vector3 wanted = Vector3{ 0.0f, 0.0f, 1.0f } * (speed * walker.getUnit());
+            walker.walk(wanted, 2.0f);
+            REQUIRE(walker.mover.jumpAhead(world.getFinder()));
+            float slowest = 1.0e9f;
+            float flown = 0.0f;
+            int airborne = 0;
+            for (int i = 0; i < 120; i++)
+            {
+                walker.step(wanted);
+                const float now = walker.mover.getVelocity().z;
+                slowest = std::min(slowest, now / length(wanted));
+                flown += walker.mover.getMotion().isInAir ? now * FRAME : 0.0f;
+                airborne += walker.mover.getMotion().isInAir ? 1 : 0;
+            }
+            CHECK(slowest > 0.9f);
+            CHECK(airborne > 15);
+            CHECK(flown > before);
+            before = flown;
         }
-        CHECK(slowest > 0.9f);
-        CHECK(airborne > 15);
-        CHECK(flown > before);
-        before = flown;
     }
 }
 
-TEST_CASE("A running dog jumps a gap without stopping at the edge")
+TEST_CASE("Running dogs and cats jump a gap without stopping at the edge")
 {
-    const creatures::Moves moves = loadDogMoves();
-    CreatureWorld world;
-    world.boxes = { { { -10.0f, -1.0f, -32.0f }, { 10.0f, 0.0f, 8.0f } }, { { -10.0f, -1.0f, 9.4f }, { 10.0f, 0.0f, 50.0f } } };
-    const Design design = creatures::makeAnimal("dog");
-    CreatureWalker walker(design, world);
-    walker.creature.setMoves(moves);
-    walker.mover.place({});
-    const Vector3 wanted = Vector3{ 0.0f, 0.0f, 1.0f } * (1.6f * walker.getUnit());
-    walker.walk(wanted, 1.0f);
-    float slowest = 1.0e9f;
-    float lowest = 1.0e9f;
-    for (int i = 0; i < 240; i++)
+    for (const Moving& animal : MOVING)
     {
-        walker.step(wanted);
-        slowest = std::min(slowest, walker.mover.getVelocity().z / length(wanted));
-        lowest = std::min(lowest, walker.mover.getPlace().position.y);
+        CAPTURE(std::string(animal.pName));
+        const creatures::Moves moves = loadMovesOf(animal);
+        const Design design = creatures::makeAnimal(animal.pName);
+        const float size = design.getHipHeight() / 0.53f; // As far for its size as for a dog
+        CreatureWorld world;
+        world.boxes = { { { -10.0f, -1.0f, -32.0f }, { 10.0f, 0.0f, 8.0f * size } }, { { -10.0f, -1.0f, 9.4f * size }, { 10.0f, 0.0f, 50.0f } } };
+        CreatureWalker walker(design, world);
+        walker.creature.setMoves(moves);
+        walker.mover.place({});
+        const Vector3 wanted = Vector3{ 0.0f, 0.0f, 1.0f } * (1.6f * walker.getUnit());
+        walker.walk(wanted, 1.0f);
+        float slowest = 1.0e9f;
+        float lowest = 1.0e9f;
+        for (int i = 0; i < 240; i++)
+        {
+            walker.step(wanted);
+            slowest = std::min(slowest, walker.mover.getVelocity().z / length(wanted));
+            lowest = std::min(lowest, walker.mover.getPlace().position.y);
+        }
+        CHECK(walker.mover.getPlace().position.z > 10.0f * size);
+        CHECK(slowest > 0.85f);
+        CHECK(lowest > -0.05f);
     }
-    CHECK(walker.mover.getPlace().position.z > 10.0f);
-    CHECK(slowest > 0.85f);
-    CHECK(lowest > -0.05f);
 }
 
 TEST_CASE("Movements that can't be read are turned away")
@@ -529,38 +563,42 @@ TEST_CASE("Movements that can't be read are turned away")
     CHECK(moves.find("moonwalk") < 0);
 }
 
-TEST_CASE("A dog with other bone lengths moves the same way")
+TEST_CASE("Dogs and cats with other bone lengths move the same way")
 {
-    const creatures::Moves moves = loadDogMoves();
-    const Design dog = creatures::makeAnimal("dog");
-    const CreatureWorld world = makeFlatWorld();
-    const std::array<Build, 8> builds = { { { "long legs", 1.35f }, { "short legs", 0.7f }, { "long back", 1.0f, 1.35f }, { "short back", 1.0f, 0.75f },
-                                            { "long neck", 1.0f, 1.0f, 1.5f }, { "short neck", 1.0f, 1.0f, 0.7f }, { "long all over", 1.3f, 1.3f, 1.3f }, { "shorter shins", 1.0f, 1.0f, 1.0f, -0.03f } } };
-    for (const float speed : { 0.38f, 0.98f, 1.6f, 2.2f })
+    for (const Moving& animal : MOVING)
     {
-        CAPTURE(speed);
-        const auto walk = [&moves, &world, speed](const Design& design, FootReport& report)
+        CAPTURE(std::string(animal.pName));
+        const creatures::Moves moves = loadMovesOf(animal);
+        const Design dog = creatures::makeAnimal(animal.pName);
+        const CreatureWorld world = makeFlatWorld();
+        const std::array<Build, 8> builds = { { { "long legs", 1.35f }, { "short legs", 0.7f }, { "long back", 1.0f, 1.35f }, { "short back", 1.0f, 0.75f },
+                                                { "long neck", 1.0f, 1.0f, 1.5f }, { "short neck", 1.0f, 1.0f, 0.7f }, { "long all over", 1.3f, 1.3f, 1.3f }, { "shorter shins", 1.0f, 1.0f, 1.0f, -0.03f } } };
+        for (const float speed : { 0.38f, 0.98f, 1.6f, 2.2f })
         {
-            CreatureWalker walker(design, world);
-            walker.creature.setMoves(moves);
-            walker.mover.place({});
-            const Vector3 wanted = Vector3{ 0.0f, 0.0f, 1.0f } * (speed * walker.getUnit());
-            walker.walk(wanted, 3.0f);
-            report = walker.walk(wanted, 3.0f);
-            return findWays(walker, wanted);
-        };
-        FootReport report;
-        const std::vector<std::vector<float>> usual = walk(dog, report);
-        for (const Build& build : builds)
-        {
-            CAPTURE(std::string(build.pName));
-            const Design design = reshape(dog, build);
-            REQUIRE(design.check().isOk());
-            const float apart = compareWays(usual, walk(design, report));
-            CHECK(apart < 8.0f);
-            CHECK(report.missed < 0.01f);
-            CHECK(report.slid < 0.01f);
-            CHECK(report.sank < 0.01f);
+            CAPTURE(speed);
+            const auto walk = [&moves, &world, speed](const Design& design, FootReport& report)
+            {
+                CreatureWalker walker(design, world);
+                walker.creature.setMoves(moves);
+                walker.mover.place({});
+                const Vector3 wanted = Vector3{ 0.0f, 0.0f, 1.0f } * (speed * walker.getUnit());
+                walker.walk(wanted, 3.0f);
+                report = walker.walk(wanted, 3.0f);
+                return findWays(walker, wanted);
+            };
+            FootReport report;
+            const std::vector<std::vector<float>> usual = walk(dog, report);
+            for (const Build& build : builds)
+            {
+                CAPTURE(std::string(build.pName));
+                const Design design = reshape(dog, build);
+                REQUIRE(design.check().isOk());
+                const float apart = compareWays(usual, walk(design, report));
+                CHECK(apart < 8.0f);
+                CHECK(report.missed < 0.01f);
+                CHECK(report.slid < 0.01f);
+                CHECK(report.sank < 0.01f);
+            }
         }
     }
 }
@@ -613,27 +651,31 @@ namespace
     }
 }
 
-TEST_CASE("A dog that stops short from a run slides, and from a walk it doesn't")
+TEST_CASE("Dogs and cats that stop short from a run slide, and from a walk they don't")
 {
-    const creatures::Moves moves = loadDogMoves();
-    for (int when = 200; when < 230; when += 5)
+    for (const Moving& animal : MOVING)
     {
-        CAPTURE(when);
-        const StopReport walked = stopDog(moves, 0.4f, 1.0f, when);
-        CHECK(walked.slid < 0.004f);
-        CHECK(walked.far < 0.4f);
-        const StopReport ran = stopDog(moves, 2.2f, 1.0f, when);
-        CHECK(ran.slid > 0.05f);
-        CHECK(ran.far > 2.0f);
-        CHECK(ran.far < 5.0f);
-        CHECK(ran.lowest < 0.7f); // It leans back against it
-        CHECK(ran.away < 0.2f); // And stands up straight afterwards
-        CHECK(ran.jolt < 70.0f);
-        const StopReport wet = stopDog(moves, 2.2f, 0.45f, when);
-        const StopReport icy = stopDog(moves, 2.2f, 0.15f, when);
-        CHECK(wet.far > ran.far * 1.8f);
-        CHECK(icy.far > wet.far * 2.5f);
-        CHECK(icy.jolt < 70.0f);
+        CAPTURE(std::string(animal.pName));
+        const creatures::Moves moves = loadMovesOf(animal);
+        for (int when = 200; when < 230; when += 5)
+        {
+            CAPTURE(when);
+            const StopReport walked = stopDog(moves, 0.4f, 1.0f, when);
+            CHECK(walked.slid < 0.004f);
+            CHECK(walked.far < 0.4f);
+            const StopReport ran = stopDog(moves, 2.2f, 1.0f, when);
+            CHECK(ran.slid > 0.05f);
+            CHECK(ran.far > 2.0f);
+            CHECK(ran.far < 5.0f);
+            CHECK(ran.lowest < 0.7f); // It leans back against it
+            CHECK(ran.away < 0.2f); // And stands up straight afterwards
+            CHECK(ran.jolt < 70.0f);
+            const StopReport wet = stopDog(moves, 2.2f, 0.45f, when);
+            const StopReport icy = stopDog(moves, 2.2f, 0.15f, when);
+            CHECK(wet.far > ran.far * 1.8f);
+            CHECK(icy.far > wet.far * 2.5f);
+            CHECK(icy.jolt < 70.0f);
+        }
     }
 }
 
@@ -712,28 +754,32 @@ TEST_CASE("A dog that slides into a wall stays out of it")
     }
 }
 
-TEST_CASE("A dog sits on its bottom")
+TEST_CASE("Dogs and cats sit on their bottoms")
 {
-    const creatures::Moves moves = loadDogMoves();
-    const Design design = creatures::makeAnimal("dog");
-    const CreatureWorld world = makeFlatWorld();
-    CreatureWalker walker(design, world);
-    walker.creature.setMoves(moves);
-    walker.mover.place({});
-    walker.walk({}, 0.5f);
-    REQUIRE(walker.creature.act("sit"));
-    walker.walk({}, 2.5f);
-    const std::vector<Vector3> joints = findJoints(walker.creature);
-    const float radius = design.spine.front().radius;
-    const Vector3 back = joints[design.spine.size() - 2] - joints.front();
-    CHECK(joints.front().y - radius < 0.04f);
-    CHECK(joints.front().y - radius > -0.01f);
-    CHECK(engine::toDegrees(std::atan2(back.y, back.z)) > 40.0f);
-    CHECK(walker.creature.isActing());
-    walker.creature.stopActing();
-    walker.walk({}, 4.0f);
-    CHECK_FALSE(walker.creature.isActing());
-    CHECK(findJoints(walker.creature).front().y > 0.5f);
+    for (const Moving& animal : MOVING)
+    {
+        CAPTURE(std::string(animal.pName));
+        const creatures::Moves moves = loadMovesOf(animal);
+        const Design design = creatures::makeAnimal(animal.pName);
+        const CreatureWorld world = makeFlatWorld();
+        CreatureWalker walker(design, world);
+        walker.creature.setMoves(moves);
+        walker.mover.place({});
+        walker.walk({}, 0.5f);
+        REQUIRE(walker.creature.act("sit"));
+        walker.walk({}, 2.5f);
+        const std::vector<Vector3> joints = findJoints(walker.creature);
+        const float radius = design.spine.front().radius;
+        const Vector3 back = joints[design.spine.size() - 2] - joints.front();
+        CHECK(joints.front().y - radius < 0.04f);
+        CHECK(joints.front().y - radius > -0.01f);
+        CHECK(engine::toDegrees(std::atan2(back.y, back.z)) > 40.0f);
+        CHECK(walker.creature.isActing());
+        walker.creature.stopActing();
+        walker.walk({}, 4.0f);
+        CHECK_FALSE(walker.creature.isActing());
+        CHECK(findJoints(walker.creature).front().y > design.getHipHeight() * 0.9f);
+    }
 }
 
 TEST_CASE("Running animals fly between their steps, and fall like anything else while they do")
@@ -775,29 +821,33 @@ TEST_CASE("Running animals fly between their steps, and fall like anything else 
     }
 }
 
-TEST_CASE("A dog stretches with its forelegs straight and its chest down")
+TEST_CASE("Dogs and cats stretch with their forelegs straight and their chests down")
 {
-    const creatures::Moves moves = loadDogMoves();
-    const Design design = creatures::makeAnimal("dog");
-    const CreatureWorld world = makeFlatWorld();
-    CreatureWalker walker(design, world);
-    walker.creature.setMoves(moves);
-    walker.mover.place({});
-    walker.walk({}, 0.5f);
-    REQUIRE(walker.creature.act("stretch"));
-    walker.walk({}, 2.0f);
-    const std::vector<Vector3> joints = findJoints(walker.creature);
-    const engine::Skeleton& skeleton = walker.creature.getSkeleton();
-    for (const char* pSide : { ".L", ".R" })
+    for (const Moving& animal : MOVING)
     {
-        const std::string side = pSide;
-        const Vector3 shoulder = joints[(std::size_t)skeleton.findBone("fore2" + side)];
-        const Vector3 elbow = joints[(std::size_t)skeleton.findBone("fore3" + side)];
-        const Vector3 wrist = joints[(std::size_t)skeleton.findBone("fore4" + side)];
-        const float bent = distance(shoulder, wrist) / (distance(shoulder, elbow) + distance(elbow, wrist));
-        CHECK(bent > 0.96f);
-        CHECK(wrist.z > shoulder.z + design.getHipHeight() * 0.6f);
+        CAPTURE(std::string(animal.pName));
+        const creatures::Moves moves = loadMovesOf(animal);
+        const Design design = creatures::makeAnimal(animal.pName);
+        const CreatureWorld world = makeFlatWorld();
+        CreatureWalker walker(design, world);
+        walker.creature.setMoves(moves);
+        walker.mover.place({});
+        walker.walk({}, 0.5f);
+        REQUIRE(walker.creature.act("stretch"));
+        walker.walk({}, 2.0f);
+        const std::vector<Vector3> joints = findJoints(walker.creature);
+        const engine::Skeleton& skeleton = walker.creature.getSkeleton();
+        for (const char* pSide : { ".L", ".R" })
+        {
+            const std::string side = pSide;
+            const Vector3 shoulder = joints[(std::size_t)skeleton.findBone("fore2" + side)];
+            const Vector3 elbow = joints[(std::size_t)skeleton.findBone("fore3" + side)];
+            const Vector3 wrist = joints[(std::size_t)skeleton.findBone("fore4" + side)];
+            const float bent = distance(shoulder, wrist) / (distance(shoulder, elbow) + distance(elbow, wrist));
+            CHECK(bent > 0.96f);
+            CHECK(wrist.z > shoulder.z + design.getHipHeight() * 0.6f);
+        }
+        CHECK(joints[(std::size_t)skeleton.findBone("fore2.L")].y < design.getHipHeight() * 0.42f);
+        CHECK(joints.front().y > design.getHipHeight());
     }
-    CHECK(joints[(std::size_t)skeleton.findBone("fore2.L")].y < design.getHipHeight() * 0.42f);
-    CHECK(joints.front().y > design.getHipHeight());
 }

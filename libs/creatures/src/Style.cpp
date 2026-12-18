@@ -52,13 +52,15 @@ namespace creatures
         {
             Style style;
             style.name = "cat";
-            style.bendiness = 1.0f;
-            style.gaits = { { "walk", 0.0f, 0.2f, 0.5f, false, 0.008f, 0.4f, 0.0f, 0.1f },
-                            { "trot", 0.56f, 0.5f, 0.5f, false, 0.015f, 0.4f, 0.0f, 0.18f },
-                            { "gallop", 1.44f, 0.5f, 0.1f, true, 0.05f, 5.0f, 22.0f, 0.3f } };
-            style.swing = 1.3f;
-            style.ground = 0.43f;
-            style.groundDrop = 0.2f;
+            style.bendiness = 0.75f;
+            // Timed as in tools/make_cat.py, which matched a real cat's walk and trot and a cheetah's gallops
+            style.gaits = { { "walk", 0.0f, 0.22f, 0.5f, false, 0.008f, 0.4f, 0.0f, 0.12f },
+                            { "trot", 0.6f, 0.47f, 0.5f, false, 0.015f, 0.4f, 0.0f, 0.18f },
+                            { "gallop", 1.45f, 0.3f, 0.1f, false, 0.05f, 5.0f, 14.0f, 0.3f },
+                            { "fast gallop", 3.4f, 0.45f, 0.1f, true, 0.06f, 6.0f, 27.0f, 0.34f } };
+            style.swing = 1.5f;
+            style.ground = 0.44f;
+            style.groundDrop = 0.15f;
             style.roll = 0.8f;
             style.twist = 4.0f;
             style.steadyHead = 0.95f;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -126,8 +127,9 @@ private:
     void animate(Walker& walker, const Ground& ground, float dt);
     void animatePerson(Walker& walker, const Ground& ground, float dt);
     static int findWorker(const creatures::Creature& creature);
+    [[nodiscard]] const creatures::Moves* findMoves(const std::string& animal) const;
 
-    creatures::Moves mDogMoves;
+    std::array<creatures::Moves, 2> mMoves; // For the animals in MOVES_FOR, made by tools/make_dog.py and make_cat.py
     engine::Model mPerson;
     creatures::Rig mRig;
     engine::BoneMap mArms; // Of the person's animation, while its legs are worked out

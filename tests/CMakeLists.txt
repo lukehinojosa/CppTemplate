@@ -66,7 +66,8 @@ endif()
 add_test(NAME tests COMMAND tests)
 target_compile_definitions(tests PRIVATE PLAYGROUND_LEVEL="${CMAKE_SOURCE_DIR}/examples/playground/assets/playground.glb"
                            GALLERY_LEVEL="${CMAKE_SOURCE_DIR}/examples/gallery/assets/gallery.glb"
-                           DOG_MOVES_FILE="${CMAKE_SOURCE_DIR}/examples/creatures/assets/dog.moves.json")
+                           DOG_MOVES_FILE="${CMAKE_SOURCE_DIR}/examples/creatures/assets/dog.moves.json"
+                           CAT_MOVES_FILE="${CMAKE_SOURCE_DIR}/examples/creatures/assets/cat.moves.json")
 
 # CrashTests.cpp runs this, which crashes, to read the report it leaves
 add_executable(crash_dummy crash_dummy.cpp)

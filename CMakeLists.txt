@@ -117,6 +117,7 @@ if(TEMPLATE_BUILD_EXAMPLES)
     add_subdirectory(examples/creatures2d)
     add_subdirectory(examples/creaturestudio)
     add_subdirectory(examples/echoes)
+    add_subdirectory(examples/outdoors)
 endif()
 
 if(TEMPLATE_BUILD_TESTS)

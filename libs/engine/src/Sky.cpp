@@ -1,11 +1,14 @@
 #include "engine/Sky.h"
 #include "engine/DrawSettings.h"
+#include "engine/SkyPicture.h"
+#include "engine/View.h"
 
 #include "shaders/sky.frag.h"
 #include "shaders/sky.vert.h"
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 #include "core/Assert.h"
 
@@ -16,6 +19,19 @@ namespace engine
         Vector3 toVector(Color color)
         {
             return { color.r / 255.0f, color.g / 255.0f, color.b / 255.0f };
+        }
+
+        Vector3 toAmount(Vector3 shown)
+        {
+            const auto part = [](float value) { return value <= 0.04045f ? value / 12.92f : std::pow((value + 0.055f) / 1.055f, 2.4f); };
+            return { part(shown.x), part(shown.y), part(shown.z) };
+        }
+
+        Vector3 turnAround(Vector3 direction, float degrees)
+        {
+            const float angle = toRadians(degrees);
+            CORE_ASSERT(std::isfinite(angle));
+            return { direction.x * std::cos(angle) - direction.z * std::sin(angle), direction.y, direction.x * std::sin(angle) + direction.z * std::cos(angle) };
         }
 
         // From 0 at the first to 1 at the last, easing in and out
@@ -64,13 +80,157 @@ namespace engine
             return {};
         }
         const Colors colors = mix(normalize(sunDirection));
-        const auto toAmount = [](Vector3 shown) { return Vector3{ std::pow(shown.x, 2.2f), std::pow(shown.y, 2.2f), std::pow(shown.z, 2.2f) }; };
         const Vector3 level = lerp(colors.horizon, colors.sunset, colors.sunsetAmount * 0.6f); // All the way around, on average
         CORE_ASSERT(level.y >= 0.0f);
-        return { toAmount(colors.zenith), toAmount(level), toAmount(colors.below) };
+        return { toAmount(colors.zenith), toAmount(level), toAmount(colors.below), {} };
+    }
+
+    Vector3 Sky::getPictureSun() const
+    {
+        CORE_ASSERT(mpPicture != nullptr);
+        return mpPicture != nullptr ? turnAround(mpPicture->getSun().direction, pictureTurn) : Vector3{ 0.0f, 1.0f, 0.0f };
+    }
+
+    Vector3 Sky::look(Vector3 direction, Vector3 sunDirection) const
+    {
+        if (!CORE_ASSERT(length(direction) > 0.0f) || !CORE_ASSERT(length(sunDirection) > 0.0f))
+        {
+            return {};
+        }
+        if (mpPicture != nullptr && mpPicture->isLoaded())
+        {
+            return mpPicture->look(turnAround(direction, -pictureTurn)) * pictureBrightness;
+        }
+        // As sky.frag.hlsl has it
+        const Vector3 way = normalize(direction);
+        const Vector3 sun = normalize(sunDirection);
+        const Colors colors = mix(sun);
+        const float level = std::sqrt((way.x * way.x + way.z * way.z) * (sun.x * sun.x + sun.z * sun.z));
+        const float facing = level > 0.0001f ? std::max((way.x * sun.x + way.z * sun.z) / level, 0.0f) : 0.0f;
+        const Vector3 horizon = lerp(colors.horizon, colors.sunset, colors.sunsetAmount * (0.35f + 0.65f * facing));
+        const Vector3 shown = way.y < 0.0f ? lerp(horizon, colors.below, ease(0.0f, 0.08f, -way.y)) : lerp(horizon, colors.zenith, std::pow(way.y, 0.45f));
+        const float glow = std::pow(std::max(dot(way, sun), 0.0f), 64.0f) * 0.6f * ease(-0.05f, 0.02f, sun.y);
+        return toAmount(shown + Vector3{ 1.0f, 0.92f, 0.75f } * glow);
+    }
+
+    Sky::Look Sky::describe(Vector3 sun) const
+    {
+        Look look{};
+        std::size_t next = 0;
+        const auto add = [&look, &next](float value)
+        {
+            look[next] = value;
+            next++;
+        };
+        for (const Color& color : { dayZenith, dayHorizon, sunsetHorizon, nightZenith, nightHorizon, ground })
+        {
+            add((float)color.r);
+            add((float)color.g);
+            add((float)color.b);
+        }
+        add(mpPicture != nullptr && mpPicture->isLoaded() ? (float)mpPicture->getPicture().id + 1.0f : 0.0f);
+        add(pictureBrightness);
+        add(pictureTurn);
+        add(sun.x);
+        add(sun.y);
+        add(sun.z);
+        CORE_ASSERT(next < look.size());
+        return look;
+    }
+
+    bool Sky::hasChanged(Vector3 sun)
+    {
+        constexpr float SLIGHTLY = 0.004f; // How far the sun can go before it's worth doing again, about a quarter of a degree
+        const Look now = describe(sun);
+        bool isSame = mHasLook;
+        for (std::size_t i = 0; i < now.size(); i++)
+        {
+            isSame = isSame && std::abs(now[i] - mLook[i]) < SLIGHTLY;
+        }
+        mLook = isSame ? mLook : now;
+        mHasLook = true;
+        CORE_ASSERT(std::isfinite(now[0]));
+        return !isSame;
+    }
+
+    void Sky::measure(Vector3 sun)
+    {
+        constexpr int PLACES = 600;
+        constexpr float GOLDEN_ANGLE = 2.39996323f;
+        constexpr std::array<Vector3, 6> SIDES = { { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } } };
+        LightCube sides{};
+        std::array<float, 6> weights{};
+        for (int i = 0; i < PLACES; i++)
+        {
+            const float up = 1.0f - 2.0f * ((float)i + 0.5f) / (float)PLACES;
+            const float out = std::sqrt(1.0f - up * up);
+            const Vector3 way = { out * std::cos(GOLDEN_ANGLE * (float)i), up, out * std::sin(GOLDEN_ANGLE * (float)i) };
+            const Vector3 light = look(way, sun);
+            for (std::size_t side = 0; side < SIDES.size(); side++)
+            {
+                const float facing = std::max(dot(way, SIDES[side]), 0.0f);
+                sides[side] += light * facing;
+                weights[side] += facing;
+            }
+        }
+        constexpr int AROUND = 24;
+        constexpr float HALF = 12.0f; // Of them face away from the sun, and a third of them towards it
+        constexpr float THIRD = 8.0f;
+        Vector3 level{};
+        Vector3 away{};
+        Vector3 towards{};
+        const float heading = std::atan2(sun.z, sun.x);
+        for (int i = 0; i < AROUND; i++)
+        {
+            const float angle = heading + ((float)i + 0.5f) / (float)AROUND * 2.0f * std::numbers::pi_v<float>;
+            // Just over the horizon, where a picture has no hills of its own
+            const Vector3 light = look({ std::cos(angle), mpPicture != nullptr ? 0.08f : 0.0f, std::sin(angle) }, sun);
+            level += light / (float)AROUND;
+            const float facing = std::cos(angle - heading);
+            away += facing < 0.0f ? light / HALF : Vector3{};
+            towards += facing > 0.5f ? light / THIRD : Vector3{};
+        }
+        for (std::size_t side = 0; side < SIDES.size(); side++)
+        {
+            sides[side] = sides[side] / weights[side];
+        }
+        mMeasured = { look({ 0.0f, 1.0f, 0.0f }, sun), level, sides[3], sides };
+        mFogColor = away;
+        mFogSunColor = towards;
+        CORE_ASSERT(std::isfinite(level.x) && std::isfinite(sides[0].x));
+    }
+
+    void Sky::light(Lighting& lighting)
+    {
+        if (!CORE_ASSERT(mShader.isLoaded()) || !CORE_ASSERT(length(lighting.sun.direction) > 0.0f))
+        {
+            return;
+        }
+        const Vector3 sun = normalize(lighting.sun.direction);
+        const bool isNew = hasChanged(sun);
+        if (isNew)
+        {
+            measure(sun);
+        }
+        lighting.surroundings = mMeasured;
+        lighting.fog.color = mFogColor;
+        lighting.fog.sunColor = mFogSunColor;
+        // Fog scatters most of the sun's light straight on, so it's brightest around it
+        lighting.fog.glow = toLight(lighting.sun.color, lighting.sun.intensity) * (0.25f * ease(-0.05f, 0.1f, sun.y));
+        lighting.renderSky(isNew, [this, sun](const View& view) { drawPart(Part::LIGHT, sun, view.position, {}); });
     }
 
     void Sky::draw(Vector3 sunDirection)
+    {
+        drawPart(Part::ALL, sunDirection, {}, {});
+    }
+
+    void Sky::draw(const View& view, Vector3 sunDirection, const Fog& fog)
+    {
+        drawPart(Part::ALL, sunDirection, view.position, fog);
+    }
+
+    void Sky::drawPart(Part part, Vector3 sunDirection, Vector3 eye, const Fog& fog)
     {
         if (!CORE_ASSERT(mShader.isLoaded() && mCube.isLoaded()) || !CORE_ASSERT(length(sunDirection) > 0.0f))
         {
@@ -89,10 +249,19 @@ namespace engine
         mShader.set("sunsetAmount", colors.sunsetAmount);
         mShader.set("sunGlow", Vector3{ 1.0f, 0.92f, 0.75f } * ease(-0.05f, 0.02f, sun.y));
 
+        const bool hasPicture = mpPicture != nullptr && mpPicture->getPicture().id != 0;
+        mShader.set("discAmount", part == Part::ALL ? 1.0f : 0.0f);
+        mShader.set("pictureAmount", hasPicture ? pictureBrightness : 0.0f);
+        mShader.set("pictureTurn", -pictureTurn / 360.0f);
+        mShader.set("eye", eye);
+        fog.upload(mShader);
+        Material material{ &mShader };
+        material.textures[0] = hasPicture ? mpPicture->getPicture() : TextureHandle{};
+
         // Seen from inside the cube, so its faces are back faces; no depth write so the scene draws over it
         setBothSides(true);
         setDepthWrite(false);
-        drawMesh(mCube, makeIdentity(), Material{ &mShader });
+        drawMesh(mCube, makeIdentity(), material);
         setDepthWrite(true);
         setBothSides(false);
     }

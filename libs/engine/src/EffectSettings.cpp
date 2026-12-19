@@ -61,6 +61,7 @@ namespace engine
             read.lift = config.get(key + "lift", read.lift);
             read.drag = std::max(config.get(key + "drag", read.drag), 0.0f);
             read.swirl = config.get(key + "swirl", read.swirl);
+            read.wind = std::clamp(config.get(key + "wind", read.wind), 0.0f, 1.0f);
             read.spin = config.get(key + "spin", read.spin);
             read.stretch = std::max(config.get(key + "stretch", read.stretch), 0.0f);
             read.bounce = std::min(config.get(key + "bounce", read.bounce), 1.0f);
@@ -87,6 +88,7 @@ namespace engine
             dust.spread = 85.0f;
             dust.radius = 0.15f;
             dust.drag = 3.0f;
+            dust.wind = 0.6f;
             dust.spin = 40.0f;
             dust.fadeOut = 0.9f;
             dust.shade = 0.8f;
@@ -105,6 +107,7 @@ namespace engine
             sparks.spread = 60.0f;
             sparks.lift = -12.0f;
             sparks.drag = 0.6f;
+            sparks.wind = 0.2f;
             sparks.stretch = 0.035f;
             sparks.bounce = 0.4f;
             sparks.fadeIn = 0.0f;
@@ -126,6 +129,7 @@ namespace engine
             smoke.radius = 0.1f;
             smoke.lift = 0.15f;
             smoke.swirl = 0.25f;
+            smoke.wind = 0.8f;
             smoke.spin = 25.0f;
             smoke.fadeIn = 0.15f;
             smoke.fadeOut = 0.8f;
@@ -147,6 +151,7 @@ namespace engine
             flames.radius = 0.14f;
             flames.lift = 1.2f;
             flames.swirl = 0.25f;
+            flames.wind = 0.12f;
             flames.spin = 110.0f;
             flames.fadeIn = 0.15f;
             flames.fadeOut = 0.6f;
@@ -171,6 +176,7 @@ namespace engine
             embers.spread = 25.0f;
             embers.lift = 0.6f;
             embers.swirl = 0.8f;
+            embers.wind = 0.7f;
             embers.bounce = -1.0f;
             return { heart, makeFlames(), embers };
         }

@@ -13,6 +13,8 @@
 
 namespace engine
 {
+    class Wind;
+
     // Everything solid, for rays to meet. While it's being gathered, whatever would draw a mesh gives it to this instead,
     // so games use one function to draw what's solid for shadows, rays and all the rest.
     class RayScene
@@ -33,7 +35,7 @@ namespace engine
         void unload();
 
         void add(const ::Mesh& mesh, const Matrix& place, Color color, const TextureHandle& picture, const Surface& surface);
-        void addCopies(const ::Mesh& mesh, std::span<const InstancedMesh::Copy> copies, const Surface& surface);
+        void addCopies(const Mesh& mesh, std::span<const InstancedMesh::Copy> copies, const Surface& surface, const Wind* pWind);
         // One that its bones have bent out of shape. The moves are for the bones its corners name.
         void addBent(const ::Mesh& mesh, std::span<const Matrix> moves, const Matrix& place, Color color, const TextureHandle& picture,
                      const Surface& surface);

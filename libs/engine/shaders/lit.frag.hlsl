@@ -85,7 +85,7 @@ float4 followMirrored(Surface surface, float3 flatNormal, float3 bounced, float 
     if (!met.isSolid)
     {
         // Through a window, say
-        return float4(getOpenSky(direction), 1.0 - smoothstep(0.02, 0.12, spread));
+        return float4(skyRow >= 0 ? readSky(direction, 0.0) * openAmount : getOpenSky(direction), 1.0 - smoothstep(0.02, 0.12, spread));
     }
     const float blur = spread * met.distance / (met.distance + away);
     const float share = 1.0 - smoothstep(0.006, 0.03, blur);
@@ -109,9 +109,9 @@ float4 followMirrored(Surface surface, float3 flatNormal, float3 bounced, float 
     light += around * seen.diffuse;
     const float3 again = reflect(direction, met.normal);
     const float4 room = getRoom(met.position, again, seen.roughness);
-    light += lerp(getReflected(again, seen.roughness), room.rgb, room.a) * reflectAround(seen.mirror, seen.roughness, seen.facingEye);
+    light += lerp(getOutside(again, seen.roughness), room.rgb, room.a) * reflectAround(seen.mirror, seen.roughness, seen.facingEye);
     light += lightFromAll(seen, leave(met.position, met.flatNormal, away + met.distance), (met.marks & SOLID_IS_BAKED) != 0);
-    return float4(light, share);
+    return float4(addFog(light, surface.position, met.position), share);
 }
 
 // Clear mirrors are where rough edges would show, so they get several within each pixel
@@ -182,11 +182,11 @@ float4 main(LitVertex input) : SV_Target0
     const float3 bounced = reflect(-surface.toEye, surface.normal);
     const float4 room = getRoom(surface.position, bounced, surface.roughness);
     const float4 roomAround = getRoom(surface.position, surface.normal, 1.0);
-    const float3 expected = lerp(getReflected(surface.normal, 1.0), roomAround.rgb, roomAround.a);
+    const float3 expected = lerp(getOutside(surface.normal, 1.0), roomAround.rgb, roomAround.a);
     // Where less light arrives than that, such as under a table, there's as little to reflect
     const float openness = saturate(dot(around, 0.333) / max(dot(expected, 0.333), 1e-4));
     const float3 mirrored = reflectAround(surface.mirror, surface.roughness, surface.facingEye);
-    float3 outside = getReflected(bounced, surface.roughness) * openness;
+    float3 outside = getOutside(bounced, surface.roughness) * openness;
 #ifdef HAS_RAYS
     if (hasBounces && bakedRange <= 0.0)
     {
@@ -251,5 +251,6 @@ float4 main(LitVertex input) : SV_Target0
         glow *= toLight(texture5.Sample(texture5Sampler, input.texturePlace).rgb);
     }
     light = (light + glow) * exposure;
-    return float4(toScreen(isUnbounded != 0 ? light : fitBrightness(light)), base.a);
+    light = addFog(isUnbounded != 0 ? light : fitBrightness(light), viewPos, input.position);
+    return float4(toScreen(light), base.a);
 }

@@ -11,7 +11,9 @@ add_library(engine STATIC
     src/DrawSettings.cpp
     src/Game.cpp
     src/GameSettings.cpp
+    src/Fog.cpp
     src/Font.cpp
+    src/HdrFile.cpp
     src/FrameProfiler.cpp
     src/Reflections.cpp
     src/Saves.cpp
@@ -74,6 +76,7 @@ add_library(engine STATIC
     src/SixFaces.cpp
     src/SpriteSheet.cpp
     src/Sky.cpp
+    src/SkyPicture.cpp
     src/Terrain.cpp
     src/Paths.cpp
     src/Rays.cpp
@@ -99,6 +102,8 @@ add_library(engine STATIC
     src/Animator.cpp
     src/Unit.cpp
     src/View.cpp
+    src/Wind.cpp
+    src/WindNoise.cpp
 )
 target_include_directories(engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # raylib stays private, so nothing outside the engine can come to depend on it

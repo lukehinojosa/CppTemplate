@@ -1,0 +1,46 @@
+#include <string>
+
+#include <core/Config.h>
+#include <engine/RunGame.h>
+#include <engine/Tools.h>
+
+#include "OutdoorsGame.h"
+
+namespace
+{
+    Start readStart(const core::Config& config)
+    {
+        Start start;
+        start.sky = config.get("start.sky", start.sky);
+        start.time = config.get("start.time", start.time);
+        start.wind = config.get("start.wind", start.wind);
+        start.heading = config.get("start.heading", start.heading);
+        start.gusts = config.get("start.gusts", start.gusts);
+        start.fog = config.get("start.fog", start.fog);
+        start.fogHeight = config.get("start.fog_height", start.fogHeight);
+        start.hasPaths = config.get("start.paths", start.hasPaths);
+        start.showsPanel = config.get("start.shows_panel", start.showsPanel);
+        start.eye = { config.get("start.x", start.eye.x), config.get("start.y", start.eye.y), config.get("start.z", start.eye.z) };
+        start.yaw = config.get("start.yaw", start.yaw);
+        start.pitch = config.get("start.pitch", start.pitch);
+        return start;
+    }
+}
+
+int main()
+{
+    engine::GameConfig settings;
+    settings.title = "CppTemplate Outdoors";
+    settings.clearColor = { 10, 12, 24, 255 };
+    settings.vrOrigin = engine::HeadsetOrigin::STANDING;
+    core::Config config;
+    if (!config.load(core::Config::findFile("outdoors.yaml")))
+    {
+        engine::logWarning("No settings file, so everything is at its default");
+    }
+    const std::string quality = config.get<std::string>("graphics.quality", engine::getName(settings.quality.level));
+    settings.quality = engine::makeQuality(engine::findQualityLevel(quality, settings.quality.level));
+    settings.vr = config.get("vr.enabled", settings.vr);
+    engine::runGame<OutdoorsGame>(settings, readStart(config));
+    return 0;
+}

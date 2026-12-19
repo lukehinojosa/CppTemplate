@@ -2,10 +2,12 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 #include "BakedLight.h"
 #include "Color.h"
+#include "Fog.h"
 #include "Frustum.h"
 #include "Light.h"
 #include "LightShadows.h"
@@ -25,7 +27,10 @@ namespace engine
         Vector3 above = { 0.30f, 0.36f, 0.45f };
         Vector3 level = { 0.36f, 0.38f, 0.40f }; // At the horizon
         Vector3 below = { 0.14f, 0.13f, 0.12f }; // Thrown back up by the ground
+        std::optional<LightCube> sides = std::nullopt; // How much arrives from each side, where it isn't the same all the way round
     };
+
+    class Wind;
 
     // Lights surfaces the way real ones behave, from a sun with a shadow map, the surroundings, and up to MOST_LIGHTS
     // others that can cast shadows too. Each frame: renderShadows(...) in onRenderOffscreen() with a function that draws
@@ -41,6 +46,8 @@ namespace engine
         float ambient = 1.0f; // Multiplies the light from the surroundings, or the baked light
         // Used in place of the surroundings when there is some. Level::setUpLights() sets it, and the level has to outlive it.
         const BakedLight* pBakedLight = nullptr;
+        Fog fog; // None until it has a visibility
+        const Wind* pWind = nullptr; // Bends copies with Surface::sway, when there is one. It has to outlive this.
         float exposure = 1.0f; // Multiplies all light, as a camera does in the dark
         int lightsAtOnce = MOST_LIGHTS; // Fewer are quicker, such as Quality::lightsAtOnce
         bool shadowsEnabled = true;
@@ -134,6 +141,20 @@ namespace engine
         }
         void setReflectionSize(int size) { mReflections.setSize(size); }
 
+        // Pictures the sky for shiny things outdoors to reflect, which Sky::light() does for you. Call it every frame and before
+        // renderReflections(). drawSky gets a view as drawAll does, whenever the sky has changed or there's no picture yet.
+        template<class DrawFn>
+        void renderSky(bool hasChanged, DrawFn drawSky)
+        {
+            const std::size_t pictures = mIsPlain ? 0 : mReflections.startSky(hasChanged);
+            for (std::size_t i = 0; i < pictures; i++)
+            {
+                drawSky(mReflections.beginSkyPicture(i));
+                mReflections.endSkyPicture(i);
+            }
+            blurSky();
+        }
+
         // Whether this computer can follow rays. It takes a graphics card made for it, and our own Vulkan renderer.
         [[nodiscard]] static bool canFollowRays();
 
@@ -218,6 +239,7 @@ namespace engine
         void endNooks();
         const View& beginReflection(std::size_t picture);
         void endReflection(std::size_t picture);
+        void blurSky();
         void beginLightShadow(std::size_t picture);
         void endLightShadow();
         static void setSlots(Shaders& shaders);
@@ -236,6 +258,7 @@ namespace engine
         void uploadRays(Shader& shader) const;
         void uploadLights(Shader& shader, Vector3 eye) const;
         void uploadSurroundings(Shader& shader) const;
+        void uploadWind(Shader& shader) const;
         [[nodiscard]] bool hasBakedLight() const { return pBakedLight != nullptr && pBakedLight->isLoaded(); }
         // The shadows, which only our own shaders have
         void uploadShadows(Shader& shader) const;

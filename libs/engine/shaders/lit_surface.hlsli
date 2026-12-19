@@ -68,7 +68,8 @@ cbuffer Uniforms : register(b0, space3)
     float2 rayPad;
     int roomCount;
     float reflectionSize; // Of the sharpest, in pixels
-    float2 roomPad;
+    float reflectionRows; // How many rooms there's space for, and the sky
+    int skyRow; // Which of them is the sky, or -1
     float4 roomPlace[MOST_ROOMS]; // Where its reflections were seen from
     float4 roomLow[MOST_ROOMS];
     float4 roomHigh[MOST_ROOMS];
@@ -79,6 +80,7 @@ cbuffer Uniforms : register(b0, space3)
 #include "six.hlsli"
 #include "shadows.hlsli"
 #include "lamps.hlsli"
+#include "fog.hlsli"
 
 // Works out which way the picture lies from how it runs across the screen, so meshes needn't say
 float3 addBumps(float3 normal, float3 position, float2 place, float height)

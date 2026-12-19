@@ -80,6 +80,7 @@ namespace engine
         float cutout = 0.0f; // Pixels less solid than this aren't drawn at all, for leaves and fences
         Color glow = BLACK; // Light of its own, which shows in the dark
         float glowStrength = 1.0f; // Above 1 it's brighter than white, and blooms
+        float sway = 0.0f; // How easily the wind bends it from its foot, about 5 for reeds and 0.1 for trees. Only InstancedMesh does.
         bool hasBakedLight = false;
         bool isLamp = false; // Its glow stands for one of Lighting::lights, so it lights nothing by itself
         TextureHandle metalnessMap{}; // These read the red part

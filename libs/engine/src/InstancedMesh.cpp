@@ -204,7 +204,7 @@ namespace engine
         }
         if (RayScene* pScene = RayScene::getGathering())
         {
-            pScene->addCopies(mMesh.getData()->mesh, mCopies, mSurface);
+            pScene->addCopies(mMesh, mCopies, mSurface, mpLighting->pWind);
             return;
         }
         rlDrawRenderBatchActive();
@@ -217,6 +217,12 @@ namespace engine
         SetShaderValue(shader, shader.locs[SHADER_LOC_COLOR_DIFFUSE], white, SHADER_UNIFORM_VEC4);
         SetShaderValue(shader, shader.locs[SHADER_LOC_MAP_DIFFUSE], &slot, SHADER_UNIFORM_INT);
         sendSurface(&mpLighting->getInstancedShader(), mSurface);
+        const int sway = findUniformInUse(mpLighting->getInstancedShader(), "sway");
+        if (sway >= 0)
+        {
+            const float amount = mpLighting->pWind != nullptr ? mSurface.sway : 0.0f;
+            SetShaderValue(shader, sway, &amount, SHADER_UNIFORM_FLOAT);
+        }
 
         rlEnableShader(shader.id);
         rlActiveTextureSlot(slot);

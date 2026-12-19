@@ -7,8 +7,10 @@
 
 #include <rlgl.h>
 
+#include "RaylibResources.h"
 #include "core/Assert.h"
 #include "engine/Light.h"
+#include "engine/Wind.h"
 
 namespace engine
 {
@@ -126,15 +128,19 @@ namespace engine
         addShape(graphics::findRayShape(mesh.vaoId, mesh.vertexCount, indices, false), place, color, picture, surface);
     }
 
-    void RayScene::addCopies(const ::Mesh& mesh, std::span<const InstancedMesh::Copy> copies, const Surface& surface)
+    void RayScene::addCopies(const Mesh& source, std::span<const InstancedMesh::Copy> copies, const Surface& surface, const Wind* pWind)
     {
         CORE_ASSERT(gathering() == this);
+        CORE_ASSERT(source.isLoaded());
+        const ::Mesh& mesh = source.getData()->mesh;
+        const bool isSwaying = pWind != nullptr && surface.sway > 0.0f;
+        const float top = isSwaying ? source.getBox().highest.y : 0.0f;
         CORE_ASSERT(mesh.vaoId != 0);
         const int indices = mesh.indices != nullptr ? mesh.triangleCount * 3 : 0;
         const unsigned int shape = graphics::findRayShape(mesh.vaoId, mesh.vertexCount, indices, false);
         for (const InstancedMesh::Copy& copy : copies)
         {
-            addShape(shape, copy.transform, copy.color, {}, surface);
+            addShape(shape, isSwaying ? pWind->lean(copy.transform, top, surface.sway) : copy.transform, copy.color, {}, surface);
         }
     }
 

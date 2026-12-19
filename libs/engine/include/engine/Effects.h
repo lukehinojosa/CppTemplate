@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Color.h"
+#include "Fog.h"
 #include "Math.h"
 #include "Texture.h"
 
@@ -18,6 +19,7 @@ namespace core
 
 namespace engine
 {
+    class Wind;
     struct View;
 
     // Each particle gets its own value from between these
@@ -45,6 +47,7 @@ namespace engine
         float lift = 0.0f; // Speeds up upwards each second, or falls when below 0
         float drag = 0.0f; // Share of its speed lost each second, roughly
         float swirl = 0.0f; // Metres a second it wanders about at
+        float wind = 0.0f; // How much the wind carries it, from 0 to 1
         float spin = 0.0f; // Most degrees a second, either way
         float stretch = 0.0f; // Seconds of movement it's drawn out along, for sparks
         float bounce = -1.0f; // Share of its speed kept on landing. Below 0 it falls through the floor.
@@ -98,6 +101,15 @@ namespace engine
         void setFloor(FindFloor findFloor) { mFindFloor = std::move(findFloor); }
         // The light around, for particles with shade
         void setSurroundings(Color light) { mSurroundings = light; }
+
+        // What carries particles that have some of ParticleSettings::wind, or null for none. It has to outlive this.
+        void setWind(const Wind* pWind) { mpWind = pWind; }
+        // The same as Lighting has, so they fade into it too. The sun's direction points towards it.
+        void setFog(const Fog& fog, Vector3 sunDirection)
+        {
+            mFog = fog;
+            mSunDirection = sunDirection;
+        }
 
         // Once a frame
         void update(float dt);
@@ -153,6 +165,7 @@ namespace engine
         void emit(const Source& source, const ParticleSettings& settings, float share);
         [[nodiscard]] bool moveParticle(Particle& particle, float dt) const;
         Color findColor(const Particle& particle, float nearness) const;
+        Color fadeColor(Color color, Vector3 place, Vector3 eye) const;
         void drawParticle(const View& view, const Particle& particle, float distance) const;
         void loadPictures(const std::string& assets);
         float pick(ParticleRange range);
@@ -165,6 +178,9 @@ namespace engine
         std::vector<Place> mOrder; // Furthest first, kept so drawing doesn't allocate
         FindFloor mFindFloor;
         Color mSurroundings = WHITE;
+        const Wind* mpWind = nullptr;
+        Fog mFog;
+        Vector3 mSunDirection = { 0.0f, 1.0f, 0.0f };
         std::minstd_rand mRandom{ 7 };
         std::size_t mMost;
         unsigned int mNextId = 1;

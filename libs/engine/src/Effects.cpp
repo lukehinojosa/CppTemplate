@@ -12,6 +12,7 @@
 #include "core/Assert.h"
 #include "engine/DrawSettings.h"
 #include "engine/View.h"
+#include "engine/Wind.h"
 
 namespace engine
 {
@@ -249,6 +250,10 @@ namespace engine
             travel += Vector3{ std::sin(t * 1.3f + particle.place.y * 2.0f), std::sin(t * 0.9f) * 0.4f, std::cos(t + particle.place.y * 2.3f) } *
                       (settings.swirl * dt);
         }
+        if (mpWind != nullptr && settings.wind > 0.0f)
+        {
+            travel += mpWind->getAt(particle.place) * (settings.wind * dt);
+        }
         particle.place += travel;
         const bool hasLanded = settings.bounce >= 0.0f && particle.place.y < particle.floor && particle.velocity.y < 0.0f;
         // Not when it started out below, such as past the edge of something
@@ -302,6 +307,23 @@ namespace engine
         return { part(color.r, mSurroundings.r), part(color.g, mSurroundings.g), part(color.b, mSurroundings.b), cover };
     }
 
+    Color Effects::fadeColor(Color color, Vector3 place, Vector3 eye) const
+    {
+        const float clearness = mFog.getClearness(eye, place);
+        const Vector3 ahead = mFog.getColor(eye, place, mSunDirection);
+        const float solid = (float)color.a / 255.0f;
+        CORE_ASSERT(clearness >= 0.0f && clearness <= 1.0f);
+        CORE_ASSERT(ahead.x >= 0.0f && ahead.y >= 0.0f && ahead.z >= 0.0f);
+        // Colours are dimmed by how solid they are already, so that comes off first and goes back on after
+        const auto part = [clearness, solid](unsigned char shown, float fog)
+        {
+            const float whole = solid > 0.0f ? solid : 1.0f;
+            const float light = std::pow((float)shown / 255.0f / whole, 2.2f) * clearness + (solid > 0.0f ? fog * (1.0f - clearness) : 0.0f);
+            return (unsigned char)(std::pow(std::clamp(light, 0.0f, 1.0f), 1.0f / 2.2f) * whole * 255.0f);
+        };
+        return { part(color.r, ahead.x), part(color.g, ahead.y), part(color.b, ahead.z), color.a };
+    }
+
     void Effects::drawParticle(const View& view, const Particle& particle, float distance) const
     {
         const ParticleSettings& settings = *particle.pSettings;
@@ -338,7 +360,8 @@ namespace engine
         const bool isOwn = own != mPictures.end();
         const Rectangle part = isOwn ? Rectangle{ 0.0f, 0.0f, 1.0f, 1.0f } : findUsualPicture(settings.picture, particle.seed);
         rlSetTexture(isOwn ? own->second.getHandle().id : mUsual.getHandle().id);
-        const Color color = findColor(particle, std::clamp((distance - TOO_NEAR) / (NEAR - TOO_NEAR), 0.0f, 1.0f));
+        const Color clear = findColor(particle, std::clamp((distance - TOO_NEAR) / (NEAR - TOO_NEAR), 0.0f, 1.0f));
+        const Color color = mFog.visibility > 0.0f ? fadeColor(clear, particle.place, view.head) : clear;
         rlColor4ub(color.r, color.g, color.b, color.a);
         for (const Vector2 corner : { Vector2{ -1.0f, 1.0f }, Vector2{ -1.0f, -1.0f }, Vector2{ 1.0f, -1.0f }, Vector2{ 1.0f, 1.0f } })
         {

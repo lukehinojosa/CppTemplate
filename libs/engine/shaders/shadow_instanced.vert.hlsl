@@ -3,7 +3,11 @@
 cbuffer Uniforms : register(b0, space1)
 {
     float4x4 mvp;
+#include "wind_values.hlsli"
+    float sway; // How easily they bend
 };
+
+#include "wind.hlsli"
 
 struct Input
 {
@@ -19,6 +23,7 @@ Caster main(Input input)
 {
     const float3x3 turn = float3x3(input.row0.xyz, input.row1.xyz, input.row2.xyz);
     Caster output;
-    output.clipPosition = mul(float4(mul(input.position, turn) + input.row3.xyz, 1.0), mvp);
+    const float3 place = bendInWind(mul(input.position, turn) + input.row3.xyz, input.row3.xyz, sway);
+    output.clipPosition = mul(float4(place, 1.0), mvp);
     return output;
 }

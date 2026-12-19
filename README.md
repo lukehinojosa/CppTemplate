@@ -2,7 +2,7 @@
 
 A starting point for C++20 games and simulations that runs on Windows, Linux, Android (phones and the Quest), and in the browser, phones included. It comes with raylib rendering (realistic materials, lights and shadows, baked light, reflections, ray tracing, sky, terrain) and audio, background loading, saved games, translations, 2D tilemaps and sprites, animated menus with themes, Dear ImGui tools, Cyclone physics in 3D and 2D, game AI that finds its way over any surface, an event-driven game architecture, and netcode: TCP, UDP with LAN discovery, a WebSocket relay, and online lobbies that need no server, the last two working the same on desktop and web.
 
-**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; the playground example is a level to walk around; the gallery example shows off the graphics; the platformer example is a small 2D game; the paths example has characters finding their way about odd places; the creatures example has animals with any number of legs that work out their own steps; the caves example has the same animals in 2D, climbing about a cave; the echoes example has places to hear walls and echoes in; and the unit tests cover acoustics, core, net, ai, engine, synth, ui, and both physics engines.
+**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; the playground example is a level to walk around; the gallery example shows off the graphics; the platformer example is a small 2D game; the paths example has characters finding their way about odd places; the creatures example has animals with any number of legs that work out their own steps; the caves example has the same animals in 2D, climbing about a cave; the echoes example has places to hear walls and echoes in; the outdoors example is a valley with wind, fog and skies to light it; and the unit tests cover acoustics, core, net, ai, engine, synth, ui, and both physics engines.
 
 ## Getting started
 
@@ -32,6 +32,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `examples/creaturestudio/` | The first step of a creature creator: any of the twelve animals in one seamless skin, in clay or painted, on a stage to look at from every side and underneath while it walks, runs, coils its spine and bends its joints as far as they go |
 | `examples/creatures2d/` | The twelve animals in 2D in a cave of tiles, climbing walls and poles, jumping gaps and finding their own way about, with soft blobs, a flag in the wind and a pixel art look |
 | `examples/echoes/` | A field by a cliff, a gorge, a stone hall, a carpeted room and a cave to hear sounds in, with both ways of working out echoes to switch between and compare |
+| `examples/outdoors/` | A valley with wind in its trees, reeds, smoke and windmill, fog that lies low, any time of day, and a picture of a sky to light it instead |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
 | `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, tilemaps and sprites, saved games, translations, crash reports, fonts, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
@@ -47,7 +48,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/vendor/` | Third-party code: raylib, Dear ImGui, rlImGui, FastNoiseLite. `CHANGES.md` there lists what we changed in it. On desktop, raylib uses SDL3 for the window, keyboard, mouse and controllers; CMake downloads it (14 MB) the first time you build. |
 | `tests/` | Unit tests for every library |
 | `server/` | The WebSocket relay server |
-| `tools/` | The install script, the coding rule checks, `build_shaders.py`, which converts the shaders, `make_audio`, which makes the game's sounds and music, `make_menu_art.py`, which draws the pictures in its menus, `make_figure.py`, which makes the examples' animated person, `make_level.py` and `make_gallery.py`, which make the playground's and the gallery's levels, `make_platformer.py`, which draws the platformer's pictures and maps, and `bake_light.py`, which works out a level's light beforehand |
+| `tools/` | The install script, the coding rule checks, `build_shaders.py`, which converts the shaders, `make_audio`, which makes the game's sounds and music, `make_menu_art.py`, which draws the pictures in its menus, `make_sky.py`, which works out pictures of skies, `make_figure.py`, which makes the examples' animated person, `make_level.py` and `make_gallery.py`, which make the playground's and the gallery's levels, `make_platformer.py`, which draws the platformer's pictures and maps, and `bake_light.py`, which works out a level's light beforehand |
 
 ## Loading in the background
 
@@ -121,6 +122,27 @@ if (!saves.save(slot, progress, "The caves", secondsPlayed))
 - **Screen effects:** `Game::getLook()` has exposure, bloom, contrast, colour, vignette, sharpening and grain. With them, light can be brighter than white. A headset never uses them, as they cost too much there.
 - `Quality` sets how much of this there is at each level, and a game passes its numbers on to its own `Lighting`, as `GalleryGame::onRenderOffscreen()` does.
 - **Phones, the Quest and `low`** get plainer light, with `Lighting::setPlain()`. Materials, baked light and reflections stay, but only the sun casts shadows as you play, so bake the lamps' into rooms. On a Quest 2 the gallery runs at 72 Hz at about 80% of full resolution each way, and the playground at 120 Hz at 85 to 90%.
+
+### Outdoors
+
+`examples/outdoors/` is a valley with sliders for all of this. Its settings file says what it starts with.
+
+```cpp
+mWind.update(dt);
+mSky.light(mLighting); // Before renderShadows() and the rest
+
+mLighting.apply(getView());
+// Everything solid
+mSky.draw(getView(), mLighting.sun.direction, mLighting.fog);
+```
+
+- **Sky:** `Sky::light()` lights a scene as its sky would: how much comes from each side, what shiny things reflect, and the colours of the fog. It only works them out again when the sky has changed, a little each frame.
+- **Sky pictures:** `SkyPicture` reads a picture that goes all the way round, and `Sky::setPicture()` uses it for all of that. The best are `.hdr` files, which know how bright things were; sites call them HDRIs. `getSun()` is the sun it found in the picture, for `Lighting::sun`. `tools/make_sky.py` works out skies with clouds of your own, such as the example's.
+- **Fog:** set `Lighting::fog`'s `visibility`, the metres until things are all but gone, and its `height`, as low fog lies in valleys. Give `Effects::setFog()` the same one. Gizmos and shapes drawn without light don't have it.
+- **Wind:** one `Wind` for everything, with gusts that drift across the ground. `Lighting::pWind` bends copies of an `InstancedMesh` whose surface has some `sway`, shadows too. `Effects::setWind()` carries particles that have some `wind`. `getAt()` is for anything else, such as a windmill, and shaders of your own can include `wind.hlsli`.
+- `WindNoise` is the sound of it in each ear, made up as it plays.
+- Rays see bent trees and reeds as leaning straight over. Path tracing needs everything to hold still, wind included.
+- Phones, the Quest and `low` have all of this but the sky's reflections, which are three blended colours there. On a Quest 2 the example runs at 90 Hz.
 
 ### Ray tracing
 

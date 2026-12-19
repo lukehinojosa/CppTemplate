@@ -1,0 +1,25 @@
+# The outdoors example's settings: edit and re-run, no rebuild needed.
+
+graphics:
+  quality: high # low, medium or high
+
+# What it's like to begin with. The panel changes most of it.
+start:
+  sky: 0 # 0 for the made-up one and 1 for the picture
+  time: 10 # Of the day, from 0 to 24. The picture's sun stays where it is.
+  wind: 5 # Metres a second
+  heading: 20 # Degrees, where it blows to
+  gusts: 0.5 # From 0 to 1
+  fog: 0.3 # From 0 for none to 1 for thick
+  fog_height: 40 # Metres up it thins out over
+  paths: false # Path tracing, on graphics cards that can
+  shows_panel: true
+  # Where to look from, and which way: x and z along the ground, y metres above it, and degrees
+  x: 0
+  y: 1.7
+  z: 22
+  yaw: 0
+  pitch: 4
+
+vr:
+  enabled: false # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)

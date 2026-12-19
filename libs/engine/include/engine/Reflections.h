@@ -26,6 +26,7 @@ namespace engine
     class Reflections
     {
     public:
+        static constexpr int NOTHING_TO_BLUR = -1;
         static constexpr std::size_t MOST_ROOMS = 4; // The same number as in lights.hlsli
 
         void unload();
@@ -38,20 +39,31 @@ namespace engine
 
         // Whether there are rooms, and every one has its picture
         [[nodiscard]] bool areReady() const { return mRoomsReady > 0 && mRoomsReady == mRooms.size(); }
+        // The same for the sky, which has a place of its own after the rooms. Gives none to draw while it's as it was.
+        std::size_t startSky(bool hasChanged);
+        const View& beginSkyPicture(std::size_t picture);
+        void endSkyPicture(std::size_t picture);
+        // Once a frame. All of it the first time, and then a little at a time.
+        void blurSky();
+
         void upload(Shader& shader) const;
         void bind(int slot) const;
 
     private:
-        [[nodiscard]] bool makeTargets(std::size_t rooms);
+        const View& beginFace(Vector3 eye, std::size_t face);
+        [[nodiscard]] bool makeTargets(std::size_t rows);
         void freeTargets();
-        void blurRoom(std::size_t room);
+        void blurRow(std::size_t row, int level);
 
         Shader mBlur;
         TargetHandle mFaces{}; // Six pictures of one room
         TargetHandle mMap{};
         core::FixedVector<Room, MOST_ROOMS> mRooms;
         View mView;
-        std::size_t mRoomsFitted = 0;
+        std::size_t mRowsFitted = 0; // The last is the sky's, if it has one
+        bool mHasSky = false;
+        bool mIsSkyReady = false;
+        int mSkyLevel = NOTHING_TO_BLUR; // The next to blur
         std::size_t mRoomsReady = 0;
         int mSize = 0;
         bool mHasFailed = false;

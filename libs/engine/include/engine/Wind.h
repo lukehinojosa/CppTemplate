@@ -1,0 +1,51 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+
+#include "Math.h"
+
+namespace engine
+{
+    class Shader;
+
+    // One wind for everything outdoors. Gusts drift across the ground with it, and whatever asks about the same place gets
+    // the same answer, in the game or in a shader that includes wind.hlsli: Lighting::pWind bends InstancedMesh copies
+    // with Surface::sway, and Effects::setWind() carries particles.
+    class Wind
+    {
+    public:
+        Vector3 direction = { 1.0f, 0.0f, 0.35f }; // Where it blows to, along the ground
+        float speed = 4.0f; // Metres a second: 2 stirs leaves, 6 moves branches, 12 whole trees and 20 is a gale
+        float gusts = 0.5f; // How much it comes and goes, from 0 for steady to 1
+
+        // How far apart gusts are, in metres. It starts their pattern again.
+        void setGustSize(float metres);
+
+        // Once a frame, or in each fixed step
+        void update(float dt);
+
+        // How fast the air is moving at a place, in metres a second
+        Vector3 getAt(Vector3 place) const;
+        // From -1 in a lull to 1 in a strong gust
+        float getGust(Vector3 place) const;
+
+        // Leans something standing at a place over, much as shaders bend it. The top is how tall it is before its transform.
+        Matrix lean(const Matrix& place, float top, float sway) const;
+
+        // For shaders of your own that include wind.hlsli
+        void upload(Shader& shader) const;
+
+    private:
+        static constexpr std::size_t WAVES = 8; // The same number as in wind.hlsli
+
+        // Adds up the gusts at a place, along the wind and across it
+        Vector2 addWaves(Vector3 place) const;
+        Vector3 getSteady() const;
+
+        // Each is which way and how tightly it's spaced, how far along it is, and how much it counts
+        std::array<Vector4, WAVES> mWaves = makeWaves(45.0f);
+        static std::array<Vector4, WAVES> makeWaves(float size);
+        float mTime = 0.0f;
+    };
+}

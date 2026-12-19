@@ -33,6 +33,7 @@
 #include "RaylibResources.h"
 #include "core/Assert.h"
 #include "engine/View.h"
+#include "engine/Wind.h"
 
 namespace engine
 {
@@ -90,6 +91,10 @@ namespace engine
         LightCube makeCube(const Surroundings& from)
         {
             CORE_ASSERT(from.above.y >= 0.0f && from.below.y >= 0.0f);
+            if (from.sides)
+            {
+                return *from.sides;
+            }
             const Vector3 side = lerp(from.below, from.level, 0.6f);
             return { side, side, lerp(from.level, from.above, 0.6f), from.below, side, side };
         }
@@ -363,6 +368,7 @@ namespace engine
         rlSetClipPlanes(nearPlane, farPlane);
         mLightViewProj = rlGetMatrixModelview() * rlGetMatrixProjection();
         mCasterFrustum = Frustum(mLightViewProj);
+        uploadWind(mCasterShaders.instanced);
         mIsCasting = true;
         mIsSun = true;
         return true;
@@ -387,6 +393,7 @@ namespace engine
         rlActiveTextureSlot(LIGHT_SHADOW_MAP_SLOT);
         rlDisableTexture();
         rlActiveTextureSlot(0);
+        uploadWind(mCasterShaders.instanced);
         mLightShadows.beginPicture(picture);
         mCasterFrustum = Frustum(rlGetMatrixModelview() * rlGetMatrixProjection());
         mIsCasting = true;
@@ -406,6 +413,7 @@ namespace engine
         rlActiveTextureSlot(NOOK_MAP_SLOT);
         rlDisableTexture();
         rlActiveTextureSlot(0);
+        uploadWind(mCasterShaders.instanced);
         mIsCasting = mNooks.begin(view);
         mCasterFrustum = Frustum(view.view * view.projection);
         return mIsCasting;
@@ -426,6 +434,16 @@ namespace engine
         exposure = 1.0f; // It's applied to what reflects them
         CORE_ASSERT(mKeptExposure >= 0.0f);
         return mReflections.beginPicture(picture);
+    }
+
+    void Lighting::blurSky()
+    {
+        CORE_ASSERT(!mIsCasting);
+        // It can't be read while it's drawn into
+        rlActiveTextureSlot(REFLECTION_MAP_SLOT);
+        rlDisableTexture();
+        rlActiveTextureSlot(0);
+        mReflections.blurSky();
     }
 
     void Lighting::endReflection(std::size_t picture)
@@ -518,6 +536,7 @@ namespace engine
             useForHoles(mSolidShaders.plain, mHoledSolid);
         }
         const std::array<Shader*, 4> shaders = { &mSolidShaders.plain, &mSolidShaders.instanced, &mSolidShaders.animated, &mHoledSolid };
+        uploadWind(mSolidShaders.instanced);
         mIsCasting = mRays.beginSolids(view, shaders);
         mIsFacing = mIsCasting;
         mCasterFrustum = Frustum(view.view * view.projection);
@@ -564,7 +583,8 @@ namespace engine
                                    [](std::uint64_t so, float value) { return (so ^ std::bit_cast<std::uint32_t>(value)) * 1099511628211u; });
         };
         std::uint64_t hash = mixIn(mRays.getScene().getHash(), std::array{ sun.direction.x, sun.direction.y, sun.direction.z, sun.intensity, sun.size, ambient,
-                                                                         surroundings.above.x, surroundings.level.x, surroundings.below.x });
+                                                                         surroundings.above.x, surroundings.level.x, surroundings.below.x,
+                                                                         fog.visibility, fog.height, fog.floor, fog.color.x, fog.sunColor.x });
         for (const Light& light : lights)
         {
             hash = mixIn(hash, std::array{ light.position.x, light.position.y, light.position.z, light.direction.x, light.direction.y, light.direction.z,
@@ -575,6 +595,13 @@ namespace engine
             return;
         }
         uploadTo(mPaths.getShader(), view);
+        // Exposure is left for when they're shown, and fog isn't meant to change with it
+        Fog undone = fog;
+        const float undo = 1.0f / std::max(exposure, 0.001f);
+        undone.color *= undo;
+        undone.sunColor *= undo;
+        undone.glow *= undo;
+        undone.upload(mPaths.getShader());
         graphics::followRays(true);
         mPaths.add();
         graphics::followRays(false);
@@ -599,6 +626,7 @@ namespace engine
         shader.set("openAbove", surroundings.above * ambient);
         shader.set("openLevel", surroundings.level * ambient);
         shader.set("openBelow", surroundings.below * ambient);
+        shader.set("openAmount", ambient);
     }
 
     void Lighting::uploadLights(Shader& shader, Vector3 eye) const
@@ -643,6 +671,16 @@ namespace engine
         shader.set("bakedRange", isBaked ? pBakedLight->getRange() * ambient : 0.0f);
     }
 
+    void Lighting::uploadWind(Shader& shader) const
+    {
+        CORE_ASSERT(shader.isLoaded());
+        if (pWind != nullptr)
+        {
+            pWind->upload(shader);
+        }
+        CORE_ASSERT(mCasterShaders.areLoaded());
+    }
+
     void Lighting::lightFor(const Shader& shader, Vector3 place) const
     {
         CORE_ASSERT(shader.isLoaded());
@@ -674,6 +712,7 @@ namespace engine
         shader.set("sunDirection", normalize(sun.direction));
         shader.set("sunColor", toLight(sun.color, sun.intensity));
         uploadSurroundings(shader);
+        fog.upload(shader);
         uploadRays(shader);
         uploadLights(shader, view.position);
     }
@@ -702,6 +741,7 @@ namespace engine
             mNooks.upload(*pShader, view);
             mReflections.upload(*pShader);
         }
+        uploadWind(shaders.instanced);
     }
 
     void Lighting::apply(const View& view)

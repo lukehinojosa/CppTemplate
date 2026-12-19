@@ -8,11 +8,24 @@
 float3 readRoom(int room, float3 direction, float level)
 {
     const float size = exp2(-level);
-    const float2 map = float2(2.0, (float)roomCount); // In the largest squares
+    const float2 map = float2(2.0, reflectionRows); // In the largest squares
     const float pixels = reflectionSize * size;
     const float2 inside = (toSquare(direction) * (pixels - 2.0) + 1.0) / pixels;
     const float2 corner = float2(2.0 - 2.0 * size, (float)room);
     return reflectionMap.SampleLevel(reflectionMapSampler, (corner + inside * size) / map, 0.0).rgb;
+}
+
+// The sky as something this rough reflects it
+float3 readSky(float3 direction, float roughness)
+{
+    const float level = saturate((roughness - SHARPEST_ROUGHNESS) / (1.0 - SHARPEST_ROUGHNESS)) * (REFLECTION_LEVELS - 1);
+    const float lower = min(floor(level), REFLECTION_LEVELS - 2.0);
+    return lerp(readRoom(skyRow, direction, lower), readRoom(skyRow, direction, lower + 1.0), level - lower);
+}
+
+float3 getOutside(float3 direction, float roughness)
+{
+    return skyRow >= 0 && bakedRange <= 0.0 ? readSky(direction, roughness) : getReflected(direction, roughness);
 }
 
 // Which way something reflected lies from where the room's picture was taken, if it's on the walls

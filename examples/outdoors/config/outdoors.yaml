@@ -5,13 +5,14 @@ graphics:
 
 # What it's like to begin with. The panel changes most of it.
 start:
-  sky: 0 # 0 for the made-up one and 1 for the picture
+  sky: 0 # 0 for the one real air has, 1 for the made-up one and 2 for the picture
   time: 10 # Of the day, from 0 to 24. The picture's sun stays where it is.
   wind: 5 # Metres a second
   heading: 20 # Degrees, where it blows to
   gusts: 0.5 # From 0 to 1
   fog: 0.3 # From 0 for none to 1 for thick
   fog_height: 40 # Metres up it thins out over
+  haze: 1 # How hazy the air is next to a clear day, with real air
   paths: false # Path tracing, on graphics cards that can
   shows_panel: true
   # Where to look from, and which way: x and z along the ground, y metres above it, and degrees

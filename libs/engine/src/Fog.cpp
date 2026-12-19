@@ -66,6 +66,13 @@ namespace engine
         shader.set("fogColor", color);
         shader.set("fogSunColor", sunColor);
         shader.set("fogGlow", glow);
+        shader.set("airHides", air.hides);
+        shader.set("airThinning", 1.0f / std::max(air.height, 0.01f));
+        shader.set("airFloor", air.floor);
+        shader.set("airEven", air.even);
+        shader.set("airForward", air.ahead);
+        shader.set("airAhead", air.forwards);
+        shader.set("airAround", air.around);
     }
 
     Vector3 Fog::getColor(Vector3 eye, Vector3 place, Vector3 sunDirection) const

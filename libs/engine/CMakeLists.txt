@@ -11,6 +11,9 @@ add_library(engine STATIC
     src/DrawSettings.cpp
     src/Game.cpp
     src/GameSettings.cpp
+    src/AirSky.cpp
+    src/AirTables.cpp
+    src/Atmosphere.cpp
     src/Cascades.cpp
     src/Fog.cpp
     src/Font.cpp

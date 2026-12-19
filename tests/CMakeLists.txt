@@ -52,6 +52,7 @@ add_executable(tests
     TypingTests.cpp
     AcousticsTests.cpp
     OutdoorTests.cpp
+    AtmosphereTests.cpp
     CascadeTests.cpp
 )
 # raylib is only here to compare our maths and keys with its own

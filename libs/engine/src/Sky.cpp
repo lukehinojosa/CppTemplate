@@ -1,4 +1,7 @@
 #include "engine/Sky.h"
+
+#include "AirSky.h"
+#include "engine/Atmosphere.h"
 #include "engine/DrawSettings.h"
 #include "engine/SkyPicture.h"
 #include "engine/View.h"
@@ -43,6 +46,35 @@ namespace engine
         }
     }
 
+    Sky::Sky() = default;
+    Sky::~Sky() = default;
+    Sky::Sky(Sky&& other) noexcept = default;
+    Sky& Sky::operator=(Sky&& other) noexcept = default;
+
+    void Sky::setAtmosphere(const Atmosphere* pAtmosphere)
+    {
+        mpAtmosphere = pAtmosphere;
+        if (pAtmosphere == nullptr)
+        {
+            return;
+        }
+        if (mpAir == nullptr)
+        {
+            mpAir = std::make_unique<AirSky>();
+        }
+        mHasLook = !mpAir->follow(*pAtmosphere) && mHasLook;
+        CORE_ASSERT(mpAir != nullptr);
+    }
+
+    Vector3 Sky::lookThroughAir(Vector3 way, Vector3 sun, float height) const
+    {
+        CORE_ASSERT(hasAir() && mpAir != nullptr);
+        const float night = 1.0f - ease(-0.15f, 0.1f, sun.y);
+        const Vector3 dark = lerp(toAmount(toVector(nightHorizon)), toAmount(toVector(nightZenith)), std::sqrt(std::max(way.y, 0.0f)));
+        CORE_ASSERT(night >= 0.0f);
+        return mpAir->look(way, sun, height) + dark * (night * mpAir->getShare(height) * (way.y < 0.0f ? 0.3f : 1.0f));
+    }
+
     bool Sky::init()
     {
         if (!CORE_ASSERT(!mShader.isLoaded()) || !CORE_ASSERT(!mCube.isLoaded()))
@@ -56,6 +88,10 @@ namespace engine
 
     void Sky::unload()
     {
+        if (mpAir != nullptr)
+        {
+            mpAir->unload();
+        }
         mCube = Mesh();
         mShader = Shader();
     }
@@ -79,6 +115,12 @@ namespace engine
         {
             return {};
         }
+        if (hasAir())
+        {
+            const Vector3 sun = normalize(sunDirection);
+            const Vector3 side = normalize(Vector3{ -sun.z, 0.02f, sun.x + 0.0001f });
+            return { lookThroughAir({ 0.0f, 1.0f, 0.0f }, sun, mHeight), lookThroughAir(side, sun, mHeight), lookThroughAir({ 0.0f, -1.0f, 0.0f }, sun, mHeight), {} };
+        }
         const Colors colors = mix(normalize(sunDirection));
         const Vector3 level = lerp(colors.horizon, colors.sunset, colors.sunsetAmount * 0.6f); // All the way around, on average
         CORE_ASSERT(level.y >= 0.0f);
@@ -100,6 +142,10 @@ namespace engine
         if (mpPicture != nullptr && mpPicture->isLoaded())
         {
             return mpPicture->look(turnAround(direction, -pictureTurn)) * pictureBrightness;
+        }
+        if (hasAir())
+        {
+            return lookThroughAir(normalize(direction), normalize(sunDirection), mHeight);
         }
         // As sky.frag.hlsl has it
         const Vector3 way = normalize(direction);
@@ -134,6 +180,12 @@ namespace engine
         add(sun.x);
         add(sun.y);
         add(sun.z);
+        const Vector3 sunlight = hasAir() ? mpAtmosphere->sunlight : Vector3{};
+        add(hasAir() ? 1.0f : 0.0f);
+        add(std::log(1.0f + std::max(mHeight, 0.0f) / 2000.0f)); // Differences matter less the higher it is
+        add(sunlight.x);
+        add(sunlight.y);
+        add(sunlight.z);
         CORE_ASSERT(next < look.size());
         return look;
     }
@@ -155,7 +207,7 @@ namespace engine
 
     void Sky::measure(Vector3 sun)
     {
-        constexpr int PLACES = 600;
+        const int PLACES = hasAir() ? 240 : 600; // Air takes longer to look through, and is smoother
         constexpr float GOLDEN_ANGLE = 2.39996323f;
         constexpr std::array<Vector3, 6> SIDES = { { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } } };
         LightCube sides{};
@@ -197,16 +249,42 @@ namespace engine
         mMeasured = { look({ 0.0f, 1.0f, 0.0f }, sun), level, sides[3], sides };
         mFogColor = away;
         mFogSunColor = towards;
+        if (hasAir())
+        {
+            lightFog(sun);
+        }
         CORE_ASSERT(std::isfinite(level.x) && std::isfinite(sides[0].x));
     }
 
-    void Sky::light(Lighting& lighting)
+    void Sky::lightFog(Vector3 sun)
+    {
+        // Fog is white, so it's the colour of what lights it: the sun, and the sky near the ground
+        constexpr float SKY_SHARE = 0.3f;
+        constexpr float AWAY = 0.16f;
+        constexpr float TOWARDS = 0.32f;
+        CORE_ASSERT(hasAir());
+        const SunLight light = mpAtmosphere->getSun(sun);
+        const Vector3 direct = toLight(light.color, light.intensity);
+        const Vector3 side = normalize(Vector3{ -sun.z, 0.1f, sun.x + 0.0001f });
+        const Vector3 soft = (lookThroughAir({ 0.0f, 1.0f, 0.0f }, sun, 0.0f) + lookThroughAir(side, sun, 0.0f)) * SKY_SHARE;
+        mFogColor = soft + direct * AWAY;
+        mFogSunColor = soft + direct * TOWARDS;
+        CORE_ASSERT(std::isfinite(mFogColor.x + mFogSunColor.x));
+    }
+
+    void Sky::light(Lighting& lighting, Vector3 eye)
     {
         if (!CORE_ASSERT(mShader.isLoaded()) || !CORE_ASSERT(length(lighting.sun.direction) > 0.0f))
         {
             return;
         }
         const Vector3 sun = normalize(lighting.sun.direction);
+        if (hasAir())
+        {
+            mHasLook = !mpAir->follow(*mpAtmosphere) && mHasLook;
+            mHeight = std::max(eye.y - mpAtmosphere->floor, 0.0f);
+            mpAir->renderView(sun, mHeight);
+        }
         const bool isNew = hasChanged(sun);
         if (isNew)
         {
@@ -217,20 +295,35 @@ namespace engine
         lighting.fog.sunColor = mFogSunColor;
         // Fog scatters most of the sun's light straight on, so it's brightest around it
         lighting.fog.glow = toLight(lighting.sun.color, lighting.sun.intensity) * (0.25f * ease(-0.05f, 0.1f, sun.y));
-        lighting.renderSky(isNew, [this, sun](const View& view) { drawPart(Part::LIGHT, sun, view.position, {}); });
+        lighting.fog.air = hasAir() ? mpAir->describeClearAir(sun, mHeight) : ClearAir{};
+        lighting.renderSky(isNew, [this, sun](const View& view) { drawPart(Part::LIGHT, sun, view.position, {}, true); });
     }
 
     void Sky::draw(Vector3 sunDirection)
     {
-        drawPart(Part::ALL, sunDirection, {}, {});
+        drawPart(Part::ALL, sunDirection, {}, {}, false);
     }
 
     void Sky::draw(const View& view, Vector3 sunDirection, const Fog& fog)
     {
-        drawPart(Part::ALL, sunDirection, view.position, fog);
+        drawPart(Part::ALL, sunDirection, view.position, fog, view.isUnbounded);
     }
 
-    void Sky::drawPart(Part part, Vector3 sunDirection, Vector3 eye, const Fog& fog)
+    void Sky::drawAir(Part part, Vector3 sun, Vector3 eye, const Fog& fog, bool isUnbounded)
+    {
+        CORE_ASSERT(hasAir() && mpAir != nullptr);
+        const float night = 1.0f - ease(-0.15f, 0.1f, sun.y);
+        AirSky::Extras extras;
+        extras.nightAbove = toAmount(toVector(nightZenith)) * night;
+        extras.nightLevel = toAmount(toVector(nightHorizon)) * night;
+        extras.stars = stars;
+        extras.hasDisc = part == Part::ALL;
+        extras.isUnbounded = isUnbounded;
+        CORE_ASSERT(stars >= 0.0f);
+        mpAir->draw(mCube, sun, eye, fog, extras);
+    }
+
+    void Sky::drawPart(Part part, Vector3 sunDirection, Vector3 eye, const Fog& fog, bool isUnbounded)
     {
         if (!CORE_ASSERT(mShader.isLoaded() && mCube.isLoaded()) || !CORE_ASSERT(length(sunDirection) > 0.0f))
         {
@@ -238,6 +331,11 @@ namespace engine
         }
 
         const Vector3 sun = normalize(sunDirection);
+        if (hasAir() && mpAir->isReady())
+        {
+            drawAir(part, sun, eye, fog, isUnbounded);
+            return;
+        }
         const Vector2 heading = { sun.x, sun.z };
         mShader.set("sunDirection", sun);
         mShader.set("sunHeading", length(heading) > 0.0001f ? normalize(heading) : Vector2{});

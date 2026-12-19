@@ -84,7 +84,7 @@ float4 followPath(float3 from, float3 direction, inout uint chance)
         if (!met.isSolid)
         {
             // The sky behind everything is drawn as ever
-            return i == 0 ? 0.0 : float4(addFog(light + left * getOpenSky(direction), eye, first), 1.0);
+            return i == 0 ? 0.0 : float4(addFog(addAir(light + left * getOpenSky(direction), eye, first), eye, first), 1.0);
         }
         first = i == 0 ? met.position : first;
         if (isSharp || (met.marks & SOLID_IS_LAMP) == 0)
@@ -119,7 +119,7 @@ float4 followPath(float3 from, float3 direction, inout uint chance)
         from = leaving;
         spread = max(spread, isSharp ? surface.roughness * surface.roughness : 0.2);
     }
-    return float4(addFog(light, eye, first), 1.0);
+    return float4(addFog(addAir(light, eye, first), eye, first), 1.0);
 }
 #endif
 

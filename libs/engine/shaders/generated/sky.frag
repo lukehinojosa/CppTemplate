@@ -1,4 +1,4 @@
-// Made from sky.frag.hlsl by tools/build_shaders.py; edit that file instead. a2c6e994f700d6c8
+// Made from sky.frag.hlsl by tools/build_shaders.py; edit that file instead. f13697c22e309553
 uniform vec3 sunDirection;
 uniform vec2 sunHeading;
 uniform vec3 zenith;
@@ -18,6 +18,14 @@ uniform vec3 fogSunColor;
 uniform float fogThinning;
 uniform vec3 fogGlow;
 uniform float fogFloor;
+uniform vec3 airHides;
+uniform float airThinning;
+uniform vec3 airEven;
+uniform float airFloor;
+uniform vec3 airForward;
+uniform float airAhead;
+uniform vec3 airAround;
+uniform float airSpare;
 
 uniform sampler2D texture0;
 
@@ -64,19 +72,19 @@ void main()
                 {
                     _150 = 0.0;
                 }
-                float _172 = max((eye.y - fogFloor) * fogThinning, -4.0);
-                float _176 = max((_126.y - fogFloor) * fogThinning, -4.0);
-                float _177 = _176 - _172;
-                float _191;
-                if (abs(_177) > 0.001000000047497451305389404296875)
+                float _176 = max((eye.y - fogFloor) * fogThinning, -4.0);
+                float _179 = max((_126.y - fogFloor) * fogThinning, -4.0);
+                float _180 = _179 - _176;
+                float _194;
+                if (abs(_180) > 0.001000000047497451305389404296875)
                 {
-                    _191 = (exp(-_172) - exp(-_176)) / _177;
+                    _194 = (exp(-_176) - exp(-_179)) / _180;
                 }
                 else
                 {
-                    _191 = exp(-_172);
+                    _194 = exp(-_176);
                 }
-                _199 = mix(mix(fogColor, fogSunColor, vec3(_150)) + (fogGlow * pow(clamp(dot(normalize(_134), sunDirection), 0.0, 1.0), 12.0)), _122, vec3(exp(((-fogThickness) * length(_134)) * _191)));
+                _199 = mix(mix(fogColor, fogSunColor, vec3(_150)) + (fogGlow * pow(clamp(dot(normalize(_134), sunDirection), 0.0, 1.0), 12.0)), _122, vec3(exp(((-fogThickness) * length(_134)) * _194)));
                 break;
             } while(false);
             _369 = vec4(max((pow(max(_199, vec3(0.0)), vec3(0.4166666567325592041015625)) * 1.05499994754791259765625) - vec3(0.054999999701976776123046875), vec3(0.0)), 1.0);
@@ -137,19 +145,19 @@ void main()
                 {
                     _309 = 0.0;
                 }
-                float _331 = max((eye.y - fogFloor) * fogThinning, -4.0);
-                float _335 = max((_289.y - fogFloor) * fogThinning, -4.0);
-                float _336 = _335 - _331;
-                float _350;
-                if (abs(_336) > 0.001000000047497451305389404296875)
+                float _335 = max((eye.y - fogFloor) * fogThinning, -4.0);
+                float _338 = max((_289.y - fogFloor) * fogThinning, -4.0);
+                float _339 = _338 - _335;
+                float _353;
+                if (abs(_339) > 0.001000000047497451305389404296875)
                 {
-                    _350 = (exp(-_331) - exp(-_335)) / _336;
+                    _353 = (exp(-_335) - exp(-_338)) / _339;
                 }
                 else
                 {
-                    _350 = exp(-_331);
+                    _353 = exp(-_335);
                 }
-                _358 = mix(mix(fogColor, fogSunColor, vec3(_309)) + (fogGlow * pow(clamp(dot(normalize(_295), sunDirection), 0.0, 1.0), 12.0)), _285, vec3(exp(((-fogThickness) * length(_295)) * _350)));
+                _358 = mix(mix(fogColor, fogSunColor, vec3(_309)) + (fogGlow * pow(clamp(dot(normalize(_295), sunDirection), 0.0, 1.0), 12.0)), _285, vec3(exp(((-fogThickness) * length(_295)) * _353)));
                 break;
             } while(false);
             _364 = max((pow(max(_358, vec3(0.0)), vec3(0.4166666567325592041015625)) * 1.05499994754791259765625) - vec3(0.054999999701976776123046875), vec3(0.0));

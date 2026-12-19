@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <memory>
 
 #include "Color.h"
 #include "Fog.h"
@@ -12,11 +13,13 @@
 
 namespace engine
 {
+    class AirSky;
     class SkyPicture;
+    struct Atmosphere;
     struct View;
 
     // Procedural sky dome: zenith-to-horizon gradient that shifts with the sun's height, plus a sun disc and glow.
-    // Or a picture of a real one, with setPicture(). Draw it in onDraw3D() after everything solid, so it fills only what's
+    // Or a picture of a real one, with setPicture(), or one worked out from air, with setAtmosphere(). Draw it in onDraw3D() after everything solid, so it fills only what's
     // left, and before anything see-through.
     class Sky
     {
@@ -28,6 +31,11 @@ namespace engine
         Color nightHorizon = { 20, 28, 50, 255 };
         Color ground = { 45, 45, 50, 255 };
 
+        Sky();
+        ~Sky();
+        Sky(Sky&& other) noexcept;
+        Sky& operator=(Sky&& other) noexcept;
+
         [[nodiscard]] bool init();
         void unload();
 
@@ -36,9 +44,16 @@ namespace engine
         float pictureBrightness = 1.0f;
         float pictureTurn = 0.0f; // Degrees, and the sun in it turns along
 
+        // Shows the sky that real air has, from the ground to space, or null to go back. It has to outlive this, and can be
+        // changed at any time, though each change takes about 10 ms. Use its getSun() for Lighting::sun. The night colours
+        // above still count, as it's nearly black at night without them, but none of the others do.
+        void setAtmosphere(const Atmosphere* pAtmosphere);
+        float stars = 1.0f; // How bright they are, when it's dark enough to see them in an atmosphere
+
         // Once a frame in onRenderOffscreen(), and before renderReflections(): lights a scene as this sky would with the sun
         // where the lighting has it. That's the light from each side, what shiny things reflect, and the colours of its fog.
-        void light(Lighting& lighting);
+        // With an atmosphere, say where the eye is too, as the sky changes with height.
+        void light(Lighting& lighting, Vector3 eye = {});
 
         // Only the light from all around, the same from every side, for Lighting::surroundings
         Surroundings getSurroundings(Vector3 sunDirection) const;
@@ -62,7 +77,7 @@ namespace engine
             float sunsetAmount = 0.0f;
         };
         [[nodiscard]] Colors mix(Vector3 sun) const;
-        static constexpr std::size_t LOOK_VALUES = 25;
+        static constexpr std::size_t LOOK_VALUES = 30;
         using Look = std::array<float, LOOK_VALUES>;
 
         enum class Part
@@ -70,14 +85,21 @@ namespace engine
             ALL,
             LIGHT // Without the sun, which has a light of its own
         };
-        void drawPart(Part part, Vector3 sunDirection, Vector3 eye, const Fog& fog);
+        void drawPart(Part part, Vector3 sunDirection, Vector3 eye, const Fog& fog, bool isUnbounded);
+        void drawAir(Part part, Vector3 sun, Vector3 eye, const Fog& fog, bool isUnbounded);
+        [[nodiscard]] bool hasAir() const { return mpAtmosphere != nullptr && mpPicture == nullptr; }
+        Vector3 lookThroughAir(Vector3 way, Vector3 sun, float height) const;
         [[nodiscard]] Look describe(Vector3 sun) const;
         [[nodiscard]] bool hasChanged(Vector3 sun);
         void measure(Vector3 sun);
+        void lightFog(Vector3 sun);
 
         Shader mShader;
         Mesh mCube;
         const SkyPicture* mpPicture = nullptr;
+        const Atmosphere* mpAtmosphere = nullptr;
+        std::unique_ptr<AirSky> mpAir;
+        float mHeight = 0.0f; // Of the eye, over the atmosphere's floor
         Look mLook{}; // What it was like when these were worked out
         bool mHasLook = false;
         Surroundings mMeasured;

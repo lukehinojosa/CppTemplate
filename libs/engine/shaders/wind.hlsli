@@ -1,7 +1,8 @@
 // The same wind as Wind.cpp. Needs wind_values.hlsli in the block of values before it.
 
-float2 getWind(float2 place)
+float2 getWind(float3 at)
 {
+    const float2 place = at.xz;
     float2 gust = 0.0;
     for (int i = 0; i < 8; i++)
     {
@@ -10,8 +11,13 @@ float2 getWind(float2 place)
         sincos(dot(windWaves[i].xy, place) + windWaves[i].z, across, along);
         gust += float2(across, windWaves[i].x > 0.0 ? along : -along) * windWaves[i].w;
     }
-    gust = clamp(gust, -1.0, 1.0) * windBlow.z;
-    return windBlow.xy * (1.0 + gust.x) + float2(-windBlow.y, windBlow.x) * (gust.y * 0.35);
+    float3 blow = windBlow.xyz;
+    for (int layer = 0; layer < 4; layer++)
+    {
+        blow = lerp(blow, windHigher[layer].xyz, saturate((at.y - windSpans[layer].x) * windSpans[layer].y));
+    }
+    gust = clamp(gust, -1.0, 1.0) * blow.z;
+    return blow.xy * (1.0 + gust.x) + float2(-blow.y, blow.x) * (gust.y * 0.35);
 }
 
 // Leans something over from its foot, as far as the wind pushes it, without making it longer. Each copy rocks in its own time.
@@ -22,7 +28,7 @@ float3 bendInWind(float3 position, float3 foot, float sway)
     {
         return position;
     }
-    const float2 wind = getWind(foot.xz);
+    const float2 wind = getWind(foot);
     // Light things rock faster, and tops follow their stems
     const float beat = windBlow.w * (1.3 + 0.4 * min(sway, 5.0)) - 0.2 * height + dot(foot.xz, float2(1.7, 2.3));
     const float shiver = sin(windBlow.w * 8.0 + dot(position, float3(5.1, 3.7, 4.3)));

@@ -16,6 +16,13 @@ namespace engine
         constexpr float GOLDEN_ANGLE = 2.39996323f;
         constexpr float MOST_TIME = 3600.0f; // Starts again after this, while numbers are still exact
         constexpr float ASIDE = 0.35f; // How much gusts push across the wind, next to along it
+
+        Vector3 toSteady(Vector3 direction, float speed)
+        {
+            const Vector3 flat = { direction.x, 0.0f, direction.z };
+            CORE_ASSERT(speed >= 0.0f && std::isfinite(speed));
+            return length(flat) > 0.0001f ? normalize(flat) * speed : Vector3{};
+        }
     }
 
     std::array<Vector4, Wind::WAVES> Wind::makeWaves(float size)
@@ -45,11 +52,21 @@ namespace engine
         }
     }
 
-    Vector3 Wind::getSteady() const
+    Wind::Blowing Wind::getBlowing(float height) const
     {
-        const Vector3 flat = { direction.x, 0.0f, direction.z };
-        CORE_ASSERT(speed >= 0.0f && std::isfinite(speed));
-        return length(flat) > 0.0001f ? normalize(flat) * speed : Vector3{};
+        CORE_ASSERT(std::isfinite(height));
+        CORE_ASSERT(layers.size() <= MOST_LAYERS);
+        Blowing now = { toSteady(direction, speed), gusts };
+        float below = floor;
+        for (std::size_t i = 0; i < std::min(layers.size(), MOST_LAYERS); i++)
+        {
+            const WindLayer& layer = layers[i];
+            const float top = std::max(floor + layer.height, below + 0.01f);
+            const float part = std::clamp((height - below) / (top - below), 0.0f, 1.0f);
+            now = { lerp(now.steady, toSteady(layer.direction, layer.speed), part), lerp(now.gusts, layer.gusts, part) };
+            below = top;
+        }
+        return now;
     }
 
     void Wind::update(float dt)
@@ -59,7 +76,7 @@ namespace engine
             return;
         }
         // Gusts are carried along by the wind itself, whichever way it turns
-        const Vector3 travel = getSteady() * dt;
+        const Vector3 travel = toSteady(direction, speed) * dt;
         for (Vector4& wave : mWaves)
         {
             wave.z = std::fmod(wave.z - wave.x * travel.x - wave.y * travel.z, TURN);
@@ -89,8 +106,9 @@ namespace engine
     Vector3 Wind::getAt(Vector3 place) const
     {
         CORE_ASSERT(gusts >= 0.0f && gusts <= 1.0f);
-        const Vector3 steady = getSteady();
-        const Vector2 gust = addWaves(place) * gusts;
+        const Blowing blowing = getBlowing(place.y);
+        const Vector3 steady = blowing.steady;
+        const Vector2 gust = addWaves(place) * blowing.gusts;
         const Vector3 aside = { -steady.z, 0.0f, steady.x };
         return steady * (1.0f + gust.x) + aside * (gust.y * ASIDE);
     }
@@ -124,9 +142,23 @@ namespace engine
     void Wind::upload(Shader& shader) const
     {
         CORE_ASSERT(shader.isLoaded());
-        const Vector3 steady = getSteady();
+        const Vector3 steady = toSteady(direction, speed);
         shader.set("windWaves", std::span<const Vector4>(mWaves));
         shader.set("windBlow", Vector4{ steady.x, steady.z, std::clamp(gusts, 0.0f, 1.0f), mTime });
+        std::array<Vector4, MOST_LAYERS> higher{};
+        std::array<Vector4, MOST_LAYERS> spans{};
+        float below = floor;
+        for (std::size_t i = 0; i < std::min(layers.size(), MOST_LAYERS); i++)
+        {
+            const WindLayer& layer = layers[i];
+            const float top = std::max(floor + layer.height, below + 0.01f);
+            const Vector3 blow = toSteady(layer.direction, layer.speed);
+            higher[i] = { blow.x, blow.z, std::clamp(layer.gusts, 0.0f, 1.0f), 0.0f };
+            spans[i] = { below, 1.0f / (top - below), 0.0f, 0.0f };
+            below = top;
+        }
+        shader.set("windHigher", std::span<const Vector4>(higher));
+        shader.set("windSpans", std::span<const Vector4>(spans));
         CORE_ASSERT(mTime >= 0.0f);
     }
 }

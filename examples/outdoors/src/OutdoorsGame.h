@@ -1,5 +1,6 @@
 #pragma once
 
+#include <engine/Atmosphere.h>
 #include <engine/Effects.h>
 #include <engine/FlyCamera.h>
 #include <engine/Game.h>
@@ -23,6 +24,7 @@ struct Start
     float gusts = 0.5f;
     float fog = 0.3f;
     float fogHeight = 40.0f;
+    float haze = 1.0f;
     bool hasPaths = false;
     bool showsPanel = true;
     engine::Vector3 eye = { 0.0f, 1.7f, 22.0f };
@@ -31,7 +33,7 @@ struct Start
 };
 
 // A valley with one wind for its trees, smoke, leaves, mill and noise, fog that takes its colours from the sky, and light
-// from either a made-up sky or a picture of one
+// from the sky of real air, a made-up one or a picture of one. It's possible to go up all the way to space.
 class OutdoorsGame : public engine::Game
 {
 public:
@@ -51,12 +53,16 @@ private:
     void moveCamera(float dt);
     void setSun();
     void setFog();
+    void climb();
+    void addWinds();
+    void describeAir();
     void blow(float dt);
 
     Start mStart;
     engine::Lighting mLighting;
     engine::Sky mSky;
     engine::SkyPicture mPicture;
+    engine::Atmosphere mAir;
     engine::Wind mWind;
     engine::WindNoise mNoise;
     engine::Effects mEffects;
@@ -65,6 +71,7 @@ private:
     engine::TouchControls mTouchControls;
     Valley mValley;
     float mFlicker = 0.0f;
+    float mClimbed = 0.0f; // Where the slider for it was last put
     bool mWasMenuDown = false;
 
     ui::Theme mTheme;
@@ -78,6 +85,9 @@ private:
     ui::Id mGusts = ui::ROOT;
     ui::Id mFog = ui::ROOT;
     ui::Id mFogHeight = ui::ROOT;
+    ui::Id mHaze = ui::ROOT;
+    ui::Id mClimb = ui::ROOT;
+    ui::Id mAround = ui::ROOT;
     ui::Id mVolume = ui::ROOT;
     ui::Id mPaths = ui::ROOT;
     ui::Id mHint = ui::ROOT;

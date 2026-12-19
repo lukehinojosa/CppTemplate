@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <numbers>
 
 #include <core/Config.h>
@@ -18,15 +19,31 @@ using engine::Vector3;
 
 namespace
 {
-    constexpr int PICTURE_SKY = 1;
+    constexpr int REAL_AIR = 0;
+    constexpr int PICTURE_SKY = 2;
+    constexpr std::size_t HAZE = 1; // Which of the layers of Earth's air it is
+    constexpr float HIGHEST = 400000.0f; // Metres, where space stations are
+    constexpr float HIGH_WIND_TURN = 30.0f; // Degrees
+    constexpr float HIGHEST_LEAF = 60.0f;
+    constexpr float NORMAL_DENSITY = 1.225f;
     constexpr float LOWEST_EYE = 0.6f; // Above the ground
     constexpr float FURTHEST_FOG = 20000.0f; // Metres it can be seen through, at either end of the slider
     constexpr float NEAREST_FOG = 60.0f;
+    constexpr float FOG_FADES = 1000.0f; // Metres up where it starts to go
     constexpr float SUN_AT_NOON = 3.0f;
     constexpr float PANEL_WIDTH = 430.0f;
     constexpr std::array<float, 4> NEAR_SHADOWS = { 70.0f, 36.0f, 14.0f, 14.0f }; // With fewer cascades, the sharpest has to reach further
     constexpr float FAR_SHADOWS = 420.0f;
     constexpr float EDGE = 300.0f; // As far as the camera goes
+    constexpr float VALLEY_HEIGHT = 30.0f; // Over the sea
+
+    // The slider for it goes up slowly at first
+    float toHeight(float slider)
+    {
+        const float part = slider / 100.0f;
+        CORE_ASSERT(part >= 0.0f);
+        return HIGHEST * part * part * part * part;
+    }
 }
 
 void OutdoorsGame::onInit()
@@ -46,6 +63,10 @@ void OutdoorsGame::onInit()
     mSky.nightZenith = { 18, 26, 52, 255 };
     mSky.nightHorizon = { 44, 58, 92, 255 };
     mValley.build(mLighting, getQuality().hasPlainLight);
+    mAir = engine::makeEarthAir();
+    mAir.floor = mValley.getHeight(0.0f, 0.0f) - VALLEY_HEIGHT;
+    mAir.ground = engine::toLight(mSky.ground);
+    addWinds();
     mLighting.lights.resize(1);
     addEffects();
     if (!mNoise.start())
@@ -129,10 +150,13 @@ void OutdoorsGame::addHud()
     mPanel = mHud.addPanel();
     mHud.setAnchor(mPanel, ui::Anchor::TOP_LEFT, { 20.0f, 20.0f });
     mHud.setSize(mPanel, { PANEL_WIDTH, 0.0f });
-    mSkies = mHud.addPicker(mPanel, "Sky", { "Made up", "Picture" }, mPicture.isLoaded() ? std::clamp(mStart.sky, 0, PICTURE_SKY) : 0);
+    mSkies = mHud.addPicker(mPanel, "Sky", { "Real air", "Made up", "Picture" }, mPicture.isLoaded() || mStart.sky < PICTURE_SKY ? std::clamp(mStart.sky, 0, PICTURE_SKY) : REAL_AIR);
     mTime = mHud.addSlider(mPanel, "Time of day", { 0.0f, 24.0f, 0.25f, 2, " h" }, mStart.time);
     mFog = mHud.addSlider(mPanel, "Fog", { 0.0f, 100.0f, 1.0f, 0, "%" }, mStart.fog * 100.0f);
     mFogHeight = mHud.addSlider(mPanel, "Fog's height", { 2.0f, 200.0f, 2.0f, 0, " m" }, mStart.fogHeight);
+    mHaze = mHud.addSlider(mPanel, "Haze", { 0.0f, 100.0f, 1.0f, 0, " x" }, mStart.haze);
+    mClimb = mHud.addSlider(mPanel, "Climb to space", { 0.0f, 100.0f, 0.5f, 0, "%" }, 0.0f);
+    mAround = mHud.addText(mPanel, "Air", "hint");
     mPaths = mHud.addSwitch(mPanel, "Path tracing, holding still", mStart.hasPaths && engine::Lighting::canFollowRays());
     mHud.setVisible(mPaths, engine::Lighting::canFollowRays());
     mHint = mHud.addText(mPanel, "Hold right mouse to look, WASD to fly, Tab to hide these", "hint");
@@ -155,6 +179,10 @@ void OutdoorsGame::setSun()
 {
     const bool hasPicture = mHud.getChoice(mSkies) == PICTURE_SKY && mPicture.isLoaded();
     mSky.setPicture(hasPicture ? &mPicture : nullptr);
+    const bool hasAir = mHud.getChoice(mSkies) == REAL_AIR;
+    mAir.layers[HAZE].amount = mHud.getValue(mHaze);
+    mSky.setAtmosphere(hasAir ? &mAir : nullptr);
+    mHud.setVisible(mHaze, hasAir);
     mHud.setVisible(mTime, !hasPicture);
     if (hasPicture)
     {
@@ -166,6 +194,11 @@ void OutdoorsGame::setSun()
     }
     const float angle = (mHud.getValue(mTime) - 6.0f) / 24.0f * 2.0f * std::numbers::pi_v<float>;
     const Vector3 sun = normalize(Vector3{ std::cos(angle) * 0.9f, std::sin(angle), -0.45f });
+    if (hasAir)
+    {
+        mLighting.sun = mAir.getSun(sun, getCamera().position.y - mAir.floor);
+        return;
+    }
     const float day = std::clamp(sun.y * 5.0f, 0.0f, 1.0f);
     const float gold = std::clamp(sun.y * 2.2f, 0.0f, 1.0f);
     mLighting.sun.direction = sun;
@@ -174,9 +207,53 @@ void OutdoorsGame::setSun()
     CORE_ASSERT(std::isfinite(angle));
 }
 
+void OutdoorsGame::addWinds()
+{
+    // It picks up out of the ground's way, up to the jet stream, and there's none without air
+    mWind.floor = mAir.floor;
+    mWind.layers = { { .height = 1000.0f, .speed = 12.0f, .gusts = 0.2f },
+                     { .height = 11000.0f, .speed = 45.0f },
+                     { .height = 20000.0f, .speed = 10.0f },
+                     { .height = 90000.0f, .speed = 0.0f } };
+    CORE_ASSERT(mWind.layers.size() <= engine::Wind::MOST_LAYERS);
+    CORE_ASSERT(mAir.top > 0.0f);
+}
+
+void OutdoorsGame::climb()
+{
+    const float slider = mHud.getValue(mClimb);
+    engine::Camera3D& camera = getCamera();
+    CORE_ASSERT(slider >= 0.0f);
+    if (slider == mClimbed)
+    {
+        return;
+    }
+    mClimbed = slider;
+    const float to = mValley.getHeight(camera.position.x, camera.position.z) + LOWEST_EYE + toHeight(slider);
+    camera.target.y += to - camera.position.y;
+    camera.position.y = to;
+    CORE_ASSERT(std::isfinite(to));
+}
+
+void OutdoorsGame::describeAir()
+{
+    constexpr float FREEZING = 273.15f;
+    const Vector3 eye = getCamera().position;
+    const float height = std::max(eye.y - mAir.floor, 0.0f);
+    const engine::AirState air = mAir.getAir(height);
+    std::array<char, 128> text{};
+    const int length = std::snprintf(text.data(), text.size(), "%.2f km up: %.0f C, %.1f hPa, wind %.0f m/s", height / 1000.0f,
+                                     air.kelvin - FREEZING, air.pascals / 100.0f, engine::length(mWind.getAt(eye)));
+    CORE_ASSERT(length > 0);
+    CORE_ASSERT((std::size_t)length < text.size());
+    mHud.setText(mAround, text.data());
+}
+
 void OutdoorsGame::setFog()
 {
-    const float amount = mHud.getValue(mFog) / 100.0f;
+    // It's only in the valley, so it goes as they leave it behind
+    const float left = std::clamp(1.0f - (getCamera().position.y - FOG_FADES) / FOG_FADES, 0.0f, 1.0f);
+    const float amount = mHud.getValue(mFog) / 100.0f * left;
     CORE_ASSERT(amount >= 0.0f && amount <= 1.0f);
     engine::Fog& fog = mLighting.fog;
     fog.visibility = amount > 0.0f ? FURTHEST_FOG * std::pow(NEAREST_FOG / FURTHEST_FOG, amount) : 0.0f;
@@ -201,6 +278,12 @@ void OutdoorsGame::readHud()
     mHud.setVisible(mHint, !getHeadset().isShown());
     const float heading = engine::toRadians(mHud.getValue(mHeading));
     mWind.direction = { std::cos(heading), 0.0f, std::sin(heading) };
+    // The ground drags it round to one side
+    const float higher = heading + engine::toRadians(HIGH_WIND_TURN);
+    for (engine::WindLayer& layer : mWind.layers)
+    {
+        layer.direction = { std::cos(higher), 0.0f, std::sin(higher) };
+    }
     mWind.speed = mHud.getValue(mSpeed);
     mWind.gusts = mHud.getValue(mGusts) / 100.0f;
     CORE_ASSERT(mWind.speed >= 0.0f);
@@ -236,9 +319,13 @@ void OutdoorsGame::blow(float dt)
     mWind.update(dt);
     mValley.update(mWind, dt);
     const Vector3 air = mWind.getAt(camera.position);
-    mNoise.update(air, right, mHud.getValue(mVolume) / 100.0f);
+    // Thin air makes less of a noise
+    const float thickness = mAir.getAir(camera.position.y - mAir.floor).density / NORMAL_DENSITY;
+    mNoise.update(air, right, mHud.getValue(mVolume) / 100.0f * std::min(thickness, 1.0f));
     // Leaves come from upwind, so they blow past
-    mEffects.move(mLeaves, camera.position + Vector3{ 0.0f, 2.5f, 0.0f } - air * 2.0f);
+    Vector3 leaves = camera.position + Vector3{ 0.0f, 2.5f, 0.0f } - air * 2.0f;
+    leaves.y = std::min(leaves.y, mValley.getHeight(leaves.x, leaves.z) + HIGHEST_LEAF);
+    mEffects.move(mLeaves, leaves);
     mFlicker = std::fmod(mFlicker + dt, 1000.0f);
     engine::Light& fire = mLighting.lights.front();
     fire.position = mValley.getFire() + Vector3{ 0.0f, 0.6f, 0.0f };
@@ -257,7 +344,9 @@ void OutdoorsGame::onUpdate(double frameDt, double alpha)
     mHud.update(getInput(), dt);
     mTouchControls.update();
     readHud();
+    climb();
     moveCamera(dt);
+    describeAir();
     setSun();
     setFog();
     // Following light round adds up over many frames, so it needs everything to keep still
@@ -272,7 +361,7 @@ void OutdoorsGame::onRenderOffscreen()
     mLighting.shadowExtent = NEAR_SHADOWS[(std::size_t)std::clamp(mLighting.shadowCascades, 1, 4) - 1];
     mLighting.lightsAtOnce = getQuality().lightsAtOnce;
     mLighting.setReflectionSize(std::min(getQuality().reflectionSize, 512)); // The sky has no small things in it
-    mSky.light(mLighting);
+    mSky.light(mLighting, getCamera().position);
     mEffects.setFog(mLighting.fog, mLighting.sun.direction);
     const Vector3 light = mLighting.surroundings.above + engine::toLight(mLighting.sun.color, mLighting.sun.intensity) * 0.3f;
     const auto toShown = [](float amount) { return (unsigned char)(std::pow(std::clamp(amount, 0.0f, 1.0f), 1.0f / 2.2f) * 255.0f); };

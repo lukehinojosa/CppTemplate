@@ -1,9 +1,7 @@
 #include "engine/SkyPicture.h"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
-#include <cstdint>
 #include <iterator>
 #include <numbers>
 #include <span>
@@ -13,6 +11,7 @@
 #include <rlgl.h>
 
 #include "HdrFile.h"
+#include "PictureTarget.h"
 #include "core/Assert.h"
 #include "engine/Texture.h"
 
@@ -43,20 +42,6 @@ namespace engine
             const float fall = down * PI_ONCE;
             CORE_ASSERT(down >= 0.0f && down <= 1.0f);
             return { std::sin(fall) * std::sin(turn), std::cos(fall), -std::sin(fall) * std::cos(turn) };
-        }
-
-        // The short kind of number that graphics cards keep bright colours in
-        std::uint16_t toHalf(float value)
-        {
-            constexpr float MOST = 65000.0f;
-            constexpr float LEAST = 0.0000611f;
-            const float kept = std::min(value, MOST);
-            if (!(kept >= LEAST))
-            {
-                return 0;
-            }
-            const std::uint32_t bits = std::bit_cast<std::uint32_t>(kept);
-            return (std::uint16_t)((bits >> 13) - (112u << 10));
         }
     }
 
@@ -185,26 +170,16 @@ namespace engine
         {
             return isLoaded();
         }
-        constexpr std::size_t PARTS = 4;
-        constexpr std::uint16_t ONE = 0x3C00;
-        std::vector<std::uint16_t> halves;
-        halves.reserve(mPixels.size() * PARTS);
-        for (const Vector3 light : mPixels)
-        {
-            halves.insert(halves.end(), { toHalf(light.x), toHalf(light.y), toHalf(light.z), ONE });
-        }
+        const Texture2D picture = makeLightPicture(mPixels, mWidth, mHeight);
         mPixels = {};
-        const int format = PIXELFORMAT_UNCOMPRESSED_R16G16B16A16;
-        mPicture = { rlLoadTexture(halves.data(), mWidth, mHeight, format, 1), mWidth, mHeight, 1, format };
+        mPicture = { picture.id, picture.width, picture.height, picture.mipmaps, picture.format };
         if (mPicture.id == 0)
         {
             TraceLog(LOG_WARNING, "SKY: the graphics driver can't keep bright pictures, or not one this large");
             unload();
             return false;
         }
-        SetTextureFilter(mPicture, TEXTURE_FILTER_BILINEAR);
         rlTextureParameters(mPicture.id, RL_TEXTURE_WRAP_S, RL_TEXTURE_WRAP_REPEAT);
-        rlTextureParameters(mPicture.id, RL_TEXTURE_WRAP_T, RL_TEXTURE_WRAP_CLAMP);
         CORE_ASSERT(isLoaded());
         return true;
     }

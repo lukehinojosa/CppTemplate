@@ -607,7 +607,7 @@ namespace engine
         };
         std::uint64_t hash = mixIn(mRays.getScene().getHash(), std::array{ sun.direction.x, sun.direction.y, sun.direction.z, sun.intensity, sun.size, ambient,
                                                                          surroundings.above.x, surroundings.level.x, surroundings.below.x,
-                                                                         fog.visibility, fog.height, fog.floor, fog.color.x, fog.sunColor.x });
+                                                                         fog.visibility, fog.height, fog.floor, fog.color.x, fog.sunColor.x, fog.air.hides.y, fog.air.even.x });
         for (const Light& light : lights)
         {
             hash = mixIn(hash, std::array{ light.position.x, light.position.y, light.position.z, light.direction.x, light.direction.y, light.direction.z,
@@ -624,6 +624,9 @@ namespace engine
         undone.color *= undo;
         undone.sunColor *= undo;
         undone.glow *= undo;
+        undone.air.even *= undo;
+        undone.air.ahead *= undo;
+        undone.air.around *= undo;
         undone.upload(mPaths.getShader());
         graphics::followRays(true);
         mPaths.add();

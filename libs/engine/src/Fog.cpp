@@ -11,7 +11,20 @@ namespace engine
     namespace
     {
         constexpr float ALL_BUT_GONE = 3.912f; // Where 2% is left, which is how visibility is measured
+        constexpr float HIDDEN = 6.9f; // Where a thousandth is left, less than a step between two shades on a screen
         constexpr float LOWEST = -4.0f; // Below its floor it stops getting much thicker, the same number as in fog.hlsli
+
+        // How thick it is on average between two heights
+        float getAverage(const Fog& fog, float fromHeight, float toHeight)
+        {
+            CORE_ASSERT(fog.height > 0.0f);
+            const float from = std::max((fromHeight - fog.floor) / fog.height, LOWEST);
+            const float to = std::max((toHeight - fog.floor) / fog.height, LOWEST);
+            const float climb = to - from;
+            const float average = std::abs(climb) > 0.001f ? (std::exp(-from) - std::exp(-to)) / climb : std::exp(-from);
+            CORE_ASSERT(average >= 0.0f);
+            return average;
+        }
     }
 
     float Fog::getThickness() const
@@ -26,14 +39,21 @@ namespace engine
         {
             return 1.0f;
         }
-        const float from = std::max((eye.y - floor) / height, LOWEST);
-        const float to = std::max((place.y - floor) / height, LOWEST);
-        const float climb = to - from;
-        // How thick it is on average along the way
-        const float average = std::abs(climb) > 0.001f ? (std::exp(-from) - std::exp(-to)) / climb : std::exp(-from);
-        const float clearness = std::exp(-getThickness() * distance(eye, place) * average);
+        const float clearness = std::exp(-getThickness() * distance(eye, place) * getAverage(*this, eye.y, place.y));
         CORE_ASSERT(clearness >= 0.0f && clearness <= 1.0f);
         return clearness;
+    }
+
+    bool Fog::hides(Vector3 eye, Vector3 center, float radius) const
+    {
+        CORE_ASSERT(radius >= 0.0f);
+        const float nearest = distance(eye, center) - radius;
+        if (visibility <= 0.0f || nearest <= 0.0f || !CORE_ASSERT(height > 0.0f))
+        {
+            return false;
+        }
+        // Its top is where the least is in the way
+        return getThickness() * nearest * getAverage(*this, eye.y, center.y + radius) > HIDDEN;
     }
 
     void Fog::upload(Shader& shader) const

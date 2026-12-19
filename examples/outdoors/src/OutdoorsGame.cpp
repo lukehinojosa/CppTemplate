@@ -1,7 +1,9 @@
 #include "OutdoorsGame.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <numbers>
 
 #include <core/Config.h>
@@ -22,6 +24,8 @@ namespace
     constexpr float NEAREST_FOG = 60.0f;
     constexpr float SUN_AT_NOON = 3.0f;
     constexpr float PANEL_WIDTH = 430.0f;
+    constexpr std::array<float, 4> NEAR_SHADOWS = { 70.0f, 36.0f, 14.0f, 14.0f }; // With fewer cascades, the sharpest has to reach further
+    constexpr float FAR_SHADOWS = 420.0f;
     constexpr float EDGE = 300.0f; // As far as the camera goes
 }
 
@@ -36,7 +40,7 @@ void OutdoorsGame::onInit()
         engine::logWarning("Couldn't read the picture of a sky, so there's only the made-up one");
     }
     mLighting.setPlain(getQuality().hasPlainLight);
-    mLighting.shadowExtent = 70.0f;
+    mLighting.shadowReach = FAR_SHADOWS;
     mLighting.pWind = &mWind;
     mSky.ground = { 96, 112, 78, 255 };
     mSky.nightZenith = { 18, 26, 52, 255 };
@@ -264,6 +268,8 @@ void OutdoorsGame::onRenderOffscreen()
 {
     mLighting.setPlain(getQuality().hasPlainLight);
     mLighting.setShadowMapSize(getQuality().shadowMapSize);
+    mLighting.shadowCascades = getQuality().shadowCascades;
+    mLighting.shadowExtent = NEAR_SHADOWS[(std::size_t)std::clamp(mLighting.shadowCascades, 1, 4) - 1];
     mLighting.lightsAtOnce = getQuality().lightsAtOnce;
     mLighting.setReflectionSize(std::min(getQuality().reflectionSize, 512)); // The sky has no small things in it
     mSky.light(mLighting);

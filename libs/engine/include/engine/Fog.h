@@ -20,6 +20,8 @@ namespace engine
 
         // How much of something can still be seen through it, from 0 to 1
         float getClearness(Vector3 eye, Vector3 place) const;
+        // Whether a ball is so deep in it that no screen could show any of it
+        [[nodiscard]] bool hides(Vector3 eye, Vector3 center, float radius) const;
         // What the rest looks like. The sun's direction points towards it.
         Vector3 getColor(Vector3 eye, Vector3 place, Vector3 sunDirection) const;
 

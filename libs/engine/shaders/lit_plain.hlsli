@@ -1,3 +1,4 @@
+#define IS_PLAIN
 #include "lit_surface.hlsli"
 #ifdef HAS_ROOMS
 #include "rooms.hlsli"

@@ -1,5 +1,6 @@
 #define MOST_LIGHTS 32 // The same numbers as in Lighting.h
 #define MOST_LIGHT_SHADOWS 8
+#define MOST_CASCADES 4 // The same number as in Cascades.h
 #define MOST_ROOMS 4
 
 #define LIGHT_POINT 0

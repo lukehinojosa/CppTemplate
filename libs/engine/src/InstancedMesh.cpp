@@ -208,17 +208,18 @@ namespace engine
             return;
         }
         rlDrawRenderBatchActive();
-        const Matrix toPicture = rlGetMatrixTransform() * rlGetMatrixModelview() * rlGetMatrixProjection();
+        const Matrix toWorld = rlGetMatrixTransform();
+        const float widest = biggestScaleOf(toWorld);
+        const Matrix toPicture = toWorld * rlGetMatrixModelview() * rlGetMatrixProjection();
         const int slot = 0;
         const float white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
         const ::Shader shader = toRaylib(&mpLighting->getInstancedShader());
         SetShaderValueMatrix(shader, shader.locs[SHADER_LOC_MATRIX_MVP], toPicture);
-        SetShaderValueMatrix(shader, shader.locs[SHADER_LOC_MATRIX_MODEL], rlGetMatrixTransform());
+        SetShaderValueMatrix(shader, shader.locs[SHADER_LOC_MATRIX_MODEL], toWorld);
         SetShaderValue(shader, shader.locs[SHADER_LOC_COLOR_DIFFUSE], white, SHADER_UNIFORM_VEC4);
         SetShaderValue(shader, shader.locs[SHADER_LOC_MAP_DIFFUSE], &slot, SHADER_UNIFORM_INT);
         sendSurface(&mpLighting->getInstancedShader(), mSurface);
-        const int sway = findUniformInUse(mpLighting->getInstancedShader(), "sway");
-        if (sway >= 0)
+        if (const int sway = findUniformInUse(mpLighting->getInstancedShader(), "sway"); sway >= 0)
         {
             const float amount = mpLighting->pWind != nullptr ? mSurface.sway : 0.0f;
             SetShaderValue(shader, sway, &amount, SHADER_UNIFORM_FLOAT);
@@ -235,7 +236,7 @@ namespace engine
             int count = 0;
             for (const Group& group : mGroups)
             {
-                if (frustum.canSee(group.center, group.radius))
+                if (frustum.canSee(group.center, group.radius) && !mpLighting->isLostInFog(transform(group.center, toWorld), group.radius * widest))
                 {
                     first = count == 0 ? group.first : first;
                     count += group.count;

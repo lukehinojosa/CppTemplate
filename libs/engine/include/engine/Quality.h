@@ -34,6 +34,7 @@ namespace engine
         Foveation foveation = Foveation::LOW; // For Quest apps. More saves time, but edges look stepped nearer the middle.
         bool sharpening = true; // Has a Quest sharpen the picture while Headset::setSharpPanel() is off
         int shadowMapSize = 2048; // For Lighting::setShadowMapSize(); 0 turns shadows off
+        int shadowCascades = 4; // For Lighting::shadowCascades, where shadowReach is set
         int lightShadowMapSize = 4096; // For Lighting::setLightShadowMapSize(), shared by every light but the sun; 0 turns them off
         int lightsAtOnce = 32; // For Lighting::lightsAtOnce
         int reflectionSize = 1024; // For Lighting::setReflectionSize(); 0 turns them off

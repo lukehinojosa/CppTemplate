@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 #include <FastNoiseLite.h>
 #include <raylib.h>
@@ -202,18 +203,15 @@ namespace engine
         }
         const Matrix toPicture = rlGetMatrixModelview() * rlGetMatrixProjection();
         std::vector<bool> isWanted;
+        const Frustum frustum(toPicture);
+        for (const TerrainPatches::Patch& patch : mPatches.getPatches())
+        {
+            isWanted.push_back(frustum.canSee(patch.center, patch.radius) && !lighting.isLostInFog(patch.center, patch.radius));
+        }
         if (lighting.isSunCasting())
         {
             findCasters(normalize(lighting.sun.direction));
-            isWanted = mCasters;
-        }
-        else
-        {
-            const Frustum frustum(toPicture);
-            for (const TerrainPatches::Patch& patch : mPatches.getPatches())
-            {
-                isWanted.push_back(frustum.canSee(patch.center, patch.radius));
-            }
+            std::transform(isWanted.begin(), isWanted.end(), mCasters.begin(), isWanted.begin(), std::logical_and<>());
         }
         if (std::find(isWanted.begin(), isWanted.end(), true) == isWanted.end())
         {

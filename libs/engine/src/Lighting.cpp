@@ -27,6 +27,7 @@
 #include <span>
 
 #include <raylib.h>
+#include <raymath.h>
 #include <rlgl.h>
 
 #include "RayScene.h"
@@ -43,7 +44,8 @@ namespace engine
         constexpr int SHADOW_MAP_SLOT = 10;
 
         constexpr double SHADOW_NEAR = 0.01;
-        constexpr double SHADOW_FAR = 1000.0;
+        constexpr int PLAIN_CASCADES = 2; // All that plain light can read
+        constexpr int SHADOWS_ACROSS = 2; // The cascades are two by two in the map
 
         // The rest of the lit shader's pictures that aren't a material's
         constexpr int LIGHT_SHADOW_MAP_SLOT = 11;
@@ -199,7 +201,7 @@ namespace engine
         setSlots(mLitShaders);
         if (shadowMapSize > 0)
         {
-            createShadowMap(shadowMapSize);
+            createShadowMap(shadowMapSize, 1);
         }
         return true;
     }
@@ -256,18 +258,21 @@ namespace engine
         mHasRays = mHasRays && !isPlain;
     }
 
-    void Lighting::createShadowMap(int size)
+    void Lighting::createShadowMap(int size, int count)
     {
-        CORE_ASSERT(size > 0);
+        CORE_ASSERT(size > 0 && count > 0);
         CORE_ASSERT(mShadowMap.id == 0);
         // Depth-only framebuffer: the light's view needs depth and nothing else
         mShadowMapSize = size;
+        mShadowSpaces = count;
+        const int width = size * std::min(count, SHADOWS_ACROSS);
+        const int height = size * ((count + SHADOWS_ACROSS - 1) / SHADOWS_ACROSS);
         mShadowMap.id = rlLoadFramebuffer();
-        mShadowMap.texture.width = size;
-        mShadowMap.texture.height = size;
-        mShadowMap.depth.id = rlLoadTextureDepth(size, size, false);
-        mShadowMap.depth.width = size;
-        mShadowMap.depth.height = size;
+        mShadowMap.texture.width = width;
+        mShadowMap.texture.height = height;
+        mShadowMap.depth.id = rlLoadTextureDepth(width, height, false);
+        mShadowMap.depth.width = width;
+        mShadowMap.depth.height = height;
         mShadowMap.depth.mipmaps = 1;
         rlFramebufferAttach(mShadowMap.id, mShadowMap.depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
         graphics::compareDepthWhenRead(mShadowMap.depth.id);
@@ -287,7 +292,7 @@ namespace engine
         unloadShadowMap();
         if (size > 0)
         {
-            createShadowMap(size);
+            createShadowMap(size, 1);
         }
     }
 
@@ -309,6 +314,7 @@ namespace engine
         }
         mShadowMap = RenderTexture2D{};
         mShadowMapSize = 0;
+        mShadowSpaces = 0;
         mHasShadowMap = false;
     }
 
@@ -345,33 +351,50 @@ namespace engine
         {
             return false;
         }
+        const int most = mIsPlain ? std::min(shadowCascades, PLAIN_CASCADES) : shadowCascades;
+        mCascades.aim(normalize(sun.direction), focus, shadowExtent, shadowReach, most, mShadowMapSize);
+        if (mCascades.getCount() != mShadowSpaces)
+        {
+            const int size = mShadowMapSize;
+            unloadShadowMap();
+            createShadowMap(size, mCascades.getCount());
+            if (!mHasShadowMap)
+            {
+                return false;
+            }
+        }
 
         // Unbind the shadow map first: sampling a texture while rendering into it is a feedback loop (an error on WebGL)
         rlActiveTextureSlot(SHADOW_MAP_SLOT);
         rlDisableTexture();
         rlActiveTextureSlot(0);
 
-        Vector3 toSun = normalize(sun.direction);
-        Camera3D lightCamera{};
-        lightCamera.target = focus;
-        lightCamera.position = focus + toSun * (shadowExtent * 2.0f);
-        lightCamera.up = (std::fabs(toSun.y) > 0.99f) ? Vector3{ 0.0f, 0.0f, 1.0f } : Vector3{ 0.0f, 1.0f, 0.0f };
-        lightCamera.fovy = shadowExtent * 2.0f;
-        lightCamera.projection = Projection::ORTHOGRAPHIC;
-
         BeginTextureMode(mShadowMap);
         ClearBackground(WHITE);
-        const double nearPlane = rlGetCullDistanceNear();
-        const double farPlane = rlGetCullDistanceFar();
-        rlSetClipPlanes(SHADOW_NEAR, SHADOW_FAR);
-        BeginMode3D(lightCamera);
-        rlSetClipPlanes(nearPlane, farPlane);
-        mLightViewProj = rlGetMatrixModelview() * rlGetMatrixProjection();
-        mCasterFrustum = Frustum(mLightViewProj);
         uploadWind(mCasterShaders.instanced);
         mIsCasting = true;
         mIsSun = true;
         return true;
+    }
+
+    void Lighting::beginCascade(int which)
+    {
+        CORE_ASSERT(mIsCasting && mIsSun);
+        const Cascades::Area& area = mCascades.getArea(which);
+        CORE_ASSERT(area.extent > 0.0f);
+        BeginMode3D(area.camera);
+        rlViewport(which % SHADOWS_ACROSS * mShadowMapSize, which / SHADOWS_ACROSS * mShadowMapSize, mShadowMapSize, mShadowMapSize);
+        // The map isn't always square, which would stretch it
+        rlSetMatrixProjection(MatrixOrtho(-area.extent, area.extent, -area.extent, area.extent, SHADOW_NEAR, mCascades.getDepth()));
+        const Matrix toPicture = rlGetMatrixModelview() * rlGetMatrixProjection();
+        mLightViewProj = which == 0 ? toPicture : mLightViewProj;
+        mCasterFrustum = Frustum(toPicture);
+    }
+
+    void Lighting::endCascade()
+    {
+        CORE_ASSERT(mIsCasting && mIsSun);
+        EndMode3D();
     }
 
     void Lighting::endShadowPass()
@@ -380,7 +403,7 @@ namespace engine
         {
             return;
         }
-        EndMode3D();
+        rlViewport(0, 0, mShadowMap.texture.width, mShadowMap.texture.height);
         EndTextureMode();
         mIsCasting = false;
         mIsSun = false;
@@ -724,8 +747,21 @@ namespace engine
         shader.set("shadowsEnabled", mHasShadowMap && shadowsEnabled ? 1 : 0);
         shader.set("shadowTexel", 1.0f / (float)std::max(mShadowMapSize, 1));
         shader.set("shadowSharpness", shadowSharpness);
-        const double texel = 2.0 * (double)shadowExtent / std::max(mShadowMapSize, 1);
-        shader.set("shadowTexelDepth", (float)(texel / (SHADOW_FAR - SHADOW_NEAR)));
+        const int count = mCascades.getCount();
+        shader.set("shadowCount", count);
+        if (count > 0)
+        {
+            const double texel = 2.0 * (double)mCascades.getArea(0).extent / std::max(mShadowMapSize, 1);
+            shader.set("shadowTexelDepth", (float)(texel / ((double)mCascades.getDepth() - SHADOW_NEAR)));
+            std::array<Vector4, Cascades::MOST> areas{};
+            for (int i = 0; i < count; i++)
+            {
+                areas[(std::size_t)i] = mCascades.getArea(i).fromFirst;
+            }
+            shader.set("shadowAreas", std::span<const Vector4>(areas));
+            const int rows = (count + SHADOWS_ACROSS - 1) / SHADOWS_ACROSS;
+            shader.set("shadowSpace", Vector2{ 1.0f / (float)std::min(count, SHADOWS_ACROSS), 1.0f / (float)rows });
+        }
         shader.set("lightViewProj", mLightViewProj);
     }
 

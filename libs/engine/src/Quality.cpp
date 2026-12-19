@@ -48,9 +48,9 @@ namespace engine
             switch (level)
             {
             case QualityLevel::LOW:
-                return { QualityLevel::LOW, 0.7f, true, 2, Foveation::LOW, true, 1024, 0, 8, 256, false, false, true, 300.0f, {} };
+                return { QualityLevel::LOW, 0.7f, true, 2, Foveation::LOW, true, 1024, 2, 0, 8, 256, false, false, true, 300.0f, {} };
             case QualityLevel::MEDIUM:
-                return { QualityLevel::MEDIUM, 0.85f, true, 4, Foveation::LOW, true, 1024, 2048, 16, 512, true, true, false, 1000.0f, {} };
+                return { QualityLevel::MEDIUM, 0.85f, true, 4, Foveation::LOW, true, 1024, 3, 2048, 16, 512, true, true, false, 1000.0f, {} };
             case QualityLevel::HIGH:
                 break;
             }
@@ -64,6 +64,7 @@ namespace engine
         if (platform::isTouchPrimary())
         {
             quality.hasPlainLight = true;
+            quality.shadowCascades = 1;
             quality.lightShadowMapSize = 0;
             quality.lightsAtOnce = 8;
             quality.reflectionSize = std::min(quality.reflectionSize, 256);

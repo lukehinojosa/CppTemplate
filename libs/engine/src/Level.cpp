@@ -366,7 +366,7 @@ namespace engine
             const Part& part = mParts[i];
             const LevelObject& object = mObjects[(std::size_t)part.object];
             const Vector3 middle = transform(part.middle, object.place);
-            const bool isLeftOut = object.isHidden || (object.isUnreflected && lighting.isReflecting());
+            const bool isLeftOut = object.isHidden || (object.isUnreflected && lighting.isReflecting()) || lighting.isLostInFog(middle, part.radius);
             if (isLeftOut || (pSeen != nullptr && !pSeen->canSee(middle, part.radius)))
             {
                 continue;

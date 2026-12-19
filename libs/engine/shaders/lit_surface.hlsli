@@ -65,7 +65,9 @@ cbuffer Uniforms : register(b0, space3)
     float lightShadowTexel;
     float4 rayPlace; // As nookPlace, for the maps made by following rays
     float2 raySize; // Of the pictures rays left
-    float2 rayPad;
+    float2 shadowSpace; // How much of the sun's map each cascade has
+    float4 shadowAreas[MOST_CASCADES]; // From the first cascade to each one
+    int shadowCount;
     int roomCount;
     float reflectionSize; // Of the sharpest, in pixels
     float reflectionRows; // How many rooms there's space for, and the sky

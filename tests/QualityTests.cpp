@@ -31,6 +31,8 @@ TEST_CASE("Quality presets get cheaper as they go down, and have names that read
     CHECK(medium.drawDistance < high.drawDistance);
     CHECK(low.edgeSamples <= medium.edgeSamples);
     CHECK(low.shadowMapSize < high.shadowMapSize);
+    CHECK(low.shadowCascades < medium.shadowCascades);
+    CHECK(medium.shadowCascades < high.shadowCascades);
     CHECK(low.hasPlainLight);
     CHECK(!high.hasPlainLight);
     CHECK(low.reflectionSize < high.reflectionSize);

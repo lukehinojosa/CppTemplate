@@ -11,6 +11,7 @@ add_library(engine STATIC
     src/DrawSettings.cpp
     src/Game.cpp
     src/GameSettings.cpp
+    src/Cascades.cpp
     src/Fog.cpp
     src/Font.cpp
     src/HdrFile.cpp

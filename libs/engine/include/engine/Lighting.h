@@ -8,6 +8,7 @@
 #include "BakedLight.h"
 #include "Color.h"
 #include "Fog.h"
+#include "Cascades.h"
 #include "Frustum.h"
 #include "Light.h"
 #include "LightShadows.h"
@@ -53,6 +54,10 @@ namespace engine
         bool shadowsEnabled = true;
         float shadowSharpness = 1.0f; // How crisp the sun's are up close, from 0 for soft to 1
         float shadowExtent = 40.0f; // Half-width of the square area the sun's shadow map covers, centered on the focus point
+        // Further than that, shadows go on in wider and coarser squares until this far away, with as many squares as
+        // shadowCascades in all. Focus on the eye with these. It costs about as much again for each square.
+        float shadowReach = 0.0f;
+        int shadowCascades = Cascades::MOST; // Such as Quality::shadowCascades. Plain light has two at most.
 
         RayParts rays; // See renderRays()
 
@@ -86,6 +91,9 @@ namespace engine
         [[nodiscard]] bool isSunCasting() const { return mIsCasting && mIsSun; }
         // Inside renderReflections(), where what shouldn't see itself can be left out
         [[nodiscard]] bool isReflecting() const { return mIsReflecting; }
+        // Whether fog hides all of a ball from the eye that was last applied, for skipping what's in it. Never while casting,
+        // as shadows can fall outside the fog. Levels, terrain and copies skip theirs by themselves. Leave what shines through.
+        [[nodiscard]] bool isLostInFog(Vector3 center, float radius) const { return !mIsCasting && fog.hides(mEye, center, radius); }
         // What the light being drawn for can see, for skipping the rest
         const Frustum& getCasterFrustum() const { return mCasterFrustum; }
 
@@ -95,7 +103,12 @@ namespace engine
         {
             if (beginShadowPass(focus))
             {
-                drawCasters();
+                for (int i = 0; i < mCascades.getCount(); i++)
+                {
+                    beginCascade(i);
+                    drawCasters();
+                    endCascade();
+                }
                 endShadowPass();
             }
             const std::size_t pictures = shadowsEnabled && !hasRayShadows() ? mLightShadows.start(lights, focus) : 0;
@@ -234,6 +247,8 @@ namespace engine
 
         const Shaders& getShaders() const { return mIsFacing ? mSolidShaders : mIsCasting ? mCasterShaders : mIsPlain ? mPlainShaders[mPlainInUse].solid : mLitShaders; }
         [[nodiscard]] bool beginShadowPass(Vector3 focus);
+        void beginCascade(int which);
+        void endCascade();
         void endShadowPass();
         [[nodiscard]] bool beginNooks(const View& view);
         void endNooks();
@@ -245,7 +260,7 @@ namespace engine
         static void setSlots(Shaders& shaders);
         [[nodiscard]] static bool loadPlain(PlainShaders& made, const char* pSolid, const char* pHoled);
         void applyTo(Shaders& shaders, const View& view) const;
-        void createShadowMap(int size);
+        void createShadowMap(int size, int count);
         void unloadShadowMap();
         [[nodiscard]] bool hasRayShadows() const { return rays.hasShadows && shadowsEnabled && mHasRays; }
         [[nodiscard]] bool beginGathering();
@@ -271,7 +286,9 @@ namespace engine
         Shader mHoledCaster; // For what has holes in its picture
         Shaders mCasterShaders; // For the shadow map, which only needs to know where things are
         TargetHandle mShadowMap{};
-        int mShadowMapSize = 0;
+        int mShadowMapSize = 0; // For each cascade
+        int mShadowSpaces = 0; // How many of those it has room for
+        Cascades mCascades;
         Matrix mLightViewProj{};
         LightCube mAround{}; // Where the eye is
         Vector3 mEye{};

@@ -15,6 +15,10 @@ add_library(engine STATIC
     src/AirTables.cpp
     src/Atmosphere.cpp
     src/Cascades.cpp
+    src/Clouds.cpp
+    src/CloudMap.cpp
+    src/CloudNoise.cpp
+    src/CloudSky.cpp
     src/Fog.cpp
     src/Font.cpp
     src/HdrFile.cpp

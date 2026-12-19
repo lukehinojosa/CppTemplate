@@ -22,6 +22,14 @@ namespace engine
         HIGH
     };
 
+    // How clouds are drawn, from the quickest to the best
+    enum class CloudDetail
+    {
+        FLAT, // Sheets that drift, for phones and headsets
+        KEPT, // Solid ones, kept in a picture of the whole sky that's made again a little each frame
+        FULL // Solid ones for each view in each frame, to fly through. A headset gets the kept ones.
+    };
+
     // What can be turned down on slower machines. Start from makeQuality() and change what you like. Game looks after
     // everything here but the shadows, which a game passes on to its own Lighting. On phones, and headsets that run games by
     // themselves, every level starts with the plainer light.
@@ -42,6 +50,7 @@ namespace engine
         bool hasNooks = true; // For Lighting::renderNooks()
         bool hasPlainLight = false; // For Lighting::setPlain()
         float drawDistance = 4000.0f; // Nothing further is drawn. Games can skip things beyond it to save more.
+        CloudDetail clouds = CloudDetail::FULL; // For Clouds::detail
         RayParts rays; // For Lighting::rays. Off at every level, as few graphics cards do them quickly.
     };
 

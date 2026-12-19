@@ -67,6 +67,8 @@ void OutdoorsGame::onInit()
     mAir.floor = mValley.getHeight(0.0f, 0.0f) - VALLEY_HEIGHT;
     mAir.ground = engine::toLight(mSky.ground);
     addWinds();
+    mClouds.floor = mAir.floor;
+    mClouds.layers = { engine::makeHeapClouds(), engine::makeWispClouds() };
     mLighting.lights.resize(1);
     addEffects();
     if (!mNoise.start())
@@ -155,6 +157,9 @@ void OutdoorsGame::addHud()
     mFog = mHud.addSlider(mPanel, "Fog", { 0.0f, 100.0f, 1.0f, 0, "%" }, mStart.fog * 100.0f);
     mFogHeight = mHud.addSlider(mPanel, "Fog's height", { 2.0f, 200.0f, 2.0f, 0, " m" }, mStart.fogHeight);
     mHaze = mHud.addSlider(mPanel, "Haze", { 0.0f, 100.0f, 1.0f, 0, " x" }, mStart.haze);
+    mWeather = mHud.addPicker(mPanel, "Clouds", { "Heaps", "Blanket", "Storm" }, std::clamp(mStart.weather, 0, 2));
+    mCover = mHud.addSlider(mPanel, "Cover", { 0.0f, 100.0f, 1.0f, 0, "%" }, mStart.cover * 100.0f);
+    mWisps = mHud.addSlider(mPanel, "High wisps", { 0.0f, 100.0f, 1.0f, 0, "%" }, mStart.wisps * 100.0f);
     mClimb = mHud.addSlider(mPanel, "Climb to space", { 0.0f, 100.0f, 0.5f, 0, "%" }, 0.0f);
     mAround = mHud.addText(mPanel, "Air", "hint");
     mPaths = mHud.addSwitch(mPanel, "Path tracing, holding still", mStart.hasPaths && engine::Lighting::canFollowRays());
@@ -217,6 +222,19 @@ void OutdoorsGame::addWinds()
                      { .height = 90000.0f, .speed = 0.0f } };
     CORE_ASSERT(mWind.layers.size() <= engine::Wind::MOST_LAYERS);
     CORE_ASSERT(mAir.top > 0.0f);
+}
+
+void OutdoorsGame::setClouds()
+{
+    const bool hasPicture = mHud.getChoice(mSkies) == PICTURE_SKY && mPicture.isLoaded(); // Which has clouds of its own
+    mSky.setClouds(hasPicture ? nullptr : &mClouds);
+    const float cover = mHud.getValue(mCover) / 100.0f;
+    const int kind = mHud.getChoice(mWeather);
+    mClouds.layers[0] = kind == 0 ? engine::makeHeapClouds(cover) : kind == 1 ? engine::makeBlanketClouds(cover) : engine::makeStormClouds(cover);
+    mClouds.layers[1].cover = mHud.getValue(mWisps) / 100.0f;
+    mClouds.detail = getQuality().clouds;
+    CORE_ASSERT(cover >= 0.0f && cover <= 1.0f);
+    CORE_ASSERT(mClouds.layers.size() == 2);
 }
 
 void OutdoorsGame::climb()
@@ -318,6 +336,7 @@ void OutdoorsGame::blow(float dt)
     CORE_ASSERT(dt >= 0.0f);
     mWind.update(dt);
     mValley.update(mWind, dt);
+    mClouds.update(dt, mWind);
     const Vector3 air = mWind.getAt(camera.position);
     // Thin air makes less of a noise
     const float thickness = mAir.getAir(camera.position.y - mAir.floor).density / NORMAL_DENSITY;
@@ -348,6 +367,7 @@ void OutdoorsGame::onUpdate(double frameDt, double alpha)
     moveCamera(dt);
     describeAir();
     setSun();
+    setClouds();
     setFog();
     // Following light round adds up over many frames, so it needs everything to keep still
     blow(mHud.isOn(mPaths) ? 0.0f : dt);
@@ -362,8 +382,9 @@ void OutdoorsGame::onRenderOffscreen()
     mLighting.lightsAtOnce = getQuality().lightsAtOnce;
     mLighting.setReflectionSize(std::min(getQuality().reflectionSize, 512)); // The sky has no small things in it
     mSky.light(mLighting, getCamera().position);
+    mSky.renderClouds(getMainView());
     mEffects.setFog(mLighting.fog, mLighting.sun.direction);
-    const Vector3 light = mLighting.surroundings.above + engine::toLight(mLighting.sun.color, mLighting.sun.intensity) * 0.3f;
+    const Vector3 light = mLighting.surroundings.above + engine::toLight(mLighting.sun.color, mLighting.sun.intensity) * (0.3f * mLighting.cloudShade.atEye);
     const auto toShown = [](float amount) { return (unsigned char)(std::pow(std::clamp(amount, 0.0f, 1.0f), 1.0f / 2.2f) * 255.0f); };
     mEffects.setSurroundings({ toShown(light.x), toShown(light.y), toShown(light.z), 255 });
     const auto drawSolids = [this]() { mValley.draw(mLighting); };

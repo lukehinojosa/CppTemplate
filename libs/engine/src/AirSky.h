@@ -41,6 +41,8 @@ namespace engine
 
         // What's seen towards somewhere, leaving out the sun itself and the night's own light
         Vector3 look(Vector3 way, Vector3 sun, float height) const;
+        // Sunlight that reaches a height, as an amount of light
+        Vector3 getSunlight(float height, float sunUp) const;
         // How thick the air is at a height next to the ground, from 0 to 1
         float getShare(float height) const;
         // Colours far things as the air would, seen from a height

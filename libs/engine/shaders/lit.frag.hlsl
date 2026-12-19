@@ -216,6 +216,7 @@ float4 main(LitVertex input) : SV_Target0
             sunLit = rayed.isFound ? rayed.lit[0] : (isBlocked(leaving, sunDir, FURTHEST_RAY) ? 0.0 : 1.0);
         }
 #endif
+        sunLit *= getCloudShade(input.position);
         light += sunLit * shine(surface, sunDir, sunColor, 0.0);
     }
     for (int i = 0; i < MOST_LIGHTS && i < lightCount; i++)

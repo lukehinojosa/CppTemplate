@@ -1,6 +1,7 @@
 #pragma once
 
 #include <engine/Atmosphere.h>
+#include <engine/Clouds.h>
 #include <engine/Effects.h>
 #include <engine/FlyCamera.h>
 #include <engine/Game.h>
@@ -25,6 +26,9 @@ struct Start
     float fog = 0.3f;
     float fogHeight = 40.0f;
     float haze = 1.0f;
+    int weather = 0;
+    float cover = 0.35f;
+    float wisps = 0.3f;
     bool hasPaths = false;
     bool showsPanel = true;
     engine::Vector3 eye = { 0.0f, 1.7f, 22.0f };
@@ -55,6 +59,7 @@ private:
     void setFog();
     void climb();
     void addWinds();
+    void setClouds();
     void describeAir();
     void blow(float dt);
 
@@ -64,6 +69,7 @@ private:
     engine::SkyPicture mPicture;
     engine::Atmosphere mAir;
     engine::Wind mWind;
+    engine::Clouds mClouds;
     engine::WindNoise mNoise;
     engine::Effects mEffects;
     engine::EffectHandle mLeaves;
@@ -86,6 +92,9 @@ private:
     ui::Id mFog = ui::ROOT;
     ui::Id mFogHeight = ui::ROOT;
     ui::Id mHaze = ui::ROOT;
+    ui::Id mWeather = ui::ROOT;
+    ui::Id mCover = ui::ROOT;
+    ui::Id mWisps = ui::ROOT;
     ui::Id mClimb = ui::ROOT;
     ui::Id mAround = ui::ROOT;
     ui::Id mVolume = ui::ROOT;

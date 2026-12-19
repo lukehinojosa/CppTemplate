@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <span>
 #include <vector>
@@ -20,6 +21,8 @@ namespace acoustics
         // The straight way, which needs the scene
         void findStraightWays(const Scene& scene, const Request& request);
         void forget();
+        // Makes room for as many rays as there may be, so that more of them later never allocates
+        void makeRoom(int rays) { mWays.reserve((std::size_t)std::max(rays, 0)); }
 
         std::span<const Heard> getHeard() const { return mHeard; }
         const Heard* find(unsigned int id) const;

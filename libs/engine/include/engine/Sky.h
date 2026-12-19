@@ -14,6 +14,7 @@
 namespace engine
 {
     class AirSky;
+    class Clouds;
     class SkyPicture;
     struct Atmosphere;
     struct View;
@@ -49,6 +50,13 @@ namespace engine
         // above still count, as it's nearly black at night without them, but none of the others do.
         void setAtmosphere(const Atmosphere* pAtmosphere);
         float stars = 1.0f; // How bright they are, when it's dark enough to see them in an atmosphere
+
+        // Puts clouds in it, or none with null. They have to outlive this. light() has them shade the ground and grey the sky,
+        // and draw() with a view shows them, also over what's under them when seen from above.
+        void setClouds(Clouds* pClouds) { mpClouds = pClouds; }
+        // Once a frame in onRenderOffscreen() after light(), for clouds with more detail than flat ones, with
+        // Game::getMainView(). Any other view gets flat ones.
+        void renderClouds(const View& view);
 
         // Once a frame in onRenderOffscreen(), and before renderReflections(): lights a scene as this sky would with the sun
         // where the lighting has it. That's the light from each side, what shiny things reflect, and the colours of its fog.
@@ -93,12 +101,15 @@ namespace engine
         [[nodiscard]] bool hasChanged(Vector3 sun);
         void measure(Vector3 sun);
         void lightFog(Vector3 sun);
+        void lightClouds(Lighting& lighting, Vector3 sun, Vector3 eye);
+        void dim(Lighting& lighting, Vector3 sun, float cover) const;
 
         Shader mShader;
         Mesh mCube;
         const SkyPicture* mpPicture = nullptr;
         const Atmosphere* mpAtmosphere = nullptr;
         std::unique_ptr<AirSky> mpAir;
+        Clouds* mpClouds = nullptr;
         float mHeight = 0.0f; // Of the eye, over the atmosphere's floor
         Look mLook{}; // What it was like when these were worked out
         bool mHasLook = false;

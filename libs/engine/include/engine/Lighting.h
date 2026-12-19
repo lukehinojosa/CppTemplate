@@ -33,6 +33,15 @@ namespace engine
 
     class Wind;
 
+    // How clouds shade the ground, which Sky::light() works out when it has some
+    struct CloudShade
+    {
+        TextureHandle picture{};
+        Vector4 place{}; // What lit_surface.hlsli is told
+        Vector4 look{};
+        float atEye = 1.0f; // How much sunlight gets through where the eye is
+    };
+
     // Lights surfaces the way real ones behave, from a sun with a shadow map, the surroundings, and up to MOST_LIGHTS
     // others that can cast shadows too. Each frame: renderShadows(...) in onRenderOffscreen() with a function that draws
     // everything solid. Then in onDraw3D(), apply(getView()) before anything lit.
@@ -47,6 +56,7 @@ namespace engine
         float ambient = 1.0f; // Multiplies the light from the surroundings, or the baked light
         // Used in place of the surroundings when there is some. Level::setUpLights() sets it, and the level has to outlive it.
         const BakedLight* pBakedLight = nullptr;
+        CloudShade cloudShade;
         Fog fog; // None until it has a visibility
         const Wind* pWind = nullptr; // Bends copies with Surface::sway, when there is one. It has to outlive this.
         float exposure = 1.0f; // Multiplies all light, as a camera does in the dark

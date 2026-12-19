@@ -13,6 +13,9 @@ start:
   fog: 0.3 # From 0 for none to 1 for thick
   fog_height: 40 # Metres up it thins out over
   haze: 1 # How hazy the air is next to a clear day, with real air
+  clouds: 0 # 0 for heaps, 1 for a blanket and 2 for a storm
+  cover: 0.35 # How much of the sky has them, from 0 to 1
+  wisps: 0.3 # And the thin ones high up
   paths: false # Path tracing, on graphics cards that can
   shows_panel: true
   # Where to look from, and which way: x and z along the ground, y metres above it, and degrees

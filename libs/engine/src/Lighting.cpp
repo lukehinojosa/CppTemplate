@@ -54,6 +54,8 @@ namespace engine
         constexpr int REFLECTION_MAP_SLOT = 14;
         constexpr int RAY_MAP_SLOT = 6; // And the next three, which materials leave free
 
+        constexpr int CLOUD_SHADE_SLOT = 15;
+
         constexpr int NO_SOURCE = -2;
         constexpr int SUN_SOURCE = -1;
 
@@ -222,6 +224,7 @@ namespace engine
             pShader->set("moreRayShadowMap", RAY_MAP_SLOT + 1);
             pShader->set("bounceMap", RAY_MAP_SLOT + 2);
             pShader->set("raySolidMap", RAY_MAP_SLOT + 3);
+            pShader->set("cloudShadeMap", CLOUD_SHADE_SLOT);
         }
     }
 
@@ -607,7 +610,7 @@ namespace engine
         };
         std::uint64_t hash = mixIn(mRays.getScene().getHash(), std::array{ sun.direction.x, sun.direction.y, sun.direction.z, sun.intensity, sun.size, ambient,
                                                                          surroundings.above.x, surroundings.level.x, surroundings.below.x,
-                                                                         fog.visibility, fog.height, fog.floor, fog.color.x, fog.sunColor.x, fog.air.hides.y, fog.air.even.x });
+                                                                         fog.visibility, fog.height, fog.floor, fog.color.x, fog.sunColor.x, fog.air.hides.y, fog.air.even.x, cloudShade.atEye });
         for (const Light& light : lights)
         {
             hash = mixIn(hash, std::array{ light.position.x, light.position.y, light.position.z, light.direction.x, light.direction.y, light.direction.z,
@@ -618,6 +621,8 @@ namespace engine
             return;
         }
         uploadTo(mPaths.getShader(), view);
+        // Followed light has no room for the picture of their shadows
+        mPaths.getShader().set("sunColor", toLight(sun.color, sun.intensity) * cloudShade.atEye);
         // Exposure is left for when they're shown, and fog isn't meant to change with it
         Fog undone = fog;
         const float undo = 1.0f / std::max(exposure, 0.001f);
@@ -766,6 +771,8 @@ namespace engine
             shader.set("shadowSpace", Vector2{ 1.0f / (float)std::min(count, SHADOWS_ACROSS), 1.0f / (float)rows });
         }
         shader.set("lightViewProj", mLightViewProj);
+        shader.set("cloudShadePlace", cloudShade.picture.id != 0 ? cloudShade.place : Vector4{});
+        shader.set("cloudShadeLook", cloudShade.look);
     }
 
     void Lighting::applyTo(Shaders& shaders, const View& view) const
@@ -813,6 +820,12 @@ namespace engine
         mLightShadows.bind(LIGHT_SHADOW_MAP_SLOT);
         mNooks.bind(NOOK_MAP_SLOT);
         mReflections.bind(REFLECTION_MAP_SLOT);
+        if (cloudShade.picture.id != 0)
+        {
+            rlActiveTextureSlot(CLOUD_SHADE_SLOT);
+            rlEnableTexture(cloudShade.picture.id);
+            rlActiveTextureSlot(0);
+        }
         if (hasBakedLight())
         {
             rlActiveTextureSlot(BAKED_MAP_SLOT);

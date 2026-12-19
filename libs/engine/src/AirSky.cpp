@@ -214,6 +214,13 @@ namespace engine
         return multiply(mTables.look(std::max(height / AirTables::METRES, LOWEST), way, sun), mAtmosphere.sunlight) * PI_ONCE;
     }
 
+    Vector3 AirSky::getSunlight(float height, float sunUp) const
+    {
+        CORE_ASSERT(std::abs(sunUp) <= 1.001f);
+        CORE_ASSERT(mTables.areMade());
+        return multiply(mTables.getSun(std::max(height / AirTables::METRES, LOWEST), std::clamp(sunUp, -1.0f, 1.0f)), mAtmosphere.sunlight);
+    }
+
     float AirSky::getShare(float height) const
     {
         const float ground = mTables.getAir(0.0f).even.y;

@@ -43,6 +43,8 @@ namespace engine
 
         // How fast the air is moving at a place, in metres a second
         Vector3 getAt(Vector3 place) const;
+        // The same without the gusts, for what's too large to feel them
+        Vector3 getSteady(float height) const { return getBlowing(height).steady; }
         // From -1 in a lull to 1 in a strong gust
         float getGust(Vector3 place) const;
 

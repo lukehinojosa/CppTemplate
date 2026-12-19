@@ -241,6 +241,10 @@ namespace acoustics
         Request& request = mJob.picture.request;
         request = { ears, sources, pickRays(), settings.bounces, mSeed };
         mSeed++;
+        // For the most it may ever pick, as how many depends on how busy the computer is
+        const int most = std::max(settings.mostRays, settings.rays);
+        mJob.picture.spots.reserve((std::size_t)most * (std::size_t)Picture::countRows(settings.bounces, (int)MOST_SOURCES));
+        mReader.makeRoom(most);
         mJob.picture.fit();
         mJob.isTraced = false;
         start();

@@ -1,7 +1,9 @@
 #include "engine/Sky.h"
 
 #include "AirSky.h"
+#include "CloudSky.h"
 #include "engine/Atmosphere.h"
+#include "engine/Clouds.h"
 #include "engine/DrawSettings.h"
 #include "engine/SkyPicture.h"
 #include "engine/View.h"
@@ -28,6 +30,12 @@ namespace engine
         {
             const auto part = [](float value) { return value <= 0.04045f ? value / 12.92f : std::pow((value + 0.055f) / 1.055f, 2.4f); };
             return { part(shown.x), part(shown.y), part(shown.z) };
+        }
+
+        Vector3 toGrey(Vector3 light)
+        {
+            const float even = light.x * 0.2126f + light.y * 0.7152f + light.z * 0.0722f;
+            return Vector3{ even, even, even } * 0.8f + light * 0.2f;
         }
 
         Vector3 turnAround(Vector3 direction, float degrees)
@@ -91,6 +99,10 @@ namespace engine
         if (mpAir != nullptr)
         {
             mpAir->unload();
+        }
+        if (mpClouds != nullptr && mpClouds->mpSky != nullptr)
+        {
+            mpClouds->mpSky->unload();
         }
         mCube = Mesh();
         mShader = Shader();
@@ -296,7 +308,81 @@ namespace engine
         // Fog scatters most of the sun's light straight on, so it's brightest around it
         lighting.fog.glow = toLight(lighting.sun.color, lighting.sun.intensity) * (0.25f * ease(-0.05f, 0.1f, sun.y));
         lighting.fog.air = hasAir() ? mpAir->describeClearAir(sun, mHeight) : ClearAir{};
-        lighting.renderSky(isNew, [this, sun](const View& view) { drawPart(Part::LIGHT, sun, view.position, {}, true); });
+        lightClouds(lighting, sun, eye);
+        lighting.renderSky(isNew, [this, sun](const View& view)
+        {
+            drawPart(Part::LIGHT, sun, view.position, {}, true);
+            if (mpClouds != nullptr)
+            {
+                mpClouds->mpSky->draw(*mpClouds, mCube, view, CloudSky::Use::REFLECTED);
+            }
+        });
+    }
+
+    void Sky::dim(Lighting& lighting, Vector3 sun, float cover) const
+    {
+        CORE_ASSERT(cover >= 0.0f && cover <= 1.0f);
+        const Vector3 sky = (mMeasured.above + mMeasured.level) * 0.5f;
+        const Vector3 grey = toGrey(sky) * 0.55f + toLight(lighting.sun.color, lighting.sun.intensity) * (0.28f * std::max(sun.y, 0.0f));
+        CORE_ASSERT(std::isfinite(grey.x));
+        Surroundings& around = lighting.surroundings;
+        around.above = lerp(around.above, grey, cover);
+        around.level = lerp(around.level, grey, cover * 0.8f);
+        around.below = lerp(around.below, around.below * 0.5f, cover);
+        for (std::size_t side = 0; around.sides.has_value() && side < around.sides->size(); side++)
+        {
+            Vector3& one = (*around.sides)[side];
+            one = lerp(one, side == 3 ? one * 0.5f : grey, cover * (side == 2 ? 1.0f : 0.8f));
+        }
+        lighting.fog.color = lerp(mFogColor, grey, cover * 0.8f);
+        lighting.fog.sunColor = lerp(mFogSunColor, grey, cover * 0.8f);
+        lighting.fog.glow *= 1.0f - cover;
+    }
+
+    void Sky::lightClouds(Lighting& lighting, Vector3 sun, Vector3 eye)
+    {
+        constexpr float ABOVE_ALL = 2000.0f; // Metres up by which they no longer grey the sky
+        lighting.cloudShade = {};
+        if (mpClouds == nullptr)
+        {
+            return;
+        }
+        if (mpClouds->mpSky == nullptr)
+        {
+            mpClouds->mpSky = std::make_unique<CloudSky>();
+        }
+        CORE_ASSERT(mpClouds->layers.size() <= Clouds::MOST_LAYERS);
+        const float above = std::clamp((eye.y - mpClouds->floor) / ABOVE_ALL, 0.0f, 1.0f);
+        dim(lighting, sun, mpClouds->getCover() * (1.0f - above));
+        const Vector3 direct = toLight(lighting.sun.color, lighting.sun.intensity);
+        CloudSky::Light light;
+        light.sun = sun;
+        light.above = mMeasured.above;
+        // The ground is shaded too, and only so much of its colour gets up there
+        const Vector3 lowest = mMeasured.sides.has_value() ? (*mMeasured.sides)[3] : mMeasured.below;
+        light.below = lerp(lowest, toGrey(lowest), 0.6f) * (1.0f - 0.6f * mpClouds->getCover());
+        light.fog = lighting.fog;
+        float left = 1.0f; // Those higher up leave less for the rest
+        for (std::size_t i = std::min(mpClouds->layers.size(), Clouds::MOST_LAYERS); i-- > 0;)
+        {
+            const CloudLayer& layer = mpClouds->layers[i];
+            const float up = layer.bottom + layer.thickness * 0.6f;
+            for (std::size_t j = 0; j < CloudSky::SUN_HEIGHTS; j++)
+            {
+                light.suns[i][j] = (hasAir() ? mpAir->getSunlight(up, CloudSky::getSunHeight(j)) : direct) * (std::numbers::pi_v<float> * left);
+            }
+            left *= 1.0f - 0.8f * layer.cover * (1.0f - std::exp(-0.4f * layer.density * layer.thickness));
+        }
+        CORE_ASSERT(left >= 0.0f);
+        lighting.cloudShade = mpClouds->mpSky->light(*mpClouds, light, eye);
+    }
+
+    void Sky::renderClouds(const View& view)
+    {
+        if (mpClouds != nullptr && mpClouds->mpSky != nullptr)
+        {
+            mpClouds->mpSky->render(*mpClouds, view);
+        }
     }
 
     void Sky::draw(Vector3 sunDirection)
@@ -307,6 +393,10 @@ namespace engine
     void Sky::draw(const View& view, Vector3 sunDirection, const Fog& fog)
     {
         drawPart(Part::ALL, sunDirection, view.position, fog, view.isUnbounded);
+        if (mpClouds != nullptr && mpClouds->mpSky != nullptr)
+        {
+            mpClouds->mpSky->draw(*mpClouds, mCube, view, CloudSky::Use::SEEN);
+        }
     }
 
     void Sky::drawAir(Part part, Vector3 sun, Vector3 eye, const Fog& fog, bool isUnbounded)

@@ -112,7 +112,7 @@ float4 main(LitVertex input) : SV_Target0
     float3 light = (around * surface.diffuse + reflectSimply(surface, bounced, openness) * mirrored) * nooks;
     if (any(sunColor > 0.0)) // Not at night
     {
-        light += (1.0 - sunShadow(input.seenFromSun, flatNormal, sunDir)) * shineSimply(glossy, sunDir, sunColor);
+        light += (1.0 - sunShadow(input.seenFromSun, flatNormal, sunDir)) * getCloudShade(input.position) * shineSimply(glossy, sunDir, sunColor);
     }
     for (int i = 0; i < MOST_LIGHTS && i < lightCount; i++)
     {

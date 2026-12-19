@@ -76,6 +76,8 @@ cbuffer Uniforms : register(b0, space3)
     float4 roomLow[MOST_ROOMS];
     float4 roomHigh[MOST_ROOMS];
     float4 lightShadowPlace[MOST_LIGHT_SHADOWS];
+    float4 cloudShadePlace; // The corner of what it covers, one over its size, and how lit it is past its edges
+    float4 cloudShadeLook; // How far the sun's way goes along for each metre up, the ground's height, and the clouds'
 #include "light_values.hlsli"
 };
 
@@ -83,6 +85,7 @@ cbuffer Uniforms : register(b0, space3)
 #include "shadows.hlsli"
 #include "lamps.hlsli"
 #include "fog.hlsli"
+#include "cloud_shade.hlsli"
 
 // Works out which way the picture lies from how it runs across the screen, so meshes needn't say
 float3 addBumps(float3 normal, float3 position, float2 place, float height)

@@ -12,6 +12,7 @@
 #include <engine/Wind.h>
 #include <engine/WindNoise.h>
 #include <ui/Canvas.h>
+#include <ui/SettingsLink.h>
 
 #include "Valley.h"
 
@@ -34,10 +35,13 @@ struct Start
     engine::Vector3 eye = { 0.0f, 1.7f, 22.0f };
     float yaw = 0.0f;
     float pitch = 4.0f;
+    float flight = 0.0f; // Metres a second
+    float blur = 0.0f;
 };
 
 // A valley with one wind for its trees, smoke, leaves, mill and noise, fog that takes its colours from the sky, and light
-// from the sky of real air, a made-up one or a picture of one. It's possible to go up all the way to space.
+// from the sky of real air, a made-up one or a picture of one. It's possible to go up all the way to space,
+// or to fly off as a jet would, through the clouds.
 class OutdoorsGame : public engine::Game
 {
 public:
@@ -52,12 +56,15 @@ private:
     void onDraw2D() override;
 
     void addHud();
+    void addFlight();
     void addEffects();
     void readHud();
     void moveCamera(float dt);
     void setSun();
     void setFog();
-    void climb();
+    void climb(float dt);
+    void fly(float dt);
+    void goBack();
     void addWinds();
     void setClouds();
     void describeAir();
@@ -77,11 +84,14 @@ private:
     engine::TouchControls mTouchControls;
     Valley mValley;
     float mFlicker = 0.0f;
-    float mClimbed = 0.0f; // Where the slider for it was last put
+    float mClimbed = 0.0f; // Metres up the sliders were last put
+    float mRise = 0.0f; // Metres still to go there
     bool mWasMenuDown = false;
+    bool mIsAway = false; // Out of the valley, once they've flown
 
     ui::Theme mTheme;
     ui::Canvas mHud{ mTheme };
+    ui::SettingsLink mLink{ mHud, getSettings() };
     ui::Id mPanel = ui::ROOT;
     ui::Id mWindPanel = ui::ROOT;
     ui::Id mSkies = ui::ROOT;
@@ -96,8 +106,15 @@ private:
     ui::Id mCover = ui::ROOT;
     ui::Id mWisps = ui::ROOT;
     ui::Id mClimb = ui::ROOT;
+    ui::Id mSpace = ui::ROOT;
     ui::Id mAround = ui::ROOT;
     ui::Id mVolume = ui::ROOT;
+    ui::Id mFlight = ui::ROOT;
+    ui::Id mTowards = ui::ROOT;
+    ui::Id mPace = ui::ROOT;
+    ui::Id mWidens = ui::ROOT;
+    ui::Id mBlur = ui::ROOT;
+    ui::Id mBack = ui::ROOT;
     ui::Id mPaths = ui::ROOT;
     ui::Id mHint = ui::ROOT;
 };

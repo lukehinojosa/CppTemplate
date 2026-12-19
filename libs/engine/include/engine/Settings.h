@@ -18,6 +18,7 @@ namespace engine
         constexpr const char* FRAME_RATE = "frame_rate"; // "screen" to go at the screen's, or the most per second
         constexpr const char* QUALITY = "quality"; // "low", "medium" or "high"
         constexpr const char* RESOLUTION = "resolution"; // Of the 3D scene
+        constexpr const char* FIELD_OF_VIEW = "field_of_view"; // Degrees from top to bottom. Never in a headset, whose lenses decide it.
         constexpr const char* VOLUME = "volume"; // Of everything
         constexpr const char* MUSIC = "music";
         constexpr const char* EFFECTS = "effects";

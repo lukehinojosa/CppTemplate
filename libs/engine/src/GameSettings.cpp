@@ -20,6 +20,8 @@ namespace engine
     namespace
     {
         constexpr int FRAME_RATES[] = { 30, 60, 120, 144, 240 };
+        constexpr float LEAST_VIEW = 30.0f; // Degrees
+        constexpr float MOST_VIEW = 100.0f;
         constexpr float PAGE_SECONDS = 1.0f; // For the browser to do as it was asked
         constexpr const char* SCREENS_OWN = "screen";
         // How loud the player has each group of sounds
@@ -115,6 +117,7 @@ namespace engine
         mUsedLevel = (int)mConfig.quality.level;
         mSettings.addChoice(setting::QUALITY, { { "low", "Low" }, { "medium", "Medium" }, { "high", "High" } }, mUsedLevel);
         mSettings.addNumber(setting::RESOLUTION, { LOWEST_RESOLUTION, 1.0f, 0.05f, true }, mConfig.quality.resolution);
+        mSettings.addNumber(setting::FIELD_OF_VIEW, { std::min(LEAST_VIEW, mConfig.fieldOfView), std::max(MOST_VIEW, mConfig.fieldOfView), 1.0f }, mConfig.fieldOfView);
         mSettings.addNumber(setting::VOLUME, { 0.0f, 1.0f, 0.05f, true }, mConfig.masterVolume);
         mSettings.addNumber(setting::MUSIC, { 0.0f, 1.0f, 0.05f, true }, 1.0f);
         for (const std::pair<SoundGroup, const char*>& level : LEVELS)

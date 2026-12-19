@@ -12,6 +12,7 @@ namespace ui
     namespace
     {
         constexpr float DRAG_DISTANCE = 8.0f; // Before a press on a list scrolls it instead
+        constexpr float GLIDE_SLOWS = 4.0f; // Times a second
         constexpr float WHEEL_STEP = 60.0f;
         constexpr float FIRST_REPEAT = 0.4f; // Seconds
         constexpr float NEXT_REPEAT = 0.11f;
@@ -68,7 +69,7 @@ namespace ui
         return list;
     }
 
-    void Canvas::usePointer(const Input& input)
+    void Canvas::usePointer(const Input& input, float dt)
     {
         const bool isBusy = mPressed != ROOT || mDraggedList != ROOT;
         const bool isDown = input.isPointerDown && (input.isPointing || isBusy || mIsNew);
@@ -91,24 +92,59 @@ namespace ui
         if (list != ROOT && input.scroll != 0.0f)
         {
             get(list).wantedScroll -= input.scroll * WHEEL_STEP;
+            mGlide = 0.0f;
         }
         if (isDown && !mWasDown)
         {
+            mGlide = 0.0f;
             mDraggedList = list;
             mScrollStart = get(list).scroll;
             startPress(point);
         }
         else if (isDown)
         {
+            const float before = get(mDraggedList).scroll;
             dragPress(point);
+            mGliding = mIsDragging ? mDraggedList : ROOT;
+            mGlide = dt > 0.0f ? engine::lerp(mGlide, (get(mDraggedList).scroll - before) / dt, 0.3f) : mGlide;
+        }
+        else
+        {
+            glide(dt);
         }
         mWasDown = isDown;
         CORE_ASSERT(mHovered >= ROOT);
     }
 
+    void Canvas::glide(float dt)
+    {
+        constexpr float SLOWEST = 5.0f;
+        if (mGliding == ROOT || std::abs(mGlide) < SLOWEST || mTheme.getMotion() <= 0.0f)
+        {
+            return;
+        }
+        Element& list = get(mGliding);
+        list.wantedScroll += mGlide * dt;
+        list.scroll = list.wantedScroll;
+        mGlide *= std::exp(-GLIDE_SLOWS * dt);
+        CORE_ASSERT(std::isfinite(list.scroll));
+        CORE_ASSERT(std::isfinite(mGlide));
+    }
+
+    void Canvas::slideTo(Id slider, Vector2 point)
+    {
+        const Element& element = get(slider);
+        CORE_ASSERT(element.kind == Element::Kind::SLIDER);
+        const Rectangle track = getSliderTrack(element);
+        CORE_ASSERT(track.width > 0.0f);
+        const float part = (fromScreen(element.space, point).x - track.x) / track.width;
+        changeTo(slider, engine::lerp(element.range.low, element.range.high, std::clamp(part, 0.0f, 1.0f)));
+    }
+
     void Canvas::startPress(Vector2 point)
     {
         mPressed = mHovered;
+        mIsUndecided = false;
         mPressStart = point;
         mIsDragging = false;
         if (mTyped != ROOT && mPressed != mTyped)
@@ -123,6 +159,7 @@ namespace ui
         CORE_ASSERT(canUse(get(mPressed)));
         if (get(mPressed).kind == Element::Kind::SLIDER)
         {
+            mIsUndecided = canScroll(get(mDraggedList));
             dragPress(point);
         }
         else if (mPressed == mTyped)
@@ -136,11 +173,16 @@ namespace ui
     {
         CORE_ASSERT(std::isfinite(point.x));
         const Element& pressed = get(mPressed);
-        if (mPressed != ROOT && pressed.kind == Element::Kind::SLIDER)
+        const Vector2 moved = point - mPressStart;
+        if (mIsUndecided && std::max(std::abs(moved.x), std::abs(moved.y)) <= DRAG_DISTANCE)
         {
-            const Rectangle track = getSliderTrack(pressed);
-            const float part = (fromScreen(pressed.space, point).x - track.x) / track.width;
-            changeTo(mPressed, engine::lerp(pressed.range.low, pressed.range.high, std::clamp(part, 0.0f, 1.0f)));
+            return;
+        }
+        const bool isScrolling = mIsUndecided && std::abs(moved.y) > std::abs(moved.x);
+        mIsUndecided = false;
+        if (mPressed != ROOT && pressed.kind == Element::Kind::SLIDER && !isScrolling)
+        {
+            slideTo(mPressed, point);
             return;
         }
         if (mPressed != ROOT && mPressed == mTyped)
@@ -152,8 +194,7 @@ namespace ui
         {
             return;
         }
-        const float moved = point.y - mPressStart.y;
-        if (std::abs(moved) > DRAG_DISTANCE)
+        if (std::abs(moved.y) > DRAG_DISTANCE)
         {
             mIsDragging = true;
             mPressed = ROOT;
@@ -162,7 +203,7 @@ namespace ui
         {
             Element& list = get(mDraggedList);
             CORE_ASSERT(list.isScrolling);
-            list.wantedScroll = mScrollStart - moved;
+            list.wantedScroll = mScrollStart - moved.y;
             list.scroll = list.wantedScroll;
         }
     }
@@ -179,6 +220,12 @@ namespace ui
             return;
         }
         const Element& element = get(pressed);
+        if (element.kind == Element::Kind::SLIDER && mIsUndecided)
+        {
+            mIsUndecided = false;
+            slideTo(pressed, point);
+            return;
+        }
         if (element.kind == Element::Kind::PICKER)
         {
             const Rectangle picker = getPickerArea(element, mTheme.getStyle(element.style));
@@ -349,8 +396,9 @@ namespace ui
         constexpr float ROOM = 12.0f; // So part of the next one shows
         Element& list = get(listId);
         const Rectangle& area = get(id).area;
-        const float above = list.area.y + ROOM - area.y;
-        const float below = area.y + area.height + ROOM - list.area.y - list.area.height;
+        const Rectangle window = getWindow(list);
+        const float above = window.y + ROOM - area.y;
+        const float below = area.y + area.height + ROOM - window.y - window.height;
         CORE_ASSERT(list.isScrolling);
         if (above > 0.0f)
         {

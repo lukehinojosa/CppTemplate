@@ -30,6 +30,7 @@ namespace ui
 
         // Adding elements. Each goes after the others in its parent, and looks as one of the theme's styles says.
         Id addBox(Id parent, Flow flow, const std::string& style = "plain");
+        // One that's too tall for the screen scrolls, unless setSize() gave it a height
         Id addPanel(Id parent = ROOT) { return addBox(parent, Flow::COLUMN, "panel"); }
         Id addRow(Id parent) { return addBox(parent, Flow::ROW); }
         Id addText(Id parent, const std::string& text, const std::string& style = "text");
@@ -145,6 +146,11 @@ namespace ui
         void measureElement(Element& element) const;
         Vector2 getContentSize(Element& element) const;
         float getGap(const Element& element) const;
+        // Keeps a panel on the screen, scrolling if it has to
+        void fitPanel(Element& element) const;
+        // Where the things in a list can be seen
+        Rectangle getWindow(const Element& list) const;
+        [[nodiscard]] bool canScroll(const Element& element) const;
         void arrange(Vector2 screen);
         void placeInside(Element& parent, Element& element) const;
         void startInside(Element& element) const;
@@ -165,10 +171,13 @@ namespace ui
         [[nodiscard]] bool isWanted(const Element& element) const { return element.isVisible && (element.parent != ROOT || mIsShown); }
 
         // In CanvasInput.cpp
-        void usePointer(const Input& input);
+        void usePointer(const Input& input, float dt);
         void startPress(Vector2 point);
         void dragPress(Vector2 point);
         void endPress(Vector2 point);
+        void slideTo(Id slider, Vector2 point);
+        // Carries on scrolling for a moment after it's let go
+        void glide(float dt);
         void useWay(const Input& input, float dt);
         void moveFocus(Vector2 way);
         Id findNext(Id from, Vector2 way) const;
@@ -239,6 +248,9 @@ namespace ui
         float mScrollStart = 0.0f;
         bool mWasDown = false;
         bool mIsDragging = false; // A list, rather than pressing something in it
+        bool mIsUndecided = false; // Whether a press on a slider is to move it or to scroll
+        float mGlide = 0.0f; // How fast the last list dragged is scrolling, in GUI units a second
+        Id mGliding = ROOT;
         bool mIsUsingPointer = false;
         Id mHovered = ROOT;
         Id mPressed = ROOT;

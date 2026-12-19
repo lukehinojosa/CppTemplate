@@ -327,16 +327,18 @@ namespace ui
     {
         constexpr float ROOM = 4.0f; // Between it and the list
         constexpr float SHORTEST = 24.0f;
-        const Rectangle& area = element.area;
+        const Rectangle area = getWindow(element);
         CORE_ASSERT(element.isScrolling);
-        if (element.inside.y <= area.height + 1.0f || !CORE_ASSERT(area.height > 0.0f))
+        if (!canScroll(element) || !CORE_ASSERT(area.height > 0.0f))
         {
             return;
         }
         const float length = std::min(std::max(area.height * area.height / element.inside.y, SHORTEST), area.height);
         const float along = std::clamp(element.scroll / (element.inside.y - area.height), 0.0f, 1.0f);
         const float width = mTheme.getStyle(Part::SCROLL).size.x;
-        drawPart(element, Part::SCROLL, { area.x + area.width + ROOM, area.y + (area.height - length) * along, width, length });
+        // Beside a list, but at the edge inside a panel
+        const float x = element.style == (int)Part::PANEL ? area.x + area.width - width - ROOM : area.x + area.width + ROOM;
+        drawPart(element, Part::SCROLL, { x, area.y + (area.height - length) * along, width, length });
     }
 
     void Canvas::drawFocus()

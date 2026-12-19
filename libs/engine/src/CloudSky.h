@@ -7,10 +7,12 @@
 
 #include <raylib.h>
 
+#include "CloudFronts.h"
 #include "engine/Clouds.h"
 #include "engine/Fog.h"
 #include "engine/Lighting.h"
 #include "engine/Mesh.h"
+#include "engine/Nooks.h"
 #include "engine/Shader.h"
 #include "engine/View.h"
 
@@ -58,9 +60,21 @@ namespace engine
             SEEN,
             REFLECTED
         };
-        void draw(const Clouds& clouds, const Mesh& cube, const View& view, Use use);
+        // Things in the nooks, if any, fade into the clouds
+        void draw(const Clouds& clouds, const Mesh& cube, const View& view, Use use, const Nooks* pSolids = nullptr);
+
+        // How far off those in the view are, if it has one
+        TextureHandle getDistances() const { return mHasView ? mFar.texture : TextureHandle{}; }
 
     private:
+        enum class Shown
+        {
+            FLAT,
+            VIEW,
+            VIEW_BEHIND, // Only what's past solid things, and then what's in front of them
+            VIEW_BEFORE,
+            KEPT
+        };
         // What the shaders are told, kept for pictures that take many frames
         struct Values
         {
@@ -70,7 +84,7 @@ namespace engine
             std::array<Vector4, Clouds::MOST_LAYERS * SUN_HEIGHTS> suns{};
             Vector4 ways{};
             Vector4 moreWays{};
-            Vector4 fronts{};
+            CloudFronts::Values weather{};
             Vector3 eye{};
             float height = 0.0f;
             float radius = 0.0f;
@@ -78,7 +92,7 @@ namespace engine
             Light light;
             std::array<double, 2> past{}; // Where the eye is as the clouds see it, so without their drifting
         };
-        [[nodiscard]] Values describe(const Clouds& clouds, Vector3 eye) const;
+        [[nodiscard]] Values describe(const Clouds& clouds, Vector3 eye, float ahead = 0.0f) const; // In so many seconds
         void upload(Shader& shader, const Values& values) const;
         static Vector3 getMoved(const Values& from, const Values& to);
 
@@ -89,7 +103,27 @@ namespace engine
         void renderView(const View& view);
         void settle(const View& view);
         [[nodiscard]] bool makeKept();
-        void renderKept();
+        void renderKept(const Clouds& clouds);
+        // Whether the light ones can be drawn and shown now, and how much of them
+        [[nodiscard]] bool useLight();
+        static float getRoom(const Values& from);
+        // With how much of what's seen is from that picture, as it may be further off when that's little
+        [[nodiscard]] bool isLightRight(const Values& from, float share, float most) const;
+        [[nodiscard]] bool areLightRight(float most) const;
+        [[nodiscard]] bool canStartLight() const;
+        void startKept(const Clouds& clouds);
+        [[nodiscard]] bool isPieceNeeded(int piece) const;
+        void drawKeptPiece(int piece);
+        std::size_t getFirst() const { return mIsFirst ? 1 : 0; }
+        float getShownPart() const;
+        // How quickly the eye goes past them
+        void follow();
+        [[nodiscard]] bool isTooQuick() const;
+        [[nodiscard]] bool isKeptFar() const;
+        // Draws them for one view, if it can have its own
+        [[nodiscard]] bool renderFor(const Clouds& clouds, const View& view);
+        void show(const Clouds& clouds, const Mesh& cube, const View& view, Shown shown, Use use, const Nooks* pSolids, float share = 1.0f);
+        void setPictures(Shader& shader, Material& material, const View& view, Shown shown, const Nooks* pSolids);
         void fill(Shader& shader, const RenderTexture2D& to, Rectangle part);
         [[nodiscard]] bool isFor(const View& view) const;
 
@@ -97,7 +131,7 @@ namespace engine
         Light mLight;
         Texture2D mMap{};
         Texture2D mNoise{};
-        std::vector<std::uint8_t> mBytes;
+        std::vector<std::uint16_t> mHalves;
         double mMapTime = -1.0;
         int mMapChanges = -1;
         // Redraws the shade if it's old, and gives where its corner was then
@@ -120,6 +154,7 @@ namespace engine
         Shader mFlatShader;
         Shader mFlatOverShader;
         Shader mPicturedShader;
+        Shader mKeptShownShader;
 
         // For one view
         Shader mViewShader;
@@ -136,15 +171,28 @@ namespace engine
         int mFrame = 0;
 
         // For the whole sky
-        struct Kept
+        struct KeptSky
         {
             RenderTexture2D picture{};
             Values values;
         };
         Shader mKeptShader;
-        std::array<Kept, 3> mKept{}; // What was shown last, what it's turning into, and the one being drawn
+        std::array<KeptSky, 3> mKept{}; // What was shown last, what it's turning into, and the one being drawn
         int mPiece = 0;
+        float mPiecesDue = 0.0f;
         bool mHasKept = false;
+        bool mIsFirst = false; // Until there are two
+        bool mHasEverKept = false;
+        float mLightShare = 0.0f; // How much of the light ones shows, with flat ones for the rest
+        Vector3 mEyePace{}; // Metres a second, without the wind
+        bool mIsLight = false; // Whether they're the ones with less detail
+        bool mIsShaderLight = false;
+        bool mIsFollowing = false; // The view has its own instead
+
+        // In kilometres a second
+        Vector3 mVelocity{};
+        Values mLastSeen;
+        bool mHasSeen = false;
         bool mHasFailed = false;
     };
 }

@@ -385,6 +385,11 @@ namespace engine
         }
     }
 
+    TextureHandle Sky::getCloudDistances() const
+    {
+        return mpClouds != nullptr && mpClouds->mpSky != nullptr ? mpClouds->mpSky->getDistances() : TextureHandle{};
+    }
+
     void Sky::draw(Vector3 sunDirection)
     {
         drawPart(Part::ALL, sunDirection, {}, {}, false);
@@ -392,10 +397,20 @@ namespace engine
 
     void Sky::draw(const View& view, Vector3 sunDirection, const Fog& fog)
     {
+        draw(view, sunDirection, fog, nullptr);
+    }
+
+    void Sky::draw(const View& view, const Lighting& lighting)
+    {
+        draw(view, lighting.sun.direction, lighting.fog, &lighting.getNooks());
+    }
+
+    void Sky::draw(const View& view, Vector3 sunDirection, const Fog& fog, const Nooks* pSolids)
+    {
         drawPart(Part::ALL, sunDirection, view.position, fog, view.isUnbounded);
         if (mpClouds != nullptr && mpClouds->mpSky != nullptr)
         {
-            mpClouds->mpSky->draw(*mpClouds, mCube, view, CloudSky::Use::SEEN);
+            mpClouds->mpSky->draw(*mpClouds, mCube, view, CloudSky::Use::SEEN, pSolids);
         }
     }
 

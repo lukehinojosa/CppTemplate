@@ -62,6 +62,38 @@ namespace ui
         CORE_ASSERT(element.wanted.y >= 0.0f);
     }
 
+    void Canvas::fitPanel(Element& element) const
+    {
+        constexpr float MARGIN = 10.0f; // At the top and the bottom
+        if (element.kind != Element::Kind::BOX || element.style != (int)Part::PANEL || element.flow != Flow::COLUMN || element.size.y > 0.0f)
+        {
+            return;
+        }
+        const float most = std::max(mScreen.y - 2.0f * std::max(std::abs(element.offset.y), MARGIN), MARGIN);
+        CORE_ASSERT(std::isfinite(most));
+        element.isScrolling = element.wanted.y > most;
+        element.wanted.y = std::min(element.wanted.y, most);
+        if (!element.isScrolling)
+        {
+            element.scroll = 0.0f;
+            element.wantedScroll = 0.0f;
+        }
+        CORE_ASSERT(element.wanted.y <= most);
+    }
+
+    Rectangle Canvas::getWindow(const Element& list) const
+    {
+        const Rectangle inner = getInner(list, mTheme.getStyle(list.style));
+        CORE_ASSERT(list.isScrolling);
+        CORE_ASSERT(std::isfinite(inner.height));
+        return { list.area.x, inner.y, list.area.width, std::max(inner.height, 0.0f) };
+    }
+
+    bool Canvas::canScroll(const Element& element) const
+    {
+        return element.isScrolling && element.inside.y > getWindow(element).height + 1.0f;
+    }
+
     void Canvas::measure()
     {
         for (Element& element : mElements)
@@ -80,6 +112,7 @@ namespace ui
                 continue;
             }
             measureElement(element);
+            fitPanel(element);
             CORE_ASSERT((std::size_t)element.parent < i);
             Element& parent = get(element.parent);
             const float gap = parent.numInside > 0 ? getGap(parent) : 0.0f;
@@ -223,8 +256,9 @@ namespace ui
             element.clip = parent.clip;
             if (parent.isScrolling)
             {
-                const Vector2 corner = toScreen(parent.space, { parent.area.x, parent.area.y });
-                const Vector2 size = Vector2{ parent.area.width, parent.area.height } * getScale(parent.space);
+                const Rectangle window = getWindow(parent);
+                const Vector2 corner = toScreen(parent.space, { window.x, window.y });
+                const Vector2 size = Vector2{ window.width, window.height } * getScale(parent.space);
                 element.clip = overlap(parent.clip, { corner.x, corner.y, size.x, size.y });
             }
             CORE_ASSERT(element.space.opacity >= 0.0f);

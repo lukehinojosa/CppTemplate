@@ -34,8 +34,22 @@ namespace
     constexpr float PANEL_WIDTH = 430.0f;
     constexpr std::array<float, 4> NEAR_SHADOWS = { 70.0f, 36.0f, 14.0f, 14.0f }; // With fewer cascades, the sharpest has to reach further
     constexpr float FAR_SHADOWS = 420.0f;
-    constexpr float EDGE = 300.0f; // As far as the camera goes
+    constexpr float EDGE = 300.0f; // As far as the camera goes without flying
+    constexpr float FURTHEST = 2000000.0f; // And with
     constexpr float VALLEY_HEIGHT = 30.0f; // Over the sea
+
+    constexpr float FASTEST = 3400.0f; // Metres a second, which is ten times as fast as sound near the ground
+    constexpr float SOUND = 340.0f;
+    constexpr float CLIMB = 5000.0f; // Metres up the first slider goes, and the other from there to space
+    constexpr int COMPASS = 8; // How many ways there are to fly, before the one for where they look
+    constexpr float WIDER = 1.35f; // What's seen at full speed
+
+    float toSpeed(float slider)
+    {
+        const float part = slider / 100.0f;
+        CORE_ASSERT(part >= 0.0f);
+        return FASTEST * part * part * part;
+    }
 
     // The slider for it goes up slowly at first
     float toHeight(float slider)
@@ -160,7 +174,8 @@ void OutdoorsGame::addHud()
     mWeather = mHud.addPicker(mPanel, "Clouds", { "Heaps", "Blanket", "Storm" }, std::clamp(mStart.weather, 0, 2));
     mCover = mHud.addSlider(mPanel, "Cover", { 0.0f, 100.0f, 1.0f, 0, "%" }, mStart.cover * 100.0f);
     mWisps = mHud.addSlider(mPanel, "High wisps", { 0.0f, 100.0f, 1.0f, 0, "%" }, mStart.wisps * 100.0f);
-    mClimb = mHud.addSlider(mPanel, "Climb to space", { 0.0f, 100.0f, 0.5f, 0, "%" }, 0.0f);
+    mClimb = mHud.addSlider(mPanel, "Climb", { 0.0f, CLIMB, 10.0f, 0, " m" }, 0.0f);
+    mSpace = mHud.addSlider(mPanel, "And on to space", { 0.0f, 100.0f, 0.1f, 1, "%" }, 0.0f);
     mAround = mHud.addText(mPanel, "Air", "hint");
     mPaths = mHud.addSwitch(mPanel, "Path tracing, holding still", mStart.hasPaths && engine::Lighting::canFollowRays());
     mHud.setVisible(mPaths, engine::Lighting::canFollowRays());
@@ -172,12 +187,79 @@ void OutdoorsGame::addHud()
     mHeading = mHud.addSlider(mWindPanel, "Blows towards", { 0.0f, 360.0f, 5.0f, 0, " deg" }, mStart.heading);
     mGusts = mHud.addSlider(mWindPanel, "Gusts", { 0.0f, 100.0f, 5.0f, 0, "%" }, mStart.gusts * 100.0f);
     mVolume = mHud.addSlider(mWindPanel, "Wind noise", { 0.0f, 100.0f, 5.0f, 0, "%" }, 60.0f);
+    addFlight();
     mHud.setUsesKeys(false);
     mHud.setVisible(mPanel, mStart.showsPanel);
     mHud.setVisible(mWindPanel, mStart.showsPanel);
     getHeadsetPanel().setMenuButton(engine::PanelButton::TOGGLES);
     CORE_ASSERT(mSkies != ui::ROOT);
     CORE_ASSERT(mPaths != ui::ROOT);
+}
+
+void OutdoorsGame::addFlight()
+{
+    mFlight = mHud.addSlider(mWindPanel, "Flying speed", { 0.0f, 100.0f, 0.5f, 0, "%" }, 100.0f * std::cbrt(std::clamp(mStart.flight / FASTEST, 0.0f, 1.0f)));
+    mPace = mHud.addText(mWindPanel, "Hovering", "hint");
+    mTowards = mHud.addPicker(mWindPanel, "Fly to the", { "North", "North-east", "East", "South-east", "South", "South-west", "West", "North-west", "Way I look" }, 0);
+    mLink.add(mWindPanel, engine::setting::FIELD_OF_VIEW, "Field of view");
+    mWidens = mHud.addSwitch(mWindPanel, "Wider with speed", true);
+    mBlur = mHud.addSlider(mWindPanel, "Motion blur", { 0.0f, 100.0f, 5.0f, 0, "%" }, mStart.blur * 100.0f);
+    mBack = mHud.addButton(mWindPanel, "Back to the valley");
+    mHud.setVisible(mBack, false);
+    CORE_ASSERT(mFlight != ui::ROOT);
+    CORE_ASSERT(mBack != ui::ROOT);
+}
+
+void OutdoorsGame::goBack()
+{
+    mIsAway = false;
+    mHud.setValue(mFlight, 0.0f);
+    mHud.setValue(mClimb, 0.0f);
+    mHud.setValue(mSpace, 0.0f);
+    mClimbed = 0.0f;
+    mRise = 0.0f;
+    engine::Camera3D& camera = getCamera();
+    const Vector3 ahead = camera.target - camera.position;
+    camera.position = mStart.eye + Vector3{ 0.0f, mValley.getHeight(mStart.eye.x, mStart.eye.z), 0.0f };
+    camera.target = camera.position + ahead;
+    getFieldOfView().finish();
+    CORE_ASSERT(std::isfinite(camera.position.y));
+    CORE_ASSERT(engine::length(ahead) > 0.0f);
+}
+
+void OutdoorsGame::fly(float dt)
+{
+    const float speed = toSpeed(mHud.getValue(mFlight));
+    engine::Camera3D& camera = getCamera();
+    const int towards = mHud.getChoice(mTowards);
+    const float turned = engine::toRadians(360.0f / (float)COMPASS * (float)towards);
+    Vector3 ahead = { std::sin(turned), 0.0f, -std::cos(turned) };
+    if (towards == COMPASS)
+    {
+        // A headset turns by itself, without the camera
+        const bool isInHeadset = getHeadset().isShown();
+        ahead = isInHeadset ? rotate({ 0.0f, 0.0f, -1.0f }, getHeadset().getHead().orientation) : normalize(camera.target - camera.position);
+    }
+    const Vector3 moved = ahead * (speed * dt);
+    CORE_ASSERT(dt >= 0.0f);
+    CORE_ASSERT(speed >= 0.0f);
+    mIsAway = mIsAway || speed > 0.0f;
+    camera.position += moved;
+    camera.target += moved;
+    engine::FieldOfView& view = getFieldOfView();
+    view.speed = mHud.isOn(mWidens) ? speed : 0.0f;
+    view.topSpeed = FASTEST;
+    view.atTopSpeed = WIDER;
+    getLook().blur = { .amount = mHud.getValue(mBlur) / 100.0f, .pSolids = &mLighting.getNooks(), .pSky = &mSky };
+    std::array<char, 64> text{};
+    const int length = speed > 0.0f ? std::snprintf(text.data(), text.size(), "%.0f m/s, Mach %.1f", speed, speed / SOUND) : std::snprintf(text.data(), text.size(), "Hovering");
+    CORE_ASSERT((std::size_t)length < text.size());
+    mHud.setText(mPace, text.data());
+    mHud.setVisible(mBack, mIsAway);
+    if (mHud.isClicked(mBack))
+    {
+        goBack();
+    }
 }
 
 void OutdoorsGame::setSun()
@@ -237,20 +319,22 @@ void OutdoorsGame::setClouds()
     CORE_ASSERT(mClouds.layers.size() == 2);
 }
 
-void OutdoorsGame::climb()
+void OutdoorsGame::climb(float dt)
 {
-    const float slider = mHud.getValue(mClimb);
+    constexpr float EASE = 4.0f; // Times a second
+    const float height = mHud.getValue(mClimb) + toHeight(mHud.getValue(mSpace));
     engine::Camera3D& camera = getCamera();
-    CORE_ASSERT(slider >= 0.0f);
-    if (slider == mClimbed)
+    CORE_ASSERT(height >= 0.0f);
+    if (height != mClimbed)
     {
-        return;
+        mClimbed = height;
+        mRise = mValley.getHeight(camera.position.x, camera.position.z) + LOWEST_EYE + height - camera.position.y;
     }
-    mClimbed = slider;
-    const float to = mValley.getHeight(camera.position.x, camera.position.z) + LOWEST_EYE + toHeight(slider);
-    camera.target.y += to - camera.position.y;
-    camera.position.y = to;
-    CORE_ASSERT(std::isfinite(to));
+    const float step = std::abs(mRise) > 0.01f ? mRise * (1.0f - std::exp(-EASE * dt)) : mRise;
+    mRise -= step;
+    camera.position.y += step;
+    camera.target.y += step;
+    CORE_ASSERT(std::isfinite(camera.position.y));
 }
 
 void OutdoorsGame::describeAir()
@@ -322,7 +406,8 @@ void OutdoorsGame::moveCamera(float dt)
         mFlyCamera.update(camera, dt, mTouchControls.getStick());
     }
     // Over the ground, whichever way they fly. A player in a headset stands on it, as their own height is added.
-    Vector3 place = { std::clamp(camera.position.x, -EDGE, EDGE), camera.position.y, std::clamp(camera.position.z, -EDGE, EDGE) };
+    const float edge = mIsAway ? FURTHEST : EDGE;
+    Vector3 place = { std::clamp(camera.position.x, -edge, edge), camera.position.y, std::clamp(camera.position.z, -edge, edge) };
     place.y = std::max(place.y, mValley.getHeight(place.x, place.z) + (isInHeadset ? 0.0f : LOWEST_EYE));
     camera.target += place - camera.position;
     camera.position = place;
@@ -361,9 +446,11 @@ void OutdoorsGame::onUpdate(double frameDt, double alpha)
     CORE_ASSERT(frameDt >= 0.0);
     CORE_ASSERT(alpha >= 0.0 && alpha <= 1.0);
     mHud.update(getInput(), dt);
+    mLink.update();
     mTouchControls.update();
     readHud();
-    climb();
+    climb(dt);
+    fly(dt);
     moveCamera(dt);
     describeAir();
     setSun();
@@ -413,7 +500,7 @@ void OutdoorsGame::onDraw3D()
         engine::setBlend(engine::Blend::NONE);
         mValley.draw(mLighting);
         engine::setBlend(engine::Blend::NORMAL);
-        mSky.draw(view, mLighting.sun.direction, mLighting.fog);
+        mSky.draw(view, mLighting);
     }
     mEffects.draw(view);
     CORE_ASSERT(mLighting.getShader().isLoaded());

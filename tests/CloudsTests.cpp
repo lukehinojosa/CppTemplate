@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 #include <doctest/doctest.h>
 
@@ -7,12 +8,15 @@
 #include <engine/Quality.h>
 #include <engine/Wind.h>
 
+#include "../libs/engine/src/CloudFronts.h"
+
 using engine::Clouds;
 using engine::Vector3;
 
 namespace
 {
-    constexpr float FULL_SQUARE = 2600.0f * 21.0f; // How far apart the same cloud comes again, in metres
+    constexpr float FULL_SQUARE = 2600.0f * 21.0f; // How far apart the same cloud would come again without larger weather, in metres
+    constexpr float FAR_AWAY = FULL_SQUARE * 83.0f; // Far enough for every sort of weather
 
     engine::Wind makeWind(float speed)
     {
@@ -30,13 +34,13 @@ namespace
     }
 
     // How much of the sky has more cloud than not
-    float measure(const Clouds& clouds)
+    float measure(const Clouds& clouds, float across = FAR_AWAY)
     {
-        constexpr int ACROSS = 64;
+        constexpr int ACROSS = 72;
         int covered = 0;
         for (int i = 0; i < ACROSS * ACROSS; i++)
         {
-            const Vector3 place = { (float)(i % ACROSS) / ACROSS * FULL_SQUARE, 0.0f, (float)(i / ACROSS) / ACROSS * FULL_SQUARE };
+            const Vector3 place = { (float)(i % ACROSS) / ACROSS * across, 0.0f, (float)(i / ACROSS) / ACROSS * across };
             covered += clouds.getAmount(0, place) > 0.5f ? 1 : 0;
         }
         return (float)covered / (float)(ACROSS * ACROSS);
@@ -73,6 +77,7 @@ TEST_CASE("Clouds cover as much of the sky as they're asked to, however long the
         clouds.layers[0].cover = 0.5f;
         clouds.update(0.0f, wind);
         CHECK(measure(clouds) == doctest::Approx(0.5f).epsilon(0.12));
+        CHECK(measure(clouds, FULL_SQUARE) == doctest::Approx(0.5f).epsilon(0.3)); // Nothing unusual where a game starts
     }
     Clouds clear = makeClouds(0.0f);
     clear.update(0.0f, wind);
@@ -81,6 +86,34 @@ TEST_CASE("Clouds cover as much of the sky as they're asked to, however long the
     Clouds full = makeClouds(1.0f);
     full.update(0.0f, wind);
     CHECK(measure(full) == 1.0f);
+}
+
+TEST_CASE("Some places are cloudier than others, and no two are the same")
+{
+    const engine::Wind wind = makeWind(0.0f);
+    Clouds clouds = makeClouds(0.4f);
+    clouds.update(0.0f, wind);
+    float least = 1.0f;
+    float most = 0.0f;
+    for (int i = 0; i < 40; i++)
+    {
+        float total = 0.0f;
+        for (int j = 0; j < 400; j++)
+        {
+            total += clouds.getAmount(0, { ((float)i * 2.0f + (float)(j % 20) / 40.0f) * FULL_SQUARE, 0.0f, (float)(j / 20) / 40.0f * FULL_SQUARE });
+        }
+        least = std::min(least, total / 400.0f);
+        most = std::max(most, total / 400.0f);
+    }
+    CHECK(least < 0.1f);
+    CHECK(most > 0.75f);
+    CHECK(compare(clouds, clouds, { FULL_SQUARE * 3.0f, 0.0f, 0.0f }) > 0.1f);
+
+    Clouds even = makeClouds(0.4f);
+    even.layers[0].patches = 0.0f;
+    even.update(0.0f, wind);
+    CHECK(compare(even, even, { FULL_SQUARE, 0.0f, 0.0f }) < 0.02f);
+    CHECK(measure(even, FULL_SQUARE) == doctest::Approx(0.4f).epsilon(0.12));
 }
 
 TEST_CASE("Clouds grow and fade slowly, and a seed always gives the same ones")
@@ -139,6 +172,7 @@ TEST_CASE("Clouds shade what's under them, and nothing over them")
     const engine::Wind wind = makeWind(0.0f);
     const Vector3 noon = { 0.0f, 1.0f, 0.0f };
     Clouds clouds = makeClouds(0.4f);
+    clouds.layers[0].patches = 0.0f;
     clouds.update(0.0f, wind);
     int shaded = 0;
     for (int i = 0; i < 400; i++)
@@ -160,5 +194,31 @@ TEST_CASE("Phones get flat clouds, and computers better ones with each level")
     const engine::Quality low = engine::makeQuality(engine::QualityLevel::LOW);
     const engine::Quality high = engine::makeQuality(engine::QualityLevel::HIGH);
     CHECK(low.clouds == engine::CloudDetail::FLAT);
+    CHECK(engine::CloudDetail::FLAT < engine::CloudDetail::LIGHT);
+    CHECK(engine::CloudDetail::LIGHT < engine::CloudDetail::KEPT);
     CHECK((high.clouds == engine::CloudDetail::FULL || high.hasPlainLight));
+}
+
+TEST_CASE("Larger weather stays in range, changes slowly, and starts as usual")
+{
+    for (std::uint32_t seed = 1; seed <= 5; seed++)
+    {
+        engine::CloudFronts fronts;
+        fronts.start(seed);
+        CHECK(std::abs(fronts.getAt(0.0, 0.0)) < 0.5f);
+        float least = 0.0f;
+        float most = 0.0f;
+        for (int i = 0; i < 2000; i++)
+        {
+            const double x = i * 5000.0;
+            const float found = fronts.getAt(x, x * 0.37);
+            least = std::min(least, found);
+            most = std::max(most, found);
+            CHECK(std::abs(fronts.getAt(x + 500.0, x * 0.37) - found) < 0.25f);
+        }
+        CHECK(least >= -engine::CloudFronts::MOST);
+        CHECK(most <= engine::CloudFronts::MOST);
+        CHECK(least < -0.7f);
+        CHECK(most > 0.7f);
+    }
 }

@@ -15,6 +15,7 @@ namespace engine
 {
     class AirSky;
     class Clouds;
+    class Nooks;
     class SkyPicture;
     struct Atmosphere;
     struct View;
@@ -57,6 +58,8 @@ namespace engine
         // Once a frame in onRenderOffscreen() after light(), for clouds with more detail than flat ones, with
         // Game::getMainView(). Any other view gets flat ones.
         void renderClouds(const View& view);
+        // How far off those are in kilometres, or 0 for none, in red. Its id is 0 when there's no such picture this frame.
+        TextureHandle getCloudDistances() const;
 
         // Once a frame in onRenderOffscreen(), and before renderReflections(): lights a scene as this sky would with the sun
         // where the lighting has it. That's the light from each side, what shiny things reflect, and the colours of its fog.
@@ -74,8 +77,11 @@ namespace engine
         void draw(Vector3 sunDirection);
         // The same behind the fog that Lighting has
         void draw(const View& view, Vector3 sunDirection, const Fog& fog);
+        // And where Lighting::renderNooks() has drawn this view, solid things fade as they go into clouds
+        void draw(const View& view, const Lighting& lighting);
 
     private:
+        void draw(const View& view, Vector3 sunDirection, const Fog& fog, const Nooks* pSolids);
         struct Colors
         {
             Vector3 zenith{};

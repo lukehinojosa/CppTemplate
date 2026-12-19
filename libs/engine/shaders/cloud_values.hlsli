@@ -2,10 +2,12 @@
     float4 cloudSpans[4]; // Its bottom, its thickness, how much each kilometre hides, and how much of it is small lumps
     float4 cloudMaps[4]; // Where the eye is in its map, how many maps there are to a kilometre, and how squeezed it is along the wind
     float4 cloudShapes[4]; // Where the eye is in the noise, and how many of those there are
-    float4 cloudSuns[32]; // Sunlight that reaches it with the sun at eight heights, and how much more cloud there is everywhere, which closes the gaps
+    float4 cloudSuns[32]; // Sunlight that reaches it with the sun at eight heights. The first ones also have how much more cloud
+                          // there is everywhere, which closes the gaps, how much larger weather changes it, and for the lowest layer
+                          // how far from the eye they thin out.
     float4 cloudWays; // The way the first two are squeezed along, each as x and z
     float4 cloudMoreWays; // And the other two
-    float4 cloudFronts; // Where the eye is in the pattern of larger weather, and how many of those there are
+    float4 cloudWeather[6]; // The waves larger weather is made of, as in CloudFronts.h
     float3 cloudAbove; // Light from the sky over them
     float cloudRadius;
     float3 cloudBelow; // And from the ground

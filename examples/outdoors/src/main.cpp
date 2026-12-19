@@ -1,6 +1,8 @@
+#include <algorithm>
 #include <string>
 
 #include <core/Config.h>
+#include <core/Platform.h>
 #include <engine/RunGame.h>
 #include <engine/Tools.h>
 
@@ -27,6 +29,8 @@ namespace
         start.eye = { config.get("start.x", start.eye.x), config.get("start.y", start.eye.y), config.get("start.z", start.eye.z) };
         start.yaw = config.get("start.yaw", start.yaw);
         start.pitch = config.get("start.pitch", start.pitch);
+        start.flight = config.get("start.flight", start.flight);
+        start.blur = config.get("start.blur", start.blur);
         return start;
     }
 }
@@ -45,6 +49,12 @@ int main()
     const std::string quality = config.get<std::string>("graphics.quality", engine::getName(settings.quality.level));
     settings.quality = engine::makeQuality(engine::findQualityLevel(quality, settings.quality.level));
     settings.vr = config.get("vr.enabled", settings.vr);
+    const bool isAlone = settings.vr && core::IS_ANDROID; // With no computer
+    if (isAlone && config.get("vr.solid_clouds", true))
+    {
+        settings.quality.clouds = engine::CloudDetail::LIGHT;
+        settings.quality.resolution = std::min(settings.quality.resolution, 0.67f); // Makes the time they take
+    }
     engine::runGame<OutdoorsGame>(settings, readStart(config));
     return 0;
 }

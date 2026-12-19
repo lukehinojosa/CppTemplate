@@ -34,10 +34,10 @@ float4 main(PictureVertex input) : SV_Target0
 #else
     const float3 dir = normalize(rayCorner + rayAcross * input.place.x + rayAlong * input.place.y);
 #endif
-    float distance;
+    float3 distance;
 #ifdef IS_FAR
-    const float4 found = followClouds(dir, 0.5, false, distance);
-    return float4(distance, found.a, 0.0, 1.0);
+    followClouds(dir, 0.5, false, distance);
+    return float4(distance, 1.0);
 #else
 #ifdef IS_KEPT
     return followClouds(dir, 0.5, true, distance);

@@ -24,6 +24,8 @@ namespace engine
         [[nodiscard]] bool areFor(const View& view) const;
         void upload(Shader& shader, const View& view) const;
         void bind(int slot) const;
+        // How far off everything solid is, as the graphics card stores it, at half the view's size
+        const TextureHandle& getDistances() const { return mDepth.depth; }
         // When nothing was found this frame, or it's not wanted any more
         void forget() { mIsReady = false; }
 

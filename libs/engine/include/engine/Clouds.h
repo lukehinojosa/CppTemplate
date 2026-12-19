@@ -11,6 +11,7 @@
 
 namespace engine
 {
+    class CloudFronts;
     class CloudMap;
     class CloudSky;
     class Wind;
@@ -25,6 +26,7 @@ namespace engine
         float size = 2600.0f; // About how wide each is, in metres
         float lumps = 1.0f; // How torn and lumpy they are, from 0 for smooth
         float streaks = 0.0f; // Up to 1 for wisps combed out along the wind
+        float patches = 1.0f; // How much clearer some places are than others far away, or 0 for the same everywhere
         float change = 1.0f; // How quickly they grow and fade, or 0 to only drift
     };
 
@@ -47,6 +49,9 @@ namespace engine
         Clouds& operator=(Clouds&& other) noexcept;
 
         std::vector<CloudLayer> layers; // From the lowest to the highest, with none inside another
+        // How many seconds of flight ahead they thin out over, so that going into one isn't a flash. 0 leaves them alone, and it
+        // makes no difference to anyone who isn't moving. Only for CloudDetail::FULL.
+        float easing = 0.1f;
         CloudDetail detail = CloudDetail::FULL; // From Quality::clouds
         float floor = 0.0f; // How high up in the game the ground is, and the sea is best
         float radius = 6360000.0f; // Of the world, so that they go down over the horizon
@@ -72,13 +77,16 @@ namespace engine
         {
             double x = 0.0; // Metres it has drifted
             double z = 0.0;
+            Vector2 pace{}; // Metres a second
             Vector2 way = { 1.0f, 0.0f }; // Streaks lie along the first wind it had
             float part = 0.0f; // Of the way to its next step
             float cover = -1.0f;
+            float patches = 0.0f;
         };
         void blow(std::size_t layer, float dt, const Wind& wind);
 
         std::vector<CloudMap> mMaps;
+        std::unique_ptr<CloudFronts> mpFronts;
         std::array<Weather, MOST_LAYERS> mWeather{};
         std::unique_ptr<CloudSky> mpSky; // What it takes to draw them
         std::uint32_t mSeed = 1;

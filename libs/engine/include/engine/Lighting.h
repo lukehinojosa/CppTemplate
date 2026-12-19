@@ -143,6 +143,7 @@ namespace engine
             }
         }
         Nooks& getNooks() { return mNooks; }
+        const Nooks& getNooks() const { return mNooks; }
 
         // Pictures each room for shiny things to reflect. It's a lot of drawing, so do it once everything is in place, and
         // again only when that has changed a lot. drawAll gets a view to draw everything in, sky included, starting with

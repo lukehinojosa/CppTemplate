@@ -20,7 +20,30 @@ cbuffer Uniforms : register(b0, space3)
 
 #define MOST_SLID 2.0 // Pixels in a frame
 #define FAR_SHARE 4.0 // How much smaller the picture of distances is, the same as in CloudSky.cpp
+#define CLOSE_BY 8.0 // How much less is kept for each part of the way to a cloud that a frame goes
 #define NO_CLOUD 20.0 // How far off clear sky counts as, in kilometres
+
+// Reads what was there before without softening it, as that would add up over the frames of a turn. After Catmull and Rom.
+float4 readBefore(float2 place)
+{
+    const float2 at = place / texel;
+    const float2 middle = floor(at - 0.5) + 0.5;
+    const float2 part = at - middle;
+    const float2 first = part * (-0.5 + part * (1.0 - 0.5 * part));
+    const float2 second = 1.0 + part * part * (-2.5 + 1.5 * part);
+    const float2 third = part * (0.5 + part * (2.0 - 1.5 * part));
+    const float2 last = part * part * (-0.5 + 0.5 * part);
+    const float2 both = second + third;
+    const float2 low = (middle - 1.0) * texel;
+    const float2 between = (middle + third / both) * texel;
+    const float2 high = (middle + 2.0) * texel;
+    float4 total = beforeMap.SampleLevel(beforeMapSampler, between, 0.0) * both.x * both.y;
+    total += beforeMap.SampleLevel(beforeMapSampler, float2(low.x, between.y), 0.0) * first.x * both.y;
+    total += beforeMap.SampleLevel(beforeMapSampler, float2(high.x, between.y), 0.0) * last.x * both.y;
+    total += beforeMap.SampleLevel(beforeMapSampler, float2(between.x, low.y), 0.0) * both.x * first.y;
+    total += beforeMap.SampleLevel(beforeMapSampler, float2(between.x, high.y), 0.0) * both.x * last.y;
+    return total / (both.x * both.y + (first.x + last.x) * both.y + both.x * (first.y + last.y));
+}
 
 float4 main(PictureVertex input) : SV_Target0
 {
@@ -54,7 +77,9 @@ float4 main(PictureVertex input) : SV_Target0
     }
     // Near and far parts of the same spot slide past each other, so where that's a lot, less of it can be kept
     const float slid = saturate(length((turned.xy / max(turned.w, 1e-5) * 0.5 + 0.5 - place) / texel) / MOST_SLID);
-    const float4 room = (most - least) * 0.25 * (1.0 - slid) + 0.002;
-    const float4 before = clamp(beforeMap.SampleLevel(beforeMapSampler, place, 0.0), least - room, most + room);
-    return lerp(lerp(now, average, slid), before, kept * (1.0 - 0.5 * slid));
+    // And wisps right by the eye come and go at once
+    const float passed = saturate(length(moved) * CLOSE_BY / max(length(there), 1e-4));
+    const float4 room = (most - least) * 0.25 * (1.0 - max(slid, passed)) + 0.002;
+    const float4 before = clamp(readBefore(place), least - room, most + room);
+    return lerp(lerp(now, average, max(slid, passed)), before, kept * (1.0 - 0.5 * max(slid, passed)));
 }

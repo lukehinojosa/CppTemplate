@@ -2,6 +2,8 @@
 
 #include <doctest/doctest.h>
 
+#include <engine/FieldOfView.h>
+
 #include <engine/Font.h>
 #include <engine/Frustum.h>
 #include <engine/View.h>
@@ -156,4 +158,54 @@ TEST_CASE("Both of a headset's eyes see text facing the same way")
     const Matrix fromRight = engine::faceView(right, { 0.5f, 1.5f, -1.0f });
     CHECK(fromLeft.m0 == fromRight.m0);
     CHECK(fromLeft.m8 == fromRight.m8);
+}
+
+TEST_CASE("A field of view zooms, widens with speed, and takes its time")
+{
+    constexpr float FRAME = 1.0f / 60.0f;
+    constexpr float CHOSEN = 90.0f;
+    engine::FieldOfView view;
+    CHECK(view.update(CHOSEN, FRAME) == doctest::Approx(CHOSEN));
+
+    // Half as much to either side isn't half the angle
+    view.multiplier = 0.5f;
+    const float first = view.update(CHOSEN, FRAME);
+    CHECK(first < CHOSEN);
+    CHECK(first > 60.0f);
+    view.finish();
+    CHECK(view.update(CHOSEN, FRAME) == doctest::Approx(53.13f).epsilon(0.001));
+
+    view.multiplier = 1.0f;
+    view.seconds = 0.0f;
+    view.topSpeed = 100.0f;
+    view.atTopSpeed = 1.5f;
+    view.speed = 50.0f;
+    const float halfway = view.update(CHOSEN, FRAME);
+    view.speed = 100.0f;
+    const float fastest = view.update(CHOSEN, FRAME);
+    CHECK(halfway > CHOSEN);
+    CHECK(fastest > halfway);
+    view.speed = 1000.0f;
+    CHECK(view.update(CHOSEN, FRAME) == doctest::Approx(fastest));
+
+    view.multiplier = 1000.0f;
+    CHECK(view.update(CHOSEN, FRAME) == doctest::Approx(150.0f));
+}
+
+TEST_CASE("A field of view gets to the same place at any frame rate")
+{
+    engine::FieldOfView slow;
+    engine::FieldOfView quick;
+    slow.update(45.0f, 0.0f);
+    quick.update(45.0f, 0.0f);
+    slow.multiplier = 2.0f;
+    quick.multiplier = 2.0f;
+    float atSlow = 0.0f;
+    float atQuick = 0.0f;
+    for (int i = 0; i < 12; i++)
+    {
+        atQuick = quick.update(45.0f, 1.0f / 120.0f);
+        atSlow = i % 4 == 0 ? slow.update(45.0f, 1.0f / 30.0f) : atSlow;
+    }
+    CHECK(atSlow == doctest::Approx(atQuick).epsilon(0.001));
 }

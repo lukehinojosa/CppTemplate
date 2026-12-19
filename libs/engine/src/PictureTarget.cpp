@@ -1,34 +1,16 @@
 #include "PictureTarget.h"
 
-#include <algorithm>
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
 
 #include <rlgl.h>
 
+#include "Halves.h"
 #include "core/Assert.h"
 
 namespace engine
 {
-    namespace
-    {
-        // The short kind of number that graphics cards keep bright colours in
-        std::uint16_t toHalf(float value)
-        {
-            constexpr float MOST = 65000.0f;
-            constexpr float LEAST = 0.0000611f;
-            const float kept = std::min(value, MOST);
-            if (!(kept >= LEAST))
-            {
-                return 0;
-            }
-            const std::uint32_t bits = std::bit_cast<std::uint32_t>(kept);
-            return (std::uint16_t)((bits >> 13) - (112u << 10));
-        }
-    }
-
     RenderTexture2D makePictureTarget(int width, int height, bool isExact)
     {
         if (!CORE_ASSERT(width > 0) || !CORE_ASSERT(height > 0))

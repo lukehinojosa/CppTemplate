@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Halves.h"
 #include "core/Assert.h"
 
 namespace engine
@@ -31,6 +32,8 @@ namespace engine
         constexpr float WISH_MOVES = 0.12f;
 
         constexpr float EDGE = 0.18f; // Over how much of the wish a cloud goes from nothing to thick
+        constexpr float PUSHED = 1.6f; // How far larger weather moves places, in the same measure
+        constexpr float ENDS_FROM = 0.25f; // Less than this from no cover or full, weather has less to change
         constexpr int WRAP = CloudMap::SIZE - 1;
 
         std::size_t toPlace(int x, int y)
@@ -69,9 +72,9 @@ namespace engine
         }
     }
 
-    void CloudMap::make(std::uint32_t seed, float cover)
+    void CloudMap::make(std::uint32_t seed, const Cover& cover)
     {
-        CORE_ASSERT(cover >= 0.0f && cover <= 1.0f);
+        CORE_ASSERT(cover.amount >= 0.0f && cover.amount <= 1.0f);
         mSeed = seed * 2654435761u + 1u;
         mSeed = mSeed == 0 ? 1u : mSeed;
         mDamp.resize(PLACES);
@@ -82,6 +85,13 @@ namespace engine
         for (Grid* pGrid : { &mLift, &mCloud, &mWish, &mAround, &mSpare, &mShown[0], &mShown[1] })
         {
             pGrid->assign(PLACES, 0.0f);
+        }
+        constexpr double APART = 7919.0; // Metres, which takes them across all of it
+        CloudFronts fronts;
+        mWeathers.resize(PLACES);
+        for (std::size_t i = 0; i < PLACES; i++)
+        {
+            mWeathers[i] = fronts.getAt((double)i * APART, (double)((i * 5003) % PLACES) * APART);
         }
         for (int i = 0; i < STEPS_BEFORE; i++)
         {
@@ -107,11 +117,14 @@ namespace engine
         CORE_ASSERT(std::isfinite(mDamp[0] + mLift[0]));
     }
 
-    float CloudMap::findLine(const Grid& wish, float cover)
+    float CloudMap::findLine(const Grid& wish, float cover, float push)
     {
         CORE_ASSERT(wish.size() == PLACES);
         CORE_ASSERT(cover >= 0.0f && cover <= 1.0f);
-        std::copy(wish.begin(), wish.end(), mSpare.begin());
+        for (std::size_t i = 0; i < PLACES; i++)
+        {
+            mSpare[i] = wish[i] + mWeathers[i] * push * EDGE;
+        }
         const std::size_t place = std::min((std::size_t)((1.0f - cover) * (float)PLACES), PLACES - 1);
         std::nth_element(mSpare.begin(), mSpare.begin() + (std::ptrdiff_t)place, mSpare.end());
         // A clear sky has none at all, and a full one no gaps
@@ -133,7 +146,7 @@ namespace engine
             score[i] = mDamp[i] + LIFT_COUNTS * mLift[i] + NEIGHBOURS_COUNT * near * (CROWDED - near) + STAYS * mCloud[i];
             mWish[i] += WISH_MOVES * (score[i] - mWish[i]);
         }
-        const float line = findLine(score, std::clamp(cover, 0.05f, 0.95f)); // So there's always something to grow from
+        const float line = findLine(score, std::clamp(cover, 0.05f, 0.95f), 0.0f); // So there's always something to grow from
         for (std::size_t i = 0; i < PLACES; i++)
         {
             mCloud[i] = score[i] > line ? 1.0f : 0.0f;
@@ -141,13 +154,13 @@ namespace engine
         CORE_ASSERT(std::isfinite(line));
     }
 
-    void CloudMap::step(float cover)
+    void CloudMap::step(const Cover& cover)
     {
         CORE_ASSERT(isMade());
-        CORE_ASSERT(cover >= 0.0f && cover <= 1.0f);
+        CORE_ASSERT(cover.amount >= 0.0f && cover.amount <= 1.0f);
         std::swap(mShown[0], mShown[1]);
         blow();
-        grow(cover);
+        grow(cover.amount);
         addAround(mWish);
         for (std::size_t i = 0; i < PLACES; i++)
         {
@@ -156,32 +169,34 @@ namespace engine
         setCover(cover);
     }
 
-    void CloudMap::setCover(float cover)
+    void CloudMap::setCover(const Cover& cover)
     {
         CORE_ASSERT(isMade());
+        const float amount = std::clamp(cover.amount, 0.0f, 1.0f);
+        mPush = PUSHED * std::max(cover.patches, 0.0f) * std::min(std::min(amount, 1.0f - amount) / ENDS_FROM, 1.0f);
         for (std::size_t i = 0; i < mShown.size(); i++)
         {
-            mLines[i] = findLine(mShown[i], std::clamp(cover, 0.0f, 1.0f));
+            mLines[i] = findLine(mShown[i], amount, mPush);
         }
         CORE_ASSERT(std::isfinite(mLines[0] + mLines[1]));
     }
 
     float CloudMap::getAmount(std::size_t place, float part) const
     {
-        const float last = std::clamp(0.5f + (mShown[0][place] - mLines[0]) / EDGE, 0.0f, 1.0f);
-        const float now = std::clamp(0.5f + (mShown[1][place] - mLines[1]) / EDGE, 0.0f, 1.0f);
+        const float last = 0.5f + (mShown[0][place] - mLines[0]) / EDGE;
+        const float now = 0.5f + (mShown[1][place] - mLines[1]) / EDGE;
         return last + (now - last) * part;
     }
 
-    void CloudMap::write(std::span<std::uint8_t> bytes, std::size_t stride, float part) const
+    void CloudMap::write(std::span<std::uint16_t> halves, std::size_t stride, float part) const
     {
-        if (!CORE_ASSERT(isMade()) || !CORE_ASSERT(bytes.size() >= (PLACES - 1) * stride + 1))
+        if (!CORE_ASSERT(isMade()) || !CORE_ASSERT(halves.size() >= (PLACES - 1) * stride + 1))
         {
             return;
         }
         for (std::size_t i = 0; i < PLACES; i++)
         {
-            bytes[i * stride] = (std::uint8_t)std::lround(getAmount(i, part) * 255.0f);
+            halves[i * stride] = toHalf(getAmount(i, part) - LEAST);
         }
     }
 

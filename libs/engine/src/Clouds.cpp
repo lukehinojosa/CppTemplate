@@ -1,5 +1,6 @@
 #include "engine/Clouds.h"
 
+#include "CloudFronts.h"
 #include "CloudMap.h"
 #include "CloudSky.h"
 
@@ -70,6 +71,7 @@ namespace engine
     {
         mSeed = seed;
         mMaps.clear();
+        mpFronts.reset();
         CORE_ASSERT(mMaps.empty());
     }
 
@@ -79,22 +81,25 @@ namespace engine
         Weather& weather = mWeather[layer];
         CORE_ASSERT(layer < mMaps.size());
         const Vector3 air = wind.getSteady(floor + look.bottom + look.thickness * 0.5f);
-        const float cover = std::clamp(look.cover, 0.0f, 1.0f);
+        const CloudMap::Cover cover = { std::clamp(look.cover, 0.0f, 1.0f), look.patches };
         if (!mMaps[layer].isMade())
         {
             mMaps[layer].make(mSeed + (std::uint32_t)layer * 7919u, cover);
             const Vector2 way = normalize(Vector2{ air.x, air.z });
             weather = {};
             weather.way = length(way) > 0.5f ? way : weather.way;
-            weather.cover = cover;
+            weather.cover = cover.amount;
+            weather.patches = cover.patches;
             mCoverChanges++;
         }
-        else if (std::abs(cover - weather.cover) > 0.001f)
+        else if (std::abs(cover.amount - weather.cover) > 0.001f || std::abs(cover.patches - weather.patches) > 0.001f)
         {
             mMaps[layer].setCover(cover);
-            weather.cover = cover;
+            weather.cover = cover.amount;
+            weather.patches = cover.patches;
             mCoverChanges++;
         }
+        weather.pace = { air.x, air.z };
         weather.x += (double)air.x * (double)dt;
         weather.z += (double)air.z * (double)dt;
         weather.part += dt * std::max(look.change, 0.0f) / STEP_SECONDS;
@@ -117,6 +122,11 @@ namespace engine
         {
             mMaps.resize(layers.size());
         }
+        if (mpFronts == nullptr)
+        {
+            mpFronts = std::make_unique<CloudFronts>();
+            mpFronts->start(mSeed);
+        }
         for (std::size_t i = 0; i < layers.size(); i++)
         {
             blow(i, dt, wind);
@@ -134,7 +144,9 @@ namespace engine
         const CloudSky::Places places = CloudSky::findPlaces(look, weather.way, (double)place.x - weather.x, (double)place.z - weather.z);
         CORE_ASSERT(look.size > 0.0f);
         CORE_ASSERT(std::isfinite(places.map.x + places.map.y));
-        return mMaps[layer].getAt(places.map.x, places.map.y, weather.part);
+        // The same weather for every layer, which goes along with the lowest
+        const float larger = mpFronts->getAt((double)place.x - mWeather[0].x, (double)place.z - mWeather[0].z);
+        return std::clamp(mMaps[layer].getAt(places.map.x, places.map.y, weather.part) + larger * mMaps[layer].getPush(), 0.0f, 1.0f);
     }
 
     float Clouds::getSunlight(Vector3 place, Vector3 sunDirection) const

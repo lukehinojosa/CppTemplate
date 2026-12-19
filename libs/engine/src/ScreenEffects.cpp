@@ -13,6 +13,9 @@
 
 #include "PictureTarget.h"
 #include "core/Assert.h"
+#include "engine/Nooks.h"
+#include "engine/Rays.h"
+#include "engine/Sky.h"
 #include "engine/View.h"
 
 namespace engine
@@ -110,7 +113,31 @@ namespace engine
         }
     }
 
-    bool ScreenEffects::show(const Texture2D& scene, Vector2 part, const ScreenLook& look)
+    void ScreenEffects::followCamera(const ScreenLook& look, const View* pView)
+    {
+        constexpr float SHUTTER = 1.0f / 24.0f; // As long as a film camera can
+        constexpr float MOST = 12.0f; // Frames, as quick screens show many in that time
+        const MotionBlur& blur = look.blur;
+        const float dt = GetFrameTime();
+        const bool isOn = blur.amount > 0.0f && pView != nullptr && pView->area.width > 0.0f;
+        mScreen.set("blur", isOn && mHasBefore && dt > 0.0f ? std::min(std::clamp(blur.amount, 0.0f, 1.0f) * SHUTTER / dt, MOST) : 0.0f);
+        mHasBefore = isOn;
+        if (!isOn)
+        {
+            return;
+        }
+        CORE_ASSERT(dt >= 0.0f);
+        uploadEye(mScreen, *pView);
+        mScreen.set("toBefore", mBefore);
+        mScreen.set("moved", pView->position - mEyeBefore);
+        mScreen.set("blurNearest", blur.nearest);
+        mScreen.set("solidForward", Vector3{ -pView->view.m2, -pView->view.m6, -pView->view.m10 });
+        mBefore = pView->view * pView->projection;
+        mEyeBefore = pView->position;
+        CORE_ASSERT(std::isfinite(length(mEyeBefore)));
+    }
+
+    bool ScreenEffects::show(const Texture2D& scene, Vector2 part, const ScreenLook& look, const View* pView)
     {
         if (mHasFailed || !CORE_ASSERT(scene.id != 0) || !CORE_ASSERT(part.x > 0.0f && part.y > 0.0f))
         {
@@ -141,10 +168,18 @@ namespace engine
         mScreen.set("grain", look.grain);
         mSeed = std::fmod(mSeed + 1.0f, 64.0f);
         mScreen.set("seed", mSeed);
+        followCamera(look, pView);
+        const bool hasSolids = pView != nullptr && look.blur.pSolids != nullptr && look.blur.pSolids->areFor(*pView);
+        const TextureHandle clouds = look.blur.pSky != nullptr ? look.blur.pSky->getCloudDistances() : TextureHandle{};
+        mScreen.set("hasSolids", hasSolids ? 1 : 0);
+        mScreen.set("hasClouds", clouds.id != 0 ? 1 : 0);
+        mScreen.set("cloudSize", Vector2{ (float)clouds.width, (float)clouds.height });
         rlDrawRenderBatchActive();
         rlDisableColorBlend();
         beginShader(mScreen);
         mScreen.set("bloomMap", mLevels[0].texture);
+        mScreen.set("solidMap", hasSolids ? look.blur.pSolids->getDistances() : mLevels[0].texture);
+        mScreen.set("cloudFarMap", clouds.id != 0 ? clouds : mLevels[0].texture);
         const Rectangle window = getWindowArea();
         fillWithPicture(scene, { 0.0f, 0.0f, part.x, part.y }, { window.width, window.height });
         endShader();

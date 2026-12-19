@@ -373,6 +373,51 @@ TEST_SUITE("ui")
         CHECK(canvas.getArea(last).y > end.y + 20.0f);
     }
 
+    TEST_CASE("a panel that's too tall stays on the screen and scrolls, even from its sliders")
+    {
+        Menu menu;
+        ui::Canvas& canvas = menu.canvas;
+        const ui::Id panel = canvas.addPanel();
+        canvas.setAnchor(panel, ui::Anchor::TOP_LEFT, { 20.0f, 20.0f });
+        const ui::Id first = canvas.addSlider(panel, "First", { 0.0f, 100.0f, 1.0f, 0, "%" }, 50.0f);
+        menu.run();
+        const float alone = canvas.getArea(panel).height;
+        for (int i = 0; i < 40; i++)
+        {
+            canvas.addSlider(panel, "Another", { 0.0f, 100.0f, 1.0f, 0, "%" }, 50.0f);
+        }
+        const ui::Id last = canvas.addButton(panel, "Last");
+        menu.run();
+        const Rectangle area = canvas.getArea(panel);
+        CHECK(alone < 200.0f);
+        CHECK(area.y + area.height <= SCREEN.y / SCALE - 20.0f + 0.01f);
+        CHECK(canvas.getArea(last).y > SCREEN.y / SCALE);
+
+        // Up or down scrolls and leaves the slider alone
+        const Rectangle row = canvas.getArea(first);
+        const Vector2 start = { row.x + row.width - 20.0f, row.y + row.height * 0.5f };
+        menu.run(Menu::pointAt(start, true));
+        menu.run(Menu::pointAt({ start.x - 5.0f, start.y - 30.0f }, true));
+        menu.run(Menu::pointAt({ start.x - 5.0f, start.y - 30.0f }, false));
+        menu.run();
+        CHECK(canvas.getValue(first) == 50.0f);
+        CHECK(canvas.getArea(first).y == doctest::Approx(row.y - 30.0f));
+
+        // Sideways moves it, and so does only pressing it
+        menu.run(Menu::pointAt({ start.x, start.y + 30.0f }, true));
+        menu.run(Menu::pointAt({ start.x, start.y + 70.0f }, true));
+        menu.run(Menu::pointAt({ start.x, start.y + 70.0f }, false));
+        menu.run(Menu::pointAt(start, true));
+        CHECK(canvas.getValue(first) == 50.0f);
+        menu.run(Menu::pointAt({ start.x + 12.0f, start.y + 3.0f }, true));
+        CHECK(canvas.getValue(first) > 80.0f);
+        menu.run(Menu::pointAt({ start.x + 12.0f, start.y + 3.0f }, false));
+        menu.run(Menu::pointAt({ start.x - 60.0f, start.y }, true));
+        menu.run(Menu::pointAt({ start.x - 60.0f, start.y }, false));
+        CHECK(canvas.getValue(first) < 80.0f);
+        CHECK(canvas.getArea(first).y == doctest::Approx(row.y));
+    }
+
     TEST_CASE("a canvas comes and goes with its animations")
     {
         Menu menu;

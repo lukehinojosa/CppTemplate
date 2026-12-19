@@ -148,7 +148,7 @@ namespace ui
         mIsUsingPointer = false;
         if (mIsShown && !mIsWaiting)
         {
-            usePointer(input);
+            usePointer(input, dt);
             if (isTyping())
             {
                 useTyping(input.typing, dt);

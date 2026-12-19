@@ -47,7 +47,7 @@ namespace engine
         mCamera.position = { 0.0f, 6.0f, 14.0f };
         mCamera.target = { 0.0f, 1.0f, 0.0f };
         mCamera.up = { 0.0f, 1.0f, 0.0f };
-        mCamera.fovy = 45.0f;
+        mCamera.fovy = mConfig.fieldOfView;
         mCamera.projection = Projection::PERSPECTIVE;
     }
 
@@ -203,6 +203,17 @@ namespace engine
         }
     }
 
+    void Game::updateGame(double frameDt)
+    {
+        const double alpha = mAccumulator / getFixedDt();
+        mScenes.update(frameDt, alpha);
+        onUpdate(frameDt, alpha);
+        if (mFieldOfView.isOn && mCamera.projection == Projection::PERSPECTIVE)
+        {
+            mCamera.fovy = mFieldOfView.update(mSettings.getNumber(setting::FIELD_OF_VIEW), (float)frameDt);
+        }
+    }
+
     void Game::frame()
     {
         if (!CORE_ASSERT(IsWindowReady()) || !CORE_ASSERT(mConfig.fixedHz > 0.0))
@@ -229,9 +240,7 @@ namespace engine
 
         const int steps = runFixedSteps(frameDt);
         mProfiler.lap("steps");
-        const double alpha = mAccumulator / getFixedDt();
-        mScenes.update(frameDt, alpha);
-        onUpdate(frameDt, alpha);
+        updateGame(frameDt);
         updateSound((float)frameDt);
         mProfiler.lap("update");
         adjustResolution();
@@ -564,7 +573,8 @@ namespace engine
         }
         moveViewsToScene(window);
         drawViews(0, mViews.size(), false);
-        if (!mScreenEffects.show(mSceneTarget.finish(), mSceneTarget.getPart(), mLook))
+        const View wholeView = mViews.size() == 1 ? getMainView() : View{};
+        if (!mScreenEffects.show(mSceneTarget.finish(), mSceneTarget.getPart(), mLook, mViews.size() == 1 ? &wholeView : nullptr))
         {
             mConfig.quality.hasScreenEffects = false; // Only this frame is lost
         }

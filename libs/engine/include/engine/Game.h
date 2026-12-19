@@ -10,6 +10,7 @@
 #include "Color.h"
 #include "Display.h"
 #include "DrawTarget.h"
+#include "FieldOfView.h"
 #include "FrameProfiler.h"
 #include "FrameRatePicker.h"
 #include "Gizmos.h"
@@ -41,6 +42,7 @@ namespace engine
         bool altEnter = true; // Fills the screen, or goes back to a window, on a computer
         bool resizable = true;
         bool msaa = true; // Smooth edges in 2D; 3D goes by Quality::edgeSamples
+        float fieldOfView = 45.0f; // Degrees from top to bottom, until the player chooses another
         Quality quality{}; // What it starts with; see Game::setQuality()
         bool audio = true;
         float masterVolume = 1.0f;
@@ -115,6 +117,8 @@ namespace engine
         const Quality& getQuality() const { return mConfig.quality; }
         // How the 3D scene is shown, such as its bloom; change it whenever you like
         ScreenLook& getLook() { return mLook; }
+        // Widens or narrows how much getCamera() sees of what the player chose, at any moment
+        FieldOfView& getFieldOfView() { return mFieldOfView; }
         // What getCamera() sees in the whole window, for Lighting::renderNooks(). Empty in a headset.
         View getMainView() const;
         // What it is until the player chooses a level themselves; see setting::QUALITY
@@ -161,6 +165,7 @@ namespace engine
         void adjustFrameRate();
         void resetResolution(int framesToSettle);
         void adjustResolution();
+        void updateGame(double frameDt);
         void draw();
         // Draws the window's views, at another resolution or smoothness if the quality asks for it
         void drawWindowViews();
@@ -195,6 +200,7 @@ namespace engine
         SceneTarget mSceneTarget;
         ScreenEffects mScreenEffects;
         ScreenLook mLook;
+        FieldOfView mFieldOfView;
         Settings mSettings;
         int mSettingsVersion = 0; // Applied last, as are these
         int mUsedLevel = 0;

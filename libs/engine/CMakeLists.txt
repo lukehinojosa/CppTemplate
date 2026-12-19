@@ -5,6 +5,7 @@ add_library(engine STATIC
     src/CrashNotes.cpp
     src/CrashReports.cpp
     src/Display.cpp
+    src/FieldOfView.cpp
     src/FileWatcher.cpp
     src/LiveReload.cpp
     src/DrawTarget.cpp
@@ -16,6 +17,7 @@ add_library(engine STATIC
     src/Atmosphere.cpp
     src/Cascades.cpp
     src/Clouds.cpp
+    src/CloudFronts.cpp
     src/CloudMap.cpp
     src/CloudNoise.cpp
     src/CloudSky.cpp

@@ -1,0 +1,15 @@
+# The wind example's settings: edit and re-run, no rebuild needed.
+
+graphics:
+  quality: high # low, medium or high
+
+# What it's like to begin with. The panel changes all of it.
+start:
+  spot: 0 # 0 in the open, 1 in the leafy wood, 2 among the pines, 3 by the reeds, 4 under the wires and 5 in the shed
+  wind: 8 # Metres a second
+  height: 0 # Metres above the sea, where the air is thinner
+  hood: false
+  shows_panel: true
+
+vr:
+  enabled: false # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)

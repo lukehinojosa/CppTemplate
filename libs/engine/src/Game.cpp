@@ -493,20 +493,26 @@ namespace engine
         }
     }
 
-    void Game::placeEars()
+    Ears Game::getEars() const
     {
         if (mHeadset.isShown())
         {
-            const Pose head = mHeadset.getHead();
-            mAudio.setListener(head.position, rotate({ 0.0f, 0.0f, -1.0f }, head.orientation), rotate({ 0.0f, 1.0f, 0.0f }, head.orientation));
-            return;
+            // From where the camera is now, so a teleport this frame moves the ears at once rather than next frame
+            const Pose head = toWorld(playerSpaceOf(mCamera), mHeadset.getHeadInSpace());
+            return { head.position, rotate({ 0.0f, 0.0f, -1.0f }, head.orientation), rotate({ 0.0f, 1.0f, 0.0f }, head.orientation) };
         }
         const Vector3 forward = mCamera.target - mCamera.position;
         // Nothing sensible to hear from a camera looking straight along its own up
-        if (length(cross(forward, mCamera.up)) > 0.0f)
-        {
-            mAudio.setListener(mCamera.position, forward, mCamera.up);
-        }
+        const bool isSensible = length(cross(forward, mCamera.up)) > 0.0f;
+        CORE_ASSERT(std::isfinite(mCamera.position.x));
+        return isSensible ? Ears{ mCamera.position, normalize(forward), mCamera.up } : Ears{ mCamera.position, { 0.0f, 0.0f, -1.0f }, { 0.0f, 1.0f, 0.0f } };
+    }
+
+    void Game::placeEars()
+    {
+        const Ears ears = getEars();
+        CORE_ASSERT(length(ears.forward) > 0.0f);
+        mAudio.setListener(ears.position, ears.forward, ears.up);
     }
 
     int Game::runFixedSteps(double frameDt)

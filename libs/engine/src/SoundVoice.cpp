@@ -45,6 +45,47 @@ namespace engine
         }
     }
 
+    LiveSamples::LiveSamples(Fill fill, int sampleRate) : mFill(std::move(fill))
+    {
+        CORE_ASSERT(sampleRate > 0);
+        CORE_ASSERT(mFill != nullptr);
+        mSamples.sampleRate = sampleRate;
+        mSamples.values.resize((std::size_t)((float)sampleRate * KEPT));
+    }
+
+    void LiveSamples::makeUpTo(double place)
+    {
+        constexpr long long AHEAD = 3; // Past the place, for what's read between samples
+        const long long size = (long long)mSamples.values.size();
+        const long long wanted = (long long)std::floor(place) + AHEAD;
+        CORE_ASSERT(size > 0);
+        // Whatever is further back than it keeps would only be written over again
+        mMade = std::max(mMade, wanted - size);
+        for (int pieces = 0; mMade < wanted && pieces < 64; pieces++)
+        {
+            const long long at = mMade % size;
+            const long long count = std::min({ wanted - mMade, size - at, 2048LL });
+            mFill(mSamples.values.data() + at, (unsigned int)count);
+            mMade += count;
+        }
+        CORE_ASSERT(mMade >= wanted || size < 2048);
+    }
+
+    void LiveSamples::moveBack(double by)
+    {
+        const long long size = (long long)mSamples.values.size();
+        const long long back = std::llround(by);
+        CORE_ASSERT(back % size == 0);
+        mMade -= back;
+    }
+
+    void LiveSamples::restart()
+    {
+        std::fill(mSamples.values.begin(), mSamples.values.end(), 0.0f);
+        mMade = 0;
+        CORE_ASSERT(!mSamples.values.empty());
+    }
+
     void SoundVoice::Ear::set(float newVolume, float newDelay, float newBrightness)
     {
         CORE_ASSERT(std::isfinite(newVolume) && newVolume >= 0.0f);
@@ -229,6 +270,10 @@ namespace engine
             begin();
         }
         const Piece piece = advance(frames, sampleRate);
+        if (pLive)
+        {
+            pLive->makeUpTo(place);
+        }
         Piece straight = piece;
         straight.follow = 1.0f; // Which side it's on can't lag behind a turning head
         mixEar(ears[0], straight, pOut, 2);
@@ -249,7 +294,12 @@ namespace engine
         const double kept = std::ceil((double)((LONGEST_ECHO + LONGEST_TRAVEL + 0.01f) * MOST_PITCH) * (double)pSamples->sampleRate / size) * size;
         if (isLooping && place >= kept + size * 2.0)
         {
+            const double was = place;
             place = std::fmod(place, size) + kept + size;
+            if (pLive)
+            {
+                pLive->moveBack(was - place);
+            }
         }
         if (state.load(std::memory_order_relaxed) == State::STOPPING || (!isLooping && place > size + after))
         {

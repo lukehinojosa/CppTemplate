@@ -25,7 +25,6 @@ namespace
     constexpr float HIGHEST = 400000.0f; // Metres, where space stations are
     constexpr float HIGH_WIND_TURN = 30.0f; // Degrees
     constexpr float HIGHEST_LEAF = 60.0f;
-    constexpr float NORMAL_DENSITY = 1.225f;
     constexpr float LOWEST_EYE = 0.6f; // Above the ground
     constexpr float FURTHEST_FOG = 20000.0f; // Metres it can be seen through, at either end of the slider
     constexpr float NEAREST_FOG = 60.0f;
@@ -84,7 +83,8 @@ void OutdoorsGame::onInit()
     mClouds.layers = { engine::makeHeapClouds(), engine::makeWispClouds() };
     mLighting.lights.resize(1);
     addEffects();
-    if (!mNoise.start())
+    mValley.addTo(mNoise);
+    if (!mNoise.start(getAudio()))
     {
         engine::logWarning("No sound, so the wind can't be heard");
     }
@@ -248,6 +248,8 @@ void OutdoorsGame::onOriginMoved(Vector3 by)
 {
     CORE_ASSERT(engine::length(by) > 0.0f);
     mWind.moveOrigin(by);
+    mNoise.moveOrigin(by);
+    mLastEye -= by;
     mClouds.moveOrigin(by);
     mEffects.moveOrigin(by);
     mLighting.moveOrigin(by);
@@ -445,7 +447,6 @@ void OutdoorsGame::moveCamera(float dt)
 void OutdoorsGame::blow(float dt)
 {
     const engine::Camera3D& camera = getCamera();
-    const Vector3 right = normalize(cross(normalize(camera.target - camera.position), camera.up));
     CORE_ASSERT(dt >= 0.0f);
     mWind.update(dt);
     mLighting.mist.update(dt, mWind);
@@ -453,9 +454,16 @@ void OutdoorsGame::blow(float dt)
     mValley.update(mWind, dt);
     mClouds.update(dt, mWind);
     const Vector3 air = mWind.getAt(camera.position);
-    // Thin air makes less of a noise
-    const float thickness = mAir.getAir(camera.position.y - mAir.floor).density / NORMAL_DENSITY;
-    mNoise.update(air, right, mHud.getValue(mVolume) / 100.0f * std::min(thickness, 1.0f));
+    const engine::Ears ears = getEars();
+    engine::WindListener listener;
+    listener.position = ears.position;
+    listener.forward = ears.forward;
+    listener.up = ears.up;
+    // A jump to somewhere else isn't flying there
+    listener.hasJumped = distance(camera.position, mLastEye) > 200.0f;
+    mLastEye = camera.position;
+    mNoise.settings.volume = mHud.getValue(mVolume) / 100.0f;
+    mNoise.update(dt, mWind, listener, mAir.getAir(std::max(camera.position.y - mAir.floor, 0.0f)));
     // Leaves come from upwind, so they blow past
     Vector3 leaves = camera.position + Vector3{ 0.0f, 2.5f, 0.0f } - air * 2.0f;
     leaves.y = std::min(leaves.y, mValley.getHeight(leaves.x, leaves.z) + HIGHEST_LEAF);

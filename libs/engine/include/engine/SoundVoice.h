@@ -2,6 +2,7 @@
 
 #include <array>
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <span>
 #include <vector>
@@ -35,6 +36,8 @@ namespace engine
         Playback playback = Playback::ONCE;
         SoundGroup group = SoundGroup::EFFECTS;
     };
+
+    class LiveSamples;
 
     // One sound that's playing, for SoundField. The game's thread says how it should sound and the audio thread plays it,
     // and neither waits for the other.
@@ -108,6 +111,7 @@ namespace engine
 
         // The game's own
         std::shared_ptr<const Samples> pSamples;
+        std::shared_ptr<LiveSamples> pLive; // Or these, for one made as it plays
         PlacedSound sound;
         acoustics::Bands left = { 1.0f, 1.0f, 1.0f }; // Of it after walls, eased so it isn't sudden
         float away = 0.0f; // Metres, the straight way
@@ -139,5 +143,30 @@ namespace engine
         void mixEar(Ear& ear, const Piece& piece, float* pOut, std::size_t stride) const;
         void mixLate(const Piece& piece, float* pOut);
         void mixEcho(Echo& echo, const Piece& piece, float* pOut) const;
+    };
+
+    // Samples made as they play, such as by a NoiseMaker, for SoundField::start(). They're kept for a few seconds, so
+    // echoes and sound that takes time to arrive can still find them. Its function runs on the audio thread.
+    class LiveSamples
+    {
+    public:
+        using Fill = std::function<void(float* pOut, unsigned int frames)>; // One channel
+
+        static constexpr float KEPT = 4.2f; // Seconds, past the longest that a sound and its echoes take
+
+        LiveSamples(Fill fill, int sampleRate);
+
+        // Makes them up to a place, which is counted in samples since it began
+        void makeUpTo(double place);
+        // When that place starts again further back, by this many
+        void moveBack(double by);
+        // Before it starts again from silence
+        void restart();
+        const SoundVoice::Samples& getSamples() const { return mSamples; }
+
+    private:
+        Fill mFill;
+        SoundVoice::Samples mSamples;
+        long long mMade = 0;
     };
 }

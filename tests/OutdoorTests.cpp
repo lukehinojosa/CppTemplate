@@ -15,7 +15,6 @@
 #include <engine/Sky.h>
 #include <engine/SkyPicture.h>
 #include <engine/Wind.h>
-#include <engine/WindNoise.h>
 #include <engine/WorldPlace.h>
 
 using engine::Vector3;
@@ -94,19 +93,6 @@ namespace
             pixels[i] = { 32, 32, 32, 128 }; // Darker ground
         }
         return pixels;
-    }
-
-    float measureLoudness(engine::WindNoise& noise, int ear)
-    {
-        std::vector<float> samples(88200);
-        noise.fill(samples.data(), 44100); // To settle
-        noise.fill(samples.data(), 44100);
-        float total = 0.0f;
-        for (std::size_t i = (std::size_t)ear; i < samples.size(); i += 2)
-        {
-            total += samples[i] * samples[i];
-        }
-        return std::sqrt(total / 44100.0f);
     }
 }
 
@@ -368,27 +354,4 @@ TEST_CASE("A sky is brighter towards a low sun, and darker at night")
     // The same as the three colours say
     const engine::Surroundings around = sky.getSurroundings({ 0.2f, 1.0f, 0.0f });
     CHECK(sky.look(up, { 0.6f, 0.8f, 0.0f }).z == doctest::Approx(around.above.z).epsilon(0.05));
-}
-
-TEST_CASE("Wind noise grows with the wind, is loudest in the ear it blows into, and never too loud")
-{
-    const Vector3 right = { 1.0f, 0.0f, 0.0f };
-    std::array<float, 4> loudness{};
-    const std::array<float, 4> speeds = { 0.0f, 4.0f, 10.0f, 20.0f };
-    for (std::size_t i = 0; i < speeds.size(); i++)
-    {
-        engine::WindNoise noise;
-        noise.update({ 0.0f, 0.0f, speeds[i] }, right, 1.0f);
-        loudness[i] = measureLoudness(noise, 0);
-    }
-    CHECK(loudness[0] == doctest::Approx(0.0f));
-    CHECK(loudness[1] > 0.0005f);
-    CHECK(loudness[2] > loudness[1] * 1.5f);
-    CHECK(loudness[3] > loudness[2] * 1.5f);
-    CHECK(loudness[3] < 0.5f);
-
-    engine::WindNoise fromRight;
-    fromRight.update({ -12.0f, 0.0f, 0.0f }, right, 1.0f);
-    const float left = measureLoudness(fromRight, 0);
-    CHECK(measureLoudness(fromRight, 1) > left * 1.5f);
 }

@@ -82,6 +82,7 @@ private:
     engine::Wind mWind;
     engine::Clouds mClouds;
     engine::WindNoise mNoise;
+    engine::Vector3 mLastEye{}; // For how fast the listener goes through the air
     engine::Effects mEffects;
     engine::EffectHandle mLeaves;
     engine::FlyCamera mFlyCamera;

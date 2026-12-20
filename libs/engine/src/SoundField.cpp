@@ -30,6 +30,9 @@ namespace engine
         constexpr float FAR_OFF = 34.0f; // Metres, or a tenth of a second
         constexpr float MOVED_ON = 5.0f; // Metres that make a place sound different
         constexpr float STAYS_TRACED = 1.5f; // How much louder another has to be to take its place
+        constexpr float COVERED_BRIGHTNESS = 2500.0f;
+        constexpr float COVERED_VOLUME = 0.7f;
+        constexpr float SURROUNDINGS_COUNT = 0.1f; // Wind and the like matter less for echoes, as they come from everywhere
 
         // Brightness is heard by how many times over it is, so it's mixed that way too
         float mixBrightness(float from, float to, float amount)
@@ -115,6 +118,11 @@ namespace engine
 
     SoundHandle SoundField::start(std::shared_ptr<const Samples> pSamples, const PlacedSound& sound)
     {
+        return begin(std::move(pSamples), nullptr, sound);
+    }
+
+    SoundHandle SoundField::begin(std::shared_ptr<const Samples> pSamples, std::shared_ptr<LiveSamples> pLive, const PlacedSound& sound)
+    {
         if (!CORE_ASSERT(pSamples != nullptr && !pSamples->values.empty() && pSamples->sampleRate > 0) || !CORE_ASSERT(sound.pitch > 0.0f))
         {
             return {};
@@ -127,6 +135,11 @@ namespace engine
                 continue;
             }
             voice.pSamples = std::move(pSamples);
+            voice.pLive = std::move(pLive);
+            if (voice.pLive)
+            {
+                voice.pLive->restart();
+            }
             voice.sound = sound;
             voice.left = { 1.0f, 1.0f, 1.0f };
             voice.aside = {};
@@ -154,6 +167,21 @@ namespace engine
             return { voice.id };
         }
         return {};
+    }
+
+    SoundHandle SoundField::start(std::shared_ptr<LiveSamples> pLive, const PlacedSound& sound)
+    {
+        if (!CORE_ASSERT(pLive != nullptr))
+        {
+            return {};
+        }
+        const Samples& samples = pLive->getSamples();
+        CORE_ASSERT((float)samples.values.size() >= (SoundVoice::LONGEST_ECHO + SoundVoice::LONGEST_TRAVEL) * (float)samples.sampleRate);
+        PlacedSound looped = sound;
+        looped.playback = Playback::LOOP;
+        // Read through, and kept as long as, the live samples
+        std::shared_ptr<const Samples> pRing(pLive, &samples);
+        return begin(std::move(pRing), std::move(pLive), looped);
     }
 
     void SoundField::stop(SoundHandle handle)
@@ -231,6 +259,14 @@ namespace engine
         return (std::size_t)std::count_if(mVoices.begin(), mVoices.end(), isGoing);
     }
 
+    void SoundField::setCovered(float amount)
+    {
+        if (CORE_ASSERT(std::isfinite(amount)))
+        {
+            mCovered = std::clamp(amount, 0.0f, 1.0f);
+        }
+    }
+
     void SoundField::setDoppler(float amount)
     {
         if (CORE_ASSERT(std::isfinite(amount)))
@@ -291,8 +327,9 @@ namespace engine
         {
             const float far = std::max(i == 0 ? side : -side, 0.0f); // How far round the head it has to come
             float bright = std::min(brightness, mixBrightness(BRIGHT, FAR_EAR_BRIGHTNESS, far));
+            bright = std::min(bright, mixBrightness(BRIGHT, COVERED_BRIGHTNESS, mCovered));
             bright = std::min(bright, mixBrightness(BRIGHT, BEHIND_BRIGHTNESS, behind));
-            ears[i].set(volume * lerp(1.0f, FAR_EAR_VOLUME, far), delay + ACROSS_HEAD * far, bright);
+            ears[i].set(volume * lerp(1.0f, FAR_EAR_VOLUME, far) * lerp(1.0f, COVERED_VOLUME, mCovered), delay + ACROSS_HEAD * far, bright);
         }
     }
 
@@ -334,7 +371,8 @@ namespace engine
         const float volume = std::min(tone.volume * voice.sound.fullWithin, LOUDEST_ECHO) * fade(away, voice.sound.fullWithin, voice.sound.silentPast);
         CORE_ASSERT(after >= 0.0f);
         CORE_ASSERT(volume >= 0.0f);
-        voice.late.set(volume * getLevel(voice) * mEchoes, std::min(after / acoustics::SOUND_SPEED, SoundVoice::LONGEST_ECHO), tone.brightness);
+        const float brightness = std::min(tone.brightness, mixBrightness(BRIGHT, COVERED_BRIGHTNESS, mCovered));
+        voice.late.set(volume * getLevel(voice) * mEchoes * lerp(1.0f, COVERED_VOLUME, mCovered), std::min(after / acoustics::SOUND_SPEED, SoundVoice::LONGEST_ECHO), brightness);
     }
 
     void SoundField::hear(SoundVoice& voice, const acoustics::Heard* pHeard, float dt) const
@@ -437,7 +475,8 @@ namespace engine
             const float away = distance(voice.sound.position, mEars);
             if (isGoing(voice) && voice.id != 0 && voice.sound.volume > 0.0f && away < voice.sound.silentPast)
             {
-                const float loudness = getLevel(voice) * findVolume(away, voice.sound.fullWithin, voice.sound.silentPast);
+                const float counts = voice.sound.group == SoundGroup::SURROUNDINGS ? SURROUNDINGS_COUNT : 1.0f;
+                const float loudness = getLevel(voice) * findVolume(away, voice.sound.fullWithin, voice.sound.silentPast) * counts;
                 CORE_ASSERT(!candidates.isFull());
                 (void)candidates.push({ &voice, loudness * (mSpace.find(voice.id) != nullptr ? STAYS_TRACED : 1.0f) }); // There's room for all
             }
@@ -544,6 +583,7 @@ namespace engine
             else if (state == SoundVoice::State::DONE)
             {
                 voice.pSamples.reset();
+                voice.pLive.reset();
                 voice.id = 0;
                 voice.state.store(SoundVoice::State::FREE, std::memory_order_release);
             }

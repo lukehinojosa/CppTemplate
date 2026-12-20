@@ -92,10 +92,14 @@ void Valley::plant(const engine::Lighting& lighting, bool isSmall)
         if (i % 4 == 0 && far < 110.0f && slope < 0.9f)
         {
             reeds.push_back(copy);
+            mWindThings.push_back(engine::makeReeds({ x, height, z }, 0.45f * size, 1.3f * size));
         }
         else if (far > CLEARING && !isNearMill && slope < 2.2f && grove > -0.35f)
         {
-            (any(random) < 0.3f + height / 45.0f ? pines : broadleaves).push_back(copy);
+            const bool isPine = any(random) < 0.3f + height / 45.0f;
+            (isPine ? pines : broadleaves).push_back(copy);
+            const Vector3 foot = { x, height, z };
+            mWindThings.push_back(isPine ? engine::makeNeedleTree(foot, 7.4f * size) : engine::makeLeafyTree(foot, 7.0f * size));
         }
     }
     mPines.load(engine::Mesh(makePine()), lighting);
@@ -108,6 +112,17 @@ void Valley::plant(const engine::Lighting& lighting, bool isSmall)
     mReeds.setSurface({ .roughness = 0.75f, .sway = 5.0f });
     mReeds.setCopies(reeds);
     CORE_ASSERT(mPines.getCount() > 0);
+}
+
+void Valley::addTo(engine::WindNoise& noise) const
+{
+    CORE_ASSERT(!mWindThings.empty());
+    for (engine::WindThing thing : mWindThings)
+    {
+        thing.place += mPlace;
+        (void)noise.add(thing); // Nothing moves it later
+    }
+    CORE_ASSERT(noise.getCount() >= mWindThings.size());
 }
 
 Vector3 Valley::getFire() const

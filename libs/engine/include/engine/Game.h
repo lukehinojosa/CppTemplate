@@ -28,6 +28,14 @@
 
 namespace engine
 {
+    // Where the player hears from
+    struct Ears
+    {
+        Vector3 position{};
+        Vector3 forward = { 0.0f, 0.0f, -1.0f };
+        Vector3 up = { 0.0f, 1.0f, 0.0f };
+    };
+
     struct GameConfig
     {
         std::string title = "CppTemplate";
@@ -114,6 +122,8 @@ namespace engine
         const View& getView() const;
         InputSystem& getInput() { return mInput; }
         Headset& getHeadset() { return mHeadset; }
+        // The head in a headset, so turning it counts, and otherwise the camera. Either follows the camera at once.
+        Ears getEars() const;
         // The panel in front of the player with the menus on it, while the headset is shown
         HeadsetPanel& getHeadsetPanel() { return mPanel; }
         AudioManager& getAudio() { return mAudio; }

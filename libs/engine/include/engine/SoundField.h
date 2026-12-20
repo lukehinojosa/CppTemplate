@@ -41,6 +41,8 @@ namespace engine
 
         // Keeps the samples until it's done with them
         SoundHandle start(std::shared_ptr<const Samples> pSamples, const PlacedSound& sound);
+        // One made as it plays, such as wind. It plays until it's stopped, and starts over from silence each time.
+        SoundHandle start(std::shared_ptr<LiveSamples> pLive, const PlacedSound& sound);
         // A handle whose sound has ended is harmless in all of these
         void stop(SoundHandle handle);
         void stopAll();
@@ -71,6 +73,9 @@ namespace engine
         // headphones. 0 is true to life and 1 makes most of them nearly as loud as the sound.
         void setBounces(float amount);
 
+        // Something over the ears, such as a hood, from 0 to 1. It dulls everything else.
+        void setCovered(float amount);
+
         // Where the ears are
         void setListener(Vector3 position, Vector3 forward, Vector3 up);
         // See GameConfig::originReach; Game does this. Walls that were given to it have to be given again.
@@ -90,6 +95,7 @@ namespace engine
     private:
         static constexpr unsigned int PIECE = 1024; // Frames mixed in one go
 
+        SoundHandle begin(std::shared_ptr<const Samples> pSamples, std::shared_ptr<LiveSamples> pLive, const PlacedSound& sound);
         SoundVoice* find(SoundHandle handle);
         const SoundVoice* find(SoundHandle handle) const;
         float getLevel(const SoundVoice& voice) const;
@@ -120,6 +126,7 @@ namespace engine
         float mEchoes = 1.0f;
         bool mHasTravelTime = true;
         float mDoppler = 1.0f;
+        float mCovered = 0.0f;
         float mBounces = 0.0f;
         EchoTracing mTracing = EchoTracing::PROCESSOR;
         unsigned int mNextId = 1;

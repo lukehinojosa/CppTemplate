@@ -119,6 +119,8 @@ add_library(engine STATIC
     src/View.cpp
     src/Wind.cpp
     src/WorldPlace.cpp
+    src/AirNoise.cpp
+    src/NoiseMaker.cpp
     src/WindNoise.cpp
 )
 target_include_directories(engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

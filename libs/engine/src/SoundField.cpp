@@ -247,6 +247,19 @@ namespace engine
         }
     }
 
+    void SoundField::moveOrigin(Vector3 by)
+    {
+        CORE_ASSERT(std::isfinite(length(by)));
+        mEars -= by;
+        for (SoundVoice& voice : mVoices)
+        {
+            voice.sound.position -= by;
+            voice.before -= by;
+            voice.heardFrom -= by;
+        }
+        CORE_ASSERT(std::isfinite(length(mEars)));
+    }
+
     void SoundField::setListener(Vector3 position, Vector3 forward, Vector3 up)
     {
         const Vector3 right = cross(forward, up);

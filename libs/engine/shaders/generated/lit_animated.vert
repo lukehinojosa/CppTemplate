@@ -1,4 +1,4 @@
-// Made from lit_animated.vert.hlsl by tools/build_shaders.py; edit that file instead. 4ff5979eb3ad537a
+// Made from lit_animated.vert.hlsl by tools/build_shaders.py; edit that file instead. 3e637db15b602f76
 uniform mat4 mvp;
 uniform mat4 matModel;
 uniform mat4 matNormal;
@@ -14,8 +14,8 @@ layout(location = 7) in vec4 vertexBoneIndices;
 layout(location = 8) in vec4 vertexBoneWeights;
 out vec3 pass_TEXCOORD0;
 out vec2 pass_TEXCOORD1;
-out vec4 pass_TEXCOORD2;
-out vec3 pass_TEXCOORD3;
+INSIDE out vec4 pass_TEXCOORD2;
+INSIDE out vec3 pass_TEXCOORD3;
 out vec4 pass_TEXCOORD4;
 out vec2 pass_TEXCOORD5;
 

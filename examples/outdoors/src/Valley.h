@@ -17,13 +17,19 @@ public:
     // Anywhere, such as for shadows
     void draw(const engine::Lighting& lighting);
 
-    float getHeight(float x, float z) const { return mGround.getHeight(x, z); }
+    // Where its middle is now, which changes as the start of everyone's numbers does
+    void moveTo(engine::Vector3 place) { mPlace = place; }
+
+    // These are all where things are now, too
+    float getHeight(float x, float z) const { return mPlace.y + mGround.getHeight(x - mPlace.x, z - mPlace.z); }
     // Where the fire burns
     engine::Vector3 getFire() const;
     // The middle of the mill's sails
     engine::Vector3 getHub() const;
 
 private:
+    engine::Vector3 getCamp() const;
+    engine::Vector3 getAxle() const;
     void plant(const engine::Lighting& lighting, bool isSmall);
     void drawMill(const engine::Lighting& lighting) const;
     void drawCamp(const engine::Lighting& lighting) const;
@@ -38,6 +44,7 @@ private:
     engine::Mesh mTower;
     engine::Mesh mRoof;
     engine::Mesh mLog;
+    engine::Vector3 mPlace{};
     float mFacing = 0.0f; // Radians, for the mill's cap
     float mTurned = 0.0f;
     float mTurning = 0.0f; // Radians a second

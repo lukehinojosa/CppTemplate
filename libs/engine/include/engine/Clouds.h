@@ -60,6 +60,8 @@ namespace engine
         void setSeed(std::uint32_t seed);
         // Once a frame. Each layer drifts with the wind at its height, and changes by itself.
         void update(float dt, const Wind& wind);
+        // See Game::onOriginMoved()
+        void moveOrigin(Vector3 by);
 
         // About how much sunlight gets through them to a place, from 0 to 1
         float getSunlight(Vector3 place, Vector3 sunDirection) const;

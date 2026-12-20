@@ -41,6 +41,7 @@ namespace engine
         void unload();
         // Gives back the memory for its pictures, until it's used again
         void rest();
+        void moveOrigin(Vector3 by) { mBefore = makeTranslation(by) * mBefore; }
         [[nodiscard]] RayScene& getScene() { return *mpScene; }
 
         // Between these, draw everything solid as that view sees it, with these shaders. False when there's no view.

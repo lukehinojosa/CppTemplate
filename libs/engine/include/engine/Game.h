@@ -24,6 +24,7 @@
 #include "Settings.h"
 #include "SoundRays.h"
 #include "View.h"
+#include "WorldPlace.h"
 
 namespace engine
 {
@@ -39,6 +40,9 @@ namespace engine
         int targetFps = 0; // 0 goes at the screen's own rate, with vsync
         WindowMode windowMode = WindowMode::WINDOW; // Until the player chooses another
         bool keepsSettings = true; // Saves what the player changes in getSettings(), and starts with that next time
+        // Metres the camera gets from where numbers start before they start again beside it, so that nothing shakes far away.
+        // 0 never does. A game that uses it needs onOriginMoved().
+        float originReach = 0.0f;
         bool altEnter = true; // Fills the screen, or goes back to a window, on a computer
         bool resizable = true;
         bool msaa = true; // Smooth edges in 2D; 3D goes by Quality::edgeSamples
@@ -75,6 +79,10 @@ namespace engine
         // Once per frame, right after input is polled and before any scene or fixed step runs
         virtual void onBeginFrame(double /*frameDt*/) {}
 
+        // With GameConfig::originReach, when everything has to be moved back by this much to stay where it is. The camera,
+        // and so the player in a headset, already has been. Between frames, so nothing's seen to move.
+        virtual void onOriginMoved(Vector3 /*by*/) {}
+
         // Called zero or more times per frame with a constant dt
         virtual void onFixedUpdate(double /*dt*/) {}
 
@@ -98,6 +106,10 @@ namespace engine
 
         const GameConfig& getConfig() const { return mConfig; }
         Camera3D& getCamera() { return mCamera; }
+        // Where numbers start now, in the whole world. Add a Vector3 for its place there, or take this from one for where to draw it.
+        const WorldPlace& getOrigin() const { return mOrigin; }
+        // Puts the camera anywhere in the whole world, looking ahead of it, as exactly as if it were near
+        void placeCamera(const WorldPlace& place, Vector3 ahead);
         // For what depends on where it's seen from, such as Lighting::apply(). Only while 3D is being drawn.
         const View& getView() const;
         InputSystem& getInput() { return mInput; }
@@ -166,6 +178,8 @@ namespace engine
         void resetResolution(int framesToSettle);
         void adjustResolution();
         void updateGame(double frameDt);
+        void keepNear();
+        void moveOrigin(Vector3 by);
         void draw();
         // Draws the window's views, at another resolution or smoothness if the quality asks for it
         void drawWindowViews();
@@ -181,6 +195,7 @@ namespace engine
 
         GameConfig mConfig;
         Camera3D mCamera{};
+        WorldPlace mOrigin;
         ViewList mViews;
         View mView; // The one being drawn
         bool mIsDrawingView = false;

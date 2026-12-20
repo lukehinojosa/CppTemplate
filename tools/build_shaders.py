@@ -209,6 +209,8 @@ def tidy(glsl, stage):
     else:
         glsl = re.sub(r"\bin_var_(\w+)", r"pass_\1", glsl)
         glsl = re.sub(r"\bout_var_SV_Target0?\b", "finalColor", glsl)
+    # Each platform's shaderHeader() says whether it can afford this
+    glsl = re.sub(r"^centroid (in|out) ", r"INSIDE \1 ", glsl, flags=re.M)
     return glsl.strip() + "\n"
 
 

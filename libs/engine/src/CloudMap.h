@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "CloudFronts.h"
+#include "engine/Math.h"
 
 namespace engine
 {
@@ -37,6 +38,8 @@ namespace engine
         // in between, and beyond those it's how far it is from changing, for larger weather to add getPush() times itself to.
         void write(std::span<std::uint16_t> halves, std::size_t stride, float part) const;
         float getAt(float x, float y, float part) const; // In whole squares, which repeat
+        // What places have on average, and how far from it nearly all of them are
+        Vector2 measure(float part) const;
         float getPush() const { return mPush; }
         static constexpr float LEAST = -4.0f; // What's written starts from here, and is never less
         [[nodiscard]] bool isMade() const { return !mDamp.empty(); }

@@ -78,10 +78,9 @@ void OutdoorsGame::onInit()
     mSky.nightHorizon = { 44, 58, 92, 255 };
     mValley.build(mLighting, getQuality().hasPlainLight);
     mAir = engine::makeEarthAir();
-    mAir.floor = mValley.getHeight(0.0f, 0.0f) - VALLEY_HEIGHT;
     mAir.ground = engine::toLight(mSky.ground);
     addWinds();
-    mClouds.floor = mAir.floor;
+    setFloors();
     mClouds.layers = { engine::makeHeapClouds(), engine::makeWispClouds() };
     mLighting.lights.resize(1);
     addEffects();
@@ -92,9 +91,7 @@ void OutdoorsGame::onInit()
     addHud();
     const float yaw = engine::toRadians(mStart.yaw);
     const float pitch = engine::toRadians(mStart.pitch);
-    engine::Camera3D& camera = getCamera();
-    camera.position = mStart.eye + Vector3{ 0.0f, mValley.getHeight(mStart.eye.x, mStart.eye.z), 0.0f };
-    camera.target = camera.position + Vector3{ -std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch) };
+    goToStart({ -std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch) });
     CORE_ASSERT(mLighting.lights.size() == 1);
     CORE_ASSERT(mPanel != ui::ROOT);
 }
@@ -218,13 +215,42 @@ void OutdoorsGame::goBack()
     mHud.setValue(mSpace, 0.0f);
     mClimbed = 0.0f;
     mRise = 0.0f;
-    engine::Camera3D& camera = getCamera();
-    const Vector3 ahead = camera.target - camera.position;
-    camera.position = mStart.eye + Vector3{ 0.0f, mValley.getHeight(mStart.eye.x, mStart.eye.z), 0.0f };
-    camera.target = camera.position + ahead;
+    goToStart(getCamera().target - getCamera().position);
     getFieldOfView().finish();
-    CORE_ASSERT(std::isfinite(camera.position.y));
+    CORE_ASSERT(!mIsAway);
+    CORE_ASSERT(mRise == 0.0f);
+}
+
+void OutdoorsGame::goToStart(Vector3 ahead)
+{
+    // Moving the origin moves the valley with it, so the height of its ground is asked for before
+    const Vector3 valley = engine::WorldPlace{} - getOrigin();
+    const float ground = mValley.getHeight(valley.x + mStart.eye.x, valley.z + mStart.eye.z) - valley.y;
+    placeCamera(engine::WorldPlace{} + mStart.eye + Vector3{ 0.0f, ground, 0.0f }, ahead);
+    CORE_ASSERT(std::isfinite(ground));
     CORE_ASSERT(engine::length(ahead) > 0.0f);
+}
+
+void OutdoorsGame::setFloors()
+{
+    // Worked out afresh each time, as adding up many moves would slowly go wrong
+    const Vector3 valley = engine::WorldPlace{} - getOrigin();
+    mValley.moveTo(valley);
+    mLighting.fog.floor = mValley.getHeight(valley.x, valley.z);
+    mAir.floor = mLighting.fog.floor - VALLEY_HEIGHT;
+    mWind.floor = mAir.floor;
+    mClouds.floor = mAir.floor;
+    CORE_ASSERT(std::isfinite(mAir.floor));
+}
+
+void OutdoorsGame::onOriginMoved(Vector3 by)
+{
+    CORE_ASSERT(engine::length(by) > 0.0f);
+    mWind.moveOrigin(by);
+    mClouds.moveOrigin(by);
+    mEffects.moveOrigin(by);
+    mLighting.moveOrigin(by);
+    setFloors();
 }
 
 void OutdoorsGame::fly(float dt)
@@ -297,7 +323,6 @@ void OutdoorsGame::setSun()
 void OutdoorsGame::addWinds()
 {
     // It picks up out of the ground's way, up to the jet stream, and there's none without air
-    mWind.floor = mAir.floor;
     mWind.layers = { { .height = 1000.0f, .speed = 12.0f, .gusts = 0.2f },
                      { .height = 11000.0f, .speed = 45.0f },
                      { .height = 20000.0f, .speed = 10.0f },
@@ -354,13 +379,12 @@ void OutdoorsGame::describeAir()
 void OutdoorsGame::setFog()
 {
     // It's only in the valley, so it goes as they leave it behind
-    const float left = std::clamp(1.0f - (getCamera().position.y - FOG_FADES) / FOG_FADES, 0.0f, 1.0f);
+    const float left = std::clamp(1.0f - (getCamera().position.y - mAir.floor - FOG_FADES) / FOG_FADES, 0.0f, 1.0f);
     const float amount = mHud.getValue(mFog) / 100.0f * left;
     CORE_ASSERT(amount >= 0.0f && amount <= 1.0f);
     engine::Fog& fog = mLighting.fog;
     fog.visibility = amount > 0.0f ? FURTHEST_FOG * std::pow(NEAREST_FOG / FURTHEST_FOG, amount) : 0.0f;
     fog.height = mHud.getValue(mFogHeight);
-    fog.floor = mValley.getHeight(0.0f, 0.0f);
     CORE_ASSERT(fog.height > 0.0f);
 }
 
@@ -407,7 +431,8 @@ void OutdoorsGame::moveCamera(float dt)
     }
     // Over the ground, whichever way they fly. A player in a headset stands on it, as their own height is added.
     const float edge = mIsAway ? FURTHEST : EDGE;
-    Vector3 place = { std::clamp(camera.position.x, -edge, edge), camera.position.y, std::clamp(camera.position.z, -edge, edge) };
+    const Vector3 valley = engine::WorldPlace{} - getOrigin();
+    Vector3 place = { std::clamp(camera.position.x, valley.x - edge, valley.x + edge), camera.position.y, std::clamp(camera.position.z, valley.z - edge, valley.z + edge) };
     place.y = std::max(place.y, mValley.getHeight(place.x, place.z) + (isInHeadset ? 0.0f : LOWEST_EYE));
     camera.target += place - camera.position;
     camera.position = place;
@@ -469,7 +494,7 @@ void OutdoorsGame::onRenderOffscreen()
     mLighting.lightsAtOnce = getQuality().lightsAtOnce;
     mLighting.setReflectionSize(std::min(getQuality().reflectionSize, 512)); // The sky has no small things in it
     mSky.light(mLighting, getCamera().position);
-    mSky.renderClouds(getMainView());
+    mSky.renderClouds(getHeadset().isShown() ? getHeadset().getWideView() : getMainView());
     mEffects.setFog(mLighting.fog, mLighting.sun.direction);
     const Vector3 light = mLighting.surroundings.above + engine::toLight(mLighting.sun.color, mLighting.sun.intensity) * (0.3f * mLighting.cloudShade.atEye);
     const auto toShown = [](float amount) { return (unsigned char)(std::pow(std::clamp(amount, 0.0f, 1.0f), 1.0f / 2.2f) * 255.0f); };

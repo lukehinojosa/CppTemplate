@@ -20,6 +20,7 @@ add_library(engine STATIC
     src/CloudFronts.cpp
     src/CloudMap.cpp
     src/CloudNoise.cpp
+    src/CloudPuffs.cpp
     src/CloudSky.cpp
     src/Fog.cpp
     src/Font.cpp
@@ -113,6 +114,7 @@ add_library(engine STATIC
     src/Unit.cpp
     src/View.cpp
     src/Wind.cpp
+    src/WorldPlace.cpp
     src/WindNoise.cpp
 )
 target_include_directories(engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

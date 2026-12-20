@@ -1,14 +1,18 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <span>
 
 #include <doctest/doctest.h>
 
 #include <engine/Clouds.h>
 #include <engine/Quality.h>
+#include <engine/View.h>
 #include <engine/Wind.h>
 
 #include "../libs/engine/src/CloudFronts.h"
+#include "../libs/engine/src/CloudNoise.h"
+#include "../libs/engine/src/CloudPuffs.h"
 
 using engine::Clouds;
 using engine::Vector3;
@@ -221,4 +225,26 @@ TEST_CASE("Larger weather stays in range, changes slowly, and starts as usual")
         CHECK(least < -0.7f);
         CHECK(most > 0.7f);
     }
+}
+
+TEST_CASE("Cards to fly through are only where there are clouds, the furthest first")
+{
+    engine::CloudPuffs puffs;
+    puffs.setNoise(engine::cloudNoise::make());
+    const engine::View view = engine::makeEyeView({}, {}, {}, {}, { 0.0f, 0.0f, 100.0f, 100.0f });
+    const engine::Matrix toClip = view.view * view.projection;
+    const Vector3 eye = { 0.0f, 1800.0f, 0.0f };
+    const Vector3 sun = { 0.0f, 1.0f, 0.0f };
+
+    Clouds clear = makeClouds(0.0f);
+    clear.update(0.1f, makeWind(5.0f));
+    CHECK(puffs.find(clear, 0, toClip, eye, sun).empty());
+
+    Clouds cloudy = makeClouds(0.9f);
+    cloudy.update(0.1f, makeWind(5.0f));
+    const std::span<const engine::CloudPuffs::Puff> found = puffs.find(cloudy, 0, toClip, eye, sun);
+    CHECK(found.size() > 20);
+    CHECK(puffs.getLayers() > 1.0f);
+    CHECK(std::is_sorted(found.begin(), found.end(), [](const engine::CloudPuffs::Puff& a, const engine::CloudPuffs::Puff& b) { return a.away > b.away; }));
+    CHECK(std::all_of(found.begin(), found.end(), [&puffs](const engine::CloudPuffs::Puff& puff) { return puff.away < puffs.getReach() * 1.2f; }));
 }

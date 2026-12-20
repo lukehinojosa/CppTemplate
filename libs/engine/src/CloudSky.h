@@ -8,6 +8,7 @@
 #include <raylib.h>
 
 #include "CloudFronts.h"
+#include "CloudPuffs.h"
 #include "engine/Clouds.h"
 #include "engine/Fog.h"
 #include "engine/Lighting.h"
@@ -27,7 +28,19 @@ namespace engine
         {
             Vector2 map{}; // In whole maps, from 0 to 1
             Vector2 noise{};
+            Vector2 wide{}; // In many maps
         };
+        // Where a layer's own space is, for CloudPuffs
+        struct Drift
+        {
+            double x = 0.0;
+            double z = 0.0;
+            Vector2 way{};
+            float squeeze = 1.0f;
+            float filled = 0.0f;
+        };
+        static float findWeather(const Clouds& clouds, std::size_t layer, double x, double z);
+        static Drift findDrift(const Clouds& clouds, std::size_t layer);
         static Places findPlaces(const CloudLayer& layer, Vector2 way, double x, double z);
 
         CloudSky() = default;
@@ -54,6 +67,7 @@ namespace engine
         CloudShade light(const Clouds& clouds, const Light& light, Vector3 eye);
         // Also outside of any drawing. Without a view, the whole sky is drawn a little at a time.
         void render(const Clouds& clouds, const View& view);
+        void moveOrigin(Vector3 by);
         // Only flat ones are reflected
         enum class Use
         {
@@ -103,6 +117,11 @@ namespace engine
         void renderView(const View& view);
         void settle(const View& view);
         [[nodiscard]] bool makeKept();
+        [[nodiscard]] bool makePuffs(const View& view);
+        void renderPuffs(const Clouds& clouds, const View& view);
+        void fitPuffs(std::size_t layers);
+        void drawPuffs(std::size_t layer, std::span<const CloudPuffs::Puff> puffs);
+        void showPuffs(const Clouds& clouds, const Mesh& cube, const View& view, float share);
         void renderKept(const Clouds& clouds);
         // Whether the light ones can be drawn and shown now, and how much of them
         [[nodiscard]] bool useLight();
@@ -110,6 +129,11 @@ namespace engine
         // With how much of what's seen is from that picture, as it may be further off when that's little
         [[nodiscard]] bool isLightRight(const Values& from, float share, float most) const;
         [[nodiscard]] bool areLightRight(float most) const;
+        void easeLight();
+        float getLightAcross() const;
+        float getLightLimit() const;
+        float getLightQuickest() const;
+        float getLightSeconds() const;
         [[nodiscard]] bool canStartLight() const;
         void startKept(const Clouds& clouds);
         [[nodiscard]] bool isPieceNeeded(int piece) const;
@@ -129,10 +153,18 @@ namespace engine
 
         Values mNow;
         Light mLight;
+        std::array<CloudPuffs, Clouds::MOST_LAYERS> mPuffs;
+        Shader mPuffShader;
+        Shader mPuffsShownShader;
+        RenderTexture2D mPuffPicture{};
+        Matrix mPuffToClip{};
+        float mPuffPart = 1.0f; // How much of the picture they're drawn in, each way
+        std::size_t mPuffLayers = 0; // How many of the lowest are shown with them, or 0 for none
         Texture2D mMap{};
         Texture2D mNoise{};
         std::vector<std::uint16_t> mHalves;
         double mMapTime = -1.0;
+        std::array<Vector2, Clouds::MOST_LAYERS> mUsual{}; // See CloudMap::measure()
         int mMapChanges = -1;
         // Redraws the shade if it's old, and gives where its corner was then
         void drawShade(const Clouds& clouds);
@@ -182,7 +214,9 @@ namespace engine
         float mPiecesDue = 0.0f;
         bool mHasKept = false;
         bool mIsFirst = false; // Until there are two
-        bool mHasEverKept = false;
+        float mFrameSeconds = 0.0f; // How long frames take, and the least that was lately
+        float mBestSeconds = 0.0f;
+        float mLightEffort = 1.0f; // How much of the quickest the light ones are drawn at
         float mLightShare = 0.0f; // How much of the light ones shows, with flat ones for the rest
         Vector3 mEyePace{}; // Metres a second, without the wind
         bool mIsLight = false; // Whether they're the ones with less detail

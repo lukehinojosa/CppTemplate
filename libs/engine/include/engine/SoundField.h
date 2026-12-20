@@ -73,6 +73,8 @@ namespace engine
 
         // Where the ears are
         void setListener(Vector3 position, Vector3 forward, Vector3 up);
+        // See GameConfig::originReach; Game does this. Walls that were given to it have to be given again.
+        void moveOrigin(Vector3 by);
         // Over every sound at once
         void setLevel(float level) { mLevel = level; }
         // And over each group of them, such as from a menu

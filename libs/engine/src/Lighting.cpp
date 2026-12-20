@@ -702,6 +702,15 @@ namespace engine
         shader.set("bakedRange", isBaked ? pBakedLight->getRange() * ambient : 0.0f);
     }
 
+    void Lighting::moveOrigin(Vector3 by)
+    {
+        CORE_ASSERT(!isCasting());
+        CORE_ASSERT(std::isfinite(length(by)));
+        mEye -= by;
+        mRays.moveOrigin(by);
+        mReflections.moveOrigin(by);
+    }
+
     void Lighting::uploadWind(Shader& shader) const
     {
         CORE_ASSERT(shader.isLoaded());

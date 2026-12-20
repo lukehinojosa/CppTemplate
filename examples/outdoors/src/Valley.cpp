@@ -7,6 +7,8 @@
 #include <random>
 #include <vector>
 
+#include <engine/Transform.h>
+
 #include "Plants.h"
 #include "core/Assert.h"
 
@@ -23,6 +25,7 @@ namespace
     constexpr float MILL_HEIGHT = 9.0f;
     constexpr Vector3 CAMP = { 7.0f, 0.0f, 4.0f };
     constexpr float SAIL = 5.4f;
+    constexpr float OUT_OF_SIGHT = 6000.0f; // Metres off
 
     Matrix turnBy(Vector3 axis, float angle)
     {
@@ -109,10 +112,20 @@ void Valley::plant(const engine::Lighting& lighting, bool isSmall)
 
 Vector3 Valley::getFire() const
 {
-    return { CAMP.x, mGround.getHeight(CAMP.x, CAMP.z) + 0.15f, CAMP.z };
+    return mPlace + getCamp();
 }
 
 Vector3 Valley::getHub() const
+{
+    return mPlace + getAxle();
+}
+
+Vector3 Valley::getCamp() const
+{
+    return { CAMP.x, mGround.getHeight(CAMP.x, CAMP.z) + 0.15f, CAMP.z };
+}
+
+Vector3 Valley::getAxle() const
 {
     const Vector3 out = { std::cos(mFacing), 0.0f, std::sin(mFacing) };
     return Vector3{ MILL.x, mGround.getHeight(MILL.x, MILL.z) + MILL_HEIGHT + 0.5f, MILL.z } + out * 2.4f;
@@ -156,7 +169,7 @@ void Valley::drawMill(const engine::Lighting& lighting) const
     };
     drawBox({ 1.1f, 2.0f, 0.12f }, engine::makeTranslation(foot + Vector3{ 0.0f, 1.9f, 2.48f }), wood);
     // Made with the axle along z, then turned to face the wind
-    const Matrix cap = turnBy(UP, std::numbers::pi_v<float> / 2.0f - mFacing) * engine::makeTranslation(getHub());
+    const Matrix cap = turnBy(UP, std::numbers::pi_v<float> / 2.0f - mFacing) * engine::makeTranslation(getAxle());
     drawBox({ 0.24f, 0.24f, 2.6f }, engine::makeTranslation({ 0.0f, 0.0f, -1.1f }) * cap, wood);
     for (int i = 0; i < 4; i++)
     {
@@ -172,7 +185,7 @@ void Valley::drawCamp(const engine::Lighting& lighting) const
 {
     constexpr int LOGS = 5;
     constexpr int STONES = 11;
-    const Vector3 fire = getFire();
+    const Vector3 fire = getCamp();
     const engine::Material wood{ &lighting.getShader(), { 84, 62, 46, 255 }, {}, { .roughness = 0.9f } };
     const engine::Material stone{ &lighting.getShader(), { 128, 124, 118, 255 }, {}, { .roughness = 0.9f } };
     CORE_ASSERT(mLog.isLoaded() && mBall.isLoaded());
@@ -215,6 +228,11 @@ void Valley::draw(const engine::Lighting& lighting)
 {
     CORE_ASSERT(mGround.isGenerated());
     CORE_ASSERT(mPines.getCount() > 0);
+    if (length(mPlace) > OUT_OF_SIGHT)
+    {
+        return;
+    }
+    engine::pushTransform(engine::makeTranslation(mPlace));
     drawMill(lighting);
     drawCamp(lighting);
     drawBalls(lighting);
@@ -222,4 +240,5 @@ void Valley::draw(const engine::Lighting& lighting)
     mBroadleaves.draw();
     mPines.draw();
     mGround.draw(lighting, { 214, 196, 168, 255 });
+    engine::popTransform();
 }

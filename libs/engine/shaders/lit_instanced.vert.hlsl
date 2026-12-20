@@ -29,7 +29,7 @@ LitVertex main(Input input)
 {
     const float3x3 turn = float3x3(input.row0.xyz, input.row1.xyz, input.row2.xyz);
     const float3 tint = float3(input.row0.w, input.row1.w, input.row2.w);
-    const float4 local = float4(bendInWind(mul(input.position, turn) + input.row3.xyz, input.row3.xyz, sway), 1.0);
+    const float4 local = float4(bendInWind(mul(input.position, turn) + input.row3.xyz, input.row3.xyz, matModel[3].xyz, sway), 1.0);
     const float4 world = mul(local, matModel);
 
     // Undoes the scale, so stretched copies are still lit correctly

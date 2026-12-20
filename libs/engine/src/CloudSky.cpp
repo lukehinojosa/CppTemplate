@@ -11,6 +11,10 @@
 #include "shaders/cloud_kept_shown.frag.h"
 #include "shaders/cloud_light.frag.h"
 #include "shaders/cloud_pictured.frag.h"
+#include "shaders/cloud_puff.frag.h"
+#include "shaders/cloud_puff.vert.h"
+#include "shaders/cloud_puffs_shown.frag.h"
+#include "shaders/cloud_puffs_shown.vert.h"
 #include "shaders/cloud_settle.frag.h"
 #include "shaders/cloud_shade.frag.h"
 #include "shaders/cloud_view.frag.h"
@@ -49,11 +53,13 @@ namespace engine
         constexpr float KEPT_SHARE = 0.92f;
         constexpr int SEEDS = 32;
 
+        constexpr double WIDE_MAPS = 8.0; // That the widest patterns go over before they repeat
         constexpr int KEPT_SIZE = 1024;
 
         // How far the light ones can be seen from where they were drawn, next to how far off the clouds are
         constexpr float LIGHT_UP = 0.5f;
         constexpr float LIGHT_ACROSS = 1.5f;
+        constexpr float LIGHT_ACROSS_OVER = 0.3f; // From above, where their lumpy tops show it sooner
         constexpr float LIGHT_NEAREST = 0.15f; // Kilometres, where no picture of them lasts
 
         // How the kept ones are drawn
@@ -61,21 +67,30 @@ namespace engine
         {
             int across = 0; // Pieces it's drawn in
             int down = 0;
-            float seconds = 0.0f; // To draw all of them
             float most = 0.0f; // In a frame
         };
 
         KeptWay getKeptWay(bool isLight)
         {
-            return isLight ? KeptWay{ 32, 64, 14.0f, 1.0f } : KeptWay{ 8, 8, 1.05f, 6.0f };
+            return isLight ? KeptWay{ 32, 64, 14.0f } : KeptWay{ 8, 8, 6.0f };
         }
 
         constexpr float FULL_SHARE = 0.5f; // Of a view's rows, and then when only following it
         constexpr float FOLLOWED_SHARE = 0.33f;
         constexpr float MOST_EASED = 1.0f; // Kilometres
         constexpr float FAR_MOVED = 0.4f; // Kilometres the eye can go before the kept ones are too old
-        constexpr float LIGHT_AHEAD = 34.0f; // Seconds after they're started that the light ones are seen most
-        constexpr float FIRST_AHEAD = 10.0f; // The first is drawn in a hurry, and seen by itself
+
+        constexpr float KEPT_SECONDS = 1.05f; // To draw all of them
+        constexpr float LIGHT_SECONDS = 17.0f; // And the light ones, when there's no hurry
+        constexpr float LIGHT_RATE = 430.0f; // Pieces of those a second at most
+        constexpr float LIGHT_RATE_OVER = 860.0f; // And from above, where there's less else to draw
+        // How many times as long as that after they're started the light ones are seen most
+        constexpr float LIGHT_AHEAD = 2.0f;
+        constexpr float FIRST_AHEAD = 1.4f; // The first is seen by itself
+        constexpr float LIGHT_LASTS = 3.0f; // And when they've gone
+
+        constexpr int PUFF_ROWS = 520; // Of the picture they're drawn into
+        constexpr float PUFFS_FROM = 5.0f; // How much a layer hides straight through for it to have them, which wisps don't
 
         constexpr int NEXT_SLOT = 3; // After the ones a material has
         constexpr int SOLID_SLOT = 4;
@@ -117,6 +132,21 @@ namespace engine
         }
     }
 
+    CloudSky::Drift CloudSky::findDrift(const Clouds& clouds, std::size_t layer)
+    {
+        const Clouds::Weather& weather = clouds.mWeather[layer];
+        CORE_ASSERT(layer < clouds.layers.size());
+        CORE_ASSERT(std::isfinite(weather.x + weather.z));
+        return { weather.x, weather.z, weather.way, getSqueezed(clouds.layers[layer]), getFilled(clouds.layers[layer].cover) };
+    }
+
+    float CloudSky::findWeather(const Clouds& clouds, std::size_t layer, double x, double z)
+    {
+        CORE_ASSERT(clouds.mpFronts != nullptr);
+        CORE_ASSERT(layer < clouds.mMaps.size());
+        return clouds.mpFronts->getAt(x - clouds.mWeather[0].x, z - clouds.mWeather[0].z) * clouds.mMaps[layer].getPush();
+    }
+
     CloudSky::Places CloudSky::findPlaces(const CloudLayer& layer, Vector2 way, double x, double z)
     {
         CORE_ASSERT(layer.size > 0.0f);
@@ -124,7 +154,8 @@ namespace engine
         const double along = (x * (double)way.x + z * (double)way.y) * (double)getSqueezed(layer);
         const double across = z * (double)way.x - x * (double)way.y;
         const double size = (double)layer.size;
-        return { { wrap(along / size / CLOUDS_ACROSS), wrap(across / size / CLOUDS_ACROSS) }, { wrap(along / size), wrap(across / size) } };
+        const double wide = size * CLOUDS_ACROSS * WIDE_MAPS;
+        return { { wrap(along / size / CLOUDS_ACROSS), wrap(across / size / CLOUDS_ACROSS) }, { wrap(along / size), wrap(across / size) }, { wrap(along / wide), wrap(across / wide) } };
     }
 
     float CloudSky::getSunHeight(std::size_t which)
@@ -143,7 +174,7 @@ namespace engine
     {
         if (IsWindowReady())
         {
-            for (RenderTexture2D* pTarget : { &mShade, &mRaw, &mFar, &mSettled[0], &mSettled[1], &mKept[0].picture, &mKept[1].picture, &mKept[2].picture })
+            for (RenderTexture2D* pTarget : { &mShade, &mRaw, &mFar, &mSettled[0], &mSettled[1], &mPuffPicture, &mKept[0].picture, &mKept[1].picture, &mKept[2].picture })
             {
                 freePictureTarget(*pTarget);
             }
@@ -157,7 +188,7 @@ namespace engine
         }
         mMap = {};
         mNoise = {};
-        for (Shader* pShader : { &mShadeShader, &mFlatShader, &mFlatOverShader, &mPicturedShader, &mKeptShownShader, &mViewShader, &mFarShader, &mSettleShader, &mKeptShader })
+        for (Shader* pShader : { &mShadeShader, &mFlatShader, &mFlatOverShader, &mPicturedShader, &mKeptShownShader, &mPuffShader, &mPuffsShownShader, &mViewShader, &mFarShader, &mSettleShader, &mKeptShader })
         {
             *pShader = {};
         }
@@ -179,6 +210,10 @@ namespace engine
         mMap = makePicture(mHalves.data(), CloudMap::SIZE, PIXELFORMAT_UNCOMPRESSED_R16G16B16A16, TEXTURE_WRAP_REPEAT);
         const std::vector<std::uint8_t> noise = cloudNoise::make();
         CORE_ASSERT(noise.size() == (std::size_t)cloudNoise::PICTURE * cloudNoise::PICTURE * PARTS);
+        for (CloudPuffs& puffs : mPuffs)
+        {
+            puffs.setNoise(noise);
+        }
         mNoise = makePicture(noise.data(), cloudNoise::PICTURE, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, TEXTURE_WRAP_CLAMP);
         mShade = makePictureTarget(SHADE_SIZE, SHADE_SIZE);
         mShadeShader = Shader(shaders::PICTURE_VERT, shaders::CLOUD_SHADE_FRAG);
@@ -222,6 +257,10 @@ namespace engine
             }
             values.suns[i * SUN_HEIGHTS].w = getFilled(layer.cover);
             values.suns[i * SUN_HEIGHTS + 1].w = clouds.mMaps[i].getPush();
+            values.suns[i * SUN_HEIGHTS + 3].w = mUsual[i].x;
+            values.suns[i * SUN_HEIGHTS + 4].w = mUsual[i].y;
+            values.suns[i * SUN_HEIGHTS + 5].w = places.wide.x;
+            values.suns[i * SUN_HEIGHTS + 6].w = places.wide.y;
             ways[i] = weather.way;
         }
         values.ways = { ways[0].x, ways[0].y, ways[1].x, ways[1].y };
@@ -262,6 +301,19 @@ namespace engine
         values.light.fog.upload(shader);
     }
 
+    void CloudSky::moveOrigin(Vector3 by)
+    {
+        for (Values* pValues : { &mNow, &mLastSeen, &mViewValues, &mKept[0].values, &mKept[1].values, &mKept[2].values })
+        {
+            pValues->eye -= by;
+        }
+        const Vector2 across = { by.x, by.z };
+        mShaded.corner -= across;
+        mShaded.drift -= across;
+        CORE_ASSERT(std::isfinite(mShaded.corner.x + mShaded.corner.y));
+        CORE_ASSERT(std::isfinite(length(mNow.eye)));
+    }
+
     Vector3 CloudSky::getMoved(const Values& from, const Values& to)
     {
         CORE_ASSERT(std::isfinite(from.past[0] + from.past[1]));
@@ -283,6 +335,7 @@ namespace engine
         for (std::size_t i = 0; i < clouds.mMaps.size(); i++)
         {
             clouds.mMaps[i].write(std::span(mHalves).subspan(i), PARTS, clouds.mWeather[i].part);
+            mUsual[i] = clouds.mMaps[i].measure(clouds.mWeather[i].part);
         }
         rlUpdateTexture(mMap.id, 0, 0, mMap.width, mMap.height, mMap.format, mHalves.data());
     }
@@ -430,6 +483,122 @@ namespace engine
         mHasView = true;
     }
 
+    void CloudSky::drawPuffs(std::size_t layer, std::span<const CloudPuffs::Puff> puffs)
+    {
+        CORE_ASSERT(layer < Clouds::MOST_LAYERS);
+        CORE_ASSERT(mPuffShader.isLoaded());
+        mPuffShader.set("puffLayer", (int)layer);
+        mPuffShader.set("cloudMap", toHandle(mMap));
+        mPuffShader.set("cloudNoise", toHandle(mNoise));
+        rlSetTexture(mNoise.id);
+        rlBegin(RL_QUADS);
+        for (const CloudPuffs::Puff& puff : puffs)
+        {
+            for (const CloudPuffs::Corner& corner : puff.corners)
+            {
+                rlNormal3f(corner.amount, corner.shade, puff.thickness);
+                rlTexCoord2f(corner.side.x, corner.side.y);
+                rlVertex3f(corner.offset.x, corner.offset.y, corner.offset.z);
+            }
+        }
+        rlEnd();
+        rlSetTexture(0);
+        rlDrawRenderBatchActive(); // What the shader's told is only for these
+    }
+
+    bool CloudSky::makePuffs(const View& view)
+    {
+        if (mPuffPicture.id != 0)
+        {
+            return mPuffShader.isLoaded() && mPuffsShownShader.isLoaded();
+        }
+        CORE_ASSERT(view.projection.m0 > 0.0f && view.projection.m5 > 0.0f);
+        const int width = (int)((float)PUFF_ROWS * view.projection.m5 / view.projection.m0);
+        mPuffPicture = makePictureTarget(width, PUFF_ROWS);
+        mPuffShader = Shader(shaders::CLOUD_PUFF_VERT, shaders::CLOUD_PUFF_FRAG);
+        mPuffsShownShader = Shader(shaders::CLOUD_PUFFS_SHOWN_VERT, shaders::CLOUD_PUFFS_SHOWN_FRAG);
+        CORE_ASSERT(width > 0);
+        return mPuffPicture.id != 0 && mPuffShader.isLoaded() && mPuffsShownShader.isLoaded();
+    }
+
+    // The more of them there are in front of each other, the softer it all looks, so they're drawn smaller
+    void CloudSky::fitPuffs(std::size_t layers)
+    {
+        constexpr float ENOUGH = 8.0f; // Times over the whole picture
+        constexpr float SMALLEST = 0.4f;
+        constexpr float CHANGES = 3.0f; // Times a second
+        float covers = 0.0f;
+        for (std::size_t i = 0; i < layers; i++)
+        {
+            covers += mPuffs[i].getLayers();
+        }
+        const float part = std::clamp(std::sqrt(ENOUGH / std::max(covers, 0.01f)), SMALLEST, 1.0f);
+        mPuffPart = std::lerp(mPuffPart, part, 1.0f - std::exp(-CHANGES * GetFrameTime()));
+        CORE_ASSERT(layers > 0);
+        CORE_ASSERT(mPuffPart > 0.0f && mPuffPart <= 1.0f);
+    }
+
+    void CloudSky::renderPuffs(const Clouds& clouds, const View& view)
+    {
+        const auto isThin = [](const Vector4& span) { return span.y * span.z <= PUFFS_FROM; };
+        const auto end = mNow.spans.begin() + std::min(mNow.count, (int)Clouds::MOST_LAYERS);
+        const std::size_t layers = (std::size_t)(std::find_if(mNow.spans.begin(), end, isThin) - mNow.spans.begin());
+        if (layers == 0 || view.area.width <= 0.0f || !makePuffs(view))
+        {
+            return;
+        }
+        Matrix turned = view.view;
+        turned.m12 = 0.0f;
+        turned.m13 = 0.0f;
+        turned.m14 = 0.0f;
+        mPuffToClip = turned * view.projection;
+        std::array<std::span<const CloudPuffs::Puff>, Clouds::MOST_LAYERS> puffs{};
+        for (std::size_t i = 0; i < layers; i++)
+        {
+            puffs[i] = mPuffs[i].find(clouds, i, mPuffToClip, mNow.eye, mLight.sun);
+        }
+        fitPuffs(layers);
+        upload(mPuffShader, mNow);
+        mPuffShader.set("puffToClip", mPuffToClip);
+        BeginTextureMode(mPuffPicture);
+        ClearBackground(::BLANK);
+        rlViewport(0, 0, (int)std::lround((float)mPuffPicture.texture.width * mPuffPart), (int)std::lround((float)mPuffPicture.texture.height * mPuffPart));
+        setBlend(Blend::PREMULTIPLIED);
+        setBothSides(true);
+        beginShader(mPuffShader);
+        for (std::size_t i = layers; i-- > 0;)
+        {
+            // The highest first, or the lowest from over them
+            const std::size_t layer = mNow.height > mNow.spans[0].x + mNow.spans[0].y ? layers - 1 - i : i;
+            drawPuffs(layer, puffs[layer]);
+        }
+        endShader();
+        setBothSides(false);
+        setBlend(Blend::NORMAL);
+        EndTextureMode();
+        mPuffLayers = layers;
+        CORE_ASSERT(mPuffLayers > 0);
+        CORE_ASSERT(mPuffPicture.id != 0);
+    }
+
+    void CloudSky::showPuffs(const Clouds& clouds, const Mesh& cube, const View& view, float share)
+    {
+        constexpr float NEAREST = 60.0f; // Metres, so that what's nearer stays in front of them
+        const bool isUnder = mNow.eye.y < clouds.floor + clouds.layers[0].bottom;
+        const float depth = isUnder ? 1.0f : view.projection.m14 / NEAREST - view.projection.m10;
+        CORE_ASSERT(mPuffsShownShader.isLoaded());
+        CORE_ASSERT(share > 0.0f && share <= 1.0f);
+        mPuffsShownShader.set("puffToClip", mPuffToClip);
+        mPuffsShownShader.set("puffsDepth", depth);
+        mPuffsShownShader.set("isUnbounded", view.isUnbounded ? 1 : 0);
+        mPuffsShownShader.set("shownShare", share);
+        mPuffsShownShader.set("shownPart", mPuffPart);
+        mPuffsShownShader.set("shownTexel", Vector2{ 1.0f / (float)mPuffPicture.texture.width, 1.0f / (float)mPuffPicture.texture.height });
+        Material material{ &mPuffsShownShader };
+        material.textures[0] = toHandle(mPuffPicture.texture);
+        drawMesh(cube, makeIdentity(), material);
+    }
+
     bool CloudSky::makeKept()
     {
         if (mKept[0].picture.id == 0)
@@ -508,7 +677,7 @@ namespace engine
         if (mIsLight)
         {
             // From where the eye and the clouds are going to be
-            const float ahead = mHasKept ? LIGHT_AHEAD : FIRST_AHEAD;
+            const float ahead = getLightSeconds() * (mHasKept ? LIGHT_AHEAD : FIRST_AHEAD);
             mKept[2].values = describe(clouds, mNow.eye + Vector3{ mEyePace.x, 0.0f, mEyePace.z } * ahead, ahead);
         }
         BeginTextureMode(mKept[2].picture);
@@ -532,6 +701,13 @@ namespace engine
         return room;
     }
 
+    float CloudSky::getLightAcross() const
+    {
+        CORE_ASSERT(mNow.count > 0);
+        CORE_ASSERT(mNow.height > 0.0f);
+        return mNow.height < mNow.spans[0].x ? LIGHT_ACROSS : LIGHT_ACROSS_OVER;
+    }
+
     // A picture from elsewhere looks stretched, the sooner the nearer the clouds are
     bool CloudSky::isLightRight(const Values& from, float share, float most) const
     {
@@ -541,7 +717,7 @@ namespace engine
         // Past the clouds is too far however little of it's seen
         const bool isSameSide = std::abs(moved.y) < getRoom(from);
         return isSameSide && std::abs(moved.y) * share < LIGHT_UP * getRoom(from) * most &&
-               std::hypot(moved.x, moved.z) * share < LIGHT_ACROSS * getRoom(mNow) * most;
+               std::hypot(moved.x, moved.z) * share < getLightAcross() * getRoom(mNow) * most;
     }
 
     bool CloudSky::areLightRight(float most) const
@@ -553,21 +729,71 @@ namespace engine
                isLightRight(mKept[getFirst()].values, mIsFirst ? 1.0f : 1.0f - part, most);
     }
 
-    // Whether the eye goes slowly enough for new ones to last
-    bool CloudSky::canStartLight() const
+    // As long as a new one can take and still last, at the speed the eye goes
+    float CloudSky::getLightLimit() const
     {
-        constexpr float UP_LASTS = 50.0f; // Seconds. Going across is made up for, and going up isn't.
+        constexpr float SLOWEST = 1e-5f; // Kilometres a second
         const float room = getRoom(mNow);
         const Vector3 pace = mEyePace * (1.0f / (float)KILOMETRE);
         CORE_ASSERT(room >= 0.0f);
         CORE_ASSERT(std::isfinite(length(pace)));
-        return room > LIGHT_NEAREST && std::abs(pace.y) * UP_LASTS < LIGHT_UP * room && std::hypot(pace.x, pace.z) * FIRST_AHEAD < LIGHT_ACROSS * room;
+        // Going across is made up for, and going up isn't
+        const float up = LIGHT_UP * room / (std::max(std::abs(pace.y), SLOWEST) * LIGHT_LASTS);
+        return std::min(up, getLightAcross() * room / (std::max(std::hypot(pace.x, pace.z), SLOWEST) * FIRST_AHEAD));
+    }
+
+    float CloudSky::getLightQuickest() const
+    {
+        constexpr float NEEDED_UNDER = 0.62f; // Of the pieces, from below the clouds
+        const KeptWay way = getKeptWay(true);
+        CORE_ASSERT(mNow.count > 0);
+        CORE_ASSERT(way.across > 0 && way.down > 0);
+        const float all = (float)(way.across * way.down);
+        return (mNow.height < mNow.spans[0].x ? all * NEEDED_UNDER / LIGHT_RATE : all / LIGHT_RATE_OVER) / mLightEffort;
+    }
+
+    // The quicker the eye goes the sooner they're too old, and the first is wanted straight away
+    float CloudSky::getLightSeconds() const
+    {
+        constexpr float SPARE = 0.4f;
+        const float quickest = getLightQuickest();
+        CORE_ASSERT(quickest > 0.0f);
+        return mHasKept ? std::max(std::min(getLightLimit() * SPARE, LIGHT_SECONDS), quickest) : quickest;
+    }
+
+    // Whether the eye goes slowly enough for new ones to last
+    bool CloudSky::canStartLight() const
+    {
+        constexpr float STARTED = 1.3f; // So that small changes of speed don't begin it over and over
+        CORE_ASSERT(mNow.count > 0);
+        CORE_ASSERT(mPiece >= 0);
+        return getRoom(mNow) > LIGHT_NEAREST && getLightLimit() * (mPiece > 0 ? STARTED : 1.0f) > getLightQuickest();
+    }
+
+    // Thick clouds take much longer to draw, so it eases off when frames start to be late
+    void CloudSky::easeLight()
+    {
+        constexpr float SETTLES = 6.0f; // Times a second
+        constexpr float FORGETS = 0.1f;
+        constexpr float LATE = 1.07f;
+        constexpr float EASES = 2.5f;
+        constexpr float RECOVERS = 0.12f; // A second
+        constexpr float LEAST = 0.35f;
+        constexpr float LONGEST = 1.5f; // Next to the best, so that one hiccup isn't enough
+        const float dt = mBestSeconds > 0.0f ? std::min(GetFrameTime(), mBestSeconds * LONGEST) : GetFrameTime();
+        mFrameSeconds = mFrameSeconds > 0.0f ? std::lerp(mFrameSeconds, dt, 1.0f - std::exp(-SETTLES * dt)) : dt;
+        mBestSeconds = mBestSeconds > 0.0f ? std::min(std::lerp(mBestSeconds, mFrameSeconds, 1.0f - std::exp(-FORGETS * dt)), mFrameSeconds) : mFrameSeconds;
+        const bool isLate = mFrameSeconds > mBestSeconds * LATE;
+        mLightEffort = std::clamp(isLate ? mLightEffort * std::exp(-EASES * dt) : mLightEffort + RECOVERS * dt, LEAST, 1.0f);
+        CORE_ASSERT(mBestSeconds <= mFrameSeconds);
+        CORE_ASSERT(mLightEffort > 0.0f);
     }
 
     bool CloudSky::useLight()
     {
         constexpr float FADES = 0.8f; // Seconds
         constexpr float FAR_OFF = 3.0f; // Too wrong to even fade
+        easeLight();
         const bool isRight = mHasKept && areLightRight(1.0f);
         mLightShare = mHasKept ? std::clamp(mLightShare + (isRight ? GetFrameTime() : -GetFrameTime()) / FADES, 0.0f, 1.0f) : 0.0f;
         if (mHasKept && !isRight && (mLightShare <= 0.0f || !areLightRight(FAR_OFF)))
@@ -584,8 +810,6 @@ namespace engine
 
     void CloudSky::renderKept(const Clouds& clouds)
     {
-        constexpr float HURRIED_SECONDS = 2.0f; // While flat ones are shown
-        constexpr float HURRIED_PIECES = 10.0f;
         constexpr int SCATTERED = 1267; // Odd, so it gets to every one
         if (!makeKept())
         {
@@ -600,12 +824,13 @@ namespace engine
             mHasKept = false;
             mPiece = 0;
         }
-        KeptWay way = getKeptWay(mIsLight);
-        way = mIsLight && !mHasKept ? KeptWay{ way.across, way.down, HURRIED_SECONDS, HURRIED_PIECES } : way;
+        const KeptWay way = getKeptWay(mIsLight);
         const int all = way.across * way.down;
-        mPiecesDue = std::min(mPiecesDue + (float)all * GetFrameTime() / way.seconds, way.most);
+        const float quickest = mNow.height < mNow.spans[0].x ? LIGHT_RATE : LIGHT_RATE_OVER;
+        const float rate = mIsLight ? quickest * mLightEffort * getLightQuickest() / getLightSeconds() : (float)all / KEPT_SECONDS;
+        mPiecesDue = std::min(mPiecesDue + rate * GetFrameTime(), way.most);
         // All of it at once to begin with, unless there's something else to show until it's ready
-        int pieces = mHasKept || mIsFollowing || (mIsLight && mHasEverKept) ? (int)mPiecesDue : all;
+        int pieces = mHasKept || mIsFollowing || mIsLight ? (int)mPiecesDue : all;
         mPiecesDue = std::max(mPiecesDue - (float)pieces, 0.0f);
         for (int i = 0; i < all && pieces > 0; i++)
         {
@@ -628,7 +853,6 @@ namespace engine
                 std::swap(mKept[1], mKept[2]);
                 mIsFirst = !mHasKept;
                 mHasKept = true;
-                mHasEverKept = true;
             }
         }
         CORE_ASSERT(mPiece < all);
@@ -691,6 +915,11 @@ namespace engine
             return;
         }
         renderKept(clouds);
+        mPuffLayers = 0;
+        if (mIsLight && mLightShare < 1.0f)
+        {
+            renderPuffs(clouds, view);
+        }
     }
 
     bool CloudSky::isFor(const View& view) const
@@ -743,7 +972,8 @@ namespace engine
             return;
         }
         upload(shader, mNow);
-        shader.set("shownShare", Vector4{ share, 0.0f, 0.0f, 0.0f });
+        const bool hasPuffs = shown == Shown::FLAT && isSeen && mPuffLayers > 0;
+        shader.set("shownShare", Vector4{ share, hasPuffs ? mPuffs[0].getReach() / (float)KILOMETRE : 0.0f, hasPuffs ? (float)mPuffLayers : 0.0f, 0.0f });
         shader.set("isUnbounded", view.isUnbounded || !isSeen ? 1 : 0);
         shader.set("cloudForward", Vector3{ -view.view.m2, -view.view.m6, -view.view.m10 });
         shader.set("cloudToDepth", Vector2{ -0.5f * view.projection.m14, 0.5f - 0.5f * view.projection.m10 });
@@ -779,6 +1009,10 @@ namespace engine
             if (share < 1.0f)
             {
                 show(clouds, cube, view, Shown::FLAT, use, nullptr, 1.0f - share);
+                if (mPuffLayers > 0)
+                {
+                    showPuffs(clouds, cube, view, 1.0f - share);
+                }
             }
             show(clouds, cube, view, Shown::KEPT, use, nullptr, share);
         }
@@ -794,6 +1028,10 @@ namespace engine
         if (!hasKept && !hasView)
         {
             show(clouds, cube, view, Shown::FLAT, use, nullptr);
+            if (use == Use::SEEN && mPuffLayers > 0)
+            {
+                showPuffs(clouds, cube, view, 1.0f);
+            }
         }
         setDepthWrite(true);
         setBothSides(false);

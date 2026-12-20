@@ -232,6 +232,8 @@ namespace engine
         void lightFor(const Shader& shader, Vector3 place) const;
         void lightForRest(const Shader& shader) const;
 
+        // See Game::onOriginMoved(). The lights in it and its fog's floor are the game's to move, and so is its baked light.
+        void moveOrigin(Vector3 by);
         // Where the eye was at the last apply()
         Vector3 getEye() const { return mEye; }
 

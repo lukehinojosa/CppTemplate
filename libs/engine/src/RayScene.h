@@ -59,7 +59,7 @@ namespace engine
         [[nodiscard]] Bent& findBent(const ::Mesh& mesh);
         void makeBent(const ::Mesh& mesh, Bent& bent);
         static void freeBent(const Bent& bent);
-        void addShape(unsigned int shape, const Matrix& place, Color color, const TextureHandle& picture, const Surface& surface);
+        void addShape(unsigned int shape, const Matrix& local, Color color, const TextureHandle& picture, const Surface& surface);
         void mixIn(std::span<const float> values);
 
         std::vector<graphics::RaySolid> mSolids;

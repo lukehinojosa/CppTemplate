@@ -201,12 +201,13 @@ namespace engine
             pScene->add(mMesh.getData()->mesh, makeIdentity(), color, {}, { .roughness = 0.9f });
             return;
         }
-        const Matrix toPicture = rlGetMatrixModelview() * rlGetMatrixProjection();
+        const Matrix toWorld = rlGetMatrixTransform();
+        const Matrix toPicture = toWorld * rlGetMatrixModelview() * rlGetMatrixProjection();
         std::vector<bool> isWanted;
         const Frustum frustum(toPicture);
         for (const TerrainPatches::Patch& patch : mPatches.getPatches())
         {
-            isWanted.push_back(frustum.canSee(patch.center, patch.radius) && !lighting.isLostInFog(patch.center, patch.radius));
+            isWanted.push_back(frustum.canSee(patch.center, patch.radius) && !lighting.isLostInFog(transform(patch.center, toWorld), patch.radius));
         }
         if (lighting.isSunCasting())
         {
@@ -223,7 +224,7 @@ namespace engine
         const float tint[4] = { (float)color.r / 255.0f, (float)color.g / 255.0f, (float)color.b / 255.0f, (float)color.a / 255.0f };
         const ::Shader shader = toRaylib(&lighting.getShader());
         SetShaderValueMatrix(shader, shader.locs[SHADER_LOC_MATRIX_MVP], toPicture);
-        SetShaderValueMatrix(shader, shader.locs[SHADER_LOC_MATRIX_MODEL], makeIdentity());
+        SetShaderValueMatrix(shader, shader.locs[SHADER_LOC_MATRIX_MODEL], toWorld);
         SetShaderValueMatrix(shader, shader.locs[SHADER_LOC_MATRIX_NORMAL], makeIdentity());
         SetShaderValue(shader, shader.locs[SHADER_LOC_COLOR_DIFFUSE], tint, SHADER_UNIFORM_VEC4);
         SetShaderValue(shader, shader.locs[SHADER_LOC_MAP_DIFFUSE], &slot, SHADER_UNIFORM_INT);

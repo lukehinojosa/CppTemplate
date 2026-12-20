@@ -337,6 +337,20 @@ namespace engine
         CORE_ASSERT(mLines.size() <= MOST_LINES);
     }
 
+    void Gizmos::moveOrigin(Vector3 by)
+    {
+        for (Line& line : mLines)
+        {
+            line.from -= by;
+            line.to -= by;
+        }
+        for (Label& label : mLabels)
+        {
+            label.place -= by;
+        }
+        CORE_ASSERT(std::isfinite(length(by)));
+    }
+
     void Gizmos::beginFrame(double seconds)
     {
         CORE_ASSERT(seconds >= 0.0);

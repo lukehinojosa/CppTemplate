@@ -65,6 +65,7 @@ namespace engine
         void beginFrame(double frameDt);
         void fixedUpdate(double dt);
         void update(double frameDt, double alpha);
+        void moveOrigin(Vector3 by);
         void renderOffscreen();
         void arrangeViews(ViewList& views);
         void draw3D();

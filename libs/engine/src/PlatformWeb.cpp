@@ -189,7 +189,7 @@ namespace engine::platform
     const char* shaderHeader()
     {
         return "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n"
-               "precision highp sampler2DShadow;\n";
+               "precision highp sampler2DShadow;\n#define INSIDE\n"; // As on Android
     }
 
     bool canFillScreen()

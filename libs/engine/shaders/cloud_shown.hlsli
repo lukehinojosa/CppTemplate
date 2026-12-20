@@ -33,7 +33,7 @@ cbuffer Uniforms : register(b0, space3)
     float3 eye;
     float exposure;
 #include "fog_values.hlsli"
-    float4 shownShare; // How much of them to show, as the first number
+    float4 shownShare; // How much of them to show, as the first number, then kilometres within which so many of the lowest layers are left out
 #ifdef IS_PICTURED
     float4 shownPlace; // The corner of the view in pixels, then one over its size
     float3 shownMoved; // How far the eye has gone past the clouds since the first picture of every way
@@ -186,7 +186,7 @@ Shown main(float3 viewDirection : TEXCOORD0, float4 pixel : SV_Position)
         found = slice(found, dir, pixel.xy, distances, distance);
     }
 #else
-    const float4 found = seeSheets(dir, distance);
+    const float4 found = seeSheets(dir, shownShare.yz, distance);
 #endif
     if (found.a < 0.002)
     {

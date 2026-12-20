@@ -438,6 +438,14 @@ namespace engine
         }
     }
 
+    void SceneManager::moveOrigin(Vector3 by)
+    {
+        for (Scene* pScene : mStack)
+        {
+            pScene->onOriginMoved(by);
+        }
+    }
+
     void SceneManager::renderOffscreen()
     {
         if (mStack.empty())

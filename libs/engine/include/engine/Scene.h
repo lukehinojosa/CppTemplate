@@ -63,6 +63,9 @@ namespace engine
         virtual void onPause() {}
         virtual void onResume() {}
 
+        // Every scene on the stack; see Game::onOriginMoved()
+        virtual void onOriginMoved(Vector3 /*by*/) {}
+
         // Only the scene on top of the stack updates
         virtual void onFixedUpdate(double /*dt*/) {}
         virtual void onUpdate(double /*frameDt*/, double /*alpha*/) {}

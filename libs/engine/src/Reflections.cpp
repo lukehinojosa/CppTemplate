@@ -109,6 +109,18 @@ namespace engine
         return mRooms.size() * six::COUNT;
     }
 
+    void Reflections::moveOrigin(Vector3 by)
+    {
+        CORE_ASSERT(std::isfinite(length(by)));
+        for (Room& room : mRooms)
+        {
+            room.box.lowest -= by;
+            room.box.highest -= by;
+            room.eye -= by;
+        }
+        CORE_ASSERT(mRooms.size() <= MOST_ROOMS);
+    }
+
     std::size_t Reflections::startSky(bool hasChanged)
     {
         mHasSky = true;

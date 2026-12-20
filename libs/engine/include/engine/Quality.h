@@ -26,7 +26,7 @@ namespace engine
     enum class CloudDetail
     {
         FLAT, // Sheets that drift, for phones and headsets
-        LIGHT, // Solid ones as below, but with less detail and over many seconds, for headsets with no computer
+        LIGHT, // Solid ones as below, but with less detail and over many seconds, and cards to fly through. For headsets with no computer.
         KEPT, // Solid ones, kept in a picture of the whole sky that's made again a little each frame
         FULL // Solid ones for each view in each frame, to fly through. A headset gets the kept ones.
     };

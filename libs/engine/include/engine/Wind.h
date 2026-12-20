@@ -40,6 +40,8 @@ namespace engine
 
         // Once a frame, or in each fixed step
         void update(float dt);
+        // See Game::onOriginMoved()
+        void moveOrigin(Vector3 by);
 
         // How fast the air is moving at a place, in metres a second
         Vector3 getAt(Vector3 place) const;
@@ -48,8 +50,9 @@ namespace engine
         // From -1 in a lull to 1 in a strong gust
         float getGust(Vector3 place) const;
 
-        // Leans something standing at a place over, much as shaders bend it. The top is how tall it is before its transform.
-        Matrix lean(const Matrix& place, float top, float sway) const;
+        // Leans something standing at a place over, much as shaders bend it. The top is how tall it is before its transform,
+        // and moved is for what pushTransform() adds to that.
+        Matrix lean(const Matrix& place, float top, float sway, Vector3 moved = {}) const;
 
         // For shaders of your own that include wind.hlsli
         void upload(Shader& shader) const;

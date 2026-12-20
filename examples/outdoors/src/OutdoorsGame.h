@@ -50,6 +50,7 @@ public:
 private:
     void onInit() override;
     void onShutdown() override;
+    void onOriginMoved(engine::Vector3 by) override;
     void onUpdate(double frameDt, double alpha) override;
     void onRenderOffscreen() override;
     void onDraw3D() override;
@@ -65,6 +66,8 @@ private:
     void climb(float dt);
     void fly(float dt);
     void goBack();
+    void goToStart(engine::Vector3 ahead);
+    void setFloors();
     void addWinds();
     void setClouds();
     void describeAir();

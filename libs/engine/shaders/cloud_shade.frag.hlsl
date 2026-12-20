@@ -38,14 +38,14 @@ float4 main(PictureVertex input) : SV_Target0
         }
         if (isFlat > 0.0)
         {
-            depth += getSheetDepth(i, getSheet(i, ground + slope * (span.x + span.y * 0.4), 0.0));
+            depth += getSheetDepth(i, getSheet(i, ground + slope * (span.x + span.y * 0.4), 0.0, 0.0));
             continue;
         }
         for (int j = 0; j < SHADE_STEPS; j++)
         {
             const float height = span.x + span.y * (j + 0.5) / SHADE_STEPS;
             const float2 from = ground + slope * height;
-            depth += getCloud(i, float3(from.x, 0.0, from.y), height, 0.0, false) * span.z * span.y * longer / SHADE_STEPS;
+            depth += getCloud(i, float3(from.x, 0.0, from.y), height, 0.0, 0.0, false) * span.z * span.y * longer / SHADE_STEPS;
         }
     }
     return float4(lerp(THROUGH_ANYWAY, 1.0, exp(-depth)).xxx, 1.0);

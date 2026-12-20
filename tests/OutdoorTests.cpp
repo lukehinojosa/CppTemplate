@@ -9,12 +9,14 @@
 
 #include <doctest/doctest.h>
 
+#include <engine/Clouds.h>
 #include <engine/Effects.h>
 #include <engine/Fog.h>
 #include <engine/Sky.h>
 #include <engine/SkyPicture.h>
 #include <engine/Wind.h>
 #include <engine/WindNoise.h>
+#include <engine/WorldPlace.h>
 
 using engine::Vector3;
 
@@ -214,6 +216,57 @@ TEST_CASE("Wind carries only the particles that want it")
     const std::array<float, 2> went = { effects.getParticle(0).x, effects.getParticle(1).x };
     CHECK(std::min(went[0], went[1]) == doctest::Approx(0.0f));
     CHECK(std::max(went[0], went[1]) == doctest::Approx(3.0f).epsilon(0.05));
+}
+
+TEST_CASE("A long flight stays exact to less than a millimetre, however far it goes")
+{
+    constexpr float REACH = 1000.0f;
+    constexpr int FRAMES = 60000;
+    const Vector3 step = { 40.0f, 7.125f, -33.0f }; // Faster than any jet
+    Vector3 camera = { 0.25f, 1.75f, 0.5f };
+    Vector3 hand = camera + Vector3{ 0.125f, -0.25f, -0.375f };
+    const Vector3 apart = hand - camera;
+    engine::WorldPlace origin;
+    for (int i = 0; i < FRAMES; i++)
+    {
+        camera += step;
+        hand += step;
+        const Vector3 by = engine::findOriginMove(engine::WorldPlace{} + camera, REACH);
+        origin = origin + by;
+        camera -= by;
+        hand -= by;
+        REQUIRE(length(camera) <= REACH + 64.0f);
+        REQUIRE(length(hand - camera - apart) < 0.001f);
+    }
+    const engine::WorldPlace end = origin + camera;
+    CHECK(std::abs(end.x - (0.25 + 40.0 * FRAMES)) < 0.01);
+    CHECK(std::abs(end.y - (1.75 + 7.125 * FRAMES)) < 0.01);
+    CHECK(length(engine::findOriginMove(engine::WorldPlace{} + Vector3{ 500.0f, 0.0f, 0.0f }, REACH)) == 0.0f);
+    CHECK(length(engine::findOriginMove({ 2000000.0, 0.0, 0.0 }, 0.0f)) == 0.0f); // Games that never asked for it
+}
+
+TEST_CASE("Moving where numbers start changes nothing about the weather")
+{
+    const Vector3 by = { 1280.0f, 320.0f, -2048.0f };
+    const Vector3 place = { 1300.0f, 340.0f, -2000.0f };
+    engine::Wind wind;
+    wind.layers = { { .height = 1000.0f, .speed = 12.0f, .gusts = 0.2f } };
+    wind.gusts = 1.0f;
+    engine::Clouds clouds;
+    clouds.layers = { engine::makeHeapClouds(0.5f) };
+    for (int i = 0; i < 120; i++)
+    {
+        wind.update(0.1f);
+        clouds.update(0.1f, wind);
+    }
+    const Vector3 air = wind.getAt(place);
+    const float cloud = clouds.getAmount(0, place);
+    const float sun = clouds.getSunlight(place, { 0.0f, 1.0f, 0.0f });
+    wind.moveOrigin(by);
+    clouds.moveOrigin(by);
+    CHECK(distance(wind.getAt(place - by), air) < 0.02f);
+    CHECK(clouds.getAmount(0, place - by) == doctest::Approx(cloud).epsilon(0.01));
+    CHECK(clouds.getSunlight(place - by, { 0.0f, 1.0f, 0.0f }) == doctest::Approx(sun).epsilon(0.01));
 }
 
 TEST_CASE("Fog hides what's far off, and lies low")

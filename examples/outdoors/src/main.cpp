@@ -40,6 +40,7 @@ int main()
     engine::GameConfig settings;
     settings.title = "CppTemplate Outdoors";
     settings.clearColor = { 10, 12, 24, 255 };
+    settings.originReach = 1000.0f; // As they can fly thousands of kilometres
     settings.vrOrigin = engine::HeadsetOrigin::STANDING;
     core::Config config;
     if (!config.load(core::Config::findFile("outdoors.yaml")))

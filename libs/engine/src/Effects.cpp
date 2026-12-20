@@ -268,6 +268,23 @@ namespace engine
         return true;
     }
 
+    void Effects::moveOrigin(Vector3 by)
+    {
+        CORE_ASSERT(std::isfinite(by.x + by.y + by.z));
+        for (Particle& particle : mParticles)
+        {
+            particle.place -= by;
+            particle.floor -= by.y;
+        }
+        for (Source& source : mSources)
+        {
+            source.place -= by;
+            source.last -= by;
+            source.floor -= by.y;
+        }
+        CORE_ASSERT(mParticles.size() <= mMost);
+    }
+
     void Effects::update(float dt)
     {
         if (!CORE_ASSERT(dt >= 0.0f))

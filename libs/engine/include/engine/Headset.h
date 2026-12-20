@@ -119,6 +119,8 @@ namespace engine
         // Where the player's space is, for things that move along with them, and where their head is within it
         const PlayerSpace& getSpace() const { return mSpace; }
         Pose getHeadInSpace() const;
+        // A little more than both eyes see, for pictures that have to be drawn before they are. Only while it's shown.
+        View getWideView() const;
 
         // Whether the player has just been recentred, so where they are in their space has jumped
         [[nodiscard]] bool wasRecentred() const;

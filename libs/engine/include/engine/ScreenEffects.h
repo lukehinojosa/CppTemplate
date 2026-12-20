@@ -48,6 +48,9 @@ namespace engine
         // The view is for motion blur.
         [[nodiscard]] bool show(const TextureHandle& scene, Vector2 part, const ScreenLook& look, const View* pView = nullptr);
 
+        // See GameConfig::originReach; Game does this
+        void moveOrigin(Vector3 by) { mEyeBefore -= by; }
+
     private:
         static constexpr std::size_t MOST_LEVELS = 6;
 

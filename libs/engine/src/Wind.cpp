@@ -84,6 +84,17 @@ namespace engine
         mTime = std::fmod(mTime + dt, MOST_TIME);
     }
 
+    void Wind::moveOrigin(Vector3 by)
+    {
+        CORE_ASSERT(std::isfinite(by.x + by.y + by.z));
+        floor -= by.y;
+        for (Vector4& wave : mWaves)
+        {
+            wave.z = (float)std::remainder((double)wave.z + (double)wave.x * (double)by.x + (double)wave.y * (double)by.z, (double)TURN);
+        }
+        CORE_ASSERT(std::isfinite(mWaves[0].z));
+    }
+
     Vector2 Wind::addWaves(Vector3 place) const
     {
         CORE_ASSERT(std::isfinite(place.x + place.y + place.z));
@@ -113,7 +124,7 @@ namespace engine
         return steady * (1.0f + gust.x) + aside * (gust.y * ASIDE);
     }
 
-    Matrix Wind::lean(const Matrix& place, float top, float sway) const
+    Matrix Wind::lean(const Matrix& place, float top, float sway, Vector3 moved) const
     {
         constexpr float PART = 0.75f; // Of the way up, where a straight lean meets a bent one
         const float tall = top * place.m5 * PART;
@@ -123,7 +134,7 @@ namespace engine
             return place;
         }
         const Vector3 foot = { place.m12, place.m13, place.m14 };
-        const Vector3 wind = getAt(foot);
+        const Vector3 wind = getAt(foot + moved);
         const Vector3 cross = { -wind.z, 0.0f, wind.x };
         const float beat = mTime * (1.3f + 0.4f * std::min(sway, 5.0f)) - 0.2f * tall + foot.x * 1.7f + foot.z * 2.3f;
         Vector3 slope = (wind * (1.0f + 0.3f * std::sin(beat)) + cross * (0.2f * std::sin(beat * 0.73f + 1.3f))) * (0.01f * sway * tall);

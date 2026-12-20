@@ -28,6 +28,8 @@ namespace engine
         [[nodiscard]] bool read(const std::string& levelPath);
         [[nodiscard]] bool finish();
         void unload();
+        // See Game::onOriginMoved()
+        void moveOrigin(Vector3 by) { mStart -= by; }
 
         [[nodiscard]] bool isLoaded() const { return !mCubes.empty(); }
         // In the air at a place. Outside the level it's as at its edge.

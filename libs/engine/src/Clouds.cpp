@@ -149,6 +149,22 @@ namespace engine
         return std::clamp(mMaps[layer].getAt(places.map.x, places.map.y, weather.part) + larger * mMaps[layer].getPush(), 0.0f, 1.0f);
     }
 
+    void Clouds::moveOrigin(Vector3 by)
+    {
+        CORE_ASSERT(std::isfinite(by.x + by.y + by.z));
+        floor -= by.y;
+        for (Weather& weather : mWeather)
+        {
+            weather.x -= (double)by.x;
+            weather.z -= (double)by.z;
+        }
+        if (mpSky != nullptr)
+        {
+            mpSky->moveOrigin(by);
+        }
+        CORE_ASSERT(std::isfinite(mWeather[0].x));
+    }
+
     float Clouds::getSunlight(Vector3 place, Vector3 sunDirection) const
     {
         CORE_ASSERT(std::abs(length(sunDirection) - 1.0f) < 0.01f);

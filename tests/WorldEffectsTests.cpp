@@ -413,6 +413,42 @@ TEST_CASE("A sound from far away arrives late, unless that's turned off")
     }
 }
 
+TEST_CASE("Moving where numbers start isn't heard, and takes particles along")
+{
+    const Vector3 by = { 1280.0f, 64.0f, -640.0f };
+    engine::Effects effects;
+    effects.addEffect("drops", { ParticleSettings{ .burst = 5 } });
+    effects.play("drops", { 1.0f, 2.0f, 3.0f });
+    effects.update(0.05f);
+    REQUIRE(effects.countParticles() > 0);
+    const Vector3 before = effects.getParticle(0);
+    effects.moveOrigin(by);
+    CHECK(distance(effects.getParticle(0), before - by) < 0.001f);
+
+    SoundField still;
+    SoundField moved;
+    for (SoundField* pField : { &still, &moved })
+    {
+        pField->setListener({ 2.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, -1.0f }, { 0.0f, 1.0f, 0.0f });
+        REQUIRE(pField->start(makeHum(220.0f, 1.0f), makeLoop({ 12.0f, 0.0f, -3.0f })).id != 0u);
+    }
+    std::vector<float> one(1600);
+    std::vector<float> other(1600);
+    for (int i = 0; i < 60; i++)
+    {
+        if (i == 30)
+        {
+            moved.moveOrigin(by);
+            moved.setListener(Vector3{ 2.0f, 0.0f, 0.0f } - by, { 0.0f, 0.0f, -1.0f }, { 0.0f, 1.0f, 0.0f });
+        }
+        still.update();
+        moved.update();
+        still.mix(one.data(), 800, RATE);
+        moved.mix(other.data(), 800, RATE);
+        CHECK(std::equal(one.begin(), one.end(), other.begin(), [](float a, float b) { return std::abs(a - b) < 0.002f; }));
+    }
+}
+
 TEST_CASE("What comes closer sounds higher, and being suddenly elsewhere doesn't screech")
 {
     SoundField field;

@@ -111,6 +111,8 @@ namespace engine
             mSunDirection = sunDirection;
         }
 
+        // See Game::onOriginMoved()
+        void moveOrigin(Vector3 by);
         // Once a frame
         void update(float dt);
         // After everything solid, in onDraw3D()

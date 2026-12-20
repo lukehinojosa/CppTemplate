@@ -3,8 +3,9 @@ struct LitVertex
 {
     float3 position : TEXCOORD0; // In the world
     float2 texturePlace : TEXCOORD1;
-    float4 color : TEXCOORD2;
-    float3 normal : TEXCOORD3;
+    // Centroid keeps these inside their triangle, as just outside the tiny ones of far trees they're wildly different
+    centroid float4 color : TEXCOORD2;
+    centroid float3 normal : TEXCOORD3;
     float4 seenFromSun : TEXCOORD4;
     float2 bakedPlace : TEXCOORD5; // In the picture of baked light
     float4 clipPosition : SV_Position;

@@ -30,6 +30,7 @@ namespace engine
         static constexpr std::size_t MOST_ROOMS = 4; // The same number as in lights.hlsli
 
         void unload();
+        void moveOrigin(Vector3 by);
         // Of the sharpest, each way for every direction there is. 0 turns them off.
         void setSize(int size);
         // Gives how many pictures to draw. Any rooms past the most are left out.

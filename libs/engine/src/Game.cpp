@@ -214,6 +214,38 @@ namespace engine
         }
     }
 
+    void Game::moveOrigin(Vector3 by)
+    {
+        if (length(by) <= 0.0f)
+        {
+            return;
+        }
+        mOrigin = mOrigin + by;
+        mCamera.position -= by;
+        mCamera.target -= by;
+        mScreenEffects.moveOrigin(by);
+        mGizmos.moveOrigin(by);
+        mAudio.getField().moveOrigin(by);
+        mScenes.moveOrigin(by);
+        onOriginMoved(by);
+        CORE_ASSERT(std::isfinite(mOrigin.x + mOrigin.y + mOrigin.z));
+        CORE_ASSERT(std::isfinite(length(mCamera.position)));
+    }
+
+    void Game::keepNear()
+    {
+        moveOrigin(findOriginMove(WorldPlace{} + mCamera.position, mConfig.originReach));
+    }
+
+    void Game::placeCamera(const WorldPlace& place, Vector3 ahead)
+    {
+        CORE_ASSERT(length(ahead) > 0.0f);
+        CORE_ASSERT(std::isfinite(place.x + place.y + place.z));
+        moveOrigin(findOriginMove({ place.x - mOrigin.x, place.y - mOrigin.y, place.z - mOrigin.z }, mConfig.originReach));
+        mCamera.position = place - mOrigin;
+        mCamera.target = mCamera.position + ahead;
+    }
+
     void Game::frame()
     {
         if (!CORE_ASSERT(IsWindowReady()) || !CORE_ASSERT(mConfig.fixedHz > 0.0))
@@ -222,6 +254,7 @@ namespace engine
         }
 
         mProfiler.beginFrame();
+        keepNear();
         // Clamped so a breakpoint or a dragged window doesn't trigger hundreds of catch-up steps
         const double frameDt = std::min(beginHeadsetFrame(), MAX_FRAME_SECONDS);
         mProfiler.lap("headset");

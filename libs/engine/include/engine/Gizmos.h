@@ -70,6 +70,8 @@ namespace engine
         // The rest is for Game. What's asked for in a fixed step stays until the next one, so it doesn't flicker when
         // some frames have none.
         void beginFrame(double seconds);
+        // See GameConfig::originReach; Game does this
+        void moveOrigin(Vector3 by);
         void beginStep();
         void endSteps() { mIsInStep = false; }
         void draw(const View& view);

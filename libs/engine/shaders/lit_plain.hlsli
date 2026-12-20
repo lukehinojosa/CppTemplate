@@ -80,7 +80,8 @@ float3 reflectSimply(Surface surface, float3 bounced, float openness)
 
 float4 main(LitVertex input) : SV_Target0
 {
-    const float4 base = texture0.Sample(texture0Sampler, input.texturePlace) * colDiffuse * input.color;
+    // Kept in range, as at the edges of far trees' tiny triangles the colour can be wildly out of it
+    const float4 base = texture0.Sample(texture0Sampler, input.texturePlace) * colDiffuse * saturate(input.color);
 #ifdef HAS_HOLES
     if (base.a < surfaceNumbers.w)
     {

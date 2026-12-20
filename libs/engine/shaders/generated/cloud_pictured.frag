@@ -1,4 +1,4 @@
-// Made from cloud_pictured.frag.hlsl by tools/build_shaders.py; edit that file instead. c44ef6c20d8c6e76
+// Made from cloud_pictured.frag.hlsl by tools/build_shaders.py; edit that file instead. 2a01bee70919631a
 float _106;
 
 uniform vec4 cloudSpans[4];

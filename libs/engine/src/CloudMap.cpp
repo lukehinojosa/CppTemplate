@@ -200,6 +200,29 @@ namespace engine
         }
     }
 
+    Vector2 CloudMap::measure(float part) const
+    {
+        constexpr std::size_t APART = 13; // A few of them are enough
+        constexpr std::size_t COUNT = PLACES / APART;
+        constexpr float TENTH_TO_EDGE = 0.6f; // How far out those are in the shader's smooth step
+        std::array<float, COUNT> amounts{};
+        CORE_ASSERT(isMade());
+        for (std::size_t i = 0; i < COUNT; i++)
+        {
+            amounts[i] = getAmount(i * APART, part);
+        }
+        // A few far from the rest mustn't count for much, so it goes by the lowest and highest tenth
+        const auto getShare = [&amounts](std::size_t which)
+        {
+            std::nth_element(amounts.begin(), amounts.begin() + (std::ptrdiff_t)which, amounts.end());
+            return amounts[which];
+        };
+        const float low = getShare(COUNT / 10);
+        const float high = getShare(COUNT - COUNT / 10);
+        CORE_ASSERT(high >= low);
+        return { (low + high) * 0.5f, (high - low) * 0.5f / TENTH_TO_EDGE };
+    }
+
     float CloudMap::getAt(float x, float y, float part) const
     {
         CORE_ASSERT(isMade());

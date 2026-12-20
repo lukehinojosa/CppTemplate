@@ -21,14 +21,15 @@ float2 getWind(float3 at)
 }
 
 // Leans something over from its foot, as far as the wind pushes it, without making it longer. Each copy rocks in its own time.
-float3 bendInWind(float3 position, float3 foot, float sway)
+// How far everything has been moved since then is only for which gust it's in.
+float3 bendInWind(float3 position, float3 foot, float3 moved, float sway)
 {
     const float height = position.y - foot.y;
     if (sway <= 0.0 || height <= 0.0)
     {
         return position;
     }
-    const float2 wind = getWind(foot);
+    const float2 wind = getWind(foot + moved);
     // Light things rock faster, and tops follow their stems
     const float beat = windBlow.w * (1.3 + 0.4 * min(sway, 5.0)) - 0.2 * height + dot(foot.xz, float2(1.7, 2.3));
     const float shiver = sin(windBlow.w * 8.0 + dot(position, float3(5.1, 3.7, 4.3)));

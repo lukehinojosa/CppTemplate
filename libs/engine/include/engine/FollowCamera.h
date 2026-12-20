@@ -59,6 +59,8 @@ namespace engine
         void update(Camera3D& camera, Vector3 focus, float dt, const cyclone::World& world, const cyclone::QueryFilter& filter);
         // Straight there next time, such as after a jump to somewhere else
         void reset() { mHasFocus = false; }
+        // See Game::onOriginMoved()
+        void moveOrigin(Vector3 by) { mFocus -= by; }
 
     private:
         Vector3 mFocus{};

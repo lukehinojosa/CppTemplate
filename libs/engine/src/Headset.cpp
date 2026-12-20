@@ -367,6 +367,17 @@ namespace engine
         return true;
     }
 
+    View Headset::getWideView() const
+    {
+        constexpr ViewEdges EDGES = { -1.45f, 1.45f, -1.4f, 1.15f };
+        const Pose head = getHead();
+        CORE_ASSERT(isShown());
+        CORE_ASSERT(std::isfinite(head.position.x));
+        View view = makeEyeView(head.position, head.orientation, EDGES, {}, { 0.0f, 0.0f, 1.0f, 1.0f });
+        view.isBothEyes = true;
+        return view;
+    }
+
     EyePicture Headset::closeEyes()
     {
         return CORE_ASSERT(mIsStarted) ? mpDevice->closeEyes() : EyePicture{};

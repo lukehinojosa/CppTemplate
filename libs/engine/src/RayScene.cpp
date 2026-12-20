@@ -92,12 +92,13 @@ namespace engine
         }
     }
 
-    void RayScene::addShape(unsigned int shape, const Matrix& place, Color color, const TextureHandle& picture, const Surface& surface)
+    void RayScene::addShape(unsigned int shape, const Matrix& local, Color color, const TextureHandle& picture, const Surface& surface)
     {
         if (shape == 0)
         {
             return;
         }
+        const Matrix place = local * rlGetMatrixTransform();
         graphics::RaySolid solid;
         solid.shape = shape;
         solid.place = { place.m0, place.m4, place.m8, place.m12, place.m1, place.m5, place.m9, place.m13, place.m2, place.m6, place.m10, place.m14 };
@@ -138,9 +139,11 @@ namespace engine
         CORE_ASSERT(mesh.vaoId != 0);
         const int indices = mesh.indices != nullptr ? mesh.triangleCount * 3 : 0;
         const unsigned int shape = graphics::findRayShape(mesh.vaoId, mesh.vertexCount, indices, false);
+        const Matrix toWorld = rlGetMatrixTransform();
+        const Vector3 moved = { toWorld.m12, toWorld.m13, toWorld.m14 };
         for (const InstancedMesh::Copy& copy : copies)
         {
-            addShape(shape, isSwaying ? pWind->lean(copy.transform, top, surface.sway) : copy.transform, copy.color, {}, surface);
+            addShape(shape, isSwaying ? pWind->lean(copy.transform, top, surface.sway, moved) : copy.transform, copy.color, {}, surface);
         }
     }
 

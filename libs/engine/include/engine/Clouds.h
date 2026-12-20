@@ -28,10 +28,15 @@ namespace engine
         float streaks = 0.0f; // Up to 1 for wisps combed out along the wind
         float patches = 1.0f; // How much clearer some places are than others far away, or 0 for the same everywhere
         float change = 1.0f; // How quickly they grow and fade, or 0 to only drift
+    // Great towers that stand among them, in this share of the places there are for one, from 0 to 1. The seed says where, and
+    // they swell up and shrink as the air gets damper and drier. Only for the lowest layer, with CloudDetail::KEPT or more.
+    float towers = 0.0f;
+    float towerHeight = 6000.0f; // Of the tallest, in metres
     };
 
     // Layers that games tend to want
     CloudLayer makeHeapClouds(float cover = 0.35f);
+    CloudLayer makeTowerClouds(float cover = 0.35f, float towers = 0.4f); // Heaps, with great towers among them
     CloudLayer makeStormClouds(float cover = 0.6f); // Tall, and dark underneath
     CloudLayer makeBlanketClouds(float cover = 0.95f); // Low and grey
     CloudLayer makeWispClouds(float cover = 0.45f); // Thin ice, very high up

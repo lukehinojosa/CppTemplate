@@ -2,11 +2,13 @@
 
 #include "CloudMap.h"
 #include "CloudNoise.h"
+#include "CloudShapes.h"
 #include "PictureTarget.h"
 
 #include "shaders/cloud_far.frag.h"
 #include "shaders/cloud_flat.frag.h"
 #include "shaders/cloud_flat_over.frag.h"
+#include "shaders/cloud_grid.frag.h"
 #include "shaders/cloud_kept.frag.h"
 #include "shaders/cloud_kept_shown.frag.h"
 #include "shaders/cloud_light.frag.h"
@@ -92,6 +94,10 @@ namespace engine
         constexpr int PUFF_ROWS = 520; // Of the picture they're drawn into
         constexpr float PUFFS_FROM = 5.0f; // How much a layer hides straight through for it to have them, which wisps don't
 
+        constexpr float GRID_PLACES = 40.0f; // In the width of a cloud
+        constexpr float LOW_HEIGHTS = 0.5f; // Under towers, how much closer together the lower ones are
+        constexpr float GRID_TURNED = 0.004f; // How far the sun goes before it's all done again
+
         constexpr int NEXT_SLOT = 3; // After the ones a material has
         constexpr int SOLID_SLOT = 4;
 
@@ -175,11 +181,11 @@ namespace engine
     {
         if (IsWindowReady())
         {
-            for (RenderTexture2D* pTarget : { &mShade, &mRaw, &mFar, &mSettled[0], &mSettled[1], &mPuffPicture, &mKept[0].picture, &mKept[1].picture, &mKept[2].picture })
+            for (RenderTexture2D* pTarget : { &mShade, &mGridPicture, &mRaw, &mFar, &mSettled[0], &mSettled[1], &mPuffPicture, &mKept[0].picture, &mKept[1].picture, &mKept[2].picture })
             {
                 freePictureTarget(*pTarget);
             }
-            for (const unsigned int id : { mMap.id, mNoise.id })
+            for (const unsigned int id : { mMap.id, mNoise.id, mTowerShapes.id })
             {
                 if (id != 0)
                 {
@@ -189,11 +195,14 @@ namespace engine
         }
         mMap = {};
         mNoise = {};
-        for (Shader* pShader : { &mShadeShader, &mFlatShader, &mFlatOverShader, &mPicturedShader, &mKeptShownShader, &mPuffShader, &mPuffsShownShader, &mViewShader, &mFarShader, &mSettleShader, &mKeptShader })
+        mTowerShapes = {};
+        for (Shader* pShader : { &mShadeShader, &mGridShader, &mFlatShader, &mFlatOverShader, &mPicturedShader, &mKeptShownShader, &mPuffShader, &mPuffsShownShader, &mViewShader, &mFarShader, &mSettleShader, &mKeptShader })
         {
             *pShader = {};
         }
         mShaded = {};
+        mGrid.restart();
+        mHasGridFailed = false;
         mHasView = false;
         mHasKept = false;
         mMapChanges = -1;
@@ -216,12 +225,17 @@ namespace engine
             puffs.setNoise(noise);
         }
         mNoise = makePicture(noise.data(), cloudNoise::PICTURE, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, TEXTURE_WRAP_CLAMP);
+        constexpr int SHAPES_ACROSS = cloudShapes::ACROSS * cloudShapes::ROOM;
+        constexpr int SHAPES_DOWN = cloudShapes::DOWN * cloudShapes::ROOM;
+        mTowerShapes = { rlLoadTexture(cloudShapes::draw().data(), SHAPES_ACROSS, SHAPES_DOWN, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, 1), SHAPES_ACROSS, SHAPES_DOWN, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
+        SetTextureFilter(mTowerShapes, TEXTURE_FILTER_BILINEAR);
+        SetTextureWrap(mTowerShapes, TEXTURE_WRAP_CLAMP);
         mShade = makePictureTarget(SHADE_SIZE, SHADE_SIZE);
         mShadeShader = Shader(shaders::PICTURE_VERT, shaders::CLOUD_SHADE_FRAG);
         mFlatShader = Shader(shaders::SKY_VERT, shaders::CLOUD_FLAT_FRAG);
         mFlatOverShader = Shader(shaders::SKY_VERT, shaders::CLOUD_FLAT_OVER_FRAG);
         const bool areLoaded = mShadeShader.isLoaded() && mFlatShader.isLoaded() && mFlatOverShader.isLoaded();
-        if (mMap.id == 0 || mNoise.id == 0 || mShade.id == 0 || !areLoaded)
+        if (mMap.id == 0 || mNoise.id == 0 || mTowerShapes.id == 0 || mShade.id == 0 || !areLoaded)
         {
             TraceLog(LOG_WARNING, "SKY: the graphics driver can't draw clouds, so there are none");
             unload();
@@ -264,6 +278,7 @@ namespace engine
             values.suns[i * SUN_HEIGHTS + 6].w = places.wide.y;
             ways[i] = weather.way;
         }
+        addTowers(clouds, values);
         values.ways = { ways[0].x, ways[0].y, ways[1].x, ways[1].y };
         values.moreWays = { ways[2].x, ways[2].y, ways[3].x, ways[3].y };
         const Clouds::Weather& first = clouds.mWeather[0];
@@ -278,6 +293,26 @@ namespace engine
         return values;
     }
 
+    void CloudSky::addTowers(const Clouds& clouds, Values& values) const
+    {
+        constexpr double APART = 2.2; // Next to how tall they are
+        constexpr double SQUARES = 64.0; // Before the same ones come again
+        constexpr std::uint32_t SEEDS_KEPT = 89;
+        values.towers = { 1.0f, 1.0f, 0.0f, 0.0f };
+        const CloudLayer& layer = clouds.layers[0];
+        CORE_ASSERT(values.count <= (int)clouds.layers.size());
+        if (values.count == 0 || clouds.detail < CloudDetail::KEPT || layer.towers <= 0.0f || layer.cover <= 0.0f || layer.towerHeight <= layer.thickness)
+        {
+            return;
+        }
+        const double square = (double)layer.towerHeight * APART;
+        const auto find = [square](double metres) { const double at = metres / square / SQUARES; return (float)((at - std::floor(at)) * SQUARES); };
+        values.spans[0].y = layer.towerHeight / (float)KILOMETRE;
+        values.towers = { layer.thickness / layer.towerHeight, (float)(KILOMETRE / square), std::min(layer.towers, 1.0f), (float)(clouds.mSeed % SEEDS_KEPT) * 0.731f };
+        values.towersAt = { find((double)values.eye.x - clouds.mWeather[0].x), find((double)values.eye.z - clouds.mWeather[0].z), 0.0f, 0.0f };
+        CORE_ASSERT(values.towers.y > 0.0f);
+    }
+
     void CloudSky::upload(Shader& shader, const Values& values) const
     {
         constexpr float HAZE = 0.02f; // In each kilometre, with no air to ask
@@ -290,6 +325,8 @@ namespace engine
         shader.set("cloudWays", values.ways);
         shader.set("cloudMoreWays", values.moreWays);
         shader.set("cloudWeather", std::span<const Vector4>(values.weather));
+        shader.set("cloudTowers", values.towers);
+        shader.set("cloudTowersAt", values.towersAt);
         shader.set("cloudAbove", values.light.above);
         shader.set("cloudBelow", values.light.below);
         shader.set("cloudRadius", values.radius);
@@ -350,6 +387,15 @@ namespace engine
         beginShader(shader);
         shader.set("cloudMap", toHandle(mMap));
         shader.set("cloudNoise", toHandle(mNoise));
+        if (&shader != &mKeptShader || !mIsLight)
+        {
+            shader.set("towerShapes", toHandle(mTowerShapes));
+        }
+        if (&shader == &mViewShader)
+        {
+            // Anything will do without one, as it isn't read
+            shader.set("gridMap", toHandle(mGridPicture.id != 0 ? mGridPicture.texture : mNoise));
+        }
         // Places in it count from the bottom, and drawing from the top
         const Texture2D sized = { mNoise.id, to.texture.width, to.texture.height, 1, mNoise.format };
         DrawTexturePro(sized, { part.x, (float)to.texture.height - part.y - part.height, part.width, -part.height }, part, {}, 0.0f, ::WHITE);
@@ -468,6 +514,69 @@ namespace engine
         CORE_ASSERT(mSettled[mLast].id != 0);
     }
 
+    bool CloudSky::makeGrid()
+    {
+        if (mGridPicture.id == 0 && !mHasGridFailed)
+        {
+            mGridPicture = makePictureTarget(CloudGrid::ACROSS, CloudGrid::ROWS);
+            mGridShader = Shader(shaders::PICTURE_VERT, shaders::CLOUD_GRID_FRAG);
+            mGrid.restart();
+            mHasGridFailed = mGridPicture.id == 0 || !mGridShader.isLoaded();
+            if (mGridPicture.id != 0)
+            {
+                rlTextureParameters(mGridPicture.texture.id, RL_TEXTURE_WRAP_S, RL_TEXTURE_WRAP_REPEAT);
+            }
+        }
+        CORE_ASSERT(!mHasFailed);
+        return mGridPicture.id != 0 && mGridShader.isLoaded();
+    }
+
+    // Keeps how much cloud is in the way of the sun, for the lowest layer
+    void CloudSky::renderGrid(const Clouds& clouds)
+    {
+        mGridPlace = {};
+        if (!makeGrid())
+        {
+            return;
+        }
+        const CloudLayer& layer = clouds.layers[0];
+        const std::array<float, 6> look = { layer.bottom, layer.thickness, layer.density, layer.size, layer.towers, layer.towerHeight };
+        const float place = layer.size / GRID_PLACES;
+        CORE_ASSERT(place > 0.0f);
+        if (look != mGridLook)
+        {
+            mGrid.restart();
+        }
+        else if (length(mLight.sun - mGridSun) > GRID_TURNED || mGridChanges != clouds.mCoverChanges)
+        {
+            mGrid.hurry();
+            mGridSun = mLight.sun;
+        }
+        mGridLook = look;
+        mGridChanges = clouds.mCoverChanges;
+        const std::span<const Rectangle> parts = mGrid.follow(mNow.past[0] / (double)place, mNow.past[1] / (double)place, GetFrameTime());
+        mGridPlace = { mGrid.getPlace().x, mGrid.getPlace().y, (float)KILOMETRE / place, mNow.towers.x < 1.0f ? LOW_HEIGHTS : 1.0f };
+        upload(mGridShader, mNow);
+        mGridShader.set("gridPlace", mGridPlace);
+        rlDisableColorBlend();
+        BeginTextureMode(mGridPicture);
+        beginShader(mGridShader);
+        mGridShader.set("cloudMap", toHandle(mMap));
+        mGridShader.set("cloudNoise", toHandle(mNoise));
+        mGridShader.set("towerShapes", toHandle(mTowerShapes));
+        const Texture2D sized = { mNoise.id, CloudGrid::ACROSS, CloudGrid::ROWS, 1, mNoise.format };
+        for (const Rectangle& part : parts)
+        {
+            // Its rows count from the bottom, and drawing from the top
+            const Rectangle to = { part.x, (float)CloudGrid::ROWS - part.y - part.height, part.width, part.height };
+            DrawTexturePro(sized, { part.x, part.y, part.width, -part.height }, to, {}, 0.0f, ::WHITE);
+        }
+        endShader();
+        EndTextureMode();
+        rlEnableColorBlend();
+        CORE_ASSERT(mGridPlace.z > 0.0f);
+    }
+
     void CloudSky::renderView(const View& view)
     {
         CORE_ASSERT(mRaw.id != 0 && mFar.id != 0);
@@ -476,6 +585,7 @@ namespace engine
         fill(mFarShader, mFar, { 0.0f, 0.0f, (float)mFar.texture.width, (float)mFar.texture.height });
         upload(mViewShader, mNow);
         uploadEye(mViewShader, view);
+        mViewShader.set("gridPlace", mGridPlace);
         fill(mViewShader, mRaw, { 0.0f, 0.0f, (float)mRaw.texture.width, (float)mRaw.texture.height });
         settle(view);
         mView = view;
@@ -887,6 +997,7 @@ namespace engine
             return false;
         }
         mNow.suns[2].w = std::min(length(mVelocity) * std::max(clouds.easing, 0.0f), MOST_EASED);
+        renderGrid(clouds);
         renderView(view);
         CORE_ASSERT(mHasView);
         return true;
@@ -973,6 +1084,13 @@ namespace engine
             return;
         }
         upload(shader, mNow);
+        if (!isPictured)
+        {
+            // Sheets don't have towers
+            std::array<Vector4, Clouds::MOST_LAYERS> spans = mNow.spans;
+            spans[0].y *= mNow.towers.x;
+            shader.set("cloudSpans", std::span<const Vector4>(spans));
+        }
         const bool hasPuffs = shown == Shown::FLAT && isSeen && mPuffLayers > 0;
         shader.set("shownShare", Vector4{ share, hasPuffs ? mPuffs[0].getReach() / (float)KILOMETRE : 0.0f, hasPuffs ? (float)mPuffLayers : 0.0f, 0.0f });
         shader.set("isUnbounded", view.isUnbounded || !isSeen ? 1 : 0);

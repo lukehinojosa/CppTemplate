@@ -7,6 +7,16 @@ Texture2D cloudMap : register(t0, space2);
 SamplerState cloudMapSampler : register(s0, space2);
 Texture2D cloudNoise : register(t1, space2);
 SamplerState cloudNoiseSampler : register(s1, space2);
+#if !defined(IS_KEPT) && !defined(IS_FAR)
+#define HAS_GRID
+Texture2D gridMap : register(t2, space2);
+SamplerState gridMapSampler : register(s2, space2);
+#endif
+#ifndef IS_LIGHT
+#define HAS_TOWERS
+Texture2D towerShapes : register(t3, space2);
+SamplerState towerShapesSampler : register(s3, space2);
+#endif
 
 cbuffer Uniforms : register(b0, space3)
 {
@@ -15,9 +25,11 @@ cbuffer Uniforms : register(b0, space3)
     float followPad;
 #include "fog_values.hlsli"
 #include "eye_values.hlsli"
+    float4 gridPlace;
 };
 
 #include "fog.hlsli"
+#include "cloud_grid.hlsli"
 #include "clouds.hlsli"
 #include "cloud_sky.hlsli"
 

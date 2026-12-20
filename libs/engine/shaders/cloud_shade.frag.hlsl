@@ -5,6 +5,9 @@ Texture2D cloudMap : register(t0, space2);
 SamplerState cloudMapSampler : register(s0, space2);
 Texture2D cloudNoise : register(t1, space2);
 SamplerState cloudNoiseSampler : register(s1, space2);
+#define HAS_TOWERS
+Texture2D towerShapes : register(t2, space2);
+SamplerState towerShapesSampler : register(s2, space2);
 
 cbuffer Uniforms : register(b0, space3)
 {
@@ -41,11 +44,15 @@ float4 main(PictureVertex input) : SV_Target0
             depth += getSheetDepth(i, getSheet(i, ground + slope * (span.x + span.y * 0.4), 0.0, 0.0));
             continue;
         }
+        const float weather = getWeather(ground + slope * span.x);
         for (int j = 0; j < SHADE_STEPS; j++)
         {
-            const float height = span.x + span.y * (j + 0.5) / SHADE_STEPS;
+            // Closer together near the bottom under towers
+            const float step = (j + 0.5) / SHADE_STEPS;
+            const bool isTall = i == 0 && cloudTowers.x < 1.0;
+            const float height = span.x + span.y * (isTall ? step * step : step);
             const float2 from = ground + slope * height;
-            depth += getCloud(i, float3(from.x, 0.0, from.y), height, 0.0, 0.0, false) * span.z * span.y * longer / SHADE_STEPS;
+            depth += getCloud(i, findTower(i, from), float3(from.x, 0.0, from.y), height, 0.0, 0.0, weather, false) * span.z * span.y * (isTall ? step * 2.0 : 1.0) * longer / SHADE_STEPS;
         }
     }
     return float4(lerp(THROUGH_ANYWAY, 1.0, exp(-depth)).xxx, 1.0);

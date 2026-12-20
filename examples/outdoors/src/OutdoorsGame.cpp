@@ -168,7 +168,7 @@ void OutdoorsGame::addHud()
     mFog = mHud.addSlider(mPanel, "Fog", { 0.0f, 100.0f, 1.0f, 0, "%" }, mStart.fog * 100.0f);
     mFogHeight = mHud.addSlider(mPanel, "Fog's height", { 2.0f, 200.0f, 2.0f, 0, " m" }, mStart.fogHeight);
     mHaze = mHud.addSlider(mPanel, "Haze", { 0.0f, 100.0f, 1.0f, 0, " x" }, mStart.haze);
-    mWeather = mHud.addPicker(mPanel, "Clouds", { "Heaps", "Blanket", "Storm" }, std::clamp(mStart.weather, 0, 2));
+    mWeather = mHud.addPicker(mPanel, "Clouds", { "Heaps", "Blanket", "Storm", "Towers" }, std::clamp(mStart.weather, 0, 3));
     mCover = mHud.addSlider(mPanel, "Cover", { 0.0f, 100.0f, 1.0f, 0, "%" }, mStart.cover * 100.0f);
     mWisps = mHud.addSlider(mPanel, "High wisps", { 0.0f, 100.0f, 1.0f, 0, "%" }, mStart.wisps * 100.0f);
     mClimb = mHud.addSlider(mPanel, "Climb", { 0.0f, CLIMB, 10.0f, 0, " m" }, 0.0f);
@@ -337,7 +337,7 @@ void OutdoorsGame::setClouds()
     mSky.setClouds(hasPicture ? nullptr : &mClouds);
     const float cover = mHud.getValue(mCover) / 100.0f;
     const int kind = mHud.getChoice(mWeather);
-    mClouds.layers[0] = kind == 0 ? engine::makeHeapClouds(cover) : kind == 1 ? engine::makeBlanketClouds(cover) : engine::makeStormClouds(cover);
+    mClouds.layers[0] = kind == 0 ? engine::makeHeapClouds(cover) : kind == 1 ? engine::makeBlanketClouds(cover) : kind == 2 ? engine::makeStormClouds(cover) : engine::makeTowerClouds(cover);
     mClouds.layers[1].cover = mHud.getValue(mWisps) / 100.0f;
     mClouds.detail = getQuality().clouds;
     CORE_ASSERT(cover >= 0.0f && cover <= 1.0f);

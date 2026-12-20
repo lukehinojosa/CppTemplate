@@ -25,6 +25,13 @@ namespace engine
         return layer;
     }
 
+    CloudLayer makeTowerClouds(float cover, float towers)
+    {
+        CloudLayer layer = makeHeapClouds(cover);
+        layer.towers = towers;
+        return layer;
+    }
+
     CloudLayer makeStormClouds(float cover)
     {
         CloudLayer layer;

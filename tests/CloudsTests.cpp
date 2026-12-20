@@ -13,8 +13,10 @@
 #include <engine/Wind.h>
 
 #include "../libs/engine/src/CloudFronts.h"
+#include "../libs/engine/src/CloudGrid.h"
 #include "../libs/engine/src/CloudNoise.h"
 #include "../libs/engine/src/CloudPuffs.h"
+#include "../libs/engine/src/CloudShapes.h"
 
 using engine::Clouds;
 using engine::Vector3;
@@ -287,4 +289,118 @@ TEST_CASE("Clouds don't line up with their own copies")
     // Only turned, so that clouds keep their shapes
     const std::array<double, 3> turned = engine::cloudNoise::tilt(1.0, 2.0, 3.0);
     CHECK(turned[0] * turned[0] + turned[1] * turned[1] + turned[2] * turned[2] == doctest::Approx(14.0).epsilon(0.0001));
+}
+
+namespace
+{
+    // Stands in for the picture of the grid, and remembers which place each part was last drawn for
+    class DrawnGrid
+    {
+    public:
+        // The first few pixels that are for the wrong place, after going here
+        int follow(engine::CloudGrid& grid, long long x, long long z, float dt)
+        {
+            for (const Rectangle& part : grid.follow((double)x + 0.5, (double)z + 0.5, dt))
+            {
+                REQUIRE(part.x >= 0.0f);
+                REQUIRE(part.x + part.width <= (float)ACROSS);
+                REQUIRE(part.y + part.height <= (float)engine::CloudGrid::ROWS);
+                for (int row = (int)part.y; row < (int)(part.y + part.height); row++)
+                {
+                    for (int column = (int)part.x; column < (int)(part.x + part.width); column++)
+                    {
+                        mPlaces[(std::size_t)(row * ACROSS + column)] = find(column, row, x, z);
+                    }
+                }
+            }
+            int wrong = 0;
+            for (int i = 0; i < ACROSS * engine::CloudGrid::ROWS; i++)
+            {
+                wrong += mPlaces[(std::size_t)i] != find(i % ACROSS, i / ACROSS, x, z) ? 1 : 0;
+            }
+            return wrong;
+        }
+
+    private:
+        static constexpr int ACROSS = engine::CloudGrid::ACROSS;
+        using Place = std::array<long long, 2>;
+
+        // The nearest place to the eye that it can be for
+        static long long findNearest(long long at, long long eye)
+        {
+            const long long first = eye - ACROSS / 2;
+            return first + (((at - first) % ACROSS) + ACROSS) % ACROSS;
+        }
+        static Place find(int column, int row, long long x, long long z)
+        {
+            return { findNearest(column, x), findNearest(row % engine::CloudGrid::ROOM - 1, z) };
+        }
+
+        std::vector<Place> mPlaces = std::vector<Place>((std::size_t)ACROSS * engine::CloudGrid::ROWS, Place{ 1 << 30, 1 << 30 });
+    };
+}
+
+TEST_CASE("The grid of sunlight always has the right places in it, however the eye moves")
+{
+    constexpr std::array<std::array<long long, 2>, 9> MOVES = { { { 0, 0 }, { 1, 0 }, { 0, -1 }, { -3, 2 }, { 255, -255 }, { -200, 130 }, { 4000, 12 }, { 0, 1 }, { -255, -255 } } };
+    engine::CloudGrid grid;
+    DrawnGrid drawn;
+    long long x = -700;
+    long long z = 300;
+    for (const std::array<long long, 2>& move : MOVES)
+    {
+        x += move[0];
+        z += move[1];
+        CHECK(drawn.follow(grid, x, z, 0.0f) == 0);
+    }
+}
+
+TEST_CASE("The grid of sunlight is drawn over again bit by bit, and sooner when the light changes")
+{
+    constexpr float FRAME = 1.0f / 60.0f;
+    engine::CloudGrid grid;
+    const auto count = [&grid](int frames)
+    {
+        float rows = 0.0f;
+        for (int i = 0; i < frames; i++)
+        {
+            for (const Rectangle& part : grid.follow(0.5, 0.5, FRAME))
+            {
+                rows += part.height;
+            }
+        }
+        return rows / (float)engine::CloudGrid::ROWS;
+    };
+    CHECK(count(1) == doctest::Approx(1.0f));
+    CHECK(count(60) < 0.5f);
+    grid.hurry();
+    CHECK(count(30) > 1.0f);
+    CHECK(grid.follow(0.5, 0.5, 0.0f).empty());
+}
+
+TEST_CASE("Great towers of cloud are round all over, and no two kinds are the same")
+{
+    constexpr int SIZE = engine::cloudShapes::SIZE;
+    constexpr float NEVER = 0.35f; // However damp it gets, less than this has no cloud. The same as in clouds.hlsli.
+    std::vector<float> last;
+    for (int shape = 0; shape < engine::cloudShapes::SHAPES; shape++)
+    {
+        const std::vector<float> values = engine::cloudShapes::make(shape);
+        REQUIRE(values.size() == (std::size_t)SIZE * SIZE * SIZE);
+        int cut = 0;
+        int filled = 0;
+        for (int i = 0; i < SIZE * SIZE * SIZE; i++)
+        {
+            const int x = i % SIZE;
+            const int y = i / SIZE % SIZE;
+            const bool isEdge = x == 0 || x == SIZE - 1 || y == 0 || y == SIZE - 1 || i / SIZE / SIZE == SIZE - 1;
+            const bool isCloud = values[(std::size_t)i] > NEVER;
+            cut += isEdge && isCloud ? 1 : 0;
+            filled += isCloud ? 1 : 0;
+        }
+        CHECK(cut == 0);
+        CHECK(filled > SIZE * SIZE * SIZE / 50);
+        CHECK(values != last);
+        last = values;
+    }
 }

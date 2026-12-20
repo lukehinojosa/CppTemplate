@@ -18,9 +18,11 @@ add_library(engine STATIC
     src/Cascades.cpp
     src/Clouds.cpp
     src/CloudFronts.cpp
+    src/CloudGrid.cpp
     src/CloudMap.cpp
     src/CloudNoise.cpp
     src/CloudPuffs.cpp
+    src/CloudShapes.cpp
     src/CloudSky.cpp
     src/Fog.cpp
     src/Font.cpp

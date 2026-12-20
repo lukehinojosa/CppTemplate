@@ -8,6 +8,7 @@
 #include <raylib.h>
 
 #include "CloudFronts.h"
+#include "CloudGrid.h"
 #include "CloudPuffs.h"
 #include "engine/Clouds.h"
 #include "engine/Fog.h"
@@ -99,6 +100,8 @@ namespace engine
             Vector4 ways{};
             Vector4 moreWays{};
             CloudFronts::Values weather{};
+            Vector4 towers{};
+            Vector4 towersAt{};
             Vector3 eye{};
             float height = 0.0f;
             float radius = 0.0f;
@@ -107,6 +110,7 @@ namespace engine
             std::array<double, 2> past{}; // Where the eye is as the clouds see it, so without their drifting
         };
         [[nodiscard]] Values describe(const Clouds& clouds, Vector3 eye, float ahead = 0.0f) const; // In so many seconds
+        void addTowers(const Clouds& clouds, Values& values) const;
         void upload(Shader& shader, const Values& values) const;
         static Vector3 getMoved(const Values& from, const Values& to);
 
@@ -114,6 +118,8 @@ namespace engine
         void drawMap(const Clouds& clouds);
         CloudShade renderShade(const Clouds& clouds);
         [[nodiscard]] bool fitView(int width, int height);
+        [[nodiscard]] bool makeGrid();
+        void renderGrid(const Clouds& clouds);
         void renderView(const View& view);
         void settle(const View& view);
         [[nodiscard]] bool makeKept();
@@ -162,6 +168,7 @@ namespace engine
         std::size_t mPuffLayers = 0; // How many of the lowest are shown with them, or 0 for none
         Texture2D mMap{};
         Texture2D mNoise{};
+        Texture2D mTowerShapes{};
         std::vector<std::uint16_t> mHalves;
         double mMapTime = -1.0;
         std::array<Vector2, Clouds::MOST_LAYERS> mUsual{}; // See CloudMap::measure()
@@ -201,6 +208,16 @@ namespace engine
         Values mViewValues;
         bool mHasView = false;
         int mFrame = 0;
+
+        // How much cloud is in the way of the sun, near the eye
+        CloudGrid mGrid;
+        bool mHasGridFailed = false;
+        Shader mGridShader;
+        RenderTexture2D mGridPicture{};
+        Vector4 mGridPlace{};
+        std::array<float, 6> mGridLook{}; // Of the layer it was drawn for
+        Vector3 mGridSun{};
+        int mGridChanges = -1;
 
         // For the whole sky
         struct KeptSky

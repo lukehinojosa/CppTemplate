@@ -18,7 +18,8 @@ cbuffer Uniforms : register(b0, space3)
 float4 main(float3 viewDirection : TEXCOORD0, float4 pixel : SV_Position) : SV_Target0
 {
     const float4 clip = mul(float4(viewDirection, 0.0), puffToClip);
-    const float2 place = min((clip.xy / max(clip.w, 1e-4) * 0.5 + 0.5) * shownPart, shownPart - shownTexel * 0.5);
+    // What's drawn ends on a whole pixel, which can be a little short of shownPart
+    const float2 place = min((clip.xy / max(clip.w, 1e-4) * 0.5 + 0.5) * shownPart, shownPart - shownTexel);
     const float4 found = texture0.SampleLevel(texture0Sampler, place, 0.0);
     if (found.a < 0.002 || clip.w <= 0.0)
     {

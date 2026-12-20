@@ -122,6 +122,12 @@ namespace engine::cloudNoise
         }
     }
 
+    std::array<double, 3> tilt(double along, double across, double up)
+    {
+        // The turn that leaves the nearest copies the least alike. The same numbers as in clouds.hlsli.
+        return { along * 0.9941954 + across * 0.0580857 - up * 0.0905622, -along * 0.1075893 + across * 0.5367493 - up * 0.8368540, across * 0.8417400 + up * 0.5398831 };
+    }
+
     std::vector<std::uint8_t> make()
     {
         constexpr std::size_t PARTS = 4;

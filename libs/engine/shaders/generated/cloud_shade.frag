@@ -1,4 +1,4 @@
-// Made from cloud_shade.frag.hlsl by tools/build_shaders.py; edit that file instead. d5cd3c07e75ac522
+// Made from cloud_shade.frag.hlsl by tools/build_shaders.py; edit that file instead. 6434fcb06929ea51
 uniform vec4 cloudSpans[4];
 uniform vec4 cloudMaps[4];
 uniform vec4 cloudShapes[4];
@@ -43,208 +43,210 @@ layout(location = 0) out vec4 finalColor;
 
 void main()
 {
-    vec2 _95 = shadeArea.xy + (pass_TEXCOORD0 * shadeArea.z);
-    float _101 = max(sunDirection.y, 0.0500000007450580596923828125);
-    vec2 _103 = sunDirection.xz / vec2(_101);
-    float _105 = min(1.0 / _101, 6.0);
-    float _107;
-    _107 = 0.0;
-    float _108;
-    int _110 = 0;
+    vec2 _106 = shadeArea.xy + (pass_TEXCOORD0 * shadeArea.z);
+    float _112 = max(sunDirection.y, 0.0500000007450580596923828125);
+    vec2 _114 = sunDirection.xz / vec2(_112);
+    float _116 = min(1.0 / _112, 6.0);
+    float _118;
+    _118 = 0.0;
+    float _119;
+    int _121 = 0;
     for (;;)
     {
-        bool _120;
-        if (_110 < 4)
+        bool _131;
+        if (_121 < 4)
         {
-            _120 = _110 < cloudCount;
+            _131 = _121 < cloudCount;
         }
         else
         {
-            _120 = false;
+            _131 = false;
         }
-        if (_120)
+        if (_131)
         {
-            if (cloudSpans[_110].z <= 0.0)
+            if (cloudSpans[_121].z <= 0.0)
             {
-                _108 = _107;
-                int _111 = _110 + 1;
-                _107 = _108;
-                _110 = _111;
+                _119 = _118;
+                int _122 = _121 + 1;
+                _118 = _119;
+                _121 = _122;
                 continue;
             }
             if (isFlat > 0.0)
             {
-                vec2 _138 = _95 + (_103 * (cloudSpans[_110].x + (cloudSpans[_110].y * 0.4000000059604644775390625)));
-                float _327;
+                vec2 _149 = _106 + (_114 * (cloudSpans[_121].x + (cloudSpans[_121].y * 0.4000000059604644775390625)));
+                float _342;
                 do
                 {
-                    float _143 = _138.x;
-                    float _147 = _138.y;
-                    vec4 _153 = sin(((cloudWeather[0] * _143) + (cloudWeather[1] * _147)) + cloudWeather[2]);
-                    int _171 = _110 * 8;
-                    bool _181 = _110 < 2;
-                    vec4 _189;
-                    if (_181)
+                    float _154 = _149.x;
+                    float _158 = _149.y;
+                    vec4 _164 = sin(((cloudWeather[0] * _154) + (cloudWeather[1] * _158)) + cloudWeather[2]);
+                    int _182 = _121 * 8;
+                    bool _192 = _121 < 2;
+                    vec4 _200;
+                    if (_192)
                     {
-                        _189 = cloudWays;
+                        _200 = cloudWays;
                     }
                     else
                     {
-                        _189 = cloudMoreWays;
+                        _200 = cloudMoreWays;
                     }
-                    bool _191 = (_110 - 2 * (_110 / 2)) == 0;
-                    vec2 _197;
-                    if (_191)
+                    bool _202 = (_121 - 2 * (_121 / 2)) == 0;
+                    vec2 _208;
+                    if (_202)
                     {
-                        _197 = _189.xy;
+                        _208 = _200.xy;
                     }
                     else
                     {
-                        _197 = _189.zw;
+                        _208 = _200.zw;
                     }
-                    vec4 _87 = textureLod(cloudMap, cloudMaps[_110].xy + (vec2(dot(_138, _197) * cloudMaps[_110].w, dot(_138, vec2(-_197.y, _197.x))) * cloudMaps[_110].z), 0.0);
-                    float _225 = clamp(((clamp((_87[uint(_110)] - 4.0) + ((dot(_153, vec4(0.300000011920928955078125)) + dot(sin((((cloudWeather[3] * _143) + (cloudWeather[4] * _147)) + cloudWeather[5]) + (_153.yzwx * 1.10000002384185791015625)), vec4(0.300000011920928955078125))) * cloudSuns[_171 + 1].w), 0.0, 1.0) * 1.5) - 0.3499999940395355224609375) + cloudSuns[_171].w, 0.0, 1.0);
-                    if (_225 <= 0.0)
+                    vec4 _98 = textureLod(cloudMap, cloudMaps[_121].xy + (vec2(dot(_149, _208) * cloudMaps[_121].w, dot(_149, vec2(-_208.y, _208.x))) * cloudMaps[_121].z), 0.0);
+                    float _236 = clamp(((clamp((_98[uint(_121)] - 4.0) + ((dot(_164, vec4(0.300000011920928955078125)) + dot(sin((((cloudWeather[3] * _154) + (cloudWeather[4] * _158)) + cloudWeather[5]) + (_164.yzwx * 1.10000002384185791015625)), vec4(0.300000011920928955078125))) * cloudSuns[_182 + 1].w), 0.0, 1.0) * 1.5) - 0.3499999940395355224609375) + cloudSuns[_182].w, 0.0, 1.0);
+                    if (_236 <= 0.0)
                     {
-                        _327 = 0.0;
+                        _342 = 0.0;
                         break;
                     }
-                    vec4 _239;
-                    if (_181)
+                    vec4 _247;
+                    if (_192)
                     {
-                        _239 = cloudWays;
+                        _247 = cloudWays;
                     }
                     else
                     {
-                        _239 = cloudMoreWays;
+                        _247 = cloudMoreWays;
                     }
-                    vec2 _245;
-                    if (_191)
+                    vec2 _253;
+                    if (_202)
                     {
-                        _245 = _239.xy;
+                        _253 = _247.xy;
                     }
                     else
                     {
-                        _245 = _239.zw;
+                        _253 = _247.zw;
                     }
-                    vec3 _258 = cloudShapes[_110].xyz + (vec3(dot(_138, _245) * cloudMaps[_110].w, dot(_138, vec2(-_245.y, _245.x)), cloudSpans[_110].y * 0.3499999940395355224609375) * cloudShapes[_110].w);
-                    vec3 _259 = fract(_258);
-                    float _261 = _259.z * 64.0;
-                    float _263 = min(floor(_261), 63.0);
-                    vec4 _277 = textureLod(cloudNoise, (((vec2(_263 - 8.0 * trunc(_263 / 8.0), floor(_263 * 0.125)) * 66.0) + vec2(1.0)) + (_259.xy * 64.0)) * vec2(0.00189393945038318634033203125), 0.0);
-                    float _316;
-                    if (cloudSpans[_110].w > 0.0)
+                    vec3 _266 = vec3(dot(_149, _253) * cloudMaps[_121].w, dot(_149, vec2(-_253.y, _253.x)), cloudSpans[_121].y * 0.3499999940395355224609375) * cloudShapes[_121].w;
+                    vec3 _273 = cloudShapes[_121].xyz + vec3(dot(_266, vec3(0.994195401668548583984375, 0.0580856986343860626220703125, -0.090562202036380767822265625)), dot(_266, vec3(-0.107589296996593475341796875, 0.536749303340911865234375, -0.83685398101806640625)), dot(_266, vec3(0.0, 0.84174001216888427734375, 0.539883077144622802734375)));
+                    vec3 _274 = fract(_273);
+                    float _276 = _274.z * 64.0;
+                    float _278 = min(floor(_276), 63.0);
+                    vec4 _292 = textureLod(cloudNoise, (((vec2(_278 - 8.0 * trunc(_278 / 8.0), floor(_278 * 0.125)) * 66.0) + vec2(1.0)) + (_274.xy * 64.0)) * vec2(0.00189393945038318634033203125), 0.0);
+                    float _331;
+                    if (cloudSpans[_121].w > 0.0)
                     {
-                        vec3 _290 = fract(_258 * 5.0);
-                        float _292 = _290.z * 64.0;
-                        float _294 = min(floor(_292), 63.0);
-                        vec4 _308 = textureLod(cloudNoise, (((vec2(_294 - 8.0 * trunc(_294 / 8.0), floor(_294 * 0.125)) * 66.0) + vec2(1.0)) + (_290.xy * 64.0)) * vec2(0.00189393945038318634033203125), 0.0);
-                        _316 = mix(_308.xy, _308.zw, vec2(_292 - _294)).y - 0.4000000059604644775390625;
+                        vec3 _305 = fract(_273 * 5.0);
+                        float _307 = _305.z * 64.0;
+                        float _309 = min(floor(_307), 63.0);
+                        vec4 _323 = textureLod(cloudNoise, (((vec2(_309 - 8.0 * trunc(_309 / 8.0), floor(_309 * 0.125)) * 66.0) + vec2(1.0)) + (_305.xy * 64.0)) * vec2(0.00189393945038318634033203125), 0.0);
+                        _331 = 0.60000002384185791015625 - mix(_323.xy, _323.zw, vec2(_307 - _309)).y;
                     }
                     else
                     {
-                        _316 = 0.0;
+                        _331 = 0.0;
                     }
-                    _327 = clamp((((mix(_277.xy, _277.zw, vec2(_261 - _263)).x - 1.0) + _225) * 1.5) - (((_316 * cloudSpans[_110].w) * 0.3499999940395355224609375) * (1.0 - (_225 * 0.60000002384185791015625))), 0.0, 1.0);
+                    _342 = clamp((((mix(_292.xy, _292.zw, vec2(_276 - _278)).x - 1.0) + _236) * 1.5) - (((_331 * cloudSpans[_121].w) * 0.3499999940395355224609375) * (1.0 - (_236 * 0.60000002384185791015625))), 0.0, 1.0);
                     break;
                 } while(false);
-                _108 = _107 + ((min((cloudSpans[_110].z * cloudSpans[_110].y) * 0.60000002384185791015625, 20.0) * _327) * _327);
-                int _111 = _110 + 1;
-                _107 = _108;
-                _110 = _111;
+                _119 = _118 + ((min((cloudSpans[_121].z * cloudSpans[_121].y) * 0.60000002384185791015625, 20.0) * _342) * _342);
+                int _122 = _121 + 1;
+                _118 = _119;
+                _121 = _122;
                 continue;
             }
-            float _339;
-            _339 = _107;
-            float _340;
-            for (int _342 = 0; _342 < 10; _339 = _340, _342++)
+            float _354;
+            _354 = _118;
+            float _355;
+            for (int _357 = 0; _357 < 10; _354 = _355, _357++)
             {
-                float _353 = cloudSpans[_110].x + ((cloudSpans[_110].y * (float(_342) + 0.5)) * 0.100000001490116119384765625);
-                vec2 _355 = _95 + (_103 * _353);
-                float _356 = _355.x;
-                float _357 = _355.y;
-                float _524;
+                float _368 = cloudSpans[_121].x + ((cloudSpans[_121].y * (float(_357) + 0.5)) * 0.100000001490116119384765625);
+                vec2 _370 = _106 + (_114 * _368);
+                float _371 = _370.x;
+                float _372 = _370.y;
+                float _544;
                 do
                 {
-                    float _361 = _353 - cloudSpans[_110].x;
-                    float _362 = _361 / cloudSpans[_110].y;
-                    bool _367;
-                    if (_362 > 0.0)
+                    float _376 = _368 - cloudSpans[_121].x;
+                    float _377 = _376 / cloudSpans[_121].y;
+                    bool _382;
+                    if (_377 > 0.0)
                     {
-                        _367 = _362 >= 1.0;
+                        _382 = _377 >= 1.0;
                     }
                     else
                     {
-                        _367 = true;
+                        _382 = true;
                     }
-                    if (_367)
+                    if (_382)
                     {
-                        _524 = 0.0;
+                        _544 = 0.0;
                         break;
                     }
-                    vec2 _373 = vec3(_356, 0.0, _357).xz;
-                    bool _374 = _110 < 2;
-                    vec4 _382;
-                    if (_374)
+                    vec2 _385 = vec3(_371, 0.0, _372).xz;
+                    bool _386 = _121 < 2;
+                    vec4 _394;
+                    if (_386)
                     {
-                        _382 = cloudWays;
+                        _394 = cloudWays;
                     }
                     else
                     {
-                        _382 = cloudMoreWays;
+                        _394 = cloudMoreWays;
                     }
-                    bool _384 = (_110 - 2 * (_110 / 2)) == 0;
-                    vec2 _390;
-                    if (_384)
+                    bool _396 = (_121 - 2 * (_121 / 2)) == 0;
+                    vec2 _402;
+                    if (_396)
                     {
-                        _390 = _382.xy;
-                    }
-                    else
-                    {
-                        _390 = _382.zw;
-                    }
-                    vec4 _415 = sin(((cloudWeather[0] * _356) + (cloudWeather[1] * _357)) + cloudWeather[2]);
-                    int _433 = _110 * 8;
-                    vec4 _449;
-                    if (_374)
-                    {
-                        _449 = cloudWays;
+                        _402 = _394.xy;
                     }
                     else
                     {
-                        _449 = cloudMoreWays;
+                        _402 = _394.zw;
                     }
-                    vec2 _455;
-                    if (_384)
+                    vec3 _417 = vec3(dot(_385, _402) * cloudMaps[_121].w, dot(_385, vec2(-_402.y, _402.x)), _376) * cloudShapes[_121].w;
+                    vec4 _435 = sin(((cloudWeather[0] * _371) + (cloudWeather[1] * _372)) + cloudWeather[2]);
+                    int _453 = _121 * 8;
+                    vec4 _469;
+                    if (_386)
                     {
-                        _455 = _449.xy;
+                        _469 = cloudWays;
                     }
                     else
                     {
-                        _455 = _449.zw;
+                        _469 = cloudMoreWays;
                     }
-                    vec4 _86 = textureLod(cloudMap, cloudMaps[_110].xy + (vec2(dot(_373, _455) * cloudMaps[_110].w, dot(_373, vec2(-_455.y, _455.x))) * cloudMaps[_110].z), 0.0);
-                    float _475 = clamp((_86[uint(_110)] - 4.0) + ((dot(_415, vec4(0.300000011920928955078125)) + dot(sin((((cloudWeather[3] * _356) + (cloudWeather[4] * _357)) + cloudWeather[5]) + (_415.yzwx * 1.10000002384185791015625)), vec4(0.300000011920928955078125))) * cloudSuns[_433 + 1].w), 0.0, 1.0);
-                    float _476 = mix(0.25, 1.0, _475);
-                    float _490 = (clamp(((_475 * 1.5) - 0.3499999940395355224609375) + cloudSuns[_433].w, 0.0, 1.0) * clamp(_362 * 9.0, 0.0, 1.0)) * clamp((_476 - _362) / (_476 * 0.550000011920928955078125), 0.0, 1.0);
-                    if (_490 <= 0.0199999995529651641845703125)
+                    vec2 _475;
+                    if (_396)
                     {
-                        _524 = 0.0;
+                        _475 = _469.xy;
+                    }
+                    else
+                    {
+                        _475 = _469.zw;
+                    }
+                    vec4 _97 = textureLod(cloudMap, cloudMaps[_121].xy + (vec2(dot(_385, _475) * cloudMaps[_121].w, dot(_385, vec2(-_475.y, _475.x))) * cloudMaps[_121].z), 0.0);
+                    float _495 = clamp((_97[uint(_121)] - 4.0) + ((dot(_435, vec4(0.300000011920928955078125)) + dot(sin((((cloudWeather[3] * _371) + (cloudWeather[4] * _372)) + cloudWeather[5]) + (_435.yzwx * 1.10000002384185791015625)), vec4(0.300000011920928955078125))) * cloudSuns[_453 + 1].w), 0.0, 1.0);
+                    float _496 = mix(0.25, 1.0, _495);
+                    float _510 = (clamp(((_495 * 1.5) - 0.3499999940395355224609375) + cloudSuns[_453].w, 0.0, 1.0) * clamp(_377 * 9.0, 0.0, 1.0)) * clamp((_496 - _377) / (_496 * 0.550000011920928955078125), 0.0, 1.0);
+                    if (_510 <= 0.0199999995529651641845703125)
+                    {
+                        _544 = 0.0;
                         break;
                     }
-                    vec3 _494 = fract(cloudShapes[_110].xyz + (vec3(dot(_373, _390) * cloudMaps[_110].w, dot(_373, vec2(-_390.y, _390.x)), _361) * cloudShapes[_110].w));
-                    float _496 = _494.z * 64.0;
-                    float _498 = min(floor(_496), 63.0);
-                    vec4 _512 = textureLod(cloudNoise, (((vec2(_498 - 8.0 * trunc(_498 / 8.0), floor(_498 * 0.125)) * 66.0) + vec2(1.0)) + (_494.xy * 64.0)) * vec2(0.00189393945038318634033203125), 0.0);
-                    _524 = clamp(((mix(_512.xy, _512.zw, vec2(_496 - _498)).x - 1.0) + _490) / max(_490, 0.0500000007450580596923828125), 0.0, 1.0);
+                    vec3 _514 = fract(cloudShapes[_121].xyz + vec3(dot(_417, vec3(0.994195401668548583984375, 0.0580856986343860626220703125, -0.090562202036380767822265625)), dot(_417, vec3(-0.107589296996593475341796875, 0.536749303340911865234375, -0.83685398101806640625)), dot(_417, vec3(0.0, 0.84174001216888427734375, 0.539883077144622802734375))));
+                    float _516 = _514.z * 64.0;
+                    float _518 = min(floor(_516), 63.0);
+                    vec4 _532 = textureLod(cloudNoise, (((vec2(_518 - 8.0 * trunc(_518 / 8.0), floor(_518 * 0.125)) * 66.0) + vec2(1.0)) + (_514.xy * 64.0)) * vec2(0.00189393945038318634033203125), 0.0);
+                    _544 = clamp(((mix(_532.xy, _532.zw, vec2(_516 - _518)).x - 1.0) + _510) / max(_510, 0.0500000007450580596923828125), 0.0, 1.0);
                     break;
                 } while(false);
-                _340 = _339 + ((((_524 * cloudSpans[_110].z) * cloudSpans[_110].y) * _105) * 0.100000001490116119384765625);
+                _355 = _354 + ((((_544 * cloudSpans[_121].z) * cloudSpans[_121].y) * _116) * 0.100000001490116119384765625);
             }
-            _108 = _339;
-            int _111 = _110 + 1;
-            _107 = _108;
-            _110 = _111;
+            _119 = _354;
+            int _122 = _121 + 1;
+            _118 = _119;
+            _121 = _122;
             continue;
         }
         else
@@ -252,6 +254,6 @@ void main()
             break;
         }
     }
-    float _531 = mix(0.0599999986588954925537109375, 1.0, exp(-_107));
-    finalColor = vec4(_531, _531, _531, 1.0);
+    float _551 = mix(0.0599999986588954925537109375, 1.0, exp(-_118));
+    finalColor = vec4(_551, _551, _551, 1.0);
 }

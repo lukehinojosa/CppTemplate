@@ -1,7 +1,9 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 #include <doctest/doctest.h>
 
@@ -247,4 +249,42 @@ TEST_CASE("Cards to fly through are only where there are clouds, the furthest fi
     CHECK(puffs.getLayers() > 1.0f);
     CHECK(std::is_sorted(found.begin(), found.end(), [](const engine::CloudPuffs::Puff& a, const engine::CloudPuffs::Puff& b) { return a.away > b.away; }));
     CHECK(std::all_of(found.begin(), found.end(), [&puffs](const engine::CloudPuffs::Puff& puff) { return puff.away < puffs.getReach() * 1.2f; }));
+}
+
+TEST_CASE("Clouds don't line up with their own copies")
+{
+    const std::vector<std::uint8_t> noise = engine::cloudNoise::make();
+    // How unlike a place's large lumps are to those this many copies along and across, from 0 to 1
+    const auto compare = [&noise](double along, double across)
+    {
+        const auto read = [&noise](double x, double y)
+        {
+            constexpr int SIZE = engine::cloudNoise::SIZE;
+            const std::array<double, 3> place = engine::cloudNoise::tilt(x, y, 0.1);
+            const auto find = [](double at) { return (int)((at - std::floor(at)) * SIZE) % SIZE; };
+            const int slice = find(place[2]);
+            const int column = slice % engine::cloudNoise::ACROSS * engine::cloudNoise::ROOM + 1 + find(place[0]);
+            const int row = slice / engine::cloudNoise::ACROSS * engine::cloudNoise::ROOM + 1 + find(place[1]);
+            return (double)noise[(std::size_t)(row * engine::cloudNoise::PICTURE + column) * 4] / 255.0;
+        };
+        constexpr int PLACES = 24;
+        double total = 0.0;
+        for (int i = 0; i < PLACES * PLACES; i++)
+        {
+            const double x = (double)(i % PLACES) / PLACES;
+            const double y = (double)(i / PLACES) / PLACES;
+            total += std::abs(read(x, y) - read(x + along, y + across));
+        }
+        return total / (PLACES * PLACES);
+    };
+    CHECK(compare(0.0, 0.0) == doctest::Approx(0.0));
+    for (int i = 1; i <= 5; i++)
+    {
+        CHECK(compare((double)i, 0.0) > 0.1);
+        CHECK(compare(0.0, (double)i) > 0.1);
+    }
+
+    // Only turned, so that clouds keep their shapes
+    const std::array<double, 3> turned = engine::cloudNoise::tilt(1.0, 2.0, 3.0);
+    CHECK(turned[0] * turned[0] + turned[1] * turned[1] + turned[2] * turned[2] == doctest::Approx(14.0).epsilon(0.0001));
 }

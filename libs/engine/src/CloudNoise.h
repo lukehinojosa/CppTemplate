@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -16,5 +17,9 @@ namespace engine
         constexpr int PICTURE = ACROSS * ROOM;
 
         std::vector<std::uint8_t> make();
+
+        // Where a place is in the noise, which is cut through at a tilt so that its copies don't line up with the ground and
+        // show. Along the wind, across it and up, in sizes of the noise.
+        std::array<double, 3> tilt(double along, double across, double up);
     }
 }

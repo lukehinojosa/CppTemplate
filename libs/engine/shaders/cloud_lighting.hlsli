@@ -3,18 +3,49 @@
 
 #define SUN_HEIGHTS 8 // The same number as in CloudSky.h
 #define AROUND 0.0795774715 // One over all directions
+#define CLOSEST 0.9994 // To the sun, where what's behind is so bright that nobody can tell
 
 float spread(float towardsSun, float ahead)
 {
     return AROUND * (1.0 - ahead * ahead) / pow(max(1.0 + ahead * ahead - 2.0 * ahead * towardsSun, 1e-4), 1.5);
 }
 
-// How much goes each way after one bounce inside a cloud, then a few, then many
+// Along the wind and across it, with streaks squeezed the first way
+float2 turnAlong(int which, float2 from)
+{
+    const float4 ways = which < 2 ? cloudWays : cloudMoreWays;
+    const float2 way = which % 2 == 0 ? ways.xy : ways.zw;
+    return float2(dot(from, way) * cloudMaps[which].w, dot(from, float2(-way.y, way.x)));
+}
+
+// The noise is cut through at a tilt, so that its copies don't line up with the ground and show. The same numbers as in CloudNoise.h.
+float3 findInNoise(int which, float2 along, float up)
+{
+    const float3 from = float3(along, up) * cloudShapes[which].w;
+    const float3 tilted = float3(dot(from, float3(0.9941954, 0.0580857, -0.0905622)), dot(from, float3(-0.1075893, 0.5367493, -0.8368540)), dot(from, float3(0.0, 0.8417400, 0.5398831)));
+    return cloudShapes[which].xyz + tilted;
+}
+
+// How much goes each way after one bounce inside a cloud, then a few, then many. The first is what drops of water really do, from
+// Jendersie and d'Eon's "An Approximate Mie Scattering Function for Fog and Cloud Rendering". The rest is fitted to light
+// followed path by path through heaps, blankets and storms.
 float3 getSpreads(float towardsSun)
 {
-    const float3 ahead = float3(spread(towardsSun, 0.8), spread(towardsSun, 0.4), spread(towardsSun, 0.2));
-    const float3 back = float3(spread(towardsSun, -0.25), spread(towardsSun, -0.12), spread(towardsSun, -0.06));
-    return lerp(back, ahead, 0.6);
+    const float near = min(towardsSun, CLOSEST);
+    const float drops = 0.5018 * spread(near, 0.9946) + 0.4982 * spread(near, 0.5938) * (0.0609 + 1.6522 * near * near);
+    return float3(drops, 1.8703 * spread(near, 0.5598) + 0.2300 * spread(near, -0.2444), 0.3701 * spread(near, 0.1076));
+}
+
+// What's left of each of those with this much cloud in the way of the sun
+float3 getSunThrough(float depth)
+{
+    return exp(-depth * float3(1.0, 0.1969, 0.014));
+}
+
+// Light from the sky and the ground. Looking up, more of it comes from over the cloud.
+float3 getAround(float part, float up)
+{
+    return lerp(cloudBelow, cloudAbove, saturate(0.28 + 0.55 * saturate(part) + 0.3 * up));
 }
 
 // Sunlight that reaches a layer this far off, where the sun may be higher or lower than it is here

@@ -27,7 +27,7 @@ namespace engine
         struct Places
         {
             Vector2 map{}; // In whole maps, from 0 to 1
-            Vector2 noise{};
+            Vector3 noise{};
             Vector2 wide{}; // In many maps
         };
         // Where a layer's own space is, for CloudPuffs

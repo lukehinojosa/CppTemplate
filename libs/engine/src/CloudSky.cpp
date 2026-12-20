@@ -155,7 +155,8 @@ namespace engine
         const double across = z * (double)way.x - x * (double)way.y;
         const double size = (double)layer.size;
         const double wide = size * CLOUDS_ACROSS * WIDE_MAPS;
-        return { { wrap(along / size / CLOUDS_ACROSS), wrap(across / size / CLOUDS_ACROSS) }, { wrap(along / size), wrap(across / size) }, { wrap(along / wide), wrap(across / wide) } };
+        const std::array<double, 3> noise = cloudNoise::tilt(along / size, across / size, 0.0);
+        return { { wrap(along / size / CLOUDS_ACROSS), wrap(across / size / CLOUDS_ACROSS) }, { wrap(noise[0]), wrap(noise[1]), wrap(noise[2]) }, { wrap(along / wide), wrap(across / wide) } };
     }
 
     float CloudSky::getSunHeight(std::size_t which)
@@ -249,7 +250,7 @@ namespace engine
             const float noises = (float)KILOMETRE / layer.size;
             values.spans[i] = { layer.bottom / (float)KILOMETRE, layer.thickness / (float)KILOMETRE, layer.cover > 0.0f ? layer.density * (float)KILOMETRE : 0.0f, layer.lumps };
             values.maps[i] = { places.map.x, places.map.y, noises / (float)CLOUDS_ACROSS, getSqueezed(layer) };
-            values.shapes[i] = { places.noise.x, places.noise.y, 0.37f * (float)i, noises };
+            values.shapes[i] = { places.noise.x, places.noise.y, places.noise.z + 0.37f * (float)i, noises };
             for (std::size_t j = 0; j < SUN_HEIGHTS; j++)
             {
                 const Vector3 sunlight = mLight.suns[i][j];

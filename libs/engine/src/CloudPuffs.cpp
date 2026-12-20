@@ -84,7 +84,8 @@ namespace engine
             return 0.0f;
         }
         const Vector3 at = Vector3{ (place.x * mWay.x + place.y * mWay.y) * mSqueeze, place.y * mWay.x - place.x * mWay.y, height } / mLook.size;
-        const float large = readNoise({ at.x, at.y, at.z + 0.37f * (float)mLayer });
+        const std::array<double, 3> noise = cloudNoise::tilt((double)at.x, (double)at.y, (double)at.z);
+        const float large = readNoise({ (float)noise[0], (float)noise[1], (float)noise[2] + 0.37f * (float)mLayer });
         CORE_ASSERT(std::isfinite(large));
         return std::clamp((large + more - 1.0f + full) / std::max(full, 0.05f), 0.0f, 1.0f);
     }

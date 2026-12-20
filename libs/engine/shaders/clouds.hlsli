@@ -64,12 +64,13 @@ float2 readNoise(float3 place)
     return lerp(both.rg, both.ba, up - slice);
 }
 
-// Along the wind and across it, with streaks squeezed the first way
-float2 turnAlong(int which, float2 from)
+// How much of each place small lumps and wisps eat away, from 0 to 1. Round lumps are left on top of a cloud, and torn strands
+// under it. The first look at the noise has wider lumps too, and the second has smaller ones and strands.
+float findEaten(float2 wide, float2 small, float part)
 {
-    const float4 ways = which < 2 ? cloudWays : cloudMoreWays;
-    const float2 way = which % 2 == 0 ? ways.xy : ways.zw;
-    return float2(dot(from, way) * cloudMaps[which].w, dot(from, float2(-way.y, way.x)));
+    const float lumps = 1.0 - (wide.g * 0.15 + small.g * 0.85);
+    const float strands = abs(small.r * 2.0 - 1.0);
+    return lerp(strands, lumps, saturate(part * 4.0));
 }
 
 // Whether a place is cloudier than most, or clearer under 0
@@ -157,8 +158,7 @@ float getCloud(int which, float3 from, float height, float far, float share, boo
     {
         return 0.0;
     }
-    const float4 shape = cloudShapes[which];
-    const float3 place = shape.xyz + float3(turnAlong(which, from.xz), height - span.x) * shape.w;
+    const float3 place = findInNoise(which, turnAlong(which, from.xz), height - span.x);
     const float spread = smoothstep(LUMPS_FADE, LUMPS_GONE, far);
     const float together = spread > 0.0 ? getFarCloud(which, share, part) : 0.0;
     if (spread >= 1.0)
@@ -172,13 +172,13 @@ float getCloud(int which, float3 from, float height, float far, float share, boo
     {
         return together * spread;
     }
-    float solid = lerp(saturate((readNoise(place).r - 1.0 + full) / max(full, 0.05)), together, spread);
+    const float2 wide = readNoise(place);
+    float solid = lerp(saturate((wide.r - 1.0 + full) / max(full, 0.05)), together, spread);
     if (isFine && solid > 0.0)
     {
         const float seen = span.w * saturate(2.0 - far / (FINE_UNTIL * 0.5));
-        // Wisps under a cloud, and lumps on top of it
-        const float small = readNoise(place * SMALL_LUMPS).g * 0.7 + readNoise(place * SMALL_LUMPS * 3.0 + 0.37).g * 0.3;
-        const float eaten = lerp(1.0 - small, small, saturate(part * 5.0)) * seen * 0.7;
+        const float2 small = readNoise(place * SMALL_LUMPS) * 0.6 + readNoise(place * SMALL_LUMPS * 3.0 + 0.37) * 0.4;
+        const float eaten = findEaten(wide, small, part) * seen * 0.7;
         solid = saturate((solid - eaten) / (1.0 - eaten));
     }
     return solid;
@@ -252,11 +252,9 @@ float getSunDepth(int which, float3 from, float height, float far, float share)
 }
 
 // Light that has bounced more gets further in, so thick clouds aren't black inside
-float3 lightCloud(float3 sunlight, float depth, float part, float3 spreads)
+float3 lightCloud(float3 sunlight, float depth, float part, float3 spreads, float up)
 {
-    const float given = dot(spreads, float3(1.0, 0.75, 0.6) * exp(-depth * float3(1.0, 0.3, 0.08)));
-    const float3 around = lerp(cloudBelow, cloudAbove, 0.25 + 0.75 * saturate(part));
-    return sunlight * given * 0.9 + around * lerp(0.55, 1.0, saturate(part));
+    return sunlight * dot(spreads, getSunThrough(depth)) + getAround(part, up);
 }
 
 // Puts one layer behind those already there. What the air hides of it, the sky behind shows as well, so they meet at the horizon.
@@ -367,7 +365,7 @@ float4 followClouds(float3 dir, float chance, bool isLit, out float3 distance)
             if (isLit)
             {
                 const float part = (height - cloudSpans[which].x) / cloudSpans[which].y;
-                light += given * lightCloud(sunlight, getSunDepth(which, from, height, at, covered), part, spreads);
+                light += given * lightCloud(sunlight, getSunDepth(which, from, height, at, covered), part, spreads, dir.y);
             }
             seen += float2(at + stride * 0.5, 1.0) * given;
             through *= left;
@@ -413,10 +411,10 @@ float getSheet(int which, float2 from, float far, float share)
     {
         return together * spread;
     }
-    const float3 place = cloudShapes[which].xyz + float3(turnAlong(which, from), span.y * 0.35) * cloudShapes[which].w;
+    const float3 place = findInNoise(which, turnAlong(which, from), span.y * 0.35);
     const float large = readNoise(place).r;
     const float torn = span.w * saturate(2.0 - far / (FINE_UNTIL * 0.5));
-    const float small = torn > 0.0 ? readNoise(place * SMALL_LUMPS).g - 0.4 : 0.0;
+    const float small = torn > 0.0 ? 0.6 - readNoise(place * SMALL_LUMPS).g : 0.0;
     // Taller towards its middle, so it thins out towards its edges
     return lerp(saturate((large - 1.0 + full) * 1.5 - small * torn * 0.35 * (1.0 - full * 0.6)), together, spread);
 }
@@ -460,7 +458,7 @@ float4 seeSheets(float3 dir, float2 hidden, out float distance)
         const float shaded = most * tall * lerp(1.4, 0.5, facing) * (dir.y >= 0.0 ? 1.0 : 0.25);
         const float part = dir.y >= 0.0 ? 0.5 - 0.35 * tall : 0.6 + 0.4 * tall;
         distance = distance > 0.0 ? distance : near;
-        addCloud(lightCloud(getSunlight(which, near, towardsSun), shaded, part, spreads) * solid, solid, middle, near, room, total);
+        addCloud(lightCloud(getSunlight(which, near, towardsSun), shaded, part, spreads, dir.y) * solid, solid, middle, near, room, total);
     }
     return total;
 }

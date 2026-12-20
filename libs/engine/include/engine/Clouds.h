@@ -52,6 +52,8 @@ namespace engine
         // How many seconds of flight ahead they thin out over, so that going into one isn't a flash. 0 leaves them alone, and it
         // makes no difference to anyone who isn't moving. Only for CloudDetail::FULL.
         float easing = 0.1f;
+        // Next to how bright real ones are. A screen can't show that and their shading too, so cameras turn them down as well.
+        float brightness = 0.7f;
         CloudDetail detail = CloudDetail::FULL; // From Quality::clouds
         float floor = 0.0f; // How high up in the game the ground is, and the sea is best
         float radius = 6360000.0f; // Of the world, so that they go down over the horizon

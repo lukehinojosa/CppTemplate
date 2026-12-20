@@ -357,12 +357,13 @@ namespace engine
         const Vector3 direct = toLight(lighting.sun.color, lighting.sun.intensity);
         CloudSky::Light light;
         light.sun = sun;
-        light.above = mMeasured.above;
+        const float shown = std::max(mpClouds->brightness, 0.0f);
+        light.above = mMeasured.above * shown;
         // The ground is shaded too, and only so much of its colour gets up there
         const Vector3 lowest = mMeasured.sides.has_value() ? (*mMeasured.sides)[3] : mMeasured.below;
-        light.below = lerp(lowest, toGrey(lowest), 0.6f) * (1.0f - 0.6f * mpClouds->getCover());
+        light.below = lerp(lowest, toGrey(lowest), 0.6f) * (1.0f - 0.6f * mpClouds->getCover()) * shown;
         light.fog = lighting.fog;
-        float left = 1.0f; // Those higher up leave less for the rest
+        float left = shown; // Those higher up leave less for the rest
         for (std::size_t i = std::min(mpClouds->layers.size(), Clouds::MOST_LAYERS); i-- > 0;)
         {
             const CloudLayer& layer = mpClouds->layers[i];

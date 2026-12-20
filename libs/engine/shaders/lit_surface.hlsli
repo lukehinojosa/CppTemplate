@@ -35,15 +35,18 @@ SamplerState nookMapSampler : register(s9, space2);
 Texture2D reflectionMap : register(t10, space2); // A row for each room, from sharp to blurry
 SamplerState reflectionMapSampler : register(s10, space2);
 
-#ifdef HAS_RAYS
-Texture2D rayShadowMap : register(t11, space2); // How lit each spot on the screen is, by the sun and three lamps
-SamplerState rayShadowMapSampler : register(s11, space2);
-Texture2D moreRayShadowMap : register(t12, space2); // And by four more
-SamplerState moreRayShadowMapSampler : register(s12, space2);
-Texture2D bounceMap : register(t13, space2); // Light thrown onto it by everything else
-SamplerState bounceMapSampler : register(s13, space2);
-Texture2D raySolidMap : register(t14, space2); // How far away what those are about is, as the card stores it
-SamplerState raySolidMapSampler : register(s14, space2);
+Texture2D mistMap : register(t12, space2); // From mist_sum.frag.hlsl
+SamplerState mistMapSampler : register(s12, space2);
+
+#ifdef HAS_RAYS // Only the last ones can be, as the rest are in the same places without
+Texture2D rayShadowMap : register(t13, space2); // How lit each spot on the screen is, by the sun and three lamps
+SamplerState rayShadowMapSampler : register(s13, space2);
+Texture2D moreRayShadowMap : register(t14, space2); // And by four more
+SamplerState moreRayShadowMapSampler : register(s14, space2);
+Texture2D bounceMap : register(t15, space2); // Light thrown onto it by everything else
+SamplerState bounceMapSampler : register(s15, space2);
+Texture2D raySolidMap : register(t16, space2); // How far away what those are about is, as the card stores it
+SamplerState raySolidMapSampler : register(s16, space2);
 #endif
 
 cbuffer Uniforms : register(b0, space3)
@@ -78,6 +81,7 @@ cbuffer Uniforms : register(b0, space3)
     float4 lightShadowPlace[MOST_LIGHT_SHADOWS];
     float4 cloudShadePlace; // The corner of what it covers, one over its size, and how lit it is past its edges
     float4 cloudShadeLook; // How far the sun's way goes along for each metre up, the ground's height, and the clouds'
+#include "mist_values.hlsli"
 #include "light_values.hlsli"
 };
 
@@ -85,6 +89,7 @@ cbuffer Uniforms : register(b0, space3)
 #include "shadows.hlsli"
 #include "lamps.hlsli"
 #include "fog.hlsli"
+#include "mist.hlsli"
 #include "cloud_shade.hlsli"
 
 // Works out which way the picture lies from how it runs across the screen, so meshes needn't say

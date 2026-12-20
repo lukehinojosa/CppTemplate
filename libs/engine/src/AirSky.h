@@ -37,6 +37,7 @@ namespace engine
         };
         // After renderView()
         void draw(const Mesh& cube, Vector3 sun, Vector3 eye, const Fog& fog, const Extras& extras);
+        Shader& getShader() { return mSkyShader; }
         [[nodiscard]] bool isReady() const { return mSheet.id != 0 && mView.id != 0; }
 
         // What's seen towards somewhere, leaving out the sun itself and the night's own light

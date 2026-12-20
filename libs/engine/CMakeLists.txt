@@ -69,6 +69,7 @@ add_library(engine STATIC
     src/LevelSound.cpp
     src/Lighting.cpp
     src/LightShadows.cpp
+    src/Mist.cpp
     src/Nooks.cpp
     src/PictureTarget.cpp
     src/ScreenEffects.cpp

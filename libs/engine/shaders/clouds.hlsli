@@ -2,9 +2,6 @@
 // cloudNoise, and cloud_values.hlsli, fog_values.hlsli and sunDirection in the block of values before it.
 
 #define MAP_SIZE 128.0
-#define NOISE_SIZE 64.0 // The same numbers as in CloudNoise.h
-#define NOISE_ACROSS 8.0
-#define NOISE_ROOM 66.0
 #define SMALL_LUMPS 5.0 // How many times finer the second look at the noise is
 #define FINE_UNTIL 30.0 // Kilometres away, past which nobody can see the small ones
 #if defined(IS_KEPT)
@@ -60,18 +57,8 @@
 #define FINEST 1.15 // Of the smallest lumps, how many times the noise repeats in a kilometre
 #define ENDS_AT 0.01 // What's past this little can't be seen
 
+#include "noise_block.hlsli"
 #include "cloud_lighting.hlsli"
-
-// Large lumps, then small ones. Heights are the third way.
-float2 readNoise(float3 place)
-{
-    const float3 at = frac(place);
-    const float up = at.z * NOISE_SIZE;
-    const float slice = min(floor(up), NOISE_SIZE - 1.0);
-    const float2 corner = float2(fmod(slice, NOISE_ACROSS), floor(slice / NOISE_ACROSS)) * NOISE_ROOM + 1.0;
-    const float4 both = cloudNoise.SampleLevel(cloudNoiseSampler, (corner + at.xy * NOISE_SIZE) / (NOISE_ROOM * NOISE_ACROSS), 0.0);
-    return lerp(both.rg, both.ba, up - slice);
-}
 
 // How much of each place small lumps and wisps eat away, from 0 to 1. Round lumps are left on top of a cloud, and torn strands
 // under it and where it fades. The first look at the noise has wider lumps too, and the second has smaller ones and strands.

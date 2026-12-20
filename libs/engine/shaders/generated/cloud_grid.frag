@@ -1,4 +1,4 @@
-// Made from cloud_grid.frag.hlsl by tools/build_shaders.py; edit that file instead. 30b42924333b4e5e
+// Made from cloud_grid.frag.hlsl by tools/build_shaders.py; edit that file instead. aea367c55087d009
 uniform vec4 cloudSpans[4];
 uniform vec4 cloudMaps[4];
 uniform vec4 cloudShapes[4];

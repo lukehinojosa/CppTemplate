@@ -51,6 +51,7 @@ add_executable(tests
     SettingsTests.cpp
     TypingTests.cpp
     AcousticsTests.cpp
+    MistTests.cpp
     OutdoorTests.cpp
     AtmosphereTests.cpp
     CloudsTests.cpp

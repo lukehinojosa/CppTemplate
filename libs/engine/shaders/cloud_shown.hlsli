@@ -6,6 +6,8 @@ Texture2D texture0 : register(t0, space2);
 SamplerState texture0Sampler : register(s0, space2);
 Texture2D texture1 : register(t1, space2);
 SamplerState texture1Sampler : register(s1, space2);
+Texture2D mistMap : register(t5, space2);
+SamplerState mistMapSampler : register(s5, space2);
 #define cloudMap texture0
 #define cloudMapSampler texture0Sampler
 #define cloudNoise texture1
@@ -33,6 +35,7 @@ cbuffer Uniforms : register(b0, space3)
     float3 eye;
     float exposure;
 #include "fog_values.hlsli"
+#include "mist_values.hlsli"
     float4 shownShare; // How much of them to show, as the first number, then kilometres within which so many of the lowest layers are left out
 #ifdef IS_PICTURED
     float4 shownPlace; // The corner of the view in pixels, then one over its size
@@ -49,6 +52,7 @@ cbuffer Uniforms : register(b0, space3)
 };
 
 #include "fog.hlsli"
+#include "mist.hlsli"
 #include "clouds.hlsli"
 #include "cloud_sky.hlsli"
 #include "cloud_faces.hlsli"
@@ -198,11 +202,13 @@ Shown main(float3 viewDirection : TEXCOORD0, float4 pixel : SV_Position)
     {
         discard;
     }
-    const float3 light = found.rgb / found.a;
+    const float3 seen = found.rgb / found.a;
+    const float4 fitted = float4((isUnbounded != 0 ? seen : fitBrightness(seen)) * found.a, found.a);
+    const float4 misted = swapForMist(fitted, eye, dir, distance * 1000.0);
     const float noise = frac(52.9829189 * frac(dot(pixel.xy, float2(0.06711056, 0.00583715)))) - 0.5;
-    const float3 color = toScreen(isUnbounded != 0 ? light : fitBrightness(light)) + noise / 255.0;
+    const float3 color = toScreen(misted.rgb / max(misted.a, 1e-5)) + noise / 255.0;
     Shown shown;
-    shown.color = float4(color * found.a, found.a) * shownShare.x;
+    shown.color = float4(color * misted.a, misted.a) * shownShare.x;
 #ifdef HAS_DEPTH
     shown.depth = toStoredDepth(dir, distance);
 #endif

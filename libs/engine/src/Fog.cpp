@@ -79,7 +79,7 @@ namespace engine
     {
         const Vector3 way = place - eye;
         const Vector3 sun = length(sunDirection) > 0.0f ? normalize(sunDirection) : Vector3{ 0.0f, 1.0f, 0.0f };
-        const float level = std::sqrt((way.x * way.x + way.z * way.z) * (sun.x * sun.x + sun.z * sun.z));
+        const float level = std::sqrt(dot(way, way) * (sun.x * sun.x + sun.z * sun.z));
         const float facing = level > 0.0001f ? std::clamp((way.x * sun.x + way.z * sun.z) / level, 0.0f, 1.0f) : 0.0f;
         const float nearSun = length(way) > 0.0f ? std::max(dot(normalize(way), sun), 0.0f) : 0.0f;
         CORE_ASSERT(std::isfinite(facing));

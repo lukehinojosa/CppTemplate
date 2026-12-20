@@ -4,6 +4,10 @@
 #include "shaders/lit.frag.h"
 #include "shaders/lit_plain.frag.h"
 #include "shaders/lit_plain_holes.frag.h"
+#include "shaders/lit_plain_mist.frag.h"
+#include "shaders/lit_plain_mist_holes.frag.h"
+#include "shaders/lit_plain_mist_rooms.frag.h"
+#include "shaders/lit_plain_mist_rooms_holes.frag.h"
 #include "shaders/lit_plain_rooms.frag.h"
 #include "shaders/lit_plain_rooms_holes.frag.h"
 #include "shaders/lit.vert.h"
@@ -325,6 +329,7 @@ namespace engine
     {
         unloadShadowMap();
         mLightShadows.unload();
+        mist.unload();
         mNooks.unload();
         mReflections.unload();
         mRays.unload();
@@ -350,7 +355,7 @@ namespace engine
         {
             return false;
         }
-        if (!mHasShadowMap || !shadowsEnabled || hasRayShadows())
+        if (!mHasShadowMap || !hasShadowMaps())
         {
             return false;
         }
@@ -431,6 +436,41 @@ namespace engine
         CORE_ASSERT(mIsCasting);
         mLightShadows.endPicture();
         mIsCasting = false;
+    }
+
+    Fog Lighting::getThinnestFog() const
+    {
+        constexpr float LEAST = 0.05f;
+        Fog thinnest = fog;
+        CORE_ASSERT(mist.patches >= 0.0f && mist.patches <= 1.0f);
+        CORE_ASSERT(fog.visibility >= 0.0f);
+        if (mist.isWanted(fog))
+        {
+            thinnest.visibility /= std::max(1.0f - mist.patches, LEAST);
+        }
+        return thinnest;
+    }
+
+    void Lighting::renderMist(const View& view)
+    {
+        CORE_ASSERT(!mIsCasting);
+        mist.watch(lights);
+        if (!mist.isWanted(fog) || !mist.isInReach(fog, view.position) || !mist.begin(view))
+        {
+            mist.forget();
+            return;
+        }
+        mAround = hasBakedLight() ? pBakedLight->measure(view.position) : makeCube(surroundings);
+        Shader& shader = mist.getShader();
+        uploadTo(shader, view);
+        uploadLights(shader, view.position, ShadowsFrom::MAPS);
+        uploadShadows(shader);
+        shader.set("shadowMap", SHADOW_MAP_SLOT);
+        shader.set("lightShadowMap", LIGHT_SHADOW_MAP_SLOT);
+        shader.set("cloudShadeMap", CLOUD_SHADE_SLOT);
+        bindShadows();
+        mist.end();
+        CORE_ASSERT(mist.areFor(view));
     }
 
     bool Lighting::beginNooks(const View& view)
@@ -660,7 +700,7 @@ namespace engine
         shader.set("openAmount", ambient);
     }
 
-    void Lighting::uploadLights(Shader& shader, Vector3 eye) const
+    void Lighting::uploadLights(Shader& shader, Vector3 eye, ShadowsFrom from) const
     {
         const Candidates picked = pickLights(lights, eye, std::clamp(lightsAtOnce, 0, MOST_LIGHTS));
         LightValues values;
@@ -668,7 +708,7 @@ namespace engine
         {
             const std::size_t light = picked[i].light;
             int shadow = mHasLightShadows ? mLightShadows.findPlace(light) : -1;
-            if (hasRayShadows())
+            if (hasRayShadows() && from == ShadowsFrom::RAYS)
             {
                 const auto source = std::find(mSources.begin() + 1, mSources.end(), (int)light);
                 shadow = source != mSources.end() ? (int)(source - mSources.begin()) - 1 : -1;
@@ -707,6 +747,7 @@ namespace engine
         CORE_ASSERT(!isCasting());
         CORE_ASSERT(std::isfinite(length(by)));
         mEye -= by;
+        mist.moveOrigin(by);
         mRays.moveOrigin(by);
         mReflections.moveOrigin(by);
     }
@@ -794,9 +835,46 @@ namespace engine
             uploadShadows(*pShader);
             mRays.upload(*pShader, view);
             mNooks.upload(*pShader, view);
+            mist.upload(*pShader, view);
             mReflections.upload(*pShader);
         }
         uploadWind(shaders.instanced);
+    }
+
+    void Lighting::bindShadows() const
+    {
+        CORE_ASSERT(!mIsCasting);
+        CORE_ASSERT(!mHasShadowMap || mShadowMap.depth.id != 0);
+        if (mHasShadowMap && shadowsEnabled)
+        {
+            rlActiveTextureSlot(SHADOW_MAP_SLOT);
+            rlEnableTexture(mShadowMap.depth.id);
+        }
+        if (cloudShade.picture.id != 0)
+        {
+            rlActiveTextureSlot(CLOUD_SHADE_SLOT);
+            rlEnableTexture(cloudShade.picture.id);
+        }
+        rlActiveTextureSlot(0);
+        mLightShadows.bind(LIGHT_SHADOW_MAP_SLOT);
+    }
+
+    // Each of these costs a little, so it only has what's there to show
+    void Lighting::choosePlain(const View& view)
+    {
+        const bool hasMist = mist.areFor(view);
+        const bool hasRooms = mReflections.areReady();
+        const char* pSolid = hasMist ? shaders::LIT_PLAIN_MIST_FRAG : shaders::LIT_PLAIN_FRAG;
+        const char* pHoled = hasMist ? shaders::LIT_PLAIN_MIST_HOLES_FRAG : shaders::LIT_PLAIN_HOLES_FRAG;
+        if (hasRooms)
+        {
+            pSolid = hasMist ? shaders::LIT_PLAIN_MIST_ROOMS_FRAG : shaders::LIT_PLAIN_ROOMS_FRAG;
+            pHoled = hasMist ? shaders::LIT_PLAIN_MIST_ROOMS_HOLES_FRAG : shaders::LIT_PLAIN_ROOMS_HOLES_FRAG;
+        }
+        const std::size_t wanted = (hasMist ? 2u : 0u) + (hasRooms ? 1u : 0u);
+        mPlainInUse = loadPlain(mPlainShaders[wanted], pSolid, pHoled) ? wanted : 0;
+        CORE_ASSERT(mPlainShaders[mPlainInUse].solid.areLoaded());
+        CORE_ASSERT(mPlainShaders[mPlainInUse].holed.areLoaded());
     }
 
     void Lighting::apply(const View& view)
@@ -809,8 +887,7 @@ namespace engine
         mAround = hasBakedLight() ? pBakedLight->measure(view.position) : makeCube(surroundings);
         if (mIsPlain)
         {
-            const bool hasRooms = mReflections.areReady() && loadPlain(mPlainShaders[1], shaders::LIT_PLAIN_ROOMS_FRAG, shaders::LIT_PLAIN_ROOMS_HOLES_FRAG);
-            mPlainInUse = hasRooms ? 1 : 0;
+            choosePlain(view);
             applyTo(mPlainShaders[mPlainInUse].solid, view);
             applyTo(mPlainShaders[mPlainInUse].holed, view);
         }
@@ -818,23 +895,11 @@ namespace engine
         {
             applyTo(mLitShaders, view);
         }
-        if (mHasShadowMap && shadowsEnabled)
-        {
-            rlActiveTextureSlot(SHADOW_MAP_SLOT);
-            rlEnableTexture(mShadowMap.depth.id);
-            rlActiveTextureSlot(0);
-        }
+        bindShadows();
         graphics::followRays(mHasRays && rays.isAny());
         mRays.bind(RAY_MAP_SLOT);
-        mLightShadows.bind(LIGHT_SHADOW_MAP_SLOT);
         mNooks.bind(NOOK_MAP_SLOT);
         mReflections.bind(REFLECTION_MAP_SLOT);
-        if (cloudShade.picture.id != 0)
-        {
-            rlActiveTextureSlot(CLOUD_SHADE_SLOT);
-            rlEnableTexture(cloudShade.picture.id);
-            rlActiveTextureSlot(0);
-        }
         if (hasBakedLight())
         {
             rlActiveTextureSlot(BAKED_MAP_SLOT);

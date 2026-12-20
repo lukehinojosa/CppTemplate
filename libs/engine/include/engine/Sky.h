@@ -15,10 +15,18 @@ namespace engine
 {
     class AirSky;
     class Clouds;
+    class Mist;
     class Nooks;
     class SkyPicture;
     struct Atmosphere;
     struct View;
+
+    // What's in front of a sky, where that's known. Lighting has both.
+    struct SkyFront
+    {
+        const Nooks* pSolids = nullptr; // How far off solid things are
+        const Mist* pMist = nullptr;
+    };
 
     // Procedural sky dome: zenith-to-horizon gradient that shifts with the sun's height, plus a sun disc and glow.
     // Or a picture of a real one, with setPicture(), or one worked out from air, with setAtmosphere(). Draw it in onDraw3D() after everything solid, so it fills only what's
@@ -81,7 +89,7 @@ namespace engine
         void draw(const View& view, const Lighting& lighting);
 
     private:
-        void draw(const View& view, Vector3 sunDirection, const Fog& fog, const Nooks* pSolids);
+        void draw(const View& view, Vector3 sunDirection, const Fog& fog, const SkyFront& front);
         struct Colors
         {
             Vector3 zenith{};

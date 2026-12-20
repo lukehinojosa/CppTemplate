@@ -1,4 +1,4 @@
-// Made from cloud_face.frag.hlsl by tools/build_shaders.py; edit that file instead. 50bb64fb0b6b270a
+// Made from cloud_face.frag.hlsl by tools/build_shaders.py; edit that file instead. ee5af006f371d934
 gpu-shader frag
 block 1088
 uniform cloudSpans 0 16 4 16

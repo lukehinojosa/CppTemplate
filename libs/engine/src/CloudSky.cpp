@@ -33,6 +33,7 @@
 #include "core/Assert.h"
 #include "engine/DrawSettings.h"
 #include "engine/Rays.h"
+#include "engine/Sky.h"
 
 namespace engine
 {
@@ -693,13 +694,28 @@ namespace engine
         CORE_ASSERT(mPuffPicture.id != 0);
     }
 
-    void CloudSky::showPuffs(const Clouds& clouds, const Mesh& cube, const View& view, float share)
+    void CloudSky::uploadMist(Shader& shader, const Mist* pMist, const View& view)
+    {
+        CORE_ASSERT(shader.isLoaded());
+        if (pMist != nullptr)
+        {
+            pMist->upload(shader, view);
+        }
+        else
+        {
+            Mist::uploadNone(shader);
+        }
+    }
+
+    void CloudSky::showPuffs(const Clouds& clouds, const Mesh& cube, const View& view, const SkyFront& front, float share)
     {
         constexpr float NEAREST = 60.0f; // Metres, so that what's nearer stays in front of them
         const bool isUnder = mNow.eye.y < clouds.floor + clouds.layers[0].bottom;
         const float depth = isUnder ? 1.0f : view.projection.m14 / NEAREST - view.projection.m10;
         CORE_ASSERT(mPuffsShownShader.isLoaded());
         CORE_ASSERT(share > 0.0f && share <= 1.0f);
+        upload(mPuffsShownShader, mNow);
+        uploadMist(mPuffsShownShader, front.pMist, view);
         mPuffsShownShader.set("puffToClip", mPuffToClip);
         mPuffsShownShader.set("puffsDepth", depth);
         mPuffsShownShader.set("isUnbounded", view.isUnbounded ? 1 : 0);
@@ -1136,7 +1152,7 @@ namespace engine
         rlActiveTextureSlot(0);
     }
 
-    void CloudSky::show(const Clouds& clouds, const Mesh& cube, const View& view, Shown shown, Use use, const Nooks* pSolids, float share)
+    void CloudSky::show(const Clouds& clouds, const Mesh& cube, const View& view, Shown shown, Use use, const SkyFront& front, float share)
     {
         const bool isSeen = use == Use::SEEN;
         const bool isPictured = shown != Shown::FLAT;
@@ -1148,6 +1164,7 @@ namespace engine
             return;
         }
         upload(shader, mNow);
+        uploadMist(shader, front.pMist, view);
         if (!isPictured)
         {
             // Sheets don't have towers
@@ -1165,12 +1182,12 @@ namespace engine
         material.textures[1] = toHandle(mNoise);
         if (isPictured)
         {
-            setPictures(shader, material, view, shown, pSolids);
+            setPictures(shader, material, view, shown, front.pSolids);
         }
         drawMesh(cube, makeIdentity(), material);
     }
 
-    void CloudSky::draw(const Clouds& clouds, const Mesh& cube, const View& view, Use use, const Nooks* pSolids)
+    void CloudSky::draw(const Clouds& clouds, const Mesh& cube, const View& view, Use use, const SkyFront& front)
     {
         if (mNow.count == 0 || mMap.id == 0 || !CORE_ASSERT(cube.isLoaded()))
         {
@@ -1191,29 +1208,29 @@ namespace engine
             const float share = mIsLight ? mDomeShare : 1.0f;
             if (share < 1.0f)
             {
-                show(clouds, cube, view, Shown::FLAT, use, nullptr, 1.0f - share);
+                show(clouds, cube, view, Shown::FLAT, use, front, 1.0f - share);
                 if (mPuffLayers > 0)
                 {
-                    showPuffs(clouds, cube, view, 1.0f - share);
+                    showPuffs(clouds, cube, view, front, 1.0f - share);
                 }
             }
-            show(clouds, cube, view, Shown::KEPT, use, nullptr, share);
+            show(clouds, cube, view, Shown::KEPT, use, front, share);
         }
-        if (hasView && pSolids != nullptr && pSolids->areFor(view))
+        if (hasView && front.pSolids != nullptr && front.pSolids->areFor(view))
         {
-            show(clouds, cube, view, Shown::VIEW_BEHIND, use, pSolids);
-            show(clouds, cube, view, Shown::VIEW_BEFORE, use, pSolids);
+            show(clouds, cube, view, Shown::VIEW_BEHIND, use, front);
+            show(clouds, cube, view, Shown::VIEW_BEFORE, use, front);
         }
         else if (hasView)
         {
-            show(clouds, cube, view, Shown::VIEW, use, nullptr);
+            show(clouds, cube, view, Shown::VIEW, use, front);
         }
         if (!hasKept && !hasView)
         {
-            show(clouds, cube, view, Shown::FLAT, use, nullptr);
+            show(clouds, cube, view, Shown::FLAT, use, front);
             if (use == Use::SEEN && mPuffLayers > 0)
             {
-                showPuffs(clouds, cube, view, 1.0f);
+                showPuffs(clouds, cube, view, front, 1.0f);
             }
         }
         setDepthWrite(true);

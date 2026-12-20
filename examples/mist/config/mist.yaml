@@ -1,0 +1,21 @@
+# The mist example's settings: edit and re-run, no rebuild needed.
+
+graphics:
+  quality: high # low, medium or high
+
+# What it's like to begin with. The panel changes most of it.
+start:
+  view: 0 # 0 in the woods, 1 in the barn, 2 on the lane, 3 by the pond and 4 from above
+  detail: 2 # 0 for even fog, 1 for a coarse grid of it and 2 for a fine one
+  time: 8 # Of the day, from 0 to 24
+  fog: 0.45 # From 0 for none to 1 for thick
+  fog_height: 14 # Metres up it thins out over
+  patches: 0.5 # How uneven it is, from 0 to 1
+  patch_size: 12 # Metres
+  wind: 1.5 # Metres a second
+  banks: true # Mist that lies over the pond and in the barn
+  lamps: 1 # How much lamps light it
+  shows_panel: true
+
+vr:
+  enabled: false # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)

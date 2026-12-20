@@ -1,4 +1,4 @@
-// Made from cloud_shade.frag.hlsl by tools/build_shaders.py; edit that file instead. c8ffd09daae14b44
+// Made from cloud_shade.frag.hlsl by tools/build_shaders.py; edit that file instead. 1ec145d8151948f4
 uniform vec4 cloudSpans[4];
 uniform vec4 cloudMaps[4];
 uniform vec4 cloudShapes[4];

@@ -22,6 +22,8 @@
 namespace engine
 {
     // Draws Clouds for Sky, in whichever detail they ask for
+    class Mist;
+    struct SkyFront;
     class CloudSky
     {
     public:
@@ -77,7 +79,7 @@ namespace engine
             REFLECTED
         };
         // Things in the nooks, if any, fade into the clouds
-        void draw(const Clouds& clouds, const Mesh& cube, const View& view, Use use, const Nooks* pSolids = nullptr);
+        void draw(const Clouds& clouds, const Mesh& cube, const View& view, Use use, const SkyFront& front);
 
         // How far off those in the view are, if it has one
         TextureHandle getDistances() const { return mHasView ? mFar.texture : TextureHandle{}; }
@@ -128,7 +130,8 @@ namespace engine
         void renderPuffs(const Clouds& clouds, const View& view);
         void fitPuffs(std::size_t layers);
         void drawPuffs(std::size_t layer, std::span<const CloudPuffs::Puff> puffs, Vector3 moved); // Since they were found
-        void showPuffs(const Clouds& clouds, const Mesh& cube, const View& view, float share);
+        static void uploadMist(Shader& shader, const Mist* pMist, const View& view);
+        void showPuffs(const Clouds& clouds, const Mesh& cube, const View& view, const SkyFront& front, float share);
         void renderKept();
         // Cards for every way, a little each frame, for anyone who isn't going quickly
         void renderDome(const Clouds& clouds);
@@ -153,7 +156,7 @@ namespace engine
         [[nodiscard]] bool isKeptFar() const;
         // Draws them for one view, if it can have its own
         [[nodiscard]] bool renderFor(const Clouds& clouds, const View& view);
-        void show(const Clouds& clouds, const Mesh& cube, const View& view, Shown shown, Use use, const Nooks* pSolids, float share = 1.0f);
+        void show(const Clouds& clouds, const Mesh& cube, const View& view, Shown shown, Use use, const SkyFront& front, float share = 1.0f);
         void setPictures(Shader& shader, Material& material, const View& view, Shown shown, const Nooks* pSolids);
         void fill(Shader& shader, const RenderTexture2D& to, Rectangle part);
         [[nodiscard]] bool isFor(const View& view) const;

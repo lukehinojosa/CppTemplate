@@ -13,6 +13,7 @@
 #include "Light.h"
 #include "LightShadows.h"
 #include "Math.h"
+#include "Mist.h"
 #include "Nooks.h"
 #include "Paths.h"
 #include "Rays.h"
@@ -58,6 +59,7 @@ namespace engine
         const BakedLight* pBakedLight = nullptr;
         CloudShade cloudShade;
         Fog fog; // None until it has a visibility
+        Mist mist; // Has the sun and lamps shine through that fog, with renderMist()
         const Wind* pWind = nullptr; // Bends copies with Surface::sway, when there is one. It has to outlive this.
         float exposure = 1.0f; // Multiplies all light, as a camera does in the dark
         int lightsAtOnce = MOST_LIGHTS; // Fewer are quicker, such as Quality::lightsAtOnce
@@ -103,7 +105,7 @@ namespace engine
         [[nodiscard]] bool isReflecting() const { return mIsReflecting; }
         // Whether fog hides all of a ball from the eye that was last applied, for skipping what's in it. Never while casting,
         // as shadows can fall outside the fog. Levels, terrain and copies skip theirs by themselves. Leave what shines through.
-        [[nodiscard]] bool isLostInFog(Vector3 center, float radius) const { return !mIsCasting && fog.hides(mEye, center, radius); }
+        [[nodiscard]] bool isLostInFog(Vector3 center, float radius) const { return !mIsCasting && getThinnestFog().hides(mEye, center, radius); }
         // What the light being drawn for can see, for skipping the rest
         const Frustum& getCasterFrustum() const { return mCasterFrustum; }
 
@@ -121,7 +123,7 @@ namespace engine
                 }
                 endShadowPass();
             }
-            const std::size_t pictures = shadowsEnabled && !hasRayShadows() ? mLightShadows.start(lights, focus) : 0;
+            const std::size_t pictures = hasShadowMaps() ? mLightShadows.start(lights, focus) : 0;
             for (std::size_t i = 0; i < pictures; i++)
             {
                 beginLightShadow(i);
@@ -130,6 +132,10 @@ namespace engine
             }
             mHasLightShadows = pictures > 0;
         }
+
+        // Works out the mist in front of a view such as Game::getMainView(), or Headset::getWideView() for both eyes. Call it
+        // once a frame after renderShadows(). It costs nothing without any fog or banks, and other views have even fog.
+        void renderMist(const View& view);
 
         // Darkens corners, with drawSolids as in renderShadows() and a view such as Game::getMainView(). It's skipped when
         // that view has no size, so it can be called with an empty one to turn it off.
@@ -271,11 +277,16 @@ namespace engine
         void beginLightShadow(std::size_t picture);
         void endLightShadow();
         static void setSlots(Shaders& shaders);
+        void choosePlain(const View& view);
         [[nodiscard]] static bool loadPlain(PlainShaders& made, const char* pSolid, const char* pHoled);
         void applyTo(Shaders& shaders, const View& view) const;
         void createShadowMap(int size, int count);
         void unloadShadowMap();
         [[nodiscard]] bool hasRayShadows() const { return rays.hasShadows && shadowsEnabled && mHasRays; }
+        // Mist needs the maps even so
+        [[nodiscard]] bool hasShadowMaps() const { return shadowsEnabled && (!hasRayShadows() || mist.isWanted(fog)); }
+        // Through the gaps in mist things can be seen from further off
+        [[nodiscard]] Fog getThinnestFog() const;
         [[nodiscard]] bool beginGathering();
         void endGathering();
         [[nodiscard]] bool beginRays(const View& view);
@@ -284,15 +295,21 @@ namespace engine
         // Which of the lights that are picked get their shadows from rays that are smoothed, by what's most important
         void pickSources(Vector3 eye);
         void uploadRays(Shader& shader) const;
-        void uploadLights(Shader& shader, Vector3 eye) const;
+        enum class ShadowsFrom
+        {
+            RAYS, // Where they're followed
+            MAPS
+        };
+        void uploadLights(Shader& shader, Vector3 eye, ShadowsFrom from = ShadowsFrom::RAYS) const;
         void uploadSurroundings(Shader& shader) const;
         void uploadWind(Shader& shader) const;
         [[nodiscard]] bool hasBakedLight() const { return pBakedLight != nullptr && pBakedLight->isLoaded(); }
         // The shadows, which only our own shaders have
         void uploadShadows(Shader& shader) const;
+        void bindShadows() const;
 
         Shaders mLitShaders;
-        std::array<PlainShaders, 2> mPlainShaders; // In place of those, once it's plain. The second can reflect rooms.
+        std::array<PlainShaders, 4> mPlainShaders; // In place of those, once it's plain. Every other one can reflect rooms, and the last two show mist.
         std::size_t mPlainInUse = 0;
         Shaders mSolidShaders; // For rays, which need to know how things face as well. Only where they can be followed.
         Shader mHoledSolid;

@@ -1,4 +1,4 @@
-// Made from cloud_puff.frag.hlsl by tools/build_shaders.py; edit that file instead. ff17d53f07894554
+// Made from cloud_puff.frag.hlsl by tools/build_shaders.py; edit that file instead. 58e8d8db6b2b7689
 uniform vec4 cloudSpans[4];
 uniform vec4 cloudMaps[4];
 uniform vec4 cloudShapes[4];

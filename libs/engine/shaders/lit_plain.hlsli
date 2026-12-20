@@ -130,6 +130,11 @@ float4 main(LitVertex input) : SV_Target0
         glow *= toLight(texture5.Sample(texture5Sampler, input.texturePlace).rgb);
     }
     light = addAir((light + glow) * exposure, viewPos, input.position);
-    light = addFog(isUnbounded != 0 ? light : fitBrightness(light), viewPos, input.position);
+    light = isUnbounded != 0 ? light : fitBrightness(light);
+#ifdef HAS_MIST
+    light = addMist(light, viewPos, input.position);
+#else
+    light = addFog(light, viewPos, input.position);
+#endif
     return float4(toScreen(light), base.a);
 }

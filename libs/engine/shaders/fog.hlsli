@@ -31,7 +31,8 @@ float3 addAir(float3 light, float3 from, float3 to)
 
 float3 getFogColor(float3 way)
 {
-    const float level = sqrt(dot(way.xz, way.xz) * dot(sunDirection.xz, sunDirection.xz));
+    // Less of either way up or down, where all ways round meet
+    const float level = sqrt(dot(way, way) * dot(sunDirection.xz, sunDirection.xz));
     const float facing = level > 0.0001 ? saturate(dot(way.xz, sunDirection.xz) / level) : 0.0;
     const float nearSun = saturate(dot(normalize(way), sunDirection));
     return lerp(fogColor, fogSunColor, facing) + fogGlow * pow(nearSun, 12.0);

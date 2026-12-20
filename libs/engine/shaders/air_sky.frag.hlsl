@@ -4,6 +4,8 @@ Texture2D texture0 : register(t0, space2); // From air_table.frag.hlsl
 SamplerState texture0Sampler : register(s0, space2);
 Texture2D texture1 : register(t1, space2);
 SamplerState texture1Sampler : register(s1, space2);
+Texture2D mistMap : register(t2, space2);
+SamplerState mistMapSampler : register(s2, space2);
 
 cbuffer Uniforms : register(b0, space3)
 {
@@ -24,9 +26,11 @@ cbuffer Uniforms : register(b0, space3)
     float3 eye;
     float airPad5;
 #include "fog_values.hlsli"
+#include "mist_values.hlsli"
 };
 
 #include "fog.hlsli"
+#include "mist.hlsli"
 #define airTables texture1
 #define airTablesSampler texture1Sampler
 #include "air.hlsli"
@@ -109,7 +113,7 @@ float4 main(float3 viewDirection : TEXCOORD0, float4 pixel : SV_Position) : SV_T
         // The ground curves away under what's flat to the fog
         end = float3(eye.x + dir.x * groundFromEye * 1000.0, eye.y - airHeight * 1000.0, eye.z + dir.z * groundFromEye * 1000.0);
         const float3 lit = sunlight * arriving * groundColor;
-        light += lerp(addFog(lit, eye, end), lit, getInFog()) * through;
+        light += lerp(addFog(lit, findMistEnd(eye, end), end), lit, getInFog()) * through;
     }
     else if (discAmount > 0.0)
     {
@@ -124,7 +128,8 @@ float4 main(float3 viewDirection : TEXCOORD0, float4 pixel : SV_Position) : SV_T
         }
     }
     light = isUnbounded != 0 ? light : fitBrightness(light);
-    light = lerp(light, addFog(light, eye, end), ground >= 0.0 ? getInFog() : 1.0);
+    const float3 fogged = addFog(light, findMistEnd(eye, end), end);
+    light = putMistBefore(lerp(light, fogged, ground >= 0.0 ? getInFog() : 1.0), end);
     // Less than a step between two shades, so that slow changes don't show as bands
     const float noise = frac(52.9829189 * frac(dot(pixel.xy, float2(0.06711056, 0.00583715)))) - 0.5;
     return float4(toScreen(light) + noise / 255.0, 1.0);

@@ -29,8 +29,8 @@ namespace engine
         float patches = 1.0f; // How much clearer some places are than others far away, or 0 for the same everywhere
         float change = 1.0f; // How quickly they grow and fade, or 0 to only drift
         float rolls = 0.0f; // Up to 1 for long rolls lying along the wind
-        // Great towers that stand among them, in this share of the places there are for one, from 0 to 1. The seed says where, and
-    // they swell up and shrink as the air gets damper and drier. Only for the lowest layer, with CloudDetail::KEPT or more.
+        // Great towers that stand among them, in this share of the places there are for one, from 0 to 1. The seed says where,
+        // and they swell up and shrink as the air gets damper and drier. Only for the lowest layer, with CloudDetail::KEPT or more.
         float towers = 0.0f;
         float towerHeight = 6000.0f; // Of the tallest, in metres
     };

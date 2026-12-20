@@ -1,4 +1,4 @@
-// Made from cloud_far.frag.hlsl by tools/build_shaders.py; edit that file instead. 5bc92961c399f2f1
+// Made from cloud_far.frag.hlsl by tools/build_shaders.py; edit that file instead. f0977581f9e6fc6e
 gpu-shader frag
 block 1136
 uniform cloudSpans 0 16 4 16

@@ -3,6 +3,8 @@
 
 Texture2D texture0 : register(t0, space2);
 SamplerState texture0Sampler : register(s0, space2);
+Texture2D mistMap : register(t1, space2);
+SamplerState mistMapSampler : register(s1, space2);
 
 cbuffer Uniforms : register(b0, space3)
 {
@@ -13,7 +15,18 @@ cbuffer Uniforms : register(b0, space3)
     float shownPart; // How much of the picture has anything in it, each way
     float2 shownTexel;
     float2 shownPad;
+    float3 sunDirection;
+    float sunPad;
+    float3 eye;
+    float eyePad;
+#include "fog_values.hlsli"
+#include "mist_values.hlsli"
 };
+
+#include "fog.hlsli"
+#include "mist.hlsli"
+
+#define FAR 1e5 // Metres, as they're seldom nearer than the mist goes
 
 float4 main(float3 viewDirection : TEXCOORD0, float4 pixel : SV_Position) : SV_Target0
 {
@@ -26,7 +39,9 @@ float4 main(float3 viewDirection : TEXCOORD0, float4 pixel : SV_Position) : SV_T
         discard;
     }
     const float3 light = found.rgb / found.a;
+    const float4 fitted = float4((isUnbounded != 0 ? light : fitBrightness(light)) * found.a, found.a);
+    const float4 misted = swapForMist(fitted, eye, normalize(viewDirection), FAR);
     const float noise = frac(52.9829189 * frac(dot(pixel.xy, float2(0.06711056, 0.00583715)))) - 0.5;
-    const float3 color = toScreen(isUnbounded != 0 ? light : fitBrightness(light)) + noise / 255.0;
-    return float4(color * found.a, found.a) * shownShare;
+    const float3 color = toScreen(misted.rgb / max(misted.a, 1e-5)) + noise / 255.0;
+    return float4(color * misted.a, misted.a) * shownShare;
 }

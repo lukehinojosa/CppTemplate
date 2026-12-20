@@ -31,6 +31,14 @@ namespace engine
         FULL // Solid ones for each view in each frame, to fly through. A headset gets the kept ones.
     };
 
+    // How light falls through fog, for Mist
+    enum class MistDetail
+    {
+        NONE, // It's even, as Fog alone is
+        LIGHT, // A coarse grid, for headsets with no computer
+        FULL
+    };
+
     // What can be turned down on slower machines. Start from makeQuality() and change what you like. Game looks after
     // everything here but the shadows, which a game passes on to its own Lighting. On phones, and headsets that run games by
     // themselves, every level starts with the plainer light.
@@ -52,6 +60,7 @@ namespace engine
         bool hasPlainLight = false; // For Lighting::setPlain()
         float drawDistance = 4000.0f; // Nothing further is drawn. Games can skip things beyond it to save more.
         CloudDetail clouds = CloudDetail::FULL; // For Clouds::detail
+        MistDetail mist = MistDetail::FULL; // For Lighting::mist
         RayParts rays; // For Lighting::rays. Off at every level, as few graphics cards do them quickly.
     };
 

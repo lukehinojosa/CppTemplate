@@ -14,7 +14,7 @@ struct SDL_Window;
 namespace renderer
 {
     inline constexpr std::size_t MAX_INPUTS = 16; // To a vertex shader
-    inline constexpr std::size_t MAX_TEXTURES = 16; // At once
+    inline constexpr std::size_t MAX_TEXTURES = 17; // At once
     inline constexpr unsigned int WINDOW = 0; // The target that ends up on the screen
 
     enum class ScreenSync

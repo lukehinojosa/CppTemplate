@@ -448,6 +448,8 @@ void OutdoorsGame::blow(float dt)
     const Vector3 right = normalize(cross(normalize(camera.target - camera.position), camera.up));
     CORE_ASSERT(dt >= 0.0f);
     mWind.update(dt);
+    mLighting.mist.update(dt, mWind);
+    mLighting.mist.detail = getQuality().mist;
     mValley.update(mWind, dt);
     mClouds.update(dt, mWind);
     const Vector3 air = mWind.getAt(camera.position);
@@ -504,6 +506,7 @@ void OutdoorsGame::onRenderOffscreen()
     mEffects.setSurroundings({ toShown(light.x), toShown(light.y), toShown(light.z), 255 });
     const auto drawSolids = [this]() { mValley.draw(mLighting); };
     mLighting.renderShadows(getCamera().position, drawSolids);
+    mLighting.renderMist(getHeadset().isShown() ? getHeadset().getWideView() : getMainView());
     mLighting.renderNooks(getQuality().hasNooks ? getMainView() : engine::View{}, drawSolids);
     if (mHud.isOn(mPaths))
     {

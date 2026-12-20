@@ -5,6 +5,7 @@
 #include "engine/Atmosphere.h"
 #include "engine/Clouds.h"
 #include "engine/DrawSettings.h"
+#include "engine/Mist.h"
 #include "engine/SkyPicture.h"
 #include "engine/View.h"
 
@@ -314,7 +315,7 @@ namespace engine
             drawPart(Part::LIGHT, sun, view.position, {}, true);
             if (mpClouds != nullptr)
             {
-                mpClouds->mpSky->draw(*mpClouds, mCube, view, CloudSky::Use::REFLECTED);
+                mpClouds->mpSky->draw(*mpClouds, mCube, view, CloudSky::Use::REFLECTED, SkyFront{});
             }
         });
     }
@@ -398,20 +399,30 @@ namespace engine
 
     void Sky::draw(const View& view, Vector3 sunDirection, const Fog& fog)
     {
-        draw(view, sunDirection, fog, nullptr);
+        draw(view, sunDirection, fog, SkyFront{});
     }
 
     void Sky::draw(const View& view, const Lighting& lighting)
     {
-        draw(view, lighting.sun.direction, lighting.fog, &lighting.getNooks());
+        draw(view, lighting.sun.direction, lighting.fog, { &lighting.getNooks(), &lighting.mist });
     }
 
-    void Sky::draw(const View& view, Vector3 sunDirection, const Fog& fog, const Nooks* pSolids)
+    void Sky::draw(const View& view, Vector3 sunDirection, const Fog& fog, const SkyFront& front)
     {
+        if (!CORE_ASSERT(mShader.isLoaded()))
+        {
+            return;
+        }
+        Shader& shader = hasAir() && mpAir->isReady() ? mpAir->getShader() : mShader;
+        if (front.pMist != nullptr)
+        {
+            front.pMist->upload(shader, view);
+        }
         drawPart(Part::ALL, sunDirection, view.position, fog, view.isUnbounded);
+        Mist::uploadNone(shader); // As it draws the sky for other things too
         if (mpClouds != nullptr && mpClouds->mpSky != nullptr)
         {
-            mpClouds->mpSky->draw(*mpClouds, mCube, view, CloudSky::Use::SEEN, pSolids);
+            mpClouds->mpSky->draw(*mpClouds, mCube, view, CloudSky::Use::SEEN, front);
         }
     }
 

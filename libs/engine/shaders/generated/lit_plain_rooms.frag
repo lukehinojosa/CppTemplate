@@ -1,4 +1,4 @@
-// Made from lit_plain_rooms.frag.hlsl by tools/build_shaders.py; edit that file instead. e1b6f551bc21e655
+// Made from lit_plain_rooms.frag.hlsl by tools/build_shaders.py; edit that file instead. 1c61c9bbdc754081
 vec3 _201;
 
 uniform vec4 colDiffuse;
@@ -31,6 +31,12 @@ uniform vec4 roomHigh[4];
 uniform vec4 lightShadowPlace[8];
 uniform vec4 cloudShadePlace;
 uniform vec4 cloudShadeLook;
+uniform vec4 mistAcross;
+uniform vec4 mistUpward;
+uniform vec4 mistAhead;
+uniform vec4 mistTile;
+uniform vec3 mistEye;
+uniform float mistSpare;
 uniform vec4 ambientCube[6];
 uniform vec3 sunDirection;
 uniform float sunSize;
@@ -553,12 +559,11 @@ void main()
             break;
         }
         vec3 _1237 = pass_TEXCOORD0 - viewPos;
-        vec2 _1238 = _1237.xz;
-        float _1243 = sqrt(dot(_1238, _1238) * dot(sunDirection.xz, sunDirection.xz));
+        float _1242 = sqrt(dot(_1237, _1237) * dot(sunDirection.xz, sunDirection.xz));
         float _1251;
-        if (_1243 > 9.9999997473787516355514526367188e-05)
+        if (_1242 > 9.9999997473787516355514526367188e-05)
         {
-            _1251 = clamp(dot(_1238, sunDirection.xz) / _1243, 0.0, 1.0);
+            _1251 = clamp(dot(_1237.xz, sunDirection.xz) / _1242, 0.0, 1.0);
         }
         else
         {

@@ -15,6 +15,7 @@
 #define LUMPS_FADE 70.0 // Kilometres away where the large ones start getting too small to draw one by one
 #define LUMPS_GONE 260.0
 #define WIDE_MAPS 8.0 // The same number as in CloudSky.cpp
+#define ROLLS 47.0 // Across one map. The same number as in Clouds.cpp.
 #define MAP_LEAST 4.0 // How far under 0 what the map holds starts, as in CloudMap.h
 #define WAVES_LARGE 0.3 // The same numbers as in CloudFronts.cpp
 #define WAVES_SMALL 0.3
@@ -50,7 +51,13 @@
 #define HIDES_AT 0.01
 #endif
 #define WEATHER_APART 4.0 // Kilometres
-#define TOWER_TORN 0.3 // How much the large lumps change towers
+#define UNEVEN 0.1 // How much of its height its underside goes up and down
+#define TOWER_TORN 0.24 // How much the large lumps change towers
+#define SOFT 0.5 // How quickly clouds get solid where they fade, and where they grow
+#define CRISP 4.0
+#define DEEP_OPEN 1.2
+#define EDGE 0.35 // How slowly clouds get solid at their tops, which leaves room for lumps in them. The same number as in CloudPuffs.cpp.
+#define FINEST 1.15 // Of the smallest lumps, how many times the noise repeats in a kilometre
 #define ENDS_AT 0.01 // What's past this little can't be seen
 
 #include "cloud_lighting.hlsli"
@@ -67,12 +74,12 @@ float2 readNoise(float3 place)
 }
 
 // How much of each place small lumps and wisps eat away, from 0 to 1. Round lumps are left on top of a cloud, and torn strands
-// under it. The first look at the noise has wider lumps too, and the second has smaller ones and strands.
-float findEaten(float2 wide, float2 small, float part)
+// under it and where it fades. The first look at the noise has wider lumps too, and the second has smaller ones and strands.
+float findEaten(float2 wide, float2 small, float fresh)
 {
-    const float lumps = 1.0 - (wide.g * 0.15 + small.g * 0.85);
+    const float lumps = 1.0 - (wide.g * 0.55 + small.g * 0.45);
     const float strands = abs(small.r * 2.0 - 1.0);
-    return lerp(strands, lumps, saturate(part * 4.0));
+    return lerp(strands, lumps, saturate(fresh * 1.6));
 }
 
 // Whether a place is cloudier than most, or clearer under 0
@@ -83,11 +90,24 @@ float getWeather(float2 from)
     return dot(large, WAVES_LARGE) + dot(small, WAVES_SMALL);
 }
 
+// What's left of a layer's clouds where they lie in long rolls along the wind, at a place in its map. The same as in Clouds.cpp.
+float getRolled(int which, float2 at)
+{
+    const float rolls = cloudSuns[which * SUN_HEIGHTS + 7].w;
+    if (rolls <= 0.0)
+    {
+        return 1.0;
+    }
+    const float bent = sin(6.2831853 * (7.0 * at.x + 3.0 * at.y)) + 0.6 * sin(6.2831853 * (17.0 * at.x - 5.0 * at.y));
+    return 1.0 - rolls * 0.8 * (0.5 - 0.5 * sin(6.2831853 * ROLLS * at.y + 1.7 * bent));
+}
+
 // What the map of one layer has at a place, with this much added by larger weather
 float readMap(int which, float2 from, float weather)
 {
-    const float4 map = cloudMap.SampleLevel(cloudMapSampler, cloudMaps[which].xy + turnAlong(which, from) * cloudMaps[which].z, 0.0);
-    return saturate(map[which] - MAP_LEAST + weather);
+    const float2 at = cloudMaps[which].xy + turnAlong(which, from) * cloudMaps[which].z;
+    const float4 map = cloudMap.SampleLevel(cloudMapSampler, at, 0.0);
+    return saturate(map[which] - MAP_LEAST + weather) * getRolled(which, at);
 }
 
 // How much cloud the weather has here, from 0 to 1. The larger weather is from getWeather().
@@ -244,11 +264,17 @@ float getCloud(int which, Tower tower, float3 from, float height, float far, flo
         return together;
     }
     float full = 0.0;
+    float thick = 1.0;
+    float fresh = saturate(part * 3.0); // From 0 where it's soft and fading to 1 where it's still growing, crisp and lumpy
     if (part < 1.0)
     {
         const float amount = getAmount(which, from.xz, weather);
         const float top = lerp(0.25, 1.0, amount);
-        full = saturate(amount * 1.5 - 0.35 + cloudSuns[which * SUN_HEIGHTS].w) * saturate(part * 9.0) * saturate((top - part) / (top * 0.55));
+        const float damp = saturate(amount * 1.5 - 0.35 + cloudSuns[which * SUN_HEIGHTS].w);
+        thick = smoothstep(0.0, 0.45, damp);
+        fresh *= saturate(amount * 1.6 - 0.1) * thick;
+        // Higher underneath where there's less of it
+        full = damp * saturate((part - UNEVEN * (1.0 - amount)) * 9.0) * saturate((top - part) / (top * 0.55));
     }
     float ease = -1.0;
 #ifdef HAS_TOWERS
@@ -263,18 +289,21 @@ float getCloud(int which, Tower tower, float3 from, float height, float far, flo
     }
     const float3 place = findInNoise(which, turnAlong(which, from.xz), height - span.x);
     const float2 wide = readNoise(place);
-    float own = full > 0.02 ? saturate((wide.r - 1.0 + full) / max(full, 0.05)) : 0.0;
+    float own = full > 0.02 ? saturate((wide.r - 1.0 + full) / max(full, EDGE)) * thick : 0.0;
 #ifdef HAS_TOWERS
     // The same lumps tear at towers, so that no two with one shape are alike
-    own = max(own, saturate((ease + (wide.r - 0.5) * TOWER_TORN) / TOWER_EDGE) * saturate(part * 9.0));
+    own = max(own, saturate((ease + (wide.g * 0.45 + wide.r * 0.55 - 0.5) * TOWER_TORN) / TOWER_EDGE) * saturate(part * 9.0));
 #endif
     float solid = lerp(own, together, spread);
     if (isFine && solid > 0.0)
     {
         const float seen = span.w * saturate(2.0 - far / (FINE_UNTIL * 0.5));
-        const float2 small = readNoise(place * SMALL_LUMPS) * 0.6 + readNoise(place * SMALL_LUMPS * 3.0 + 0.37) * 0.4;
-        const float eaten = findEaten(wide, small, part) * seen * 0.7;
-        solid = saturate((solid - eaten) / (1.0 - eaten));
+        // So that giant clouds aren't smooth up close. Whole, as the noise repeats.
+        const float finer = clamp(round(FINEST / cloudShapes[which].w), 3.0, 5.0);
+        const float2 small = readNoise(place * SMALL_LUMPS) * 0.7 + readNoise(place * SMALL_LUMPS * finer + 0.37) * 0.3;
+        fresh = max(fresh, saturate(ease * 8.0 + 1.0));
+        const float eaten = findEaten(wide, small, fresh) * seen * lerp(0.45, ease > -0.5 ? 0.5 : 0.7, fresh);
+        solid = saturate((solid - eaten) / (1.0 - eaten) * lerp(SOFT, CRISP, fresh));
     }
     return solid;
 }
@@ -355,27 +384,33 @@ bool isInGrid(int which, float2 from, float chance)
     return which == 0 && max(abs(from.x), abs(from.y)) * gridPlace.z < reach && gridPlace.z > 0.0;
 }
 
+// Four heights are in each tile, and it shares one with the next
+float readGrid(float3 from, float part, float firstTile, float heights)
+{
+    const float up = pow(saturate(part), gridPlace.w) * heights;
+    const float tile = min(floor(up / 3.0), heights / 3.0 - 1.0);
+    const float4 shares = saturate(1.0 - abs(up - tile * 3.0 - float4(0.0, 1.0, 2.0, 3.0)));
+    const float2 place = frac((gridPlace.xy + from.xz * gridPlace.z) / GRID_ACROSS) * GRID_ACROSS;
+    const float2 spot = float2(place.x / GRID_ACROSS, (place.y + 1.0 + (firstTile + tile) * GRID_ROOM) / (GRID_ROOM * GRID_TILES));
+    return dot(gridMap.SampleLevel(gridMapSampler, spot, 0.0), shares);
+}
+
 // The same as getSunDepth(), with most of it from the grid
 float getGridDepth(Tower tower, float3 from, float height, float far, float weather)
 {
     const float4 span = cloudSpans[0];
     const float first = getHeapHeight(0) * GRID_STARTS;
     const float near = getCloud(0, tower, from + sunDirection * (first * 0.5), height + sunDirection.y * first * 0.5, far, 0.0, weather, true) * first * span.z;
-    const float3 there = from + sunDirection * first;
-    const float part = (height + sunDirection.y * first - span.x) / span.y;
-    const float up = pow(saturate(part), gridPlace.w) * GRID_HEIGHTS;
-    const float tile = min(floor(up / 3.0), GRID_TILES - 1.0);
-    const float4 shares = saturate(1.0 - abs(up - tile * 3.0 - float4(0.0, 1.0, 2.0, 3.0)));
-    const float2 place = frac((gridPlace.xy + there.xz * gridPlace.z) / GRID_ACROSS) * GRID_ACROSS;
-    const float2 spot = float2(place.x / GRID_ACROSS, (place.y + 1.0 + tile * GRID_ROOM) / (GRID_ROOM * GRID_TILES));
-    return near + dot(gridMap.SampleLevel(gridMapSampler, spot, 0.0), shares);
+    return near + readGrid(from + sunDirection * first, (height + sunDirection.y * first - span.x) / span.y, 0.0, GRID_HEIGHTS);
 }
 #endif
 
 // Light that has bounced more gets further in, so thick clouds aren't black inside
-float3 lightCloud(float3 sunlight, float depth, float part, float3 spreads, float up)
+float3 lightCloud(float3 sunlight, float depth, float part, float open, float3 spreads)
 {
-    return sunlight * dot(spreads, getSunThrough(depth)) + getAround(part, up);
+    const float3 through = getSunThrough(depth);
+    // The light that has bounced the most comes in from every side that's open
+    return sunlight * (dot(spreads.xy, through.xy) + spreads.z * through.z * saturate(open * DEEP_OPEN + 0.04)) + getAround(part, open);
 }
 
 // Puts one layer behind those already there. What the air hides of it, the sky behind shows as well, so they meet at the horizon.
@@ -490,8 +525,8 @@ float4 followClouds(float3 dir, float chance, bool isLit, out float3 distance)
                 at += pace * EMPTY_PACE;
                 continue;
             }
-            // Only long steps into thick cloud can be seen
-            const float coarse = isLit ? saturate(min(pace / thin, cloudSpans[which].z * pace) - 1.0) : 0.0;
+            // Only steps through a lot of cloud can be seen
+            const float coarse = isLit ? saturate(cloudSpans[which].z * pace * 2.0 - 0.6) : 0.0;
             if (share <= 0.0 && coarse > 0.0)
             {
                 at = findEdge(which, tower, dir, last, at, covered, weather);
@@ -511,11 +546,14 @@ float4 followClouds(float3 dir, float chance, bool isLit, out float3 distance)
             {
                 const float part = (height - cloudSpans[which].x) / getHeapHeight(which);
 #ifdef HAS_GRID
-                const float depth = isInGrid(which, from.xz, chance) ? getGridDepth(tower, from, height, at, weather) : getSunDepth(which, tower, from, height, at, covered, weather);
+                const bool isGridded = isInGrid(which, from.xz, chance);
+                const float depth = isGridded ? getGridDepth(tower, from, height, at, weather) : getSunDepth(which, tower, from, height, at, covered, weather);
+                const float open = isGridded ? readGrid(from, (height - cloudSpans[0].x) / cloudSpans[0].y, GRID_SKY_FROM, GRID_SKY_HEIGHTS) : getUsualOpen(part);
 #else
                 const float depth = getSunDepth(which, tower, from, height, at, covered, weather);
+                const float open = getUsualOpen(part);
 #endif
-                light += given * lightCloud(sunlight, depth, part, spreads, dir.y);
+                light += given * lightCloud(sunlight, depth, part, open, spreads);
             }
             seen += float2(at + stride * 0.5, 1.0) * given;
             through *= left;
@@ -608,7 +646,7 @@ float4 seeSheets(float3 dir, float2 hidden, out float distance)
         const float shaded = most * tall * lerp(1.4, 0.5, facing) * (dir.y >= 0.0 ? 1.0 : 0.25);
         const float part = dir.y >= 0.0 ? 0.5 - 0.35 * tall : 0.6 + 0.4 * tall;
         distance = distance > 0.0 ? distance : near;
-        addCloud(lightCloud(getSunlight(which, near, towardsSun), shaded, part, spreads, dir.y) * solid, solid, middle, near, room, total);
+        addCloud(lightCloud(getSunlight(which, near, towardsSun), shaded, part, getUsualOpen(part), spreads) * solid, solid, middle, near, room, total);
     }
     return total;
 }

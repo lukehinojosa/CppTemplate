@@ -359,9 +359,9 @@ namespace engine
         light.sun = sun;
         const float shown = std::max(mpClouds->brightness, 0.0f);
         light.above = mMeasured.above * shown;
-        // The ground is shaded too, and only so much of its colour gets up there
+        // The ground is shaded too, and only so much of its colour gets up there. Some comes from under the clouds far away.
         const Vector3 lowest = mMeasured.sides.has_value() ? (*mMeasured.sides)[3] : mMeasured.below;
-        light.below = lerp(lowest, toGrey(lowest), 0.6f) * (1.0f - 0.6f * mpClouds->getCover()) * shown;
+        light.below = lerp(lerp(lowest, toGrey(lowest), 0.85f), mMeasured.level, 0.5f) * (1.0f - 0.6f * mpClouds->getCover()) * shown;
         light.fog = lighting.fog;
         float left = shown; // Those higher up leave less for the rest
         for (std::size_t i = std::min(mpClouds->layers.size(), Clouds::MOST_LAYERS); i-- > 0;)

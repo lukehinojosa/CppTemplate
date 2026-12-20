@@ -1,4 +1,4 @@
-// Made from cloud_puff.frag.hlsl by tools/build_shaders.py; edit that file instead. 58f3ca3b51d67a52
+// Made from cloud_puff.frag.hlsl by tools/build_shaders.py; edit that file instead. ff17d53f07894554
 uniform vec4 cloudSpans[4];
 uniform vec4 cloudMaps[4];
 uniform vec4 cloudShapes[4];
@@ -51,103 +51,121 @@ layout(location = 0) out vec4 finalColor;
 
 void main()
 {
-    float _107 = clamp(1.0 - dot(pass_TEXCOORD0, pass_TEXCOORD0), 0.0, 1.0);
-    float _119 = ((cloudHeight + pass_TEXCOORD1.y) - cloudSpans[puffLayer].x) / cloudSpans[puffLayer].y;
-    bool _124;
-    if (_107 > 0.0500000007450580596923828125)
+    float _122 = clamp(1.0 - dot(pass_TEXCOORD0, pass_TEXCOORD0), 0.0, 1.0);
+    vec3 _124 = fwidth(pass_TEXCOORD6.xyz);
+    float _137 = ((cloudHeight + pass_TEXCOORD1.y) - cloudSpans[puffLayer].x) / cloudSpans[puffLayer].y;
+    bool _142;
+    if (_122 > 0.0500000007450580596923828125)
     {
-        _124 = _119 <= 0.0;
+        _142 = _137 <= 0.0;
     }
     else
     {
-        _124 = true;
+        _142 = true;
     }
-    bool _129;
-    if (!_124)
+    bool _147;
+    if (!_142)
     {
-        _129 = _119 >= 1.0;
+        _147 = _137 >= 1.0;
     }
     else
     {
-        _129 = true;
+        _147 = true;
     }
-    if (_129)
+    if (_147)
     {
         discard;
     }
-    float _181;
+    float _234;
     if (pass_TEXCOORD2.z > 0.0)
     {
-        vec4 _151;
+        vec4 _167;
         if (puffLayer < 2)
         {
-            _151 = cloudWays;
+            _167 = cloudWays;
         }
         else
         {
-            _151 = cloudMoreWays;
+            _167 = cloudMoreWays;
         }
-        vec2 _159;
+        vec2 _175;
         if ((puffLayer - 2 * (puffLayer / 2)) == 0)
         {
-            _159 = _151.xy;
+            _175 = _167.xy;
         }
         else
         {
-            _159 = _151.zw;
+            _175 = _167.zw;
         }
-        vec4 _96 = textureLod(cloudMap, cloudMaps[puffLayer].xy + (vec2(dot(pass_TEXCOORD1.xz, _159) * cloudMaps[puffLayer].w, dot(pass_TEXCOORD1.xz, vec2(-_159.y, _159.x))) * cloudMaps[puffLayer].z), 0.0);
-        _181 = pass_TEXCOORD2.x + (_96[uint(puffLayer)] - 4.0);
+        vec2 _189 = cloudMaps[puffLayer].xy + (vec2(dot(pass_TEXCOORD1.xz, _175) * cloudMaps[puffLayer].w, dot(pass_TEXCOORD1.xz, vec2(-_175.y, _175.x))) * cloudMaps[puffLayer].z);
+        vec4 _111 = textureLod(cloudMap, _189, 0.0);
+        float _232;
+        do
+        {
+            int _203 = (puffLayer * 8) + 7;
+            if (cloudSuns[_203].w <= 0.0)
+            {
+                _232 = 1.0;
+                break;
+            }
+            float _209 = _189.x;
+            float _211 = _189.y;
+            _232 = 1.0 - ((cloudSuns[_203].w * 0.800000011920928955078125) * (0.5 - (0.5 * sin((295.309722900390625 * _211) + (1.7000000476837158203125 * (sin(6.283185482025146484375 * ((7.0 * _209) + (3.0 * _211))) + (0.60000002384185791015625 * sin(6.283185482025146484375 * ((17.0 * _209) - (5.0 * _211))))))))));
+            break;
+        } while(false);
+        _234 = clamp((pass_TEXCOORD2.x + _111[uint(puffLayer)]) - 4.0, 0.0, 1.0) * _232;
     }
     else
     {
-        _181 = pass_TEXCOORD2.x;
+        _234 = pass_TEXCOORD2.x;
     }
-    float _182 = clamp(_181, 0.0, 1.0);
-    float _183 = mix(0.25, 1.0, _182);
-    float _190 = clamp(((_182 * 1.5) - 0.3499999940395355224609375) + cloudSuns[puffLayer * 8].w, 0.0, 1.0);
-    float _195 = _183 * 0.550000011920928955078125;
-    float _198 = (_190 * clamp(_119 * 9.0, 0.0, 1.0)) * clamp((_183 - _119) / _195, 0.0, 1.0);
-    if (_198 <= 0.0199999995529651641845703125)
+    float _235 = clamp(_234, 0.0, 1.0);
+    float _236 = mix(0.25, 1.0, _235);
+    float _243 = clamp(((_235 * 1.5) - 0.3499999940395355224609375) + cloudSuns[puffLayer * 8].w, 0.0, 1.0);
+    float _245 = 0.100000001490116119384765625 * (1.0 - _235);
+    float _251 = _236 * 0.550000011920928955078125;
+    float _254 = (_243 * clamp((_137 - _245) * 9.0, 0.0, 1.0)) * clamp((_236 - _137) / _251, 0.0, 1.0);
+    if (_254 <= 0.0199999995529651641845703125)
     {
         discard;
     }
-    vec3 _203 = fract(pass_TEXCOORD6.xyz);
-    float _205 = _203.z * 64.0;
-    float _207 = min(floor(_205), 63.0);
-    vec4 _221 = textureLod(cloudNoise, (((vec2(_207 - 8.0 * trunc(_207 / 8.0), floor(_207 * 0.125)) * 66.0) + vec2(1.0)) + (_203.xy * 64.0)) * vec2(0.00189393945038318634033203125), 0.0);
-    vec2 _226 = mix(_221.xy, _221.zw, vec2(_205 - _207));
-    float _232 = clamp(((_226.x - 1.0) + _198) / max(_198, 0.0500000007450580596923828125), 0.0, 1.0);
-    if (_232 <= 0.0)
+    vec3 _258 = fract(pass_TEXCOORD6.xyz);
+    float _260 = _258.z * 64.0;
+    float _262 = min(floor(_260), 63.0);
+    vec4 _276 = textureLod(cloudNoise, (((vec2(_262 - 8.0 * trunc(_262 / 8.0), floor(_262 * 0.125)) * 66.0) + vec2(1.0)) + (_258.xy * 64.0)) * vec2(0.00189393945038318634033203125), 0.0);
+    vec2 _281 = mix(_276.xy, _276.zw, vec2(_260 - _262));
+    float _284 = (_281.x - 1.0) + _254;
+    float _287 = clamp(_284 / max(_254, 0.3499999940395355224609375), 0.0, 1.0);
+    if (_287 <= 0.0)
     {
         discard;
     }
-    float _283;
+    float _348;
     if (pass_TEXCOORD5.w > 0.0)
     {
-        vec3 _241 = fract(pass_TEXCOORD6.xyz * 5.0);
-        float _243 = _241.z * 64.0;
-        float _245 = min(floor(_243), 63.0);
-        vec4 _259 = textureLod(cloudNoise, (((vec2(_245 - 8.0 * trunc(_245 / 8.0), floor(_245 * 0.125)) * 66.0) + vec2(1.0)) + (_241.xy * 64.0)) * vec2(0.00189393945038318634033203125), 0.0);
-        vec2 _264 = mix(_259.xy, _259.zw, vec2(_243 - _245));
-        float _278 = mix(abs((_264.x * 2.0) - 1.0), 1.0 - ((_226.y * 0.1500000059604644775390625) + (_264.y * 0.85000002384185791015625)), clamp(_119 * 4.0, 0.0, 1.0)) * pass_TEXCOORD5.w;
-        _283 = clamp((_232 - _278) / (1.0 - _278), 0.0, 1.0);
+        vec3 _300 = fract(pass_TEXCOORD6.xyz * 5.0);
+        float _302 = _300.z * 64.0;
+        float _304 = min(floor(_302), 63.0);
+        vec4 _318 = textureLod(cloudNoise, (((vec2(_304 - 8.0 * trunc(_304 / 8.0), floor(_304 * 0.125)) * 66.0) + vec2(1.0)) + (_300.xy * 64.0)) * vec2(0.00189393945038318634033203125), 0.0);
+        vec2 _323 = mix(_318.xy, _318.zw, vec2(_302 - _304));
+        float _343 = mix(abs((_323.x * 2.0) - 1.0), 1.0 - ((_281.y * 0.550000011920928955078125) + (_323.y * 0.449999988079071044921875)), clamp((clamp(_137 * 3.0, 0.0, 1.0) * clamp((_235 * 1.60000002384185791015625) - 0.100000001490116119384765625, 0.0, 1.0)) * 1.60000002384185791015625, 0.0, 1.0)) * pass_TEXCOORD5.w;
+        _348 = clamp((_287 - _343) / (1.0 - _343), 0.0, 1.0);
     }
     else
     {
-        _283 = _232;
+        _348 = _287;
     }
-    float _292 = 1.0 - exp(((((-_283) * cloudSpans[puffLayer].z) * abs(pass_TEXCOORD2.z)) * _107) * _107);
-    if (_292 < 0.0040000001899898052215576171875)
+    float _358 = (1.0 - exp(((((-_348) * cloudSpans[puffLayer].z) * abs(pass_TEXCOORD2.z)) * _122) * _122)) * clamp(_284 / max(length(_124) * 5.0, 9.9999997473787516355514526367188e-06), 0.0, 1.0);
+    if (_358 < 0.0040000001899898052215576171875)
     {
         discard;
     }
-    float _300 = _119 + ((sunDirection.y * 0.0900000035762786865234375) / cloudSpans[puffLayer].y);
-    float _307 = (_190 * clamp(_300 * 9.0, 0.0, 1.0)) * clamp((_183 - _300) / _195, 0.0, 1.0);
-    vec3 _309 = fract(pass_TEXCOORD6.xyz + pass_TEXCOORD7);
-    float _311 = _309.z * 64.0;
-    float _313 = min(floor(_311), 63.0);
-    vec4 _327 = textureLod(cloudNoise, (((vec2(_313 - 8.0 * trunc(_313 / 8.0), floor(_313 * 0.125)) * 66.0) + vec2(1.0)) + (_309.xy * 64.0)) * vec2(0.00189393945038318634033203125), 0.0);
-    vec3 _371 = ((pass_TEXCOORD4.xyz * dot(pass_TEXCOORD3, exp(vec3(1.0, 0.19689999520778656005859375, 0.01400000043213367462158203125) * (-(((max(pass_TEXCOORD2.y, 0.0) * 1.10000002384185791015625) + (((clamp(((mix(_327.xy, _327.zw, vec2(_311 - _313)).x - 1.0) + _307) / max(_307, 0.0500000007450580596923828125), 0.0, 1.0) * 0.12999999523162841796875) + (_283 * 0.0199999995529651641845703125)) * cloudSpans[puffLayer].z)) * pass_TEXCOORD4.w))))) + (mix(cloudBelow, cloudAbove, vec3(clamp((0.2800000011920928955078125 + (0.550000011920928955078125 * clamp(_119, 0.0, 1.0))) + (0.300000011920928955078125 * pass_TEXCOORD6.w), 0.0, 1.0))) * pass_TEXCOORD5.xyz)) * _292;
-    finalColor = vec4(_371, _292 * dot(pass_TEXCOORD5.xyz, vec3(0.3333333432674407958984375)));
+    float _366 = _137 + ((sunDirection.y * 0.0900000035762786865234375) / cloudSpans[puffLayer].y);
+    float _374 = (_243 * clamp((_366 - _245) * 9.0, 0.0, 1.0)) * clamp((_236 - _366) / _251, 0.0, 1.0);
+    vec3 _376 = fract(pass_TEXCOORD6.xyz + pass_TEXCOORD7);
+    float _378 = _376.z * 64.0;
+    float _380 = min(floor(_378), 63.0);
+    vec4 _394 = textureLod(cloudNoise, (((vec2(_380 - 8.0 * trunc(_380 / 8.0), floor(_380 * 0.125)) * 66.0) + vec2(1.0)) + (_376.xy * 64.0)) * vec2(0.00189393945038318634033203125), 0.0);
+    vec3 _445 = ((pass_TEXCOORD4.xyz * dot(pass_TEXCOORD3, exp(vec3(1.0, 0.19689999520778656005859375, 0.01400000043213367462158203125) * (-(((max(pass_TEXCOORD2.y, 0.0) * 1.10000002384185791015625) + (((clamp(((mix(_394.xy, _394.zw, vec2(_378 - _380)).x - 1.0) + _374) / max(_374, 0.3499999940395355224609375), 0.0, 1.0) * 0.12999999523162841796875) + (_348 * 0.0199999995529651641845703125)) * cloudSpans[puffLayer].z)) * pass_TEXCOORD4.w))))) + (((cloudAbove * ((0.1500000059604644775390625 + (0.60000002384185791015625 * clamp(_137, 0.0, 1.0))) * 1.25)) + (cloudBelow * ((0.180000007152557373046875 * clamp(1.0 - (_137 * 1.5), 0.0, 1.0)) + (0.300000011920928955078125 * clamp(1.0 - (_137 * 7.0), 0.0, 1.0))))) * pass_TEXCOORD5.xyz)) * _358;
+    finalColor = vec4(_445, _358 * dot(pass_TEXCOORD5.xyz, vec3(0.3333333432674407958984375)));
 }

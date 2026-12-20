@@ -16,14 +16,18 @@ namespace engine::cloudShapes
     namespace
     {
         constexpr std::size_t PLACES = (std::size_t)SIZE * SIZE * SIZE;
-        constexpr int BUBBLES = 260;
+        constexpr int BUBBLES = 500;
+        constexpr int TURRETS = 7; // Each rises by itself, the first one the tallest
+        constexpr float FALLS = 10.0f; // How much less easily for each width away from a bubble
+        constexpr float LEAST = 0.35f; // However damp it gets, less than this has no cloud
+        constexpr float STRETCH = 1.6f; // About how much wider than tall the room for a tower is, which would squash its bubbles
 
         // Towers rise as one bubble after another bursts out of the last
         struct Bubble
         {
             Vector3 middle{}; // With y up, in widths and heights of the shape
             float size = 0.0f;
-            float flat = 1.0f; // How squashed it is
+            float flat = STRETCH;
             float ease = 0.0f; // The later it comes, the less easily
         };
 
@@ -34,35 +38,55 @@ namespace engine::cloudShapes
             float neck = 0.0f;
             float anvil = 0.0f; // How far the top spreads where it can't rise any more, or 0 for a round one
             float lean = 0.0f;
-            float second = 0.0f; // How tall another beside it is
+            float others = 0.0f; // How tall the rest of its turrets can be
         };
-        constexpr std::array<Look, SHAPES> LOOKS = { Look{ 0.21f, 0.16f, 0.0f, 0.05f, 0.0f }, Look{ 0.19f, 0.16f, 0.44f, 0.04f, 0.45f },
-                                                     Look{ 0.23f, 0.12f, 0.0f, 0.14f, 0.6f }, Look{ 0.17f, 0.15f, 0.34f, 0.10f, 0.7f } };
+        constexpr std::array<Look, SHAPES> LOOKS = { Look{ 0.15f, 0.12f, 0.0f, 0.06f, 0.8f }, Look{ 0.13f, 0.12f, 0.36f, 0.06f, 0.65f },
+                                                     Look{ 0.17f, 0.10f, 0.0f, 0.12f, 0.95f }, Look{ 0.14f, 0.14f, 0.29f, 0.10f, 0.5f } };
+
+        struct Turret
+        {
+            Vector2 out{}; // From the middle, next to how wide the whole is
+            float tall = 0.0f;
+        };
 
         std::vector<Bubble> blow(int shape)
         {
             constexpr float TAU = 2.0f * std::numbers::pi_v<float>;
-            constexpr float ANVIL_FROM = 0.84f;
+            constexpr float TALLEST = 0.93f;
             const Look& look = LOOKS[(std::size_t)shape];
             std::minstd_rand random((unsigned int)shape * 7919u + 17u);
             const auto pick = [&random] { return (float)(random() % 4096u) / 4095.0f; };
+            std::array<Turret, TURRETS> turrets{};
+            turrets[0].tall = TALLEST;
+            for (int i = 1; i < TURRETS; i++)
+            {
+                const float turn = ((float)i + pick() * 0.8f) / (float)(TURRETS - 1) * TAU;
+                const float out = std::lerp(0.55f, 1.0f, pick());
+                turrets[(std::size_t)i] = { { std::cos(turn) * out, std::sin(turn) * out }, look.others * std::lerp(0.55f, 1.0f, pick()) };
+            }
             std::vector<Bubble> bubbles(BUBBLES);
             for (int i = 0; i < BUBBLES; i++)
             {
-                const float part = (float)i / (float)(BUBBLES - 1);
-                const bool isSecond = look.second > 0.0f && i % 3 == 0;
-                const float up = part * (isSecond ? look.second : 0.93f);
-                const bool isAnvil = !isSecond && look.anvil > 0.0f && up > ANVIL_FROM;
-                const float wide = isAnvil ? look.anvil : std::lerp(look.foot, look.neck, up) * (isSecond ? 0.7f : 1.0f);
+                const bool isAnvil = look.anvil > 0.0f && i % 5 == 0;
+                const Turret& turret = turrets[isAnvil || i % 2 == 0 ? 0 : (std::size_t)(i / 2 % (TURRETS - 1)) + 1];
+                const float part = isAnvil ? 1.0f : pick();
+                const float up = part * turret.tall;
                 const float turn = pick() * TAU;
-                const float out = wide * std::sqrt(pick()) * 0.75f;
-                const float aside = look.lean * up + (isSecond ? 0.2f : 0.0f) + (look.second > 0.0f ? -0.07f : 0.0f);
+                // Out and in again as it rises, with most of them at its sides, where they show
+                const float wide = std::lerp(look.foot, look.neck, up) * (1.0f + 0.16f * std::sin(up * 14.0f + turret.tall * 9.0f));
+                const float round = std::sqrt(std::max(1.0f - part * part * part, 0.0f));
+                const float away = isAnvil ? look.anvil * 0.85f * std::sqrt(pick()) : wide * 0.75f * round * std::sqrt(std::lerp(0.3f, 1.0f, pick()));
                 Bubble& bubble = bubbles[(std::size_t)i];
-                bubble.size = std::lerp(0.55f, 0.28f, pick()) * (isAnvil ? 0.3f : wide);
-                bubble.flat = isAnvil ? 0.4f : 1.0f;
-                bubble.middle = { 0.5f + aside + std::cos(turn) * out, std::min(up, 0.95f - bubble.size * bubble.flat), 0.5f + std::sin(turn) * out };
+                bubble.size = isAnvil ? look.anvil * std::lerp(0.12f, 0.24f, pick()) : wide * std::lerp(0.2f, 0.75f, pick() * pick());
+                bubble.flat = isAnvil ? 0.45f : STRETCH;
+                const Vector2 from = turret.out * (wide * 1.2f) + Vector2{ std::cos(turn), std::sin(turn) } * away;
                 // Damp air fills the middle first, and the top last
-                bubble.ease = 1.0f - 0.4f * up - 0.15f * out / wide;
+                bubble.ease = 1.0f - 0.4f * up - 0.1f * pick();
+                // All of it stays in the room there is, however damp it gets
+                const float reach = bubble.size + (bubble.ease - LEAST) / FALLS;
+                const float side = 0.48f - reach;
+                bubble.middle = { 0.5f + std::clamp(look.lean * (up - 0.4f) + from.x, -side, side), std::min(up, 0.98f - reach * bubble.flat),
+                                  0.5f + std::clamp(from.y, -side, side) };
             }
             CORE_ASSERT(shape >= 0 && shape < SHAPES);
             CORE_ASSERT(bubbles.size() == (std::size_t)BUBBLES);
@@ -71,7 +95,6 @@ namespace engine::cloudShapes
 
         float getEase(const std::vector<Bubble>& bubbles, Vector3 place)
         {
-            constexpr float FALLS = 10.0f; // For each height away from a bubble
             float most = 0.0f;
             for (const Bubble& bubble : bubbles)
             {

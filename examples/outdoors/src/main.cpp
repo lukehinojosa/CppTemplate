@@ -23,6 +23,7 @@ namespace
         start.haze = config.get("start.haze", start.haze);
         start.weather = config.get("start.clouds", start.weather);
         start.cover = config.get("start.cover", start.cover);
+        start.high = config.get("start.high", start.high);
         start.wisps = config.get("start.wisps", start.wisps);
         start.hasPaths = config.get("start.paths", start.hasPaths);
         start.showsPanel = config.get("start.shows_panel", start.showsPanel);

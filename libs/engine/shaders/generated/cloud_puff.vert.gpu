@@ -1,4 +1,4 @@
-// Made from cloud_puff.vert.hlsl by tools/build_shaders.py; edit that file instead. cb6da438d51d56be
+// Made from cloud_puff.vert.hlsl by tools/build_shaders.py; edit that file instead. 6eb2cd4a5451524d
 gpu-shader vert
 block 1136
 uniform puffToClip 0 64 1 64

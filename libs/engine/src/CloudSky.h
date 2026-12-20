@@ -7,6 +7,7 @@
 
 #include <raylib.h>
 
+#include "CloudDome.h"
 #include "CloudFronts.h"
 #include "CloudGrid.h"
 #include "CloudPuffs.h"
@@ -126,22 +127,22 @@ namespace engine
         [[nodiscard]] bool makePuffs(const View& view);
         void renderPuffs(const Clouds& clouds, const View& view);
         void fitPuffs(std::size_t layers);
-        void drawPuffs(std::size_t layer, std::span<const CloudPuffs::Puff> puffs);
+        void drawPuffs(std::size_t layer, std::span<const CloudPuffs::Puff> puffs, Vector3 moved); // Since they were found
         void showPuffs(const Clouds& clouds, const Mesh& cube, const View& view, float share);
-        void renderKept(const Clouds& clouds);
-        // Whether the light ones can be drawn and shown now, and how much of them
-        [[nodiscard]] bool useLight();
+        void renderKept();
+        // Cards for every way, a little each frame, for anyone who isn't going quickly
+        void renderDome(const Clouds& clouds);
+        void startDome(const Clouds& clouds);
+        [[nodiscard]] bool hasDomeChanged(const Clouds& clouds) const;
+        void findDome();
+        void drawFaceSheets();
+        void drawFace(float& room); // Up to so many pixels
+        void showDome();
+        [[nodiscard]] bool isDomeRight() const;
         static float getRoom(const Values& from);
-        // With how much of what's seen is from that picture, as it may be further off when that's little
-        [[nodiscard]] bool isLightRight(const Values& from, float share, float most) const;
-        [[nodiscard]] bool areLightRight(float most) const;
-        void easeLight();
-        float getLightAcross() const;
-        float getLightLimit() const;
-        float getLightQuickest() const;
-        float getLightSeconds() const;
-        [[nodiscard]] bool canStartLight() const;
-        void startKept(const Clouds& clouds);
+        static std::size_t countPuffLayers(const Values& values);
+        void startKept();
+        void finishKept();
         [[nodiscard]] bool isPieceNeeded(int piece) const;
         void drawKeptPiece(int piece);
         std::size_t getFirst() const { return mIsFirst ? 1 : 0; }
@@ -165,6 +166,7 @@ namespace engine
         RenderTexture2D mPuffPicture{};
         Matrix mPuffToClip{};
         float mPuffPart = 1.0f; // How much of the picture they're drawn in, each way
+        int mMapChanges = -1;
         std::size_t mPuffLayers = 0; // How many of the lowest are shown with them, or 0 for none
         Texture2D mMap{};
         Texture2D mNoise{};
@@ -172,7 +174,6 @@ namespace engine
         std::vector<std::uint16_t> mHalves;
         double mMapTime = -1.0;
         std::array<Vector2, Clouds::MOST_LAYERS> mUsual{}; // See CloudMap::measure()
-        int mMapChanges = -1;
         // Redraws the shade if it's old, and gives where its corner was then
         void drawShade(const Clouds& clouds);
 
@@ -206,16 +207,16 @@ namespace engine
         View mView;
         Matrix mBefore{};
         Values mViewValues;
-        bool mHasView = false;
         int mFrame = 0;
+        bool mHasView = false;
+        bool mHasGridFailed = false;
 
         // How much cloud is in the way of the sun, near the eye
         CloudGrid mGrid;
-        bool mHasGridFailed = false;
         Shader mGridShader;
         RenderTexture2D mGridPicture{};
         Vector4 mGridPlace{};
-        std::array<float, 6> mGridLook{}; // Of the layer it was drawn for
+        std::array<float, 8> mGridLook{}; // Of the layer it was drawn for
         Vector3 mGridSun{};
         int mGridChanges = -1;
 
@@ -231,14 +232,18 @@ namespace engine
         float mPiecesDue = 0.0f;
         bool mHasKept = false;
         bool mIsFirst = false; // Until there are two
-        float mFrameSeconds = 0.0f; // How long frames take, and the least that was lately
-        float mBestSeconds = 0.0f;
-        float mLightEffort = 1.0f; // How much of the quickest the light ones are drawn at
-        float mLightShare = 0.0f; // How much of the light ones shows, with flat ones for the rest
-        Vector3 mEyePace{}; // Metres a second, without the wind
         bool mIsLight = false; // Whether they're the ones with less detail
-        bool mIsShaderLight = false;
         bool mIsFollowing = false; // The view has its own instead
+        bool mHasGivenUp = false; // On cards since the last that were finished
+        Shader mFaceShader;
+        CloudDome mDome;
+        float mDomeShare = 0.0f; // How much of it shows, with cards for this view for the rest
+        float mDomeSeconds = 0.5f; // How long the last one took
+        float mDomeAge = 0.0f; // And how long this one has, without waiting for that to be seen
+        float mDomeShown = 0.0f; // Seconds since the last one was finished
+        float mDomeFade = 1.0f; // And how many until it's all that's seen
+        std::vector<CloudLayer> mDomeLayers; // What this one is of
+        Vector3 mEyePace{}; // Metres a second, without the wind
 
         // In kilometres a second
         Vector3 mVelocity{};

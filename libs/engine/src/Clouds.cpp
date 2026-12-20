@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <utility>
 
 #include "core/Assert.h"
@@ -16,6 +17,15 @@ namespace engine
     namespace
     {
         constexpr float STEP_SECONDS = 30.0f;
+
+        // The same as in clouds.hlsli
+        float getRolled(float rolls, Vector2 at)
+        {
+            constexpr float TURN = 2.0f * std::numbers::pi_v<float>;
+            constexpr float ROLLS = 47.0f;
+            const float bent = std::sin(TURN * (7.0f * at.x + 3.0f * at.y)) + 0.6f * std::sin(TURN * (17.0f * at.x - 5.0f * at.y));
+            return 1.0f - std::clamp(rolls, 0.0f, 1.0f) * 0.8f * (0.5f - 0.5f * std::sin(TURN * ROLLS * at.y + 1.7f * bent));
+        }
     }
 
     CloudLayer makeHeapClouds(float cover)
@@ -38,7 +48,7 @@ namespace engine
         layer.bottom = 900.0f;
         layer.thickness = 4500.0f;
         layer.cover = cover;
-        layer.density = 0.05f;
+        layer.density = 0.1f;
         layer.size = 7000.0f;
         return layer;
     }
@@ -49,9 +59,39 @@ namespace engine
         layer.bottom = 700.0f;
         layer.thickness = 500.0f;
         layer.cover = cover;
-        layer.density = 0.03f;
+        layer.density = 0.06f;
         layer.size = 2200.0f;
-        layer.lumps = 0.7f;
+        layer.lumps = 0.45f;
+        layer.streaks = 0.5f;
+        layer.rolls = 0.85f;
+        return layer;
+    }
+
+    CloudLayer makeRollClouds(float cover)
+    {
+        CloudLayer layer;
+        layer.bottom = 4200.0f;
+        layer.thickness = 450.0f;
+        layer.cover = cover;
+        layer.density = 0.07f;
+        layer.size = 1900.0f;
+        layer.lumps = 0.8f;
+        layer.streaks = 0.35f;
+        layer.rolls = 1.0f;
+        return layer;
+    }
+
+    CloudLayer makeVeilClouds(float cover)
+    {
+        CloudLayer layer;
+        layer.bottom = 5500.0f;
+        layer.thickness = 900.0f;
+        layer.cover = cover;
+        layer.density = 0.003f;
+        layer.size = 9000.0f;
+        layer.lumps = 0.25f;
+        layer.streaks = 0.4f;
+        layer.change = 0.5f;
         return layer;
     }
 
@@ -153,7 +193,7 @@ namespace engine
         CORE_ASSERT(std::isfinite(places.map.x + places.map.y));
         // The same weather for every layer, which goes along with the lowest
         const float larger = mpFronts->getAt((double)place.x - mWeather[0].x, (double)place.z - mWeather[0].z);
-        return std::clamp(mMaps[layer].getAt(places.map.x, places.map.y, weather.part) + larger * mMaps[layer].getPush(), 0.0f, 1.0f);
+        return std::clamp(mMaps[layer].getAt(places.map.x, places.map.y, weather.part) + larger * mMaps[layer].getPush(), 0.0f, 1.0f) * getRolled(look.rolls, places.map);
     }
 
     void Clouds::moveOrigin(Vector3 by)

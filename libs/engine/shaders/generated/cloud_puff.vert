@@ -1,4 +1,4 @@
-// Made from cloud_puff.vert.hlsl by tools/build_shaders.py; edit that file instead. f9b1f019894ada16
+// Made from cloud_puff.vert.hlsl by tools/build_shaders.py; edit that file instead. 33eee766eff6c62e
 uniform mat4 puffToClip;
 uniform vec4 cloudSpans[4];
 uniform vec4 cloudMaps[4];

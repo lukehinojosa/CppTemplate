@@ -21,6 +21,7 @@ add_library(engine STATIC
     src/CloudGrid.cpp
     src/CloudMap.cpp
     src/CloudNoise.cpp
+    src/CloudDome.cpp
     src/CloudPuffs.cpp
     src/CloudShapes.cpp
     src/CloudSky.cpp

@@ -22,16 +22,17 @@ namespace engine
         float bottom = 1300.0f; // Metres over Clouds::floor
         float thickness = 1100.0f;
         float cover = 0.35f; // How much of the sky has them, from 0 to 1
-        float density = 0.035f; // How much of the light each metre stops
+        float density = 0.09f; // How much of the light each metre stops
         float size = 2600.0f; // About how wide each is, in metres
         float lumps = 1.0f; // How torn and lumpy they are, from 0 for smooth
         float streaks = 0.0f; // Up to 1 for wisps combed out along the wind
         float patches = 1.0f; // How much clearer some places are than others far away, or 0 for the same everywhere
         float change = 1.0f; // How quickly they grow and fade, or 0 to only drift
-    // Great towers that stand among them, in this share of the places there are for one, from 0 to 1. The seed says where, and
+        float rolls = 0.0f; // Up to 1 for long rolls lying along the wind
+        // Great towers that stand among them, in this share of the places there are for one, from 0 to 1. The seed says where, and
     // they swell up and shrink as the air gets damper and drier. Only for the lowest layer, with CloudDetail::KEPT or more.
-    float towers = 0.0f;
-    float towerHeight = 6000.0f; // Of the tallest, in metres
+        float towers = 0.0f;
+        float towerHeight = 6000.0f; // Of the tallest, in metres
     };
 
     // Layers that games tend to want
@@ -39,6 +40,8 @@ namespace engine
     CloudLayer makeTowerClouds(float cover = 0.35f, float towers = 0.4f); // Heaps, with great towers among them
     CloudLayer makeStormClouds(float cover = 0.6f); // Tall, and dark underneath
     CloudLayer makeBlanketClouds(float cover = 0.95f); // Low and grey
+    CloudLayer makeRollClouds(float cover = 0.8f); // Rows of small ones, halfway up
+    CloudLayer makeVeilClouds(float cover = 0.6f); // Smooth and thin, so that the sun shows through
     CloudLayer makeWispClouds(float cover = 0.45f); // Thin ice, very high up
 
     // Clouds that grow where the air is damp, drift with the wind at their height, and fade. Give them to a sky with
@@ -58,7 +61,7 @@ namespace engine
         // makes no difference to anyone who isn't moving. Only for CloudDetail::FULL.
         float easing = 0.1f;
         // Next to how bright real ones are. A screen can't show that and their shading too, so cameras turn them down as well.
-        float brightness = 0.7f;
+        float brightness = 0.95f;
         CloudDetail detail = CloudDetail::FULL; // From Quality::clouds
         float floor = 0.0f; // How high up in the game the ground is, and the sea is best
         float radius = 6360000.0f; // Of the world, so that they go down over the horizon

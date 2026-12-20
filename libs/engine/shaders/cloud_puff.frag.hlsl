@@ -21,6 +21,8 @@ cbuffer Uniforms : register(b0, space3)
 
 #define LUMP 0.09 // Kilometres towards the sun that each lump is shaded from
 
+#define STEEPEST 5.0 // How quickly the noise changes
+
 struct Input
 {
     float2 side : TEXCOORD0;
@@ -37,12 +39,13 @@ struct Input
 float getFull(float amount, float part)
 {
     const float top = lerp(0.25, 1.0, amount);
-    return saturate(amount * 1.5 - 0.35 + cloudSuns[puffLayer * SUN_HEIGHTS].w) * saturate(part * 9.0) * saturate((top - part) / (top * 0.55));
+    return saturate(amount * 1.5 - 0.35 + cloudSuns[puffLayer * SUN_HEIGHTS].w) * saturate((part - UNEVEN * (1.0 - amount)) * 9.0) * saturate((top - part) / (top * 0.55));
 }
 
 float4 main(Input input) : SV_Target0
 {
     const float round = saturate(1.0 - dot(input.side, input.side));
+    const float pixel = length(fwidth(input.place.xyz)); // How much of the noise it covers
     const float4 span = cloudSpans[puffLayer];
     const float up = cloudHeight + input.from.y - span.x;
     const float part = up / span.y;
@@ -53,8 +56,9 @@ float4 main(Input input) : SV_Target0
     float amount = input.cloud.x;
     if (input.cloud.z > 0.0)
     {
-        const float4 map = cloudMap.SampleLevel(cloudMapSampler, cloudMaps[puffLayer].xy + turnAlong(puffLayer, input.from.xz) * cloudMaps[puffLayer].z, 0.0);
-        amount += map[puffLayer] - MAP_LEAST;
+        const float2 at = cloudMaps[puffLayer].xy + turnAlong(puffLayer, input.from.xz) * cloudMaps[puffLayer].z;
+        const float4 map = cloudMap.SampleLevel(cloudMapSampler, at, 0.0);
+        amount = saturate(amount + map[puffLayer] - MAP_LEAST) * getRolled(puffLayer, at);
     }
     amount = saturate(amount);
     const float full = getFull(amount, part);
@@ -63,26 +67,28 @@ float4 main(Input input) : SV_Target0
         discard;
     }
     const float2 wide = readNoise(input.place.xyz);
-    const float whole = saturate((wide.r - 1.0 + full) / max(full, 0.05));
+    const float whole = saturate((wide.r - 1.0 + full) / max(full, EDGE));
     if (whole <= 0.0)
     {
         discard;
     }
+    // An edge thinner than a pixel would look like steps
+    const float covered = saturate((wide.r - 1.0 + full) / max(pixel * STEEPEST, 1e-5));
     float solid = whole;
     if (input.left.w > 0.0)
     {
-        const float eaten = findEaten(wide, readNoise(input.place.xyz * SMALL_LUMPS), part) * input.left.w;
+        const float eaten = findEaten(wide, readNoise(input.place.xyz * SMALL_LUMPS), saturate(part * 3.0) * saturate(amount * 1.6 - 0.1)) * input.left.w;
         solid = saturate((whole - eaten) / (1.0 - eaten));
     }
-    const float hides = 1.0 - exp(-solid * span.z * abs(input.cloud.z) * round * round);
+    const float hides = (1.0 - exp(-solid * span.z * abs(input.cloud.z) * round * round)) * covered;
     if (hides < 0.004)
     {
         discard;
     }
     const float beside = getFull(amount, part + sunDirection.y * LUMP / span.y);
-    const float lump = saturate((readNoise(input.place.xyz + input.towards).r - 1.0 + beside) / max(beside, 0.05));
+    const float lump = saturate((readNoise(input.place.xyz + input.towards).r - 1.0 + beside) / max(beside, EDGE));
     const float depth = (max(input.cloud.y, 0.0) * 1.1 + (lump * 0.13 + solid * 0.02) * span.z) * input.sunlight.w;
-    const float3 around = getAround(part, input.place.w);
+    const float3 around = getAround(part, getUsualOpen(part));
     const float3 light = input.sunlight.rgb * dot(input.spreads, getSunThrough(depth)) + around * input.left.rgb;
     return float4(light * hides, hides * dot(input.left.rgb, 1.0 / 3.0));
 }

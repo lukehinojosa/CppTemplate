@@ -15,7 +15,8 @@ start:
   haze: 1 # How hazy the air is next to a clear day, with real air
   clouds: 0 # 0 for heaps, 1 for a blanket, 2 for a storm and 3 for great towers among the heaps
   cover: 0.35 # How much of the sky has them, from 0 to 1
-  wisps: 0.3 # And the thin ones high up
+  high: 0 # What's high up: 0 for wisps, 1 for a smooth veil and 2 for rolls
+  wisps: 0.3 # How much of the sky has those
   paths: false # Path tracing, on graphics cards that can
   shows_panel: true
   # Where to look from, and which way: x and z along the ground, y metres above it, and degrees

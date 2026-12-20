@@ -12,6 +12,7 @@
 #include <engine/View.h>
 #include <engine/Wind.h>
 
+#include "../libs/engine/src/CloudDome.h"
 #include "../libs/engine/src/CloudFronts.h"
 #include "../libs/engine/src/CloudGrid.h"
 #include "../libs/engine/src/CloudNoise.h"
@@ -378,6 +379,31 @@ TEST_CASE("The grid of sunlight is drawn over again bit by bit, and sooner when 
     CHECK(grid.follow(0.5, 0.5, 0.0f).empty());
 }
 
+TEST_CASE("Rolls leave gaps between them, and lie along the wind")
+{
+    constexpr float STEP = 120.0f; // Metres, which is a lot less than a roll is wide
+    const engine::Wind wind = makeWind(0.0f);
+    Clouds even = makeClouds(0.8f);
+    Clouds rolled = makeClouds(0.8f);
+    rolled.layers[0].rolls = 1.0f;
+    even.update(0.0f, wind);
+    rolled.update(0.0f, wind);
+    float along = 0.0f;
+    float across = 0.0f;
+    float gone = 0.0f;
+    for (int i = 0; i < 2000; i++)
+    {
+        const Vector3 place = { (float)i * 731.0f, 0.0f, (float)i * 417.0f };
+        const float here = rolled.getAmount(0, place);
+        CHECK(here <= even.getAmount(0, place) + 0.001f);
+        gone += even.getAmount(0, place) - here;
+        along += std::abs(rolled.getAmount(0, place + Vector3{ STEP, 0.0f, 0.0f }) - here);
+        across += std::abs(rolled.getAmount(0, place + Vector3{ 0.0f, 0.0f, STEP }) - here);
+    }
+    CHECK(gone > 100.0f);
+    CHECK(across > along * 1.5f);
+}
+
 TEST_CASE("Great towers of cloud are round all over, and no two kinds are the same")
 {
     constexpr int SIZE = engine::cloudShapes::SIZE;
@@ -402,5 +428,112 @@ TEST_CASE("Great towers of cloud are round all over, and no two kinds are the sa
         CHECK(filled > SIZE * SIZE * SIZE / 50);
         CHECK(values != last);
         last = values;
+    }
+}
+
+TEST_CASE("The six faces cover every way, a little over at their edges")
+{
+    for (int i = 0; i < 2000; i++)
+    {
+        const float up = std::sin((float)i * 1.7f);
+        const float around = (float)i * 2.4f;
+        const float flat = std::sqrt(1.0f - up * up);
+        const engine::Vector4 way = { flat * std::cos(around), up, flat * std::sin(around), 0.0f };
+        int inside = 0;
+        for (int face = 0; face < engine::CloudDome::FACES; face++)
+        {
+            const engine::Matrix to = engine::CloudDome::getToClip(face);
+            const float x = to.m0 * way.x + to.m4 * way.y + to.m8 * way.z;
+            const float y = to.m1 * way.x + to.m5 * way.y + to.m9 * way.z;
+            const float ahead = to.m3 * way.x + to.m7 * way.y + to.m11 * way.z;
+            inside += ahead > 0.0f && std::max(std::abs(x), std::abs(y)) <= ahead ? 1 : 0;
+        }
+        CHECK(inside >= 1);
+        CHECK(inside <= 3);
+    }
+}
+
+TEST_CASE("The whole sky is drawn a little at a time, with every card once and the furthest first")
+{
+    Clouds cloudy = makeClouds(0.6f);
+    cloudy.update(0.1f, makeWind(5.0f));
+    engine::CloudDome dome;
+    dome.setNoise(engine::cloudNoise::make());
+    dome.start(cloudy, 1, { 0.0f, 2.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, false);
+    CHECK_FALSE(dome.open());
+
+    std::size_t all = 0;
+    std::size_t most = 0;
+    bool isOver = false;
+    float nearest = 0.0f;
+    for (int i = 0; i < 100000 && !isOver; i++)
+    {
+        (void)dome.find();
+        if (dome.open())
+        {
+            nearest = 1e9f;
+        }
+        if (!dome.isOpen())
+        {
+            continue;
+        }
+        if (!dome.isAllTaken())
+        {
+            float room = engine::CloudDome::LEAST_ROOM;
+            const engine::CloudDome::Work work = dome.take(room);
+            for (const engine::CloudPuffs::Puff& puff : work.puffs)
+            {
+                REQUIRE(puff.away <= nearest);
+                nearest = puff.away;
+            }
+            all += work.puffs.size();
+            most = std::max(most, work.puffs.size());
+        }
+        else
+        {
+            isOver = dome.close();
+        }
+    }
+    CHECK(isOver);
+    CHECK_FALSE(dome.isStarted());
+    CHECK(all > 200);
+    CHECK(most < all / 4);
+}
+
+TEST_CASE("From the ground the highest clouds are drawn first, and from above the lowest")
+{
+    for (const bool isAbove : { false, true })
+    {
+        Clouds cloudy = makeClouds(0.4f);
+        cloudy.layers.resize(1);
+        cloudy.layers.push_back(engine::makeRollClouds(0.7f));
+        cloudy.update(0.1f, makeWind(5.0f));
+        engine::CloudDome dome;
+        dome.setNoise(engine::cloudNoise::make());
+        dome.start(cloudy, 2, { 0.0f, isAbove ? 9000.0f : 2.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, isAbove);
+        std::array<std::size_t, 2> counts{};
+        int faces = 0;
+        for (int i = 0; i < 100000 && faces < engine::CloudDome::FACES; i++)
+        {
+            (void)dome.find();
+            if (!dome.open())
+            {
+                continue;
+            }
+            std::size_t last = isAbove ? 0 : 1;
+            while (!dome.isAllTaken()) // Bounded: each time takes a card, or finishes a layer
+            {
+                float room = engine::CloudDome::LEAST_ROOM;
+                const engine::CloudDome::Work work = dome.take(room);
+                CHECK((isAbove ? work.layer >= last : work.layer <= last));
+                last = work.layer;
+                counts[work.layer] += work.puffs.size();
+            }
+            faces++;
+            (void)dome.close();
+        }
+        CHECK(faces == engine::CloudDome::FACES);
+        CHECK(counts[0] > 100);
+        CHECK(counts[1] > 100);
     }
 }

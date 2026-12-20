@@ -42,7 +42,7 @@ cbuffer Uniforms : register(b0, space3)
     float isEveryWay;
     float2 solidTexel; // Of that picture
     int shownSlice; // 0 for all of it, or with solidMap, 1 for what's in front of solid things there and 2 for the rest
-    float slicePad;
+    float areFaces; // Whether the pictures of every way are as in cloud_faces.hlsli
     float2 farSize; // Of the picture of distances
     float2 farPad;
 #endif
@@ -51,6 +51,7 @@ cbuffer Uniforms : register(b0, space3)
 #include "fog.hlsli"
 #include "clouds.hlsli"
 #include "cloud_sky.hlsli"
+#include "cloud_faces.hlsli"
 
 struct Shown
 {
@@ -77,6 +78,11 @@ float findLayer(float3 dir)
     return 0.0;
 }
 
+float2 findInPicture(float3 dir)
+{
+    return areFaces > 0.0 ? toFacePlace(dir) : toKeptPlace(normalize(dir));
+}
+
 float4 readKept(float3 dir, float distance)
 {
     if (distance <= 0.0)
@@ -84,8 +90,8 @@ float4 readKept(float3 dir, float distance)
         return 0.0; // There are none this way, and what's in the pictures is from lower down or higher up
     }
     const float far = max(distance, 1.0);
-    const float4 first = shownMap.SampleLevel(shownMapSampler, toKeptPlace(normalize(dir * far + shownMoved)), 0.0);
-    const float4 next = nextMap.SampleLevel(nextMapSampler, toKeptPlace(normalize(dir * far + nextMoved)), 0.0);
+    const float4 first = shownMap.SampleLevel(shownMapSampler, findInPicture(dir * far + shownMoved), 0.0);
+    const float4 next = nextMap.SampleLevel(nextMapSampler, findInPicture(dir * far + nextMoved), 0.0);
     return lerp(first, next, shownPart);
 }
 

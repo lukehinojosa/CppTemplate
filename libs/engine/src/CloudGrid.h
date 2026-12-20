@@ -8,14 +8,15 @@
 
 namespace engine
 {
-    // Which parts of a grid round the eye to draw each frame, where the grid holds how much cloud is in the way of the sun. It
+    // Which parts of a grid round the eye to draw each frame, where the grid holds how much cloud is in the way of the sun, and
+    // how much of the sky each place can see. It
     // stays put over the clouds, and the side the eye comes from turns into the side it goes to, so only new places and old
     // ones need drawing. Heights are four to a pixel, in tiles one over another, which share one so that one look is enough.
     class CloudGrid
     {
     public:
         static constexpr int ACROSS = 512; // Places each way. The same numbers as in cloud_grid.hlsli.
-        static constexpr int TILES = 8;
+        static constexpr int TILES = 12; // The last ones for the sky
         static constexpr int ROOM = ACROSS + 2; // Rows in a tile, which has an edge of what's across from it, so that it blends
         static constexpr int ROWS = ROOM * TILES;
 

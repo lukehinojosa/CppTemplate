@@ -42,10 +42,16 @@ float3 getSunThrough(float depth)
     return exp(-depth * float3(1.0, 0.1969, 0.014));
 }
 
-// Light from the sky and the ground. Looking up, more of it comes from over the cloud.
-float3 getAround(float part, float up)
+// Light from the sky, with this much of it seen, and from the ground
+float3 getAround(float part, float open)
 {
-    return lerp(cloudBelow, cloudAbove, saturate(0.28 + 0.55 * saturate(part) + 0.3 * up));
+    return cloudAbove * (open * 1.25) + cloudBelow * (0.18 * saturate(1.0 - part * 1.5) + 0.3 * saturate(1.0 - part * 7.0));
+}
+
+// About how much of the sky a place sees, where nothing has worked it out
+float getUsualOpen(float part)
+{
+    return 0.15 + 0.6 * saturate(part);
 }
 
 // Sunlight that reaches a layer this far off, where the sun may be higher or lower than it is here

@@ -14,7 +14,6 @@ namespace engine
         constexpr float SMALLEST = 100.0f; // Metres across the nearest ones
         constexpr float FADES = 0.75f; // Of how far a level goes, from where it thins out
         constexpr float GROWTH = 1.7f; // From each level to the next
-        constexpr int TURNS = 64; // Frames it takes to bring every place up to date
         constexpr float THICK = 5.5f; // So much cloud in front that nothing behind shows
         constexpr float KILOMETRE = 1000.0f;
 
@@ -78,7 +77,7 @@ namespace engine
             return 0.0f;
         }
         const float top = std::lerp(0.25f, 1.0f, amount);
-        const float full = std::clamp(amount * 1.5f - 0.35f + mFilled, 0.0f, 1.0f) * std::min(part * 9.0f, 1.0f) * std::clamp((top - part) / (top * 0.55f), 0.0f, 1.0f);
+        const float full = std::clamp(amount * 1.5f - 0.35f + mFilled, 0.0f, 1.0f) * std::clamp((part - 0.1f * (1.0f - amount)) * 9.0f, 0.0f, 1.0f) * std::clamp((top - part) / (top * 0.55f), 0.0f, 1.0f);
         if (full <= 0.02f)
         {
             return 0.0f;
@@ -87,7 +86,7 @@ namespace engine
         const std::array<double, 3> noise = cloudNoise::tilt((double)at.x, (double)at.y, (double)at.z);
         const float large = readNoise({ (float)noise[0], (float)noise[1], (float)noise[2] + 0.37f * (float)mLayer });
         CORE_ASSERT(std::isfinite(large));
-        return std::clamp((large + more - 1.0f + full) / std::max(full, 0.05f), 0.0f, 1.0f);
+        return std::clamp((large + more - 1.0f + full) / std::max(full, 0.35f), 0.0f, 1.0f);
     }
 
     float CloudPuffs::getAmount(Vector2 place) const
@@ -161,24 +160,50 @@ namespace engine
         return level.columns[place];
     }
 
-    void CloudPuffs::refresh(std::size_t which, Vector3 sun)
+    float CloudPuffs::getRoom(const Clouds& clouds, std::size_t layer, Vector3 eye)
+    {
+        const float height = eye.y - clouds.floor - clouds.layers[layer].bottom;
+        CORE_ASSERT(layer < clouds.layers.size());
+        CORE_ASSERT(std::isfinite(height));
+        return std::max({ -height, height - clouds.layers[layer].thickness, 0.0f });
+    }
+
+    float CloudPuffs::getRoom() const
+    {
+        CORE_ASSERT(mLook.thickness > 0.0f);
+        CORE_ASSERT(std::isfinite(mHeight));
+        return std::max({ -mHeight, mHeight - mLook.thickness, 0.0f });
+    }
+
+    bool CloudPuffs::isOutOfReach(const Level& level) const
+    {
+        CORE_ASSERT(level.size > 0.0f);
+        return level.size * (float)REACHES < getRoom() && &level != &mLevels.back();
+    }
+
+    void CloudPuffs::refresh(std::size_t which, int part, int parts)
     {
         Level& level = mLevels[which];
+        if (isOutOfReach(level))
+        {
+            return;
+        }
         const std::int64_t left = (std::int64_t)std::floor(mX / (double)level.size) - ACROSS / 2;
         const std::int64_t back = (std::int64_t)std::floor(mZ / (double)level.size) - ACROSS / 2;
         CORE_ASSERT(level.columns.size() == (std::size_t)ACROSS * ACROSS);
-        CORE_ASSERT(mTurn >= 0 && mTurn < TURNS);
-        for (int i = 0; i < ACROSS * ACROSS; i++)
+        CORE_ASSERT(mTurn >= 0 && mTurn < mTurns);
+        CORE_ASSERT(part >= 0 && part < parts);
+        for (int i = part; i < ACROSS * ACROSS; i += parts)
         {
             const std::int64_t x = left + i % ACROSS;
             const std::int64_t z = back + i / ACROSS;
             const std::size_t place = wrap(z, ACROSS) * (std::size_t)ACROSS + wrap(x, ACROSS);
             Column& column = level.columns[place];
-            if (column.x != x || column.z != z || (int)(place * 37 % TURNS) == mTurn)
+            if (column.x != x || column.z != z || (int)(place * 37 % (std::size_t)mTurns) == mTurn)
             {
                 column.x = x;
                 column.z = z;
-                fill(column, level, sun);
+                fill(column, level, mSun);
             }
         }
     }
@@ -196,47 +221,95 @@ namespace engine
         const float along = (float)(z - (double)back);
         const float up = std::clamp((mHeight + seen.y) / level.tall - 0.5f, 0.0f, (float)(level.up - 1));
         const int low = std::min((int)up, level.up - 2);
+        float all = 0.0f;
         CORE_ASSERT(low >= 0);
         for (int i = 0; i < 4; i++)
         {
             const float share = (i % 2 == 0 ? 1.0f - across : across) * (i / 2 == 0 ? 1.0f - along : along);
             const Column& column = getColumn(level, left + i % 2, back + i / 2);
             corner.amount += share * column.amount;
-            corner.shade += share * std::lerp(column.places[(std::size_t)low].shade, column.places[(std::size_t)low + 1].shade, up - (float)low);
+            // The gaps between rolls are in full sun, and the rolls aren't
+            const float solid = std::lerp(column.places[(std::size_t)low].solid, column.places[(std::size_t)low + 1].solid, up - (float)low);
+            const float counts = share * std::lerp(1.0f, solid + 0.02f, mLook.rolls);
+            corner.shade += counts * std::lerp(column.places[(std::size_t)low].shade, column.places[(std::size_t)low + 1].shade, up - (float)low);
+            all += counts;
         }
+        corner.shade /= all;
         // Those with wide gaps between columns leave the rest to the shader
         corner.amount = hasAmounts(level.size) ? corner.amount : CloudSky::findWeather(*mpClouds, mLayer, (double)offset.x + mX + mDriftX, (double)offset.z + mZ + mDriftZ);
         CORE_ASSERT(std::isfinite(corner.amount + corner.shade));
         return corner;
     }
 
-    bool CloudPuffs::isPlaceHidden(Vector3 offset, float away) const
+    float CloudPuffs::getSolidAt(const Level& level, Vector3 offset, int up, Care care) const
+    {
+        const double x = (mX + (double)offset.x) / (double)level.size;
+        const double z = (mZ + (double)offset.z) / (double)level.size;
+        CORE_ASSERT(up >= 0 && up < level.up);
+        CORE_ASSERT(std::isfinite(x + z));
+        if (care == Care::USUAL)
+        {
+            return getColumn(level, (std::int64_t)std::floor(x), (std::int64_t)std::floor(z)).places[(std::size_t)up].solid;
+        }
+        // A gap beside this one is still a gap
+        const std::int64_t left = (std::int64_t)std::floor(x - 0.5);
+        const std::int64_t back = (std::int64_t)std::floor(z - 0.5);
+        float least = 1.0f;
+        for (int i = 0; i < 4; i++)
+        {
+            least = std::min(least, getColumn(level, left + i % 2, back + i / 2).places[(std::size_t)up].solid);
+        }
+        return least;
+    }
+
+    bool CloudPuffs::isPlaceHidden(Vector3 offset, float away, Care care) const
     {
         constexpr float PACE = 1.2f;
         const Vector3 way = offset / away;
         float depth = 0.0f;
-        float at = mLevels[0].size * 1.3f; // Nearer ones are thinned out
+        const float room = getRoom();
+        const bool isTowards = mHeight < 0.0f ? way.y > 0.0f : way.y < 0.0f;
+        if (room > 0.0f && !isTowards)
+        {
+            return false;
+        }
+        const float into = room > 0.0f ? room / std::max(std::abs(way.y), 0.001f) : 0.0f;
+        float at = std::max(mLevels[0].size * 1.3f, into); // Nearer ones are thinned out
         std::size_t which = 0;
+        while (which + 1 < LEVELS && at > mLevels[which].size * (float)(REACHES - 1)) // Bounded: by how many levels there are
+        {
+            which++;
+        }
         for (int i = 0; i < 64; i++)
         {
             which = at > mLevels[which].size * (float)(REACHES - 1) ? std::min(which + 1, LEVELS - 1) : which;
             const Level& level = mLevels[which];
             const float pace = level.size * PACE;
-            if (at + pace * 1.5f > away || depth > THICK)
+            const int up = (int)std::floor((mHeight + way.y * at) / level.tall);
+            const bool isPast = way.y > 0.0f ? up >= level.up : up < 0;
+            if (at + pace * 1.5f > away || depth > THICK || isPast)
             {
                 break;
             }
-            const int up = (int)std::floor((mHeight + way.y * at) / level.tall);
             if (up >= 0 && up < level.up)
             {
-                const Column& column = getColumn(level, (std::int64_t)std::floor((mX + (double)(way.x * at)) / (double)level.size), (std::int64_t)std::floor((mZ + (double)(way.z * at)) / (double)level.size));
-                depth += column.places[(std::size_t)up].solid * mLook.density * pace * 0.5f;
+                depth += getSolidAt(level, way * at, up, care) * mLook.density * pace * 0.5f;
             }
             at += pace;
         }
         CORE_ASSERT(away > 0.0f);
         CORE_ASSERT(depth >= 0.0f);
         return depth > THICK;
+    }
+
+    // How much they lie along the layer instead of facing the eye, from 0 to 1. In a thin one far off, what faces the eye has
+    // gaps that can be seen through.
+    float CloudPuffs::getFlatness(const Level& level, float steepness) const
+    {
+        const float across = level.size * steepness / mLook.thickness; // How far apart they'd be, out of the way through it
+        CORE_ASSERT(steepness >= 0.0f);
+        CORE_ASSERT(mLook.thickness > 0.0f);
+        return fade(0.3f, 0.6f, across);
     }
 
     void CloudPuffs::addPuff(const Level& level, Vector3 offset, float share, const Matrix& toClip)
@@ -255,11 +328,14 @@ namespace engine
         }
         const Vector3 way = offset / away;
         const Vector3 upright = std::abs(way.y) < 0.95f ? Vector3{ 0.0f, 1.0f, 0.0f } : Vector3{ 1.0f, 0.0f, 0.0f };
+        const float flat = getFlatness(level, std::abs(way.y));
+        const Vector3 facing = normalize(lerp(way, Vector3{ 0.0f, way.y < 0.0f ? -1.0f : 1.0f, 0.0f }, flat));
         // Those far off are wider than the layer is tall
-        const float half = std::lerp(std::min(level.size, level.tall * 1.4f), level.size, std::abs(way.y));
+        const float half = std::lerp(std::lerp(std::min(level.size, level.tall * 1.4f), level.size, std::abs(way.y)), level.size, flat);
+        const float through = std::lerp(level.size, level.tall / std::max(std::abs(way.y), 0.05f), flat);
         const Vector3 right = normalize(cross(way, upright)) * level.size;
-        const Card card = { offset, right, normalize(cross(right, way)) * half, level.size * share / KILOMETRE * (hasAmounts(level.size) ? -1.0f : 1.0f) };
-        if (isHidden(card))
+        const Card card = { offset, right, normalize(cross(right, facing)) * half, through * share / KILOMETRE * (hasAmounts(level.size) ? -1.0f : 1.0f) };
+        if (isHidden(card) || isBehindFront(card))
         {
             return;
         }
@@ -298,15 +374,64 @@ namespace engine
         const std::array<Vector3, 5> places = { card.middle, card.middle - card.right - card.up, card.middle + card.right - card.up, card.middle - card.right + card.up, card.middle + card.right + card.up };
         CORE_ASSERT(length(card.right) > 0.0f);
         CORE_ASSERT(length(card.up) > 0.0f);
-        return std::all_of(places.begin(), places.end(), [this](Vector3 place) { return isPlaceHidden(place, length(place)); });
+        return std::all_of(places.begin(), places.end(), [this](Vector3 place) { return isPlaceHidden(place, length(place), Care::USUAL); });
     }
 
-    void CloudPuffs::addLevel(std::size_t which, const Matrix& toClip)
+    // Looks closely enough to find any gap in the nearer layer
+    bool CloudPuffs::isBehindFront(const Card& card)
+    {
+        constexpr int MOST = 12;
+        if (mpFront == nullptr)
+        {
+            return false;
+        }
+        const float wide = 2.0f * std::max(length(card.right), length(card.up)) / length(card.middle);
+        const int across = std::clamp((int)std::ceil(wide * (float)WAYS * 0.5f) + 1, 2, MOST);
+        CORE_ASSERT(wide > 0.0f);
+        for (int i = 0; i < across * across; i++)
+        {
+            const int row = i / across;
+            const Vector2 side = { (float)(i % across) / (float)(across - 1) * 2.0f - 1.0f, (float)row / (float)(across - 1) * 2.0f - 1.0f };
+            if (!isWayHidden(card.middle + card.right * side.x + card.up * side.y))
+            {
+                return false;
+            }
+        }
+        CORE_ASSERT(across >= 2);
+        return true;
+    }
+
+    // Whether the nearer layer hides all of this one that way. It's only worked out once for each.
+    bool CloudPuffs::isWayHidden(Vector3 offset)
+    {
+        const Vector3 way = offset / (std::abs(offset.x) + std::abs(offset.y) + std::abs(offset.z));
+        const Vector2 folded = way.y >= 0.0f ? Vector2{ way.x, way.z } : Vector2{ (1.0f - std::abs(way.z)) * (way.x < 0.0f ? -1.0f : 1.0f), (1.0f - std::abs(way.x)) * (way.z < 0.0f ? -1.0f : 1.0f) };
+        const int column = std::clamp((int)((folded.x * 0.5f + 0.5f) * (float)WAYS), 0, WAYS - 1);
+        const int row = std::clamp((int)((folded.y * 0.5f + 0.5f) * (float)WAYS), 0, WAYS - 1);
+        CORE_ASSERT(mpFront != nullptr);
+        CORE_ASSERT(mWays.size() == (std::size_t)WAYS * WAYS);
+        Way& found = mWays[(std::size_t)row * WAYS + (std::size_t)column];
+        if (found == Way::UNKNOWN)
+        {
+            const Vector3 ahead = normalize(way);
+            const float until = std::max(getRoom() / std::max(std::abs(ahead.y), 0.001f), 1.0f);
+            found = mpFront->isPlaceHidden(ahead * until, until, Care::MORE) ? Way::HIDDEN : Way::CLEAR;
+        }
+        return found == Way::HIDDEN;
+    }
+
+    void CloudPuffs::addLevel(std::size_t which, const Matrix& toClip, int part, int parts)
     {
         const Level& level = mLevels[which];
         const float most = level.size * (float)REACHES;
-        for (const Column& column : level.columns)
+        if (isOutOfReach(level))
         {
+            return;
+        }
+        CORE_ASSERT(part >= 0 && part < parts);
+        for (std::size_t at = (std::size_t)part; at < level.columns.size(); at += (std::size_t)parts)
+        {
+            const Column& column = level.columns[at];
             const float x = (float)(((double)column.x + 0.5) * (double)level.size - mX);
             const float z = (float)(((double)column.z + 0.5) * (double)level.size - mZ);
             if (column.most <= 0.0f || x * x + z * z > most * most)
@@ -330,11 +455,14 @@ namespace engine
         CORE_ASSERT(level.up > 0);
     }
 
-    std::span<const CloudPuffs::Puff> CloudPuffs::find(const Clouds& clouds, std::size_t layer, const Matrix& toClip, Vector3 eye, Vector3 sun)
+    void CloudPuffs::begin(const Clouds& clouds, std::size_t layer, Vector3 eye, Vector3 sun, int turns, const CloudPuffs* pFront)
     {
         CORE_ASSERT(hasNoise());
+        CORE_ASSERT(turns > 0);
         mpClouds = &clouds;
+        mpFront = pFront;
         mLayer = layer;
+        mSun = sun;
         fit(clouds.layers[layer]);
         const CloudSky::Drift place = CloudSky::findDrift(clouds, layer);
         mDriftX = place.x;
@@ -345,17 +473,16 @@ namespace engine
         mX = (double)eye.x - mDriftX;
         mZ = (double)eye.z - mDriftZ;
         mHeight = eye.y - clouds.floor - mLook.bottom;
-        mTurn = (mTurn + 1) % TURNS;
+        mTurns = turns;
+        mTurn = (mTurn + 1) % turns;
         mPuffs.clear();
         mLayers = 0.0f;
-        for (std::size_t i = 0; i < LEVELS; i++)
-        {
-            refresh(i, sun);
-        }
-        for (std::size_t i = 0; i < LEVELS; i++)
-        {
-            addLevel(i, toClip);
-        }
+        mStep = 0;
+        mWays.assign(pFront != nullptr ? (std::size_t)WAYS * WAYS : 0, Way::UNKNOWN);
+    }
+
+    std::span<const CloudPuffs::Puff> CloudPuffs::finish()
+    {
         mOrder.resize(mPuffs.size());
         for (std::size_t i = 0; i < mOrder.size(); i++)
         {
@@ -368,6 +495,73 @@ namespace engine
             mSorted.push_back(mPuffs[which]);
         }
         CORE_ASSERT(mSorted.size() == mPuffs.size());
+        mPuffs.clear();
+        mFoundX = mX;
+        mFoundZ = mZ;
+        mFoundHeight = mHeight;
+        mFoundLayers = mLayers;
+        mLayers = 0.0f;
+        CORE_ASSERT(mPuffs.empty());
         return mSorted;
+    }
+
+    std::span<const CloudPuffs::Puff> CloudPuffs::find(const Clouds& clouds, std::size_t layer, const Matrix& toClip, Vector3 eye, Vector3 sun, const CloudPuffs* pFront)
+    {
+        begin(clouds, layer, eye, sun, USUAL_TURNS, pFront);
+        for (std::size_t i = 0; i < LEVELS; i++)
+        {
+            refresh(i, 0, 1);
+        }
+        for (std::size_t i = 0; i < LEVELS; i++)
+        {
+            addLevel(i, toClip, 0, 1);
+        }
+        CORE_ASSERT(mLayers >= 0.0f);
+        CORE_ASSERT(mLayer == layer);
+        return finish();
+    }
+
+    std::span<const CloudPuffs::Puff> CloudPuffs::findSlowly(const Clouds& clouds, std::size_t layer, const Matrix& toClip, Vector3 eye, Vector3 sun, const CloudPuffs* pFront)
+    {
+        constexpr int PARTS = 6;
+        constexpr int STEPS = (int)LEVELS * PARTS;
+        constexpr int FRAMES = 6;
+        constexpr float WIDER = 0.7f; // So turning the head doesn't show where they end
+        if (mSorted.empty() || mLastLayer != layer)
+        {
+            return find(clouds, layer, toClip, eye, sun, pFront);
+        }
+        if (mStep == 0)
+        {
+            begin(clouds, layer, eye, sun, USUAL_TURNS / 3, pFront);
+            mToClip = toClip;
+            for (float* pPart : { &mToClip.m0, &mToClip.m4, &mToClip.m8, &mToClip.m1, &mToClip.m5, &mToClip.m9 })
+            {
+                *pPart *= WIDER;
+            }
+        }
+        for (int i = 0; i < STEPS / FRAMES; i++)
+        {
+            refresh((std::size_t)(mStep / PARTS), mStep % PARTS, PARTS);
+            addLevel((std::size_t)(mStep / PARTS), mToClip, mStep % PARTS, PARTS);
+            mStep++;
+        }
+        CORE_ASSERT(mStep <= STEPS);
+        CORE_ASSERT(mLayer == layer);
+        if (mStep == STEPS)
+        {
+            mStep = 0;
+            return finish();
+        }
+        return mSorted;
+    }
+
+    Vector3 CloudPuffs::getMoved(const Clouds& clouds, Vector3 eye) const
+    {
+        const CloudSky::Drift place = CloudSky::findDrift(clouds, mLayer);
+        const float height = eye.y - clouds.floor - mLook.bottom;
+        CORE_ASSERT(std::isfinite(mFoundX + mFoundZ));
+        CORE_ASSERT(std::isfinite(height));
+        return { (float)((double)eye.x - place.x - mFoundX), height - mFoundHeight, (float)((double)eye.z - place.z - mFoundZ) };
     }
 }

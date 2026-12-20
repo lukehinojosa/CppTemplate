@@ -29,6 +29,7 @@ struct Start
     float haze = 1.0f;
     int weather = 0;
     float cover = 0.35f;
+    int high = 0; // 0 for wisps, 1 for a veil and 2 for rolls
     float wisps = 0.3f;
     bool hasPaths = false;
     bool showsPanel = true;
@@ -107,6 +108,7 @@ private:
     ui::Id mHaze = ui::ROOT;
     ui::Id mWeather = ui::ROOT;
     ui::Id mCover = ui::ROOT;
+    ui::Id mHigh = ui::ROOT;
     ui::Id mWisps = ui::ROOT;
     ui::Id mClimb = ui::ROOT;
     ui::Id mSpace = ui::ROOT;

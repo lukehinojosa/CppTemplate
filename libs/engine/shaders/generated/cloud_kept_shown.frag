@@ -1,5 +1,5 @@
-// Made from cloud_kept_shown.frag.hlsl by tools/build_shaders.py; edit that file instead. 70bddce5397f9873
-float _84;
+// Made from cloud_kept_shown.frag.hlsl by tools/build_shaders.py; edit that file instead. 66d22e512e421a92
+float _86;
 
 uniform vec4 cloudSpans[4];
 uniform vec4 cloudMaps[4];
@@ -45,7 +45,7 @@ uniform vec3 nextMoved;
 uniform float isEveryWay;
 uniform vec2 solidTexel;
 uniform int shownSlice;
-uniform float slicePad;
+uniform float areFaces;
 uniform vec2 farSize;
 uniform vec2 farPad;
 
@@ -57,252 +57,351 @@ layout(location = 0) out vec4 finalColor;
 
 void main()
 {
-    vec3 _92 = normalize(pass_TEXCOORD0);
-    float _239;
+    vec3 _96 = normalize(pass_TEXCOORD0);
+    float _243;
     do
     {
-        float _100;
-        float _102;
-        float _236;
-        bool _237;
-        int _96 = 0;
-        float _99;
-        float _101;
+        float _104;
+        float _106;
+        float _240;
+        bool _241;
+        int _100 = 0;
+        float _103;
+        float _105;
         for (;;)
         {
-            if (_96 < 4)
+            if (_100 < 4)
             {
-                float _106 = _92.y;
-                int _127 = ((int(cloudSpans[0].x <= cloudHeight) + int(cloudSpans[1].x <= cloudHeight)) + int(cloudSpans[2].x <= cloudHeight)) + int(cloudSpans[3].x <= cloudHeight);
-                bool _128 = _106 < 0.0;
-                bool _132;
-                if (_128)
-                {
-                    _132 = _96 < _127;
-                }
-                else
-                {
-                    _132 = false;
-                }
-                int _138;
+                float _110 = _96.y;
+                int _131 = ((int(cloudSpans[0].x <= cloudHeight) + int(cloudSpans[1].x <= cloudHeight)) + int(cloudSpans[2].x <= cloudHeight)) + int(cloudSpans[3].x <= cloudHeight);
+                bool _132 = _110 < 0.0;
+                bool _136;
                 if (_132)
                 {
-                    _138 = (_127 - 1) - _96;
+                    _136 = _100 < _131;
                 }
                 else
                 {
-                    _138 = _96;
+                    _136 = false;
                 }
-                bool _147;
-                if (_138 < cloudCount)
+                int _142;
+                if (_136)
                 {
-                    _147 = cloudSpans[_138].z > 0.0;
+                    _142 = (_131 - 1) - _100;
                 }
                 else
                 {
-                    _147 = false;
+                    _142 = _100;
                 }
-                bool _227;
-                if (_147)
+                bool _151;
+                if (_142 < cloudCount)
                 {
-                    float _154 = cloudSpans[_138].x + cloudSpans[_138].y;
-                    float _224;
-                    float _225;
-                    bool _226;
+                    _151 = cloudSpans[_142].z > 0.0;
+                }
+                else
+                {
+                    _151 = false;
+                }
+                bool _231;
+                if (_151)
+                {
+                    float _158 = cloudSpans[_142].x + cloudSpans[_142].y;
+                    float _228;
+                    float _229;
+                    bool _230;
                     do
                     {
-                        float _160 = (cloudRadius + cloudHeight) * _106;
-                        float _163 = 2.0 * cloudRadius;
-                        float _165 = (cloudHeight - _154) * ((cloudHeight + _154) + _163);
-                        float _169 = (cloudHeight - cloudSpans[_138].x) * ((cloudHeight + cloudSpans[_138].x) + _163);
-                        float _170 = _160 * _160;
-                        float _174 = _170 - _165;
-                        float _175 = _170 - _169;
-                        if (_174 <= 0.0)
+                        float _164 = (cloudRadius + cloudHeight) * _110;
+                        float _167 = 2.0 * cloudRadius;
+                        float _169 = (cloudHeight - _158) * ((cloudHeight + _158) + _167);
+                        float _173 = (cloudHeight - cloudSpans[_142].x) * ((cloudHeight + cloudSpans[_142].x) + _167);
+                        float _174 = _164 * _164;
+                        float _178 = _174 - _169;
+                        float _179 = _174 - _173;
+                        if (_178 <= 0.0)
                         {
-                            _224 = 0.0;
-                            _225 = 0.0;
-                            _226 = false;
+                            _228 = 0.0;
+                            _229 = 0.0;
+                            _230 = false;
                             break;
                         }
-                        if (cloudHeight < cloudSpans[_138].x)
+                        if (cloudHeight < cloudSpans[_142].x)
                         {
-                            bool _185;
-                            if (_128)
+                            bool _189;
+                            if (_132)
                             {
-                                _185 = (_170 - (cloudHeight * (cloudHeight + _163))) > 0.0;
+                                _189 = (_174 - (cloudHeight * (cloudHeight + _167))) > 0.0;
                             }
                             else
                             {
-                                _185 = false;
+                                _189 = false;
                             }
-                            if (_185)
+                            if (_189)
                             {
-                                _224 = 0.0;
-                                _225 = 0.0;
-                                _226 = false;
+                                _228 = 0.0;
+                                _229 = 0.0;
+                                _230 = false;
                                 break;
                             }
-                            _224 = (-_165) / (sqrt(_174) + _160);
-                            _225 = (-_169) / (sqrt(_175) + _160);
-                            _226 = true;
+                            _228 = (-_169) / (sqrt(_178) + _164);
+                            _229 = (-_173) / (sqrt(_179) + _164);
+                            _230 = true;
                             break;
                         }
-                        bool _196 = cloudHeight > _154;
-                        bool _200;
-                        if (_196)
-                        {
-                            _200 = _106 >= 0.0;
-                        }
-                        else
-                        {
-                            _200 = false;
-                        }
+                        bool _200 = cloudHeight > _158;
+                        bool _204;
                         if (_200)
                         {
-                            _224 = 0.0;
-                            _225 = 0.0;
-                            _226 = false;
+                            _204 = _110 >= 0.0;
+                        }
+                        else
+                        {
+                            _204 = false;
+                        }
+                        if (_204)
+                        {
+                            _228 = 0.0;
+                            _229 = 0.0;
+                            _230 = false;
                             break;
                         }
-                        float _209;
-                        if (_196)
+                        float _213;
+                        if (_200)
                         {
-                            _209 = _165 / (sqrt(_174) - _160);
+                            _213 = _169 / (sqrt(_178) - _164);
                         }
                         else
                         {
-                            _209 = 0.0;
+                            _213 = 0.0;
                         }
-                        bool _213;
-                        if (_128)
+                        bool _217;
+                        if (_132)
                         {
-                            _213 = _175 > 0.0;
+                            _217 = _179 > 0.0;
                         }
                         else
                         {
-                            _213 = false;
+                            _217 = false;
                         }
-                        float _222;
-                        if (_213)
+                        float _226;
+                        if (_217)
                         {
-                            _222 = _169 / (sqrt(_175) - _160);
+                            _226 = _173 / (sqrt(_179) - _164);
                         }
                         else
                         {
-                            _222 = sqrt(_174) - _160;
+                            _226 = sqrt(_178) - _164;
                         }
-                        _224 = _222;
-                        _225 = _209;
-                        _226 = _222 > _209;
+                        _228 = _226;
+                        _229 = _213;
+                        _230 = _226 > _213;
                         break;
                     } while(false);
-                    _100 = _224;
-                    _102 = _225;
-                    _227 = _226;
+                    _104 = _228;
+                    _106 = _229;
+                    _231 = _230;
                 }
                 else
                 {
-                    _100 = _99;
-                    _102 = _101;
-                    _227 = false;
+                    _104 = _103;
+                    _106 = _105;
+                    _231 = false;
                 }
-                if (_227)
+                if (_231)
                 {
-                    _236 = _102 + min((_100 - _102) * 0.4000000059604644775390625, cloudSpans[_138].y);
-                    _237 = true;
+                    _240 = _106 + min((_104 - _106) * 0.4000000059604644775390625, cloudSpans[_142].y);
+                    _241 = true;
                     break;
                 }
-                _96++;
-                _99 = _100;
-                _101 = _102;
+                _100++;
+                _103 = _104;
+                _105 = _106;
                 continue;
             }
             else
             {
-                _236 = _84;
-                _237 = false;
+                _240 = _86;
+                _241 = false;
                 break;
             }
         }
-        if (_237)
+        if (_241)
         {
-            _239 = _236;
+            _243 = _240;
             break;
         }
-        _239 = 0.0;
+        _243 = 0.0;
         break;
     } while(false);
-    vec4 _361;
+    vec4 _474;
     do
     {
-        if (_239 <= 0.0)
+        if (_243 <= 0.0)
         {
-            _361 = vec4(0.0);
+            _474 = vec4(0.0);
             break;
         }
-        vec3 _248 = _92 * max(_239, 1.0);
-        vec3 _252 = normalize(_248 + shownMoved);
-        float _253 = _252.y;
-        float _259 = float(int(sign(_253))) * pow(abs(_253), 0.60000002384185791015625);
-        float _267 = sqrt(max(1.0 - (_259 * _259), 0.0)) / max(length(_252.xz), 9.9999997473787516355514526367188e-06);
-        float _269 = _252.x * _267;
-        float _271 = _252.z * _267;
-        vec3 _279 = vec3(_269, _259, _271) / vec3((abs(_269) + abs(_259)) + abs(_271));
-        vec2 _297;
-        if (_279.y >= 0.0)
+        vec3 _252 = _96 * max(_243, 1.0);
+        vec3 _255 = _252 + shownMoved;
+        bool _258 = areFaces > 0.0;
+        vec2 _359;
+        if (_258)
         {
-            _297 = _279.xz;
+            vec3 _262 = abs(_255);
+            float _263 = _262.x;
+            float _264 = _262.y;
+            bool _270;
+            if (_263 >= _264)
+            {
+                _270 = _263 >= _262.z;
+            }
+            else
+            {
+                _270 = false;
+            }
+            bool _276;
+            if (!_270)
+            {
+                _276 = _264 >= _262.z;
+            }
+            else
+            {
+                _276 = false;
+            }
+            vec4 _296;
+            if (_270)
+            {
+                _296 = vec4(_255.yzx, 0.0);
+            }
+            else
+            {
+                vec4 _295;
+                if (_276)
+                {
+                    _295 = vec4(_255.zxy, 1.0);
+                }
+                else
+                {
+                    _295 = vec4(_255, 2.0);
+                }
+                _296 = _295;
+            }
+            _359 = ((((_296.xy / vec2(max(abs(_296.z), 9.9999997473787516355514526367188e-06))) * 0.4961240291595458984375) + vec2(0.5)) + vec2(_296.w, float(_296.z < 0.0))) * vec2(0.3333333432674407958984375, 0.5);
         }
         else
         {
-            _297 = (vec2(1.0) - abs(_279.zx)) * vec2((_279.x < 0.0) ? (-1.0) : 1.0, (_279.z < 0.0) ? (-1.0) : 1.0);
+            vec3 _311 = normalize(_255);
+            float _312 = _311.y;
+            float _318 = float(int(sign(_312))) * pow(abs(_312), 0.60000002384185791015625);
+            float _326 = sqrt(max(1.0 - (_318 * _318), 0.0)) / max(length(_311.xz), 9.9999997473787516355514526367188e-06);
+            float _328 = _311.x * _326;
+            float _330 = _311.z * _326;
+            vec3 _338 = vec3(_328, _318, _330) / vec3((abs(_328) + abs(_318)) + abs(_330));
+            vec2 _356;
+            if (_338.y >= 0.0)
+            {
+                _356 = _338.xz;
+            }
+            else
+            {
+                _356 = (vec2(1.0) - abs(_338.zx)) * vec2((_338.x < 0.0) ? (-1.0) : 1.0, (_338.z < 0.0) ? (-1.0) : 1.0);
+            }
+            _359 = (_356 * 0.5) + vec2(0.5);
         }
-        vec3 _307 = normalize(_248 + nextMoved);
-        float _308 = _307.y;
-        float _314 = float(int(sign(_308))) * pow(abs(_308), 0.60000002384185791015625);
-        float _322 = sqrt(max(1.0 - (_314 * _314), 0.0)) / max(length(_307.xz), 9.9999997473787516355514526367188e-06);
-        float _324 = _307.x * _322;
-        float _326 = _307.z * _322;
-        vec3 _334 = vec3(_324, _314, _326) / vec3((abs(_324) + abs(_314)) + abs(_326));
-        vec2 _352;
-        if (_334.y >= 0.0)
+        vec3 _366 = _252 + nextMoved;
+        vec2 _467;
+        if (_258)
         {
-            _352 = _334.xz;
+            vec3 _370 = abs(_366);
+            float _371 = _370.x;
+            float _372 = _370.y;
+            bool _378;
+            if (_371 >= _372)
+            {
+                _378 = _371 >= _370.z;
+            }
+            else
+            {
+                _378 = false;
+            }
+            bool _384;
+            if (!_378)
+            {
+                _384 = _372 >= _370.z;
+            }
+            else
+            {
+                _384 = false;
+            }
+            vec4 _404;
+            if (_378)
+            {
+                _404 = vec4(_366.yzx, 0.0);
+            }
+            else
+            {
+                vec4 _403;
+                if (_384)
+                {
+                    _403 = vec4(_366.zxy, 1.0);
+                }
+                else
+                {
+                    _403 = vec4(_366, 2.0);
+                }
+                _404 = _403;
+            }
+            _467 = ((((_404.xy / vec2(max(abs(_404.z), 9.9999997473787516355514526367188e-06))) * 0.4961240291595458984375) + vec2(0.5)) + vec2(_404.w, float(_404.z < 0.0))) * vec2(0.3333333432674407958984375, 0.5);
         }
         else
         {
-            _352 = (vec2(1.0) - abs(_334.zx)) * vec2((_334.x < 0.0) ? (-1.0) : 1.0, (_334.z < 0.0) ? (-1.0) : 1.0);
+            vec3 _419 = normalize(_366);
+            float _420 = _419.y;
+            float _426 = float(int(sign(_420))) * pow(abs(_420), 0.60000002384185791015625);
+            float _434 = sqrt(max(1.0 - (_426 * _426), 0.0)) / max(length(_419.xz), 9.9999997473787516355514526367188e-06);
+            float _436 = _419.x * _434;
+            float _438 = _419.z * _434;
+            vec3 _446 = vec3(_436, _426, _438) / vec3((abs(_436) + abs(_426)) + abs(_438));
+            vec2 _464;
+            if (_446.y >= 0.0)
+            {
+                _464 = _446.xz;
+            }
+            else
+            {
+                _464 = (vec2(1.0) - abs(_446.zx)) * vec2((_446.x < 0.0) ? (-1.0) : 1.0, (_446.z < 0.0) ? (-1.0) : 1.0);
+            }
+            _467 = (_464 * 0.5) + vec2(0.5);
         }
-        _361 = mix(textureLod(texture2, (_297 * 0.5) + vec2(0.5), 0.0), textureLod(nextMap, (_352 * 0.5) + vec2(0.5), 0.0), vec4(shownPart));
+        _474 = mix(textureLod(texture2, _359, 0.0), textureLod(nextMap, _467, 0.0), vec4(shownPart));
         break;
     } while(false);
-    if (_361.w < 0.00200000009499490261077880859375)
+    if (_474.w < 0.00200000009499490261077880859375)
     {
         discard;
     }
-    vec3 _368 = _361.xyz / vec3(_361.w);
-    vec3 _412;
+    vec3 _481 = _474.xyz / vec3(_474.w);
+    vec3 _525;
     if (isUnbounded != 0)
     {
-        _412 = _368;
+        _525 = _481;
     }
     else
     {
-        vec3 _411;
+        vec3 _524;
         do
         {
-            float _387 = max(_368.x, max(_368.y, _368.z));
-            if (_387 < 0.7599999904632568359375)
+            float _500 = max(_481.x, max(_481.y, _481.z));
+            if (_500 < 0.7599999904632568359375)
             {
-                _411 = _368;
+                _524 = _481;
                 break;
             }
-            float _393 = 1.0 - (0.0576000027358531951904296875 / (_387 + (-0.519999980926513671875)));
-            _411 = mix(mix(vec3(_393), (_368 * _393) / vec3(_387), vec3(1.0 / ((0.1500000059604644775390625 * (_387 - _393)) + 1.0))), mix(_368, vec3(1.0) - (vec3(0.0576000027358531951904296875) / (max(_368, vec3(0.7599999904632568359375)) + vec3(-0.519999980926513671875))), step(vec3(0.7599999904632568359375), _368)), vec3(0.699999988079071044921875));
+            float _506 = 1.0 - (0.0576000027358531951904296875 / (_500 + (-0.519999980926513671875)));
+            _524 = mix(mix(vec3(_506), (_481 * _506) / vec3(_500), vec3(1.0 / ((0.1500000059604644775390625 * (_500 - _506)) + 1.0))), mix(_481, vec3(1.0) - (vec3(0.0576000027358531951904296875) / (max(_481, vec3(0.7599999904632568359375)) + vec3(-0.519999980926513671875))), step(vec3(0.7599999904632568359375), _481)), vec3(0.699999988079071044921875));
             break;
         } while(false);
-        _412 = _411;
+        _525 = _524;
     }
-    finalColor = vec4((max((pow(max(_412, vec3(0.0)), vec3(0.4166666567325592041015625)) * 1.05499994754791259765625) - vec3(0.054999999701976776123046875), vec3(0.0)) + vec3((fract(52.98291778564453125 * fract(dot(gl_FragCoord.xy, vec2(0.067110560834407806396484375, 0.005837149918079376220703125)))) - 0.5) * 0.0039215688593685626983642578125)) * _361.w, _361.w) * shownShare.x;
+    finalColor = vec4((max((pow(max(_525, vec3(0.0)), vec3(0.4166666567325592041015625)) * 1.05499994754791259765625) - vec3(0.054999999701976776123046875), vec3(0.0)) + vec3((fract(52.98291778564453125 * fract(dot(gl_FragCoord.xy, vec2(0.067110560834407806396484375, 0.005837149918079376220703125)))) - 0.5) * 0.0039215688593685626983642578125)) * _474.w, _474.w) * shownShare.x;
 }

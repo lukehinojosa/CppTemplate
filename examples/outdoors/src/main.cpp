@@ -50,6 +50,7 @@ int main()
     }
     const std::string quality = config.get<std::string>("graphics.quality", engine::getName(settings.quality.level));
     settings.quality = engine::makeQuality(engine::findQualityLevel(quality, settings.quality.level));
+    settings.quality.softShadows = config.get("graphics.soft_shadows", settings.quality.softShadows);
     settings.vr = config.get("vr.enabled", settings.vr);
     const bool isAlone = settings.vr && core::IS_ANDROID; // With no computer
     if (isAlone && config.get("vr.solid_clouds", true))

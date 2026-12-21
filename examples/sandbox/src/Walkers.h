@@ -17,6 +17,8 @@ public:
     void load();
     void update(double dt, const engine::Terrain& terrain);
     void draw(const engine::Lighting& lighting) const;
+    // Each one's bones as rounded sticks, so they darken the ground around them
+    void addTo(engine::Capsules& capsules) const;
     // Over their heads, after the sky
     void drawNames(const engine::View& view, const engine::Font3D& font) const;
 

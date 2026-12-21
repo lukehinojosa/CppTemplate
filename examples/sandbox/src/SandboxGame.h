@@ -136,6 +136,8 @@ private:
     bool mShowTrees = true;
     Walkers mWalkers;
     bool mShowWalkers = true;
+    bool mCapsuleShadows = true;
+    bool mShowCapsules = false;
     engine::Font mFont;
     engine::Font3D mFont3D;
     bool mShowMap = false;

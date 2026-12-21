@@ -180,6 +180,10 @@ float4 main(LitVertex input) : SV_Target0
         nooks = 1.0;
     }
 #endif
+    if (!hasBounces && capsuleCount > 0)
+    {
+        nooks *= getCapsuleOpenness(surface.position, surface.normal);
+    }
     const float3 bounced = reflect(-surface.toEye, surface.normal);
     const float4 room = getRoom(surface.position, bounced, surface.roughness);
     const float4 roomAround = getRoom(surface.position, surface.normal, 1.0);
@@ -210,7 +214,15 @@ float4 main(LitVertex input) : SV_Target0
     const float3 sunDir = normalize(sunDirection);
     if (any(sunColor > 0.0)) // Not at night
     {
-        float sunLit = 1.0 - sunShadow(input.seenFromSun, flatNormal, sunDir);
+        float sunLit = 1.0 - sunShadow(input.seenFromSun, flatNormal, sunDir, input.clipPosition.xy);
+        if (softShadows != 0)
+        {
+            sunLit = smoothInQuad(sunLit, input.clipPosition.xy, depth);
+        }
+        if (capsuleCount > 0 && isPastSunMap(input.seenFromSun))
+        {
+            sunLit *= getCapsuleLight(surface.position, sunDir, tan(sunSize), 10000.0);
+        }
 #ifdef HAS_RAYS
         if (hasRayShadows)
         {
@@ -243,6 +255,12 @@ float4 main(LitVertex input) : SV_Target0
         if (lamp.shadow >= 0 && any(given > 0.0))
         {
             given *= lampShadow(surface, lamp);
+        }
+        else if (lamp.casts && capsuleCount > 0 && any(given > 0.0))
+        {
+            const float3 toLamp = lamp.position - surface.position;
+            const float reach = max(length(toLamp), 1e-3);
+            given *= getCapsuleLight(surface.position, toLamp / reach, max(lamp.size, 0.02) / reach, reach);
         }
         light += given;
     }

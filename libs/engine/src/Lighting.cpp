@@ -3,12 +3,20 @@
 
 #include "shaders/lit.frag.h"
 #include "shaders/lit_plain.frag.h"
+#include "shaders/lit_plain_capsules.frag.h"
+#include "shaders/lit_plain_capsules_holes.frag.h"
 #include "shaders/lit_plain_holes.frag.h"
 #include "shaders/lit_plain_mist.frag.h"
+#include "shaders/lit_plain_mist_capsules.frag.h"
+#include "shaders/lit_plain_mist_capsules_holes.frag.h"
 #include "shaders/lit_plain_mist_holes.frag.h"
 #include "shaders/lit_plain_mist_rooms.frag.h"
+#include "shaders/lit_plain_mist_rooms_capsules.frag.h"
+#include "shaders/lit_plain_mist_rooms_capsules_holes.frag.h"
 #include "shaders/lit_plain_mist_rooms_holes.frag.h"
 #include "shaders/lit_plain_rooms.frag.h"
+#include "shaders/lit_plain_rooms_capsules.frag.h"
+#include "shaders/lit_plain_rooms_capsules_holes.frag.h"
 #include "shaders/lit_plain_rooms_holes.frag.h"
 #include "shaders/lit.vert.h"
 #include "shaders/lit_animated.vert.h"
@@ -807,6 +815,7 @@ namespace engine
         shader.set("shadowSharpness", shadowSharpness);
         const int count = mCascades.getCount();
         shader.set("shadowCount", count);
+        shader.set("softShadows", softShadows ? 1 : 0);
         if (count > 0)
         {
             const double texel = 2.0 * (double)mCascades.getArea(0).extent / std::max(mShadowMapSize, 1);
@@ -837,6 +846,7 @@ namespace engine
             mNooks.upload(*pShader, view);
             mist.upload(*pShader, view);
             mReflections.upload(*pShader);
+            capsules.upload(*pShader, view.position);
         }
         uploadWind(shaders.instanced);
     }
@@ -862,17 +872,20 @@ namespace engine
     // Each of these costs a little, so it only has what's there to show
     void Lighting::choosePlain(const View& view)
     {
-        const bool hasMist = mist.areFor(view);
-        const bool hasRooms = mReflections.areReady();
-        const char* pSolid = hasMist ? shaders::LIT_PLAIN_MIST_FRAG : shaders::LIT_PLAIN_FRAG;
-        const char* pHoled = hasMist ? shaders::LIT_PLAIN_MIST_HOLES_FRAG : shaders::LIT_PLAIN_HOLES_FRAG;
-        if (hasRooms)
-        {
-            pSolid = hasMist ? shaders::LIT_PLAIN_MIST_ROOMS_FRAG : shaders::LIT_PLAIN_ROOMS_FRAG;
-            pHoled = hasMist ? shaders::LIT_PLAIN_MIST_ROOMS_HOLES_FRAG : shaders::LIT_PLAIN_ROOMS_HOLES_FRAG;
-        }
-        const std::size_t wanted = (hasMist ? 2u : 0u) + (hasRooms ? 1u : 0u);
-        mPlainInUse = loadPlain(mPlainShaders[wanted], pSolid, pHoled) ? wanted : 0;
+        // Without holes and with them, numbered as mPlainShaders are
+        static constexpr std::array<std::array<const char*, 2>, 8> NAMES = { {
+            { shaders::LIT_PLAIN_FRAG, shaders::LIT_PLAIN_HOLES_FRAG },
+            { shaders::LIT_PLAIN_ROOMS_FRAG, shaders::LIT_PLAIN_ROOMS_HOLES_FRAG },
+            { shaders::LIT_PLAIN_MIST_FRAG, shaders::LIT_PLAIN_MIST_HOLES_FRAG },
+            { shaders::LIT_PLAIN_MIST_ROOMS_FRAG, shaders::LIT_PLAIN_MIST_ROOMS_HOLES_FRAG },
+            { shaders::LIT_PLAIN_CAPSULES_FRAG, shaders::LIT_PLAIN_CAPSULES_HOLES_FRAG },
+            { shaders::LIT_PLAIN_ROOMS_CAPSULES_FRAG, shaders::LIT_PLAIN_ROOMS_CAPSULES_HOLES_FRAG },
+            { shaders::LIT_PLAIN_MIST_CAPSULES_FRAG, shaders::LIT_PLAIN_MIST_CAPSULES_HOLES_FRAG },
+            { shaders::LIT_PLAIN_MIST_ROOMS_CAPSULES_FRAG, shaders::LIT_PLAIN_MIST_ROOMS_CAPSULES_HOLES_FRAG },
+        } };
+        const std::size_t wanted = (mReflections.areReady() ? 1u : 0u) + (mist.areFor(view) ? 2u : 0u) + (capsules.isEmpty() ? 0u : 4u);
+        CORE_ASSERT(wanted < NAMES.size());
+        mPlainInUse = loadPlain(mPlainShaders[wanted], NAMES[wanted][0], NAMES[wanted][1]) ? wanted : 0;
         CORE_ASSERT(mPlainShaders[mPlainInUse].solid.areLoaded());
         CORE_ASSERT(mPlainShaders[mPlainInUse].holed.areLoaded());
     }

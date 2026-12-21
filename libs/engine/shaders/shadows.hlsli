@@ -2,9 +2,11 @@
 #define MOST_SLOPE 40.0
 #define MOST_SPREAD 10.0 // Texels; more puts dark specks on ground seen from the side
 #define MOST_ASIDE 1.5 // Texels
-#define MOST_REACH 10.0 // Texels around a spot that may be read, which have to stay inside its cascade
+#define MOST_REACH 16.0 // Texels around a spot that may be read, which have to stay inside its cascade
 #define CASCADE_BLEND 0.12 // The share of each cascade's width over which the next one takes over
 #define LAMP_NEAREST 0.05 // The same number as in LightShadows.cpp
+#define SHADOW_RAYS 8 // A fixed number, as Windows browsers can't build the shader with a varying one
+#define RAY_STEPS 4
 
 // Never any deeper than the spot itself, as ground that curves would shade itself
 float isLit(float3 place, float3 offset, float2 corner)
@@ -54,6 +56,77 @@ float readCascade(int which, float3 first, float3 firstAcross, float3 firstDown,
     return saturate((lit - 0.5) * squeeze + 0.5);
 }
 
+// The same every frame for each pixel, but different from its neighbours
+float getPixelTurn(float2 pixel)
+{
+    return frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+}
+
+// Spread evenly over a disc of radius 1, turned for each pixel
+float2 getInDisc(int number, int count, float turn)
+{
+    const float angle = (number + turn) * 2.39996323;
+    return float2(cos(angle), sin(angle)) * sqrt((number + 0.5) / count);
+}
+
+// How much of the sun's disc a spot sees, from rays followed through one cascade's depths towards points across it, so
+// shadows are sharp where things touch and soften further from what casts them, as the sun is wide
+float traceCascade(int which, float3 first, float3 firstAcross, float3 firstDown, float slope, float2 aside, float2 pixel)
+{
+    const float4 area = shadowAreas[which];
+    const float3 place = float3((first.xy - 0.5) * area.x + 0.5 + area.yz, first.z);
+    const float2 corner = float2(which % 2, which / 2);
+    const float bias = shadowTexelDepth / area.x * (1.0 + 2.5 * slope);
+    const float3 start = float3(place.xy + aside * shadowTexel, place.z - bias);
+    const float spread = tan(sunSize);
+    // In widths of the first cascade's texels, as far towards the sun as stays inside this cascade's margin
+    const float sideways = MOST_REACH - MOST_ASIDE - 0.5 * MOST_SPREAD;
+    const float furthest = max(min(sideways / max(spread * area.x, 1e-6), start.z / max(shadowTexelDepth, 1e-9)), 1.0);
+    const float widest = furthest * spread * area.x * shadowTexel;
+    const float turn = getPixelTurn(pixel);
+    // A first look across the widest any ray goes, above the slope of the ground there: all lit or all hidden needs no more
+    const float rise = slope * widest / shadowTexel * shadowTexelDepth / area.x;
+    float hidden = 1.0 - isLit(start, 0.0, corner);
+    for (int i = 0; i < 8; i++)
+    {
+        const float2 way = getInDisc(i, 8, turn);
+        hidden += 1.0 - isLit(start, float3(way * widest, -rise * length(way)), corner);
+    }
+    if (hidden < 0.01 || hidden > 8.99)
+    {
+        return hidden < 0.01 ? 1.0 : 0.0;
+    }
+    // Each ray starts somewhere else in the pixel, so far edges don't turn into steps
+    const float2 perPixel = abs(firstAcross.xy * area.x) + abs(firstDown.xy * area.x);
+    const float pixelSpread = min(1.0, MOST_SPREAD * shadowTexel / max(max(perPixel.x, perPixel.y), 1e-7));
+    float lit = 0.0;
+    for (int ray = 0; ray < SHADOW_RAYS; ray++)
+    {
+        const float2 within = getInDisc(ray, SHADOW_RAYS, 1.0 - turn) * 0.5 * pixelSpread;
+        // Never any deeper than the spot itself, or it would shade itself
+        const float3 from = start + float3(within.x * firstAcross.xy * area.x + within.y * firstDown.xy * area.x, min(within.x * firstAcross.z + within.y * firstDown.z, 0.0));
+        const float2 aim = getInDisc(ray, SHADOW_RAYS, turn) * spread * area.x * shadowTexel;
+        // Something is met where the ray passes from in front of a surface to behind it between two steps
+        float seen = 1.0;
+        float before = 0.0;
+        float litNow = 1.0;
+        // Kept a loop rather than written out, which halves how long Windows browsers take to build the shader
+        for (int step = 0; step < RAY_STEPS + min(softShadows, 0); step++)
+        {
+            const float along = (step + 0.5 + 0.5 * turn) / RAY_STEPS;
+            const float gone = 1.0 + (furthest - 1.0) * along * along;
+            const float2 side = aim * gone;
+            litNow = isLit(from, float3(side, -gone * shadowTexelDepth), corner);
+            const float litBefore = isLit(from, float3(side, -before * shadowTexelDepth), corner);
+            seen *= 1.0 - saturate(litNow - litBefore);
+            before = gone;
+        }
+        // Still behind something past the last step, which shades it from further away
+        lit += seen * litNow;
+    }
+    return lit / SHADOW_RAYS;
+}
+
 // How far across a cascade a spot is, from 0 in the middle to 1 at its edge
 float getOut(int which, float2 first)
 {
@@ -62,7 +135,15 @@ float getOut(int which, float2 first)
     return max(over.x, over.y) * 2.0;
 }
 
-float sunShadow(float4 seenFromSun, float3 normal, float3 lightDir)
+// Where the sun's map has nothing, so capsules shade from it instead
+bool isPastSunMap(float4 seenFromSun)
+{
+    const float3 place = seenFromSun.xyz / seenFromSun.w * 0.5 + 0.5;
+    return shadowsEnabled == 0 || shadowCount == 0 || place.z > 1.0 || getOut(shadowCount - 1, place.xy) >= 1.0 - 2.0 * MOST_REACH * shadowTexel;
+}
+
+
+float sunShadow(float4 seenFromSun, float3 normal, float3 lightDir, float2 pixel)
 {
     const float3 place = seenFromSun.xyz / seenFromSun.w * 0.5 + 0.5;
     const float3 across = ddx(place); // Every pixel has to ask for these, so before any of them leave
@@ -124,16 +205,29 @@ float sunShadow(float4 seenFromSun, float3 normal, float3 lightDir)
     const float3 upright = abs(lightDir.y) > 0.99 ? float3(0.0, 0.0, 1.0) : float3(0.0, 1.0, 0.0);
     const float3 right = normalize(cross(upright, lightDir));
     const float2 aside = float2(dot(normal, right), dot(normal, cross(lightDir, right))) * MOST_ASIDE * saturate(slope * 0.25);
-    float lit = readCascade(which, place, across, down, slope, aside);
+    float lit = softShadows != 0 ? traceCascade(which, place, across, down, slope, aside, pixel) : readCascade(which, place, across, down, slope, aside);
     const float blend = saturate((far - usable + CASCADE_BLEND) / CASCADE_BLEND);
     if (blend > 0.0)
     {
-        // Past the last one it's all lit
+        // Past the last one it's all lit. Edges this far off are no wider than the map's texels, so they need no rays.
         const float next = which + 1 < shadowCount ? readCascade(which + 1, place, across, down, slope, aside) : 1.0;
         lit = lerp(lit, next, blend);
     }
     return 1.0 - lit;
 #endif
+}
+
+// Shares traced shadows with the pixels beside and above or below in the same 2x2 block, where they're on the same
+// surface, for more rays each. Leaving out the one across the corner keeps the block from showing as one.
+float smoothInQuad(float value, float2 pixel, float depth)
+{
+    const float2 side = float2((uint(pixel.x) & 1u) == 0u ? 1.0 : -1.0, (uint(pixel.y) & 1u) == 0u ? 1.0 : -1.0);
+    const float near = 0.03 * depth + 0.02;
+    const float acrossWeight = abs(ddx(depth)) < near ? 1.0 : 0.0;
+    const float downWeight = abs(ddy(depth)) < near ? 1.0 : 0.0;
+    const float across = value + side.x * ddx(value);
+    const float down = value + side.y * ddy(value);
+    return (value + acrossWeight * across + downWeight * down) / (1.0 + acrossWeight + downWeight);
 }
 
 float lampShadow(Surface surface, Lamp lamp)

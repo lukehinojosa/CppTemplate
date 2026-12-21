@@ -1,4 +1,4 @@
-// Made from ray_shadows.frag.hlsl by tools/build_shaders.py; edit that file instead. 1f36a112fb2a934b
+// Made from ray_shadows.frag.hlsl by tools/build_shaders.py; edit that file instead. 7c6eb5b7f3b3d06e
 gpu-shader frag
 spirv 320
 AwIjBwAAAQAAAA4ACwAAAAAAAAARAAIAAQAAAA4AAwAAAAAAAQAAAA8ABgAEAAAAAQAAAG1haW4AAAAAAgAAABAAAwABAAAABwAAAAMAAwAFAAAAWAIAAAUA

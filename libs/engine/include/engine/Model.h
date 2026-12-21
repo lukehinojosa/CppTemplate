@@ -3,6 +3,7 @@
 #include <memory>
 #include <string>
 
+#include "Capsules.h"
 #include "Mesh.h"
 #include "Skeleton.h"
 
@@ -47,6 +48,8 @@ namespace engine
         // The bones and animations in the file, with none in most. An animation plays at its own speed from .glb, the
         // kind to use. A mesh can be moved by up to 72 bones, which is plenty for a person with fingers.
         const Skeleton& getSkeleton() const;
+        // One for each bone that moves enough of the meshes, fitted to them, for Capsules
+        std::span<const BoneCapsule> getCapsules() const;
         // As the animator has it. The shader has to be one that moves bones, such as Lighting::getAnimatedShader().
         void draw(const Animator& animator, const Matrix& transform, const Shader& shader, Color tint = WHITE) const;
 

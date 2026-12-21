@@ -5,7 +5,7 @@
 #endif
 
 // As lit.frag.hlsl for what's too slow for that, such as headsets that run games by themselves. Lamps only light from
-// their nearest point. Holes and rooms have shaders of their own, as each makes such headsets a fifth slower.
+// their nearest point. Holes, rooms and capsules have shaders of their own, as each makes such headsets slower.
 
 struct Glossy
 {
@@ -110,17 +110,36 @@ float4 main(LitVertex input) : SV_Target0
     }
     const float3 bounced = reflect(-surface.toEye, surface.normal);
     const float3 mirrored = reflectAround(surface.mirror, surface.roughness, surface.facingEye);
+#ifdef HAS_CAPSULES
+    nooks *= getCapsuleOpenness(surface.position, surface.normal);
+#endif
     float3 light = (around * surface.diffuse + reflectSimply(surface, bounced, openness) * mirrored) * nooks;
     if (any(sunColor > 0.0)) // Not at night
     {
-        light += (1.0 - sunShadow(input.seenFromSun, flatNormal, sunDir)) * getCloudShade(input.position) * shineSimply(glossy, sunDir, sunColor);
+        float sunLit = 1.0 - sunShadow(input.seenFromSun, flatNormal, sunDir, input.clipPosition.xy);
+#ifdef HAS_CAPSULES
+        if (isPastSunMap(input.seenFromSun))
+        {
+            sunLit *= getCapsuleLight(surface.position, sunDir, tan(sunSize), 10000.0);
+        }
+#endif
+        light += sunLit * getCloudShade(input.position) * shineSimply(glossy, sunDir, sunColor);
     }
     for (int i = 0; i < MOST_LIGHTS && i < lightCount; i++)
     {
         const float3 toLamp = lightPlace[i].xyz - surface.position;
         if (dot(toLamp, toLamp) < lightPlace[i].w * lightPlace[i].w)
         {
-            light += lightFromNearest(glossy, toLamp, i);
+            float3 given = lightFromNearest(glossy, toLamp, i);
+#ifdef HAS_CAPSULES
+            // Lamps have no shadow maps here, so the capsules are their only shadows
+            if (lightColor[i].w >= 128.0 && any(given > 0.0))
+            {
+                const float reach = max(length(toLamp), 1e-3);
+                given *= getCapsuleLight(surface.position, toLamp / reach, max(lightAim[i].w, 0.02) / reach, reach);
+            }
+#endif
+            light += given;
         }
     }
 

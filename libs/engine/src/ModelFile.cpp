@@ -83,6 +83,33 @@ namespace engine
             CORE_ASSERT(mesh.boneIndices != nullptr && mesh.boneWeights != nullptr);
         }
 
+        // Each corner and the bone that moves it most, or -1, before the meshes' bones are numbered again
+        std::vector<BoneCapsule> fitCapsules(const ::Model& model, int boneCount)
+        {
+            std::vector<Vector3> corners;
+            std::vector<int> bones;
+            for (const ::Mesh& mesh : std::span(model.meshes, (std::size_t)model.meshCount))
+            {
+                if (mesh.vertices == nullptr || mesh.boneIndices == nullptr || mesh.boneWeights == nullptr)
+                {
+                    continue;
+                }
+                for (std::size_t i = 0; i < (std::size_t)mesh.vertexCount; i++)
+                {
+                    const std::size_t at = i * BONES_PER_CORNER;
+                    std::size_t most = at;
+                    for (std::size_t j = at + 1; j < at + BONES_PER_CORNER; j++)
+                    {
+                        most = mesh.boneWeights[j] > mesh.boneWeights[most] ? j : most;
+                    }
+                    corners.push_back({ mesh.vertices[i * 3], mesh.vertices[i * 3 + 1], mesh.vertices[i * 3 + 2] });
+                    bones.push_back(mesh.boneWeights[most] >= 0.5f ? (int)mesh.boneIndices[most] : -1);
+                }
+            }
+            CORE_ASSERT(corners.size() == bones.size());
+            return fitBoneCapsules(corners, bones, boneCount);
+        }
+
         // Numbers a mesh's bones from 0 again, so a model can have more of them than the shader has room for
         BoneNumbers renumberBones(::Mesh& mesh, std::size_t bones)
         {
@@ -302,6 +329,7 @@ namespace engine
         if (pData->skeleton.getBoneCount() > 0)
         {
             readAnimations(path, pFile.get(), pData->skeleton);
+            pData->capsules = fitCapsules(model, pData->skeleton.getBoneCount());
             for (::Mesh& mesh : std::span(model.meshes, pData->getPartCount()))
             {
                 pData->bones.push_back(renumberBones(mesh, (std::size_t)pData->skeleton.getBoneCount()));

@@ -88,6 +88,19 @@ void Walkers::draw(const engine::Lighting& lighting) const
     }
 }
 
+void Walkers::addTo(engine::Capsules& capsules) const
+{
+    if (!mModel.isLoaded())
+    {
+        return;
+    }
+    for (const Walker& walker : mWalkers)
+    {
+        capsules.add(mModel, walker.animator, walker.transform);
+    }
+    CORE_ASSERT(!capsules.isEmpty() || mModel.getCapsules().empty());
+}
+
 void Walkers::drawNames(const engine::View& view, const engine::Font3D& font) const
 {
     CORE_ASSERT(std::isfinite(view.head.x));

@@ -1,4 +1,4 @@
-// Made from paths.frag.hlsl by tools/build_shaders.py; edit that file instead. 5c24b8730cb838ca
+// Made from paths.frag.hlsl by tools/build_shaders.py; edit that file instead. 71bace4dd9c09dd9
 gpu-shader frag
 spirv 320
 AwIjBwAAAQAAAA4ACwAAAAAAAAARAAIAAQAAAA4AAwAAAAAAAQAAAA8ABgAEAAAAAQAAAG1haW4AAAAAAgAAABAAAwABAAAABwAAAAMAAwAFAAAAWAIAAAUA

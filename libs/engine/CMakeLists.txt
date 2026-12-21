@@ -15,6 +15,7 @@ add_library(engine STATIC
     src/AirSky.cpp
     src/AirTables.cpp
     src/Atmosphere.cpp
+    src/Capsules.cpp
     src/Cascades.cpp
     src/Clouds.cpp
     src/CloudFronts.cpp

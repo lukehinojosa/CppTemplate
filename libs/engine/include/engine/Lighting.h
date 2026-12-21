@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "BakedLight.h"
+#include "Capsules.h"
 #include "Color.h"
 #include "Fog.h"
 #include "Cascades.h"
@@ -60,6 +61,9 @@ namespace engine
         CloudShade cloudShade;
         Fog fog; // None until it has a visibility
         Mist mist; // Has the sun and lamps shine through that fog, with renderMist()
+        // Characters as rounded sticks, which darken what's near them by the light from all around they block, and shade
+        // it from lamps without shadow maps and from the sun past its map. Fill each frame, such as with Capsules::add().
+        Capsules capsules;
         const Wind* pWind = nullptr; // Bends copies with Surface::sway, when there is one. It has to outlive this.
         float exposure = 1.0f; // Multiplies all light, as a camera does in the dark
         int lightsAtOnce = MOST_LIGHTS; // Fewer are quicker, such as Quality::lightsAtOnce
@@ -70,6 +74,10 @@ namespace engine
         // shadowCascades in all. Focus on the eye with these. It costs about as much again for each square.
         float shadowReach = 0.0f;
         int shadowCascades = Cascades::MOST; // Such as Quality::shadowCascades. Plain light has two at most.
+        // Follows rays through the sun's map to its disc at each shadow's edge, so shadows are sharp where things touch
+        // and soften further away as real ones do, the softer the bigger the sun. Off gives crisp edges, as plain light
+        // always has. Such as Quality::softShadows.
+        bool softShadows = true;
 
         RayParts rays; // See renderRays()
 
@@ -309,7 +317,7 @@ namespace engine
         void bindShadows() const;
 
         Shaders mLitShaders;
-        std::array<PlainShaders, 4> mPlainShaders; // In place of those, once it's plain. Every other one can reflect rooms, and the last two show mist.
+        std::array<PlainShaders, 8> mPlainShaders; // In place of those, once it's plain, by whether they show mist, reflect rooms and have capsules
         std::size_t mPlainInUse = 0;
         Shaders mSolidShaders; // For rays, which need to know how things face as well. Only where they can be followed.
         Shader mHoledSolid;

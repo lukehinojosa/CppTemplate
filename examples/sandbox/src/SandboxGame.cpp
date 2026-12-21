@@ -394,6 +394,14 @@ void SandboxGame::onUpdate(double frameDt, double alpha)
     {
         pFeature->onUpdate();
     }
+    if (mShowCapsules)
+    {
+        getGizmos().setShown(true);
+        for (const engine::Capsule& part : mLighting.capsules.getParts())
+        {
+            getGizmos().capsule(part.from, part.to, part.radius, engine::YELLOW);
+        }
+    }
 }
 
 void SandboxGame::onRenderOffscreen()
@@ -415,6 +423,12 @@ void SandboxGame::onRenderOffscreen()
     mLighting.setPlain(getQuality().hasPlainLight);
     mLighting.setShadowMapSize(getQuality().shadowMapSize);
     mLighting.shadowsEnabled = mShadows && sunlight > 0.0f;
+    mLighting.softShadows = getQuality().softShadows;
+    mLighting.capsules.clear();
+    if (mShowWalkers && mCapsuleShadows)
+    {
+        mWalkers.addTo(mLighting.capsules);
+    }
     mLighting.renderShadows({ 0.0f, 0.0f, 0.0f }, [this]() { drawScene(); });
     mLighting.rays = getQuality().rays;
     mLighting.renderRays(getMainView(), [this]() { drawScene(); });
@@ -1117,6 +1131,10 @@ void SandboxGame::drawWorldGui()
     ImGui::SameLine();
     ImGui::Checkbox("Map", &mShowMap);
     ImGui::Checkbox("Walkers", &mShowWalkers);
+    ImGui::SameLine();
+    ImGui::Checkbox("Capsule shadows", &mCapsuleShadows);
+    ImGui::SameLine();
+    ImGui::Checkbox("Show capsules", &mShowCapsules);
     bool isInVr = getHeadset().isStarted();
     if ((core::IS_WINDOWS || core::IS_WEB) && ImGui::Checkbox("VR headset", &isInVr))
     {

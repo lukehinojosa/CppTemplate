@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 #include <engine/BakedLight.h>
+#include <engine/Capsules.h>
 #include <engine/Level.h>
 #include <engine/Paths.h>
 #include <engine/Rays.h>
@@ -93,4 +95,40 @@ TEST_CASE("No rays are followed unless they're asked for, and no paths without a
     const Paths paths;
     CHECK(paths.getFrames() == 0);
     CHECK_FALSE(paths.areFor(View{}));
+}
+
+TEST_CASE("A capsule is fitted to the skin each bone moves, and bodies are kept together")
+{
+    // A leg's skin, as rings round an upright line from 0.1 to 0.9 m up, and a few corners no bone moves enough
+    std::vector<Vector3> corners;
+    std::vector<int> bones;
+    for (int ring = 0; ring <= 20; ring++)
+    {
+        for (int i = 0; i < 12; i++)
+        {
+            const float angle = (float)i * 0.5235988f;
+            corners.push_back({ 1.0f + 0.08f * std::cos(angle), 0.1f + 0.04f * (float)ring, 0.08f * std::sin(angle) });
+            bones.push_back(1);
+        }
+    }
+    corners.push_back({ 5.0f, 5.0f, 5.0f });
+    bones.push_back(-1);
+    corners.push_back({ 0.0f, 0.0f, 0.0f });
+    bones.push_back(0);
+    const std::vector<BoneCapsule> fitted = fitBoneCapsules(corners, bones, 2);
+    REQUIRE(fitted.size() == 1); // Bone 0 moves too few to fit one
+    CHECK(fitted[0].bone == 1);
+    const Capsule& leg = fitted[0].shape;
+    CHECK(leg.radius == doctest::Approx(0.08f).epsilon(0.02));
+    CHECK(std::abs(leg.from.x - 1.0f) < 0.01f);
+    CHECK(std::abs(std::min(leg.from.y, leg.to.y) - (0.1f + 0.08f)) < 0.05f);
+    CHECK(std::abs(std::max(leg.from.y, leg.to.y) - (0.9f - 0.08f)) < 0.05f);
+
+    Capsules capsules;
+    CHECK(capsules.isEmpty());
+    capsules.add(std::vector<Capsule>{ leg, leg });
+    capsules.add(std::vector<Capsule>{});
+    CHECK(capsules.getParts().size() == 2);
+    capsules.clear();
+    CHECK(capsules.isEmpty());
 }

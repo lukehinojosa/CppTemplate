@@ -62,6 +62,7 @@ namespace engine
         CloudDetail clouds = CloudDetail::FULL; // For Clouds::detail
         MistDetail mist = MistDetail::FULL; // For Lighting::mist
         RayParts rays; // For Lighting::rays. Off at every level, as few graphics cards do them quickly.
+        bool softShadows = true; // For Lighting::softShadows
     };
 
     constexpr float LOWEST_RESOLUTION = 0.5f;

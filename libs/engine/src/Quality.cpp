@@ -71,7 +71,9 @@ namespace engine
             quality.hasNooks = false;
             quality.clouds = CloudDetail::FLAT;
             quality.mist = MistDetail::NONE;
+            quality.softShadows = false;
         }
+        quality.softShadows = quality.softShadows && level == QualityLevel::HIGH;
         CORE_ASSERT(quality.level == level);
         CORE_ASSERT(quality.lightsAtOnce > 0);
         return quality;

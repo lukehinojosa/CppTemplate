@@ -503,6 +503,7 @@ void OutdoorsGame::onRenderOffscreen()
     mLighting.setPlain(getQuality().hasPlainLight);
     mLighting.setShadowMapSize(getQuality().shadowMapSize);
     mLighting.shadowCascades = getQuality().shadowCascades;
+    mLighting.softShadows = getQuality().softShadows;
     mLighting.shadowExtent = NEAR_SHADOWS[(std::size_t)std::clamp(mLighting.shadowCascades, 1, 4) - 1];
     mLighting.lightsAtOnce = getQuality().lightsAtOnce;
     mLighting.setReflectionSize(std::min(getQuality().reflectionSize, 512)); // The sky has no small things in it

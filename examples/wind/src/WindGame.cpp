@@ -189,6 +189,7 @@ void WindGame::onRenderOffscreen()
     mLighting.setPlain(quality.hasPlainLight);
     mLighting.setShadowMapSize(quality.shadowMapSize);
     mLighting.shadowCascades = quality.shadowCascades;
+    mLighting.softShadows = quality.softShadows;
     mLighting.lightsAtOnce = quality.lightsAtOnce;
     mSky.light(mLighting, getCamera().position);
     const auto drawSolids = [this]() { mFields.draw(mLighting); };

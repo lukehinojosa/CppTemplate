@@ -53,6 +53,15 @@ namespace engine
         return mpData->skeleton;
     }
 
+    std::span<const BoneCapsule> Model::getCapsules() const
+    {
+        if (!CORE_ASSERT(mpData != nullptr))
+        {
+            return {};
+        }
+        return mpData->capsules;
+    }
+
     Box Model::getBox() const
     {
         if (!CORE_ASSERT(isLoaded()))

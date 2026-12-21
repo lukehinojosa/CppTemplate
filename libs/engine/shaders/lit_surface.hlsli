@@ -71,6 +71,7 @@ cbuffer Uniforms : register(b0, space3)
     float2 shadowSpace; // How much of the sun's map each cascade has
     float4 shadowAreas[MOST_CASCADES]; // From the first cascade to each one
     int shadowCount;
+    int softShadows; // From rays followed through the sun's map to its disc, at each shadow's edge
     int roomCount;
     float reflectionSize; // Of the sharpest, in pixels
     float reflectionRows; // How many rooms there's space for, and the sky
@@ -81,12 +82,18 @@ cbuffer Uniforms : register(b0, space3)
     float4 lightShadowPlace[MOST_LIGHT_SHADOWS];
     float4 cloudShadePlace; // The corner of what it covers, one over its size, and how lit it is past its edges
     float4 cloudShadeLook; // How far the sun's way goes along for each metre up, the ground's height, and the clouds'
+    float4 capsuleFrom[MOST_CAPSULES]; // One end, and how thick it is
+    float4 capsuleTo[MOST_CAPSULES];
+    float4 capsuleBodies[MOST_BODIES]; // Each one's middle, and how far off it darkens what's around
+    float4 capsuleParts[MOST_BODIES]; // Its first capsule and how many there are, then its size
+    int capsuleCount; // Of bodies
 #include "mist_values.hlsli"
 #include "light_values.hlsli"
 };
 
 #include "six.hlsli"
 #include "shadows.hlsli"
+#include "capsules.hlsli"
 #include "lamps.hlsli"
 #include "fog.hlsli"
 #include "mist.hlsli"

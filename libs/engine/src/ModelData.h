@@ -29,6 +29,7 @@ namespace engine
         std::vector<Surface> surfaces; // For each material
         Skeleton skeleton;
         std::vector<BoneNumbers> bones; // For each mesh, when there's a skeleton
+        std::vector<BoneCapsule> capsules;
 
         // What the graphics card hasn't got yet
         ::Image* pPictures = nullptr;

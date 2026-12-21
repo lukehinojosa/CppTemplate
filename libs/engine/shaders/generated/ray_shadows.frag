@@ -1,4 +1,4 @@
-// Made from ray_shadows.frag.hlsl by tools/build_shaders.py; edit that file instead. e0ff983f3386e4c3
+// Made from ray_shadows.frag.hlsl by tools/build_shaders.py; edit that file instead. f9e37ec21c257a6f
 layout(location = 0) out vec4 finalColor;
 
 void main()

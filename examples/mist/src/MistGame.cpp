@@ -187,6 +187,7 @@ void MistGame::onRenderOffscreen()
     mLighting.setShadowMapSize(quality.shadowMapSize);
     mLighting.setLightShadowMapSize(quality.lightShadowMapSize);
     mLighting.shadowCascades = quality.shadowCascades;
+    mLighting.softShadows = quality.softShadows;
     mLighting.lightsAtOnce = quality.lightsAtOnce;
     mLighting.setReflectionSize(std::min(quality.reflectionSize, 512));
     mSky.light(mLighting, getCamera().position);

@@ -2,6 +2,7 @@
 
 graphics:
   quality: high # low, medium or high
+  soft_shadows: true # rays followed to the sun's disc at each shadow's edge, so they soften away from what casts them; false for crisp ones
 
 # What it's like to begin with. The panel changes most of it.
 start:

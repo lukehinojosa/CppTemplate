@@ -185,9 +185,11 @@ namespace engine::openxr
             info.appSpaceDeltaPose = toXrPose(mMoved);
             info.minDepth = 0.0f;
             info.maxDepth = 1.0f;
-            info.nearZ = (float)std::max(NEAREST, rlGetCullDistanceNear());
-            info.farZ = (float)rlGetCullDistanceFar();
-            CORE_ASSERT(info.farZ > info.nearZ);
+            // The furthest goes first. A Quest 2 moves the whole picture along with the head as if all of it was as near as
+            // the first of these, so with the nearest there the world swings on after a turn of the head.
+            info.nearZ = (float)rlGetCullDistanceFar();
+            info.farZ = (float)std::max(NEAREST, rlGetCullDistanceNear());
+            CORE_ASSERT(info.nearZ > info.farZ);
             CORE_ASSERT(layers[i].next == nullptr);
             layers[i].next = &info;
         }

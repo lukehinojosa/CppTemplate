@@ -93,7 +93,7 @@ namespace engine::bothEyes
                                             "}\n"
                                             "float say(float near)\n"
                                             "{\n"
-                                            "    return clamp((nearestSaid - near) / (nearestSaid - nearness.y), 0.0, 1.0);\n"
+                                            "    return clamp((near - nearness.y) / (nearestSaid - nearness.y), 0.0, 1.0);\n"
                                             "}\n"
                                             "bool isPanel(vec2 hit, float away)\n"
                                             "{\n"

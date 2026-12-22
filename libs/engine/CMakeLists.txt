@@ -1,6 +1,7 @@
 add_library(engine STATIC
     src/Audio.cpp
     src/BakedLight.cpp
+    src/Blockers.cpp
     src/Bindings.cpp
     src/CrashNotes.cpp
     src/CrashReports.cpp
@@ -16,6 +17,8 @@ add_library(engine STATIC
     src/AirTables.cpp
     src/Atmosphere.cpp
     src/Capsules.cpp
+    src/FlatGrass.cpp
+    src/Grass.cpp
     src/Cascades.cpp
     src/Clouds.cpp
     src/CloudFronts.cpp
@@ -86,6 +89,7 @@ add_library(engine STATIC
     src/PhysicsGizmos.cpp
     src/Picking.cpp
     src/Quality.cpp
+    src/RaisedSteps.cpp
     src/PoseSwitch.cpp
     src/BoneMap.cpp
     src/Skeleton.cpp
@@ -175,6 +179,7 @@ elseif(TEMPLATE_VR AND WIN32)
     target_sources(engine PRIVATE
         src/openxr/EyeImages.cpp
         src/openxr/HeadsetOpenXr.cpp
+        src/openxr/MotionImages.cpp
         src/openxr/OpenXrBindingOpenGlWindows.cpp
         src/openxr/OpenXrFoveation.cpp
         src/openxr/OpenXrGpuTime.cpp
@@ -191,6 +196,7 @@ elseif(TEMPLATE_VR AND ANDROID)
     target_sources(engine PRIVATE
         src/openxr/EyeImages.cpp
         src/openxr/HeadsetOpenXr.cpp
+        src/openxr/MotionImages.cpp
         src/openxr/OpenXrAndroid.cpp
         src/openxr/OpenXrFoveation.cpp
         src/openxr/OpenXrGpuTime.cpp

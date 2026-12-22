@@ -1,4 +1,4 @@
-// Made from lit_animated.vert.hlsl by tools/build_shaders.py; edit that file instead. f0ba78b1c5430945
+// Made from lit_animated.vert.hlsl by tools/build_shaders.py; edit that file instead. f1112b0d34d7f426
 gpu-shader vert
 block 3712
 uniform mvp 0 64 1 64

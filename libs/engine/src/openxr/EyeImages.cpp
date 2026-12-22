@@ -230,6 +230,17 @@ namespace engine::openxr
         return area;
     }
 
+    Rectangle EyeImages::getPart() const
+    {
+        const Eye& used = getEye(0);
+        const XrRect2Di& part = used.part;
+        CORE_ASSERT(mAreTogether);
+        CORE_ASSERT(used.width > 0 && used.height > 0);
+        const float wide = (float)used.width;
+        const float high = (float)used.height;
+        return { (float)part.offset.x / wide, (float)part.offset.y / high, (float)part.extent.width / wide, (float)part.extent.height / high };
+    }
+
     EyePicture EyeImages::finish()
     {
         if (!CORE_ASSERT(mAreOpen))

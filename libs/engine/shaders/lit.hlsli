@@ -8,6 +8,11 @@ struct LitVertex
     centroid float3 normal : TEXCOORD3;
     float4 seenFromSun : TEXCOORD4;
     float2 bakedPlace : TEXCOORD5; // In the picture of baked light
+#ifdef IS_RAISED
+    float3 toEye : TEXCOORD6; // From here, for whichever of a headset's eyes it's drawn for
+    float3 toEyeFromSun : TEXCOORD7; // The same way, across the sun's map
+    float2 ahead : TEXCOORD8; // How far ahead of the eye it is, and what the depth of the eye itself would be
+#endif
     float4 clipPosition : SV_Position;
 };
 

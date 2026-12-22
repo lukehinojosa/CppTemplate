@@ -54,6 +54,8 @@ namespace engine
         // and moved is for what pushTransform() adds to that.
         Matrix lean(const Matrix& place, float top, float sway, Vector3 moved = {}) const;
 
+        // Seconds it has blown for
+        float getTime() const { return mTime; }
         // For shaders of your own that include wind.hlsli
         void upload(Shader& shader) const;
 

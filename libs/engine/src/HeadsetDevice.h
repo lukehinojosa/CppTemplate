@@ -23,7 +23,8 @@ namespace engine
         bool isShown = false;
         bool wasRecentred = false; // The player's space has moved since the last one
         double seconds = 0.0; // Since the last one
-        double shortest = 0.0; // How long each lasts when nothing is late
+        double shortest = 0.0; // How long the screens show each picture for
+        int screens = 1; // How many pictures they show for each of our frames, the rest being made by the headset
         double gpuSeconds = 0.0; // What the graphics card has needed lately, or 0 when there's nothing new to say
         Pose head;
         std::array<HeadsetEye, Headset::NUM_EYES> eyes{};
@@ -51,6 +52,9 @@ namespace engine
         [[nodiscard]] virtual float findFrameRate(float) const { return 0.0f; }
         virtual void askForFrameRate(float) {}
 
+        // For kinds that can make every other frame by themselves, from the next openEyes()
+        virtual void setFillsFrames(bool) {}
+
         // How many times the usual resolution it can be drawn at each way
         [[nodiscard]] virtual float getSharpest() const { return 1.0f; }
 
@@ -59,12 +63,13 @@ namespace engine
         // sharpness. Comes before openEyes(). False when it has to be drawn along with the world.
         [[nodiscard]] virtual bool openPanel(int, int, RenderTexture2D&) { return false; }
         // In the player's own space. The eyes' pictures need a hole there for it to show through.
-        virtual void placePanel(const Pose&, Vector2) {}
+        virtual void placePanel(const PanelDrawn&) {}
 
         // Reads where the eyes are as late as possible, and gets something to draw them into
         [[nodiscard]] virtual bool openEyes(HeadsetFrame& frame, const EyeDetail& detail) = 0;
-        // The left eye's picture, or an empty one if it can't be shown anywhere else
-        virtual EyePicture closeEyes() = 0;
+        // The left eye's picture, or an empty one if it can't be shown anywhere else. The space is where the player's own
+        // was in the world for this frame.
+        virtual EyePicture closeEyes(const PlayerSpace& space) = 0;
         virtual void endFrame() = 0;
         virtual void rumble(Hand hand, float strength, float seconds) = 0;
     };

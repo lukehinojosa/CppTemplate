@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "Math.h"
+#include "Mesh.h"
 
 namespace engine
 {
@@ -18,6 +19,7 @@ namespace engine
             Vector3 center{}; // Of a ball around it all
             float radius = 0.0f;
             float highest = 0.0f;
+            Box box{};
         };
 
         // Heights go row by row along z, with perSide of them in each, over a square centered on the origin

@@ -89,6 +89,7 @@ void SandboxGame::onInit()
         engine::logWarning("Couldn't start the sky");
     }
     mTerrain.generate(mTerrainSettings);
+    mTerrain.addTo(mLighting.blockers);
     makeMeshes();
 
     getCamera().position = { 0.0f, 30.0f, 55.0f };
@@ -1135,6 +1136,22 @@ void SandboxGame::drawWorldGui()
     ImGui::Checkbox("Capsule shadows", &mCapsuleShadows);
     ImGui::SameLine();
     ImGui::Checkbox("Show capsules", &mShowCapsules);
+    drawHeadsetGui();
+    ImGui::SliderInt("Terrain seed", &mTerrainSettings.seed, 0, 9999, "%d", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("Terrain height", &mTerrainSettings.height, 0.0f, 40.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+    if (ImGui::Button("Regenerate terrain"))
+    {
+        mTerrain.generate(mTerrainSettings);
+        mLighting.blockers.clear();
+        mTerrain.addTo(mLighting.blockers);
+        plantTrees();
+        resetScene();
+    }
+}
+
+void SandboxGame::drawHeadsetGui()
+{
+    CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
     bool isInVr = getHeadset().isStarted();
     if ((core::IS_WINDOWS || core::IS_WEB) && ImGui::Checkbox("VR headset", &isInVr))
     {
@@ -1161,18 +1178,20 @@ void SandboxGame::drawWorldGui()
         {
             getHeadset().setSharpPanel(isSharp);
         }
+        bool isFilling = getHeadset().isFillingFrames();
+        if (isInVr && ImGui::Checkbox("Space Warp", &isFilling))
+        {
+            getHeadset().setFillsFrames(isFilling);
+        }
+        if (isInVr)
+        {
+            ImGui::SameLine();
+            ImGui::Text("%.0f fps seen, %.0f drawn, %.0f%% sharp", (double)getHeadset().getShownRate(), (double)getHeadset().getDrawnRate(), (double)getResolution() * 100.0);
+        }
         if (isInVr && !isSharp && ImGui::Checkbox("Sharpening", &quality.sharpening))
         {
             setQuality(quality);
         }
-    }
-    ImGui::SliderInt("Terrain seed", &mTerrainSettings.seed, 0, 9999, "%d", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SliderFloat("Terrain height", &mTerrainSettings.height, 0.0f, 40.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
-    if (ImGui::Button("Regenerate terrain"))
-    {
-        mTerrain.generate(mTerrainSettings);
-        plantTrees();
-        resetScene();
     }
 }
 

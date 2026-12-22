@@ -238,9 +238,17 @@ def suit_sdl(source, stage, for_both_eyes=False):
     block = "\ncbuffer Eyes : register(b1, space1)\n{\n    float4x4 eyeMoves[2];\n};\n" if for_both_eyes else ""
     eye = ", uint eye : SV_ViewID" if for_both_eyes else ""
     move = f"\n    {out} = mul({out}, eyeMoves[eye]);" if for_both_eyes else ""
+    if for_both_eyes and "eyeSide" in hlsl:
+        # It works some things out for each eye by itself
+        declared, used = hlsl.split("float eyeSide;")
+        hlsl = declared + "float eyeSide;" + re.sub(r"\beyeSide\b", "sideNow", used)
+        hlsl = "static float sideNow;\n" + hlsl
+        begin = "\n    sideNow = eye == 0 ? -1.0 : 1.0;"
+    else:
+        begin = ""
     return hlsl + block + f"""
 {begins[1]} main({begins[2]}{eye})
-{{
+{{{begin}
     {begins[1]} output = drawn({given});{move}
     {out}.y = -{out}.y;
     {out}.z = ({out}.z + {out}.w) * 0.5;

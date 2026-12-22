@@ -1,4 +1,4 @@
-// Made from lit_instanced.vert.hlsl by tools/build_shaders.py; edit that file instead. 930d436c8173d34d
+// Made from lit_instanced.vert.hlsl by tools/build_shaders.py; edit that file instead. f2287766a1045656
 uniform mat4 mvp;
 uniform mat4 matModel;
 uniform mat4 lightViewProj;

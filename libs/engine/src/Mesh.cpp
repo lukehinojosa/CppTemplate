@@ -101,6 +101,10 @@ namespace engine
               { MATERIAL_MAP_ROUGHNESS, &surface.roughnessMap }, { MATERIAL_MAP_OCCLUSION, &surface.nooksMap },
               { MATERIAL_MAP_EMISSION, &surface.glowMap } }
         };
+        if (surface.raised.steps.id != 0)
+        {
+            maps[MATERIAL_MAP_METALNESS].texture = surface.raised.steps; // What rises up is never metal in places
+        }
         for (const Picture& picture : pictures)
         {
             CORE_ASSERT(picture.pTexture != nullptr);

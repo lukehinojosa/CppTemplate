@@ -69,6 +69,7 @@ void GalleryGame::onInit()
         return;
     }
     mLevel.addTo(mWorld);
+    mLevel.addTo(mLighting.blockers);
     mVisitor.addTo(mWorld);
     const engine::LevelObject* pStart = mLevel.find("start");
     CORE_ASSERT(pStart != nullptr);

@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "Capsules.h"
 #include "Mesh.h"
@@ -57,6 +58,8 @@ namespace engine
         struct Data;
         friend class Level; // Which has things of its own for each part, so only all of it can be loaded again
         void ignoreEdits();
+        [[nodiscard]] bool isSolid(std::size_t part) const; // With nothing to see through
+        void getCorners(std::size_t part, std::vector<Vector3>& corners) const; // Three for each triangle, in place
         void drawMeshes(const Animator* pAnimator, const Matrix& transform, const Shader& shader, Color tint) const;
         // Gives a mesh to the rays in place of drawing it
         void gatherPart(std::size_t part, const Animator* pAnimator, const Matrix& transform, Color tint, PartMarks marks) const;

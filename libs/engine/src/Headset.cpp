@@ -16,6 +16,7 @@ namespace engine
 {
     namespace
     {
+        constexpr double SECONDS_TO_COUNT = 0.5; // For the frame rates it gives
         constexpr float PRESSED = 0.5f; // How far a trigger or grip is pulled to count as a button
         constexpr float PARALLEL = 0.999999f; // How alike the eyes' directions are when they count as the same
         constexpr float CLOSEST = 0.25f; // Metres away that something can be and still count as seen by either eye
@@ -110,6 +111,38 @@ namespace engine
         const Quaternion turned = QuaternionFromAxisAngle({ 0.0f, 1.0f, 0.0f }, space.yaw);
         return { Vector3Add(space.position, Vector3RotateByQuaternion(pose.position, turned)),
                  QuaternionMultiply(turned, pose.orientation) };
+    }
+
+    Pose findMove(const PlayerSpace& before, const PlayerSpace& now)
+    {
+        CORE_ASSERT(std::isfinite(before.yaw) && std::isfinite(now.yaw));
+        const Vector3 up = { 0.0f, 1.0f, 0.0f };
+        const Vector3 position = Vector3RotateByAxisAngle(Vector3Subtract(now.position, before.position), up, -before.yaw);
+        CORE_ASSERT(std::isfinite(position.x));
+        return { position, QuaternionFromAxisAngle(up, now.yaw - before.yaw) };
+    }
+
+    Matrix toMatrix(const Pose& pose)
+    {
+        CORE_ASSERT(std::isfinite(pose.position.x));
+        CORE_ASSERT(std::isfinite(pose.orientation.w));
+        return MatrixMultiply(QuaternionToMatrix(pose.orientation), MatrixTranslate(pose.position.x, pose.position.y, pose.position.z));
+    }
+
+    Matrix findWayBack(const Pose& eye, const Pose& oldEye, const Matrix& moved)
+    {
+        const Matrix back = MatrixMultiply(MatrixMultiply(toMatrix(eye), moved), MatrixInvert(toMatrix(oldEye)));
+        CORE_ASSERT(std::isfinite(back.m0));
+        CORE_ASSERT(std::isfinite(back.m12));
+        return back;
+    }
+
+    Matrix findCarried(const Pose& now, const Pose& before)
+    {
+        const Matrix carried = MatrixMultiply(MatrixInvert(toMatrix(now)), toMatrix(before));
+        CORE_ASSERT(std::isfinite(carried.m0));
+        CORE_ASSERT(std::isfinite(carried.m12));
+        return carried;
     }
 
     JoinedEyes joinEyes(const std::array<Pose, 2>& poses, const std::array<ViewEdges, 2>& edges)
@@ -258,9 +291,24 @@ namespace engine
             stop();
             return;
         }
+        countFrame();
         mSpace = playerSpaceOf(camera);
         placeHands();
         CORE_ASSERT(mIsStarted);
+    }
+
+    void Headset::countFrame()
+    {
+        CORE_ASSERT(mCountedFrames >= 0);
+        CORE_ASSERT(mCountedSeconds >= 0.0);
+        mCountedSeconds += mpFrame->seconds;
+        mCountedFrames++;
+        if (mCountedSeconds >= SECONDS_TO_COUNT)
+        {
+            mDrawnRate = (float)((double)mCountedFrames / mCountedSeconds);
+            mCountedSeconds = 0.0;
+            mCountedFrames = 0;
+        }
     }
 
     bool Headset::isPacing() const
@@ -275,7 +323,13 @@ namespace engine
 
     double Headset::getBudgetSeconds() const
     {
-        return mpFrame->shortest;
+        return mpFrame->shortest * (double)getScreensPerFrame();
+    }
+
+    int Headset::getScreensPerFrame() const
+    {
+        CORE_ASSERT(mpFrame->screens >= 1);
+        return isShown() ? mpFrame->screens : 1;
     }
 
     double Headset::getGpuSeconds() const
@@ -324,12 +378,12 @@ namespace engine
         return mIsPanelSharp && isShown() && mpDevice->openPanel(width, height, target);
     }
 
-    void Headset::placePanel(const Pose& pose, Vector2 size)
+    void Headset::placePanel(const PanelDrawn& panel)
     {
-        CORE_ASSERT(size.x > 0.0f && size.y > 0.0f);
+        CORE_ASSERT(panel.size.x > 0.0f && panel.size.y > 0.0f);
         if (isShown())
         {
-            mpDevice->placePanel(pose, size);
+            mpDevice->placePanel(panel);
         }
     }
 
@@ -339,6 +393,7 @@ namespace engine
         {
             return false;
         }
+        mpDevice->setFillsFrames(mWantsFilled);
         if (!mpDevice->openEyes(*mpFrame, detail))
         {
             return false;
@@ -354,6 +409,7 @@ namespace engine
             bothEyes::placeEyes(both.moves);
             View view = makeEyeView(pose.position, pose.orientation, both.edges, eyes[0].target, eyes[0].area);
             view.isBothEyes = true;
+            view.eyeApart = Vector3Scale(Vector3Subtract(toWorld(mSpace, eyes[1].pose).position, toWorld(mSpace, eyes[0].pose).position), 0.5f);
             return views.push(view);
         }
         const Vector3 middle = Vector3Lerp(toWorld(mSpace, mpFrame->eyes[0].pose).position, toWorld(mSpace, mpFrame->eyes[1].pose).position, 0.5f);
@@ -380,7 +436,7 @@ namespace engine
 
     EyePicture Headset::closeEyes()
     {
-        return CORE_ASSERT(mIsStarted) ? mpDevice->closeEyes() : EyePicture{};
+        return CORE_ASSERT(mIsStarted) ? mpDevice->closeEyes(mSpace) : EyePicture{};
     }
 
     void Headset::endFrame()

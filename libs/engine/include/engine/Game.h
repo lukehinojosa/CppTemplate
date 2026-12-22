@@ -64,6 +64,7 @@ namespace engine
         bool vr = false; // Starts in a VR headset if one is connected; see Headset for starting it later
         HeadsetOrigin vrOrigin = HeadsetOrigin::SEATED;
         bool vrSharpPanel = true; // See Headset::setSharpPanel()
+        bool vrFillsFrames = false; // See Headset::setFillsFrames()
         float vrFrameRate = 0.0f; // For Quest apps and browsers, which use the nearest they have; 0 for the highest
         Color clearColor = { 30, 30, 36, 255 };
     };
@@ -213,6 +214,7 @@ namespace engine
         Headset mHeadset;
         HeadsetPanel mPanel;
         bool mIsHeadsetPacing = false;
+        int mScreensPerFrame = 1; // See Headset::getScreensPerFrame()
         AudioManager mAudio;
         SoundRays mSoundRays;
         core::CallbackManager mCallbacks;

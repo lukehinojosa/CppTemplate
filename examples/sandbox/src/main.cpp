@@ -31,6 +31,7 @@ int main()
     settings.game.vrSharpPanel = config.get("vr.sharp_panel", settings.game.vrSharpPanel);
     settings.game.quality.foveation = engine::findFoveation(config.get<std::string>("vr.foveation", ""), settings.game.quality.foveation);
     settings.game.quality.sharpening = config.get("vr.sharpening", settings.game.quality.sharpening);
+    settings.game.vrFillsFrames = config.get("vr.space_warp", settings.game.vrFillsFrames);
     settings.game.vrFrameRate = config.get("vr.frame_rate", settings.game.vrFrameRate);
     if (config.get("vr.standing", false))
     {

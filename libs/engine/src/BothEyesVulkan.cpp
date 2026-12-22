@@ -76,6 +76,21 @@ namespace engine::bothEyes
         renderer::placeEyes(values);
     }
 
-    // It never leaves the graphics chip as it is
-    void forgetDepth() {}
+    // Depth never leaves the graphics chip as it is
+    void endEyes() {}
+
+    // Only the OpenGL ES version does it so far
+    MotionKinds getMotionKinds()
+    {
+        return {};
+    }
+
+    void keepNearness(bool) {}
+
+    void sayNearness() {}
+
+    bool drawMotion(const Motion&)
+    {
+        return false;
+    }
 }

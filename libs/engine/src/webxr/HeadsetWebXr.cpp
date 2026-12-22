@@ -184,7 +184,7 @@ namespace engine
             }
 
             // The browser takes the picture by itself, and won't let us copy it into the page
-            EyePicture closeEyes() override { return {}; }
+            EyePicture closeEyes(const PlayerSpace&) override { return {}; }
             void endFrame() override {}
 
             void rumble(Hand hand, float strength, float seconds) override { webXrRumble((int)hand, strength, seconds * 1000.0f); }

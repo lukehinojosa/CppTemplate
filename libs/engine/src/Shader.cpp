@@ -350,8 +350,21 @@ namespace engine
         }
     }
 
+    void useForRaised(const Shader& shader, const Shader& raised)
+    {
+        if (CORE_ASSERT(shader.isLoaded() && raised.isLoaded()))
+        {
+            shader.getData()->pForRaised = &raised;
+        }
+    }
+
     const Shader* pickShader(const Shader* pShader, const Surface& surface)
     {
+        const bool isRaised = surface.raised.height > 0.0f && surface.bumpMap.id != 0 && surface.raised.steps.id != 0 && pShader != nullptr && pShader->isLoaded();
+        if (isRaised && pShader->getData()->pForRaised != nullptr)
+        {
+            return pShader->getData()->pForRaised;
+        }
         const bool hasHoles = surface.cutout > 0.0f && pShader != nullptr && pShader->isLoaded() && pShader->getData()->pForHoles != nullptr;
         return hasHoles ? pShader->getData()->pForHoles : pShader;
     }

@@ -6,6 +6,7 @@
 #include "../BothEyes.h"
 #include "../HeadsetDevice.h"
 #include "EyeImages.h"
+#include "MotionImages.h"
 #include "OpenXrGpuTime.h"
 #include "OpenXrInput.h"
 #include "OpenXrRates.h"
@@ -69,10 +70,17 @@ namespace engine
                 frame.seconds = mSession.getFrameSeconds();
                 frame.wasRecentred = mSession.wasRecentred();
                 frame.shortest = mSession.getShortestFrame();
+                frame.screens = mIsFilling ? 2 : 1;
                 frame.isShown = mSession.shouldDraw() && mSession.findHead(frame.head);
+                mCarried.hasPanel = false;
+                if (!frame.isShown || frame.wasRecentred)
+                {
+                    mMotion.forget();
+                }
                 if (frame.isShown)
                 {
                     mInput.read(mSession, frame.hands);
+                    mCarried.hands = frame.hands;
                     (void)mGpuTime.read(mSession.getSession(), frame.gpuSeconds); // Stays at 0 when there's nothing new
                 }
                 CORE_ASSERT(std::isfinite(frame.head.position.y));
@@ -83,7 +91,18 @@ namespace engine
             {
                 CORE_ASSERT(frame.isShown);
                 openxr::EyeImages::Targets targets;
-                if (!mSession.shouldDraw() || !mSession.findEyes(mEyes) || !mImages.open(targets, detail))
+                if (!mSession.shouldDraw() || !mSession.findEyes(mEyes))
+                {
+                    return false;
+                }
+                const bool wasFilling = mIsFilling;
+                mIsFilling = mWantsFilled && mImages.areTogether() && mMotion.prepare(mSession);
+                if (mIsFilling && !wasFilling)
+                {
+                    mMotion.forget();
+                }
+                bothEyes::keepNearness(mIsFilling);
+                if (!mImages.open(targets, detail))
                 {
                     return false;
                 }
@@ -103,7 +122,17 @@ namespace engine
                 return true;
             }
 
-            EyePicture closeEyes() override { return mImages.finish(); }
+            void setFillsFrames(bool isFilling) override { mWantsFilled = isFilling; }
+
+            EyePicture closeEyes(const PlayerSpace& space) override
+            {
+                const EyePicture picture = mImages.finish();
+                if (mIsFilling)
+                {
+                    mMotion.draw(mImages, mEyes, space, mCarried);
+                }
+                return picture;
+            }
 
             // Only on a headset by itself, as the many kinds of VR software on computers haven't been tried with it
             [[nodiscard]] bool openPanel(int width, int height, RenderTexture2D& target) override
@@ -112,7 +141,16 @@ namespace engine
                 return core::IS_ANDROID && mSession.canShowPanel() && mSession.shouldDraw() && mPanel.open(mSession.getSession(), width, height, target);
             }
 
-            void placePanel(const Pose& pose, Vector2 size) override { mPanel.place(pose, size); }
+            void placePanel(const PanelDrawn& panel) override
+            {
+                CORE_ASSERT(panel.size.x > 0.0f && panel.size.y > 0.0f);
+                mCarried.panel = panel;
+                mCarried.hasPanel = true;
+                if (mPanel.isOpen())
+                {
+                    mPanel.place(panel.pose, panel.size);
+                }
+            }
 
             void endFrame() override
             {
@@ -133,6 +171,7 @@ namespace engine
                     layers[i].fov = mEyes[i].fov;
                     layers[i].subImage = mImages.describe(i);
                 }
+                mMotion.addTo(layers);
                 CORE_ASSERT(!mImages.areOpen());
                 mSession.endFrame(&layers, hasPanel ? &panel : nullptr, mIsSharpened);
             }
@@ -144,11 +183,15 @@ namespace engine
             openxr::OpenXrSession mSession;
             openxr::OpenXrInput mInput;
             openxr::EyeImages mImages;
+            openxr::MotionImages mMotion;
+            openxr::Carried mCarried;
             openxr::PanelImage mPanel;
             openxr::OpenXrRates mRates;
             openxr::OpenXrGpuTime mGpuTime;
             float mFixedRate = 0.0f; // 0 when the game hasn't asked for one
             bool mIsSharpened = false;
+            bool mWantsFilled = false;
+            bool mIsFilling = false; // The headset makes every other frame
             openxr::OpenXrSession::Eyes mEyes{};
         };
     }

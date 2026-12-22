@@ -108,6 +108,7 @@ namespace engine
         useQuality(mConfig.quality);
         updateSettings(0.0f);
         mHeadset.setSharpPanel(mConfig.vrSharpPanel);
+        mHeadset.setFillsFrames(mConfig.vrFillsFrames);
         if (mConfig.vr && !mHeadset.start(mConfig.vrOrigin, mConfig.vrFrameRate))
         {
             TraceLog(LOG_INFO, "GAME: carrying on without VR");
@@ -398,8 +399,10 @@ namespace engine
         FrameRatePicker::Rates rates;
         const bool isOurs = mIsHeadsetPacing && mConfig.vrFrameRate <= 0.0f;
         float rate = isOurs ? mHeadset.findFrameRate(LOWEST_HEADSET_RATE) : 0.0f;
-        // Bounded: the list fills up
-        while (rate > 0.0f && !rates.isFull())
+        // While the headset makes every other frame, motion is smooth at the lowest too, so the time goes on sharpness
+        const std::size_t most = mScreensPerFrame > 1 ? 1 : rates.capacity();
+        // Bounded: stops at the most
+        while (rate > 0.0f && rates.size() < most)
         {
             (void)rates.push(rate); // Just checked for room
             rate = mHeadset.findFrameRate(rate * RATE_STEP);
@@ -419,7 +422,15 @@ namespace engine
         {
             return;
         }
-        const float rate = mRatePicker.update(mHeadset.getFrameSeconds(), mHeadset.getBudgetSeconds());
+        const int screens = mHeadset.getScreensPerFrame();
+        if (screens != mScreensPerFrame)
+        {
+            // There's suddenly twice or half as long for each frame
+            mScreensPerFrame = screens;
+            resetResolution(FRAMES_TO_SETTLE);
+            startRates();
+        }
+        const float rate = mRatePicker.update(mHeadset.getFrameSeconds() / (double)screens, mHeadset.getBudgetSeconds() / (double)screens);
         CORE_ASSERT(rate >= 0.0f);
         if (rate > 0.0f)
         {

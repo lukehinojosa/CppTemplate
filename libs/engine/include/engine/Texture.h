@@ -67,6 +67,8 @@ namespace engine
         explicit Texture(const Image& image);
         // Black until it's updated
         Texture(int width, int height, PixelKind kind);
+        // Takes over one the graphics card already has, to free it
+        explicit Texture(const TextureHandle& made) : mHandle(made) {}
         ~Texture();
         Texture(Texture&& other) noexcept;
         Texture& operator=(Texture&& other) noexcept;

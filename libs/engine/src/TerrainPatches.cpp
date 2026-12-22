@@ -97,6 +97,7 @@ namespace engine
         patch.center = { ((float)(left + right) * 0.5f - middle) * mStep, (lowest + highest) * 0.5f,
                          ((float)(top + bottom) * 0.5f - middle) * mStep };
         patch.radius = length(halfSize);
+        patch.box = { patch.center - halfSize, patch.center + halfSize };
         return patch;
     }
 

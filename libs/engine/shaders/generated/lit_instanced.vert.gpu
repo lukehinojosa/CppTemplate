@@ -1,4 +1,4 @@
-// Made from lit_instanced.vert.hlsl by tools/build_shaders.py; edit that file instead. 85c05e2843c752b8
+// Made from lit_instanced.vert.hlsl by tools/build_shaders.py; edit that file instead. 95cf94da20477fb5
 gpu-shader vert
 block 468
 uniform mvp 0 64 1 64

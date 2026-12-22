@@ -1,4 +1,4 @@
-// Made from mist_light.frag.hlsl by tools/build_shaders.py; edit that file instead. 372de6d3d47e22f7
+// Made from mist_light.frag.hlsl by tools/build_shaders.py; edit that file instead. 383912e1c0b647a3
 gpu-shader frag
 block 3456
 uniform lightViewProj 0 64 1 64

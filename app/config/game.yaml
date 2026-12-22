@@ -17,11 +17,12 @@ physics:
   fixed_hz: 50 # physics steps per second, independent of frame rate
 
 vr:
-  enabled: false # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)
+  enabled: true # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)
   standing: false # true puts the camera's position at the player's feet instead of their head
   sharp_panel: true # for Quest apps: menus as sharp as the screens; false saves about 1 ms a frame, which can leave a busy scene sharper
   foveation: low # for Quest apps: none, low, medium or high, for drawing less finely away from the middle; more is faster, but looks stepped there
   sharpening: true # for Quest apps: sharpens the picture a little while sharp_panel is off, for about 0.2 ms a frame
+  space_warp: false # for Quest apps: draws half as many frames, sharper, and the headset makes the rest
   frame_rate: 0 # for Quest apps and headsets in browsers: a fixed rate such as 72, or 0 for the highest there is
 
 audio:

@@ -1,5 +1,6 @@
 #include "SurfaceValues.h"
 
+#include <algorithm>
 #include <array>
 
 #include "RaylibResources.h"
@@ -21,8 +22,10 @@ namespace engine
 
     void sendSurface(const Shader* pShader, const Surface& surface)
     {
+        // Either will do, as grass on headsets has no use for how rough it is
         const int numbers = pShader == nullptr ? -1 : findUniformInUse(*pShader, "surfaceNumbers");
-        if (numbers < 0)
+        const int glows = pShader == nullptr ? -1 : findUniformInUse(*pShader, "surfaceGlow");
+        if (numbers < 0 && glows < 0)
         {
             return;
         }
@@ -33,9 +36,25 @@ namespace engine
         const std::array<float, 4> values = { surface.metalness, surface.roughness, surface.bumpiness, surface.cutout };
         SetShaderValue(shader, numbers, values.data(), SHADER_UNIFORM_VEC4);
         const Vector3 light = toLight(surface.glow, surface.glowStrength);
-        const std::array<float, 4> glow = { light.x, light.y, light.z, 0.0f };
-        SetShaderValue(shader, findUniformInUse(*pShader, "surfaceGlow"), glow.data(), SHADER_UNIFORM_VEC4);
-        const int maps = (surface.metalnessMap.id != 0 ? HAS_METALNESS : 0) | (surface.bumpMap.id != 0 ? HAS_BUMPS : 0) |
+        CORE_ASSERT(surface.translucency >= 0.0f && surface.translucency <= 1.0f);
+        const std::array<float, 4> glow = { light.x, light.y, light.z, surface.translucency };
+        SetShaderValue(shader, glows, glow.data(), SHADER_UNIFORM_VEC4);
+        CORE_ASSERT(surface.shine >= 0.0f && surface.shine <= 1.0f);
+        const float dullness = 1.0f - surface.shine;
+        SetShaderValue(shader, findUniformInUse(*pShader, "surfaceDullness"), &dullness, SHADER_UNIFORM_FLOAT);
+        CORE_ASSERT(surface.skyLight >= 0.0f);
+        const float moreSky = surface.skyLight - 1.0f;
+        SetShaderValue(shader, findUniformInUse(*pShader, "surfaceMoreSky"), &moreSky, SHADER_UNIFORM_FLOAT);
+        const Surface::Raised& raised = surface.raised;
+        CORE_ASSERT(raised.height >= 0.0f && raised.bottomLight >= 0.0f && raised.mostSteps >= 0);
+        const std::array<float, 4> raise = { raised.height, raised.bottomLight, raised.swept, (float)surface.bumpMap.width * (raised.picksRepeats ? 0.25f : 1.0f) };
+        SetShaderValue(shader, findUniformInUse(*pShader, "surfaceRaise"), raise.data(), SHADER_UNIFORM_VEC4);
+        const std::array<float, 4> bend = { raised.lean.x, raised.lean.y, raised.gusts, (float)raised.mostSteps };
+        SetShaderValue(shader, findUniformInUse(*pShader, "surfaceBend"), bend.data(), SHADER_UNIFORM_VEC4);
+        const float around = raised.picksRepeats ? (float)Surface::Raised::COMES_ROUND : 1.0f;
+        const std::array<float, 4> detail = { std::max(raised.reach, 0.1f), around, 0.0f, (float)raised.steps.width / around };
+        SetShaderValue(shader, findUniformInUse(*pShader, "surfaceDetail"), detail.data(), SHADER_UNIFORM_VEC4);
+        const int maps = (surface.metalnessMap.id != 0 && raised.steps.id == 0 ? HAS_METALNESS : 0) | (surface.bumpMap.id != 0 ? HAS_BUMPS : 0) |
                          (surface.roughnessMap.id != 0 ? HAS_ROUGHNESS : 0) | (surface.nooksMap.id != 0 ? HAS_NOOKS : 0) |
                          (surface.glowMap.id != 0 ? HAS_GLOW : 0) | (surface.hasBakedLight ? HAS_BAKED : 0);
         SetShaderValue(shader, findUniformInUse(*pShader, "surfaceMaps"), &maps, SHADER_UNIFORM_INT);

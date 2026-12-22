@@ -1,5 +1,6 @@
 #define IS_PLAIN
 #include "lit_surface.hlsli"
+#include "nearest_lamp.hlsli"
 #ifdef HAS_ROOMS
 #include "rooms.hlsli"
 #endif
@@ -31,34 +32,9 @@ float3 shineSimply(Glossy glossy, float3 towards, float3 light)
 
 float3 lightFromNearest(Glossy glossy, float3 toMiddle, int index)
 {
-    const float range = lightPlace[index].w;
-    const float4 side = lightSide[index];
-    float3 toLamp = toMiddle;
-    const float4 color = lightColor[index];
-    const float4 aim = lightAim[index];
-    const int packed = (int)color.w;
-    const int kind = packed & 3;
-    if (kind >= LIGHT_PANEL)
-    {
-        toLamp += side.xyz * clamp(-dot(toLamp, side.xyz) / max(dot(side.xyz, side.xyz), 1e-6), -1.0, 1.0);
-    }
-    const float distanceSquared = dot(toLamp, toLamp);
-    const float3 towards = toLamp * rsqrt(max(distanceSquared, 1e-6));
-    // Fading out by how far its middle is, so it's gone by where the lamp is no longer looked at
-    const float part = dot(toMiddle, toMiddle) / (range * range);
-    const float window = saturate(1.0 - part * part);
-    float amount = window * window / max(distanceSquared, max(aim.w * aim.w, 0.01));
-    if (kind == LIGHT_SPOT)
-    {
-        const float cone = saturate((dot(-towards, aim.xyz) - side.x) * side.y);
-        amount *= cone * cone;
-    }
-    else if (kind == LIGHT_PANEL)
-    {
-        amount *= saturate(-dot(towards, aim.xyz));
-    }
-    glossy.diffuse = (packed & 64) != 0 ? (float3)0.0 : glossy.diffuse; // Only its shine is left to do
-    return shineSimply(glossy, towards, min(color.rgb * amount, 1000.0));
+    const Nearest nearest = findNearest(toMiddle, index);
+    glossy.diffuse = ((int)lightColor[index].w & 64) != 0 ? (float3)0.0 : glossy.diffuse; // Only its shine is left to do
+    return shineSimply(glossy, nearest.towards, nearest.light);
 }
 
 // What lit.frag.hlsl gives, but from one room alone and with steps between how blurry it can be
@@ -78,10 +54,21 @@ float3 reflectSimply(Surface surface, float3 bounced, float openness)
     return getReflected(bounced, surface.roughness) * openness;
 }
 
+#ifdef IS_RAISED
+float4 main(LitVertex input, out float raisedAhead : SV_Depth) : SV_Target0
+{
+    input.texturePlace = raisePlace(input);
+    raisedAhead = raisedDepth;
+#else
 float4 main(LitVertex input) : SV_Target0
 {
+#endif
     // Kept in range, as at the edges of far trees' tiny triangles the colour can be wildly out of it
-    const float4 base = texture0.Sample(texture0Sampler, input.texturePlace) * colDiffuse * saturate(input.color);
+#ifdef IS_RAISED
+    const float4 base = keepApart(READ(texture0, input.texturePlace), input.texturePlace) * colDiffuse * saturate(input.color);
+#else
+    const float4 base = READ(texture0, input.texturePlace) * colDiffuse * saturate(input.color);
+#endif
 #ifdef HAS_HOLES
     if (base.a < surfaceNumbers.w)
     {
@@ -108,12 +95,18 @@ float4 main(LitVertex input) : SV_Target0
         around = baked * baked * bakedRange * clamp(cubeLight / max(getAround(flatNormal), 1e-4), 0.4, 1.6);
         openness = saturate(dot(around, 0.333) / max(dot(cubeLight, 0.333), 1e-4));
     }
+    around *= 1.0 + surfaceMoreSky;
     const float3 bounced = reflect(-surface.toEye, surface.normal);
     const float3 mirrored = reflectAround(surface.mirror, surface.roughness, surface.facingEye);
 #ifdef HAS_CAPSULES
     nooks *= getCapsuleOpenness(surface.position, surface.normal);
 #endif
     float3 light = (around * surface.diffuse + reflectSimply(surface, bounced, openness) * mirrored) * nooks;
+    const float through = surfaceGlow.a; // How much light from behind comes through
+    if (through > 0.0)
+    {
+        light += through * getAround(-surface.normal) * surface.diffuse * nooks;
+    }
     if (any(sunColor > 0.0)) // Not at night
     {
         float sunLit = 1.0 - sunShadow(input.seenFromSun, flatNormal, sunDir, input.clipPosition.xy);
@@ -123,7 +116,10 @@ float4 main(LitVertex input) : SV_Target0
             sunLit *= getCapsuleLight(surface.position, sunDir, tan(sunSize), 10000.0);
         }
 #endif
-        light += sunLit * getCloudShade(input.position) * shineSimply(glossy, sunDir, sunColor);
+#ifdef IS_RAISED
+        sunLit *= raisedLit;
+#endif
+        light += sunLit * getCloudShade(input.position) * (shineSimply(glossy, sunDir, sunColor) + shineThrough(surface, sunDir, sunColor, through));
     }
     for (int i = 0; i < MOST_LIGHTS && i < lightCount; i++)
     {
@@ -146,7 +142,7 @@ float4 main(LitVertex input) : SV_Target0
     float3 glow = surfaceGlow.rgb;
     if ((surfaceMaps & HAS_GLOW) != 0)
     {
-        glow *= toLight(texture5.Sample(texture5Sampler, input.texturePlace).rgb);
+        glow *= toLight(READ(texture5, input.texturePlace).rgb);
     }
     light = addAir((light + glow) * exposure, viewPos, input.position);
     light = isUnbounded != 0 ? light : fitBrightness(light);

@@ -4,7 +4,7 @@ graphics:
   quality: high # low, medium or high
 
 vr:
-  enabled: false # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)
+  enabled: true # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)
 
 # How the finished picture looks; see ScreenLook in engine/ScreenEffects.h
 look:

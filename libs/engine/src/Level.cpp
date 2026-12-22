@@ -11,6 +11,7 @@
 #include "GltfFile.h"
 #include "LevelReader.h"
 #include "core/Assert.h"
+#include "engine/Blockers.h"
 #include "engine/Conversions.h"
 #include "engine/Frustum.h"
 #include "engine/Model.h"
@@ -19,6 +20,8 @@ namespace engine
 {
     namespace
     {
+        constexpr float LEAST_BLOCKER = 1.0f; // Metres across the middle; anything smaller hides too little to be worth it
+
         // The turn in a place without any scale
         Quaternion readTurn(const Matrix& place)
         {
@@ -257,6 +260,26 @@ namespace engine
         world.updateColliders();
     }
 
+    void Level::addTo(Blockers& blockers) const
+    {
+        if (!CORE_ASSERT(mpModel != nullptr) || !CORE_ASSERT(mpModel->getPartCount() == mParts.size()))
+        {
+            return;
+        }
+        std::vector<Vector3> corners;
+        for (std::size_t i = 0; i < mParts.size(); i++)
+        {
+            const LevelObject& object = mObjects[(std::size_t)mParts[i].object];
+            const bool isPlain = object.kind.empty() && object.pBody == nullptr && object.pCollider == nullptr && object.owner < 0;
+            const bool isThere = !object.isHidden && !object.hasLeft && !object.isTrigger;
+            if (isPlain && isThere && mParts[i].radius >= LEAST_BLOCKER && mpModel->isSolid(i))
+            {
+                mpModel->getCorners(i, corners);
+                blockers.addTriangles(corners);
+            }
+        }
+    }
+
     void Level::removeFrom(cyclone::World& world)
     {
         world.removeCollider(mScenery);
@@ -371,6 +394,10 @@ namespace engine
             {
                 continue;
             }
+            if (lighting.isHidden(object.box, object.place))
+            {
+                continue;
+            }
             // Large things such as the ground are mostly behind others. What has holes can't hide anything early, so it's last.
             const float furthest = distance(middle, lighting.getEye()) + part.radius;
             mSeen.push_back({ mpModel->hasHoles(i) ? std::numeric_limits<float>::max() : furthest, i });
@@ -391,6 +418,7 @@ namespace engine
         CORE_ASSERT(mpModel->getPartCount() == mParts.size());
         const Shader& shader = lighting.getShader();
         sortSeen(lighting, pSeen);
+        bool isElsewhere = false; // Whether the light is still that of the last thing's place
         for (const Seen& seen : mSeen)
         {
             const Part& part = mParts[seen.part];
@@ -400,6 +428,11 @@ namespace engine
             {
                 lighting.lightFor(shader, transform(part.middle, object.place));
             }
+            else if (isElsewhere)
+            {
+                lighting.lightForRest(shader);
+            }
+            isElsewhere = !isBaked;
             // Left exactly as it was made where it can be, so no gaps show between neighbours
             mpModel->drawPart(seen.part, object.hasLeft ? object.toOwn * object.place : makeIdentity(), shader, WHITE, { isBaked, object.isLamp });
         }

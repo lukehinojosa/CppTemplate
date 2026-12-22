@@ -80,6 +80,7 @@ namespace engine::openxr
         (void)needs.wishes.push(XR_FB_FOVEATION_EXTENSION_NAME);
         (void)needs.wishes.push(XR_FB_FOVEATION_CONFIGURATION_EXTENSION_NAME);
         (void)needs.wishes.push(XR_FB_SWAPCHAIN_UPDATE_STATE_EXTENSION_NAME);
+        (void)needs.wishes.push(XR_FB_SPACE_WARP_EXTENSION_NAME);
         return CORE_ASSERT(needs.extensions.push(XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME));
     }
 }

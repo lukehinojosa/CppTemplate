@@ -39,6 +39,13 @@ TEST_CASE("Quality presets get cheaper as they go down, and have names that read
     CHECK(!low.softShadows);
     CHECK(!medium.softShadows);
     CHECK(high.softShadows);
+    CHECK(low.grass < medium.grass);
+    CHECK(medium.grass < high.grass);
+    CHECK(low.grassReach <= high.grassReach);
+    CHECK(high.grassTufts == !high.hasPlainLight);
+    CHECK(high.grassSize >= 1.0f);
+    CHECK(high.grassMost > 0);
+    CHECK(low.grassMost == high.grassMost);
     for (const engine::Quality& quality : { low, medium, high })
     {
         CHECK(engine::makeQuality(quality.level).level == quality.level);

@@ -33,7 +33,7 @@ namespace
     }
 }
 
-void Valley::build(const engine::Lighting& lighting, bool isSmall)
+void Valley::build(engine::Lighting& lighting, bool isSmall)
 {
     CORE_ASSERT(lighting.getShader().isLoaded());
     engine::TerrainSettings settings;
@@ -44,6 +44,7 @@ void Valley::build(const engine::Lighting& lighting, bool isSmall)
     settings.gain = 0.42f;
     settings.seed = 21;
     mGround.generate(settings);
+    mGround.addTo(lighting.blockers);
     plant(lighting, isSmall);
     mBox = engine::Mesh::makeCube({ 1.0f, 1.0f, 1.0f });
     mBall = engine::Mesh::makeSphere(0.6f, 32, 48);

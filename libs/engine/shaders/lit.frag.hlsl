@@ -141,14 +141,31 @@ float4 getMirrored(Surface surface, float3 flatNormal, float3 bounced, float awa
 }
 #endif
 
+#ifdef IS_RAISED
+float4 main(LitVertex input, out float raisedAhead : SV_Depth) : SV_Target0
+{
+    input.texturePlace = raisePlace(input);
+    raisedAhead = raisedDepth;
+#else
 float4 main(LitVertex input) : SV_Target0
 {
+#endif
     // Kept in range, as at the edges of far trees' tiny triangles the colour can be wildly out of it
-    const float4 base = texture0.Sample(texture0Sampler, input.texturePlace) * colDiffuse * saturate(input.color);
+#ifdef IS_RAISED
+    const float4 base = keepApart(READ(texture0, input.texturePlace), input.texturePlace) * colDiffuse * saturate(input.color);
+#elif defined(IS_SOLID)
+    // Nothing shows through, so the corners say instead how much of the picture shows
+    const float3 pictured = lerp(1.0, (READ(texture0, input.texturePlace) * colDiffuse).rgb, saturate(input.color.a));
+    const float4 base = float4(pictured * saturate(input.color.rgb), 1.0);
+#else
+    const float4 base = READ(texture0, input.texturePlace) * colDiffuse * saturate(input.color);
+#endif
+#ifndef IS_SOLID // Cards that could leave a pixel out have to light it before they know whether it's hidden
     if (base.a < surfaceNumbers.w)
     {
         discard;
     }
+#endif
     float nooks;
     const Surface surface = readSurface(input, toLight(base.rgb), nooks);
     const float depth = dot(input.position - viewPos, viewForward);
@@ -167,6 +184,7 @@ float4 main(LitVertex input) : SV_Target0
         const float3 bumped = cubeLight / max(getAround(flatNormal), 1e-4);
         around = baked * baked * bakedRange * clamp(bumped, 0.4, 1.6);
     }
+    around *= 1.0 + surfaceMoreSky;
     bool hasBounces = false; // In place of the baked light
 #ifdef HAS_RAYS
     const float eyeDistance = length(input.position - viewPos);
@@ -210,6 +228,11 @@ float4 main(LitVertex input) : SV_Target0
     reflected *= mirrored;
     const float shinyNooks = saturate(pow(surface.facingEye + nooks, exp2(-16.0 * surface.roughness - 1.0)) - 1.0 + nooks);
     float3 light = around * surface.diffuse * nooks + reflected * shinyNooks;
+    const float through = surfaceGlow.a; // How much light from behind comes through
+    if (through > 0.0)
+    {
+        light += through * getAround(-surface.normal) * surface.diffuse * nooks;
+    }
 
     const float3 sunDir = normalize(sunDirection);
     if (any(sunColor > 0.0)) // Not at night
@@ -230,7 +253,10 @@ float4 main(LitVertex input) : SV_Target0
         }
 #endif
         sunLit *= getCloudShade(input.position);
-        light += sunLit * shine(surface, sunDir, sunColor, 0.0);
+#ifdef IS_RAISED
+        sunLit *= raisedLit;
+#endif
+        light += sunLit * (shine(surface, sunDir, sunColor, 0.0) + shineThrough(surface, sunDir, sunColor, through));
     }
     for (int i = 0; i < MOST_LIGHTS && i < lightCount; i++)
     {
@@ -268,7 +294,7 @@ float4 main(LitVertex input) : SV_Target0
     float3 glow = surfaceGlow.rgb;
     if ((surfaceMaps & HAS_GLOW) != 0)
     {
-        glow *= toLight(texture5.Sample(texture5Sampler, input.texturePlace).rgb);
+        glow *= toLight(READ(texture5, input.texturePlace).rgb);
     }
     light = addAir((light + glow) * exposure, viewPos, input.position);
     light = addMist(isUnbounded != 0 ? light : fitBrightness(light), viewPos, input.position);

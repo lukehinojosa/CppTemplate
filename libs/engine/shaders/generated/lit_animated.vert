@@ -1,4 +1,4 @@
-// Made from lit_animated.vert.hlsl by tools/build_shaders.py; edit that file instead. 3e637db15b602f76
+// Made from lit_animated.vert.hlsl by tools/build_shaders.py; edit that file instead. 299d7015ed52ab82
 uniform mat4 mvp;
 uniform mat4 matModel;
 uniform mat4 matNormal;

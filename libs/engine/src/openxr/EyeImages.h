@@ -44,6 +44,10 @@ namespace engine::openxr
         // Whether both eyes have the same target, to be drawn at once
         [[nodiscard]] bool areTogether() const { return mAreTogether; }
 
+        // What both eyes are being drawn into when they're together, and how much of it is in use, as shares of its size
+        unsigned int getTexture() const { return getEye(0).pictures.getTextures()[getEye(0).pictures.getCurrent()]; }
+        Rectangle getPart() const;
+
         XrSwapchainSubImage describe(std::size_t eye) const;
 
     private:

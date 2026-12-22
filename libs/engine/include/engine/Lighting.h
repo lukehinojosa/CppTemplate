@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "BakedLight.h"
+#include "Blockers.h"
 #include "Capsules.h"
 #include "Color.h"
 #include "Fog.h"
@@ -64,6 +65,9 @@ namespace engine
         // Characters as rounded sticks, which darken what's near them by the light from all around they block, and shade
         // it from lamps without shadow maps and from the sun past its map. Fill each frame, such as with Capsules::add().
         Capsules capsules;
+        // Hills, walls and other big solid things, for skipping what's behind them. Fill it once with what's drawn and never
+        // moves, such as with Terrain::addTo() and Level::addTo(), and clear it when that goes.
+        Blockers blockers;
         const Wind* pWind = nullptr; // Bends copies with Surface::sway, when there is one. It has to outlive this.
         float exposure = 1.0f; // Multiplies all light, as a camera does in the dark
         int lightsAtOnce = MOST_LIGHTS; // Fewer are quicker, such as Quality::lightsAtOnce
@@ -105,6 +109,20 @@ namespace engine
         // For an animated Model, with the same lights and shadows
         const Shader& getAnimatedShader() const { return getShaders().animated; }
 
+        // For Grass. It isn't loaded while shadows are made, as grass casts none, or before allowGrass().
+        const Shader& getGrassShader() const { return getShaders().grass; }
+        // The same with parts cut out by its picture, such as tufts. It takes a while to load, so it's only loaded once this has
+        // asked for it, at the next apply().
+        const Shader& getCutGrassShader() const
+        {
+            mWantsCutGrass = true;
+            return getShaders().cutGrass;
+        }
+        // Before drawing any Grass, which asks for it by itself when it's loaded
+        void allowGrass() { mAllowsGrass = true; }
+        // Before drawing any Surface::raised, as its shaders take a moment to load. Without it they're drawn flat.
+        void allowRaised() { mAllowsRaised = true; }
+
         // Inside renderShadows(), where only what can cast a shadow needs drawing
         [[nodiscard]] bool isCasting() const { return mIsCasting; }
         // The same, for the sun's alone
@@ -112,8 +130,12 @@ namespace engine
         // Inside renderReflections(), where what shouldn't see itself can be left out
         [[nodiscard]] bool isReflecting() const { return mIsReflecting; }
         // Whether fog hides all of a ball from the eye that was last applied, for skipping what's in it. Never while casting,
-        // as shadows can fall outside the fog. Levels, terrain and copies skip theirs by themselves. Leave what shines through.
+        // as shadows can fall outside the fog. Leave what shines through.
         [[nodiscard]] bool isLostInFog(Vector3 center, float radius) const { return !mIsCasting && getThinnestFog().hides(mEye, center, radius); }
+        // The same, or behind the blockers. Levels, terrain, grass and copies skip theirs by themselves.
+        [[nodiscard]] bool isHidden(Vector3 center, float radius) const { return isLostInFog(center, radius) || (!mIsCasting && blockers.hides(center, radius)); }
+        // The same for a box, which the matrix places in the world. It fits most things closer, so more are skipped.
+        [[nodiscard]] bool isHidden(const Box& box, const Matrix& place) const;
         // What the light being drawn for can see, for skipping the rest
         const Frustum& getCasterFrustum() const { return mCasterFrustum; }
 
@@ -250,6 +272,8 @@ namespace engine
         void moveOrigin(Vector3 by);
         // Where the eye was at the last apply()
         Vector3 getEye() const { return mEye; }
+        // How many pixels across something a metre wide is, a metre in front of the eye, at the last apply()
+        float getPixelsPerMetre() const { return mPixelsPerMetre; }
 
         // Uploads the same lights and eye position to another shader that names its uniforms as lit.frag does,
         // for materials of its own; shadows stay with the built-in shader
@@ -262,6 +286,9 @@ namespace engine
             Shader plain;
             Shader instanced;
             Shader animated;
+            Shader grass; // Only where things are lit, and once there's some
+            Shader cutGrass; // As grass, once something asks for it
+            Shader raised; // As grass, once something needs it
 
             [[nodiscard]] bool areLoaded() const { return plain.isLoaded() && instanced.isLoaded() && animated.isLoaded(); }
         };
@@ -286,6 +313,8 @@ namespace engine
         void endLightShadow();
         static void setSlots(Shaders& shaders);
         void choosePlain(const View& view);
+        void loadRaised(Shaders& shaders, const char* pFragment) const;
+        void loadGrass(Shaders& shaders, const char* pSolid, const char* pCut) const;
         [[nodiscard]] static bool loadPlain(PlainShaders& made, const char* pSolid, const char* pHoled);
         void applyTo(Shaders& shaders, const View& view) const;
         void createShadowMap(int size, int count);
@@ -321,6 +350,9 @@ namespace engine
         std::size_t mPlainInUse = 0;
         Shaders mSolidShaders; // For rays, which need to know how things face as well. Only where they can be followed.
         Shader mHoledSolid;
+        bool mAllowsRaised = false;
+        bool mAllowsGrass = false;
+        mutable bool mWantsCutGrass = false;
         Shader mHoledCaster; // For what has holes in its picture
         Shaders mCasterShaders; // For the shadow map, which only needs to know where things are
         TargetHandle mShadowMap{};
@@ -330,6 +362,7 @@ namespace engine
         Matrix mLightViewProj{};
         LightCube mAround{}; // Where the eye is
         Vector3 mEye{};
+        float mPixelsPerMetre = 700.0f;
         LightShadows mLightShadows;
         Nooks mNooks;
         Reflections mReflections;

@@ -77,6 +77,7 @@ private:
     void createUnitSprites();
     void makeMeshes();
     void createSounds();
+    void drawHeadsetGui();
     void drawRoarGui();
     void plantTrees();
     void handleUnitEvent(const core::Event& theEvent);

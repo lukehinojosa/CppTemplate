@@ -100,9 +100,14 @@ namespace engine
         // Finds where a hand points, and whether it's on the panel
         [[nodiscard]] bool point(const Headset& headset, Hand hand, PanelHit& hit) const;
         void drawPanel(const Pose& panel) const;
-        // Leaves the eyes see-through where the panel is, for the headset to show it there by itself
-        void cutHole(const Pose& panel) const;
+        // Leaves the eyes see-through where the panel is, for the headset to show it there by itself. The rest of its screen can
+        // keep the opacity it has, which costs a little more.
+        void cutHole(const Pose& panel, bool isRestKept) const;
         void drawCorners(const Pose& panel) const;
+        // What of it is drawn this frame, for the headset
+        PanelDrawn describe() const;
+        [[nodiscard]] bool hasLaser() const { return mIsDrawn && (mIsOnMenu || mIsCarrying || mPart != PanelPart::NONE); }
+        float getLaserLength() const { return mIsOnMenu ? mHit.distance : mReach; }
         void drawBar(const Pose& panel) const;
         void drawPointer(const Headset& headset) const;
         static void drawController(const HandController& hand);

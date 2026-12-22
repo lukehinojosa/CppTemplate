@@ -17,6 +17,7 @@ namespace engine
     {
         constexpr std::size_t MOST_COPIES = 10000000; // Their sizes in bytes still fit an int
         constexpr std::size_t GROUP_SIZE = 48;
+        constexpr float MOST_LEAN = 0.64f; // For each metre up, as in wind.hlsli
 
         Vector3 placeOf(const Matrix& transform)
         {
@@ -98,14 +99,32 @@ namespace engine
             lowest = { std::min(lowest.x, place.x), std::min(lowest.y, place.y), std::min(lowest.z, place.z) };
             highest = { std::max(highest.x, place.x), std::max(highest.y, place.y), std::max(highest.z, place.z) };
         }
-        Group group{ (int)first, (int)count, (lowest + highest) * 0.5f, 0.0f };
+        Group group{ (int)first, (int)count, (lowest + highest) * 0.5f, 0.0f, {}, 0.0f };
+        const Box shape = mMesh.getBox();
+        group.box = { lowest, highest };
         for (std::size_t i = first; i < first + count; i++)
         {
             const Matrix& transform = copies[i].transform;
             const float reach = distance(group.center, placeOf(transform)) + meshReach * biggestScaleOf(transform);
             group.radius = std::max(group.radius, reach);
+            for (unsigned int corner = 0; corner < 8; corner++)
+            {
+                const Vector3 place = engine::transform({ (corner & 1u) != 0u ? shape.highest.x : shape.lowest.x, (corner & 2u) != 0u ? shape.highest.y : shape.lowest.y,
+                                                          (corner & 4u) != 0u ? shape.highest.z : shape.lowest.z }, transform);
+                group.box = { { std::min(group.box.lowest.x, place.x), std::min(group.box.lowest.y, place.y), std::min(group.box.lowest.z, place.z) },
+                              { std::max(group.box.highest.x, place.x), std::max(group.box.highest.y, place.y), std::max(group.box.highest.z, place.z) } };
+                group.tallest = std::max(group.tallest, place.y - transform.m13);
+            }
         }
         return group;
+    }
+
+    Box InstancedMesh::getBox(const Group& group) const
+    {
+        CORE_ASSERT(group.count > 0);
+        CORE_ASSERT(mpLighting != nullptr);
+        const float lean = mpLighting->pWind != nullptr && mSurface.sway > 0.0f ? group.tallest * MOST_LEAN : 0.0f;
+        return { group.box.lowest - Vector3{ lean, 0.0f, lean }, group.box.highest + Vector3{ lean, 0.0f, lean } };
     }
 
     void InstancedMesh::setCopies(const std::vector<Copy>& copies)
@@ -209,7 +228,6 @@ namespace engine
         }
         rlDrawRenderBatchActive();
         const Matrix toWorld = rlGetMatrixTransform();
-        const float widest = biggestScaleOf(toWorld);
         const Matrix toPicture = toWorld * rlGetMatrixModelview() * rlGetMatrixProjection();
         const int slot = 0;
         const float white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
@@ -236,7 +254,7 @@ namespace engine
             int count = 0;
             for (const Group& group : mGroups)
             {
-                if (frustum.canSee(group.center, group.radius) && !mpLighting->isLostInFog(transform(group.center, toWorld), group.radius * widest))
+                if (frustum.canSee(group.center, group.radius) && !mpLighting->isHidden(getBox(group), toWorld))
                 {
                     first = count == 0 ? group.first : first;
                     count += group.count;

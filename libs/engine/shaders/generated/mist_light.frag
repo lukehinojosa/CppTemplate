@@ -1,4 +1,4 @@
-// Made from mist_light.frag.hlsl by tools/build_shaders.py; edit that file instead. 3fc2a1d4b6ece425
+// Made from mist_light.frag.hlsl by tools/build_shaders.py; edit that file instead. 09320e766d9cc244
 uniform mat4 lightViewProj;
 uniform vec3 viewPos;
 uniform float exposure;

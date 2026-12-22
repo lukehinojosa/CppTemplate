@@ -48,7 +48,25 @@ namespace engine::bothEyes
     {
     }
 
-    void forgetDepth()
+    void endEyes()
     {
+    }
+
+    MotionKinds getMotionKinds()
+    {
+        return {};
+    }
+
+    void keepNearness(bool)
+    {
+    }
+
+    void sayNearness()
+    {
+    }
+
+    bool drawMotion(const Motion&)
+    {
+        return false;
     }
 }

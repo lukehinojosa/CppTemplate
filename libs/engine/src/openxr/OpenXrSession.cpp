@@ -119,6 +119,7 @@ namespace engine::openxr
         }
         mCanSmoothLayers = isListed(extensions, XR_FB_COMPOSITION_LAYER_SETTINGS_EXTENSION_NAME);
         mCanFlipLayers = isListed(extensions, XR_FB_COMPOSITION_LAYER_IMAGE_LAYOUT_EXTENSION_NAME);
+        mCanFillFrames = isListed(extensions, XR_FB_SPACE_WARP_EXTENSION_NAME);
         XrInstanceProperties properties{};
         properties.type = XR_TYPE_INSTANCE_PROPERTIES;
         if (worked(xrGetInstanceProperties(mInstance, &properties), "Asking which VR software this is"))

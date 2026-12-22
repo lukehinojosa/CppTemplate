@@ -63,6 +63,17 @@ namespace engine
         MistDetail mist = MistDetail::FULL; // For Lighting::mist
         RayParts rays; // For Lighting::rays. Off at every level, as few graphics cards do them quickly.
         bool softShadows = true; // For Lighting::softShadows
+        float grass = 1.0f; // For GrassSettings::share
+        float grassReach = 1000.0f; // For GrassSettings::farthest
+        float grassSize = 1.0f; // For GrassSettings::size
+        int grassMost = 4000000; // For GrassSettings::most
+        bool grassTufts = true; // For GrassSettings::tufts
+        int raiseSteps = 48; // For Surface::Raised::mostSteps
+        float raiseReach = 24.0f; // For Surface::Raised::reach
+        float uprightReach = 14.0f; // For FlatGrassSettings::uprightReach
+        float uprightCover = 4.0f; // For FlatGrassSettings::uprightCover
+        int raisePictures = 8192; // For FlatGrassSettings::pictureSize
+        float raiseSize = 1.0f; // How much larger to make their parts, for screens too coarse to show fine ones
     };
 
     constexpr float LOWEST_RESOLUTION = 0.5f;

@@ -1,4 +1,4 @@
-// Made from lit.vert.hlsl by tools/build_shaders.py; edit that file instead. 20f16599634b474d
+// Made from lit.vert.hlsl by tools/build_shaders.py; edit that file instead. 161485cf2648d133
 gpu-shader vert
 block 256
 uniform mvp 0 64 1 64

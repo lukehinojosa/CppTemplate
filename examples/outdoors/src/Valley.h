@@ -11,7 +11,7 @@
 class Valley
 {
 public:
-    void build(const engine::Lighting& lighting, bool isSmall);
+    void build(engine::Lighting& lighting, bool isSmall);
     void unload();
 
     void update(const engine::Wind& wind, float dt);

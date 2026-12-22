@@ -56,6 +56,38 @@ float readCascade(int which, float3 first, float3 firstAcross, float3 firstDown,
     return saturate((lit - 0.5) * squeeze + 0.5);
 }
 
+// How far across a cascade a spot is, from 0 in the middle to 1 at its edge
+float getOut(int which, float2 first)
+{
+    const float4 area = shadowAreas[which];
+    const float2 over = abs((first - 0.5) * area.x + area.yz);
+    return max(over.x, over.y) * 2.0;
+}
+
+// The sun's shadow on level ground from a single look, for what's too small and too many for its edge to show
+float sunShadowSimply(float4 seenFromSun, float3 lightDir)
+{
+    const float3 first = seenFromSun.xyz / seenFromSun.w * 0.5 + 0.5;
+    if (shadowsEnabled == 0 || shadowCount == 0 || first.z > 1.0)
+    {
+        return 0.0;
+    }
+    const float usable = 1.0 - 2.0 * MOST_REACH * shadowTexel;
+    const float nearest = getOut(0, first.xy);
+    const int which = nearest >= usable && shadowCount > 1 ? 1 : 0;
+    const float far = which == 0 ? nearest : getOut(1, first.xy);
+    if (far >= usable)
+    {
+        return 0.0;
+    }
+    const float4 area = shadowAreas[which];
+    const float slope = min(sqrt(max(1.0 - lightDir.y * lightDir.y, 0.0)) / max(lightDir.y, 1e-3), MOST_SLOPE);
+    const float bias = shadowTexelDepth / area.x * (2.0 + 2.5 * slope);
+    const float3 place = float3((first.xy - 0.5) * area.x + 0.5 + area.yz, first.z - bias);
+    const float hidden = 1.0 - isLit(place, 0.0, float2(which % 2, which / 2));
+    return which + 1 < shadowCount ? hidden : hidden * saturate((usable - far) / CASCADE_BLEND);
+}
+
 // The same every frame for each pixel, but different from its neighbours
 float getPixelTurn(float2 pixel)
 {
@@ -127,14 +159,6 @@ float traceCascade(int which, float3 first, float3 firstAcross, float3 firstDown
     return lit / SHADOW_RAYS;
 }
 
-// How far across a cascade a spot is, from 0 in the middle to 1 at its edge
-float getOut(int which, float2 first)
-{
-    const float4 area = shadowAreas[which];
-    const float2 over = abs((first - 0.5) * area.x + area.yz);
-    return max(over.x, over.y) * 2.0;
-}
-
 // Where the sun's map has nothing, so capsules shade from it instead
 bool isPastSunMap(float4 seenFromSun)
 {
@@ -143,11 +167,18 @@ bool isPastSunMap(float4 seenFromSun)
 }
 
 
+#ifdef IS_RAISED
+static float3 raisedInMap; // How far across the sun's map a raised part is from the face below it
+#endif
+
 float sunShadow(float4 seenFromSun, float3 normal, float3 lightDir, float2 pixel)
 {
-    const float3 place = seenFromSun.xyz / seenFromSun.w * 0.5 + 0.5;
+    float3 place = seenFromSun.xyz / seenFromSun.w * 0.5 + 0.5;
     const float3 across = ddx(place); // Every pixel has to ask for these, so before any of them leave
     const float3 down = ddy(place);
+#ifdef IS_RAISED
+    place += raisedInMap; // After those, as it jumps from one blade to the next
+#endif
     if (shadowsEnabled == 0)
     {
         return 0.0;

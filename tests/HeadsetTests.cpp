@@ -244,3 +244,27 @@ TEST_CASE("Both eyes drawn at once each see things where they would alone")
         }
     }
 }
+
+TEST_CASE("Where an eye saw things a frame ago is found again, still or carried")
+{
+    const engine::PlayerSpace before = { { 3.0f, 0.5f, -7.0f }, 0.4f };
+    const engine::PlayerSpace now = { { 3.3f, 0.5f, -7.2f }, 0.5f };
+    const engine::Pose oldEye = headFacing(0.1f, { 0.2f, 1.6f, 0.1f });
+    const engine::Pose eye = headFacing(0.15f, { 0.25f, 1.62f, 0.05f });
+    const engine::Pose oldHand = headFacing(0.8f, { 0.4f, 1.1f, -0.3f });
+    const engine::Pose hand = headFacing(0.6f, { 0.35f, 1.2f, -0.35f });
+    const Matrix still = engine::findWayBack(eye, oldEye, engine::toMatrix(engine::findMove(before, now)));
+    const Matrix carried = engine::findWayBack(eye, oldEye, engine::findCarried(hand, oldHand));
+    const auto look = [](const engine::Pose& from, Vector3 point)
+    {
+        return Vector3Transform(point, MatrixInvert(engine::toMatrix(from)));
+    };
+    for (Vector3 point : { Vector3{ 0.2f, 0.1f, -0.8f }, Vector3{ -2.0f, 1.0f, -4.0f }, Vector3{ 10.0f, -5.0f, -30.0f } })
+    {
+        const Vector3 found = Vector3Transform(look(engine::toWorld(now, eye), point), still);
+        CHECK(Vector3Distance(found, look(engine::toWorld(before, oldEye), point)) < 0.001f);
+        const Vector3 onHand = Vector3Transform(point, engine::toMatrix(hand));
+        const Vector3 wasOnHand = Vector3Transform(point, engine::toMatrix(oldHand));
+        CHECK(Vector3Distance(Vector3Transform(look(eye, onHand), carried), look(oldEye, wasOnHand)) < 0.001f);
+    }
+}

@@ -43,9 +43,13 @@ namespace engine
             int count = 0;
             Vector3 center{};
             float radius = 0.0f;
+            Box box{}; // While nothing bends them
+            float tallest = 0.0f;
         };
 
         [[nodiscard]] Group makeGroup(const std::vector<Copy>& copies, std::size_t first, std::size_t count, float meshReach) const;
+        // Where all of a group could be, however the wind bends it
+        Box getBox(const Group& group) const;
         // Points the shader's input to the buffer of copies from this one on, moving on by one for each
         void connectCopies(int first) const;
         void drawCopies(int first, int count) const;

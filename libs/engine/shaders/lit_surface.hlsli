@@ -54,6 +54,9 @@ cbuffer Uniforms : register(b0, space3)
     float4 colDiffuse;
     float4 surfaceNumbers; // Metalness, roughness, the height of its bumps, and how solid is solid enough
     float4 surfaceGlow;
+#ifdef IS_RAISED
+#include "raised_values.hlsli"
+#endif
     float3 viewPos;
     int surfaceMaps;
     float3 viewForward;
@@ -76,6 +79,8 @@ cbuffer Uniforms : register(b0, space3)
     float reflectionSize; // Of the sharpest, in pixels
     float reflectionRows; // How many rooms there's space for, and the sky
     int skyRow; // Which of them is the sky, or -1
+    float surfaceDullness; // How much of the usual shine is missing
+    float surfaceMoreSky; // How much more of the light from all around it catches than usual
     float4 roomPlace[MOST_ROOMS]; // Where its reflections were seen from
     float4 roomLow[MOST_ROOMS];
     float4 roomHigh[MOST_ROOMS];
@@ -99,14 +104,23 @@ cbuffer Uniforms : register(b0, space3)
 #include "mist.hlsli"
 #include "cloud_shade.hlsli"
 
+#ifdef IS_RAISED
+#include "raised.hlsli"
+#define READ(map, place) map.SampleLevel(map##Sampler, place, pictureLevel)
+#else
+#define READ(map, place) map.Sample(map##Sampler, place)
+#endif
+
 // Works out which way the picture lies from how it runs across the screen, so meshes needn't say
 float3 addBumps(float3 normal, float3 position, float2 place, float height)
 {
-    const float3 bump = (texture2.Sample(texture2Sampler, place).xyz * 2.0 - 1.0) * float3(height, height, 1.0);
-    const float3 across = ddx(position);
-    const float3 down = ddy(position);
+    float3 bump = (READ(texture2, place).xyz * 2.0 - 1.0) * float3(height, height, 1.0);
+#ifndef IS_RAISED
     const float2 placeAcross = ddx(place);
     const float2 placeDown = ddy(place);
+#endif
+    const float3 across = ddx(position);
+    const float3 down = ddy(position);
     const float3 downSide = cross(down, normal);
     const float3 acrossSide = cross(normal, across);
     const float3 tangent = downSide * placeAcross.x + acrossSide * placeDown.x;
@@ -144,26 +158,35 @@ Surface readSurface(LitVertex input, float3 color, out float nooks)
     Surface surface;
     surface.position = input.position;
     surface.normal = normalize(input.normal);
+#ifdef IS_RAISED
+    surface.toEye = normalize(input.toEye);
+    const float fine = getFineness();
+#else
     surface.toEye = normalize(viewPos - input.position);
+    const float fine = 1.0;
+#endif
     if ((surfaceMaps & HAS_METALNESS) != 0)
     {
-        metalness *= texture1.Sample(texture1Sampler, input.texturePlace).r;
+        metalness *= READ(texture1, input.texturePlace).r;
     }
-    if ((surfaceMaps & HAS_ROUGHNESS) != 0)
+    if ((surfaceMaps & HAS_ROUGHNESS) != 0 && fine > 0.0)
     {
-        roughness *= texture3.Sample(texture3Sampler, input.texturePlace).r;
+        roughness *= lerp(1.0, READ(texture3, input.texturePlace).r, fine);
     }
     if ((surfaceMaps & HAS_OCCLUSION) != 0)
     {
-        nooks = texture4.Sample(texture4Sampler, input.texturePlace).r;
+        nooks = READ(texture4, input.texturePlace).r;
     }
-    if ((surfaceMaps & HAS_BUMPS) != 0)
+#ifdef IS_RAISED
+    nooks *= lerp(surfaceRaise.y, 1.0, raisedTo); // Less light reaches the bottom of what's raised
+#endif
+    if ((surfaceMaps & HAS_BUMPS) != 0 && fine > 0.0)
     {
-        surface.normal = addBumps(surface.normal, input.position, input.texturePlace, surfaceNumbers.z);
+        surface.normal = addBumps(surface.normal, input.position, input.texturePlace, surfaceNumbers.z * fine);
     }
     surface.roughness = calmRoughness(clamp(roughness, 0.08, 1.0), surface.normal);
     surface.diffuse = color * (1.0 - metalness);
-    surface.mirror = lerp(0.04, color, metalness);
+    surface.mirror = lerp(0.04 * (1.0 - surfaceDullness), color, metalness);
     surface.facingEye = max(dot(surface.normal, surface.toEye), 1e-3);
     return surface;
 }

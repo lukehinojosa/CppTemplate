@@ -86,8 +86,30 @@ namespace engine
     };
     JoinedEyes joinEyes(const std::array<Pose, 2>& poses, const std::array<ViewEdges, 2>& edges);
 
+    // Where the player's space is, as seen from where it was
+    Pose findMove(const PlayerSpace& before, const PlayerSpace& now);
+
+    // From where something is as seen by an eye to where it was for the same eye before, when moved takes places in the
+    // player's space back to where they were in it
+    Matrix findWayBack(const Pose& eye, const Pose& oldEye, const Matrix& moved);
+    // Takes places on something the player carries back to where they were in the player's space
+    Matrix findCarried(const Pose& now, const Pose& before);
+    Matrix toMatrix(const Pose& pose);
+
     // Which way something faces along the ground
     float getYaw(const Pose& pose);
+
+    // What was drawn of the menus' panel, in the player's space. Places on it are in metres from its middle.
+    struct PanelDrawn
+    {
+        Pose pose;
+        Vector2 size{};
+        unsigned int picture = 0; // The panel is see-through where this is
+        Vector4 bar{}; // The one to carry it by: its left, right and height, and half how thick it is. 0 for none.
+        Vector3 button{}; // Where the one beside it is, and half how wide it is
+        Hand pointing = Hand::RIGHT;
+        float laser = 0.0f; // How long it is, or 0 for none
+    };
 
     // A VR headset and its controllers. Game owns one and runs it; games read it, and may start and stop it.
     class Headset
@@ -138,6 +160,19 @@ namespace engine
         void setSharpPanel(bool isSharp) { mIsPanelSharp = isSharp; }
         [[nodiscard]] bool isPanelSharp() const { return mIsPanelSharp; }
 
+        // Has a Quest make every other frame by itself, by moving on what the last one showed (Meta calls it Application
+        // SpaceWarp). The game then draws half as many frames, at the lowest rate unless one is set, so they can be much
+        // sharper. Things that move by themselves move at half the rate, apart from the hands and the panel. Off at first.
+        void setFillsFrames(bool isFilling) { mWantsFilled = isFilling; }
+        // Whether it's doing so
+        [[nodiscard]] bool isFillingFrames() const { return getScreensPerFrame() > 1; }
+        // How many times the screens change for each frame the game draws
+        [[nodiscard]] int getScreensPerFrame() const;
+        // How many frames the game drew over the last half second or so, as a rate for each second
+        float getDrawnRate() const { return mDrawnRate; }
+        // How many the player's eyes saw, which counts those the headset made
+        float getShownRate() const { return mDrawnRate * (float)getScreensPerFrame(); }
+
         // Turns the camera about the player's head, so they stay where they are. Radians, and left is positive.
         void turn(Camera3D& camera, float angle) const;
 
@@ -161,8 +196,8 @@ namespace engine
         // Somewhere to draw the panel with the menus so that the headset shows it by itself, as sharp as its screens.
         // False where it has to be drawn along with the world.
         [[nodiscard]] bool openPanel(int width, int height, TargetHandle& target);
-        // In the player's space, once it's been drawn
-        void placePanel(const Pose& pose, Vector2 size);
+        // Once it's been drawn
+        void placePanel(const PanelDrawn& panel);
 
         // Adds a view for each eye, or one for both where they can be drawn at once. False when there's nothing to draw into this frame.
         [[nodiscard]] bool openEyes(const Camera3D& camera, ViewList& views, const EyeDetail& detail);
@@ -173,6 +208,7 @@ namespace engine
 
     private:
         void placeHands();
+        void countFrame();
 
         std::unique_ptr<HeadsetDevice> mpDevice;
         std::unique_ptr<HeadsetFrame> mpFrame;
@@ -180,6 +216,10 @@ namespace engine
         std::array<HandController, NUM_HANDS> mHands{};
         bool mShowControllers = true;
         bool mIsPanelSharp = true;
+        bool mWantsFilled = false;
+        float mDrawnRate = 0.0f;
+        double mCountedSeconds = 0.0; // Since the rate was last worked out
+        int mCountedFrames = 0;
         bool mIsStarted = false;
     };
 }

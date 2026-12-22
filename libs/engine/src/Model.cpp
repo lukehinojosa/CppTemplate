@@ -97,6 +97,34 @@ namespace engine
         return CORE_ASSERT(material < mpData->surfaces.size()) && mpData->surfaces[material].cutout > 0.0f;
     }
 
+    bool Model::isSolid(std::size_t part) const
+    {
+        if (!CORE_ASSERT(part < getPartCount()))
+        {
+            return false;
+        }
+        const std::size_t material = (std::size_t)mpData->model.meshMaterial[part];
+        CORE_ASSERT(material < (std::size_t)mpData->model.materialCount);
+        return !hasHoles(part) && mpData->model.materials[material].maps[MATERIAL_MAP_ALBEDO].color.a == 255;
+    }
+
+    void Model::getCorners(std::size_t part, std::vector<Vector3>& corners) const
+    {
+        corners.clear();
+        if (!CORE_ASSERT(part < getPartCount()) || !CORE_ASSERT(mpData->model.meshes[part].vertices != nullptr))
+        {
+            return;
+        }
+        const ::Mesh& mesh = mpData->model.meshes[part];
+        corners.reserve((std::size_t)mesh.triangleCount * 3);
+        for (std::size_t i = 0; i < (std::size_t)mesh.triangleCount * 3; i++)
+        {
+            const std::size_t corner = mesh.indices != nullptr ? mesh.indices[i] : i;
+            const Vector3 place = { mesh.vertices[corner * 3], mesh.vertices[corner * 3 + 1], mesh.vertices[corner * 3 + 2] };
+            corners.push_back(transform(place, mpData->model.transform));
+        }
+    }
+
     void Model::drawPart(std::size_t part, const Matrix& transform, const Shader& shader, Color tint, PartMarks marks) const
     {
         if (!CORE_ASSERT(part < getPartCount()))

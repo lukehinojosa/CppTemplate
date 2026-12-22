@@ -76,11 +76,14 @@ namespace engine
     {
         float metalness = 0.0f; // 0 for nearly everything, and 1 for bare metal
         float roughness = 0.6f; // From 0 for a mirror to 1 for chalk
+        float shine = 1.0f; // How much of the sky and lamps what isn't metal reflects, less for grass, whose blades hide it from each other
         float bumpiness = 1.0f; // How strongly the bump map shows
         float cutout = 0.0f; // Pixels less solid than this aren't drawn at all, for leaves and fences
         Color glow = BLACK; // Light of its own, which shows in the dark
         float glowStrength = 1.0f; // Above 1 it's brighter than white, and blooms
         float sway = 0.0f; // How easily the wind bends it from its foot, about 5 for reeds and 0.1 for trees. Only InstancedMesh does.
+        float translucency = 0.0f; // How much light from behind comes through, such as 0.5 for leaves and grass
+        float skyLight = 1.0f; // How much of the light from all around it catches, above 1 for grass, where it comes in from the side
         bool hasBakedLight = false;
         bool isLamp = false; // Its glow stands for one of Lighting::lights, so it lights nothing by itself
         TextureHandle metalnessMap{}; // These read the red part
@@ -88,6 +91,26 @@ namespace engine
         TextureHandle nooksMap{}; // Also called ambient occlusion: darker in corners that light hardly reaches
         TextureHandle bumpMap{}; // Also called a normal map, with green pointing up
         TextureHandle glowMap{};
+
+        // With a bump map whose alpha says how high each part is, from 0 to 1, it rises up from its face, as grass and gravel
+        // do. The face stays where it is, and what rises hides what's behind it. Only for drawMesh(), and after
+        // Lighting::allowRaised().
+        struct Raised
+        {
+            static constexpr int COMES_ROUND = 16; // Repeats that are picked before it starts over
+
+            TextureHandle steps{}; // How far each spot is from anything higher, from makeRaisedSteps(). Without it, it is drawn flat.
+            float height = 0.0f; // Of parts that are 1, in metres; 0 leaves it flat
+            float bottomLight = 0.4f; // How much of the light gets to the bottom
+            Vector2 lean{}; // How far the wind leans the tops over, in metres along x and z
+            float gusts = 0.0f; // How much it comes and goes, from 0 to 1
+            float swept = 0.0f; // How far gusts have swept along with the wind, in metres
+            int mostSteps = 48; // Into it, for each pixel, from Quality::raiseSteps; fewer cost less but show layers
+            float reach = 12.0f; // Metres away it's stepped into, from Quality::raiseReach. Further off it's a picture.
+            // Its pictures hold 4 by 4 repeats that fit together in any order that corners allow, laid out as FlatGrass does
+            bool picksRepeats = false;
+        };
+        Raised raised{};
     };
 
     // How to draw a mesh. It owns nothing, so the shader and textures have to outlive it.

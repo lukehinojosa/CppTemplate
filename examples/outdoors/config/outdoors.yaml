@@ -30,5 +30,5 @@ start:
   blur: 0 # How much is smeared by moving, from 0 to 1, which is as much as a film camera does
 
 vr:
-  enabled: false # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)
+  enabled: true # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)
   solid_clouds: true # in a headset with no computer, for a slightly softer picture; false for flat ones

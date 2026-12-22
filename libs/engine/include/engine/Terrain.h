@@ -9,6 +9,7 @@
 
 namespace engine
 {
+    class Blockers;
     class Lighting;
 
     struct TerrainSettings
@@ -33,6 +34,9 @@ namespace engine
         // Lit, with shadows, and right where getHeight() says it is. Skips what's out of sight, and inside renderShadows()
         // what can't shade the ground or anything on it, so things below it or past its edges don't get its shadow.
         void draw(const Lighting& lighting, Color color = WHITE);
+
+        // Has it hide what's behind its hills, for Lighting::blockers
+        void addTo(Blockers& blockers, Vector3 place = {}) const;
 
         // Bilinear height at a world position; 0 outside the terrain
         float getHeight(float x, float z) const;

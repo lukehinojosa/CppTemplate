@@ -12,6 +12,7 @@
 #include "RaylibResources.h"
 #include "SurfaceValues.h"
 #include "core/Assert.h"
+#include "engine/Blockers.h"
 #include "engine/Frustum.h"
 #include "engine/Lighting.h"
 
@@ -207,7 +208,7 @@ namespace engine
         const Frustum frustum(toPicture);
         for (const TerrainPatches::Patch& patch : mPatches.getPatches())
         {
-            isWanted.push_back(frustum.canSee(patch.center, patch.radius) && !lighting.isLostInFog(transform(patch.center, toWorld), patch.radius));
+            isWanted.push_back(frustum.canSee(patch.center, patch.radius) && !lighting.isHidden(patch.box, toWorld));
         }
         if (lighting.isSunCasting())
         {
@@ -235,6 +236,16 @@ namespace engine
         drawPatches(isWanted);
         rlDisableTexture();
         rlDisableShader();
+    }
+
+    void Terrain::addTo(Blockers& blockers, Vector3 place) const
+    {
+        if (!CORE_ASSERT(isGenerated()))
+        {
+            return;
+        }
+        blockers.addGround(mHeights, mSettings.resolution, mSettings.size, place);
+        CORE_ASSERT(blockers.getCount() > 0);
     }
 
     float Terrain::getHeight(float x, float z) const

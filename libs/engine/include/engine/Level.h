@@ -15,6 +15,7 @@
 
 namespace engine
 {
+    class Blockers;
     class Frustum;
     class Model;
 
@@ -101,6 +102,9 @@ namespace engine
         void removeFrom(cyclone::World& world);
         // Has sounds bounce off it and be held back by it, following whatever moves; see "Walls and echoes" in the README
         void addTo(acoustics::Space& space);
+        // Has its walls hide what's behind them, for Lighting::blockers. Only plain scenery does, with nothing that has a kind
+        // or could move, so leave it where it is and showing.
+        void addTo(Blockers& blockers) const;
         // Empties the space, with whatever else the game put in it
         void leave(acoustics::Space& space);
         // Once a fixed step, after runPhysics()

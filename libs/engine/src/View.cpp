@@ -183,7 +183,7 @@ namespace engine
         if (view.isBothEyes)
         {
             endBothEyes();
-            bothEyes::forgetDepth();
+            bothEyes::endEyes();
         }
         if (!fillsTarget(view))
         {

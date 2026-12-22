@@ -21,6 +21,7 @@ namespace engine::openxr
         PanelImage& operator=(const PanelImage&) = delete;
 
         [[nodiscard]] bool open(XrSession session, int width, int height, RenderTexture2D& target);
+        [[nodiscard]] bool isOpen() const { return mIsOpen; }
         // In the player's own space. Without this it isn't shown.
         void place(const Pose& pose, Vector2 size);
         // Hands it over, and says whether there's one to show and where

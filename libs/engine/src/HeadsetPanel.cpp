@@ -11,6 +11,7 @@
 
 #include <core/Assert.h>
 
+#include "BothEyes.h"
 #include "engine/Graphics.h"
 #include "engine/View.h"
 
@@ -40,6 +41,10 @@ namespace engine
         constexpr float BAR_BELOW = 0.06f; // From the panel's edge to the middle of the bar
         constexpr Vector2 BAR_AREA = { 0.5f, 0.09f }; // Where pointing counts, with the button at its right end
         constexpr float BAR_SHARE = 0.8f; // Of that, before the button starts
+        constexpr float BAR_LEFT = 0.04f; // Where it starts and ends, as shares of the area
+        constexpr float BAR_RIGHT = BAR_SHARE - 0.06f;
+        constexpr float BAR_HELD_THICKNESS = 0.011f; // At its thickest
+        constexpr float BUTTON_SIZE = 0.03f;
         constexpr float BAR_SECONDS = 0.7f; // It stays this long after it was last pointed near
 
         constexpr float PRESS_AT = 0.6f; // The trigger has to come back further than this to let go, so it can't flicker
@@ -432,15 +437,34 @@ namespace engine
         CORE_ASSERT(mSize.x > 0.0f);
         EndBlendMode();
         EndTextureMode();
-        if (mIsApart)
+        if (mIsDrawn)
         {
-            headset.placePanel(getPanelPose(mPlace), mSize);
+            headset.placePanel(describe());
         }
         // A menu may just have turned VR off, which takes the headset's own pictures with it
         if (!mIsApart || headset.isShown())
         {
             graphics::smoothWhenShrunk(mDrawn.texture.id);
         }
+    }
+
+    PanelDrawn HeadsetPanel::describe() const
+    {
+        CORE_ASSERT(mIsDrawn);
+        CORE_ASSERT(mDrawn.texture.id != 0);
+        PanelDrawn drawn;
+        drawn.pose = getPanelPose(mPlace);
+        drawn.size = mSize;
+        drawn.picture = mDrawn.texture.id;
+        drawn.pointing = mPointing;
+        drawn.laser = hasLaser() ? getLaserLength() : 0.0f;
+        if (mBarSeconds > 0.0f)
+        {
+            const float height = -0.5f * mSize.y - BAR_BELOW;
+            drawn.bar = { (BAR_LEFT - 0.5f) * BAR_AREA.x, (BAR_RIGHT - 0.5f) * BAR_AREA.x, height, BAR_HELD_THICKNESS };
+            drawn.button = { BAR_SHARE * 0.5f * BAR_AREA.x, height, BUTTON_SIZE };
+        }
+        return drawn;
     }
 
     void HeadsetPanel::beginWorld() const
@@ -457,6 +481,7 @@ namespace engine
         CORE_ASSERT(mDrawn.id != 0);
         rlDrawRenderBatchActive();
         graphics::allowOpacity(true);
+        bothEyes::sayNearness();
     }
 
     void HeadsetPanel::draw(const Headset& headset) const
@@ -469,7 +494,7 @@ namespace engine
         // Over the world, so a wall can't hide the way out of a menu. The hands come after, being nearer still.
         if (mIsApart)
         {
-            cutHole(panel);
+            cutHole(panel, headset.isFillingFrames());
         }
         rlDrawRenderBatchActive();
         rlDisableDepthTest();
@@ -482,7 +507,7 @@ namespace engine
         {
             drawBar(panel);
         }
-        if (mIsDrawn && (mIsOnMenu || mIsCarrying || mPart != PanelPart::NONE))
+        if (hasLaser())
         {
             drawPointer(headset);
         }
@@ -497,17 +522,26 @@ namespace engine
         EndBlendMode();
     }
 
-    void HeadsetPanel::cutHole(const Pose& panel) const
+    void HeadsetPanel::cutHole(const Pose& panel, bool isRestKept) const
     {
         CORE_ASSERT(mIsApart);
         CORE_ASSERT(mDrawn.texture.id != 0);
         // The world is dimmed by as much as the panel hides it, and the panel is added behind
-        rlSetBlendFactorsSeparate(RL_ZERO, RL_ONE_MINUS_SRC_ALPHA, RL_ZERO, RL_ZERO, RL_FUNC_ADD, RL_FUNC_ADD);
+        rlSetBlendFactorsSeparate(RL_ZERO, RL_ONE_MINUS_SRC_ALPHA, RL_ZERO, isRestKept ? RL_ONE_MINUS_SRC_ALPHA : RL_ZERO, RL_FUNC_ADD, RL_FUNC_ADD);
         BeginBlendMode(BLEND_CUSTOM_SEPARATE);
         rlDrawRenderBatchActive();
         rlDisableDepthTest();
         rlDisableBackfaceCulling();
         drawCorners(panel);
+        if (isRestKept)
+        {
+            // The hole has to be clear all through, though the menu isn't quite solid
+            rlSetBlendFactorsSeparate(RL_ZERO, RL_ONE, RL_ZERO, RL_ONE_MINUS_SRC_ALPHA, RL_FUNC_ADD, RL_FUNC_ADD);
+            BeginBlendMode(BLEND_CUSTOM_SEPARATE);
+            drawCorners(panel);
+            rlDrawRenderBatchActive();
+            drawCorners(panel);
+        }
         // What comes next is solid again, so it hides the panel
         rlSetBlendFactorsSeparate(RL_SRC_ALPHA, RL_ONE_MINUS_SRC_ALPHA, RL_ONE, RL_ONE_MINUS_SRC_ALPHA, RL_FUNC_ADD, RL_FUNC_ADD);
         BeginBlendMode(BLEND_CUSTOM_SEPARATE);
@@ -546,14 +580,14 @@ namespace engine
         CORE_ASSERT(mSize.x > 0.0f);
         const Pose bar = getBarPose(panel, mSize);
         const bool isOnBar = mIsCarrying || mPart == PanelPart::BAR;
-        const float thickness = isOnBar ? 0.011f : 0.008f;
-        DrawCapsule(pointOn(bar, BAR_AREA, 0.04f, 0.5f), pointOn(bar, BAR_AREA, BAR_SHARE - 0.06f, 0.5f), thickness, 10, 6, mIsCarrying ? BAR_HELD : isOnBar ? RAYWHITE : BAR);
+        const float thickness = isOnBar ? BAR_HELD_THICKNESS : 0.008f;
+        DrawCapsule(pointOn(bar, BAR_AREA, BAR_LEFT, 0.5f), pointOn(bar, BAR_AREA, BAR_RIGHT, 0.5f), thickness, 10, 6, mIsCarrying ? BAR_HELD : isOnBar ? RAYWHITE : BAR);
 
         // A round button with a cross on it
         const bool isOnButton = mPart == PanelPart::HIDE;
         const Vector3 middle = pointOn(bar, BAR_AREA, (1.0f + BAR_SHARE) * 0.5f, 0.5f);
         const Vector3 thin = Vector3RotateByQuaternion({ 0.0f, 0.0f, 0.001f }, bar.orientation);
-        DrawCylinderEx(middle, Vector3Add(middle, thin), 0.03f, 0.03f, 28, isOnButton ? BAR_HELD : BUTTON);
+        DrawCylinderEx(middle, Vector3Add(middle, thin), BUTTON_SIZE, BUTTON_SIZE, 28, isOnButton ? BAR_HELD : BUTTON);
         const float arm = 0.011f;
         for (const float side : { -1.0f, 1.0f })
         {
@@ -564,7 +598,7 @@ namespace engine
 
     void HeadsetPanel::drawPointer(const Headset& headset) const
     {
-        const float distance = mIsOnMenu ? mHit.distance : mReach;
+        const float distance = getLaserLength();
         CORE_ASSERT(distance > 0.0f);
         CORE_ASSERT(!mIsOnMenu || mIsHit);
         const Pose& aim = headset.getHand(mPointing).aim;

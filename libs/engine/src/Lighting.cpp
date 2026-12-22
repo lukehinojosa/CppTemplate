@@ -1,6 +1,11 @@
 #include "engine/Lighting.h"
 #include "engine/Graphics.h"
 
+#include "shaders/grass.frag.h"
+#include "shaders/grass.vert.h"
+#include "shaders/grass_capsules.frag.h"
+#include "shaders/grass_mist.frag.h"
+#include "shaders/grass_mist_capsules.frag.h"
 #include "shaders/lit.frag.h"
 #include "shaders/lit_plain.frag.h"
 #include "shaders/lit_plain_capsules.frag.h"
@@ -19,6 +24,17 @@
 #include "shaders/lit_plain_rooms_capsules_holes.frag.h"
 #include "shaders/lit_plain_rooms_holes.frag.h"
 #include "shaders/lit.vert.h"
+#include "shaders/lit_raised.frag.h"
+#include "shaders/lit_solid.frag.h"
+#include "shaders/raised.vert.h"
+#include "shaders/lit_plain_raised.frag.h"
+#include "shaders/lit_plain_capsules_raised.frag.h"
+#include "shaders/lit_plain_mist_raised.frag.h"
+#include "shaders/lit_plain_mist_capsules_raised.frag.h"
+#include "shaders/lit_plain_mist_rooms_raised.frag.h"
+#include "shaders/lit_plain_mist_rooms_capsules_raised.frag.h"
+#include "shaders/lit_plain_rooms_raised.frag.h"
+#include "shaders/lit_plain_rooms_capsules_raised.frag.h"
 #include "shaders/lit_animated.vert.h"
 #include "shaders/lit_instanced.vert.h"
 #include "shaders/shadow.frag.h"
@@ -183,7 +199,11 @@ namespace engine
         {
             Surface holed;
             holed.cutout = 1.0f;
-            for (const Shader* pShader : { &shader, pickShader(&shader, holed) })
+            Surface raised;
+            raised.raised.height = 1.0f;
+            raised.bumpMap.id = 1;
+            raised.raised.steps.id = 1;
+            for (const Shader* pShader : { &shader, pickShader(&shader, holed), pickShader(&shader, raised) })
             {
                 const int uniform = findUniformInUse(*pShader, "ambientCube");
                 if (uniform >= 0)
@@ -202,9 +222,9 @@ namespace engine
         }
 
         mLitShaders = { Shader(shaders::LIT_VERT, shaders::LIT_FRAG), Shader(shaders::LIT_INSTANCED_VERT, shaders::LIT_FRAG),
-                        Shader(shaders::LIT_ANIMATED_VERT, shaders::LIT_FRAG) };
+                        Shader(shaders::LIT_ANIMATED_VERT, shaders::LIT_FRAG), Shader(), Shader(), Shader() };
         mCasterShaders = { Shader(shaders::SHADOW_VERT, shaders::SHADOW_FRAG), Shader(shaders::SHADOW_INSTANCED_VERT, shaders::SHADOW_FRAG),
-                           Shader(shaders::SHADOW_ANIMATED_VERT, shaders::SHADOW_FRAG) };
+                           Shader(shaders::SHADOW_ANIMATED_VERT, shaders::SHADOW_FRAG), Shader(), Shader(), Shader() };
         mHoledCaster = Shader(shaders::SHADOW_HOLES_VERT, shaders::SHADOW_HOLES_FRAG);
         if (!mLitShaders.areLoaded() || !mCasterShaders.areLoaded() || !mHoledCaster.isLoaded())
         {
@@ -224,9 +244,12 @@ namespace engine
     {
         CORE_ASSERT(shaders.areLoaded());
         // Even with shadows off, as they can't share a slot with ordinary textures
-        for (Shader* pShader : { &shaders.plain, &shaders.instanced, &shaders.animated })
+        for (Shader* pShader : { &shaders.plain, &shaders.instanced, &shaders.animated, &shaders.grass, &shaders.cutGrass, &shaders.raised })
         {
-            CORE_ASSERT(pShader->isLoaded());
+            if (!pShader->isLoaded())
+            {
+                continue; // Only grass and what's raised can be missing
+            }
             pShader->set("shadowMap", SHADOW_MAP_SLOT);
             pShader->set("lightShadowMap", LIGHT_SHADOW_MAP_SLOT);
             pShader->set("bakedMap", BAKED_MAP_SLOT);
@@ -247,8 +270,8 @@ namespace engine
         {
             return true;
         }
-        made.solid = { Shader(shaders::LIT_VERT, pSolid), Shader(shaders::LIT_INSTANCED_VERT, pSolid), Shader(shaders::LIT_ANIMATED_VERT, pSolid) };
-        made.holed = { Shader(shaders::LIT_VERT, pHoled), Shader(shaders::LIT_INSTANCED_VERT, pHoled), Shader(shaders::LIT_ANIMATED_VERT, pHoled) };
+        made.solid = { Shader(shaders::LIT_VERT, pSolid), Shader(shaders::LIT_INSTANCED_VERT, pSolid), Shader(shaders::LIT_ANIMATED_VERT, pSolid), Shader(), Shader(), Shader() };
+        made.holed = { Shader(shaders::LIT_VERT, pHoled), Shader(shaders::LIT_INSTANCED_VERT, pHoled), Shader(shaders::LIT_ANIMATED_VERT, pHoled), Shader(), Shader(), Shader() };
         if (!CORE_ASSERT(made.solid.areLoaded() && made.holed.areLoaded()))
         {
             return false;
@@ -601,7 +624,7 @@ namespace engine
         if (!mSolidShaders.areLoaded())
         {
             mSolidShaders = { Shader(shaders::SHADOW_VERT, shaders::SOLID_FRAG), Shader(shaders::SHADOW_INSTANCED_VERT, shaders::SOLID_FRAG),
-                              Shader(shaders::SHADOW_ANIMATED_VERT, shaders::SOLID_FRAG) };
+                              Shader(shaders::SHADOW_ANIMATED_VERT, shaders::SOLID_FRAG), Shader(), Shader(), Shader() };
             mHoledSolid = Shader(shaders::SHADOW_HOLES_VERT, shaders::SOLID_HOLES_FRAG);
             if (!mSolidShaders.areLoaded() || !mHoledSolid.isLoaded())
             {
@@ -750,11 +773,24 @@ namespace engine
         shader.set("bakedRange", isBaked ? pBakedLight->getRange() * ambient : 0.0f);
     }
 
+    bool Lighting::isHidden(const Box& box, const Matrix& place) const
+    {
+        if (mIsCasting)
+        {
+            return false;
+        }
+        const Vector3 middle = transform((box.lowest + box.highest) * 0.5f, place);
+        const float reach = std::max({ length(Vector3{ place.m0, place.m1, place.m2 }), length(Vector3{ place.m4, place.m5, place.m6 }), length(Vector3{ place.m8, place.m9, place.m10 }) });
+        CORE_ASSERT(std::isfinite(reach));
+        return isLostInFog(middle, distance(box.lowest, box.highest) * 0.5f * reach) || blockers.hides(box, place);
+    }
+
     void Lighting::moveOrigin(Vector3 by)
     {
         CORE_ASSERT(!isCasting());
         CORE_ASSERT(std::isfinite(length(by)));
         mEye -= by;
+        blockers.move(by * -1.0f);
         mist.moveOrigin(by);
         mRays.moveOrigin(by);
         mReflections.moveOrigin(by);
@@ -837,9 +873,12 @@ namespace engine
     void Lighting::applyTo(Shaders& shaders, const View& view) const
     {
         CORE_ASSERT(shaders.areLoaded());
-        for (Shader* pShader : { &shaders.plain, &shaders.instanced, &shaders.animated })
+        for (Shader* pShader : { &shaders.plain, &shaders.instanced, &shaders.animated, &shaders.grass, &shaders.cutGrass, &shaders.raised })
         {
-            CORE_ASSERT(pShader->isLoaded());
+            if (!pShader->isLoaded())
+            {
+                continue;
+            }
             uploadTo(*pShader, view);
             uploadShadows(*pShader);
             mRays.upload(*pShader, view);
@@ -847,6 +886,11 @@ namespace engine
             mist.upload(*pShader, view);
             mReflections.upload(*pShader);
             capsules.upload(*pShader, view.position);
+        }
+        if (shaders.raised.isLoaded())
+        {
+            shaders.raised.set("toClip", view.view * view.projection);
+            shaders.raised.set("eyeApart", view.eyeApart);
         }
         uploadWind(shaders.instanced);
     }
@@ -869,23 +913,62 @@ namespace engine
         mLightShadows.bind(LIGHT_SHADOW_MAP_SLOT);
     }
 
+    void Lighting::loadRaised(Shaders& made, const char* pFragment) const
+    {
+        CORE_ASSERT(pFragment != nullptr && made.plain.isLoaded());
+        if (!mAllowsRaised || made.raised.isLoaded())
+        {
+            return;
+        }
+        made.raised = Shader(shaders::RAISED_VERT, pFragment);
+        if (CORE_ASSERT(made.raised.isLoaded()))
+        {
+            setSlots(made);
+            useForRaised(made.plain, made.raised);
+        }
+    }
+
+    void Lighting::loadGrass(Shaders& made, const char* pSolid, const char* pCut) const
+    {
+        CORE_ASSERT(pSolid != nullptr && pCut != nullptr);
+        const bool needsGrass = mAllowsGrass && !made.grass.isLoaded();
+        const bool needsCut = mWantsCutGrass && !made.cutGrass.isLoaded();
+        if (needsGrass)
+        {
+            made.grass = Shader(shaders::GRASS_VERT, pSolid);
+        }
+        if (needsCut)
+        {
+            made.cutGrass = Shader(shaders::GRASS_VERT, pCut);
+        }
+        if (needsGrass || needsCut)
+        {
+            CORE_ASSERT(made.grass.isLoaded() || !mAllowsGrass);
+            setSlots(made);
+        }
+    }
+
     // Each of these costs a little, so it only has what's there to show
     void Lighting::choosePlain(const View& view)
     {
-        // Without holes and with them, numbered as mPlainShaders are
-        static constexpr std::array<std::array<const char*, 2>, 8> NAMES = { {
-            { shaders::LIT_PLAIN_FRAG, shaders::LIT_PLAIN_HOLES_FRAG },
-            { shaders::LIT_PLAIN_ROOMS_FRAG, shaders::LIT_PLAIN_ROOMS_HOLES_FRAG },
-            { shaders::LIT_PLAIN_MIST_FRAG, shaders::LIT_PLAIN_MIST_HOLES_FRAG },
-            { shaders::LIT_PLAIN_MIST_ROOMS_FRAG, shaders::LIT_PLAIN_MIST_ROOMS_HOLES_FRAG },
-            { shaders::LIT_PLAIN_CAPSULES_FRAG, shaders::LIT_PLAIN_CAPSULES_HOLES_FRAG },
-            { shaders::LIT_PLAIN_ROOMS_CAPSULES_FRAG, shaders::LIT_PLAIN_ROOMS_CAPSULES_HOLES_FRAG },
-            { shaders::LIT_PLAIN_MIST_CAPSULES_FRAG, shaders::LIT_PLAIN_MIST_CAPSULES_HOLES_FRAG },
-            { shaders::LIT_PLAIN_MIST_ROOMS_CAPSULES_FRAG, shaders::LIT_PLAIN_MIST_ROOMS_CAPSULES_HOLES_FRAG },
+        // Without holes, with them, and raised, numbered as mPlainShaders are
+        static constexpr std::array<std::array<const char*, 3>, 8> NAMES = { {
+            { shaders::LIT_PLAIN_FRAG, shaders::LIT_PLAIN_HOLES_FRAG, shaders::LIT_PLAIN_RAISED_FRAG },
+            { shaders::LIT_PLAIN_ROOMS_FRAG, shaders::LIT_PLAIN_ROOMS_HOLES_FRAG, shaders::LIT_PLAIN_ROOMS_RAISED_FRAG },
+            { shaders::LIT_PLAIN_MIST_FRAG, shaders::LIT_PLAIN_MIST_HOLES_FRAG, shaders::LIT_PLAIN_MIST_RAISED_FRAG },
+            { shaders::LIT_PLAIN_MIST_ROOMS_FRAG, shaders::LIT_PLAIN_MIST_ROOMS_HOLES_FRAG, shaders::LIT_PLAIN_MIST_ROOMS_RAISED_FRAG },
+            { shaders::LIT_PLAIN_CAPSULES_FRAG, shaders::LIT_PLAIN_CAPSULES_HOLES_FRAG, shaders::LIT_PLAIN_CAPSULES_RAISED_FRAG },
+            { shaders::LIT_PLAIN_ROOMS_CAPSULES_FRAG, shaders::LIT_PLAIN_ROOMS_CAPSULES_HOLES_FRAG, shaders::LIT_PLAIN_ROOMS_CAPSULES_RAISED_FRAG },
+            { shaders::LIT_PLAIN_MIST_CAPSULES_FRAG, shaders::LIT_PLAIN_MIST_CAPSULES_HOLES_FRAG, shaders::LIT_PLAIN_MIST_CAPSULES_RAISED_FRAG },
+            { shaders::LIT_PLAIN_MIST_ROOMS_CAPSULES_FRAG, shaders::LIT_PLAIN_MIST_ROOMS_CAPSULES_HOLES_FRAG, shaders::LIT_PLAIN_MIST_ROOMS_CAPSULES_RAISED_FRAG },
         } };
+        // Whatever rooms there are, as nothing is seen in blades
+        static constexpr std::array<const char*, 4> GRASS_NAMES = { shaders::GRASS_FRAG, shaders::GRASS_MIST_FRAG, shaders::GRASS_CAPSULES_FRAG, shaders::GRASS_MIST_CAPSULES_FRAG };
         const std::size_t wanted = (mReflections.areReady() ? 1u : 0u) + (mist.areFor(view) ? 2u : 0u) + (capsules.isEmpty() ? 0u : 4u);
         CORE_ASSERT(wanted < NAMES.size());
         mPlainInUse = loadPlain(mPlainShaders[wanted], NAMES[wanted][0], NAMES[wanted][1]) ? wanted : 0;
+        loadRaised(mPlainShaders[mPlainInUse].solid, NAMES[mPlainInUse][2]);
+        loadGrass(mPlainShaders[mPlainInUse].solid, GRASS_NAMES[mPlainInUse / 2u], NAMES[mPlainInUse][1]);
         CORE_ASSERT(mPlainShaders[mPlainInUse].solid.areLoaded());
         CORE_ASSERT(mPlainShaders[mPlainInUse].holed.areLoaded());
     }
@@ -897,6 +980,11 @@ namespace engine
             return;
         }
         mEye = view.position;
+        blockers.look(view);
+        if (view.area.height > 0.0f && view.projection.m5 > 0.0f)
+        {
+            mPixelsPerMetre = view.area.height * 0.5f * view.projection.m5;
+        }
         mAround = hasBakedLight() ? pBakedLight->measure(view.position) : makeCube(surroundings);
         if (mIsPlain)
         {
@@ -906,6 +994,8 @@ namespace engine
         }
         else
         {
+            loadRaised(mLitShaders, shaders::LIT_RAISED_FRAG);
+            loadGrass(mLitShaders, shaders::LIT_SOLID_FRAG, shaders::LIT_FRAG);
             applyTo(mLitShaders, view);
         }
         bindShadows();

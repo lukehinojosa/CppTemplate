@@ -32,6 +32,12 @@ float3 shine(Surface surface, float3 toLightSource, float3 light, float widening
     return light * facing * (surface.diffuse + min(highlight * hidden, 64.0) * reflected);
 }
 
+// Light from behind something thin, such as a leaf or a blade of grass, that comes through to this side
+float3 shineThrough(Surface surface, float3 toLightSource, float3 light, float through)
+{
+    return light * surface.diffuse * (through * saturate(-dot(surface.normal, toLightSource)));
+}
+
 // How much of what's all around a surface sends on, after Lazarov
 float3 reflectAround(float3 mirror, float roughness, float facingEye)
 {

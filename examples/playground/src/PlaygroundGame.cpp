@@ -155,6 +155,8 @@ void PlaygroundGame::startLevel()
         return;
     }
     mLevel.addTo(mWorld);
+    mLighting.blockers.clear();
+    mLevel.addTo(mLighting.blockers);
     mLevel.addTo(getAudio().getField().getSpace());
     mPlayer.addTo(mWorld);
     startBalls();

@@ -188,6 +188,8 @@ namespace engine
         void adjustFrameRate();
         void resetResolution(int framesToSettle);
         void adjustResolution();
+        // Of the graphics card's time, how much there is for the game
+        [[nodiscard]] double findHeadsetShare() const;
         void updateGame(double frameDt);
         void keepNear();
         void moveOrigin(Vector3 by);

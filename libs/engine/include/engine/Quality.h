@@ -97,6 +97,9 @@ namespace engine
         // it can go past that, up to the sharpest.
         void reset(float highest, int framesToSettle = 0, float sharpest = 0.0f);
 
+        // Goes on from this scale rather than the most, for when that's likely to be too much
+        void startFrom(float scale);
+
         // Call each frame with how long the card took, how long the frame lasted, and how long it should have
         void update(double gpuSeconds, double frameSeconds, double budgetSeconds);
         // For when nothing says how long the card took: lowers it to see whether that helps, and undoes it if not
@@ -104,6 +107,10 @@ namespace engine
         // Goes with updateWithoutTimer(), where the time comes too seldom for update(). Late frames then only lower it
         // while the card is busy, and it goes past the highest while there's room.
         void noteGpuTime(double gpuSeconds, double budgetSeconds);
+        // For when the headset fills in frames, which hides late ones: call each frame with how long until it's seen, give
+        // or take a steady amount. That grows while frames queue up, well before any is missed. One frame that jumps
+        // ahead by itself doesn't count.
+        void noteLead(double seconds);
         float getScale() const { return mScale; }
         // The most getScale() can be
         float getSharpest() const { return mSharpest; }
@@ -114,7 +121,9 @@ namespace engine
         void tryLower(float lateness);
         void decideWithReadings();
         void riseTowardsHighest(float fitting);
+        void riseCarefully();
         void setFromReading(float scale);
+        void lowerEarly(float scale);
 
         float mHighest = 1.0f;
         float mScale = 1.0f;
@@ -142,5 +151,12 @@ namespace engine
         int mReadingsToIgnore = 0; // Which still cover frames from before a change
         int mRoomyReadings = 0;
         int mRoomyNeeded = 2; // Grows each time it turns out to be too much
+
+        // With noteLead()
+        bool mHasLead = false;
+        double mUsualLead = 0.0;
+        double mLeadWhenOver = 0.0;
+        int mOver = 0; // Frames in a row past the usual by too much
+        int mLeadsToIgnore = 0;
     };
 }

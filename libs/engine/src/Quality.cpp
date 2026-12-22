@@ -42,6 +42,17 @@ namespace engine
         constexpr int READINGS_TO_COMPARE = 4; // As one alone can be well off
         constexpr int MOST_CHECKS_BETWEEN = 60; // After which the readings have stopped
 
+        // With noteLead(), in seconds
+        constexpr double QUEUEING = 0.004;
+        constexpr double QUEUED = 0.01; // As much as fits
+        constexpr double STILL_GROWING = 0.001;
+        constexpr int FRAMES_TO_BE_SURE = 4;
+        constexpr double USUAL_RISES = 0.0001; // Each frame, as the headset may settle on another
+        constexpr int LEADS_TO_IGNORE = 15; // While what queued up clears
+        constexpr float SAFE = 0.9f; // The share of a frame to fill when going up, as the next view may need more
+        constexpr float SHARE_BY_PIXELS = 0.6f; // About how much of the card's work goes up with the resolution
+        constexpr float QUEUEING_STEP = STEP * 2.0f;
+
         constexpr std::array<QualityLevel, 3> LEVELS = { QualityLevel::LOW, QualityLevel::MEDIUM, QualityLevel::HIGH };
 
         Quality makeForComputer(QualityLevel level)
@@ -322,6 +333,16 @@ namespace engine
         const float fitting = std::floor(mScale * std::sqrt(ROOMY / load) / STEP + 0.01f) * STEP;
         if (mScale < mHighest)
         {
+            if (mHasLead && load > FULL)
+            {
+                lowerEarly(fitting);
+                return;
+            }
+            if (mHasLead)
+            {
+                riseCarefully();
+                return;
+            }
             riseTowardsHighest(fitting);
             return;
         }
@@ -329,7 +350,11 @@ namespace engine
         if (load > FULL)
         {
             mRoomyReadings = 0;
-            if (mScale > mHighest)
+            if (mHasLead)
+            {
+                lowerEarly(fitting);
+            }
+            else if (mScale > mHighest)
             {
                 setFromReading(wanted);
             }
@@ -341,6 +366,61 @@ namespace engine
         {
             setFromReading(wanted);
         }
+    }
+
+    void ResolutionScaler::startFrom(float scale)
+    {
+        CORE_ASSERT(scale > 0.0f);
+        CORE_ASSERT(mHighest <= mSharpest);
+        mScale = std::clamp(scale, LOWEST_RESOLUTION, mHighest);
+    }
+
+    void ResolutionScaler::noteLead(double seconds)
+    {
+        if (!CORE_ASSERT(std::isfinite(seconds)))
+        {
+            return;
+        }
+        if (!mHasLead || mToIgnore > 0)
+        {
+            mHasLead = true;
+            mUsualLead = seconds;
+            return;
+        }
+        mUsualLead = std::min(mUsualLead + USUAL_RISES, seconds);
+        if (mLeadsToIgnore > 0)
+        {
+            mLeadsToIgnore--;
+            return;
+        }
+        const double over = seconds - mUsualLead;
+        if (over <= QUEUEING)
+        {
+            mOver = 0;
+            return;
+        }
+        mLeadWhenOver = mOver == 0 ? seconds : mLeadWhenOver;
+        mOver++;
+        if (mOver < FRAMES_TO_BE_SURE)
+        {
+            return;
+        }
+        mOver = 0;
+        if (over > QUEUED || seconds > mLeadWhenOver + STILL_GROWING)
+        {
+            lowerEarly(mScale - QUEUEING_STEP);
+            mLeadsToIgnore = LEADS_TO_IGNORE;
+        }
+        CORE_ASSERT(mUsualLead <= seconds);
+    }
+
+    void ResolutionScaler::lowerEarly(float scale)
+    {
+        CORE_ASSERT(mHasLead);
+        CORE_ASSERT(mScale <= mSharpest);
+        mRoomyNeeded = std::min(mRoomyNeeded * 2, MOST_ROOMY_NEEDED);
+        setFromReading(std::min(scale, mScale - STEP));
+        mReadingsSinceLowered = 0;
     }
 
     void ResolutionScaler::riseTowardsHighest(float fitting)
@@ -370,6 +450,21 @@ namespace engine
         {
             setFromReading(std::min(wanted, mHighest));
             mHasJustRisen = true;
+        }
+    }
+
+    void ResolutionScaler::riseCarefully()
+    {
+        CORE_ASSERT(mHasLead);
+        CORE_ASSERT(mScale < mHighest);
+        // Trying more than fits would miss frames each time, so it only goes as far as what's known says it can
+        const float pixels = (SAFE / mLoad - 1.0f + SHARE_BY_PIXELS) / SHARE_BY_PIXELS;
+        const float safe = pixels > 0.0f ? std::floor(mScale * std::sqrt(pixels) / STEP + 0.01f) * STEP : 0.0f;
+        const bool isRoomy = safe > mScale + STEP * 0.5f;
+        mRoomyReadings = isRoomy ? mRoomyReadings + 1 : 0;
+        if (mRoomyReadings >= ROOMY_NEEDED)
+        {
+            setFromReading(std::min(safe, mHighest));
         }
     }
 

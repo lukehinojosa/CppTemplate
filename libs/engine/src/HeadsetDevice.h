@@ -24,7 +24,9 @@ namespace engine
         bool wasRecentred = false; // The player's space has moved since the last one
         double seconds = 0.0; // Since the last one
         double shortest = 0.0; // How long the screens show each picture for
+        double lead = 0.0; // From when the frame began until it's seen, give or take a steady amount
         int screens = 1; // How many pictures they show for each of our frames, the rest being made by the headset
+        double ownSeconds = 0.0; // What the headset's software needs of the graphics card for each picture, or 0 when it doesn't say
         double gpuSeconds = 0.0; // What the graphics card has needed lately, or 0 when there's nothing new to say
         Pose head;
         std::array<HeadsetEye, Headset::NUM_EYES> eyes{};

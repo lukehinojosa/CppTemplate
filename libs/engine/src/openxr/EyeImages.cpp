@@ -180,13 +180,13 @@ namespace engine::openxr
         return eye.pictures.take();
     }
 
-    bool EyeImages::open(Targets& targets, const EyeDetail& detail)
+    bool EyeImages::open(Targets& targets, const EyeDetail& detail, bool isFilling)
     {
         if (!CORE_ASSERT(!mAreOpen))
         {
             return false;
         }
-        mSize = mAreTogether ? findSize(detail.scale) : 0;
+        mSize = mAreTogether ? findSize(isFilling ? std::max(detail.scale, 1.0f) : detail.scale) : 0;
         for (Eye& eye : getUsed())
         {
             if (!openEye(eye, detail))

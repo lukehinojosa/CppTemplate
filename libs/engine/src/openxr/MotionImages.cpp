@@ -139,7 +139,11 @@ namespace engine::openxr
         mPart = findPart(motion.part);
         motion.nearestSaid = std::max(NEAREST, rlGetCullDistanceNear());
         mMoved = mHasLast ? findMove(mLastSpace, space) : Pose{};
-        const bool isCut = !mHasLast || isJump(mMoved);
+        // Right after the pictures change size, a Quest 2 makes one up by reading the last frame at this one's size, which
+        // makes the whole world jump. It shows the last one again instead.
+        const XrExtent2Di size = eyes.describe(0).imageRect.extent;
+        const bool isResized = size.width != mLastSize.width || size.height != mLastSize.height;
+        const bool isCut = !mHasLast || isResized || isJump(mMoved);
         for (std::size_t i = 0; i < places.size(); i++)
         {
             const XrView& before = mHasLast ? mLastEyes[i] : places[i];
@@ -153,6 +157,7 @@ namespace engine::openxr
         mLastCarried = carried;
         mLastMoved = mMoved;
         mLastSpace = space;
+        mLastSize = size;
         mHasLast = true;
         mIsDrawn = bothEyes::drawMotion(motion);
         if (!mIsDrawn)

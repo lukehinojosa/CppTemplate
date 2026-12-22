@@ -34,6 +34,8 @@ namespace engine::openxr
         // Whether anyone would see what's drawn this frame
         [[nodiscard]] bool shouldDraw() const { return mIsFrameOpen && mShouldDraw; }
         double getFrameSeconds() const { return mFrameSeconds; }
+        // From when the frame began until it's seen, give or take a steady amount as the clocks may differ
+        double getLeadSeconds() const { return mLeadSeconds; }
         // Whether the player's space was moved since the last frame, as when they recentre the headset
         [[nodiscard]] bool wasRecentred() const { return mWasRecentred; }
         // From the headset's rate when it has said that. Otherwise it's the shortest it has asked for, as it may ask for
@@ -77,6 +79,7 @@ namespace engine::openxr
         XrTime mDisplayTime = 0;
         XrTime mRecentreTime = 0; // When the player's space is about to move, or 0
         double mFrameSeconds = 0.0;
+        double mLeadSeconds = 0.0;
         double mShortestFrame = 0.0;
         float mRate = 0.0f; // Once the headset has said it changed
         int mFramesToSkip = 0; // Before the shortest frame counts, as a Quest starts at its home's faster rate

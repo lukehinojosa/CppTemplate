@@ -321,6 +321,12 @@ namespace engine
         return mpFrame->seconds;
     }
 
+    double Headset::getLeadSeconds() const
+    {
+        CORE_ASSERT(std::isfinite(mpFrame->lead));
+        return mpFrame->lead;
+    }
+
     double Headset::getBudgetSeconds() const
     {
         return mpFrame->shortest * (double)getScreensPerFrame();
@@ -336,6 +342,16 @@ namespace engine
     {
         CORE_ASSERT(mpFrame->gpuSeconds >= 0.0);
         return isShown() ? mpFrame->gpuSeconds : 0.0;
+    }
+
+    double Headset::getShareLeft() const
+    {
+        CORE_ASSERT(mpFrame->ownSeconds >= 0.0);
+        if (!isShown() || mpFrame->ownSeconds <= 0.0 || mpFrame->shortest <= 0.0)
+        {
+            return 0.0;
+        }
+        return std::max(1.0 - mpFrame->ownSeconds / mpFrame->shortest, 0.0);
     }
 
     float Headset::getSharpest() const

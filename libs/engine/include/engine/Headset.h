@@ -181,10 +181,14 @@ namespace engine
         // Whether the headset is pacing the game, rather than the window
         [[nodiscard]] bool isPacing() const;
         double getFrameSeconds() const;
+        // How long until this frame is seen, give or take a steady amount. It grows while frames queue up.
+        double getLeadSeconds() const;
         // How long a frame lasts when the game keeps up
         double getBudgetSeconds() const;
         // How long its graphics card has needed for each frame lately. 0 when it doesn't say, or has nothing new to say.
         double getGpuSeconds() const;
+        // The share of the graphics card's time its own software leaves for the game. 0 when it doesn't say.
+        double getShareLeft() const;
         // How many times its usual resolution it can be drawn at each way, when there's time to spare
         float getSharpest() const;
         // The lowest frame rate it can be asked for from this one up, or 0 if there's none

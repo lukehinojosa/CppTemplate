@@ -1,6 +1,7 @@
 #include "OpenXrSession.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <iterator>
 #include <vector>
@@ -279,6 +280,8 @@ namespace engine::openxr
         const XrDuration passed = mDisplayTime == 0 ? state.predictedDisplayPeriod : state.predictedDisplayTime - mDisplayTime;
         mFrameSeconds = passed > 0 ? (double)passed * SECONDS_PER_TICK : 0.0;
         mDisplayTime = state.predictedDisplayTime;
+        const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        mLeadSeconds = (double)mDisplayTime * SECONDS_PER_TICK - now;
         mWasRecentred = mRecentreTime != 0 && mDisplayTime >= mRecentreTime;
         if (mWasRecentred)
         {

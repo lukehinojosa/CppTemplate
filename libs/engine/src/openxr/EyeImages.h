@@ -33,7 +33,8 @@ namespace engine::openxr
         [[nodiscard]] bool start(const OpenXrSession& session, float sharpest);
 
         // Takes the next picture for each eye
-        [[nodiscard]] bool open(Targets& targets, const EyeDetail& detail);
+        // Changing which pictures are in use costs a headset that fills in frames one of them, so then only the largest are
+        [[nodiscard]] bool open(Targets& targets, const EyeDetail& detail, bool isFilling);
         // Which part of its target to draw an eye in, in pixels from the top left
         Rectangle getArea(std::size_t eye) const;
         // Smooths what was drawn into those pictures, and gives the left one to look at until they're released

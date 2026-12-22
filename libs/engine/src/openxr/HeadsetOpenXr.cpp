@@ -68,6 +68,7 @@ namespace engine
                     return;
                 }
                 frame.seconds = mSession.getFrameSeconds();
+                frame.lead = mSession.getLeadSeconds();
                 frame.wasRecentred = mSession.wasRecentred();
                 frame.shortest = mSession.getShortestFrame();
                 frame.screens = mIsFilling ? 2 : 1;
@@ -81,6 +82,7 @@ namespace engine
                 {
                     mInput.read(mSession, frame.hands);
                     mCarried.hands = frame.hands;
+                    frame.ownSeconds = mGpuTime.readOwn(mSession.getSession());
                     (void)mGpuTime.read(mSession.getSession(), frame.gpuSeconds); // Stays at 0 when there's nothing new
                 }
                 CORE_ASSERT(std::isfinite(frame.head.position.y));
@@ -102,7 +104,7 @@ namespace engine
                     mMotion.forget();
                 }
                 bothEyes::keepNearness(mIsFilling);
-                if (!mImages.open(targets, detail))
+                if (!mImages.open(targets, detail, mIsFilling))
                 {
                     return false;
                 }

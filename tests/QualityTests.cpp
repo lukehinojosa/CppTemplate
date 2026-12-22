@@ -4,6 +4,7 @@
 #include <engine/View.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace
 {
@@ -291,4 +292,118 @@ TEST_CASE("One hitch doesn't take the extra sharpness away")
     scaler.updateWithoutTimer(BUDGET * 30.0, BUDGET);
     wear(scaler, 0.3, 1);
     CHECK(scaler.getScale() == 1.3f);
+}
+
+TEST_CASE("Frames queueing up lower the resolution at once, before any is late")
+{
+    engine::ResolutionScaler scaler;
+    scaler.reset(1.0f, 0, 1.3f);
+    double lead = 1000.06;
+    for (int i = 0; i < 300; i++)
+    {
+        scaler.updateWithoutTimer(BUDGET, BUDGET);
+        scaler.noteLead(lead + (i % 3) * 0.001); // It always wavers a little
+    }
+    CHECK(scaler.getScale() == 1.0f);
+    int frames = 0;
+    while (scaler.getScale() == 1.0f && frames < 100)
+    {
+        lead += 0.0015;
+        frames++;
+        scaler.updateWithoutTimer(BUDGET, BUDGET);
+        scaler.noteLead(lead);
+    }
+    CHECK(frames <= 8);
+    const float lowered = scaler.getScale();
+    CHECK(lowered > 0.8f);
+    for (int i = 0; i < 300; i++)
+    {
+        lead = std::max(lead - 0.001, 1000.06);
+        scaler.updateWithoutTimer(BUDGET, BUDGET);
+        scaler.noteLead(lead);
+    }
+    CHECK(scaler.getScale() >= lowered); // Once is enough when it helped
+}
+
+TEST_CASE("With frames filled in, a card that's nearly full gets some room without waiting for late frames")
+{
+    engine::ResolutionScaler scaler;
+    scaler.reset(1.0f, 0, 1.3f);
+    const auto play = [&scaler](double load, int seconds)
+    {
+        for (int i = 0; i < seconds * 36; i++)
+        {
+            scaler.updateWithoutTimer(BUDGET, BUDGET);
+            scaler.noteLead(0.06);
+            if (i % 36 == 0)
+            {
+                const double scale = (double)scaler.getScale();
+                scaler.noteGpuTime(load * (0.5 + 0.5 * scale * scale) * BUDGET, BUDGET);
+            }
+        }
+    };
+    play(1.08, 20);
+    CHECK(scaler.getScale() < 1.0f);
+    CHECK(scaler.getScale() > 0.7f);
+    play(0.8, 120);
+    CHECK(scaler.getScale() == 1.0f);
+}
+
+TEST_CASE("While frames stay queued up the resolution keeps going down, but one jump ahead is let be")
+{
+    const auto play = [](engine::ResolutionScaler& scaler, double lead, int frames)
+    {
+        for (int i = 0; i < frames; i++)
+        {
+            scaler.updateWithoutTimer(BUDGET, BUDGET);
+            scaler.noteLead(lead);
+        }
+    };
+    engine::ResolutionScaler scaler;
+    scaler.reset(1.0f);
+    play(scaler, 0.06, 60);
+    play(scaler, 0.075, 60);
+    CHECK(scaler.getScale() <= 0.75f);
+
+    scaler.reset(1.0f);
+    play(scaler, 0.06, 60);
+    play(scaler, 0.066, 2);
+    play(scaler, 0.0655, 6);
+    CHECK(scaler.getScale() == 1.0f);
+}
+
+TEST_CASE("Starting from a lower scale goes up to the most when there's room")
+{
+    engine::ResolutionScaler scaler;
+    scaler.reset(1.0f, 0, 1.3f);
+    scaler.startFrom(0.8f);
+    CHECK(scaler.getScale() == 0.8f);
+    wear(scaler, 0.7, 20);
+    CHECK(scaler.getScale() == 1.0f);
+}
+
+TEST_CASE("With frames filled in, going up never fills the card, even as views come and go")
+{
+    engine::ResolutionScaler scaler;
+    scaler.reset(1.0f, 0, 1.3f);
+    scaler.startFrom(0.8f);
+    int changes = 0;
+    double most = 0.0;
+    for (int i = 0; i < 300 * 36; i++)
+    {
+        const float before = scaler.getScale();
+        const double view = 0.97 + 0.03 * std::sin((double)i / 200.0);
+        const double load = view * (0.5 + 0.5 * (double)(before * before));
+        scaler.updateWithoutTimer(BUDGET, BUDGET);
+        scaler.noteLead(0.06);
+        if (i % 36 == 0)
+        {
+            scaler.noteGpuTime(load * BUDGET, BUDGET);
+        }
+        changes += scaler.getScale() != before ? 1 : 0;
+        most = std::max(most, load);
+    }
+    CHECK(most < 0.95);
+    CHECK(changes <= 4);
+    CHECK(scaler.getScale() >= 0.8f);
 }

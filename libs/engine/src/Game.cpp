@@ -28,6 +28,9 @@ namespace engine
     {
         constexpr double MAX_FRAME_SECONDS = 0.25;
         constexpr double HEADSET_SHARE = 0.8; // Of the graphics card's time, as the headset's own software needs some too
+        constexpr int FRAMES_TO_SETTLE_FILLED = 60; // After the headset starts filling in frames, as its screens change rate
+        constexpr float FILLED_START = 0.8f;
+        constexpr double HEADSET_SPARE = 0.02; // Of the graphics card's time, past what the headset says it needs
         constexpr int FRAMES_TO_SETTLE = 180; // After entering or leaving VR
         constexpr float LOWEST_HEADSET_RATE = 72.0f; // Slower than this makes people ill
         constexpr float RATE_STEP = 1.2f; // How much higher the next one has to be, to be worth a try
@@ -427,7 +430,11 @@ namespace engine
         {
             // There's suddenly twice or half as long for each frame
             mScreensPerFrame = screens;
-            resetResolution(FRAMES_TO_SETTLE);
+            resetResolution(screens > 1 ? FRAMES_TO_SETTLE_FILLED : FRAMES_TO_SETTLE);
+            if (screens > 1)
+            {
+                mScaler.startFrom(mScaler.getScale() * FILLED_START); // Going up later can't be seen, while late frames can
+            }
             startRates();
         }
         const float rate = mRatePicker.update(mHeadset.getFrameSeconds() / (double)screens, mHeadset.getBudgetSeconds() / (double)screens);
@@ -441,6 +448,13 @@ namespace engine
         CORE_ASSERT(mScaler.getScale() > 0.0f);
     }
 
+    double Game::findHeadsetShare() const
+    {
+        const double left = mHeadset.isFillingFrames() ? mHeadset.getShareLeft() - HEADSET_SPARE : 0.0;
+        CORE_ASSERT(left < 1.0);
+        return left > 0.3 ? std::min(left, HEADSET_SHARE) : HEADSET_SHARE;
+    }
+
     void Game::adjustResolution()
     {
         adjustFrameRate();
@@ -451,9 +465,13 @@ namespace engine
             {
                 const double budget = mHeadset.getBudgetSeconds();
                 mScaler.updateWithoutTimer(mHeadset.getFrameSeconds(), budget);
+                if (mHeadset.isFillingFrames())
+                {
+                    mScaler.noteLead(mHeadset.getLeadSeconds());
+                }
                 if (mHeadset.getGpuSeconds() > 0.0)
                 {
-                    mScaler.noteGpuTime(mHeadset.getGpuSeconds() / HEADSET_SHARE, budget);
+                    mScaler.noteGpuTime(mHeadset.getGpuSeconds() / findHeadsetShare(), budget);
                 }
             }
             return;

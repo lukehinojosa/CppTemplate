@@ -56,6 +56,7 @@ namespace engine::openxr
         OpenXrSession::Eyes mLastEyes{}; // As in the last frame
         Carried mLastCarried;
         PlayerSpace mLastSpace;
+        XrExtent2Di mLastSize{};
         Pose mMoved; // How far the player's space moved up to this frame
         Pose mLastMoved;
         Infos mInfos{};

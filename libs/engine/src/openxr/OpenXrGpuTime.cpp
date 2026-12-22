@@ -27,28 +27,46 @@ namespace engine::openxr
         {
             return;
         }
+        if (XR_FAILED(xrStringToPath(instance, "/perfmetrics_meta/compositor/gpu_frametime", &mOwnCounter)))
+        {
+            mOwnCounter = XR_NULL_PATH;
+        }
         TraceLog(LOG_INFO, "HEADSET: says how long the graphics card takes");
         mpRead = read;
         CORE_ASSERT(mCounter != XR_NULL_PATH);
     }
 
-    bool OpenXrGpuTime::read(XrSession session, double& seconds)
+    bool OpenXrGpuTime::query(XrSession session, XrPath path, float& milliseconds) const
     {
         CORE_ASSERT(session != XR_NULL_HANDLE);
         XrPerformanceMetricsCounterMETA counter{};
         counter.type = XR_TYPE_PERFORMANCE_METRICS_COUNTER_META;
-        if (mpRead == nullptr || XR_FAILED(mpRead(session, mCounter, &counter)) ||
+        if (mpRead == nullptr || path == XR_NULL_PATH || XR_FAILED(mpRead(session, path, &counter)) ||
             (counter.counterFlags & XR_PERFORMANCE_METRICS_COUNTER_FLOAT_VALUE_VALID_BIT_META) == 0 ||
             counter.counterUnit != XR_PERFORMANCE_METRICS_COUNTER_UNIT_MILLISECONDS_META)
         {
             return false;
         }
-        if (counter.floatValue <= 0.0f || counter.floatValue == mLatest)
+        milliseconds = counter.floatValue;
+        return milliseconds > 0.0f;
+    }
+
+    bool OpenXrGpuTime::read(XrSession session, double& seconds)
+    {
+        float latest = 0.0f;
+        if (!query(session, mCounter, latest) || latest == mLatest)
         {
             return false;
         }
-        mLatest = counter.floatValue;
+        mLatest = latest;
         seconds = (double)mLatest / 1000.0;
+        CORE_ASSERT(seconds > 0.0);
         return true;
+    }
+
+    double OpenXrGpuTime::readOwn(XrSession session) const
+    {
+        float own = 0.0f;
+        return query(session, mOwnCounter, own) ? (double)own / 1000.0 : 0.0;
     }
 }

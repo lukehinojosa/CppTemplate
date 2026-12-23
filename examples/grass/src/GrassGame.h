@@ -8,6 +8,7 @@
 #include <engine/TouchControls.h>
 #include <engine/Wind.h>
 #include <ui/Canvas.h>
+#include <ui/SettingsLink.h>
 
 #include "Field.h"
 
@@ -70,6 +71,7 @@ private:
 
     ui::Theme mTheme;
     ui::Canvas mHud{ mTheme };
+    ui::SettingsLink mLink{ mHud, getSettings() };
     ui::Id mPanel = ui::ROOT;
     ui::Id mHeight = ui::ROOT;
     ui::Id mDensity = ui::ROOT;

@@ -55,6 +55,8 @@ namespace engine
 
         constexpr std::array<QualityLevel, 3> LEVELS = { QualityLevel::LOW, QualityLevel::MEDIUM, QualityLevel::HIGH };
 
+        constexpr std::array<const char*, 5> UPSCALERS = { "none", "automatic", "dlss", "xess", "fsr" };
+
         Quality makeForComputer(QualityLevel level)
         {
             switch (level)
@@ -139,6 +141,18 @@ namespace engine
             }
         }
         return fallback;
+    }
+
+    const char* getName(Upscaler upscaler)
+    {
+        CORE_ASSERT((std::size_t)upscaler < UPSCALERS.size());
+        return UPSCALERS[(std::size_t)upscaler];
+    }
+
+    Upscaler findUpscaler(const std::string& name, Upscaler fallback)
+    {
+        const auto it = std::find_if(UPSCALERS.begin(), UPSCALERS.end(), [&name](const char* pName) { return name == pName; });
+        return it != UPSCALERS.end() ? (Upscaler)(it - UPSCALERS.begin()) : fallback;
     }
 
     void ResolutionScaler::reset(float highest, int framesToSettle, float sharpest)

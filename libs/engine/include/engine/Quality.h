@@ -39,6 +39,17 @@ namespace engine
         FULL
     };
 
+    // What makes a full-size picture out of a smaller one and those before it, which smooths edges too. Only builds for
+    // Windows with Vulkan have any.
+    enum class Upscaler
+    {
+        NONE,
+        AUTOMATIC, // The one from whoever made the graphics card, or else AMD's
+        DLSS, // NVIDIA's, for its RTX cards. Those that don't work here fall back to one that does.
+        XESS, // Intel's
+        FSR // AMD's
+    };
+
     // What can be turned down on slower machines. Start from makeQuality() and change what you like. Game looks after
     // everything here but the shadows, which a game passes on to its own Lighting. On phones, and headsets that run games by
     // themselves, every level starts with the plainer light.
@@ -74,6 +85,7 @@ namespace engine
         float uprightCover = 4.0f; // For FlatGrassSettings::uprightCover
         int raisePictures = 8192; // For FlatGrassSettings::pictureSize
         float raiseSize = 1.0f; // How much larger to make their parts, for screens too coarse to show fine ones
+        Upscaler upscaler = Upscaler::NONE; // Makes up for a lower resolution, and edgeSamples then only counts for menus
     };
 
     constexpr float LOWEST_RESOLUTION = 0.5f;
@@ -87,6 +99,10 @@ namespace engine
 
     // "none", "low", "medium" or "high", and the fallback when it's none of those
     Foveation findFoveation(const std::string& name, Foveation fallback);
+
+    // "none", "automatic", "dlss", "xess" or "fsr"
+    const char* getName(Upscaler upscaler);
+    Upscaler findUpscaler(const std::string& name, Upscaler fallback);
 
     // Picks the resolution for Quality::autoResolution from how long the graphics card takes. It lowers it only when
     // frames are late and the card is why, as nothing else that makes them late would be helped.

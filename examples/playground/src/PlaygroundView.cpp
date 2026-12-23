@@ -176,7 +176,7 @@ void PlaygroundGame::onRenderOffscreen()
     mLighting.renderShadows(mPlayer.getFeet(), [this]() { drawSolids(&mLighting.getCasterFrustum()); });
     mLighting.renderNooks(getQuality().hasNooks ? getMainView() : engine::View{}, [this]() { drawSolids(&mLighting.getCasterFrustum()); });
     mLighting.rays = getQuality().rays;
-    mLighting.renderRays(getMainView(), [this]() { drawSolids(&mLighting.getCasterFrustum()); });
+    mLighting.renderRays(getDrawnView(), [this]() { drawSolids(&mLighting.getCasterFrustum()); });
 }
 
 void PlaygroundGame::onDraw3D()

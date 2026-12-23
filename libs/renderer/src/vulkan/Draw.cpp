@@ -55,7 +55,29 @@ namespace renderer
             }
             call.viewport = view;
             call.scissor = { left, low, right - left, high - low };
+            const bool isShifted = state.shift.target == device().target;
+            call.shiftX = isShifted ? state.shift.x : 0.0f;
+            call.shiftY = isShifted ? state.shift.y : 0.0f;
             return true;
+        }
+
+        VkSampler chooseSampler(Texture& texture)
+        {
+            const Shift& shift = device().state.shift;
+            CORE_ASSERT(texture.sampler != VK_NULL_HANDLE);
+            if (shift.target != device().target || shift.levelOffset == 0.0f || !texture.sampling.usesLevels)
+            {
+                return texture.sampler;
+            }
+            if (texture.finer == VK_NULL_HANDLE || texture.finerBy != shift.levelOffset)
+            {
+                Sampling sampling = texture.sampling;
+                sampling.levelOffset += shift.levelOffset;
+                texture.finer = findSampler(sampling);
+                texture.finerBy = shift.levelOffset;
+            }
+            CORE_ASSERT(texture.finer != VK_NULL_HANDLE);
+            return texture.finer;
         }
 
         bool isSameSet(const TextureSet& a, const TextureSet& b)
@@ -138,7 +160,7 @@ namespace renderer
                     return false;
                 }
                 pTexture->lastUse = gpu.batch;
-                wanted.textures[i] = { pTexture->sampler, pTexture->whole, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+                wanted.textures[i] = { chooseSampler(*pTexture), pTexture->whole, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
             }
             wanted.count = shader.textureKinds.size();
             if (wanted.count == 0)
@@ -266,11 +288,11 @@ namespace renderer
             const bool isRightWayUp = call.key.target.isRightWayUp != 0;
             CORE_ASSERT(height > 0);
             CORE_ASSERT(view.width > 0 && view.height > 0);
-            VkViewport viewport{ (float)view.x, (float)(view.y + view.height), (float)view.width, -(float)view.height, 0.0f, 1.0f };
+            VkViewport viewport{ (float)view.x + call.shiftX, (float)(view.y + view.height) + call.shiftY, (float)view.width, -(float)view.height, 0.0f, 1.0f };
             VkRect2D area{ { scissor.x, scissor.y }, { (std::uint32_t)scissor.width, (std::uint32_t)scissor.height } };
             if (isRightWayUp)
             {
-                viewport.y = (float)(height - view.y - view.height);
+                viewport.y = (float)(height - view.y - view.height) - call.shiftY;
                 viewport.height = (float)view.height;
                 area.offset.y = height - scissor.y - scissor.height;
             }
@@ -280,7 +302,7 @@ namespace renderer
 
         bool isSameView(const Call& a, const Call& b)
         {
-            return std::memcmp(&a.viewport, &b.viewport, sizeof(Region)) == 0 && std::memcmp(&a.scissor, &b.scissor, sizeof(Region)) == 0;
+            return a.shiftX == b.shiftX && a.shiftY == b.shiftY && std::memcmp(&a.viewport, &b.viewport, sizeof(Region)) == 0 && std::memcmp(&a.scissor, &b.scissor, sizeof(Region)) == 0;
         }
 
         // What's the same as for the draw before is left as it is

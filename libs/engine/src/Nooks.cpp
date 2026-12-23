@@ -154,7 +154,7 @@ namespace engine
             return;
         }
         CORE_ASSERT(view.area.width > 0.0f);
-        shader.set("nookPlace", Vector4{ 0.0f, 0.0f, mView.area.width / view.area.width, mView.area.height / view.area.height });
+        shader.set("nookPlace", Vector4{ view.shift.x, view.shift.y, mView.area.width / view.area.width, mView.area.height / view.area.height });
         shader.set("nookTexel", Vector2{ 1.0f / mView.area.width, 1.0f / mView.area.height });
     }
 

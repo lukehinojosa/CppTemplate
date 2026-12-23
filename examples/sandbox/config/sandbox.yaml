@@ -9,6 +9,7 @@ window:
 graphics:
   quality: high # low, medium or high
   rays: false # real light paths for shadows, reflections and bounced light, with our Vulkan renderer and a card made for it
+  upscaler: none # automatic, dlss, xess or fsr make up what a lower resolution leaves out (Windows with Vulkan); "resolution: 0.67" here goes well with it
   auto_resolution: true # draws the 3D scene less sharply while the graphics card can't keep up
 
 physics:

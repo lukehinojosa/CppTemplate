@@ -36,7 +36,7 @@ namespace engine
         {
             CORE_ASSERT(view.area.height > 0.0f);
             CORE_ASSERT(view.projection.m5 != 0.0f);
-            return 2.0f / (std::abs(view.projection.m5) * std::max(view.area.height, 1.0f));
+            return 2.0f / (std::abs(view.projection.m5) * std::max(view.area.height * view.finer, 1.0f));
         }
 
         [[nodiscard]] bool hasPerspective(const View& view)

@@ -199,6 +199,7 @@ void OutdoorsGame::addFlight()
     mFlight = mHud.addSlider(mWindPanel, "Flying speed", { 0.0f, 100.0f, 0.5f, 0, "%" }, 100.0f * std::cbrt(std::clamp(mStart.flight / FASTEST, 0.0f, 1.0f)));
     mPace = mHud.addText(mWindPanel, "Hovering", "hint");
     mTowards = mHud.addPicker(mWindPanel, "Fly to the", { "North", "North-east", "East", "South-east", "South", "South-west", "West", "North-west", "Way I look" }, 0);
+    mLink.add(mWindPanel, engine::setting::UPSCALER, "Upscaling");
     mLink.add(mWindPanel, engine::setting::FIELD_OF_VIEW, "Field of view");
     mWidens = mHud.addSwitch(mWindPanel, "Wider with speed", true);
     mBlur = mHud.addSlider(mWindPanel, "Motion blur", { 0.0f, 100.0f, 5.0f, 0, "%" }, mStart.blur * 100.0f);

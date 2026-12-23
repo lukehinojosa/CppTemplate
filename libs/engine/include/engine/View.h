@@ -19,6 +19,8 @@ namespace engine
         Vector3 position{}; // Where the eye is in the world
         Vector3 head{}; // Between a headset's eyes, for what should look the same to both. Otherwise the same as position.
         Vector3 eyeApart{}; // From there to a headset's right eye, when both are drawn at once
+        float finer = 1.0f; // How many times as sharp as the area it's shown each way, when Upscaling makes up the rest
+        Vector2 shift{}; // How far Upscaling moves everything within a pixel, for what looks things up by pixel
         bool isUnbounded = false; // Colours can be brighter than white, as screen effects come after
         bool isBothEyes = false; // Of a headset, drawn at once. The eye is then between them, and sees what either does.
     };

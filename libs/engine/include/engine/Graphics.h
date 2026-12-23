@@ -82,6 +82,55 @@ namespace engine::graphics
     // The first so many bytes, or false until they're there
     [[nodiscard]] bool finishReading(unsigned int reader, void* pPixels, std::size_t size);
 
+    // What makes a full-size picture out of a smaller one and those before it. Only our own Vulkan renderer on Windows has
+    // any, and without them these do nothing.
+    enum class UpscalerKind : std::uint8_t
+    {
+        DLSS, // NVIDIA's, for its RTX cards
+        XESS, // Intel's, for most newer cards
+        FSR // AMD's, for nearly any card
+    };
+    inline constexpr std::size_t UPSCALER_KINDS = 3;
+    enum class Readiness : std::uint8_t
+    {
+        NEVER,
+        SOON,
+        READY
+    };
+    // Starts it in the background the first time, as some take seconds. Cheap after that, so ask every frame.
+    [[nodiscard]] Readiness startUpscaler(UpscalerKind kind);
+    // Whether the graphics card is of a sort it's for, without starting it
+    [[nodiscard]] bool mayUpscale(UpscalerKind kind);
+    // The one from whoever made the graphics card, though it may not work on it
+    [[nodiscard]] UpscalerKind findOwnUpscaler();
+    // With its version, once it's ready
+    [[nodiscard]] const char* getUpscalerName(UpscalerKind kind);
+    // For one view, whose finished picture is this large. Gives 0 when it can't, and it's not ready at once either.
+    [[nodiscard]] unsigned int makeUpscaler(UpscalerKind kind, Part size, Colors colors);
+    void freeUpscaler(unsigned int upscaler);
+    [[nodiscard]] Readiness getUpscaler(unsigned int upscaler);
+    // Somewhere for one to put its picture
+    [[nodiscard]] unsigned int makeUpscaled(Part size, Colors colors);
+
+    struct Upscale
+    {
+        unsigned int color = 0;
+        unsigned int depth = 0;
+        unsigned int motion = 0; // From where each pixel is now to where it was, as a share of the picture
+        unsigned int output = 0;
+        Part size; // What was drawn, in the bottom left of each
+        std::array<float, 2> shift{}; // See shiftDrawing()
+        float seconds = 0.0f; // Since the last one
+        float nearest = 0.0f; // What the camera sees between, and how much of it from bottom to top, in radians
+        float farthest = 0.0f;
+        float angle = 0.0f;
+        bool isNew = false; // It looks nothing like the last one
+    };
+    [[nodiscard]] bool upscale(unsigned int upscaler, const Upscale& what);
+    // Moves all that's drawn into one framebuffer by part of a pixel, and has its textures show finer detail, where 1 is
+    // twice as fine. 0 for the framebuffer goes back to normal.
+    void shiftDrawing(unsigned int framebuffer, float x, float y, float finer);
+
     // Some browsers have no timers
     [[nodiscard]] bool hasTimers();
     [[nodiscard]] bool makeTimers(unsigned int* pTimers, std::size_t count);

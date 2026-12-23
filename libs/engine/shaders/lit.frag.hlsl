@@ -16,6 +16,13 @@ struct Rayed
     bool isFound; // Or it's for another view, or something in front of this
 };
 
+// How unlike this surface what's at a spot is. Round a corner is as good as further away.
+float compareSpot(float2 spot, float depth, float3 normal)
+{
+    const float4 solid = raySolidMap.SampleLevel(raySolidMapSampler, spot / raySize, 0.0);
+    return abs(solid.w - depth) + (1.0 - saturate(dot(solid.xyz, normal))) * depth * 0.05;
+}
+
 // There's one spot for each pixel, so at edges it looks for a neighbour that's part of the same thing
 Rayed readRayed(float2 pixel, float depth, float slope, float3 normal)
 {
@@ -24,7 +31,8 @@ Rayed readRayed(float2 pixel, float depth, float slope, float3 normal)
     {
         return rayed;
     }
-    const float2 middle = floor((pixel - rayPlace.xy) * rayPlace.zw) + 0.5;
+    const float2 exact = (pixel - rayPlace.xy) * rayPlace.zw;
+    const float2 middle = floor(exact) + 0.5;
     const float enough = 0.004 * depth + 1.5 * slope;
     float2 best = middle;
     float least = 1e9;
@@ -32,11 +40,18 @@ Rayed readRayed(float2 pixel, float depth, float slope, float3 normal)
     {
         const int turn = (i + 4) % 9; // The middle comes first
         const float2 near = middle + float2(turn % 3 - 1, turn / 3 - 1);
-        const float4 solid = raySolidMap.SampleLevel(raySolidMapSampler, near / raySize, 0.0);
-        // Round a corner is as good as further away
-        const float away = abs(solid.w - depth) + (1.0 - saturate(dot(solid.xyz, normal))) * depth * 0.05;
+        const float away = compareSpot(near, depth, normal);
         best = away < least ? near : best;
         least = min(least, away);
+    }
+    // Between spots of the same surface it blends them, or shadows' edges would be in steps when an upscaler enlarges them
+    const float2 aside = exact - middle;
+    if (all(best == middle) && dot(aside, aside) > 1e-4)
+    {
+        const float2 side = float2(aside.x < 0.0 ? -1.0 : 1.0, aside.y < 0.0 ? -1.0 : 1.0);
+        const float worst = max(compareSpot(middle + side, depth, normal),
+                                max(compareSpot(middle + float2(side.x, 0.0), depth, normal), compareSpot(middle + float2(0.0, side.y), depth, normal)));
+        best = worst < enough * 2.0 ? exact : middle;
     }
     const float2 place = best / raySize;
     rayed.isFound = least < enough * 3.0 + 0.02;

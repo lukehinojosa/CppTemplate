@@ -54,6 +54,7 @@ namespace renderer
         int levels = 1; // Smaller copies of it, counting itself
         int samples = 1;
         bool isCube = false; // Six square pictures
+        bool isWritten = false; // Shaders can write to it, for Upscaler.h
     };
 
     // Where in a texture, in pixels
@@ -212,6 +213,16 @@ namespace renderer
         BlendOperation alpha = BlendOperation::ADD;
     };
 
+    // For Upscaler.h: moves all that's drawn into one target by part of a pixel, and has its textures show finer detail than
+    // its size calls for. SDL's kind only does the first.
+    struct Shift
+    {
+        unsigned int target = 0;
+        float x = 0.0f; // Pixels, from the bottom left
+        float y = 0.0f;
+        float levelOffset = 0.0f; // Of the textures that have smaller copies of themselves
+    };
+
     // Everything about how to draw that stays set until it's changed
     struct DrawState
     {
@@ -228,6 +239,7 @@ namespace renderer
         bool hasScissor = false;
         Region scissor;
         Region viewport;
+        Shift shift;
     };
     [[nodiscard]] DrawState& getState();
 

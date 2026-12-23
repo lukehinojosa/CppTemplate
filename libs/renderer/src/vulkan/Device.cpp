@@ -4,6 +4,8 @@
 
 #include <core/Assert.h>
 
+#include "upscalers/Upscalers.h"
+
 namespace renderer
 {
     namespace
@@ -119,6 +121,7 @@ namespace renderer
         }
         submit(Wait::FOR_CARD);
         (void)worked(gpu.vk.deviceWaitIdle(gpu.device), "Couldn't wait for the graphics card"); // It's let go of either way
+        stopUpscalers();
         closeScreen();
         freeEverything();
         stopVulkan();

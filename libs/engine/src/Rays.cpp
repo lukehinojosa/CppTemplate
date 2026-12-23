@@ -332,7 +332,7 @@ namespace engine
             return;
         }
         CORE_ASSERT(view.area.width > 0.0f);
-        shader.set("rayPlace", Vector4{ 0.0f, 0.0f, mView.area.width / view.area.width, mView.area.height / view.area.height });
+        shader.set("rayPlace", Vector4{ view.shift.x, view.shift.y, mView.area.width / view.area.width, mView.area.height / view.area.height });
         shader.set("raySize", Vector2{ mView.area.width, mView.area.height });
     }
 

@@ -1008,7 +1008,7 @@ namespace engine
         blockers.look(view);
         if (view.area.height > 0.0f && view.projection.m5 > 0.0f)
         {
-            mPixelsPerMetre = view.area.height * 0.5f * view.projection.m5;
+            mPixelsPerMetre = view.area.height * view.finer * 0.5f * view.projection.m5;
         }
         mAround = hasBakedLight() ? pBakedLight->measure(view.position) : makeCube(surroundings);
         if (mIsPlain)

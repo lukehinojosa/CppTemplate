@@ -15,6 +15,7 @@ if(TEMPLATE_GRAPHICS STREQUAL "vulkan")
         src/vulkan/Commands.cpp
         src/vulkan/Device.cpp
         src/vulkan/Draw.cpp
+        src/vulkan/Features.cpp
         src/vulkan/Functions.cpp
         src/vulkan/Headset.cpp
         src/vulkan/Memory.cpp
@@ -31,6 +32,18 @@ if(TEMPLATE_GRAPHICS STREQUAL "vulkan")
     get_target_property(sdlDir SDL3::SDL3 SOURCE_DIR) # Which brings Vulkan's headers with it
     target_include_directories(renderer SYSTEM PUBLIC ${sdlDir}/src/video/khronos)
     target_compile_definitions(renderer PUBLIC VK_NO_PROTOTYPES)
+    if(TEMPLATE_UPSCALERS AND MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+        include(${CMAKE_SOURCE_DIR}/cmake/UpscalerDeps.cmake)
+        target_sources(renderer PRIVATE
+            src/vulkan/upscalers/Dlss.cpp
+            src/vulkan/upscalers/Fsr.cpp
+            src/vulkan/upscalers/Upscalers.cpp
+            src/vulkan/upscalers/Xess.cpp
+        )
+        target_link_libraries(renderer PRIVATE upscalers)
+    else()
+        target_sources(renderer PRIVATE src/vulkan/upscalers/None.cpp)
+    endif()
 else()
     target_sources(renderer PRIVATE
         src/sdl/Buffers.cpp
@@ -42,6 +55,7 @@ else()
         src/sdl/Targets.cpp
         src/sdl/Textures.cpp
         src/sdl/Timers.cpp
+        src/sdl/Upscalers.cpp
     )
 endif()
 target_include_directories(renderer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

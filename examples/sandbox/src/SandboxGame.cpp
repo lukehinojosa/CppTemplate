@@ -432,7 +432,7 @@ void SandboxGame::onRenderOffscreen()
     }
     mLighting.renderShadows({ 0.0f, 0.0f, 0.0f }, [this]() { drawScene(); });
     mLighting.rays = getQuality().rays;
-    mLighting.renderRays(getMainView(), [this]() { drawScene(); });
+    mLighting.renderRays(getDrawnView(), [this]() { drawScene(); });
 }
 
 void SandboxGame::drawSolid(const engine::Mesh& mesh, const engine::Matrix& transform, engine::Color color) const
@@ -1093,6 +1093,37 @@ void SandboxGame::onGui()
     ImGui::End();
 }
 
+void SandboxGame::drawUpscalerGui()
+{
+    const engine::Settings::Setting* pUpscaler = getSettings().find(engine::setting::UPSCALER);
+    if (pUpscaler == nullptr)
+    {
+        return;
+    }
+    const int chosen = getSettings().getChoice(engine::setting::UPSCALER);
+    CORE_ASSERT(chosen >= 0 && (std::size_t)chosen < pUpscaler->options.size());
+    if (ImGui::BeginCombo("Upscaling", pUpscaler->options[(std::size_t)chosen].label.c_str()))
+    {
+        for (int i = 0; i < (int)pUpscaler->options.size(); i++)
+        {
+            if (ImGui::Selectable(pUpscaler->options[(std::size_t)i].label.c_str(), i == chosen))
+            {
+                getSettings().setChoice(engine::setting::UPSCALER, i);
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (chosen > 0)
+    {
+        float resolution = getSettings().getNumber(engine::setting::RESOLUTION);
+        if (ImGui::SliderFloat("Drawn at", &resolution, engine::LOWEST_RESOLUTION, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp))
+        {
+            getSettings().setNumber(engine::setting::RESOLUTION, resolution);
+        }
+        ImGui::Text("%s from %.0f%%", *getUpscaler() != '\0' ? getUpscaler() : "Starting", (double)getResolution() * 100.0);
+    }
+}
+
 void SandboxGame::drawQualityGui()
 {
     CORE_ASSERT(getResolution() > 0.0f);
@@ -1108,8 +1139,10 @@ void SandboxGame::drawQualityGui()
         quality.foveation = before.foveation;
         quality.sharpening = before.sharpening;
         quality.rays = before.rays;
+        quality.upscaler = before.upscaler;
         setQuality(quality);
     }
+    drawUpscalerGui();
     if (ImGui::Checkbox("Auto resolution", &quality.autoResolution))
     {
         setQuality(quality);

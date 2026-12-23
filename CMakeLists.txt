@@ -25,6 +25,7 @@ option(TEMPLATE_NET_RELAY "Build online play: peer-to-peer lobbies, and the WebS
 option(TEMPLATE_GPU_COMPUTE "Build libs/gpu: WebGPU compute (wgpu-native on desktop, the browser on the web)" OFF)
 option(TEMPLATE_VIDEO "Build libs/video: looping MPEG-1 clips (downloads pl_mpeg)" ON)
 option(TEMPLATE_VR "Build VR for headsets, through OpenXR on Windows and Android and WebXR in browsers" ON)
+option(TEMPLATE_UPSCALERS "Build in DLSS, XeSS and FSR (Windows with Vulkan only; adds about 170 MB beside a game)" ON)
 option(TEMPLATE_FOR_PLAYERS "Build games to give out: no console window, and saves go in the player's own folder" OFF)
 option(TEMPLATE_PRECOMPILE "Read the standard library's headers once for each library, so building is quicker" ON)
 option(TEMPLATE_QUICK_WEB_LINKS "Leave web pages bigger and slower, so checking that they build is quicker" OFF)

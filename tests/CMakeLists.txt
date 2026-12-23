@@ -47,6 +47,7 @@ add_executable(tests
     Creatures2DTests.cpp
     SkinTests.cpp
     ReflexTests.cpp
+    UpscalingTests.cpp
     UrgencyTests.cpp
     PoseTests.cpp
     SettingsTests.cpp

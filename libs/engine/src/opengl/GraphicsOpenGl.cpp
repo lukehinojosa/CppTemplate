@@ -173,6 +173,54 @@ namespace engine::graphics
         return false;
     }
 
+    Readiness startUpscaler(UpscalerKind)
+    {
+        return Readiness::NEVER;
+    }
+
+    bool mayUpscale(UpscalerKind)
+    {
+        return false;
+    }
+
+    UpscalerKind findOwnUpscaler()
+    {
+        return UpscalerKind::FSR;
+    }
+
+    const char* getUpscalerName(UpscalerKind)
+    {
+        return "";
+    }
+
+    unsigned int makeUpscaler(UpscalerKind, Part, Colors)
+    {
+        return 0;
+    }
+
+    void freeUpscaler(unsigned int)
+    {
+    }
+
+    Readiness getUpscaler(unsigned int)
+    {
+        return Readiness::NEVER;
+    }
+
+    unsigned int makeUpscaled(Part, Colors)
+    {
+        return 0;
+    }
+
+    bool upscale(unsigned int, const Upscale&)
+    {
+        return false;
+    }
+
+    void shiftDrawing(unsigned int, float, float, float)
+    {
+    }
+
     bool hasTimers()
     {
         return platform::hasGpuTimer();

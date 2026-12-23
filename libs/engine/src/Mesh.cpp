@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "MovedMeshes.h"
 #include "RayScene.h"
 #include "RaylibResources.h"
 #include "SurfaceValues.h"
@@ -188,6 +189,24 @@ namespace engine
         return { box.min, box.max };
     }
 
+    namespace
+    {
+        void drawNoted(const ::Mesh& mesh, const Matrix& transform, const Material& material, std::span<const Matrix> bones)
+        {
+            if (MovedMeshes* pMoved = MovedMeshes::getNoting())
+            {
+                pMoved->add(mesh, transform, bones);
+            }
+            CORE_ASSERT(mesh.vertexCount > 0);
+            MaterialMaps maps = makeMaps(material);
+            ::Material converted = toRaylib(material, maps);
+            const Shader* pShader = pickShader(material.pShader, material.surface);
+            converted.shader = toRaylib(pShader);
+            sendSurface(pShader, material.surface);
+            DrawMesh(mesh, converted, transform);
+        }
+    }
+
     void drawMesh(const Mesh& mesh, const Matrix& transform, const Material& material)
     {
         if (!CORE_ASSERT(mesh.isLoaded()))
@@ -199,15 +218,10 @@ namespace engine
             pScene->add(mesh.getData()->mesh, transform, material.color, material.textures[0], material.surface);
             return;
         }
-        MaterialMaps maps = makeMaps(material);
-        ::Material converted = toRaylib(material, maps);
-        const Shader* pShader = pickShader(material.pShader, material.surface);
-        converted.shader = toRaylib(pShader);
-        sendSurface(pShader, material.surface);
-        DrawMesh(mesh.getData()->mesh, converted, transform);
+        drawNoted(mesh.getData()->mesh, transform, material, {});
     }
 
-    void sendBones(const Shader& shader, std::span<const Matrix> moves)
+    void sendBones(const Shader& shader, std::span<const Matrix> moves, const char* pName)
     {
         constexpr std::size_t ROWS = 3; // Of each bone's matrix, as the last never changes
         std::array<Vector4, MOST_BONES * ROWS> rows{};
@@ -219,7 +233,7 @@ namespace engine
             rows[i * ROWS + 1] = { move.m1, move.m5, move.m9, move.m13 };
             rows[i * ROWS + 2] = { move.m2, move.m6, move.m10, move.m14 };
         }
-        const int place = findUniformInUse(shader, "boneRows");
+        const int place = findUniformInUse(shader, pName);
         CORE_ASSERT(moves.size() <= MOST_BONES);
         CORE_ASSERT(place >= 0); // Only a shader that moves bones can draw what bends
         if (count > 0)
@@ -241,7 +255,7 @@ namespace engine
             return;
         }
         sendBones(*material.pShader, moves);
-        drawMesh(mesh, transform, material);
+        drawNoted(mesh.getData()->mesh, transform, material, moves);
     }
 
     void drawMeshCopies(const Mesh& mesh, std::span<const Matrix> transforms, const Material& material)
@@ -257,6 +271,11 @@ namespace engine
                 pScene->add(mesh.getData()->mesh, transform, material.color, material.textures[0], material.surface);
             });
             return;
+        }
+        if (MovedMeshes* pMoved = MovedMeshes::getNoting())
+        {
+            const ::Mesh& shape = mesh.getData()->mesh;
+            std::for_each(transforms.begin(), transforms.end(), [pMoved, &shape](const Matrix& transform) { pMoved->add(shape, transform); });
         }
         MaterialMaps maps = makeMaps(material);
         sendSurface(material.pShader, material.surface);

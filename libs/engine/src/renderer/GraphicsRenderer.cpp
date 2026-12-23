@@ -7,18 +7,29 @@
 #include <core/Platform.h>
 #include <renderer/Graphics.h>
 #include <renderer/Rays.h>
+#include <renderer/Upscaler.h>
 
 #include "engine/Graphics.h"
 
 namespace engine::graphics
 {
+    namespace
+    {
+        constexpr std::array<renderer::Format, 3> FORMATS = { renderer::Format::RGBA8, renderer::Format::SRGB8, renderer::Format::RGBA16F };
+
+        Readiness fromRenderer(renderer::UpscalerState state)
+        {
+            CORE_ASSERT(state <= renderer::UpscalerState::READY);
+            return state == renderer::UpscalerState::READY ? Readiness::READY : state == renderer::UpscalerState::STARTING ? Readiness::SOON : Readiness::NEVER;
+        }
+    }
+
     bool makeSmoothTarget(SmoothTarget& target, Part size, int samples, Colors colors)
     {
         if (!CORE_ASSERT(target.framebuffer == 0) || !CORE_ASSERT(samples >= 1))
         {
             return false;
         }
-        constexpr std::array<renderer::Format, 3> FORMATS = { renderer::Format::RGBA8, renderer::Format::SRGB8, renderer::Format::RGBA16F };
         target.color = renderer::makeTexture({ size.width, size.height, FORMATS[(std::size_t)colors], 1, samples });
         target.depth = renderer::makeTexture({ size.width, size.height, renderer::Format::DEPTH, 1, samples });
         target.framebuffer = renderer::makeTarget();
@@ -143,6 +154,78 @@ namespace engine::graphics
     bool finishReading(unsigned int reader, void* pPixels, std::size_t size)
     {
         return renderer::finishReading(reader, pPixels, size);
+    }
+
+    Readiness startUpscaler(UpscalerKind kind)
+    {
+        return fromRenderer(renderer::startUpscaler((renderer::UpscalerKind)kind));
+    }
+
+    bool mayUpscale(UpscalerKind kind)
+    {
+        return renderer::maySuit((renderer::UpscalerKind)kind);
+    }
+
+    UpscalerKind findOwnUpscaler()
+    {
+        return (UpscalerKind)renderer::findOwnUpscaler();
+    }
+
+    const char* getUpscalerName(UpscalerKind kind)
+    {
+        return renderer::getName((renderer::UpscalerKind)kind);
+    }
+
+    unsigned int makeUpscaler(UpscalerKind kind, Part size, Colors colors)
+    {
+        CORE_ASSERT(size.width > 0 && size.height > 0);
+        return renderer::makeUpscaler((renderer::UpscalerKind)kind, { size.width, size.height, colors == Colors::UNBOUNDED });
+    }
+
+    void freeUpscaler(unsigned int upscaler)
+    {
+        renderer::freeUpscaler(upscaler);
+    }
+
+    Readiness getUpscaler(unsigned int upscaler)
+    {
+        return fromRenderer(renderer::getState(upscaler));
+    }
+
+    unsigned int makeUpscaled(Part size, Colors colors)
+    {
+        CORE_ASSERT(colors != Colors::SRGB); // Cards can't write to those
+        renderer::TextureShape shape{ size.width, size.height, FORMATS[(std::size_t)colors] };
+        shape.isWritten = true;
+        const unsigned int texture = renderer::makeTexture(shape);
+        CORE_ASSERT(texture != 0);
+        return texture;
+    }
+
+    bool upscale(unsigned int upscaler, const Upscale& what)
+    {
+        renderer::UpscalerInput input;
+        input.color = what.color;
+        input.depth = what.depth;
+        input.motion = what.motion;
+        input.output = what.output;
+        input.width = what.size.width;
+        input.height = what.size.height;
+        input.shiftX = what.shift[0];
+        input.shiftY = what.shift[1];
+        input.seconds = what.seconds;
+        input.nearest = what.nearest;
+        input.farthest = what.farthest;
+        input.angle = what.angle;
+        input.isNew = what.isNew;
+        CORE_ASSERT(input.width > 0 && input.height > 0);
+        return renderer::upscale(upscaler, input);
+    }
+
+    void shiftDrawing(unsigned int framebuffer, float x, float y, float finer)
+    {
+        CORE_ASSERT(renderer::isOpen());
+        renderer::getState().shift = { framebuffer, x, y, -finer };
     }
 
     bool hasTimers()

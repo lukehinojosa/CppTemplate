@@ -1129,7 +1129,7 @@ namespace engine
         CORE_ASSERT(shader.isLoaded());
         CORE_ASSERT(!hasSolids || pSolids != nullptr);
         shader.set("isEveryWay", isView ? 0.0f : 1.0f);
-        shader.set("shownPlace", Vector4{ view.area.x, view.area.y, 1.0f / std::max(view.area.width, 1.0f), 1.0f / std::max(view.area.height, 1.0f) });
+        shader.set("shownPlace", Vector4{ view.area.x + view.shift.x, view.area.y + view.shift.y, 1.0f / std::max(view.area.width, 1.0f), 1.0f / std::max(view.area.height, 1.0f) });
         shader.set("shownMoved", getMoved(first.values, mNow));
         shader.set("nextMoved", getMoved(mKept[1].values, mNow));
         shader.set("shownPart", getShownPart());

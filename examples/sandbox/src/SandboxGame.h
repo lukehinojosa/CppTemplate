@@ -111,6 +111,7 @@ private:
     void drawPlaygroundContacts();
     void drawPlaygroundGui();
     void drawPhysicsSettings();
+    void drawUpscalerGui();
     void drawQualityGui();
     void drawWorldGui();
     engine::Vector3 getSunDirection() const;

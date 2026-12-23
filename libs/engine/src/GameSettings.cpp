@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <charconv>
@@ -12,6 +13,7 @@
 
 #include "Platform.h"
 #include "engine/Game.h"
+#include "engine/Graphics.h"
 #include "engine/RunGame.h"
 
 // The settings every game has: what they can be, and putting them to use
@@ -80,6 +82,40 @@ namespace engine
             const std::from_chars_result read = std::from_chars(name.data(), name.data() + name.size(), rate);
             CORE_ASSERT(rate >= 0);
             return read.ec == std::errc() ? rate : 0;
+        }
+
+        int findOption(const std::vector<Settings::Option>& options, Upscaler upscaler)
+        {
+            const auto it = std::find_if(options.begin(), options.end(), [upscaler](const Settings::Option& option) { return option.name == getName(upscaler); });
+            CORE_ASSERT(options.size() >= 2);
+            CORE_ASSERT(options[1].name == getName(Upscaler::AUTOMATIC));
+            return it != options.end() ? (int)(it - options.begin()) : 1; // One that isn't for this card is left to be chosen
+        }
+
+        // Only those that may work here, which can't be told until there's a window
+        void addUpscalers(Settings& settings, Upscaler usual)
+        {
+            constexpr std::array<const char*, graphics::UPSCALER_KINDS> LABELS = { "DLSS", "XeSS", "FSR" };
+            std::vector<Settings::Option> options = { { getName(Upscaler::NONE), "Off" }, { getName(Upscaler::AUTOMATIC), "Automatic" } };
+            for (std::size_t i = 0; i < LABELS.size(); i++)
+            {
+                if (graphics::mayUpscale((graphics::UpscalerKind)i))
+                {
+                    options.push_back({ getName((Upscaler)((std::size_t)Upscaler::DLSS + i)), LABELS[i] });
+                }
+            }
+            CORE_ASSERT(IsWindowReady());
+            CORE_ASSERT(options.size() <= LABELS.size() + 2);
+            if (options.size() > 2)
+            {
+                const int choice = findOption(options, usual);
+                settings.addChoice(setting::UPSCALER, std::move(options), choice);
+            }
+        }
+
+        Upscaler readUpscaler(const Settings& settings, Upscaler otherwise)
+        {
+            return settings.has(setting::UPSCALER) ? findUpscaler(settings.getChoiceName(setting::UPSCALER), otherwise) : otherwise;
         }
 
         void addWindowModes(Settings& settings, WindowMode usual)
@@ -158,6 +194,7 @@ namespace engine
             {
                 mSettings.addChoice(setting::MONITOR, std::move(monitors), 0);
             }
+            addUpscalers(mSettings, mConfig.quality.upscaler);
             mUsedWindowMode = core::IS_WEB ? mSettings.getChoice(setting::WINDOW_MODE) : (int)WindowMode::WINDOW;
         }
         mAudio.setMasterVolume(mSettings.getNumber(setting::VOLUME));
@@ -212,12 +249,14 @@ namespace engine
     {
         const int level = mSettings.getChoice(setting::QUALITY);
         const bool isNewLevel = level != mUsedLevel;
-        if (!isNewLevel && mSettings.getNumber(setting::RESOLUTION) == mUsedResolution)
+        const Upscaler upscaler = readUpscaler(mSettings, mConfig.quality.upscaler);
+        if (!isNewLevel && mSettings.getNumber(setting::RESOLUTION) == mUsedResolution && upscaler == mUsedUpscaler)
         {
             return;
         }
         CORE_ASSERT(level >= (int)QualityLevel::LOW && level <= (int)QualityLevel::HIGH);
         Quality quality = mConfig.quality;
+        const Upscaler before = quality.upscaler;
         if (isNewLevel)
         {
             // The level doesn't decide these
@@ -230,6 +269,8 @@ namespace engine
         mUsedLevel = level;
         mUsedResolution = mSettings.getNumber(setting::RESOLUTION);
         quality.resolution = mUsedResolution;
+        quality.upscaler = upscaler == mUsedUpscaler ? before : upscaler;
+        mUsedUpscaler = upscaler;
         useQuality(quality);
         CORE_ASSERT(mConfig.quality.level == (QualityLevel)level);
     }
@@ -239,9 +280,14 @@ namespace engine
         useQuality(quality);
         mSettings.setUsual(setting::QUALITY, (float)quality.level);
         mSettings.setUsual(setting::RESOLUTION, quality.resolution);
+        if (const Settings::Setting* pUpscaler = mSettings.find(setting::UPSCALER))
+        {
+            mSettings.setUsual(setting::UPSCALER, (float)findOption(pUpscaler->options, quality.upscaler));
+        }
         // It's the game's own doing, so nothing the player chose before goes over it
         mUsedLevel = mSettings.getChoice(setting::QUALITY);
         mUsedResolution = mSettings.getNumber(setting::RESOLUTION);
+        mUsedUpscaler = readUpscaler(mSettings, quality.upscaler);
         CORE_ASSERT(mConfig.quality.level == quality.level);
     }
 

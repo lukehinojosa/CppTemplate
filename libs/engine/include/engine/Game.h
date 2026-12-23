@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <string>
 
 #include <core/CallbackManager.h>
@@ -24,6 +25,7 @@
 #include "ScreenEffects.h"
 #include "Settings.h"
 #include "SoundRays.h"
+#include "Upscaling.h"
 #include "View.h"
 #include "WorldPlace.h"
 
@@ -145,10 +147,14 @@ namespace engine
         FieldOfView& getFieldOfView() { return mFieldOfView; }
         // What getCamera() sees in the whole window, for Lighting::renderNooks(). Empty in a headset.
         View getMainView() const;
+        // The same at the resolution the player chose, for Lighting::renderRays(), as following rays takes longest of all
+        View getDrawnView() const;
         // What it is until the player chooses a level themselves; see setting::QUALITY
         void setQuality(const Quality& quality);
         // What the 3D scene is drawn at right now, which Quality::autoResolution changes
         float getResolution() const { return mScaler.getScale(); }
+        // What makes up for that, such as "DLSS", or empty while nothing does. See Quality::upscaler.
+        const char* getUpscaler() const { return mUpscalings[0].getName(); }
         double getFixedDt() const { return 1.0 / mConfig.fixedHz; }
         double getTime() const { return mTime; }
 
@@ -199,6 +205,12 @@ namespace engine
         void drawWindowViews();
         void moveViewsToScene(Rectangle window);
         [[nodiscard]] bool drawWithEffects(Rectangle window);
+        [[nodiscard]] bool drawUpscaled(Rectangle window);
+        // Whether the headset's eyes are, for which it has to be known how sharp they'll be
+        [[nodiscard]] bool areEyesUpscaled() const;
+        void openEyeUpscalings(std::size_t eyes);
+        void drawView(const View& view, Upscaling* pUpscaling, bool isEye);
+        void drawWorld(const View& view, bool isEye);
         // Whether to stay sharp until the headset starts filling in frames
         [[nodiscard]] bool isWaitingForFilling();
         void drawInHeadset();
@@ -232,6 +244,9 @@ namespace engine
         ResolutionScaler mScaler;
         FrameRatePicker mRatePicker;
         SceneTarget mSceneTarget;
+        std::array<Upscaling, Headset::NUM_EYES> mUpscalings; // One for each eye, or the first for the window
+        std::array<bool, Headset::NUM_EYES> mAreUpscaled{}; // Of the views in the list
+        bool mWasUpscaling = false;
         ScreenEffects mScreenEffects;
         ScreenLook mLook;
         FieldOfView mFieldOfView;
@@ -239,6 +254,7 @@ namespace engine
         int mSettingsVersion = 0; // Applied last, as are these
         int mUsedLevel = 0;
         float mUsedResolution = 1.0f;
+        Upscaler mUsedUpscaler = Upscaler::NONE;
         int mUsedMonitor = 0;
         int mUsedWindowMode = 0;
         int mFillingMode = (int)WindowMode::BORDERLESS; // What Alt and Enter go to

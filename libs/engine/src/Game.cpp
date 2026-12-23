@@ -228,6 +228,7 @@ namespace engine
         mCamera.position -= by;
         mCamera.target -= by;
         mScreenEffects.moveOrigin(by);
+        std::for_each(mUpscalings.begin(), mUpscalings.end(), [by](Upscaling& upscaling) { upscaling.moveOrigin(by); });
         mGizmos.moveOrigin(by);
         mAudio.getField().moveOrigin(by);
         mScenes.moveOrigin(by);
@@ -391,7 +392,7 @@ namespace engine
     {
         const Quality& quality = mConfig.quality;
         // Anyone who chose less than the usual doesn't want more than it
-        const bool canPass = quality.autoResolution && quality.resolution >= 1.0f && mIsHeadsetPacing;
+        const bool canPass = quality.autoResolution && quality.resolution >= 1.0f && mIsHeadsetPacing && !mWasUpscaling;
         mScaler.reset(quality.resolution, framesToSettle, canPass ? mHeadset.getSharpest() : quality.resolution);
         CORE_ASSERT(mScaler.getScale() > 0.0f);
         CORE_ASSERT(mScaler.getScale() <= mScaler.getSharpest());
@@ -483,6 +484,11 @@ namespace engine
     void Game::adjustResolution()
     {
         adjustFrameRate();
+        if (areEyesUpscaled() != mWasUpscaling)
+        {
+            mWasUpscaling = !mWasUpscaling;
+            resetResolution(FRAMES_TO_SETTLE);
+        }
         if (!mGpuTimer.isAvailable())
         {
             // Only a headset says how long a frame should last
@@ -616,6 +622,10 @@ namespace engine
         const float scale = mScaler.getScale();
         CORE_ASSERT(scale > 0.0f);
         const Rectangle window = getWindowArea();
+        if (drawUpscaled(window))
+        {
+            return;
+        }
         if (quality.hasScreenEffects && drawWithEffects(window))
         {
             return;
@@ -630,6 +640,34 @@ namespace engine
         moveViewsToScene(window);
         drawViews(0, mViews.size(), false);
         mSceneTarget.show();
+    }
+
+    bool Game::drawUpscaled(Rectangle window)
+    {
+        const Quality& quality = mConfig.quality;
+        const auto isInWindow = [](const View& view) { return view.target.id == 0; };
+        const auto it = std::find_if(mViews.begin(), mViews.end(), isInWindow);
+        // Views that share the window would each need one of their own
+        const bool isWhole = std::count_if(mViews.begin(), mViews.end(), isInWindow) == 1 && Upscaling::canDraw(*it) && it->area.x == 0.0f && it->area.y == 0.0f &&
+                             it->area.width == window.width && it->area.height == window.height;
+        Upscaling::Wish wish;
+        wish.upscaler = isWhole ? quality.upscaler : Upscaler::NONE;
+        wish.width = (int)window.width;
+        wish.height = (int)window.height;
+        wish.scale = mScaler.getScale();
+        wish.colors = quality.hasScreenEffects ? graphics::Colors::UNBOUNDED : graphics::Colors::PLAIN;
+        if (!mUpscalings[0].open(wish))
+        {
+            return false;
+        }
+        CORE_ASSERT(isWhole);
+        it->isUnbounded = quality.hasScreenEffects;
+        mSceneTarget.unload(); // It isn't needed as well
+        for (const View& view : mViews)
+        {
+            drawView(view, &view == &*it ? &mUpscalings[0] : nullptr, false);
+        }
+        return true;
     }
 
     void Game::moveViewsToScene(Rectangle window)
@@ -681,6 +719,17 @@ namespace engine
         return mHeadset.isShown() ? View{} : makeView(mCamera, getWindowArea());
     }
 
+    View Game::getDrawnView() const
+    {
+        View view = getMainView();
+        const float share = mConfig.quality.resolution;
+        CORE_ASSERT(share > 0.0f && share <= 1.0f);
+        CORE_ASSERT(view.area.x == 0.0f && view.area.y == 0.0f);
+        view.area.width = std::round(view.area.width * share);
+        view.area.height = std::round(view.area.height * share);
+        return view;
+    }
+
     void Game::drawInHeadset()
     {
         ClearBackground(mConfig.clearColor);
@@ -693,7 +742,8 @@ namespace engine
 
         const Quality& quality = mConfig.quality;
         const bool isSharpened = quality.sharpening && !mHeadset.isPanelSharp(); // It's the menus' text that gains from it
-        const EyeDetail detail = { mScaler.getSharpest(), mScaler.getScale(), quality.edgeSamples, quality.foveation, isSharpened };
+        const bool areUpscaled = areEyesUpscaled();
+        const EyeDetail detail = { areUpscaled ? 1.0f : mScaler.getSharpest(), areUpscaled ? 1.0f : mScaler.getScale(), quality.edgeSamples, quality.foveation, isSharpened };
         // A menu may just have turned VR off
         mViews.clear();
         if (!mHeadset.isShown() || !mHeadset.openEyes(mCamera, mViews, detail))
@@ -704,6 +754,7 @@ namespace engine
         mScenes.arrangeViews(mViews);
         onArrangeViews(mViews);
         CORE_ASSERT(mViews.size() >= eyes);
+        openEyeUpscalings(eyes);
         drawViews(0, eyes, true);
         const EyePicture picture = mHeadset.closeEyes();
         if (picture.texture.id != 0)
@@ -714,39 +765,93 @@ namespace engine
         CORE_ASSERT(mHeadset.isStarted());
     }
 
+    bool Game::areEyesUpscaled() const
+    {
+        graphics::UpscalerKind kind{};
+        CORE_ASSERT(IsWindowReady());
+        return !core::IS_ANDROID && mHeadset.isShown() && chooseUpscaler(mConfig.quality.upscaler, kind);
+    }
+
+    void Game::openEyeUpscalings(std::size_t eyes)
+    {
+        CORE_ASSERT(eyes <= mViews.size());
+        CORE_ASSERT(eyes <= mUpscalings.size());
+        mAreUpscaled = {};
+        for (std::size_t i = 0; i < eyes; i++)
+        {
+            const View& view = mViews[i];
+            Upscaling::Wish wish;
+            wish.upscaler = Upscaling::canDraw(view) ? mConfig.quality.upscaler : Upscaler::NONE;
+            wish.width = (int)view.area.width;
+            wish.height = (int)view.area.height;
+            wish.scale = mScaler.getScale();
+            mAreUpscaled[i] = mUpscalings[i].open(wish);
+        }
+    }
+
     void Game::drawViews(std::size_t first, std::size_t last, bool areEyes)
     {
-        CORE_ASSERT(!mIsDrawingView);
+        CORE_ASSERT(first <= last);
         CORE_ASSERT(last <= mViews.size());
-        mIsDrawingView = true;
         for (std::size_t i = first; i < last && i < mViews.size(); i++)
         {
-            mView = mViews[i];
-            Color background = mConfig.clearColor;
-            background.a = areEyes ? 255 : background.a;
-            beginView(mView, background);
-            if (areEyes)
-            {
-                mPanel.beginWorld();
-            }
-            mScenes.draw3D();
-            onDraw3D();
-            mGizmos.draw(mView);
-            if (areEyes)
-            {
-                mPanel.endWorld();
-            }
-            if (areEyes && mHeadset.isShown())
-            {
-                mPanel.draw(mHeadset);
-                if (mScenes.getFadeAmount() > 0.0f)
-                {
-                    tintView(mScenes.getFadeColor());
-                }
-            }
-            endView(mView);
+            const bool isUpscaled = areEyes && i < mUpscalings.size() && mAreUpscaled[i];
+            drawView(mViews[i], isUpscaled ? &mUpscalings[i] : nullptr, areEyes);
         }
+    }
+
+    void Game::drawView(const View& view, Upscaling* pUpscaling, bool isEye)
+    {
+        CORE_ASSERT(!mIsDrawingView);
+        CORE_ASSERT(view.area.width > 0.0f && view.area.height > 0.0f);
+        mIsDrawingView = true;
+        Color background = mConfig.clearColor;
+        background.a = isEye ? 255 : background.a;
+        mView = pUpscaling != nullptr ? pUpscaling->begin(view) : view;
+        beginView(mView, background);
+        drawWorld(mView, isEye);
+        if (pUpscaling != nullptr)
+        {
+            endView(mView);
+            const Upscaling::Picture picture = pUpscaling->finish((float)std::min(isEye ? mHeadset.getFrameSeconds() : (double)GetFrameTime(), MAX_FRAME_SECONDS));
+            mView = view;
+            // Without the effects, colours are ready for the screen as they are
+            if (view.isUnbounded && mScreenEffects.show(picture.texture, picture.part, mLook, &view))
+            {
+                mIsDrawingView = false;
+                return;
+            }
+            mConfig.quality.hasScreenEffects = mConfig.quality.hasScreenEffects && !view.isUnbounded;
+            beginView(mView, background);
+            pUpscaling->show(picture);
+        }
+        if (isEye && mHeadset.isShown())
+        {
+            mPanel.draw(mHeadset);
+            if (mScenes.getFadeAmount() > 0.0f)
+            {
+                tintView(mScenes.getFadeColor());
+            }
+        }
+        endView(mView);
         mIsDrawingView = false;
+    }
+
+    void Game::drawWorld(const View& view, bool isEye)
+    {
+        CORE_ASSERT(mIsDrawingView);
+        CORE_ASSERT(view.area.width > 0.0f);
+        if (isEye)
+        {
+            mPanel.beginWorld();
+        }
+        mScenes.draw3D();
+        onDraw3D();
+        mGizmos.draw(view);
+        if (isEye)
+        {
+            mPanel.endWorld();
+        }
     }
 
     void Game::drawMirror(const EyePicture& picture) const
@@ -819,6 +924,7 @@ namespace engine
         mPanel.unload();
         mGizmos.unload();
         mSceneTarget.unload();
+        std::for_each(mUpscalings.begin(), mUpscalings.end(), [](Upscaling& upscaling) { upscaling.unload(); });
         mScreenEffects.unload();
         mGpuTimer.unload();
         mCallbacks.clear();

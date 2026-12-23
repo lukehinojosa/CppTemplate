@@ -78,7 +78,7 @@ namespace engine
     int findUniformInUse(const Shader& shader, const char* pName);
 
     // Where each of a mesh's bones has moved it, in the order the mesh numbers them
-    void sendBones(const Shader& shader, std::span<const Matrix> moves);
+    void sendBones(const Shader& shader, std::span<const Matrix> moves, const char* pName = "boneRows");
 
     // Between these, everything is drawn with the versions of shaders that draw both eyes
     void beginBothEyes();

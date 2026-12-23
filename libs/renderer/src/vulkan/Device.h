@@ -40,6 +40,8 @@ namespace renderer
         VkImageLayout rest = VK_IMAGE_LAYOUT_UNDEFINED; // How it's laid out whenever nothing is being done with it
         Sampling sampling;
         VkSampler sampler = VK_NULL_HANDLE;
+        VkSampler finer = VK_NULL_HANDLE; // The same with DrawState::shift's offset, once that's been asked for
+        float finerBy = 0.0f;
         std::uint64_t lastUse = 0; // The batch of commands it was last part of
         std::uint64_t lastDrawn = 0; // The one it was last drawn into by
         bool isBlank = true;
@@ -209,6 +211,8 @@ namespace renderer
         PipelineKey key;
         Region viewport; // Counted from the bottom, as is the scissor
         Region scissor;
+        float shiftX = 0.0f;
+        float shiftY = 0.0f;
         std::array<VkBuffer, MAX_INPUTS> buffers{};
         std::array<VkDeviceSize, MAX_INPUTS> offsets{};
         std::uint32_t bufferCount = 0;
@@ -301,6 +305,7 @@ namespace renderer
         bool hasDensity = false;
         bool canKeepDepth = false; // Of what both eyes see, smoothed or not
         bool canTime = false;
+        bool hasSmallNumbers = false; // Newer cards have ones of 8 bits, which NVIDIA made its latest upscaling for
         bool hasRays = false;
         bool isWindowChecked = false; // That its target is still the window's size
         bool isWindowResized = false; // This frame, which raylib may not know yet

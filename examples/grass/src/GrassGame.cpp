@@ -97,6 +97,11 @@ void GrassGame::addHud()
     mTufts = mHud.addSwitch(mPanel, "Tufts far off", mStart.tufts);
     mSpaceWarp = mHud.addSwitch(mPanel, "Space Warp", getConfig().vrFillsFrames);
     mHud.setVisible(mSpaceWarp, getHeadset().canChooseFilling());
+    mLink.add(mPanel, engine::setting::UPSCALER, "Upscaling");
+    if (getSettings().has(engine::setting::UPSCALER))
+    {
+        mLink.add(mPanel, engine::setting::RESOLUTION, "Drawn at");
+    }
     mCount = mHud.addText(mPanel, " ", "hint");
     mHint = mHud.addText(mPanel, "Hold right mouse to look, WASD to fly, Tab to hide this", "hint");
     mHud.setUsesKeys(false);
@@ -154,7 +159,7 @@ void GrassGame::readHud()
     mWind.speed = mHud.getValue(mSpeed);
     mWind.gusts = mHud.getValue(mGusts) / 100.0f;
     placeSun(mHud.getValue(mTime));
-    std::array<char, 96> text{};
+    std::array<char, 128> text{};
     const int written = std::snprintf(text.data(), text.size(), "%d blades drawn", mField.getGrass().getDrawn());
     CORE_ASSERT(written > 0 && (std::size_t)written < text.size());
     mHud.setText(mCount, text.data());
@@ -168,8 +173,10 @@ void GrassGame::showRate()
     CORE_ASSERT(sharpness > 0.0);
     std::array<char, 96> text{};
     const char* pFilling = headset.isFillingFrames() ? ", Spacewarp" : ""; // Which the headset may start by itself
-    const int written = headset.isShown() ? std::snprintf(text.data(), text.size(), "%.0f fps seen, %.0f drawn, %.0f%% sharp%s", (double)headset.getShownRate(), (double)headset.getDrawnRate(), sharpness, pFilling)
-                                          : std::snprintf(text.data(), text.size(), "%d fps", engine::getFps());
+    const char* pUpscaler = getUpscaler();
+    const char* pWith = *pUpscaler != '\0' ? "with " : "sharp";
+    const int written = headset.isShown() ? std::snprintf(text.data(), text.size(), "%.0f fps seen, %.0f drawn, %.0f%% %s%s%s", (double)headset.getShownRate(), (double)headset.getDrawnRate(), sharpness, pWith, pUpscaler, pFilling)
+                                          : std::snprintf(text.data(), text.size(), "%d fps, %.0f%% %s%s", engine::getFps(), sharpness, pWith, pUpscaler);
     CORE_ASSERT(written > 0 && (std::size_t)written < text.size());
     mHud.setText(mRate, text.data());
 }
@@ -200,6 +207,7 @@ void GrassGame::onUpdate(double frameDt, double alpha)
     CORE_ASSERT(frameDt >= 0.0);
     CORE_ASSERT(alpha >= 0.0 && alpha <= 1.0);
     mHud.update(getInput(), dt);
+    mLink.update();
     mTouchControls.update();
     readHud();
     repaint(dt);

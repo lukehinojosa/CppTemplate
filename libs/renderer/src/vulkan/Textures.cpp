@@ -44,7 +44,8 @@ namespace renderer
                 return drawn;
             }
             const VkImageUsageFlags read = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-            return isCompressed(texture.shape.format) ? read : read | drawn;
+            const VkImageUsageFlags written = texture.shape.isWritten ? VK_IMAGE_USAGE_STORAGE_BIT : 0;
+            return isCompressed(texture.shape.format) ? read : read | drawn | written;
         }
 
         VkImageLayout chooseRest(const Texture& texture)
@@ -596,6 +597,7 @@ namespace renderer
         }
         pTexture->sampling = sampling;
         pTexture->sampler = findSampler(sampling);
+        pTexture->finer = VK_NULL_HANDLE;
         CORE_ASSERT(pTexture->sampler != VK_NULL_HANDLE);
     }
 

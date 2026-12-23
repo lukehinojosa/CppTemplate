@@ -122,6 +122,8 @@ add_library(engine STATIC
     src/AnimationLayer.cpp
     src/Animator.cpp
     src/Unit.cpp
+    src/Upscaling.cpp
+    src/MovedMeshes.cpp
     src/View.cpp
     src/Wind.cpp
     src/WorldPlace.cpp

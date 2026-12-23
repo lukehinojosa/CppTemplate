@@ -48,7 +48,10 @@ namespace renderer
             {
                 return false;
             }
-            call.viewport = { (float)view.x, (float)view.y, (float)view.width, (float)view.height, 0.0f, 1.0f };
+            const bool isShifted = state.shift.target == device().target;
+            const float x = isShifted ? state.shift.x : 0.0f;
+            const float y = isShifted ? state.shift.y : 0.0f;
+            call.viewport = { (float)view.x + x, (float)view.y + y, (float)view.width, (float)view.height, 0.0f, 1.0f };
             call.scissor = { left, low, right - left, high - low };
             return true;
         }

@@ -70,6 +70,7 @@ void SettingsMenu::addDisplay(ui::Id page)
     mSettings.add(page, engine::setting::FRAME_RATE, "Frame rate");
     mSettings.add(page, engine::setting::QUALITY, "Quality");
     mSettings.add(page, engine::setting::RESOLUTION, "Resolution");
+    mSettings.add(page, engine::setting::UPSCALER, "Upscaling");
     mSettings.add(page, engine::setting::FIELD_OF_VIEW, "Field of view");
     mSettings.add(page, MENU_MOTION, "Menu animations");
 }

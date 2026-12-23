@@ -10,12 +10,15 @@
 #include <core/Platform.h>
 
 #include "Device.h"
+#include "Features.h"
+#include "upscalers/Upscalers.h"
 
 namespace renderer
 {
     namespace
     {
         constexpr const char* CHECKING_LAYER = "VK_LAYER_KHRONOS_validation";
+        constexpr const char* CARD_CHOICE = "TEMPLATE_GRAPHICS_CARD"; // Part of the name of the one to use, for trying things on another
 
         // Older AMD drivers add a layer to Vulkan that can freeze every program using it
         constexpr const char* BROKEN_LAYER = "DISABLE_LAYER_AMD_SWITCHABLE_GRAPHICS_1";
@@ -59,54 +62,20 @@ namespace renderer
                                                       VK_EXT_DESCRIPTOR_INDEXING_EXTENSION_NAME,      VK_KHR_SPIRV_1_4_EXTENSION_NAME,
                                                       VK_KHR_SHADER_FLOAT_CONTROLS_EXTENSION_NAME };
 
-        // What the card says it can do for them, each pointing at the next
-        struct RayFeatures
-        {
-            VkPhysicalDeviceRayQueryFeaturesKHR queries{};
-            VkPhysicalDeviceAccelerationStructureFeaturesKHR structures{};
-            VkPhysicalDeviceDescriptorIndexingFeatures textures{};
-            VkPhysicalDeviceBufferDeviceAddressFeatures addresses{};
-
-            RayFeatures()
-            {
-                queries.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
-                queries.pNext = &structures;
-                structures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
-                structures.pNext = &textures;
-                textures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES;
-                textures.pNext = &addresses;
-                addresses.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES;
-            }
-            RayFeatures(const RayFeatures&) = delete;
-            RayFeatures& operator=(const RayFeatures&) = delete;
-
-            [[nodiscard]] bool areEnough() const
-            {
-                return queries.rayQuery == VK_TRUE && structures.accelerationStructure == VK_TRUE && addresses.bufferDeviceAddress == VK_TRUE &&
-                       textures.descriptorBindingPartiallyBound == VK_TRUE && textures.shaderSampledImageArrayNonUniformIndexing == VK_TRUE;
-            }
-
-            // Only what's used here
-            void trim()
-            {
-                structures.accelerationStructureCaptureReplay = VK_FALSE;
-                structures.accelerationStructureIndirectBuild = VK_FALSE;
-                structures.accelerationStructureHostCommands = VK_FALSE;
-                structures.descriptorBindingAccelerationStructureUpdateAfterBind = VK_FALSE;
-                textures = {};
-                textures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES;
-                textures.pNext = &addresses;
-                textures.descriptorBindingPartiallyBound = VK_TRUE;
-                textures.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
-                addresses.bufferDeviceAddressCaptureReplay = VK_FALSE;
-                addresses.bufferDeviceAddressMultiDevice = VK_FALSE;
-            }
-        };
-
         bool isListed(const std::vector<VkExtensionProperties>& found, const char* pName)
         {
             CORE_ASSERT(pName != nullptr);
             return std::any_of(found.begin(), found.end(), [pName](const VkExtensionProperties& extension) { return std::strcmp(extension.extensionName, pName) == 0; });
+        }
+
+        // Only once each, as some are for several things
+        void addName(std::vector<const char*>& names, const char* pName)
+        {
+            CORE_ASSERT(pName != nullptr);
+            if (std::none_of(names.begin(), names.end(), [pName](const char* pOther) { return std::strcmp(pOther, pName) == 0; }))
+            {
+                names.push_back(pName);
+            }
         }
 
         VKAPI_ATTR VkBool32 VKAPI_CALL passOnMistake(VkDebugUtilsMessageSeverityFlagBitsEXT, VkDebugUtilsMessageTypeFlagsEXT,
@@ -191,7 +160,7 @@ namespace renderer
             VkApplicationInfo app{};
             app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
             app.pEngineName = "CppTemplate";
-            app.apiVersion = VK_API_VERSION_1_1;
+            app.apiVersion = getUpscalerExtensions().empty() ? VK_API_VERSION_1_1 : VK_API_VERSION_1_3; // Older Vulkans take that too
             VkInstanceCreateInfo info{};
             info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
             info.pApplicationInfo = &app;
@@ -246,6 +215,11 @@ namespace renderer
             if (properties.apiVersion < VK_API_VERSION_1_1 || !findQueue(card, family))
             {
                 return 0;
+            }
+            const char* pWanted = SDL_getenv(CARD_CHOICE);
+            if (pWanted != nullptr && SDL_strcasestr(properties.deviceName, pWanted) != nullptr)
+            {
+                return 5;
             }
             switch (properties.deviceType)
             {
@@ -309,6 +283,7 @@ namespace renderer
             CORE_ASSERT(count > 0);
             names.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
             std::copy_if(SHARING_DEVICE.begin(), SHARING_DEVICE.end(), std::back_inserter(names), [&found](const char* pName) { return isListed(found, pName); });
+            gpu.hasSmallNumbers = isListed(found, "VK_EXT_shader_float8");
             gpu.hasDensity = isListed(found, VK_EXT_FRAGMENT_DENSITY_MAP_EXTENSION_NAME);
             if (gpu.hasDensity)
             {
@@ -321,17 +296,14 @@ namespace renderer
             }
             // Phones and headsets that have them are still far too slow
             gpu.hasRays = !core::IS_ANDROID && std::all_of(RAYS.begin(), RAYS.end(), [&found](const char* pName) { return isListed(found, pName); });
+            for (const char* pName : getUpscalerExtensions())
+            {
+                if (isListed(found, pName))
+                {
+                    addName(names, pName);
+                }
+            }
             return true;
-        }
-
-        VkPhysicalDeviceFeatures keepUsed(const VkPhysicalDeviceFeatures& all, bool hasRays)
-        {
-            VkPhysicalDeviceFeatures used{};
-            used.samplerAnisotropy = all.samplerAnisotropy;
-            used.fillModeNonSolid = all.fillModeNonSolid;
-            used.textureCompressionBC = all.textureCompressionBC;
-            used.shaderInt64 = hasRays ? VK_TRUE : VK_FALSE;
-            return used;
         }
 
         bool connect(const std::vector<const char*>& names, const VkPhysicalDeviceFeatures2& features)
@@ -360,42 +332,17 @@ namespace renderer
             {
                 return false;
             }
-            VkPhysicalDeviceFragmentDensityMapFeaturesEXT density{};
-            density.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_DENSITY_MAP_FEATURES_EXT;
-            VkPhysicalDeviceMultiviewFeatures multiview{};
-            multiview.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTIVIEW_FEATURES;
-            RayFeatures rays;
-            density.pNext = gpu.hasRays ? &rays.queries : nullptr;
-            multiview.pNext = gpu.hasDensity ? (void*)&density : density.pNext;
-            VkPhysicalDeviceFeatures2 features{};
-            features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-            features.pNext = &multiview;
-            VkPhysicalDeviceTimelineSemaphoreFeatures sharing{}; // Headsets' software waits for pictures with it
-            sharing.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES;
-            if (std::any_of(names.begin(), names.end(), [](const char* pName) { return std::strcmp(pName, VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME) == 0; }))
-            {
-                sharing.pNext = &multiview;
-                features.pNext = &sharing;
-            }
-            gpu.vk.getPhysicalDeviceFeatures2(gpu.card, &features);
-            gpu.canDrawBothEyes = multiview.multiview == VK_TRUE;
-            gpu.hasDensity = gpu.hasDensity && density.fragmentDensityMap == VK_TRUE && density.fragmentDensityMapNonSubsampledImages == VK_TRUE;
-            multiview.multiviewGeometryShader = VK_FALSE;
-            multiview.multiviewTessellationShader = VK_FALSE;
-            density.fragmentDensityMapDynamic = VK_FALSE;
-            gpu.hasRays = gpu.hasRays && rays.areEnough() && features.features.shaderInt64 == VK_TRUE;
-            features.features = keepUsed(features.features, gpu.hasRays);
+            Features features;
+            features.read(names, gpu.hasDensity, gpu.hasRays);
+            gpu.canDrawBothEyes = features.canDrawBothEyes();
+            gpu.hasDensity = features.hasDensity();
+            gpu.hasRays = features.hasRays();
+            features.trim();
             if (gpu.hasRays)
             {
-                rays.trim();
-                names.insert(names.end(), RAYS.begin(), RAYS.end());
+                std::for_each(RAYS.begin(), RAYS.end(), [&names](const char* pName) { addName(names, pName); });
             }
-            else
-            {
-                density.pNext = nullptr;
-                multiview.pNext = gpu.hasDensity ? &density : nullptr;
-            }
-            if (!connect(names, features))
+            if (!connect(names, features.get()))
             {
                 return false;
             }

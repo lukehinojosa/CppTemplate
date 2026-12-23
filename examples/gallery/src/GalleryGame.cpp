@@ -305,7 +305,7 @@ void GalleryGame::onRenderOffscreen()
     mLighting.renderShadows({}, [this]() { drawSolids(&mLighting.getCasterFrustum()); });
     const bool hasNooks = getQuality().hasNooks && isOn(Part::NOOKS);
     mLighting.renderNooks(hasNooks ? getMainView() : engine::View{}, [this]() { drawSolids(&mLighting.getCasterFrustum()); });
-    mLighting.renderRays(getMainView(), [this]() { drawSolids(&mLighting.getCasterFrustum()); });
+    mLighting.renderRays(getDrawnView(), [this]() { drawSolids(&mLighting.getCasterFrustum()); });
     if (isOn(Part::PATHS))
     {
         mLighting.renderPaths(getMainView(), [this]() { drawSolids(&mLighting.getCasterFrustum()); });

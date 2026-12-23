@@ -2,6 +2,7 @@
 
 graphics:
   quality: high # low, medium or high
+  upscaler: none # automatic, dlss, xess or fsr make up what a lower resolution leaves out (Windows with Vulkan); "resolution: 0.67" here goes well with it
   auto_resolution: true # draws less sharply while the graphics card can't keep up
 
 # What it's like to begin with. The panel changes all of it.

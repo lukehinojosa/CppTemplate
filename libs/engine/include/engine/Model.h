@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -61,6 +62,7 @@ namespace engine
         [[nodiscard]] bool isSolid(std::size_t part) const; // With nothing to see through
         void getCorners(std::size_t part, std::vector<Vector3>& corners) const; // Three for each triangle, in place
         void drawMeshes(const Animator* pAnimator, const Matrix& transform, const Shader& shader, Color tint) const;
+        void drawPart(std::size_t part, std::span<const Matrix> bones, const Matrix& transform, const Shader& shader, Color tint, PartMarks marks) const;
         // Gives a mesh to the rays in place of drawing it
         void gatherPart(std::size_t part, const Animator* pAnimator, const Matrix& transform, Color tint, PartMarks marks) const;
 

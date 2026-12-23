@@ -22,6 +22,8 @@ int main()
     settings.vr = config.get("vr.enabled", settings.vr);
     settings.vrFillsFrames = config.get("vr.space_warp", settings.vrFillsFrames);
     settings.vrFrameRate = config.get("vr.frame_rate", settings.vrFrameRate);
+    settings.quality.resolution = config.get("graphics.resolution", settings.quality.resolution);
+    settings.quality.upscaler = engine::findUpscaler(config.get<std::string>("graphics.upscaler", ""), settings.quality.upscaler);
     settings.quality.autoResolution = config.get("graphics.auto_resolution", settings.quality.autoResolution);
     Start start;
     start.height = config.get("start.height", start.height);

@@ -186,9 +186,24 @@ mSky.draw(getView(), mLighting.sun.direction, mLighting.fog);
 
 Newer graphics cards can follow rays of light through the scene. It needs our own Vulkan renderer (see [Direct3D 12 and Vulkan](#direct3d-12-and-vulkan)), the usual one on Windows and Linux, and an NVIDIA RTX, AMD RX 6000 or Intel Arc card, or later. Everywhere else nothing changes, and `Lighting::canFollowRays()` says which it is.
 
-- `Lighting::rays` turns on shadows that are sharp up close and softer further away, reflections of everything wherever it is, and light thrown from one thing onto another as it happens. Call `renderRays()` each frame with the same function as `renderShadows()`. In the playground and the sandbox it's `graphics.rays` in the settings file, and in the gallery it's key 8.
+- `Lighting::rays` turns on shadows that are sharp up close and softer further away, reflections of everything wherever it is, and light thrown from one thing onto another as it happens. Call `renderRays(getDrawnView(), ...)` each frame with the same function as `renderShadows()`. In the playground and the sandbox it's `graphics.rays` in the settings file, and in the gallery it's key 8.
 - On a laptop's RTX 3060, the gallery at 1280 x 720 takes 5 to 7 ms of graphics time with all three, against 1 to 2 ms without.
 - **Path tracing** (`renderPaths()` and `drawPaths()`, key 9 in the gallery) follows light through every bounce, the way film studios do it. The picture starts grainy and is clean after a few seconds of nothing moving, so it's for stills and for seeing how close the quicker ways come.
+
+### DLSS, XeSS and FSR
+
+These draw the 3D scene smaller than it's shown and make the rest out of the frames before, which looks far better than stretching it. They also smooth edges, in place of `edgeSamples`. They work in Windows games with our own Vulkan renderer, in a window or a headset. `graphics.upscaler` in the settings file is `none` at first, and players can change it too:
+
+- `automatic` picks the one from whoever made the graphics card: `dlss` for NVIDIA RTX, `xess` for Intel, and `fsr` for the rest. One that doesn't work on the card falls back to one that does, and `getUpscaler()` says which is in use. Menus only offer DLSS on cards made for it.
+- `graphics.resolution` (or the player's `resolution`) says how small to draw it: 0.67 each way is a good start, 0.5 is the least, and 1 only smooths edges. `auto_resolution` still lowers it while frames are late.
+- They take time of their own: at 1920x1080 on an RTX 3060 laptop, about 3 ms a frame for FSR, 5.5 for DLSS and 6 for XeSS. So they pay when each pixel takes long. The sandbox with ray tracing goes from about 14.6 ms to 7.4 with DLSS at 0.5, or 6.2 with FSR. The outdoors and grass examples are quicker without there. In a headset the finished pictures are far larger: at 2688x2880 for each eye, DLSS or FSR brings the grass example from about 7 ms to 24 to 30 on that laptop, so leave them off there without a much faster card.
+- DLSS uses its newest model, which stays sharper as the camera moves, on cards that work with 8-bit numbers. On others it would take about 25 ms.
+- FSR 4 needs a Radeon RX 6000 or later and a recent driver, and FSR 3.1 is used on everything else. FSR 4 hasn't been tried here.
+- Things that move are followed when they're drawn with `drawMesh` or as models. What only moves in a shader, such as leaves and grass in the wind, particles and text in the world, can look softer while it moves. Split screen is drawn without upscaling.
+- A shader that looks something up by `SV_Position` in a picture made for the screen has to take `View::shift` off first, as each frame is drawn a different part of a pixel aside. `CloudSky.cpp` does.
+- `TEMPLATE_GRAPHICS_CARD=Radeon` in the environment picks the graphics card with that in its name, for trying another in the same computer.
+- `TEMPLATE_UPSCALERS=OFF` when configuring leaves them out. Otherwise CMake downloads them once, and a packaged game is about 170 MB larger.
+- **Before giving a game to players,** read the three licences, which packages include. NVIDIA's asks for its logo on the splash screen and in the credits, and to be told before a commercial game comes out. DLSS also sends NVIDIA some facts about how it's used, such as the program's name, the graphics card and the picture's size.
 
 ## Animated models
 
@@ -488,7 +503,7 @@ words:
 
 What a setting does and how a menu shows it are kept apart, so a settings menu can look and be laid out in any way.
 
-`getSettings()` in a game or scene has what the player can change, by name. These are in every game, and take effect as soon as they change: `window_mode` (a window, borderless or fullscreen), `monitor`, `frame_rate`, `quality`, `resolution`, `field_of_view`, `volume`, `music`, `effects`, `voices`, `surroundings`, `menu_sounds` and `rumble`. In code they're in `engine::setting::`. One that can't be changed where the game is running, such as the monitor in a browser, isn't there. Add the game's own in `onInit()`, with what each is until the player changes it:
+`getSettings()` in a game or scene has what the player can change, by name. These are in every game, and take effect as soon as they change: `window_mode` (a window, borderless or fullscreen), `monitor`, `frame_rate`, `quality`, `resolution`, `upscaler`, `field_of_view`, `volume`, `music`, `effects`, `voices`, `surroundings`, `menu_sounds` and `rumble`. In code they're in `engine::setting::`. One that can't be changed where the game is running, such as the monitor in a browser, isn't there. Add the game's own in `onInit()`, with what each is until the player changes it:
 
 ```cpp
 getSettings().addSwitch("subtitles", true);

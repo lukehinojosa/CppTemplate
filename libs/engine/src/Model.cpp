@@ -5,6 +5,7 @@
 #include <span>
 
 #include "ModelData.h"
+#include "MovedMeshes.h"
 #include "RayScene.h"
 #include "RaylibResources.h"
 #include "SurfaceValues.h"
@@ -136,6 +137,11 @@ namespace engine
             gatherPart(part, nullptr, transform, tint, marks);
             return;
         }
+        drawPart(part, {}, transform, shader, tint, marks);
+    }
+
+    void Model::drawPart(std::size_t part, std::span<const Matrix> bones, const Matrix& transform, const Shader& shader, Color tint, PartMarks marks) const
+    {
         const ::Model& model = mpData->model;
         const ::Material& from = model.materials[model.meshMaterial[part]];
         CORE_ASSERT(from.maps != nullptr);
@@ -149,7 +155,12 @@ namespace engine
         const Shader* pShader = pickShader(&shader, surface);
         material.shader = toRaylib(pShader);
         sendSurface(pShader, surface);
-        DrawMesh(model.meshes[part], material, model.transform * transform);
+        const Matrix place = model.transform * transform;
+        if (MovedMeshes* pMoved = MovedMeshes::getNoting())
+        {
+            pMoved->add(model.meshes[part], place, bones);
+        }
+        DrawMesh(model.meshes[part], material, place);
     }
 
     void Model::gatherPart(std::size_t part, const Animator* pAnimator, const Matrix& transform, Color tint, PartMarks marks) const
@@ -194,7 +205,10 @@ namespace engine
             if (isAnimated)
             {
                 const Moves moves = pickMoves(*pAnimator, mpData->bones[i]);
-                sendBones(shader, std::span<const Matrix>(moves.data(), mpData->bones[i].size()));
+                const std::span<const Matrix> bent(moves.data(), mpData->bones[i].size());
+                sendBones(shader, bent);
+                drawPart(i, bent, transform, shader, tint, {});
+                continue;
             }
             drawPart(i, transform, shader, tint);
         }

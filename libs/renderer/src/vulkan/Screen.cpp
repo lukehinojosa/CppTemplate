@@ -384,16 +384,14 @@ namespace renderer
         if (isSeen)
         {
             VkCommandBuffer commands = gpu.current.screen;
+            beginTimedScreen(commands);
             if (!drawToScreen(commands))
             {
                 copyToScreen(commands);
             }
         }
         endPass();
-        if (gpu.endingTimer != 0)
-        {
-            writeEndingTimer(isSeen ? gpu.current.screen : draws());
-        }
+        finishTimer(isSeen ? gpu.current.screen : VK_NULL_HANDLE);
         if (openBatch())
         {
             gpu.current.isFrame = true;

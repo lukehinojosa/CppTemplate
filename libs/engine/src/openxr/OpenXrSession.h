@@ -50,8 +50,8 @@ namespace engine::openxr
         [[nodiscard]] bool findPose(XrSpace space, Pose& pose) const;
         [[nodiscard]] bool findHead(Pose& pose) const { return findPose(mHeadSpace, pose); }
 
-        // Whether a panel can be shown the right way up
-        [[nodiscard]] bool canShowPanel() const { return !mIsPanelFlipped || mCanFlipLayers; }
+        // Whether the headset turns the panel the right way up, or it has to be drawn that way
+        [[nodiscard]] bool flipsPanel() const { return mCanFlipLayers && getPictureRules().startsAtTop; }
 
         // Whether the headset can make every other frame by itself
         [[nodiscard]] bool canFillFrames() const { return mCanFillFrames; }
@@ -71,7 +71,6 @@ namespace engine::openxr
         bool mCanSmoothLayers = false; // Has the headset take more care over layers it shrinks
         bool mCanFlipLayers = false;
         bool mCanFillFrames = false;
-        bool mIsPanelFlipped = getPictureRules().startsAtTop; // As pictures are drawn with their bottom row first
         XrSystemId mSystem = XR_NULL_SYSTEM_ID;
         XrSession mSession = XR_NULL_HANDLE;
         XrSpace mPlayerSpace = XR_NULL_HANDLE;

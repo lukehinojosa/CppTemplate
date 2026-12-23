@@ -63,7 +63,7 @@ namespace engine
         virtual void beginFrame(HeadsetFrame& frame) = 0;
         // Somewhere to draw the menus' panel by itself, where the headset can then show it at its screens' full
         // sharpness. Comes before openEyes(). False when it has to be drawn along with the world.
-        [[nodiscard]] virtual bool openPanel(int, int, RenderTexture2D&) { return false; }
+        [[nodiscard]] virtual bool openPanel(int, int, PanelTarget&) { return false; }
         // In the player's own space. The eyes' pictures need a hole there for it to show through.
         virtual void placePanel(const PanelDrawn&) {}
 

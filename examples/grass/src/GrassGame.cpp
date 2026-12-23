@@ -20,6 +20,7 @@ namespace
 {
     constexpr float EDGE = 95.0f;
     constexpr float FARTHEST_BLADES = 100.0f;
+    constexpr float A_THOUSAND = 1000.0f;
     constexpr float LOWEST_EYE = 0.03f; // Low enough to look through the blades
 }
 
@@ -71,6 +72,13 @@ void GrassGame::addHud()
     mDensity = mHud.addSlider(mPanel, "Blades", { 1000.0f, engine::Grass::MOST_DENSITY, 1000.0f, 0, " a square metre" }, mStart.density);
     const float bladeReach = mStart.bladeReach > 0.0f ? mStart.bladeReach : std::min(getQuality().grassReach, FARTHEST_BLADES);
     mBladeReach = mHud.addSlider(mPanel, "Blades reach out to", { 5.0f, FARTHEST_BLADES, 1.0f, 0, " m" }, bladeReach);
+    const float bladeWidth = mStart.bladeWidth > 0.0f ? mStart.bladeWidth : getQuality().grassSize;
+    mBladeWidth = mHud.addSlider(mPanel, "Blades as wide as", { 1.0f, 4.0f, 0.25f, 2, " real ones" }, bladeWidth);
+    const float mostBlades = (float)(mStart.mostBlades > 0 ? mStart.mostBlades : getQuality().grassMost) / A_THOUSAND;
+    mMostBlades = mHud.addSlider(mPanel, "Most blades at once", { 50.0f, 4000.0f, 10.0f, 0, " thousand" }, mostBlades);
+    mShine = mHud.addSwitch(mPanel, "Shine on blades", mStart.light.hasShine);
+    mSoftShadows = mHud.addSwitch(mPanel, "Soft shadows on blades", mStart.light.hasSoftShadows);
+    mNooks = mHud.addSwitch(mPanel, "Nooks darken blades", mStart.light.hasNooks);
     mBend = mHud.addSlider(mPanel, "Curving over", { 0.0f, 100.0f, 5.0f, 0, "%" }, 30.0f);
     mDryness = mHud.addSlider(mPanel, "Dry", { 0.0f, 100.0f, 5.0f, 0, "%" }, 25.0f);
     mSpeed = mHud.addSlider(mPanel, "Wind", { 0.0f, 30.0f, 0.5f, 1, " m/s" }, mStart.wind);
@@ -126,6 +134,9 @@ void GrassGame::readHud()
     grass.height = mHud.getValue(mHeight) / 100.0f;
     grass.density = mHud.getValue(mDensity);
     grass.reach = mHud.getValue(mBladeReach);
+    grass.size = mHud.getValue(mBladeWidth);
+    grass.most = (int)std::lround(mHud.getValue(mMostBlades) * A_THOUSAND);
+    mLighting.grassLight = { .hasShine = mHud.isOn(mShine), .hasSoftShadows = mHud.isOn(mSoftShadows), .hasNooks = mHud.isOn(mNooks) };
     grass.bend = mHud.getValue(mBend) / 100.0f;
     const float dryness = mHud.getValue(mDryness) / 100.0f;
     if (dryness != grass.dryness)
@@ -218,8 +229,6 @@ void GrassGame::onRenderOffscreen()
     mLighting.shadowCascades = quality.shadowCascades;
     mLighting.softShadows = quality.softShadows;
     mField.getGrass().settings.share = quality.grass;
-    mField.getGrass().settings.size = quality.grassSize;
-    mField.getGrass().settings.most = quality.grassMost;
     mField.getFlatGrass().settings.mostSteps = quality.raiseSteps;
     // Tufts widen with the circle, and headsets go without as they cost more than they add there
     mField.getFlatGrass().settings.uprightReach = quality.uprightReach * mHud.getValue(mReach) / quality.raiseReach;

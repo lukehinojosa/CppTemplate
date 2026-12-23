@@ -27,6 +27,11 @@ int main()
     start.height = config.get("start.height", start.height);
     start.density = config.get("start.density", start.density);
     start.bladeReach = config.get("start.blade_reach", start.bladeReach);
+    start.bladeWidth = config.get("start.blade_width", start.bladeWidth);
+    start.mostBlades = config.get("start.most_blades", start.mostBlades);
+    start.light.hasShine = config.get("start.shine", start.light.hasShine);
+    start.light.hasSoftShadows = config.get("start.soft_shadows", start.light.hasSoftShadows);
+    start.light.hasNooks = config.get("start.nooks", start.light.hasNooks);
     start.wind = config.get("start.wind", start.wind);
     start.time = config.get("start.time", start.time);
     start.x = config.get("start.x", start.x);

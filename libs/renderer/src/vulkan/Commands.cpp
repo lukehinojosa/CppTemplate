@@ -325,7 +325,11 @@ namespace renderer
         {
             return VK_NULL_HANDLE;
         }
-        device().current.hasDraws = true;
+        if (!device().current.hasDraws)
+        {
+            device().current.hasDraws = true;
+            beginTimedPart(device().current.draws);
+        }
         return device().current.draws;
     }
 
@@ -343,6 +347,10 @@ namespace renderer
             endPass();
         }
         const Batch& open = gpu.current;
+        if (gpu.isBatchOpen && open.hasDraws)
+        {
+            endTimedPart(open.draws);
+        }
         if (gpu.isBatchOpen && (open.hasCopies || open.hasDraws || open.hasScreen || open.isFrame))
         {
             gpu.isBatchOpen = false;

@@ -83,6 +83,10 @@ namespace engine
         void endWorld() const;
         // Draws the panel, the pointer and the controllers into the view being drawn
         void draw(const Headset& headset) const;
+        // Whether the eyes have a hole where the headset shows the panel by itself, so other places have to draw it behind
+        [[nodiscard]] bool isApart() const { return mIsApart && mIsDrawn; }
+        // Draws only the panel, for showing behind an eye's picture
+        void drawBehind(const Headset& headset) const;
 
         // Whether the hand is on a menu or holding the panel, so its trigger, grip and stick aren't for the game
         [[nodiscard]] bool isUsing(Hand hand) const { return hand == mPointing ? mIsOnMenu || mIsHolding || mPart != PanelPart::NONE : mIsStretching; }
@@ -114,6 +118,7 @@ namespace engine
 
         TargetHandle mLayer{}; // For when the headset has nowhere to draw it
         TargetHandle mDrawn{}; // What this frame's went into
+        bool mStartsAtTop = false; // How that's stored
         bool mIsApart = false; // Whether the headset shows it by itself
         PanelPlace mPlace;
         Vector2 mSize{};

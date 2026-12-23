@@ -136,11 +136,10 @@ namespace engine
                 return picture;
             }
 
-            // Only on a headset by itself, as the many kinds of VR software on computers haven't been tried with it
-            [[nodiscard]] bool openPanel(int width, int height, RenderTexture2D& target) override
+            [[nodiscard]] bool openPanel(int width, int height, PanelTarget& panel) override
             {
                 CORE_ASSERT(width > 0 && height > 0);
-                return core::IS_ANDROID && mSession.canShowPanel() && mSession.shouldDraw() && mPanel.open(mSession.getSession(), width, height, target);
+                return mSession.shouldDraw() && mPanel.open(mSession, width, height, panel);
             }
 
             void placePanel(const PanelDrawn& panel) override

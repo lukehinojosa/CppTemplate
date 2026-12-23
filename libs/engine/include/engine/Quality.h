@@ -64,9 +64,9 @@ namespace engine
         RayParts rays; // For Lighting::rays. Off at every level, as few graphics cards do them quickly.
         bool softShadows = true; // For Lighting::softShadows
         float grass = 1.0f; // For GrassSettings::share
-        float grassReach = 1000.0f; // For GrassSettings::farthest
-        float grassSize = 1.0f; // For GrassSettings::size
-        int grassMost = 4000000; // For GrassSettings::most
+        float grassReach = 28.0f; // For GrassSettings::farthest
+        float grassSize = 2.0f; // For GrassSettings::size
+        int grassMost = 110000; // For GrassSettings::most. Past about twice that, a headset's chip slows down many times over.
         bool grassTufts = true; // For GrassSettings::tufts
         int raiseSteps = 48; // For Surface::Raised::mostSteps
         float raiseReach = 24.0f; // For Surface::Raised::reach

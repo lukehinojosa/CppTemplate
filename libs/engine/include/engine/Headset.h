@@ -66,6 +66,13 @@ namespace engine
         bool startsAtTop = false; // Its top row is stored first, and it's measured from there
     };
 
+    // Somewhere to draw the panel with the menus by itself
+    struct PanelTarget
+    {
+        TargetHandle target{};
+        bool startsAtTop = false; // As in EyePicture
+    };
+
     // Where the player's own space sits in the world
     struct PlayerSpace
     {
@@ -155,9 +162,9 @@ namespace engine
         void setShowControllers(bool show) { mShowControllers = show; }
         [[nodiscard]] bool showsControllers() const { return mShowControllers; }
 
-        // Has a Quest show the panel with the menus by itself, as sharp as its screens, rather than as part of the
-        // scene. It's on unless turned off, which saves about a millisecond a frame and can leave a busy scene sharper.
-        // Other headsets ignore it.
+        // Has the headset show the panel with the menus by itself, as sharp as its screens, rather than as part of the
+        // scene. It's on unless turned off, which saves a Quest about a millisecond a frame and can leave a busy scene sharper.
+        // Browsers ignore it.
         void setSharpPanel(bool isSharp) { mIsPanelSharp = isSharp; }
         [[nodiscard]] bool isPanelSharp() const { return mIsPanelSharp; }
 
@@ -200,7 +207,7 @@ namespace engine
 
         // Somewhere to draw the panel with the menus so that the headset shows it by itself, as sharp as its screens.
         // False where it has to be drawn along with the world.
-        [[nodiscard]] bool openPanel(int width, int height, TargetHandle& target);
+        [[nodiscard]] bool openPanel(int width, int height, PanelTarget& panel);
         // Once it's been drawn
         void placePanel(const PanelDrawn& panel);
 

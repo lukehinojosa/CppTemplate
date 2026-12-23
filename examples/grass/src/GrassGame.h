@@ -17,6 +17,9 @@ struct Start
     float height = 10.0f; // Centimetres
     float density = 30000.0f;
     float bladeReach = 0.0f; // Metres, or 0 for what suits the quality
+    float bladeWidth = 0.0f; // Times as wide as real ones, or 0 for what suits the quality
+    int mostBlades = 0; // Drawn at once, or 0 for what suits the quality
+    engine::GrassLight light;
     float wind = 5.0f;
     float time = 15.0f; // Hours
     float x = 0.0f;
@@ -71,6 +74,11 @@ private:
     ui::Id mHeight = ui::ROOT;
     ui::Id mDensity = ui::ROOT;
     ui::Id mBladeReach = ui::ROOT;
+    ui::Id mBladeWidth = ui::ROOT;
+    ui::Id mMostBlades = ui::ROOT;
+    ui::Id mShine = ui::ROOT;
+    ui::Id mSoftShadows = ui::ROOT;
+    ui::Id mNooks = ui::ROOT;
     ui::Id mBend = ui::ROOT;
     ui::Id mDryness = ui::ROOT;
     ui::Id mSpeed = ui::ROOT;

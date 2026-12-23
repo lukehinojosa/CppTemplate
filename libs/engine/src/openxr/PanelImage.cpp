@@ -33,20 +33,21 @@ namespace engine::openxr
         CORE_ASSERT(mFramebuffers.empty());
     }
 
-    bool PanelImage::create(XrSession session, int width, int height)
+    bool PanelImage::create(const OpenXrSession& session, int width, int height)
     {
         CORE_ASSERT(width > 0 && height > 0);
         unload();
         mWidth = width;
         mHeight = height;
-        const int64_t format = chooseFormat(session);
+        mStartsAtTop = getPictureRules().startsAtTop && !session.flipsPanel();
+        const int64_t format = chooseFormat(session.getSession());
         if (format == 0)
         {
             return false;
         }
         XrSwapchainCreateInfo info = describePictures(format, (uint32_t)width, (uint32_t)height);
         info.mipCount = SMALLER_COPIES + 1;
-        if (!mSwapchain.create(session, info))
+        if (!mSwapchain.create(session.getSession(), info))
         {
             return false;
         }
@@ -57,6 +58,10 @@ namespace engine::openxr
             {
                 return false;
             }
+            if (mStartsAtTop)
+            {
+                matchRows(framebuffer);
+            }
             (void)mFramebuffers.push(framebuffer); // Has as much room as the list of textures
         }
         CORE_ASSERT(!mFramebuffers.empty());
@@ -64,7 +69,7 @@ namespace engine::openxr
         return true;
     }
 
-    bool PanelImage::open(XrSession session, int width, int height, RenderTexture2D& target)
+    bool PanelImage::open(const OpenXrSession& session, int width, int height, PanelTarget& panel)
     {
         if (!CORE_ASSERT(width > 0 && height > 0) || mHasFailed)
         {
@@ -83,9 +88,10 @@ namespace engine::openxr
         {
             const std::size_t current = mSwapchain.getCurrent();
             CORE_ASSERT(current < mFramebuffers.size());
-            target = {};
-            target.id = mFramebuffers[current];
-            target.texture = { mSwapchain.getTextures()[current], mWidth, mHeight, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
+            panel = {};
+            panel.startsAtTop = mStartsAtTop;
+            panel.target.id = mFramebuffers[current];
+            panel.target.texture = { mSwapchain.getTextures()[current], mWidth, mHeight, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
         }
         return mIsOpen;
     }

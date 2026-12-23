@@ -9,6 +9,11 @@ start:
   height: 10 # Of the grass, in centimetres
   density: 30000 # Blades on each square metre, up to 200000: a lawn has about 30000, turf up to 200000
   blade_reach: 0 # How far away the last blades stand, in metres, or 0 for what suits the quality
+  blade_width: 0 # How many times as wide as real ones to draw blades, with fewer to match, or 0 for what suits the quality
+  most_blades: 0 # About how many to draw at once, such as 4000000 on a fast graphics card, or 0 for what suits the quality
+  shine: false # Blades glint in the sun and reflect the sky
+  soft_shadows: false # Shadows on blades have softer edges
+  nooks: false # Blades are darker where they meet things such as posts, where quality has nooks
   wind: 5 # Metres a second
   time: 15 # Hours, for where the sun is
   x: 0 # Where you stand, in metres from the middle of the field

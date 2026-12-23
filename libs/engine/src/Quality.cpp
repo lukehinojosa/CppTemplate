@@ -88,8 +88,6 @@ namespace engine
         quality.softShadows = quality.softShadows && level == QualityLevel::HIGH;
         constexpr std::array<float, 3> GRASS = { 0.35f, 0.6f, 1.0f };
         quality.grass = GRASS[(std::size_t)level];
-        quality.grassSize = platform::isTouchPrimary() ? 2.0f : 1.0f;
-        quality.grassMost = platform::isTouchPrimary() ? 110000 : 4000000; // Past about twice that, a headset's chip slows down many times over
         quality.grassTufts = !platform::isTouchPrimary(); // Cutting them out costs headsets more than it saves
         quality.raiseSteps = platform::isTouchPrimary() ? 10 : (level == QualityLevel::LOW ? 16 : 48);
         quality.raiseReach = platform::isTouchPrimary() ? 10.0f : (level == QualityLevel::LOW ? 12.0f : 24.0f);
@@ -99,7 +97,6 @@ namespace engine
         // Pages have less memory to keep the largest in
         quality.raisePictures = std::min(PICTURES[(std::size_t)level], core::IS_WEB ? 4096 : 8192);
         quality.raiseSize = platform::isTouchPrimary() ? 2.0f : 1.0f;
-        quality.grassReach = platform::isTouchPrimary() ? 28.0f : (level == QualityLevel::LOW ? 60.0f : 1000.0f);
         CORE_ASSERT(quality.level == level);
         CORE_ASSERT(quality.lightsAtOnce > 0);
         return quality;

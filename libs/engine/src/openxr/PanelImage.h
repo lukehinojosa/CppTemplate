@@ -20,7 +20,7 @@ namespace engine::openxr
         PanelImage(const PanelImage&) = delete;
         PanelImage& operator=(const PanelImage&) = delete;
 
-        [[nodiscard]] bool open(XrSession session, int width, int height, RenderTexture2D& target);
+        [[nodiscard]] bool open(const OpenXrSession& session, int width, int height, PanelTarget& panel);
         [[nodiscard]] bool isOpen() const { return mIsOpen; }
         // In the player's own space. Without this it isn't shown.
         void place(const Pose& pose, Vector2 size);
@@ -28,7 +28,7 @@ namespace engine::openxr
         [[nodiscard]] bool release(XrCompositionLayerQuad& layer);
 
     private:
-        [[nodiscard]] bool create(XrSession session, int width, int height);
+        [[nodiscard]] bool create(const OpenXrSession& session, int width, int height);
         void unload();
 
         Swapchain mSwapchain;
@@ -39,6 +39,7 @@ namespace engine::openxr
         Vector2 mSize{};
         bool mIsOpen = false;
         bool mIsPlaced = false;
+        bool mStartsAtTop = false; // How its pictures are stored
         bool mHasFailed = false; // Then it isn't tried again
     };
 }

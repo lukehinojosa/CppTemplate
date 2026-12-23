@@ -1,2 +1,2 @@
 #define HAS_MIST
-#include "grass_plain.hlsli"
+#include "grass.hlsli"

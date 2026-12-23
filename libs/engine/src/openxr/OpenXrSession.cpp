@@ -331,7 +331,7 @@ namespace engine::openxr
         if (pLayers != nullptr && pPanel != nullptr)
         {
             pPanel->space = mPlayerSpace;
-            settings.next = mIsPanelFlipped ? &flip : nullptr;
+            settings.next = flipsPanel() ? &flip : nullptr;
             pPanel->next = mCanSmoothLayers ? &settings : settings.next;
             layer.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
             (void)shown.push(reinterpret_cast<const XrCompositionLayerBaseHeader*>(pPanel)); // There's room for both

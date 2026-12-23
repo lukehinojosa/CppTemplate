@@ -411,7 +411,9 @@ namespace engine
         // The size of the window, so 2D drawing laid out for that fits. A hidden one still has to go somewhere.
         const int width = mIsDrawn ? std::max(1, GetScreenWidth()) : HIDDEN_SIZE;
         const int height = mIsDrawn ? std::max(1, GetScreenHeight()) : HIDDEN_SIZE;
-        mIsApart = mIsDrawn && headset.openPanel(width, height, mDrawn);
+        PanelTarget apart;
+        mIsApart = mIsDrawn && headset.openPanel(width, height, apart);
+        mStartsAtTop = mIsApart && apart.startsAtTop;
         if (!mIsApart && (mLayer.texture.width != width || mLayer.texture.height != height))
         {
             unload();
@@ -422,6 +424,10 @@ namespace engine
         if (!mIsApart)
         {
             mDrawn = mLayer;
+        }
+        else
+        {
+            mDrawn = apart.target;
         }
         CORE_ASSERT(mDrawn.id != 0);
         BeginTextureMode(mDrawn);
@@ -547,9 +553,24 @@ namespace engine
         BeginBlendMode(BLEND_CUSTOM_SEPARATE);
     }
 
+    void HeadsetPanel::drawBehind(const Headset& headset) const
+    {
+        if (!CORE_ASSERT(headset.isShown()) || !CORE_ASSERT(isApart()))
+        {
+            return;
+        }
+        rlDrawRenderBatchActive();
+        rlDisableDepthTest();
+        rlDisableBackfaceCulling();
+        drawPanel(toWorld(headset.getSpace(), getPanelPose(mPlace)));
+        rlDrawRenderBatchActive();
+        rlEnableBackfaceCulling();
+        rlEnableDepthTest();
+    }
+
     void HeadsetPanel::drawPanel(const Pose& panel) const
     {
-        CORE_ASSERT(!mIsApart);
+        CORE_ASSERT(mDrawn.id != 0);
         BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
         drawCorners(panel);
         EndBlendMode();
@@ -567,7 +588,7 @@ namespace engine
         for (const Vector2 corner : { Vector2{ 0.0f, 1.0f }, Vector2{ 1.0f, 1.0f }, Vector2{ 1.0f, 0.0f }, Vector2{ 0.0f, 0.0f } })
         {
             const Vector3 place = pointOn(panel, mSize, corner.x, corner.y);
-            rlTexCoord2f(corner.x, 1.0f - corner.y); // The GPU counts rows from the bottom
+            rlTexCoord2f(corner.x, mStartsAtTop ? corner.y : 1.0f - corner.y); // Usually the bottom row is stored first
             rlVertex3f(place.x, place.y, place.z);
         }
         rlEnd();

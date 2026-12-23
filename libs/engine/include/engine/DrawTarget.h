@@ -57,6 +57,7 @@ namespace engine
         graphics::Colors mColors = graphics::Colors::PLAIN;
     };
 
-    // Covers the window with part of a picture from the GPU, measured from its bottom left
-    void drawOverWindow(const TextureHandle& picture, Rectangle part, bool startsAtTop = false);
+    // Covers the window with part of a picture from the GPU, measured from its bottom left. What's there already can show
+    // through where the picture is see-through, with its colours already multiplied by how solid they are.
+    void drawOverWindow(const TextureHandle& picture, Rectangle part, bool startsAtTop = false, bool isSeeThrough = false);
 }

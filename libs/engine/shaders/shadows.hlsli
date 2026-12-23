@@ -64,8 +64,14 @@ float getOut(int which, float2 first)
     return max(over.x, over.y) * 2.0;
 }
 
-// The sun's shadow on level ground from a single look, for what's too small and too many for its edge to show
-float sunShadowSimply(float4 seenFromSun, float3 lightDir)
+// The same every frame for each pixel, but different from its neighbours
+float getPixelTurn(float2 pixel)
+{
+    return frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+}
+
+// The sun's shadow on level ground, for what's too small and too many for its edge to show much, such as blades of grass
+float sunShadowOnMany(float4 seenFromSun, float3 lightDir, float2 pixel)
 {
     const float3 first = seenFromSun.xyz / seenFromSun.w * 0.5 + 0.5;
     if (shadowsEnabled == 0 || shadowCount == 0 || first.z > 1.0)
@@ -74,8 +80,20 @@ float sunShadowSimply(float4 seenFromSun, float3 lightDir)
     }
     const float usable = 1.0 - 2.0 * MOST_REACH * shadowTexel;
     const float nearest = getOut(0, first.xy);
-    const int which = nearest >= usable && shadowCount > 1 ? 1 : 0;
-    const float far = which == 0 ? nearest : getOut(1, first.xy);
+    int which = nearest >= usable && shadowCount > 1 ? 1 : 0;
+    float far = which == 0 ? nearest : getOut(1, first.xy);
+#ifdef HAS_CHOICES
+    if (far >= usable && shadowCount > 2)
+    {
+        which = 2;
+        far = getOut(2, first.xy);
+    }
+    if (far >= usable && shadowCount > 3)
+    {
+        which = 3;
+        far = getOut(3, first.xy);
+    }
+#endif
     if (far >= usable)
     {
         return 0.0;
@@ -84,14 +102,24 @@ float sunShadowSimply(float4 seenFromSun, float3 lightDir)
     const float slope = min(sqrt(max(1.0 - lightDir.y * lightDir.y, 0.0)) / max(lightDir.y, 1e-3), MOST_SLOPE);
     const float bias = shadowTexelDepth / area.x * (2.0 + 2.5 * slope);
     const float3 place = float3((first.xy - 0.5) * area.x + 0.5 + area.yz, first.z - bias);
-    const float hidden = 1.0 - isLit(place, 0.0, float2(which % 2, which / 2));
+    const float2 corner = float2(which % 2, which / 2);
+    float hidden = 0.0;
+#ifdef HAS_CHOICES
+    if (grassHasSoftShadows != 0)
+    {
+        const float turn = getPixelTurn(pixel);
+        for (int i = 0; i < 3; i++)
+        {
+            const float angle = (i + turn) * 2.0943951;
+            hidden += (1.0 - isLit(place, float3(float2(cos(angle), sin(angle)) * 0.75 * shadowTexel, 0.0), corner)) / 3.0;
+        }
+    }
+    else
+#endif
+    {
+        hidden = 1.0 - isLit(place, 0.0, corner);
+    }
     return which + 1 < shadowCount ? hidden : hidden * saturate((usable - far) / CASCADE_BLEND);
-}
-
-// The same every frame for each pixel, but different from its neighbours
-float getPixelTurn(float2 pixel)
-{
-    return frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
 }
 
 // Spread evenly over a disc of radius 1, turned for each pixel

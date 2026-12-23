@@ -57,6 +57,12 @@ cbuffer Uniforms : register(b0, space3)
 #ifdef IS_RAISED
 #include "raised_values.hlsli"
 #endif
+#ifdef HAS_CHOICES
+    int grassShines;
+    int grassHasNooks;
+    int grassHasLampShadows;
+    int grassHasSoftShadows;
+#endif
     float3 viewPos;
     int surfaceMaps;
     float3 viewForward;

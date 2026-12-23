@@ -45,6 +45,18 @@ namespace engine
         float atEye = 1.0f; // How much sunlight gets through where the eye is
     };
 
+    // What light does on blades of Grass besides falling on them from the sun, the sky and lamps. Each can be on by itself
+    // anywhere, and takes a little longer to draw.
+    struct GrassLight
+    {
+        bool hasShine = false; // Glints from the sun and lamps, and reflections of the sky
+        bool hasSoftShadows = false; // Softer edges to the sun's
+        bool hasLampShadows = false; // From lamps that cast them
+        bool hasNooks = false; // Darker where they meet things, from Lighting::renderNooks()
+
+        [[nodiscard]] bool isAny() const { return hasShine || hasSoftShadows || hasLampShadows || hasNooks; }
+    };
+
     // Lights surfaces the way real ones behave, from a sun with a shadow map, the surroundings, and up to MOST_LIGHTS
     // others that can cast shadows too. Each frame: renderShadows(...) in onRenderOffscreen() with a function that draws
     // everything solid. Then in onDraw3D(), apply(getView()) before anything lit.
@@ -82,6 +94,7 @@ namespace engine
         // and soften further away as real ones do, the softer the bigger the sun. Off gives crisp edges, as plain light
         // always has. Such as Quality::softShadows.
         bool softShadows = true;
+        GrassLight grassLight;
 
         RayParts rays; // See renderRays()
 
@@ -110,7 +123,15 @@ namespace engine
         const Shader& getAnimatedShader() const { return getShaders().animated; }
 
         // For Grass. It isn't loaded while shadows are made, as grass casts none, or before allowGrass().
-        const Shader& getGrassShader() const { return getShaders().grass; }
+        const Shader& getGrassShader() const
+        {
+            const Shaders& shaders = getShaders();
+            if (mHasRays && shaders.rayedGrass.isLoaded())
+            {
+                return shaders.rayedGrass;
+            }
+            return (grassLight.isAny() || !mIsPlain) && shaders.choiceGrass.isLoaded() ? shaders.choiceGrass : shaders.grass;
+        }
         // The same with parts cut out by its picture, such as tufts. It takes a while to load, so it's only loaded once this has
         // asked for it, at the next apply().
         const Shader& getCutGrassShader() const
@@ -289,6 +310,8 @@ namespace engine
             Shader grass; // Only where things are lit, and once there's some
             Shader cutGrass; // As grass, once something asks for it
             Shader raised; // As grass, once something needs it
+            Shader choiceGrass; // In place of grass, for what grassLight has on
+            Shader rayedGrass; // In place of grass while rays are followed
 
             [[nodiscard]] bool areLoaded() const { return plain.isLoaded() && instanced.isLoaded() && animated.isLoaded(); }
         };
@@ -315,6 +338,7 @@ namespace engine
         void choosePlain(const View& view);
         void loadRaised(Shaders& shaders, const char* pFragment) const;
         void loadGrass(Shaders& shaders, const char* pSolid, const char* pCut) const;
+        void loadRayedGrass();
         [[nodiscard]] static bool loadPlain(PlainShaders& made, const char* pSolid, const char* pHoled);
         void applyTo(Shaders& shaders, const View& view) const;
         void createShadowMap(int size, int count);

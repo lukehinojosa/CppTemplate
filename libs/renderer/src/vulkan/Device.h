@@ -237,9 +237,13 @@ namespace renderer
         bool isLost = false; // So does the surface
     };
 
+    // Counts only while the card has something of ours to do, not while it waits for a headset or a screen
     struct Timer
     {
         VkQueryPool queries = VK_NULL_HANDLE;
+        std::uint32_t parts = 0; // One for each batch it ran over
+        bool isInPart = false;
+        bool hasScreenPart = false;
         std::uint64_t batch = 0; // The one it ended in
     };
 
@@ -440,5 +444,11 @@ namespace renderer
     void closeScreen();
 
     // Timers.cpp
-    void writeEndingTimer(VkCommandBuffer commands);
+    // Around what a batch draws, while a timer runs
+    void beginTimedPart(VkCommandBuffer commands);
+    void endTimedPart(VkCommandBuffer commands);
+    // Around what's drawn straight onto the screen, once it's there to draw on
+    void beginTimedScreen(VkCommandBuffer commands);
+    // At the end of the frame. Without a screen to show it on, there are no commands for one.
+    void finishTimer(VkCommandBuffer screen);
 }

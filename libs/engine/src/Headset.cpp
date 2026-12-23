@@ -388,10 +388,10 @@ namespace engine
         return pad;
     }
 
-    bool Headset::openPanel(int width, int height, TargetHandle& target)
+    bool Headset::openPanel(int width, int height, PanelTarget& panel)
     {
         CORE_ASSERT(width > 0 && height > 0);
-        return mIsPanelSharp && isShown() && mpDevice->openPanel(width, height, target);
+        return mIsPanelSharp && isShown() && mpDevice->openPanel(width, height, panel);
     }
 
     void Headset::placePanel(const PanelDrawn& panel)

@@ -723,7 +723,7 @@ namespace engine
         mIsDrawingView = false;
     }
 
-    void Game::drawMirror(const EyePicture& picture)
+    void Game::drawMirror(const EyePicture& picture) const
     {
         const Rectangle& seen = picture.part;
         if (!CORE_ASSERT(seen.width > 0.0f && seen.height > 0.0f))
@@ -735,8 +735,18 @@ namespace engine
         CORE_ASSERT(window.width > 0.0f && window.height > 0.0f);
         const float scale = std::min(seen.width / window.width, seen.height / window.height);
         const Vector2 size = { window.width * scale, window.height * scale };
+        if (mPanel.isApart())
+        {
+            View behind = mViews[0]; // The left eye, but as much of it as the window shows
+            behind.target = {};
+            behind.area = window;
+            behind.projection = behind.projection * makeScale({ seen.width / size.x, seen.height / size.y, 1.0f });
+            beginView(behind, BLANK); // What shows through the eye is added to this
+            mPanel.drawBehind(mHeadset);
+            endView(behind);
+        }
         drawOverWindow(picture.texture,
-                       { seen.x + (seen.width - size.x) / 2.0f, seen.y + (seen.height - size.y) / 2.0f, size.x, size.y }, picture.startsAtTop);
+                       { seen.x + (seen.width - size.x) / 2.0f, seen.y + (seen.height - size.y) / 2.0f, size.x, size.y }, picture.startsAtTop, mPanel.isApart());
     }
 
     const View& Game::getView() const

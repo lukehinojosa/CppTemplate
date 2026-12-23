@@ -146,7 +146,7 @@ namespace engine
         drawOverWindow(mTexture, { edge, edge, (float)mWidth - edge * 2.0f, (float)mHeight - edge * 2.0f });
     }
 
-    void drawOverWindow(const Texture2D& picture, Rectangle part, bool startsAtTop)
+    void drawOverWindow(const Texture2D& picture, Rectangle part, bool startsAtTop, bool isSeeThrough)
     {
         if (!CORE_ASSERT(picture.id != 0) || !CORE_ASSERT(part.width > 0.0f && part.height > 0.0f))
         {
@@ -154,9 +154,17 @@ namespace engine
         }
         part.height *= startsAtTop ? 1.0f : -1.0f; // raylib's way of turning it the right way up
         rlDrawRenderBatchActive();
-        rlDisableColorBlend();
+        if (isSeeThrough)
+        {
+            BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
+        }
+        else
+        {
+            rlDisableColorBlend();
+        }
         DrawTexturePro(picture, part, getWindowArea(), {}, 0.0f, WHITE);
         rlDrawRenderBatchActive();
         rlEnableColorBlend();
+        EndBlendMode();
     }
 }

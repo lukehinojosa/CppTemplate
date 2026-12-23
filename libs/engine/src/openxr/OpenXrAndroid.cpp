@@ -1,4 +1,4 @@
-#include "OpenXrAndroid.h"
+#include "OpenXrSystem.h"
 
 #include <jni.h>
 
@@ -60,7 +60,7 @@ namespace engine::openxr
         }
     }
 
-    bool prepareAndroid(InstanceNeeds& needs)
+    bool prepareSystem(InstanceNeeds& needs)
     {
         static AndroidApp app;
         static XrInstanceCreateInfoAndroidKHR android{};

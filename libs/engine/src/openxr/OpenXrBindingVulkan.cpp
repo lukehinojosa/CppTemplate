@@ -5,20 +5,18 @@
 #include <string>
 #include <string_view>
 
-#include <jni.h>
 #include <raylib.h>
 
-#include <renderer/BothEyes.h>
 #include <renderer/Graphics.h>
 #include <renderer/Vulkan.h>
 
 #include <core/Assert.h>
+#include <core/Platform.h>
 
-#define XR_USE_PLATFORM_ANDROID
 #define XR_USE_GRAPHICS_API_VULKAN
 #include <openxr/openxr_platform.h>
 
-#include "OpenXrAndroid.h"
+#include "OpenXrSystem.h"
 #include "OpenXrTools.h"
 
 namespace engine::openxr
@@ -89,19 +87,26 @@ namespace engine::openxr
             {
                 return false;
             }
-            return CORE_ASSERT(card == vulkan.card) && renderer::canDrawBothEyes();
+            if (card != vulkan.card)
+            {
+                TraceLog(LOG_WARNING, "HEADSET: it's on another graphics card than the game");
+            }
+            return card == vulkan.card;
         }
     }
 
     bool prepareInstance(InstanceNeeds& needs)
     {
-        if (!prepareAndroid(needs))
+        if (!prepareSystem(needs))
         {
             return false;
         }
-        CORE_ASSERT(!needs.wishes.empty());
-        (void)needs.wishes.push(XR_FB_FOVEATION_VULKAN_EXTENSION_NAME);
-        (void)needs.wishes.push(XR_FB_COMPOSITION_LAYER_IMAGE_LAYOUT_EXTENSION_NAME);
+        if (core::IS_ANDROID) // They add to what only a headset by itself is asked for
+        {
+            CORE_ASSERT(!needs.wishes.empty());
+            (void)needs.wishes.push(XR_FB_FOVEATION_VULKAN_EXTENSION_NAME);
+            (void)needs.wishes.push(XR_FB_COMPOSITION_LAYER_IMAGE_LAYOUT_EXTENSION_NAME);
+        }
         return CORE_ASSERT(needs.extensions.push(XR_KHR_VULKAN_ENABLE_EXTENSION_NAME));
     }
 
@@ -177,6 +182,12 @@ namespace engine::openxr
         std::for_each(textures.begin(), textures.end(), [isUsed](unsigned int texture) { renderer::useDensity(texture, isUsed); });
     }
 
+    void matchRows(unsigned int framebuffer)
+    {
+        CORE_ASSERT(framebuffer != 0);
+        renderer::storeTopFirst(framebuffer);
+    }
+
     void finishDrawing(unsigned int texture)
     {
         CORE_ASSERT(texture != 0);
@@ -188,7 +199,8 @@ namespace engine::openxr
         PictureRules rules;
         // Ours are drawn as plain numbers but shown as sRGB, which Vulkan wants MUTABLE_FORMAT for. The Quest shows the
         // same picture without it, and takes a quarter longer with it.
-        rules.extraUsage = XR_SWAPCHAIN_USAGE_TRANSFER_SRC_BIT | XR_SWAPCHAIN_USAGE_TRANSFER_DST_BIT;
+        const XrSwapchainUsageFlags mutableFormat = core::IS_ANDROID ? 0 : XR_SWAPCHAIN_USAGE_MUTABLE_FORMAT_BIT;
+        rules.extraUsage = XR_SWAPCHAIN_USAGE_TRANSFER_SRC_BIT | XR_SWAPCHAIN_USAGE_TRANSFER_DST_BIT | mutableFormat;
         rules.foveation = XR_SWAPCHAIN_CREATE_FOVEATION_FRAGMENT_DENSITY_MAP_BIT_FB;
         rules.startsAtTop = true;
         return rules;

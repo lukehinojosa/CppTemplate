@@ -447,7 +447,7 @@ def install(adb, apk):
         sys.exit("Some Android tools are missing. Run python tools/android.py --get-tools, or install.bat on Windows.")
     apk = Path(apk)
     if not apk.exists():
-        sys.exit(f"{apk} doesn't exist yet. Build with the android preset first.")
+        sys.exit(f"{apk} doesn't exist yet. Build with the android-vulkan or android-opengl preset first.")
     package = re.search(r"\S+", run(tools / f"aapt2{EXE}", "dump", "packagename", apk))[0]
     print(f"Installing {apk.name}...", flush=True)
     result = subprocess.run([str(adb), "install", "-r", str(apk)], capture_output=True, text=True, errors="replace")

@@ -36,6 +36,8 @@ namespace engine::openxr
     void forgetTextures(const TextureList& textures);
     // Whether the headset wants their edges drawn less finely
     void useFoveation(const TextureList& textures, bool isUsed);
+    // Has what's drawn into a framebuffer of ours stored with its rows in the headset's order, so it only has to be copied
+    void matchRows(unsigned int framebuffer);
     // Has the card get on with what was drawn into one, which is about to be handed over
     void finishDrawing(unsigned int texture);
 

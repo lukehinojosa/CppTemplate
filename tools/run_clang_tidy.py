@@ -1,6 +1,6 @@
 """Runs clang-tidy over our own code, the second half of rule 10 in CODING_STANDARD.md.
 
-    python tools/run_clang_tidy.py build/windows-release [--clang-tidy <path>] [folders, such as libs/net]
+    python tools/run_clang_tidy.py build/windows-release-vulkan [--clang-tidy <path>] [folders, such as libs/net]
 
 The build folder must have been configured first. Findings inside other people's code are left out.
 """

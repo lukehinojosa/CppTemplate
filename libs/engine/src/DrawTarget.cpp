@@ -146,13 +146,13 @@ namespace engine
         drawOverWindow(mTexture, { edge, edge, (float)mWidth - edge * 2.0f, (float)mHeight - edge * 2.0f });
     }
 
-    void drawOverWindow(const Texture2D& picture, Rectangle part)
+    void drawOverWindow(const Texture2D& picture, Rectangle part, bool startsAtTop)
     {
         if (!CORE_ASSERT(picture.id != 0) || !CORE_ASSERT(part.width > 0.0f && part.height > 0.0f))
         {
             return;
         }
-        part.height = -part.height; // raylib's way of turning it the right way up
+        part.height *= startsAtTop ? 1.0f : -1.0f; // raylib's way of turning it the right way up
         rlDrawRenderBatchActive();
         rlDisableColorBlend();
         DrawTexturePro(picture, part, getWindowArea(), {}, 0.0f, WHITE);

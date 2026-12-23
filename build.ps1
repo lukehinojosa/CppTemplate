@@ -165,7 +165,7 @@ $game = if ($Sandbox) { 'sandbox' } elseif ($Physics2D) { 'physics2d' } elseif (
 if ($Package -and -not $Android)
 {
     # One file to give to players: a zip with the program and its files, or with a page for -Web
-    $preset = if ($Web) { 'web' } else { 'windows-package' }
+    $preset = if ($Web) { 'web' } else { 'windows-package-vulkan' }
     if (-not $Web)
     {
         Enter-Msvc (Join-Path $PSScriptRoot "build\$preset") | Out-Null
@@ -180,15 +180,15 @@ if ($Package -and -not $Android)
 if ($Android)
 {
     # cmake\AndroidToolchain.cmake finds the NDK, and the build makes an app beside each game's library
-    Invoke-Step 'Configure (Android)' { cmake --preset android @extraArgs }
-    Invoke-Step 'Build (Android)' { cmake --build --preset android }
+    Invoke-Step 'Configure (Android)' { cmake --preset android-opengl @extraArgs }
+    Invoke-Step 'Build (Android)' { cmake --build --preset android-opengl }
     $app = if ($Sandbox) { 'examples\sandbox\sandbox.apk' } elseif ($Physics2D) { 'examples\physics2d\physics2d.apk' } elseif ($Menus) { 'examples\menus\menus.apk' } else { 'app\app.apk' }
     Write-Host ""
-    Write-Host "Done. The apps are in build\android, such as build\android\$app." -ForegroundColor Green
+    Write-Host "Done. The apps are in build\android-opengl, such as build\android-opengl\$app." -ForegroundColor Green
     if ($Run)
     {
         Assert-Tool 'python'
-        & python tools\android.py run "build\android\$app"
+        & python tools\android.py run "build\android-opengl\$app"
     }
     exit 0
 }
@@ -216,7 +216,7 @@ if ($Web)
     exit 0
 }
 
-$preset = "windows-$($Config.ToLower())$(if ($OpenGl) { '-opengl' })"
+$preset = "windows-$($Config.ToLower())$(if ($OpenGl) { '-opengl' } else { '-vulkan' })"
 $buildDir = Join-Path $PSScriptRoot "build\$preset"
 $compiler = Enter-Msvc $buildDir
 

@@ -16,19 +16,14 @@
 #define XR_USE_GRAPHICS_API_OPENGL
 #include <openxr/openxr_platform.h>
 
-// Laptops with two graphics chips run the game on the fast one, which is also the one the headset is drawn with
-extern "C"
-{
-    __declspec(dllexport) DWORD NvOptimusEnablement = 1;
-    __declspec(dllexport) DWORD AmdPowerXpressRequestHighPerformance = 1;
-}
+#include "OpenXrSystem.h"
 
 namespace engine::openxr
 {
     bool prepareInstance(InstanceNeeds& needs)
     {
         CORE_ASSERT(needs.extensions.empty());
-        return CORE_ASSERT(needs.extensions.push(XR_KHR_OPENGL_ENABLE_EXTENSION_NAME));
+        return prepareSystem(needs) && CORE_ASSERT(needs.extensions.push(XR_KHR_OPENGL_ENABLE_EXTENSION_NAME));
     }
 
     XrResult createSession(XrInstance instance, XrSystemId system, XrSession& session)
@@ -95,6 +90,8 @@ namespace engine::openxr
     void forgetTextures(const TextureList&) {}
 
     void useFoveation(const TextureList&, bool) {} // The driver sees to it
+
+    void matchRows(unsigned int) {} // They're in the same order already
 
     void finishDrawing(unsigned int texture)
     {

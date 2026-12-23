@@ -334,6 +334,24 @@ namespace renderer
             return used;
         }
 
+        bool connect(const std::vector<const char*>& names, const VkPhysicalDeviceFeatures2& features)
+        {
+            Device& gpu = device();
+            const float priority = 1.0f;
+            const VkDeviceQueueCreateInfo queue{ VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, nullptr, 0, gpu.queueFamily, 1, &priority };
+            VkDeviceCreateInfo info{};
+            info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+            info.pNext = &features;
+            info.queueCreateInfoCount = 1;
+            info.pQueueCreateInfos = &queue;
+            info.enabledExtensionCount = (std::uint32_t)names.size();
+            info.ppEnabledExtensionNames = names.data();
+            CORE_ASSERT(gpu.device == VK_NULL_HANDLE);
+            CORE_ASSERT(!names.empty());
+            return worked(gpu.vk.createDevice(gpu.card, &info, nullptr, &gpu.device), "Couldn't connect to the graphics card") &&
+                   findFunctions(gpu.vk, gpu.device);
+        }
+
         bool makeDevice()
         {
             Device& gpu = device();
@@ -352,6 +370,13 @@ namespace renderer
             VkPhysicalDeviceFeatures2 features{};
             features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
             features.pNext = &multiview;
+            VkPhysicalDeviceTimelineSemaphoreFeatures sharing{}; // Headsets' software waits for pictures with it
+            sharing.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES;
+            if (std::any_of(names.begin(), names.end(), [](const char* pName) { return std::strcmp(pName, VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME) == 0; }))
+            {
+                sharing.pNext = &multiview;
+                features.pNext = &sharing;
+            }
             gpu.vk.getPhysicalDeviceFeatures2(gpu.card, &features);
             gpu.canDrawBothEyes = multiview.multiview == VK_TRUE;
             gpu.hasDensity = gpu.hasDensity && density.fragmentDensityMap == VK_TRUE && density.fragmentDensityMapNonSubsampledImages == VK_TRUE;
@@ -370,18 +395,7 @@ namespace renderer
                 density.pNext = nullptr;
                 multiview.pNext = gpu.hasDensity ? &density : nullptr;
             }
-            const float priority = 1.0f;
-            const VkDeviceQueueCreateInfo queue{ VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, nullptr, 0, gpu.queueFamily, 1, &priority };
-            VkDeviceCreateInfo info{};
-            info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
-            info.pNext = &features;
-            info.queueCreateInfoCount = 1;
-            info.pQueueCreateInfos = &queue;
-            info.enabledExtensionCount = (std::uint32_t)names.size();
-            info.ppEnabledExtensionNames = names.data();
-            CORE_ASSERT(gpu.device == VK_NULL_HANDLE);
-            if (!worked(gpu.vk.createDevice(gpu.card, &info, nullptr, &gpu.device), "Couldn't connect to the graphics card") ||
-                !findFunctions(gpu.vk, gpu.device))
+            if (!connect(names, features))
             {
                 return false;
             }

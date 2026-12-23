@@ -736,7 +736,7 @@ namespace engine
         const float scale = std::min(seen.width / window.width, seen.height / window.height);
         const Vector2 size = { window.width * scale, window.height * scale };
         drawOverWindow(picture.texture,
-                       { seen.x + (seen.width - size.x) / 2.0f, seen.y + (seen.height - size.y) / 2.0f, size.x, size.y });
+                       { seen.x + (seen.width - size.x) / 2.0f, seen.y + (seen.height - size.y) / 2.0f, size.x, size.y }, picture.startsAtTop);
     }
 
     const View& Game::getView() const

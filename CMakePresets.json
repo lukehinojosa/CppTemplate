@@ -27,51 +27,51 @@
       }
     },
     {
-      "name": "windows-debug",
-      "displayName": "Windows Debug (Ninja + MSVC)",
+      "name": "windows-debug-vulkan",
+      "displayName": "Windows Debug with Vulkan",
       "inherits": "windows",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
     },
     {
-      "name": "windows-release",
-      "displayName": "Windows Release (Ninja + MSVC)",
+      "name": "windows-release-vulkan",
+      "displayName": "Windows Release with Vulkan",
       "inherits": "windows",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
     },
     {
-      "name": "windows-package",
-      "displayName": "Windows, to give to players",
-      "inherits": "windows-release",
+      "name": "windows-package-vulkan",
+      "displayName": "Windows with Vulkan, to give to players",
+      "inherits": "windows-release-vulkan",
       "cacheVariables": { "TEMPLATE_FOR_PLAYERS": "ON", "TEMPLATE_BUILD_TESTS": "OFF", "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded" }
     },
     {
       "name": "windows-debug-opengl",
-      "displayName": "Windows Debug with OpenGL, for VR headsets",
-      "inherits": "windows-debug",
+      "displayName": "Windows Debug with OpenGL",
+      "inherits": "windows-debug-vulkan",
       "cacheVariables": { "TEMPLATE_GRAPHICS": "opengl" }
     },
     {
       "name": "windows-release-opengl",
-      "displayName": "Windows Release with OpenGL, for VR headsets",
-      "inherits": "windows-release",
+      "displayName": "Windows Release with OpenGL",
+      "inherits": "windows-release-vulkan",
       "cacheVariables": { "TEMPLATE_GRAPHICS": "opengl" }
     },
     {
-      "name": "debug",
-      "displayName": "Debug (Ninja)",
+      "name": "debug-vulkan",
+      "displayName": "Debug with Vulkan",
       "inherits": "desktop",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
     },
     {
-      "name": "release",
-      "displayName": "Release (Ninja)",
+      "name": "release-vulkan",
+      "displayName": "Release with Vulkan",
       "inherits": "desktop",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
-      "name": "package",
-      "displayName": "Release, to give to players",
-      "inherits": "release",
+      "name": "package-vulkan",
+      "displayName": "Release with Vulkan, to give to players",
+      "inherits": "release-vulkan",
       "cacheVariables": { "TEMPLATE_FOR_PLAYERS": "ON", "TEMPLATE_BUILD_TESTS": "OFF" }
     },
     {
@@ -89,31 +89,44 @@
     },
     {
       "name": "android",
-      "displayName": "Android",
+      "hidden": true,
       "inherits": "base",
       "toolchainFile": "${sourceDir}/cmake/AndroidToolchain.cmake",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+    },
+    {
+      "name": "android-vulkan",
+      "displayName": "Android with Vulkan",
+      "inherits": "android",
+      "cacheVariables": { "TEMPLATE_GRAPHICS": "vulkan" }
+    },
+    {
+      "name": "android-opengl",
+      "displayName": "Android with OpenGL ES",
+      "inherits": "android",
+      "cacheVariables": { "TEMPLATE_GRAPHICS": "opengl" }
     }
   ],
   "buildPresets": [
-    { "name": "windows-debug", "configurePreset": "windows-debug" },
-    { "name": "windows-release", "configurePreset": "windows-release" },
+    { "name": "windows-debug-vulkan", "configurePreset": "windows-debug-vulkan" },
+    { "name": "windows-release-vulkan", "configurePreset": "windows-release-vulkan" },
     { "name": "windows-debug-opengl", "configurePreset": "windows-debug-opengl" },
     { "name": "windows-release-opengl", "configurePreset": "windows-release-opengl" },
-    { "name": "windows-package", "configurePreset": "windows-package" },
-    { "name": "debug", "configurePreset": "debug" },
-    { "name": "release", "configurePreset": "release" },
-    { "name": "package", "configurePreset": "package" },
+    { "name": "windows-package-vulkan", "configurePreset": "windows-package-vulkan" },
+    { "name": "debug-vulkan", "configurePreset": "debug-vulkan" },
+    { "name": "release-vulkan", "configurePreset": "release-vulkan" },
+    { "name": "package-vulkan", "configurePreset": "package-vulkan" },
     { "name": "web", "configurePreset": "web" },
     { "name": "web-check", "configurePreset": "web-check" },
-    { "name": "android", "configurePreset": "android" }
+    { "name": "android-vulkan", "configurePreset": "android-vulkan" },
+    { "name": "android-opengl", "configurePreset": "android-opengl" }
   ],
   "testPresets": [
-    { "name": "windows-debug", "configurePreset": "windows-debug", "output": { "outputOnFailure": true } },
-    { "name": "windows-release", "configurePreset": "windows-release", "output": { "outputOnFailure": true } },
+    { "name": "windows-debug-vulkan", "configurePreset": "windows-debug-vulkan", "output": { "outputOnFailure": true } },
+    { "name": "windows-release-vulkan", "configurePreset": "windows-release-vulkan", "output": { "outputOnFailure": true } },
     { "name": "windows-debug-opengl", "configurePreset": "windows-debug-opengl", "output": { "outputOnFailure": true } },
     { "name": "windows-release-opengl", "configurePreset": "windows-release-opengl", "output": { "outputOnFailure": true } },
-    { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
-    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } }
+    { "name": "debug-vulkan", "configurePreset": "debug-vulkan", "output": { "outputOnFailure": true } },
+    { "name": "release-vulkan", "configurePreset": "release-vulkan", "output": { "outputOnFailure": true } }
   ]
 }

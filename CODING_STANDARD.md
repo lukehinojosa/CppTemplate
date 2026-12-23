@@ -5,7 +5,7 @@ Ten rules for all of our own code, based on NASA's [The Power of 10](https://en.
 | Run this | To check |
 | --- | --- |
 | `python tools/check_rules.py` | The rules below, in seconds |
-| `python tools/run_clang_tidy.py build/windows-release` | Deeper analysis, in minutes. Configure that build first; `--clang-tidy` gives the program's path if it isn't found. |
+| `python tools/run_clang_tidy.py build/windows-release-vulkan` | Deeper analysis, in minutes. Configure that build first; `--clang-tidy` gives the program's path if it isn't found. |
 
 CI runs both, and a broken rule fails it. When a rule can't be followed in a file, add a line with the reason to `tools/rule_exceptions.txt`.
 

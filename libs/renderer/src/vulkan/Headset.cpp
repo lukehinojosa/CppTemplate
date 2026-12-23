@@ -135,6 +135,17 @@ namespace renderer
         }
     }
 
+    void storeTopFirst(unsigned int id)
+    {
+        Target* pTarget = findTarget(id);
+        if (!CORE_ASSERT(pTarget != nullptr) || !CORE_ASSERT(id != WINDOW) || pTarget->startsAtTop)
+        {
+            return;
+        }
+        endPass(); // What's waiting was drawn the other way up
+        pTarget->startsAtTop = true;
+    }
+
     void handOver(unsigned int id)
     {
         CORE_ASSERT(isOpen());
@@ -200,6 +211,7 @@ namespace renderer
         target.resolved = isSmoothed ? texture : 0;
         target.depth = depth;
         target.isForEyes = true;
+        target.startsAtTop = true;
         gpu.targets[id] = target;
         CORE_ASSERT(id != 0);
         return id;

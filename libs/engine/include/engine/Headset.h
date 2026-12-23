@@ -63,6 +63,7 @@ namespace engine
     {
         TextureHandle texture{};
         Rectangle part{};
+        bool startsAtTop = false; // Its top row is stored first, and it's measured from there
     };
 
     // Where the player's own space sits in the world

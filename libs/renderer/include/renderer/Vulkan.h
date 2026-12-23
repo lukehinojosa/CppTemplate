@@ -35,6 +35,8 @@ namespace renderer
     [[nodiscard]] unsigned int adoptPicture(const HeadsetPicture& picture);
     // Whether to go by how finely each part is to be drawn. Not to begin with, as it takes longer even when all are the same.
     void useDensity(unsigned int texture, bool isUsed);
+    // Has a target of ours keep its top row first from now on, as headsets' pictures do, so it can be copied to one
+    void storeTopFirst(unsigned int target);
     // Sends off what was drawn into it, so the headset can have it. What's in it is forgotten.
     void handOver(unsigned int texture);
     // Until everything that was sent is done

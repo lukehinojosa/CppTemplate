@@ -34,7 +34,7 @@ set(defaultGraphics vulkan)
 if(ANDROID)
     set(defaultGraphics opengl) # Vulkan hasn't been tried on a phone yet
 endif()
-set(TEMPLATE_GRAPHICS ${defaultGraphics} CACHE STRING "What draws, except in browsers: vulkan for our own, opengl, which VR on Windows needs, or sdl3 for Direct3D 12 and Vulkan")
+set(TEMPLATE_GRAPHICS ${defaultGraphics} CACHE STRING "What draws, except in browsers: vulkan for our own, the usual one on computers, opengl, or sdl3 for Direct3D 12 and Vulkan, which has no VR")
 set_property(CACHE TEMPLATE_GRAPHICS PROPERTY STRINGS opengl sdl3 vulkan)
 if(NOT TEMPLATE_GRAPHICS MATCHES "^(opengl|sdl3|vulkan)$")
     message(FATAL_ERROR "TEMPLATE_GRAPHICS can be opengl, sdl3 or vulkan, not ${TEMPLATE_GRAPHICS}")

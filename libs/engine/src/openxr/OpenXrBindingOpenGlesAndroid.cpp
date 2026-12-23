@@ -15,14 +15,14 @@
 #define XR_USE_GRAPHICS_API_OPENGL_ES
 #include <openxr/openxr_platform.h>
 
-#include "OpenXrAndroid.h"
+#include "OpenXrSystem.h"
 #include "OpenXrTools.h"
 
 namespace engine::openxr
 {
     bool prepareInstance(InstanceNeeds& needs)
     {
-        return prepareAndroid(needs) && CORE_ASSERT(needs.extensions.push(XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME));
+        return prepareSystem(needs) && CORE_ASSERT(needs.extensions.push(XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME));
     }
 
     XrResult createSession(XrInstance instance, XrSystemId system, XrSession& session)
@@ -98,6 +98,8 @@ namespace engine::openxr
     void forgetTextures(const TextureList&) {}
 
     void useFoveation(const TextureList&, bool) {} // The driver sees to it
+
+    void matchRows(unsigned int) {} // They're in the same order already
 
     void finishDrawing(unsigned int texture)
     {

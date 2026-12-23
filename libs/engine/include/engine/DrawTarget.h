@@ -58,5 +58,5 @@ namespace engine
     };
 
     // Covers the window with part of a picture from the GPU, measured from its bottom left
-    void drawOverWindow(const TextureHandle& picture, Rectangle part);
+    void drawOverWindow(const TextureHandle& picture, Rectangle part, bool startsAtTop = false);
 }

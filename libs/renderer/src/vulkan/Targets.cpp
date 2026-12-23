@@ -127,7 +127,7 @@ namespace renderer
             CORE_ASSERT(pass.pictures.width > 0);
             CORE_ASSERT(pass.pictures.height > 0);
             pass.area.extent = { pass.pictures.width, pass.pictures.height };
-            if (!target.isForEyes || calls.empty())
+            if (!target.startsAtTop || calls.empty())
             {
                 return;
             }
@@ -266,7 +266,7 @@ namespace renderer
         {
             kind.hasDensity = 1;
         }
-        kind.isRightWayUp = target.isForEyes;
+        kind.isRightWayUp = target.startsAtTop;
         CORE_ASSERT(kind.samples >= 1);
         return kind;
     }
@@ -478,7 +478,9 @@ namespace renderer
         Device& gpu = device();
         CORE_ASSERT(from != to);
         CORE_ASSERT(place.width > 0 && place.height > 0);
+        const Target* pFrom = findTarget(from);
         const Target* pTo = findTarget(to);
+        const bool startsAtTop = pFrom != nullptr && pFrom->startsAtTop;
         const Texture* pSource = findTexture(resolve(from));
         if (pTo != nullptr && pTo->clearsColor)
         {
@@ -493,10 +495,11 @@ namespace renderer
         VkImageCopy copy{};
         copy.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
         copy.dstSubresource = copy.srcSubresource;
+        copy.srcOffset.y = startsAtTop ? pSource->shape.height - place.height : 0;
         copy.dstOffset = { place.x, place.y, 0 };
         copy.extent = { (std::uint32_t)place.width, (std::uint32_t)place.height, 1 };
         moveLayout(commands, *pSource, pSource->rest, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-        moveLayout(commands, *pTarget, pTarget->rest, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        moveLayout(commands, *pTarget, pTarget->isBlank ? VK_IMAGE_LAYOUT_UNDEFINED : pTarget->rest, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
         gpu.vk.cmdCopyImage(commands, pSource->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, pTarget->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
         moveLayout(commands, *pSource, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, pSource->rest);
         moveLayout(commands, *pTarget, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, pTarget->rest);

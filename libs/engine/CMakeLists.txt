@@ -171,7 +171,7 @@ else()
 endif()
 # VR comes from the browser on the web. Elsewhere it needs OpenXR and the window's own graphics handles, which Windows
 # and Android have a file each for.
-if(TEMPLATE_GRAPHICS STREQUAL "sdl3" OR (TEMPLATE_GRAPHICS STREQUAL "vulkan" AND NOT ANDROID))
+if(TEMPLATE_GRAPHICS STREQUAL "sdl3")
     message(STATUS "Headsets aren't supported here with TEMPLATE_GRAPHICS=${TEMPLATE_GRAPHICS}, so VR is left out")
     target_sources(engine PRIVATE src/HeadsetNone.cpp)
 elseif(TEMPLATE_VR AND WIN32)
@@ -180,17 +180,24 @@ elseif(TEMPLATE_VR AND WIN32)
         src/openxr/EyeImages.cpp
         src/openxr/HeadsetOpenXr.cpp
         src/openxr/MotionImages.cpp
-        src/openxr/OpenXrBindingOpenGlWindows.cpp
         src/openxr/OpenXrFoveation.cpp
         src/openxr/OpenXrGpuTime.cpp
         src/openxr/OpenXrInput.cpp
         src/openxr/OpenXrRates.cpp
         src/openxr/OpenXrSession.cpp
         src/openxr/OpenXrTools.cpp
+        src/openxr/OpenXrWindows.cpp
         src/openxr/PanelImage.cpp
         src/openxr/Swapchain.cpp
     )
-    target_link_libraries(engine PRIVATE openxr_loader opengl32) # The session is given the window's OpenGL
+    target_link_libraries(engine PRIVATE openxr_loader)
+    # The session is given the window's graphics
+    if(TEMPLATE_GRAPHICS STREQUAL "vulkan")
+        target_sources(engine PRIVATE src/openxr/OpenXrBindingVulkan.cpp)
+    else()
+        target_sources(engine PRIVATE src/openxr/OpenXrBindingOpenGlWindows.cpp)
+        target_link_libraries(engine PRIVATE opengl32)
+    endif()
 elseif(TEMPLATE_VR AND ANDROID)
     include(${CMAKE_SOURCE_DIR}/cmake/VrDeps.cmake)
     target_sources(engine PRIVATE
@@ -210,7 +217,7 @@ elseif(TEMPLATE_VR AND ANDROID)
     target_link_libraries(engine PRIVATE openxr_loader)
     # The session is given the window's graphics
     if(TEMPLATE_GRAPHICS STREQUAL "vulkan")
-        target_sources(engine PRIVATE src/openxr/OpenXrBindingVulkanAndroid.cpp)
+        target_sources(engine PRIVATE src/openxr/OpenXrBindingVulkan.cpp)
     else()
         target_sources(engine PRIVATE src/openxr/OpenXrBindingOpenGlesAndroid.cpp)
         target_link_libraries(engine PRIVATE EGL)

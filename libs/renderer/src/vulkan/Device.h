@@ -70,7 +70,8 @@ namespace renderer
         bool clearsDepth = false;
         bool forgetsDepth = false;
         bool keepsDepth = false; // For shaders to read, where it would never leave the card's chip
-        bool isForEyes = false; // Drawn the right way up for a headset, which owns what's smoothed
+        bool isForEyes = false; // Both of a headset's, which owns what's smoothed
+        bool startsAtTop = false; // Drawn the right way up, as headsets want it
         Color clearColor{};
     };
 

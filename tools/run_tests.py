@@ -1,7 +1,7 @@
 """Runs the tests of a build, several files of them at once.
 
-    python tools/run_tests.py build/windows-release             runs them all
-    python tools/run_tests.py build/windows-release --changed   only those that something changed for since they last passed
+    python tools/run_tests.py build/windows-release-vulkan             runs them all
+    python tools/run_tests.py build/windows-release-vulkan --changed   only those that something changed for since they last passed
 
 It builds the tests first if anything changed, which on Windows needs Visual Studio's command prompt or build.ps1. A file
 of tests counts as changed when it did, or any header it reads, or anything in a library it uses, or in a library that one
@@ -117,7 +117,7 @@ def run_file(program, file):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("build", help="the build folder, such as build/windows-release")
+    parser.add_argument("build", help="the build folder, such as build/windows-release-vulkan")
     parser.add_argument("--changed", action="store_true", help="leave out tests that nothing changed for since they last passed")
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2), help="how many files of tests run at once")
     args = parser.parse_args()

@@ -532,19 +532,19 @@ mLink.update();
 
 ## Direct3D 12 and Vulkan
 
-Games on Windows and Linux draw with our own Vulkan code, and Android ones with OpenGL ES. `TEMPLATE_GRAPHICS` picks something else, and games need no changes. Our Vulkan code is new, so if something looks wrong, try OpenGL.
+Games on Windows and Linux draw with our own Vulkan code, and Android ones with OpenGL ES. `TEMPLATE_GRAPHICS` picks something else, and games need no changes. Vulkan is the one to use on a computer, with or without a headset: it's the only one that follows rays. If something looks wrong, try OpenGL to see whether it's the cause.
 
-- **In CLion:** enable the `Windows Release with OpenGL, for VR headsets` profile, or the debug one, and pick it at the top of the window.
+- **In CLion:** enable the `windows-release-opengl` profile, or the debug one, and pick it at the top of the window.
 - **With `build.ps1`:** add `-OpenGl`.
-- **For good:** change `TEMPLATE_GRAPHICS` in the `desktop` preset in `CMakePresets.json`.
+- **For `sdl3`:** it has no preset, so give the choice yourself: `cmake --preset windows-release-vulkan -B build/windows-release-sdl3 -DTEMPLATE_GRAPHICS=sdl3`.
 
-Headsets on Windows need OpenGL. raylib still makes the window, the sound and the input with every choice.
+raylib still makes the window, the sound and the input with every choice.
 
 | Choice | Draws with | VR |
 |---|---|---|
 | `opengl` | OpenGL, and OpenGL ES on Android | Windows and Quest apps |
 | `sdl3` | SDL3: Direct3D 12 or Vulkan on Windows, Vulkan on Linux and Android | none, which needs a later version of SDL3 |
-| `vulkan` | our own Vulkan code, on Windows, Linux and Android | Quest apps only |
+| `vulkan` | our own Vulkan code, on Windows, Linux and Android | Windows and Quest apps |
 
 Browsers always use WebGL.
 
@@ -552,13 +552,13 @@ Browsers always use WebGL.
 cmake --preset windows-release-opengl
 cmake --build --preset windows-release-opengl
 
-cmake --preset android -B build/android-vulkan -DTEMPLATE_GRAPHICS=vulkan
-cmake --build build/android-vulkan
+cmake --preset android-vulkan
+cmake --build --preset android-vulkan
 ```
 
 - In VR on a Quest 2, the sandbox takes 5 to 11% less graphics time with `vulkan` than with OpenGL ES, and about a fifth less processor time. It looks the same. No other headset and no phone has been tried yet.
 - `sdl3` can't tell how long the graphics card takes, and makes a game with `vr: enabled: true` a windowed one on Android.
-- `vulkan` breaks one of Vulkan's rules on the Quest on purpose, as keeping it costs a quarter more graphics time: see `getPictureRules` in `OpenXrBindingVulkanAndroid.cpp`. If a headset ever shows wrong colours, look there first.
+- `vulkan` breaks one of Vulkan's rules on the Quest on purpose, as keeping it costs a quarter more graphics time: see `getPictureRules` in `OpenXrBindingVulkan.cpp`. If a headset ever shows wrong colours, look there first.
 - `cmake/SdlDeps.cmake` corrects a mistake in SDL 3.4.22 that crashed Android games using `sdl3` when the player came back to them.
 - Shaders have to go through `template_embed_shaders`, as GLSL text doesn't work here.
 - A shader can use rays inside `#ifdef HAS_RAYS`. It then gets a second version, which is used while `Lighting` follows rays. `rays.hlsli` has what it takes.
@@ -574,7 +574,7 @@ Each game is also an Android app, which runs on phones and, in a window, on Ques
 ```
 
 - `install.bat` offers to download the Android pieces that are missing, from Google: usually the NDK (748 MB), as the rest comes with Visual Studio or Android Studio. `python tools/android.py --get-tools` does the same on its own. A JDK 17 or newer is also needed. Android Studio isn't.
-- The `android` preset builds `<game>.apk` beside each game's library in `build/android`, so CLion can build it too. `python tools/android.py run <app.apk>` installs it on the phone or headset plugged in by USB, starts it and shows its log.
+- The `android-vulkan` and `android-opengl` presets build `<game>.apk` beside each game's library in the build folder of the same name, so CLion can build them too. `python tools/android.py run <app.apk>` installs it on the phone or headset plugged in by USB, starts it and shows its log.
 - `python tools/android.py resume <app.apk>` starts the app, leaves it and comes back three times, and reports a crash. `--times` changes how many. Going Home doesn't hide a window on the Quest, so there add `--cover <other.apk>` with another game built for VR, which does. Both commands stop and say so if the device is locked.
 - `python tools/android.py unlock` unlocks a Quest from the computer. It opens a window with the same dots as the headset's lock screen; draw your unlock pattern there and press Unlock. It doesn't save the pattern, and doesn't work with PINs or phones.
 - The device needs developer mode and USB debugging. On a Quest, developer mode is turned on in Meta's phone app and needs a Meta developer account; then accept "Allow USB debugging" inside the headset.
@@ -591,7 +591,7 @@ Each game is also an Android app, which runs on phones and, in a window, on Ques
 
 ## VR headsets
 
-On Windows, games built with OpenGL (see [Direct3D 12 and Vulkan](#direct3d-12-and-vulkan)) run in any headset that works with OpenXR: through Virtual Desktop, SteamVR or Meta's own software. Set `vr: enabled: true` in `game.yaml`, or tick "VR headset" in the sandbox. Without a headset the game carries on in its window, and with one the window shows what the left eye sees.
+On Windows, games run in any headset that works with OpenXR, through Virtual Desktop, SteamVR or Meta's own software, with Vulkan or OpenGL (see [Direct3D 12 and Vulkan](#direct3d-12-and-vulkan)). Vulkan has only been tried through Virtual Desktop so far. The game has to run on the graphics card the headset is on, and the log says so when it doesn't. Set `vr: enabled: true` in `game.yaml`, or tick "VR headset" in the sandbox. Without a headset the game carries on in its window, and with one the window shows what the left eye sees.
 
 **On the Quest** the Android app runs in VR by itself, through OpenXR and OpenGL ES (or Vulkan, see above), when `vr: enabled: true` is set before building. Its window, which nobody sees, keeps the game's window size and holds the menus that float in front of the player. Phone graphics don't time their work reliably, but the headset itself says about once a second how long the graphics took. The resolution goes down only when frames are late and that shows the graphics are why. While it leaves room, the picture goes up to 1.3 times the usual resolution each way, about as sharp as a Quest's screens. That needs `auto_resolution` and the high quality. There are pictures for the eyes ready in three sizes, as the chip goes over a whole one however little of it is in use. Both eyes are drawn at once, so `getView()` there is one view from between them, and edges are smoothed inside the graphics chip, which makes 4x smoothing far cheaper. The engine makes a second version of each shader for this by itself; the code is in `BothEyesEs.cpp` and `BothEyesVulkan.cpp` in `libs/engine/src/`.
 
@@ -668,7 +668,7 @@ On a computer, saving a file shows the change in the running game: models, level
 
 ## Giving a game to players
 
-`.\build.ps1 -Package` makes one zip in `build\windows-package\packages`, with the program, its files and the licences of what it's made with. It runs on computers with nothing else installed, without a console window. On Linux, `cmake --preset package` and then `cmake --build --preset package --target app_package` make a `.tar.gz`. `.\build.ps1 -Web -Package` makes a zip with an `index.html`, as sites such as itch.io ask for.
+`.\build.ps1 -Package` makes one zip in `build\windows-package-vulkan\packages`, with the program, its files and the licences of what it's made with. It runs on computers with nothing else installed, without a console window. On Linux, `cmake --preset package-vulkan` and then `cmake --build --preset package-vulkan --target app_package` make a `.tar.gz`. `.\build.ps1 -Web -Package` makes a zip with an `index.html`, as sites such as itch.io ask for.
 
 - `template_describe_game()` in the game's `CMakeLists.txt` says what it's called, which version it is, and who made it. Code has them as `GAME_NAME`, `GAME_VERSION` and `GAME_MAKER`.
 - The icon is `assets/icon.png`, a square picture 256 pixels across or more. The build makes the Windows program's, the Android app's and the web page's from it. `tools/make_icon.py` drew the one that's there.
@@ -709,7 +709,7 @@ The game writes a report to a `crashes` folder, in the same place as its saves: 
 <details>
 <summary><b>Playing over the network</b></summary>
 
-Start `build\windows-debug\bin\relay_server.exe`, open two copies of the sandbox (`.\build.ps1 -Run -Sandbox`, or two tabs of http://localhost:8080/sandbox.html), press **Host** in one and **Join** with its code in the other. Pressing R in either one resets both scenes.
+Start `build\windows-debug-vulkan\bin\relay_server.exe`, open two copies of the sandbox (`.\build.ps1 -Run -Sandbox`, or two tabs of http://localhost:8080/sandbox.html), press **Host** in one and **Join** with its code in the other. Pressing R in either one resets both scenes.
 
 **Without a server:** the sandbox's "Online lobby" panel uses `net::PeerRoom`, which needs nothing running. Host gives a code, and up to three others join with it from anywhere, desktop or web. Devices find each other through free public message brokers and then link directly. When a direct link isn't possible, the same brokers carry the game, more slowly.
 
@@ -734,9 +734,9 @@ From PowerShell in the repo root:
 | `.\build.ps1 -Run -Physics2D` | Starts the 2D physics example instead |
 | `.\build.ps1 -Run -Menus` | Starts the menus example instead |
 | `.\build.ps1 -Config Release` | Release build |
-| `.\build.ps1 -OpenGl` | Draws with OpenGL instead of Vulkan, which VR headsets need |
+| `.\build.ps1 -OpenGl` | Draws with OpenGL instead of Vulkan |
 | `.\build.ps1 -SkipTests` | Skips the unit tests |
-| `python tools/run_tests.py build/windows-debug` | Every unit test of a build, several at once. `--changed` leaves out those that nothing changed for |
+| `python tools/run_tests.py build/windows-debug-vulkan` | Every unit test of a build, several at once. `--changed` leaves out those that nothing changed for |
 | `cmake --preset web-check` and `cmake --build --preset web-check` | Checks that the browser build works, in much less time. Its pages are bigger and slower, so give players the ones from `web` |
 | `.\build.ps1 -Package` | One zip to give to players, also with `-Web`; see "Giving a game to players" |
 | `.\build.ps1 -Audio` | Also makes the sounds and music again |
@@ -752,7 +752,7 @@ From PowerShell in the repo root:
 <details>
 <summary><b>CLion</b></summary>
 
-Open the folder and enable the `Windows Debug`, `Windows Release`, or `Web` profile when CLion offers the presets. They use CLion's bundled Ninja and its default "Visual Studio" toolchain, and share build folders with `build.ps1`, so the libraries are only compiled once. `build.ps1` uses the same Visual Studio version as the profiles CLion has enabled, even when a newer one is installed.
+Open the folder and enable the `windows-debug-vulkan`, `windows-release-vulkan` or `web` profile when CLion offers the presets. They use CLion's bundled Ninja and its default "Visual Studio" toolchain, and share build folders with `build.ps1`, so the libraries are only compiled once. `build.ps1` uses the same Visual Studio version as the profiles CLion has enabled, even when a newer one is installed.
 
 </details>
 
@@ -764,7 +764,7 @@ sudo apt install build-essential cmake ninja-build git libx11-dev libxext-dev li
 ```
 
 ```bash
-cmake --preset release && cmake --build --preset release && ctest --preset release
+cmake --preset release-vulkan && cmake --build --preset release-vulkan && ctest --preset release-vulkan
 ```
 
 </details>

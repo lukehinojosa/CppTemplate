@@ -165,6 +165,10 @@ namespace engine::openxr
         {
             return false;
         }
+        if (!mAreTogether)
+        {
+            matchRows(eye.draw.getPart(mostWide, mostHigh).id);
+        }
         eye.part.extent.width = std::clamp((int)std::round(wide * detail.scale), 1, mostWide);
         eye.part.extent.height = std::clamp((int)std::round(high * detail.scale), 1, mostHigh);
         // In the middle, where foveation is sharpest, and as headsets on computers differ on which way up they count.
@@ -260,7 +264,8 @@ namespace engine::openxr
         const Eye& left = mEyes[0];
         CORE_ASSERT(left.pictures.getTextures().size() > left.pictures.getCurrent());
         return { { left.pictures.getTextures()[left.pictures.getCurrent()], left.width, left.height, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 },
-                 { (float)left.part.offset.x, (float)left.part.offset.y, (float)left.part.extent.width, (float)left.part.extent.height } };
+                 { (float)left.part.offset.x, (float)left.part.offset.y, (float)left.part.extent.width, (float)left.part.extent.height },
+                 getPictureRules().startsAtTop };
     }
 
     void EyeImages::release()

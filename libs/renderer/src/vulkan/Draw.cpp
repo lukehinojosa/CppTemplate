@@ -43,7 +43,7 @@ namespace renderer
             CORE_ASSERT(view.width >= 0 && view.height >= 0);
             // Headsets' pictures can be larger than what's in use of them
             const Target* pTarget = findTarget(device().target);
-            const Region whole = pTarget != nullptr && pTarget->isForEyes ? view : Region{ 0, 0, shape.width, shape.height };
+            const Region whole = pTarget != nullptr && pTarget->startsAtTop ? view : Region{ 0, 0, shape.width, shape.height };
             const Region& asked = state.hasScissor ? state.scissor : whole;
             const int left = std::clamp(asked.x, 0, shape.width);
             const int low = std::clamp(asked.y, 0, shape.height);

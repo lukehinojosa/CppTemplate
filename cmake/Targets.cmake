@@ -123,7 +123,7 @@ function(template_finish_game target)
 endfunction()
 
 # Adds <game>_package, which makes one file to give to players, in packages/ in the build folder. Build it with the
-# windows-package or package preset, or web for a page.
+# windows-package-vulkan or package-vulkan preset, or web for a page.
 function(template_package_game target)
     if(EMSCRIPTEN)
         set(platform web)

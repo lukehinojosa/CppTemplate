@@ -35,7 +35,7 @@ jobs:
         run: |
           for attempt in 1 2 3
           do
-              cmake --preset release && exit 0
+              cmake --preset release-vulkan && exit 0
               find .cpm-cache -mindepth 2 -maxdepth 2 -type d -empty -delete 2>/dev/null || true
               sleep 15
           done
@@ -43,20 +43,20 @@ jobs:
 
       # Keeps going after an error, so one run shows everything that needs fixing
       - name: Build
-        run: cmake --build --preset release -- -k 0
+        run: cmake --build --preset release-vulkan -- -k 0
 
       - name: Test
-        run: ctest --test-dir build/release --output-on-failure
+        run: ctest --test-dir build/release-vulkan --output-on-failure
 
       - name: Build with SDL3's graphics
         run: |
-          cmake --preset release -B build/sdl3 -DTEMPLATE_GRAPHICS=sdl3
+          cmake --preset release-vulkan -B build/sdl3 -DTEMPLATE_GRAPHICS=sdl3
           cmake --build build/sdl3 --target app sandbox physics2d menus mist wind grass playground gallery platformer paths creature_garden creature_caves creature_studio echoes outdoors
 
       # Without precompiled headers, to find files that don't include everything they use
       - name: Build with OpenGL
         run: |
-          cmake --preset release -B build/opengl -DTEMPLATE_GRAPHICS=opengl -DTEMPLATE_PRECOMPILE=OFF
+          cmake --preset release-vulkan -B build/opengl -DTEMPLATE_GRAPHICS=opengl -DTEMPLATE_PRECOMPILE=OFF
           cmake --build build/opengl --target app sandbox physics2d menus mist wind grass playground gallery platformer paths creature_garden creature_caves creature_studio echoes outdoors
 
   windows:
@@ -87,7 +87,7 @@ jobs:
         run: |
           foreach ($attempt in 1..3)
           {
-              cmake --preset windows-release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DTEMPLATE_FOR_PLAYERS=ON
+              cmake --preset windows-release-vulkan -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DTEMPLATE_FOR_PLAYERS=ON
               if ($LASTEXITCODE -eq 0)
               {
                   exit 0
@@ -99,15 +99,14 @@ jobs:
           exit 1
 
       - name: Build
-        run: cmake --build --preset windows-release
+        run: cmake --build --preset windows-release-vulkan
 
       - name: Test
-        run: ctest --preset windows-release
+        run: ctest --preset windows-release-vulkan
 
       - name: Package the game
-        run: cmake --build --preset windows-release --target app_package
+        run: cmake --build --preset windows-release-vulkan --target app_package
 
-      # The only one with VR headsets
       - name: Build with OpenGL
         shell: pwsh
         run: |
@@ -119,22 +118,22 @@ jobs:
           cmake --build --preset windows-release-opengl --target app sandbox physics2d menus mist wind grass playground gallery platformer paths creature_garden creature_caves creature_studio echoes outdoors
 
       - name: Run clang-tidy
-        run: python tools/run_clang_tidy.py build/windows-release --clang-tidy "C:/Program Files/LLVM/bin/clang-tidy.exe"
+        run: python tools/run_clang_tidy.py build/windows-release-vulkan --clang-tidy "C:/Program Files/LLVM/bin/clang-tidy.exe"
 
       # The game, the examples and the relay server, with the assets and config they load from beside them
       - uses: actions/upload-artifact@v7
         with:
           name: windows-build
           path: |
-            build/windows-release/bin/*.exe
-            build/windows-release/bin/assets
-            build/windows-release/bin/config
-            !build/windows-release/bin/tests.exe
+            build/windows-release-vulkan/bin/*.exe
+            build/windows-release-vulkan/bin/assets
+            build/windows-release-vulkan/bin/config
+            !build/windows-release-vulkan/bin/tests.exe
 
       - uses: actions/upload-artifact@v7
         with:
           name: windows-package
-          path: build/windows-release/packages/*.zip
+          path: build/windows-release-vulkan/packages/*.zip
 
   web:
     runs-on: ubuntu-latest
@@ -189,31 +188,31 @@ jobs:
         run: |
           for attempt in 1 2 3
           do
-              cmake --preset android && exit 0
+              cmake --preset android-opengl && exit 0
               find .cpm-cache -mindepth 2 -maxdepth 2 -type d -empty -delete 2>/dev/null || true
               sleep 15
           done
           exit 1
 
       - name: Build
-        run: cmake --build --preset android
+        run: cmake --build --preset android-opengl
 
       - name: Build with SDL3's graphics
         run: |
-          cmake --preset android -B build/android-sdl3 -DTEMPLATE_GRAPHICS=sdl3
+          cmake --preset android-opengl -B build/android-sdl3 -DTEMPLATE_GRAPHICS=sdl3
           cmake --build build/android-sdl3
 
       - name: Build with our own Vulkan
         run: |
-          cmake --preset android -B build/android-vulkan -DTEMPLATE_GRAPHICS=vulkan
-          cmake --build build/android-vulkan
+          cmake --preset android-vulkan
+          cmake --build --preset android-vulkan
 
       - uses: actions/upload-artifact@v7
         with:
           name: android-apps
           path: |
-            build/android/app/*.apk
-            build/android/examples/*/*.apk
+            build/android-opengl/app/*.apk
+            build/android-opengl/examples/*/*.apk
 
   # Publishes the web build to GitHub Pages, only from main and only once every build passes
   pages:

@@ -199,6 +199,7 @@ namespace engine::openxr
             mIsAlive = mIsRunning;
             mDisplayTime = 0;
             mShortestFrame = 0.0;
+            mFilling = {};
             mRate = 0.0f;
             mFramesToSkip = FRAMES_TO_SETTLE;
             break;
@@ -288,6 +289,7 @@ namespace engine::openxr
             mRecentreTime = 0;
         }
         const double period = (double)state.predictedDisplayPeriod * SECONDS_PER_TICK;
+        mFilling.update(period);
         if (mFramesToSkip > 0)
         {
             mFramesToSkip--;

@@ -332,6 +332,12 @@ namespace engine
         return mpFrame->shortest * (double)getScreensPerFrame();
     }
 
+    bool Headset::canChooseFilling() const
+    {
+        CORE_ASSERT(!mIsStarted || mpDevice != nullptr);
+        return mIsStarted && mpDevice->canFillFrames();
+    }
+
     int Headset::getScreensPerFrame() const
     {
         CORE_ASSERT(mpFrame->screens >= 1);

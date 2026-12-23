@@ -71,7 +71,7 @@ namespace engine
                 frame.lead = mSession.getLeadSeconds();
                 frame.wasRecentred = mSession.wasRecentred();
                 frame.shortest = mSession.getShortestFrame();
-                frame.screens = mIsFilling ? 2 : 1;
+                frame.screens = mIsFilling ? 2 : mSession.getScreens();
                 frame.isShown = mSession.shouldDraw() && mSession.findHead(frame.head);
                 mCarried.hasPanel = false;
                 if (!frame.isShown || frame.wasRecentred)
@@ -125,6 +125,7 @@ namespace engine
             }
 
             void setFillsFrames(bool isFilling) override { mWantsFilled = isFilling; }
+            [[nodiscard]] bool canFillFrames() const override { return mSession.canFillFrames(); }
 
             EyePicture closeEyes(const PlayerSpace& space) override
             {

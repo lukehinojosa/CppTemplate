@@ -430,8 +430,14 @@ namespace engine
         {
             // There's suddenly twice or half as long for each frame
             mScreensPerFrame = screens;
+            const float before = mScaler.getScale();
             resetResolution(screens > 1 ? FRAMES_TO_SETTLE_FILLED : FRAMES_TO_SETTLE);
-            if (screens > 1)
+            if (mGpuTimer.isAvailable())
+            {
+                TraceLog(LOG_INFO, "GAME: the headset %s", screens > 1 ? "makes every other frame now" : "shows only the game's own frames now");
+                mScaler.startFrom(screens > 1 ? mScaler.getScale() : before);
+            }
+            else if (screens > 1)
             {
                 mScaler.startFrom(mScaler.getScale() * FILLED_START); // Going up later can't be seen, while late frames can
             }
@@ -453,6 +459,25 @@ namespace engine
         const double left = mHeadset.isFillingFrames() ? mHeadset.getShareLeft() - HEADSET_SPARE : 0.0;
         CORE_ASSERT(left < 1.0);
         return left > 0.3 ? std::min(left, HEADSET_SHARE) : HEADSET_SHARE;
+    }
+
+    bool Game::isWaitingForFilling()
+    {
+        const bool wasWaiting = mIsWaitingForFilling;
+        const bool hadGivenUp = mFillingWait.hasGivenUp();
+        const bool isWanted = mHeadset.wantsFilledFrames() && mHeadset.isShown() && mHeadset.getBudgetSeconds() > 0.0;
+        mIsWaitingForFilling = mFillingWait.update(isWanted, mHeadset.isFillingFrames(), mHeadset.getFrameSeconds(), mHeadset.getBudgetSeconds());
+        if (mIsWaitingForFilling && !wasWaiting)
+        {
+            resetResolution(FRAMES_TO_SETTLE_FILLED);
+        }
+        if (mFillingWait.hasGivenUp() && !hadGivenUp)
+        {
+            TraceLog(LOG_WARNING, "GAME: the headset isn't making any frames, so its own Spacewarp may be turned off");
+        }
+        CORE_ASSERT(!mIsWaitingForFilling || mHeadset.wantsFilledFrames());
+        CORE_ASSERT(!mIsWaitingForFilling || !mFillingWait.hasGivenUp());
+        return mIsWaitingForFilling;
     }
 
     void Game::adjustResolution()
@@ -477,7 +502,8 @@ namespace engine
             return;
         }
         double gpuSeconds = 0.0;
-        if (!mGpuTimer.read(gpuSeconds) || !mConfig.quality.autoResolution)
+        const bool isRead = mGpuTimer.read(gpuSeconds);
+        if (isWaitingForFilling() || !isRead || !mConfig.quality.autoResolution)
         {
             return;
         }

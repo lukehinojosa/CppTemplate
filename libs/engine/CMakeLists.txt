@@ -57,6 +57,7 @@ add_library(engine STATIC
     src/SoundField.cpp
     src/SoundRays.cpp
     src/SoundVoice.cpp
+    src/FrameFilling.cpp
     src/FrameRatePicker.cpp
     src/Frustum.cpp
     src/InstancedMesh.cpp

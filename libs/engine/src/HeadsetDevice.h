@@ -56,6 +56,7 @@ namespace engine
 
         // For kinds that can make every other frame by themselves, from the next openEyes()
         virtual void setFillsFrames(bool) {}
+        [[nodiscard]] virtual bool canFillFrames() const { return false; }
 
         // How many times the usual resolution it can be drawn at each way
         [[nodiscard]] virtual float getSharpest() const { return 1.0f; }

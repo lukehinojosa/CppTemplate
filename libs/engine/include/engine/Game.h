@@ -11,6 +11,7 @@
 #include "Display.h"
 #include "DrawTarget.h"
 #include "FieldOfView.h"
+#include "FrameFilling.h"
 #include "FrameProfiler.h"
 #include "FrameRatePicker.h"
 #include "Gizmos.h"
@@ -198,6 +199,8 @@ namespace engine
         void drawWindowViews();
         void moveViewsToScene(Rectangle window);
         [[nodiscard]] bool drawWithEffects(Rectangle window);
+        // Whether to stay sharp until the headset starts filling in frames
+        [[nodiscard]] bool isWaitingForFilling();
         void drawInHeadset();
         void drawViews(std::size_t first, std::size_t last, bool areEyes);
         // What the headset's left eye sees, filling the window
@@ -217,6 +220,8 @@ namespace engine
         HeadsetPanel mPanel;
         bool mIsHeadsetPacing = false;
         int mScreensPerFrame = 1; // See Headset::getScreensPerFrame()
+        FillingWait mFillingWait;
+        bool mIsWaitingForFilling = false;
         AudioManager mAudio;
         SoundRays mSoundRays;
         core::CallbackManager mCallbacks;

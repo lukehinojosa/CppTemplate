@@ -96,7 +96,7 @@ void GrassGame::addHud()
     mCards = mHud.addSwitch(mPanel, "Cards in the middle distance", mStart.cards);
     mTufts = mHud.addSwitch(mPanel, "Tufts far off", mStart.tufts);
     mSpaceWarp = mHud.addSwitch(mPanel, "Space Warp", getConfig().vrFillsFrames);
-    mHud.setVisible(mSpaceWarp, core::IS_ANDROID && getHeadset().isStarted());
+    mHud.setVisible(mSpaceWarp, getHeadset().canChooseFilling());
     mCount = mHud.addText(mPanel, " ", "hint");
     mHint = mHud.addText(mPanel, "Hold right mouse to look, WASD to fly, Tab to hide this", "hint");
     mHud.setUsesKeys(false);
@@ -167,7 +167,8 @@ void GrassGame::showRate()
     const double sharpness = (double)getResolution() * 100.0;
     CORE_ASSERT(sharpness > 0.0);
     std::array<char, 96> text{};
-    const int written = headset.isShown() ? std::snprintf(text.data(), text.size(), "%.0f fps seen, %.0f drawn, %.0f%% sharp", (double)headset.getShownRate(), (double)headset.getDrawnRate(), sharpness)
+    const char* pFilling = headset.isFillingFrames() ? ", Spacewarp" : ""; // Which the headset may start by itself
+    const int written = headset.isShown() ? std::snprintf(text.data(), text.size(), "%.0f fps seen, %.0f drawn, %.0f%% sharp%s", (double)headset.getShownRate(), (double)headset.getDrawnRate(), sharpness, pFilling)
                                           : std::snprintf(text.data(), text.size(), "%d fps", engine::getFps());
     CORE_ASSERT(written > 0 && (std::size_t)written < text.size());
     mHud.setText(mRate, text.data());

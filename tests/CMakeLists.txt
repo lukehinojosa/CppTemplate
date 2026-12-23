@@ -33,6 +33,7 @@ add_executable(tests
     PickingTests.cpp
     ViewTests.cpp
     HeadsetTests.cpp
+    FrameFillingTests.cpp
     FrameRateTests.cpp
     QualityTests.cpp
     TerrainTests.cpp

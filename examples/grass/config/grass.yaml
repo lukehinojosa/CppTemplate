@@ -32,5 +32,5 @@ start:
 
 vr:
   enabled: true # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)
-  space_warp: false # for Quest apps: draws half as many frames, sharper, and the headset makes the rest
+  space_warp: false # for Quest apps: draws half as many frames, sharper, and the headset makes the rest. Virtual Desktop has its own setting for this, and true only keeps the picture sharp until it starts.
   frame_rate: 0 # for Quest apps and headsets in browsers: a fixed rate such as 72, or 0 for the highest there is

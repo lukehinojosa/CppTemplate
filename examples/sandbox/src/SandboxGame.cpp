@@ -1178,15 +1178,15 @@ void SandboxGame::drawHeadsetGui()
         {
             getHeadset().setSharpPanel(isSharp);
         }
-        bool isFilling = getHeadset().isFillingFrames();
-        if (isInVr && ImGui::Checkbox("Space Warp", &isFilling))
+        bool isFilling = getHeadset().wantsFilledFrames();
+        if (getHeadset().canChooseFilling() && ImGui::Checkbox("Space Warp", &isFilling))
         {
             getHeadset().setFillsFrames(isFilling);
         }
         if (isInVr)
         {
             ImGui::SameLine();
-            ImGui::Text("%.0f fps seen, %.0f drawn, %.0f%% sharp", (double)getHeadset().getShownRate(), (double)getHeadset().getDrawnRate(), (double)getResolution() * 100.0);
+            ImGui::Text("%.0f fps seen, %.0f drawn, %.0f%% sharp%s", (double)getHeadset().getShownRate(), (double)getHeadset().getDrawnRate(), (double)getResolution() * 100.0, getHeadset().isFillingFrames() ? ", Spacewarp" : "");
         }
         if (isInVr && !isSharp && ImGui::Checkbox("Sharpening", &quality.sharpening))
         {

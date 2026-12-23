@@ -171,7 +171,11 @@ namespace engine
         // Has a Quest make every other frame by itself, by moving on what the last one showed (Meta calls it Application
         // SpaceWarp). The game then draws half as many frames, at the lowest rate unless one is set, so they can be much
         // sharper. Things that move by themselves move at half the rate, apart from the hands and the panel. Off at first.
+        // Virtual Desktop decides for itself, so there this keeps the picture sharp until its own Spacewarp steps in.
         void setFillsFrames(bool isFilling) { mWantsFilled = isFilling; }
+        [[nodiscard]] bool wantsFilledFrames() const { return mWantsFilled; }
+        // Whether that's up to the game, so worth a switch in a menu. With Virtual Desktop it's up to the player's settings there.
+        [[nodiscard]] bool canChooseFilling() const;
         // Whether it's doing so
         [[nodiscard]] bool isFillingFrames() const { return getScreensPerFrame() > 1; }
         // How many times the screens change for each frame the game draws

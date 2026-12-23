@@ -1,4 +1,4 @@
-// Made from lit_plain_rooms_raised.frag.hlsl by tools/build_shaders.py; edit that file instead. 87dfb31c820c0620
+// Made from lit_plain_rooms_raised.frag.hlsl by tools/build_shaders.py; edit that file instead. f70ca3e475ccc0e3
 #if defined(GL_EXT_control_flow_attributes)
 #extension GL_EXT_control_flow_attributes : require
 #define SPIRV_CROSS_FLATTEN [[flatten]]
@@ -110,8 +110,8 @@ uniform sampler2D texture5;
 
 in vec3 pass_TEXCOORD0;
 in vec2 pass_TEXCOORD1;
-INSIDE in vec4 pass_TEXCOORD2;
-INSIDE in vec3 pass_TEXCOORD3;
+centroid in vec4 pass_TEXCOORD2;
+centroid in vec3 pass_TEXCOORD3;
 in vec4 pass_TEXCOORD4;
 in vec2 pass_TEXCOORD5;
 in vec3 pass_TEXCOORD6;

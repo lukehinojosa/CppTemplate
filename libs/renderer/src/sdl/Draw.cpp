@@ -61,6 +61,7 @@ namespace renderer
             for (std::size_t i = 0; i < shader.textureKinds.size(); i++)
             {
                 const TextureKind kind = shader.textureKinds[i];
+                CORE_ASSERT(kind != TextureKind::EYES); // Only headsets draw those, without SDL
                 Texture* pTexture = findTexture(gpu.boundTextures[shader.textures[i]]);
                 const bool fits = pTexture != nullptr && pTexture->shape.samples == 1 && pTexture->shape.isCube == (kind == TextureKind::CUBE) &&
                                   pTexture->sampling.comparesDepth == (kind == TextureKind::COMPARED);

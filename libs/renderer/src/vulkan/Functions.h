@@ -105,6 +105,7 @@ namespace renderer
         PFN_vkCmdWriteTimestamp cmdWriteTimestamp = nullptr;
 
         // Only there on cards that can follow rays
+        PFN_vkCreateRenderPass2KHR createRenderPass2KHR = nullptr; // Only where depth can be kept
         PFN_vkGetBufferDeviceAddressKHR getBufferDeviceAddressKHR = nullptr;
         PFN_vkCreateAccelerationStructureKHR createAccelerationStructureKHR = nullptr;
         PFN_vkDestroyAccelerationStructureKHR destroyAccelerationStructureKHR = nullptr;
@@ -118,5 +119,6 @@ namespace renderer
     [[nodiscard]] bool findFunctions(Functions& vk, VkInstance instance);
     [[nodiscard]] bool findFunctions(Functions& vk, VkDevice device);
     // For a card that can follow rays
+    [[nodiscard]] bool findPassFunctions(Functions& vk, VkDevice device);
     [[nodiscard]] bool findRayFunctions(Functions& vk, VkDevice device);
 }

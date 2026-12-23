@@ -5,7 +5,8 @@
 
 Every shaders/<name>.vert.hlsl and .frag.hlsl becomes two files in shaders/generated/: GLSL, named <name>.vert or .frag,
 and the same with .gpu added, which holds compiled code for SDL3 and Vulkan. Both are committed, so only someone who edits a shader
-needs the tools. Run by hand, it converts whatever was edited and offers
+needs the tools. Those in a folder inside one named "headset" draw both eyes at once with nothing changed about them, and only
+become what headsets use: GLSL for OpenGL ES and code for Vulkan, or just the latter inside one named "vulkan". Run by hand, it converts whatever was edited and offers
 to download the tools if they're missing. --all converts every shader again, for after changing this script. --check
 only reports what's out of date, and --get-tools only offers the tools. The build uses --in-build <file>, which never asks.
 """
@@ -62,10 +63,19 @@ def find_shaders():
     return sorted(p for folder in ("app", "examples", "libs") for p in (ROOT / folder).glob("**/shaders/*.hlsl") if re.search(r"\.(vert|frag)\.hlsl$", p.name))
 
 
+def is_for_headsets(source):
+    return "headset" in source.relative_to(ROOT).parts
+
+
+def is_only_vulkan(source):
+    return is_for_headsets(source) and "vulkan" in source.relative_to(ROOT).parts
+
+
 def get_outputs(source):
     """The GLSL, and the compiled code for SDL3 and Vulkan."""
     glsl = source.parent / "generated" / source.name.removesuffix(".hlsl")
-    return glsl, glsl.with_name(glsl.name + ".gpu")
+    compiled = glsl.with_name(glsl.name + ".gpu")
+    return (compiled,) if is_only_vulkan(source) else (glsl, compiled)
 
 
 def read_whole(path):
@@ -202,15 +212,13 @@ def tidy(glsl, stage):
     glsl = re.sub(r"^#version.*\n", "", glsl, flags=re.M)
     glsl = loosen_uniforms(glsl)
     # A texture and its sampler are one thing here, under the texture's name
-    glsl = re.sub(r"SPIRV_Cross_Combined(\w+?)\1Sampler", r"\1", glsl)
+    glsl = re.sub(r"SPIRV_Cross_Combined(\w+?)(\1Sampler|SPIRV_Cross_DummySampler)", r"\1", glsl)
     if stage == "vert":
         glsl = re.sub(r"\bin_var_(\w+)", lambda m: INPUT_NAMES.get(m[1], "input" + m[1].capitalize()), glsl)
         glsl = re.sub(r"\bout_var_(\w+)", r"pass_\1", glsl)
     else:
         glsl = re.sub(r"\bin_var_(\w+)", r"pass_\1", glsl)
         glsl = re.sub(r"\bout_var_SV_Target0?\b", "finalColor", glsl)
-    # Each platform's shaderHeader() says whether it can afford this
-    glsl = re.sub(r"^centroid (in|out) ", r"INSIDE \1 ", glsl, flags=re.M)
     return glsl.strip() + "\n"
 
 
@@ -270,7 +278,7 @@ def describe(reflected, stage, compared, beginning="gpu-shader"):
     for texture in reflected.get("separate_images", []):
         if texture["set"] != 2:  # Those of the scene that rays go through
             continue
-        kind = "cube" if "Cube" in texture["type"] else "compared" if texture["name"] in compared else "plain"
+        kind = "cube" if "Cube" in texture["type"] else "eyes" if "Array" in texture["type"] else "compared" if texture["name"] in compared else "plain"
         lines.append(f"texture {texture['name']} {texture['binding']} {kind}")
     if stage == "vert":
         for given in reflected.get("inputs", []):
@@ -284,6 +292,12 @@ def pack(kind, code):
     return f"{kind} {len(code)}\n" + "\n".join(text[i:i + 120] for i in range(0, len(text), 120)) + "\n"
 
 
+def keeps_inside(source):
+    """Whether it keeps anything inside its triangles, which phones and headsets take too long over. Those shaders get a
+    version without it, and cmake/EmbedShader.cmake picks one of the two for each platform."""
+    return re.search(r"^\s*centroid ", read_whole(source), re.M) is not None
+
+
 def compile_rays(source, stage, temp):
     """A second part of the file, with its own description, as following rays can take more than doing without."""
     rays = temp / "rays.spv"
@@ -293,42 +307,77 @@ def compile_rays(source, stage, temp):
     return describe(reflected, stage, compared, "rays-shader") + pack("spirv", rays.read_bytes())
 
 
-def compile_for_sdl(source, stage, profile, temp):
+def compile_for_sdl(source, stage, profile, temp, for_mobile=False):
     spirv, dxil, text = (temp / name for name in ("sdl.spv", "sdl.dxil", "sdl.hlsl"))
     hlsl = suit_sdl(source, stage)
     shared = ["-T", profile, "-E", "main", "-Zpr", "-WX", "-I", source.parent, text]
+    if for_mobile:
+        shared += ["-D", "centroid="]
     text.write_text(hlsl, encoding="utf8")
     run(DXC, "-spirv", "-fspv-target-env=vulkan1.0", "-fvk-use-dx-layout", *shared, "-Fo", spirv)
     reflected = json.loads(run(CROSS, spirv, "--reflect"))
-    # Direct3D finds a vertex's parts by their names, and SDL3 calls them all TEXCOORD with their number
-    text.write_text(re.sub(r"\[\[vk::location\((\d+)\)\]\]\s*(\w+ \w+) : \w+", r"\2 : TEXCOORD\1", hlsl), encoding="utf8")
-    run(DXC, "-Qstrip_debug", "-Qstrip_reflect", *shared, "-Fo", dxil)
-    made = describe(reflected, stage, re.findall(r"SamplerComparisonState (\w+)Sampler", read_whole(source))) + pack("spirv", spirv.read_bytes()) + pack("dxil", dxil.read_bytes())
+    compared = re.findall(r"SamplerComparisonState (\w+)Sampler", read_whole(source))
+    made = describe(reflected, stage, compared, "mobile-shader" if for_mobile else "gpu-shader") + pack("spirv", spirv.read_bytes())
+    if not for_mobile:
+        # Direct3D finds a vertex's parts by their names, and SDL3 calls them all TEXCOORD with their number
+        text.write_text(re.sub(r"\[\[vk::location\((\d+)\)\]\]\s*(\w+ \w+) : \w+", r"\2 : TEXCOORD\1", hlsl), encoding="utf8")
+        run(DXC, "-Qstrip_debug", "-Qstrip_reflect", *shared, "-Fo", dxil)
+        made += pack("dxil", dxil.read_bytes())
     if stage == "vert":
         both = temp / "both.spv"
         text.write_text(suit_sdl(source, stage, for_both_eyes=True), encoding="utf8")
         shared[1] = "vs_6_1"  # The oldest that knows which eye it's drawing
         run(DXC, "-spirv", "-fspv-target-env=vulkan1.1", "-fvk-use-dx-layout", *shared, "-Fo", both)
         made += pack("spirv-both-eyes", both.read_bytes())
+    if for_mobile:
+        return made
     if follows_rays(source):
         made += compile_rays(source, stage, temp)
+    if keeps_inside(source):
+        made += compile_for_sdl(source, stage, profile, temp, for_mobile=True)
     return made + "end\n"
+
+
+def convert_for_headsets(source, stage, temp):
+    """The GLSL, if it gets any, and the file for Vulkan."""
+    made = []
+    profile = "vs_6_1" if stage == "vert" else "ps_6_1"  # The oldest that know which eye they're drawing
+    compile_it = [DXC, "-spirv", "-T", profile, "-E", "main", "-Zpr", "-WX", "-fspv-target-env=vulkan1.1", "-I", source.parent]
+    if not is_only_vulkan(source):
+        middle, text = temp / "es.spv", temp / "es.hlsl"
+        # SPIRV-Cross can't say which eye it is in a fragment shader, so that's put in by its name in OpenGL ES afterwards
+        text.write_text(source.read_text(encoding="utf8").replace("uint eye : SV_ViewID", "nointerpolation uint eye : EYE"), encoding="utf8")
+        run(*compile_it, text, "-Fo", middle)
+        glsl = tidy(run(CROSS, middle, "--version", "300", "--es", "--relax-nan-checks"), stage)
+        glsl = re.sub(r"^flat in .*\bpass_EYE;\n", "", glsl, flags=re.M).replace("pass_EYE", "gl_ViewID_OVR")
+        glsl = re.sub(r"^precision .*\n", "", glsl, flags=re.M)  # The engine puts its own at the top
+        made.append(glsl.strip() + "\n")
+    spirv = temp / "vulkan.spv"
+    run(*compile_it, "-fvk-use-dx-layout", "-D", "STARTS_AT_TOP", source, "-Fo", spirv)
+    made.append(describe(json.loads(run(CROSS, spirv, "--reflect")), stage, []) + pack("spirv", spirv.read_bytes()) + "end\n")
+    return made
+
+
+def convert_for_all(source, stage, temp):
+    """The GLSL, and the file for SDL3 and Vulkan."""
+    profile = "vs_6_0" if stage == "vert" else "ps_6_0"
+    middle = temp / "shader.spv"
+    # Matrices are read a row at a time, which is how the engine's own are laid out
+    run(DXC, "-spirv", "-T", profile, "-E", "main", "-Zpr", "-WX", "-fspv-target-env=vulkan1.0", source, "-Fo", middle)
+    compiled = compile_for_sdl(source, stage, profile, temp)
+    glsl = run(CROSS, middle, "--version", "330", "--no-es", "--no-420pack-extension", "--relax-nan-checks")
+    return [tidy(glsl, stage), compiled]
 
 
 def convert(source):
     stage = source.name.split(".")[-2]
-    profile = "vs_6_0" if stage == "vert" else "ps_6_0"
     with tempfile.TemporaryDirectory() as temp:
-        middle = Path(temp) / "shader.spv"
-        # Matrices are read a row at a time, which is how the engine's own are laid out
-        run(DXC, "-spirv", "-T", profile, "-E", "main", "-Zpr", "-WX", "-fspv-target-env=vulkan1.0", source, "-Fo", middle)
-        compiled = compile_for_sdl(source, stage, profile, Path(temp))
-        glsl = run(CROSS, middle, "--version", "330", "--no-es", "--no-420pack-extension", "--relax-nan-checks")
-    glsl = tidy(glsl, stage)
-    leftover = re.search(r"\b(in_var|out_var|type|SPIRV_Cross)_\w+|\brow_major\b", glsl)
-    if "void main()" not in glsl or leftover:
-        sys.exit(f"{source.name} came out wrong" + (f": {leftover[0]} is still in it" if leftover else " or empty"))
-    for output, made in zip(get_outputs(source), (glsl, compiled)):
+        results = (convert_for_headsets if is_for_headsets(source) else convert_for_all)(source, stage, Path(temp))
+    if not is_only_vulkan(source):
+        leftover = re.search(r"\b(in_var|out_var|type|SPIRV_Cross)_\w+|\brow_major\b", results[0])
+        if "void main()" not in results[0] or leftover:
+            sys.exit(f"{source.name} came out wrong" + (f": {leftover[0]} is still in it" if leftover else " or empty"))
+    for output, made in zip(get_outputs(source), results):
         output.parent.mkdir(exist_ok=True)
         first = f"// Made from {source.name} by tools/build_shaders.py; edit that file instead. {make_stamp(source, made)}\n"
         output.write_text(first + made, encoding="utf8", newline="\n")

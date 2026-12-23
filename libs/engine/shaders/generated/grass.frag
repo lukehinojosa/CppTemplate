@@ -1,4 +1,4 @@
-// Made from grass.frag.hlsl by tools/build_shaders.py; edit that file instead. 92e68e5a14ad31fb
+// Made from grass.frag.hlsl by tools/build_shaders.py; edit that file instead. 1b65a05be8b78144
 uniform vec4 colDiffuse;
 uniform vec4 surfaceNumbers;
 uniform vec4 surfaceGlow;
@@ -85,8 +85,8 @@ uniform sampler2D cloudShadeMap;
 
 in vec3 pass_TEXCOORD0;
 in vec2 pass_TEXCOORD1;
-INSIDE in vec4 pass_TEXCOORD2;
-INSIDE in vec3 pass_TEXCOORD3;
+centroid in vec4 pass_TEXCOORD2;
+centroid in vec3 pass_TEXCOORD3;
 in vec4 pass_TEXCOORD4;
 layout(location = 0) out vec4 finalColor;
 

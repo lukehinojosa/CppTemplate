@@ -256,6 +256,12 @@ function(template_embed_shaders target sourceDir)
     if(TEMPLATE_GRAPHICS STREQUAL "vulkan" AND NOT ANDROID)
         set(hasRays ON)
     endif()
+    # Whether shaders keep colours inside their triangle, for every kind of graphics. A Quest 2 takes up to half as long
+    # again with it.
+    set(keepsInside ON)
+    if(ANDROID OR EMSCRIPTEN)
+        set(keepsInside OFF)
+    endif()
     foreach(shader ${shaderFiles})
         get_filename_component(fileName "${shader}" NAME_WLE)
         set(made "${sourceDir}/generated/${fileName}")
@@ -282,7 +288,7 @@ function(template_embed_shaders target sourceDir)
         string(REPLACE "." "_" name "${name}")
         set(header "${outDir}/shaders/${fileName}.h")
         add_custom_command(OUTPUT "${header}"
-            COMMAND ${CMAKE_COMMAND} -DINPUT=${made} -DOUTPUT=${header} -DNAME=${name} -DHAS_RAYS=${hasRays} -P "${TEMPLATE_CMAKE_DIR}/EmbedShader.cmake"
+            COMMAND ${CMAKE_COMMAND} -DINPUT=${made} -DOUTPUT=${header} -DNAME=${name} -DHAS_RAYS=${hasRays} -DKEEPS_INSIDE=${keepsInside} -P "${TEMPLATE_CMAKE_DIR}/EmbedShader.cmake"
             DEPENDS ${inputs} "${TEMPLATE_CMAKE_DIR}/EmbedShader.cmake"
             COMMENT "Embedding ${fileName}"
         )

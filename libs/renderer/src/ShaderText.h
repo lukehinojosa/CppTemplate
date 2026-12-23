@@ -18,7 +18,8 @@ namespace renderer
     {
         PLAIN,
         COMPARED,
-        CUBE
+        CUBE,
+        EYES // A picture for each eye
     };
 
     // One of a shader's values, which both of its halves can have

@@ -1,4 +1,4 @@
-// Made from grass_mist_capsules.frag.hlsl by tools/build_shaders.py; edit that file instead. 717fad067a63037d
+// Made from grass_mist_capsules.frag.hlsl by tools/build_shaders.py; edit that file instead. 1a67c855d599ad00
 uniform vec4 colDiffuse;
 uniform vec4 surfaceNumbers;
 uniform vec4 surfaceGlow;
@@ -86,8 +86,8 @@ uniform sampler2D mistMap;
 
 in vec3 pass_TEXCOORD0;
 in vec2 pass_TEXCOORD1;
-INSIDE in vec4 pass_TEXCOORD2;
-INSIDE in vec3 pass_TEXCOORD3;
+centroid in vec4 pass_TEXCOORD2;
+centroid in vec3 pass_TEXCOORD3;
 in vec4 pass_TEXCOORD4;
 layout(location = 0) out vec4 finalColor;
 

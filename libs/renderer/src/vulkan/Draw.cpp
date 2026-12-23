@@ -130,8 +130,9 @@ namespace renderer
                 const TextureKind kind = shader.textureKinds[i];
                 Texture* pTexture = findTexture(gpu.boundTextures[shader.textures[i]]);
                 const bool fits = pTexture != nullptr && pTexture->shape.samples == 1 && pTexture->shape.isCube == (kind == TextureKind::CUBE) &&
-                                  pTexture->sampling.comparesDepth == (kind == TextureKind::COMPARED) && pTexture->pictures == 1;
-                pTexture = fits ? pTexture : findTexture(gpu.fallbacks[(std::size_t)kind]);
+                                  pTexture->sampling.comparesDepth == (kind == TextureKind::COMPARED) && pTexture->pictures == (kind == TextureKind::EYES ? EYES : 1);
+                const bool isForEyes = kind == TextureKind::EYES;
+                pTexture = fits ? pTexture : isForEyes ? nullptr : findTexture(gpu.fallbacks[(std::size_t)kind]);
                 if (!CORE_ASSERT(pTexture != nullptr))
                 {
                     return false;

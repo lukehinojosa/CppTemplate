@@ -320,9 +320,9 @@ namespace engine::platform
         if (core::IS_ANDROID)
         {
             return "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n"
-                   "precision highp sampler2DShadow;\n#define INSIDE\n"; // Costs the Quest 2 a fifth of its frame
+                   "precision highp sampler2DShadow;\n";
         }
-        return "#version 330\n#define INSIDE centroid\n";
+        return "#version 330\n";
     }
 
     void setGameName(const std::string& maker, const std::string& game)

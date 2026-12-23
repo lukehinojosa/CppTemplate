@@ -1,4 +1,4 @@
-// Made from lit_plain.frag.hlsl by tools/build_shaders.py; edit that file instead. 3a29da90446048f1
+// Made from lit_plain.frag.hlsl by tools/build_shaders.py; edit that file instead. cafe598c780266c1
 uniform vec4 colDiffuse;
 uniform vec4 surfaceNumbers;
 uniform vec4 surfaceGlow;
@@ -91,8 +91,8 @@ uniform sampler2D texture5;
 
 in vec3 pass_TEXCOORD0;
 in vec2 pass_TEXCOORD1;
-INSIDE in vec4 pass_TEXCOORD2;
-INSIDE in vec3 pass_TEXCOORD3;
+centroid in vec4 pass_TEXCOORD2;
+centroid in vec3 pass_TEXCOORD3;
 in vec4 pass_TEXCOORD4;
 in vec2 pass_TEXCOORD5;
 layout(location = 0) out vec4 finalColor;

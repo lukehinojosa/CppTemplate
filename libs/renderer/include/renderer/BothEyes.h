@@ -20,4 +20,13 @@ namespace renderer
     // each pixel, and only what those blend to ever leaves the card's chip. Everything that shares a depth has to have as
     // many samples. 0 when it can't be drawn into.
     [[nodiscard]] unsigned int wrapEyes(unsigned int texture, unsigned int depth, int samples);
+
+    // Three vertices without inputs, for a shader that covers all of what's drawn into with them
+    void drawCovering();
+    [[nodiscard]] bool canKeepDepth();
+    // The depth of what both eyes are shown this time will be in this texture afterwards, for shaders to read. 0 if it can't
+    // be. Without this, it never leaves the card's chip.
+    [[nodiscard]] unsigned int keepDepth();
+    // Shaders can read a texture with a picture for each eye from now on, until it's handed over
+    void letShadersRead(unsigned int texture);
 }

@@ -14,7 +14,7 @@ namespace engine::openxr
     struct InstanceNeeds
     {
         core::FixedVector<const char*, 4> extensions;
-        core::FixedVector<const char*, 8> wishes; // Extensions it can do without
+        core::FixedVector<const char*, 16> wishes; // Extensions it can do without
         const void* pNext = nullptr; // Chained to the instance's creation details
     };
 
@@ -34,6 +34,8 @@ namespace engine::openxr
     [[nodiscard]] XrResult listTextures(XrSwapchain swapchain, const XrSwapchainCreateInfo& made, TextureList& textures);
     // Before the headset takes them away
     void forgetTextures(const TextureList& textures);
+    // Whether the headset wants their edges drawn less finely
+    void useFoveation(const TextureList& textures, bool isUsed);
     // Has the card get on with what was drawn into one, which is about to be handed over
     void finishDrawing(unsigned int texture);
 

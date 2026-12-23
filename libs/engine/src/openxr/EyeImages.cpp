@@ -176,6 +176,7 @@ namespace engine::openxr
         {
             eye.foveation = detail.foveation; // Even if it fails, as trying again each frame wouldn't help
             mFoveation.set(mSession, eye.pictures.getHandle(), detail.foveation);
+            useFoveation(eye.pictures.getTextures(), detail.foveation != Foveation::NONE);
         }
         return eye.pictures.take();
     }

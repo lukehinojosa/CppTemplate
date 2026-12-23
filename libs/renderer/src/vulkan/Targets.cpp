@@ -62,7 +62,7 @@ namespace renderer
                 return false;
             }
             pass.pictures.resolved = pResolved->drawn;
-            pass.pictures.density = pResolved->density;
+            pass.pictures.density = getDensity(*pResolved);
             pass.kind.resolvedRest = pResolved->rest;
             noteDrawn(*pResolved, End::KEEP);
             return true;
@@ -79,7 +79,7 @@ namespace renderer
             CORE_ASSERT(pass.pictures.color == VK_NULL_HANDLE);
             CORE_ASSERT(pColor->drawn != VK_NULL_HANDLE);
             pass.pictures.color = pColor->drawn;
-            pass.pictures.density = pColor->density;
+            pass.pictures.density = getDensity(*pColor);
             pass.kind.colorRest = pColor->rest;
             pass.kind.colorStart = chooseStart(*pColor, target.clearsColor);
             pass.kind.colorEnd = pColor->isPassing ? End::FORGET : End::KEEP;
@@ -106,6 +106,18 @@ namespace renderer
             pass.kind.depthEnd = pDepth->isPassing || target.forgetsDepth ? End::FORGET : End::KEEP;
             pass.clears[pass.pictures.color != VK_NULL_HANDLE ? 1 : 0].depthStencil = { FURTHEST, 0 };
             noteDrawn(*pDepth, pass.kind.depthEnd);
+            Texture* pKept = target.keepsDepth ? findTexture(pDepth->keptDepth) : nullptr;
+            if (pKept == nullptr)
+            {
+                return;
+            }
+            // Without smoothing, it's drawn there in the first place
+            const bool isSmoothed = pDepth->shape.samples > 1;
+            (isSmoothed ? pass.pictures.keptDepth : pass.pictures.depth) = pKept->drawn;
+            pass.kind.depthRest = isSmoothed ? pass.kind.depthRest : pKept->rest;
+            pass.kind.depthEnd = isSmoothed ? pass.kind.depthEnd : End::KEEP;
+            pass.kind.keepsDepth = isSmoothed;
+            noteDrawn(*pKept, End::KEEP);
         }
 
         // Headsets' pictures can be larger than what's in use of them, and the rest needn't be gone over
@@ -195,6 +207,7 @@ namespace renderer
             pTarget->clearsColor = false;
             pTarget->clearsDepth = false;
             pTarget->forgetsDepth = false;
+            pTarget->keepsDepth = false;
             gpu.calls.clear();
         }
     }
@@ -247,9 +260,9 @@ namespace renderer
             kind.colorFormat = (std::uint32_t)pColor->format;
             kind.samples = (std::uint8_t)pColor->shape.samples;
             kind.pictures = (std::uint8_t)pColor->pictures;
-            kind.hasDensity = pColor->density != VK_NULL_HANDLE;
+            kind.hasDensity = getDensity(*pColor) != VK_NULL_HANDLE;
         }
-        if (pResolved != nullptr && pResolved->density != VK_NULL_HANDLE)
+        if (pResolved != nullptr && getDensity(*pResolved) != VK_NULL_HANDLE)
         {
             kind.hasDensity = 1;
         }

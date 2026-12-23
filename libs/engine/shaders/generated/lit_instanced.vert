@@ -1,4 +1,4 @@
-// Made from lit_instanced.vert.hlsl by tools/build_shaders.py; edit that file instead. f2287766a1045656
+// Made from lit_instanced.vert.hlsl by tools/build_shaders.py; edit that file instead. 81be7c90be829e90
 uniform mat4 mvp;
 uniform mat4 matModel;
 uniform mat4 lightViewProj;
@@ -19,8 +19,8 @@ layout(location = 11) in vec4 inputInstance2;
 layout(location = 12) in vec4 inputInstance3;
 out vec3 pass_TEXCOORD0;
 out vec2 pass_TEXCOORD1;
-INSIDE out vec4 pass_TEXCOORD2;
-INSIDE out vec3 pass_TEXCOORD3;
+centroid out vec4 pass_TEXCOORD2;
+centroid out vec3 pass_TEXCOORD3;
 out vec4 pass_TEXCOORD4;
 out vec2 pass_TEXCOORD5;
 

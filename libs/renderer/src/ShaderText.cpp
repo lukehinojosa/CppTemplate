@@ -103,14 +103,17 @@ namespace renderer
             Uniform& uniform = addUniform(shader, reader.word());
             const std::size_t slot = reader.number();
             const std::string_view kind = reader.word();
-            CORE_ASSERT(kind == "plain" || kind == "cube" || kind == "compared");
+            CORE_ASSERT(kind == "plain" || kind == "cube" || kind == "compared" || kind == "eyes");
             if (!CORE_ASSERT(slot < MAX_TEXTURES))
             {
                 return;
             }
             uniform.texture = (int)slot;
             shader.textureKinds.resize(std::max(shader.textureKinds.size(), slot + 1), TextureKind::PLAIN);
-            shader.textureKinds[slot] = kind == "cube" ? TextureKind::CUBE : kind == "compared" ? TextureKind::COMPARED : TextureKind::PLAIN;
+            shader.textureKinds[slot] = kind == "cube"       ? TextureKind::CUBE
+                                        : kind == "compared" ? TextureKind::COMPARED
+                                        : kind == "eyes"     ? TextureKind::EYES
+                                                             : TextureKind::PLAIN;
         }
 
         std::string_view getName(Code code)

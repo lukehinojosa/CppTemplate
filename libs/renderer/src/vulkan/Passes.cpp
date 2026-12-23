@@ -17,7 +17,7 @@ namespace renderer
             return a.target.colorFormat == b.target.colorFormat && a.target.depthFormat == b.target.depthFormat && a.target.samples == b.target.samples &&
                    a.target.pictures == b.target.pictures && a.target.hasDensity == b.target.hasDensity && a.colorStart == b.colorStart &&
                    a.colorEnd == b.colorEnd && a.depthStart == b.depthStart && a.depthEnd == b.depthEnd && a.colorRest == b.colorRest &&
-                   a.depthRest == b.depthRest && a.resolvedRest == b.resolvedRest;
+                   a.depthRest == b.depthRest && a.resolvedRest == b.resolvedRest && a.keepsDepth == b.keepsDepth;
         }
 
         VkAttachmentDescription describePicture(std::uint32_t format, std::uint8_t samples, Start start, End end, VkImageLayout rest)
@@ -91,6 +91,58 @@ namespace renderer
             return parts;
         }
 
+        VkAttachmentReference2KHR describeUse(const VkAttachmentReference& use, VkImageAspectFlags part)
+        {
+            CORE_ASSERT(part != 0);
+            CORE_ASSERT(use.layout != VK_IMAGE_LAYOUT_UNDEFINED);
+            return { VK_STRUCTURE_TYPE_ATTACHMENT_REFERENCE_2_KHR, nullptr, use.attachment, use.layout, part };
+        }
+
+        // The same pass as makePass() makes, but it also puts the depth in a picture with one sample each as it ends. That
+        // takes the newer way to describe one.
+        VkRenderPass makeKeepingPass(const PassKind& kind)
+        {
+            Device& gpu = device();
+            const PassParts parts = describeParts(kind);
+            std::array<VkAttachmentDescription2KHR, 5> pictures{};
+            CORE_ASSERT(gpu.canKeepDepth && parts.count < pictures.size());
+            CORE_ASSERT(kind.target.pictures == EYES && kind.target.samples > 1);
+            const VkAttachmentDescription kept = describePicture(kind.target.depthFormat, 1, Start::IGNORE, End::KEEP, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            for (std::uint32_t i = 0; i <= parts.count; i++)
+            {
+                const VkAttachmentDescription& from = i < parts.count ? parts.pictures[i] : kept;
+                pictures[i] = { VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2_KHR, nullptr, from.flags, from.format, from.samples, from.loadOp, from.storeOp,
+                                from.stencilLoadOp, from.stencilStoreOp, from.initialLayout, from.finalLayout };
+            }
+            const VkAttachmentReference2KHR color = describeUse(parts.color, VK_IMAGE_ASPECT_COLOR_BIT);
+            const VkAttachmentReference2KHR resolved = describeUse(parts.resolved, VK_IMAGE_ASPECT_COLOR_BIT);
+            const VkAttachmentReference2KHR depth = describeUse(parts.depth, VK_IMAGE_ASPECT_DEPTH_BIT);
+            const VkAttachmentReference2KHR keptDepth = describeUse({ parts.count, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL }, VK_IMAGE_ASPECT_DEPTH_BIT);
+            const VkSubpassDescriptionDepthStencilResolveKHR keeping{ VK_STRUCTURE_TYPE_SUBPASS_DESCRIPTION_DEPTH_STENCIL_RESOLVE_KHR, nullptr,
+                                                                      VK_RESOLVE_MODE_SAMPLE_ZERO_BIT_KHR, VK_RESOLVE_MODE_NONE_KHR, &keptDepth };
+            VkSubpassDescription2KHR step{};
+            step.sType = VK_STRUCTURE_TYPE_SUBPASS_DESCRIPTION_2_KHR;
+            step.pNext = &keeping;
+            step.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+            step.viewMask = BOTH_EYES;
+            step.colorAttachmentCount = 1;
+            step.pColorAttachments = &color;
+            step.pResolveAttachments = &resolved;
+            step.pDepthStencilAttachment = &depth;
+            std::array<VkSubpassDependency2KHR, 2> order{};
+            const std::array<VkSubpassDependency, 2> plain = describeOrder();
+            for (std::size_t i = 0; i < order.size(); i++)
+            {
+                order[i] = { VK_STRUCTURE_TYPE_SUBPASS_DEPENDENCY_2_KHR, nullptr, plain[i].srcSubpass, plain[i].dstSubpass, plain[i].srcStageMask,
+                             plain[i].dstStageMask, plain[i].srcAccessMask, plain[i].dstAccessMask, plain[i].dependencyFlags, 0 };
+            }
+            const VkRenderPassFragmentDensityMapCreateInfoEXT density{ VK_STRUCTURE_TYPE_RENDER_PASS_FRAGMENT_DENSITY_MAP_CREATE_INFO_EXT, nullptr, parts.density };
+            const VkRenderPassCreateInfo2KHR info{ VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO_2_KHR, kind.target.hasDensity != 0 ? &density : nullptr, 0,
+                                                   parts.count + 1, pictures.data(), 1, &step, (std::uint32_t)order.size(), order.data(), 1, &BOTH_EYES };
+            VkRenderPass pass = VK_NULL_HANDLE;
+            return worked(gpu.vk.createRenderPass2KHR(gpu.device, &info, nullptr, &pass), "Couldn't make a pass that keeps its depth") ? pass : VK_NULL_HANDLE;
+        }
+
         VkRenderPass makePass(const PassKind& kind)
         {
             Device& gpu = device();
@@ -139,7 +191,7 @@ namespace renderer
                 return known.pass;
             }
         }
-        const VkRenderPass pass = makePass(kind);
+        const VkRenderPass pass = kind.keepsDepth ? makeKeepingPass(kind) : makePass(kind);
         if (pass != VK_NULL_HANDLE)
         {
             gpu.passes.push_back({ kind, pass });
@@ -160,9 +212,9 @@ namespace renderer
                 return known.framebuffer;
             }
         }
-        std::array<VkImageView, 4> views{};
+        std::array<VkImageView, 5> views{};
         std::uint32_t count = 0;
-        for (VkImageView view : { pictures.color, pictures.depth, pictures.resolved, pictures.density })
+        for (VkImageView view : { pictures.color, pictures.depth, pictures.resolved, pictures.density, pictures.keptDepth })
         {
             if (view != VK_NULL_HANDLE)
             {
@@ -198,7 +250,7 @@ namespace renderer
         std::erase_if(gpu.framebuffers, [&garbage, view](const Framebuffer& old)
         {
             const PassPictures& with = old.pictures;
-            const bool isDone = with.color == view || with.depth == view || with.resolved == view || with.density == view;
+            const bool isDone = with.color == view || with.depth == view || with.resolved == view || with.density == view || with.keptDepth == view;
             if (isDone)
             {
                 garbage.framebuffers.push_back(old.framebuffer);

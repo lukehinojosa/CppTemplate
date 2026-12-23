@@ -97,6 +97,8 @@ namespace engine::openxr
 
     void forgetTextures(const TextureList&) {}
 
+    void useFoveation(const TextureList&, bool) {} // The driver sees to it
+
     void finishDrawing(unsigned int texture)
     {
         CORE_ASSERT(texture != 0); // OpenGL sees to it by itself

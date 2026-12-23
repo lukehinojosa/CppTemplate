@@ -4,6 +4,8 @@
 
 #include <vulkan/vulkan_core.h>
 
+#include "renderer/Graphics.h"
+
 // What a headset's software needs to know of the Vulkan renderer, to share pictures with it
 namespace renderer
 {
@@ -27,9 +29,12 @@ namespace renderer
         int height = 0;
         int levels = 1; // Counting itself
         int pictures = 1; // One for each eye, or just one
+        Format format = Format::RGBA8;
     };
     // Makes it a texture like any other until that's freed. 0 when it can't be.
     [[nodiscard]] unsigned int adoptPicture(const HeadsetPicture& picture);
+    // Whether to go by how finely each part is to be drawn. Not to begin with, as it takes longer even when all are the same.
+    void useDensity(unsigned int texture, bool isUsed);
     // Sends off what was drawn into it, so the headset can have it. What's in it is forgotten.
     void handOver(unsigned int texture);
     // Until everything that was sent is done

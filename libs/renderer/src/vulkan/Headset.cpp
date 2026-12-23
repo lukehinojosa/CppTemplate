@@ -64,6 +64,13 @@ namespace renderer
             CORE_ASSERT(gpu.textures.contains(depth));
             return true;
         }
+
+        // How headsets want a picture back
+        VkImageLayout findHandedOver(const Texture& texture)
+        {
+            CORE_ASSERT(texture.isBorrowed);
+            return texture.shape.format == Format::DEPTH ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        }
     }
 
     VulkanHandles getVulkan()
@@ -89,12 +96,12 @@ namespace renderer
         }
         Texture texture;
         texture.image = picture.image;
-        texture.shape = { picture.width, picture.height, Format::RGBA8, picture.levels };
-        texture.format = toVulkan(Format::RGBA8);
+        texture.shape = { picture.width, picture.height, picture.format, picture.levels };
+        texture.format = toVulkan(picture.format);
         texture.pictures = (std::uint32_t)picture.pictures;
         texture.isBorrowed = true;
-        // How headsets want them back. What both eyes are drawn into is never looked at here, so it can stay that way.
-        texture.rest = picture.pictures > 1 ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        // What both eyes are drawn into is seldom looked at here, so it can stay how headsets want it back
+        texture.rest = picture.pictures > 1 ? findHandedOver(texture) : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         if (!makeViews(texture))
         {
             return 0;
@@ -112,6 +119,22 @@ namespace renderer
         return id;
     }
 
+    VkImageView getDensity(const Texture& texture)
+    {
+        CORE_ASSERT(texture.density == VK_NULL_HANDLE || texture.isBorrowed);
+        return texture.usesDensity ? texture.density : VK_NULL_HANDLE;
+    }
+
+    void useDensity(unsigned int id, bool isUsed)
+    {
+        CORE_ASSERT(isOpen());
+        Texture* pTexture = findTexture(id);
+        if (CORE_ASSERT(pTexture != nullptr && pTexture->isBorrowed))
+        {
+            pTexture->usesDensity = isUsed;
+        }
+    }
+
     void handOver(unsigned int id)
     {
         CORE_ASSERT(isOpen());
@@ -121,10 +144,12 @@ namespace renderer
         {
             return;
         }
-        if (pTexture->rest != VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL && !pTexture->isBlank)
+        const VkImageLayout wanted = findHandedOver(*pTexture);
+        if (pTexture->rest != wanted && !pTexture->isBlank)
         {
-            moveLayout(draws(), *pTexture, pTexture->rest, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+            moveLayout(draws(), *pTexture, pTexture->rest, wanted);
         }
+        pTexture->rest = pTexture->pictures > 1 ? wanted : pTexture->rest;
         pTexture->isBlank = true;
         submit(Wait::NO);
     }
@@ -178,5 +203,58 @@ namespace renderer
         gpu.targets[id] = target;
         CORE_ASSERT(id != 0);
         return id;
+    }
+
+    void drawCovering()
+    {
+        const Draw corners{ Primitive::TRIANGLES, IndexSize::NONE, 0, 3 };
+        CORE_ASSERT(isOpen());
+        CORE_ASSERT(getState().shader != 0);
+        draw({}, corners);
+    }
+
+    bool canKeepDepth()
+    {
+        return isOpen() && device().canKeepDepth;
+    }
+
+    unsigned int keepDepth()
+    {
+        Device& gpu = device();
+        Target* pTarget = findTarget(gpu.target);
+        if (!CORE_ASSERT(pTarget != nullptr))
+        {
+            return 0;
+        }
+        const unsigned int depth = pTarget->depth;
+        const Texture* pDepth = findTexture(depth);
+        if (!CORE_ASSERT(canKeepDepth()) || !CORE_ASSERT(pDepth != nullptr && pDepth->isPassing && pDepth->pictures == EYES))
+        {
+            return 0;
+        }
+        unsigned int kept = pDepth->keptDepth;
+        if (kept == 0)
+        {
+            Texture texture;
+            texture.shape = { pDepth->shape.width, pDepth->shape.height, Format::DEPTH };
+            texture.pictures = EYES;
+            kept = addTexture(texture);
+            findTexture(depth)->keptDepth = kept; // Looked up again, as there's one more now
+        }
+        pTarget->keepsDepth = kept != 0;
+        return kept;
+    }
+
+    void letShadersRead(unsigned int id)
+    {
+        CORE_ASSERT(isOpen());
+        endPass();
+        Texture* pTexture = findTexture(id);
+        if (!CORE_ASSERT(pTexture != nullptr && pTexture->isBorrowed && !pTexture->isBlank) || pTexture->rest == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+        {
+            return;
+        }
+        moveLayout(draws(), *pTexture, pTexture->rest, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        pTexture->rest = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     }
 }

@@ -1,4 +1,4 @@
-// Made from raised.vert.hlsl by tools/build_shaders.py; edit that file instead. 7d9da02be36c1272
+// Made from raised.vert.hlsl by tools/build_shaders.py; edit that file instead. 85ba46f8dc617399
 uniform mat4 mvp;
 uniform mat4 matModel;
 uniform mat4 matNormal;
@@ -16,8 +16,8 @@ layout(location = 3) in vec4 vertexColor;
 layout(location = 5) in vec2 vertexTexCoord2;
 out vec3 pass_TEXCOORD0;
 out vec2 pass_TEXCOORD1;
-INSIDE out vec4 pass_TEXCOORD2;
-INSIDE out vec3 pass_TEXCOORD3;
+centroid out vec4 pass_TEXCOORD2;
+centroid out vec3 pass_TEXCOORD3;
 out vec4 pass_TEXCOORD4;
 out vec2 pass_TEXCOORD5;
 out vec3 pass_TEXCOORD6;

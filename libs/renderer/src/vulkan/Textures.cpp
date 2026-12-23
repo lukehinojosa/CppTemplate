@@ -491,16 +491,19 @@ namespace renderer
         {
             endPass();
         }
-        const unsigned int smoothColors = pTexture->smoothColors;
+        const std::array<unsigned int, 2> along = { pTexture->smoothColors, pTexture->keptDepth };
         release(*pTexture);
         gpu.textures.erase(id);
         std::replace(gpu.boundTextures.begin(), gpu.boundTextures.end(), id, 0u);
-        const Texture* pSmooth = findTexture(smoothColors);
-        if (pSmooth != nullptr)
+        for (unsigned int other : along)
         {
-            CORE_ASSERT(pSmooth->smoothColors == 0);
-            release(*pSmooth);
-            gpu.textures.erase(smoothColors);
+            const Texture* pOther = findTexture(other);
+            if (pOther != nullptr)
+            {
+                CORE_ASSERT(pOther->smoothColors == 0 && pOther->keptDepth == 0);
+                release(*pOther);
+                gpu.textures.erase(other);
+            }
         }
     }
 

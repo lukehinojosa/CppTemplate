@@ -1,4 +1,4 @@
-// Made from grass.vert.hlsl by tools/build_shaders.py; edit that file instead. d68a87b4eb684322
+// Made from grass.vert.hlsl by tools/build_shaders.py; edit that file instead. aa58d4f3b57c3e2f
 float _164;
 
 uniform mat4 mvp;
@@ -25,8 +25,8 @@ layout(location = 11) in vec4 inputInstance2;
 layout(location = 12) in vec4 inputInstance3;
 out vec3 pass_TEXCOORD0;
 out vec2 pass_TEXCOORD1;
-INSIDE out vec4 pass_TEXCOORD2;
-INSIDE out vec3 pass_TEXCOORD3;
+centroid out vec4 pass_TEXCOORD2;
+centroid out vec3 pass_TEXCOORD3;
 out vec4 pass_TEXCOORD4;
 out vec2 pass_TEXCOORD5;
 

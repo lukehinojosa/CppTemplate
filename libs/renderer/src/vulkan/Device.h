@@ -46,7 +46,9 @@ namespace renderer
         bool isPassing = false; // Never kept once a pass is over, so it may have no memory
         bool isBorrowed = false; // The headset's
         VkImageView density = VK_NULL_HANDLE; // How finely the headset wants each part of it drawn
+        bool usesDensity = false;
         unsigned int smoothColors = 0; // Goes along with an eye's depth: what's drawn, before its edges are smoothed
+        unsigned int keptDepth = 0; // The same, with what's in it for shaders once a pass that keeps it is over
     };
 
     struct Buffer
@@ -67,6 +69,7 @@ namespace renderer
         bool clearsColor = false;
         bool clearsDepth = false;
         bool forgetsDepth = false;
+        bool keepsDepth = false; // For shaders to read, where it would never leave the card's chip
         bool isForEyes = false; // Drawn the right way up for a headset, which owns what's smoothed
         Color clearColor{};
     };
@@ -164,6 +167,7 @@ namespace renderer
         VkImageLayout colorRest = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         VkImageLayout depthRest = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         VkImageLayout resolvedRest = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        bool keepsDepth = false; // With one sample each, in a picture of its own
     };
 
     struct Pass
@@ -179,6 +183,7 @@ namespace renderer
         VkImageView depth = VK_NULL_HANDLE;
         VkImageView resolved = VK_NULL_HANDLE;
         VkImageView density = VK_NULL_HANDLE;
+        VkImageView keptDepth = VK_NULL_HANDLE;
         std::uint32_t width = 0;
         std::uint32_t height = 0;
 
@@ -289,6 +294,7 @@ namespace renderer
         std::vector<std::string> extensions; // The instance's and the device's that are in use
         bool canDrawBothEyes = false;
         bool hasDensity = false;
+        bool canKeepDepth = false; // Of what both eyes see, smoothed or not
         bool canTime = false;
         bool hasRays = false;
         bool isWindowChecked = false; // That its target is still the window's size
@@ -345,6 +351,8 @@ namespace renderer
 
     [[nodiscard]] unsigned int nextId();
     [[nodiscard]] Texture* findTexture(unsigned int id);
+    // None when all of it is to be drawn as finely
+    [[nodiscard]] VkImageView getDensity(const Texture& texture);
     [[nodiscard]] Buffer* findBuffer(unsigned int id);
     [[nodiscard]] Target* findTarget(unsigned int id);
     [[nodiscard]] Shader* findShader(unsigned int id);

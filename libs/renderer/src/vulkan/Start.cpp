@@ -49,6 +49,10 @@ namespace renderer
                                                                  VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME,
                                                                  "VK_KHR_win32_keyed_mutex" };
 
+        // For keeping the depth of a smoothed picture with one sample each
+        constexpr std::array<const char*, 3> KEEPING_DEPTH = { VK_KHR_MAINTENANCE_2_EXTENSION_NAME, VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME,
+                                                               VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME };
+
         // For following rays, with what those need in turn
         constexpr std::array<const char*, 7> RAYS = { VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME,   VK_KHR_RAY_QUERY_EXTENSION_NAME,
                                                       VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME,    VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME,
@@ -310,6 +314,11 @@ namespace renderer
             {
                 names.push_back(VK_EXT_FRAGMENT_DENSITY_MAP_EXTENSION_NAME);
             }
+            gpu.canKeepDepth = std::all_of(KEEPING_DEPTH.begin(), KEEPING_DEPTH.end(), [&found](const char* pName) { return isListed(found, pName); });
+            if (gpu.canKeepDepth)
+            {
+                names.insert(names.end(), KEEPING_DEPTH.begin(), KEEPING_DEPTH.end());
+            }
             // Phones and headsets that have them are still far too slow
             gpu.hasRays = !core::IS_ANDROID && std::all_of(RAYS.begin(), RAYS.end(), [&found](const char* pName) { return isListed(found, pName); });
             return true;
@@ -376,6 +385,7 @@ namespace renderer
             {
                 return false;
             }
+            gpu.canKeepDepth = gpu.canKeepDepth && gpu.canDrawBothEyes && findPassFunctions(gpu.vk, gpu.device);
             gpu.hasRays = gpu.hasRays && findRayFunctions(gpu.vk, gpu.device);
             gpu.extensions.insert(gpu.extensions.end(), names.begin(), names.end());
             gpu.vk.getDeviceQueue(gpu.device, gpu.queueFamily, 0, &gpu.queue);

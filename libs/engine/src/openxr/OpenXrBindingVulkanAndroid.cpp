@@ -59,6 +59,15 @@ namespace engine::openxr
             return hasAll;
         }
 
+        // What the renderer calls a kind of picture that the headset made
+        renderer::Format findFormat(int64_t format)
+        {
+            CORE_ASSERT(format == VK_FORMAT_R8G8B8A8_SRGB || format == VK_FORMAT_R16G16B16A16_SFLOAT || format == VK_FORMAT_D32_SFLOAT);
+            return format == VK_FORMAT_D32_SFLOAT             ? renderer::Format::DEPTH
+                   : format == VK_FORMAT_R16G16B16A16_SFLOAT ? renderer::Format::RGBA16F
+                                                             : renderer::Format::RGBA8;
+        }
+
         // Asked in the order OpenXR insists on before it will make a session
         bool isSuited(XrInstance instance, XrSystemId system)
         {
@@ -144,7 +153,8 @@ namespace engine::openxr
         for (uint32_t i = 0; i < count && i < images.size(); i++)
         {
             const unsigned int texture = renderer::adoptPicture(
-                { images[i].image, densities[i].image, (int)made.width, (int)made.height, (int)made.mipCount, (int)made.arraySize });
+                { images[i].image, densities[i].image, (int)made.width, (int)made.height, (int)made.mipCount, (int)made.arraySize,
+                  findFormat(made.format) });
             if (texture == 0)
             {
                 return XR_ERROR_RUNTIME_FAILURE;
@@ -159,6 +169,12 @@ namespace engine::openxr
         CORE_ASSERT(renderer::isOpen());
         std::for_each(textures.begin(), textures.end(), renderer::freeTexture);
         renderer::waitForCard();
+    }
+
+    void useFoveation(const TextureList& textures, bool isUsed)
+    {
+        CORE_ASSERT(renderer::isOpen());
+        std::for_each(textures.begin(), textures.end(), [isUsed](unsigned int texture) { renderer::useDensity(texture, isUsed); });
     }
 
     void finishDrawing(unsigned int texture)

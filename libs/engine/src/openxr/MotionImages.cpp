@@ -22,6 +22,7 @@ namespace engine::openxr
 
         constexpr double NEAREST = 0.25; // In metres. A Quest 2 leaves parts of the picture black when it's told of less.
         constexpr float NO_HAND = -1.0f;
+        constexpr float ALMOST_FURTHEST = 0.9f; // Of the furthest that's drawn
 
         ViewEdges findEdges(const XrFovf& angles)
         {
@@ -185,11 +186,11 @@ namespace engine::openxr
             info.appSpaceDeltaPose = toXrPose(mMoved);
             info.minDepth = 0.0f;
             info.maxDepth = 1.0f;
-            // The furthest goes first. A Quest 2 moves the whole picture along with the head as if all of it was as near as
-            // the first of these, so with the nearest there the world swings on after a turn of the head.
-            info.nearZ = (float)rlGetCullDistanceFar();
-            info.farZ = (float)std::max(NEAREST, rlGetCullDistanceNear());
-            CORE_ASSERT(info.nearZ > info.farZ);
+            // Only which things are in front matters, so both are far off. A Quest 2 moves the whole picture along with the head
+            // as if it was all as near as the first, and with the furthest there instead, it leaves out all other movement.
+            info.nearZ = (float)rlGetCullDistanceFar() * ALMOST_FURTHEST;
+            info.farZ = (float)rlGetCullDistanceFar();
+            CORE_ASSERT(info.farZ > info.nearZ);
             CORE_ASSERT(layers[i].next == nullptr);
             layers[i].next = &info;
         }

@@ -72,6 +72,7 @@ target_include_directories(tests PRIVATE ${CMAKE_SOURCE_DIR}/libs/creatures/src)
 
 if(TARGET editor_parts)
     target_sources(tests PRIVATE
+        CommandLineTests.cpp
         EditorTests.cpp
     )
     target_link_libraries(tests PRIVATE editor_parts)

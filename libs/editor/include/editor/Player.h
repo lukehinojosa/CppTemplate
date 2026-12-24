@@ -30,8 +30,9 @@ namespace editor
         void start();
         void stop();
         void setPaused(bool isPaused);
-        // One fixed step, leaving it paused
-        void step();
+        // So many fixed steps, one a frame, leaving it paused
+        void step(int count = 1);
+        [[nodiscard]] bool isStepping() const { return mStepsDue > 0; }
         void setMuted(bool isMuted);
 
         // Once a frame, between those of the window

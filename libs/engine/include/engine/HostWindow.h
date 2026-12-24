@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "Texture.h"
+
 namespace engine
 {
     // The window of a program that runs games inside itself, such as the editor, with an ImGui of its own that has room
@@ -30,7 +32,8 @@ namespace engine
         [[nodiscard]] bool isClosing() const;
 
         void beginFrame();
-        void endFrame();
+        // If it's given somewhere to put one, with a picture of all that the window shows
+        void endFrame(Image* pPicture = nullptr);
 
         // Window pixels for each of ImGui's units, which goes by how large Windows has everything
         float getScale() const { return mScale; }

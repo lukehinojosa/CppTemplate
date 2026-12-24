@@ -19,6 +19,18 @@ namespace engine
     namespace
     {
         constexpr int OWN_GUI = 1; // Games have the first; see rlImGuiUseGui()
+        Image readScreen()
+        {
+            const ::Image screen = LoadImageFromScreen();
+            CORE_ASSERT(IsImageValid(screen));
+            CORE_ASSERT(screen.format == PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+            Image image(screen.width, screen.height, BLACK);
+            const Color* pPixels = (const Color*)screen.data;
+            std::copy_n(pPixels, image.getPixels().size(), image.getPixels().begin());
+            UnloadImage(screen);
+            return image;
+        }
+
         constexpr double HIDDEN_SECONDS = 1.0 / 60.0; // Between frames while it's minimized
     }
 
@@ -106,13 +118,17 @@ namespace engine
         CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
     }
 
-    void HostWindow::endFrame()
+    void HostWindow::endFrame(Image* pPicture)
     {
         if (!CORE_ASSERT(mIsOpen))
         {
             return;
         }
         rlImGuiEnd();
+        if (pPicture != nullptr)
+        {
+            *pPicture = readScreen();
+        }
         EndDrawing();
         if (IsWindowMinimized()) // There's no screen to wait for then
         {

@@ -19,6 +19,11 @@ namespace editor
             return false;
         }
         CORE_ASSERT(!pProject->target.empty());
+        if (pProject == mpProject && mCode.isLoaded() && mCode.isNewest(getLibrary(mWorkplace, *pProject)))
+        {
+            mNextProject.clear();
+            return true;
+        }
         mNextProject = pProject->target; // Not right away, as this may be running one of the commands that would go with it
         return true;
     }

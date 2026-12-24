@@ -66,6 +66,7 @@ namespace editor
             engine::logWarning("EDITOR: couldn't open a window");
             return false;
         }
+        mListener.start(mFolder);
         mPlayer.open([this]() { return mCode.findGame(); });
         if (!project.empty())
         {
@@ -79,16 +80,25 @@ namespace editor
         while (!mIsClosing && !mHost.isClosing())
         {
             updateFrame();
+            const bool isPictureWanted = updateCaptures();
+            engine::Image picture;
             mHost.beginFrame();
             drawFrame();
-            mHost.endFrame();
+            mHost.endFrame(isPictureWanted ? &picture : nullptr);
+            if (isPictureWanted)
+            {
+                takeCapture(picture);
+            }
         }
+        mSaver.finishAll();
+        finishRequests();
         saveState();
         mPlayer.close();
         CORE_ASSERT(!mPlayer.isPlaying());
         engine::setLogListener(nullptr);
         mWindows.clear();
         mHost.close();
+        stopListening();
         return true;
     }
 
@@ -164,6 +174,12 @@ namespace editor
         if (!result.isOk())
         {
             engine::logWarning("EDITOR: %s", result.getError().c_str());
+            return;
+        }
+        const Command* pCommand = mCommands.find(command);
+        if (pCommand != nullptr && pCommand->finish != nullptr)
+        {
+            mUnfinished.push_back({ 0, pCommand->name, result.getValue() });
         }
     }
 
@@ -257,6 +273,7 @@ namespace editor
             return;
         }
         updateProject();
+        answerRequests();
         const bool wasPlaying = mPlayer.getState() == Player::State::PLAYING;
         const bool isLetGo = wasPlaying && pGame->getArea().hasKeys && engine::isKeyPressed(engine::Key::ESCAPE);
         mPlayer.update(pGame->getArea());
@@ -319,6 +336,8 @@ namespace editor
 
     void Editor::drawWindow(Window& window)
     {
+        window.mIsSeen = false;
+        window.mHasFocus = false;
         if (!window.mIsOpen)
         {
             return;
@@ -340,6 +359,12 @@ namespace editor
         ImGui::PopStyleVar();
         if (isSeen)
         {
+            const ImVec2 place = ImGui::GetWindowPos();
+            const ImVec2 size = ImGui::GetWindowSize();
+            const float scale = mHost.getScale();
+            window.mIsSeen = true;
+            window.mHasFocus = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+            window.mPlaceInWindow = { (int)(place.x * scale), (int)(place.y * scale), (int)(size.x * scale), (int)(size.y * scale) };
             window.onDraw();
         }
         ImGui::End();

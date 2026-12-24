@@ -62,14 +62,14 @@ namespace editor
         CORE_ASSERT(mState != State::STOPPED || !mGame.isStarted());
     }
 
-    void Player::step()
+    void Player::step(int count)
     {
-        if (mState == State::STOPPED)
+        if (mState == State::STOPPED || !CORE_ASSERT(count > 0))
         {
             return;
         }
         setPaused(true);
-        mStepsDue++;
+        mStepsDue += count;
         CORE_ASSERT(mStepsDue > 0);
     }
 

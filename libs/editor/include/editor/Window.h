@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <string>
@@ -54,6 +55,9 @@ namespace editor
         Editor* mpEditor = nullptr;
         bool mIsOpen = false;
         bool mIsWanted = false; // In front, and with the keyboard
+        bool mIsSeen = false; // Rather than closed, or behind another tab
+        bool mHasFocus = false;
+        std::array<int, 4> mPlaceInWindow{}; // Left, top, width and height, in pixels
     };
 
     using WindowMaker = std::function<std::unique_ptr<Window>()>;

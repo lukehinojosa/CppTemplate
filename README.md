@@ -39,7 +39,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
 | `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, tilemaps and sprites, saved games, translations, crash reports, fonts, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
-| `libs/editor/` | The editor: windows that dock, layouts, a console, and a view the game runs in. See [The editor](#the-editor). |
+| `libs/editor/` | The editor: windows that dock, layouts, a console, and a view the game runs in, with a command line. See [The editor](#the-editor). |
 | `libs/renderer/` | Direct3D 12 and Vulkan drawing, through SDL3 or our own Vulkan code, unless `TEMPLATE_GRAPHICS` is `opengl` |
 | `libs/core/` | Events, components, memory pools, config, timers |
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
@@ -713,7 +713,7 @@ On a computer, saving a file shows the change in the running game: models, level
 - The Console has the game's log and its failed checks. The lines raylib writes for each file and mesh are under Options, "Show details".
 - Games run without VR there, and don't list settings for the window itself.
 - The Scene, Hierarchy, Inspector and Project windows only hold their places so far.
-- It needs `TEMPLATE_GRAPHICS` to be `vulkan` or `sdl3`. `-DTEMPLATE_BUILD_EDITOR=OFF` leaves it out.
+- It needs `TEMPLATE_GRAPHICS` to be `vulkan` or `sdl3`, and `TEMPLATE_NET_SOCKETS`. `-DTEMPLATE_BUILD_EDITOR=OFF` leaves it out.
 
 **A window of your own** is a class that draws with ImGui. Add its file in the game's `CMakeLists.txt` with `template_add_editor_windows(mygame editor/MusicWindow.cpp)`, which its own program leaves out:
 
@@ -752,6 +752,45 @@ const editor::AddWindow<MusicWindow> ADDED;
 ```
 
 It docks and goes in layouts like the others, and comes and goes with its game. `onUpdate()` runs each frame even while it can't be seen, and `onSave()` and `onLoad()` keep what it should still know next time. Whatever the editor can do is a command, run by name from menus, shortcuts and buttons, so give a window's actions names the same way.
+
+### The command line
+
+`engine` tells the open editor what to do, for scripts, tests and AI agents. Everything in its menus is there, and so is every command a window adds, such as `engine music play` above. In the project's folder:
+
+```powershell
+.\engine open sandbox
+.\engine play start
+.\engine capture game --path before.png
+.\engine project build
+.\engine console get --level warning
+```
+
+On Linux it's `build/release-vulkan/bin/engine`.
+
+- `engine` by itself lists every command, `engine play` those that start with play, and `engine help play step` says all about one.
+- Values go in order or by name: `layout save Mine` is the same as `layout save --name Mine`. Paths are counted from the folder you're in.
+- `engine open` starts the editor if it isn't open, and returns once it's ready.
+- It waits for what takes a while: `play start` until the game runs, `project build` until the new code is in, with the compiler's errors if it isn't. `--no-wait` doesn't, and `--timeout 20` gives up waiting after 20 seconds instead of 300, while the editor carries on.
+- `engine editor status` answers at once even while the editor is busy, and says for how long it has been.
+- `--json` gives answers for programs to read.
+- `play start --paused` and then `play step --count 60` moves a game on by exactly as much each time.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | It's done |
+| 1 | It couldn't be done, and why is printed |
+| 2 | The command makes no sense, so nothing was done |
+| 3 | No editor is open |
+| 4 | It's still going after the time it was given |
+
+**Pictures** are `.png` files, in `.editor/captures` unless `--path` says where. `--largest 1000` shrinks one to at most that many pixels across or down.
+
+- `capture game` has the game alone, at the size it's drawn. `game set_shape 1920x1080` sets that, whatever room its window has.
+- `capture editor` has all of the editor, and `capture window Console` one window. A window that's closed or behind another tab is brought to the front for a moment, and then everything goes back as it was.
+
+The editor only listens to programs on the same computer that can read the key in `.editor/connection.json`, which changes each time it opens.
+
+A command gets its values in a group, already checked against its `.arguments`, each of which has a name, help, whether it's needed, and a kind such as `editor::Argument::Kind::WHOLE`. One that takes a while also has `.finish`, which is asked each frame until it has the answer.
 
 ## Giving a game to players
 

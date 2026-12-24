@@ -36,6 +36,8 @@ namespace engine
         void fillTriangle(Vector2 a, Vector2 b, Vector2 c, Color color);
 
         void resize(int width, int height);
+        // Only what's inside, which is less when some of it is past an edge
+        Image getPart(int x, int y, int width, int height) const;
         // As the kind of file its name ends with, such as .png
         [[nodiscard]] bool save(const std::string& path) const;
 
@@ -44,6 +46,10 @@ namespace engine
         int mWidth = 0;
         int mHeight = 0;
     };
+
+    // What a picture on the graphics card shows, read back, which holds everything up for a moment. The rows of one that
+    // was drawn to are from the bottom up. Empty if it can't be read.
+    Image readPicture(const TextureHandle& picture, bool isBottomUp);
 
     enum class PixelKind
     {

@@ -1,6 +1,7 @@
 #include "net/TcpSocket.h"
 
 #include <algorithm>
+#include <chrono>
 
 #include <asio.hpp>
 
@@ -42,9 +43,9 @@ namespace net
         disconnect();
     }
 
-    bool TcpConnection::connect(const Address& to)
+    bool TcpConnection::connect(const Address& to, double mostSeconds)
     {
-        if (!CORE_ASSERT(to.port != 0) || !CORE_ASSERT(!to.host.empty()))
+        if (!CORE_ASSERT(to.port != 0) || !CORE_ASSERT(!to.host.empty()) || !CORE_ASSERT(mostSeconds > 0.0))
         {
             return false;
         }
@@ -59,10 +60,16 @@ namespace net
             return false;
         }
 
-        asio::connect(mpImpl->socket, endpoints, error);
+        error = asio::error::timed_out;
+        asio::async_connect(mpImpl->socket, endpoints, [&error](const asio::error_code& outcome, const tcp::endpoint&) { error = outcome; });
+        mpImpl->context.restart();
+        mpImpl->context.run_for(std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(mostSeconds)));
         if (error)
         {
-            mpImpl->socket.close(error);
+            asio::error_code ignored;
+            mpImpl->socket.close(ignored);
+            mpImpl->context.restart();
+            mpImpl->context.run(); // So nothing is left to finish once this has returned
             return false;
         }
 
@@ -233,7 +240,7 @@ namespace net
         close();
     }
 
-    bool TcpListener::open(std::uint16_t port)
+    bool TcpListener::open(std::uint16_t port, Reach reach)
     {
         if (!CORE_ASSERT(mpImpl != nullptr))
         {
@@ -243,7 +250,7 @@ namespace net
         close();
 
         asio::error_code error;
-        tcp::endpoint endpoint(tcp::v4(), port);
+        tcp::endpoint endpoint = reach == Reach::NETWORK ? tcp::endpoint(tcp::v4(), port) : tcp::endpoint(asio::ip::address_v4::loopback(), port);
         mpImpl->acceptor.open(endpoint.protocol(), error);
         if (!error)
         {

@@ -22,8 +22,8 @@ namespace net
         TcpConnection(const TcpConnection&) = delete;
         TcpConnection& operator=(const TcpConnection&) = delete;
 
-        // Blocks until connected or refused; the host can be a name or an IP
-        [[nodiscard]] bool connect(const Address& to);
+        // Blocks until connected or refused, or for that many seconds; the host can be a name or an IP
+        [[nodiscard]] bool connect(const Address& to, double mostSeconds = 30.0);
 
         // Sends what it can of the queue, then shuts the connection down cleanly
         void disconnect();
@@ -48,6 +48,13 @@ namespace net
         std::unique_ptr<Impl> mpImpl;
     };
 
+    // Who can connect to a listener
+    enum class Reach
+    {
+        NETWORK, // Anyone who can reach this computer
+        THIS_COMPUTER // Only programs on it
+    };
+
     // Accepts incoming TCP connections without blocking
     class TcpListener
     {
@@ -59,7 +66,7 @@ namespace net
         TcpListener& operator=(const TcpListener&) = delete;
 
         // Port 0 lets the OS pick a free one
-        [[nodiscard]] bool open(std::uint16_t port = 0);
+        [[nodiscard]] bool open(std::uint16_t port = 0, Reach reach = Reach::NETWORK);
         void close();
         [[nodiscard]] bool isOpen() const;
         std::uint16_t getLocalPort() const;

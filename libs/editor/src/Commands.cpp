@@ -1,6 +1,7 @@
 #include "editor/Commands.h"
 
 #include <algorithm>
+#include <array>
 
 #include <core/Assert.h>
 
@@ -8,29 +9,73 @@ namespace editor
 {
     namespace
     {
-        // What's wrong with what a command is given, or nothing
-        std::string findProblem(const Command& command, const core::Data& given)
+        bool isKind(const core::Data& value, Argument::Kind kind)
         {
-            CORE_ASSERT(!command.name.empty());
-            CORE_ASSERT(given.isGroup());
-            for (const Argument& argument : command.arguments)
+            using Kind = core::Data::Kind;
+            switch (kind)
             {
-                if (argument.isNeeded && !given.has(argument.name))
-                {
-                    return "it needs " + argument.name + ": " + argument.help;
-                }
+                case Argument::Kind::FLAG: return value.getKind() == Kind::FLAG;
+                case Argument::Kind::WHOLE: return value.getKind() == Kind::WHOLE;
+                case Argument::Kind::NUMBER: return value.getKind() == Kind::WHOLE || value.getKind() == Kind::NUMBER;
+                case Argument::Kind::TEXT:
+                case Argument::Kind::PATH: break;
             }
-            for (std::size_t i = 0; i < given.getCount(); i++)
-            {
-                const std::string& name = given.getName(i);
-                const bool isKnown = std::any_of(command.arguments.begin(), command.arguments.end(), [&name](const Argument& argument) { return argument.name == name; });
-                if (!isKnown)
-                {
-                    return "it has nothing called " + name;
-                }
-            }
-            return {};
+            return value.getKind() == Kind::TEXT;
         }
+
+        bool isChoice(const core::Data& value, const Argument& argument)
+        {
+            const std::vector<std::string>& choices = argument.choices;
+            return choices.empty() || std::find(choices.begin(), choices.end(), value.getText()) != choices.end();
+        }
+    }
+
+    std::string describe(const Argument& argument)
+    {
+        constexpr std::array<const char*, 5> KINDS = { "text", "a whole number", "a number", "yes or no", "a path" };
+        CORE_ASSERT((std::size_t)argument.kind < KINDS.size());
+        CORE_ASSERT(!argument.name.empty());
+        if (argument.choices.empty())
+        {
+            return KINDS[(std::size_t)argument.kind];
+        }
+        std::string text = "one of: ";
+        for (const std::string& choice : argument.choices)
+        {
+            text += (&choice == &argument.choices.front() ? "" : ", ") + choice;
+        }
+        return text;
+    }
+
+    std::string Commands::findProblem(const Command& command, const core::Data& given)
+    {
+        CORE_ASSERT(!command.name.empty());
+        CORE_ASSERT(given.isGroup());
+        for (const Argument& argument : command.arguments)
+        {
+            if (argument.isNeeded && !given.has(argument.name))
+            {
+                return "it needs " + argument.name + ": " + argument.help;
+            }
+        }
+        for (std::size_t i = 0; i < given.getCount(); i++)
+        {
+            const std::string& name = given.getName(i);
+            const bool isKnown = std::any_of(command.arguments.begin(), command.arguments.end(), [&name](const Argument& argument) { return argument.name == name; });
+            if (!isKnown)
+            {
+                return "it has nothing called " + name;
+            }
+        }
+        for (const Argument& argument : command.arguments)
+        {
+            const core::Data& value = given.get(argument.name);
+            if (given.has(argument.name) && (!isKind(value, argument.kind) || !isChoice(value, argument)))
+            {
+                return argument.name + " has to be " + describe(argument);
+            }
+        }
+        return {};
     }
 
     void Commands::add(Command command)

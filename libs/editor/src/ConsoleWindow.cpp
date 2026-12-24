@@ -59,7 +59,8 @@ namespace editor
         commands.add({ .name = "console get",
                        .help = "Lists what's in the log, the latest last",
                        .run = get,
-                       .arguments = { { "level", "detail, info, warning or error: the least serious to list", false }, { "count", "how many at most, 100 unless given", false } } });
+                       .arguments = { { "level", "the least serious to list, info unless given", false, Argument::Kind::TEXT, { NAMES.begin(), NAMES.end() } },
+                                      { "count", "how many at most, 100 unless given", false, Argument::Kind::WHOLE } } });
         CORE_ASSERT(commands.find("console get") != nullptr);
     }
 

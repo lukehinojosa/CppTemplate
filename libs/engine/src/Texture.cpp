@@ -1,5 +1,6 @@
 #include "engine/Texture.h"
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <utility>
@@ -166,9 +167,57 @@ namespace engine
         mPixels = takePixels(image);
     }
 
+    Image Image::getPart(int x, int y, int width, int height) const
+    {
+        CORE_ASSERT(width > 0 && height > 0);
+        const int left = std::clamp(x, 0, mWidth);
+        const int top = std::clamp(y, 0, mHeight);
+        const int right = std::clamp(x + width, left, mWidth);
+        const int bottom = std::clamp(y + height, top, mHeight);
+        if (right == left || bottom == top)
+        {
+            return {};
+        }
+        Image part(right - left, bottom - top, BLANK);
+        for (int row = top; row < bottom; row++)
+        {
+            for (int column = left; column < right; column++)
+            {
+                part.setPixel(column - left, row - top, getPixel(column, row));
+            }
+        }
+        CORE_ASSERT(!part.isEmpty());
+        return part;
+    }
+
     bool Image::save(const std::string& path) const
     {
         return CORE_ASSERT(!isEmpty()) && ExportImage(borrow(mPixels, mWidth, mHeight), path.c_str());
+    }
+
+    Image readPicture(const TextureHandle& picture, bool isBottomUp)
+    {
+        if (picture.id == 0 || !CORE_ASSERT(picture.width > 0 && picture.height > 0))
+        {
+            return {};
+        }
+        ::Image read = LoadImageFromTexture(picture);
+        if (!IsImageValid(read))
+        {
+            return {};
+        }
+        Image image(read.width, read.height, BLANK);
+        const std::vector<Color> pixels = takePixels(read);
+        const std::span<Color> places = image.getPixels();
+        const std::size_t row = (std::size_t)image.getWidth();
+        const std::size_t rows = (std::size_t)image.getHeight();
+        CORE_ASSERT(pixels.size() == places.size());
+        for (std::size_t y = 0; y < rows; y++)
+        {
+            const std::size_t from = isBottomUp ? rows - 1 - y : y;
+            std::copy_n(pixels.begin() + (std::ptrdiff_t)(from * row), row, places.begin() + (std::ptrdiff_t)(y * row));
+        }
+        return image;
     }
 
     Texture::Texture(const std::string& path)

@@ -312,6 +312,14 @@ TEST_CASE("another program's lines and how it ended can be read while it runs")
     CHECK_FALSE(program.start({ "editor_tests/no_such_program" }, {}));
 }
 
+TEST_CASE("a player steps as often as it's told")
+{
+    editor::Player player;
+    player.step(5); // Which does nothing while it's stopped
+    CHECK_FALSE(player.isStepping());
+    CHECK_FALSE(player.isPlaying());
+}
+
 TEST_CASE("text is written whole to a folder that isn't there yet")
 {
     const Cleaner cleaner;

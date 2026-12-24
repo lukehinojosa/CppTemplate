@@ -191,6 +191,11 @@ namespace engine
         mPicture = {};
     }
 
+    Image HostedGame::readPicture() const
+    {
+        return engine::readPicture(mPicture, true);
+    }
+
     const std::string& HostedGame::getTitle() const
     {
         static const std::string NOTHING;

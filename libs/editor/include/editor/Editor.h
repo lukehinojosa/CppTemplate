@@ -1,15 +1,19 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include <engine/HostWindow.h>
+#include <engine/Loader.h>
+#include <engine/Texture.h>
 
 #include "Builder.h"
 #include "Commands.h"
 #include "GameCode.h"
 #include "Layouts.h"
+#include "Listener.h"
 #include "LogKeeper.h"
 #include "Player.h"
 #include "Projects.h"
@@ -38,7 +42,7 @@ namespace editor
         const std::vector<Project>& getProjects() const { return mProjects; }
         // Null when none is open
         const Project* getProject() const { return mpProject; }
-        // From the next frame. False when there's no project by that name.
+        // From the next frame, unless it's open already. False when there's no project by that name.
         [[nodiscard]] bool openProject(const std::string& name);
         // Builds the open project beside everything else, and then swaps its code for the new one
         [[nodiscard]] bool buildProject();
@@ -57,6 +61,28 @@ namespace editor
         void useLayout(const core::Data& layout);
 
     private:
+        // A command that was started, whose end is still to come
+        struct Unfinished
+        {
+            int id = 0; // Of the request it's for, or 0 when nobody asked to be told
+            std::string command;
+            core::Data started;
+        };
+
+        // A picture of the editor that's still to be taken
+        struct Capture
+        {
+            std::string path;
+            std::string title; // The window's, or empty for all of them
+            int largest = 0; // In pixels, or 0 for as it is
+            int frames = 0; // It has waited for
+            bool wasClosed = false;
+            std::vector<std::string> seen; // Windows that were before, so those it covers can be brought back
+            std::string focused; // The window that had the keyboard
+            bool isTaken = false;
+            std::optional<core::Result<core::Data>> outcome{}; // Once it has been saved
+        };
+
         [[nodiscard]] bool open();
         void makeWindows();
         // One made by the editor or a game. It's left out when its title is taken.
@@ -67,9 +93,31 @@ namespace editor
         // In EditorCommands.cpp
         void addCommands();
         void addPlayCommands();
+        void addPauseCommands();
         void addProjectCommands();
         void addWindowCommands();
         void addLayoutCommands();
+        core::Data describeStatus() const;
+        // Of the open project, once it has ended
+        std::optional<core::Result<core::Data>> finishBuild(bool isOnlyOpening) const;
+
+        // In EditorRequests.cpp
+        void answerRequests();
+        void finishRequests();
+        void answer(const Listener::Request& request);
+        void stopListening();
+
+        // In EditorCaptures.cpp
+        void addCaptureCommands();
+        core::Result<core::Data> startCapture(const std::string& title, const core::Data& given);
+        core::Result<core::Data> captureGame(const core::Data& given);
+        // Brings what's wanted to the front. Whether this frame's picture is needed.
+        [[nodiscard]] bool updateCaptures();
+        void takeCapture(const engine::Image& picture);
+        void saveCapture(Capture& capture, engine::Image picture);
+        std::optional<core::Result<core::Data>> finishCapture(const core::Data& started);
+        // Where one goes when nobody has said
+        std::string nameCapture(const std::string& what);
 
         // In EditorProjects.cpp
         void updateProject();
@@ -106,6 +154,11 @@ namespace editor
         Player mPlayer;
         LogKeeper mLog;
         Commands mCommands;
+        Listener mListener;
+        std::vector<Unfinished> mUnfinished;
+        std::vector<Capture> mCaptures;
+        engine::Loader mSaver; // Of those
+        std::vector<std::string> mShownNext; // Windows to bring back in front, one a frame
         Layouts mLayouts;
         std::vector<std::unique_ptr<Window>> mWindows; // The editor's own, then the game's
         std::size_t mOwnWindows = 0;

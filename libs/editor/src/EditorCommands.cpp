@@ -10,32 +10,62 @@ namespace editor
     namespace
     {
         using Outcome = core::Result<core::Data>;
+
+        constexpr std::int64_t MOST_STEPS = 100000; // In one go, about half an hour of the game
     }
 
     void Editor::addCommands()
     {
-        const auto status = [this](const core::Data&) -> Outcome
-        {
-            core::Data data = core::Data::makeGroup();
-            data.set("project", mpProject != nullptr ? mpProject->target : std::string());
-            data.set("ready", mCode.isLoaded());
-            data.set("building", mBuilder.isBuilding());
-            data.set("state", getName(mPlayer.getState()));
-            data.set("scene", mPlayer.getGame().getSceneName());
-            return data;
-        };
+        const auto status = [this](const core::Data&) -> Outcome { return describeStatus(); };
         const auto quit = [this](const core::Data&) -> Outcome
         {
             close();
             return core::Data();
         };
+        const auto finishQuit = [](const core::Data&) -> std::optional<Outcome> { return std::nullopt; }; // See stopListening()
         mCommands.add({ .name = "editor status", .help = "Says which project is open and whether it's running", .run = status });
         addProjectCommands();
-        mCommands.add({ .name = "editor quit", .help = "Closes the editor", .run = quit, .menu = "File/Quit", .startsSection = true });
+        mCommands.add({ .name = "editor quit", .help = "Closes the editor", .run = quit, .menu = "File/Quit", .startsSection = true, .finish = finishQuit });
         addPlayCommands();
         addWindowCommands();
         addLayoutCommands();
+        addCaptureCommands();
         CORE_ASSERT(mCommands.find("editor status") != nullptr);
+    }
+
+    core::Data Editor::describeStatus() const
+    {
+        core::Data data = core::Data::makeGroup();
+        data.set("project", mpProject != nullptr ? mpProject->target : std::string());
+        data.set("ready", mCode.isLoaded());
+        data.set("building", mBuilder.isBuilding());
+        data.set("state", getName(mPlayer.getState()));
+        data.set("scene", mPlayer.getGame().getSceneName());
+        data.set("warnings", mLog.getCount(engine::LogLevel::WARNING));
+        data.set("errors", mLog.getCount(engine::LogLevel::FAILURE));
+        CORE_ASSERT(data.get("project").getText().empty() == (mpProject == nullptr));
+        CORE_ASSERT(data.has("state"));
+        return data;
+    }
+
+    std::optional<Outcome> Editor::finishBuild(bool isOnlyOpening) const
+    {
+        if (!mNextProject.empty() || mBuilder.isBuilding())
+        {
+            return std::nullopt;
+        }
+        CORE_ASSERT(mpProject != nullptr);
+        if (mCode.isLoaded() && (isOnlyOpening || mBuilder.getMistakes().empty()))
+        {
+            return describeStatus();
+        }
+        std::string text = "it couldn't be built";
+        for (const std::string& mistake : mBuilder.getMistakes())
+        {
+            text += "\n" + mistake;
+        }
+        CORE_ASSERT(!text.empty());
+        return Outcome::failure(text);
     }
 
     void Editor::addProjectCommands()
@@ -59,8 +89,10 @@ namespace editor
             }
             return projects;
         };
+        const auto finishOpen = [this](const core::Data&) { return finishBuild(true); };
+        const auto finish = [this](const core::Data&) { return finishBuild(false); };
         const auto canBuild = [this]() { return mpProject != nullptr && !mBuilder.isBuilding(); };
-        mCommands.add({ .name = "project open", .help = "Opens a project, building it first if it never was", .run = open, .arguments = { { "name", "the project's, such as sandbox" } } });
+        mCommands.add({ .name = "project open", .help = "Opens a project, building it first if it never was", .run = open, .arguments = { { "name", "the project's, such as sandbox" } }, .finish = finishOpen });
         mCommands.add({ .name = "project list", .help = "Lists the projects that can be opened", .run = list });
         mCommands.add({ .name = "project build",
                         .help = "Builds the open project and swaps in the new code, starting the game again if it was playing",
@@ -68,6 +100,7 @@ namespace editor
                         .menu = "File/Build",
                         .shortcut = ImGuiMod_Ctrl | ImGuiKey_B,
                         .worksInGame = true,
+                        .finish = finish,
                         .canRun = canBuild });
         CORE_ASSERT(mCommands.find("project build") != nullptr);
     }
@@ -76,10 +109,19 @@ namespace editor
     {
         const auto canPlay = [this]() { return mPlayer.isPlaying() || mCode.isLoaded(); };
         const auto isPlaying = [this]() { return mPlayer.isPlaying(); };
-        const auto start = [this](const core::Data&) -> Outcome
+        const auto start = [this](const core::Data& given) -> Outcome
         {
             mPlayer.start();
+            mPlayer.setPaused(given.get("paused").getFlag(mPlayer.isPaused()));
             return core::Data(getName(mPlayer.getState()));
+        };
+        const auto finishStart = [this](const core::Data&) -> std::optional<Outcome>
+        {
+            if (mPlayer.getState() == Player::State::STARTING)
+            {
+                return std::nullopt;
+            }
+            return mPlayer.isPlaying() ? Outcome(core::Data(getName(mPlayer.getState()))) : Outcome::failure("the game didn't start; \"console get\" may say why");
         };
         const auto stop = [this](const core::Data&) -> Outcome
         {
@@ -91,18 +133,12 @@ namespace editor
             mPlayer.isPlaying() ? mPlayer.stop() : mPlayer.start();
             return core::Data(getName(mPlayer.getState()));
         };
-        const auto pause = [this](const core::Data&) -> Outcome
-        {
-            mPlayer.setPaused(!mPlayer.isPaused());
-            return core::Data(getName(mPlayer.getState()));
-        };
-        const auto step = [this](const core::Data&) -> Outcome
-        {
-            mPlayer.step();
-            return core::Data(getName(mPlayer.getState()));
-        };
-        const auto isPaused = [this]() { return mPlayer.isPaused(); };
-        mCommands.add({ .name = "play start", .help = "Starts the game", .run = start, .canRun = canPlay });
+        mCommands.add({ .name = "play start",
+                        .help = "Starts the game",
+                        .run = start,
+                        .arguments = { { "paused", "whether to hold it before its first frame", false, Argument::Kind::FLAG } },
+                        .finish = finishStart,
+                        .canRun = canPlay });
         mCommands.add({ .name = "play stop", .help = "Stops the game", .run = stop, .canRun = isPlaying });
         mCommands.add({ .name = "play toggle",
                         .help = "Starts the game, or stops it",
@@ -112,21 +148,50 @@ namespace editor
                         .worksInGame = true,
                         .canRun = canPlay,
                         .isOn = isPlaying });
+        addPauseCommands();
+        CORE_ASSERT(mCommands.find("play start") != nullptr);
+        CORE_ASSERT(mCommands.find("play step") != nullptr);
+    }
+
+    void Editor::addPauseCommands()
+    {
+        const auto isPlaying = [this]() { return mPlayer.isPlaying(); };
+        const auto isPaused = [this]() { return mPlayer.isPaused(); };
+        const auto pause = [this](const core::Data& given) -> Outcome
+        {
+            mPlayer.setPaused(given.get("on").getFlag(!mPlayer.isPaused()));
+            return core::Data(getName(mPlayer.getState()));
+        };
+        const auto step = [this](const core::Data& given) -> Outcome
+        {
+            const std::int64_t count = given.get("count").getWhole(1);
+            if (count < 1 || count > MOST_STEPS)
+            {
+                return Outcome::failure("it can take from 1 to " + std::to_string(MOST_STEPS) + " steps");
+            }
+            mPlayer.step((int)count);
+            return core::Data(getName(mPlayer.getState()));
+        };
+        const auto finishStep = [this](const core::Data& started) -> std::optional<Outcome> { return mPlayer.isStepping() ? std::nullopt : std::optional<Outcome>(started); };
         mCommands.add({ .name = "play pause",
                         .help = "Holds the game as it is, or lets it carry on",
                         .run = pause,
+                        .arguments = { { "on", "whether to hold it, or the other way round from now unless given", false, Argument::Kind::FLAG } },
                         .menu = "Play/Pause",
                         .shortcut = ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_P,
                         .worksInGame = true,
                         .canRun = isPlaying,
                         .isOn = isPaused });
         mCommands.add({ .name = "play step",
-                        .help = "Moves a paused game on by one fixed step",
+                        .help = "Holds the game, and moves it on by a fixed step or more",
                         .run = step,
+                        .arguments = { { "count", "how many steps, 1 unless given", false, Argument::Kind::WHOLE } },
                         .menu = "Play/Step",
                         .shortcut = ImGuiMod_Ctrl | ImGuiMod_Alt | ImGuiKey_P,
                         .worksInGame = true,
+                        .finish = finishStep,
                         .canRun = isPlaying });
+        CORE_ASSERT(mCommands.find("play pause") != nullptr);
         CORE_ASSERT(mCommands.find("play step") != nullptr);
     }
 

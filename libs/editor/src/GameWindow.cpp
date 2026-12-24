@@ -81,15 +81,15 @@ namespace editor
             }
             return names;
         };
-        const auto mute = [this](const core::Data&) -> Outcome
+        const auto mute = [this](const core::Data& given) -> Outcome
         {
             Player& player = getEditor().getPlayer();
-            player.setMuted(!player.isMuted());
+            player.setMuted(given.get("on").getFlag(!player.isMuted()));
             return core::Data(player.isMuted());
         };
         commands.add({ .name = "game set_shape", .help = "Sets the size or shape of the game's picture", .run = setShape, .arguments = { { "shape", "such as 16:9 or 1920x1080" } } });
         commands.add({ .name = "game list_shapes", .help = "Lists the sizes and shapes the game's picture can have", .run = listShapes });
-        commands.add({ .name = "game mute", .help = "Turns the game's sound off, or on again", .run = mute });
+        commands.add({ .name = "game mute", .help = "Turns the game's sound off, or on again", .run = mute, .arguments = { { "on", "whether to silence it, or the other way round from now unless given", false, Argument::Kind::FLAG } } });
         CORE_ASSERT(commands.find("game mute") != nullptr);
     }
 
@@ -213,7 +213,15 @@ namespace editor
             ImGui::TextDisabled("%dx%d", mArea.width, mArea.height);
         }
         const float button = ImGui::GetFrameHeight() + 6.0f;
-        ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - (button + style.ItemSpacing.x) * 2.0f - style.WindowPadding.x));
+        ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - (button + style.ItemSpacing.x) * 3.0f - style.WindowPadding.x));
+        ImGui::BeginDisabled(player.getGame().getPicture().id == 0);
+        if (ImGui::Button(ICON_FA_CAMERA "##capture", { button, 0.0f }))
+        {
+            getEditor().use("capture game");
+        }
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("Save a picture of the game in .editor/captures");
+        ImGui::SameLine();
         if (ImGui::Button(player.isMuted() ? ICON_FA_VOLUME_XMARK "##mute" : ICON_FA_VOLUME_HIGH "##mute", { button, 0.0f }))
         {
             getEditor().use("game mute");

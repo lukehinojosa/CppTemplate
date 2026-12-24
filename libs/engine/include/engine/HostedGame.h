@@ -5,6 +5,7 @@
 
 #include "DrawTarget.h"
 #include "GameHost.h"
+#include "Texture.h"
 #include "TextureHandle.h"
 
 namespace engine
@@ -51,6 +52,8 @@ namespace engine
 
         // As it was drawn last, with its rows from the bottom up. Kept after the game has stopped.
         const TextureHandle& getPicture() const { return mPicture; }
+        // The same in ordinary memory, the right way up, for saving. Empty when there's no picture.
+        Image readPicture() const;
         // Lets go of that picture. Before the window closes.
         void unload();
 

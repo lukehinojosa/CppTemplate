@@ -41,12 +41,15 @@ namespace editor
         [[nodiscard]] bool isBuilding() const { return mProgram.isRunning(); }
         // Such as "12 of 40", or empty before that's known
         std::string getProgress() const;
+        // What went wrong the last time, or none if nothing did
+        const std::vector<std::string>& getMistakes() const { return mMistakes; }
 
     private:
         engine::ChildProgram mProgram;
         State mState = State::IDLE;
         std::string mEngineFile; // Its library's name, which can't be replaced while the editor uses it
         std::string mFolder;
+        std::vector<std::string> mMistakes;
         int mStep = 0;
         int mSteps = 0;
         bool mNeedsEngine = false;

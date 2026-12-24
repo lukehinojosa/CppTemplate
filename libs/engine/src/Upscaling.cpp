@@ -288,7 +288,7 @@ namespace engine
         {
             *pPicture = makePictureTarget(width, height);
         }
-        mLight = makePictureTarget(mMade.width, mMade.height);
+        mLight = makePictureTarget(width, height);
         mFinished = makePictureTarget(mMade.width, mMade.height);
         const bool areMade = std::all_of(pictures.begin(), pictures.end(), [](const RenderTexture2D* pPicture) { return pPicture->id != 0; });
         return areMade && mLight.id != 0 && mFinished.id != 0;
@@ -304,15 +304,16 @@ namespace engine
         {
             return false;
         }
-        mMotion = makePictureTarget(wish.width, wish.height);
         mOutput = { graphics::makeUpscaled(size, colors), wish.width, wish.height, 1, getFormat(colors) };
         if (wish.cleansRays)
         {
             sizeDrawn(wish);
+            mMotion = makePictureTarget(mWidth, mHeight); // It never changes then, so there's no need for more
             mUpscaler = makeGuides(mWidth, mHeight) ? graphics::makeRayCleaner(mKind, size, { mWidth, mHeight }) : 0;
         }
         else
         {
+            mMotion = makePictureTarget(wish.width, wish.height);
             mUpscaler = graphics::makeUpscaler(mKind, size, colors);
         }
         if (mMotion.id == 0 || mOutput.id == 0 || mUpscaler == 0)

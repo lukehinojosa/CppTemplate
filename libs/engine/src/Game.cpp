@@ -742,6 +742,33 @@ namespace engine
         return view;
     }
 
+    bool Game::findCleanedEyes(ViewList& views) const
+    {
+        CORE_ASSERT(views.size() <= mUpscalings.size());
+        CORE_ASSERT(mHeadset.isShown());
+        if (mConfig.quality.upscaler == Upscaler::NONE || !mConfig.quality.rayReconstruction)
+        {
+            return false;
+        }
+        ViewList cleaned;
+        for (std::size_t i = 0; i < views.size(); i++)
+        {
+            (void)cleaned.push(mUpscalings[i].getNext(views[i])); // There's as much room as in the other list
+            views[i].pGuides = cleaned[i].pGuides;
+        }
+        // One eye can't look different from the other
+        const bool areReady = std::all_of(cleaned.begin(), cleaned.end(), [](const View& view) { return view.pGuides->isReady; });
+        for (const View& view : cleaned)
+        {
+            view.pGuides->isReady = areReady;
+        }
+        if (areReady)
+        {
+            views = cleaned;
+        }
+        return areReady;
+    }
+
     ViewList Game::getDrawnViews()
     {
         CORE_ASSERT(!mIsDrawingView);
@@ -754,6 +781,10 @@ namespace engine
         if (!graphics::hasRays() || !mHeadset.findEyes(mCamera, views))
         {
             return {};
+        }
+        if (findCleanedEyes(views))
+        {
+            return views;
         }
         const float scale = std::min(mScaler.getScale(), 1.0f);
         // Light has to settle again after each change, so small ones are left
@@ -818,6 +849,9 @@ namespace engine
         CORE_ASSERT(eyes <= mViews.size());
         CORE_ASSERT(eyes <= mUpscalings.size());
         mAreUpscaled = {};
+        // Where there's only room for one eye's, neither has it
+        const bool areCleaned = mConfig.quality.rayReconstruction &&
+                                std::all_of(mUpscalings.begin(), mUpscalings.end(), [](const Upscaling& upscaling) { return upscaling.mayCleanRays(); });
         for (std::size_t i = 0; i < eyes; i++)
         {
             const View& view = mViews[i];
@@ -826,6 +860,8 @@ namespace engine
             wish.width = (int)view.area.width;
             wish.height = (int)view.area.height;
             wish.scale = mScaler.getScale();
+            wish.cleansRays = areCleaned;
+            wish.steadyScale = mConfig.quality.resolution;
             mAreUpscaled[i] = mUpscalings[i].open(wish);
         }
     }

@@ -284,11 +284,13 @@ namespace engine
         own.hasSolidsBefore = own.solidFrames > 0;
         own.solidFrames++;
         own.isReady = true;
-        mIsSharing = mEye > 0 && mEyes[0].isReady && mpGuides == nullptr;
+        mIsSharing = mEye > 0 && mEyes[0].isReady;
         for (Shader* pShader : { &mShadows, &mBounces, &mBlend, &mSmoothen })
         {
             pShader->set("isSharing", mIsSharing ? 1.0f : 0.0f);
         }
+        mShadows.set("isRaw", mpGuides != nullptr ? 1.0f : 0.0f);
+        mBounces.set("isRaw", mpGuides != nullptr ? 1.0f : 0.0f);
         CORE_ASSERT(mFrame > 0);
     }
 

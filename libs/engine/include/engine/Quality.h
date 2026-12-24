@@ -87,8 +87,8 @@ namespace engine
         int raisePictures = 8192; // For FlatGrassSettings::pictureSize
         float raiseSize = 1.0f; // How much larger to make their parts, for screens too coarse to show fine ones
         Upscaler upscaler = Upscaler::NONE; // Makes up for a lower resolution, and edgeSamples then only counts for menus
-        // Has DLSS turn the grain of rays into smooth light too, in a window where there are any. The scene then stays at the
-        // resolution above, whatever autoResolution would do.
+        // Has DLSS turn the grain of rays into smooth light too, where there are any. The scene then stays at the resolution
+        // above, whatever autoResolution would do. In a headset it runs for each eye, which takes a very fast card.
         bool rayReconstruction = true;
     };
 

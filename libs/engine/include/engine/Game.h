@@ -210,13 +210,15 @@ namespace engine
         // Whether the headset's eyes are, for which it has to be known how sharp they'll be
         [[nodiscard]] bool areEyesUpscaled() const;
         // What cleans up rays can only do so from one resolution
-        [[nodiscard]] bool isSteady() const { return !mHeadset.isShown() && mUpscalings[0].isCleaningRays(); }
+        [[nodiscard]] bool isSteady() const { return mUpscalings[0].isCleaningRays(); }
         void openEyeUpscalings(std::size_t eyes);
         void drawView(const View& view, Upscaling* pUpscaling, bool isEye);
         void drawWorld(const View& view, bool isEye);
         // Whether to stay sharp until the headset starts filling in frames
         [[nodiscard]] bool isWaitingForFilling();
         View getDrawnView() const;
+        // Whether an upscaler cleans up both eyes' rays, with the views to follow them for if so
+        [[nodiscard]] bool findCleanedEyes(ViewList& views) const;
         void drawInHeadset();
         void drawViews(std::size_t first, std::size_t last, bool areEyes);
         // What the headset's left eye sees, filling the window

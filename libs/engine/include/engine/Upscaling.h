@@ -101,6 +101,8 @@ namespace engine
         [[nodiscard]] const char* getName() const;
         // Whether that cleans up rays too
         [[nodiscard]] bool isCleaningRays() const { return mUpscaler != 0 && mMade.cleansRays; }
+        // False once it has tried to and couldn't
+        [[nodiscard]] bool mayCleanRays() const { return !mCantClean; }
 
     private:
         [[nodiscard]] bool choose(Upscaler wish);

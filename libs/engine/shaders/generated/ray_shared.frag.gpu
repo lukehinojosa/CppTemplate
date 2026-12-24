@@ -1,4 +1,4 @@
-// Made from ray_shared.frag.hlsl by tools/build_shaders.py; edit that file instead. 770d6e7902072fc9
+// Made from ray_shared.frag.hlsl by tools/build_shaders.py; edit that file instead. 84e7b87352f2f937
 gpu-shader frag
 spirv 320
 AwIjBwAAAQAAAA4ACwAAAAAAAAARAAIAAQAAAA4AAwAAAAAAAQAAAA8ABgAEAAAAAQAAAG1haW4AAAAAAgAAABAAAwABAAAABwAAAAMAAwAFAAAAWAIAAAUA

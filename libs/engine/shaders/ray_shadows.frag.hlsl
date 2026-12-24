@@ -22,7 +22,7 @@ cbuffer Uniforms : register(b0, space3)
     float4 sources; // Which lamps these are, with -1 for the sun and -2 for none
     float2 texel;
     float isSharing;
-    float shadowPad;
+    float isRaw;
     float4x4 toOther;
 #include "light_values.hlsli"
 };

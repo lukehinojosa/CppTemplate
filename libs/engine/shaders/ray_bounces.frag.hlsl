@@ -25,7 +25,7 @@ cbuffer Uniforms : register(b0, space3)
 #include "eye_values.hlsli"
     float2 texel;
     float isSharing;
-    float bouncePad2;
+    float isRaw;
     float4x4 toOther;
 #include "light_values.hlsli"
 };

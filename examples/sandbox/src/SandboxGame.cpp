@@ -1123,7 +1123,7 @@ void SandboxGame::drawUpscalerGui()
         }
         engine::Quality quality = getQuality();
         const bool isDlss = std::string_view(getUpscaler()).substr(0, 4) == "DLSS";
-        if (isDlss && quality.rays.isAny() && !getHeadset().isShown() && ImGui::Checkbox("Ray Reconstruction", &quality.rayReconstruction))
+        if (isDlss && quality.rays.isAny() && ImGui::Checkbox("Ray Reconstruction", &quality.rayReconstruction))
         {
             setQuality(quality);
         }

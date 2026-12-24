@@ -1,4 +1,4 @@
-// Made from ray_blend.frag.hlsl by tools/build_shaders.py; edit that file instead. bbca394c6d7e0713
+// Made from ray_blend.frag.hlsl by tools/build_shaders.py; edit that file instead. a66c8d8fd7604259
 gpu-shader frag
 spirv 320
 AwIjBwAAAQAAAA4ACwAAAAAAAAARAAIAAQAAAA4AAwAAAAAAAQAAAA8ABgAEAAAAAQAAAG1haW4AAAAAAgAAABAAAwABAAAABwAAAAMAAwAFAAAAWAIAAAUA

@@ -1,22 +1,98 @@
-# The editor that games can be run and looked into with. Only the <name>_editor programs have it, never the games.
-add_library(editor STATIC
+# The editor that games can be run and looked into with. The games' own programs have none of it.
+add_library(editor_parts STATIC
+    src/Builder.cpp
     src/Commands.cpp
     src/ConsoleWindow.cpp
     src/DefaultLayout.cpp
     src/Editor.cpp
     src/EditorCommands.cpp
+    src/EditorProjects.cpp
     src/EmptyWindow.cpp
+    src/GameCode.cpp
     src/GameWindow.cpp
     src/Layouts.cpp
     src/LogKeeper.cpp
     src/Look.cpp
     src/Menu.cpp
     src/Player.cpp
+    src/Projects.cpp
     src/Window.cpp
     ${CMAKE_SOURCE_DIR}/libs/vendor/imgui/misc/cpp/imgui_stdlib.cpp
 )
-target_include_directories(editor PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_include_directories(editor SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/libs/vendor/rlImGui/extras) # The names of icons
-target_link_libraries(editor PUBLIC engine)
+target_include_directories(editor_parts PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_include_directories(editor_parts SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/libs/vendor/rlImGui/extras) # The names of icons
+target_link_libraries(editor_parts PUBLIC engine)
+template_set_warnings(editor_parts)
+template_precompile(editor_parts)
+
+# Every library in one that's loaded once, so the editor and the game it has open share the same engine, window and log.
+# It's put together from what was compiled for the games' own programs, so nothing is compiled twice.
+set(shared core_assert core ai acoustics cyclone cyclone2d synth ui creatures creatures2d renderer raylib imgui rlImGui engine editor_parts)
+foreach(library net_sockets net_relay gpu video)
+    if(TARGET ${library})
+        list(APPEND shared ${library})
+    endif()
+endforeach()
+set_property(GLOBAL PROPERTY TEMPLATE_SHARED_LIBRARIES "${shared}")
+find_package(Threads REQUIRED) # Which some of them use
+add_library(editor_engine SHARED)
+foreach(library ${shared})
+    target_sources(editor_engine PRIVATE $<TARGET_OBJECTS:${library}>)
+endforeach()
+template_list_outside_libraries(outside ${shared})
+target_link_libraries(editor_engine PRIVATE ${outside})
+foreach(library ${shared})
+    if(NOT library MATCHES "^(raylib|rlImGui|renderer)$") # Which only the engine uses
+        target_include_directories(editor_engine INTERFACE $<TARGET_PROPERTY:${library},INTERFACE_INCLUDE_DIRECTORIES>)
+        target_compile_definitions(editor_engine INTERFACE $<TARGET_PROPERTY:${library},INTERFACE_COMPILE_DEFINITIONS>)
+    endif()
+endforeach()
+target_compile_features(editor_engine INTERFACE cxx_std_20)
+set_target_properties(editor_engine PROPERTIES LINKER_LANGUAGE CXX)
+if(MSVC)
+    set(objects)
+    foreach(library ${shared})
+        list(APPEND objects $<TARGET_OBJECTS:${library}>)
+    endforeach()
+    set(names "${CMAKE_CURRENT_BINARY_DIR}/editor_engine.def")
+    file(GENERATE OUTPUT "${names}.objects" CONTENT "$<JOIN:${objects},\n>\n")
+    add_custom_command(OUTPUT "${names}"
+        COMMAND ${CMAKE_COMMAND} "-DOBJECTS=${names}.objects" "-DOUT=${names}" -P "${CMAKE_SOURCE_DIR}/cmake/ListExports.cmake"
+        DEPENDS ${objects} "${CMAKE_SOURCE_DIR}/cmake/ListExports.cmake"
+        COMMENT "Listing what the editor's engine offers games"
+        VERBATIM
+    )
+    target_sources(editor_engine PRIVATE "${names}")
+endif()
+
+add_executable(editor start/Main.cpp)
+target_link_libraries(editor PRIVATE editor_engine)
 template_set_warnings(editor)
-template_precompile(editor)
+template_name_functions(editor)
+
+# Tells the editor where everything is. The compiler is told where its own files are by variables that only a terminal set
+# up for it has, so they're kept from now, for when the editor is started from anywhere else.
+function(template_quote_json result text)
+    string(REPLACE "\\" "\\\\" text "${text}")
+    string(REPLACE "\"" "\\\"" text "${text}")
+    set(${result} "\"${text}\"" PARENT_SCOPE)
+endfunction()
+set(variables)
+foreach(name INCLUDE LIB LIBPATH PATH)
+    if(MSVC AND NOT "$ENV{${name}}" STREQUAL "")
+        template_quote_json(value "$ENV{${name}}")
+        string(APPEND variables "    \"${name}\": ${value},\n")
+    endif()
+endforeach()
+string(REGEX REPLACE ",\n$" "\n" variables "${variables}")
+file(GENERATE OUTPUT "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/editor.json" CONTENT "{
+  \"folder\": \"${CMAKE_SOURCE_DIR}\",
+  \"build\": \"${CMAKE_BINARY_DIR}\",
+  \"games\": \"${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games\",
+  \"ending\": \"${CMAKE_SHARED_LIBRARY_SUFFIX}\",
+  \"engine\": \"$<TARGET_FILE:editor_engine>\",
+  \"cmake\": \"${CMAKE_COMMAND}\",
+  \"variables\": {
+${variables}  }
+}
+")

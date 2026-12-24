@@ -48,10 +48,10 @@ namespace editor
         }
     }
 
-    Editor::Editor(Settings settings) : mSettings(std::move(settings)), mLayouts(mSettings.folder + "/layouts")
+    Editor::Editor(Workplace workplace) : mWorkplace(std::move(workplace)), mFolder(mWorkplace.folder + "/.editor"), mLayouts(mFolder + "/layouts"), mKept(core::Data::makeGroup())
     {
-        CORE_ASSERT(!mSettings.game.empty());
-        CORE_ASSERT(!mSettings.folder.empty());
+        CORE_ASSERT(!mWorkplace.folder.empty());
+        CORE_ASSERT(!mWorkplace.gamesFolder.empty());
     }
 
     Editor::~Editor()
@@ -59,15 +59,22 @@ namespace editor
         CORE_ASSERT(!mPlayer.isPlaying());
     }
 
-    void Editor::run(const engine::GameMaker& makeGame)
+    bool Editor::run(const std::string& project)
     {
-        CORE_ASSERT(makeGame != nullptr);
         if (!open())
         {
             engine::logWarning("EDITOR: couldn't open a window");
-            return;
+            return false;
         }
-        mPlayer.open(makeGame);
+        mPlayer.open([this]() { return mCode.findGame(); });
+        if (!project.empty())
+        {
+            mNextProject.clear(); // Rather than the last one
+            if (!openProject(project))
+            {
+                engine::logWarning("EDITOR: there's no project called %s", project.c_str());
+            }
+        }
         // Bounded: ends when the editor is told to close
         while (!mIsClosing && !mHost.isClosing())
         {
@@ -82,6 +89,7 @@ namespace editor
         engine::setLogListener(nullptr);
         mWindows.clear();
         mHost.close();
+        return true;
     }
 
     bool Editor::open()
@@ -89,13 +97,15 @@ namespace editor
         CORE_ASSERT(mWindows.empty());
         engine::setLogListener(&mLog);
         engine::HostWindow::Settings window;
-        window.title = mSettings.game + " - Editor";
+        window.title = "Editor";
         if (!mHost.open(window))
         {
             engine::setLogListener(nullptr);
             return false;
         }
         styleEditor();
+        mProjects = findProjects(mWorkplace.folder);
+        mCode.open(mWorkplace.gamesFolder + "/loaded", mWorkplace.engine);
         addCommands();
         makeWindows();
         loadState();
@@ -105,27 +115,32 @@ namespace editor
 
     void Editor::makeWindows()
     {
-        mWindows.push_back(std::make_unique<EmptyWindow>("Scene", "Scene", "The scene from a camera of your own, with handles to move things by. Still to be made."));
-        mWindows.push_back(std::make_unique<GameWindow>());
-        mWindows.push_back(std::make_unique<EmptyWindow>("Hierarchy", "Hierarchy", "Every object in the scene. Still to be made."));
-        mWindows.push_back(std::make_unique<EmptyWindow>("Inspector", "Inspector", "The parts of what's chosen, to look at and change. Still to be made."));
-        mWindows.push_back(std::make_unique<EmptyWindow>("Inspector (Debug)", "Inspector (Debug)", "The same as the Inspector, with what a part usually keeps to itself. Still to be made."));
-        mWindows.push_back(std::make_unique<EmptyWindow>("Project", "Project", "The project's files. Still to be made."));
-        mWindows.push_back(std::make_unique<ConsoleWindow>());
-        mWindows.push_back(std::make_unique<EmptyWindow>("Project Settings", "Project Settings", "What the game starts with. Still to be made."));
-        for (const WindowMaker& makeWindow : getWindowMakers())
+        addWindow(std::make_unique<EmptyWindow>("Scene", "Scene", "The scene from a camera of your own, with handles to move things by. Still to be made."));
+        addWindow(std::make_unique<GameWindow>());
+        addWindow(std::make_unique<EmptyWindow>("Hierarchy", "Hierarchy", "Every object in the scene. Still to be made."));
+        addWindow(std::make_unique<EmptyWindow>("Inspector", "Inspector", "The parts of what's chosen, to look at and change. Still to be made."));
+        addWindow(std::make_unique<EmptyWindow>("Inspector (Debug)", "Inspector (Debug)", "The same as the Inspector, with what a part usually keeps to itself. Still to be made."));
+        addWindow(std::make_unique<EmptyWindow>("Project", "Project", "The project's files. Still to be made."));
+        addWindow(std::make_unique<ConsoleWindow>());
+        addWindow(std::make_unique<EmptyWindow>("Project Settings", "Project Settings", "What the game starts with. Still to be made."));
+        for (const WindowMaker& makeWindow : getWindowMakers()) // Those of libraries, rather than of a game
         {
-            std::unique_ptr<Window> pWindow = makeWindow();
-            if (CORE_ASSERT(pWindow != nullptr) && CORE_ASSERT(find(pWindow->getTitle()) == nullptr))
-            {
-                mWindows.push_back(std::move(pWindow));
-            }
+            addWindow(makeWindow());
         }
-        for (const std::unique_ptr<Window>& pWindow : mWindows)
+        mOwnWindows = mWindows.size();
+        mOwnCommands = mCommands.getAll().size();
+        CORE_ASSERT(mOwnWindows > 0);
+    }
+
+    void Editor::addWindow(std::unique_ptr<Window> pWindow)
+    {
+        if (!CORE_ASSERT(pWindow != nullptr) || !CORE_ASSERT(find(pWindow->getTitle()) == nullptr))
         {
-            pWindow->mpEditor = this;
-            pWindow->onCommands(mCommands);
+            return;
         }
+        pWindow->mpEditor = this;
+        mWindows.push_back(std::move(pWindow));
+        mWindows.back()->onCommands(mCommands);
     }
 
     Window* Editor::find(std::string_view title) const
@@ -193,21 +208,28 @@ namespace editor
 
     void Editor::loadState()
     {
-        const core::Result<core::Data> read = engine::readData(mSettings.folder + "/state.json");
+        const core::Result<core::Data> read = engine::readData(mFolder + "/state.json");
         const core::Data state = read.isOk() ? read.getValue() : core::Data::makeGroup();
         useLayout(state.get("layout"));
         for (const std::unique_ptr<Window>& pWindow : mWindows)
         {
             pWindow->onLoad(state.get("windows").get(pWindow->getTitle()));
         }
+        if (state.get("projects").isGroup())
+        {
+            mKept = state.get("projects");
+        }
+        mNextProject = state.get("project").getText();
         CORE_ASSERT(!mWindows.empty());
     }
 
-    void Editor::saveState() const
+    void Editor::saveState()
     {
+        keepGameWindows();
         core::Data windows = core::Data::makeGroup();
-        for (const std::unique_ptr<Window>& pWindow : mWindows)
+        for (std::size_t i = 0; i < mOwnWindows; i++)
         {
+            const std::unique_ptr<Window>& pWindow = mWindows[i];
             core::Data data = core::Data::makeGroup();
             pWindow->onSave(data);
             if (data.getCount() > 0)
@@ -218,10 +240,12 @@ namespace editor
         core::Data state = core::Data::makeGroup();
         state.set("layout", describeLayout());
         state.set("windows", std::move(windows));
-        CORE_ASSERT(state.getCount() == 2);
-        if (!engine::writeText(mSettings.folder + "/state.json", state.write()))
+        state.set("project", mpProject != nullptr ? mpProject->target : std::string());
+        state.set("projects", mKept);
+        CORE_ASSERT(state.getCount() == 4);
+        if (!engine::writeText(mFolder + "/state.json", state.write()))
         {
-            engine::logWarning("EDITOR: couldn't write to %s, so the windows won't be where they are now next time", mSettings.folder.c_str());
+            engine::logWarning("EDITOR: couldn't write to %s, so the windows won't be where they are now next time", mFolder.c_str());
         }
     }
 
@@ -232,6 +256,7 @@ namespace editor
         {
             return;
         }
+        updateProject();
         const bool wasPlaying = mPlayer.getState() == Player::State::PLAYING;
         const bool isLetGo = wasPlaying && pGame->getArea().hasKeys && engine::isKeyPressed(engine::Key::ESCAPE);
         mPlayer.update(pGame->getArea());
@@ -326,6 +351,7 @@ namespace editor
         {
             return;
         }
+        drawProjectMenu();
         std::string chosen; // Run once the menus are done with, as it may add to them
         for (const Command& command : mCommands.getAll())
         {
@@ -451,7 +477,7 @@ namespace editor
         if (ImGui::BeginViewportSideBar("##toolbar", ImGui::GetMainViewport(), ImGuiDir_Up, height, flags))
         {
             ImGui::AlignTextToFramePadding();
-            ImGui::TextDisabled("%s", mSettings.game.c_str());
+            ImGui::TextDisabled("%s", mpProject != nullptr ? mpProject->name.c_str() : "No project");
             ImGui::SameLine();
             drawPlayButtons();
             const float width = 110.0f;
@@ -476,7 +502,7 @@ namespace editor
         CORE_ASSERT(ImGui::GetWindowWidth() > 0.0f);
         ImGui::SetCursorPosX((ImGui::GetWindowWidth() - BUTTON_WIDTH * 3.0f - gap * 2.0f) / 2.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { gap, 4.0f });
-        if (drawIcon(isPlaying ? ICON_FA_STOP : ICON_FA_PLAY, isPlaying ? "Stop (Ctrl+P)" : "Play (Ctrl+P)", isPlaying, true))
+        if (drawIcon(isPlaying ? ICON_FA_STOP : ICON_FA_PLAY, isPlaying ? "Stop (Ctrl+P)" : "Play (Ctrl+P)", isPlaying, isPlaying || mCode.isLoaded()))
         {
             use(isPlaying ? "play stop" : "play start");
         }
@@ -503,7 +529,7 @@ namespace editor
         ImGui::PushStyleColor(ImGuiCol_WindowBg, ImGui::GetStyleColorVec4(ImGuiCol_MenuBarBg));
         if (ImGui::BeginViewportSideBar("##status", ImGui::GetMainViewport(), ImGuiDir_Down, height, flags))
         {
-            const std::string state = getName(mPlayer.getState());
+            const std::string state = mBuilder.isBuilding() ? "Building " + mBuilder.getProgress() : getName(mPlayer.getState());
             const float width = ImGui::CalcTextSize(state.c_str()).x;
             const std::deque<LogKeeper::Line>& lines = mLog.getLines();
             const auto it = std::find_if(lines.rbegin(), lines.rend(), [](const LogKeeper::Line& line) { return line.level != engine::LogLevel::DETAIL; });

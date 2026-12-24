@@ -217,6 +217,10 @@ if ($Web)
     exit 0
 }
 
+if ($Editor -and $OpenGl)
+{
+    throw "The editor needs Vulkan, so leave out -OpenGl."
+}
 $preset = "windows-$($Config.ToLower())$(if ($OpenGl) { '-opengl' } else { '-vulkan' })"
 $buildDir = Join-Path $PSScriptRoot "build\$preset"
 $compiler = Enter-Msvc $buildDir
@@ -234,14 +238,6 @@ if ($Audio)
     Invoke-Step 'Sounds and music' { cmake --build --preset $preset --target audio }
 }
 Invoke-Step "Build ($Config)" { cmake --build --preset $preset }
-if ($Editor)
-{
-    if ($OpenGl)
-    {
-        throw "The editor needs Vulkan, so leave out -OpenGl."
-    }
-    Invoke-Step 'Editor' { cmake --build --preset $preset --target "${game}_editor" }
-}
 if (-not $SkipTests)
 {
     if (Get-Command python -ErrorAction SilentlyContinue)
@@ -263,8 +259,14 @@ if ($Run)
     Push-Location $binDir
     try
     {
-        $exe = if ($Editor) { "${game}_editor.exe" } else { "$game.exe" }
-        & (Join-Path $binDir $exe)
+        if ($Editor)
+        {
+            & (Join-Path $binDir 'editor.exe') $game
+        }
+        else
+        {
+            & (Join-Path $binDir "$game.exe")
+        }
     }
     finally
     {

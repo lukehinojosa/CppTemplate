@@ -1,16 +1,23 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <memory>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <core/Assert.h>
+#include <editor/Builder.h>
 #include <editor/Commands.h>
+#include <editor/GameCode.h>
 #include <editor/Layouts.h>
 #include <editor/LogKeeper.h>
 #include <editor/Player.h>
+#include <editor/Projects.h>
 #include <editor/Window.h>
+#include <engine/ChildProgram.h>
 #include <engine/Storage.h>
 
 using core::Data;
@@ -192,6 +199,117 @@ TEST_CASE("an editor's player does nothing without a game started")
     CHECK(player.getState() == editor::Player::State::STOPPED);
     CHECK_FALSE(player.isPlaying());
     CHECK_FALSE(player.isPaused());
+}
+
+TEST_CASE("an editor forgets the commands of a game that's closed")
+{
+    editor::Commands commands;
+    commands.add(makeGreeting());
+    editor::Command other = makeGreeting();
+    other.name = "music play";
+    commands.add(other);
+    commands.shorten(1);
+    CHECK(commands.find("music play") == nullptr);
+    CHECK(commands.find("test greet") != nullptr);
+    commands.add(other); // As the same game may be opened again
+    CHECK(commands.getAll().size() == 2);
+}
+
+TEST_CASE("an editor finds every project in a folder")
+{
+    const Cleaner cleaner;
+    REQUIRE(engine::writeText("editor_tests/games/boats/boats.project", "{ \"name\": \"Small Boats\", \"target\": \"boats\" }"));
+    REQUIRE(engine::writeText("editor_tests/ants.project", "{}"));
+    REQUIRE(engine::writeText("editor_tests/broken.project", "{ oops"));
+    REQUIRE(engine::writeText("editor_tests/build/old.project", "{}"));
+    REQUIRE(engine::writeText("editor_tests/.hidden/hidden.project", "{}"));
+    const std::vector<editor::Project> projects = editor::findProjects("editor_tests");
+    REQUIRE(projects.size() == 2);
+    CHECK(projects[0].name == "Small Boats");
+    CHECK(projects[0].folder == "editor_tests/games/boats");
+    CHECK(projects[1].target == "ants"); // From the file's name when it doesn't say
+    CHECK(editor::findProject(projects, "boats") == &projects[0]);
+    CHECK(editor::findProject(projects, "Small Boats") == &projects[0]);
+    CHECK(editor::findProject(projects, "cars") == nullptr);
+    editor::Workplace workplace;
+    workplace.gamesFolder = "out/games";
+    workplace.ending = ".dll";
+    CHECK(editor::getLibrary(workplace, projects[0]) == "out/games/boats.dll");
+}
+
+TEST_CASE("an editor reads where everything is, or says what's missing")
+{
+    const Cleaner cleaner;
+    const std::string path = "editor_tests/editor.json";
+    CHECK_FALSE(editor::readWorkplace(path).isOk());
+    REQUIRE(engine::writeText(path, "{ \"folder\": \"here\" }"));
+    CHECK_FALSE(editor::readWorkplace(path).isOk());
+    REQUIRE(engine::writeText(path, "{ \"folder\": \"here\", \"games\": \"there\", \"variables\": { \"LIB\": \"C:\\\\a;b\" } }"));
+    const core::Result<editor::Workplace> read = editor::readWorkplace(path);
+    REQUIRE(read.isOk());
+    REQUIRE(read.getValue().variables.size() == 1);
+    CHECK(read.getValue().variables[0].name == "LIB");
+    CHECK(read.getValue().variables[0].value == "C:\\a;b");
+}
+
+TEST_CASE("an editor tells a build's mistakes from the rest of what it says")
+{
+    using editor::Builder;
+    const Builder::Line step = Builder::read("[12/40] Building CXX object error.cpp.obj");
+    CHECK(step.step == 12);
+    CHECK(step.steps == 40);
+    CHECK(step.level == engine::LogLevel::DETAIL);
+    CHECK(Builder::read("a.cpp(12): error C2065: 'x': undeclared identifier").level == engine::LogLevel::FAILURE);
+    CHECK(Builder::read("a.cpp:12:3: error: 'x' was not declared in this scope").level == engine::LogLevel::FAILURE);
+    CHECK(Builder::read("LINK : fatal error LNK1168: cannot open it for writing").level == engine::LogLevel::FAILURE);
+    CHECK(Builder::read("a.cpp(12): warning C4100: 'x': unreferenced").level == engine::LogLevel::WARNING);
+    CHECK(Builder::read("ninja: no work to do.").level == engine::LogLevel::DETAIL);
+    CHECK(Builder::read("[90/40] not a step").steps == 0);
+    CHECK(Builder::shorten("C:\\game\\a.cpp(1): see C:/game/b.h", "C:/game") == "a.cpp(1): see b.h");
+}
+
+TEST_CASE("a game's code that isn't there can't be opened")
+{
+    const Cleaner cleaner;
+    editor::GameCode code;
+    code.open("editor_tests/loaded", "");
+    CHECK_FALSE(code.load("editor_tests/nothing.dll").isOk());
+    CHECK_FALSE(code.isLoaded());
+    CHECK(code.getWindowMakers().empty());
+    REQUIRE(engine::writeText("editor_tests/text.dll", "not a library"));
+    CHECK_FALSE(code.load("editor_tests/text.dll").isOk());
+    CHECK_FALSE(code.isLoaded());
+}
+
+TEST_CASE("another program's lines and how it ended can be read while it runs")
+{
+    const auto finish = [](engine::ChildProgram& program)
+    {
+        std::vector<std::string> all;
+        for (int i = 0; i < 2000 && program.isRunning(); i++)
+        {
+            for (std::string& line : program.readLines())
+            {
+                all.push_back(std::move(line));
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return all;
+    };
+    engine::ChildProgram program;
+    REQUIRE(program.start({ TEST_CMAKE, "-E", "echo", "two words" }, {}));
+    CHECK(finish(program) == std::vector<std::string>{ "two words" });
+    CHECK_FALSE(program.isRunning());
+    CHECK(program.getExitCode() == 0);
+
+    REQUIRE(program.start({ TEST_CMAKE, "-E", "environment" }, { { "EDITOR_TEST", "is set" } }));
+    const std::vector<std::string> variables = finish(program);
+    CHECK(std::find(variables.begin(), variables.end(), "EDITOR_TEST=is set") != variables.end());
+
+    REQUIRE(program.start({ TEST_CMAKE, "-E", "false" }, {}));
+    CHECK(finish(program).empty());
+    CHECK(program.getExitCode() != 0);
+    CHECK_FALSE(program.start({ "editor_tests/no_such_program" }, {}));
 }
 
 TEST_CASE("text is written whole to a folder that isn't there yet")

@@ -70,11 +70,12 @@ template_precompile(tests)
 # To check the smooth skin as it's made, before its limbs are folded back
 target_include_directories(tests PRIVATE ${CMAKE_SOURCE_DIR}/libs/creatures/src)
 
-if(TARGET editor)
+if(TARGET editor_parts)
     target_sources(tests PRIVATE
         EditorTests.cpp
     )
-    target_link_libraries(tests PRIVATE editor)
+    target_link_libraries(tests PRIVATE editor_parts)
+    target_compile_definitions(tests PRIVATE "TEST_CMAKE=\"${CMAKE_COMMAND}\"") # A program that's sure to be there
 endif()
 
 if(TARGET net_sockets)

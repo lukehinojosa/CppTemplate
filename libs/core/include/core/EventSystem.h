@@ -18,7 +18,7 @@ namespace core
 
         static void createInstance();
         static void destroyInstance();
-        [[nodiscard]] static EventSystem* getInstance() { return mspInstance; }
+        [[nodiscard]] static EventSystem* getInstance();
 
         void init();
         void cleanup();
@@ -36,7 +36,7 @@ namespace core
         [[nodiscard]] bool isListening(EventType type, const EventListener* pListener) const;
 
         EventSystem() = default;
-        ~EventSystem() { mspInstance = nullptr; }
+        ~EventSystem();
 
         static EventSystem* mspInstance;
         std::multimap<EventType, EventListener*> mListeners;

@@ -80,6 +80,13 @@ namespace engine
         CORE_ASSERT(!IsWindowReady());
     }
 
+    void HostWindow::setTitle(const std::string& title)
+    {
+        CORE_ASSERT(mIsOpen);
+        CORE_ASSERT(!title.empty());
+        SetWindowTitle(title.c_str());
+    }
+
     bool HostWindow::isClosing() const
     {
         return WindowShouldClose();

@@ -8,6 +8,11 @@ using namespace cyclone2d;
 
 real RigidBody::sleepEpsilon = (real)0.3;
 
+bool RigidBody::wantsToSleep() const
+{
+    return m_canSleep && m_motion < sleepEpsilon;
+}
+
 void RigidBody::setLinearVelocity(Vector2 v)
 {
     if (!CORE_ASSERT(isFinite(v)))

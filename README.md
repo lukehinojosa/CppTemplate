@@ -701,17 +701,21 @@ On a computer, saving a file shows the change in the running game: models, level
 
 ## The editor
 
-`.\build.ps1 -Run -Editor` opens the game in the editor, on Windows and Linux. Each game has a second program for it, `<game>_editor`, made of the game's own code with the editor around it, so games need no changes and players' copies have none of it. Those of `app` and the playground are built with everything else; build the rest by name, such as `cmake --build --preset windows-debug-vulkan --target gallery_editor`.
+`.\build.ps1 -Run -Editor` opens the game in the editor, on Windows and Linux. It's one program, `editor`, for every game: **File > Open Project** switches between them, and `editor sandbox` starts it with one. Without a name it opens the last.
 
+- A project is a folder with a `<name>.project` file, which says what the game is called and which target of the build it is. Anything `template_add_game` adds can be opened once it has one.
+- **Build** (Ctrl+B) compiles the open game while the editor carries on, and swaps in the new code, starting the game again if it was playing. That takes a few seconds after changing one file. Mistakes are listed in the Console, and the game stays as it was. If the engine has changed as well, close the editor and build first, as it's using the engine itself.
+- Games need no changes for it, and their own programs and players' copies have none of it. Each is also built as a library, in `games/` beside the editor, and they share one copy of the engine, `editor_engine`.
+- Each Play runs the game's `main()` again, so it has the newest settings from its files.
 - **Play** (Ctrl+P) starts the game in the Game window and stops it again, as often as you like. **Pause** (Ctrl+Shift+P) holds it, still drawn, and **Step** (Ctrl+Alt+P) moves it on by one fixed step. These work while the game has the keyboard too. Escape gives the mouse back from a game that locked it.
 - The Game window can take a shape such as 16:9, or a size such as 1920x1080, which is shown smaller when there isn't room.
-- Drag a window by its tab to put it beside another, in a tab with it, or by itself. The Layout menu saves where everything is under a name. Layouts are files in `.editor/layouts`, which Git leaves out, and all of a project's games share them.
+- Drag a window by its tab to put it beside another, in a tab with it, or by itself. The Layout menu saves where everything is under a name. Layouts are files in `.editor/layouts`, which Git leaves out, and every project shares them.
 - The Console has the game's log and its failed checks. The lines raylib writes for each file and mesh are under Options, "Show details".
 - Games run without VR there, and don't list settings for the window itself.
 - The Scene, Hierarchy, Inspector and Project windows only hold their places so far.
-- It needs `TEMPLATE_GRAPHICS` to be `vulkan` or `sdl3`. `-DTEMPLATE_BUILD_EDITOR=OFF` leaves it out, and `TEMPLATE_EDITORS` picks which are built with everything else.
+- It needs `TEMPLATE_GRAPHICS` to be `vulkan` or `sdl3`. `-DTEMPLATE_BUILD_EDITOR=OFF` leaves it out.
 
-**A window of your own** is a class that draws with ImGui. Add its file in the game's `CMakeLists.txt` with `template_add_editor_windows(mygame editor/MusicWindow.cpp)`, which only the editor program gets:
+**A window of your own** is a class that draws with ImGui. Add its file in the game's `CMakeLists.txt` with `template_add_editor_windows(mygame editor/MusicWindow.cpp)`, which its own program leaves out:
 
 ```cpp
 #include <editor/Editor.h>
@@ -747,7 +751,7 @@ private:
 const editor::AddWindow<MusicWindow> ADDED;
 ```
 
-It docks and goes in layouts like the others. `onUpdate()` runs each frame even while it can't be seen, and `onSave()` and `onLoad()` keep what it should still know next time. Whatever the editor can do is a command, run by name from menus, shortcuts and buttons, so give a window's actions names the same way.
+It docks and goes in layouts like the others, and comes and goes with its game. `onUpdate()` runs each frame even while it can't be seen, and `onSave()` and `onLoad()` keep what it should still know next time. Whatever the editor can do is a command, run by name from menus, shortcuts and buttons, so give a window's actions names the same way.
 
 ## Giving a game to players
 

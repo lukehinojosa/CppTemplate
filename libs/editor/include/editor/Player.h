@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 
 #include <engine/GameHost.h>
@@ -7,7 +8,7 @@
 
 namespace editor
 {
-    // Starts, pauses, steps and stops the game. Each start makes a new one from the settings main() read.
+    // Starts, pauses, steps and stops the game. Each start runs its main() again, so it has the newest settings.
     class Player
     {
     public:
@@ -19,7 +20,10 @@ namespace editor
             PAUSED
         };
 
-        void open(engine::GameMaker makeGame);
+        using GameFinder = std::function<engine::GameMaker()>;
+
+        // With what gives the game to play, or null when there isn't one
+        void open(GameFinder findGame);
         // Before the window closes
         void close();
 
@@ -40,7 +44,7 @@ namespace editor
         const engine::HostedGame& getGame() const { return mGame; }
 
     private:
-        engine::GameMaker mMakeGame;
+        GameFinder mFindGame;
         engine::HostedGame mGame;
         State mState = State::STOPPED;
         int mFramesToStart = 0;

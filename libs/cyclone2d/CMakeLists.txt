@@ -1,7 +1,6 @@
 add_library(cyclone2d STATIC
     src/collision.cpp
     src/contactResolver.cpp
-    src/core.cpp
     src/particle.cpp
     src/particleContacts.cpp
     src/particleForces.cpp

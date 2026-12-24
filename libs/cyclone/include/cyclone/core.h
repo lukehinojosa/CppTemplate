@@ -227,6 +227,12 @@ namespace cyclone
         }
     };
 
+    // Here, so that a game in a library of its own can read them too
+    inline const Vector3 Vector3::GRAVITY(0, (real)-9.81, 0);
+    inline const Vector3 Vector3::UP(0, 1, 0);
+    inline const Vector3 Vector3::RIGHT(1, 0, 0);
+    inline const Vector3 Vector3::FORWARD(0, 0, 1);
+
     // Whether a vector is a direction: one unit long, give or take some rounding
     [[nodiscard]] inline bool isUnit(const Vector3& v)
     {

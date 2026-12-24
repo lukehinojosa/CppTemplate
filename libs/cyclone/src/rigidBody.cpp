@@ -36,6 +36,11 @@ Matrix4 RigidBody::getTransformationMatrix() const
 
 real RigidBody::sleepEpsilon = (real)0.3;
 
+bool RigidBody::wantsToSleep() const
+{
+    return m_canSleep && m_motion < sleepEpsilon;
+}
+
 void RigidBody::setInertiaTensor(const Matrix3& inertiaTensor)
 {
     if (!CORE_ASSERT(inertiaTensor.data[0] >= 0 && inertiaTensor.data[4] >= 0 && inertiaTensor.data[8] >= 0))

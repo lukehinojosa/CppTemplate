@@ -89,7 +89,7 @@ namespace cyclone
         [[nodiscard]] bool canSleep() const { return m_canSleep; }
         void setCanSleep(bool canSleep);
         real getMotion() const { return m_motion; }
-        [[nodiscard]] bool wantsToSleep() const { return m_canSleep && m_motion < sleepEpsilon; }
+        [[nodiscard]] bool wantsToSleep() const;
 
     private:
         Vector3 m_position = Vector3(0.0f, 0.0f, 0.0f);

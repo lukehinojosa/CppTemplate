@@ -58,7 +58,7 @@ namespace editor
 
     using WindowMaker = std::function<std::unique_ptr<Window>()>;
 
-    // Those of games and libraries, which add them before main() starts
+    // Those added by code that has been loaded but not asked for them yet; see GameCode
     std::vector<WindowMaker>& getWindowMakers();
 
     // Adds a window to the editor, by being in one of its files: const editor::AddWindow<MusicWindow> ADDED;

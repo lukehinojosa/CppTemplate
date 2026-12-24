@@ -17,7 +17,9 @@ namespace editor
         const auto status = [this](const core::Data&) -> Outcome
         {
             core::Data data = core::Data::makeGroup();
-            data.set("game", mSettings.game);
+            data.set("project", mpProject != nullptr ? mpProject->target : std::string());
+            data.set("ready", mCode.isLoaded());
+            data.set("building", mBuilder.isBuilding());
             data.set("state", getName(mPlayer.getState()));
             data.set("scene", mPlayer.getGame().getSceneName());
             return data;
@@ -27,16 +29,52 @@ namespace editor
             close();
             return core::Data();
         };
-        mCommands.add({ .name = "editor status", .help = "Says which game this is and whether it's running", .run = status });
-        mCommands.add({ .name = "editor quit", .help = "Closes the editor", .run = quit, .menu = "File/Quit" });
+        mCommands.add({ .name = "editor status", .help = "Says which project is open and whether it's running", .run = status });
+        addProjectCommands();
+        mCommands.add({ .name = "editor quit", .help = "Closes the editor", .run = quit, .menu = "File/Quit", .startsSection = true });
         addPlayCommands();
         addWindowCommands();
         addLayoutCommands();
         CORE_ASSERT(mCommands.find("editor status") != nullptr);
     }
 
+    void Editor::addProjectCommands()
+    {
+        const auto open = [this](const core::Data& given) -> Outcome
+        {
+            const std::string name = given.get("name").getText();
+            return openProject(name) ? Outcome(core::Data(name)) : Outcome::failure("there's no project called " + name + "; \"project list\" lists them");
+        };
+        const auto build = [this](const core::Data&) -> Outcome { return buildProject() ? Outcome(core::Data()) : Outcome::failure("CMake couldn't be started"); };
+        const auto list = [this](const core::Data&) -> Outcome
+        {
+            core::Data projects = core::Data::makeList();
+            for (const Project& project : mProjects)
+            {
+                core::Data data = core::Data::makeGroup();
+                data.set("target", project.target);
+                data.set("name", project.name);
+                data.set("folder", project.folder);
+                projects.add(std::move(data));
+            }
+            return projects;
+        };
+        const auto canBuild = [this]() { return mpProject != nullptr && !mBuilder.isBuilding(); };
+        mCommands.add({ .name = "project open", .help = "Opens a project, building it first if it never was", .run = open, .arguments = { { "name", "the project's, such as sandbox" } } });
+        mCommands.add({ .name = "project list", .help = "Lists the projects that can be opened", .run = list });
+        mCommands.add({ .name = "project build",
+                        .help = "Builds the open project and swaps in the new code, starting the game again if it was playing",
+                        .run = build,
+                        .menu = "File/Build",
+                        .shortcut = ImGuiMod_Ctrl | ImGuiKey_B,
+                        .worksInGame = true,
+                        .canRun = canBuild });
+        CORE_ASSERT(mCommands.find("project build") != nullptr);
+    }
+
     void Editor::addPlayCommands()
     {
+        const auto canPlay = [this]() { return mPlayer.isPlaying() || mCode.isLoaded(); };
         const auto isPlaying = [this]() { return mPlayer.isPlaying(); };
         const auto start = [this](const core::Data&) -> Outcome
         {
@@ -64,7 +102,7 @@ namespace editor
             return core::Data(getName(mPlayer.getState()));
         };
         const auto isPaused = [this]() { return mPlayer.isPaused(); };
-        mCommands.add({ .name = "play start", .help = "Starts the game", .run = start });
+        mCommands.add({ .name = "play start", .help = "Starts the game", .run = start, .canRun = canPlay });
         mCommands.add({ .name = "play stop", .help = "Stops the game", .run = stop, .canRun = isPlaying });
         mCommands.add({ .name = "play toggle",
                         .help = "Starts the game, or stops it",
@@ -72,6 +110,7 @@ namespace editor
                         .menu = "Play/Play",
                         .shortcut = ImGuiMod_Ctrl | ImGuiKey_P,
                         .worksInGame = true,
+                        .canRun = canPlay,
                         .isOn = isPlaying });
         mCommands.add({ .name = "play pause",
                         .help = "Holds the game as it is, or lets it carry on",

@@ -8,8 +8,6 @@
 
 namespace acoustics
 {
-    const Bands AIR_TAKES = { 0.0002f, 0.0011f, 0.0067f };
-
     namespace
     {
         constexpr std::size_t MATERIALS = (std::size_t)Material::COUNT;

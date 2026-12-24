@@ -352,8 +352,6 @@ namespace net
         };
     }
 
-    const char* const Rendezvous::CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
     Rendezvous::Rendezvous(const std::string& gameName) : mRandom(std::random_device{}())
     {
         for (char letter : gameName)

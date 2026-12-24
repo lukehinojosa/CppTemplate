@@ -43,7 +43,7 @@ namespace net
         int getRelayCount() const;
         [[nodiscard]] std::string makeId(); // Random letters, for a joiner's id or a message's
 
-        static const char* const CODE_LETTERS; // Codes use these, leaving out 0, O, 1 and I, which are easy to misread
+        static constexpr const char* CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // Codes use these, leaving out 0, O, 1 and I, which are easy to misread
         [[nodiscard]] std::string makeCode(int length = 6);
 
         struct Relay;

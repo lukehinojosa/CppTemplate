@@ -74,6 +74,11 @@ namespace engine
         return text.empty() ? core::Result<core::Data>::failure("it's missing or empty") : core::Data::read(text);
     }
 
+    std::string getProgramFolder()
+    {
+        return GetApplicationDirectory();
+    }
+
     std::string findBeside(const std::string& path, const std::string& name)
     {
         return (std::filesystem::path(path).parent_path() / name).lexically_normal().generic_string();

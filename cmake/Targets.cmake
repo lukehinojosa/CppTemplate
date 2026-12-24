@@ -120,37 +120,69 @@ function(template_finish_game target)
         endif()
     endif()
     template_package_game(${target})
-    if(TARGET editor)
-        template_make_editor(${target})
+    if(TARGET editor_engine)
+        template_make_editor_game(${target})
     endif()
 endfunction()
 
-# Adds <game>_editor, which is the game's own code with the editor around it. The game itself is left as it is. Most
-# aren't built until asked for, as there's one for each game.
-function(template_make_editor target)
-    set(program ${target}_editor)
-    get_target_property(name ${target} TEMPLATE_NAME)
-    get_target_property(libraries ${target} LINK_LIBRARIES)
+# What some targets link to besides one another and the libraries that the editor shares with games
+function(template_list_outside_libraries result)
+    get_property(shared GLOBAL PROPERTY TEMPLATE_SHARED_LIBRARIES)
+    set(found)
+    foreach(target ${ARGN})
+        get_target_property(libraries ${target} LINK_LIBRARIES)
+        foreach(library ${libraries})
+            string(REGEX REPLACE "^\\$<BUILD_INTERFACE:(.*)>$" "\\1" library "${library}")
+            if(library AND NOT library IN_LIST shared AND NOT library STREQUAL "net")
+                list(APPEND found ${library})
+            endif()
+        endforeach()
+    endforeach()
+    list(REMOVE_DUPLICATES found)
+    set(${result} ${found} PARENT_SCOPE)
+endfunction()
+
+# Adds <game>_game, a library of the game's own code for the editor to open, made from what was compiled for its program
+function(template_make_editor_game target)
+    set(library ${target}_game)
+    template_list_outside_libraries(outside ${target})
     get_target_property(copies ${target} TEMPLATE_COPIES)
     get_target_property(windows ${target} TEMPLATE_EDITOR_WINDOWS)
     if(NOT windows)
         set(windows "")
     endif()
-    add_executable(${program} $<TARGET_OBJECTS:${target}> "${PROJECT_SOURCE_DIR}/libs/editor/start/Start.cpp" ${windows})
-    target_link_libraries(${program} PRIVATE editor ${libraries})
-    target_compile_definitions(${program} PRIVATE "EDITOR_GAME=\"${name}\"" "EDITOR_FOLDER=\"${PROJECT_SOURCE_DIR}/.editor\"")
-    target_include_directories(${program} PRIVATE "$<TARGET_PROPERTY:${target},INCLUDE_DIRECTORIES>")
-    template_set_warnings(${program})
-    template_name_functions(${program})
-    if(copies)
-        add_dependencies(${program} ${copies})
+    # The linker reads the compiled files from a list. If they were named as sources, this would wait for the game's program
+    # to be linked as well, which can take longer than everything else.
+    set(empty "${CMAKE_CURRENT_BINARY_DIR}/${library}.cpp")
+    set(objects "${CMAKE_CURRENT_BINARY_DIR}/${library}.objects")
+    file(CONFIGURE OUTPUT "${empty}" CONTENT "// CMake wants a library to have a file of its own\n")
+    file(GENERATE OUTPUT "${objects}" CONTENT "\"$<JOIN:$<TARGET_OBJECTS:${target}>,\"\n\">\"\n")
+    add_library(${library} SHARED "${empty}" ${windows})
+    target_link_libraries(${library} PRIVATE editor_engine ${outside})
+    target_link_options(${library} PRIVATE "@${objects}")
+    set_property(TARGET ${library} APPEND PROPERTY LINK_DEPENDS "${objects}" $<TARGET_OBJECTS:${target}>)
+    target_include_directories(${library} PRIVATE "$<TARGET_PROPERTY:${target},INCLUDE_DIRECTORIES>")
+    template_set_warnings(${library})
+    set_target_properties(${library} PROPERTIES
+        OUTPUT_NAME ${target}
+        PREFIX ""
+        LINKER_LANGUAGE CXX
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games"
+        ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/game"
+    )
+    if(MSVC)
+        target_link_options(${library} PRIVATE /EXPORT:main) # What the editor calls
+    else()
+        set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE OFF) # Which is only half of it for a program
+        target_compile_options(${target} PRIVATE -fPIC)
     endif()
-    if(NOT target IN_LIST TEMPLATE_EDITORS)
-        set_target_properties(${program} PROPERTIES EXCLUDE_FROM_ALL ON)
+    if(copies)
+        add_dependencies(${library} ${copies})
     endif()
 endfunction()
 
-# Windows that a game adds to the editor, each with an editor::AddWindow in its file. They're only in <game>_editor.
+# Windows that a game adds to the editor, each with an editor::AddWindow in its file. The game's own program doesn't have them.
 function(template_add_editor_windows target)
     list(TRANSFORM ARGN PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
     set_property(TARGET ${target} APPEND PROPERTY TEMPLATE_EDITOR_WINDOWS ${ARGN})

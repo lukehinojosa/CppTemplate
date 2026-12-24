@@ -8,6 +8,16 @@ namespace core
 {
     EventSystem* EventSystem::mspInstance = nullptr;
 
+    EventSystem::~EventSystem()
+    {
+        mspInstance = nullptr;
+    }
+
+    EventSystem* EventSystem::getInstance()
+    {
+        return mspInstance;
+    }
+
     void EventSystem::createInstance()
     {
         static EventSystem instance;

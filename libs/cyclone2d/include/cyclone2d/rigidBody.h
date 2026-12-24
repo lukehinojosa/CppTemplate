@@ -84,7 +84,7 @@ namespace cyclone2d
         [[nodiscard]] bool canSleep() const { return m_canSleep; }
         void setCanSleep(bool canSleep);
         real getMotion() const { return m_motion; }
-        [[nodiscard]] bool wantsToSleep() const { return m_canSleep && m_motion < sleepEpsilon; }
+        [[nodiscard]] bool wantsToSleep() const;
 
     private:
         Vector2 m_position;

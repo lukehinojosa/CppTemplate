@@ -13,24 +13,24 @@ namespace editor
         constexpr int FRAMES_BEFORE = 2; // Until the editor's own picture says that the game is starting
     }
 
-    void Player::open(engine::GameMaker makeGame)
+    void Player::open(GameFinder findGame)
     {
-        CORE_ASSERT(mMakeGame == nullptr);
-        CORE_ASSERT(makeGame != nullptr);
-        mMakeGame = std::move(makeGame);
+        CORE_ASSERT(mFindGame == nullptr);
+        CORE_ASSERT(findGame != nullptr);
+        mFindGame = std::move(findGame);
     }
 
     void Player::close()
     {
         stop();
         mGame.unload();
-        mMakeGame = nullptr;
+        mFindGame = nullptr;
         CORE_ASSERT(mState == State::STOPPED);
     }
 
     void Player::start()
     {
-        if (!CORE_ASSERT(mMakeGame != nullptr) || mState != State::STOPPED)
+        if (!CORE_ASSERT(mFindGame != nullptr) || mState != State::STOPPED)
         {
             return;
         }
@@ -89,7 +89,8 @@ namespace editor
             {
                 return;
             }
-            if (!mGame.start(mMakeGame, area))
+            const engine::GameMaker makeGame = mFindGame();
+            if (makeGame == nullptr || !mGame.start(makeGame, area))
             {
                 engine::logWarning("EDITOR: the game couldn't start");
                 mState = State::STOPPED;

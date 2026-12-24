@@ -42,6 +42,8 @@ namespace editor
         const Command* find(std::string_view name) const;
         // In the order they were added
         const std::vector<Command>& getAll() const { return mCommands; }
+        // Forgets every one added after the first so many, such as those of a game's windows
+        void shorten(std::size_t count);
         [[nodiscard]] static bool canRun(const Command& command) { return command.canRun == nullptr || command.canRun(); }
 
         // Fails with the reason when there's no such command, it can't be used right now, or what it's given isn't right

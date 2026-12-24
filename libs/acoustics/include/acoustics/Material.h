@@ -42,5 +42,5 @@ namespace acoustics
     const char* getName(Material material);
     // What the air leaves of each over a distance, which takes the high ones first
     Bands crossAir(float metres);
-    extern const Bands AIR_TAKES; // For each metre
+    inline constexpr Bands AIR_TAKES = { 0.0002f, 0.0011f, 0.0067f }; // For each metre
 }

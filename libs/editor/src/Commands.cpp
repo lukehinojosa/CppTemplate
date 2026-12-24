@@ -43,6 +43,12 @@ namespace editor
         mCommands.push_back(std::move(command));
     }
 
+    void Commands::shorten(std::size_t count)
+    {
+        CORE_ASSERT(count <= mCommands.size());
+        mCommands.erase(mCommands.begin() + (std::ptrdiff_t)std::min(count, mCommands.size()), mCommands.end());
+    }
+
     const Command* Commands::find(std::string_view name) const
     {
         const auto it = std::find_if(mCommands.begin(), mCommands.end(), [name](const Command& command) { return command.name == name; });

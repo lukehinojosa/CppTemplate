@@ -33,6 +33,8 @@ namespace editor
     private:
         void drawBar(Player& player);
         void drawPicture(const Player& player);
+        // Instead of a picture while there's no game: what's being waited for, or the projects to choose from
+        void drawChoices();
         void drawFacts(const Player& player, const ImVec2& corner) const;
         // How large the game's picture is in a space of this many pixels
         void fitPicture(float width, float height);

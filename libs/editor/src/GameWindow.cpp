@@ -150,7 +150,39 @@ namespace editor
     {
         Player& player = getEditor().getPlayer();
         drawBar(player);
-        drawPicture(player);
+        if (getEditor().getProject() != nullptr)
+        {
+            drawPicture(player);
+        }
+        else
+        {
+            drawChoices();
+        }
+    }
+
+    void GameWindow::drawChoices()
+    {
+        const std::vector<Project>& projects = getEditor().getProjects();
+        CORE_ASSERT(getEditor().getProject() == nullptr);
+        CORE_ASSERT(ImGui::GetWindowWidth() > 0.0f);
+        const float width = 260.0f;
+        const float edge = std::max(8.0f, (ImGui::GetWindowWidth() - width) / 2.0f);
+        ImGui::SetCursorPos({ edge, ImGui::GetCursorPosY() + 24.0f });
+        if (ImGui::BeginChild("##projects", { width, std::max(1.0f, ImGui::GetContentRegionAvail().y - 8.0f) }))
+        {
+            ImGui::TextDisabled("%s", projects.empty() ? "There are no projects here" : "Choose a project to open");
+            ImGui::Spacing();
+            for (const Project& project : projects)
+            {
+                if (ImGui::Button(project.name.c_str(), { ImGui::GetContentRegionAvail().x, 0.0f }))
+                {
+                    core::Data given = core::Data::makeGroup();
+                    given.set("name", project.target);
+                    getEditor().use("project open", given);
+                }
+            }
+        }
+        ImGui::EndChild();
     }
 
     void GameWindow::drawBar(Player& player)
@@ -224,7 +256,9 @@ namespace editor
         }
         else
         {
-            writeMiddle(player.isPlaying() ? "Starting..." : "Press Play to start the game", corner, { width / unit, height / unit });
+            const Builder& builder = getEditor().getBuilder();
+            const std::string building = builder.isBuilding() ? "Building... " + builder.getProgress() : std::string("Press Play to start the game");
+            writeMiddle(player.isPlaying() ? "Starting..." : building.c_str(), corner, { width / unit, height / unit });
         }
         CORE_ASSERT(mArea.scale >= 1.0f);
         ImGui::SetCursorScreenPos(from);

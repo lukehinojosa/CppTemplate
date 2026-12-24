@@ -23,6 +23,8 @@ namespace engine
     [[nodiscard]] bool writeText(const std::string& path, const std::string& text);
     // The same as readText() for JSON
     core::Result<core::Data> readData(const std::string& path);
+    // The one that the program itself is in, ending in a slash
+    std::string getProgramFolder();
     // The path of a file named inside another, counted from that one's folder
     std::string findBeside(const std::string& path, const std::string& name);
 }

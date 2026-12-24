@@ -25,6 +25,7 @@ namespace engine
 
         [[nodiscard]] bool open(const Settings& settings);
         void close();
+        void setTitle(const std::string& title);
         // Whether the player has asked for that
         [[nodiscard]] bool isClosing() const;
 

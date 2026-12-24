@@ -19,6 +19,7 @@ namespace objects
             engine::View main; // See Game::getMainView() and those beside it
             engine::View whole;
             engine::ViewList drawn;
+            const World* pStudio = nullptr; // Its lights shine on the World as well, though the rest of it isn't seen
         };
 
         // After the window opens

@@ -81,11 +81,12 @@ namespace editor
         mPlayer.stop();
         if (mpProject != nullptr)
         {
-            mLastScenes.set(mpProject->target, mScene.getPath());
+            mLastScenes.set(mpProject->target, mScene.getLastScene());
         }
         removeGameWindows();
         mPlayer.setPreview(nullptr);
         mScene.setProject(project.folder, project.target);
+        mFiles.setProject(project.folder);
         mCode.clear();
         mpProject = &project;
         showTitle();
@@ -252,6 +253,10 @@ namespace editor
     void Editor::removeGameWindows()
     {
         keepGameWindows();
+        for (const std::unique_ptr<Window>& pWindow : mWindows)
+        {
+            pWindow->onCodeGoes();
+        }
         mCommands.shorten(mOwnCommands);
         mWindows.erase(mWindows.begin() + (std::ptrdiff_t)mOwnWindows, mWindows.end());
         CORE_ASSERT(mWindows.size() == mOwnWindows);

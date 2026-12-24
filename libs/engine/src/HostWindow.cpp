@@ -112,6 +112,30 @@ namespace engine
         CORE_ASSERT(!isClosing());
     }
 
+    std::vector<std::string> HostWindow::takeDropped()
+    {
+        std::vector<std::string> paths;
+        if (!mIsOpen || !IsFileDropped())
+        {
+            return paths;
+        }
+        const FilePathList files = LoadDroppedFiles();
+        for (unsigned int i = 0; i < files.count; i++)
+        {
+            CORE_ASSERT(files.paths[i] != nullptr);
+            paths.emplace_back(files.paths[i]);
+        }
+        UnloadDroppedFiles(files);
+        CORE_ASSERT(!IsFileDropped());
+        return paths;
+    }
+
+    bool HostWindow::openOutside(const std::string& path)
+    {
+        CORE_ASSERT(!path.empty());
+        return platform::openOutside(path);
+    }
+
     void HostWindow::holdMouse(bool isHeld)
     {
         if (!mIsOpen || isHeld == mIsMouseHeld)

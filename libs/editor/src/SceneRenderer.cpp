@@ -2,6 +2,8 @@
 
 #include <core/Assert.h>
 #include <engine/Tools.h>
+#include <objects/Light.h>
+#include <objects/Sky.h>
 #include <objects/World.h>
 
 namespace editor
@@ -12,13 +14,15 @@ namespace editor
         constexpr engine::Color BACKDROP = { 52, 56, 62, 255 };
 
         // As good as games start with, but without what only makes up for a slow graphics card, or expects one view
-        engine::Quality makeSceneQuality()
+        engine::Quality makeSceneQuality(bool isSmall)
         {
-            engine::Quality quality = engine::makeQuality(engine::QualityLevel::HIGH);
+            engine::Quality quality = engine::makeQuality(isSmall ? engine::QualityLevel::MEDIUM : engine::QualityLevel::HIGH);
+            quality.resolution = 1.0f;
             quality.autoResolution = false;
             quality.upscaler = engine::Upscaler::NONE;
             quality.rays = {};
             quality.reflectionSize = 0;
+            quality.shadowPages = isSmall ? 0 : quality.shadowPages; // They take a while to fill
             CORE_ASSERT(quality.resolution == 1.0f);
             return quality;
         }
@@ -30,19 +34,24 @@ namespace editor
         {
             return false;
         }
-        const engine::Quality quality = makeSceneQuality();
+        const engine::Quality quality = makeSceneQuality(shot.isSmall);
         if (!mIsLoaded)
         {
             mView.load(quality);
             mIsLoaded = true;
         }
+        if (shot.isInStudio && mStudio.getCount() == 0)
+        {
+            lightStudio();
+        }
+        const objects::World* pStudio = shot.isInStudio ? &mStudio : nullptr;
         engine::ScenePicture::Steps steps;
-        steps.prepare = [this, &world, &quality](const engine::View& view)
+        steps.prepare = [this, &world, &quality, pStudio](const engine::View& view)
         {
             engine::ViewList views;
             const bool isKept = views.push(view);
             CORE_ASSERT(isKept);
-            mView.prepare(world, { quality, view, view, views });
+            mView.prepare(world, { quality, view, view, views, pStudio });
         };
         steps.draw = [this, &world, &shot](const engine::View& view)
         {
@@ -60,6 +69,21 @@ namespace editor
         job.background = BACKDROP;
         job.furthest = (double)quality.drawDistance;
         return mPicture.draw(job, steps);
+    }
+
+    void SceneRenderer::lightStudio()
+    {
+        CORE_ASSERT(mStudio.getCount() == 0);
+        objects::GameObject& sun = mStudio.add("Sun");
+        sun.setAngles({ -42.0f, -35.0f, 0.0f });
+        objects::Light& light = sun.add<objects::Light>();
+        light.kind = objects::Light::Kind::SUN;
+        light.color = { 255, 248, 238, 255 };
+        light.intensity = 3.0f;
+        light.castsShadows = true;
+        objects::Sky& sky = mStudio.add("Sky").add<objects::Sky>();
+        sky.look = objects::Sky::Look::PAINTED;
+        CORE_ASSERT(mStudio.getCount() == 2);
     }
 
     void SceneRenderer::drawOutline(const engine::View& view, const Shot& shot)
@@ -88,6 +112,7 @@ namespace editor
             CORE_ASSERT(!mIsLoaded);
             return;
         }
+        mStudio.unload();
         mView.unload();
         mGrid.unload();
         mOutline.unload();

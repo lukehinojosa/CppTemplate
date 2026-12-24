@@ -5,12 +5,12 @@
 #include <engine/GroundGrid.h>
 #include <engine/Outline.h>
 #include <engine/ScenePicture.h>
+#include <objects/World.h>
 #include <objects/WorldView.h>
 
 namespace objects
 {
     class GameObject;
-    class World;
 }
 
 namespace editor
@@ -32,6 +32,8 @@ namespace editor
             bool hasGrid = false;
             std::vector<const objects::GameObject*> outlined{};
             float lineWidth = 2.0f; // Pixels
+            bool isInStudio = false; // With light from the editor as well, for what has none of its own
+            bool isSmall = false; // So without what only shows in a larger picture
         };
 
         // Outside of any other drawing. False when the graphics card can't.
@@ -44,14 +46,17 @@ namespace editor
 
         // How often a scene that's still has to be drawn before everything in it has settled, such as its shadows
         static constexpr int FRAMES_TO_SETTLE = 40;
+        static constexpr int SMALL_FRAMES = 6; // For one that's small
 
     private:
+        void lightStudio();
         void drawOutline(const engine::View& view, const Shot& shot);
 
         engine::ScenePicture mPicture;
         engine::GroundGrid mGrid;
         engine::Outline mOutline;
         objects::WorldView mView;
+        objects::World mStudio;
         bool mIsLoaded = false;
     };
 }

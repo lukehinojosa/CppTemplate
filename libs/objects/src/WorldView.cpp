@@ -72,6 +72,10 @@ namespace objects
         mLighting.ambient = 1.0f;
         mLighting.fog = {};
         const engine::Vector3 eye = frame.whole.position;
+        if (frame.pStudio != nullptr)
+        {
+            frame.pStudio->light(mLighting, eye);
+        }
         world.light(mLighting, eye);
         const bool isFlat = engine::isFlat(frame.whole);
         mLighting.fog = isFlat ? engine::Fog{} : mLighting.fog; // As how far off things are says nothing then

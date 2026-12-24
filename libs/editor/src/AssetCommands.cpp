@@ -1,0 +1,290 @@
+#include <algorithm>
+#include <filesystem>
+#include <utility>
+
+#include <core/Assert.h>
+#include <engine/Tools.h>
+
+#include "SceneWindow.h"
+#include "editor/Editor.h"
+
+// Commands for the files of the project that's open
+namespace editor
+{
+    namespace
+    {
+        using Outcome = core::Result<core::Data>;
+
+        const Argument PATH = { "path", "counted from the project's folder, such as assets/post.prefab" };
+
+        core::Data writeUses(const std::vector<ProjectFiles::Use>& uses)
+        {
+            core::Data list = core::Data::makeList();
+            for (const ProjectFiles::Use& use : uses)
+            {
+                CORE_ASSERT(use.line > 0);
+                list.add(use.path + ":" + std::to_string(use.line));
+            }
+            CORE_ASSERT(list.getCount() == uses.size());
+            return list;
+        }
+
+        [[nodiscard]] bool isProgram(const std::string& path)
+        {
+            constexpr const char* ENDINGS = " .exe .com .bat .cmd .ps1 .vbs .js .msi .lnk .scr .sh .py .url .reg .hta .jar ";
+            std::string ending = std::filesystem::path(path).extension().string();
+            std::transform(ending.begin(), ending.end(), ending.begin(), [](char letter) { return letter >= 'A' && letter <= 'Z' ? (char)(letter - 'A' + 'a') : letter; });
+            CORE_ASSERT(!path.empty());
+            return !ending.empty() && std::string_view(ENDINGS).find(" " + ending + " ") != std::string_view::npos;
+        }
+    }
+
+    ProjectFiles::Open Editor::describeOpen()
+    {
+        CORE_ASSERT(mScene.isOpen() || mScene.getPath().empty());
+        return { mScene.getPath(), mScene.isOpen() ? mScene.getWorld().save() : core::Data() };
+    }
+
+    core::Result<core::Data> Editor::moveAsset(const std::string& from, const std::string& to)
+    {
+        if (mPlayer.isPlaying())
+        {
+            return Outcome::failure("the game has to stop first");
+        }
+        const core::Result<std::vector<ProjectFiles::Use>> moved = mFiles.move(from, to);
+        if (!moved.isOk())
+        {
+            return Outcome::failure(moved.getError());
+        }
+        mScene.noteMoved(from, to);
+        CORE_ASSERT(mFiles.find(to) != nullptr);
+        core::Data answer = core::Data::makeGroup();
+        answer.set("path", to);
+        if (!moved.getValue().empty())
+        {
+            const core::Data left = writeUses(moved.getValue());
+            answer.set("left", left); // Such as code, which has to be changed by hand
+            for (std::size_t i = 0; i < left.getCount(); i++)
+            {
+                engine::logWarning("EDITOR: %s still names %s, so change it by hand", left.at(i).getText().c_str(), from.c_str());
+            }
+        }
+        return answer;
+    }
+
+    core::Result<core::Data> Editor::removeAsset(const core::Data& given)
+    {
+        const std::string path = ProjectFiles::tidy(given.get("path").getText());
+        const bool isOpen = mScene.getPath() == path || mScene.getPath().starts_with(path + "/");
+        if (mPlayer.isPlaying() || (isOpen && !path.empty()))
+        {
+            return Outcome::failure(isOpen ? mScene.getPath() + " is open, so open another scene first" : "the game has to stop first");
+        }
+        const std::vector<ProjectFiles::Use> uses = path.empty() ? std::vector<ProjectFiles::Use>() : mFiles.findUses({ path }, describeOpen());
+        if (!uses.empty() && !given.get("anyway").getFlag())
+        {
+            std::string text = path + " is still used, so delete it with --anyway if that's meant:";
+            for (const ProjectFiles::Use& use : uses)
+            {
+                text += "\n" + use.path + ":" + std::to_string(use.line);
+            }
+            return Outcome::failure(text);
+        }
+        const core::Result<bool> removed = mFiles.remove(path);
+        CORE_ASSERT(removed.isOk() || !removed.getError().empty());
+        return removed.isOk() ? Outcome(core::Data(path)) : Outcome::failure(removed.getError());
+    }
+
+    core::Result<core::Data> Editor::openAsset(const core::Data& given)
+    {
+        const std::string path = ProjectFiles::tidy(given.get("path").getText());
+        const ProjectFiles::Entry* pEntry = mFiles.find(path);
+        if (pEntry == nullptr)
+        {
+            return Outcome::failure("there's no file at " + given.get("path").getText() + "; \"asset list\" lists them");
+        }
+        if (path.ends_with(".scene") || path.ends_with(OpenScene::PREFAB))
+        {
+            if (!mScene.isSaved() && !given.get("discard").getFlag())
+            {
+                return Outcome::failure(mScene.getName() + " has changes that aren't saved. Save them with \"scene save\", or give them up with --discard");
+            }
+            core::Data next = core::Data::makeGroup();
+            next.set("name", path);
+            next.set("discard", true);
+            return mCommands.run("scene open", next);
+        }
+        std::error_code error;
+        const std::string opened = isProgram(path) ? ProjectFiles::findFolder(path) : path; // Never runs anything
+        const std::string whole = std::filesystem::absolute(mFiles.getFolder() + "/" + opened, error).lexically_normal().string();
+        CORE_ASSERT(!whole.empty());
+        return engine::HostWindow::openOutside(whole) ? Outcome(core::Data(opened)) : Outcome::failure("nothing here can open " + path);
+    }
+
+    core::Result<core::Data> Editor::placeAsset(const core::Data& given)
+    {
+        const std::string parent = given.get("parent").getText();
+        const std::string path = ProjectFiles::tidy(given.get("path").getText());
+        const core::Result<Edits::Ids> inside = parent.empty() ? core::Result<Edits::Ids>(Edits::Ids{ objects::Id() }) : findNamed(parent);
+        if (path.empty() || !inside.isOk())
+        {
+            return Outcome::failure(inside.isOk() ? "it has to be inside the project" : inside.getError());
+        }
+        std::optional<engine::Vector3> ground;
+        if (given.has("at"))
+        {
+            engine::Vector3 at{};
+            objects::Property property;
+            property.kind = objects::Property::Kind::VECTOR3;
+            const Outcome typed = getEdits().getWorld() != nullptr ? objects::readTyped(property, given.get("at").getText(), *getEdits().getWorld()) : Outcome::failure("needs a scene to be open");
+            if (!typed.isOk())
+            {
+                return Outcome::failure("at " + typed.getError());
+            }
+            objects::readValue(typed.getValue(), at);
+            ground = at;
+        }
+        const core::Result<objects::Id> added = getEdits().addFile(path, inside.getValue().front(), objects::World::AT_END, ground);
+        if (!added.isOk())
+        {
+            return Outcome::failure(added.getError());
+        }
+        const objects::GameObject* pAdded = getEdits().find(added.getValue());
+        CORE_ASSERT(pAdded != nullptr);
+        core::Data answer = core::Data::makeGroup();
+        answer.set("path", pAdded->getPath());
+        answer.set("id", "#" + objects::writeId(pAdded->getId()));
+        return answer;
+    }
+
+    void Editor::placeInView(const std::string& path)
+    {
+        const SceneWindow* pScene = static_cast<const SceneWindow*>(find("Scene"));
+        CORE_ASSERT(pScene != nullptr);
+        const core::Result<objects::Id> added = getEdits().addFile(path, {}, objects::World::AT_END, pScene->findGround());
+        CORE_ASSERT(added.isOk() || !added.getError().empty());
+        if (!added.isOk())
+        {
+            engine::logWarning("EDITOR: %s", added.getError().c_str());
+        }
+    }
+
+    void Editor::openFolder(const std::string& path)
+    {
+        std::error_code error;
+        const std::string whole = std::filesystem::absolute(mFiles.getFolder() + "/" + path, error).lexically_normal().string();
+        CORE_ASSERT(!whole.empty());
+        if (!engine::HostWindow::openOutside(whole))
+        {
+            engine::logWarning("EDITOR: %s couldn't be opened", whole.c_str());
+        }
+    }
+
+    void Editor::logUses(const std::string& path)
+    {
+        const std::vector<ProjectFiles::Use> uses = mFiles.findUses({ path }, describeOpen());
+        std::string text = uses.empty() ? "nothing names " + path : path + " is used by:";
+        CORE_ASSERT(!path.empty());
+        for (const ProjectFiles::Use& use : uses)
+        {
+            text += "\n" + use.path + ", line " + std::to_string(use.line);
+        }
+        engine::logInfo("EDITOR: %s", text.c_str());
+        show(*find("Console"));
+    }
+
+    void Editor::addAssetCommands()
+    {
+        const auto list = [this](const core::Data& given) -> Outcome
+        {
+            const std::string folder = ProjectFiles::tidy(given.get("folder").getText(ProjectFiles::ASSETS));
+            const ProjectFiles::Entry* pFolder = mFiles.find(folder);
+            if (pFolder == nullptr || !pFolder->isFolder)
+            {
+                return Outcome::failure("the project has no folder at " + folder);
+            }
+            core::Data files = core::Data::makeList();
+            for (const ProjectFiles::Entry& entry : mFiles.getAll())
+            {
+                if (entry.path.starts_with(folder + "/"))
+                {
+                    files.add(entry.path + (entry.isFolder ? "/" : ""));
+                }
+            }
+            return files;
+        };
+        const auto uses = [this](const core::Data& given) -> Outcome { return writeUses(mFiles.findUses({ ProjectFiles::tidy(given.get("path").getText()) }, describeOpen())); };
+        const auto hasProject = [this]() { return mpProject != nullptr; };
+        mCommands.add({ .name = "asset list", .help = "Lists the project's files", .run = list, .arguments = { { "folder", "the one to look in, or assets unless given", false } }, .canRun = hasProject });
+        mCommands.add({ .name = "asset uses", .help = "Lists where a file is named, in scenes, prefabs, settings and code", .run = uses, .arguments = { PATH }, .canRun = hasProject });
+        mCommands.add({ .name = "asset open",
+                        .help = "Opens a scene or prefab to work on, or any other file with the computer's own program for it",
+                        .run = [this](const core::Data& given) { return openAsset(given); },
+                        .arguments = { PATH, { "discard", "whether to give up changes that aren't saved", false, Argument::Kind::FLAG } },
+                        .canRun = hasProject });
+        mCommands.add({ .name = "asset place",
+                        .help = "Adds a prefab, a model or a sound to the scene, and chooses it",
+                        .run = [this](const core::Data& given) { return placeAsset(given); },
+                        .arguments = { PATH, { "parent", "the object to put it inside", false }, { "at", "what to stand it on, such as 0,0,3", false } },
+                        .canRun = hasProject });
+        addFileCommands();
+        CORE_ASSERT(mCommands.find("asset list") != nullptr);
+        CORE_ASSERT(mCommands.find("asset delete") != nullptr);
+    }
+
+    void Editor::addFileCommands()
+    {
+        const auto move = [this](const core::Data& given) -> Outcome
+        {
+            const std::string from = ProjectFiles::tidy(given.get("path").getText());
+            const std::string to = ProjectFiles::tidy(given.get("to").getText());
+            const ProjectFiles::Entry* pFolder = mFiles.find(to);
+            const bool isInto = pFolder != nullptr && pFolder->isFolder && from != to;
+            return moveAsset(from, isInto ? to + "/" + std::filesystem::path(from).filename().string() : to);
+        };
+        const auto rename = [this](const core::Data& given) -> Outcome
+        {
+            const std::string from = ProjectFiles::tidy(given.get("path").getText());
+            const std::string name = given.get("name").getText();
+            const std::string ending = std::filesystem::path(from).extension().string();
+            if (name.find_first_of("/\\") != std::string::npos)
+            {
+                return Outcome::failure("a name can't have a slash in it; \"asset move\" puts it somewhere else");
+            }
+            const std::string folder = ProjectFiles::findFolder(from);
+            return moveAsset(from, folder + (folder.empty() ? "" : "/") + name + (name.ends_with(ending) ? "" : ending));
+        };
+        const auto copy = [this](const core::Data& given) -> Outcome
+        {
+            const core::Result<std::string> made = mFiles.copy(ProjectFiles::tidy(given.get("path").getText()));
+            return made.isOk() ? Outcome(core::Data(made.getValue())) : Outcome::failure(made.getError());
+        };
+        const auto folder = [this](const core::Data& given) -> Outcome
+        {
+            const std::string path = ProjectFiles::tidy(given.get("path").getText());
+            const core::Result<bool> made = mFiles.makeFolder(path);
+            return made.isOk() ? Outcome(core::Data(path)) : Outcome::failure(made.getError());
+        };
+        const auto import = [this](const core::Data& given) -> Outcome
+        {
+            const core::Result<std::string> made = mFiles.import(given.get("file").getText(), ProjectFiles::tidy(given.get("folder").getText(ProjectFiles::ASSETS)), given.get("replace").getFlag());
+            return made.isOk() ? Outcome(core::Data(made.getValue())) : Outcome::failure(made.getError());
+        };
+        const auto hasProject = [this]() { return mpProject != nullptr; };
+        mCommands.add({ .name = "asset move", .help = "Moves a file or folder, and changes the scenes and prefabs that name it", .run = move, .arguments = { PATH, { "to", "where to, or a folder to put it in" } }, .canRun = hasProject });
+        mCommands.add({ .name = "asset rename", .help = "Gives a file or folder another name, and changes the scenes and prefabs that name it", .run = rename, .arguments = { PATH, { "name", "the new one; it keeps its ending" } }, .canRun = hasProject });
+        mCommands.add({ .name = "asset copy", .help = "Copies a file or folder to beside it", .run = copy, .arguments = { PATH }, .canRun = hasProject });
+        mCommands.add({ .name = "asset delete",
+                        .help = "Moves a file or folder to .editor/trash, unless something uses it",
+                        .run = [this](const core::Data& given) { return removeAsset(given); },
+                        .arguments = { PATH, { "anyway", "whether to even if something uses it", false, Argument::Kind::FLAG } },
+                        .canRun = hasProject });
+        mCommands.add({ .name = "asset folder", .help = "Makes a folder", .run = folder, .arguments = { { PATH.name, "such as assets/props" } }, .canRun = hasProject });
+        mCommands.add({ .name = "asset import",
+                        .help = "Copies a file or folder from anywhere into the project",
+                        .run = import,
+                        .arguments = { { "file", "the one to copy", true, Argument::Kind::PATH }, { "folder", "where in the project, or assets unless given", false }, { "replace", "whether to write over one that's there", false, Argument::Kind::FLAG } },
+                        .canRun = hasProject });
+        CORE_ASSERT(mCommands.find("asset import") != nullptr);
+    }
+}

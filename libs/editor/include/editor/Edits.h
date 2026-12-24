@@ -47,6 +47,16 @@ namespace editor
         };
         // Chooses it. Null when there's no world, or no such parent or component.
         objects::GameObject* add(const Start& start);
+        // Adds an instance of a prefab, or an object with the component that shows or plays the file, and chooses it. Before
+        // the child with that number, and standing on something if it's given that.
+        [[nodiscard]] core::Result<objects::Id> addFile(const std::string& path, objects::Id parent = {}, std::size_t place = objects::World::AT_END, std::optional<engine::Vector3> ground = {});
+        // Why a file can't be added there, or nothing
+        std::string findProblem(const std::string& path) const;
+        // Shows what addFile() would add, there, until it's hidden. It isn't chosen, saved or a change to undo.
+        [[nodiscard]] Outcome showFile(const std::string& path, engine::Vector3 ground);
+        void hideFile();
+        // Whether it's that, or something inside it
+        [[nodiscard]] bool isShownFile(const objects::GameObject& object) const;
         // Each of these leaves everything as it was when it fails, and says why
         [[nodiscard]] Outcome remove(const Ids& ids);
         // Chooses the copies
@@ -72,6 +82,19 @@ namespace editor
         // Before or after the one beside it, by -1 or 1
         [[nodiscard]] Outcome shiftComponent(objects::Id id, const std::string& component, int by);
 
+        // For what's inside a prefab's own file, which is one object with the rest inside it. Empty for a scene.
+        void setPrefab(const std::string& path) { mPrefab = path; }
+        // Has an object be an instance of a prefab that was just made from it
+        [[nodiscard]] Outcome linkPrefab(objects::Id id, const std::string& path);
+        // Has the instance that one is part of stay as it is, whatever happens to its prefab
+        [[nodiscard]] Outcome unlinkPrefab(objects::Id id);
+        // Puts that back to how the prefab has it, but for its name and where it is
+        [[nodiscard]] Outcome resetPrefab(objects::Id id);
+        // The same for only one value of an object
+        [[nodiscard]] Outcome resetValue(objects::Id id, std::string_view address);
+        // The outermost object of the instance that one is part of, or null
+        objects::GameObject* findInstance(objects::Id id) const;
+
         // Its name, or nothing when there wasn't one
         std::string undo();
         std::string redo();
@@ -79,6 +102,14 @@ namespace editor
     private:
         // Does something to them, and keeps what they were like before and after
         [[nodiscard]] Outcome change(const std::string& name, const Ids& ids, const std::string& key, const std::function<Outcome(objects::GameObject&)>& act);
+        // The same for an object and all that's inside it, which can be replaced meanwhile
+        void changeAll(const std::string& name, objects::GameObject& object, const std::function<void(objects::GameObject&)>& act);
+        // Adds a file that has no problem, and nothing else
+        objects::GameObject& putFile(const std::string& path, objects::GameObject* pParent);
+        // Chooses something that was just added, and keeps that it was
+        void noteAdded(objects::GameObject& object);
+        // Where to put what's to be outside all others
+        objects::Id findOutside() const;
         std::string nameAll(const Ids& ids) const;
         std::string follow(const History::Step* pStep, bool isUndone);
         void dropGone();
@@ -86,5 +117,12 @@ namespace editor
         objects::World* mpWorld = nullptr;
         History mHistory;
         Ids mChosen;
+        std::string mPrefab;
+        std::string mShownFile; // The path of what's dragged over the scene, or empty
+        std::string mShownProblem; // Why it can't be added
+        objects::Id mShown{};
     };
+
+    // What an object is made of to show or play a file, by its ending. Nothing when no component can.
+    std::optional<Edits::Start> makeStart(const std::string& path);
 }

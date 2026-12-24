@@ -7,6 +7,7 @@
 #include <core/Assert.h>
 #include <engine/Tools.h>
 
+#include "Prefab.h"
 #include "objects/Body.h"
 
 namespace objects
@@ -22,7 +23,7 @@ namespace objects
         }
     }
 
-    World::World() = default;
+    World::World() : mpPrefabs(std::make_shared<PrefabStore>()) {}
 
     World::~World()
     {

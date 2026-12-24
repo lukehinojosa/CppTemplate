@@ -81,6 +81,9 @@ namespace engine::platform
     // Passes a mouse event on to raylib, such as "mousedown", with the position from 0 to 1 across the screen
     void sendMouse(const char* pType, Vector2 position);
 
+    // With whatever program the computer has for it, or its browser
+    [[nodiscard]] bool openOutside(const std::string& path);
+
     // Hides the mouse and keeps it where it is, while how far it's moved still counts
     void holdMouse(bool isHeld);
     // Since this was last asked, in the window's own units

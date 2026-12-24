@@ -349,6 +349,11 @@ namespace engine::platform
         jsMouse(pType, position.x, position.y);
     }
 
+    bool openOutside(const std::string&)
+    {
+        return false; // Only for tools as well
+    }
+
     void holdMouse(bool) {} // Only for tools, which don't run in browsers
 
     Vector2 readHeldMouse()

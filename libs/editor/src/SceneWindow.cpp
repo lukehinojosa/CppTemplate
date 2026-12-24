@@ -9,6 +9,7 @@
 #include <core/Assert.h>
 #include <engine/Tools.h>
 
+#include "AssetDrag.h"
 #include "Look.h"
 #include "editor/Editor.h"
 
@@ -34,28 +35,37 @@ namespace editor
 
     std::optional<Surround> findSurround(const Edits& edits, const Edits::Ids& ids)
     {
-        engine::Box around;
-        bool isStarted = false;
+        std::vector<GameObject*> objects;
         for (const objects::Id id : ids)
         {
             GameObject* pChosen = edits.find(id);
-            for (const GameObject* pObject : pChosen != nullptr ? objects::World::list(*pChosen) : std::vector<GameObject*>())
+            const std::vector<GameObject*> inside = pChosen != nullptr ? objects::World::list(*pChosen) : std::vector<GameObject*>();
+            objects.insert(objects.end(), inside.begin(), inside.end());
+        }
+        CORE_ASSERT(objects.empty() || !ids.empty());
+        return findSurround(objects);
+    }
+
+    std::optional<Surround> findSurround(const std::vector<GameObject*>& objects)
+    {
+        engine::Box around;
+        bool isStarted = false;
+        for (const GameObject* pObject : objects)
+        {
+            CORE_ASSERT(pObject != nullptr);
+            engine::Box box;
+            if (!pObject->findBox(box))
             {
-                CORE_ASSERT(pObject != nullptr);
-                engine::Box box;
-                if (!pObject->findBox(box))
-                {
-                    include(around, isStarted, pObject->getWorldPosition());
-                    continue;
-                }
-                for (int i = 0; i < 8; i++)
-                {
-                    const Vector3 corner = { (i & 1) != 0 ? box.highest.x : box.lowest.x, (i & 2) != 0 ? box.highest.y : box.lowest.y, (i & 4) != 0 ? box.highest.z : box.lowest.z };
-                    include(around, isStarted, engine::transform(corner, pObject->getPlace()));
-                }
+                include(around, isStarted, pObject->getWorldPosition());
+                continue;
+            }
+            for (int i = 0; i < 8; i++)
+            {
+                const Vector3 corner = { (i & 1) != 0 ? box.highest.x : box.lowest.x, (i & 2) != 0 ? box.highest.y : box.lowest.y, (i & 4) != 0 ? box.highest.z : box.lowest.z };
+                include(around, isStarted, engine::transform(corner, pObject->getPlace()));
             }
         }
-        CORE_ASSERT(!isStarted || !ids.empty());
+        CORE_ASSERT(isStarted == !objects.empty());
         return isStarted ? std::optional<Surround>({ (around.lowest + around.highest) * 0.5f, std::max(distance(around.lowest, around.highest) * 0.5f, NOTHING_SEEN) }) : std::nullopt;
     }
 
@@ -144,6 +154,11 @@ namespace editor
         const bool isMoving = mCamera.update(std::min(dt, 0.1f));
         Edits& edits = getEditor().getEdits();
         const objects::World* pWorld = edits.getWorld();
+        if (mIsShowingFile && (!isSeen() || getDraggedAssets().empty()))
+        {
+            edits.hideFile();
+            mIsShowingFile = false;
+        }
         if (!isSeen() || pWorld == nullptr || mArea.width <= 0)
         {
             if (mDoing != Doing::NOTHING && !isSeen())
@@ -177,6 +192,7 @@ namespace editor
         shot.width = mArea.width;
         shot.height = mArea.height;
         shot.hasGrid = mHasGrid;
+        shot.isInStudio = getEditor().getScene().isPrefab() && &world == &getEditor().getScene().getWorld();
         shot.lineWidth = std::max(2.0f, 2.0f * (float)mArea.height / std::max(mSpots.height, 1.0f));
         CORE_ASSERT(shot.width > 0 && shot.height > 0);
         for (const objects::Id id : edits.getOutermost(edits.getChosen()))
@@ -348,6 +364,7 @@ namespace editor
         ImGui::SetNextItemAllowOverlap();
         const ImGuiButtonFlags anyButton = ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle;
         ImGui::InvisibleButton("##scene", { mSpots.width, mSpots.height }, anyButton);
+        dragFiles(edits, sight);
         putHandles(edits, sight);
         useMouse(edits, sight);
         CORE_ASSERT(edits.getWorld() != nullptr);
@@ -390,17 +407,22 @@ namespace editor
 
     Vector3 SceneWindow::findGround() const
     {
+        return findGround(engine::Ray{ mCamera.getPosition(), mCamera.getForward() });
+    }
+
+    Vector3 SceneWindow::findGround(const engine::Ray& ray) const
+    {
         constexpr float FURTHEST = 200.0f; // Metres
-        const engine::Ray ray = { mCamera.getPosition(), mCamera.getForward() };
-        const objects::World* pWorld = getEditor().getEdits().getWorld();
-        const std::vector<objects::World::Met> met = pWorld != nullptr ? pWorld->castRay(ray) : std::vector<objects::World::Met>();
+        const Edits& edits = getEditor().getEdits();
+        std::vector<objects::World::Met> met = edits.getWorld() != nullptr ? edits.getWorld()->castRay(ray) : std::vector<objects::World::Met>();
+        std::erase_if(met, [&edits](const objects::World::Met& each) { return edits.isShownFile(*each.pObject); });
         CORE_ASSERT(mCamera.getAway() > 0.0f);
         if (!met.empty() && met.front().hit.distance < FURTHEST)
         {
             return met.front().hit.point;
         }
         const float away = ray.direction.y != 0.0f ? -ray.origin.y / ray.direction.y : 0.0f;
-        const Vector3 place = away > 0.0f && away < FURTHEST ? ray.origin + ray.direction * away : mCamera.getSpot();
+        const Vector3 place = away > 0.0f && away < FURTHEST ? ray.origin + ray.direction * away : ray.origin + ray.direction * mCamera.getAway();
         CORE_ASSERT(std::isfinite(place.x));
         return place;
     }

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <filesystem>
 #include <utility>
 
 #include <IconsFontAwesome6.h>
@@ -11,6 +12,7 @@
 #include <core/Assert.h>
 #include <engine/Tools.h>
 
+#include "AssetDrag.h"
 #include "Look.h"
 #include "SceneWindow.h"
 #include "Text.h"
@@ -140,6 +142,10 @@ namespace editor
         {
             ImGui::TextColored(PLAYING_COLOR, "The game's own, until it stops");
         }
+        else if (scene.isOpen() && scene.isPrefab())
+        {
+            drawPrefabBar();
+        }
         else if (!scene.isOpen())
         {
             const bool hasProject = getEditor().getProject() != nullptr;
@@ -180,6 +186,10 @@ namespace editor
         for (GameObject* pObject : world.list())
         {
             CORE_ASSERT(pObject != nullptr);
+            if (getEditor().getEdits().isShownFile(*pObject))
+            {
+                continue; // Until it's let go
+            }
             if (!mSearch.empty())
             {
                 const auto matches = [this](const std::unique_ptr<objects::Component>& pComponent) { return hasText(pComponent->getType(), mSearch); };
@@ -223,9 +233,8 @@ namespace editor
         }
         if (ImGui::BeginDragDropTarget())
         {
-            if (ImGui::AcceptDragDropPayload(OBJECT_PAYLOAD) != nullptr)
+            if (acceptDragged(ImGuiDragDropFlags_None))
             {
-                mWish.isMoving = true;
                 mWish.moveTo = {};
                 mWish.moveBefore = objects::World::AT_END;
             }
@@ -257,7 +266,10 @@ namespace editor
                                          (isLeaf ? ImGuiTreeNodeFlags_Leaf : 0) | (edits.isChosen(object.getId()) ? ImGuiTreeNodeFlags_Selected : 0);
         const bool isClosed = mClosed.contains(object.getId().value);
         ImGui::SetNextItemOpen(!isClosed);
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(object.isInUse() ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+        const GameObject* pInstance = object.getWorld().findInstance(object);
+        const ImVec4 usual = pInstance == nullptr ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : pInstance->isPrefabMissing() ? WARNING_COLOR : PREFAB_COLOR;
+        const float strength = object.isInUse() ? 1.0f : 0.5f;
+        ImGui::PushStyleColor(ImGuiCol_Text, { usual.x * strength, usual.y * strength, usual.z * strength, usual.w });
         ImGui::TreeNodeEx("##row", flags, "%s  %s", getIcon(object), object.getName().c_str());
         ImGui::PopStyleColor();
         if (ImGui::IsItemToggledOpen())
@@ -373,16 +385,82 @@ namespace editor
             ImGui::GetWindowDrawList()->AddLine({ low.x, y }, { high.x, y }, ImGui::GetColorU32(ImGuiCol_DragDropTarget), 2.0f);
         }
         const ImGuiDragDropFlags flags = isBefore || isAfter ? ImGuiDragDropFlags_AcceptNoDrawDefaultRect : ImGuiDragDropFlags_None;
-        if (ImGui::AcceptDragDropPayload(OBJECT_PAYLOAD, flags) != nullptr)
+        if (acceptDragged(flags))
         {
             const std::size_t place = edits.getWorld()->findPlace(object);
             const bool isBeside = isBefore || isAfter;
             const GameObject* pParent = object.getParent();
-            mWish.isMoving = true;
             mWish.moveTo = !isBeside ? object.getId() : pParent != nullptr ? pParent->getId() : objects::Id();
             mWish.moveBefore = isBefore ? place : isAfter ? place + 1 : objects::World::AT_END;
         }
         ImGui::EndDragDropTarget();
+    }
+
+    bool HierarchyWindow::acceptDragged(ImGuiDragDropFlags flags)
+    {
+        CORE_ASSERT(!mWish.isMoving);
+        CORE_ASSERT(mWish.files.empty());
+        if (ImGui::AcceptDragDropPayload(OBJECT_PAYLOAD, flags) != nullptr)
+        {
+            mWish.isMoving = true;
+        }
+        else if (const ImGuiPayload* pPayload = ImGui::AcceptDragDropPayload(ASSET_PAYLOAD, flags))
+        {
+            mWish.files = readDraggedAssets(*pPayload);
+        }
+        return mWish.isMoving || !mWish.files.empty();
+    }
+
+    void HierarchyWindow::drawPrefabBar()
+    {
+        const OpenScene& scene = getEditor().getScene();
+        CORE_ASSERT(scene.isPrefab());
+        CORE_ASSERT(scene.isOpen());
+        const std::string& last = scene.getLastScene();
+        const std::string back = ICON_FA_ARROW_LEFT "  " + std::filesystem::path(last).stem().string();
+        ImGui::BeginDisabled(last.empty());
+        if (ImGui::Button((back + "###back").c_str()))
+        {
+            mWish.command = "prefab close";
+        }
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("Go back to the scene");
+        ImGui::SameLine();
+        ImGui::TextColored(PREFAB_COLOR, "%s", scene.getName().c_str());
+    }
+
+    void HierarchyWindow::drawPrefabMenu(const GameObject& object)
+    {
+        const GameObject* pInstance = object.getWorld().findInstance(object);
+        CORE_ASSERT(mWish.command.empty());
+        const bool isStill = !getEditor().getPlayer().isPlaying(); // As prefabs are files
+        if (pInstance == nullptr)
+        {
+            if (ImGui::MenuItem("Make a prefab", nullptr, false, isStill))
+            {
+                mWish.command = "prefab make";
+            }
+            return;
+        }
+        if (!ImGui::BeginMenu("Prefab"))
+        {
+            return;
+        }
+        constexpr std::array<std::array<const char*, 2>, 4> ITEMS = { { { "Open", "prefab open" }, { "Put changes in the prefab", "prefab apply" }, { "Revert to the prefab", "prefab revert" }, { "Unpack", "prefab unpack" } } };
+        for (const std::array<const char*, 2>& item : ITEMS)
+        {
+            if (ImGui::MenuItem(item[0], nullptr, false, isStill))
+            {
+                mWish.command = item[1];
+            }
+        }
+        if (ImGui::MenuItem("Show in the Project window"))
+        {
+            mWish.command = "asset show";
+            mWish.given.set("path", pInstance->getPrefab());
+        }
+        ImGui::EndMenu();
+        CORE_ASSERT(!pInstance->getPrefab().empty());
     }
 
     void HierarchyWindow::drawMenu(const GameObject* pObject)
@@ -406,6 +484,7 @@ namespace editor
                 mWish.command = item[2];
             }
         }
+        drawPrefabMenu(*pObject);
         ImGui::Separator();
         if (ImGui::MenuItem(pObject->isActive() ? "Turn off" : "Turn on"))
         {
@@ -440,6 +519,18 @@ namespace editor
             }
             mClosed.erase(wish.moveTo.value);
         }
+        else if (!wish.files.empty())
+        {
+            for (const std::string& path : wish.files)
+            {
+                const core::Result<objects::Id> added = edits.addFile(path, wish.moveTo, wish.moveBefore);
+                if (!added.isOk())
+                {
+                    engine::logWarning("EDITOR: %s", added.getError().c_str());
+                }
+            }
+            mClosed.erase(wish.moveTo.value);
+        }
         else if (wish.adds >= 0)
         {
             const Kind& kind = KINDS[(std::size_t)wish.adds];
@@ -462,7 +553,7 @@ namespace editor
         }
         else if (!wish.command.empty())
         {
-            getEditor().use(wish.command);
+            getEditor().use(wish.command, wish.given);
         }
         CORE_ASSERT(mWish.command.empty());
         CORE_ASSERT(mWish.adds < 0);

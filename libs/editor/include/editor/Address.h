@@ -3,6 +3,7 @@
 #include <string>
 #include <string_view>
 
+#include <core/Data.h>
 #include <core/Result.h>
 #include <objects/GameObject.h>
 
@@ -37,4 +38,8 @@ namespace editor
     core::Result<Address> readAddress(const objects::GameObject& object, std::string_view text);
     std::string writeAddress(const Address& address);
     core::Result<Place> findPlace(objects::GameObject& object, const Address& address);
+    // What it is in the object's prefab. Nothing when it isn't from one, or that has no such component.
+    core::Data findOriginalValue(objects::GameObject& object, const Address& address);
+    // The same, when what the object is like there is known already; see World::findOriginal()
+    core::Data findOriginalValue(objects::GameObject& object, const core::Data& original, const Address& address);
 }

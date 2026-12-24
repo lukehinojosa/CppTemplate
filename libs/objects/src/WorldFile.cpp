@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <filesystem>
 #include <map>
+#include <optional>
+#include <unordered_map>
 #include <utility>
 
 #include <core/Assert.h>
@@ -8,6 +10,8 @@
 #include <engine/Tools.h>
 
 #include "MissingComponent.h"
+#include "Prefab.h"
+#include "SceneWriter.h"
 #include "objects/World.h"
 
 // What a scene file has in it
@@ -16,8 +20,6 @@ namespace objects
     namespace
     {
         constexpr std::int64_t FORMAT = 1;
-
-        using Ids = std::map<std::string, std::string>;
 
         std::string tidy(const std::string& path)
         {
@@ -28,31 +30,6 @@ namespace objects
         {
             static std::map<std::string, core::Data> scenes;
             return scenes;
-        }
-
-        // Points references at the copies rather than at what they were copied from
-        void renew(core::Data& values, const Ids& ids)
-        {
-            for (std::size_t i = 0; i < values.getCount(); i++)
-            {
-                const std::string name = values.getName(i);
-                const core::Data& value = values.at(i);
-                CORE_ASSERT(!name.empty());
-                if (value.isList())
-                {
-                    core::Data list = core::Data::makeList();
-                    for (std::size_t j = 0; j < value.getCount(); j++)
-                    {
-                        const auto it = ids.find(value.at(j).getText());
-                        list.add(it != ids.end() ? core::Data(it->second) : value.at(j));
-                    }
-                    values.set(name, std::move(list));
-                }
-                else if (const auto it = ids.find(value.getText()); it != ids.end())
-                {
-                    values.set(name, it->second);
-                }
-            }
         }
 
         std::string findMistake(const core::Data& data)
@@ -82,6 +59,14 @@ namespace objects
         {
             data.set(values.getName(i), values.at(i));
         }
+        if (!object.mPrefab.empty())
+        {
+            data.set("prefab", object.mPrefab);
+        }
+        if (object.isPrefabMissing())
+        {
+            data.set("unread", object.mUnread);
+        }
         core::Data components = core::Data::makeList();
         for (const std::unique_ptr<Component>& pComponent : object.mComponents)
         {
@@ -101,11 +86,11 @@ namespace objects
     core::Data World::save() const
     {
         core::Data objects = core::Data::makeList();
-        for (GameObject* pObject : list())
+        for (core::Data& entry : SceneWriter(*this).write(list()))
         {
-            objects.add(describe(*pObject));
+            objects.add(std::move(entry));
         }
-        CORE_ASSERT(objects.getCount() == mObjects.size());
+        CORE_ASSERT(objects.getCount() <= mObjects.size());
         core::Data data = core::Data::makeGroup();
         data.set("format", FORMAT);
         data.set("objects", std::move(objects));
@@ -135,6 +120,8 @@ namespace objects
             link(*pObject, pParent, place);
         }
         pObject->load(data);
+        pObject->mPrefab = data.get("prefab").getText();
+        pObject->mUnread = data.get("unread");
         restoreComponents(*pObject, data.get("components"));
         noteChange();
         CORE_ASSERT(find(pObject->mId) == pObject);
@@ -182,15 +169,9 @@ namespace objects
         }
         CORE_ASSERT(!mIsPlaying);
         clear();
-        const core::Data& objects = data.get("objects");
-        for (std::size_t i = 0; i < objects.getCount(); i++)
-        {
-            if (restore(objects.at(i)) == nullptr)
-            {
-                engine::logWarning("OBJECTS: number %d in the scene couldn't be read, so it's left out", (int)i + 1);
-            }
-        }
-        CORE_ASSERT(mObjects.size() <= objects.getCount());
+        mpPrefabs = std::make_shared<PrefabStore>(); // As the files may have changed
+        readPrefabs(findPrefabs(data.get("objects")));
+        fill(data.get("objects"));
         return true;
     }
 
@@ -204,31 +185,35 @@ namespace objects
     {
         CORE_ASSERT(object.mpWorld == this);
         const std::vector<GameObject*> from = list(object);
-        std::vector<core::Data> made;
-        Ids ids;
-        for (GameObject* pEach : from)
+        std::unordered_map<std::uint64_t, Id> ids;
+        for (const GameObject* pEach : from)
         {
-            made.push_back(describe(*pEach));
-            ids[writeId(pEach->mId)] = writeId(makeId());
+            const GameObject* pInstance = findInstance(*pEach);
+            const Id copied = pInstance != nullptr && ids.contains(pInstance->mId.value) ? ids.at(pInstance->mId.value) : Id();
+            const Id id = pInstance != nullptr && !copied.isNone() ? convertId(convertId(pEach->mId, pInstance->mId), copied) : makeId();
+            ids[pEach->mId.value] = id;
+            // What came with a prefab is known by where it is in that, so the copy's is as well
+            const Id now = pInstance == pEach ? id : copied;
+            const Prefab* pPrefab = pInstance != nullptr && !now.isNone() ? &getPrefab(pInstance->mPrefab) : nullptr;
             for (const std::unique_ptr<Component>& pComponent : pEach->mComponents)
             {
-                ids[writeId(pComponent->mId)] = writeId(makeId());
+                const bool isPart = pPrefab != nullptr && pPrefab->ids.contains(convertId(pComponent->mId, pInstance->mId).value);
+                ids[pComponent->mId.value] = isPart ? convertId(convertId(pComponent->mId, pInstance->mId), now) : makeId();
             }
         }
-        for (core::Data& data : made)
+        std::vector<core::Data> made;
+        for (GameObject* pEach : from)
         {
-            renew(data, ids);
-            core::Data components = core::Data::makeList();
-            for (std::size_t i = 0; i < data.get("components").getCount(); i++)
+            const auto renew = [this, &ids, pEach](Id id) -> std::optional<std::string>
             {
-                core::Data component = data.get("components").at(i);
-                core::Data values = component.get("values");
-                renew(component, ids);
-                renew(values, ids);
-                component.set("values", std::move(values));
-                components.add(std::move(component));
-            }
-            data.set("components", std::move(components));
+                const auto it = ids.find(id.value);
+                if (it == ids.end() && pEach->isPrefabMissing() && find(id) == nullptr) // Part of what's missing
+                {
+                    return writeId(convertId(convertId(id, pEach->mId), ids.at(pEach->mId.value)));
+                }
+                return it != ids.end() ? std::optional<std::string>(writeId(it->second)) : std::nullopt;
+            };
+            made.push_back(renewIds(describe(*pEach), renew));
         }
         GameObject* pCopy = restore(made.front(), findPlace(object) + 1);
         for (std::size_t i = 1; i < made.size(); i++)

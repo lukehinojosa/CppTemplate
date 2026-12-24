@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <core/Data.h>
@@ -12,7 +13,7 @@
 
 namespace editor
 {
-    // The scene file that's being worked on. It's saved where the project keeps it, and beside the built games as well, so
+    // The scene or prefab file that's being worked on. It's saved where the project keeps it, and beside the built games as well, so
     // that they have it at once. Until then a copy of what's been changed is kept, in case the editor is cut short.
     class OpenScene
     {
@@ -22,7 +23,7 @@ namespace editor
 
         // Those in a project's assets folder, as a game would open them: "assets/yard.scene"
         static std::vector<std::string> findScenes(const std::string& projectFolder);
-        // What a typed name such as "yard" stands for, or an empty text when it can't be a file
+        // What a typed name such as "yard" or "post.prefab" stands for, or an empty text when it can't be a file
         static std::string findPath(const std::string& name);
 
         // Lets go of the scene, whether or not it was saved
@@ -31,6 +32,23 @@ namespace editor
         // With a sun, a sky and a camera
         [[nodiscard]] core::Result<bool> make(const std::string& path);
         [[nodiscard]] core::Result<bool> save();
+        // The prefabs that the scene has objects from. Each needs an object by its Id, and writes to its prefab's file.
+        // Has it, and what's inside it, in a new one, which it becomes an instance of
+        [[nodiscard]] core::Result<bool> makePrefab(objects::Id id, const std::string& path);
+        // Puts what was changed in the instance it's part of in the prefab, and so in every other instance
+        [[nodiscard]] core::Result<bool> applyPrefab(objects::Id id);
+        // The same for only one value, such as "Light.intensity"
+        [[nodiscard]] core::Result<bool> applyValue(objects::Id id, const std::string& address);
+        // Something else changed these files, so what's from them is made again
+        void noteChanged(const std::vector<std::string>& paths);
+        // A file or folder has moved, and the files that name it were changed already
+        void noteMoved(const std::string& from, const std::string& to);
+        // Whether it's a prefab that's open, rather than a scene
+        [[nodiscard]] bool isPrefab() const { return mPath.ends_with(PREFAB); }
+        // The scene that was open last, which can be this one, or empty
+        const std::string& getLastScene() const { return mLastScene; }
+        static constexpr std::string_view PREFAB = ".prefab";
+
         // Opens what was left unsaved when the editor last closed without being told to give it up. Whether there was any.
         [[nodiscard]] bool recover();
         void close();
@@ -61,6 +79,10 @@ namespace editor
         std::string findSource(const std::string& path) const { return mFolder + "/" + path; }
         std::string findCopy() const;
         void use(const std::string& path);
+        // Where the project keeps it, and beside the built games
+        [[nodiscard]] core::Result<bool> write(const std::string& path, const core::Data& data) const;
+        // Not in what's kept for undoing about those objects, which has to go back to how they were
+        void reloadPrefabs(const Edits::Ids& except);
         void dropCopy() const;
         void lookAgain();
 
@@ -68,6 +90,7 @@ namespace editor
         std::string mFolder; // The project's
         std::string mTarget;
         std::string mPath;
+        std::string mLastScene;
         objects::World mWorld;
         Edits mEdits;
         bool mIsLent = false;

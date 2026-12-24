@@ -581,6 +581,17 @@ namespace engine::platform
         }
     }
 
+    bool openOutside(const std::string& path)
+    {
+        CORE_ASSERT(!path.empty());
+        const bool isOpened = SDL_OpenURL(path.c_str());
+        if (!isOpened)
+        {
+            TraceLog(LOG_WARNING, "SYSTEM: %s can't be opened: %s", path.c_str(), SDL_GetError());
+        }
+        return isOpened;
+    }
+
     void holdMouse(bool isHeld)
     {
         SDL_Window* pWindow = findWindow();

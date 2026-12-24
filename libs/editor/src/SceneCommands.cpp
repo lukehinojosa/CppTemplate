@@ -137,7 +137,7 @@ namespace editor
         const Argument name = { "name", "the file's, in the project's assets folder, such as yard" };
         const Argument discard = { "discard", "whether to give up changes that aren't saved", false, Argument::Kind::FLAG };
         mCommands.add({ .name = "scene new", .help = "Makes a scene with a camera, a sun, a sky and some ground", .run = make, .arguments = { name, discard }, .canRun = hasProject, .losesChanges = true });
-        mCommands.add({ .name = "scene open", .help = "Opens one of the project's scenes to work on", .run = open, .arguments = { name, discard }, .canRun = hasProject, .losesChanges = true });
+        mCommands.add({ .name = "scene open", .help = "Opens one of the project's scenes to work on, or a prefab such as post.prefab", .run = open, .arguments = { name, discard }, .canRun = hasProject, .losesChanges = true });
         mCommands.add({ .name = "scene save",
                         .help = "Saves the open scene",
                         .run = save,
@@ -262,7 +262,9 @@ namespace editor
         }
         const Edits::Outcome outcome = getEdits().set(ids.getValue(), value, typed.getValue());
         CORE_ASSERT(outcome.isOk() || !outcome.getError().empty());
-        return outcome.isOk() ? describeObject(given) : say(outcome);
+        core::Data now = given;
+        now.set("object", "#" + objects::writeId(ids.getValue().front())); // As its name may be what was changed
+        return outcome.isOk() ? describeObject(now) : say(outcome);
     }
 
     void Editor::addChosenCommands()

@@ -45,6 +45,9 @@ namespace editor
         const Step* getUndo() const { return mDone > 0 ? &mSteps[mDone - 1] : nullptr; }
         const Step* getRedo() const { return mDone < mSteps.size() ? &mSteps[mDone] : nullptr; }
 
+        // Every description there is, of all but some objects, to be changed along with something outside the world
+        std::vector<core::Data*> listData(const std::vector<objects::Id>& except = {});
+
         // Whether the world is as it was when that was last said
         [[nodiscard]] bool isSaved() const { return mSaved == (std::ptrdiff_t)mDone; }
         void setSaved() { mSaved = (std::ptrdiff_t)mDone; close(); }

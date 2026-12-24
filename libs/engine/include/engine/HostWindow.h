@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "Texture.h"
 
@@ -36,6 +37,11 @@ namespace engine
         void beginFrame();
         // If it's given somewhere to put one, with a picture of all that the window shows
         void endFrame(Image* pPicture = nullptr);
+
+        // Files and folders that were dropped on it from other programs since this was last asked
+        std::vector<std::string> takeDropped();
+        // Opens a file or folder with whatever program the computer has for it
+        [[nodiscard]] static bool openOutside(const std::string& path);
 
         // Hides the mouse and keeps it where it is while it turns a camera or such, so the edge of the screen doesn't stop it.
         // ImGui then sees it stay still.

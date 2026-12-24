@@ -370,6 +370,7 @@ const objects::AddComponent<Spinner> SPINNER;
 - Values can be numbers, flags, text, vectors, colours, enums with `.choices`, files with `.files`, lists of those, and an `objects::Reference<T>` to another object or component, which gives null once that has gone.
 - `onStart()` runs once when the game starts, or when it's added later, and `onStop()` before it goes. `onTouch()` tells both sides when something comes into or out of a trigger, including when it's deleted or turned off.
 - `getObject().get<T>()` finds a component beside it, and `getWorld()` everything else: `find("Barn/Lamp")`, `add()`, `copy()`, `remove()`, and `getPhysics()`. What's removed while components are running goes once they have.
+- `getWorld().addPrefab("assets/crate.prefab")` adds one of a [prefab](#the-editor), as the yard's `Dropper` does. A value with `{ .files = ".prefab" }` lets the Inspector say which.
 - `GameObject` and `Component` are both an `Object`, so each has an id that stays the same through saving, undo and playing.
 - A component whose code is missing keeps its values, so opening and saving a scene never loses them.
 
@@ -768,7 +769,6 @@ On a computer, saving a file shows the change in the running game: models, level
 - The Console has the game's log and its failed checks. The lines raylib writes for each file and mesh are under Options, "Show details".
 - Games run without VR there, and don't list settings for the window itself.
 - A game built before the engine was is built again before it opens, as it may no longer fit.
-- The Project window only holds its place so far.
 - It needs `TEMPLATE_GRAPHICS` to be `vulkan` or `sdl3`, and `TEMPLATE_NET_SOCKETS`. `-DTEMPLATE_BUILD_EDITOR=OFF` leaves it out.
 
 **Scenes** are the `.scene` files in a project's `assets/`, made of [objects](#objects). File has New, Open and Save (Ctrl+S). While nothing plays, the Game window shows the open scene through its camera.
@@ -776,6 +776,7 @@ On a computer, saving a file shows the change in the running game: models, level
 - The **Hierarchy** lists the objects. Click to choose one, with Ctrl or Shift for several, and drag them onto another to put them inside it, or between two. F2 renames, Ctrl+D copies, Delete deletes, and **+** adds more. Its search finds names and components.
 - The **Inspector** changes what's chosen, all of them at once when there are several. It leaves out what makes no difference, such as the angle of a light that isn't a spot.
 - The **Scene** window shows the scene from a camera of your own, to choose things and move them. It keeps where it was for each scene, and is only drawn again when something in it changes. While the game plays it shows the game's objects as they go.
+- The **Project** window has the project's files. Double click a scene or a prefab to open it, and anything else opens in the computer's own program for it.
 - Ctrl+Z and Ctrl+Y undo and redo everything done to a scene, however it was done.
 - Play starts with the scene as it is, saved or not. The same windows then show the game's own objects, and what's changed there is gone when it stops.
 - Changes that aren't saved are copied to `.editor/unsaved` every few seconds, and are there again if the editor crashes. It asks before giving them up, and commands need `--discard`.
@@ -795,6 +796,20 @@ On a computer, saving a file shows the change in the running game: models, level
 | Ctrl while dragging | Goes in steps, or doesn't if the magnet is on. Right click the magnet for how large they are. |
 | Escape while dragging | Puts it back |
 | Ctrl+Shift+F | Puts what's chosen where the view is, such as the game's camera |
+
+**Files** are what's in a project's `assets/`, with small pictures of its models, pictures, scenes and prefabs.
+
+- Drag a model, a sound or a prefab into the Scene window to put it on the ground there, into the Hierarchy to put it inside something, or onto a value in the Inspector that takes such a file.
+- Drag files in from other programs to copy them into the folder that's shown.
+- Files that are moved or renamed there are changed in the scenes and prefabs that name them. Code that names them isn't, so it says where that is. **Say what uses it**, with a right click, lists every place.
+- Deleted files go to `.editor/trash`. It asks first when something still uses them.
+
+**Prefabs** are objects kept in a file of their own, to have many of the same. Drag an object from the Hierarchy into the Project window to make one, and drag that into the scene for each one more. They're blue in the Hierarchy.
+
+- Changing the prefab changes them all, but for what each one has changed itself. Its name and where it is are always its own.
+- What one has changed is blue in the Inspector. Right click it to put it back, or to put it in the prefab, or use **Revert** and **Apply** for everything at once. Applying writes the prefab's file at once, and Ctrl+Z doesn't undo that.
+- **Open** shows a prefab by itself to work on, and the arrow at the top of the Hierarchy goes back to the scene.
+- A prefab can have others inside it.
 
 **A window of your own** is a class that draws with ImGui. Add its file in the game's `CMakeLists.txt` with `template_add_editor_windows(mygame editor/MusicWindow.cpp)`, which its own program leaves out:
 
@@ -855,6 +870,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `engine editor status` answers at once even while the editor is busy, and says for how long it has been.
 - `--json` gives answers for programs to read.
 - `object set Lamp Light.intensity 4` changes a scene, and `object get Lamp` says all about an object. Objects go by name, by path such as `Barn/Lamp`, or by id, and without one it's what's chosen. `object`, `component`, `scene` and `edit` list the rest.
+- `asset place assets/crate.prefab` puts a file in the scene, and `asset rename` and `asset move` keep what names it right. `prefab make Lamp assets` makes a prefab of an object, and `prefab changes Lamp` says what one has changed.
 - `play start --paused`, which holds the game after its first frame, and then `play step --count 60` moves a game on by exactly as much each time.
 
 | Exit code | Meaning |

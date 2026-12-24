@@ -32,6 +32,8 @@ namespace editor
         addObjectCommands();
         addChosenCommands();
         addComponentCommands();
+        addPrefabCommands();
+        addAssetCommands();
         addPlayCommands();
         addWindowCommands();
         addLayoutCommands();

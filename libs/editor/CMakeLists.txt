@@ -7,6 +7,8 @@ template_set_warnings(editor_connection)
 # The editor that games can be run and looked into with. The games' own programs have none of it.
 add_library(editor_parts STATIC
     src/Address.cpp
+    src/AssetCommands.cpp
+    src/AssetDrag.cpp
     src/Builder.cpp
     src/Commands.cpp
     src/CommandWords.cpp
@@ -35,6 +37,10 @@ add_library(editor_parts STATIC
     src/OpenScene.cpp
     src/Overlay.cpp
     src/Player.cpp
+    src/PrefabCommands.cpp
+    src/ProjectActions.cpp
+    src/ProjectFiles.cpp
+    src/ProjectWindow.cpp
     src/Projects.cpp
     src/SceneCamera.cpp
     src/SceneCommands.cpp
@@ -45,6 +51,7 @@ add_library(editor_parts STATIC
     src/SceneSight.cpp
     src/SceneWindow.cpp
     src/Text.cpp
+    src/Thumbnails.cpp
     src/ValueEditor.cpp
     src/ViewCommands.cpp
     src/Window.cpp

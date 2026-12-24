@@ -5,6 +5,8 @@
 #include <unordered_set>
 #include <vector>
 
+#include <imgui.h>
+
 #include <objects/GameObject.h>
 
 #include "editor/Edits.h"
@@ -32,6 +34,8 @@ namespace editor
         struct Wish
         {
             std::string command;
+            core::Data given = core::Data::makeGroup(); // For that
+            std::vector<std::string> files{}; // To add where something would be moved to
             int adds = -1; // One of the kinds in the .cpp
             objects::Id inside{}; // This one, or none
             objects::Id moveTo{}; // What's dragged goes inside this one
@@ -44,9 +48,14 @@ namespace editor
         void drawRows(Edits& edits);
         void drawRow(Edits& edits, const Row& row);
         void drawName(Edits& edits, const Row& row);
+        // While a prefab is open, to go back to the scene
+        void drawPrefabBar();
         void drawMenu(const objects::GameObject* pObject);
+        void drawPrefabMenu(const objects::GameObject& object);
         void drawAddMenu(objects::Id inside);
         void dragRow(Edits& edits, const Row& row);
+        // An object or a file, onto whatever was just drawn. Whether there was one.
+        [[nodiscard]] bool acceptDragged(ImGuiDragDropFlags flags);
         void clickRow(Edits& edits, const objects::GameObject& object);
         void grantWish(Edits& edits);
         // Those that can be seen, as closed ones hide what's inside. While something is searched for, those that match.

@@ -1,7 +1,9 @@
 #include "InspectorWindow.h"
 
 #include <algorithm>
+#include <array>
 #include <cfloat>
+#include <filesystem>
 #include <utility>
 
 #include <IconsFontAwesome6.h>
@@ -72,7 +74,9 @@ namespace editor
             return;
         }
         ImGui::PushID(objects::writeId(pObject->getId()).c_str()); // So that what's being typed doesn't end up in another
+        readOriginal(edits, *pObject);
         drawHeader(edits, *pObject);
+        drawPrefab(*pObject);
         drawValues(edits, *pObject, {});
         for (const std::unique_ptr<objects::Component>& pComponent : pObject->getComponents())
         {
@@ -84,6 +88,11 @@ namespace editor
             drawFacts(*pObject);
         }
         ImGui::PopID();
+        if (!mCommand.empty())
+        {
+            getEditor().use(std::exchange(mCommand, std::string()), mGiven);
+            return; // As those it's from may be other ones now
+        }
         if (!mRemoved.empty())
         {
             warn(edits.removeComponent(edits.getChosen(), std::exchange(mRemoved, std::string())));
@@ -94,6 +103,94 @@ namespace editor
         }
         CORE_ASSERT(mRemoved.empty());
         CORE_ASSERT(mShifted.empty());
+    }
+
+    void InspectorWindow::readOriginal(const Edits& edits, GameObject& object)
+    {
+        const objects::World& world = object.getWorld();
+        if (mOriginal.id == object.getId() && mOriginal.pWorld == &world && mOriginal.version == world.getVersion())
+        {
+            return;
+        }
+        mOriginal = { .id = object.getId(), .pWorld = &world, .version = world.getVersion(), .data = {}, .isChanged = false };
+        GameObject* pInstance = edits.getChosen().size() == 1 && !getEditor().getPlayer().isPlaying() ? world.findInstance(object) : nullptr;
+        if (pInstance != nullptr && !pInstance->isPrefabMissing())
+        {
+            mOriginal.data = world.findOriginal(object);
+            mOriginal.isChanged = world.isChanged(*pInstance);
+        }
+        CORE_ASSERT(mOriginal.pWorld != nullptr);
+    }
+
+    void InspectorWindow::drawPrefab(GameObject& object)
+    {
+        const GameObject* pInstance = object.getWorld().findInstance(object);
+        if (pInstance == nullptr || getEditor().getEdits().getChosen().size() != 1)
+        {
+            return;
+        }
+        const std::string path = pInstance->getPrefab();
+        const bool isMissing = pInstance->isPrefabMissing();
+        CORE_ASSERT(!path.empty());
+        const std::string name = std::filesystem::path(path).stem().string();
+        const std::string text = isMissing ? path + " is missing" : (pInstance == &object ? "From " : "Part of ") + name;
+        ImGui::AlignTextToFramePadding();
+        ImGui::PushStyleColor(ImGuiCol_Text, isMissing ? WARNING_COLOR : PREFAB_COLOR);
+        ImGui::TextUnformatted(text.c_str());
+        ImGui::PopStyleColor();
+        ImGui::SetItemTooltip("%s", path.c_str());
+        const bool isStill = !getEditor().getPlayer().isPlaying();
+        struct Button
+        {
+            const char* pName;
+            const char* pCommand;
+            const char* pTip;
+            bool isEnabled;
+        };
+        const std::array<Button, 4> buttons = { {
+            { "Open", "prefab open", "Work on the prefab itself", isStill && !isMissing },
+            { "Show", "asset show", "Show it in the Project window", !isMissing },
+            { "Revert", "prefab revert", "Put all of it back to how the prefab has it, but for its name and where it is", mOriginal.isChanged },
+            { "Apply", "prefab apply", "Put what's changed here in the prefab, and so in all others from it", mOriginal.isChanged },
+        } };
+        for (const Button& button : buttons)
+        {
+            const float width = ImGui::CalcTextSize(button.pName).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+            ImGui::SameLine(0.0f, 4.0f);
+            if (ImGui::GetContentRegionAvail().x < width)
+            {
+                ImGui::NewLine();
+            }
+            ImGui::BeginDisabled(!button.isEnabled);
+            if (ImGui::Button(button.pName))
+            {
+                mCommand = button.pCommand;
+                mGiven = core::Data::makeGroup();
+                mGiven.set(mCommand == "asset show" ? "path" : "object", mCommand == "asset show" ? path : "#" + objects::writeId(object.getId()));
+            }
+            ImGui::EndDisabled();
+            ImGui::SetItemTooltip("%s", button.pTip);
+        }
+    }
+
+    void InspectorWindow::drawChangeMenu(const Address& address)
+    {
+        if (!ImGui::BeginPopupContextItem("##change"))
+        {
+            return;
+        }
+        const bool isReverted = ImGui::MenuItem("Revert to the prefab's");
+        const bool isApplied = ImGui::MenuItem("Put in the prefab");
+        ImGui::EndPopup();
+        CORE_ASSERT(!address.value.empty());
+        if (isReverted || isApplied)
+        {
+            mCommand = isReverted ? "prefab revert" : "prefab apply";
+            mGiven = core::Data::makeGroup();
+            mGiven.set("object", "#" + objects::writeId(mOriginal.id));
+            mGiven.set("value", writeAddress(address));
+        }
+        CORE_ASSERT(!mOriginal.id.isNone());
     }
 
     void InspectorWindow::drawHeader(Edits& edits, GameObject& object)
@@ -144,7 +241,7 @@ namespace editor
             const bool isInHeader = component.empty() ? property.name == "name" || property.name == "active" : property.name == "on";
             if (!isInHeader && (property.hints.isUsed || mDetail == Detail::ALL))
             {
-                drawValue(edits, property, { component, std::string(property.name), -1 }, object.getWorld());
+                drawValue(edits, property, { component, std::string(property.name), -1 }, object);
             }
         }
         CORE_ASSERT(edits.getWorld() == &object.getWorld());
@@ -165,7 +262,7 @@ namespace editor
         return ids.size() < 2 || std::all_of(ids.begin(), ids.begin() + (std::ptrdiff_t)std::min(ids.size(), MOST_COMPARED), isSame);
     }
 
-    void InspectorWindow::drawValue(Edits& edits, const objects::Property& property, const Address& address, const objects::World& world)
+    void InspectorWindow::drawValue(Edits& edits, const objects::Property& property, const Address& address, GameObject& object)
     {
         CORE_ASSERT(!address.value.empty());
         ImGui::PushID(property.name.data(), property.name.data() + property.name.size());
@@ -173,19 +270,26 @@ namespace editor
         const float start = ImGui::GetCursorPosX();
         const float labels = ImGui::GetContentRegionAvail().x * LABELS;
         const std::string label = makeLabel(property.name);
+        const core::Data original = !mOriginal.data.isNothing() ? findOriginalValue(object, mOriginal.data, address) : core::Data();
+        const bool isChanged = !original.isNothing() && original.write(false) != property.read().write(false);
         ImGui::AlignTextToFramePadding();
         ImGui::PushClipRect(ImGui::GetCursorScreenPos(), { ImGui::GetCursorScreenPos().x + labels - 4.0f, ImGui::GetCursorScreenPos().y + ImGui::GetFrameHeight() }, true);
-        ImGui::PushStyleColor(ImGuiCol_Text, isSame && property.hints.isUsed ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::PushStyleColor(ImGuiCol_Text, isChanged ? PREFAB_COLOR : isSame && property.hints.isUsed ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ImGui::TextUnformatted(label.c_str());
         ImGui::PopStyleColor();
         ImGui::PopClipRect();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip) && (!property.hints.help.empty() || !isSame))
+        const char* pNote = isChanged ? "Not what the prefab has. Right click to change that." : isSame ? "" : "Not the same in all of them";
+        const std::string help = std::string(property.hints.help) + (property.hints.help.empty() || pNote[0] == '\0' ? "" : "\n") + pNote;
+        if (!help.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
         {
-            const std::string help = std::string(property.hints.help) + (isSame ? "" : property.hints.help.empty() ? "Not the same in all of them" : "\nNot the same in all of them");
             ImGui::SetTooltip("%s", help.c_str());
         }
+        if (isChanged)
+        {
+            drawChangeMenu(address);
+        }
         ImGui::SameLine(start + labels);
-        const ValueEditor::Answer answer = mValues.draw(property, world);
+        const ValueEditor::Answer answer = mValues.draw(property, object.getWorld());
         ImGui::PopID();
         if (answer.value.has_value())
         {

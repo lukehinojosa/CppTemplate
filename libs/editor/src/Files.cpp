@@ -1,7 +1,9 @@
 #include "Files.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
+#include <memory>
 
 #include <core/Assert.h>
 
@@ -9,12 +11,21 @@ namespace editor
 {
     namespace
     {
-        // Whole ones, so that ".obj" doesn't have ".ob"
-        bool hasEnding(std::string_view endings, const std::string& ending)
+        struct CloseFile
         {
-            const std::string spaced = " " + std::string(endings) + " ";
-            return !ending.empty() && spaced.find(" " + ending + " ") != std::string::npos;
-        }
+            void operator()(std::FILE* pFile) const
+            {
+                CORE_ASSERT(std::fclose(pFile) == 0);
+            }
+        };
+    }
+
+    bool hasEnding(const std::string& path, std::string_view endings)
+    {
+        const std::string ending = std::filesystem::path(path).extension().string();
+        const std::string spaced = " " + std::string(endings) + " "; // So that ".obj" doesn't have ".ob"
+        CORE_ASSERT(ending.empty() || ending.front() == '.');
+        return !ending.empty() && spaced.find(" " + ending + " ") != std::string::npos;
     }
 
     std::int64_t getFileTime(const std::string& path)
@@ -22,6 +33,61 @@ namespace editor
         std::error_code error;
         const std::filesystem::file_time_type time = std::filesystem::last_write_time(path, error);
         return error ? 0 : (std::int64_t)time.time_since_epoch().count();
+    }
+
+    std::string readWhole(const std::string& path)
+    {
+        std::string text;
+        const std::unique_ptr<std::FILE, CloseFile> pFile(std::fopen(path.c_str(), "rb"));
+        std::error_code error;
+        const std::uintmax_t size = std::filesystem::file_size(path, error);
+        CORE_ASSERT(!path.empty());
+        if (pFile == nullptr || error)
+        {
+            return text;
+        }
+        text.resize((std::size_t)size);
+        text.resize(std::fread(text.data(), 1, text.size(), pFile.get()));
+        CORE_ASSERT(text.size() <= size);
+        return text;
+    }
+
+    std::string renamePath(const std::string& path, const std::string& from, const std::string& to)
+    {
+        CORE_ASSERT(!from.empty());
+        CORE_ASSERT(!from.ends_with('/') && !to.ends_with('/'));
+        const bool isInside = path.starts_with(from + "/");
+        return path == from || isInside ? to + path.substr(from.size()) : path;
+    }
+
+    std::string renameInText(const std::string& text, const std::string& from, const std::string& to)
+    {
+        CORE_ASSERT(!from.empty());
+        const std::string wanted = "\"" + from;
+        std::string renamed;
+        std::size_t at = 0;
+        // Bounded: each time goes past another place that names it
+        while (at < text.size())
+        {
+            const std::size_t found = std::min(text.find(wanted, at), text.size());
+            const std::size_t end = std::min(found + wanted.size(), text.size());
+            const bool isWhole = end < text.size() && (text[end] == '"' || text[end] == '/');
+            renamed.append(text, at, found - at);
+            renamed += isWhole ? "\"" + to : text.substr(found, end - found);
+            at = end;
+        }
+        CORE_ASSERT(!renamed.empty() || text.empty());
+        return renamed;
+    }
+
+    core::Data renameFile(const core::Data& data, const std::string& from, const std::string& to)
+    {
+        const std::string text = data.write(false);
+        const std::string renamed = renameInText(text, from, to);
+        const core::Result<core::Data> read = renamed != text ? core::Data::read(renamed) : core::Result<core::Data>(data);
+        CORE_ASSERT(read.isOk());
+        CORE_ASSERT(!text.empty());
+        return read.isOk() ? read.getValue() : data;
     }
 
     std::vector<std::string> findFiles(const std::string& folder, std::string_view endings)
@@ -35,7 +101,7 @@ namespace editor
         while (!error && it != std::filesystem::recursive_directory_iterator() && files.size() < MOST)
         {
             std::error_code ignored;
-            if (it->is_regular_file(ignored) && hasEnding(endings, it->path().extension().string()))
+            if (it->is_regular_file(ignored) && hasEnding(it->path().string(), endings))
             {
                 files.push_back(it->path().lexically_relative(folder).generic_string());
             }

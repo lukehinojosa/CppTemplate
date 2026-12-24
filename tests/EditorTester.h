@@ -1,0 +1,319 @@
+#pragma once
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <imgui.h>
+#include <imgui_internal.h>
+
+#include <core/Assert.h>
+#include <editor/Edits.h>
+#include <editor/Editor.h>
+#include <editor/OpenScene.h>
+#include <editor/SceneSight.h>
+#include <objects/World.h>
+
+#include "../libs/editor/src/ProjectWindow.h"
+
+// Where the tests of the editor keep a project of their own, both counted from the folder with the built games
+constexpr const char* FOLDER = "editor_scene_tests";
+constexpr const char* TEST_ASSETS = "assets/editor_tests"; // In the project, and copied beside the games
+
+// Takes away what a test leaves
+struct SceneCleaner
+{
+    SceneCleaner() { clean(); }
+    ~SceneCleaner() { clean(); }
+    SceneCleaner(const SceneCleaner&) = delete;
+    SceneCleaner& operator=(const SceneCleaner&) = delete;
+    static void clean()
+    {
+        std::error_code error;
+        std::filesystem::remove_all(FOLDER, error);
+        std::filesystem::remove_all(TEST_ASSETS, error);
+        std::filesystem::remove("assets/editor_test_yard.scene", error);
+    }
+};
+
+inline std::string listNames(const objects::World& world)
+{
+    std::string names;
+    for (const objects::GameObject* pObject : world.list())
+    {
+        names += (names.empty() ? "" : " ") + pObject->getPath();
+    }
+    return names;
+}
+
+namespace editor
+{
+    // The editor's windows, drawn to nowhere, with a mouse and keys that a test moves
+    struct EditorTester
+    {
+        EditorTester() : editor(makeWorkplace())
+        {
+            ImGui::CreateContext();
+            ImGuiIO& io = ImGui::GetIO();
+            io.IniFilename = nullptr;
+            io.DisplaySize = { 1600.0f, 900.0f };
+            io.DeltaTime = 1.0f / 60.0f;
+            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+            editor.addCommands();
+            editor.makeWindows();
+            editor.useLayout({});
+            editor.mProjects = { { "Test", "test", FOLDER } };
+            editor.mpProject = &editor.mProjects.front();
+            editor.mScene.setProject(FOLDER, "test");
+            std::error_code error;
+            std::filesystem::create_directories(std::string(FOLDER) + "/" + TEST_ASSETS, error);
+            editor.mFiles.setProject(FOLDER);
+            editor.mLog.update();
+        }
+
+        ~EditorTester()
+        {
+            editor.mWindows.clear();
+            editor.mScene.unload();
+            for (ImTextureData* pTexture : ImGui::GetPlatformIO().Textures)
+            {
+                pTexture->SetStatus(ImTextureStatus_Destroyed);
+            }
+            ImGui::DestroyContext();
+        }
+
+        static Workplace makeWorkplace()
+        {
+            Workplace workplace;
+            workplace.folder = FOLDER;
+            workplace.gamesFolder = std::string(FOLDER) + "/games";
+            return workplace;
+        }
+
+        void frame(int count = 1)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (isSceneMoving)
+                {
+                    editor.find("Scene")->onUpdate(1.0f / 60.0f);
+                }
+                ImGui::NewFrame();
+                editor.drawFrame();
+                ImGui::Render();
+                for (ImTextureData* pTexture : ImGui::GetPlatformIO().Textures)
+                {
+                    if (pTexture->Status != ImTextureStatus_OK && pTexture->Status != ImTextureStatus_Destroyed)
+                    {
+                        pTexture->SetTexID(1);
+                        pTexture->SetStatus(ImTextureStatus_OK);
+                    }
+                }
+            }
+        }
+
+        // Where the picture in the Scene window is
+        engine::Rectangle findPicture()
+        {
+            isSceneMoving = true;
+            frame(2);
+            const ImGuiWindow* pWindow = ImGui::FindWindowByName("Scene");
+            REQUIRE(pWindow != nullptr);
+            const float top = pWindow->DC.CursorStartPos.y + ImGui::GetFrameHeight() + 3.0f + ImGui::GetStyle().ItemSpacing.y;
+            return { pWindow->InnerRect.Min.x, top, pWindow->InnerRect.GetWidth(), pWindow->InnerRect.Max.y - top };
+        }
+
+        // Runs a command as the command line does, with values by name
+        core::Data ask(const std::string& name, const std::vector<std::pair<std::string, core::Data>>& values = {})
+        {
+            const core::Result<core::Data> told = tryTo(name, values);
+            INFO(told.getError());
+            REQUIRE(told.isOk());
+            return told.getValue();
+        }
+
+        core::Result<core::Data> tryTo(const std::string& name, const std::vector<std::pair<std::string, core::Data>>& values = {})
+        {
+            core::Data given = core::Data::makeGroup();
+            for (const std::pair<std::string, core::Data>& value : values)
+            {
+                given.set(value.first, value.second);
+            }
+            return editor.getCommands().run(name, given);
+        }
+
+        // How the camera in the Scene window stands, by the command that tells
+        engine::Camera3D getCamera()
+        {
+            const core::Data told = ask("view get");
+            engine::Camera3D camera{};
+            camera.up = { 0.0f, 1.0f, 0.0f };
+            camera.fovy = 60.0f;
+            objects::readValue(told.get("from"), camera.position);
+            objects::readValue(told.get("at"), camera.target);
+            return camera;
+        }
+
+        // The spot in the Scene window where a place in the world is seen
+        ImVec2 findSpot(engine::Vector3 place)
+        {
+            const engine::Rectangle picture = findPicture();
+            const std::optional<engine::Vector2> spot = SceneSight(getCamera(), picture).find(place);
+            REQUIRE(spot.has_value());
+            return { spot->x, spot->y };
+        }
+
+        // Where something in a window is, by the names it's made with, found by moving the mouse down the window
+        ImVec2 find(const std::string& title, const std::vector<std::string>& names)
+        {
+            const ImGuiWindow* pWindow = ImGui::FindWindowByName(title.c_str());
+            REQUIRE(pWindow != nullptr);
+            ImGuiID id = pWindow->ID;
+            for (const std::string& name : names)
+            {
+                id = ImHashStr(name.c_str(), 0, id);
+            }
+            for (const float part : { 0.5f, 0.4f, 0.03f, 0.05f, 0.08f, 0.11f, 0.95f, 0.2f, 0.3f, 0.6f, 0.7f, 0.8f })
+            {
+                for (float y = pWindow->Pos.y + 30.0f; y < pWindow->Pos.y + pWindow->Size.y; y += 6.0f)
+                {
+                    const ImVec2 place = { pWindow->Pos.x + pWindow->Size.x * part, y };
+                    moveMouse(place);
+                    if (ImGui::GetCurrentContext()->HoveredId == id)
+                    {
+                        return { place.x, place.y + 5.0f };
+                    }
+                }
+            }
+            FAIL("it isn't in the window");
+            return {};
+        }
+
+        void moveMouse(ImVec2 to)
+        {
+            ImGui::GetIO().AddMousePosEvent(to.x, to.y);
+            frame();
+        }
+
+        void press(bool isDown, int button = 0)
+        {
+            ImGui::GetIO().AddMouseButtonEvent(button, isDown);
+            frame();
+        }
+
+        void click(ImVec2 at, int button = 0)
+        {
+            moveMouse(at);
+            press(true, button);
+            press(false, button);
+            frame();
+        }
+
+        void drag(ImVec2 from, ImVec2 to)
+        {
+            moveMouse(from);
+            press(true);
+            for (int i = 1; i <= 8; i++)
+            {
+                const float part = (float)i / 8.0f;
+                moveMouse({ from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part });
+            }
+            frame(2);
+            press(false);
+            frame();
+        }
+
+        void type(const char* pText)
+        {
+            ImGui::GetIO().AddInputCharactersUTF8(pText);
+            frame(2);
+        }
+
+        void key(ImGuiKey key, ImGuiKey with = ImGuiKey_None)
+        {
+            ImGuiIO& io = ImGui::GetIO();
+            if (with != ImGuiKey_None)
+            {
+                io.AddKeyEvent(with, true);
+            }
+            io.AddKeyEvent(key, true);
+            frame(2);
+            io.AddKeyEvent(key, false);
+            if (with != ImGuiKey_None)
+            {
+                io.AddKeyEvent(with, false);
+            }
+            frame(2);
+        }
+
+        // The middle of a row of the Hierarchy, counted from the first
+        ImVec2 findRow(int row) const
+        {
+            const ImGuiWindow* pRows = nullptr;
+            for (const ImGuiWindow* pEach : ImGui::GetCurrentContext()->Windows)
+            {
+                pRows = std::string(pEach->Name).find("Hierarchy/##rows") != std::string::npos ? pEach : pRows;
+            }
+            REQUIRE(pRows != nullptr);
+            const float height = ImGui::GetFrameHeight();
+            return { pRows->Pos.x + 110.0f, pRows->Pos.y + pRows->WindowPadding.y + height * ((float)row + 0.5f) };
+        }
+
+        // The middle of a file's picture in the Project window, which has to show it
+        ImVec2 findFile(const std::string& path)
+        {
+            const auto [row, column] = findTile(path);
+            const ImGuiWindow* pFiles = nullptr;
+            for (const ImGuiWindow* pEach : ImGui::GetCurrentContext()->Windows)
+            {
+                pFiles = std::string(pEach->Name).find("Project/##files") != std::string::npos ? pEach : pFiles;
+            }
+            REQUIRE(pFiles != nullptr);
+            constexpr float GAP = 8.0f;
+            const float size = getProjectWindow().mSize;
+            const float high = size + ImGui::GetTextLineHeight() + GAP * 2.0f;
+            return { pFiles->DC.CursorStartPos.x + (float)column * (size + GAP) + size * 0.5f, pFiles->DC.CursorStartPos.y + (float)row * high + size * 0.5f };
+        }
+
+        std::pair<int, int> findTile(const std::string& path)
+        {
+            updateProjectWindow();
+            const ProjectWindow& window = getProjectWindow();
+            for (std::size_t i = 0; i < window.mEntries.size(); i++)
+            {
+                if (window.mEntries[i].path == path)
+                {
+                    return { (int)i / window.mColumns, (int)i % window.mColumns };
+                }
+            }
+            FAIL("the Project window doesn't show " << path);
+            return {};
+        }
+
+        ProjectWindow& getProjectWindow() { return static_cast<ProjectWindow&>(*editor.find("Project")); }
+        const std::string& getShownFolder() { return getProjectWindow().mFolder; }
+        const std::vector<std::string>& getChosenFiles() { return getProjectWindow().mChosen; }
+
+        void updateProjectWindow()
+        {
+            getProjectWindow().onUpdate(1.0f / 60.0f);
+            frame(2);
+        }
+
+        void doubleClick(ImVec2 at)
+        {
+            click(at);
+            press(true);
+            press(false);
+            frame(2);
+        }
+
+        Editor editor;
+        bool isSceneMoving = false; // Once a test has to do with it
+    };
+}

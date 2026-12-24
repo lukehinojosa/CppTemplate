@@ -9,6 +9,7 @@
 #include <core/Assert.h>
 #include <engine/Tools.h>
 
+#include "AssetDrag.h"
 #include "SceneWindow.h"
 #include "editor/Editor.h"
 
@@ -103,6 +104,48 @@ namespace editor
         const bool isLocal = mIsLocal || mTool == Tool::SCALE; // As things only stretch along their own axes
         mHandles.put(mTool, { around.has_value() ? around->middle : pLast->getWorldPosition(), isLocal ? pLast->getWorldTurn() : engine::identity() }, sight);
         CORE_ASSERT(mHandles.getSize() > 0.0f);
+    }
+
+    void SceneWindow::dragFiles(Edits& edits, const SceneSight& sight)
+    {
+        const std::vector<std::string> paths = getDraggedAssets();
+        CORE_ASSERT(edits.getWorld() != nullptr);
+        if (paths.empty() || !ImGui::BeginDragDropTarget())
+        {
+            if (mIsShowingFile)
+            {
+                edits.hideFile();
+                mIsShowingFile = false;
+            }
+            return;
+        }
+        Vector3 ground = findGround(sight.makeRay(getMouse()));
+        if (mSnap.isOn != ImGui::GetIO().KeyCtrl)
+        {
+            ground.x = std::round(ground.x / mSnap.move) * mSnap.move;
+            ground.z = std::round(ground.z / mSnap.move) * mSnap.move;
+        }
+        if (paths.size() == 1 && !getEditor().getPlayer().isPlaying())
+        {
+            mIsShowingFile = true;
+            const Edits::Outcome shown = edits.showFile(paths.front(), ground);
+            CORE_ASSERT(shown.isOk() || !shown.getError().empty()); // Said once it's let go
+        }
+        if (ImGui::AcceptDragDropPayload(ASSET_PAYLOAD) != nullptr)
+        {
+            mIsShowingFile = false;
+            edits.hideFile();
+            for (const std::string& path : paths)
+            {
+                const core::Result<objects::Id> added = edits.addFile(path, {}, objects::World::AT_END, ground);
+                if (!added.isOk())
+                {
+                    engine::logWarning("EDITOR: %s", added.getError().c_str());
+                }
+            }
+            ImGui::SetWindowFocus();
+        }
+        ImGui::EndDragDropTarget();
     }
 
     void SceneWindow::useMouse(Edits& edits, const SceneSight& sight)

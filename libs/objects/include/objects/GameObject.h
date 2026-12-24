@@ -74,6 +74,12 @@ namespace objects
         void remove(Component& component);
         std::span<const std::unique_ptr<Component>> getComponents() const { return mComponents; }
 
+        // The file it was made from, such as "assets/crate.prefab", or empty. Only the outermost object of an instance has it; see
+        // World::findInstance().
+        const std::string& getPrefab() const { return mPrefab; }
+        // Whether that couldn't be read. It only holds the place then, and keeps what was changed for when it's back.
+        [[nodiscard]] bool isPrefabMissing() const { return !mUnread.isNothing(); }
+
         // Around all of its components, in its own space. False when there's nothing to see.
         [[nodiscard]] bool findBox(engine::Box& box) const;
 
@@ -81,12 +87,15 @@ namespace objects
 
     private:
         friend class World;
+        friend class SceneWriter;
 
         Component& addComponent(std::unique_ptr<Component> pComponent, std::string_view type, Id id);
         // It and everything inside it have to be placed again
         void moved();
 
         std::string mName;
+        std::string mPrefab;
+        core::Data mUnread; // What a scene file has for it, while its prefab is missing
         engine::Vector3 mPosition{};
         engine::Quaternion mTurn = engine::identity();
         engine::Vector3 mAngles{};

@@ -33,6 +33,11 @@ namespace editor
         virtual void onUpdate(float /*dt*/) {}
         // Once, as the editor starts, to add what it can be told to do, such as "music play"
         virtual void onCommands(Commands& /*commands*/) {}
+        // Before the game's code is let go of, to let go of any objects made with it
+        virtual void onCodeGoes() {}
+        // Whether a shortcut, such as ImGuiKey_Delete, means something of its own while it has the keyboard, instead of
+        // the command that usually has it
+        [[nodiscard]] virtual bool hasKeys(int /*shortcut*/) const { return false; }
         // What it should still know the next time the editor starts
         virtual void onSave(core::Data& /*data*/) const {}
         virtual void onLoad(const core::Data& /*data*/) {}

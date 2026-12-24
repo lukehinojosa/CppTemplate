@@ -28,18 +28,37 @@ namespace editor
 
     private:
         void drawHeader(Edits& edits, objects::GameObject& object);
+        // What it's from, when that's a prefab, and what can be done about it
+        void drawPrefab(objects::GameObject& object);
+        // For a value that isn't what the prefab has
+        void drawChangeMenu(const Address& address);
+        // Has mOriginal be for that object
+        void readOriginal(const Edits& edits, objects::GameObject& object);
         void drawComponent(Edits& edits, objects::GameObject& object, objects::Component& component);
         void drawComponentMenu(const objects::Component& component, const std::string& name);
         // Those of the object, or of the component with that name
         void drawValues(Edits& edits, objects::GameObject& object, const std::string& component);
-        void drawValue(Edits& edits, const objects::Property& property, const Address& address, const objects::World& world);
+        void drawValue(Edits& edits, const objects::Property& property, const Address& address, objects::GameObject& object);
         void drawAdding(Edits& edits);
         void drawFacts(objects::GameObject& object) const;
         // Whether they all have the same value there
         [[nodiscard]] static bool isSameForAll(const Edits& edits, const Address& address, const core::Data& value);
         std::vector<std::string> findFilesFor(std::string_view endings) const;
 
+        // What the chosen object is like in its prefab
+        struct Original
+        {
+            objects::Id id{};
+            const objects::World* pWorld = nullptr;
+            int version = -1; // Of that
+            core::Data data; // Nothing when it isn't from one
+            bool isChanged = false; // Anything in the whole instance
+        };
+
         Detail mDetail;
+        Original mOriginal;
+        std::string mCommand; // That was asked for, once everything is drawn
+        core::Data mGiven;
         ValueEditor mValues;
         std::string mSearch; // For a component to add
         std::string mRemoved; // A component that was asked to go, once everything is drawn

@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "objects": [
+    {
+      "id": "adaed5acc9f0",
+      "name": "Crate",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.6, 0.6, 0.6],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "915645fc1e98",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#b0814c",
+            "roughness": 0.6,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "d2b0cac0feff",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "box",
+            "fits": true,
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 8.0,
+            "trigger": false
+          }
+        }
+      ]
+    }
+  ]
+}

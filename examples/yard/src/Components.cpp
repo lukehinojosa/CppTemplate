@@ -1,5 +1,6 @@
 #include <cmath>
 #include <deque>
+#include <string>
 
 #include <core/Assert.h>
 #include <engine/Input.h>
@@ -33,7 +34,7 @@ namespace
         engine::Vector3 mSpeed = { 0.0f, 45.0f, 0.0f };
     };
 
-    // Drops copies of something every so often, and whenever Space is pressed. The oldest go once there are too many.
+    // Drops one more of a prefab every so often, and whenever Space is pressed. The oldest go once there are too many.
     class Dropper : public objects::Component
     {
     public:
@@ -41,7 +42,7 @@ namespace
 
         void visit(objects::Properties& values) override
         {
-            values("thing", mThing, { .help = "What to make copies of. It can be turned off, as they're turned on." });
+            values("thing", mThing, { .help = "What to drop", .files = ".prefab" });
             values("seconds", mSeconds, { .help = "Between one and the next", .unit = "s", .least = 0.1, .most = 60.0 });
             values("most", mMost, { .help = "How many there can be", .least = 1, .most = 200 });
             values("spread", mSpread, { .help = "How far from here they can start", .unit = "m", .least = 0.0, .most = 20.0 });
@@ -60,37 +61,35 @@ namespace
     private:
         void drop()
         {
-            objects::GameObject* pThing = mThing.get(getWorld());
-            if (pThing == nullptr)
+            CORE_ASSERT(mSpread >= 0.0f);
+            objects::GameObject* pDropped = !mThing.empty() ? getWorld().addPrefab(mThing) : nullptr;
+            if (pDropped == nullptr)
             {
                 return;
             }
-            objects::GameObject& copy = getWorld().copy(*pThing);
             CORE_ASSERT(mMost > 0);
-            CORE_ASSERT(!pThing->isActive() || pThing != &getObject());
             const float turn = (float)mDropped++ * 2.4f; // Never the same way twice
             const engine::Vector3 aside = { std::cos(turn) * mSpread, 0.0f, std::sin(turn) * mSpread };
-            copy.setWorldPlace(getObject().getWorldPosition() + aside, engine::fromEuler(turn, turn * 0.7f, 0.0f));
-            copy.setActive(true);
-            mCopies.emplace_back(copy);
-            if ((int)mCopies.size() > mMost)
+            pDropped->setWorldPlace(getObject().getWorldPosition() + aside, engine::fromEuler(turn, turn * 0.7f, 0.0f));
+            mAll.emplace_back(*pDropped);
+            if ((int)mAll.size() > mMost)
             {
-                if (objects::GameObject* pOldest = mCopies.front().get(getWorld()))
+                if (objects::GameObject* pOldest = mAll.front().get(getWorld()))
                 {
                     getWorld().remove(*pOldest);
                 }
-                mCopies.pop_front();
+                mAll.pop_front();
             }
-            CORE_ASSERT((int)mCopies.size() <= mMost);
+            CORE_ASSERT((int)mAll.size() <= mMost);
         }
 
-        objects::Reference<objects::GameObject> mThing;
+        std::string mThing;
         float mSeconds = 1.5f;
         int mMost = 30;
         float mSpread = 0.5f;
         float mWaited = 0.0f;
         int mDropped = 0;
-        std::deque<objects::Reference<objects::GameObject>> mCopies;
+        std::deque<objects::Reference<objects::GameObject>> mAll;
     };
 
     // Turns a light on while anything is in its trigger

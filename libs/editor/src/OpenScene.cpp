@@ -11,6 +11,7 @@
 #include <objects/Shape.h>
 
 #include "Files.h"
+#include "editor/Address.h"
 #include "editor/Layouts.h"
 
 namespace editor
@@ -65,12 +66,13 @@ namespace editor
     {
         std::string path = name;
         std::replace(path.begin(), path.end(), '\\', '/');
-        path = path.ends_with(ENDING) ? path.substr(0, path.size() - std::string_view(ENDING).size()) : path;
+        const std::string_view ending = path.ends_with(PREFAB) ? PREFAB : std::string_view(ENDING);
+        path = path.ends_with(ending) ? path.substr(0, path.size() - ending.size()) : path;
         path = path.starts_with(std::string(ASSETS) + "/") ? path : std::string(ASSETS) + "/" + path;
         const std::filesystem::path parts(path);
         const bool isFine = std::all_of(parts.begin(), parts.end(), [](const std::filesystem::path& part) { return Layouts::isNameFine(part.string()); });
         CORE_ASSERT(path.starts_with(ASSETS));
-        return isFine ? path + ENDING : std::string();
+        return isFine ? path + std::string(ending) : std::string();
     }
 
     std::string OpenScene::getName() const
@@ -91,13 +93,16 @@ namespace editor
         close();
         mFolder = folder;
         mTarget = target;
+        mLastScene.clear();
     }
 
     void OpenScene::use(const std::string& path)
     {
         CORE_ASSERT(!path.empty());
         mPath = path;
+        mLastScene = isPrefab() ? mLastScene : path;
         mAway = {};
+        mEdits.setPrefab(isPrefab() ? path : std::string());
         mEdits.setWorld(&mWorld);
         mEdits.getHistory().clear();
         mEdits.choose(mEdits.getChosen()); // Those that are still there
@@ -117,6 +122,10 @@ namespace editor
         {
             return Outcome::failure(path + " couldn't be opened: " + read.getError());
         }
+        if (path.ends_with(PREFAB) && read.getValue().get("objects").getCount() == 0)
+        {
+            return Outcome::failure(path + " couldn't be opened, as there's nothing in it");
+        }
         const Outcome loaded = mWorld.load(read.getValue());
         if (!loaded.isOk())
         {
@@ -134,6 +143,10 @@ namespace editor
         if (mFolder.empty())
         {
             return Outcome::failure("no project is open");
+        }
+        if (path.ends_with(PREFAB))
+        {
+            return Outcome::failure("a prefab is made from an object that's in a scene; see \"prefab make\"");
         }
         if (path.empty() || getFileTime(findSource(path)) != 0)
         {
@@ -154,14 +167,15 @@ namespace editor
         {
             return Outcome::failure("there's no scene open");
         }
-        const std::string text = mWorld.save().write() + "\n";
-        if (!engine::writeText(findSource(mPath), text))
+        if (isPrefab() && !CORE_ASSERT(mWorld.getRoots().size() == 1))
         {
-            return Outcome::failure("couldn't write to " + findSource(mPath));
+            return Outcome::failure("a prefab has to be one object with the rest inside it");
         }
-        if (!engine::writeText(mPath, text)) // Counted from the games' folder, which the editor runs in
+        mEdits.hideFile();
+        Outcome written = write(mPath, mWorld.save());
+        if (!written.isOk())
         {
-            engine::logWarning("EDITOR: couldn't copy %s to the built games, so they'll have it after the next build", mPath.c_str());
+            return written;
         }
         mFileTime = getFileTime(findSource(mPath));
         mEdits.getHistory().setSaved();
@@ -169,6 +183,144 @@ namespace editor
         CORE_ASSERT(isSaved());
         CORE_ASSERT(mFileTime != 0);
         return true;
+    }
+
+    Outcome OpenScene::write(const std::string& path, const core::Data& data) const
+    {
+        const std::string text = data.write() + "\n";
+        CORE_ASSERT(path.starts_with(ASSETS));
+        if (!engine::writeText(findSource(path), text))
+        {
+            return Outcome::failure("couldn't write to " + findSource(path));
+        }
+        if (!engine::writeText(path, text)) // Counted from the games' folder, which the editor runs in
+        {
+            engine::logWarning("EDITOR: couldn't copy %s to the built games, so they'll have it after the next build", path.c_str());
+        }
+        CORE_ASSERT(getFileTime(findSource(path)) != 0);
+        return true;
+    }
+
+    Outcome OpenScene::makePrefab(objects::Id id, const std::string& path)
+    {
+        objects::GameObject* pObject = mEdits.find(id);
+        if (pObject == nullptr || !path.ends_with(PREFAB))
+        {
+            return Outcome::failure(pObject == nullptr ? "it's no longer there" : "a prefab can't be called that");
+        }
+        if (getFileTime(findSource(path)) != 0)
+        {
+            return Outcome::failure("there's already a prefab at " + path);
+        }
+        const Outcome written = write(path, mWorld.makePrefab(*pObject));
+        CORE_ASSERT(!mIsLent);
+        return written.isOk() ? mEdits.linkPrefab(id, path) : written;
+    }
+
+    Outcome OpenScene::applyPrefab(objects::Id id)
+    {
+        objects::GameObject* pInstance = mEdits.findInstance(id);
+        if (pInstance == nullptr || pInstance->isPrefabMissing())
+        {
+            return Outcome::failure(pInstance == nullptr ? "it isn't from a prefab" : pInstance->getPrefab() + " couldn't be read");
+        }
+        Outcome written = write(pInstance->getPrefab(), mWorld.makePrefab(*pInstance));
+        if (!written.isOk())
+        {
+            return written;
+        }
+        Edits::Ids ids;
+        for (const objects::GameObject* pObject : objects::World::list(*pInstance))
+        {
+            ids.push_back(pObject->getId());
+        }
+        CORE_ASSERT(!ids.empty());
+        CORE_ASSERT(!mIsLent);
+        reloadPrefabs(ids);
+        return true;
+    }
+
+    Outcome OpenScene::applyValue(objects::Id id, const std::string& address)
+    {
+        objects::GameObject* pObject = mEdits.find(id);
+        const objects::GameObject* pInstance = mEdits.findInstance(id);
+        if (pInstance == nullptr)
+        {
+            return Outcome::failure("it isn't from a prefab");
+        }
+        const core::Result<Address> read = readAddress(*pObject, address);
+        const core::Result<Place> place = read.isOk() ? findPlace(*pObject, read.getValue()) : core::Result<Place>::failure(read.getError());
+        if (!place.isOk() || findOriginalValue(*pObject, read.getValue()).isNothing())
+        {
+            return Outcome::failure(place.isOk() ? "its prefab has no " + address : place.getError());
+        }
+        const std::string path = pInstance->getPrefab();
+        objects::World prefab;
+        const Outcome loaded = prefab.loadFile(path);
+        objects::Object* pOriginal = loaded.isOk() ? prefab.find(mWorld.findOriginalId(*place.getValue().pObject)) : nullptr;
+        if (pOriginal == nullptr)
+        {
+            return Outcome::failure(path + " couldn't be read");
+        }
+        const objects::Property& property = place.getValue().property;
+        core::Data values = core::Data::makeGroup();
+        values.set(property.name, mWorld.convertValue(*pInstance, property.read()));
+        setValues(*pOriginal, values);
+        const Outcome written = write(path, prefab.save());
+        CORE_ASSERT(prefab.getRoots().size() == 1);
+        if (written.isOk())
+        {
+            reloadPrefabs({ id });
+        }
+        return written;
+    }
+
+    void OpenScene::reloadPrefabs(const Edits::Ids& except)
+    {
+        CORE_ASSERT(isOpen());
+        CORE_ASSERT(mAway.isNothing());
+        mWorld.reloadPrefabs(mEdits.getHistory().listData(except));
+        mEdits.choose(mEdits.getChosen());
+    }
+
+    void OpenScene::noteChanged(const std::vector<std::string>& paths)
+    {
+        if (!isOpen() || !mAway.isNothing())
+        {
+            return;
+        }
+        const std::vector<std::string> used = mWorld.listPrefabs();
+        CORE_ASSERT(!mPath.empty());
+        if (std::any_of(paths.begin(), paths.end(), [&used](const std::string& path) { return std::find(used.begin(), used.end(), path) != used.end(); }))
+        {
+            reloadPrefabs({});
+        }
+    }
+
+    void OpenScene::noteMoved(const std::string& from, const std::string& to)
+    {
+        if (!isOpen())
+        {
+            return;
+        }
+        CORE_ASSERT(mAway.isNothing());
+        for (core::Data* pData : mEdits.getHistory().listData())
+        {
+            *pData = renameFile(*pData, from, to);
+        }
+        const core::Data now = mWorld.save();
+        const core::Data renamed = renameFile(now, from, to);
+        if (renamed.write(false) != now.write(false))
+        {
+            const Outcome loaded = mWorld.load(renamed);
+            CORE_ASSERT(loaded.isOk());
+            mEdits.choose(mEdits.getChosen());
+        }
+        mPath = renamePath(mPath, from, to);
+        mLastScene = renamePath(mLastScene, from, to);
+        mEdits.setPrefab(isPrefab() ? mPath : std::string());
+        mFileTime = getFileTime(findSource(mPath));
+        CORE_ASSERT(isOpen());
     }
 
     void OpenScene::close()
@@ -195,6 +347,10 @@ namespace editor
 
     void OpenScene::lend(bool isLent)
     {
+        if (isLent)
+        {
+            mEdits.hideFile();
+        }
         if (isOpen() && (isLent || mIsLent))
         {
             objects::setOpenScene(mPath, isLent ? mWorld.save() : core::Data());
@@ -209,6 +365,7 @@ namespace editor
             return;
         }
         CORE_ASSERT(mAway.isNothing());
+        mEdits.hideFile();
         mAway = mWorld.save();
         mWorld.unload();
         CORE_ASSERT(mWorld.getCount() == 0);

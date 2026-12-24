@@ -63,6 +63,7 @@ add_executable(tests
     ShadowPagesTests.cpp
     BlockerTests.cpp
     ObjectTests.cpp
+    PrefabTests.cpp
 )
 # raylib is only here to compare our maths and keys with its own
 target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai acoustics engine synth ui creatures creatures2d objects raylib doctest::doctest)
@@ -74,6 +75,7 @@ target_include_directories(tests PRIVATE ${CMAKE_SOURCE_DIR}/libs/creatures/src)
 if(TARGET editor_parts)
     target_sources(tests PRIVATE
         CommandLineTests.cpp
+        EditorFileTests.cpp
         EditorSceneTests.cpp
         EditorTests.cpp
     )

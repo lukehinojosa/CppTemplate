@@ -18,6 +18,7 @@
 #include "LogKeeper.h"
 #include "OpenScene.h"
 #include "Player.h"
+#include "ProjectFiles.h"
 #include "Projects.h"
 #include "Window.h"
 
@@ -57,11 +58,32 @@ namespace editor
         // Changes what the Hierarchy and the Inspector show: that scene, or the objects of the game while it plays, whose
         // changes are gone once it stops
         Edits& getEdits();
+        // Those of the project that's open
+        ProjectFiles& getFiles() { return mFiles; }
         // The one a command names, or what's chosen when it doesn't
         core::Result<Edits::Ids> findNamed(const std::string& name);
         engine::HostWindow& getHost() { return mHost; }
-        // Asks for a name, and then runs a command with it
-        void askName(const std::string& title, const std::string& command);
+        // Where it keeps layouts, pictures and what was open
+        const std::string& getFolder() const { return mFolder; }
+        // Whether the game's own components are there to be used
+        [[nodiscard]] bool hasCode() const { return mCode.isLoaded(); }
+        // Adds what's in a file where the Scene view looks
+        void placeInView(const std::string& path);
+        // One of the project's, with the computer's own program for them
+        void openFolder(const std::string& path);
+        // Says in the log where a file is named
+        void logUses(const std::string& path);
+        // Asks for a name, and then runs a command with it, after what it's to start with, such as a folder
+        void askName(const std::string& title, const std::string& command, const std::string& start = {});
+        // Asks whether to go on, and then runs some commands
+        struct Planned
+        {
+            std::string command;
+            core::Data given;
+        };
+        void askFirst(const std::string& title, const std::string& text, const std::string& button, std::vector<Planned> orders);
+        // Asks first, saying what still uses them
+        void askToDelete(const std::vector<std::string>& paths);
 
         // Runs a command for a menu or a button, saying why in the log if it fails. It asks first if changes would be lost.
         void use(std::string_view command, const core::Data& given = core::Data::makeGroup());
@@ -120,6 +142,17 @@ namespace editor
             core::Data given = core::Data::makeGroup();
             std::string name; // Being typed
             bool isNew = false; // It hasn't been asked yet
+            std::string start{}; // Of the name, which isn't typed
+        };
+
+        // Commands that do, all at once
+        struct Doubt
+        {
+            std::string title;
+            std::string text;
+            std::string button;
+            std::vector<Planned> orders;
+            bool isNew = false;
         };
 
         [[nodiscard]] bool open();
@@ -151,6 +184,21 @@ namespace editor
         core::Result<core::Data> withNamed(const core::Data& given, const std::function<Edits::Outcome(Edits&, const Edits::Ids&)>& act);
         core::Result<core::Data> describeObject(const core::Data& given);
         core::Result<core::Data> setValue(const core::Data& given);
+
+        // In PrefabCommands.cpp
+        void addPrefabCommands();
+        core::Result<objects::Id> findOne(const core::Data& given, bool isForFile);
+        core::Result<core::Data> makePrefab(const core::Data& given);
+        core::Result<core::Data> changePrefab(const core::Data& given, bool isApplied);
+
+        // In AssetCommands.cpp
+        void addAssetCommands();
+        void addFileCommands();
+        ProjectFiles::Open describeOpen();
+        core::Result<core::Data> moveAsset(const std::string& from, const std::string& to);
+        core::Result<core::Data> removeAsset(const core::Data& given);
+        core::Result<core::Data> openAsset(const core::Data& given);
+        core::Result<core::Data> placeAsset(const core::Data& given);
 
         // In EditorRequests.cpp
         void answerRequests();
@@ -206,6 +254,7 @@ namespace editor
         void drawQuestions();
         void drawNaming();
         void drawUnsaved();
+        void drawDoubt();
 
         Workplace mWorkplace;
         std::string mFolder; // Where the editor keeps layouts and what was open
@@ -217,6 +266,8 @@ namespace editor
         Builder mBuilder;
         Player mPlayer;
         OpenScene mScene;
+        ProjectFiles mFiles;
+        std::vector<std::string> mChangedFiles; // That the scene is still to be told of
         Edits mPlayEdits; // Of the game's objects, while it plays
         std::string mShownTitle;
         int mShownVersion = -1; // Of the scene, in the Game window while nothing plays
@@ -239,6 +290,7 @@ namespace editor
         core::Data mLastScenes; // Which one each project had open, by its target
         Asked mNaming;
         Asked mUnsaved; // For what would lose changes
+        Doubt mDoubt;
         bool mNeedsFirstLayout = false;
         bool mIsClosing = false;
     };

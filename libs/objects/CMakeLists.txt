@@ -4,10 +4,13 @@ add_library(objects STATIC
     src/Component.cpp
     src/GameObject.cpp
     src/Object.cpp
+    src/Prefab.cpp
     src/Property.cpp
+    src/SceneWriter.cpp
     src/UsualComponents.cpp
     src/World.cpp
     src/WorldFile.cpp
+    src/WorldPrefabs.cpp
     src/WorldRun.cpp
     src/WorldScene.cpp
     src/WorldView.cpp

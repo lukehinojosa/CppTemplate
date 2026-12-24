@@ -14,6 +14,8 @@
 #include <core/Assert.h>
 #include <objects/World.h>
 
+#include "AssetDrag.h"
+#include "Files.h"
 #include "Look.h"
 #include "Text.h"
 
@@ -286,6 +288,7 @@ namespace editor
     {
         const float button = ImGui::GetFrameHeight();
         CORE_ASSERT(!property.hints.files.empty());
+        ImGui::BeginGroup();
         ImGui::SetNextItemWidth(std::max(8.0f, ImGui::GetContentRegionAvail().x - button - 4.0f));
         Answer answer = drawText(now);
         ImGui::SameLine(0.0f, 4.0f);
@@ -298,13 +301,24 @@ namespace editor
             }
             ImGui::OpenPopup(CHOOSER);
         }
-        if (ImGui::BeginPopup(CHOOSER))
+        const bool isOpen = ImGui::BeginPopup(CHOOSER);
+        if (isOpen)
         {
             if (const std::optional<std::string> chosen = drawChooser(mOptions))
             {
                 answer = { .value = core::Data(*chosen), .isLetGo = true };
             }
             ImGui::EndPopup();
+        }
+        ImGui::EndGroup();
+        const std::vector<std::string> dragged = getDraggedAssets();
+        if (dragged.size() == 1 && hasEnding(dragged.front(), property.hints.files) && ImGui::BeginDragDropTarget())
+        {
+            if (ImGui::AcceptDragDropPayload(ASSET_PAYLOAD) != nullptr)
+            {
+                answer = { .value = core::Data(dragged.front()), .isLetGo = true };
+            }
+            ImGui::EndDragDropTarget();
         }
         CORE_ASSERT(answer.axis < 0);
         return answer;

@@ -158,4 +158,31 @@ namespace editor
         CORE_ASSERT(pProperty->read != nullptr);
         return Place{ pObject, *pProperty, address.axis };
     }
+
+    core::Data findOriginalValue(objects::GameObject& object, const Address& address)
+    {
+        CORE_ASSERT(!address.value.empty());
+        return findOriginalValue(object, object.getWorld().findOriginal(object), address);
+    }
+
+    core::Data findOriginalValue(objects::GameObject& object, const core::Data& original, const Address& address)
+    {
+        const bool isPlace = address.value == "position" || address.value == "turn";
+        const objects::Component* pComponent = !address.component.empty() ? findComponent(object, address.component) : nullptr;
+        if (original.isNothing() || (address.component.empty() && isPlace && !object.getPrefab().empty()) || (!address.component.empty() && pComponent == nullptr))
+        {
+            return {}; // Where an instance is was never the prefab's
+        }
+        core::Data value = pComponent == nullptr ? original.get(address.value) : core::Data();
+        const core::Data& components = original.get("components");
+        for (std::size_t i = 0; i < components.getCount() && pComponent != nullptr; i++)
+        {
+            if (components.at(i).get("id").getText() == objects::writeId(pComponent->getId()))
+            {
+                value = address.value == "on" ? components.at(i).get("on") : components.at(i).get("values").get(address.value);
+            }
+        }
+        CORE_ASSERT(address.axis < (int)AXES.size());
+        return address.axis >= 0 ? value.at((std::size_t)address.axis) : value;
+    }
 }

@@ -22,6 +22,7 @@
 #include "InspectorWindow.h"
 #include "Look.h"
 #include "Menu.h"
+#include "ProjectWindow.h"
 #include "SceneWindow.h"
 
 namespace editor
@@ -50,7 +51,7 @@ namespace editor
         }
     }
 
-    Editor::Editor(Workplace workplace) : mWorkplace(std::move(workplace)), mFolder(mWorkplace.folder + "/.editor"), mScene(mFolder + "/unsaved"), mLayouts(mFolder + "/layouts"), mKept(core::Data::makeGroup()), mLastScenes(core::Data::makeGroup())
+    Editor::Editor(Workplace workplace) : mWorkplace(std::move(workplace)), mFolder(mWorkplace.folder + "/.editor"), mScene(mFolder + "/unsaved"), mFiles(mFolder + "/trash"), mLayouts(mFolder + "/layouts"), mKept(core::Data::makeGroup()), mLastScenes(core::Data::makeGroup())
     {
         CORE_ASSERT(!mWorkplace.folder.empty());
         CORE_ASSERT(!mWorkplace.gamesFolder.empty());
@@ -140,7 +141,7 @@ namespace editor
         addWindow(std::make_unique<HierarchyWindow>());
         addWindow(std::make_unique<InspectorWindow>("Inspector", InspectorWindow::Detail::USUAL));
         addWindow(std::make_unique<InspectorWindow>("Inspector (Debug)", InspectorWindow::Detail::ALL));
-        addWindow(std::make_unique<EmptyWindow>("Project", "Project", "The project's files. Still to be made."));
+        addWindow(std::make_unique<ProjectWindow>());
         addWindow(std::make_unique<ConsoleWindow>());
         addWindow(std::make_unique<EmptyWindow>("Project Settings", "Project Settings", "What the game starts with. Still to be made."));
         for (const WindowMaker& makeWindow : getWindowMakers()) // Those of libraries, rather than of a game
@@ -280,7 +281,7 @@ namespace editor
         state.set("projects", mKept);
         if (mpProject != nullptr)
         {
-            mLastScenes.set(mpProject->target, mScene.getPath());
+            mLastScenes.set(mpProject->target, mScene.getLastScene());
         }
         state.set("scenes", mLastScenes);
         CORE_ASSERT(state.getCount() == 5);
@@ -302,6 +303,19 @@ namespace editor
         const bool wasPlaying = mPlayer.getState() == Player::State::PLAYING;
         const bool isLetGo = wasPlaying && pGame->getArea().hasKeys && engine::isKeyPressed(engine::Key::ESCAPE);
         updateScene();
+        const std::vector<std::string> changed = mFiles.update(ImGui::GetIO().DeltaTime);
+        mChangedFiles.insert(mChangedFiles.end(), changed.begin(), changed.end());
+        if (!mPlayer.isPlaying()) // The game has the scene until then
+        {
+            mScene.noteChanged(std::exchange(mChangedFiles, {}));
+        }
+        const std::vector<std::string> dropped = mHost.takeDropped();
+        if (!dropped.empty() && mpProject != nullptr)
+        {
+            Window& window = *find("Project");
+            show(window);
+            static_cast<ProjectWindow&>(window).take(dropped);
+        }
         mPlayer.update(pGame->getArea());
         if (isLetGo && mPlayer.isPlaying() && engine::isMouseLocked()) // The game would have let go itself if it does so with Escape
         {
@@ -570,9 +584,14 @@ namespace editor
     void Editor::runShortcuts()
     {
         const bool isForGame = static_cast<GameWindow*>(find(GAME_TITLE))->getArea().hasKeys;
+        const auto focused = std::find_if(mWindows.begin(), mWindows.end(), [](const std::unique_ptr<Window>& pWindow) { return pWindow->mHasFocus; });
         std::string chosen;
         for (const Command& command : mCommands.getAll())
         {
+            if (command.shortcut != 0 && focused != mWindows.end() && (*focused)->hasKeys(command.shortcut))
+            {
+                continue;
+            }
             const bool isTyping = ImGui::GetIO().WantTextInput && !command.worksInGame && !command.worksWhileTyping;
             const bool canUse = command.shortcut != 0 && !isTyping && (command.worksInGame || !isForGame) && Commands::canRun(command);
             if (canUse && ImGui::Shortcut(command.shortcut, ImGuiInputFlags_RouteGlobal | ImGuiInputFlags_RouteOverActive))

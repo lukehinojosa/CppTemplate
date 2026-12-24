@@ -35,6 +35,8 @@ namespace editor
         core::Result<SceneCamera> findCamera(const core::Data& given) const;
         // Whatever is in the middle of the view, for something new to stand on
         engine::Vector3 findGround() const;
+        // The same along any line, passing over a file that's being dragged in
+        engine::Vector3 findGround(const engine::Ray& ray) const;
 
     private:
         friend struct EditorTester;
@@ -89,6 +91,8 @@ namespace editor
 
         // In SceneMouse.cpp
         void useMouse(Edits& edits, const SceneSight& sight);
+        // Shows a file from the Project window where the mouse is, and adds it once it's let go
+        void dragFiles(Edits& edits, const SceneSight& sight);
         void press(Edits& edits, const SceneSight& sight);
         void moveCamera();
         void flyCamera();
@@ -137,6 +141,7 @@ namespace editor
         std::vector<Held> mHeld;
         const objects::World* mpHeldWorld = nullptr;
         bool mHasDragged = false;
+        bool mIsShowingFile = false;
         std::vector<objects::Id> mLastUnder; // To choose what's behind with another click
         engine::Vector2 mLastSpot{};
     };
@@ -147,6 +152,7 @@ namespace editor
         engine::Vector3 middle{};
         float radius = 0.0f;
     };
+    std::optional<Surround> findSurround(const std::vector<objects::GameObject*>& objects);
     // Nothing when none of them are there
     std::optional<Surround> findSurround(const Edits& edits, const Edits::Ids& ids);
 }

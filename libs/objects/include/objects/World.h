@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -31,6 +32,9 @@ namespace engine
 namespace objects
 {
     class Body;
+    class SceneWriter;
+    struct Prefab;
+    struct PrefabStore;
 
     // What the game around a world has for its components. Any of them can be null, as they are in the editor's own scene.
     struct Services
@@ -96,6 +100,39 @@ namespace objects
         // Another like it, with everything inside it, right after it
         GameObject& copy(GameObject& object);
 
+        // In WorldPrefabs.cpp. A prefab is a file with an object and all that's inside it, for making as many as are wanted. In
+        // a scene each instance only keeps what was changed in it, so a change to the file is in all of them.
+        // Null when the file can't be read. It's read once.
+        GameObject* addPrefab(const std::string& path, GameObject* pParent = nullptr);
+        // The outermost object of the instance that one came with, which can be itself, or null when it isn't from a prefab
+        GameObject* findInstance(const GameObject& object) const;
+        // What it's like in its prefab, as describe() has it, or nothing when it isn't from one
+        core::Data findOriginal(const GameObject& object) const;
+        // Its Id in the file of its prefab, or a component's, or none when it isn't from one
+        Id findOriginalId(Object& object) const;
+        // A value from an instance as the file would have it, where nothing outside can be pointed at
+        core::Data convertValue(const GameObject& instance, const core::Data& value) const;
+        // What was changed in an instance, and what was added inside it, as scene files have it
+        core::Data describeChanges(GameObject& instance) const;
+        // Whether anything is, apart from its name and where it is, which each instance has its own of
+        [[nodiscard]] bool isChanged(GameObject& instance) const;
+        // What a file would have in it to make this object a prefab, or to put what was changed in an instance in its own
+        core::Data makePrefab(GameObject& object) const;
+        // Has it be an instance of a file with that in it
+        void linkPrefab(GameObject& object, const std::string& path);
+        // Has it stay as it is whatever happens to its prefab
+        void unlinkPrefab(GameObject& object);
+        // Puts an instance back to how its prefab has it, but for its name and where it is. Null when that can't be read.
+        GameObject* resetPrefab(GameObject& instance);
+        // All that its objects are from, with those inside other prefabs
+        std::vector<std::string> listPrefabs() const;
+        // Reads what its objects are from: any that hasn't been, or all of it again without changing the objects
+        void readPrefabs();
+        void readPrefabsAgain();
+        // Reads them again after they've been changed, and has that in every instance. Each object is a new one with the same Id.
+        // Descriptions kept elsewhere, such as for undoing, can get the same change.
+        void reloadPrefabs(const std::vector<core::Data*>& kept = {});
+
         // Everything starts before the next step, and what's added later before its own first one
         void start();
         void stop();
@@ -141,6 +178,7 @@ namespace objects
     private:
         friend class Body;
         friend class GameObject;
+        friend class SceneWriter;
 
         GameObject& make(Id id);
         Id makeId() const;
@@ -149,6 +187,20 @@ namespace objects
         void unlink(GameObject& object);
         std::vector<GameObject*>& getSiblings(GameObject* pParent) { return pParent != nullptr ? pParent->mChildren : mRoots; }
         void restoreComponents(GameObject& object, const core::Data& list);
+
+        // Adds what a scene file has, once its prefabs have been read
+        void fill(const core::Data& objects);
+        GameObject* addInstance(const core::Data& entry, std::size_t place);
+        GameObject& holdPlace(const core::Data& entry, std::size_t place);
+        void putChildrenInOrder(const core::Data& entry);
+        // Those in the paths and any they need in turn
+        void readPrefabs(const std::vector<std::string>& paths);
+        void keepPrefab(const std::string& path, const core::Data& objects);
+        const Prefab& getPrefab(const std::string& path) const;
+        // Gives what was made from the prefabs before what the ones now have
+        void renew(core::Data& description, const PrefabStore& before, const std::map<std::uint64_t, std::string>& instances) const;
+        // What one is in the prefab of an instance it would be part of, or null
+        static const core::Data* findPart(const Prefab& prefab, const GameObject& instance, const GameObject& object);
         Component* findUsed(std::string_view type) const;
 
         // While components are being called nothing can go, so it waits until they have been
@@ -192,6 +244,7 @@ namespace objects
         Services mServices;
         std::map<std::string, std::unique_ptr<engine::Model>, std::less<>> mModels;
         std::map<std::string, engine::Mesh, std::less<>> mMeshes;
+        std::shared_ptr<PrefabStore> mpPrefabs;
         int mVersion = 0;
         int mCalls = 0; // Of components, that are being made right now
         bool mIsPlaying = false;
@@ -199,7 +252,10 @@ namespace objects
         bool mHasGoing = false;
     };
 
-    // A scene file as data. One that's open in the editor comes from there, with changes that haven't been saved.
+    // The prefabs named in what a scene file has in it, each once
+    std::vector<std::string> findPrefabs(const core::Data& objects);
+
+    // A scene or prefab file as data. One that's open in the editor comes from there, with changes that haven't been saved.
     core::Result<core::Data> readScene(const std::string& path);
     // For the editor: what readScene() gives for a path from now on, or nothing to go back to the file
     void setOpenScene(const std::string& path, const core::Data& data);

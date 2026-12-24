@@ -1,10 +1,12 @@
 #include "editor/Edits.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <utility>
 
 #include <core/Assert.h>
 
+#include "Files.h"
 #include "editor/Address.h"
 
 namespace editor
@@ -13,10 +15,66 @@ namespace editor
     using objects::Id;
     using objects::World;
 
+    namespace
+    {
+        // How far the lowest part of it and what's inside it is from its place, with nothing being as low as that
+        float findBottom(GameObject& object)
+        {
+            float lowest = 0.0f;
+            bool isFound = false;
+            for (const GameObject* pObject : World::list(object))
+            {
+                engine::Box box;
+                if (!pObject->findBox(box))
+                {
+                    continue;
+                }
+                for (int i = 0; i < 8; i++)
+                {
+                    const engine::Vector3 corner = { (i & 1) != 0 ? box.highest.x : box.lowest.x, (i & 2) != 0 ? box.highest.y : box.lowest.y, (i & 4) != 0 ? box.highest.z : box.lowest.z };
+                    const float y = engine::transform(corner, pObject->getPlace()).y - object.getWorldPosition().y;
+                    lowest = isFound ? std::min(lowest, y) : y;
+                    isFound = true;
+                }
+            }
+            CORE_ASSERT(isFound || lowest == 0.0f);
+            return lowest;
+        }
+
+        void standOn(GameObject& object, engine::Vector3 ground)
+        {
+            object.setWorldPlace(ground, object.getWorldTurn());
+            object.setWorldPlace(ground - engine::Vector3{ 0.0f, findBottom(object), 0.0f }, object.getWorldTurn());
+        }
+    }
+
+    std::optional<Edits::Start> makeStart(const std::string& path)
+    {
+        const std::filesystem::path file(path);
+        CORE_ASSERT(!path.empty());
+        for (const objects::ComponentType& type : objects::getComponentTypes())
+        {
+            const std::unique_ptr<objects::Component> pComponent = type.make();
+            objects::Properties values;
+            pComponent->visit(values);
+            const auto takes = [&path](const objects::Property& property) { return property.kind == objects::Property::Kind::FILE && !property.isList && hasEnding(path, property.hints.files); };
+            const auto it = std::find_if(values.getAll().begin(), values.getAll().end(), takes);
+            if (it != values.getAll().end())
+            {
+                Edits::Start start = { .name = file.stem().string(), .components = { type.name } };
+                start.values.set(it->name, path);
+                CORE_ASSERT(!start.name.empty());
+                return start;
+            }
+        }
+        return std::nullopt;
+    }
+
     void Edits::setWorld(World* pWorld)
     {
         if (pWorld != mpWorld)
         {
+            hideFile();
             mpWorld = pWorld;
             mHistory.clear();
         }
@@ -115,7 +173,7 @@ namespace editor
         {
             return nullptr;
         }
-        GameObject& object = mpWorld->add(start.name, find(start.parent));
+        GameObject& object = mpWorld->add(start.name, find(start.parent.isNone() ? findOutside() : start.parent));
         for (const std::string& type : start.components)
         {
             const objects::Component* pAdded = object.add(type);
@@ -127,15 +185,224 @@ namespace editor
         }
         if (start.ground.has_value())
         {
-            engine::Box box;
-            const float below = object.findBox(box) ? box.lowest.y : 0.0f;
-            object.setWorldPlace(*start.ground - engine::Vector3{ 0.0f, below, 0.0f }, object.getWorldTurn());
+            standOn(object, *start.ground);
+        }
+        noteAdded(object);
+        CORE_ASSERT(isChosen(object.getId()));
+        return &object;
+    }
+
+    void Edits::noteAdded(GameObject& object)
+    {
+        Ids all;
+        for (const GameObject* pObject : World::list(object))
+        {
+            all.push_back(pObject->getId());
         }
         const Ids ids = { object.getId() };
         const Ids chosenBefore = std::exchange(mChosen, ids);
-        mHistory.add({ .name = "Add " + object.getName(), .before = {}, .after = History::capture(*mpWorld, ids), .chosenBefore = chosenBefore, .chosenAfter = ids });
-        CORE_ASSERT(isChosen(object.getId()));
-        return &object;
+        mHistory.add({ .name = "Add " + object.getName(), .before = {}, .after = History::capture(*mpWorld, all), .chosenBefore = chosenBefore, .chosenAfter = ids });
+        mpWorld->noteChange();
+        CORE_ASSERT(!all.empty());
+    }
+
+    Id Edits::findOutside() const
+    {
+        const bool isPrefab = !mPrefab.empty() && mpWorld != nullptr && !mpWorld->getRoots().empty();
+        CORE_ASSERT(mpWorld != nullptr || !isPrefab);
+        return isPrefab ? mpWorld->getRoots().front()->getId() : Id();
+    }
+
+    std::string Edits::findProblem(const std::string& path) const
+    {
+        CORE_ASSERT(!path.empty());
+        if (mpWorld == nullptr)
+        {
+            return "there's no scene open";
+        }
+        if (!path.ends_with(".prefab"))
+        {
+            return makeStart(path).has_value() ? std::string() : "no component shows or plays " + path;
+        }
+        World world;
+        if (world.addPrefab(path) == nullptr)
+        {
+            return path + " couldn't be read";
+        }
+        const std::vector<std::string> needs = world.listPrefabs();
+        const bool isInside = !mPrefab.empty() && std::find(needs.begin(), needs.end(), mPrefab) != needs.end();
+        CORE_ASSERT(!needs.empty());
+        return isInside ? "a prefab can't have itself inside it" : std::string();
+    }
+
+    core::Result<Id> Edits::addFile(const std::string& path, Id parent, std::size_t place, std::optional<engine::Vector3> ground)
+    {
+        using Added = core::Result<Id>;
+        const std::string problem = findProblem(path);
+        if (!problem.empty())
+        {
+            return Added::failure(problem);
+        }
+        GameObject* pParent = find(parent.isNone() ? findOutside() : parent);
+        if (pParent == nullptr && !parent.isNone())
+        {
+            return Added::failure("what it was to go inside is no longer there");
+        }
+        hideFile();
+        GameObject& added = putFile(path, pParent);
+        if (ground.has_value())
+        {
+            standOn(added, *ground);
+        }
+        if (place != World::AT_END && !mpWorld->move(added, pParent, World::Keep::OWN_PLACE, place))
+        {
+            CORE_ASSERT(false);
+        }
+        noteAdded(added);
+        return added.getId();
+    }
+
+    GameObject& Edits::putFile(const std::string& path, GameObject* pParent)
+    {
+        const std::optional<Start> start = path.ends_with(".prefab") ? std::nullopt : makeStart(path);
+        GameObject* pMade = start.has_value() ? nullptr : mpWorld->addPrefab(path, pParent);
+        GameObject& added = pMade != nullptr ? *pMade : mpWorld->add(start.has_value() ? start->name : path, pParent);
+        CORE_ASSERT(start.has_value() || pMade != nullptr);
+        if (start.has_value())
+        {
+            objects::Component* pComponent = added.add(start->components.front());
+            CORE_ASSERT(pComponent != nullptr);
+            setValues(*pComponent, start->values);
+        }
+        return added;
+    }
+
+    Edits::Outcome Edits::showFile(const std::string& path, engine::Vector3 ground)
+    {
+        CORE_ASSERT(!path.empty());
+        if (path != mShownFile || (mShownProblem.empty() && find(mShown) == nullptr))
+        {
+            hideFile();
+            mShownFile = path;
+            mShownProblem = findProblem(path);
+            mShown = mShownProblem.empty() ? putFile(path, find(findOutside())).getId() : Id();
+        }
+        GameObject* pShown = find(mShown);
+        if (pShown == nullptr)
+        {
+            return Outcome::failure(mShownProblem);
+        }
+        standOn(*pShown, ground);
+        mpWorld->noteChange();
+        CORE_ASSERT(isShownFile(*pShown));
+        return true;
+    }
+
+    void Edits::hideFile()
+    {
+        if (GameObject* pShown = find(mShown))
+        {
+            mpWorld->remove(*pShown);
+            mpWorld->noteChange();
+        }
+        mShown = {};
+        mShownFile.clear();
+        mShownProblem.clear();
+        CORE_ASSERT(find(mShown) == nullptr);
+    }
+
+    bool Edits::isShownFile(const GameObject& object) const
+    {
+        const GameObject* pShown = find(mShown);
+        CORE_ASSERT(pShown == nullptr || !mShownFile.empty());
+        return pShown != nullptr && (pShown == &object || pShown->holds(object));
+    }
+
+    GameObject* Edits::findInstance(Id id) const
+    {
+        const GameObject* pObject = find(id);
+        CORE_ASSERT(pObject == nullptr || mpWorld != nullptr);
+        return pObject != nullptr ? mpWorld->findInstance(*pObject) : nullptr;
+    }
+
+    void Edits::changeAll(const std::string& name, GameObject& object, const std::function<void(GameObject&)>& act)
+    {
+        const Id id = object.getId();
+        const auto capture = [this, id]()
+        {
+            Ids ids;
+            for (const GameObject* pObject : World::list(*find(id)))
+            {
+                ids.push_back(pObject->getId());
+            }
+            return History::capture(*mpWorld, ids);
+        };
+        History::Step step = { .name = name, .before = capture(), .after = {}, .chosenBefore = mChosen, .chosenAfter = {} };
+        act(object);
+        CORE_ASSERT(find(id) != nullptr);
+        step.after = capture();
+        dropGone();
+        step.chosenAfter = mChosen;
+        mHistory.add(std::move(step));
+        mpWorld->noteChange();
+        CORE_ASSERT(mHistory.getRedo() == nullptr);
+    }
+
+    Edits::Outcome Edits::linkPrefab(Id id, const std::string& path)
+    {
+        GameObject* pObject = find(id);
+        CORE_ASSERT(!path.empty());
+        if (pObject == nullptr)
+        {
+            return Outcome::failure("it's no longer there");
+        }
+        CORE_ASSERT(!mpWorld->isPlaying());
+        changeAll("Make " + pObject->getName() + " a prefab", *pObject, [this, &path](GameObject& object) { mpWorld->linkPrefab(object, path); });
+        return true;
+    }
+
+    Edits::Outcome Edits::unlinkPrefab(Id id)
+    {
+        GameObject* pInstance = findInstance(id);
+        if (pInstance == nullptr)
+        {
+            return Outcome::failure("it isn't from a prefab");
+        }
+        changeAll("Unpack " + pInstance->getName(), *pInstance, [this](GameObject& object) { mpWorld->unlinkPrefab(object); });
+        CORE_ASSERT(find(pInstance->getId()) == pInstance);
+        CORE_ASSERT(pInstance->getPrefab().empty());
+        return true;
+    }
+
+    Edits::Outcome Edits::resetPrefab(Id id)
+    {
+        GameObject* pInstance = findInstance(id);
+        if (pInstance == nullptr || pInstance->isPrefabMissing() || mpWorld->findOriginal(*pInstance).isNothing())
+        {
+            return Outcome::failure(pInstance == nullptr ? "it isn't from a prefab" : pInstance->getPrefab() + " couldn't be read");
+        }
+        CORE_ASSERT(!pInstance->getPrefab().empty());
+        const auto reset = [this](GameObject& object)
+        {
+            const GameObject* pReset = mpWorld->resetPrefab(object);
+            CORE_ASSERT(pReset != nullptr);
+        };
+        changeAll("Revert " + pInstance->getName(), *pInstance, reset);
+        return true;
+    }
+
+    Edits::Outcome Edits::resetValue(Id id, std::string_view address)
+    {
+        GameObject* pObject = find(id);
+        CORE_ASSERT(!address.empty());
+        const core::Result<Address> read = pObject != nullptr ? readAddress(*pObject, address) : core::Result<Address>::failure("it's no longer there");
+        if (!read.isOk())
+        {
+            return Outcome::failure(read.getError());
+        }
+        const core::Data value = findOriginalValue(*pObject, read.getValue());
+        CORE_ASSERT(mpWorld != nullptr);
+        return value.isNothing() ? Outcome::failure(std::string(address) + " isn't from a prefab") : set({ id }, address, value);
     }
 
     Edits::Outcome Edits::remove(const Ids& ids)
@@ -144,6 +411,10 @@ namespace editor
         if (outermost.empty())
         {
             return Outcome::failure("nothing is chosen");
+        }
+        if (!mPrefab.empty() && outermost.front() == findOutside())
+        {
+            return Outcome::failure("a prefab needs its outermost object");
         }
         Ids all;
         for (const Id id : outermost)
@@ -172,6 +443,10 @@ namespace editor
         {
             return Outcome::failure("nothing is chosen");
         }
+        if (!mPrefab.empty() && outermost.front() == findOutside())
+        {
+            return Outcome::failure("a prefab can only have one outermost object");
+        }
         Ids copies;
         Ids all;
         for (const Id id : outermost)
@@ -192,7 +467,7 @@ namespace editor
     Edits::Outcome Edits::move(const Ids& ids, Id parent, std::size_t place)
     {
         const Ids outermost = getOutermost(ids);
-        GameObject* pParent = find(parent);
+        GameObject* pParent = find(parent.isNone() ? findOutside() : parent);
         if (pParent == nullptr && !parent.isNone())
         {
             return Outcome::failure("it's no longer there");
@@ -349,6 +624,7 @@ namespace editor
         {
             return {};
         }
+        mpWorld->readPrefabs(); // As one may be back that nothing was from before
         choose(isUndone ? pStep->chosenBefore : pStep->chosenAfter);
         mpWorld->noteChange();
         CORE_ASSERT(!pStep->name.empty());
@@ -357,11 +633,13 @@ namespace editor
 
     std::string Edits::undo()
     {
+        hideFile();
         return mpWorld != nullptr ? follow(mHistory.undo(*mpWorld), true) : std::string();
     }
 
     std::string Edits::redo()
     {
+        hideFile();
         return mpWorld != nullptr ? follow(mHistory.redo(*mpWorld), false) : std::string();
     }
 }

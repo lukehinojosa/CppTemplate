@@ -80,6 +80,27 @@ namespace editor
         CORE_ASSERT(isSaved());
     }
 
+    std::vector<core::Data*> History::listData(const std::vector<objects::Id>& except)
+    {
+        std::vector<core::Data*> list;
+        for (Step& step : mSteps)
+        {
+            CORE_ASSERT(!step.name.empty());
+            for (States* pStates : { &step.before, &step.after })
+            {
+                for (State& state : *pStates)
+                {
+                    if (std::find(except.begin(), except.end(), state.id) == except.end())
+                    {
+                        list.push_back(&state.data);
+                    }
+                }
+            }
+        }
+        CORE_ASSERT(!list.empty() || mSteps.empty() || !except.empty());
+        return list;
+    }
+
     void History::change(objects::World& world, const States& from, const States& to)
     {
         for (const State& state : from)

@@ -252,12 +252,29 @@ namespace renderer
     void useTarget(unsigned int target)
     {
         Device& gpu = device();
+        target = target == WINDOW ? gpu.windowStandIn : target;
         if (gpu.target == target || !CORE_ASSERT(findTarget(target) != nullptr))
         {
             return;
         }
         endPass();
         gpu.target = target;
+    }
+
+    void setWindowStandIn(unsigned int target)
+    {
+        Device& gpu = device();
+        if (!CORE_ASSERT(findTarget(target) != nullptr))
+        {
+            return;
+        }
+        const bool isInUse = gpu.target == gpu.windowStandIn;
+        gpu.windowStandIn = target;
+        if (isInUse)
+        {
+            useTarget(target);
+        }
+        CORE_ASSERT(gpu.windowStandIn == target);
     }
 
     unsigned int getTarget()

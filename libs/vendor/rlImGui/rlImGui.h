@@ -105,6 +105,13 @@ RLIMGUIAPI bool rlImGuiGetPointer(bool* present, float* x, float* y, bool* down,
 RLIMGUIAPI void rlImGuiAddIcons(void);
 
 /// <summary>
+/// CppTemplate addition: everything here is about one of two separate GUIs, 0 until told otherwise. The editor has one of
+/// its own beside the game's. Each is set up and shut down while it's the one in use.
+/// </summary>
+/// <param name="gui">0 or 1</param>
+RLIMGUIAPI void rlImGuiUseGui(int gui);
+
+/// <summary>
 /// CppTemplate addition: goes back to the mouse after rlImGuiSetPointer
 /// </summary>
 RLIMGUIAPI void rlImGuiUseMouse(void);

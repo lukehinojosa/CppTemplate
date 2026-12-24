@@ -6,7 +6,9 @@
 
 #include <core/Assert.h>
 
+#include "MouseLock.h"
 #include "Platform.h"
+#include "WindowStandIn.h"
 
 namespace engine
 {
@@ -21,6 +23,8 @@ namespace engine
     {
         bool gHasHand = false;
         int gTypingFrames = 0; // Left until the claim runs out
+        bool gIsMouseLocked = false; // As the game last asked
+        bool gIsMouseKeptFree = false;
 
         bool isMouse(Key key)
         {
@@ -82,7 +86,10 @@ namespace engine
 
     void setMousePosition(Vector2 position)
     {
-        SetMousePosition((int)position.x, (int)position.y);
+        const Vector2 corner = GetWindowStandInCorner();
+        const float scale = GetWindowStandInScale();
+        CORE_ASSERT(scale > 0.0f);
+        SetMousePosition((int)(position.x / scale + corner.x), (int)(position.y / scale + corner.y));
     }
 
     Vector2 getMouseMovement()
@@ -158,7 +165,8 @@ namespace engine
     void lockMouse(bool isLocked)
     {
         CORE_ASSERT(IsWindowReady());
-        if (isLocked)
+        gIsMouseLocked = isLocked;
+        if (isLocked && !gIsMouseKeptFree)
         {
             DisableCursor();
         }
@@ -170,7 +178,22 @@ namespace engine
 
     bool isMouseLocked()
     {
-        return IsCursorHidden();
+        return gIsMouseKeptFree ? gIsMouseLocked : IsCursorHidden();
+    }
+
+    void keepMouseFree(bool isKeptFree)
+    {
+        CORE_ASSERT(IsWindowReady());
+        if (isKeptFree == gIsMouseKeptFree)
+        {
+            return;
+        }
+        gIsMouseKeptFree = isKeptFree;
+        if (gIsMouseLocked)
+        {
+            lockMouse(true);
+        }
+        CORE_ASSERT(!isKeptFree || !gIsMouseLocked || !IsCursorHidden());
     }
 
     bool isMouseInWindow()

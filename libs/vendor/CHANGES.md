@@ -62,6 +62,14 @@ number of markers `libs/vendor/CMakeLists.txt` expects.
 otherwise. It's marked `// CppTemplate`. If a new release of raylib adds functions to `rlgl.h` and uses them, building
 with either of those fails to link until they're added to `libs/renderer/src`.
 
+**Why:** the editor runs a whole game inside part of its window, and the game asks raylib for the window's size, the
+mouse and the keyboard.
+
+**What:** the last line includes `rcore_standin.c`, a file of ours beside it. Between `BeginWindowStandIn` and
+`EndWindowStandIn`, raylib's own state says the window is only that part, and holds back keys, buttons and touches that
+aren't for the game. It uses the fields of `CORE` directly, so check it against a new release's. The include is marked
+`// CppTemplate`.
+
 ## raylib: `raylib/src/rmodels.c`
 
 **Why:** in a glTF file, only the bones place a mesh that has them. raylib also moved it by the node the mesh is in, so
@@ -84,5 +92,12 @@ them instead of calling `LoadTextureFromImage`.
 **Why:** the GUI is sized by the engine instead of the monitor's setting, can be pointed at by a hand in VR, and shares
 what's pointing at it with `libs/ui`.
 
-**What:** `rlImGuiSetScale`, `rlImGuiSetPointer`, `rlImGuiUseMouse`, `rlImGuiGetPointer` and `rlImGuiAddIcons`, and how
+The editor's GUI and that of the game inside it are apart, which `rlImGuiUseGui` switches between.
+
+**What:** `rlImGuiUseGui`, `rlImGuiSetScale`, `rlImGuiSetPointer`, `rlImGuiUseMouse`, `rlImGuiGetPointer` and `rlImGuiAddIcons`, and how
 the scale is used when drawing. The larger ones are marked `CppTemplate`.
+
+## Dear ImGui: `imgui/`
+
+Nothing is changed, but it's the docking version, `v1.92.2b-docking`, which the editor's windows need. Take the tag that
+ends in `-docking` when updating.

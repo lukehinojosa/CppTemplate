@@ -78,6 +78,11 @@ namespace engine::graphics
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
 
+    bool setWindowStandIn(unsigned int)
+    {
+        return false; // raylib draws to the window by itself here
+    }
+
     void compareDepthWhenRead(unsigned int depthTexture)
     {
         CORE_ASSERT(depthTexture != 0);

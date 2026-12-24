@@ -148,6 +148,8 @@ namespace renderer
     [[nodiscard]] bool isComplete(unsigned int target);
     // Draws go here from now on
     void useTarget(unsigned int target);
+    // What WINDOW means from now on, so that everything drawn to the window goes there instead. WINDOW puts it back.
+    void setWindowStandIn(unsigned int target);
     [[nodiscard]] unsigned int getTarget();
     // Copies the bottom left of one target to a place in another, blending its samples
     void copyTarget(unsigned int from, unsigned int to, const Region& place);

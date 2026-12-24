@@ -137,6 +137,7 @@ namespace renderer
 
         DrawState state;
         unsigned int target = WINDOW;
+        unsigned int windowStandIn = WINDOW; // See setWindowStandIn()
         std::array<unsigned int, MAX_TEXTURES> boundTextures{};
         std::array<Color, MAX_INPUTS> constantInputs{};
         unsigned int pushedShader = 0; // Whose values the commands have

@@ -39,6 +39,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
 | `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, tilemaps and sprites, saved games, translations, crash reports, fonts, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
+| `libs/editor/` | The editor: windows that dock, layouts, a console, and a view the game runs in. See [The editor](#the-editor). |
 | `libs/renderer/` | Direct3D 12 and Vulkan drawing, through SDL3 or our own Vulkan code, unless `TEMPLATE_GRAPHICS` is `opengl` |
 | `libs/core/` | Events, components, memory pools, config, timers |
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
@@ -698,6 +699,56 @@ On a computer, saving a file shows the change in the running game: models, level
 - A scene that made things out of a level or a map has to make them again: ask `mLevel.hasBeenEdited()` or `mMap.reloadIfEdited()` each frame, as the playground and the platformer do.
 - The build lists where those files are in `live_reload.txt` beside the game. Packages don't have it. `GameConfig::liveReload = false` turns it all off.
 
+## The editor
+
+`.\build.ps1 -Run -Editor` opens the game in the editor, on Windows and Linux. Each game has a second program for it, `<game>_editor`, made of the game's own code with the editor around it, so games need no changes and players' copies have none of it. Those of `app` and the playground are built with everything else; build the rest by name, such as `cmake --build --preset windows-debug-vulkan --target gallery_editor`.
+
+- **Play** (Ctrl+P) starts the game in the Game window and stops it again, as often as you like. **Pause** (Ctrl+Shift+P) holds it, still drawn, and **Step** (Ctrl+Alt+P) moves it on by one fixed step. These work while the game has the keyboard too. Escape gives the mouse back from a game that locked it.
+- The Game window can take a shape such as 16:9, or a size such as 1920x1080, which is shown smaller when there isn't room.
+- Drag a window by its tab to put it beside another, in a tab with it, or by itself. The Layout menu saves where everything is under a name. Layouts are files in `.editor/layouts`, which Git leaves out, and all of a project's games share them.
+- The Console has the game's log and its failed checks. The lines raylib writes for each file and mesh are under Options, "Show details".
+- Games run without VR there, and don't list settings for the window itself.
+- The Scene, Hierarchy, Inspector and Project windows only hold their places so far.
+- It needs `TEMPLATE_GRAPHICS` to be `vulkan` or `sdl3`. `-DTEMPLATE_BUILD_EDITOR=OFF` leaves it out, and `TEMPLATE_EDITORS` picks which are built with everything else.
+
+**A window of your own** is a class that draws with ImGui. Add its file in the game's `CMakeLists.txt` with `template_add_editor_windows(mygame editor/MusicWindow.cpp)`, which only the editor program gets:
+
+```cpp
+#include <editor/Editor.h>
+#include <imgui.h>
+
+class MusicWindow : public editor::Window
+{
+public:
+    MusicWindow() : Window("Music", "Audio/Music") {} // Its title, and where it is in the Windows menu
+
+    void onDraw() override
+    {
+        if (ImGui::Button("Play"))
+        {
+            getEditor().use("music play");
+        }
+    }
+
+    void onCommands(editor::Commands& commands) override
+    {
+        const auto play = [this](const core::Data&) -> core::Result<core::Data>
+        {
+            mIsPlaying = true;
+            return core::Data();
+        };
+        commands.add({ .name = "music play", .help = "Plays the song", .run = play, .menu = "Audio/Play" });
+    }
+
+private:
+    bool mIsPlaying = false;
+};
+
+const editor::AddWindow<MusicWindow> ADDED;
+```
+
+It docks and goes in layouts like the others. `onUpdate()` runs each frame even while it can't be seen, and `onSave()` and `onLoad()` keep what it should still know next time. Whatever the editor can do is a command, run by name from menus, shortcuts and buttons, so give a window's actions names the same way.
+
 ## Giving a game to players
 
 `.\build.ps1 -Package` makes one zip in `build\windows-package-vulkan\packages`, with the program, its files and the licences of what it's made with. It runs on computers with nothing else installed, without a console window. On Linux, `cmake --preset package-vulkan` and then `cmake --build --preset package-vulkan --target app_package` make a `.tar.gz`. `.\build.ps1 -Web -Package` makes a zip with an `index.html`, as sites such as itch.io ask for.
@@ -765,6 +816,7 @@ From PowerShell in the repo root:
 | `.\build.ps1 -Run -Sandbox` | Starts the sandbox example instead |
 | `.\build.ps1 -Run -Physics2D` | Starts the 2D physics example instead |
 | `.\build.ps1 -Run -Menus` | Starts the menus example instead |
+| `.\build.ps1 -Run -Editor` | Opens the game in the editor, also with `-Sandbox`, `-Physics2D` or `-Menus` |
 | `.\build.ps1 -Config Release` | Release build |
 | `.\build.ps1 -OpenGl` | Draws with OpenGL instead of Vulkan |
 | `.\build.ps1 -SkipTests` | Skips the unit tests |

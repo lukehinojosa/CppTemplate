@@ -18,7 +18,7 @@ MAX_FUNCTION_LINES = 60
 MIN_COUNTED_LINES = 10  # A function's lines, braces included, before it counts toward the assertion average
 MIN_ASSERTS = 2.0
 NOT_OURS = ("libs/vendor/", "tests/")
-NO_RAYLIB = ("app/", "examples/", "libs/engine/include/", "libs/video/")
+NO_RAYLIB = ("app/", "examples/", "libs/editor/", "libs/engine/include/", "libs/video/")
 RAYLIB = re.compile(r"(raylib|raymath|rlgl|rlImGui|engine/RaylibTypes)\.h$")
 KEYWORDS = {"if", "for", "while", "switch", "catch", "return", "sizeof", "do", "else", "noexcept", "alignas", "decltype"}
 

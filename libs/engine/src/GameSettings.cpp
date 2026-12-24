@@ -46,7 +46,7 @@ namespace engine
             return name + "_settings.json";
         }
 
-        [[maybe_unused]] void addFrameRates(Settings& settings, int usual)
+        void addFrameRates(Settings& settings, int usual)
         {
             std::vector<Settings::Option> options = { { SCREENS_OWN, "Match screen" } };
             int choice = 0;
@@ -137,15 +137,16 @@ namespace engine
 
     void Game::startSettings()
     {
-        CORE_ASSERT(!IsWindowReady());
+        CORE_ASSERT(IsWindowReady() == mIsHosted);
         CORE_ASSERT(!mConfig.title.empty());
         platform::setGameName(mConfig.maker, mConfig.title);
         mSettings.open(mConfig.keepsSettings ? makeFileName(mConfig.title) : std::string());
-        if (platform::canFillScreen())
+        const bool ownsWindow = !mIsHosted;
+        if (ownsWindow && platform::canFillScreen())
         {
             addWindowModes(mSettings, mConfig.windowMode);
         }
-        if constexpr (!core::IS_WEB && !core::IS_ANDROID)
+        if (ownsWindow && !core::IS_WEB && !core::IS_ANDROID)
         {
             addFrameRates(mSettings, mConfig.targetFps);
             mConfig.targetFps = readFrameRate(mSettings);
@@ -190,7 +191,7 @@ namespace engine
             {
                 monitors.push_back({ name, name });
             }
-            if (!monitors.empty())
+            if (!monitors.empty() && !mIsHosted)
             {
                 mSettings.addChoice(setting::MONITOR, std::move(monitors), 0);
             }
@@ -211,6 +212,10 @@ namespace engine
 
     void Game::applyWindow()
     {
+        if (mIsHosted)
+        {
+            return;
+        }
         const int monitor = mSettings.getChoice(setting::MONITOR);
         if (monitor != mUsedMonitor)
         {

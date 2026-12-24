@@ -69,6 +69,8 @@ add_library(engine STATIC
     src/GltfFile.cpp
     src/Headset.cpp
     src/HeadsetPanel.cpp
+    src/HostedGame.cpp
+    src/HostWindow.cpp
     src/Color.cpp
     src/Draw2D.cpp
     src/Draw3D.cpp

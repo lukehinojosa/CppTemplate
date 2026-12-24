@@ -120,6 +120,40 @@ function(template_finish_game target)
         endif()
     endif()
     template_package_game(${target})
+    if(TARGET editor)
+        template_make_editor(${target})
+    endif()
+endfunction()
+
+# Adds <game>_editor, which is the game's own code with the editor around it. The game itself is left as it is. Most
+# aren't built until asked for, as there's one for each game.
+function(template_make_editor target)
+    set(program ${target}_editor)
+    get_target_property(name ${target} TEMPLATE_NAME)
+    get_target_property(libraries ${target} LINK_LIBRARIES)
+    get_target_property(copies ${target} TEMPLATE_COPIES)
+    get_target_property(windows ${target} TEMPLATE_EDITOR_WINDOWS)
+    if(NOT windows)
+        set(windows "")
+    endif()
+    add_executable(${program} $<TARGET_OBJECTS:${target}> "${PROJECT_SOURCE_DIR}/libs/editor/start/Start.cpp" ${windows})
+    target_link_libraries(${program} PRIVATE editor ${libraries})
+    target_compile_definitions(${program} PRIVATE "EDITOR_GAME=\"${name}\"" "EDITOR_FOLDER=\"${PROJECT_SOURCE_DIR}/.editor\"")
+    target_include_directories(${program} PRIVATE "$<TARGET_PROPERTY:${target},INCLUDE_DIRECTORIES>")
+    template_set_warnings(${program})
+    template_name_functions(${program})
+    if(copies)
+        add_dependencies(${program} ${copies})
+    endif()
+    if(NOT target IN_LIST TEMPLATE_EDITORS)
+        set_target_properties(${program} PROPERTIES EXCLUDE_FROM_ALL ON)
+    endif()
+endfunction()
+
+# Windows that a game adds to the editor, each with an editor::AddWindow in its file. They're only in <game>_editor.
+function(template_add_editor_windows target)
+    list(TRANSFORM ARGN PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+    set_property(TARGET ${target} APPEND PROPERTY TEMPLATE_EDITOR_WINDOWS ${ARGN})
 endfunction()
 
 # Adds <game>_package, which makes one file to give to players, in packages/ in the build folder. Build it with the
@@ -238,6 +272,7 @@ function(template_add_data_dir target sourceDir name)
             JOB_POOL data_copies
         )
         add_dependencies(${target} ${target}_${name}_data)
+        set_property(TARGET ${target} APPEND PROPERTY TEMPLATE_COPIES ${target}_${name}_data)
     endif()
 endfunction()
 

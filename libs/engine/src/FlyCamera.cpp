@@ -7,6 +7,7 @@
 #include <raymath.h>
 
 #include "engine/Headset.h"
+#include "engine/Input.h"
 #include "engine/Touch.h"
 #include "core/Assert.h"
 
@@ -31,11 +32,11 @@ namespace engine
         bool imguiOwnsMouse = ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantCaptureMouse;
         if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) && !imguiOwnsMouse)
         {
-            DisableCursor();
+            lockMouse(true);
         }
         if (IsMouseButtonReleased(MOUSE_BUTTON_RIGHT))
         {
-            EnableCursor();
+            lockMouse(false);
         }
 
         if (stick.x != 0.0f || stick.y != 0.0f)
@@ -53,7 +54,7 @@ namespace engine
                                        slide.y / TOUCH_SPAN * reach };
             UpdateCameraPro(&camera, movement, { -look.x * lookSensitivity, -look.y * lookSensitivity, 0.0f }, 0.0f);
         }
-        if (!IsCursorHidden())
+        if (!isMouseLocked())
         {
             return;
         }

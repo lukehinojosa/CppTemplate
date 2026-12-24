@@ -4706,3 +4706,5 @@ const char *TextFormat(const char *text, ...)
     return currentBuffer;
 }
 #endif
+
+#include "rcore_standin.c" // CppTemplate: lets a game run inside part of the window

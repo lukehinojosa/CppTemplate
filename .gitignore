@@ -16,5 +16,8 @@ __pycache__/
 # Runtime files
 imgui.ini
 
+# Where the editor keeps its layouts
+.editor/
+
 # Local tooling
 .claude/

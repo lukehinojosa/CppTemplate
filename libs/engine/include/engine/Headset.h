@@ -136,6 +136,8 @@ namespace engine
         // player has just clicked something. The frame rate is for Quest apps and browsers, and 0 leaves it open.
         [[nodiscard]] bool start(HeadsetOrigin origin, float frameRate = 0.0f);
         void stop();
+        // Never starts after being told so, as when the window is something else's
+        void setAllowed(bool isAllowed) { mIsAllowed = isAllowed; }
 
         // Whether it's been started and hasn't been stopped or lost since. It may not be on anyone's head.
         [[nodiscard]] bool isStarted() const;
@@ -241,5 +243,6 @@ namespace engine
         double mCountedSeconds = 0.0; // Since the rate was last worked out
         int mCountedFrames = 0;
         bool mIsStarted = false;
+        bool mIsAllowed = true;
     };
 }

@@ -120,7 +120,7 @@ namespace renderer
             for (std::size_t i = 0; i < gpu.memory.size() && !isAlone; i++)
             {
                 const MemoryBlock& block = gpu.memory[i];
-                if (block.memory != VK_NULL_HANDLE && block.type == type && block.kind == kind && findGap(block, size, alignment, place))
+                if (block.memory != VK_NULL_HANDLE && !block.isAlone && block.type == type && block.kind == kind && findGap(block, size, alignment, place))
                 {
                     given = takeGap(i, place, size, alignment);
                     return true;
@@ -132,8 +132,23 @@ namespace renderer
             {
                 return false;
             }
+            gpu.memory[block - 1].isAlone = isAlone;
             given = takeGap(block - 1, 0, size, alignment);
             return true;
+        }
+
+        bool isEmpty(const MemoryBlock& block)
+        {
+            return block.memory != VK_NULL_HANDLE && block.gaps.size() == 1 && block.gaps[0].size == block.size;
+        }
+
+        // One empty block of each sort is kept, as whatever is freed is often made again at once
+        bool isSpare(const MemoryBlock& block)
+        {
+            const std::vector<MemoryBlock>& blocks = device().memory;
+            const auto isLikeIt = [&block](const MemoryBlock& other) { return &other != &block && other.type == block.type && other.kind == block.kind && !other.isAlone && isEmpty(other); };
+            CORE_ASSERT(!blocks.empty());
+            return std::any_of(blocks.begin(), blocks.end(), isLikeIt);
         }
     }
 
@@ -190,7 +205,7 @@ namespace renderer
             (next - 1)->size += next->size;
             block.gaps.erase(next);
         }
-        if (block.size != BLOCK_SIZE && block.gaps.size() == 1 && block.gaps[0].size == block.size)
+        if (isEmpty(block) && (block.isAlone || isSpare(block)))
         {
             gpu.vk.freeMemory(gpu.device, block.memory, nullptr);
             block = {};

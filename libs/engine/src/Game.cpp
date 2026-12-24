@@ -73,14 +73,36 @@ namespace engine
         shutdown();
     }
 
+    void Game::startSound()
+    {
+        CORE_ASSERT(IsWindowReady());
+        CORE_ASSERT(!mAudio.isReady());
+        mAudio.setMasterVolume(mConfig.masterVolume);
+        if (!mAudio.init())
+        {
+            TraceLog(LOG_INFO, "GAME: carrying on without sound");
+        }
+    }
+
+    void Game::startGui()
+    {
+        CORE_ASSERT(IsWindowReady());
+        rlImGuiSetup(true);
+        static std::string windowsFile; // ImGui keeps only where it is
+        windowsFile = platform::writableFolder() + (mIsHosted ? "imgui_hosted.ini" : "imgui.ini");
+        ImGui::GetIO().IniFilename = core::IS_WEB ? nullptr : windowsFile.c_str();
+        styleTools();
+        CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
+    }
+
     void Game::init()
     {
-        CORE_ASSERT(!IsWindowReady());
+        CORE_ASSERT(IsWindowReady() == mIsHosted);
         CORE_ASSERT(mConfig.fixedHz > 0.0);
         core::becomeMainThread();
         platform::enterGameFolder();
         startSettings();
-        if (mConfig.crashReports)
+        if (mConfig.crashReports && !mIsHosted)
         {
             startCrashReports({ mConfig.title, mConfig.version });
         }
@@ -90,20 +112,15 @@ namespace engine
             core::EventSystem::getInstance()->init();
             mOwnsEventSystem = true;
         }
-        openWindow();
+        if (!mIsHosted)
+        {
+            openWindow();
+        }
         if (mConfig.audio)
         {
-            mAudio.setMasterVolume(mConfig.masterVolume);
-            if (!mAudio.init())
-            {
-                TraceLog(LOG_INFO, "GAME: carrying on without sound");
-            }
+            startSound();
         }
-        rlImGuiSetup(true);
-        static std::string windowsFile; // ImGui keeps only where it is
-        windowsFile = platform::writableFolder() + "imgui.ini";
-        ImGui::GetIO().IniFilename = core::IS_WEB ? nullptr : windowsFile.c_str();
-        styleTools();
+        startGui();
         mGpuTimer.load();
         if (mConfig.liveReload)
         {
@@ -264,8 +281,26 @@ namespace engine
         // Clamped so a breakpoint or a dragged window doesn't trigger hundreds of catch-up steps
         const double frameDt = std::min(beginHeadsetFrame(), MAX_FRAME_SECONDS);
         mProfiler.lap("headset");
+        const int steps = advance(frameDt);
+        render(frameDt);
+        mHeadset.endFrame();
+        EndDrawing();
+        mProfiler.lap("present");
+
+        static const std::string NO_SCENE;
+        const Scene* pScene = mScenes.getCurrent();
+        mProfiler.endFrame(steps, pScene != nullptr ? pScene->getName() : NO_SCENE);
+    }
+
+    int Game::advance(double frameDt)
+    {
+        CORE_ASSERT(frameDt >= 0.0);
+        CORE_ASSERT(IsWindowReady());
         fitCanvas();
-        pollTouch(frameDt);
+        if (!mIsHosted) // Fingers are counted across the whole window
+        {
+            pollTouch(frameDt);
+        }
         mInput.update();
         updateSettings((float)frameDt);
         mProfiler.lap("input");
@@ -281,15 +316,25 @@ namespace engine
         mProfiler.lap("steps");
         updateGame(frameDt);
         updateSound((float)frameDt);
-        mProfiler.lap("update");
         adjustResolution();
+        mProfiler.lap("update");
+        return steps;
+    }
+
+    void Game::render(double frameDt)
+    {
+        CORE_ASSERT(frameDt >= 0.0);
+        CORE_ASSERT(IsWindowReady());
         mGpuTimer.begin();
         traceEchoes((float)frameDt);
         mScenes.renderOffscreen();
         onRenderOffscreen();
         mProfiler.lap("offscreen");
 
-        BeginDrawing();
+        if (!mIsHosted) // Whatever hosts it draws too, and there's only one of these for each frame
+        {
+            BeginDrawing();
+        }
         if (mHeadset.isShown())
         {
             drawInHeadset();
@@ -304,13 +349,6 @@ namespace engine
             mProfiler.lap("gui");
         }
         mGpuTimer.end();
-        mHeadset.endFrame();
-        EndDrawing();
-        mProfiler.lap("present");
-
-        static const std::string NO_SCENE;
-        const Scene* pScene = mScenes.getCurrent();
-        mProfiler.endFrame(steps, pScene != nullptr ? pScene->getName() : NO_SCENE);
     }
 
     double Game::beginHeadsetFrame()
@@ -361,9 +399,9 @@ namespace engine
         // What suited the window says nothing about the headset, whose first frames are often late
         resetResolution(FRAMES_TO_SETTLE);
         startRates();
-        if (core::IS_WEB)
+        if (core::IS_WEB || mIsHosted)
         {
-            return; // The browser runs the frames either way
+            return; // The browser, or what hosts it, runs the frames either way
         }
         if (mConfig.targetFps > 0)
         {
@@ -1015,7 +1053,10 @@ namespace engine
         mSoundRays.unload();
         mAudio.shutdown();
         rlImGuiShutdown();
-        CloseWindow();
+        if (!mIsHosted)
+        {
+            CloseWindow();
+        }
 
         if (mOwnsEventSystem)
         {

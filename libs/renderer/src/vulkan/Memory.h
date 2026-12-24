@@ -43,6 +43,7 @@ namespace renderer
         unsigned char* pData = nullptr;
         std::uint32_t type = 0;
         MemoryKind kind = MemoryKind::BUFFER;
+        bool isAlone = false; // Made for one thing, and freed along with it
         std::vector<Gap> gaps; // In order
     };
 

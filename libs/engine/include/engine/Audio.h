@@ -68,6 +68,8 @@ namespace engine
         [[nodiscard]] bool init();
         void shutdown();
         [[nodiscard]] bool isReady() const { return mReady; }
+        // Leaves the device open at the end, for the next game in the same program, as opening it takes about a second
+        void setKeepsDevice(bool keepsDevice) { mKeepsDevice = keepsDevice; }
 
         // Each sound gets `voices` copies sharing one buffer, so rapid repeats overlap instead of cutting off
         [[nodiscard]] bool loadSound(const std::string& name, const std::string& path, int voices = 4);
@@ -130,5 +132,6 @@ namespace engine
         float mMusicLevel = 1.0f;
         std::array<float, SOUND_GROUPS> mLevels = { 1.0f, 1.0f, 1.0f, 1.0f };
         bool mReady = false;
+        bool mKeepsDevice = false;
     };
 }

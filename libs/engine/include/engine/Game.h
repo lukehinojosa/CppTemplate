@@ -162,14 +162,20 @@ namespace engine
         double getTime() const { return mTime; }
 
     private:
+        friend class HostedGame; // Runs it inside something else, such as the editor
         friend class Scene;
 
         void init();
         void openWindow();
+        void startSound();
+        void startGui();
         void showIcon();
         // What was asked of every controller goes to the headset's as well
         void rumbleHands();
         void frame();
+        // Everything up to drawing, returning how many fixed steps that took
+        int advance(double frameDt);
+        void render(double frameDt);
 
         // In GameSettings.cpp
         void startSettings();
@@ -272,5 +278,6 @@ namespace engine
         double mTime = 0.0;
         bool mShouldQuit = false;
         bool mOwnsEventSystem = false;
+        bool mIsHosted = false; // The window is something else's
     };
 }

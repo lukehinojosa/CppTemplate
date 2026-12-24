@@ -190,6 +190,11 @@ namespace engine
         {
             return true;
         }
+        if (!mIsAllowed)
+        {
+            TraceLog(LOG_INFO, "HEADSET: there's no VR inside the editor yet, so run the game by itself for that");
+            return false;
+        }
         mpDevice = makeHeadsetDevice();
         if (mpDevice == nullptr)
         {

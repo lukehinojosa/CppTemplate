@@ -39,6 +39,9 @@ namespace engine::graphics
     // Blends the samples of its bottom left corner into another framebuffer, at a place counted from the bottom left
     void copySmoothTarget(const SmoothTarget& from, unsigned int framebuffer, Part size, int x, int y);
 
+    // Everything drawn to the window goes here instead until this is called with nothing. False where it can't.
+    [[nodiscard]] bool setWindowStandIn(unsigned int framebuffer);
+
     // Reading this depth texture gives how much of a spot is lit instead of a depth, smoothed between texels
     void compareDepthWhenRead(unsigned int depthTexture);
 

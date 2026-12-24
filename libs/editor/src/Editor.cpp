@@ -1,0 +1,551 @@
+#include "editor/Editor.h"
+
+#include <algorithm>
+#include <array>
+#include <deque>
+#include <utility>
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+#include <imgui_internal.h>
+#include <misc/cpp/imgui_stdlib.h>
+
+#include <core/Assert.h>
+#include <engine/Input.h>
+#include <engine/Storage.h>
+#include <engine/Tools.h>
+
+#include "ConsoleWindow.h"
+#include "DefaultLayout.h"
+#include "EmptyWindow.h"
+#include "GameWindow.h"
+#include "Look.h"
+#include "Menu.h"
+
+namespace editor
+{
+    namespace
+    {
+        constexpr const char* GAME_TITLE = "Game";
+        constexpr const char* DOCKS = "Docks";
+        constexpr std::array<std::string_view, 6> OPEN_AT_FIRST = { "Hierarchy", "Scene", GAME_TITLE, "Project", "Console", "Inspector" };
+        constexpr float BUTTON_WIDTH = 34.0f;
+
+        bool drawIcon(const char* pIcon, const char* pTip, bool isOn, bool isEnabled)
+        {
+            CORE_ASSERT(pIcon != nullptr);
+            CORE_ASSERT(pTip != nullptr);
+            ImGui::BeginDisabled(!isEnabled);
+            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(isOn ? ImGuiCol_ButtonActive : ImGuiCol_Button));
+            const bool isClicked = ImGui::Button(pIcon, { BUTTON_WIDTH, 0.0f });
+            ImGui::PopStyleColor();
+            ImGui::EndDisabled();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+            {
+                ImGui::SetTooltip("%s", pTip);
+            }
+            return isClicked;
+        }
+    }
+
+    Editor::Editor(Settings settings) : mSettings(std::move(settings)), mLayouts(mSettings.folder + "/layouts")
+    {
+        CORE_ASSERT(!mSettings.game.empty());
+        CORE_ASSERT(!mSettings.folder.empty());
+    }
+
+    Editor::~Editor()
+    {
+        CORE_ASSERT(!mPlayer.isPlaying());
+    }
+
+    void Editor::run(const engine::GameMaker& makeGame)
+    {
+        CORE_ASSERT(makeGame != nullptr);
+        if (!open())
+        {
+            engine::logWarning("EDITOR: couldn't open a window");
+            return;
+        }
+        mPlayer.open(makeGame);
+        // Bounded: ends when the editor is told to close
+        while (!mIsClosing && !mHost.isClosing())
+        {
+            updateFrame();
+            mHost.beginFrame();
+            drawFrame();
+            mHost.endFrame();
+        }
+        saveState();
+        mPlayer.close();
+        CORE_ASSERT(!mPlayer.isPlaying());
+        engine::setLogListener(nullptr);
+        mWindows.clear();
+        mHost.close();
+    }
+
+    bool Editor::open()
+    {
+        CORE_ASSERT(mWindows.empty());
+        engine::setLogListener(&mLog);
+        engine::HostWindow::Settings window;
+        window.title = mSettings.game + " - Editor";
+        if (!mHost.open(window))
+        {
+            engine::setLogListener(nullptr);
+            return false;
+        }
+        styleEditor();
+        addCommands();
+        makeWindows();
+        loadState();
+        CORE_ASSERT(find(GAME_TITLE) != nullptr);
+        return true;
+    }
+
+    void Editor::makeWindows()
+    {
+        mWindows.push_back(std::make_unique<EmptyWindow>("Scene", "Scene", "The scene from a camera of your own, with handles to move things by. Still to be made."));
+        mWindows.push_back(std::make_unique<GameWindow>());
+        mWindows.push_back(std::make_unique<EmptyWindow>("Hierarchy", "Hierarchy", "Every object in the scene. Still to be made."));
+        mWindows.push_back(std::make_unique<EmptyWindow>("Inspector", "Inspector", "The parts of what's chosen, to look at and change. Still to be made."));
+        mWindows.push_back(std::make_unique<EmptyWindow>("Inspector (Debug)", "Inspector (Debug)", "The same as the Inspector, with what a part usually keeps to itself. Still to be made."));
+        mWindows.push_back(std::make_unique<EmptyWindow>("Project", "Project", "The project's files. Still to be made."));
+        mWindows.push_back(std::make_unique<ConsoleWindow>());
+        mWindows.push_back(std::make_unique<EmptyWindow>("Project Settings", "Project Settings", "What the game starts with. Still to be made."));
+        for (const WindowMaker& makeWindow : getWindowMakers())
+        {
+            std::unique_ptr<Window> pWindow = makeWindow();
+            if (CORE_ASSERT(pWindow != nullptr) && CORE_ASSERT(find(pWindow->getTitle()) == nullptr))
+            {
+                mWindows.push_back(std::move(pWindow));
+            }
+        }
+        for (const std::unique_ptr<Window>& pWindow : mWindows)
+        {
+            pWindow->mpEditor = this;
+            pWindow->onCommands(mCommands);
+        }
+    }
+
+    Window* Editor::find(std::string_view title) const
+    {
+        const auto it = std::find_if(mWindows.begin(), mWindows.end(), [title](const std::unique_ptr<Window>& pWindow) { return pWindow->getTitle() == title; });
+        return it != mWindows.end() ? it->get() : nullptr;
+    }
+
+    void Editor::show(Window& window)
+    {
+        CORE_ASSERT(window.mpEditor == this);
+        window.mIsOpen = true;
+        window.mIsWanted = true;
+    }
+
+    void Editor::use(std::string_view command, const core::Data& given)
+    {
+        CORE_ASSERT(!command.empty());
+        const core::Result<core::Data> result = mCommands.run(command, given);
+        CORE_ASSERT(result.isOk() || !result.getError().empty());
+        if (!result.isOk())
+        {
+            engine::logWarning("EDITOR: %s", result.getError().c_str());
+        }
+    }
+
+    core::Data Editor::describeLayout() const
+    {
+        CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
+        core::Data layout = core::Data::makeGroup();
+        core::Data open = core::Data::makeList();
+        for (const std::unique_ptr<Window>& pWindow : mWindows)
+        {
+            if (pWindow->isOpen())
+            {
+                open.add(pWindow->getTitle());
+            }
+        }
+        layout.set("open", std::move(open));
+        layout.set("places", ImGui::SaveIniSettingsToMemory());
+        CORE_ASSERT(layout.has("places"));
+        return layout;
+    }
+
+    void Editor::useLayout(const core::Data& layout)
+    {
+        const core::Data& open = layout.get("open");
+        const std::string places = layout.get("places").getText();
+        mNeedsFirstLayout = places.empty() || open.getCount() == 0;
+        mNextPlaces = mNeedsFirstLayout ? std::string() : places;
+        for (const std::unique_ptr<Window>& pWindow : mWindows)
+        {
+            const bool isUsual = std::find(OPEN_AT_FIRST.begin(), OPEN_AT_FIRST.end(), pWindow->getTitle()) != OPEN_AT_FIRST.end();
+            pWindow->mIsOpen = mNeedsFirstLayout && isUsual;
+        }
+        for (std::size_t i = 0; i < open.getCount(); i++)
+        {
+            if (Window* pWindow = find(open.at(i).getText()))
+            {
+                pWindow->mIsOpen = true;
+            }
+        }
+        CORE_ASSERT(mNeedsFirstLayout == mNextPlaces.empty());
+    }
+
+    void Editor::loadState()
+    {
+        const core::Result<core::Data> read = engine::readData(mSettings.folder + "/state.json");
+        const core::Data state = read.isOk() ? read.getValue() : core::Data::makeGroup();
+        useLayout(state.get("layout"));
+        for (const std::unique_ptr<Window>& pWindow : mWindows)
+        {
+            pWindow->onLoad(state.get("windows").get(pWindow->getTitle()));
+        }
+        CORE_ASSERT(!mWindows.empty());
+    }
+
+    void Editor::saveState() const
+    {
+        core::Data windows = core::Data::makeGroup();
+        for (const std::unique_ptr<Window>& pWindow : mWindows)
+        {
+            core::Data data = core::Data::makeGroup();
+            pWindow->onSave(data);
+            if (data.getCount() > 0)
+            {
+                windows.set(pWindow->getTitle(), std::move(data));
+            }
+        }
+        core::Data state = core::Data::makeGroup();
+        state.set("layout", describeLayout());
+        state.set("windows", std::move(windows));
+        CORE_ASSERT(state.getCount() == 2);
+        if (!engine::writeText(mSettings.folder + "/state.json", state.write()))
+        {
+            engine::logWarning("EDITOR: couldn't write to %s, so the windows won't be where they are now next time", mSettings.folder.c_str());
+        }
+    }
+
+    void Editor::updateFrame()
+    {
+        GameWindow* pGame = static_cast<GameWindow*>(find(GAME_TITLE));
+        if (!CORE_ASSERT(pGame != nullptr))
+        {
+            return;
+        }
+        const bool wasPlaying = mPlayer.getState() == Player::State::PLAYING;
+        const bool isLetGo = wasPlaying && pGame->getArea().hasKeys && engine::isKeyPressed(engine::Key::ESCAPE);
+        mPlayer.update(pGame->getArea());
+        if (isLetGo && mPlayer.isPlaying() && engine::isMouseLocked()) // The game would have let go itself if it does so with Escape
+        {
+            pGame->releaseInput();
+        }
+        if (!wasPlaying && mPlayer.getState() == Player::State::PLAYING)
+        {
+            pGame->takeInput();
+        }
+        mLog.update();
+        for (const std::unique_ptr<Window>& pWindow : mWindows)
+        {
+            pWindow->onUpdate(ImGui::GetIO().DeltaTime);
+        }
+        if (!mNextPlaces.empty())
+        {
+            ImGui::LoadIniSettingsFromMemory(mNextPlaces.c_str(), mNextPlaces.size());
+            mNextPlaces.clear();
+        }
+        // The editor would show the cursor again while the game has the mouse locked
+        ImGuiIO& io = ImGui::GetIO();
+        const bool isLocked = mPlayer.getState() == Player::State::PLAYING && pGame->getArea().hasKeys && engine::isMouseLocked();
+        const ImGuiConfigFlags noCursor = ImGuiConfigFlags_NoMouseCursorChange;
+        io.ConfigFlags = isLocked ? io.ConfigFlags | noCursor : io.ConfigFlags & ~noCursor;
+        CORE_ASSERT(mNextPlaces.empty());
+    }
+
+    void Editor::drawFrame()
+    {
+        CORE_ASSERT(!mWindows.empty());
+        CORE_ASSERT(find(GAME_TITLE) != nullptr);
+        runShortcuts();
+        drawMenus();
+        drawToolbar();
+        drawStatus();
+        drawDocks();
+        static_cast<GameWindow*>(find(GAME_TITLE))->forgetInput(); // Until it's drawn, if it is
+        for (const std::unique_ptr<Window>& pWindow : mWindows)
+        {
+            drawWindow(*pWindow);
+        }
+        drawNaming();
+    }
+
+    void Editor::drawDocks()
+    {
+        const ImGuiID docks = ImGui::GetID(DOCKS);
+        const ImVec2 size = ImGui::GetMainViewport()->WorkSize;
+        CORE_ASSERT(docks != 0);
+        CORE_ASSERT(mNextPlaces.empty());
+        if (mNeedsFirstLayout && size.x > 0.0f && size.y > 0.0f)
+        {
+            arrangeWindows(docks, size);
+            mNeedsFirstLayout = false;
+        }
+        ImGui::DockSpaceOverViewport(docks);
+    }
+
+    void Editor::drawWindow(Window& window)
+    {
+        if (!window.mIsOpen)
+        {
+            return;
+        }
+        CORE_ASSERT(window.mpEditor == this);
+        CORE_ASSERT(!window.getTitle().empty());
+        if (window.mIsWanted)
+        {
+            ImGui::SetNextWindowFocus();
+            window.mIsWanted = false;
+        }
+        ImGuiWindowClass kind;
+        kind.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoCloseButton; // Each tab has its own
+        ImGui::SetNextWindowClass(&kind);
+        ImGui::SetNextWindowSize({ 460.0f, 340.0f }, ImGuiCond_FirstUseEver);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, window.isEdgeless() ? ImVec2(0.0f, 0.0f) : ImGui::GetStyle().WindowPadding);
+        const ImGuiWindowFlags flags = window.isEdgeless() ? ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse : ImGuiWindowFlags_None;
+        const bool isSeen = ImGui::Begin(window.getTitle().c_str(), &window.mIsOpen, flags);
+        ImGui::PopStyleVar();
+        if (isSeen)
+        {
+            window.onDraw();
+        }
+        ImGui::End();
+    }
+
+    void Editor::drawMenus()
+    {
+        if (!ImGui::BeginMainMenuBar())
+        {
+            return;
+        }
+        std::string chosen; // Run once the menus are done with, as it may add to them
+        for (const Command& command : mCommands.getAll())
+        {
+            if (command.menu.empty())
+            {
+                continue;
+            }
+            const char* pShortcut = command.shortcut != 0 ? ImGui::GetKeyChordName(command.shortcut) : nullptr;
+            const bool isOn = command.isOn != nullptr && command.isOn();
+            if (drawMenuItem({ command.menu, pShortcut, isOn, Commands::canRun(command), command.startsSection }))
+            {
+                chosen = command.name;
+            }
+        }
+        for (const std::unique_ptr<Window>& pWindow : mWindows)
+        {
+            const std::string path = "Windows/" + pWindow->getPlace();
+            if (drawMenuItem({ path, nullptr, pWindow->isOpen(), true, false }))
+            {
+                core::Data given = core::Data::makeGroup();
+                given.set("title", pWindow->getTitle());
+                use(pWindow->isOpen() ? "window close" : "window open", given);
+            }
+        }
+        if (ImGui::BeginMenu("Layout"))
+        {
+            drawLayoutMenu();
+            ImGui::EndMenu();
+        }
+        ImGui::EndMainMenuBar();
+        if (!chosen.empty())
+        {
+            use(chosen);
+        }
+        CORE_ASSERT(!mWindows.empty());
+    }
+
+    void Editor::drawLayoutMenu()
+    {
+        core::Data given = core::Data::makeGroup();
+        const std::vector<std::string> names = mLayouts.getNames();
+        if (ImGui::MenuItem("Default"))
+        {
+            use("layout reset");
+        }
+        for (const std::string& name : names)
+        {
+            if (ImGui::MenuItem(name.c_str()))
+            {
+                given.set("name", name);
+                use("layout load", given);
+            }
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem("Save as..."))
+        {
+            mIsNaming = true;
+            mNewName.clear();
+        }
+        if (ImGui::BeginMenu("Delete", !names.empty()))
+        {
+            for (const std::string& name : names)
+            {
+                if (ImGui::MenuItem(name.c_str()))
+                {
+                    given.set("name", name);
+                    use("layout delete", given);
+                }
+            }
+            ImGui::EndMenu();
+        }
+        CORE_ASSERT(given.isGroup());
+    }
+
+    void Editor::drawNaming()
+    {
+        constexpr const char* TITLE = "Save layout";
+        if (mIsNaming)
+        {
+            ImGui::OpenPopup(TITLE);
+            mIsNaming = false;
+        }
+        const ImVec2 middle = ImGui::GetMainViewport()->GetCenter();
+        ImGui::SetNextWindowPos(middle, ImGuiCond_Appearing, { 0.5f, 0.5f });
+        if (!ImGui::BeginPopupModal(TITLE, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
+        {
+            return;
+        }
+        if (ImGui::IsWindowAppearing())
+        {
+            ImGui::SetKeyboardFocusHere();
+        }
+        ImGui::SetNextItemWidth(260.0f);
+        const bool isEntered = ImGui::InputTextWithHint("##name", "Its name", &mNewName, ImGuiInputTextFlags_EnterReturnsTrue);
+        const bool isFine = Layouts::isNameFine(mNewName);
+        ImGui::BeginDisabled(!isFine);
+        const bool isSaved = ImGui::Button("Save") || (isEntered && isFine);
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        const bool isLeft = ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape);
+        if (isSaved)
+        {
+            CORE_ASSERT(isFine);
+            core::Data given = core::Data::makeGroup();
+            given.set("name", mNewName);
+            use("layout save", given);
+        }
+        if (isSaved || isLeft)
+        {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
+    void Editor::drawToolbar()
+    {
+        const float height = ImGui::GetFrameHeight() + 8.0f;
+        const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking;
+        CORE_ASSERT(height > 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 8.0f, 4.0f });
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImGui::GetStyleColorVec4(ImGuiCol_MenuBarBg));
+        if (ImGui::BeginViewportSideBar("##toolbar", ImGui::GetMainViewport(), ImGuiDir_Up, height, flags))
+        {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("%s", mSettings.game.c_str());
+            ImGui::SameLine();
+            drawPlayButtons();
+            const float width = 110.0f;
+            ImGui::SameLine(ImGui::GetWindowWidth() - width - 8.0f);
+            ImGui::SetNextItemWidth(width);
+            if (ImGui::BeginCombo("##layout", "Layout"))
+            {
+                drawLayoutMenu();
+                ImGui::EndCombo();
+            }
+        }
+        ImGui::End();
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(2);
+    }
+
+    void Editor::drawPlayButtons()
+    {
+        const float gap = 2.0f;
+        const bool isPlaying = mPlayer.isPlaying();
+        CORE_ASSERT(isPlaying || !mPlayer.isPaused());
+        CORE_ASSERT(ImGui::GetWindowWidth() > 0.0f);
+        ImGui::SetCursorPosX((ImGui::GetWindowWidth() - BUTTON_WIDTH * 3.0f - gap * 2.0f) / 2.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { gap, 4.0f });
+        if (drawIcon(isPlaying ? ICON_FA_STOP : ICON_FA_PLAY, isPlaying ? "Stop (Ctrl+P)" : "Play (Ctrl+P)", isPlaying, true))
+        {
+            use(isPlaying ? "play stop" : "play start");
+        }
+        ImGui::SameLine();
+        if (drawIcon(ICON_FA_PAUSE, mPlayer.isPaused() ? "Carry on (Ctrl+Shift+P)" : "Pause (Ctrl+Shift+P)", mPlayer.isPaused(), isPlaying))
+        {
+            use("play pause");
+        }
+        ImGui::SameLine();
+        if (drawIcon(ICON_FA_FORWARD_STEP, "One step (Ctrl+Alt+P)", false, isPlaying))
+        {
+            use("play step");
+        }
+        ImGui::PopStyleVar();
+    }
+
+    void Editor::drawStatus()
+    {
+        const float height = ImGui::GetTextLineHeight() + 8.0f;
+        const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking;
+        CORE_ASSERT(height > 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 8.0f, 4.0f });
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImGui::GetStyleColorVec4(ImGuiCol_MenuBarBg));
+        if (ImGui::BeginViewportSideBar("##status", ImGui::GetMainViewport(), ImGuiDir_Down, height, flags))
+        {
+            const std::string state = getName(mPlayer.getState());
+            const float width = ImGui::CalcTextSize(state.c_str()).x;
+            const std::deque<LogKeeper::Line>& lines = mLog.getLines();
+            const auto it = std::find_if(lines.rbegin(), lines.rend(), [](const LogKeeper::Line& line) { return line.level != engine::LogLevel::DETAIL; });
+            if (it != lines.rend())
+            {
+                const LogKeeper::Line& last = *it;
+                const ImVec4 plain = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+                const std::string first = last.text.substr(0, last.text.find('\n'));
+                ImGui::PushStyleColor(ImGuiCol_Text, last.level == engine::LogLevel::FAILURE ? FAILURE_COLOR : last.level == engine::LogLevel::WARNING ? WARNING_COLOR : plain);
+                ImGui::PushClipRect(ImGui::GetWindowPos(), { ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - width - 24.0f, ImGui::GetWindowPos().y + height }, true);
+                ImGui::TextUnformatted(first.c_str());
+                ImGui::PopClipRect();
+                ImGui::PopStyleColor();
+                if (ImGui::IsItemClicked())
+                {
+                    show(*find("Console"));
+                }
+            }
+            ImGui::SameLine(ImGui::GetWindowWidth() - width - 8.0f);
+            ImGui::TextColored(mPlayer.isPlaying() ? PLAYING_COLOR : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), "%s", state.c_str());
+        }
+        ImGui::End();
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(2);
+    }
+
+    void Editor::runShortcuts()
+    {
+        const bool isForGame = static_cast<GameWindow*>(find(GAME_TITLE))->getArea().hasKeys;
+        std::string chosen;
+        for (const Command& command : mCommands.getAll())
+        {
+            const bool canUse = command.shortcut != 0 && (command.worksInGame || !isForGame) && Commands::canRun(command);
+            if (canUse && ImGui::Shortcut(command.shortcut, ImGuiInputFlags_RouteGlobal | ImGuiInputFlags_RouteOverActive))
+            {
+                chosen = command.name;
+            }
+        }
+        if (!chosen.empty())
+        {
+            CORE_ASSERT(mCommands.find(chosen) != nullptr);
+            use(chosen);
+        }
+    }
+}

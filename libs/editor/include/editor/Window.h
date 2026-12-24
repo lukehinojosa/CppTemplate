@@ -1,0 +1,73 @@
+#pragma once
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <core/Data.h>
+
+namespace editor
+{
+    class Commands;
+    class Editor;
+
+    // A window of the editor. Make a class from this, draw in it with ImGui, and add it with AddWindow. It can then be
+    // docked, put in a tab and kept in layouts like the editor's own.
+    class Window
+    {
+    public:
+        // Its title, which no other window can have, and where it is in the Windows menu, such as "Audio/Music"
+        Window(std::string title, std::string place);
+        virtual ~Window() = default;
+        Window(const Window&) = delete;
+        Window& operator=(const Window&) = delete;
+
+        const std::string& getTitle() const { return mTitle; }
+        const std::string& getPlace() const { return mPlace; }
+
+        // Each frame that it can be seen
+        virtual void onDraw() = 0;
+        // Each frame, seen or not
+        virtual void onUpdate(float /*dt*/) {}
+        // Once, as the editor starts, to add what it can be told to do, such as "music play"
+        virtual void onCommands(Commands& /*commands*/) {}
+        // What it should still know the next time the editor starts
+        virtual void onSave(core::Data& /*data*/) const {}
+        virtual void onLoad(const core::Data& /*data*/) {}
+
+        [[nodiscard]] bool isOpen() const { return mIsOpen; }
+        // Whether what's inside goes right up to its edges
+        [[nodiscard]] bool isEdgeless() const { return mIsEdgeless; }
+
+    protected:
+        // From onCommands() on
+        Editor& getEditor() const;
+
+        bool mIsEdgeless = false;
+
+    private:
+        friend class Editor;
+
+        std::string mTitle;
+        std::string mPlace;
+        Editor* mpEditor = nullptr;
+        bool mIsOpen = false;
+        bool mIsWanted = false; // In front, and with the keyboard
+    };
+
+    using WindowMaker = std::function<std::unique_ptr<Window>()>;
+
+    // Those of games and libraries, which add them before main() starts
+    std::vector<WindowMaker>& getWindowMakers();
+
+    // Adds a window to the editor, by being in one of its files: const editor::AddWindow<MusicWindow> ADDED;
+    template<typename T> class AddWindow
+    {
+    public:
+        AddWindow()
+        {
+            getWindowMakers().push_back([]() -> std::unique_ptr<Window> { return std::make_unique<T>(); });
+        }
+    };
+}

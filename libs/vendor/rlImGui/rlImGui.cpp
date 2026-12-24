@@ -75,6 +75,42 @@ struct GuiPointer
 };
 static GuiPointer Pointer;
 
+// CppTemplate addition: all of the above for the GUI that isn't in use
+struct GuiState
+{
+    ImGuiMouseCursor cursor = ImGuiMouseCursor_COUNT;
+    ImGuiContext* context = nullptr;
+    bool focused = false;
+    bool control = false;
+    bool shift = false;
+    bool alt = false;
+    bool super = false;
+    float scale = 1.0f;
+    GuiPointer pointer;
+};
+static GuiState OtherGui;
+static int CurrentGui = 0;
+
+void rlImGuiUseGui(int gui)
+{
+    if (gui == CurrentGui)
+        return;
+
+    const GuiState now = { CurrentMouseCursor, GlobalContext, LastFrameFocused, LastControlPressed, LastShiftPressed, LastAltPressed, LastSuperPressed, GuiScale, Pointer };
+    CurrentMouseCursor = OtherGui.cursor;
+    GlobalContext = OtherGui.context;
+    LastFrameFocused = OtherGui.focused;
+    LastControlPressed = OtherGui.control;
+    LastShiftPressed = OtherGui.shift;
+    LastAltPressed = OtherGui.alt;
+    LastSuperPressed = OtherGui.super;
+    GuiScale = OtherGui.scale;
+    Pointer = OtherGui.pointer;
+    OtherGui = now;
+    CurrentGui = gui;
+    ImGui::SetCurrentContext(GlobalContext);
+}
+
 // internal only functions
 bool rlImGuiIsControlDown() { return IsKeyDown(KEY_RIGHT_CONTROL) || IsKeyDown(KEY_LEFT_CONTROL); }
 bool rlImGuiIsShiftDown() { return IsKeyDown(KEY_RIGHT_SHIFT) || IsKeyDown(KEY_LEFT_SHIFT); }

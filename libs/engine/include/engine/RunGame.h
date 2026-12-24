@@ -1,7 +1,10 @@
 #pragma once
 
 #include <memory>
+#include <type_traits>
 #include <utility>
+
+#include "GameHost.h"
 
 namespace engine
 {
@@ -13,6 +16,11 @@ namespace engine
     template<typename T, typename... Args>
     void runGame(Args&&... args)
     {
+        if (GameHost* pHost = getGameHost())
+        {
+            pHost->run([... kept = std::decay_t<Args>(args)]() -> std::unique_ptr<Game> { return std::make_unique<T>(kept...); });
+            return;
+        }
         // Not on main's stack, which goes away in the browser, where run() never returns
         static std::unique_ptr<T> pGame;
         pGame = std::make_unique<T>(std::forward<Args>(args)...);

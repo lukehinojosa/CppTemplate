@@ -182,7 +182,10 @@ namespace engine
         {
             return true;
         }
-        InitAudioDevice();
+        if (!IsAudioDeviceReady())
+        {
+            InitAudioDevice();
+        }
         mReady = IsAudioDeviceReady();
         if (mReady)
         {
@@ -204,7 +207,10 @@ namespace engine
         mFieldSound.stop();
         mField.stopAll();
         unloadAll();
-        CloseAudioDevice();
+        if (!mKeepsDevice)
+        {
+            CloseAudioDevice();
+        }
         mReady = false;
     }
 

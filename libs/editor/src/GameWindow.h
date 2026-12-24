@@ -1,0 +1,45 @@
+#pragma once
+
+#include <engine/HostedGame.h>
+
+#include "editor/Window.h"
+
+struct ImVec2;
+
+namespace editor
+{
+    class Player;
+
+    // Shows the game as the player will see it, and passes on what's done over it
+    class GameWindow : public Window
+    {
+    public:
+        GameWindow();
+
+        void onDraw() override;
+        void onCommands(Commands& commands) override;
+        void onSave(core::Data& data) const override;
+        void onLoad(const core::Data& data) override;
+
+        // Where it was the last time it was drawn, and what's for the game right now
+        const engine::GameArea& getArea() const { return mArea; }
+        // What's pressed goes to the game from now on
+        void takeInput();
+        // It no longer does, and a locked mouse is let go of, until the game is clicked
+        void releaseInput();
+        // Before each frame, as it isn't drawn while another tab covers it
+        void forgetInput();
+
+    private:
+        void drawBar(Player& player);
+        void drawPicture(const Player& player);
+        void drawFacts(const Player& player, const ImVec2& corner) const;
+        // How large the game's picture is in a space of this many pixels
+        void fitPicture(float width, float height);
+
+        engine::GameArea mArea;
+        int mShape = 0; // Of those in the .cpp
+        bool mShowsFacts = false;
+        bool mIsReleased = true;
+    };
+}

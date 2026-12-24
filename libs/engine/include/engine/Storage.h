@@ -19,7 +19,9 @@ namespace engine
 
     // A text file that came with the game, such as "assets/words.yaml", from any thread. Empty when it isn't there.
     std::string readText(const std::string& path);
-    // The same for JSON
+    // To anywhere on a computer, making the folder if it isn't there. If it fails, what was there before stays.
+    [[nodiscard]] bool writeText(const std::string& path, const std::string& text);
+    // The same as readText() for JSON
     core::Result<core::Data> readData(const std::string& path);
     // The path of a file named inside another, counted from that one's folder
     std::string findBeside(const std::string& path, const std::string& name);

@@ -1,6 +1,8 @@
 #include "engine/Storage.h"
 
+#include <climits>
 #include <filesystem>
+#include <system_error>
 
 #include <raylib.h>
 
@@ -37,6 +39,33 @@ namespace engine
         UnloadFileData(pBytes);
         CORE_ASSERT(text.size() == (std::size_t)size);
         return text;
+    }
+
+    bool writeText(const std::string& path, const std::string& text)
+    {
+        if (!CORE_ASSERT(!path.empty()) || !CORE_ASSERT(text.size() <= (std::size_t)INT_MAX))
+        {
+            return false;
+        }
+        std::error_code error;
+        const std::filesystem::path folder = std::filesystem::path(path).parent_path();
+        if (!folder.empty())
+        {
+            std::filesystem::create_directories(folder, error);
+        }
+        // Written next to the old one, which it then replaces whole, so being cut off halfway can't lose both
+        const std::string unfinished = path + ".new";
+        std::string copy = text; // SaveFileData asks for data it could change, though it doesn't
+        if (error || !SaveFileData(unfinished.c_str(), copy.data(), (int)copy.size()))
+        {
+            return false;
+        }
+        std::filesystem::rename(unfinished, path, error);
+        if (error)
+        {
+            TraceLog(LOG_WARNING, "STORAGE: couldn't replace %s", path.c_str());
+        }
+        return !error;
     }
 
     core::Result<core::Data> readData(const std::string& path)

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -16,6 +17,7 @@
 #include "Platform.h"
 #include "core/Assert.h"
 #include "core/Platform.h"
+#include "engine/LogListener.h"
 #include "engine/Storage.h"
 
 namespace engine
@@ -38,6 +40,18 @@ namespace engine
             return NAMES[isKnown ? (std::size_t)level : 0];
         }
 
+        std::atomic<LogListener*>& getListener()
+        {
+            static std::atomic<LogListener*> pListener = nullptr;
+            return pListener;
+        }
+
+        LogLevel toLogLevel(int level)
+        {
+            CORE_ASSERT(level >= 0);
+            return level >= LOG_ERROR ? LogLevel::FAILURE : level == LOG_WARNING ? LogLevel::WARNING : level == LOG_INFO ? LogLevel::INFO : LogLevel::DETAIL;
+        }
+
         void keepLine(int level, const char* pFormat, va_list values)
         {
             std::array<char, 1024> line{};
@@ -47,6 +61,10 @@ namespace engine
             CORE_ASSERT(pLevel != nullptr);
             getCrashNotes().addLine(pLevel, line.data());
             platform::printLog(level, pLevel, line.data());
+            if (LogListener* pListener = getListener().load())
+            {
+                pListener->onLine(toLogLevel(level), line.data());
+            }
             if (level == LOG_FATAL && !core::IS_ANDROID)
             {
                 std::exit(EXIT_FAILURE); // As raylib does, with nothing left to carry on with
@@ -104,6 +122,11 @@ namespace engine
                 std::filesystem::remove(std::filesystem::path(place).concat(pEnd), error);
             }
         }
+    }
+
+    void setLogListener(LogListener* pListener)
+    {
+        getListener().store(pListener);
     }
 
     void startCrashReports(const CrashSettings& settings)

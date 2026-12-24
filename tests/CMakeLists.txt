@@ -70,6 +70,13 @@ template_precompile(tests)
 # To check the smooth skin as it's made, before its limbs are folded back
 target_include_directories(tests PRIVATE ${CMAKE_SOURCE_DIR}/libs/creatures/src)
 
+if(TARGET editor)
+    target_sources(tests PRIVATE
+        EditorTests.cpp
+    )
+    target_link_libraries(tests PRIVATE editor)
+endif()
+
 if(TARGET net_sockets)
     target_link_libraries(tests PRIVATE net_sockets)
 endif()

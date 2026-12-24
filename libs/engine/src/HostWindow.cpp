@@ -1,0 +1,115 @@
+#include "engine/HostWindow.h"
+
+#include <algorithm>
+
+#include <imgui.h>
+#include <raylib.h>
+#include <rlImGui.h>
+
+#include <core/Assert.h>
+#include <core/Threads.h>
+
+#include "Platform.h"
+#include "ToolLook.h"
+#include "engine/CrashReports.h"
+#include "engine/Touch.h"
+
+namespace engine
+{
+    namespace
+    {
+        constexpr int OWN_GUI = 1; // Games have the first; see rlImGuiUseGui()
+        constexpr double HIDDEN_SECONDS = 1.0 / 60.0; // Between frames while it's minimized
+    }
+
+    HostWindow::~HostWindow()
+    {
+        CORE_ASSERT(!mIsOpen);
+    }
+
+    bool HostWindow::open(const Settings& settings)
+    {
+        if (!CORE_ASSERT(!IsWindowReady()) || !CORE_ASSERT(settings.width > 0 && settings.height > 0))
+        {
+            return false;
+        }
+        core::becomeMainThread();
+        platform::enterGameFolder();
+        startCrashReports({ settings.title, settings.version });
+        SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT | FLAG_WINDOW_ALWAYS_RUN);
+        listenForTouch();
+        platform::prepareWindow();
+        InitWindow(settings.width, settings.height, settings.title.c_str());
+        if (!IsWindowReady())
+        {
+            return false;
+        }
+        platform::finishWindow();
+        SetExitKey(KEY_NULL);
+        if (settings.isMaximized)
+        {
+            MaximizeWindow();
+            PollInputEvents(); // So the first frame already has the new size
+        }
+        rlImGuiUseGui(OWN_GUI);
+        rlImGuiSetup(true);
+        ImGuiIO& io = ImGui::GetIO();
+        io.IniFilename = nullptr; // Whoever opened it keeps its layouts
+        io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+        styleTools();
+        mIsOpen = true;
+        return true;
+    }
+
+    void HostWindow::close()
+    {
+        if (!mIsOpen)
+        {
+            return;
+        }
+        CORE_ASSERT(IsWindowReady());
+        rlImGuiUseGui(OWN_GUI);
+        rlImGuiShutdown();
+        rlImGuiUseGui(0);
+        if (IsAudioDeviceReady()) // Left open by the games
+        {
+            CloseAudioDevice();
+        }
+        CloseWindow();
+        mIsOpen = false;
+        CORE_ASSERT(!IsWindowReady());
+    }
+
+    bool HostWindow::isClosing() const
+    {
+        return WindowShouldClose();
+    }
+
+    void HostWindow::beginFrame()
+    {
+        if (!CORE_ASSERT(mIsOpen))
+        {
+            return;
+        }
+        mScale = std::clamp(GetWindowScaleDPI().x, 1.0f, 4.0f);
+        BeginDrawing();
+        ClearBackground(BLACK);
+        rlImGuiSetScale(mScale);
+        rlImGuiBegin();
+        CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
+    }
+
+    void HostWindow::endFrame()
+    {
+        if (!CORE_ASSERT(mIsOpen))
+        {
+            return;
+        }
+        rlImGuiEnd();
+        EndDrawing();
+        if (IsWindowMinimized()) // There's no screen to wait for then
+        {
+            WaitTime(HIDDEN_SECONDS);
+        }
+    }
+}

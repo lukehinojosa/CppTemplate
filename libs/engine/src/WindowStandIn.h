@@ -1,0 +1,13 @@
+#pragma once
+
+#include <raylib.h>
+
+// Our addition to raylib, in libs/vendor/raylib/src/rcore_standin.c: part of the window passes for all of it
+extern "C"
+{
+    void ResetWindowStandIn();
+    void BeginWindowStandIn(int x, int y, int width, int height, float scale, double frameTime, bool hasKeys, bool hasMouse);
+    void EndWindowStandIn();
+    Vector2 GetWindowStandInCorner();
+    float GetWindowStandInScale();
+}

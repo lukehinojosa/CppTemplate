@@ -1,7 +1,7 @@
 #include "Platform.h"
+#include "engine/Storage.h"
 
 #include <algorithm>
-#include <climits>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -400,25 +400,7 @@ namespace engine::platform
 
     bool saveText(const std::string& name, const std::string& text)
     {
-        if (!CORE_ASSERT(text.size() <= (std::size_t)INT_MAX))
-        {
-            return false;
-        }
-        // Written next to the old one, which it then replaces whole, so being cut off halfway can't lose both
-        const std::string path = pathFor(name);
-        const std::string unfinished = path + ".new";
-        std::string copy = text; // SaveFileData asks for data it could change, though it doesn't
-        if (!SaveFileData(unfinished.c_str(), copy.data(), (int)copy.size()))
-        {
-            return false;
-        }
-        std::error_code error;
-        std::filesystem::rename(unfinished, path, error);
-        if (error)
-        {
-            TraceLog(LOG_WARNING, "STORAGE: couldn't replace %s", path.c_str());
-        }
-        return !error;
+        return writeText(pathFor(name), text);
     }
 
     std::string loadText(const std::string& name)

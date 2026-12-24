@@ -81,6 +81,13 @@ namespace engine::graphics
         renderer::useTarget(renderer::WINDOW);
     }
 
+    bool setWindowStandIn(unsigned int framebuffer)
+    {
+        CORE_ASSERT(renderer::isOpen());
+        renderer::setWindowStandIn(framebuffer);
+        return true;
+    }
+
     void compareDepthWhenRead(unsigned int depthTexture)
     {
         CORE_ASSERT(depthTexture != 0);

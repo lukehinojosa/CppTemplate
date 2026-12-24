@@ -35,6 +35,10 @@ namespace engine::openxr
         // Takes the next picture for each eye
         // Changing which pictures are in use costs a headset that fills in frames one of them, so then only the largest are
         [[nodiscard]] bool open(Targets& targets, const EyeDetail& detail, bool isFilling);
+        // How large the headset asks for an eye to be drawn
+        Vector2 getUsualSize(std::size_t eye) const;
+        // How many rows an eye's whole target has, of which only some may be in use
+        int getRows(std::size_t eye) const;
         // Which part of its target to draw an eye in, in pixels from the top left
         Rectangle getArea(std::size_t eye) const;
         // Smooths what was drawn into those pictures, and gives the left one to look at until they're released
@@ -66,6 +70,7 @@ namespace engine::openxr
             core::FixedVector<unsigned int, MAX_IMAGES> framebuffers; // One around each of its textures
             DrawTarget draw; // Drawn into first, then copied to the headset's, unless both eyes are drawn at once
             unsigned int depth = 0; // For when they are
+            int rows = 0; // Of what's drawn into, whether that's these or the headset's
             int samples = 0; // What the framebuffers were made for then
             Foveation foveation = Foveation::NONE;
             XrRect2Di part{}; // How much of the picture is in use

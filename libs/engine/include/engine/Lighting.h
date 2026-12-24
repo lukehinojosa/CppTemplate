@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <optional>
@@ -22,6 +23,7 @@
 #include "Reflections.h"
 #include "Shader.h"
 #include "TextureHandle.h"
+#include "View.h"
 
 namespace engine
 {
@@ -242,10 +244,12 @@ namespace engine
         // Follows rays of light for whatever is on in rays, with drawSolids and a view as in renderNooks(). Call it after
         // renderShadows() and before renderReflections(). It does nothing with none on, or where rays can't be followed.
         // Things out of sight can still be met, so skip only what getCasterFrustum() can't see.
+        // Game::getDrawnViews() gives the views: one for a window, or one for each of a headset's eyes, which then share what
+        // rays find wherever they see the same spot.
         template<class DrawFn>
-        void renderRays(const View& view, DrawFn drawSolids)
+        void renderRays(const ViewList& views, DrawFn drawSolids)
         {
-            askForGuides(view);
+            std::for_each(views.begin(), views.end(), [this](const View& view) { askForGuides(view); });
             if (!rays.isAny())
             {
                 mRays.rest();
@@ -257,10 +261,14 @@ namespace engine
             }
             drawSolids();
             endGathering();
-            if (beginRays(view))
+            mRays.forget();
+            for (std::size_t i = 0; i < views.size() && i < Rays::MOST_EYES; i++)
             {
-                drawSolids();
-                endRays(view);
+                if (beginRays(views[i], i))
+                {
+                    drawSolids();
+                    endRays(views[i]);
+                }
             }
         }
 
@@ -351,7 +359,7 @@ namespace engine
         [[nodiscard]] Fog getThinnestFog() const;
         [[nodiscard]] bool beginGathering();
         void endGathering();
-        [[nodiscard]] bool beginRays(const View& view);
+        [[nodiscard]] bool beginRays(const View& view, std::size_t eye);
         void endRays(const View& view);
         void addPaths(const View& view);
         // Which of the lights that are picked get their shadows from rays that are smoothed, by what's most important

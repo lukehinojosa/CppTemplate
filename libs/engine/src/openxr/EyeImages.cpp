@@ -169,6 +169,7 @@ namespace engine::openxr
         {
             matchRows(eye.draw.getPart(mostWide, mostHigh).id);
         }
+        eye.rows = mAreTogether ? eye.height : mostHigh;
         eye.part.extent.width = std::clamp((int)std::round(wide * detail.scale), 1, mostWide);
         eye.part.extent.height = std::clamp((int)std::round(high * detail.scale), 1, mostHigh);
         // In the middle, where foveation is sharpest, and as headsets on computers differ on which way up they count.
@@ -218,6 +219,21 @@ namespace engine::openxr
         mAreOpen = true;
         CORE_ASSERT(targets[0].id != 0);
         return true;
+    }
+
+    Vector2 EyeImages::getUsualSize(std::size_t eye) const
+    {
+        CORE_ASSERT(eye < Headset::NUM_EYES);
+        const Eye& used = getEye(eye);
+        CORE_ASSERT(used.width > 0 && used.highest > 0.0f);
+        return { std::round((float)used.width / used.highest), std::round((float)used.height / used.highest) };
+    }
+
+    int EyeImages::getRows(std::size_t eye) const
+    {
+        CORE_ASSERT(eye < Headset::NUM_EYES);
+        CORE_ASSERT(getEye(eye).rows > 0);
+        return getEye(eye).rows;
     }
 
     Rectangle EyeImages::getArea(std::size_t eye) const

@@ -13,12 +13,20 @@ Texture2D bakedMap : register(t1, space2);
 SamplerState bakedMapSampler : register(s1, space2);
 Texture2D solidMap : register(t2, space2);
 SamplerState solidMapSampler : register(s2, space2);
+Texture2D sharedMap : register(t3, space2);
+SamplerState sharedMapSampler : register(s3, space2);
+Texture2D otherMap : register(t4, space2);
+SamplerState otherMapSampler : register(s4, space2);
+Texture2D solidOtherMap : register(t5, space2);
+SamplerState solidOtherMapSampler : register(s5, space2);
 
 cbuffer Uniforms : register(b0, space3)
 {
 #include "eye_values.hlsli"
     float2 texel;
-    float2 bouncePad2;
+    float isSharing;
+    float bouncePad2;
+    float4x4 toOther;
 #include "light_values.hlsli"
 };
 
@@ -27,6 +35,8 @@ cbuffer Uniforms : register(b0, space3)
 #include "rays.hlsli"
 #include "ray_light.hlsli"
 #include "ray_screen.hlsli"
+#include "ray_seen.hlsli"
+#include "ray_shared.hlsli"
 
 float3 followBounces(float3 from, float3 direction, inout uint chance)
 {
@@ -71,6 +81,11 @@ float4 main(PictureVertex input) : SV_Target0
         return float4(0.0, 0.0, 0.0, 1.0);
     }
     const float3 place = getPlace(input.place);
+    if (isShared(input.place))
+    {
+        float trust;
+        return readOther(place, solid.xyz, trust);
+    }
     const uint2 pixel = (uint2)input.clipPosition.xy;
     uint chance = startChance(pixel, (uint)raySeed + 7u);
     const float3 direction = pickAround(solid.xyz, getSpread(pixel, 31, raySeed));

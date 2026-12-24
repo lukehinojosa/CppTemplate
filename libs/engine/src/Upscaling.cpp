@@ -398,6 +398,7 @@ namespace engine
         mView.target.texture.width = mWidth;
         mView.target.texture.height = mHeight;
         mView.area = { 0.0f, 0.0f, (float)mWidth, (float)mHeight };
+        mView.rowsFromTop = 0;
         mView.finer = 1.0f / scale;
         mShift = findNextShift();
         mView.shift = mShift;

@@ -609,7 +609,7 @@ namespace engine
         CORE_ASSERT(mSources[0] == SUN_SOURCE || mSources[0] == NO_SOURCE);
     }
 
-    bool Lighting::beginRays(const View& view)
+    bool Lighting::beginRays(const View& view, std::size_t eye)
     {
         CORE_ASSERT(!mIsCasting);
         for (int i = 0; i < 4; i++)
@@ -637,7 +637,7 @@ namespace engine
         }
         const std::array<Shader*, 4> shaders = { &mSolidShaders.plain, &mSolidShaders.instanced, &mSolidShaders.animated, &mHoledSolid };
         uploadWind(mSolidShaders.instanced);
-        mIsCasting = mRays.beginSolids(view, shaders);
+        mIsCasting = mRays.beginSolids(view, shaders, eye);
         mIsFacing = mIsCasting;
         mCasterFrustum = Frustum(view.view * view.projection);
         return mIsCasting;
@@ -651,10 +651,11 @@ namespace engine
         mIsFacing = false;
         mAround = hasBakedLight() ? pBakedLight->measure(view.position) : makeCube(surroundings);
         graphics::followRays(true);
+        mRays.findShared();
         mRays.fillGuides();
         if (hasRayShadows())
         {
-            pickSources(view.position);
+            pickSources(view.head); // The same for both of a headset's eyes, which share them
             uploadTo(mRays.getShadowShader(), view);
             // The shader knows lamps by their place among those picked
             const Candidates picked = pickLights(lights, view.position, std::clamp(lightsAtOnce, 0, MOST_LIGHTS));
@@ -1039,7 +1040,7 @@ namespace engine
         }
         bindShadows();
         graphics::followRays(mHasRays && rays.isAny());
-        mRays.bind(RAY_MAP_SLOT);
+        mRays.bind(RAY_MAP_SLOT, view);
         mNooks.bind(NOOK_MAP_SLOT);
         mReflections.bind(REFLECTION_MAP_SLOT);
         if (hasBakedLight())

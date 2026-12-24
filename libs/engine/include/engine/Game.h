@@ -147,8 +147,9 @@ namespace engine
         FieldOfView& getFieldOfView() { return mFieldOfView; }
         // What getCamera() sees in the whole window, for Lighting::renderNooks(). Empty in a headset.
         View getMainView() const;
-        // The same at the resolution the player chose, for Lighting::renderRays(), as following rays takes longest of all
-        View getDrawnView() const;
+        // What's about to be drawn, for Lighting::renderRays(): the window, or each of a headset's eyes. It's at the resolution
+        // the player chose for rays, as following them takes longest of all. Empty where they can't be followed in a headset.
+        ViewList getDrawnViews();
         // What it is until the player chooses a level themselves; see setting::QUALITY
         void setQuality(const Quality& quality);
         // What the 3D scene is drawn at right now, which Quality::autoResolution changes
@@ -215,6 +216,7 @@ namespace engine
         void drawWorld(const View& view, bool isEye);
         // Whether to stay sharp until the headset starts filling in frames
         [[nodiscard]] bool isWaitingForFilling();
+        View getDrawnView() const;
         void drawInHeadset();
         void drawViews(std::size_t first, std::size_t last, bool areEyes);
         // What the headset's left eye sees, filling the window
@@ -246,6 +248,7 @@ namespace engine
         ResolutionScaler mScaler;
         FrameRatePicker mRatePicker;
         SceneTarget mSceneTarget;
+        float mEyeRayScale = 1.0f; // The part of the resolution that rays have followed so far
         std::array<Upscaling, Headset::NUM_EYES> mUpscalings; // One for each eye, or the first for the window
         std::array<bool, Headset::NUM_EYES> mAreUpscaled{}; // Of the views in the list
         bool mWasUpscaling = false;

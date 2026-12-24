@@ -8,6 +8,8 @@ Texture2D depthMap : register(t1, space2);
 SamplerState depthMapSampler : register(s1, space2);
 Texture2D solidMap : register(t2, space2);
 SamplerState solidMapSampler : register(s2, space2);
+Texture2D sharedMap : register(t3, space2);
+SamplerState sharedMapSampler : register(s3, space2);
 
 cbuffer Uniforms : register(b0, space3)
 {
@@ -15,6 +17,8 @@ cbuffer Uniforms : register(b0, space3)
     float2 texel;
     float reach; // In pixels
     float isBounced;
+    float isSharing; // With the other eye, whose light is already smooth
+    float3 smoothPad;
 };
 
 #include "ray_screen.hlsli"
@@ -25,7 +29,9 @@ float4 main(PictureVertex input) : SV_Target0
 #ifdef HAS_RAYS
     const float4 middle = texture0.SampleLevel(texture0Sampler, input.place, 0.0);
     const float4 solid = readSolid(input.place);
-    if (solid.w <= 0.0)
+    // Light that only just came into view is still grainy, even when the other eye shares it
+    const bool isSettled = isBounced <= 0.0 || middle.a > 24.0;
+    if (solid.w <= 0.0 || (isSharing > 0.0 && isSettled && sharedMap.SampleLevel(sharedMapSampler, input.place, 0.0).r > 0.9))
     {
         return middle;
     }

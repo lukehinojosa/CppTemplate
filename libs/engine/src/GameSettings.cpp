@@ -266,6 +266,7 @@ namespace engine
             quality.sharpening = mConfig.quality.sharpening;
             quality.rays = mConfig.quality.rays;
             quality.rayReconstruction = mConfig.quality.rayReconstruction;
+            quality.eyeRays = mConfig.quality.eyeRays;
             mSettings.setUsual(setting::RESOLUTION, quality.resolution);
         }
         mUsedLevel = level;

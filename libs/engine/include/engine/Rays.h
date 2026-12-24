@@ -28,10 +28,12 @@ namespace engine
     };
 
     // Follows rays from everything on the screen, for Lighting. Few rays a frame make a grainy picture, so it's blended
-    // over time and then with its neighbours.
+    // over time and then with its neighbours. A headset's right eye takes what the left one found wherever both see the
+    // same spot, and only has rays of its own for the rest.
     class Rays
     {
     public:
+        static constexpr std::size_t MOST_EYES = 2;
         static constexpr std::size_t MOST_SOURCES = 8; // That cast shadows at once: the sun, and seven lamps
 
         Rays();
@@ -42,12 +44,15 @@ namespace engine
         void unload();
         // Gives back the memory for its pictures, until it's used again
         void rest();
-        void moveOrigin(Vector3 by) { mBefore = makeTranslation(by) * mBefore; }
+        void moveOrigin(Vector3 by);
         [[nodiscard]] RayScene& getScene() { return *mpScene; }
 
         // Between these, draw everything solid as that view sees it, with these shaders. False when there's no view.
-        [[nodiscard]] bool beginSolids(const View& view, std::span<Shader* const> shaders);
+        // The left eye, or the only one, is 0 and comes first. What's traced after that is for the same eye.
+        [[nodiscard]] bool beginSolids(const View& view, std::span<Shader* const> shaders, std::size_t eye = 0);
         void endSolids();
+        // Finds what a right eye can take from the left one. Comes next, once rays can be followed.
+        void findShared();
 
         // Each needs the lights sent to its shader first. The sources are lamps' numbers, -1 for the sun and -2 for none.
         [[nodiscard]] Shader& getShadowShader() { return mShadows; }
@@ -60,13 +65,11 @@ namespace engine
         void fillGuides();
 
         // Whether an upscaler cleans up what's shown in this view
-        [[nodiscard]] bool areRaw(const View& view) const { return mpGuides != nullptr && areFor(view); }
-        // Whether it's for this view, rather than for another player's
-        [[nodiscard]] bool areFor(const View& view) const;
+        [[nodiscard]] bool areRaw(const View& view) const { return mpGuides != nullptr && findEye(view) != nullptr; }
         void upload(Shader& shader, const View& view) const;
-        // To four slots from this one on
-        void bind(int slot) const;
-        void forget() { mIsReady = false; }
+        // What was found for this view, if anything, to four slots from this one on
+        void bind(int slot, const View& view) const;
+        void forget();
         // Starts the shadows again, as they'd be mixed up with other lights'
         void forgetShadows();
 
@@ -84,7 +87,26 @@ namespace engine
         static constexpr std::size_t BOUNCES = 2; // Where those are kept, after two lots of shadows
         static constexpr std::size_t FINDINGS = 3;
 
+        // What's kept for each eye
+        struct Eye
+        {
+            std::array<TargetHandle, 2> solids{}; // Which way things face, for this frame and the last
+            std::array<Finding, FINDINGS> findings;
+            View view;
+            Matrix before{}; // From the world to the last frame's picture
+            std::size_t now = 0; // Which of each two is for this frame
+            unsigned int solidFrames = 0; // Since the pictures were made
+            bool isReady = false;
+            bool hasSolidsBefore = false;
+        };
+
+        // Null when it's another player's, say
+        const Eye* findEye(const View& view) const;
         [[nodiscard]] bool fit(int width, int height);
+        [[nodiscard]] bool fitEye(Eye& eye) const;
+        [[nodiscard]] bool loadShaders();
+        static void freeEye(Eye& eye);
+        void bindShared(Shader& shader, const Finding& other) const;
         void freeTargets();
         void run(const Shader& shader, const TargetHandle& picture, const TargetHandle& to) const;
         void settle(Finding& finding, bool isBounced);
@@ -97,17 +119,14 @@ namespace engine
         Shader mSmoothen;
         Shader mGuide;
         RayGuides* mpGuides = nullptr; // While an upscaler cleans up after this
-        std::array<TargetHandle, 2> mSolids{}; // Which way things face, for this frame and the last
-        std::array<Finding, FINDINGS> mFindings;
+        Shader mShare;
+        std::array<Eye, MOST_EYES> mEyes;
+        std::size_t mEye = 0; // The one that's being done
         TargetHandle mRaw{};
         TargetHandle mSpare{};
-        View mView;
-        Matrix mBefore{}; // From the world to the last frame's picture
-        std::size_t mNow = 0; // Which of each two is for this frame
+        TargetHandle mShared{}; // Which spots the other eye saw too. Only once there are two.
         unsigned int mFrame = 0;
-        unsigned int mSolidFrames = 0; // Since the pictures were made
-        bool mIsReady = false;
-        bool mHasSolidsBefore = false;
+        bool mIsSharing = false;
         bool mHasFailed = false;
     };
 

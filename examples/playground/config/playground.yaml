@@ -5,6 +5,7 @@ graphics:
   rays: false # real light paths for shadows, reflections and bounced light, with our Vulkan renderer and a card made for it
   upscaler: none # automatic, dlss, xess or fsr make up what a lower resolution leaves out (Windows with Vulkan); "resolution: 0.67" here goes well with it
   ray_reconstruction: true # DLSS turns the grain of rays into light too, which is closest to real but takes longer; false keeps our own filter
+  eye_rays: 0.5 # how finely shadows and bounced light are followed for each eye of a headset, from 0.1 to 1
 
 vr:
   enabled: true # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)

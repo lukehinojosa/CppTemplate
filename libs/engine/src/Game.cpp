@@ -742,6 +742,35 @@ namespace engine
         return view;
     }
 
+    ViewList Game::getDrawnViews()
+    {
+        CORE_ASSERT(!mIsDrawingView);
+        ViewList views;
+        if (!mHeadset.isShown())
+        {
+            (void)views.push(getDrawnView()); // Always fits, as it's the first
+            return views;
+        }
+        if (!graphics::hasRays() || !mHeadset.findEyes(mCamera, views))
+        {
+            return {};
+        }
+        const float scale = std::min(mScaler.getScale(), 1.0f);
+        // Light has to settle again after each change, so small ones are left
+        if (scale > mEyeRayScale * 1.2f || scale < mEyeRayScale / 1.2f || scale == 1.0f)
+        {
+            mEyeRayScale = scale;
+        }
+        const float share = std::clamp(mConfig.quality.eyeRays, 0.1f, 1.0f) * mEyeRayScale;
+        for (View& view : views)
+        {
+            view.area.width = std::round(view.area.width * share);
+            view.area.height = std::round(view.area.height * share);
+        }
+        CORE_ASSERT(views.size() == Headset::NUM_EYES);
+        return views;
+    }
+
     void Game::drawInHeadset()
     {
         ClearBackground(mConfig.clearColor);
@@ -882,6 +911,7 @@ namespace engine
         {
             View behind = mViews[0]; // The left eye, but as much of it as the window shows
             behind.target = {};
+            behind.rowsFromTop = 0;
             behind.area = window;
             behind.projection = behind.projection * makeScale({ seen.width / size.x, seen.height / size.y, 1.0f });
             beginView(behind, BLANK); // What shows through the eye is added to this

@@ -13,6 +13,7 @@ namespace engine
     {
         RenderTexture2D target{}; // To draw into; only its id and size mean anything
         Rectangle area{}; // This eye's part of it, in pixels from the top left
+        int rowsFromTop = 0; // As in View
         Pose pose;
         ViewEdges edges;
     };
@@ -67,6 +68,10 @@ namespace engine
         [[nodiscard]] virtual bool openPanel(int, int, PanelTarget&) { return false; }
         // In the player's own space. The eyes' pictures need a hole there for it to show through.
         virtual void placePanel(const PanelDrawn&) {}
+
+        // For kinds that can say where the eyes are before there's something to draw them into, which openEyes() then keeps
+        // to. Each area is the size the headset asks for. False when it can't.
+        [[nodiscard]] virtual bool findEyes(HeadsetFrame&) { return false; }
 
         // Reads where the eyes are as late as possible, and gets something to draw them into
         [[nodiscard]] virtual bool openEyes(HeadsetFrame& frame, const EyeDetail& detail) = 0;

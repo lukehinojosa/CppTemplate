@@ -74,6 +74,7 @@ namespace engine
                 frame.screens = mIsFilling ? 2 : mSession.getScreens();
                 frame.isShown = mSession.shouldDraw() && mSession.findHead(frame.head);
                 mCarried.hasPanel = false;
+                mAreEyesFound = false;
                 if (!frame.isShown || frame.wasRecentred)
                 {
                     mMotion.forget();
@@ -89,11 +90,28 @@ namespace engine
                 CORE_ASSERT(!mImages.areOpen());
             }
 
+            [[nodiscard]] bool findEyes(HeadsetFrame& frame) override
+            {
+                CORE_ASSERT(frame.isShown);
+                CORE_ASSERT(!mImages.areOpen());
+                if (mImages.areTogether() || !locateEyes(frame))
+                {
+                    return false;
+                }
+                for (std::size_t i = 0; i < mEyes.size(); i++)
+                {
+                    const Vector2 size = mImages.getUsualSize(i);
+                    frame.eyes[i].area = { 0.0f, 0.0f, size.x, size.y };
+                }
+                mAreEyesFound = true;
+                return true;
+            }
+
             [[nodiscard]] bool openEyes(HeadsetFrame& frame, const EyeDetail& detail) override
             {
                 CORE_ASSERT(frame.isShown);
                 openxr::EyeImages::Targets targets;
-                if (!mSession.shouldDraw() || !mSession.findEyes(mEyes))
+                if (!mAreEyesFound && !locateEyes(frame))
                 {
                     return false;
                 }
@@ -113,13 +131,9 @@ namespace engine
                 (void)mSession.findHead(frame.head); // Otherwise it stays where it was when the frame began
                 for (std::size_t i = 0; i < mEyes.size(); i++)
                 {
-                    const XrFovf& angles = mEyes[i].fov;
                     frame.eyes[i].target = targets[i];
                     frame.eyes[i].area = mImages.getArea(i);
-                    frame.eyes[i].pose = openxr::toPose(mEyes[i].pose);
-                    frame.eyes[i].edges = { std::tan(angles.angleLeft), std::tan(angles.angleRight), std::tan(angles.angleDown),
-                                            std::tan(angles.angleUp) };
-                    CORE_ASSERT(angles.angleLeft < angles.angleRight);
+                    frame.eyes[i].rowsFromTop = openxr::getPictureRules().startsAtTop ? mImages.getRows(i) : 0;
                 }
                 return true;
             }
@@ -181,6 +195,24 @@ namespace engine
             void rumble(Hand hand, float strength, float seconds) override { mInput.rumble(mSession, hand, strength, seconds); }
 
         private:
+            [[nodiscard]] bool locateEyes(HeadsetFrame& frame)
+            {
+                CORE_ASSERT(frame.isShown);
+                if (!mSession.shouldDraw() || !mSession.findEyes(mEyes))
+                {
+                    return false;
+                }
+                for (std::size_t i = 0; i < mEyes.size(); i++)
+                {
+                    const XrFovf& angles = mEyes[i].fov;
+                    CORE_ASSERT(angles.angleLeft < angles.angleRight);
+                    frame.eyes[i].pose = openxr::toPose(mEyes[i].pose);
+                    frame.eyes[i].edges = { std::tan(angles.angleLeft), std::tan(angles.angleRight), std::tan(angles.angleDown),
+                                            std::tan(angles.angleUp) };
+                }
+                return true;
+            }
+
             // First, so it's let go of after the rest, which belong to it
             openxr::OpenXrSession mSession;
             openxr::OpenXrInput mInput;
@@ -195,6 +227,7 @@ namespace engine
             bool mWantsFilled = false;
             bool mIsFilling = false; // The headset makes every other frame
             openxr::OpenXrSession::Eyes mEyes{};
+            bool mAreEyesFound = false; // For this frame already
         };
     }
 

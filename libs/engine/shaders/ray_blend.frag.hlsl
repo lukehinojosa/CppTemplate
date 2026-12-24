@@ -12,6 +12,8 @@ Texture2D solidMap : register(t3, space2);
 SamplerState solidMapSampler : register(s3, space2);
 Texture2D solidBeforeMap : register(t4, space2);
 SamplerState solidBeforeMapSampler : register(s4, space2);
+Texture2D sharedMap : register(t5, space2);
+SamplerState sharedMapSampler : register(s5, space2);
 
 cbuffer Uniforms : register(b0, space3)
 {
@@ -20,31 +22,13 @@ cbuffer Uniforms : register(b0, space3)
     float2 texel;
     float isBounced; // Light rather than shadows, with how many frames it's from in the last part
     float hasBefore;
+    float isSharing; // With the other eye, whose light has already settled
+    float3 blendPad;
 };
 
 #include "ray_screen.hlsli"
+#include "ray_seen.hlsli"
 
-// Blends only those of the four spots around that are as far away as they should be
-float4 readBefore(float2 place, float depth, float3 normal, out float trust)
-{
-    const float2 spot = place / texel - 0.5;
-    const float2 corner = floor(spot);
-    const float2 part = spot - corner;
-    float4 total = 0.0;
-    trust = 0.0;
-    for (int i = 0; i < 4; i++)
-    {
-        const float2 offset = float2(i % 2, i / 2);
-        const float2 near = (corner + offset + 0.5) * texel;
-        const float2 share = lerp(1.0 - part, part, offset);
-        const float4 seen = solidBeforeMap.SampleLevel(solidBeforeMapSampler, near, 0.0);
-        const bool isInside = all(near > 0.0) && all(near < 1.0);
-        const float weight = isInside && abs(seen.w - depth) < 0.02 * depth + 0.01 && dot(seen.xyz, normal) > 0.7 ? share.x * share.y : 0.0;
-        total += beforeMap.SampleLevel(beforeMapSampler, near, 0.0) * weight;
-        trust += weight;
-    }
-    return total / max(trust, 1e-4);
-}
 #endif
 
 float4 main(PictureVertex input) : SV_Target0
@@ -53,6 +37,11 @@ float4 main(PictureVertex input) : SV_Target0
     const float4 now = texture0.SampleLevel(texture0Sampler, input.place, 0.0);
     const float4 solid = readSolid(input.place);
     const float4 fresh = isBounced > 0.0 ? float4(now.rgb, 1.0) : now;
+    const bool isShared = isSharing > 0.0 && sharedMap.SampleLevel(sharedMapSampler, input.place, 0.0).r > 0.5;
+    if (isShared && (isBounced <= 0.0 || hasBefore <= 0.0))
+    {
+        return now;
+    }
     if (hasBefore <= 0.0 || solid.w <= 0.0)
     {
         return fresh;
@@ -60,10 +49,17 @@ float4 main(PictureVertex input) : SV_Target0
     const float4 moved = mul(float4(getPlace(input.place), 1.0), toBefore);
     const float2 place = moved.xy / moved.w * 0.5 + 0.5;
     float trust;
-    float4 before = readBefore(place, moved.w, solid.xyz, trust);
+    float4 before = readSeen(beforeMap, beforeMapSampler, solidBeforeMap, solidBeforeMapSampler, place, moved.w, solid.xyz, 1.0 / texel, 0.02 * moved.w + 0.01, trust);
     if (moved.w <= 0.0 || trust < 0.05)
     {
-        return fresh;
+        return isShared ? now : fresh;
+    }
+    if (isShared)
+    {
+        // What came into view of the other eye a moment ago may have been in view of this one for longer. The other
+        // eye's light is smoothed already, so it's worth more than as many frames of this one's.
+        const float worth = now.a * 8.0;
+        return float4(lerp(before.rgb, now.rgb, worth / max(worth + before.a, 1.0)), max(now.a, before.a));
     }
     if (isBounced > 0.0)
     {

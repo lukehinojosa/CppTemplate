@@ -15,7 +15,7 @@ namespace renderer::rlgl
 {
     inline constexpr std::size_t MATRIX_STACK_SIZE = 32;
     inline constexpr std::size_t MAX_SHADER_LOCATIONS = 32;
-    inline constexpr std::size_t MAX_EXTRA_TEXTURES = 4; // Beside the one of the shape itself
+    inline constexpr std::size_t MAX_EXTRA_TEXTURES = 6; // Beside the one of the shape itself
     inline constexpr std::size_t VERTICES_PER_QUAD = 4;
     inline constexpr std::size_t INDICES_PER_QUAD = 6;
     inline constexpr std::size_t MAX_BATCH_VERTICES = 8192 * VERTICES_PER_QUAD;

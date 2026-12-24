@@ -9,13 +9,21 @@ Texture2D depthMap : register(t0, space2);
 SamplerState depthMapSampler : register(s0, space2);
 Texture2D solidMap : register(t1, space2);
 SamplerState solidMapSampler : register(s1, space2);
+Texture2D sharedMap : register(t2, space2);
+SamplerState sharedMapSampler : register(s2, space2);
+Texture2D otherMap : register(t3, space2);
+SamplerState otherMapSampler : register(s3, space2);
+Texture2D solidOtherMap : register(t4, space2);
+SamplerState solidOtherMapSampler : register(s4, space2);
 
 cbuffer Uniforms : register(b0, space3)
 {
 #include "eye_values.hlsli"
     float4 sources; // Which lamps these are, with -1 for the sun and -2 for none
     float2 texel;
-    float2 shadowPad2;
+    float isSharing;
+    float shadowPad;
+    float4x4 toOther;
 #include "light_values.hlsli"
 };
 
@@ -24,6 +32,8 @@ cbuffer Uniforms : register(b0, space3)
 #include "rays.hlsli"
 #include "ray_light.hlsli"
 #include "ray_screen.hlsli"
+#include "ray_seen.hlsli"
+#include "ray_shared.hlsli"
 
 float isLitBy(int source, float3 from, float3 normal, uint2 pixel, int number)
 {
@@ -53,8 +63,13 @@ float4 main(PictureVertex input) : SV_Target0
         return 1.0;
     }
     const float3 place = getPlace(input.place);
-    const float3 from = leave(place, solid.xyz, solid.w);
+    if (isShared(input.place))
+    {
+        float trust;
+        return readOther(place, solid.xyz, trust);
+    }
     const uint2 pixel = (uint2)input.clipPosition.xy;
+    const float3 from = leave(place, solid.xyz, solid.w);
     float4 lit = 1.0;
     for (int i = 0; i < 4; i++)
     {

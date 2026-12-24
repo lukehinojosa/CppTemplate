@@ -5,6 +5,7 @@
 #include "shaders/ray_bounces.frag.h"
 #include "shaders/ray_guides.frag.h"
 #include "shaders/ray_shadows.frag.h"
+#include "shaders/ray_shared.frag.h"
 #include "shaders/ray_smooth.frag.h"
 
 #include <algorithm>
@@ -106,22 +107,41 @@ namespace engine
 
     Rays::~Rays() = default;
 
-    void Rays::freeTargets()
+    void Rays::moveOrigin(Vector3 by)
+    {
+        CORE_ASSERT(std::isfinite(length(by)));
+        std::for_each(mEyes.begin(), mEyes.end(), [by](Eye& eye) { eye.before = makeTranslation(by) * eye.before; });
+    }
+
+    void Rays::forget()
+    {
+        CORE_ASSERT(mEye < mEyes.size());
+        std::for_each(mEyes.begin(), mEyes.end(), [](Eye& eye) { eye.isReady = false; });
+    }
+
+    void Rays::freeEye(Eye& eye)
     {
         CORE_ASSERT(IsWindowReady());
-        std::for_each(mSolids.begin(), mSolids.end(), freeSolidTarget);
-        for (Finding& finding : mFindings)
+        std::for_each(eye.solids.begin(), eye.solids.end(), freeSolidTarget);
+        for (Finding& finding : eye.findings)
         {
             std::for_each(finding.settled.begin(), finding.settled.end(), freePictureTarget);
             freePictureTarget(finding.smooth);
-            finding.lastFrame = 0;
         }
+        eye = {};
+        CORE_ASSERT(eye.solids[0].id == 0);
+    }
+
+    void Rays::freeTargets()
+    {
+        CORE_ASSERT(IsWindowReady());
+        std::for_each(mEyes.begin(), mEyes.end(), freeEye);
         freePictureTarget(mRaw);
         freePictureTarget(mSpare);
+        freePictureTarget(mShared);
         mpGuides = nullptr;
-        mIsReady = false;
-        mHasSolidsBefore = false;
-        mSolidFrames = 0;
+        mIsSharing = false;
+        CORE_ASSERT(mRaw.id == 0);
     }
 
     void Rays::rest()
@@ -131,7 +151,7 @@ namespace engine
             freeTargets();
         }
         CORE_ASSERT(mRaw.id == 0);
-        CORE_ASSERT(!mIsReady);
+        CORE_ASSERT(!mEyes[0].isReady);
     }
 
     void Rays::unload()
@@ -143,17 +163,12 @@ namespace engine
         mBlend = {};
         mSmoothen = {};
         mGuide = {};
+        mShare = {};
         mHasFailed = false;
     }
 
-    bool Rays::fit(int width, int height)
+    bool Rays::loadShaders()
     {
-        CORE_ASSERT(width > 0 && height > 0);
-        if (mRaw.id != 0 && mRaw.texture.width == width && mRaw.texture.height == height)
-        {
-            return true;
-        }
-        freeTargets();
         if (!mShadows.isLoaded())
         {
             mShadows = Shader(shaders::PICTURE_VERT, shaders::RAY_SHADOWS_FRAG);
@@ -161,30 +176,69 @@ namespace engine
             mBlend = Shader(shaders::PICTURE_VERT, shaders::RAY_BLEND_FRAG);
             mSmoothen = Shader(shaders::PICTURE_VERT, shaders::RAY_SMOOTH_FRAG);
             mGuide = Shader(shaders::PICTURE_VERT, shaders::RAY_GUIDES_FRAG);
+            mShare = Shader(shaders::PICTURE_VERT, shaders::RAY_SHARED_FRAG);
         }
-        std::generate(mSolids.begin(), mSolids.end(), [width, height]() { return makeSolidTarget(width, height); });
+        CORE_ASSERT(IsWindowReady());
+        return mShadows.isLoaded() && mBounces.isLoaded() && mBlend.isLoaded() && mSmoothen.isLoaded() && mGuide.isLoaded() && mShare.isLoaded();
+    }
+
+    bool Rays::fitEye(Eye& eye) const
+    {
+        const int width = mRaw.texture.width;
+        const int height = mRaw.texture.height;
+        CORE_ASSERT(width > 0 && height > 0);
+        if (eye.solids[0].id != 0)
+        {
+            return true;
+        }
+        std::generate(eye.solids.begin(), eye.solids.end(), [width, height]() { return makeSolidTarget(width, height); });
         const auto make = [width, height]() { return makePictureTarget(width, height); };
-        for (Finding& finding : mFindings)
+        for (Finding& finding : eye.findings)
         {
             std::generate(finding.settled.begin(), finding.settled.end(), make);
             finding.smooth = make();
         }
-        mRaw = make();
-        mSpare = make();
-        const bool areLoaded = mShadows.isLoaded() && mBounces.isLoaded() && mBlend.isLoaded() && mSmoothen.isLoaded() && mGuide.isLoaded();
-        const bool areMade = std::all_of(mFindings.begin(), mFindings.end(), [](const Finding& finding)
+        CORE_ASSERT(!eye.isReady);
+        return eye.solids[0].id != 0 && eye.solids[1].id != 0 && std::all_of(eye.findings.begin(), eye.findings.end(), [](const Finding& finding)
         {
             return finding.settled[0].id != 0 && finding.settled[1].id != 0 && finding.smooth.id != 0;
         });
-        return areLoaded && areMade && mRaw.id != 0 && mSpare.id != 0;
     }
 
-    bool Rays::beginSolids(const View& view, std::span<Shader* const> shaders)
+    bool Rays::fit(int width, int height)
+    {
+        CORE_ASSERT(width > 0 && height > 0);
+        CORE_ASSERT(mEye < mEyes.size());
+        const bool isSame = mRaw.id != 0 && mRaw.texture.width == width && mRaw.texture.height == height;
+        if (mEye > 0 && !isSame)
+        {
+            return false; // Both eyes need pictures of one size
+        }
+        if (!isSame)
+        {
+            freeTargets();
+            mRaw = makePictureTarget(width, height);
+            mSpare = makePictureTarget(width, height);
+        }
+        if (mEye > 0 && mShared.id == 0)
+        {
+            mShared = makePictureTarget(width, height);
+        }
+        return mRaw.id != 0 && mSpare.id != 0 && (mEye == 0 || mShared.id != 0) && loadShaders() && fitEye(mEyes[mEye]);
+    }
+
+    bool Rays::beginSolids(const View& view, std::span<Shader* const> shaders, std::size_t eye)
     {
         const int width = (int)view.area.width;
         const int height = (int)view.area.height;
-        mIsReady = false;
-        mpGuides = nullptr;
+        if (eye == 0)
+        {
+            forget();
+            mFrame++;
+            mpGuides = nullptr;
+        }
+        mEye = std::min(eye, MOST_EYES - 1);
+        mIsSharing = false;
         if (mHasFailed || width < 2 || height < 2 || view.isBothEyes)
         {
             return false;
@@ -196,40 +250,83 @@ namespace engine
             mHasFailed = true;
             return false;
         }
-        mNow = 1 - mNow;
-        mFrame++;
-        mView = view;
-        mView.target = mSolids[mNow];
-        mView.area = { 0.0f, 0.0f, (float)width, (float)height };
-        mView.projection = shiftLens(view.projection, view.shift, { (float)width, (float)height });
+        Eye& own = mEyes[mEye];
+        own.now = 1 - own.now;
+        own.view = view;
+        own.view.target = own.solids[own.now];
+        own.view.area = { 0.0f, 0.0f, (float)width, (float)height };
+        own.view.projection = shiftLens(view.projection, view.shift, { (float)width, (float)height });
         mpGuides = view.pGuides != nullptr && view.pGuides->isReady ? view.pGuides : nullptr;
         for (Shader* pShader : shaders)
         {
-            uploadEye(*pShader, mView);
+            uploadEye(*pShader, own.view);
             pShader->set("texel", getTexel(mRaw));
         }
-        beginView(mView, BLANK);
+        beginView(own.view, BLANK);
         rlDisableColorBlend(); // What it draws aren't colours
-        CORE_ASSERT(mSolids[mNow].id != 0);
+        CORE_ASSERT(own.solids[own.now].id != 0);
         return true;
     }
 
     void Rays::endSolids()
     {
-        CORE_ASSERT(mSolids[mNow].id != 0);
-        endView(mView);
+        Eye& own = mEyes[mEye];
+        CORE_ASSERT(own.solids[own.now].id != 0);
+        endView(own.view);
         rlEnableColorBlend();
-        for (Shader* pShader : { &mShadows, &mBounces, &mBlend, &mSmoothen, &mGuide })
+        for (Shader* pShader : { &mShadows, &mBounces, &mBlend, &mSmoothen, &mGuide, &mShare })
         {
-            uploadEye(*pShader, mView);
+            uploadEye(*pShader, own.view);
             pShader->set("texel", getTexel(mRaw));
         }
-        mBlend.set("toBefore", mBefore);
-        mBefore = mView.view * mView.projection;
-        mHasSolidsBefore = mSolidFrames > 0;
-        mSolidFrames++;
-        mIsReady = true;
+        mBlend.set("toBefore", own.before);
+        own.before = own.view.view * own.view.projection;
+        own.hasSolidsBefore = own.solidFrames > 0;
+        own.solidFrames++;
+        own.isReady = true;
+        mIsSharing = mEye > 0 && mEyes[0].isReady && mpGuides == nullptr;
+        for (Shader* pShader : { &mShadows, &mBounces, &mBlend, &mSmoothen })
+        {
+            pShader->set("isSharing", mIsSharing ? 1.0f : 0.0f);
+        }
         CORE_ASSERT(mFrame > 0);
+    }
+
+    void Rays::findShared()
+    {
+        if (!mIsSharing)
+        {
+            return;
+        }
+        const Eye& own = mEyes[mEye];
+        const Eye& other = mEyes[0];
+        CORE_ASSERT(mEye > 0 && other.isReady);
+        CORE_ASSERT(mShared.id != 0);
+        const Matrix toOther = other.view.view * other.view.projection;
+        for (Shader* pShader : { &mShare, &mShadows, &mBounces })
+        {
+            pShader->set("toOther", toOther);
+        }
+        rlDisableColorBlend();
+        BeginTextureMode(mShared);
+        beginShader(mShare);
+        mShare.set("depthMap", own.solids[own.now].depth);
+        mShare.set("solidMap", own.solids[own.now].texture);
+        mShare.set("solidOtherMap", other.solids[other.now].texture);
+        run(mShare, own.solids[own.now], mShared);
+        rlEnableColorBlend();
+    }
+
+    void Rays::bindShared(Shader& shader, const Finding& other) const
+    {
+        CORE_ASSERT(shader.isLoaded());
+        CORE_ASSERT(other.smooth.id != 0);
+        if (mIsSharing)
+        {
+            shader.set("sharedMap", mShared.texture);
+            shader.set("otherMap", other.smooth.texture);
+            shader.set("solidOtherMap", mEyes[0].solids[mEyes[0].now].texture);
+        }
     }
 
     // Draws over the whole target, from a picture that fits it exactly
@@ -249,9 +346,10 @@ namespace engine
         {
             return;
         }
-        CORE_ASSERT(mIsReady);
+        const Eye& own = mEyes[mEye];
+        CORE_ASSERT(own.isReady);
         rlDisableColorBlend();
-        mGuide.set("spread", 2.0f / (mView.projection.m5 * mView.area.height));
+        mGuide.set("spread", 2.0f / (own.view.projection.m5 * own.view.area.height));
         // In the order of the numbers in ray_guides.frag.hlsl
         const std::array<const RenderTexture2D*, 4> pictures = { &mpGuides->normals, &mpGuides->diffuse, &mpGuides->mirror, &mpGuides->reflected };
         for (std::size_t i = 0; i < pictures.size(); i++)
@@ -260,64 +358,79 @@ namespace engine
             mGuide.set("what", (int)i);
             BeginTextureMode(*pictures[i]);
             beginShader(mGuide);
-            mGuide.set("depthMap", mSolids[mNow].depth);
-            mGuide.set("solidMap", mSolids[mNow].texture);
-            run(mGuide, mSolids[mNow], *pictures[i]);
+            mGuide.set("depthMap", own.solids[own.now].depth);
+            mGuide.set("solidMap", own.solids[own.now].texture);
+            run(mGuide, own.solids[own.now], *pictures[i]);
         }
         rlEnableColorBlend();
     }
 
     void Rays::settle(Finding& finding, bool isBounced)
     {
-        const std::size_t before = 1 - mNow;
-        const bool hasBefore = finding.lastFrame + 1 == mFrame && mHasSolidsBefore;
-        CORE_ASSERT(mIsReady);
+        const Eye& own = mEyes[mEye];
+        const std::size_t before = 1 - own.now;
+        const bool hasBefore = finding.lastFrame + 1 == mFrame && own.hasSolidsBefore;
+        CORE_ASSERT(own.isReady);
         mBlend.set("hasBefore", hasBefore ? 1.0f : 0.0f);
         mBlend.set("isBounced", isBounced ? 1.0f : 0.0f);
-        BeginTextureMode(finding.settled[mNow]);
+        BeginTextureMode(finding.settled[own.now]);
         beginShader(mBlend);
         mBlend.set("beforeMap", finding.settled[before].texture);
-        mBlend.set("depthMap", mSolids[mNow].depth);
-        mBlend.set("solidMap", mSolids[mNow].texture);
-        mBlend.set("solidBeforeMap", mSolids[before].texture);
-        run(mBlend, mRaw, finding.settled[mNow]);
+        mBlend.set("depthMap", own.solids[own.now].depth);
+        mBlend.set("solidMap", own.solids[own.now].texture);
+        mBlend.set("solidBeforeMap", own.solids[before].texture);
+        if (mIsSharing)
+        {
+            mBlend.set("sharedMap", mShared.texture);
+        }
+        run(mBlend, mRaw, finding.settled[own.now]);
         finding.lastFrame = mFrame;
-        CORE_ASSERT(before != mNow);
+        CORE_ASSERT(before != own.now);
     }
 
     void Rays::smoothen(Finding& finding, int times, bool isBounced)
     {
+        const Eye& own = mEyes[mEye];
         CORE_ASSERT(times % 2 == 1);
         CORE_ASSERT(finding.lastFrame == mFrame);
         mSmoothen.set("isBounced", isBounced ? 1.0f : 0.0f);
         for (int i = 0; i < times; i++)
         {
-            const RenderTexture2D& from = i == 0 ? finding.settled[mNow] : i % 2 == 1 ? finding.smooth : mSpare;
+            const RenderTexture2D& from = i == 0 ? finding.settled[own.now] : i % 2 == 1 ? finding.smooth : mSpare;
             const RenderTexture2D& to = i % 2 == 0 ? finding.smooth : mSpare;
             mSmoothen.set("reach", (float)(1 << i));
             BeginTextureMode(to);
             beginShader(mSmoothen);
-            mSmoothen.set("solidMap", mSolids[mNow].texture);
+            mSmoothen.set("solidMap", own.solids[own.now].texture);
+            if (mIsSharing)
+            {
+                mSmoothen.set("sharedMap", mShared.texture);
+            }
             run(mSmoothen, from, to);
         }
     }
 
     void Rays::forgetShadows()
     {
-        CORE_ASSERT(BOUNCES < mFindings.size());
-        std::for_each(mFindings.begin(), mFindings.begin() + BOUNCES, [](Finding& finding) { finding.lastFrame = 0; });
+        CORE_ASSERT(mEye < mEyes.size());
+        for (Eye& eye : mEyes)
+        {
+            CORE_ASSERT(BOUNCES < eye.findings.size());
+            std::for_each(eye.findings.begin(), eye.findings.begin() + BOUNCES, [](Finding& finding) { finding.lastFrame = 0; });
+        }
     }
 
     void Rays::traceShadows(const std::array<int, MOST_SOURCES>& sources)
     {
-        CORE_ASSERT(mIsReady);
+        Eye& own = mEyes[mEye];
+        CORE_ASSERT(own.isReady);
         rlDisableColorBlend();
         for (std::size_t i = 0; i < MOST_SOURCES / SOURCES_AT_ONCE; i++)
         {
             const std::size_t first = i * SOURCES_AT_ONCE;
             const Vector4 some = { (float)sources[first], (float)sources[first + 1], (float)sources[first + 2], (float)sources[first + 3] };
             CORE_ASSERT(i < BOUNCES);
-            Finding& finding = mFindings[i];
+            Finding& finding = own.findings[i];
             if (std::max({ some.x, some.y, some.z, some.w }) < -1.0f)
             {
                 continue; // Nothing here is ever asked for
@@ -326,9 +439,10 @@ namespace engine
             const RenderTexture2D& raw = mpGuides != nullptr ? finding.smooth : mRaw;
             BeginTextureMode(raw);
             beginShader(mShadows);
-            mShadows.set("depthMap", mSolids[mNow].depth);
-            mShadows.set("solidMap", mSolids[mNow].texture);
-            run(mShadows, mSolids[mNow], raw);
+            mShadows.set("depthMap", own.solids[own.now].depth);
+            mShadows.set("solidMap", own.solids[own.now].texture);
+            bindShared(mShadows, mEyes[0].findings[i]);
+            run(mShadows, own.solids[own.now], raw);
             if (mpGuides != nullptr)
             {
                 continue;
@@ -341,61 +455,72 @@ namespace engine
 
     void Rays::traceBounces(const Texture2D& baked)
     {
-        CORE_ASSERT(mIsReady);
+        Eye& own = mEyes[mEye];
+        CORE_ASSERT(own.isReady);
         CORE_ASSERT(mBounces.isLoaded());
         rlDisableColorBlend();
-        const RenderTexture2D& raw = mpGuides != nullptr ? mFindings[BOUNCES].smooth : mRaw;
+        const RenderTexture2D& raw = mpGuides != nullptr ? own.findings[BOUNCES].smooth : mRaw;
         BeginTextureMode(raw);
         beginShader(mBounces);
-        mBounces.set("depthMap", mSolids[mNow].depth);
-        mBounces.set("solidMap", mSolids[mNow].texture);
+        mBounces.set("depthMap", own.solids[own.now].depth);
+        mBounces.set("solidMap", own.solids[own.now].texture);
+        bindShared(mBounces, mEyes[0].findings[BOUNCES]);
         if (baked.id != 0)
         {
             mBounces.set("bakedMap", baked);
         }
-        run(mBounces, mSolids[mNow], raw);
+        run(mBounces, own.solids[own.now], raw);
         if (mpGuides == nullptr)
         {
-            settle(mFindings[BOUNCES], true);
-            smoothen(mFindings[BOUNCES], BOUNCE_SMOOTHINGS, true);
+            settle(own.findings[BOUNCES], true);
+            smoothen(own.findings[BOUNCES], BOUNCE_SMOOTHINGS, true);
         }
         rlEnableColorBlend();
     }
 
-    bool Rays::areFor(const View& view) const
+    const Rays::Eye* Rays::findEye(const View& view) const
     {
-        if (!mIsReady || view.isBothEyes)
+        CORE_ASSERT(mEye < mEyes.size());
+        const auto it = std::find_if(mEyes.begin(), mEyes.end(), [&view](const Eye& eye)
         {
-            return false;
-        }
-        CORE_ASSERT(mRaw.id != 0);
-        const bool isSamePlace = distance(view.position, mView.position) < 1e-4f && std::abs(view.view.m2 - mView.view.m2) < 1e-4f &&
-                                 std::abs(view.view.m6 - mView.view.m6) < 1e-4f;
-        return isSamePlace && std::abs(view.projection.m5 - mView.projection.m5) < 1e-3f && view.area.x == 0.0f && view.area.y == 0.0f;
+            const bool isSamePlace = eye.isReady && distance(view.position, eye.view.position) < 1e-4f && std::abs(view.view.m2 - eye.view.view.m2) < 1e-4f &&
+                                     std::abs(view.view.m6 - eye.view.view.m6) < 1e-4f;
+            return isSamePlace && std::abs(view.projection.m5 - eye.view.projection.m5) < 1e-3f;
+        });
+        const bool isWhole = !view.isBothEyes && view.area.x == 0.0f && view.area.y == 0.0f;
+        CORE_ASSERT(it == mEyes.end() || mRaw.id != 0);
+        return isWhole && it != mEyes.end() ? &*it : nullptr;
     }
 
     void Rays::upload(Shader& shader, const View& view) const
     {
         CORE_ASSERT(shader.isLoaded());
-        if (!areFor(view))
+        const Eye* pEye = findEye(view);
+        if (pEye == nullptr)
         {
             shader.set("rayPlace", Vector4{});
             return;
         }
         CORE_ASSERT(view.area.width > 0.0f);
-        shader.set("rayPlace", Vector4{ view.shift.x - mView.shift.x, view.shift.y - mView.shift.y, mView.area.width / view.area.width, mView.area.height / view.area.height });
-        shader.set("raySize", Vector2{ mView.area.width, mView.area.height });
+        const Rectangle& area = pEye->view.area;
+        const Vector2 shift = view.shift - pEye->view.shift;
+        const float upwards = area.height / view.area.height;
+        // Rays' own pictures always start at the bottom
+        shader.set("rayPlace", view.rowsFromTop > 0 ? Vector4{ shift.x, (float)view.rowsFromTop - shift.y, area.width / view.area.width, -upwards }
+                                                    : Vector4{ shift.x, shift.y, area.width / view.area.width, upwards });
+        shader.set("raySize", Vector2{ area.width, area.height });
     }
 
-    void Rays::bind(int slot) const
+    void Rays::bind(int slot, const View& view) const
     {
+        const Eye* pEye = findEye(view);
         CORE_ASSERT(slot > 0);
-        if (!mIsReady)
+        if (pEye == nullptr)
         {
             return;
         }
-        const std::array<unsigned int, 4> pictures = { mFindings[0].smooth.texture.id, mFindings[1].smooth.texture.id, mFindings[BOUNCES].smooth.texture.id,
-                                                       mSolids[mNow].texture.id };
+        const std::array<unsigned int, 4> pictures = { pEye->findings[0].smooth.texture.id, pEye->findings[1].smooth.texture.id, pEye->findings[BOUNCES].smooth.texture.id,
+                                                       pEye->solids[pEye->now].texture.id };
         for (std::size_t i = 0; i < pictures.size(); i++)
         {
             rlActiveTextureSlot(slot + (int)i);

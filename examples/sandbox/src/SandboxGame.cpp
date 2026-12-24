@@ -433,7 +433,7 @@ void SandboxGame::onRenderOffscreen()
     }
     mLighting.renderShadows({ 0.0f, 0.0f, 0.0f }, [this]() { drawScene(); });
     mLighting.rays = getQuality().rays;
-    mLighting.renderRays(getDrawnView(), [this]() { drawScene(); });
+    mLighting.renderRays(getDrawnViews(), [this]() { drawScene(); });
 }
 
 void SandboxGame::drawSolid(const engine::Mesh& mesh, const engine::Matrix& transform, engine::Color color) const
@@ -1148,6 +1148,7 @@ void SandboxGame::drawQualityGui()
         quality.rays = before.rays;
         quality.upscaler = before.upscaler;
         quality.rayReconstruction = before.rayReconstruction;
+        quality.eyeRays = before.eyeRays;
         setQuality(quality);
     }
     drawUpscalerGui();

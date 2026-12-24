@@ -215,6 +215,9 @@ namespace engine
         // Once it's been drawn
         void placePanel(const PanelDrawn& panel);
 
+        // Adds a view for each eye with nowhere to draw yet, for what has to be worked out before they're drawn. openEyes()
+        // then keeps to where they were. False where both are drawn at once, and in browsers.
+        [[nodiscard]] bool findEyes(const Camera3D& camera, ViewList& views);
         // Adds a view for each eye, or one for both where they can be drawn at once. False when there's nothing to draw into this frame.
         [[nodiscard]] bool openEyes(const Camera3D& camera, ViewList& views, const EyeDetail& detail);
         // Finishes both eyes, and gives the left one's picture to show in the window until endFrame(). It's empty in
@@ -224,6 +227,7 @@ namespace engine
 
     private:
         void placeHands();
+        void addEyes(ViewList& views) const;
         void countFrame();
 
         std::unique_ptr<HeadsetDevice> mpDevice;

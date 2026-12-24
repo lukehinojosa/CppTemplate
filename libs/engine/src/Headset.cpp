@@ -431,17 +431,42 @@ namespace engine
             bothEyes::placeEyes(both.moves);
             View view = makeEyeView(pose.position, pose.orientation, both.edges, eyes[0].target, eyes[0].area);
             view.isBothEyes = true;
+            view.rowsFromTop = eyes[0].rowsFromTop;
             view.eyeApart = Vector3Scale(Vector3Subtract(toWorld(mSpace, eyes[1].pose).position, toWorld(mSpace, eyes[0].pose).position), 0.5f);
             return views.push(view);
         }
+        addEyes(views);
+        return true;
+    }
+
+    void Headset::addEyes(ViewList& views) const
+    {
+        CORE_ASSERT(isShown());
+        CORE_ASSERT(views.empty());
         const Vector3 middle = Vector3Lerp(toWorld(mSpace, mpFrame->eyes[0].pose).position, toWorld(mSpace, mpFrame->eyes[1].pose).position, 0.5f);
         for (const HeadsetEye& eye : mpFrame->eyes)
         {
             const Pose pose = toWorld(mSpace, eye.pose);
             View view = makeEyeView(pose.position, pose.orientation, eye.edges, eye.target, eye.area);
             view.head = middle;
+            view.rowsFromTop = eye.rowsFromTop;
             (void)views.push(view); // Two always fit
         }
+    }
+
+    bool Headset::findEyes(const Camera3D& camera, ViewList& views)
+    {
+        if (!CORE_ASSERT(isShown()) || !CORE_ASSERT(views.empty()) || !mpDevice->findEyes(*mpFrame))
+        {
+            return false;
+        }
+        mSpace = playerSpaceOf(camera);
+        std::for_each(mpFrame->eyes.begin(), mpFrame->eyes.end(), [](HeadsetEye& eye)
+        {
+            eye.target = {};
+            eye.rowsFromTop = 0;
+        });
+        addEyes(views);
         return true;
     }
 

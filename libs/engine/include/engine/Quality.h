@@ -73,6 +73,7 @@ namespace engine
         CloudDetail clouds = CloudDetail::FULL; // For Clouds::detail
         MistDetail mist = MistDetail::FULL; // For Lighting::mist
         RayParts rays; // For Lighting::rays. Off at every level, as few graphics cards do them quickly.
+        float eyeRays = 0.5f; // How finely they're followed for a headset's eyes, each way, of what those are drawn at
         bool softShadows = true; // For Lighting::softShadows
         float grass = 1.0f; // For GrassSettings::share
         float grassReach = 28.0f; // For GrassSettings::farthest

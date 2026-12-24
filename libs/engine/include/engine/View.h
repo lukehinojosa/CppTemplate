@@ -24,6 +24,7 @@ namespace engine
         float finer = 1.0f; // How many times as sharp as the area it's shown each way, when Upscaling makes up the rest
         Vector2 shift{}; // How far Upscaling moves everything within a pixel, for what looks things up by pixel
         RayGuides* pGuides = nullptr; // For Lighting::renderRays() to fill in, where Upscaling cleans up rays
+        int rowsFromTop = 0; // How many rows the whole target has, when its top one is stored first as headsets can want. Otherwise 0.
         bool isUnbounded = false; // Colours can be brighter than white, as screen effects come after
         bool isBothEyes = false; // Of a headset, drawn at once. The eye is then between them, and sees what either does.
     };

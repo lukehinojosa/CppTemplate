@@ -220,6 +220,16 @@ namespace engine
                 endNooks();
             }
         }
+        // Draws only which pixels things cover, into a view whose target keeps how far off they are, such as Outline's. What has
+        // the lighting's own shaders is drawn with plainer ones, as for shadows.
+        template<class DrawFn>
+        void renderShapes(const View& view, DrawFn drawShapes)
+        {
+            beginShapes(view);
+            drawShapes();
+            endShapes(view);
+        }
+
         Nooks& getNooks() { return mNooks; }
         const Nooks& getNooks() const { return mNooks; }
 
@@ -380,6 +390,8 @@ namespace engine
         [[nodiscard]] bool hasSunShadows() const;
         [[nodiscard]] bool loadMarks();
         [[nodiscard]] bool beginNooks(const View& view);
+        void beginShapes(const View& view);
+        void endShapes(const View& view);
         void endNooks();
         const View& beginReflection(std::size_t picture);
         void endReflection(std::size_t picture);

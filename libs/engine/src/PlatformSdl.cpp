@@ -85,6 +85,8 @@ namespace engine::platform
         }
 
         // Null before it opens
+        Vector2 heldPlace{}; // Where the mouse was when it was held, in the window
+
         SDL_Window* findWindow()
         {
             int count = 0;
@@ -577,6 +579,35 @@ namespace engine::platform
         {
             TraceLog(LOG_WARNING, "SDL: %s", SDL_GetError());
         }
+    }
+
+    void holdMouse(bool isHeld)
+    {
+        SDL_Window* pWindow = findWindow();
+        if (isHeld)
+        {
+            SDL_GetMouseState(&heldPlace.x, &heldPlace.y);
+        }
+        else
+        {
+            SDL_WarpMouseInWindow(pWindow, heldPlace.x, heldPlace.y); // SDL shows it again where it counts it as being
+        }
+        if (CORE_ASSERT(pWindow != nullptr) && !SDL_SetWindowRelativeMouseMode(pWindow, isHeld))
+        {
+            TraceLog(LOG_WARNING, "INPUT: the mouse can't be held: %s", SDL_GetError());
+        }
+    }
+
+    Vector2 readHeldMouse()
+    {
+        Vector2 moved{};
+        SDL_GetRelativeMouseState(&moved.x, &moved.y);
+        SDL_Window* pWindow = findWindow();
+        if (pWindow != nullptr && SDL_GetWindowRelativeMouseMode(pWindow))
+        {
+            SDL_WarpMouseInWindow(pWindow, heldPlace.x, heldPlace.y); // It counts itself as moving on, even past other things
+        }
+        return moved;
     }
 
     bool askForText(const char*, std::string&)

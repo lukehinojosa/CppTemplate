@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <engine/Mesh.h>
+#include <engine/Picking.h>
 
 #include "Object.h"
 #include "Property.h"
@@ -29,6 +30,7 @@ namespace objects
         const engine::Lighting& lighting;
         const engine::Frustum* pSeen = nullptr; // What can be seen, by whoever or whatever light it's for
         const engine::View* pView = nullptr; // Null while it's only for shadows and such
+        bool isOutline = false; // Only its shape counts, for the line around what's chosen in the editor
 
         // Whether any of a box might be, once the matrix has placed it in the world
         [[nodiscard]] bool canSee(const engine::Box& box, const engine::Matrix& place) const;
@@ -75,6 +77,9 @@ namespace objects
 
         // How large it is, in its object's own space. False when there's nothing to see.
         [[nodiscard]] virtual bool findBox(engine::Box& /*box*/) { return false; }
+        // Where a line in the world first meets what's seen of it, such as to choose it by clicking. It goes by the box unless
+        // this says otherwise.
+        virtual engine::RayHit castRay(const engine::Ray& ray);
         // Whether the code for it is missing, and this only keeps its values
         [[nodiscard]] virtual bool isMissing() const { return false; }
 

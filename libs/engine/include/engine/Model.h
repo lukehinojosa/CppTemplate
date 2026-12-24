@@ -7,6 +7,7 @@
 
 #include "Capsules.h"
 #include "Mesh.h"
+#include "Picking.h"
 #include "Skeleton.h"
 
 namespace engine
@@ -39,6 +40,8 @@ namespace engine
         // False when the file couldn't be read, or isn't finished
         [[nodiscard]] bool isLoaded() const;
         Box getBox() const;
+        // Where a line first meets one of its triangles, as it would be drawn with the matrix
+        RayHit cast(const Ray& ray, const Matrix& transform) const;
         // In the file's own colours and textures, tinted
         void draw(const Matrix& transform, const Shader& shader, Color tint = WHITE) const;
 

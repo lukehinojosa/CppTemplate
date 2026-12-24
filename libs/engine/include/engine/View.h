@@ -52,6 +52,9 @@ namespace engine
     // The same view drawn into a target standing in for the whole window, whatever its size
     View moveView(const View& view, Rectangle window, const TargetHandle& target);
 
+    // Whether nothing in it looks smaller further off, as on a map
+    [[nodiscard]] bool isFlat(const View& view);
+
     // The whole window, for dividing up between views
     Rectangle getWindowArea();
 

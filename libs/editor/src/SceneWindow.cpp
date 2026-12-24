@@ -1,0 +1,407 @@
+#include "SceneWindow.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+
+#include <core/Assert.h>
+#include <engine/Tools.h>
+
+#include "Look.h"
+#include "editor/Editor.h"
+
+namespace editor
+{
+    using engine::Vector3;
+    using objects::GameObject;
+
+    namespace
+    {
+        constexpr float COMPASS_EDGE = 58.0f; // From the corner to its middle
+        constexpr float NOTHING_SEEN = 0.5f; // How large something is taken to be when it can't be seen, in metres
+
+        void include(engine::Box& box, bool& isStarted, Vector3 place)
+        {
+            CORE_ASSERT(std::isfinite(place.x) && std::isfinite(place.y) && std::isfinite(place.z));
+            box.lowest = isStarted ? Vector3{ std::min(box.lowest.x, place.x), std::min(box.lowest.y, place.y), std::min(box.lowest.z, place.z) } : place;
+            box.highest = isStarted ? Vector3{ std::max(box.highest.x, place.x), std::max(box.highest.y, place.y), std::max(box.highest.z, place.z) } : place;
+            isStarted = true;
+            CORE_ASSERT(box.lowest.x <= box.highest.x);
+        }
+    }
+
+    std::optional<Surround> findSurround(const Edits& edits, const Edits::Ids& ids)
+    {
+        engine::Box around;
+        bool isStarted = false;
+        for (const objects::Id id : ids)
+        {
+            GameObject* pChosen = edits.find(id);
+            for (const GameObject* pObject : pChosen != nullptr ? objects::World::list(*pChosen) : std::vector<GameObject*>())
+            {
+                CORE_ASSERT(pObject != nullptr);
+                engine::Box box;
+                if (!pObject->findBox(box))
+                {
+                    include(around, isStarted, pObject->getWorldPosition());
+                    continue;
+                }
+                for (int i = 0; i < 8; i++)
+                {
+                    const Vector3 corner = { (i & 1) != 0 ? box.highest.x : box.lowest.x, (i & 2) != 0 ? box.highest.y : box.lowest.y, (i & 4) != 0 ? box.highest.z : box.lowest.z };
+                    include(around, isStarted, engine::transform(corner, pObject->getPlace()));
+                }
+            }
+        }
+        CORE_ASSERT(!isStarted || !ids.empty());
+        return isStarted ? std::optional<Surround>({ (around.lowest + around.highest) * 0.5f, std::max(distance(around.lowest, around.highest) * 0.5f, NOTHING_SEEN) }) : std::nullopt;
+    }
+
+    SceneWindow::SceneWindow() : Window("Scene", "Scene")
+    {
+        mIsEdgeless = true;
+        mShown = mCamera.get();
+    }
+
+    SceneWindow::~SceneWindow()
+    {
+        mRenderer.unload();
+    }
+
+    void SceneWindow::onSave(core::Data& data) const
+    {
+        core::Data cameras = core::Data::makeGroup();
+        for (const std::pair<const std::string, core::Data>& each : mCameras)
+        {
+            cameras.set(each.first, each.second);
+        }
+        if (!mScene.empty())
+        {
+            cameras.set(mScene, mCamera.save());
+        }
+        data.set("cameras", std::move(cameras));
+        data.set("tool", (std::int64_t)mTool);
+        data.set("local", mIsLocal);
+        data.set("middle", mIsAtMiddle);
+        data.set("snaps", mSnap.isOn);
+        data.set("snapMove", (double)mSnap.move);
+        data.set("snapTurn", (double)mSnap.turn);
+        data.set("snapScale", (double)mSnap.scale);
+        data.set("grid", mHasGrid);
+        data.set("signs", mHasSigns);
+        CORE_ASSERT(data.has("signs"));
+    }
+
+    void SceneWindow::onLoad(const core::Data& data)
+    {
+        const core::Data& cameras = data.get("cameras");
+        mCameras.clear();
+        for (std::size_t i = 0; i < cameras.getCount() && cameras.isGroup(); i++)
+        {
+            mCameras[cameras.getName(i)] = cameras.at(i);
+        }
+        const Snap usual;
+        const auto readStep = [&data](const char* pName, float fallback)
+        {
+            const float step = (float)data.get(pName).getNumber((double)fallback);
+            return step > 0.0f ? step : fallback;
+        };
+        mTool = (Tool)std::clamp<std::int64_t>(data.get("tool").getWhole((std::int64_t)Tool::MOVE), 0, (std::int64_t)Tool::SCALE);
+        mIsLocal = data.get("local").getFlag();
+        mIsAtMiddle = data.get("middle").getFlag();
+        mSnap = { data.get("snaps").getFlag(), readStep("snapMove", usual.move), readStep("snapTurn", usual.turn), readStep("snapScale", usual.scale) };
+        mHasGrid = data.get("grid").getFlag(true);
+        mHasSigns = data.get("signs").getFlag(true);
+        mScene.clear();
+        CORE_ASSERT(mSnap.move > 0.0f && mSnap.turn > 0.0f && mSnap.scale > 0.0f);
+    }
+
+    void SceneWindow::followScene()
+    {
+        const Project* pProject = getEditor().getProject();
+        const OpenScene& scene = getEditor().getScene();
+        const std::string name = pProject != nullptr ? pProject->target + ":" + scene.getPath() : std::string();
+        CORE_ASSERT(pProject != nullptr || name.empty());
+        if (name == mScene)
+        {
+            return;
+        }
+        if (!mScene.empty())
+        {
+            mCameras[mScene] = mCamera.save();
+        }
+        mScene = name;
+        const auto it = mCameras.find(name);
+        mCamera.load(it != mCameras.end() ? it->second : core::Data());
+        mDrawn = {};
+    }
+
+    void SceneWindow::onUpdate(float dt)
+    {
+        followScene();
+        const bool isMoving = mCamera.update(std::min(dt, 0.1f));
+        Edits& edits = getEditor().getEdits();
+        const objects::World* pWorld = edits.getWorld();
+        if (!isSeen() || pWorld == nullptr || mArea.width <= 0)
+        {
+            if (mDoing != Doing::NOTHING && !isSeen())
+            {
+                giveUp(edits);
+            }
+            return;
+        }
+        const Player& player = getEditor().getPlayer();
+        const bool isLive = player.getState() == Player::State::PLAYING || player.isStepping();
+        Drawn wanted = { pWorld, pWorld->getVersion(), mArea.width, mArea.height, mHasGrid, edits.getChosen() };
+        const engine::Camera3D camera = mCamera.get();
+        const bool hasMoved = distance(camera.position, mShown.position) + distance(camera.target, mShown.target) > 0.0f || camera.fovy != mShown.fovy || camera.projection != mShown.projection;
+        if (isMoving || isLive || hasMoved || wanted != mDrawn)
+        {
+            mFramesDue = SceneRenderer::FRAMES_TO_SETTLE;
+        }
+        CORE_ASSERT(mFramesDue >= 0);
+        if (mFramesDue > 0)
+        {
+            mFramesDue--;
+            mDrawn = std::move(wanted);
+            render(*pWorld, edits);
+        }
+    }
+
+    void SceneWindow::render(const objects::World& world, const Edits& edits)
+    {
+        SceneRenderer::Shot shot;
+        shot.camera = mCamera.get();
+        shot.width = mArea.width;
+        shot.height = mArea.height;
+        shot.hasGrid = mHasGrid;
+        shot.lineWidth = std::max(2.0f, 2.0f * (float)mArea.height / std::max(mSpots.height, 1.0f));
+        CORE_ASSERT(shot.width > 0 && shot.height > 0);
+        for (const objects::Id id : edits.getOutermost(edits.getChosen()))
+        {
+            for (const GameObject* pObject : objects::World::list(*edits.find(id)))
+            {
+                shot.outlined.push_back(pObject);
+            }
+        }
+        mShown = shot.camera;
+        if (!engine::isWindowOpen()) // In a test
+        {
+            return;
+        }
+        if (!mRenderer.draw(world, shot))
+        {
+            engine::logWarning("EDITOR: there's no room on the graphics card for the Scene window's picture");
+            mFramesDue = 0;
+        }
+        CORE_ASSERT(mShown.fovy > 0.0f);
+    }
+
+    void SceneWindow::onDraw()
+    {
+        CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
+        drawBar();
+        fitPicture();
+        Edits& edits = getEditor().getEdits();
+        if (edits.getWorld() != nullptr)
+        {
+            drawPicture(edits);
+            return;
+        }
+        const Player& player = getEditor().getPlayer();
+        const char* pText = player.getState() == Player::State::STARTING ? "Starting..." : player.isPlaying() ? "This scene of the game isn't made of objects" : getEditor().getProject() != nullptr ? "There's no scene open" : "There's no project open";
+        const ImVec2 size = ImGui::CalcTextSize(pText);
+        CORE_ASSERT(mSpots.width > 0.0f);
+        ImGui::GetWindowDrawList()->AddText({ mSpots.x + (mSpots.width - size.x) * 0.5f, mSpots.y + (mSpots.height - size.y) * 0.5f }, ImGui::GetColorU32(ImGuiCol_TextDisabled), pText);
+        if (mDoing != Doing::NOTHING)
+        {
+            giveUp(edits);
+        }
+    }
+
+    bool SceneWindow::drawButton(const char* pIcon, const char* pTip, bool isOn, const char* pCommand)
+    {
+        CORE_ASSERT(pIcon != nullptr && pTip != nullptr);
+        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(isOn ? ImGuiCol_ButtonActive : ImGuiCol_Button));
+        ImGui::PushID(pTip);
+        const bool isPressed = ImGui::Button(pIcon, { ImGui::GetFrameHeight() + 6.0f, 0.0f });
+        ImGui::PopID();
+        ImGui::PopStyleColor();
+        ImGui::SetItemTooltip("%s", pTip);
+        if (isPressed && pCommand != nullptr)
+        {
+            getEditor().use(pCommand);
+        }
+        ImGui::SameLine(0.0f, 2.0f);
+        CORE_ASSERT(pCommand == nullptr || getEditor().getCommands().find(pCommand) != nullptr);
+        return isPressed;
+    }
+
+    void SceneWindow::drawToolButtons()
+    {
+        (void)drawButton(ICON_FA_ARROW_POINTER, "Only choose things (Q)", mTool == Tool::NONE, "tool none");
+        (void)drawButton(ICON_FA_UP_DOWN_LEFT_RIGHT, "Move what's chosen (W)", mTool == Tool::MOVE, "tool move");
+        (void)drawButton(ICON_FA_ROTATE, "Turn what's chosen (E)", mTool == Tool::TURN, "tool turn");
+        (void)drawButton(ICON_FA_UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER, "Stretch what's chosen (R)", mTool == Tool::SCALE, "tool scale");
+        ImGui::Dummy({ 6.0f, 1.0f });
+        ImGui::SameLine(0.0f, 2.0f);
+        (void)drawButton(mIsLocal ? ICON_FA_CUBE : ICON_FA_GLOBE, mIsLocal ? "Handles lie the way the object does (X)" : "Handles lie the way the world does (X)", false, "tool local");
+        (void)drawButton(mIsAtMiddle ? ICON_FA_BULLSEYE : ICON_FA_LOCATION_DOT, mIsAtMiddle ? "Handles are in the middle of all that's chosen (Z)" : "Handles are where the last one chosen is (Z)", false, "tool middle");
+        const bool isSnapping = mSnap.isOn != ImGui::GetIO().KeyCtrl;
+        CORE_ASSERT(mSnap.move > 0.0f);
+        (void)drawButton(ICON_FA_MAGNET, "Move in steps, or hold Ctrl. Right click for how large they are.", isSnapping, "tool snap");
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
+        {
+            ImGui::OpenPopup("##steps");
+        }
+        drawSnapMenu();
+        CORE_ASSERT(mSnap.turn > 0.0f);
+    }
+
+    void SceneWindow::drawSnapMenu()
+    {
+        if (!ImGui::BeginPopup("##steps"))
+        {
+            return;
+        }
+        ImGui::PushItemWidth(110.0f);
+        ImGui::DragFloat("Metres", &mSnap.move, 0.01f, 0.01f, 100.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::DragFloat("Degrees", &mSnap.turn, 0.5f, 0.1f, 180.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::DragFloat("Times as large", &mSnap.scale, 0.01f, 0.01f, 10.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::PopItemWidth();
+        ImGui::EndPopup();
+        CORE_ASSERT(mSnap.move > 0.0f && mSnap.turn > 0.0f);
+        CORE_ASSERT(mSnap.scale > 0.0f);
+    }
+
+    void SceneWindow::drawCameraMenu()
+    {
+        if (!ImGui::BeginPopup("##camera"))
+        {
+            return;
+        }
+        float speed = mCamera.getSpeed();
+        ImGui::PushItemWidth(130.0f);
+        if (ImGui::SliderFloat("Speed", &speed, 0.1f, 200.0f, "%.1f m/s", ImGuiSliderFlags_Logarithmic))
+        {
+            mCamera.setSpeed(speed);
+        }
+        ImGui::SliderFloat("Field of view", &mCamera.fieldOfView, 20.0f, 110.0f, "%.0f degrees", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::PopItemWidth();
+        CORE_ASSERT(mCamera.fieldOfView > 0.0f);
+        CORE_ASSERT(mCamera.getSpeed() > 0.0f);
+        ImGui::Separator();
+        ImGui::TextDisabled("Hold the right button and use W, A, S, D, Q and E to fly.\nThe wheel changes the speed then, and Shift goes faster.\nAlt and the left button goes around, and the middle one slides.\nF goes to what's chosen.");
+        ImGui::EndPopup();
+    }
+
+    void SceneWindow::drawBar()
+    {
+        const ImGuiStyle& style = ImGui::GetStyle();
+        ImGui::SetCursorPos({ ImGui::GetCursorPosX() + style.WindowPadding.x, ImGui::GetCursorPosY() + 3.0f });
+        drawToolButtons();
+        const float button = ImGui::GetFrameHeight() + 8.0f;
+        ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 6.0f, ImGui::GetWindowWidth() - button * 4.0f - style.WindowPadding.x));
+        (void)drawButton(ICON_FA_BORDER_ALL, "Lines a metre apart over the ground", mHasGrid, "view grid");
+        (void)drawButton(ICON_FA_LIGHTBULB, "Signs for lights, cameras and sounds", mHasSigns, "view signs");
+        if (drawButton(ICON_FA_VIDEO, "The camera this is seen with", false, nullptr))
+        {
+            ImGui::OpenPopup("##camera");
+        }
+        drawCameraMenu();
+        ImGui::BeginDisabled(getEditor().getEdits().getWorld() == nullptr);
+        (void)drawButton(ICON_FA_CAMERA, "Save a picture of the scene in .editor/captures", false, "capture scene");
+        ImGui::EndDisabled();
+        ImGui::NewLine();
+        CORE_ASSERT(button > 0.0f);
+    }
+
+    void SceneWindow::fitPicture()
+    {
+        const float unit = std::max(ImGui::GetIO().DisplayFramebufferScale.x, 0.01f); // The window's pixels for each of ImGui's
+        const ImVec2 start = ImGui::GetCursorScreenPos();
+        const ImVec2 room = ImGui::GetContentRegionAvail();
+        mArea.x = (int)std::round(start.x * unit);
+        mArea.y = (int)std::round(start.y * unit);
+        mArea.width = std::max(1, (int)std::floor(room.x * unit));
+        mArea.height = std::max(1, (int)std::floor(room.y * unit));
+        mSpots = { (float)mArea.x / unit, (float)mArea.y / unit, (float)mArea.width / unit, (float)mArea.height / unit };
+        CORE_ASSERT(mSpots.width > 0.0f);
+        CORE_ASSERT(mSpots.height > 0.0f);
+    }
+
+    void SceneWindow::drawPicture(Edits& edits)
+    {
+        ImDrawList* pDrawList = ImGui::GetWindowDrawList();
+        const ImVec2 from = { mSpots.x, mSpots.y };
+        const ImVec2 to = { mSpots.x + mSpots.width, mSpots.y + mSpots.height };
+        const engine::TextureHandle& picture = mRenderer.getPicture().get();
+        pDrawList->AddRectFilled(from, to, IM_COL32(12, 12, 13, 255));
+        if (picture.id != 0)
+        {
+            pDrawList->AddImage((ImTextureID)picture.id, from, to, { 0.0f, 1.0f }, { 1.0f, 0.0f });
+        }
+        const SceneSight sight(mShown, mSpots);
+        ImGui::SetCursorScreenPos(from);
+        ImGui::SetNextItemAllowOverlap();
+        const ImGuiButtonFlags anyButton = ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle;
+        ImGui::InvisibleButton("##scene", { mSpots.width, mSpots.height }, anyButton);
+        putHandles(edits, sight);
+        useMouse(edits, sight);
+        CORE_ASSERT(edits.getWorld() != nullptr);
+        Overlay overlay(*pDrawList, sight);
+        drawMarks(overlay, edits);
+        if (getEditor().getPlayer().isPlaying())
+        {
+            pDrawList->AddRect(from, to, ImGui::GetColorU32(PLAYING_COLOR), 0.0f, ImDrawFlags_None, 2.0f);
+        }
+        CORE_ASSERT(mShown.fovy > 0.0f);
+    }
+
+    void SceneWindow::drawMarks(Overlay& overlay, Edits& edits)
+    {
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        CORE_ASSERT(edits.getWorld() != nullptr);
+        for (const objects::Id id : edits.getChosen())
+        {
+            if (GameObject* pObject = edits.find(id))
+            {
+                drawReach(overlay, *pObject);
+            }
+        }
+        if (mHasSigns)
+        {
+            drawSigns(overlay, findSigns(*edits.getWorld(), overlay.getSight()), edits);
+        }
+        drawHandles(overlay, mHandles, mPointed);
+        const bool canPoint = ImGui::IsItemHovered() && mDoing == Doing::NOTHING;
+        mCompass = drawCompass(overlay, { mSpots.x + mSpots.width - COMPASS_EDGE, mSpots.y + COMPASS_EDGE }, canPoint ? engine::Vector2{ mouse.x, mouse.y } : engine::Vector2{ -1.0e6f, -1.0e6f });
+        if (mDoing == Doing::BOXING)
+        {
+            const ImVec2 low = { std::min(mPressed.x, mouse.x), std::min(mPressed.y, mouse.y) };
+            const ImVec2 high = { std::max(mPressed.x, mouse.x), std::max(mPressed.y, mouse.y) };
+            overlay.getList().AddRectFilled(low, high, IM_COL32(120, 170, 255, 40));
+            overlay.getList().AddRect(low, high, IM_COL32(140, 185, 255, 220));
+        }
+        CORE_ASSERT(mCompass >= -1);
+    }
+
+    Vector3 SceneWindow::findGround() const
+    {
+        constexpr float FURTHEST = 200.0f; // Metres
+        const engine::Ray ray = { mCamera.getPosition(), mCamera.getForward() };
+        const objects::World* pWorld = getEditor().getEdits().getWorld();
+        const std::vector<objects::World::Met> met = pWorld != nullptr ? pWorld->castRay(ray) : std::vector<objects::World::Met>();
+        CORE_ASSERT(mCamera.getAway() > 0.0f);
+        if (!met.empty() && met.front().hit.distance < FURTHEST)
+        {
+            return met.front().hit.point;
+        }
+        const float away = ray.direction.y != 0.0f ? -ray.origin.y / ray.direction.y : 0.0f;
+        const Vector3 place = away > 0.0f && away < FURTHEST ? ray.origin + ray.direction * away : mCamera.getSpot();
+        CORE_ASSERT(std::isfinite(place.x));
+        return place;
+    }
+}

@@ -644,6 +644,23 @@ namespace engine
         mIsCasting = false;
     }
 
+    void Lighting::beginShapes(const View& view)
+    {
+        CORE_ASSERT(!mIsCasting);
+        CORE_ASSERT(view.target.id != 0);
+        uploadWind(mCasterShaders.instanced);
+        beginView(view, BLANK);
+        mIsCasting = true;
+        mCasterFrustum = Frustum(view.view * view.projection);
+    }
+
+    void Lighting::endShapes(const View& view)
+    {
+        CORE_ASSERT(mIsCasting);
+        endView(view);
+        mIsCasting = false;
+    }
+
     const View& Lighting::beginReflection(std::size_t picture)
     {
         CORE_ASSERT(!mIsCasting);
@@ -1148,7 +1165,8 @@ namespace engine
         blockers.look(view);
         if (view.area.height > 0.0f && view.projection.m5 > 0.0f)
         {
-            mPixelsPerMetre = view.area.height * view.finer * 0.5f * view.projection.m5;
+            constexpr float USUAL_LENS = 1.7f; // For a flat view, as if its eye were as far back as it would usually be to see as much
+            mPixelsPerMetre = view.area.height * view.finer * 0.5f * (isFlat(view) ? USUAL_LENS : view.projection.m5);
         }
         mAround = hasBakedLight() ? pBakedLight->measure(view.position) : makeCube(surroundings);
         if (mIsPlain)

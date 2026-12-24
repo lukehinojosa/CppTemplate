@@ -13,6 +13,10 @@ namespace engine
     RenderTexture2D makePictureTarget(int width, int height, bool isExact = false);
     void freePictureTarget(RenderTexture2D& target);
 
+    // Keeps only how far off things are, in its depth picture. Its id is 0 when the graphics card can't.
+    RenderTexture2D makeDepthTarget(int width, int height);
+    void freeDepthTarget(RenderTexture2D& target);
+
     // Amounts of light that can be brighter than white, smoothed between and held at the edges. Its id is 0 when it can't.
     Texture2D makeLightPicture(std::span<const Vector3> pixels, int width, int height);
 

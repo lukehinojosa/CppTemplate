@@ -81,6 +81,11 @@ namespace engine::platform
     // Passes a mouse event on to raylib, such as "mousedown", with the position from 0 to 1 across the screen
     void sendMouse(const char* pType, Vector2 position);
 
+    // Hides the mouse and keeps it where it is, while how far it's moved still counts
+    void holdMouse(bool isHeld);
+    // Since this was last asked, in the window's own units
+    Vector2 readHeldMouse();
+
     // False when the player cancelled, or there's no browser to ask
     [[nodiscard]] bool askForText(const char* pPrompt, std::string& text);
 }

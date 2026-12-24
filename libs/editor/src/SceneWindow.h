@@ -1,0 +1,152 @@
+#pragma once
+
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <engine/HostedGame.h>
+
+#include "SceneMarks.h"
+#include "SceneRenderer.h"
+#include "editor/Edits.h"
+#include "editor/Handles.h"
+#include "editor/SceneCamera.h"
+#include "editor/SceneSight.h"
+#include "editor/Window.h"
+
+namespace editor
+{
+    // Shows the scene from a camera of its own, to fly around it, choose things and move them. While the game plays it shows the
+    // game's objects as they are.
+    class SceneWindow : public Window
+    {
+    public:
+        SceneWindow();
+        ~SceneWindow() override;
+
+        void onUpdate(float dt) override;
+        void onDraw() override;
+        void onCommands(Commands& commands) override;
+        void onSave(core::Data& data) const override;
+        void onLoad(const core::Data& data) override;
+
+        // The one a command asks for with "from", "at" and "side", or as it is now
+        core::Result<SceneCamera> findCamera(const core::Data& given) const;
+        // Whatever is in the middle of the view, for something new to stand on
+        engine::Vector3 findGround() const;
+
+    private:
+        friend struct EditorTester;
+
+        // What the mouse is being used for
+        enum class Doing
+        {
+            NOTHING,
+            LOOKING,
+            ORBITING,
+            SLIDING,
+            ZOOMING,
+            PRESSING, // On something to choose, or the start of a box
+            BOXING, // Everything in it is chosen
+            DRAGGING // One of the handles
+        };
+
+        // What the picture was drawn of, as it's only drawn again when some of this changes
+        struct Drawn
+        {
+            const objects::World* pWorld = nullptr;
+            int version = 0;
+            int width = 0;
+            int height = 0;
+            bool hasGrid = false;
+            Edits::Ids chosen;
+
+            friend bool operator==(const Drawn&, const Drawn&) = default;
+        };
+
+        // One of the things that are dragged, as it was
+        struct Held
+        {
+            objects::Id id{};
+            engine::Vector3 position{};
+            engine::Quaternion turn = engine::identity();
+            engine::Vector3 scale{};
+        };
+
+        // In SceneWindow.cpp
+        void drawBar();
+        void drawToolButtons();
+        void drawSnapMenu();
+        void drawCameraMenu();
+        [[nodiscard]] bool drawButton(const char* pIcon, const char* pTip, bool isOn, const char* pCommand);
+        void fitPicture();
+        void drawPicture(Edits& edits);
+        void drawMarks(Overlay& overlay, Edits& edits);
+        // Each scene has a place of its own that it was last seen from
+        void followScene();
+        void render(const objects::World& world, const Edits& edits);
+
+        // In SceneMouse.cpp
+        void useMouse(Edits& edits, const SceneSight& sight);
+        void press(Edits& edits, const SceneSight& sight);
+        void moveCamera();
+        void flyCamera();
+        void dragOn(Edits& edits, const SceneSight& sight);
+        void finish(Edits& edits, const SceneSight& sight);
+        void putHandles(const Edits& edits, const SceneSight& sight);
+        void holdChosen(const Edits& edits);
+        void placeHeld(Edits& edits, const Handles::Change& change);
+        void giveUp(Edits& edits);
+        std::vector<objects::Id> findUnder(const objects::World& world, engine::Vector2 spot, const SceneSight& sight) const;
+        void chooseUnder(Edits& edits, engine::Vector2 spot, const SceneSight& sight);
+        void chooseInBox(Edits& edits, const SceneSight& sight);
+
+        // In ViewCommands.cpp
+        void addToolCommands(Commands& commands);
+        void addSnapCommand(Commands& commands);
+        void addViewCommands(Commands& commands);
+        void addSideCommands(Commands& commands);
+        core::Data describeView() const;
+        [[nodiscard]] core::Result<core::Data> frame(const Edits::Ids& ids);
+        [[nodiscard]] core::Result<core::Data> alignChosen();
+        std::optional<engine::Vector3> readPlace(const std::string& text) const;
+
+        SceneRenderer mRenderer;
+        SceneCamera mCamera;
+        engine::Camera3D mShown{}; // That the picture was drawn with
+        Drawn mDrawn;
+        int mFramesDue = 0; // Until everything in the picture has settled
+        engine::GameArea mArea; // In the window's pixels
+        engine::Rectangle mSpots{}; // The same in ImGui's units
+        std::map<std::string, core::Data, std::less<>> mCameras; // Of each scene
+        std::string mScene; // The one it's for now
+
+        Tool mTool = Tool::MOVE;
+        bool mIsLocal = false; // Whether the handles lie the way the object does, rather than the world
+        bool mIsAtMiddle = false; // Of all that's chosen, rather than at the last one
+        Snap mSnap;
+        bool mHasGrid = true;
+        bool mHasSigns = true;
+
+        Handles mHandles;
+        Handles::Grip mPointed = Handles::Grip::NONE;
+        int mCompass = -1; // The end of it that's pointed at
+        Doing mDoing = Doing::NOTHING;
+        engine::Vector2 mPressed{}; // Where the mouse was
+        std::vector<Held> mHeld;
+        const objects::World* mpHeldWorld = nullptr;
+        bool mHasDragged = false;
+        std::vector<objects::Id> mLastUnder; // To choose what's behind with another click
+        engine::Vector2 mLastSpot{};
+    };
+
+    // Around all that's seen of them and what's inside them
+    struct Surround
+    {
+        engine::Vector3 middle{};
+        float radius = 0.0f;
+    };
+    // Nothing when none of them are there
+    std::optional<Surround> findSurround(const Edits& edits, const Edits::Ids& ids);
+}

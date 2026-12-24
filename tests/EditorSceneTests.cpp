@@ -12,7 +12,10 @@
 #include <editor/Address.h>
 #include <editor/Edits.h>
 #include <editor/Editor.h>
+#include <editor/Handles.h>
 #include <editor/OpenScene.h>
+#include <editor/SceneCamera.h>
+#include <editor/SceneSight.h>
 #include <engine/Storage.h>
 #include <objects/Light.h>
 #include <objects/Shape.h>
@@ -93,6 +96,10 @@ namespace editor
         {
             for (int i = 0; i < count; i++)
             {
+                if (isSceneMoving)
+                {
+                    editor.find("Scene")->onUpdate(1.0f / 60.0f);
+                }
                 ImGui::NewFrame();
                 editor.drawFrame();
                 ImGui::Render();
@@ -105,6 +112,54 @@ namespace editor
                     }
                 }
             }
+        }
+
+        // Where the picture in the Scene window is
+        engine::Rectangle findPicture()
+        {
+            isSceneMoving = true;
+            frame(2);
+            const ImGuiWindow* pWindow = ImGui::FindWindowByName("Scene");
+            REQUIRE(pWindow != nullptr);
+            const float top = pWindow->DC.CursorStartPos.y + ImGui::GetFrameHeight() + 3.0f + ImGui::GetStyle().ItemSpacing.y;
+            return { pWindow->InnerRect.Min.x, top, pWindow->InnerRect.GetWidth(), pWindow->InnerRect.Max.y - top };
+        }
+
+        // Runs a command as the command line does, with values by name
+        Data ask(const std::string& name, const std::vector<std::pair<std::string, Data>>& values = {})
+        {
+            Data given = Data::makeGroup();
+            for (const std::pair<std::string, Data>& value : values)
+            {
+                given.set(value.first, value.second);
+            }
+            const Command* pCommand = editor.getCommands().find(name);
+            REQUIRE(pCommand != nullptr);
+            const core::Result<Data> told = pCommand->run(given);
+            INFO(told.getError());
+            REQUIRE(told.isOk());
+            return told.getValue();
+        }
+
+        // How the camera in the Scene window stands, by the command that tells
+        engine::Camera3D getCamera()
+        {
+            const Data told = ask("view get");
+            engine::Camera3D camera{};
+            camera.up = { 0.0f, 1.0f, 0.0f };
+            camera.fovy = 60.0f;
+            objects::readValue(told.get("from"), camera.position);
+            objects::readValue(told.get("at"), camera.target);
+            return camera;
+        }
+
+        // The spot in the Scene window where a place in the world is seen
+        ImVec2 findSpot(engine::Vector3 place)
+        {
+            const engine::Rectangle picture = findPicture();
+            const std::optional<engine::Vector2> spot = SceneSight(getCamera(), picture).find(place);
+            REQUIRE(spot.has_value());
+            return { spot->x, spot->y };
         }
 
         // Where something in a window is, by the names it's made with, found by moving the mouse down the window
@@ -204,6 +259,7 @@ namespace editor
         }
 
         Editor editor;
+        bool isSceneMoving = false; // Once a test has to do with it
     };
 }
 
@@ -524,4 +580,411 @@ TEST_CASE("the editor asks before changes to a scene are lost")
     CHECK_FALSE(ImGui::IsPopupOpen("Unsaved changes", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel));
     CHECK_FALSE(scene.isSaved());
     CHECK(scene.getWorld().find("Bench") != nullptr);
+}
+
+namespace
+{
+    constexpr engine::Rectangle PICTURE = { 100.0f, 50.0f, 800.0f, 600.0f };
+
+    engine::Camera3D makeCamera(engine::Vector3 from, engine::Vector3 at, bool isFlat)
+    {
+        return { .position = from, .target = at, .up = { 0.0f, 1.0f, 0.0f }, .fovy = isFlat ? 10.0f : 60.0f, .projection = isFlat ? engine::Projection::ORTHOGRAPHIC : engine::Projection::PERSPECTIVE };
+    }
+
+    // How far a ray passes from a place
+    float findMiss(const engine::Ray& ray, engine::Vector3 place)
+    {
+        const engine::Vector3 away = place - ray.origin;
+        return length(away - ray.direction * dot(away, ray.direction));
+    }
+
+    [[nodiscard]] bool isNear(engine::Vector3 a, engine::Vector3 b, float most = 0.01f)
+    {
+        return distance(a, b) < most;
+    }
+}
+
+TEST_CASE("places in the world and spots in the Scene window's picture lead to each other")
+{
+    core::resetFailedAsserts();
+    for (const bool isFlat : { false, true })
+    {
+        for (const engine::Vector3 from : { engine::Vector3{ 4.0f, 3.0f, 6.0f }, engine::Vector3{ -5.0f, -2.0f, 1.0f }, engine::Vector3{ 0.0f, 1.0f, -9.0f } })
+        {
+            const editor::SceneSight sight(makeCamera(from, { 0.0f, 0.5f, 0.0f }, isFlat), PICTURE);
+            const std::optional<engine::Vector2> middle = sight.find({ 0.0f, 0.5f, 0.0f });
+            REQUIRE(middle.has_value());
+            CHECK(middle->x == doctest::Approx(500.0f));
+            CHECK(middle->y == doctest::Approx(350.0f));
+            for (const engine::Vector3 place : { engine::Vector3{ 1.0f, 0.0f, 0.5f }, engine::Vector3{ -1.0f, 2.0f, -0.7f } })
+            {
+                const std::optional<engine::Vector2> spot = sight.find(place);
+                REQUIRE(spot.has_value());
+                CHECK(findMiss(sight.makeRay(*spot), place) < 0.002f);
+                // One unit of the picture is as far as it says
+                const std::optional<engine::Vector2> beside = sight.find(place + sight.getRight() * (sight.findUnit(place) * 20.0f));
+                REQUIRE(beside.has_value());
+                CHECK(distance(*spot, *beside) == doctest::Approx(20.0f).epsilon(0.01));
+            }
+            // What's behind the eye is only seen by a flat view
+            CHECK(sight.find(from - sight.getForward()).has_value() == isFlat);
+        }
+    }
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("the Scene window's camera looks, goes around, slides, flies and glides")
+{
+    core::resetFailedAsserts();
+    editor::SceneCamera camera;
+    camera.place({ 0.0f, 2.0f, 10.0f }, { 0.0f, 2.0f, 0.0f });
+    CHECK(isNear(camera.getForward(), { 0.0f, 0.0f, -1.0f }));
+
+    camera.look(90.0f, 0.0f);
+    CHECK(isNear(camera.getPosition(), { 0.0f, 2.0f, 10.0f }));
+    CHECK(isNear(camera.getForward(), { 1.0f, 0.0f, 0.0f }));
+    camera.look(-90.0f, 0.0f);
+    camera.orbit(90.0f, 0.0f);
+    CHECK(isNear(camera.getSpot(), { 0.0f, 2.0f, 0.0f }));
+    CHECK(isNear(camera.getPosition(), { -10.0f, 2.0f, 0.0f }));
+    camera.orbit(0.0f, -500.0f); // No further than straight down
+    CHECK(isNear(camera.getForward(), { 0.0f, -1.0f, 0.0f }));
+    CHECK(length(camera.get().up) == doctest::Approx(1.0f));
+
+    // What was under the mouse goes with it
+    camera.place({ 3.0f, 4.0f, 5.0f }, { 0.0f, 0.0f, 0.0f });
+    camera.slide({ 40.0f, -25.0f }, PICTURE.height);
+    const std::optional<engine::Vector2> spot = editor::SceneSight(camera.get(), PICTURE).find({});
+    REQUIRE(spot.has_value());
+    CHECK(spot->x == doctest::Approx(540.0f).epsilon(0.001));
+    CHECK(spot->y == doctest::Approx(325.0f).epsilon(0.001));
+
+    // It gets up to speed and stops by itself
+    camera.place({ 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, -1.0f });
+    camera.setSpeed(5.0f);
+    for (int i = 0; i < 60; i++)
+    {
+        camera.fly({ 0.0f, 0.0f, 1.0f }, false);
+        CHECK(camera.update(1.0f / 60.0f));
+    }
+    CHECK(camera.getPosition().z < -4.0f);
+    CHECK(camera.getPosition().z > -5.0f);
+    int frames = 0;
+    while (camera.update(1.0f / 60.0f) && frames < 100) // Bounded: by the count
+    {
+        frames++;
+    }
+    CHECK(frames < 60);
+
+    // Going from one side to another takes the short way, and ends exactly there
+    camera.place({ 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, -10.0f });
+    camera.look(170.0f, 0.0f);
+    camera.face({ -170.0f, 0.0f });
+    (void)camera.update(0.14f);
+    CHECK(std::abs(camera.getFacing().turn) > 169.0f);
+    (void)camera.update(1.0f);
+    CHECK(camera.getFacing().turn == doctest::Approx(-170.0f));
+    camera.frame({ 5.0f, 1.0f, 2.0f }, 2.0f);
+    (void)camera.update(1.0f);
+    CHECK(isNear(camera.getSpot(), { 5.0f, 1.0f, 2.0f }));
+    const editor::SceneSight sight(camera.get(), PICTURE);
+    const std::optional<engine::Vector2> top = sight.find(engine::Vector3{ 5.0f, 1.0f, 2.0f } + sight.getUp() * 2.0f);
+    REQUIRE(top.has_value());
+    CHECK(top->y > PICTURE.y);
+    CHECK(top->y < PICTURE.y + 120.0f);
+
+    camera.setFlat(true);
+    editor::SceneCamera other;
+    other.load(camera.save());
+    CHECK(isNear(other.getPosition(), camera.getPosition()));
+    CHECK(other.isFlat());
+    other.load(Data()); // As it is at first
+    CHECK_FALSE(other.isFlat());
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("handles follow the mouse along what's held, from every side")
+{
+    using editor::Handles;
+    core::resetFailedAsserts();
+    const editor::Snap loose;
+    editor::Snap steps;
+    steps.isOn = true;
+    const Handles::Place place = { .middle = { 1.0f, 0.5f, -2.0f }, .turn = engine::fromAxisAngle({ 0.0f, 1.0f, 0.0f }, 0.4f) };
+    for (const bool isFlat : { false, true })
+    {
+        for (const engine::Vector3 from : { engine::Vector3{ 6.0f, 4.0f, 5.0f }, engine::Vector3{ -4.0f, 3.0f, -8.0f }, engine::Vector3{ 5.0f, -3.0f, -5.0f } })
+        {
+            const editor::SceneSight sight(makeCamera(from, place.middle, isFlat), PICTURE);
+            Handles handles;
+            handles.put(editor::Tool::MOVE, place, sight);
+            for (int axis = 0; axis < 3; axis++)
+            {
+                const engine::Vector3 way = handles.getAxis(axis);
+                const std::optional<engine::Vector2> tip = sight.find(place.middle + way * (handles.getSize() * 0.8f));
+                const std::optional<engine::Vector2> on = sight.find(place.middle + way * (handles.getSize() * 0.8f + 1.3f));
+                REQUIRE((tip.has_value() && on.has_value()));
+                REQUIRE((int)handles.find(*tip, sight) == (int)Handles::Grip::X + axis);
+                handles.grab((Handles::Grip)((int)Handles::Grip::X + axis), *tip, sight);
+                CHECK(isNear(handles.drag(*on, sight, loose).moved, way * 1.3f, 0.02f));
+                CHECK(isNear(handles.drag(*on, sight, steps).moved, way * 1.5f, 0.02f));
+                CHECK(isNear(handles.drag(*tip, sight, loose).moved, {}, 0.02f));
+                handles.letGo();
+            }
+            // The one in the middle goes across the picture, and stays under the mouse
+            const std::optional<engine::Vector2> middle = sight.find(place.middle);
+            REQUIRE(middle.has_value());
+            CHECK(handles.find(*middle, sight) == Handles::Grip::ALL);
+            handles.grab(Handles::Grip::ALL, *middle, sight);
+            const engine::Vector2 aside = *middle + engine::Vector2{ 70.0f, -40.0f };
+            const std::optional<engine::Vector2> now = sight.find(place.middle + handles.drag(aside, sight, loose).moved);
+            REQUIRE(now.has_value());
+            CHECK(distance(*now, aside) < 0.5f);
+            handles.letGo();
+
+            handles.put(editor::Tool::SCALE, place, sight);
+            const std::optional<engine::Vector2> end = sight.find(place.middle + handles.getAxis(1) * handles.getSize());
+            const std::optional<engine::Vector2> further = sight.find(place.middle + handles.getAxis(1) * (handles.getSize() * 2.0f));
+            REQUIRE((end.has_value() && further.has_value()));
+            REQUIRE(handles.find(*end, sight) == Handles::Grip::Y);
+            handles.grab(Handles::Grip::Y, *end, sight);
+            CHECK(isNear(handles.drag(*further, sight, loose).scaled, { 1.0f, 2.0f, 1.0f }, 0.02f));
+            handles.letGo();
+            CHECK(handles.find({ PICTURE.x + 5.0f, PICTURE.y + 5.0f }, sight) == Handles::Grip::NONE);
+        }
+    }
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("a ring turns by as much as the mouse goes around, in steps when that's on")
+{
+    using editor::Handles;
+    core::resetFailedAsserts();
+    editor::Snap snap;
+    // From above, where the ring around y is a circle
+    engine::Camera3D camera = makeCamera({ 0.0f, 10.0f, 0.0f }, {}, false);
+    camera.up = { 0.0f, 0.0f, -1.0f };
+    const editor::SceneSight sight(camera, PICTURE);
+    Handles handles;
+    handles.put(editor::Tool::TURN, {}, sight);
+    const auto findAround = [&sight, &handles](float degrees)
+    {
+        const engine::Quaternion turn = engine::fromAxisAngle({ 0.0f, 1.0f, 0.0f }, engine::toRadians(degrees));
+        return sight.find(rotate(engine::Vector3{ handles.getSize(), 0.0f, 0.0f }, turn)).value_or(engine::Vector2{});
+    };
+    REQUIRE(handles.find(findAround(20.0f), sight) == Handles::Grip::Y);
+    handles.grab(Handles::Grip::Y, findAround(20.0f), sight);
+    float angle = 0.0f;
+    for (int degrees = 20; degrees <= 430; degrees += 10) // More than once around
+    {
+        angle = handles.drag(findAround((float)degrees), sight, snap).angle;
+    }
+    CHECK(angle == doctest::Approx(410.0f).epsilon(0.01));
+    snap.isOn = true;
+    CHECK(handles.drag(findAround(433.0f), sight, snap).angle == doctest::Approx(420.0f));
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("a ray meets the objects in its way, the nearest first")
+{
+    core::resetFailedAsserts();
+    World world;
+    Edits edits;
+    edits.setWorld(&world);
+    const auto add = [&edits](const char* pName, const char* pForm, engine::Vector3 position)
+    {
+        Data values = Data::makeGroup();
+        values.set("form", pForm);
+        GameObject* pObject = edits.add({ .name = pName, .components = { "Shape" }, .values = values });
+        REQUIRE(pObject != nullptr);
+        pObject->setPosition(position);
+        return pObject;
+    };
+    (void)add("Far", "box", { 0.0f, 0.0f, -6.0f });
+    GameObject* pBall = add("Ball", "ball", {});
+    pBall->setAngles({ 0.0f, 0.0f, 45.0f });
+    GameObject* pTall = add("Tall", "box", { 0.0f, 0.0f, 4.0f });
+    pTall->setScale({ 1.0f, 6.0f, 0.5f });
+    (void)edits.add({ .name = "Nothing to see" });
+
+    const auto list = [&world](engine::Vector3 from, engine::Vector3 way)
+    {
+        std::string names;
+        for (const World::Met& met : world.castRay({ from, way }))
+        {
+            names += (names.empty() ? "" : " ") + met.pObject->getName();
+        }
+        return names;
+    };
+    CHECK(list({ 0.0f, 0.0f, 10.0f }, { 0.0f, 0.0f, -1.0f }) == "Tall Ball Far");
+    CHECK(list({ 0.0f, 0.0f, -10.0f }, { 0.0f, 0.0f, 1.0f }) == "Far Ball Tall");
+    CHECK(list({ 0.0f, 2.5f, 10.0f }, { 0.0f, 0.0f, -1.0f }) == "Tall");
+    CHECK(list({ 0.45f, 0.45f, 10.0f }, { 0.0f, 0.0f, -1.0f }) == "Tall Far"); // Past the ball, through the corner of its box
+    CHECK(list({ 0.0f, 0.0f, 10.0f }, { 0.0f, 0.0f, 1.0f }).empty());
+    pTall->setActive(false);
+    CHECK(list({ 0.0f, 0.0f, 10.0f }, { 0.0f, 0.0f, -1.0f }) == "Ball Far");
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("objects dragged with the mouse are put back by one undo")
+{
+    core::resetFailedAsserts();
+    World world;
+    Edits edits;
+    edits.setWorld(&world);
+    GameObject* pParent = edits.add({ .name = "Parent" });
+    pParent->setPosition({ 1.0f, 2.0f, 3.0f });
+    pParent->setAngles({ 0.0f, 90.0f, 0.0f });
+    const objects::Id child = edits.add({ .name = "Child", .parent = pParent->getId() })->getId();
+    const std::string before = world.save().write();
+    for (int i = 1; i <= 5; i++)
+    {
+        const Edits::Placing placing = { .id = child, .position = engine::Vector3{ (float)i, 0.0f, 0.0f }, .scale = engine::Vector3{ 2.0f, 1.0f, 1.0f } };
+        REQUIRE(edits.place({ placing }, "Move", true).isOk());
+    }
+    edits.letGo();
+    CHECK(isNear(edits.find(child)->getWorldPosition(), { 5.0f, 0.0f, 0.0f }));
+    CHECK(isNear(edits.find(child)->getScale(), { 2.0f, 1.0f, 1.0f }));
+    CHECK_FALSE(edits.undo().empty());
+    CHECK(world.save().write() == before);
+    CHECK_FALSE(edits.redo().empty());
+    CHECK(isNear(edits.find(child)->getWorldPosition(), { 5.0f, 0.0f, 0.0f }));
+
+    // Something new stands on the ground it's given
+    const GameObject* pBox = edits.add({ .name = "Box", .components = { "Shape" }, .ground = engine::Vector3{ 3.0f, 1.0f, 2.0f } });
+    REQUIRE(pBox != nullptr);
+    CHECK(isNear(pBox->getWorldPosition(), { 3.0f, 1.5f, 2.0f }));
+    CHECK_FALSE(edits.place({ { .id = objects::Id{} } }, "Move").isOk());
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("the Scene window chooses and drags things with the mouse")
+{
+    const SceneCleaner cleaner;
+    core::resetFailedAsserts();
+    {
+        editor::EditorTester tester;
+        Edits& edits = tester.editor.getEdits();
+        REQUIRE(tester.editor.getScene().make("assets/editor_test_yard.scene").isOk());
+        const auto addBox = [&edits](const char* pName, float x)
+        {
+            GameObject* pObject = edits.add({ .name = pName, .components = { "Shape" } });
+            pObject->setPosition({ x, 0.5f, 0.0f });
+            return pObject->getId();
+        };
+        const objects::Id left = addBox("Left", -2.0f);
+        const objects::Id right = addBox("Right", 2.0f);
+        tester.frame(6);
+        (void)tester.ask("view look", { { "from", "0,3,9" }, { "at", "0,0.5,0" } });
+        (void)tester.ask("tool move");
+        (void)tester.ask("view signs", { { "on", false } });
+
+        tester.click(tester.findSpot({ -2.0f, 0.5f, 0.0f }));
+        CHECK(edits.getChosen() == Edits::Ids{ left });
+        ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
+        tester.click(tester.findSpot({ 2.0f, 0.5f, 0.0f }));
+        ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
+        tester.frame();
+        CHECK(edits.getChosen() == Edits::Ids{ left, right });
+
+        // Clicking again goes to what's behind, and past everything chooses nothing
+        tester.click(tester.findSpot({ -2.0f, 0.5f, 0.5f }));
+        CHECK(edits.getChosen() == Edits::Ids{ left });
+        tester.click(tester.findSpot({ -2.0f, 0.5f, 0.5f }));
+        REQUIRE(edits.getChosen().size() == 1);
+        CHECK(edits.find(edits.getChosen()[0])->getName() == "Ground");
+        const engine::Rectangle picture = tester.findPicture();
+        tester.click({ picture.x + 20.0f, picture.y + 6.0f });
+        CHECK(edits.getChosen().empty());
+
+        // A box around both of them, which the ground surrounds
+        tester.drag(tester.findSpot({ -3.2f, 2.0f, 0.0f }), tester.findSpot({ 3.2f, -0.2f, 0.5f }));
+        CHECK(edits.getChosen().size() == 2);
+
+        // The arrow along x of the last of them moves both
+        const editor::SceneSight sight(tester.getCamera(), picture);
+        const float reach = sight.findUnit({ 2.0f, 0.5f, 0.0f }) * editor::Handles::LENGTH * 0.7f;
+        const engine::Vector3 last = edits.find(edits.getChosen().back())->getWorldPosition();
+        const std::string before = tester.editor.getScene().getWorld().save().write();
+        const ImVec2 from = tester.findSpot(last + engine::Vector3{ reach, 0.0f, 0.0f });
+        const ImVec2 to = tester.findSpot(last + engine::Vector3{ reach + 1.0f, 0.0f, 0.0f });
+        tester.drag(from, to);
+        CHECK(isNear(edits.find(left)->getWorldPosition(), { -1.0f, 0.5f, 0.0f }, 0.03f));
+        CHECK(isNear(edits.find(right)->getWorldPosition(), { 3.0f, 0.5f, 0.0f }, 0.03f));
+        tester.key(ImGuiKey_Z, ImGuiMod_Ctrl);
+        CHECK(tester.editor.getScene().getWorld().save().write() == before);
+
+        // Escape in the middle of it puts them back
+        tester.moveMouse(from);
+        tester.press(true);
+        tester.moveMouse({ from.x + 30.0f, from.y });
+        tester.moveMouse({ from.x + 60.0f, from.y });
+        CHECK_FALSE(tester.editor.getScene().getWorld().save().write() == before);
+        tester.key(ImGuiKey_Escape);
+        CHECK(tester.editor.getScene().getWorld().save().write() == before);
+        tester.press(false);
+        CHECK(edits.getChosen().size() == 2);
+    }
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("the Scene window's camera moves with the mouse, the keys and commands")
+{
+    const SceneCleaner cleaner;
+    core::resetFailedAsserts();
+    {
+        editor::EditorTester tester;
+        Edits& edits = tester.editor.getEdits();
+        REQUIRE(tester.editor.getScene().make("assets/editor_test_yard.scene").isOk());
+        const objects::Id box = edits.add({ .name = "Box", .components = { "Shape" }, .ground = engine::Vector3{ 4.0f, 0.0f, -3.0f } })->getId();
+        tester.frame(6);
+        const ImVec2 middle = tester.findSpot(tester.getCamera().target);
+
+        tester.key(ImGuiKey_F);
+        tester.frame(40);
+        CHECK(isNear(tester.getCamera().target, edits.find(box)->getWorldPosition()));
+        CHECK(tester.ask("view get").get("tool").getText() == "move");
+        tester.key(ImGuiKey_E);
+        CHECK(tester.ask("view get").get("tool").getText() == "turn");
+
+        // Flying uses those keys instead
+        const engine::Vector3 start = tester.getCamera().position;
+        tester.moveMouse(middle);
+        tester.press(true, 1);
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_W, true);
+        tester.frame(30);
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_W, false);
+        tester.moveMouse({ middle.x + 50.0f, middle.y });
+        tester.press(false, 1);
+        tester.frame(30);
+        const engine::Camera3D flown = tester.getCamera();
+        CHECK(distance(flown.position, start) > 1.0f);
+        CHECK(tester.ask("view get").get("tool").getText() == "turn");
+
+        // The wheel goes nearer, and the middle button slides
+        const float away = distance(flown.position, flown.target);
+        tester.moveMouse(middle);
+        ImGui::GetIO().AddMouseWheelEvent(0.0f, 2.0f);
+        tester.frame(60);
+        const engine::Camera3D nearer = tester.getCamera();
+        CHECK(distance(nearer.position, nearer.target) < away * 0.8f);
+        tester.press(true, 2);
+        tester.moveMouse({ middle.x + 40.0f, middle.y });
+        tester.press(false, 2);
+        CHECK(distance(nearer.target, tester.getCamera().target) > 0.01f);
+
+        (void)tester.ask("view top");
+        tester.frame(40);
+        CHECK(tester.getCamera().position.y > tester.getCamera().target.y + 0.2f);
+        (void)tester.ask("tool snap", { { "turn", 30.0 }, { "on", true } });
+        CHECK(tester.ask("view get").get("snap").getFlag());
+        const Data told = tester.ask("view look", { { "from", "0,2,8" }, { "at", "Box" } });
+        engine::Vector3 at{};
+        objects::readValue(told.get("at"), at);
+        CHECK(isNear(at, edits.find(box)->getWorldPosition()));
+        Data wrong = Data::makeGroup();
+        wrong.set("from", "here");
+        CHECK_FALSE(tester.editor.getCommands().find("view look")->run(wrong).isOk());
+    }
+    CHECK(core::getNumFailedAsserts() == 0);
 }

@@ -32,7 +32,7 @@ namespace objects
 
         bool isLeftOut(bool castsShadow, const Drawing& drawing)
         {
-            return !castsShadow && drawing.lighting.isCasting();
+            return !castsShadow && drawing.lighting.isCasting() && !drawing.isOutline;
         }
     }
 
@@ -64,19 +64,32 @@ namespace objects
         return true;
     }
 
+    engine::Matrix Shape::findDrawnPlace() const
+    {
+        const bool isStanding = form == Form::CYLINDER || form == Form::CONE; // Those stand on where they're drawn
+        CORE_ASSERT((std::size_t)form < FORMS.size());
+        return isStanding ? engine::makeTranslation({ 0.0f, -0.5f, 0.0f }) * getObject().getPlace() : getObject().getPlace();
+    }
+
+    engine::RayHit Shape::castRay(const engine::Ray& ray)
+    {
+        if (form == Form::BOX || !engine::isWindowOpen())
+        {
+            return Component::castRay(ray);
+        }
+        CORE_ASSERT((std::size_t)form < FORMS.size());
+        return castMesh(ray, getWorld().getMesh(FORMS[(std::size_t)form]), findDrawnPlace());
+    }
+
     void Shape::onDraw(const Drawing& drawing)
     {
         engine::Box box;
-        engine::Matrix place = getObject().getPlace();
         CORE_ASSERT((std::size_t)form < FORMS.size());
-        if (isLeftOut(castsShadow, drawing) || !findBox(box) || !drawing.canSee(box, place))
+        if (isLeftOut(castsShadow, drawing) || !findBox(box) || !drawing.canSee(box, getObject().getPlace()))
         {
             return;
         }
-        if (form == Form::CYLINDER || form == Form::CONE) // Those stand on where they're drawn
-        {
-            place = engine::makeTranslation({ 0.0f, -0.5f, 0.0f }) * place;
-        }
+        const engine::Matrix place = findDrawnPlace();
         engine::Material material;
         material.pShader = &drawing.lighting.getShader();
         material.color = color;
@@ -109,6 +122,13 @@ namespace objects
         box = pModel->getBox();
         CORE_ASSERT(box.lowest.x <= box.highest.x);
         return true;
+    }
+
+    engine::RayHit Model::castRay(const engine::Ray& ray)
+    {
+        const engine::Model* pModel = engine::isWindowOpen() ? getWorld().getModel(file) : nullptr;
+        CORE_ASSERT(pModel == nullptr || pModel->isLoaded());
+        return pModel != nullptr ? pModel->cast(ray, getObject().getPlace()) : engine::RayHit{};
     }
 
     void Model::onDraw(const Drawing& drawing)

@@ -125,6 +125,12 @@ namespace editor
         {
             setValues(*object.getComponents().front(), start.values);
         }
+        if (start.ground.has_value())
+        {
+            engine::Box box;
+            const float below = object.findBox(box) ? box.lowest.y : 0.0f;
+            object.setWorldPlace(*start.ground - engine::Vector3{ 0.0f, below, 0.0f }, object.getWorldTurn());
+        }
         const Ids ids = { object.getId() };
         const Ids chosenBefore = std::exchange(mChosen, ids);
         mHistory.add({ .name = "Add " + object.getName(), .before = {}, .after = History::capture(*mpWorld, ids), .chosenBefore = chosenBefore, .chosenAfter = ids });
@@ -249,6 +255,30 @@ namespace editor
         Outcome outcome = change("Set " + std::string(address) + " of " + nameAll(ids), ids, key, act);
         CORE_ASSERT(isSet || !outcome.isOk() || ids.size() > 1);
         return outcome;
+    }
+
+    Edits::Outcome Edits::place(const std::vector<Placing>& placings, const std::string& name, bool isDragged)
+    {
+        Ids ids;
+        for (const Placing& placing : placings)
+        {
+            ids.push_back(placing.id);
+        }
+        CORE_ASSERT(!name.empty());
+        const auto act = [&placings](GameObject& object) -> Outcome
+        {
+            const auto it = std::find_if(placings.begin(), placings.end(), [&object](const Placing& placing) { return placing.id == object.getId(); });
+            CORE_ASSERT(it != placings.end());
+            const engine::Vector3 angles = object.getAngles();
+            object.setWorldPlace(it->position.value_or(object.getWorldPosition()), it->turn.value_or(object.getWorldTurn()));
+            if (!it->turn.has_value())
+            {
+                object.setAngles(angles); // As they were typed, as others can mean the same turn
+            }
+            object.setScale(it->scale.value_or(object.getScale()));
+            return true;
+        };
+        return change(name + " " + nameAll(ids), ids, isDragged ? name : std::string(), act);
     }
 
     Edits::Outcome Edits::addComponent(const Ids& ids, const std::string& type)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -42,6 +43,7 @@ namespace editor
             objects::Id parent{}; // Or none
             std::vector<std::string> components{};
             core::Data values = core::Data::makeGroup(); // Of the first of those, if they aren't the usual ones
+            std::optional<engine::Vector3> ground{}; // What to stand it on, in the world
         };
         // Chooses it. Null when there's no world, or no such parent or component.
         objects::GameObject* add(const Start& start);
@@ -54,6 +56,15 @@ namespace editor
         // The value at an address such as "Light.intensity" of each of them that has it. While something is being dragged it's
         // all one change, until letGo().
         [[nodiscard]] Outcome set(const Ids& ids, std::string_view address, const core::Data& value, bool isDragged = false);
+        // Where each of them should be, for what's given. All one change, as set() is, with a name such as "Move".
+        struct Placing
+        {
+            objects::Id id{};
+            std::optional<engine::Vector3> position{}; // In the world
+            std::optional<engine::Quaternion> turn{}; // In the world
+            std::optional<engine::Vector3> scale{}; // Its own
+        };
+        [[nodiscard]] Outcome place(const std::vector<Placing>& placings, const std::string& name, bool isDragged = false);
         void letGo() { mHistory.close(); }
         [[nodiscard]] Outcome addComponent(const Ids& ids, const std::string& type);
         // By their names, such as "Light" or "Light:2"

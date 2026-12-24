@@ -109,6 +109,24 @@ namespace engine
             return { -view.view.m2, -view.view.m6, -view.view.m10 };
         }
 
+        // Finding where a page is wanted needs lines of sight that spread from an eye. From far back they hardly do, so this sees
+        // about what a flat view does.
+        View spreadOut(const View& flat)
+        {
+            constexpr float BACK = 2000.0f; // Metres
+            constexpr float BEHIND = 500.0f; // What it sees behind the flat one's eye
+            CORE_ASSERT(isFlat(flat));
+            CORE_ASSERT(flat.projection.m0 > 0.0f && flat.projection.m5 > 0.0f);
+            const double nearest = (double)(BACK - BEHIND);
+            const double across = nearest / (double)(BACK * flat.projection.m0);
+            const double up = nearest / (double)(BACK * flat.projection.m5);
+            View view = flat;
+            view.position = flat.position - getAhead(flat) * BACK;
+            view.view = flat.view * MatrixTranslate(0.0f, 0.0f, -BACK);
+            view.projection = MatrixFrustum(-across, across, -up, up, nearest, (double)(BACK * 3.0f));
+            return view;
+        }
+
         Vector2 toPlace(int which)
         {
             CORE_ASSERT(which >= 0);
@@ -637,7 +655,7 @@ namespace engine
         {
             return;
         }
-        View marked = view;
+        View marked = isFlat(view) ? spreadOut(view) : view;
         marked.target = mMarks;
         marked.area = { 0.0f, 0.0f, (float)MARKS_WIDE, (float)height };
         marked.rowsFromTop = 0;

@@ -106,6 +106,11 @@ namespace engine
         return moved;
     }
 
+    bool isFlat(const View& view)
+    {
+        return view.projection.m15 != 0.0f;
+    }
+
     Rectangle getWindowArea()
     {
         return { 0.0f, 0.0f, (float)GetRenderWidth(), (float)GetRenderHeight() };

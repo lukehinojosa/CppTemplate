@@ -90,6 +90,8 @@ namespace editor
         commands.add({ .name = "game set_shape", .help = "Sets the size or shape of the game's picture", .run = setShape, .arguments = { { "shape", "such as 16:9 or 1920x1080" } } });
         commands.add({ .name = "game list_shapes", .help = "Lists the sizes and shapes the game's picture can have", .run = listShapes });
         commands.add({ .name = "game mute", .help = "Turns the game's sound off, or on again", .run = mute, .arguments = { { "on", "whether to silence it, or the other way round from now unless given", false, Argument::Kind::FLAG } } });
+        const auto showFacts = [this](const core::Data& given) -> Outcome { return core::Data(mShowsFacts = given.get("on").getFlag(!mShowsFacts)); };
+        commands.add({ .name = "game facts", .help = "Shows how fast the game runs over its picture", .run = showFacts, .arguments = { { "on", "yes or no, or the other way round from now unless given", false, Argument::Kind::FLAG } } });
         CORE_ASSERT(commands.find("game mute") != nullptr);
     }
 
@@ -233,7 +235,7 @@ namespace editor
         ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(mShowsFacts ? ImGuiCol_ButtonActive : ImGuiCol_Button));
         if (ImGui::Button(ICON_FA_CHART_SIMPLE "##facts", { button, 0.0f }))
         {
-            mShowsFacts = !mShowsFacts;
+            getEditor().use("game facts");
         }
         ImGui::PopStyleColor();
         ImGui::SetItemTooltip("How fast the game runs");

@@ -409,7 +409,7 @@ namespace engine
 
     void Sky::draw(const View& view, Vector3 sunDirection, const Fog& fog, const SkyFront& front)
     {
-        if (!CORE_ASSERT(mShader.isLoaded()))
+        if (!CORE_ASSERT(mShader.isLoaded()) || isFlat(view)) // Every line of sight goes the same way then, so there's no sky to see
         {
             return;
         }

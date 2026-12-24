@@ -137,7 +137,7 @@ namespace engine
         CORE_ASSERT(std::isfinite(length(mEyeBefore)));
     }
 
-    bool ScreenEffects::show(const Texture2D& scene, Vector2 part, const ScreenLook& look, const View* pView)
+    bool ScreenEffects::show(const Texture2D& scene, Vector2 part, const ScreenLook& look, const View* pView, const RenderTexture2D* pTarget)
     {
         if (mHasFailed || !CORE_ASSERT(scene.id != 0) || !CORE_ASSERT(part.x > 0.0f && part.y > 0.0f))
         {
@@ -175,6 +175,10 @@ namespace engine
         mScreen.set("hasClouds", clouds.id != 0 ? 1 : 0);
         mScreen.set("cloudSize", Vector2{ (float)clouds.width, (float)clouds.height });
         rlDrawRenderBatchActive();
+        if (pTarget != nullptr)
+        {
+            BeginTextureMode(*pTarget);
+        }
         rlDisableColorBlend();
         beginShader(mScreen);
         mScreen.set("bloomMap", mLevels[0].texture);
@@ -184,6 +188,10 @@ namespace engine
         fillWithPicture(scene, { 0.0f, 0.0f, part.x, part.y }, { window.width, window.height });
         endShader();
         rlEnableColorBlend();
+        if (pTarget != nullptr)
+        {
+            EndTextureMode();
+        }
         return true;
     }
 }

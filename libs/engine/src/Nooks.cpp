@@ -18,12 +18,7 @@ namespace engine
     void Nooks::freeTargets()
     {
         CORE_ASSERT(IsWindowReady());
-        if (mDepth.id != 0)
-        {
-            rlUnloadFramebuffer(mDepth.id);
-            rlUnloadTexture(mDepth.depth.id);
-        }
-        mDepth = {};
+        freeDepthTarget(mDepth);
         freePictureTarget(mFound);
         freePictureTarget(mSmooth);
         mIsReady = false;
@@ -50,18 +45,10 @@ namespace engine
             mFind = Shader(shaders::PICTURE_VERT, shaders::NOOKS_FRAG);
             mBlur = Shader(shaders::PICTURE_VERT, shaders::NOOKS_BLUR_FRAG);
         }
-        mDepth.id = rlLoadFramebuffer();
-        mDepth.depth = { rlLoadTextureDepth(width, height, false), width, height, 1, 0 };
-        mDepth.texture.width = width;
-        mDepth.texture.height = height;
-        rlTextureParameters(mDepth.depth.id, RL_TEXTURE_MIN_FILTER, RL_TEXTURE_FILTER_NEAREST);
-        rlTextureParameters(mDepth.depth.id, RL_TEXTURE_MAG_FILTER, RL_TEXTURE_FILTER_NEAREST);
-        rlTextureParameters(mDepth.depth.id, RL_TEXTURE_WRAP_S, RL_TEXTURE_WRAP_CLAMP);
-        rlTextureParameters(mDepth.depth.id, RL_TEXTURE_WRAP_T, RL_TEXTURE_WRAP_CLAMP);
-        rlFramebufferAttach(mDepth.id, mDepth.depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
+        mDepth = makeDepthTarget(width, height);
         mFound = makePictureTarget(width, height);
         mSmooth = makePictureTarget(width, height);
-        const bool isWhole = rlFramebufferComplete(mDepth.id) && mFound.id != 0 && mSmooth.id != 0 && mFind.isLoaded() && mBlur.isLoaded();
+        const bool isWhole = mDepth.id != 0 && mFound.id != 0 && mSmooth.id != 0 && mFind.isLoaded() && mBlur.isLoaded();
         if (!isWhole)
         {
             freeTargets();

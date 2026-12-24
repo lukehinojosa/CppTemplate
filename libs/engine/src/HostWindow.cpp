@@ -112,12 +112,26 @@ namespace engine
         CORE_ASSERT(!isClosing());
     }
 
+    void HostWindow::holdMouse(bool isHeld)
+    {
+        if (!mIsOpen || isHeld == mIsMouseHeld)
+        {
+            return;
+        }
+        CORE_ASSERT(IsWindowReady());
+        platform::holdMouse(isHeld);
+        mIsMouseHeld = isHeld;
+        mHeldMovement = {};
+        platform::readHeldMouse(); // What came before doesn't count
+    }
+
     void HostWindow::beginFrame()
     {
         if (!CORE_ASSERT(mIsOpen))
         {
             return;
         }
+        mHeldMovement = mIsMouseHeld ? platform::readHeldMouse() : Vector2{};
         mScale = std::clamp(GetWindowScaleDPI().x, 1.0f, 4.0f);
         BeginDrawing();
         ClearBackground(BLACK);

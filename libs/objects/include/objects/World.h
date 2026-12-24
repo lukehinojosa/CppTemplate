@@ -107,9 +107,19 @@ namespace objects
         void prepare(engine::Loader& loader) const;
         void light(engine::Lighting& lighting, engine::Vector3 eye) const;
         void draw(const Drawing& drawing) const;
+        // Only one of them, without what's inside it
+        static void draw(const GameObject& object, const Drawing& drawing);
         void drawLast(const Drawing& drawing) const;
         // Before the window closes, as this empties it and lets go of what's on the graphics card
         void unload();
+
+        struct Met
+        {
+            GameObject* pObject = nullptr;
+            engine::RayHit hit;
+        };
+        // What's seen along a line, nearest first, with each object once
+        std::vector<Met> castRay(const engine::Ray& ray) const;
 
         // Gravity and everything with a Body
         cyclone::World& getPhysics() { return mPhysics; }

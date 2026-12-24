@@ -120,6 +120,45 @@ namespace objects
         forEach([&drawing](Component& component) { component.onDraw(drawing); });
     }
 
+    void World::draw(const GameObject& object, const Drawing& drawing)
+    {
+        CORE_ASSERT(object.mpWorld != nullptr);
+        for (const std::unique_ptr<Component>& pComponent : object.mComponents)
+        {
+            if (pComponent->isInUse() && !pComponent->mIsGoing)
+            {
+                pComponent->onDraw(drawing);
+            }
+        }
+    }
+
+    std::vector<World::Met> World::castRay(const engine::Ray& ray) const
+    {
+        std::vector<Met> all;
+        CORE_ASSERT(length(ray.direction) > 0.0f);
+        const auto look = [&ray, &all](Component& component)
+        {
+            const engine::RayHit hit = component.castRay(ray);
+            GameObject& object = component.getObject();
+            if (!hit.isHit)
+            {
+                return;
+            }
+            if (all.empty() || all.back().pObject != &object) // An object's components come one after another
+            {
+                all.push_back({ &object, hit });
+            }
+            else if (hit.distance < all.back().hit.distance)
+            {
+                all.back().hit = hit;
+            }
+        };
+        forEach(look);
+        std::stable_sort(all.begin(), all.end(), [](const Met& a, const Met& b) { return a.hit.distance < b.hit.distance; });
+        CORE_ASSERT(all.size() <= mObjects.size());
+        return all;
+    }
+
     void World::drawLast(const Drawing& drawing) const
     {
         CORE_ASSERT(!drawing.lighting.isCasting());

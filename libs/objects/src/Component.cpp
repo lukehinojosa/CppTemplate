@@ -63,6 +63,13 @@ namespace objects
         return mIsOn && !mIsGoing && getObject().isInUse();
     }
 
+    engine::RayHit Component::castRay(const engine::Ray& ray)
+    {
+        engine::Box box;
+        CORE_ASSERT(mpObject != nullptr);
+        return findBox(box) ? castBox(ray, box, getObject().getPlace()) : engine::RayHit{};
+    }
+
     const std::vector<ComponentType>& getComponentTypes()
     {
         return getTypes();

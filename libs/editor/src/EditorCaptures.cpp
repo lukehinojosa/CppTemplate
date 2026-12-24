@@ -8,6 +8,7 @@
 #include <core/Assert.h>
 #include <engine/Tools.h>
 
+#include "SceneWindow.h"
 #include "editor/Editor.h"
 
 // Pictures of the game, of the editor and of its windows, saved to files
@@ -20,6 +21,7 @@ namespace editor
         constexpr int FRAMES_TO_SETTLE = 4; // For a window that has just been opened to have its size
         constexpr int MOST_FRAMES = 60; // Before giving up on one
         constexpr int MOST_NAMES = 100000;
+        constexpr int MOST_ACROSS = 8192; // Pixels
 
         // In the background, as it takes most of a second for a large one
         Outcome save(engine::Image& picture, const std::string& path, int largest)
@@ -86,8 +88,86 @@ namespace editor
                         .run = captureWindow,
                         .arguments = named,
                         .finish = finish });
+        addShotCommand();
         CORE_ASSERT(mCommands.find("capture game") != nullptr);
         CORE_ASSERT(mCommands.find("capture window") != nullptr);
+    }
+
+    void Editor::addShotCommand()
+    {
+        using Kind = Argument::Kind;
+        const std::vector<Argument> arguments = { { "path", "the .png file to write, or a new one in .editor/captures unless given", false, Kind::PATH },
+                                                  { "from", "where to look from, such as 3,2,5", false },
+                                                  { "at", "an object, or a place such as 0,1,0", false },
+                                                  { "side", "which side to look from", false, Kind::TEXT, { "top", "bottom", "front", "back", "right", "left" } },
+                                                  { "width", "how many pixels across; 1280 unless given", false, Kind::WHOLE },
+                                                  { "height", "how many pixels down; 720 unless given", false, Kind::WHOLE },
+                                                  { "grid", "whether to show the lines over the ground", false, Kind::FLAG } };
+        mCommands.add({ .name = "capture scene",
+                        .help = "Saves a picture of the scene from anywhere, or from where the Scene window looks. Given only an object, it's seen whole.",
+                        .run = [this](const core::Data& given) { return captureScene(given); },
+                        .arguments = arguments,
+                        .finish = [this](const core::Data& started) { return finishCapture(started); } });
+        CORE_ASSERT(mCommands.find("capture scene") != nullptr);
+    }
+
+    Outcome Editor::captureScene(const core::Data& given)
+    {
+        const SceneWindow* pWindow = static_cast<const SceneWindow*>(find("Scene"));
+        if (!CORE_ASSERT(pWindow != nullptr) || getEdits().getWorld() == nullptr || !engine::isWindowOpen())
+        {
+            return Outcome::failure(mPlayer.isPlaying() ? "the game's scene isn't made of objects" : "there's no scene open");
+        }
+        const core::Result<SceneCamera> camera = pWindow->findCamera(given);
+        const std::int64_t width = given.get("width").getWhole(1280);
+        const std::int64_t height = given.get("height").getWhole(720);
+        if (!camera.isOk() || std::min(width, height) < 16 || std::max(width, height) > MOST_ACROSS)
+        {
+            return Outcome::failure(camera.isOk() ? "width and height have to be from 16 to " + std::to_string(MOST_ACROSS) : camera.getError());
+        }
+        const Outcome started = startCapture("Scene", given);
+        if (!started.isOk())
+        {
+            return started;
+        }
+        CORE_ASSERT(!mCaptures.empty());
+        mCaptures.back().isShot = true;
+        mShots.push_back({ mCaptures.back().path, camera.getValue().get(), (int)width, (int)height, given.get("grid").getFlag(), SceneRenderer::FRAMES_TO_SETTLE });
+        return started;
+    }
+
+    void Editor::drawShots()
+    {
+        constexpr int FRAMES_TO_REST = 600; // Before what draws them is put away
+        if (mShots.empty())
+        {
+            mShotsRested++;
+            if (mShotsRested > FRAMES_TO_REST)
+            {
+                mpShotRenderer.reset();
+            }
+            return;
+        }
+        mShotsRested = 0;
+        if (mpShotRenderer == nullptr)
+        {
+            mpShotRenderer = std::make_unique<SceneRenderer>();
+        }
+        Shot& shot = mShots.front();
+        const objects::World* pWorld = getEdits().getWorld();
+        const bool isDrawn = pWorld != nullptr && mpShotRenderer->draw(*pWorld, { .camera = shot.camera, .width = shot.width, .height = shot.height, .hasGrid = shot.hasGrid });
+        shot.framesLeft--;
+        if (isDrawn && shot.framesLeft > 0)
+        {
+            return;
+        }
+        const auto it = std::find_if(mCaptures.begin(), mCaptures.end(), [&shot](const Capture& capture) { return capture.path == shot.path && !capture.isTaken; });
+        if (CORE_ASSERT(it != mCaptures.end()))
+        {
+            saveCapture(*it, isDrawn ? mpShotRenderer->getPicture().read() : engine::Image());
+        }
+        mShots.erase(mShots.begin());
+        CORE_ASSERT(mShotsRested == 0);
     }
 
     std::string Editor::nameCapture(const std::string& what)
@@ -192,7 +272,7 @@ namespace editor
             mShownNext.erase(mShownNext.begin());
             return false;
         }
-        const auto it = std::find_if(mCaptures.begin(), mCaptures.end(), [](const Capture& capture) { return !capture.isTaken; });
+        const auto it = std::find_if(mCaptures.begin(), mCaptures.end(), [](const Capture& capture) { return !capture.isTaken && !capture.isShot; });
         if (it == mCaptures.end() || it->title.empty())
         {
             return it != mCaptures.end();
@@ -228,7 +308,7 @@ namespace editor
 
     void Editor::takeCapture(const engine::Image& picture)
     {
-        const auto it = std::find_if(mCaptures.begin(), mCaptures.end(), [](const Capture& capture) { return !capture.isTaken; });
+        const auto it = std::find_if(mCaptures.begin(), mCaptures.end(), [](const Capture& capture) { return !capture.isTaken && !capture.isShot; });
         if (!CORE_ASSERT(it != mCaptures.end()))
         {
             return;

@@ -349,6 +349,13 @@ namespace engine::platform
         jsMouse(pType, position.x, position.y);
     }
 
+    void holdMouse(bool) {} // Only for tools, which don't run in browsers
+
+    Vector2 readHeldMouse()
+    {
+        return {};
+    }
+
     bool askForText(const char* pPrompt, std::string& text)
     {
         char answer[256] = {};

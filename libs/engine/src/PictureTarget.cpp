@@ -42,6 +42,41 @@ namespace engine
         target = {};
     }
 
+    RenderTexture2D makeDepthTarget(int width, int height)
+    {
+        if (!CORE_ASSERT(width > 0) || !CORE_ASSERT(height > 0))
+        {
+            return {};
+        }
+        RenderTexture2D target{};
+        target.id = rlLoadFramebuffer();
+        target.depth = { rlLoadTextureDepth(width, height, false), width, height, 1, 0 };
+        target.texture.width = width;
+        target.texture.height = height;
+        rlTextureParameters(target.depth.id, RL_TEXTURE_MIN_FILTER, RL_TEXTURE_FILTER_NEAREST);
+        rlTextureParameters(target.depth.id, RL_TEXTURE_MAG_FILTER, RL_TEXTURE_FILTER_NEAREST);
+        rlTextureParameters(target.depth.id, RL_TEXTURE_WRAP_S, RL_TEXTURE_WRAP_CLAMP);
+        rlTextureParameters(target.depth.id, RL_TEXTURE_WRAP_T, RL_TEXTURE_WRAP_CLAMP);
+        rlFramebufferAttach(target.id, target.depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
+        if (!rlFramebufferComplete(target.id))
+        {
+            freeDepthTarget(target);
+        }
+        return target;
+    }
+
+    void freeDepthTarget(RenderTexture2D& target)
+    {
+        CORE_ASSERT(IsWindowReady());
+        if (target.id != 0)
+        {
+            rlUnloadFramebuffer(target.id);
+            rlUnloadTexture(target.depth.id);
+        }
+        target = {};
+        CORE_ASSERT(target.id == 0);
+    }
+
     Texture2D makeLightPicture(std::span<const Vector3> pixels, int width, int height)
     {
         constexpr std::size_t PARTS = 4;

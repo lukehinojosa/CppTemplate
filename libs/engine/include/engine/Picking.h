@@ -28,6 +28,8 @@ namespace engine
     Vector2 findInWindow(Vector3 point, const Camera3D& camera, Rectangle area);
 
     RayHit castBox(const Ray& ray, const Box& box);
+    // The same box, moved, turned or stretched
+    RayHit castBox(const Ray& ray, const Box& box, const Matrix& transform);
     RayHit castSphere(const Ray& ray, Vector3 center, float radius);
     // From either side
     RayHit castTriangle(const Ray& ray, Vector3 a, Vector3 b, Vector3 c);

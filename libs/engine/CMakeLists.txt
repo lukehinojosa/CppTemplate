@@ -69,6 +69,7 @@ add_library(engine STATIC
     src/GltfFile.cpp
     src/Headset.cpp
     src/HeadsetPanel.cpp
+    src/GroundGrid.cpp
     src/HostedGame.cpp
     src/HostWindow.cpp
     src/Color.cpp
@@ -84,6 +85,7 @@ add_library(engine STATIC
     src/Mist.cpp
     src/Nooks.cpp
     src/PictureTarget.cpp
+    src/ScenePicture.cpp
     src/ScreenEffects.cpp
     src/SurfaceValues.cpp
     src/LiveSound.cpp
@@ -106,6 +108,7 @@ add_library(engine STATIC
     src/Sky.cpp
     src/SkyPicture.cpp
     src/Terrain.cpp
+    src/Outline.cpp
     src/Paths.cpp
     src/Rays.cpp
     src/RayScene.cpp

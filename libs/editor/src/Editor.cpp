@@ -22,6 +22,7 @@
 #include "InspectorWindow.h"
 #include "Look.h"
 #include "Menu.h"
+#include "SceneWindow.h"
 
 namespace editor
 {
@@ -86,6 +87,7 @@ namespace editor
                 use("editor quit");
             }
             updateFrame();
+            drawShots();
             const bool isPictureWanted = updateCaptures();
             engine::Image picture;
             mHost.beginFrame();
@@ -100,6 +102,7 @@ namespace editor
         finishRequests();
         saveState();
         mPlayer.close();
+        mpShotRenderer.reset();
         mScene.unload();
         CORE_ASSERT(!mPlayer.isPlaying());
         engine::setLogListener(nullptr);
@@ -132,7 +135,7 @@ namespace editor
 
     void Editor::makeWindows()
     {
-        addWindow(std::make_unique<EmptyWindow>("Scene", "Scene", "The scene from a camera of your own, with handles to move things by. Still to be made."));
+        addWindow(std::make_unique<SceneWindow>());
         addWindow(std::make_unique<GameWindow>());
         addWindow(std::make_unique<HierarchyWindow>());
         addWindow(std::make_unique<InspectorWindow>("Inspector", InspectorWindow::Detail::USUAL));

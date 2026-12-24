@@ -23,6 +23,7 @@ add_library(editor_parts STATIC
     src/Files.cpp
     src/GameCode.cpp
     src/GameWindow.cpp
+    src/Handles.cpp
     src/HierarchyWindow.cpp
     src/History.cpp
     src/InspectorWindow.cpp
@@ -32,12 +33,20 @@ add_library(editor_parts STATIC
     src/Look.cpp
     src/Menu.cpp
     src/OpenScene.cpp
+    src/Overlay.cpp
     src/Player.cpp
     src/Projects.cpp
+    src/SceneCamera.cpp
     src/SceneCommands.cpp
+    src/SceneMarks.cpp
+    src/SceneMouse.cpp
     src/ScenePreview.cpp
+    src/SceneRenderer.cpp
+    src/SceneSight.cpp
+    src/SceneWindow.cpp
     src/Text.cpp
     src/ValueEditor.cpp
+    src/ViewCommands.cpp
     src/Window.cpp
     ${CMAKE_SOURCE_DIR}/libs/vendor/imgui/misc/cpp/imgui_stdlib.cpp
 )

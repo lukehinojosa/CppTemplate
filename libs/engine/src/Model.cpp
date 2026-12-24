@@ -109,6 +109,25 @@ namespace engine
         return !hasHoles(part) && mpData->model.materials[material].maps[MATERIAL_MAP_ALBEDO].color.a == 255;
     }
 
+    RayHit Model::cast(const Ray& ray, const Matrix& transform) const
+    {
+        RayHit nearest;
+        if (!CORE_ASSERT(isLoaded()) || !CORE_ASSERT(length(ray.direction) > 0.0f))
+        {
+            return nearest;
+        }
+        const Matrix place = mpData->model.transform * transform;
+        for (int i = 0; i < mpData->model.meshCount; i++)
+        {
+            const RayCollision found = GetRayCollisionMesh({ ray.origin, normalize(ray.direction) }, mpData->model.meshes[i], place);
+            if (found.hit && (!nearest.isHit || found.distance < nearest.distance))
+            {
+                nearest = { found.hit, found.distance, found.point, found.normal };
+            }
+        }
+        return nearest;
+    }
+
     void Model::getCorners(std::size_t part, std::vector<Vector3>& corners) const
     {
         corners.clear();

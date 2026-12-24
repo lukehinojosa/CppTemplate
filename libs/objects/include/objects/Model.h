@@ -22,5 +22,6 @@ namespace objects
         void onPrepare(engine::Loader& loader) override;
         void onDraw(const Drawing& drawing) override;
         [[nodiscard]] bool findBox(engine::Box& box) override;
+        engine::RayHit castRay(const engine::Ray& ray) override;
     };
 }

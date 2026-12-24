@@ -66,6 +66,7 @@ The average is per folder and counts functions of 10 lines or more. Write checks
 | `engine/Mesh.h`, `Model.h`, `Shader.h`, `Texture.h` | Shapes, models from files, shaders and pictures, which free themselves |
 | `engine/DrawSettings.h` | Glowing and see-through things, and drawing over everything |
 | `engine/Picking.h` | What's under the mouse |
+| `engine/ScenePicture.h` | A picture of the scene from any camera, apart from the game's own view |
 | `engine/Input.h`, `Keys.h` | Keyboard, mouse and clipboard |
 | `engine/Tools.h` | Random numbers, text with numbers in it, logging, the window's size and the time |
 | `engine/RunGame.h` | Runs a game from `main()`, the same on every platform |

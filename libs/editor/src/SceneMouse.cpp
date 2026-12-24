@@ -1,0 +1,409 @@
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <optional>
+#include <span>
+
+#include <imgui.h>
+
+#include <core/Assert.h>
+#include <engine/Tools.h>
+
+#include "SceneWindow.h"
+#include "editor/Editor.h"
+
+// What the mouse and keys do in the Scene window
+namespace editor
+{
+    using engine::Vector2;
+    using engine::Vector3;
+    using objects::GameObject;
+
+    namespace
+    {
+        constexpr float LOOK_SPEED = 0.16f; // Degrees for each unit the mouse moves
+        constexpr float ORBIT_SPEED = 0.32f;
+        constexpr float DRAG_ZOOM_SPEED = 0.03f; // Notches
+        constexpr float START_OF_DRAG = 4.0f; // How far the mouse goes before it isn't a click
+
+        // For looking along x, y, z, and then back along them
+        constexpr std::array<SceneCamera::Facing, 6> SIDES = { { { -90.0f, 0.0f }, { 0.0f, -90.0f }, { 0.0f, 0.0f }, { 90.0f, 0.0f }, { 0.0f, 90.0f }, { 180.0f, 0.0f } } };
+
+        Vector2 getMouse()
+        {
+            const ImVec2 mouse = ImGui::GetIO().MousePos;
+            return { mouse.x, mouse.y };
+        }
+
+        // Whether any of a box, moved and turned, is in part of the picture. It isn't when it goes all around that part, as the
+        // ground does, or when some of it is behind the eye.
+        [[nodiscard]] bool isInPart(const engine::Box& box, const engine::Matrix& place, engine::Rectangle part, const SceneSight& sight)
+        {
+            std::array<Vector2, 8> spots{};
+            Vector2 low = { 1.0e9f, 1.0e9f };
+            Vector2 high = { -1.0e9f, -1.0e9f };
+            for (std::size_t i = 0; i < spots.size(); i++)
+            {
+                const Vector3 corner = { (i & 1) != 0 ? box.highest.x : box.lowest.x, (i & 2) != 0 ? box.highest.y : box.lowest.y, (i & 4) != 0 ? box.highest.z : box.lowest.z };
+                const std::optional<Vector2> spot = sight.find(engine::transform(corner, place));
+                if (!spot.has_value())
+                {
+                    return false;
+                }
+                spots[i] = *spot;
+                low = { std::min(low.x, spot->x), std::min(low.y, spot->y) };
+                high = { std::max(high.x, spot->x), std::max(high.y, spot->y) };
+            }
+            const std::array<Vector2, 4> corners = { { { part.x, part.y }, { part.x + part.width, part.y }, { part.x + part.width, part.y + part.height }, { part.x, part.y + part.height } } };
+            const bool isAround = low.x < part.x && low.y < part.y && high.x > corners[2].x && high.y > corners[2].y;
+            if (isAround || high.x < part.x || high.y < part.y || low.x > corners[2].x || low.y > corners[2].y)
+            {
+                return false;
+            }
+            // Something long that lies across the picture can still pass by it, so look along each edge
+            for (std::size_t i = 0; i < spots.size(); i++)
+            {
+                for (const std::size_t bit : { std::size_t{ 1 }, std::size_t{ 2 }, std::size_t{ 4 } })
+                {
+                    const Vector2 edge = spots[i | bit] - spots[i & ~bit];
+                    const Vector2 aside = { -edge.y, edge.x };
+                    const auto spread = [aside](std::span<const Vector2> all)
+                    {
+                        Vector2 reach = { 1.0e30f, -1.0e30f };
+                        for (const Vector2 each : all)
+                        {
+                            reach = { std::min(reach.x, dot(each, aside)), std::max(reach.y, dot(each, aside)) };
+                        }
+                        return reach;
+                    };
+                    const Vector2 ofBox = spread(spots);
+                    const Vector2 ofPart = spread(corners);
+                    if (length(edge) > 0.01f && (ofBox.y < ofPart.x || ofPart.y < ofBox.x))
+                    {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+    }
+
+    void SceneWindow::putHandles(const Edits& edits, const SceneSight& sight)
+    {
+        const Edits::Ids ids = edits.getOutermost(edits.getChosen());
+        const GameObject* pLast = !ids.empty() ? edits.find(ids.back()) : nullptr;
+        if (pLast == nullptr)
+        {
+            mHandles.letGo();
+            mHandles.put(Tool::NONE, {}, sight);
+            return;
+        }
+        const std::optional<Surround> around = mIsAtMiddle ? findSurround(edits, ids) : std::nullopt;
+        CORE_ASSERT(!mIsAtMiddle || around.has_value());
+        const bool isLocal = mIsLocal || mTool == Tool::SCALE; // As things only stretch along their own axes
+        mHandles.put(mTool, { around.has_value() ? around->middle : pLast->getWorldPosition(), isLocal ? pLast->getWorldTurn() : engine::identity() }, sight);
+        CORE_ASSERT(mHandles.getSize() > 0.0f);
+    }
+
+    void SceneWindow::useMouse(Edits& edits, const SceneSight& sight)
+    {
+        const bool isPointedAt = ImGui::IsItemHovered();
+        const ImGuiIO& io = ImGui::GetIO();
+        CORE_ASSERT(edits.getWorld() != nullptr);
+        if (mDoing == Doing::NOTHING)
+        {
+            mPointed = isPointedAt && !io.KeyAlt && mCompass < 0 ? mHandles.find(getMouse(), sight) : Handles::Grip::NONE;
+            if (ImGui::IsItemActivated())
+            {
+                press(edits, sight);
+            }
+        }
+        else if (!ImGui::IsItemActive())
+        {
+            finish(edits, sight);
+        }
+        else if (mDoing == Doing::DRAGGING && (ImGui::IsKeyPressed(ImGuiKey_Escape) || mpHeldWorld != edits.getWorld()))
+        {
+            giveUp(edits);
+        }
+        else
+        {
+            dragOn(edits, sight);
+        }
+        if ((isPointedAt || mDoing == Doing::LOOKING) && io.MouseWheel != 0.0f)
+        {
+            mDoing == Doing::LOOKING ? mCamera.changeSpeed(io.MouseWheel) : mCamera.zoom(io.MouseWheel);
+        }
+        const bool isCameras = mDoing >= Doing::LOOKING && mDoing <= Doing::ZOOMING;
+        getEditor().getHost().holdMouse(isCameras);
+        CORE_ASSERT(mDoing != Doing::DRAGGING || mHandles.getHeld() != Handles::Grip::NONE);
+    }
+
+    void SceneWindow::press(Edits& edits, const SceneSight& sight)
+    {
+        const ImGuiIO& io = ImGui::GetIO();
+        mPressed = getMouse();
+        CORE_ASSERT(mDoing == Doing::NOTHING);
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+        {
+            mDoing = io.KeyAlt ? Doing::ZOOMING : Doing::LOOKING;
+        }
+        else if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle))
+        {
+            mDoing = Doing::SLIDING;
+        }
+        else if (io.KeyAlt)
+        {
+            mDoing = Doing::ORBITING;
+        }
+        else if (mCompass >= 0)
+        {
+            mCompass < (int)SIDES.size() ? mCamera.face(SIDES[(std::size_t)mCompass]) : mCamera.setFlat(!mCamera.isFlat());
+        }
+        else if (mPointed != Handles::Grip::NONE)
+        {
+            mDoing = Doing::DRAGGING;
+            mHandles.grab(mPointed, mPressed, sight);
+            holdChosen(edits);
+        }
+        else
+        {
+            mDoing = Doing::PRESSING;
+        }
+        CORE_ASSERT(mCompass < 7);
+    }
+
+    void SceneWindow::moveCamera()
+    {
+        const engine::HostWindow& host = getEditor().getHost();
+        const ImGuiIO& io = ImGui::GetIO();
+        const Vector2 by = host.isMouseHeld() ? host.getHeldMovement() : Vector2{ io.MouseDelta.x, io.MouseDelta.y };
+        CORE_ASSERT(std::isfinite(by.x) && std::isfinite(by.y));
+        CORE_ASSERT(mSpots.height > 0.0f);
+        const bool isStill = by.x == 0.0f && by.y == 0.0f;
+        if (mDoing == Doing::LOOKING)
+        {
+            flyCamera();
+        }
+        if (isStill)
+        {
+            return; // A glide can go on until it's moved
+        }
+        switch (mDoing)
+        {
+        case Doing::LOOKING: mCamera.look(by.x * LOOK_SPEED, -by.y * LOOK_SPEED); break;
+        case Doing::ORBITING: mCamera.orbit(by.x * ORBIT_SPEED, -by.y * ORBIT_SPEED); break;
+        case Doing::SLIDING: mCamera.slide(by, mSpots.height); break;
+        case Doing::ZOOMING: mCamera.zoom((by.x - by.y) * DRAG_ZOOM_SPEED); break;
+        default: break;
+        }
+    }
+
+    void SceneWindow::flyCamera()
+    {
+        const auto press = [](ImGuiKey forwards, ImGuiKey back) { return (ImGui::IsKeyDown(forwards) ? 1.0f : 0.0f) - (ImGui::IsKeyDown(back) ? 1.0f : 0.0f); };
+        const Vector3 way = { press(ImGuiKey_D, ImGuiKey_A), press(ImGuiKey_E, ImGuiKey_Q), press(ImGuiKey_W, ImGuiKey_S) };
+        CORE_ASSERT(mDoing == Doing::LOOKING);
+        if (length(way) > 0.0f)
+        {
+            mCamera.fly(way, ImGui::GetIO().KeyShift);
+        }
+        CORE_ASSERT(mCamera.getSpeed() > 0.0f);
+    }
+
+    void SceneWindow::dragOn(Edits& edits, const SceneSight& sight)
+    {
+        const Vector2 mouse = getMouse();
+        CORE_ASSERT(mDoing != Doing::NOTHING);
+        if (mDoing == Doing::PRESSING && distance(mouse, mPressed) > START_OF_DRAG)
+        {
+            mDoing = Doing::BOXING;
+        }
+        if (mDoing == Doing::DRAGGING)
+        {
+            mHasDragged = mHasDragged || distance(mouse, mPressed) > 1.0f;
+            if (mHasDragged)
+            {
+                Snap snap = mSnap;
+                snap.isOn = mSnap.isOn != ImGui::GetIO().KeyCtrl;
+                placeHeld(edits, mHandles.drag(mouse, sight, snap));
+            }
+            CORE_ASSERT(!mHeld.empty());
+        }
+        else if (mDoing < Doing::PRESSING)
+        {
+            moveCamera();
+        }
+    }
+
+    void SceneWindow::finish(Edits& edits, const SceneSight& sight)
+    {
+        const Doing done = mDoing;
+        mDoing = Doing::NOTHING;
+        CORE_ASSERT(done != Doing::NOTHING);
+        const bool isClick = done == Doing::PRESSING || (done == Doing::DRAGGING && !mHasDragged);
+        if (done == Doing::DRAGGING)
+        {
+            mHandles.letGo();
+            edits.letGo();
+            mHeld.clear();
+        }
+        if (isClick) // The handles are in the way of what they move, so a click goes through them
+        {
+            chooseUnder(edits, mPressed, sight);
+        }
+        else if (done == Doing::BOXING)
+        {
+            chooseInBox(edits, sight);
+        }
+        CORE_ASSERT(mHandles.getHeld() == Handles::Grip::NONE);
+    }
+
+    void SceneWindow::giveUp(Edits& edits)
+    {
+        const bool isDragging = mDoing == Doing::DRAGGING;
+        mDoing = Doing::NOTHING;
+        mHandles.letGo();
+        mHeld.clear();
+        getEditor().getHost().holdMouse(false);
+        if (isDragging && mHasDragged && mpHeldWorld == edits.getWorld())
+        {
+            edits.letGo();
+            const std::string undone = edits.undo();
+            CORE_ASSERT(!undone.empty());
+        }
+        mHasDragged = false;
+        CORE_ASSERT(mHeld.empty());
+    }
+
+    void SceneWindow::holdChosen(const Edits& edits)
+    {
+        mHeld.clear();
+        mHasDragged = false;
+        mpHeldWorld = edits.getWorld();
+        for (const objects::Id id : edits.getOutermost(edits.getChosen()))
+        {
+            const GameObject* pObject = edits.find(id);
+            if (CORE_ASSERT(pObject != nullptr))
+            {
+                mHeld.push_back({ id, pObject->getWorldPosition(), pObject->getWorldTurn(), pObject->getScale() });
+            }
+        }
+        CORE_ASSERT(!mHeld.empty());
+    }
+
+    void SceneWindow::placeHeld(Edits& edits, const Handles::Change& change)
+    {
+        const Handles::Place& handles = mHandles.getPlace();
+        const Tool tool = mHandles.getTool();
+        std::vector<Edits::Placing> placings;
+        CORE_ASSERT(tool != Tool::NONE);
+        for (const Held& held : mHeld)
+        {
+            Edits::Placing placing = { .id = held.id };
+            const Vector3 away = held.position - handles.middle;
+            if (tool == Tool::MOVE)
+            {
+                placing.position = held.position + change.moved;
+            }
+            else if (tool == Tool::TURN)
+            {
+                placing.position = handles.middle + rotate(away, change.turned);
+                placing.turn = change.turned * held.turn;
+            }
+            else
+            {
+                placing.position = handles.middle + rotate(multiply(rotate(away, inverse(handles.turn)), change.scaled), handles.turn);
+                placing.scale = multiply(held.scale, change.scaled);
+            }
+            placings.push_back(placing);
+        }
+        const char* pName = tool == Tool::MOVE ? "Move" : tool == Tool::TURN ? "Turn" : "Scale";
+        const Edits::Outcome outcome = edits.place(placings, pName, true);
+        if (!outcome.isOk()) // Such as when the game has taken one of them away
+        {
+            engine::logWarning("EDITOR: %s", outcome.getError().c_str());
+            mHasDragged = false;
+            giveUp(edits);
+        }
+        CORE_ASSERT(placings.size() >= mHeld.size());
+    }
+
+    std::vector<objects::Id> SceneWindow::findUnder(const objects::World& world, Vector2 spot, const SceneSight& sight) const
+    {
+        std::vector<objects::Id> found;
+        CORE_ASSERT(mSpots.width > 0.0f);
+        const std::vector<Sign> signs = mHasSigns ? findSigns(world, sight) : std::vector<Sign>();
+        for (std::size_t i = signs.size(); i > 0; i--) // The nearest first
+        {
+            if (distance(signs[i - 1].spot, spot) < SIGN_SIZE * 0.6f)
+            {
+                found.push_back(signs[i - 1].pObject->getId());
+            }
+        }
+        for (const objects::World::Met& met : world.castRay(sight.makeRay(spot)))
+        {
+            if (std::find(found.begin(), found.end(), met.pObject->getId()) == found.end())
+            {
+                found.push_back(met.pObject->getId());
+            }
+        }
+        CORE_ASSERT(found.size() <= world.getCount());
+        return found;
+    }
+
+    void SceneWindow::chooseUnder(Edits& edits, Vector2 spot, const SceneSight& sight)
+    {
+        const std::vector<objects::Id> under = findUnder(*edits.getWorld(), spot, sight);
+        const bool isAgain = distance(spot, mLastSpot) < START_OF_DRAG && under == mLastUnder;
+        mLastSpot = spot;
+        mLastUnder = under;
+        Edits::Ids chosen = edits.getChosen();
+        CORE_ASSERT(edits.getWorld() != nullptr);
+        if (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeyShift)
+        {
+            if (!under.empty())
+            {
+                edits.isChosen(under.front()) ? (void)std::erase(chosen, under.front()) : chosen.push_back(under.front());
+                edits.choose(chosen);
+            }
+            return;
+        }
+        if (under.empty())
+        {
+            edits.choose({});
+            return;
+        }
+        const auto now = chosen.size() == 1 ? std::find(under.begin(), under.end(), chosen.front()) : under.end();
+        const bool isNext = isAgain && now != under.end();
+        edits.choose({ isNext ? under[(std::size_t)(now - under.begin() + 1) % under.size()] : under.front() });
+        CORE_ASSERT(edits.getChosen().size() == 1);
+    }
+
+    void SceneWindow::chooseInBox(Edits& edits, const SceneSight& sight)
+    {
+        const Vector2 mouse = getMouse();
+        const engine::Rectangle part = { std::min(mPressed.x, mouse.x), std::min(mPressed.y, mouse.y), std::abs(mPressed.x - mouse.x), std::abs(mPressed.y - mouse.y) };
+        const bool isMore = ImGui::GetIO().KeyShift || ImGui::GetIO().KeyCtrl;
+        Edits::Ids chosen = isMore ? edits.getChosen() : Edits::Ids();
+        CORE_ASSERT(edits.getWorld() != nullptr);
+        for (const GameObject* pObject : edits.getWorld()->list())
+        {
+            engine::Box box;
+            const bool isIn = pObject->isInUse() && pObject->findBox(box) && isInPart(box, pObject->getPlace(), part, sight);
+            if (isIn && std::find(chosen.begin(), chosen.end(), pObject->getId()) == chosen.end())
+            {
+                chosen.push_back(pObject->getId());
+            }
+        }
+        for (const Sign& sign : mHasSigns ? findSigns(*edits.getWorld(), sight) : std::vector<Sign>())
+        {
+            if (contains(part, sign.spot) && std::find(chosen.begin(), chosen.end(), sign.pObject->getId()) == chosen.end())
+            {
+                chosen.push_back(sign.pObject->getId());
+            }
+        }
+        CORE_ASSERT(chosen.size() <= edits.getWorld()->getCount());
+        edits.choose(chosen);
+    }
+}

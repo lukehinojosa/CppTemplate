@@ -37,11 +37,20 @@ namespace engine
         // If it's given somewhere to put one, with a picture of all that the window shows
         void endFrame(Image* pPicture = nullptr);
 
+        // Hides the mouse and keeps it where it is while it turns a camera or such, so the edge of the screen doesn't stop it.
+        // ImGui then sees it stay still.
+        void holdMouse(bool isHeld);
+        [[nodiscard]] bool isMouseHeld() const { return mIsMouseHeld; }
+        // How far it has been moved since the last frame, while it's held
+        Vector2 getHeldMovement() const { return mHeldMovement; }
+
         // Window pixels for each of ImGui's units, which goes by how large Windows has everything
         float getScale() const { return mScale; }
 
     private:
         bool mIsOpen = false;
+        bool mIsMouseHeld = false;
+        Vector2 mHeldMovement{};
         float mScale = 1.0f;
     };
 }

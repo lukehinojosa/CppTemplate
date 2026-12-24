@@ -1,5 +1,7 @@
 #include "engine/Picking.h"
 
+#include <array>
+
 #include "RaylibResources.h"
 #include "core/Assert.h"
 
@@ -41,6 +43,32 @@ namespace engine
     RayHit castBox(const Ray& ray, const Box& box)
     {
         return toHit(GetRayCollisionBox(toRaylib(ray), { box.lowest, box.highest }));
+    }
+
+    RayHit castBox(const Ray& ray, const Box& box, const Matrix& transform)
+    {
+        constexpr std::array<std::array<int, 4>, 6> SIDES = { { { 0, 2, 6, 4 }, { 1, 5, 7, 3 }, { 0, 4, 5, 1 }, { 2, 3, 7, 6 }, { 0, 1, 3, 2 }, { 4, 6, 7, 5 } } };
+        std::array<Vector3, 8> corners{};
+        for (std::size_t i = 0; i < corners.size(); i++)
+        {
+            const Vector3 corner = { (i & 1) != 0 ? box.highest.x : box.lowest.x, (i & 2) != 0 ? box.highest.y : box.lowest.y, (i & 4) != 0 ? box.highest.z : box.lowest.z };
+            corners[i] = engine::transform(corner, transform);
+        }
+        CORE_ASSERT(box.lowest.x <= box.highest.x);
+        CORE_ASSERT(box.lowest.y <= box.highest.y);
+        RayHit nearest;
+        for (const std::array<int, 4>& side : SIDES)
+        {
+            for (std::size_t half = 1; half <= 2; half++)
+            {
+                const RayHit hit = castTriangle(ray, corners[(std::size_t)side[0]], corners[(std::size_t)side[half]], corners[(std::size_t)side[half + 1]]);
+                if (hit.isHit && (!nearest.isHit || hit.distance < nearest.distance))
+                {
+                    nearest = hit;
+                }
+            }
+        }
+        return nearest;
     }
 
     RayHit castSphere(const Ray& ray, Vector3 center, float radius)

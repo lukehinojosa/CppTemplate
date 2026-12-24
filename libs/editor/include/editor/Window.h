@@ -44,6 +44,8 @@ namespace editor
     protected:
         // From onCommands() on
         Editor& getEditor() const;
+        // Whether it was drawn in the last frame, rather than closed or behind another tab
+        [[nodiscard]] bool isSeen() const { return mIsSeen; }
 
         bool mIsEdgeless = false;
 

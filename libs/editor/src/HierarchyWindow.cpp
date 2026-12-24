@@ -12,6 +12,7 @@
 #include <engine/Tools.h>
 
 #include "Look.h"
+#include "SceneWindow.h"
 #include "Text.h"
 #include "ValueEditor.h"
 #include "editor/Editor.h"
@@ -267,6 +268,10 @@ namespace editor
         {
             clickRow(edits, object); // Once it's let go, so that several can be dragged at once
         }
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+        {
+            mWish.command = "view frame"; // It was chosen by the first click
+        }
         if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && !edits.isChosen(object.getId()))
         {
             edits.choose({ object.getId() });
@@ -446,6 +451,11 @@ namespace editor
             if (kind.pValue != nullptr)
             {
                 start.values.set(kind.pValue, kind.pTo);
+            }
+            const SceneWindow* pScene = static_cast<const SceneWindow*>(getEditor().find("Scene"));
+            if (wish.inside.isNone() && CORE_ASSERT(pScene != nullptr))
+            {
+                start.ground = pScene->findGround();
             }
             const GameObject* pAdded = edits.add(start);
             CORE_ASSERT(pAdded != nullptr);

@@ -73,11 +73,13 @@ namespace objects
         mLighting.fog = {};
         const engine::Vector3 eye = frame.whole.position;
         world.light(mLighting, eye);
+        const bool isFlat = engine::isFlat(frame.whole);
+        mLighting.fog = isFlat ? engine::Fog{} : mLighting.fog; // As how far off things are says nothing then
 
         const auto drawAll = [this, &world]() { drawSolids(world); };
         mLighting.renderShadows(frame.whole, eye, drawAll);
         mLighting.renderMist(frame.whole);
-        mLighting.renderNooks(quality.hasNooks ? frame.main : engine::View{}, drawAll);
+        mLighting.renderNooks(quality.hasNooks && !isFlat ? frame.main : engine::View{}, drawAll);
         mLighting.renderRays(frame.drawn, drawAll);
     }
 

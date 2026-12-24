@@ -768,16 +768,33 @@ On a computer, saving a file shows the change in the running game: models, level
 - The Console has the game's log and its failed checks. The lines raylib writes for each file and mesh are under Options, "Show details".
 - Games run without VR there, and don't list settings for the window itself.
 - A game built before the engine was is built again before it opens, as it may no longer fit.
-- The Scene and Project windows only hold their places so far.
+- The Project window only holds its place so far.
 - It needs `TEMPLATE_GRAPHICS` to be `vulkan` or `sdl3`, and `TEMPLATE_NET_SOCKETS`. `-DTEMPLATE_BUILD_EDITOR=OFF` leaves it out.
 
 **Scenes** are the `.scene` files in a project's `assets/`, made of [objects](#objects). File has New, Open and Save (Ctrl+S). While nothing plays, the Game window shows the open scene through its camera.
 
 - The **Hierarchy** lists the objects. Click to choose one, with Ctrl or Shift for several, and drag them onto another to put them inside it, or between two. F2 renames, Ctrl+D copies, Delete deletes, and **+** adds more. Its search finds names and components.
 - The **Inspector** changes what's chosen, all of them at once when there are several. It leaves out what makes no difference, such as the angle of a light that isn't a spot.
+- The **Scene** window shows the scene from a camera of your own, to choose things and move them. It keeps where it was for each scene, and is only drawn again when something in it changes. While the game plays it shows the game's objects as they go.
 - Ctrl+Z and Ctrl+Y undo and redo everything done to a scene, however it was done.
 - Play starts with the scene as it is, saved or not. The same windows then show the game's own objects, and what's changed there is gone when it stops.
 - Changes that aren't saved are copied to `.editor/unsaved` every few seconds, and are there again if the editor crashes. It asks before giving them up, and commands need `--discard`.
+
+| In the Scene window | |
+| --- | --- |
+| Right button, with W, A, S, D, Q and E | Looks around and flies. Shift goes faster, and the wheel sets how fast. |
+| Alt and the left button | Goes around what's in the middle |
+| Middle button | Slides across |
+| Wheel, or Alt and the right button | Nearer and further |
+| F, or a double click in the Hierarchy | Goes to what's chosen |
+| The compass in the corner | Looks along one of its ends. Its middle makes the view flat, as on a map. |
+| Click | Chooses what's there, and clicking again what's behind it. Ctrl and Shift choose more, and dragging chooses everything in a box. |
+| W, E, R and Q | Handles to move, turn or stretch what's chosen, or none |
+| X | Has the handles lie the way the object does, or the world |
+| Z | Puts them where the last one chosen is, or in the middle of them all |
+| Ctrl while dragging | Goes in steps, or doesn't if the magnet is on. Right click the magnet for how large they are. |
+| Escape while dragging | Puts it back |
+| Ctrl+Shift+F | Puts what's chosen where the view is, such as the game's camera |
 
 **A window of your own** is a class that draws with ImGui. Add its file in the game's `CMakeLists.txt` with `template_add_editor_windows(mygame editor/MusicWindow.cpp)`, which its own program leaves out:
 
@@ -851,6 +868,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 **Pictures** are `.png` files, in `.editor/captures` unless `--path` says where. `--largest 1000` shrinks one to at most that many pixels across or down.
 
 - `capture game` has the game alone, at the size it's drawn. `game set_shape 1920x1080` sets that, whatever room its window has.
+- `capture scene` has the scene, from the Scene window's camera or from anywhere: `capture scene --from 3,2,5 --at Barn`. With only `--at Barn` the barn is seen whole, and `--side top` looks from above. The window needn't be open, and nothing in the editor moves.
 - `capture editor` has all of the editor, and `capture window Console` one window. A window that's closed or behind another tab is brought to the front for a moment, and then everything goes back as it was.
 
 The editor only listens to programs on the same computer that can read the key in `.editor/connection.json`, which changes each time it opens.

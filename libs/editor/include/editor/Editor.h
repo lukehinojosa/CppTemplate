@@ -23,6 +23,8 @@
 
 namespace editor
 {
+    class SceneRenderer;
+
     // The editor itself: one window with everything docked in it, and the game of the project that's open running inside.
     // See "The editor" in the README.
     class Editor
@@ -55,6 +57,9 @@ namespace editor
         // Changes what the Hierarchy and the Inspector show: that scene, or the objects of the game while it plays, whose
         // changes are gone once it stops
         Edits& getEdits();
+        // The one a command names, or what's chosen when it doesn't
+        core::Result<Edits::Ids> findNamed(const std::string& name);
+        engine::HostWindow& getHost() { return mHost; }
         // Asks for a name, and then runs a command with it
         void askName(const std::string& title, const std::string& command);
 
@@ -91,8 +96,20 @@ namespace editor
             bool wasClosed = false;
             std::vector<std::string> seen; // Windows that were before, so those it covers can be brought back
             std::string focused; // The window that had the keyboard
+            bool isShot = false; // Drawn for it alone, rather than taken from the window
             bool isTaken = false;
             std::optional<core::Result<core::Data>> outcome{}; // Once it has been saved
+        };
+
+        // A picture of the scene that's being drawn, which takes a few frames to settle
+        struct Shot
+        {
+            std::string path; // Of its Capture
+            engine::Camera3D camera{};
+            int width = 0;
+            int height = 0;
+            bool hasGrid = false;
+            int framesLeft = 0;
         };
 
         // A command that waits for an answer
@@ -131,8 +148,6 @@ namespace editor
         void addObjectCommands();
         void addChosenCommands();
         void addComponentCommands();
-        // The one a command names, or what's chosen when it doesn't
-        core::Result<Edits::Ids> findNamed(const std::string& name);
         core::Result<core::Data> withNamed(const core::Data& given, const std::function<Edits::Outcome(Edits&, const Edits::Ids&)>& act);
         core::Result<core::Data> describeObject(const core::Data& given);
         core::Result<core::Data> setValue(const core::Data& given);
@@ -147,6 +162,10 @@ namespace editor
         void addCaptureCommands();
         core::Result<core::Data> startCapture(const std::string& title, const core::Data& given);
         core::Result<core::Data> captureGame(const core::Data& given);
+        void addShotCommand();
+        core::Result<core::Data> captureScene(const core::Data& given);
+        // One after another
+        void drawShots();
         // Brings what's wanted to the front. Whether this frame's picture is needed.
         [[nodiscard]] bool updateCaptures();
         void takeCapture(const engine::Image& picture);
@@ -206,6 +225,9 @@ namespace editor
         Listener mListener;
         std::vector<Unfinished> mUnfinished;
         std::vector<Capture> mCaptures;
+        std::vector<Shot> mShots;
+        std::unique_ptr<SceneRenderer> mpShotRenderer; // While there are any, and for a moment after
+        int mShotsRested = 0; // Frames since the last one
         engine::Loader mSaver; // Of those
         std::vector<std::string> mShownNext; // Windows to bring back in front, one a frame
         Layouts mLayouts;

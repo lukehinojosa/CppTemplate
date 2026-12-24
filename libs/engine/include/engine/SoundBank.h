@@ -57,6 +57,9 @@ namespace engine
         void setSound(const std::string& name, SoundSetting setting) { mSounds[name].setting = setting; }
         void setMusic(const std::string& name, MusicSetting setting) { mMusic[name] = setting; }
 
+        // Null when there's none by that name
+        const SoundSetting* find(const std::string& name) const;
+
         void play(const std::string& name);
         // From somewhere in the world
         SoundHandle playAt(const std::string& name, Vector3 position);

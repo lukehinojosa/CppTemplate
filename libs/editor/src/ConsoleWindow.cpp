@@ -11,6 +11,7 @@
 
 #include "Look.h"
 #include "Text.h"
+#include "editor/CodePlace.h"
 #include "editor/Editor.h"
 
 namespace editor
@@ -273,6 +274,15 @@ namespace editor
         {
             mChosen = number == mChosen ? -1 : number;
         }
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+        {
+            const CodePlace place = findCodePlace(line.text);
+            mChosen = number;
+            if (!place.path.empty())
+            {
+                getEditor().openCode(place.path, place.line);
+            }
+        }
         ImGui::SameLine(ImGui::GetStyle().WindowPadding.x);
         if (row.count > 1)
         {
@@ -300,6 +310,16 @@ namespace editor
         ImGui::PushStyleColor(ImGuiCol_Text, getColor(line.level));
         ImGui::TextWrapped("%s", line.text.c_str());
         ImGui::PopStyleColor();
+        const CodePlace place = findCodePlace(line.text);
+        if (!place.path.empty())
+        {
+            const std::string label = "Open " + place.path + (place.line > 0 ? " at line " + std::to_string(place.line) : "");
+            if (ImGui::SmallButton(label.c_str()))
+            {
+                getEditor().openCode(place.path, place.line);
+            }
+            ImGui::SameLine();
+        }
         if (ImGui::SmallButton("Copy"))
         {
             ImGui::SetClipboardText(line.text.c_str());

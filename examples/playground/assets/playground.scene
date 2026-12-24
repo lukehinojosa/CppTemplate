@@ -1,0 +1,1650 @@
+{
+  "format": 1,
+  "objects": [
+    {
+      "id": "aa84d9e44c7a",
+      "name": "Player",
+      "active": true,
+      "position": [
+        0.0,
+        0.02,
+        16.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Character",
+          "id": "50498fa5c61f",
+          "on": true,
+          "values": {}
+        },
+        {
+          "type": "Player",
+          "id": "51b6d0e1d010",
+          "on": true,
+          "values": {
+            "figure": "assets/figure.glb",
+            "camera": "a84b99a3eaf2",
+            "thrown": "assets/ball.prefab"
+          }
+        }
+      ]
+    },
+    {
+      "id": "6e986c676bf5",
+      "name": "Camera",
+      "active": true,
+      "position": [
+        1.0,
+        2.6,
+        20.6
+      ],
+      "turn": [
+        -8.0,
+        4.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Camera",
+          "id": "a84b99a3eaf2",
+          "on": true,
+          "values": {
+            "fieldOfView": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "0e633363254d",
+      "name": "Rules",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Rules",
+          "id": "b16dd8eb6c8a",
+          "on": true,
+          "values": {}
+        }
+      ]
+    },
+    {
+      "id": "328740239db3",
+      "name": "Level",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Level",
+          "id": "f373e181f9e5",
+          "on": true,
+          "values": {
+            "file": "assets/playground.glb"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dded62620715",
+      "name": "Sun",
+      "active": true,
+      "position": [
+        0.0,
+        20.0,
+        0.0
+      ],
+      "turn": [
+        138.0,
+        50.0,
+        180.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Light",
+          "id": "9fcdf0939a0b",
+          "on": true,
+          "values": {
+            "kind": "sun",
+            "color": "#fff2d9",
+            "intensity": 0.95
+          }
+        }
+      ]
+    },
+    {
+      "id": "27ee84b09fc5",
+      "name": "Sky",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Sky",
+          "id": "9b6c6d9588b9",
+          "on": true,
+          "values": {
+            "look": "painted",
+            "ground": "#768a62"
+          }
+        }
+      ]
+    },
+    {
+      "id": "19730f152c71",
+      "name": "House",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": []
+    },
+    {
+      "id": "0c080b74a7ce",
+      "parent": "19730f152c71",
+      "name": "Door",
+      "active": true,
+      "position": [
+        -10.0,
+        0.0,
+        -2.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Model",
+          "id": "8c748b81086d",
+          "on": true,
+          "values": {
+            "file": "assets/door.glb",
+            "tint": "#ffffff",
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "c777b6cebf93",
+          "on": true,
+          "values": {
+            "kind": "carried",
+            "form": "box",
+            "fits": true,
+            "echo": "wood",
+            "mass": 1.0
+          }
+        },
+        {
+          "type": "Door",
+          "id": "2036132c0c5d",
+          "on": true,
+          "values": {
+            "travel": [
+              0,
+              0,
+              -1.35
+            ],
+            "seconds": 0.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "fdc0c7f9be44",
+      "parent": "19730f152c71",
+      "name": "Doorway",
+      "active": true,
+      "position": [
+        -10.0,
+        1.2,
+        -2.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Body",
+          "id": "37d16820d71c",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box",
+            "fits": false,
+            "size": [
+              4.8,
+              2.4,
+              2.4
+            ],
+            "trigger": true
+          }
+        },
+        {
+          "type": "DoorArea",
+          "id": "989e5eb63a34",
+          "on": true,
+          "values": {
+            "door": "2036132c0c5d"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dab61730c9f8",
+      "parent": "19730f152c71",
+      "name": "Lamp",
+      "active": true,
+      "position": [
+        -14.0,
+        2.7,
+        -2.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Light",
+          "id": "e9c5fd8d46c5",
+          "on": true,
+          "values": {
+            "kind": "point",
+            "color": "#ffcc8c",
+            "intensity": 2.5,
+            "range": 9.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "53a88b2f225b",
+      "name": "Tower",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": []
+    },
+    {
+      "id": "7516b4db8e74",
+      "parent": "53a88b2f225b",
+      "name": "Ferry",
+      "active": true,
+      "position": [
+        8.9,
+        3.0,
+        -13.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Model",
+          "id": "68411aabe163",
+          "on": true,
+          "values": {
+            "file": "assets/ferry.glb",
+            "tint": "#ffffff",
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "0b86c8a3326a",
+          "on": true,
+          "values": {
+            "kind": "carried",
+            "form": "box",
+            "fits": true,
+            "echo": "wood",
+            "mass": 1.0
+          }
+        },
+        {
+          "type": "Mover",
+          "id": "6ba4f13522e0",
+          "on": true,
+          "values": {
+            "travel": [
+              3,
+              0,
+              0
+            ],
+            "seconds": 3.0,
+            "wait": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "f60f14eca798",
+      "parent": "53a88b2f225b",
+      "name": "Lift",
+      "active": true,
+      "position": [
+        16.0,
+        0.02,
+        -8.9
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Model",
+          "id": "132894dfe774",
+          "on": true,
+          "values": {
+            "file": "assets/lift.glb",
+            "tint": "#ffffff",
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "5a2f0a5fc815",
+          "on": true,
+          "values": {
+            "kind": "carried",
+            "form": "box",
+            "fits": true,
+            "echo": "metal",
+            "mass": 1.0
+          }
+        },
+        {
+          "type": "Mover",
+          "id": "aceb18a4b0d2",
+          "on": true,
+          "values": {
+            "travel": [
+              0,
+              6,
+              0
+            ],
+            "seconds": 4.0,
+            "wait": 1.5
+          }
+        },
+        {
+          "type": "Sound",
+          "id": "cb143d5b5b26",
+          "on": true,
+          "values": {
+            "file": "lift",
+            "loops": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "e16559117d24",
+      "parent": "f60f14eca798",
+      "name": "Rail 1",
+      "active": true,
+      "position": [
+        -1.2,
+        0.18,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Model",
+          "id": "adc0223fc545",
+          "on": true,
+          "values": {
+            "file": "assets/rail.glb",
+            "tint": "#ffffff",
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "46c6f59592e3",
+          "on": true,
+          "values": {
+            "kind": "carried",
+            "form": "box",
+            "fits": true,
+            "mass": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "f58cc680ab9f",
+      "parent": "f60f14eca798",
+      "name": "Rail 2",
+      "active": true,
+      "position": [
+        1.2,
+        0.18,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Model",
+          "id": "cebae827e86c",
+          "on": true,
+          "values": {
+            "file": "assets/rail.glb",
+            "tint": "#ffffff",
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "9ae3c2c61574",
+          "on": true,
+          "values": {
+            "kind": "carried",
+            "form": "box",
+            "fits": true,
+            "mass": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "ae93e9b11f69",
+      "name": "Climbing",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": []
+    },
+    {
+      "id": "b60463dbb78a",
+      "parent": "ae93e9b11f69",
+      "name": "Roundabout",
+      "active": true,
+      "position": [
+        -12.0,
+        0.02,
+        13.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Model",
+          "id": "6faeb2aa4460",
+          "on": true,
+          "values": {
+            "file": "assets/roundabout.glb",
+            "tint": "#ffffff",
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "856f58ff5da2",
+          "on": true,
+          "values": {
+            "kind": "carried",
+            "form": "cylinder",
+            "fits": true,
+            "mass": 1.0
+          }
+        },
+        {
+          "type": "Spinner",
+          "id": "9a61783c5853",
+          "on": true,
+          "values": {
+            "speed": [
+              0,
+              40,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "0216914dd152",
+      "parent": "ae93e9b11f69",
+      "name": "Jump pad",
+      "active": true,
+      "position": [
+        -17.0,
+        0.5,
+        8.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Body",
+          "id": "f76c08448799",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box",
+            "fits": false,
+            "size": [
+              1.4,
+              0.8,
+              1.4
+            ],
+            "trigger": true
+          }
+        },
+        {
+          "type": "JumpPad",
+          "id": "26e50b49560a",
+          "on": true,
+          "values": {
+            "up": 13.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "1c8d85d25576",
+      "name": "Fires",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": []
+    },
+    {
+      "id": "f5fff8f0f0a0",
+      "name": "Loose things",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": []
+    },
+    {
+      "id": "f1e19ee0330f",
+      "name": "Balls",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": []
+    },
+    {
+      "id": "b01dd1958c17",
+      "name": "Coins",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": []
+    },
+    {
+      "id": "b1d908b8e15a",
+      "parent": "f1e19ee0330f",
+      "name": "Gold ball",
+      "active": true,
+      "position": [
+        3.0,
+        0.41,
+        9.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "088479fc596b",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#fac738",
+            "roughness": 0.35,
+            "metalness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "2edb94fef0d5",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "ball",
+            "fits": true,
+            "mass": 4.0
+          }
+        },
+        {
+          "type": "Knocks",
+          "id": "9c65d0c7b32e",
+          "on": true,
+          "values": {}
+        }
+      ]
+    },
+    {
+      "id": "29f46d978fa0",
+      "parent": "f1e19ee0330f",
+      "name": "Blue ball",
+      "active": true,
+      "position": [
+        4.2,
+        0.41,
+        9.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "cedd04e701c8",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#4280c7",
+            "roughness": 0.75,
+            "metalness": 0.0
+          }
+        },
+        {
+          "type": "Body",
+          "id": "0c776dfbaf7f",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "ball",
+            "fits": true,
+            "mass": 4.0
+          }
+        },
+        {
+          "type": "Knocks",
+          "id": "f8f64acdbe3f",
+          "on": true,
+          "values": {}
+        }
+      ]
+    },
+    {
+      "id": "de469bd4b73e",
+      "parent": "f1e19ee0330f",
+      "name": "Red ball",
+      "active": true,
+      "position": [
+        5.4,
+        0.41,
+        9.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "4aaf10630fdf",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#cc3d33",
+            "roughness": 0.75,
+            "metalness": 0.0
+          }
+        },
+        {
+          "type": "Body",
+          "id": "e6182b3c736d",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "ball",
+            "fits": true,
+            "mass": 4.0
+          }
+        },
+        {
+          "type": "Knocks",
+          "id": "11151933f0fb",
+          "on": true,
+          "values": {}
+        }
+      ]
+    },
+    {
+      "id": "e14608753a97",
+      "parent": "1c8d85d25576",
+      "position": [
+        -6.6,
+        4.48,
+        -9.4
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/fire.prefab",
+      "changes": [
+        {
+          "id": "e14608753a97",
+          "values": {
+            "name": "Fire on the left"
+          }
+        }
+      ]
+    },
+    {
+      "id": "d83005403a5d",
+      "parent": "1c8d85d25576",
+      "position": [
+        6.6,
+        4.48,
+        -9.4
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/fire.prefab",
+      "changes": [
+        {
+          "id": "d83005403a5d",
+          "values": {
+            "name": "Fire on the right"
+          }
+        }
+      ]
+    },
+    {
+      "id": "eb32ae4287a0",
+      "parent": "1c8d85d25576",
+      "position": [
+        -4.0,
+        0.0,
+        3.5
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/fire.prefab",
+      "changes": [
+        {
+          "id": "eb32ae4287a0",
+          "values": {
+            "name": "Campfire"
+          }
+        }
+      ]
+    },
+    {
+      "id": "8bad6c5cdefa",
+      "parent": "f5fff8f0f0a0",
+      "position": [
+        7.575,
+        0.005,
+        6.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/crate.prefab",
+      "changes": [
+        {
+          "id": "8bad6c5cdefa",
+          "values": {
+            "name": "Crate 1.1"
+          },
+          "components": [
+            {
+              "id": "63b2d312a40c",
+              "values": {
+                "tint": "#ae9c8f"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ce3d05d3c445",
+      "parent": "f5fff8f0f0a0",
+      "position": [
+        8.525,
+        0.005,
+        6.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/crate.prefab",
+      "changes": [
+        {
+          "id": "ce3d05d3c445",
+          "values": {
+            "name": "Crate 1.2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "46d4f0bfa6fe",
+      "parent": "f5fff8f0f0a0",
+      "position": [
+        9.475,
+        0.005,
+        6.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/crate.prefab",
+      "changes": [
+        {
+          "id": "46d4f0bfa6fe",
+          "values": {
+            "name": "Crate 1.3"
+          },
+          "components": [
+            {
+              "id": "aecb4ff1dc08",
+              "values": {
+                "tint": "#ae9c8f"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d1c07d97baa3",
+      "parent": "f5fff8f0f0a0",
+      "position": [
+        10.425,
+        0.005,
+        6.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/crate.prefab",
+      "changes": [
+        {
+          "id": "d1c07d97baa3",
+          "values": {
+            "name": "Crate 1.4"
+          }
+        }
+      ]
+    },
+    {
+      "id": "5257efe492b2",
+      "parent": "f5fff8f0f0a0",
+      "position": [
+        8.05,
+        0.825,
+        6.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/crate.prefab",
+      "changes": [
+        {
+          "id": "5257efe492b2",
+          "values": {
+            "name": "Crate 2.1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a093a6072485",
+      "parent": "f5fff8f0f0a0",
+      "position": [
+        9.0,
+        0.825,
+        6.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/crate.prefab",
+      "changes": [
+        {
+          "id": "a093a6072485",
+          "values": {
+            "name": "Crate 2.2"
+          },
+          "components": [
+            {
+              "id": "488c19495e73",
+              "values": {
+                "tint": "#ae9c8f"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b8648c039d91",
+      "parent": "f5fff8f0f0a0",
+      "position": [
+        9.95,
+        0.825,
+        6.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/crate.prefab",
+      "changes": [
+        {
+          "id": "b8648c039d91",
+          "values": {
+            "name": "Crate 2.3"
+          }
+        }
+      ]
+    },
+    {
+      "id": "076a652bf360",
+      "parent": "f5fff8f0f0a0",
+      "position": [
+        8.525,
+        1.645,
+        6.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/crate.prefab",
+      "changes": [
+        {
+          "id": "076a652bf360",
+          "values": {
+            "name": "Crate 3.1"
+          },
+          "components": [
+            {
+              "id": "ef75da658996",
+              "values": {
+                "tint": "#ae9c8f"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1c6119c2d00f",
+      "parent": "f5fff8f0f0a0",
+      "position": [
+        9.475,
+        1.645,
+        6.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/crate.prefab",
+      "changes": [
+        {
+          "id": "1c6119c2d00f",
+          "values": {
+            "name": "Crate 3.2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "34f6f73f24a9",
+      "parent": "f5fff8f0f0a0",
+      "position": [
+        9.0,
+        2.465,
+        6.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/crate.prefab",
+      "changes": [
+        {
+          "id": "34f6f73f24a9",
+          "values": {
+            "name": "Crate 4.1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "3ce5708cbcda",
+      "parent": "f5fff8f0f0a0",
+      "position": [
+        13.5,
+        0.005,
+        3.5
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/barrel.prefab",
+      "changes": [
+        {
+          "id": "3ce5708cbcda",
+          "values": {
+            "name": "Barrel 1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "3bff4e5e74d1",
+      "parent": "f5fff8f0f0a0",
+      "position": [
+        14.4,
+        0.005,
+        2.7
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/barrel.prefab",
+      "changes": [
+        {
+          "id": "3bff4e5e74d1",
+          "values": {
+            "name": "Barrel 2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "d69b253e6d30",
+      "parent": "f5fff8f0f0a0",
+      "position": [
+        13.5,
+        0.005,
+        1.9
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/barrel.prefab",
+      "changes": [
+        {
+          "id": "d69b253e6d30",
+          "values": {
+            "name": "Barrel 3"
+          }
+        }
+      ]
+    },
+    {
+      "id": "800a98855311",
+      "parent": "f5fff8f0f0a0",
+      "position": [
+        6.0,
+        0.005,
+        12.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/bomb.prefab",
+      "changes": [
+        {
+          "id": "800a98855311",
+          "values": {
+            "name": "Bomb 1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "62c7fbb5511b",
+      "parent": "f5fff8f0f0a0",
+      "position": [
+        13.0,
+        0.005,
+        11.5
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/bomb.prefab",
+      "changes": [
+        {
+          "id": "62c7fbb5511b",
+          "values": {
+            "name": "Bomb 2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "9f9c66dece8c",
+      "parent": "f5fff8f0f0a0",
+      "position": [
+        9.5,
+        0.005,
+        14.5
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/bomb.prefab",
+      "changes": [
+        {
+          "id": "9f9c66dece8c",
+          "values": {
+            "name": "Bomb 3"
+          }
+        }
+      ]
+    },
+    {
+      "id": "50f9ce9ba3ec",
+      "parent": "b01dd1958c17",
+      "position": [
+        -1.7,
+        2.6,
+        -6.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/coin.prefab",
+      "changes": [
+        {
+          "id": "50f9ce9ba3ec",
+          "values": {
+            "name": "Coin 1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "14dcb3292708",
+      "parent": "b01dd1958c17",
+      "position": [
+        0.0,
+        4.1,
+        -14.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/coin.prefab",
+      "changes": [
+        {
+          "id": "14dcb3292708",
+          "values": {
+            "name": "Coin 2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "eb8683de5118",
+      "parent": "b01dd1958c17",
+      "position": [
+        10.4,
+        4.2,
+        -13.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/coin.prefab",
+      "changes": [
+        {
+          "id": "eb8683de5118",
+          "values": {
+            "name": "Coin 3"
+          }
+        }
+      ]
+    },
+    {
+      "id": "10e6a74219e2",
+      "parent": "b01dd1958c17",
+      "position": [
+        16.0,
+        7.1,
+        -14.5
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/coin.prefab",
+      "changes": [
+        {
+          "id": "10e6a74219e2",
+          "values": {
+            "name": "Coin 4"
+          }
+        }
+      ]
+    },
+    {
+      "id": "2787bb7b2246",
+      "parent": "b01dd1958c17",
+      "position": [
+        -16.0,
+        0.9,
+        -2.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/coin.prefab",
+      "changes": [
+        {
+          "id": "2787bb7b2246",
+          "values": {
+            "name": "Coin 5"
+          }
+        }
+      ]
+    },
+    {
+      "id": "b054eda774fc",
+      "parent": "b01dd1958c17",
+      "position": [
+        -10.0,
+        2.4,
+        8.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/coin.prefab",
+      "changes": [
+        {
+          "id": "b054eda774fc",
+          "values": {
+            "name": "Coin 6"
+          }
+        }
+      ]
+    },
+    {
+      "id": "06100b4c08cf",
+      "parent": "b01dd1958c17",
+      "position": [
+        -17.0,
+        4.4,
+        8.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/coin.prefab",
+      "changes": [
+        {
+          "id": "06100b4c08cf",
+          "values": {
+            "name": "Coin 7"
+          }
+        }
+      ]
+    },
+    {
+      "id": "65a724d291b9",
+      "parent": "b01dd1958c17",
+      "position": [
+        9.0,
+        0.9,
+        9.5
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/coin.prefab",
+      "changes": [
+        {
+          "id": "65a724d291b9",
+          "values": {
+            "name": "Coin 8"
+          }
+        }
+      ]
+    },
+    {
+      "id": "52cd3e0abd73",
+      "parent": "b01dd1958c17",
+      "position": [
+        4.1,
+        2.6,
+        -4.5
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/coin.prefab",
+      "changes": [
+        {
+          "id": "52cd3e0abd73",
+          "values": {
+            "name": "Coin 9"
+          }
+        }
+      ]
+    },
+    {
+      "id": "334f11398340",
+      "parent": "b01dd1958c17",
+      "position": [
+        -12.0,
+        1.2,
+        13.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prefab": "assets/coin.prefab",
+      "changes": [
+        {
+          "id": "334f11398340",
+          "values": {
+            "name": "Coin 10"
+          }
+        }
+      ]
+    }
+  ]
+}

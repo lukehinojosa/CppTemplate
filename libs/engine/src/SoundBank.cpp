@@ -131,6 +131,12 @@ namespace engine
         return 1.0f + setting.vary * (float)GetRandomValue(-100, 100) / 100.0f;
     }
 
+    const SoundBank::SoundSetting* SoundBank::find(const std::string& name) const
+    {
+        const auto it = mSounds.find(name);
+        return it != mSounds.end() ? &it->second.setting : nullptr;
+    }
+
     void SoundBank::play(const std::string& name)
     {
         if (const KnownSound* pSound = findReady(name))

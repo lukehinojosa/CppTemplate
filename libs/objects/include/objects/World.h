@@ -23,16 +23,19 @@
 namespace engine
 {
     class AudioManager;
+    class Blockers;
+    class Effects;
     class Gizmos;
     class Headset;
     class InputSystem;
     class SceneManager;
+    class SoundBank;
 }
 
 namespace objects
 {
-    class Body;
     class SceneWriter;
+    class Solid;
     struct Prefab;
     struct PrefabStore;
 
@@ -45,6 +48,8 @@ namespace objects
         engine::SceneManager* pScenes = nullptr;
         engine::Camera3D* pCamera = nullptr;
         engine::Gizmos* pGizmos = nullptr;
+        engine::Effects* pEffects = nullptr;
+        engine::SoundBank* pSounds = nullptr; // Those in the game's settings, by name
     };
 
     // Every GameObject of a scene, with the physics they share. It's what a .scene file holds. WorldScene runs one as one of
@@ -147,6 +152,10 @@ namespace objects
         // Only one of them, without what's inside it
         static void draw(const GameObject& object, const Drawing& drawing);
         void drawLast(const Drawing& drawing) const;
+        void draw2D() const;
+        // The same number until what hides things behind it has changed; see Component::findBlocking()
+        std::uint64_t findBlocking() const;
+        void addBlockers(engine::Blockers& blockers) const;
         // Before the window closes, as this empties it and lets go of what's on the graphics card
         void unload();
 
@@ -160,8 +169,15 @@ namespace objects
 
         // Gravity and everything with a Body
         cyclone::World& getPhysics() { return mPhysics; }
+        const cyclone::World& getPhysics() const { return mPhysics; }
         // Whose that is, or null when it's something the game added itself
-        Body* findBody(const cyclone::Collider& collider) const;
+        GameObject* findOwner(const cyclone::Collider& collider) const;
+        GameObject* findOwner(const cyclone::RigidBody& body) const;
+        // For what makes something solid: has it called every step from onStart() to onStop(), and says what in the physics is its
+        void addSolid(Solid& solid, const cyclone::Collider* pCollider = nullptr, const cyclone::RigidBody* pBody = nullptr);
+        void removeSolid(const Solid& solid);
+        // Before taking a collider out of the physics: tells what it was touching, as the physics says nothing of that
+        void tellGone(const cyclone::Collider& collider);
         const Services& getServices() const { return mServices; }
         void setServices(const Services& services) { mServices = services; }
 
@@ -176,7 +192,6 @@ namespace objects
         void noteChange() { mVersion++; }
 
     private:
-        friend class Body;
         friend class GameObject;
         friend class SceneWriter;
 
@@ -208,8 +223,10 @@ namespace objects
         void sweep();
         void stopGoing();
         void tellTouches();
-        // To what it was touching, as the physics says nothing of what is taken out
-        void tellGone(const cyclone::Collider& collider);
+        void tellKnocks();
+        void tellKnock(const cyclone::Contact& contact) const;
+        // What's still at a place, which a contact doesn't say
+        GameObject* findStillAt(const cyclone::Vector3& point) const;
         void tell(cyclone::Collider* pOne, cyclone::Collider* pOther, Touch touch) const;
         // Each component that's in use
         template<typename Do> void forEach(Do act) const
@@ -232,15 +249,13 @@ namespace objects
             }
         }
 
-        void addBody(Body& body, const cyclone::Collider& collider);
-        void removeBody(Body& body, const cyclone::Collider& collider);
-
         std::vector<std::unique_ptr<GameObject>> mObjects;
         std::vector<GameObject*> mRoots;
         std::unordered_map<std::uint64_t, Object*> mById;
         cyclone::World mPhysics;
-        std::vector<Body*> mBodies;
-        std::unordered_map<const cyclone::Collider*, Body*> mOwners;
+        std::vector<Solid*> mSolids;
+        std::unordered_map<const cyclone::Collider*, Solid*> mOwners;
+        std::unordered_map<const cyclone::RigidBody*, Solid*> mBodies;
         Services mServices;
         std::map<std::string, std::unique_ptr<engine::Model>, std::less<>> mModels;
         std::map<std::string, engine::Mesh, std::less<>> mMeshes;

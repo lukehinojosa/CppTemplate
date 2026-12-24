@@ -28,6 +28,8 @@ namespace engine
         [[nodiscard]] bool start(const std::vector<std::string>& arguments, const std::vector<Variable>& variables);
         // The lines it has written since the last time, with errors among them
         std::vector<std::string> readLines();
+        // Ends it before it's done, on Windows with whatever it has started itself
+        void stop();
 
         // Until it has ended and all of its lines have been read
         [[nodiscard]] bool isRunning() const { return mpProcess != nullptr; }
@@ -41,6 +43,7 @@ namespace engine
         };
 
         std::unique_ptr<SDL_Process, Closer> mpProcess;
+        std::shared_ptr<void> mpJob; // What Windows needs to end all of it at once, or null
         std::string mUnfinished; // The start of a line whose end hasn't come yet
         int mExitCode = 0;
     };

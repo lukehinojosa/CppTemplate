@@ -251,7 +251,7 @@ person.draw(animator, transform, lighting.getAnimatedShader()); // In onDraw3D()
 
 ## A 3D world to walk around
 
-`examples/playground/` puts everything in this section together: a level made in Blender with a character to walk round it, in a window, by touch or in VR (`vr.enabled` in its `playground.yaml`). Press G in it to see what the physics sees.
+`examples/playground/` puts everything in this section together: a level made in Blender with a character to walk round it, in a window, by touch or in VR (`vr.enabled` in its `playground.yaml`). Press G in it to see what the physics sees. It's a [scene of objects](#objects), so it opens in the editor. What follows works without those too.
 
 ### Levels
 
@@ -288,7 +288,7 @@ Whatever has no custom properties is scenery: solid, drawn and never moving. Giv
 | `unreflected` | Left out of those pictures, such as a mirror ball that would see itself |
 | `live` | On something that glows, one of the level's lights gives its light, so it isn't counted twice |
 
-`tools/make_level.py` makes the playground's level from code, which is also a way to see how each thing is set up: run it with `blender --background --python tools/make_level.py`.
+`tools/make_level.py` makes a level that uses nearly all of these, `tests/assets/level.glb`, along with the playground's scenery and the models in it. Run it with `blender --background --python tools/make_level.py`.
 
 ### Characters and the camera
 
@@ -336,8 +336,11 @@ getScenes().switchTo("yard");
 | `Light` | A bulb, spot, panel, tube or the sun |
 | `Sky` | Light from all around, the sky itself, and haze |
 | `Camera` | What the game sees from, being the first one that's on |
-| `Body` | Something physics moves, that stays still, or that's carried by its object. As a trigger it's solid to nothing. |
-| `Sound` | A file, heard from where it is |
+| `Body` | Something physics moves, that stays still, or that's carried by its object. As a trigger it's solid to nothing. Its `echo` says what it's made of to sound. |
+| `Character` | Someone who walks, jumps, climbs steps and rides lifts, as a script beside it asks with `walk()` and `jump()` |
+| `Level` | A place [made in Blender](#levels), with its solid walls, lights and echoes |
+| `Sound` | A file, or one of the game's own from its settings, heard from where it is |
+| `Effect` | Fire, smoke, sparks or any of the game's own [effects](#effects) |
 
 **A component of your own** is a class in the game. What `visit()` lists is in the Inspector, scene files, undo and the command line, with nothing more to write:
 
@@ -368,7 +371,8 @@ const objects::AddComponent<Spinner> SPINNER;
 ```
 
 - Values can be numbers, flags, text, vectors, colours, enums with `.choices`, files with `.files`, lists of those, and an `objects::Reference<T>` to another object or component, which gives null once that has gone.
-- `onStart()` runs once when the game starts, or when it's added later, and `onStop()` before it goes. `onTouch()` tells both sides when something comes into or out of a trigger, including when it's deleted or turned off.
+- `onStart()` runs once when the game starts, or when it's added later, and `onStop()` before it goes. `onTouch()` tells both sides when something comes into or out of a trigger, including when it's deleted or turned off. `onKnock()` tells them when they run into each other, and how fast.
+- `onDraw2D()` draws over everything, such as how many coins there are.
 - `getObject().get<T>()` finds a component beside it, and `getWorld()` everything else: `find("Barn/Lamp")`, `add()`, `copy()`, `remove()`, and `getPhysics()`. What's removed while components are running goes once they have.
 - `getWorld().addPrefab("assets/crate.prefab")` adds one of a [prefab](#the-editor), as the yard's `Dropper` does. A value with `{ .files = ".prefab" }` lets the Inspector say which.
 - `GameObject` and `Component` are both an `Object`, so each has an id that stays the same through saving, undo and playing.
@@ -610,6 +614,10 @@ mLink.update();
 - Alt and Enter fill the screen on a computer, unless `GameConfig::altEnter` is false.
 - `getInput().rumble()` shakes a controller, as hard as the `rumble` setting allows.
 
+### What a game starts with
+
+`engine::loadStartSettings("mygame.yaml", settings)` in `main()` fills in a `GameConfig` from the game's `config/mygame.yaml`, and gives the file so the game can read settings of its own from it. A file only needs what differs from the default. `libs/engine/src/StartSettings.cpp` lists what every game understands, such as `graphics.quality`, `window.width` and `vr.enabled`, and the editor's Project Settings change them.
+
 ## Shaders
 
 - Shaders are written in HLSL, as `name.vert.hlsl` and `name.frag.hlsl` in a `shaders/` folder. Building the project turns any you've edited into the GLSL that OpenGL and browsers use, and into `.gpu` files for Direct3D 12 and Vulkan, in `shaders/generated/`. Commit them all. CI reports any that were edited but not converted.
@@ -759,8 +767,11 @@ On a computer, saving a file shows the change in the running game: models, level
 
 `.\build.ps1 -Run -Editor` opens the game in the editor, on Windows and Linux. It's one program, `editor`, for every game: **File > Open Project** switches between them, and `editor sandbox` starts it with one. Without a name it opens the last.
 
-- A project is a folder with a `<name>.project` file, which says what the game is called and which target of the build it is. Anything `template_add_game` adds can be opened once it has one.
-- **Build** (Ctrl+B) compiles the open game while the editor carries on, and swaps in the new code, starting the game again if it was playing. That takes a few seconds after changing one file. Mistakes are listed in the Console, and the game stays as it was. If the engine has changed as well, close the editor and build first, as it's using the engine itself.
+- A project is a folder with a `<target>.project` file, which says what the game is called, its version, who made it and which target of the build it is. Anything `template_add_game` adds can be opened once it has one.
+- **Saving code builds it** while the editor carries on, and swaps the new code in, which takes a few seconds after changing one file. While the game plays, the new code waits until it stops, or **Build** (Ctrl+B, or the hammer) starts it again with it now. **File > Build When Code Is Saved** turns this off.
+- Mistakes are listed in the Console, and the game stays as it was. Double click one to open the file at that line, in CLion or Visual Studio Code if the build found either. `TEMPLATE_CODE_PROGRAM` picks another.
+- **File > Rebuild and Restart Editor** is for when the engine has changed as well, which the editor is using. It closes, builds both and opens again, with what went wrong in the Console if it couldn't. `.\engine rebuild` does the same from a terminal, whether or not it's open.
+- **Project Settings** has the project's name and version, and everything in its [settings files](#what-a-game-starts-with), whose comments stay as they are. **Add Setting** lists the others that every game understands. The game has changes the next time it starts.
 - Games need no changes for it, and their own programs and players' copies have none of it. Each is also built as a library, in `games/` beside the editor, and they share one copy of the engine, `editor_engine`.
 - Each Play runs the game's `main()` again, so it has the newest settings from its files.
 - **Play** (Ctrl+P) starts the game in the Game window and stops it again, as often as you like. **Pause** (Ctrl+Shift+P) holds it, still drawn, and **Step** (Ctrl+Alt+P) moves it on by one fixed step. These work while the game has the keyboard too. Escape gives the mouse back from a game that locked it.
@@ -774,7 +785,7 @@ On a computer, saving a file shows the change in the running game: models, level
 **Scenes** are the `.scene` files in a project's `assets/`, made of [objects](#objects). File has New, Open and Save (Ctrl+S). While nothing plays, the Game window shows the open scene through its camera.
 
 - The **Hierarchy** lists the objects. Click to choose one, with Ctrl or Shift for several, and drag them onto another to put them inside it, or between two. F2 renames, Ctrl+D copies, Delete deletes, and **+** adds more. Its search finds names and components.
-- The **Inspector** changes what's chosen, all of them at once when there are several. It leaves out what makes no difference, such as the angle of a light that isn't a spot.
+- The **Inspector** changes what's chosen, all of them at once when there are several. It leaves out what makes no difference, such as the angle of a light that isn't a spot. Typing a name that isn't there into **Add Component**, such as `DoorBell`, writes the code for a new one, builds it and adds it.
 - The **Scene** window shows the scene from a camera of your own, to choose things and move them. It keeps where it was for each scene, and is only drawn again when something in it changes. While the game plays it shows the game's objects as they go.
 - The **Project** window has the project's files. Double click a scene or a prefab to open it, and anything else opens in the computer's own program for it.
 - Ctrl+Z and Ctrl+Y undo and redo everything done to a scene, however it was done.
@@ -870,6 +881,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `engine editor status` answers at once even while the editor is busy, and says for how long it has been.
 - `--json` gives answers for programs to read.
 - `object set Lamp Light.intensity 4` changes a scene, and `object get Lamp` says all about an object. Objects go by name, by path such as `Barn/Lamp`, or by id, and without one it's what's chosen. `object`, `component`, `scene` and `edit` list the rest.
+- `settings list` has everything the game starts with, and `settings set graphics.quality medium` changes one. `component new DoorBell` writes a new component, and `package make web` a package.
 - `asset place assets/crate.prefab` puts a file in the scene, and `asset rename` and `asset move` keep what names it right. `prefab make Lamp assets` makes a prefab of an object, and `prefab changes Lamp` says what one has changed.
 - `play start --paused`, which holds the game after its first frame, and then `play step --count 60` moves a game on by exactly as much each time.
 
@@ -893,9 +905,11 @@ A command gets its values in a group, already checked against its `.arguments`, 
 
 ## Giving a game to players
 
-`.\build.ps1 -Package` makes one zip in `build\windows-package-vulkan\packages`, with the program, its files and the licences of what it's made with. It runs on computers with nothing else installed, without a console window. On Linux, `cmake --preset package-vulkan` and then `cmake --build --preset package-vulkan --target app_package` make a `.tar.gz`. `.\build.ps1 -Web -Package` makes a zip with an `index.html`, as sites such as itch.io ask for.
+In the editor, **File > Package** makes one file to give to players, for Windows or Linux (whichever it's on), the web, or Quest and Android. The first of each kind takes several minutes, as the whole engine is built for it, and the editor carries on meanwhile. It uses the scenes as they were last saved.
 
-- `template_describe_game()` in the game's `CMakeLists.txt` says what it's called, which version it is, and who made it. Code has them as `GAME_NAME`, `GAME_VERSION` and `GAME_MAKER`.
+Without the editor, `.\build.ps1 -Package` makes one zip in `build\windows-package-vulkan\packages`, with the program, its files and the licences of what it's made with. It runs on computers with nothing else installed, without a console window. On Linux, `cmake --preset package-vulkan` and then `cmake --build --preset package-vulkan --target app_package` make a `.tar.gz`. `.\build.ps1 -Web -Package` makes a zip with an `index.html`, as sites such as itch.io ask for.
+
+- The game's `<target>.project` says what it's called, which version it is, and who made it, which Project Settings change. Code has them as `GAME_NAME`, `GAME_VERSION` and `GAME_MAKER`.
 - The icon is `assets/icon.png`, a square picture 256 pixels across or more. The build makes the Windows program's, the Android app's and the web page's from it. `tools/make_icon.py` drew the one that's there.
 - A packaged game keeps saves, settings and crash reports in the player's own folder (`%APPDATA%\<maker>\<title>`, or `~/.local/share` on Linux), as it can't write beside itself in Program Files. While you're making the game they stay beside it.
 - The `.pdb` next to the zip is for reading crash reports. Keep the one from each version, and don't give it out.

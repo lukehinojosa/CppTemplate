@@ -441,13 +441,28 @@ namespace engine
 
     void Level::setUpLights(Lighting& lighting) const
     {
+        lighting.lights.clear();
+        lighting.pBakedLight = nullptr;
+        addLights(lighting);
+        CORE_ASSERT(lighting.lights.size() == mLights.size());
+    }
+
+    void Level::addLights(Lighting& lighting) const
+    {
+        const std::size_t before = lighting.lights.size();
         if (mHasSun)
         {
             lighting.sun = mSun;
         }
-        lighting.lights = mLights;
-        lighting.pBakedLight = mBakedLight.isLoaded() ? &mBakedLight : nullptr;
-        CORE_ASSERT(lighting.lights.size() == mLights.size());
+        lighting.lights.insert(lighting.lights.end(), mLights.begin(), mLights.end());
+        lighting.pBakedLight = mBakedLight.isLoaded() ? &mBakedLight : lighting.pBakedLight;
+        CORE_ASSERT(lighting.lights.size() == before + mLights.size());
+    }
+
+    RayHit Level::cast(const Ray& ray) const
+    {
+        CORE_ASSERT(mpModel == nullptr || mpModel->getPartCount() == mParts.size());
+        return mpModel != nullptr && mpModel->isLoaded() ? mpModel->cast(ray, makeIdentity()) : RayHit{};
     }
 
     LevelObject* Level::find(const std::string& name)

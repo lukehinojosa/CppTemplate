@@ -131,7 +131,7 @@ TEST_CASE("A loader says what it couldn't read and carries on")
     engine::Image image;
     loader.load(missing, "nowhere.glb");
     loader.load(image, "nowhere.png");
-    loader.load(level, PLAYGROUND_LEVEL);
+    loader.load(level, TEST_LEVEL);
     loader.finishAll();
     CHECK(loader.isDone());
     CHECK(loader.getMissing().size() == 2);

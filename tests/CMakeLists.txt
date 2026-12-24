@@ -63,6 +63,7 @@ add_executable(tests
     ShadowPagesTests.cpp
     BlockerTests.cpp
     ObjectTests.cpp
+    ObjectWorldTests.cpp
     PrefabTests.cpp
 )
 # raylib is only here to compare our maths and keys with its own
@@ -75,6 +76,7 @@ target_include_directories(tests PRIVATE ${CMAKE_SOURCE_DIR}/libs/creatures/src)
 if(TARGET editor_parts)
     target_sources(tests PRIVATE
         CommandLineTests.cpp
+        EditorBuildTests.cpp
         EditorFileTests.cpp
         EditorSceneTests.cpp
         EditorTests.cpp
@@ -103,7 +105,8 @@ if(Python3_Interpreter_FOUND)
 else()
     add_test(NAME tests COMMAND tests)
 endif()
-target_compile_definitions(tests PRIVATE PLAYGROUND_LEVEL="${CMAKE_SOURCE_DIR}/examples/playground/assets/playground.glb"
+target_compile_definitions(tests PRIVATE TEST_LEVEL="${CMAKE_SOURCE_DIR}/tests/assets/level.glb"
+                           PLAYGROUND_ASSETS="${CMAKE_SOURCE_DIR}/examples/playground/assets"
                            GALLERY_LEVEL="${CMAKE_SOURCE_DIR}/examples/gallery/assets/gallery.glb"
                            DOG_MOVES_FILE="${CMAKE_SOURCE_DIR}/examples/creatures/assets/dog.moves.json"
                            CAT_MOVES_FILE="${CMAKE_SOURCE_DIR}/examples/creatures/assets/cat.moves.json")

@@ -1,4 +1,6 @@
 {
   "name": "Game",
+  "version": "1.0",
+  "maker": "",
   "target": "app"
 }

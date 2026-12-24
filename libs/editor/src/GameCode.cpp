@@ -61,7 +61,7 @@ namespace editor
         }
         if (getFileTime(mEngine) != mEngineTime)
         {
-            return core::Result<bool>::failure("the engine has been built again since the editor started, so close the editor and open it again");
+            return core::Result<bool>::failure("the engine has been built again since the editor started, so the editor has to be opened again");
         }
         const std::string copy = findCopy(library);
         const auto it = std::find_if(mLoaded.begin(), mLoaded.end(), [&copy](const std::unique_ptr<Loaded>& pLoaded) { return pLoaded->path == copy; });

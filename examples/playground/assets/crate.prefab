@@ -1,0 +1,54 @@
+{
+  "format": 1,
+  "objects": [
+    {
+      "id": "8b4499cb381b",
+      "name": "Crate",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Model",
+          "id": "e81fbf4e7af6",
+          "on": true,
+          "values": {
+            "file": "assets/crate.glb",
+            "tint": "#ffffff",
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "a8d433e798a0",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "box",
+            "fits": true,
+            "mass": 12.0
+          }
+        },
+        {
+          "type": "Knocks",
+          "id": "6eb534854702",
+          "on": true,
+          "values": {}
+        }
+      ]
+    }
+  ]
+}

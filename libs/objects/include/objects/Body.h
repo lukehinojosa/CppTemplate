@@ -1,16 +1,17 @@
 #pragma once
 
+#include <cstddef>
 #include <memory>
 
 #include <cyclone/cyclone.h>
 #include <engine/Math.h>
 
-#include "Component.h"
+#include "Solid.h"
 
 namespace objects
 {
     // Makes an object solid. Physics moves it, unless it stays still or is carried by whatever else moves the object.
-    class Body : public Component
+    class Body : public Solid
     {
     public:
         static constexpr const char* TYPE = "Body";
@@ -25,7 +26,21 @@ namespace objects
         {
             BOX,
             BALL,
-            CAPSULE // Upright, with round ends
+            CAPSULE, // Upright, with round ends
+            CYLINDER // Upright, with twelve sides
+        };
+        // What it's made of, as far as sounds go, which bounce off it and are held back by it
+        enum class Echo
+        {
+            NONE, // They go straight through, which is quickest
+            STONE,
+            PLASTER,
+            WOOD,
+            METAL,
+            GLASS,
+            CLOTH,
+            EARTH,
+            WATER
         };
 
         // From the next step on
@@ -35,9 +50,12 @@ namespace objects
         engine::Vector3 size = { 1.0f, 1.0f, 1.0f };
         engine::Vector3 middle{};
         float mass = 1.0f; // Kilograms
+        float drag = 0.01f; // How much of its speed it loses each second, from 0 to 1
+        float spinDrag = 0.01f; // The same for spinning, which also stops what rolls
         bool isTrigger = false; // Solid to nothing, and tells what comes and goes with onTouch() instead
+        Echo echo = Echo::NONE;
 
-        // Only what moves has a speed. They do nothing before it has started.
+        // Only what moves has a speed. One it's given before it has started is what it starts with.
         engine::Vector3 getVelocity() const;
         void setVelocity(engine::Vector3 velocity);
         void push(engine::Vector3 force);
@@ -51,13 +69,16 @@ namespace objects
         void onStop() override;
 
     private:
-        friend class World;
+        void goBack() override;
+        void beforeStep(float dt) override;
+        void afterStep() override;
+        void show(float alpha) override;
 
-        void beforeStep(float dt);
-        void afterStep();
-        // Puts the object between where it was in the last two steps
-        void show(float alpha);
-
+        void showCarried(float alpha);
+        // In BodySound.cpp
+        void addEcho();
+        void moveEcho();
+        void removeEcho();
         void build();
         void makeCollider(engine::Vector3 half);
         void putIn();
@@ -68,6 +89,13 @@ namespace objects
         engine::Vector3 findMiddle() const;
         void wakeAll();
 
+        // Where its object is inside another
+        struct OwnPlace
+        {
+            engine::Vector3 position{};
+            engine::Quaternion turn = engine::identity();
+        };
+
         std::unique_ptr<cyclone::RigidBody> mpBody;
         std::unique_ptr<cyclone::Collider> mpCollider;
         engine::Vector3 mOffset{}; // From the object to the middle of it, before it's turned
@@ -77,6 +105,15 @@ namespace objects
         engine::Vector3 mNextPosition{};
         engine::Quaternion mLastTurn = engine::identity();
         engine::Quaternion mNextTurn = engine::identity();
+        engine::Vector3 mStartVelocity{};
+        // For what's carried, in the last two steps, and where this last left it in between
+        OwnPlace mLastOwn;
+        OwnPlace mNextOwn;
+        OwnPlace mShown;
+        engine::Vector3 mNextAngles{};
+        engine::Vector3 mHalf{};
+        std::size_t mEchoNumber = 0;
+        bool mHasEcho = false;
         bool mIsIn = false; // The physics
     };
 }

@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdio>
 #include <filesystem>
+#include <utility>
 
 #include <core/Assert.h>
 
@@ -61,20 +62,68 @@ namespace editor
     bool Builder::start(const Workplace& workplace, const Project& project)
     {
         CORE_ASSERT(!project.target.empty());
-        if (!CORE_ASSERT(!isBuilding()) || workplace.cmake.empty())
+        if (workplace.cmake.empty())
         {
             return false;
         }
-        mStep = 0;
-        mSteps = 0;
+        return start(workplace, { { workplace.cmake, "--build", workplace.buildFolder, "--target", project.target + "_game" } });
+    }
+
+    bool Builder::start(const Workplace& workplace, std::vector<Step> steps)
+    {
+        if (!CORE_ASSERT(!isBuilding()) || !CORE_ASSERT(!steps.empty()))
+        {
+            return false;
+        }
         mNeedsEngine = false;
         mMistakes.clear();
         mFolder = workplace.folder;
         mEngineFile = std::filesystem::path(workplace.engine).filename().string();
-        const std::vector<std::string> arguments = { workplace.cmake, "--build", workplace.buildFolder, "--target", project.target + "_game" };
-        const bool isStarted = mProgram.start(arguments, workplace.variables);
-        mState = isStarted ? State::BUILDING : State::IDLE;
-        return isStarted;
+        mVariables = workplace.variables;
+        mSteps = std::move(steps);
+        std::reverse(mSteps.begin(), mSteps.end());
+        mState = startNext() ? State::BUILDING : State::IDLE;
+        return mState == State::BUILDING;
+    }
+
+    bool Builder::startNext()
+    {
+        CORE_ASSERT(!mSteps.empty());
+        const Step step = std::move(mSteps.back());
+        mSteps.pop_back();
+        mDone = 0;
+        mInAll = 0;
+        CORE_ASSERT(!step.empty());
+        return mProgram.start(step, mVariables);
+    }
+
+    void Builder::stop()
+    {
+        mProgram.stop();
+        mSteps.clear();
+        mState = State::IDLE;
+        CORE_ASSERT(!isBuilding());
+    }
+
+    void Builder::readLine(LogKeeper& log, const std::string& line)
+    {
+        const Line about = read(line);
+        if (about.steps > 0)
+        {
+            mDone = about.step;
+            mInAll = about.steps;
+        }
+        const bool isFailure = about.level == engine::LogLevel::FAILURE;
+        mNeedsEngine = mNeedsEngine || (isFailure && line.find("LNK1") != std::string::npos && line.find(mEngineFile) != std::string::npos);
+        if (isFailure)
+        {
+            mMistakes.push_back(shorten(line, mFolder));
+        }
+        if (!line.empty())
+        {
+            log.onLine(about.level, ("BUILD: " + shorten(line, mFolder)).c_str());
+        }
+        CORE_ASSERT(mDone <= mInAll);
     }
 
     Builder::State Builder::update(LogKeeper& log)
@@ -86,31 +135,23 @@ namespace editor
         }
         for (const std::string& line : mProgram.readLines())
         {
-            const Line about = read(line);
-            if (about.steps > 0)
-            {
-                mStep = about.step;
-                mSteps = about.steps;
-            }
-            const bool isFailure = about.level == engine::LogLevel::FAILURE;
-            mNeedsEngine = mNeedsEngine || (isFailure && line.find("LNK1") != std::string::npos && line.find(mEngineFile) != std::string::npos);
-            if (isFailure)
-            {
-                mMistakes.push_back(shorten(line, mFolder));
-            }
-            if (!line.empty())
-            {
-                log.onLine(about.level, ("BUILD: " + shorten(line, mFolder)).c_str());
-            }
+            readLine(log, line);
         }
         if (mProgram.isRunning())
         {
             return mState;
         }
-        mState = mProgram.getExitCode() == 0 ? State::BUILT : State::FAILED;
-        if (mState == State::FAILED && mNeedsEngine)
+        const bool isFine = mProgram.getExitCode() == 0;
+        if (isFine && !mSteps.empty() && startNext())
         {
-            mMistakes.emplace_back("the engine itself has changed, and it's in use. Close the editor, build, and open it again.");
+            return mState;
+        }
+        mState = isFine && mSteps.empty() ? State::BUILT : State::FAILED;
+        mSteps.clear();
+        mNeedsEngine = mNeedsEngine && mState == State::FAILED;
+        if (mNeedsEngine)
+        {
+            mMistakes.emplace_back("the engine itself has changed, and the editor is using it. \"editor rebuild\" closes the editor, builds both and opens it again.");
             log.onLine(engine::LogLevel::WARNING, ("BUILD: " + mMistakes.back()).c_str());
         }
         else if (mState == State::FAILED && mMistakes.empty())
@@ -118,13 +159,12 @@ namespace editor
             mMistakes.emplace_back("CMake gave up without saying why; the Console has all it said");
         }
         CORE_ASSERT(!isBuilding());
-        CORE_ASSERT(mMistakes.empty() || mState == State::FAILED);
         return mState;
     }
 
     std::string Builder::getProgress() const
     {
-        CORE_ASSERT(mStep <= mSteps);
-        return mSteps > 0 ? std::to_string(mStep) + " of " + std::to_string(mSteps) : std::string();
+        CORE_ASSERT(mDone <= mInAll);
+        return mInAll > 0 ? std::to_string(mDone) + " of " + std::to_string(mInAll) : std::string();
     }
 }

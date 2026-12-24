@@ -2,7 +2,7 @@
 
 #include <core/Config.h>
 #include <engine/RunGame.h>
-#include <engine/Tools.h>
+#include <engine/StartSettings.h>
 
 #include "GrassGame.h"
 
@@ -12,20 +12,7 @@ int main()
     settings.title = "CppTemplate Grass";
     settings.clearColor = { 10, 12, 24, 255 };
     settings.vrOrigin = engine::HeadsetOrigin::STANDING;
-    core::Config config;
-    if (!config.load(core::Config::findFile("grass.yaml")))
-    {
-        engine::logWarning("No settings file, so everything is at its default");
-    }
-    const std::string quality = config.get<std::string>("graphics.quality", engine::getName(settings.quality.level));
-    settings.quality = engine::makeQuality(engine::findQualityLevel(quality, settings.quality.level));
-    settings.quality.shadowPages = config.get("graphics.shadow_pages", settings.quality.shadowPages);
-    settings.vr = config.get("vr.enabled", settings.vr);
-    settings.vrFillsFrames = config.get("vr.space_warp", settings.vrFillsFrames);
-    settings.vrFrameRate = config.get("vr.frame_rate", settings.vrFrameRate);
-    settings.quality.resolution = config.get("graphics.resolution", settings.quality.resolution);
-    settings.quality.upscaler = engine::findUpscaler(config.get<std::string>("graphics.upscaler", ""), settings.quality.upscaler);
-    settings.quality.autoResolution = config.get("graphics.auto_resolution", settings.quality.autoResolution);
+    const core::Config config = engine::loadStartSettings("grass.yaml", settings);
     Start start;
     start.height = config.get("start.height", start.height);
     start.density = config.get("start.density", start.density);

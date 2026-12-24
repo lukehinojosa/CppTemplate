@@ -4,7 +4,6 @@
 #include <memory>
 
 #include <core/Assert.h>
-#include <engine/Audio.h>
 #include <engine/Lighting.h>
 #include <engine/Loader.h>
 #include <engine/Tools.h>
@@ -12,6 +11,9 @@
 #include "UsualTypes.h"
 #include "objects/Body.h"
 #include "objects/Camera.h"
+#include "objects/Character.h"
+#include "objects/Effect.h"
+#include "objects/Level.h"
 #include "objects/Light.h"
 #include "objects/Model.h"
 #include "objects/Shape.h"
@@ -38,7 +40,7 @@ namespace objects
 
     std::vector<ComponentType> makeUsualTypes()
     {
-        return { makeType<Shape>(), makeType<Model>(), makeType<Light>(), makeType<Sky>(), makeType<Camera>(), makeType<Body>(), makeType<Sound>() };
+        return { makeType<Shape>(), makeType<Model>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Camera>(), makeType<Body>(), makeType<Character>(), makeType<Sound>(), makeType<Effect>() };
     }
 
     void Shape::visit(Properties& values)
@@ -190,6 +192,7 @@ namespace objects
     {
         values("look", look, { .help = "As real air looks, or plain colours, which are quicker", .choices = { "air", "painted" } });
         values("brightness", brightness, { .help = "Of the light from all around", .least = 0.0, .most = 4.0 });
+        values("ground", ground, { .help = "Below the horizon, which also lights things from below", .isUsed = look == Look::PAINTED });
         values("stars", stars, { .help = "How bright they are at night", .least = 0.0, .most = 4.0, .isUsed = look == Look::AIR });
         values("haze", haze, { .help = "How far can be seen through it, or 0 for as far as there is", .unit = "m", .least = 0.0, .most = 100000.0 });
         values("hazeHeight", hazeHeight, { .help = "How far up it thins to about a third", .unit = "m", .least = 0.5, .most = 10000.0, .isUsed = haze > 0.0f });
@@ -208,6 +211,7 @@ namespace objects
         }
         mSky.setAtmosphere(look == Look::AIR ? &mAir : nullptr);
         mSky.stars = stars;
+        mSky.ground = ground;
         lighting.ambient = brightness;
         lighting.fog.visibility = haze;
         lighting.fog.height = hazeHeight;
@@ -247,83 +251,14 @@ namespace objects
         CORE_ASSERT(camera.fovy > 0.0f);
     }
 
-    void Sound::visit(Properties& values)
+    void Camera::follow(const engine::Camera3D& camera) const
     {
-        values("file", file, { .files = ".wav .ogg .mp3 .qoa" });
-        values("volume", volume, { .least = 0.0, .most = 4.0 });
-        values("pitch", pitch, { .help = "Times as high, and as quick", .least = 0.05, .most = 8.0 });
-        values("playsAtStart", playsAtStart);
-        values("loops", loops);
-        values("fullWithin", fullWithin, { .help = "How near it's as loud as it gets", .unit = "m", .least = 0.01, .most = 1000.0 });
-        values("silentPast", silentPast, { .help = "How far off it can't be heard", .unit = "m", .least = 0.1, .most = 100000.0 });
-    }
-
-    void Sound::onPrepare(engine::Loader& loader)
-    {
-        engine::AudioManager* pAudio = getWorld().getServices().pAudio;
-        if (pAudio != nullptr && !file.empty() && !pAudio->hasSound(file))
-        {
-            loader.loadSound(*pAudio, file, file);
-        }
-    }
-
-    void Sound::onStart()
-    {
-        if (playsAtStart)
-        {
-            play();
-        }
-    }
-
-    void Sound::onChanged()
-    {
-        engine::AudioManager* pAudio = getWorld().getServices().pAudio;
-        if (pAudio != nullptr && pAudio->getField().isPlaying(mPlaying))
-        {
-            play(); // Again, as it should be now
-        }
-    }
-
-    void Sound::play()
-    {
-        stop();
-        engine::AudioManager* pAudio = getWorld().getServices().pAudio;
-        if (pAudio == nullptr || file.empty())
-        {
-            return;
-        }
-        if (!pAudio->hasSound(file) && !pAudio->loadSound(file, file))
-        {
-            engine::logWarning("OBJECTS: %s couldn't load the sound %s", getName().c_str(), file.c_str());
-            return;
-        }
-        engine::PlacedSound sound;
-        sound.position = getObject().getWorldPosition();
-        sound.volume = volume;
-        sound.pitch = pitch;
-        sound.fullWithin = fullWithin;
-        sound.silentPast = std::max(silentPast, fullWithin);
-        sound.playback = loops ? engine::Playback::LOOP : engine::Playback::ONCE;
-        mPlaying = pAudio->playSoundAt(file, sound);
-        CORE_ASSERT(sound.silentPast >= sound.fullWithin);
-    }
-
-    void Sound::stop()
-    {
-        engine::AudioManager* pAudio = getWorld().getServices().pAudio;
-        if (pAudio != nullptr && mPlaying.id != 0)
-        {
-            pAudio->getField().stop(mPlaying);
-        }
-        mPlaying = {};
-    }
-
-    void Sound::onUpdate(float /*dt*/)
-    {
-        engine::AudioManager* pAudio = getWorld().getServices().pAudio;
-        if (pAudio != nullptr && mPlaying.id != 0)
-        {
-            pAudio->getField().move(mPlaying, getObject().getWorldPosition());
-        }
+        const engine::Vector3 ahead = normalize(camera.target - camera.position);
+        CORE_ASSERT(length(ahead) > 0.5f);
+        const engine::Quaternion facing = engine::fromTo({ 0.0f, 0.0f, -1.0f }, ahead);
+        const engine::Vector3 up = rotate({ 0.0f, 1.0f, 0.0f }, facing);
+        const float roll = std::atan2(dot(cross(up, camera.up), ahead), dot(up, camera.up));
+        CORE_ASSERT(std::isfinite(roll));
+        getObject().setWorldPlace(camera.position, engine::fromAxisAngle(ahead, roll) * facing);
     }
 }

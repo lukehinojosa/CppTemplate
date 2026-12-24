@@ -11,6 +11,7 @@
 #include "Lighting.h"
 #include "Math.h"
 #include "Mesh.h"
+#include "Picking.h"
 #include "WatchedFiles.h"
 
 namespace engine
@@ -105,7 +106,7 @@ namespace engine
         // Has its walls hide what's behind them, for Lighting::blockers. Only plain scenery does, with nothing that has a kind
         // or could move, so leave it where it is and showing.
         void addTo(Blockers& blockers) const;
-        // Empties the space, with whatever else the game put in it
+        // Takes out what it put in, and leaves anything else there
         void leave(acoustics::Space& space);
         // Once a fixed step, after runPhysics()
         void afterStep();
@@ -122,6 +123,11 @@ namespace engine
         void draw(const Lighting& lighting, const Frustum* pSeen = nullptr) const;
         // Puts the level's lights in, replacing the ones there, and its sun and baked light when it has them
         void setUpLights(Lighting& lighting) const;
+        // The same beside the lights that are there
+        void addLights(Lighting& lighting) const;
+
+        // Where a line first meets what's seen of it, as it was made. Hits nothing before the window opens.
+        RayHit cast(const Ray& ray) const;
 
         std::vector<LevelObject>& getObjects() { return mObjects; }
         // The first by this name, or null

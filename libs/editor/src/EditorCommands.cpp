@@ -34,6 +34,8 @@ namespace editor
         addComponentCommands();
         addPrefabCommands();
         addAssetCommands();
+        addSettingsCommands();
+        addPackageCommands();
         addPlayCommands();
         addWindowCommands();
         addLayoutCommands();
@@ -47,6 +49,7 @@ namespace editor
         data.set("project", mpProject != nullptr ? mpProject->target : std::string());
         data.set("ready", mCode.isLoaded());
         data.set("building", mBuilder.isBuilding());
+        data.set("waiting", mBuild.isWaiting);
         data.set("state", getName(mPlayer.getState()));
         data.set("scene", mPlayer.isPlaying() ? mPlayer.getGame().getSceneName() : std::string());
         data.set("open", mScene.getPath());
@@ -70,26 +73,6 @@ namespace editor
         CORE_ASSERT(mPlayer.isPlaying());
     }
 
-    std::optional<Outcome> Editor::finishBuild(bool isOnlyOpening) const
-    {
-        if (!mNextProject.empty() || mBuilder.isBuilding())
-        {
-            return std::nullopt;
-        }
-        CORE_ASSERT(mpProject != nullptr);
-        if (mCode.isLoaded() && (isOnlyOpening || mBuilder.getMistakes().empty()))
-        {
-            return describeStatus();
-        }
-        std::string text = "it couldn't be built";
-        for (const std::string& mistake : mBuilder.getMistakes())
-        {
-            text += "\n" + mistake;
-        }
-        CORE_ASSERT(!text.empty());
-        return Outcome::failure(text);
-    }
-
     void Editor::addProjectCommands()
     {
         const auto open = [this](const core::Data& given) -> Outcome
@@ -97,7 +80,6 @@ namespace editor
             const std::string name = given.get("name").getText();
             return openProject(name) ? Outcome(core::Data(name)) : Outcome::failure("there's no project called " + name + "; \"project list\" lists them");
         };
-        const auto build = [this](const core::Data&) -> Outcome { return buildProject() ? Outcome(core::Data()) : Outcome::failure("CMake couldn't be started"); };
         const auto list = [this](const core::Data&) -> Outcome
         {
             core::Data projects = core::Data::makeList();
@@ -113,18 +95,9 @@ namespace editor
         };
         const Argument discard = { "discard", "whether to give up changes to the scene that aren't saved", false, Argument::Kind::FLAG };
         const auto finishOpen = [this](const core::Data&) { return finishBuild(true); };
-        const auto finish = [this](const core::Data&) { return finishBuild(false); };
-        const auto canBuild = [this]() { return mpProject != nullptr && !mBuilder.isBuilding(); };
         mCommands.add({ .name = "project open", .help = "Opens a project, building it first if it never was", .run = open, .arguments = { { "name", "the project's, such as sandbox" }, discard }, .finish = finishOpen, .losesChanges = true });
         mCommands.add({ .name = "project list", .help = "Lists the projects that can be opened", .run = list });
-        mCommands.add({ .name = "project build",
-                        .help = "Builds the open project and swaps in the new code, starting the game again if it was playing",
-                        .run = build,
-                        .menu = "File/Build",
-                        .shortcut = ImGuiMod_Ctrl | ImGuiKey_B,
-                        .worksInGame = true,
-                        .finish = finish,
-                        .canRun = canBuild });
+        addBuildCommands();
         CORE_ASSERT(mCommands.find("project build") != nullptr);
     }
 

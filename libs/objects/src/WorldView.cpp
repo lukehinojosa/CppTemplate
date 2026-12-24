@@ -37,7 +37,9 @@ namespace objects
         if (mIsLoaded)
         {
             mLighting.unload();
+            mLighting.blockers.clear();
         }
+        mBlocking = 0;
         mIsLoaded = false;
     }
 
@@ -64,7 +66,16 @@ namespace objects
         mLighting.lightsAtOnce = quality.lightsAtOnce;
         mLighting.rays = quality.rays;
 
+        const std::uint64_t blocking = world.findBlocking();
+        if (blocking != mBlocking)
+        {
+            mBlocking = blocking;
+            mLighting.blockers.clear();
+            world.addBlockers(mLighting.blockers);
+        }
+
         // Objects put in whatever there is
+        mLighting.pBakedLight = nullptr;
         mLighting.lights.clear();
         mLighting.sun = {};
         mLighting.sun.intensity = 0.0f;

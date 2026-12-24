@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <functional>
 #include <utility>
 
 #include <core/Assert.h>
@@ -7,7 +8,7 @@
 #include <engine/Loader.h>
 #include <engine/Tools.h>
 
-#include "objects/Body.h"
+#include "objects/Solid.h"
 #include "objects/World.h"
 
 // Playing a world and drawing it
@@ -39,7 +40,7 @@ namespace objects
         }
         mCalls--;
         sweep();
-        CORE_ASSERT(mBodies.empty());
+        CORE_ASSERT(mSolids.empty());
     }
 
     // One that's off starts when it's turned on, so those are looked for as well
@@ -67,17 +68,21 @@ namespace objects
         }
         mCalls++;
         startNew();
+        const auto forSolids = [this](const std::function<void(Solid&)>& act)
+        {
+            for (std::size_t i = 0; i < mSolids.size(); i++) // By number, as they can add more
+            {
+                act(*mSolids[i]);
+            }
+        };
+        forSolids([](Solid& solid) { solid.goBack(); });
         forEach([dt](Component& component) { component.onFixedUpdate(dt); });
-        for (std::size_t i = 0; i < mBodies.size(); i++)
-        {
-            mBodies[i]->beforeStep(dt);
-        }
+        forSolids([dt](Solid& solid) { solid.beforeStep(dt); });
+        forSolids([dt](Solid& solid) { solid.stepLast(dt); });
         mPhysics.runPhysics((cyclone::real)dt);
-        for (std::size_t i = 0; i < mBodies.size(); i++)
-        {
-            mBodies[i]->afterStep();
-        }
+        forSolids([](Solid& solid) { solid.afterStep(); });
         tellTouches();
+        tellKnocks();
         mCalls--;
         sweep();
         CORE_ASSERT(mCalls >= 0);
@@ -92,9 +97,9 @@ namespace objects
         }
         mCalls++;
         startNew();
-        for (std::size_t i = 0; i < mBodies.size(); i++)
+        for (std::size_t i = 0; i < mSolids.size(); i++)
         {
-            mBodies[i]->show(alpha);
+            mSolids[i]->show(alpha);
         }
         forEach([dt](Component& component) { component.onUpdate(dt); });
         mCalls--;
@@ -165,91 +170,43 @@ namespace objects
         forEach([&drawing](Component& component) { component.onDrawLast(drawing); });
     }
 
+    void World::draw2D() const
+    {
+        CORE_ASSERT(mIsPlaying);
+        forEach([](Component& component) { component.onDraw2D(); });
+    }
+
+    std::uint64_t World::findBlocking() const
+    {
+        constexpr std::uint64_t SPREAD = 0x9E3779B97F4A7C15u;
+        std::uint64_t all = 0;
+        const auto add = [&all](Component& component)
+        {
+            const std::uint64_t blocking = component.findBlocking();
+            all = blocking != 0 ? (all ^ component.getId().value ^ (blocking << 32)) * SPREAD : all;
+        };
+        forEach(add);
+        return all;
+    }
+
+    void World::addBlockers(engine::Blockers& blockers) const
+    {
+        const auto add = [&blockers](Component& component)
+        {
+            if (component.findBlocking() != 0)
+            {
+                component.addBlockers(blockers);
+            }
+        };
+        forEach(add);
+    }
+
     void World::unload()
     {
         clear();
         mModels.clear();
         mMeshes.clear();
         CORE_ASSERT(mObjects.empty());
-    }
-
-    Body* World::findBody(const cyclone::Collider& collider) const
-    {
-        const auto it = mOwners.find(&collider);
-        return it != mOwners.end() ? it->second : nullptr;
-    }
-
-    void World::addBody(Body& body, const cyclone::Collider& collider)
-    {
-        CORE_ASSERT(!mOwners.contains(&collider));
-        mBodies.push_back(&body);
-        mOwners[&collider] = &body;
-        CORE_ASSERT(mBodies.size() == mOwners.size());
-    }
-
-    void World::removeBody(Body& body, const cyclone::Collider& collider)
-    {
-        CORE_ASSERT(mOwners.contains(&collider));
-        mOwners.erase(&collider);
-        std::erase(mBodies, &body);
-        CORE_ASSERT(mBodies.size() == mOwners.size());
-    }
-
-    void World::tell(cyclone::Collider* pOne, cyclone::Collider* pOther, Touch touch) const
-    {
-        CORE_ASSERT(pOne != nullptr);
-        CORE_ASSERT(pOther != nullptr);
-        const Body* pBody = findBody(*pOne);
-        const Body* pTouched = findBody(*pOther);
-        if (pBody == nullptr || pTouched == nullptr)
-        {
-            return;
-        }
-        GameObject& object = pBody->getObject();
-        for (std::size_t i = 0; i < object.mComponents.size(); i++)
-        {
-            Component& component = *object.mComponents[i];
-            if (component.mHasStarted && component.isInUse())
-            {
-                component.onTouch(pTouched->getObject(), touch);
-            }
-        }
-    }
-
-    void World::tellTouches()
-    {
-        CORE_ASSERT(mCalls > 0); // So nothing goes before they've all been told
-        for (const cyclone::TriggerTouch& touch : mPhysics.getEntered())
-        {
-            tell(touch.pTrigger, touch.pOther, Touch::ENTERED);
-            tell(touch.pOther, touch.pTrigger, Touch::ENTERED);
-        }
-        for (const cyclone::TriggerTouch& touch : mPhysics.getLeft())
-        {
-            tell(touch.pTrigger, touch.pOther, Touch::LEFT);
-            tell(touch.pOther, touch.pTrigger, Touch::LEFT);
-        }
-    }
-
-    void World::tellGone(const cyclone::Collider& collider)
-    {
-        if (!mIsPlaying)
-        {
-            return;
-        }
-        const std::vector<cyclone::TriggerTouch> inside(mPhysics.getInside().begin(), mPhysics.getInside().end());
-        mCalls++; // So nothing goes before they've all been told
-        for (const cyclone::TriggerTouch& touch : inside)
-        {
-            if (touch.pTrigger == &collider || touch.pOther == &collider)
-            {
-                tell(touch.pTrigger, touch.pOther, Touch::LEFT);
-                tell(touch.pOther, touch.pTrigger, Touch::LEFT);
-            }
-        }
-        mCalls--;
-        CORE_ASSERT(mCalls >= 0);
-        CORE_ASSERT(mPhysics.getInside().size() == inside.size());
     }
 
     void World::prepareModel(const std::string& path, engine::Loader& loader)

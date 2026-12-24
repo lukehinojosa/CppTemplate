@@ -495,3 +495,25 @@ TEST_CASE("While nothing moves it traces less often, and wavers no more")
     space.getScene().move(door, { { 0.0f, 0.0f, 0.5f } });
     CHECK(run(0.5f, nullptr) > 14.0f);
 }
+
+TEST_CASE("what's taken out of a scene is gone, and the others keep their numbers")
+{
+    Scene scene;
+    const auto addWall = [&scene](float x)
+    {
+        const std::vector<ai::Triangle> wall = { { { 0.0f, -5.0f, -5.0f }, { 0.0f, 5.0f, -5.0f }, { 0.0f, 0.0f, 5.0f } } };
+        return scene.add({ .pShape = std::make_shared<acoustics::Shape>(wall), .place = { .position = { x, 0.0f, 0.0f } } });
+    };
+    const std::size_t first = addWall(1.0f);
+    const std::size_t second = addWall(2.0f);
+    CHECK(scene.getCount() == 2u);
+    CHECK(scene.cast({}, { 1.0f, 0.0f, 0.0f }, 10.0f).distance == doctest::Approx(1.0f));
+    scene.remove(first);
+    CHECK(scene.getCount() == 1u);
+    CHECK(scene.cast({}, { 1.0f, 0.0f, 0.0f }, 10.0f).distance == doctest::Approx(2.0f));
+    CHECK(addWall(0.5f) == first);
+    scene.remove(second);
+    scene.remove(first);
+    CHECK(scene.isEmpty());
+    CHECK_FALSE(scene.cast({}, { 1.0f, 0.0f, 0.0f }, 10.0f).isSolid);
+}

@@ -18,6 +18,7 @@
 #include "Text.h"
 #include "editor/Address.h"
 #include "editor/Editor.h"
+#include "editor/NewComponent.h"
 
 namespace editor
 {
@@ -397,6 +398,18 @@ namespace editor
                 const bool isClicked = ImGui::Selectable(makeLabel(type.name).c_str());
                 chosen = isClicked || (isEntered && chosen.empty()) ? type.name : chosen;
             }
+        }
+        if (chosen.empty() && isComponentName(mSearch))
+        {
+            const std::string label = std::string(ICON_FA_PLUS "  Write ") + mSearch;
+            if (ImGui::Selectable(label.c_str()) || isEntered)
+            {
+                core::Data given = core::Data::makeGroup();
+                given.set("name", mSearch);
+                getEditor().use("component new", given);
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SetItemTooltip("A new component of that name, in the project's src folder");
         }
         if (!chosen.empty())
         {

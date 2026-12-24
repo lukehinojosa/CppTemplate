@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -17,8 +19,10 @@
 #include "Listener.h"
 #include "LogKeeper.h"
 #include "OpenScene.h"
+#include "Packager.h"
 #include "Player.h"
 #include "ProjectFiles.h"
+#include "ProjectSettings.h"
 #include "Projects.h"
 #include "Window.h"
 
@@ -49,9 +53,18 @@ namespace editor
         const Project* getProject() const { return mpProject; }
         // From the next frame, unless it's open already. False when there's no project by that name.
         [[nodiscard]] bool openProject(const std::string& name);
-        // Builds the open project beside everything else, and then swaps its code for the new one
-        [[nodiscard]] bool buildProject();
+        // Builds the open project beside everything else, and then swaps its code for the new one. A game that's being played
+        // starts again with that when it was asked for, and otherwise it's kept until the game stops.
+        [[nodiscard]] bool buildProject(bool isAskedFor);
+        // Of a file, counted from the folder with every project in it. Nought is for anywhere.
+        void openCode(const std::string& path, int line);
+        // Of a file counted from the project's folder instead
+        void openText(const std::string& path);
+        // Writes one, builds it, and then adds it to what's chosen now
+        [[nodiscard]] core::Result<std::string> addNewComponent(const std::string& name);
         const Builder& getBuilder() const { return mBuilder; }
+        const Packager& getPackager() const { return mPackager; }
+        const Workplace& getWorkplace() const { return mWorkplace; }
 
         // The scene file that's being worked on, if one is
         OpenScene& getScene() { return mScene; }
@@ -60,6 +73,7 @@ namespace editor
         Edits& getEdits();
         // Those of the project that's open
         ProjectFiles& getFiles() { return mFiles; }
+        const ProjectSettings& getSettings() const { return mSettings; }
         // The one a command names, or what's chosen when it doesn't
         core::Result<Edits::Ids> findNamed(const std::string& name);
         engine::HostWindow& getHost() { return mHost; }
@@ -98,7 +112,8 @@ namespace editor
         void useLayout(const core::Data& layout);
 
     private:
-        friend struct EditorTester; // Which draws it without a window, in tests/EditorSceneTests.cpp
+        friend struct EditorTester; // Which draws it without a window, in tests/EditorTester.h
+        friend struct BuildTester; // The same for building, in tests/EditorBuildTests.cpp
 
         // A command that was started, whose end is still to come
         struct Unfinished
@@ -132,6 +147,19 @@ namespace editor
             int height = 0;
             bool hasGrid = false;
             int framesLeft = 0;
+        };
+
+        // How the open project's code is coming along
+        struct Build
+        {
+            bool isAutomatic = true; // Whenever code is saved
+            bool isAskedFor = false; // The one that's going on
+            bool isWaiting = false; // There's new code to use once the game stops
+            bool hasFailed = false;
+            bool hasBuilt = false; // At least once since the project was opened
+            std::int64_t codeTime = std::numeric_limits<std::int64_t>::min(); // Of the newest code that a build was started for
+            std::string component{}; // To add to those once it's there
+            Edits::Ids receivers{};
         };
 
         // A command that waits for an answer
@@ -172,8 +200,23 @@ namespace editor
         core::Data describeStatus() const;
         // With the open scene as it is, saved or not
         void startPlaying();
+
+        // In EditorBuilds.cpp
+        void addBuildCommands();
+        void addCodeCommands();
+        void updateBuild();
+        void onBuildFailed();
+        // Swaps in the new code, starting the game again if it was playing
+        void takeBuild();
+        // When there's newer code than what's in use, if that's switched on
+        void buildWhenSaved();
+        void addWaitingComponent();
         // Of the open project, once it has ended
         std::optional<core::Result<core::Data>> finishBuild(bool isOnlyOpening) const;
+        // Closes the editor, and builds it along with the project before it opens again
+        core::Result<core::Data> rebuildEditor();
+        void showRebuildMistakes();
+        void drawBuildButton();
 
         // In SceneCommands.cpp
         void addSceneCommands();
@@ -199,6 +242,20 @@ namespace editor
         core::Result<core::Data> removeAsset(const core::Data& given);
         core::Result<core::Data> openAsset(const core::Data& given);
         core::Result<core::Data> placeAsset(const core::Data& given);
+
+        // In PackageCommands.cpp
+        void addPackageCommands();
+        core::Result<core::Data> startPackage(const std::string& name);
+        void updatePackage();
+        std::optional<core::Result<core::Data>> finishPackage() const;
+
+        // In SettingsCommands.cpp
+        void addSettingsCommands();
+        core::Result<core::Data> listSettings(const std::string& search) const;
+        core::Result<core::Data> changeSetting(const core::Data& given);
+        // Now and then, in case its file was changed outside the editor
+        void readDetails(float dt);
+        core::Result<core::Data> changeDetail(const std::string& what, const std::string& text);
 
         // In EditorRequests.cpp
         void answerRequests();
@@ -226,7 +283,6 @@ namespace editor
         void updateProject();
         void switchProject(const Project& project);
         [[nodiscard]] bool loadGame();
-        void takeBuild();
         void addGameWindows();
         // Before the game's code changes. What they'd keep is kept.
         void removeGameWindows();
@@ -260,13 +316,18 @@ namespace editor
         std::string mFolder; // Where the editor keeps layouts and what was open
         std::vector<Project> mProjects;
         const Project* mpProject = nullptr; // Of those, or null when none is open
+        float mSinceDetails = 0.0f; // Since its file was looked at
+        std::int64_t mDetailsTime = 0; // When that was written
         std::string mNextProject; // To open before the next frame
         engine::HostWindow mHost;
         GameCode mCode;
         Builder mBuilder;
+        Packager mPackager;
+        Build mBuild;
         Player mPlayer;
         OpenScene mScene;
         ProjectFiles mFiles;
+        ProjectSettings mSettings;
         std::vector<std::string> mChangedFiles; // That the scene is still to be told of
         Edits mPlayEdits; // Of the game's objects, while it plays
         std::string mShownTitle;

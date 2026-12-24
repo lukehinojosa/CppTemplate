@@ -50,15 +50,17 @@ namespace acoustics
     class Scene
     {
     public:
-        // Its number, which stays the same until clear()
+        // Its number, which stays the same until it's removed
         std::size_t add(const Solid& solid);
+        void remove(std::size_t number);
         void move(std::size_t number, const Place& place);
         void setOn(std::size_t number, bool isOn);
         void clear();
-        [[nodiscard]] bool isEmpty() const { return mSolids.empty(); }
-        std::size_t getCount() const { return mSolids.size(); }
+        [[nodiscard]] bool isEmpty() const { return getCount() == 0; }
+        std::size_t getCount() const { return mSolids.size() - mFree.size(); }
         // Goes up whenever something has moved enough to hear
         std::uint32_t countChanges() const { return mChanges; }
+        // Those that were removed are among them, turned off
         std::span<const Solid> getSolids() const { return mSolids; }
 
         // The first thing on the way, up to so many metres
@@ -89,6 +91,7 @@ namespace acoustics
 
         std::vector<Solid> mSolids;
         std::vector<Bounds> mBounds;
+        std::vector<std::size_t> mFree; // Numbers that can be given again
         std::vector<Place> mSettled; // Where each was when it last counted as a change
         std::uint32_t mChanges = 0;
     };

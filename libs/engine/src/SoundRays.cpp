@@ -157,7 +157,7 @@ namespace engine
         }
         std::erase_if(mKnown, [](const Known& known) { return !known.isUsed; });
         graphics::setRayScene(solids);
-        CORE_ASSERT(mKnown.size() <= scene.getCount());
+        CORE_ASSERT(mKnown.size() <= scene.getSolids().size());
     }
 
     void SoundRays::draw(const acoustics::Space& space)

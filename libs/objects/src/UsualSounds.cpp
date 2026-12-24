@@ -1,0 +1,183 @@
+#include <algorithm>
+
+#include <core/Assert.h>
+#include <engine/Audio.h>
+#include <engine/Loader.h>
+#include <engine/Tools.h>
+
+#include "objects/Effect.h"
+#include "objects/Sound.h"
+#include "objects/World.h"
+
+// The usual components that are heard, or seen for a moment
+namespace objects
+{
+    const engine::SoundBank::SoundSetting* Sound::findSetting() const
+    {
+        const engine::SoundBank* pSounds = getWorld().getServices().pSounds;
+        return pSounds != nullptr ? pSounds->find(file) : nullptr;
+    }
+
+    void Sound::visit(Properties& values)
+    {
+        const bool isFile = file.find('.') != std::string::npos || file.empty();
+        values("file", file, { .help = "Or the name of a sound in the game's settings, which go for it then", .files = ".wav .ogg .mp3 .qoa" });
+        values("volume", volume, { .least = 0.0, .most = 4.0 });
+        values("pitch", pitch, { .help = "Times as high, and as quick", .least = 0.05, .most = 8.0, .isUsed = isFile });
+        values("playsAtStart", playsAtStart);
+        values("loops", loops);
+        values("fullWithin", fullWithin, { .help = "How near it's as loud as it gets", .unit = "m", .least = 0.01, .most = 1000.0, .isUsed = isFile });
+        values("silentPast", silentPast, { .help = "How far off it can't be heard", .unit = "m", .least = 0.1, .most = 100000.0, .isUsed = isFile });
+    }
+
+    void Sound::onPrepare(engine::Loader& loader)
+    {
+        engine::AudioManager* pAudio = getWorld().getServices().pAudio;
+        if (pAudio != nullptr && !file.empty() && findSetting() == nullptr && !pAudio->hasSound(file))
+        {
+            loader.loadSound(*pAudio, file, file);
+        }
+    }
+
+    void Sound::onStart()
+    {
+        if (playsAtStart)
+        {
+            play();
+        }
+    }
+
+    void Sound::onChanged()
+    {
+        if (isPlaying())
+        {
+            play(); // Again, as it should be now
+        }
+    }
+
+    bool Sound::isPlaying() const
+    {
+        engine::AudioManager* pAudio = getWorld().getServices().pAudio;
+        return pAudio != nullptr && pAudio->getField().isPlaying(mPlaying);
+    }
+
+    void Sound::play()
+    {
+        stop();
+        engine::AudioManager* pAudio = getWorld().getServices().pAudio;
+        if (pAudio == nullptr || file.empty())
+        {
+            return;
+        }
+        const engine::Vector3 position = getObject().getWorldPosition();
+        if (const engine::SoundBank::SoundSetting* pSetting = findSetting())
+        {
+            engine::SoundBank& sounds = *getWorld().getServices().pSounds;
+            mPlaying = loops ? sounds.startAt(file, position) : sounds.playAt(file, position);
+            mUsualVolume = pSetting->volume;
+            pAudio->getField().setVolume(mPlaying, mUsualVolume * volume);
+            return;
+        }
+        if (!pAudio->hasSound(file) && !pAudio->loadSound(file, file))
+        {
+            engine::logWarning("OBJECTS: %s couldn't load the sound %s", getName().c_str(), file.c_str());
+            return;
+        }
+        engine::PlacedSound sound;
+        sound.position = position;
+        sound.volume = volume;
+        sound.pitch = pitch;
+        sound.fullWithin = fullWithin;
+        sound.silentPast = std::max(silentPast, fullWithin);
+        sound.playback = loops ? engine::Playback::LOOP : engine::Playback::ONCE;
+        mPlaying = pAudio->playSoundAt(file, sound);
+        mUsualVolume = 1.0f;
+        CORE_ASSERT(sound.silentPast >= sound.fullWithin);
+    }
+
+    void Sound::stop()
+    {
+        engine::AudioManager* pAudio = getWorld().getServices().pAudio;
+        if (pAudio != nullptr && mPlaying.id != 0)
+        {
+            pAudio->getField().stop(mPlaying);
+        }
+        mPlaying = {};
+    }
+
+    void Sound::onUpdate(float /*dt*/)
+    {
+        engine::AudioManager* pAudio = getWorld().getServices().pAudio;
+        if (pAudio != nullptr && mPlaying.id != 0)
+        {
+            CORE_ASSERT(volume >= 0.0f);
+            pAudio->getField().move(mPlaying, getObject().getWorldPosition());
+            pAudio->getField().setVolume(mPlaying, mUsualVolume * volume);
+        }
+    }
+
+    void Effect::visit(Properties& values)
+    {
+        values("effect", effect, { .help = "Smoke, fire, dust, sparks, explosion, pickup, or one from the game's settings" });
+        values("scale", scale, { .help = "Of its size and speed", .least = 0.01, .most = 100.0 });
+        values("playsAtStart", playsAtStart, { .help = "And goes on until it's stopped. Off, a script has to start it." });
+    }
+
+    engine::Vector3 Effect::findUp() const
+    {
+        return rotate({ 0.0f, 1.0f, 0.0f }, getObject().getWorldTurn());
+    }
+
+    void Effect::onStart()
+    {
+        if (playsAtStart)
+        {
+            start();
+        }
+    }
+
+    void Effect::onChanged()
+    {
+        if (mGoing.id != 0)
+        {
+            start();
+        }
+    }
+
+    void Effect::start()
+    {
+        stop();
+        if (engine::Effects* pEffects = getWorld().getServices().pEffects)
+        {
+            mGoing = pEffects->start(effect, getObject().getWorldPosition(), findUp(), scale);
+        }
+    }
+
+    void Effect::stop()
+    {
+        engine::Effects* pEffects = getWorld().getServices().pEffects;
+        if (pEffects != nullptr && mGoing.id != 0)
+        {
+            pEffects->stop(mGoing);
+        }
+        mGoing = {};
+    }
+
+    void Effect::play()
+    {
+        if (engine::Effects* pEffects = getWorld().getServices().pEffects)
+        {
+            CORE_ASSERT(scale > 0.0f);
+            pEffects->play(effect, getObject().getWorldPosition(), findUp(), scale);
+        }
+    }
+
+    void Effect::onUpdate(float /*dt*/)
+    {
+        engine::Effects* pEffects = getWorld().getServices().pEffects;
+        if (pEffects != nullptr && mGoing.id != 0)
+        {
+            pEffects->move(mGoing, getObject().getWorldPosition());
+        }
+    }
+}

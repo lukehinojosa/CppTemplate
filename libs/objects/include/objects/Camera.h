@@ -17,5 +17,7 @@ namespace objects
         void visit(Properties& values) override;
         // Puts the game's there
         void aim(engine::Camera3D& camera) const;
+        // Puts its object where that one is, such as for a script that follows someone
+        void follow(const engine::Camera3D& camera) const;
     };
 }

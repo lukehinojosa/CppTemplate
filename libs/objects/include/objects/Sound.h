@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include <engine/SoundBank.h>
 #include <engine/SoundField.h>
 
 #include "Component.h"
@@ -14,8 +15,8 @@ namespace objects
     public:
         static constexpr const char* TYPE = "Sound";
 
-        std::string file; // Such as "assets/sounds/bell.wav"
-        float volume = 1.0f;
+        std::string file; // Such as "assets/sounds/bell.wav", or the name of one in the game's settings, which go for it then
+        float volume = 1.0f; // Can be changed while it plays
         float pitch = 1.0f;
         bool playsAtStart = true;
         bool loops = false;
@@ -24,6 +25,8 @@ namespace objects
 
         void play();
         void stop();
+        // Whether it can be heard, or could be from nearer
+        [[nodiscard]] bool isPlaying() const;
 
         void visit(Properties& values) override;
         void onPrepare(engine::Loader& loader) override;
@@ -33,6 +36,10 @@ namespace objects
         void onUpdate(float dt) override;
 
     private:
+        // The game's own setting for it, or null when it's a file
+        const engine::SoundBank::SoundSetting* findSetting() const;
+
         engine::SoundHandle mPlaying;
+        float mUsualVolume = 1.0f; // From the game's settings
     };
 }

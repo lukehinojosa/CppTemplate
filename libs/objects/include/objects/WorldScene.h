@@ -1,8 +1,12 @@
 #pragma once
 
+#include <memory>
 #include <string>
 
+#include <core/Config.h>
+#include <engine/Effects.h>
 #include <engine/Scene.h>
+#include <engine/SoundBank.h>
 
 #include "World.h"
 #include "WorldView.h"
@@ -15,7 +19,8 @@ namespace objects
     class WorldScene : public engine::Scene
     {
     public:
-        explicit WorldScene(std::string file);
+        // The settings can have sounds and effects for its components to go by; see engine::SoundBank and engine::Effects
+        explicit WorldScene(std::string file, const core::Config& settings = {});
 
         World* getWorld() override { return &mWorld; }
 
@@ -28,13 +33,20 @@ namespace objects
         void onUpdate(double frameDt, double alpha) override;
         void onRenderOffscreen() override;
         void onDraw3D() override;
+        void onDraw2D() override;
 
         WorldView& getWorldView() { return mView; }
 
     private:
         void read();
+        // How high the ground is under a place, for what falls onto it
+        float findFloor(engine::Vector3 place) const;
+        void drawEffects();
 
         std::string mFile;
+        core::Config mSettings;
+        std::unique_ptr<engine::SoundBank> mpSounds; // Null without any settings
+        engine::Effects mEffects;
         World mWorld;
         WorldView mView;
         bool mIsFresh = false; // As the file has it

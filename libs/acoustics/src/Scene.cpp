@@ -51,6 +51,16 @@ namespace acoustics
     std::size_t Scene::add(const Solid& solid)
     {
         CORE_ASSERT(solid.pShape != nullptr);
+        if (!mFree.empty())
+        {
+            const std::size_t number = mFree.back();
+            mFree.pop_back();
+            mSolids[number] = solid;
+            mBounds[number] = measure(solid);
+            mSettled[number] = solid.place;
+            mChanges++;
+            return number;
+        }
         mSolids.push_back(solid);
         mBounds.push_back(measure(solid));
         mSettled.push_back(solid.place);
@@ -59,8 +69,24 @@ namespace acoustics
         return mSolids.size() - 1;
     }
 
+    void Scene::remove(std::size_t number)
+    {
+        if (!CORE_ASSERT(number < mSolids.size()) || !CORE_ASSERT(std::find(mFree.begin(), mFree.end(), number) == mFree.end()))
+        {
+            return;
+        }
+        mSolids[number].isOn = false;
+        mFree.push_back(number);
+        mChanges++;
+        if (isEmpty())
+        {
+            clear();
+        }
+    }
+
     void Scene::clear()
     {
+        mFree.clear();
         mSolids.clear();
         mBounds.clear();
         mSettled.clear();

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include <engine/Lighting.h>
 #include <engine/Quality.h>
 #include <engine/View.h>
@@ -38,6 +40,7 @@ namespace objects
         void drawSolids(const World& world) const;
 
         engine::Lighting mLighting;
+        std::uint64_t mBlocking = 0; // What hides things behind it, as it was when last asked for
         bool mIsLoaded = false;
     };
 }

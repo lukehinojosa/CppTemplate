@@ -141,6 +141,8 @@ namespace editor
         mKnown.clear();
         mChanging.clear();
         mEntries.clear();
+        mCodeTime = NEVER;
+        mSeenCodeTime = NEVER;
         mVersion++;
         if (mFolder.empty())
         {
@@ -200,6 +202,19 @@ namespace editor
         return mSinceLook >= LOOK_SECONDS && !mFolder.empty() ? lookAgain() : std::vector<std::string>();
     }
 
+    void ProjectFiles::lookAtCode()
+    {
+        constexpr const char* CODE = ".cpp .h .hpp .c .inl .txt";
+        std::int64_t newest = NEVER;
+        for (const Entry& entry : mEntries)
+        {
+            newest = !entry.isFolder && !isAsset(entry.path) && hasEnding(entry.path, CODE) ? std::max(newest, entry.time) : newest;
+        }
+        mCodeTime = newest == mSeenCodeTime ? newest : mCodeTime; // Otherwise something may still be writing it
+        mSeenCodeTime = newest;
+        CORE_ASSERT(mSeenCodeTime >= mCodeTime || mCodeTime != NEVER);
+    }
+
     std::vector<std::string> ProjectFiles::lookAgain()
     {
         std::vector<std::string> changed;
@@ -215,6 +230,7 @@ namespace editor
             mEntries = std::move(entries);
             mVersion++;
         }
+        lookAtCode();
         for (const Entry& entry : mEntries)
         {
             const auto known = mKnown.find(entry.path);

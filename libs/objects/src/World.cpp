@@ -151,7 +151,7 @@ namespace objects
         mById.clear();
         mObjects.clear();
         noteChange();
-        CORE_ASSERT(mBodies.empty());
+        CORE_ASSERT(mSolids.empty());
     }
 
     void World::stopGoing()

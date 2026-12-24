@@ -53,8 +53,8 @@ namespace objects
         bool isList = false; // Of any number of those
         std::string_view wants{}; // The type a reference has to be to
         Hints hints{};
-        std::function<core::Data()> read;
-        std::function<void(const core::Data&)> write;
+        std::function<core::Data()> read{};
+        std::function<void(const core::Data&)> write{};
 
         // What's wrong with a value for it, such as "has to be a number", or nothing
         std::string findProblem(const core::Data& value) const;

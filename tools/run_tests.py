@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 EXE = ".exe" if os.name == "nt" else ""
 PASSED_FILE = "tests_passed.json"  # In the build folder: what each file of tests was like when it last passed
-SHARED_FOLDERS = ("examples/playground/assets", "examples/gallery/assets", "examples/creatures/assets", "cmake")
+SHARED_FOLDERS = ("tests/assets", "examples/playground/assets", "examples/gallery/assets", "examples/creatures/assets", "cmake")
 LIMIT_SECONDS = 1800
 
 

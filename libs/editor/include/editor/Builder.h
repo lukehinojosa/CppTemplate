@@ -10,7 +10,8 @@
 
 namespace editor
 {
-    // Builds a game while the editor carries on, with what the compiler says going to the Console
+    // Builds a game while the editor carries on, with what the compiler says going to the Console. It can take several
+    // programs, one after another, until one of them fails.
     class Builder
     {
     public:
@@ -35,6 +36,11 @@ namespace editor
 
         // False when CMake can't be run
         [[nodiscard]] bool start(const Workplace& workplace, const Project& project);
+        // Each is a program and what it's given
+        using Step = std::vector<std::string>;
+        [[nodiscard]] bool start(const Workplace& workplace, std::vector<Step> steps);
+        // Gives up, which is neither built nor failed
+        void stop();
         // Once a frame
         State update(LogKeeper& log);
 
@@ -43,15 +49,22 @@ namespace editor
         std::string getProgress() const;
         // What went wrong the last time, or none if nothing did
         const std::vector<std::string>& getMistakes() const { return mMistakes; }
+        // It failed because the engine itself has changed, and the editor is using it
+        [[nodiscard]] bool isEngineInTheWay() const { return mNeedsEngine; }
 
     private:
+        [[nodiscard]] bool startNext();
+        void readLine(LogKeeper& log, const std::string& line);
+
         engine::ChildProgram mProgram;
+        std::vector<Step> mSteps; // Still to come, the last first
+        std::vector<engine::ChildProgram::Variable> mVariables;
         State mState = State::IDLE;
         std::string mEngineFile; // Its library's name, which can't be replaced while the editor uses it
         std::string mFolder;
         std::vector<std::string> mMistakes;
-        int mStep = 0;
-        int mSteps = 0;
+        int mDone = 0; // Of what the program that's running has to do
+        int mInAll = 0;
         bool mNeedsEngine = false;
     };
 }

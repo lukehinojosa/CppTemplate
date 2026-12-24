@@ -1,0 +1,54 @@
+{
+  "format": 1,
+  "objects": [
+    {
+      "id": "baec0aaf3a94",
+      "name": "Barrel",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Model",
+          "id": "20bc0e87a553",
+          "on": true,
+          "values": {
+            "file": "assets/barrel.glb",
+            "tint": "#ffffff",
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "f37fc6bd7881",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "cylinder",
+            "fits": true,
+            "mass": 20.0
+          }
+        },
+        {
+          "type": "Knocks",
+          "id": "7a2dc3b072e1",
+          "on": true,
+          "values": {}
+        }
+      ]
+    }
+  ]
+}

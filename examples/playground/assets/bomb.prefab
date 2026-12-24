@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "objects": [
+    {
+      "id": "bf6bfc9c2429",
+      "name": "Bomb",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Model",
+          "id": "9f97aef2f88a",
+          "on": true,
+          "values": {
+            "file": "assets/bomb.glb",
+            "tint": "#ffffff",
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "2bef80b36714",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "cylinder",
+            "fits": true,
+            "mass": 15.0
+          }
+        },
+        {
+          "type": "Knocks",
+          "id": "6dfaa2ac704c",
+          "on": true,
+          "values": {}
+        },
+        {
+          "type": "Bomb",
+          "id": "3e11f427d2bb",
+          "on": true,
+          "values": {}
+        }
+      ]
+    }
+  ]
+}

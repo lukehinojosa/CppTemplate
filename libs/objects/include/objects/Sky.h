@@ -1,6 +1,7 @@
 #pragma once
 
 #include <engine/Atmosphere.h>
+#include <engine/Color.h>
 #include <engine/Sky.h>
 
 #include "Component.h"
@@ -21,6 +22,7 @@ namespace objects
 
         Look look = Look::AIR;
         float brightness = 1.0f; // Of the light from all around
+        engine::Color ground = { 45, 45, 50, 255 }; // Below the horizon of a painted one, which lights things from below
         float stars = 1.0f;
         float haze = 0.0f; // How far can be seen through it, in metres, or 0 for as far as there is
         float hazeHeight = 50.0f;

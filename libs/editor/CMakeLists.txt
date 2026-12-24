@@ -1,7 +1,8 @@
 # What the editor and the engine command say to each other with, which is all that the command needs of it
 add_library(editor_connection STATIC src/Connection.cpp src/PlainText.cpp)
+target_sources(editor_connection PRIVATE $<IF:$<BOOL:${WIN32}>,src/LaunchWindows.cpp,src/LaunchSdl.cpp>)
 target_include_directories(editor_connection PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(editor_connection PUBLIC core net_sockets)
+target_link_libraries(editor_connection PUBLIC core net_sockets PRIVATE SDL3::SDL3)
 template_set_warnings(editor_connection)
 
 # The editor that games can be run and looked into with. The games' own programs have none of it.
@@ -10,18 +11,19 @@ add_library(editor_parts STATIC
     src/AssetCommands.cpp
     src/AssetDrag.cpp
     src/Builder.cpp
+    src/CodePlace.cpp
     src/Commands.cpp
     src/CommandWords.cpp
     src/ConsoleWindow.cpp
     src/DefaultLayout.cpp
     src/Edits.cpp
     src/Editor.cpp
+    src/EditorBuilds.cpp
     src/EditorCaptures.cpp
     src/EditorCommands.cpp
     src/EditorProjects.cpp
     src/EditorQuestions.cpp
     src/EditorRequests.cpp
-    src/EmptyWindow.cpp
     src/Files.cpp
     src/GameCode.cpp
     src/GameWindow.cpp
@@ -34,12 +36,17 @@ add_library(editor_parts STATIC
     src/LogKeeper.cpp
     src/Look.cpp
     src/Menu.cpp
+    src/NewComponent.cpp
     src/OpenScene.cpp
     src/Overlay.cpp
+    src/PackageCommands.cpp
+    src/PackageWindow.cpp
+    src/Packager.cpp
     src/Player.cpp
     src/PrefabCommands.cpp
     src/ProjectActions.cpp
     src/ProjectFiles.cpp
+    src/ProjectSettings.cpp
     src/ProjectWindow.cpp
     src/Projects.cpp
     src/SceneCamera.cpp
@@ -50,6 +57,9 @@ add_library(editor_parts STATIC
     src/SceneRenderer.cpp
     src/SceneSight.cpp
     src/SceneWindow.cpp
+    src/SettingsCommands.cpp
+    src/SettingsFile.cpp
+    src/SettingsWindow.cpp
     src/Text.cpp
     src/Thumbnails.cpp
     src/ValueEditor.cpp
@@ -109,12 +119,7 @@ template_set_warnings(editor)
 template_name_functions(editor)
 
 # Tells an open editor what to do, from a terminal. It's small, so it starts at once.
-add_executable(engine_command command/Main.cpp)
-if(WIN32)
-    target_sources(engine_command PRIVATE command/LaunchWindows.cpp)
-else()
-    target_sources(engine_command PRIVATE command/LaunchSdl.cpp)
-endif()
+add_executable(engine_command command/Main.cpp command/Rebuild.cpp)
 set_target_properties(engine_command PROPERTIES OUTPUT_NAME engine)
 target_link_libraries(engine_command PRIVATE editor_connection SDL3::SDL3)
 template_set_warnings(engine_command)
@@ -134,6 +139,19 @@ foreach(name INCLUDE LIB LIBPATH PATH)
     endif()
 endforeach()
 string(REGEX REPLACE ",\n$" "\n" variables "${variables}")
+# What opens code at a line that a compiler complains about. CLion runs a CMake of its own, so it's found from that.
+cmake_path(GET CMAKE_COMMAND PARENT_PATH clion)
+foreach(level RANGE 4)
+    list(APPEND clion_folders "${clion}")
+    cmake_path(GET clion PARENT_PATH clion)
+endforeach()
+find_program(TEMPLATE_CODE_PROGRAM NAMES clion64.exe clion.sh clion Code.exe code codium
+    HINTS ${clion_folders} "$ENV{LOCALAPPDATA}/Programs/Microsoft VS Code" "$ENV{PROGRAMFILES}/Microsoft VS Code"
+    DOC "The program that the editor opens code with, such as CLion or Visual Studio Code")
+set(code_program "${TEMPLATE_CODE_PROGRAM}")
+if(NOT code_program)
+    set(code_program "")
+endif()
 file(GENERATE OUTPUT "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/editor.json" CONTENT "{
   \"folder\": \"${CMAKE_SOURCE_DIR}\",
   \"build\": \"${CMAKE_BINARY_DIR}\",
@@ -141,7 +159,10 @@ file(GENERATE OUTPUT "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/editor.json" CONTENT "{
   \"ending\": \"${CMAKE_SHARED_LIBRARY_SUFFIX}\",
   \"engine\": \"$<TARGET_FILE:editor_engine>\",
   \"editor\": \"$<TARGET_FILE:editor>\",
+  \"command\": \"$<TARGET_FILE:engine_command>\",
+  \"code\": \"${code_program}\",
   \"cmake\": \"${CMAKE_COMMAND}\",
+  \"ninja\": \"${CMAKE_MAKE_PROGRAM}\",
   \"variables\": {
 ${variables}  }
 }

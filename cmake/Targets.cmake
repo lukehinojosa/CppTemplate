@@ -42,15 +42,30 @@ function(template_add_game target)
     else()
         add_library(${target} SHARED ${ARGN})
     endif()
-    template_describe_game(${target} NAME "${target}" VERSION "1.0")
+    template_describe_game(${target})
     # Once the rest of the game's CMakeLists.txt has been read
     cmake_language(EVAL CODE "cmake_language(DEFER CALL template_finish_game [[${target}]])")
 endfunction()
 
 # What a game is called when it's given to players, which version it is, and who made it. They're GAME_NAME, GAME_VERSION
-# and GAME_MAKER in its code too. Use it after template_add_game().
+# and GAME_MAKER in its code too. It's in the <target>.project file beside the game's CMakeLists.txt, which the editor's
+# Project Settings change.
 function(template_describe_game target)
-    cmake_parse_arguments(PARSE_ARGV 1 GAME "" "NAME;VERSION;MAKER" "")
+    set(GAME_NAME "${target}")
+    set(GAME_VERSION "1.0")
+    set(GAME_MAKER "")
+    set(file "${CMAKE_CURRENT_SOURCE_DIR}/${target}.project")
+    if(EXISTS "${file}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${file}")
+        file(READ "${file}" json)
+        foreach(what NAME VERSION MAKER)
+            string(TOLOWER "${what}" key)
+            string(JSON value ERROR_VARIABLE missing GET "${json}" "${key}")
+            if(NOT missing)
+                set(GAME_${what} "${value}")
+            endif()
+        endforeach()
+    endif()
     foreach(what NAME VERSION MAKER)
         set_target_properties(${target} PROPERTIES TEMPLATE_${what} "${GAME_${what}}")
     endforeach()

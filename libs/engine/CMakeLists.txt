@@ -61,6 +61,7 @@ add_library(engine STATIC
     src/SoundBank.cpp
     src/SoundField.cpp
     src/SoundRays.cpp
+    src/StartSettings.cpp
     src/SoundVoice.cpp
     src/FrameFilling.cpp
     src/FrameRatePicker.cpp
@@ -155,6 +156,11 @@ else()
 endif()
 if(NOT EMSCRIPTEN AND NOT ANDROID)
     target_sources(engine PRIVATE src/ChildProgram.cpp src/CodeLibrary.cpp)
+    if(WIN32)
+        target_sources(engine PRIVATE src/ProgramJobWindows.cpp)
+    else()
+        target_sources(engine PRIVATE src/ProgramJob.cpp)
+    endif()
 endif()
 if(NOT WIN32 AND NOT EMSCRIPTEN)
     target_sources(engine PRIVATE src/CrashPosix.cpp)

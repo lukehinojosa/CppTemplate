@@ -4,7 +4,7 @@
 #include <core/Config.h>
 #include <core/Platform.h>
 #include <engine/RunGame.h>
-#include <engine/Tools.h>
+#include <engine/StartSettings.h>
 
 #include "OutdoorsGame.h"
 
@@ -43,18 +43,7 @@ int main()
     settings.clearColor = { 10, 12, 24, 255 };
     settings.originReach = 1000.0f; // As they can fly thousands of kilometres
     settings.vrOrigin = engine::HeadsetOrigin::STANDING;
-    core::Config config;
-    if (!config.load(core::Config::findFile("outdoors.yaml")))
-    {
-        engine::logWarning("No settings file, so everything is at its default");
-    }
-    const std::string quality = config.get<std::string>("graphics.quality", engine::getName(settings.quality.level));
-    settings.quality = engine::makeQuality(engine::findQualityLevel(quality, settings.quality.level));
-    settings.quality.resolution = config.get("graphics.resolution", settings.quality.resolution);
-    settings.quality.upscaler = engine::findUpscaler(config.get<std::string>("graphics.upscaler", ""), settings.quality.upscaler);
-    settings.quality.shadowPages = config.get("graphics.shadow_pages", settings.quality.shadowPages);
-    settings.quality.softShadows = config.get("graphics.soft_shadows", settings.quality.softShadows);
-    settings.vr = config.get("vr.enabled", settings.vr);
+    const core::Config config = engine::loadStartSettings("outdoors.yaml", settings);
     const bool isAlone = settings.vr && core::IS_ANDROID; // With no computer
     if (isAlone && config.get("vr.solid_clouds", true))
     {

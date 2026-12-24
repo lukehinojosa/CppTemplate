@@ -12,9 +12,10 @@
 
 #include <core/Assert.h>
 #include <editor/Connection.h>
+#include <editor/Launch.h>
 #include <editor/PlainText.h>
 
-#include "Launch.h"
+#include "Rebuild.h"
 
 // The engine command: passes what's typed on to the editor that's open, which knows every command there is, and prints
 // what it answers. See "The command line" in the README.
@@ -42,6 +43,7 @@ namespace
     {
         std::string folder; // Of the editor's own files
         std::string editor; // The program
+        core::Data all; // Of what the build says
     };
 
     Wish readWish(const std::vector<std::string>& arguments)
@@ -91,7 +93,7 @@ namespace
             return {};
         }
         CORE_ASSERT(read.getValue().has("editor"));
-        return { read.getValue().get("folder").getText() + "/.editor", read.getValue().get("editor").getText() };
+        return { read.getValue().get("folder").getText() + "/.editor", read.getValue().get("editor").getText(), read.getValue() };
     }
 
     int print(const Wish& wish, int code, const core::Data& data)
@@ -155,7 +157,33 @@ namespace
         return door.isOk() && editor::ask(door.getValue(), makeQuestion(wish, { "editor", "status" }), 1.0).trouble == editor::Trouble::NONE;
     }
 
-    // "engine open", with the name of a project or nothing for the last one. The only command that needs no editor yet.
+    // "engine rebuild", with the name of a project or nothing: closes the editor if it's open, builds it and that project,
+    // and opens it again. Only the editor can say what was open, so it gives the project itself when it starts this.
+    int rebuildEditor(const Wish& wish, const Place& place)
+    {
+        CORE_ASSERT(!wish.words.empty());
+        if (wish.words.size() > 2)
+        {
+            return print(wish, MISTYPED, "Use it like this: engine rebuild [project]");
+        }
+        const bool isAlone = !isThere(place);
+        const int code = isAlone ? 0 : run(wish, place, { "editor", "quit" });
+        if (code != 0 && isThere(place)) // It may have been closing already
+        {
+            return code;
+        }
+        const std::string project = wish.words.size() > 1 ? wish.words[1] : std::string();
+        const RebuildOutcome outcome = rebuild(place.all, project);
+        const bool isOpen = outcome != RebuildOutcome::GONE && editor::launch(project.empty() ? std::vector<std::string>{ place.editor } : std::vector<std::string>{ place.editor, project });
+        if (!isOpen)
+        {
+            print(wish, FAILED, "The editor couldn't be built, and the old one is gone. The lines above say why.");
+            waitForEnter();
+        }
+        return outcome == RebuildOutcome::BUILT && isOpen ? 0 : FAILED;
+    }
+
+    // "engine open", with the name of a project or nothing for the last one. This and rebuilding need no editor yet.
     int openEditor(const Wish& wish, const Place& place)
     {
         CORE_ASSERT(!wish.words.empty());
@@ -167,7 +195,7 @@ namespace
         }
         if (!isThere(place))
         {
-            if (!launch(place.editor, project))
+            if (!editor::launch(project.empty() ? std::vector<std::string>{ place.editor } : std::vector<std::string>{ place.editor, project }))
             {
                 return print(wish, NO_EDITOR, "Couldn't start " + place.editor);
             }
@@ -201,6 +229,10 @@ int main(int count, char** pArguments)
     if (!wish.words.empty() && wish.words.front() == "open")
     {
         return openEditor(wish, place);
+    }
+    if (!wish.words.empty() && wish.words.front() == "rebuild")
+    {
+        return rebuildEditor(wish, place);
     }
     return run(wish, place, wish.words);
 }

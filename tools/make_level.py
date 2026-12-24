@@ -1,6 +1,11 @@
-"""Makes examples/playground/assets/playground.glb, the level of the playground example. It runs inside Blender:
+"""Makes the playground example's level, and models of the things in it that move. It runs inside Blender:
 
     blender --background --python tools/make_level.py
+
+It writes them twice. tests/assets/level.glb has everything in one file, with properties saying what's loose, what moves
+and what's a trigger, which is one way to make a level and what the tests are about. For the playground itself what never
+moves is in examples/playground/assets/playground.glb, and each kind of thing that does is a model of its own beside it.
+playground.scene puts those in place, and is made in the editor.
 
 Levels are usually made by hand in Blender; a script just shows every property an object can have, and that the file
 is nothing special. Add "-- level.blend" to the end to also save it for opening in Blender. In Blender z is up, and +y
@@ -14,7 +19,12 @@ import bmesh
 import bpy
 import mathutils
 
-OUT = Path(__file__).resolve().parent.parent / "examples" / "playground" / "assets" / "playground.glb"
+ROOT = Path(__file__).resolve().parent.parent
+WHOLE = ROOT / "tests" / "assets" / "level.glb"
+PLAYGROUND = ROOT / "examples" / "playground" / "assets"
+# The file each kind of thing goes in, and one of them in the level
+THINGS = {"crate": "crate_0_1", "barrel": "barrel_0", "bomb": "bomb_0", "coin": "coin_0", "door": "door", "ferry": "ferry", "lift": "lift", "rail": "lift_rail_0",
+          "roundabout": "spinner", "bowl": "campfire_bowl"}
 SIZE = 21.0  # From the middle to each wall
 
 COLORS = {
@@ -230,6 +240,38 @@ def make_coins():
         add_shape(f"coin_{i}", "gold", place, coin, bevel=0.02, kind="coin", trigger=True)
 
 
+def export(path, chosen_only=False):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # extras is what keeps the custom properties
+    bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", export_extras=not chosen_only, export_lights=True, export_texcoords=False,
+                              use_selection=chosen_only)
+    print(f"{path.name}: {path.stat().st_size // 1024} KB")
+
+
+def is_scenery(thing):
+    is_part = thing.name.endswith("_bowl") or thing.parent is not None
+    return thing.type == "MESH" and not thing.keys() and not is_part
+
+
+def split():
+    """Leaves only what never moves, with one of each other thing in a file of its own."""
+    for file, name in THINGS.items():
+        thing = bpy.data.objects[name].copy()
+        bpy.context.scene.collection.objects.link(thing)
+        thing.parent = None
+        thing.location = (0.0, 0.0, 0.0)
+        thing.name = file
+        for key in list(thing.keys()):
+            del thing[key]
+        bpy.ops.object.select_all(action="DESELECT")
+        thing.select_set(True)
+        export(PLAYGROUND / f"{file}.glb", chosen_only=True)
+        bpy.data.objects.remove(thing)
+    for thing in [each for each in bpy.data.objects if not is_scenery(each)]:
+        bpy.data.objects.remove(thing)
+    export(PLAYGROUND / "playground.glb")
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     make_ground()
@@ -245,12 +287,10 @@ def main():
     add_empty("start", (0.0, -16.0, 0.02), kind="start")
     add_light("sun", "SUN", (0, 0, 20), (1.0, 0.95, 0.85), (48.0, 0.0, 130.0), intensity=0.95)
 
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    # extras is what keeps the custom properties
-    bpy.ops.export_scene.gltf(filepath=str(OUT), export_format="GLB", export_extras=True, export_lights=True, export_texcoords=False)
-    print(f"{OUT.name}: {OUT.stat().st_size // 1024} KB, {len(bpy.data.objects)} objects")
+    export(WHOLE)
     if "--" in sys.argv:
         bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index("--") + 1]).resolve()))
+    split()
 
 
 main()

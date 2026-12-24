@@ -13,7 +13,7 @@
 #include "ScenePreview.h"
 #include "editor/Editor.h"
 
-// Opening a project, building it, and swapping its code for a newer build
+// Opening a project, and what goes with it
 namespace editor
 {
     bool Editor::openProject(const std::string& name)
@@ -33,37 +33,12 @@ namespace editor
         return true;
     }
 
-    bool Editor::buildProject()
-    {
-        if (mpProject == nullptr || mBuilder.isBuilding())
-        {
-            return false;
-        }
-        const bool isStarted = mBuilder.start(mWorkplace, *mpProject);
-        if (isStarted)
-        {
-            engine::logInfo("EDITOR: building %s", mpProject->name.c_str());
-        }
-        else
-        {
-            engine::logWarning("EDITOR: couldn't start CMake to build %s", mpProject->name.c_str());
-        }
-        CORE_ASSERT(isStarted == mBuilder.isBuilding());
-        return isStarted;
-    }
-
     void Editor::updateProject()
     {
-        const Builder::State build = mBuilder.update(mLog);
-        if (build == Builder::State::BUILT)
-        {
-            takeBuild();
-        }
-        else if (build == Builder::State::FAILED)
-        {
-            engine::logWarning("EDITOR: the build failed; the lines above say why");
-            show(*find("Console"));
-        }
+        updateBuild();
+        updatePackage();
+        readDetails(ImGui::GetIO().DeltaTime);
+        mSettings.update(ImGui::GetIO().DeltaTime);
         if (mNextProject.empty() || mBuilder.isBuilding()) // One thing at a time
         {
             return;
@@ -87,12 +62,14 @@ namespace editor
         mPlayer.setPreview(nullptr);
         mScene.setProject(project.folder, project.target);
         mFiles.setProject(project.folder);
+        mSettings.setProject(project.folder, project.target);
         mCode.clear();
         mpProject = &project;
+        mBuild = { .isAutomatic = mBuild.isAutomatic };
         showTitle();
         const bool isLoaded = !mCode.isOld(getLibrary(mWorkplace, project)) && loadGame();
         CORE_ASSERT(isLoaded == mCode.isLoaded());
-        if (!isLoaded && !buildProject())
+        if (!isLoaded && !buildProject(true))
         {
             engine::logWarning("EDITOR: %s has to be built before it can be played", project.name.c_str());
         }
@@ -184,32 +161,6 @@ namespace editor
         }
         mShownVersion = version;
         CORE_ASSERT(mShownVersion >= 0);
-    }
-
-    void Editor::takeBuild()
-    {
-        if (!CORE_ASSERT(mpProject != nullptr))
-        {
-            return;
-        }
-        if (mCode.isNewest(getLibrary(mWorkplace, *mpProject)))
-        {
-            engine::logInfo("EDITOR: %s was up to date already", mpProject->name.c_str());
-            return;
-        }
-        const bool wasPlaying = mPlayer.isPlaying();
-        mPlayer.stop();
-        mPlayer.setPreview(nullptr);
-        mShownVersion = -1;
-        removeGameWindows();
-        mScene.putAway();
-        const bool isLoaded = loadGame();
-        mScene.bringBack();
-        if (isLoaded && wasPlaying)
-        {
-            startPlaying();
-        }
-        CORE_ASSERT(mCode.isLoaded() || !mPlayer.isPlaying());
     }
 
     void Editor::addGameWindows()

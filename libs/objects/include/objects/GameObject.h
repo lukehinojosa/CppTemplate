@@ -49,6 +49,7 @@ namespace objects
         engine::Quaternion getWorldTurn() const;
         engine::Vector3 getWorldScale() const;
         void setWorldPlace(engine::Vector3 position, engine::Quaternion turn);
+        void setWorldPosition(engine::Vector3 position);
         // Where it faces, which is along -z when it isn't turned, as cameras do
         engine::Vector3 getForward() const;
 
@@ -90,6 +91,8 @@ namespace objects
         friend class SceneWriter;
 
         Component& addComponent(std::unique_ptr<Component> pComponent, std::string_view type, Id id);
+        // From the world to what it's inside
+        engine::Vector3 findOwnPosition(engine::Vector3 position) const;
         // It and everything inside it have to be placed again
         void moved();
 

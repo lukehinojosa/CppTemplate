@@ -1,14 +1,19 @@
 #pragma once
 
-#include <cyclone/cyclone.h>
+#include <deque>
+#include <string>
 
 #include <engine/Animator.h>
+#include <engine/Bindings.h>
 #include <engine/Camera.h>
 #include <engine/Feet.h>
 #include <engine/FollowCamera.h>
 #include <engine/Headset.h>
-#include <engine/Lighting.h>
 #include <engine/Model.h>
+#include <engine/TouchControls.h>
+#include <objects/Camera.h>
+#include <objects/Character.h>
+#include <objects/GameObject.h>
 
 // What someone wants this frame, from whichever controls they have
 struct Wishes
@@ -21,64 +26,80 @@ struct Wishes
     bool hasWaved = false;
 };
 
-// The person being played: how they move, what they look like and the camera that follows them. In VR they're seen
-// through, and walking about the room moves them too.
-class Player
+// The person being played: how they move, what they look like, what they throw and the camera that follows them. In VR
+// they're seen through, and walking about the room moves them too. It goes beside a Character.
+class Player : public objects::Component
 {
 public:
-    void load();
-    void addTo(cyclone::World& world) { mCharacter.addTo(world); }
-    void removeFrom(cyclone::World& world) { mCharacter.removeFrom(world); }
-    void start(engine::Vector3 feet, engine::Vector3 forward);
+    static constexpr const char* TYPE = "Player";
 
-    // Once a frame, before update()
-    void want(const Wishes& wishes);
-    // Once a fixed step, before the world's
-    void step(cyclone::World& world, float dt);
-    void update(engine::Camera3D& camera, const engine::Headset& headset, const cyclone::World& world, float dt, float alpha);
-    void draw(const engine::Lighting& lighting) const;
+    Player();
 
     void launch(engine::Vector3 velocity);
     void shake(float strength) { mShake.add(strength); }
-    void switchView();
 
-    [[nodiscard]] bool hasLanded() const { return mCharacter.hasLanded() && mFallSpeed > 2.0f; }
-    float getFallSpeed() const { return mFallSpeed; }
-    // True once for each footstep
-    [[nodiscard]] bool takeFootstep();
-    engine::Vector3 getFeet() const { return mFeet; }
+    engine::Vector3 getFeet() const;
     engine::Vector3 getMiddle() const;
     engine::Vector3 getForward() const { return mFollow.getForward(); }
-    cyclone::Character& getCharacter() { return mCharacter; }
-    cyclone::QueryFilter getOthers() const { return { .pIgnore = mpBody }; }
+    const engine::Bindings& getBindings() const { return mBindings; }
+    [[nodiscard]] bool isUsingTouch() const { return mTouchControls.isVisible(); }
+    // This frame, by key, button or touch
+    [[nodiscard]] bool hasAskedForGizmos() const;
+    [[nodiscard]] bool hasAskedToStartAgain() const;
+    // For what the physics is asked
+    cyclone::QueryFilter getOthers() const { return { .pIgnore = getCharacter().getRigidBody() }; }
+
+    void visit(objects::Properties& values) override;
+    void onPrepare(engine::Loader& loader) override;
+    void onStart() override;
+    void onFixedUpdate(float dt) override;
+    void onUpdate(float dt) override;
+    void onDraw(const objects::Drawing& drawing) override;
+    void onDraw2D() override;
+    [[nodiscard]] bool findBox(engine::Box& box) override;
 
 private:
-    // Keeps the player's own space around the character, who follows their head about the room
-    void updateInHeadset(engine::Camera3D& camera, const engine::Headset& headset, float dt);
-    void turnBody(const cyclone::World& world, float dt);
-    void animate(const cyclone::World& world, float speed, float dt);
-    engine::Matrix getPlace() const;
+    objects::Character& getCharacter() const;
 
-    cyclone::Character mCharacter;
-    const cyclone::RigidBody* mpBody = &mCharacter.getBody();
-    engine::Model mModel;
+    // In PlayerControls.cpp
+    Wishes readControls(float dt);
+    void useButtons();
+    void throwOne();
+
+    void land();
+    // Keeps the player's own space around the character, who follows their head about the room
+    void updateInHeadset(engine::Camera3D& camera, const engine::Headset& headset);
+    void turnBody(float dt);
+    void animate(float speed, float dt);
+    engine::Matrix getDrawnPlace() const;
+
+    std::string mFigure = "assets/figure.glb";
+    std::string mThrown = "assets/ball.prefab";
+    int mMostThrown = 12;
+    float mThrowSpeed = 16.0f;
+    objects::Reference<objects::Camera> mCamera;
+
+    engine::Bindings mBindings;
+    engine::TouchControls mTouchControls;
+    int mJumpButton = 0;
+    int mThrowButton = 0;
+    int mGizmoButton = 0;
+    std::deque<objects::Reference<objects::GameObject>> mInPlay;
+
     engine::Animator mAnimator;
     engine::Feet mFeetOnGround;
     int mHead = -1;
+    bool mIsAnimated = false; // It isn't until it starts, such as in the editor
     engine::FollowCamera mFollow;
     engine::CameraShake mShake;
     Wishes mWishes;
     bool mWantsJump = false; // Kept until a step has seen it
 
-    engine::Vector3 mLast{};
-    engine::Vector3 mNext{};
-    engine::Vector3 mFeet{}; // Between the two
     engine::Vector3 mRoomMove{}; // How far they've walked about their room since the last step
     engine::Vector3 mHeadInSpace{}; // Where their head is from the middle of their space
     float mFacing = 0.0f; // Radians
-    float mFallSpeed = 0.0f;
-    bool mHasStepped = false;
     bool mIsSeen = true;
     bool mIsInHeadset = false;
     bool mHasTurned = false;
+    bool mWasTriggerDown = false;
 };

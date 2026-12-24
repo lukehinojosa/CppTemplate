@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <string>
 #include <vector>
@@ -48,6 +49,8 @@ namespace editor
         // gives the paths of those files.
         std::vector<std::string> update(float dt);
         std::vector<std::string> lookAgain();
+        // When its newest file of code was written, once nothing is still writing it. The lowest there is without any.
+        std::int64_t getCodeTime() const { return mCodeTime; }
 
         // Folders come before files, and both go by name
         const std::vector<Entry>& getAll() const { return mEntries; }
@@ -82,6 +85,7 @@ namespace editor
         static std::string findFolder(const std::string& path);
 
     private:
+        void lookAtCode();
         std::string findSource(const std::string& path) const { return mFolder + "/" + path; }
         std::vector<Entry> readFolder() const;
         // Files, for itself or everything in a folder
@@ -99,6 +103,9 @@ namespace editor
         std::vector<Entry> mEntries;
         std::map<std::string, std::int64_t> mKnown; // When each asset was written, the last time it was dealt with
         std::map<std::string, std::int64_t> mChanging; // Until it has stayed the same for one look
+        static constexpr std::int64_t NEVER = std::numeric_limits<std::int64_t>::min();
+        std::int64_t mCodeTime = NEVER;
+        std::int64_t mSeenCodeTime = NEVER; // The last time it looked
         int mVersion = 0;
         float mSinceLook = 0.0f; // Seconds
     };

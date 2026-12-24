@@ -9,6 +9,8 @@
 
 #include <core/Assert.h>
 
+#include "ProgramJob.h"
+
 namespace engine
 {
     ChildProgram::ChildProgram() = default;
@@ -47,7 +49,24 @@ namespace engine
         SDL_DestroyEnvironment(pEnvironment);
         mUnfinished.clear();
         mExitCode = 0;
+        mpJob = isRunning() ? makeJob((unsigned long)SDL_GetNumberProperty(SDL_GetProcessProperties(mpProcess.get()), SDL_PROP_PROCESS_PID_NUMBER, 0)) : nullptr;
         return isRunning();
+    }
+
+    void ChildProgram::stop()
+    {
+        if (!isRunning())
+        {
+            return;
+        }
+        endJob(mpJob.get());
+        CORE_ASSERT(mpProcess != nullptr);
+        SDL_KillProcess(mpProcess.get(), true);
+        mpProcess.reset();
+        mpJob.reset();
+        mUnfinished.clear();
+        mExitCode = 1;
+        CORE_ASSERT(!isRunning());
     }
 
     std::vector<std::string> ChildProgram::readLines()
@@ -86,6 +105,7 @@ namespace engine
                 lines.push_back(std::move(mUnfinished));
             }
             mpProcess.reset();
+            mpJob.reset();
         }
         CORE_ASSERT(hasEnded != isRunning());
         return lines;

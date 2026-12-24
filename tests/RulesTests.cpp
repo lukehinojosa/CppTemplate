@@ -210,7 +210,7 @@ TEST_CASE("After its first step, a 3D world never allocates, whatever the broad 
 TEST_CASE("Once warmed up, a level with people, triggers, effects and sounds in it never allocates")
 {
     engine::Level level;
-    REQUIRE(level.load(PLAYGROUND_LEVEL));
+    REQUIRE(level.load(TEST_LEVEL));
     cyclone::World world;
     level.addTo(world);
     cyclone::Character character;

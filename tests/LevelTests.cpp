@@ -25,11 +25,11 @@ namespace
     }
 }
 
-// PLAYGROUND_LEVEL is the level of the playground example, so this checks that too
+// TEST_LEVEL has all of the playground example in one file; see tools/make_level.py
 TEST_CASE("A level from Blender has its objects, their properties and its lights")
 {
     Level level;
-    REQUIRE(level.load(PLAYGROUND_LEVEL));
+    REQUIRE(level.load(TEST_LEVEL));
     const LevelObject* pFerry = level.find("ferry");
     REQUIRE(pFerry != nullptr);
     CHECK(pFerry->kind == "platform");
@@ -54,7 +54,7 @@ TEST_CASE("A level from Blender has its objects, their properties and its lights
 TEST_CASE("Loose things in a level stay where they were put")
 {
     Level level;
-    REQUIRE(level.load(PLAYGROUND_LEVEL));
+    REQUIRE(level.load(TEST_LEVEL));
     cyclone::World world;
     level.addTo(world);
     run(world, level, 250);
@@ -74,7 +74,7 @@ TEST_CASE("Loose things in a level stay where they were put")
 TEST_CASE("A lift takes what's fixed to it and whoever stands on it along")
 {
     Level level;
-    REQUIRE(level.load(PLAYGROUND_LEVEL));
+    REQUIRE(level.load(TEST_LEVEL));
     cyclone::World world;
     level.addTo(world);
     cyclone::Character character;
@@ -105,7 +105,7 @@ TEST_CASE("A lift takes what's fixed to it and whoever stands on it along")
 TEST_CASE("A lift coming down on someone leaves them standing on something")
 {
     Level level;
-    REQUIRE(level.load(PLAYGROUND_LEVEL));
+    REQUIRE(level.load(TEST_LEVEL));
     cyclone::World world;
     level.addTo(world);
     cyclone::Character character;
@@ -129,7 +129,7 @@ TEST_CASE("A lift coming down on someone leaves them standing on something")
 TEST_CASE("The stairs can be climbed anywhere along them, and the steep slope can't")
 {
     Level level;
-    REQUIRE(level.load(PLAYGROUND_LEVEL));
+    REQUIRE(level.load(TEST_LEVEL));
     cyclone::World world;
     level.addTo(world);
     cyclone::Character character;
@@ -157,7 +157,7 @@ TEST_CASE("The stairs can be climbed anywhere along them, and the steep slope ca
 TEST_CASE("A spinner turns to where it's told without wandering off")
 {
     Level level;
-    REQUIRE(level.load(PLAYGROUND_LEVEL));
+    REQUIRE(level.load(TEST_LEVEL));
     cyclone::World world;
     level.addTo(world);
     LevelObject* pSpinner = level.find("spinner");
@@ -179,7 +179,7 @@ TEST_CASE("A spinner turns to where it's told without wandering off")
 TEST_CASE("Sound meets a level's ground and walls, and follows what moves")
 {
     Level level;
-    REQUIRE(level.load(PLAYGROUND_LEVEL));
+    REQUIRE(level.load(TEST_LEVEL));
     acoustics::Space space;
     level.addTo(space);
     const acoustics::Scene& scene = space.getScene();

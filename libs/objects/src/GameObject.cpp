@@ -163,13 +163,25 @@ namespace objects
             setTurn(turn);
             return;
         }
-        const engine::Quaternion back = inverse(mpParent->getWorldTurn());
-        const engine::Vector3 scale = mpParent->getWorldScale();
-        const engine::Vector3 from = rotate(position - mpParent->getWorldPosition(), back);
-        const auto divide = [](float a, float b) { return std::abs(b) > 1e-6f ? a / b : 0.0f; }; // Nothing has a place inside what's flat
-        mPosition = { divide(from.x, scale.x), divide(from.y, scale.y), divide(from.z, scale.z) };
-        setTurn(back * turn);
+        mPosition = findOwnPosition(position);
+        setTurn(inverse(mpParent->getWorldTurn()) * turn);
         CORE_ASSERT(isFinite(mPosition));
+    }
+
+    void GameObject::setWorldPosition(engine::Vector3 position)
+    {
+        setPosition(mpParent != nullptr ? findOwnPosition(position) : position);
+    }
+
+    engine::Vector3 GameObject::findOwnPosition(engine::Vector3 position) const
+    {
+        CORE_ASSERT(mpParent != nullptr);
+        const engine::Vector3 scale = mpParent->getWorldScale();
+        const engine::Vector3 from = rotate(position - mpParent->getWorldPosition(), inverse(mpParent->getWorldTurn()));
+        const auto divide = [](float a, float b) { return std::abs(b) > 1e-6f ? a / b : 0.0f; }; // Nothing has a place inside what's flat
+        const engine::Vector3 own = { divide(from.x, scale.x), divide(from.y, scale.y), divide(from.z, scale.z) };
+        CORE_ASSERT(isFinite(own));
+        return own;
     }
 
     engine::Vector3 GameObject::getForward() const

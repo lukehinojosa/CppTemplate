@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "objects": [
+    {
+      "id": "376c21211a73",
+      "name": "Ball",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.32,
+        0.32,
+        0.32
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "aaaa075ee326",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#f0823c",
+            "roughness": 0.6
+          }
+        },
+        {
+          "type": "Body",
+          "id": "daaef019daee",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "ball",
+            "fits": true,
+            "spinDrag": 0.4,
+            "mass": 3.0
+          }
+        },
+        {
+          "type": "Knocks",
+          "id": "24ea38e7741b",
+          "on": true,
+          "values": {}
+        }
+      ]
+    }
+  ]
+}

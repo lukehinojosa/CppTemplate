@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -14,6 +15,7 @@
 
 namespace engine
 {
+    class Blockers;
     class Frustum;
     class Lighting;
     class Loader;
@@ -42,6 +44,15 @@ namespace objects
         LEFT
     };
 
+    // Two things running into each other
+    struct Knock
+    {
+        GameObject* pOther = nullptr; // Null when it isn't part of any object
+        engine::Vector3 point{};
+        engine::Vector3 normal{}; // Straight out of the other one
+        float speed = 0.0f; // How fast they came together, in metres a second
+    };
+
     // One thing a GameObject is or does, such as a light, or a script of the game's own. Make a class from this with a TYPE
     // and add it with AddComponent; then scene files and the editor know it by that name. See "Objects" in the README.
     class Component : public Object
@@ -64,6 +75,10 @@ namespace objects
         virtual void onUpdate(float /*dt*/) {}
         // When something comes into or out of a Body that's a trigger, for the components on both
         virtual void onTouch(GameObject& /*other*/, Touch /*touch*/) {}
+        // When something solid runs into the Body or Character beside it, or it into that. Not for resting on each other.
+        virtual void onKnock(const Knock& /*knock*/) {}
+        // Over everything, such as how many lives are left. It isn't seen in a headset.
+        virtual void onDraw2D() {}
 
         // These also happen in the editor, where nothing has started. As a scene is loaded, to have files read in the
         // background:
@@ -74,6 +89,10 @@ namespace objects
         // For each picture that's needed, shadows too. Solid things first, then what goes behind or over them.
         virtual void onDraw(const Drawing& /*drawing*/) {}
         virtual void onDrawLast(const Drawing& /*drawing*/) {}
+        // For big things that never move, which hide what's behind them so that needn't be drawn: any number that changes when
+        // they do, or 0 for hiding nothing. After it has changed they're asked for again.
+        virtual std::uint64_t findBlocking() { return 0; }
+        virtual void addBlockers(engine::Blockers& /*blockers*/) {}
 
         // How large it is, in its object's own space. False when there's nothing to see.
         [[nodiscard]] virtual bool findBox(engine::Box& /*box*/) { return false; }

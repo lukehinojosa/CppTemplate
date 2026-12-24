@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "objects": [
+    {
+      "id": "db1ef8c4efb3",
+      "name": "Coin",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Model",
+          "id": "b79b68bd7159",
+          "on": true,
+          "values": {
+            "file": "assets/coin.glb",
+            "tint": "#ffffff",
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "33b2d819c90f",
+          "on": true,
+          "values": {
+            "kind": "carried",
+            "form": "box",
+            "fits": false,
+            "size": [
+              0.64,
+              0.64,
+              0.64
+            ],
+            "middle": [
+              0,
+              0,
+              0
+            ],
+            "trigger": true
+          }
+        },
+        {
+          "type": "Coin",
+          "id": "b147c94b3f4a",
+          "on": true,
+          "values": {}
+        }
+      ]
+    }
+  ]
+}

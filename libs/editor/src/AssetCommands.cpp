@@ -6,6 +6,7 @@
 #include <engine/Tools.h>
 
 #include "SceneWindow.h"
+#include "Files.h"
 #include "editor/Editor.h"
 
 // Commands for the files of the project that's open
@@ -115,6 +116,11 @@ namespace editor
             return mCommands.run("scene open", next);
         }
         std::error_code error;
+        if (hasEnding(path, ".cpp .h .hpp .c .inl .hlsl .hlsli .cmake"))
+        {
+            openText(path);
+            return core::Data(path);
+        }
         const std::string opened = isProgram(path) ? ProjectFiles::findFolder(path) : path; // Never runs anything
         const std::string whole = std::filesystem::absolute(mFiles.getFolder() + "/" + opened, error).lexically_normal().string();
         CORE_ASSERT(!whole.empty());

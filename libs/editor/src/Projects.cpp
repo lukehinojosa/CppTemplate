@@ -30,7 +30,11 @@ namespace editor
         workplace.gamesFolder = data.get("games").getText();
         workplace.ending = data.get("ending").getText();
         workplace.engine = data.get("engine").getText();
+        workplace.editor = data.get("editor").getText();
+        workplace.command = data.get("command").getText();
+        workplace.code = data.get("code").getText();
         workplace.cmake = data.get("cmake").getText();
+        workplace.ninja = data.get("ninja").getText();
         const core::Data& variables = data.get("variables");
         for (std::size_t i = 0; i < variables.getCount(); i++)
         {
@@ -57,8 +61,27 @@ namespace editor
         project.target = read.getValue().get("target").getText(file.stem().string());
         project.name = read.getValue().get("name").getText(project.target);
         project.folder = file.parent_path().generic_string();
+        project.file = path;
+        project.version = read.getValue().get("version").getText(project.version);
+        project.maker = read.getValue().get("maker").getText();
         CORE_ASSERT(!project.target.empty());
         return project;
+    }
+
+    core::Result<bool> writeProject(const Project& project)
+    {
+        CORE_ASSERT(!project.file.empty());
+        CORE_ASSERT(!project.name.empty());
+        core::Result<core::Data> read = engine::readData(project.file);
+        if (!read.isOk())
+        {
+            return core::Result<bool>::failure(read.getError());
+        }
+        core::Data data = read.takeValue();
+        data.set("name", project.name);
+        data.set("version", project.version);
+        data.set("maker", project.maker);
+        return engine::writeText(project.file, data.write() + "\n") ? core::Result<bool>(true) : core::Result<bool>::failure("couldn't write " + project.file);
     }
 
     std::vector<Project> findProjects(const std::string& folder)

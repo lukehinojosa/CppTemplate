@@ -16,14 +16,15 @@
 
 #include "ConsoleWindow.h"
 #include "DefaultLayout.h"
-#include "EmptyWindow.h"
 #include "GameWindow.h"
 #include "HierarchyWindow.h"
 #include "InspectorWindow.h"
 #include "Look.h"
 #include "Menu.h"
+#include "PackageWindow.h"
 #include "ProjectWindow.h"
 #include "SceneWindow.h"
+#include "SettingsWindow.h"
 
 namespace editor
 {
@@ -130,6 +131,7 @@ namespace editor
         addCommands();
         makeWindows();
         loadState();
+        showRebuildMistakes();
         CORE_ASSERT(find(GAME_TITLE) != nullptr);
         return true;
     }
@@ -143,7 +145,8 @@ namespace editor
         addWindow(std::make_unique<InspectorWindow>("Inspector (Debug)", InspectorWindow::Detail::ALL));
         addWindow(std::make_unique<ProjectWindow>());
         addWindow(std::make_unique<ConsoleWindow>());
-        addWindow(std::make_unique<EmptyWindow>("Project Settings", "Project Settings", "What the game starts with. Still to be made."));
+        addWindow(std::make_unique<SettingsWindow>());
+        addWindow(std::make_unique<PackageWindow>());
         for (const WindowMaker& makeWindow : getWindowMakers()) // Those of libraries, rather than of a game
         {
             addWindow(makeWindow());
@@ -256,6 +259,7 @@ namespace editor
         {
             mLastScenes = state.get("scenes");
         }
+        mBuild.isAutomatic = state.get("builds_when_saved").getFlag(true);
         mNextProject = state.get("project").getText();
         CORE_ASSERT(!mWindows.empty());
     }
@@ -284,7 +288,8 @@ namespace editor
             mLastScenes.set(mpProject->target, mScene.getLastScene());
         }
         state.set("scenes", mLastScenes);
-        CORE_ASSERT(state.getCount() == 5);
+        state.set("builds_when_saved", mBuild.isAutomatic);
+        CORE_ASSERT(state.getCount() == 6);
         if (!engine::writeText(mFolder + "/state.json", state.write()))
         {
             engine::logWarning("EDITOR: couldn't write to %s, so the windows won't be where they are now next time", mFolder.c_str());
@@ -506,6 +511,8 @@ namespace editor
             ImGui::SameLine();
             drawPlayButtons();
             const float width = 110.0f;
+            ImGui::SameLine(ImGui::GetWindowWidth() - width - 100.0f);
+            drawBuildButton();
             ImGui::SameLine(ImGui::GetWindowWidth() - width - 8.0f);
             ImGui::SetNextItemWidth(width);
             if (ImGui::BeginCombo("##layout", "Layout"))
@@ -554,7 +561,7 @@ namespace editor
         ImGui::PushStyleColor(ImGuiCol_WindowBg, ImGui::GetStyleColorVec4(ImGuiCol_MenuBarBg));
         if (ImGui::BeginViewportSideBar("##status", ImGui::GetMainViewport(), ImGuiDir_Down, height, flags))
         {
-            const std::string state = mBuilder.isBuilding() ? "Building " + mBuilder.getProgress() : getName(mPlayer.getState());
+            const std::string state = mBuilder.isBuilding() ? "Building " + mBuilder.getProgress() : mBuild.hasFailed ? "Build failed" : getName(mPlayer.getState());
             const float width = ImGui::CalcTextSize(state.c_str()).x;
             const std::deque<LogKeeper::Line>& lines = mLog.getLines();
             const auto it = std::find_if(lines.rbegin(), lines.rend(), [](const LogKeeper::Line& line) { return line.level != engine::LogLevel::DETAIL; });

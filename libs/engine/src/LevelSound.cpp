@@ -106,9 +106,20 @@ namespace engine
     void Level::leave(acoustics::Space& space)
     {
         CORE_ASSERT(mpSpace == nullptr || mpSpace == &space);
-        space.clear();
+        if (mpSpace == nullptr)
+        {
+            return;
+        }
+        for (const SoundSolid& solid : mSolids)
+        {
+            space.getScene().remove(solid.number);
+        }
+        if (!space.isInUse())
+        {
+            space.clear(); // As what was heard before says nothing of what comes next
+        }
         mpSpace = nullptr;
-        CORE_ASSERT(!space.isInUse());
+        CORE_ASSERT(mSolids.empty() || space.getScene().countChanges() > 0);
     }
 
     void Level::moveSounds()
@@ -120,7 +131,7 @@ namespace engine
         acoustics::Scene& scene = mpSpace->getScene();
         for (const SoundSolid& solid : mSolids)
         {
-            if (solid.object >= 0 && CORE_ASSERT(solid.number < scene.getCount()))
+            if (solid.object >= 0 && CORE_ASSERT(solid.number < scene.getSolids().size()))
             {
                 const LevelObject& object = mObjects[(std::size_t)solid.object];
                 scene.move(solid.number, toSoundPlace(object.place));

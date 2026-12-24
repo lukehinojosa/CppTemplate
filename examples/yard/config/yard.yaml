@@ -1,0 +1,8 @@
+# The yard example's settings: edit and re-run, no rebuild needed. What's in the yard is in assets/yard.scene, which the
+# editor opens.
+
+graphics:
+  quality: high # low, medium or high
+
+vr:
+  enabled: true # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)

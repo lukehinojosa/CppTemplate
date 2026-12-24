@@ -83,6 +83,7 @@ namespace engine
         // Blocks until quit on desktop; on the web it hands the loop to the browser and returns
         void run();
         void requestQuit() { mShouldQuit = true; }
+        const GameConfig& getConfig() const { return mConfig; }
 
     protected:
         virtual void onInit() {}
@@ -114,9 +115,11 @@ namespace engine
         virtual void onDraw2D() {}
         virtual void onGui() {}
 
+        // The objects of the scene it's in, for the editor to look into. A game without scenes can give its own.
+        virtual objects::World* getWorld();
+
         void handleEvent(const core::Event& /*theEvent*/) override {}
 
-        const GameConfig& getConfig() const { return mConfig; }
         Camera3D& getCamera() { return mCamera; }
         // Where numbers start now, in the whole world. Add a Vector3 for its place there, or take this from one for where to draw it.
         const WorldPlace& getOrigin() const { return mOrigin; }

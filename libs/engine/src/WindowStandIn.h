@@ -10,4 +10,5 @@ extern "C"
     void EndWindowStandIn();
     Vector2 GetWindowStandInCorner();
     float GetWindowStandInScale();
+    void KeepWindowOpen(); // After all, when the player has asked to close it
 }

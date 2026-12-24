@@ -281,6 +281,22 @@ TEST_CASE("a game's code that isn't there can't be opened")
     CHECK_FALSE(code.isLoaded());
 }
 
+TEST_CASE("a game built before the engine is known to be old")
+{
+    const Cleaner cleaner;
+    REQUIRE(engine::writeText("editor_tests/engine.dll", "engine"));
+    REQUIRE(engine::writeText("editor_tests/game.dll", "game"));
+    const std::filesystem::file_time_type now = std::filesystem::file_time_type::clock::now();
+    std::filesystem::last_write_time("editor_tests/engine.dll", now);
+    editor::GameCode code;
+    code.open("editor_tests/loaded", "editor_tests/engine.dll");
+    std::filesystem::last_write_time("editor_tests/game.dll", now - std::chrono::hours(1));
+    CHECK(code.isOld("editor_tests/game.dll"));
+    std::filesystem::last_write_time("editor_tests/game.dll", now + std::chrono::hours(1));
+    CHECK_FALSE(code.isOld("editor_tests/game.dll"));
+    CHECK_FALSE(code.isOld("editor_tests/nothing.dll"));
+}
+
 TEST_CASE("another program's lines and how it ended can be read while it runs")
 {
     const auto finish = [](engine::ChildProgram& program)

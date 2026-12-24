@@ -8,7 +8,6 @@
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 #include <imgui_internal.h>
-#include <misc/cpp/imgui_stdlib.h>
 
 #include <core/Assert.h>
 #include <engine/Input.h>
@@ -19,6 +18,8 @@
 #include "DefaultLayout.h"
 #include "EmptyWindow.h"
 #include "GameWindow.h"
+#include "HierarchyWindow.h"
+#include "InspectorWindow.h"
 #include "Look.h"
 #include "Menu.h"
 
@@ -48,7 +49,7 @@ namespace editor
         }
     }
 
-    Editor::Editor(Workplace workplace) : mWorkplace(std::move(workplace)), mFolder(mWorkplace.folder + "/.editor"), mLayouts(mFolder + "/layouts"), mKept(core::Data::makeGroup())
+    Editor::Editor(Workplace workplace) : mWorkplace(std::move(workplace)), mFolder(mWorkplace.folder + "/.editor"), mScene(mFolder + "/unsaved"), mLayouts(mFolder + "/layouts"), mKept(core::Data::makeGroup()), mLastScenes(core::Data::makeGroup())
     {
         CORE_ASSERT(!mWorkplace.folder.empty());
         CORE_ASSERT(!mWorkplace.gamesFolder.empty());
@@ -77,8 +78,13 @@ namespace editor
             }
         }
         // Bounded: ends when the editor is told to close
-        while (!mIsClosing && !mHost.isClosing())
+        while (!mIsClosing)
         {
+            if (mHost.isClosing())
+            {
+                mHost.stayOpen(); // Until any changes are dealt with
+                use("editor quit");
+            }
             updateFrame();
             const bool isPictureWanted = updateCaptures();
             engine::Image picture;
@@ -94,6 +100,7 @@ namespace editor
         finishRequests();
         saveState();
         mPlayer.close();
+        mScene.unload();
         CORE_ASSERT(!mPlayer.isPlaying());
         engine::setLogListener(nullptr);
         mWindows.clear();
@@ -127,9 +134,9 @@ namespace editor
     {
         addWindow(std::make_unique<EmptyWindow>("Scene", "Scene", "The scene from a camera of your own, with handles to move things by. Still to be made."));
         addWindow(std::make_unique<GameWindow>());
-        addWindow(std::make_unique<EmptyWindow>("Hierarchy", "Hierarchy", "Every object in the scene. Still to be made."));
-        addWindow(std::make_unique<EmptyWindow>("Inspector", "Inspector", "The parts of what's chosen, to look at and change. Still to be made."));
-        addWindow(std::make_unique<EmptyWindow>("Inspector (Debug)", "Inspector (Debug)", "The same as the Inspector, with what a part usually keeps to itself. Still to be made."));
+        addWindow(std::make_unique<HierarchyWindow>());
+        addWindow(std::make_unique<InspectorWindow>("Inspector", InspectorWindow::Detail::USUAL));
+        addWindow(std::make_unique<InspectorWindow>("Inspector (Debug)", InspectorWindow::Detail::ALL));
         addWindow(std::make_unique<EmptyWindow>("Project", "Project", "The project's files. Still to be made."));
         addWindow(std::make_unique<ConsoleWindow>());
         addWindow(std::make_unique<EmptyWindow>("Project Settings", "Project Settings", "What the game starts with. Still to be made."));
@@ -169,6 +176,12 @@ namespace editor
     void Editor::use(std::string_view command, const core::Data& given)
     {
         CORE_ASSERT(!command.empty());
+        const Command* pWanted = mCommands.find(command);
+        if (pWanted != nullptr && losesChanges(*pWanted, given))
+        {
+            mUnsaved = { .title = "Unsaved changes", .command = pWanted->name, .given = given, .name = {}, .isNew = true };
+            return;
+        }
         const core::Result<core::Data> result = mCommands.run(command, given);
         CORE_ASSERT(result.isOk() || !result.getError().empty());
         if (!result.isOk())
@@ -235,6 +248,10 @@ namespace editor
         {
             mKept = state.get("projects");
         }
+        if (state.get("scenes").isGroup())
+        {
+            mLastScenes = state.get("scenes");
+        }
         mNextProject = state.get("project").getText();
         CORE_ASSERT(!mWindows.empty());
     }
@@ -258,7 +275,12 @@ namespace editor
         state.set("windows", std::move(windows));
         state.set("project", mpProject != nullptr ? mpProject->target : std::string());
         state.set("projects", mKept);
-        CORE_ASSERT(state.getCount() == 4);
+        if (mpProject != nullptr)
+        {
+            mLastScenes.set(mpProject->target, mScene.getPath());
+        }
+        state.set("scenes", mLastScenes);
+        CORE_ASSERT(state.getCount() == 5);
         if (!engine::writeText(mFolder + "/state.json", state.write()))
         {
             engine::logWarning("EDITOR: couldn't write to %s, so the windows won't be where they are now next time", mFolder.c_str());
@@ -276,6 +298,7 @@ namespace editor
         answerRequests();
         const bool wasPlaying = mPlayer.getState() == Player::State::PLAYING;
         const bool isLetGo = wasPlaying && pGame->getArea().hasKeys && engine::isKeyPressed(engine::Key::ESCAPE);
+        updateScene();
         mPlayer.update(pGame->getArea());
         if (isLetGo && mPlayer.isPlaying() && engine::isMouseLocked()) // The game would have let go itself if it does so with Escape
         {
@@ -317,7 +340,7 @@ namespace editor
         {
             drawWindow(*pWindow);
         }
-        drawNaming();
+        drawQuestions();
     }
 
     void Editor::drawDocks()
@@ -433,8 +456,7 @@ namespace editor
         ImGui::Separator();
         if (ImGui::MenuItem("Save as..."))
         {
-            mIsNaming = true;
-            mNewName.clear();
+            askName("Save layout", "layout save");
         }
         if (ImGui::BeginMenu("Delete", !names.empty()))
         {
@@ -451,46 +473,6 @@ namespace editor
         CORE_ASSERT(given.isGroup());
     }
 
-    void Editor::drawNaming()
-    {
-        constexpr const char* TITLE = "Save layout";
-        if (mIsNaming)
-        {
-            ImGui::OpenPopup(TITLE);
-            mIsNaming = false;
-        }
-        const ImVec2 middle = ImGui::GetMainViewport()->GetCenter();
-        ImGui::SetNextWindowPos(middle, ImGuiCond_Appearing, { 0.5f, 0.5f });
-        if (!ImGui::BeginPopupModal(TITLE, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
-        {
-            return;
-        }
-        if (ImGui::IsWindowAppearing())
-        {
-            ImGui::SetKeyboardFocusHere();
-        }
-        ImGui::SetNextItemWidth(260.0f);
-        const bool isEntered = ImGui::InputTextWithHint("##name", "Its name", &mNewName, ImGuiInputTextFlags_EnterReturnsTrue);
-        const bool isFine = Layouts::isNameFine(mNewName);
-        ImGui::BeginDisabled(!isFine);
-        const bool isSaved = ImGui::Button("Save") || (isEntered && isFine);
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        const bool isLeft = ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape);
-        if (isSaved)
-        {
-            CORE_ASSERT(isFine);
-            core::Data given = core::Data::makeGroup();
-            given.set("name", mNewName);
-            use("layout save", given);
-        }
-        if (isSaved || isLeft)
-        {
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndPopup();
-    }
-
     void Editor::drawToolbar()
     {
         const float height = ImGui::GetFrameHeight() + 8.0f;
@@ -502,7 +484,8 @@ namespace editor
         if (ImGui::BeginViewportSideBar("##toolbar", ImGui::GetMainViewport(), ImGuiDir_Up, height, flags))
         {
             ImGui::AlignTextToFramePadding();
-            ImGui::TextDisabled("%s", mpProject != nullptr ? mpProject->name.c_str() : "No project");
+            const std::string scene = mScene.isOpen() ? "  /  " + mScene.getName() + (mScene.isSaved() ? "" : "*") : std::string();
+            ImGui::TextDisabled("%s%s", mpProject != nullptr ? mpProject->name.c_str() : "No project", scene.c_str());
             ImGui::SameLine();
             drawPlayButtons();
             const float width = 110.0f;
@@ -587,7 +570,8 @@ namespace editor
         std::string chosen;
         for (const Command& command : mCommands.getAll())
         {
-            const bool canUse = command.shortcut != 0 && (command.worksInGame || !isForGame) && Commands::canRun(command);
+            const bool isTyping = ImGui::GetIO().WantTextInput && !command.worksInGame && !command.worksWhileTyping;
+            const bool canUse = command.shortcut != 0 && !isTyping && (command.worksInGame || !isForGame) && Commands::canRun(command);
             if (canUse && ImGui::Shortcut(command.shortcut, ImGuiInputFlags_RouteGlobal | ImGuiInputFlags_RouteOverActive))
             {
                 chosen = command.name;

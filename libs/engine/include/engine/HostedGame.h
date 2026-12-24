@@ -8,6 +8,11 @@
 #include "Texture.h"
 #include "TextureHandle.h"
 
+namespace objects
+{
+    class World;
+}
+
 namespace engine
 {
     // Where in the window a hosted game is shown, in pixels from its top left, and whether what the player does is for it
@@ -62,6 +67,8 @@ namespace engine
         const std::string& getTitle() const;
         // Empty when it isn't using scenes
         std::string getSceneName() const;
+        // The objects of the scene it's in, or null when that isn't made of any
+        objects::World* getWorld() const;
 
     private:
         [[nodiscard]] bool enter(const GameArea& area, double frameSeconds);

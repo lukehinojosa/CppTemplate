@@ -754,6 +754,12 @@ namespace engine
         return true;
     }
 
+    objects::World* Game::getWorld()
+    {
+        Scene* pScene = mScenes.getCurrent();
+        return pScene != nullptr ? pScene->getWorld() : nullptr;
+    }
+
     View Game::getMainView() const
     {
         CORE_ASSERT(IsWindowReady());

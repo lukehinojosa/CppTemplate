@@ -149,6 +149,8 @@ namespace editor
     void GameWindow::onDraw()
     {
         Player& player = getEditor().getPlayer();
+        CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
+        CORE_ASSERT(getEditor().getProject() != nullptr || !player.isPlaying());
         drawBar(player);
         if (getEditor().getProject() != nullptr)
         {
@@ -258,7 +260,7 @@ namespace editor
         const engine::TextureHandle& picture = player.getGame().getPicture();
         const ImVec2 from = { (float)mArea.x / unit, (float)mArea.y / unit };
         const ImVec2 to = { from.x + shown.x / unit, from.y + shown.y / unit };
-        if (player.getGame().isStarted() && picture.id != 0)
+        if (player.getGame().isStarted() && picture.id != 0 && player.getState() != Player::State::STARTING)
         {
             pDrawList->AddImage((ImTextureID)picture.id, from, to, { 0.0f, 1.0f }, { 1.0f, 0.0f });
         }
@@ -280,7 +282,7 @@ namespace editor
         const bool isTaken = ImGui::IsWindowFocused() && !mIsReleased && player.getState() == Player::State::PLAYING;
         mArea.hasKeys = isTaken;
         mArea.hasMouse = player.getState() == Player::State::PLAYING && (isUsed || (isTaken && engine::isMouseLocked())) && !(mIsReleased && !ImGui::IsItemActive());
-        if (mShowsFacts && player.getGame().isStarted())
+        if (mShowsFacts && player.isPlaying() && player.getGame().isStarted())
         {
             drawFacts(player, from);
         }

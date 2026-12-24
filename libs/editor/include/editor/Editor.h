@@ -13,8 +13,10 @@
 #include "Commands.h"
 #include "GameCode.h"
 #include "Layouts.h"
+#include "Edits.h"
 #include "Listener.h"
 #include "LogKeeper.h"
+#include "OpenScene.h"
 #include "Player.h"
 #include "Projects.h"
 #include "Window.h"
@@ -48,7 +50,15 @@ namespace editor
         [[nodiscard]] bool buildProject();
         const Builder& getBuilder() const { return mBuilder; }
 
-        // Runs a command for a menu or a button, saying why in the log if it fails
+        // The scene file that's being worked on, if one is
+        OpenScene& getScene() { return mScene; }
+        // Changes what the Hierarchy and the Inspector show: that scene, or the objects of the game while it plays, whose
+        // changes are gone once it stops
+        Edits& getEdits();
+        // Asks for a name, and then runs a command with it
+        void askName(const std::string& title, const std::string& command);
+
+        // Runs a command for a menu or a button, saying why in the log if it fails. It asks first if changes would be lost.
         void use(std::string_view command, const core::Data& given = core::Data::makeGroup());
 
         const std::vector<std::unique_ptr<Window>>& getWindows() const { return mWindows; }
@@ -61,6 +71,8 @@ namespace editor
         void useLayout(const core::Data& layout);
 
     private:
+        friend struct EditorTester; // Which draws it without a window, in tests/EditorSceneTests.cpp
+
         // A command that was started, whose end is still to come
         struct Unfinished
         {
@@ -83,6 +95,16 @@ namespace editor
             std::optional<core::Result<core::Data>> outcome{}; // Once it has been saved
         };
 
+        // A command that waits for an answer
+        struct Asked
+        {
+            std::string title;
+            std::string command;
+            core::Data given = core::Data::makeGroup();
+            std::string name; // Being typed
+            bool isNew = false; // It hasn't been asked yet
+        };
+
         [[nodiscard]] bool open();
         void makeWindows();
         // One made by the editor or a game. It's left out when its title is taken.
@@ -98,8 +120,22 @@ namespace editor
         void addWindowCommands();
         void addLayoutCommands();
         core::Data describeStatus() const;
+        // With the open scene as it is, saved or not
+        void startPlaying();
         // Of the open project, once it has ended
         std::optional<core::Result<core::Data>> finishBuild(bool isOnlyOpening) const;
+
+        // In SceneCommands.cpp
+        void addSceneCommands();
+        void addEditCommands();
+        void addObjectCommands();
+        void addChosenCommands();
+        void addComponentCommands();
+        // The one a command names, or what's chosen when it doesn't
+        core::Result<Edits::Ids> findNamed(const std::string& name);
+        core::Result<core::Data> withNamed(const core::Data& given, const std::function<Edits::Outcome(Edits&, const Edits::Ids&)>& act);
+        core::Result<core::Data> describeObject(const core::Data& given);
+        core::Result<core::Data> setValue(const core::Data& given);
 
         // In EditorRequests.cpp
         void answerRequests();
@@ -128,8 +164,12 @@ namespace editor
         // Before the game's code changes. What they'd keep is kept.
         void removeGameWindows();
         void keepGameWindows();
+        // The one that was open last, or the project's first
+        void openLastScene();
+        void updateScene();
         void showTitle();
         void drawProjectMenu();
+        void drawSceneMenu();
 
         void updateFrame();
         void drawFrame();
@@ -140,8 +180,13 @@ namespace editor
         void drawStatus();
         void drawDocks();
         void drawWindow(Window& window);
-        void drawNaming();
         void runShortcuts();
+
+        // In EditorQuestions.cpp
+        [[nodiscard]] bool losesChanges(const Command& command, const core::Data& given) const;
+        void drawQuestions();
+        void drawNaming();
+        void drawUnsaved();
 
         Workplace mWorkplace;
         std::string mFolder; // Where the editor keeps layouts and what was open
@@ -152,6 +197,10 @@ namespace editor
         GameCode mCode;
         Builder mBuilder;
         Player mPlayer;
+        OpenScene mScene;
+        Edits mPlayEdits; // Of the game's objects, while it plays
+        std::string mShownTitle;
+        int mShownVersion = -1; // Of the scene, in the Game window while nothing plays
         LogKeeper mLog;
         Commands mCommands;
         Listener mListener;
@@ -165,8 +214,9 @@ namespace editor
         std::size_t mOwnCommands = 0;
         core::Data mKept; // What the windows of each project should still know, by its target
         std::string mNextPlaces; // Of the windows, for before the next frame
-        std::string mNewName; // Being typed for a layout
-        bool mIsNaming = false;
+        core::Data mLastScenes; // Which one each project had open, by its target
+        Asked mNaming;
+        Asked mUnsaved; // For what would lose changes
         bool mNeedsFirstLayout = false;
         bool mIsClosing = false;
     };

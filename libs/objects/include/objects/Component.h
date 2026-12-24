@@ -1,0 +1,115 @@
+#pragma once
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <engine/Mesh.h>
+
+#include "Object.h"
+#include "Property.h"
+
+namespace engine
+{
+    class Frustum;
+    class Lighting;
+    class Loader;
+    struct View;
+}
+
+namespace objects
+{
+    class GameObject;
+
+    // For drawing with
+    struct Drawing
+    {
+        const engine::Lighting& lighting;
+        const engine::Frustum* pSeen = nullptr; // What can be seen, by whoever or whatever light it's for
+        const engine::View* pView = nullptr; // Null while it's only for shadows and such
+
+        // Whether any of a box might be, once the matrix has placed it in the world
+        [[nodiscard]] bool canSee(const engine::Box& box, const engine::Matrix& place) const;
+    };
+
+    enum class Touch
+    {
+        ENTERED,
+        LEFT
+    };
+
+    // One thing a GameObject is or does, such as a light, or a script of the game's own. Make a class from this with a TYPE
+    // and add it with AddComponent; then scene files and the editor know it by that name. See "Objects" in the README.
+    class Component : public Object
+    {
+    public:
+        // The name of the object it's on
+        const std::string& getName() const override;
+        GameObject& getObject() const;
+        // Off, it does nothing and isn't drawn
+        [[nodiscard]] bool isOn() const { return mIsOn; }
+        void setOn(bool isOn);
+        // Whether it's on, and so are its object and everything that's inside
+        [[nodiscard]] bool isInUse() const;
+
+        // Only while the game plays, so never in the editor's own scene. Once, before its first step, when all the others are there.
+        virtual void onStart() {}
+        // Once, before it goes or the game stops, if it was started
+        virtual void onStop() {}
+        virtual void onFixedUpdate(float /*dt*/) {}
+        virtual void onUpdate(float /*dt*/) {}
+        // When something comes into or out of a Body that's a trigger, for the components on both
+        virtual void onTouch(GameObject& /*other*/, Touch /*touch*/) {}
+
+        // These also happen in the editor, where nothing has started. As a scene is loaded, to have files read in the
+        // background:
+        virtual void onPrepare(engine::Loader& /*loader*/) {}
+        // Each frame, to put lights in, and then for what goes by all of them, such as a sky
+        virtual void onLight(engine::Lighting& /*lighting*/) {}
+        virtual void onLightAround(engine::Lighting& /*lighting*/, engine::Vector3 /*eye*/) {}
+        // For each picture that's needed, shadows too. Solid things first, then what goes behind or over them.
+        virtual void onDraw(const Drawing& /*drawing*/) {}
+        virtual void onDrawLast(const Drawing& /*drawing*/) {}
+
+        // How large it is, in its object's own space. False when there's nothing to see.
+        [[nodiscard]] virtual bool findBox(engine::Box& /*box*/) { return false; }
+        // Whether the code for it is missing, and this only keeps its values
+        [[nodiscard]] virtual bool isMissing() const { return false; }
+
+    private:
+        friend class GameObject;
+        friend class World;
+
+        GameObject* mpObject = nullptr;
+        bool mIsOn = true;
+        bool mHasStarted = false;
+        bool mIsGoing = false;
+    };
+
+    // A kind of component that objects can be given by its name
+    struct ComponentType
+    {
+        std::string name;
+        std::function<std::unique_ptr<Component>()> make;
+    };
+
+    // Every kind there is: the usual ones, then the game's own
+    const std::vector<ComponentType>& getComponentTypes();
+    const ComponentType* findComponentType(std::string_view name);
+    // Refused when there's one by that name
+    void addComponentType(ComponentType type);
+    // For the editor, which changes the game's code while it runs: takes away all but the first few
+    std::vector<ComponentType> takeComponentTypes(std::size_t kept);
+
+    // Adds a kind of component by being in one of the game's files: const objects::AddComponent<Spinner> ADDED;
+    template<typename T> class AddComponent
+    {
+    public:
+        AddComponent()
+        {
+            addComponentType({ T::TYPE, []() -> std::unique_ptr<Component> { return std::make_unique<T>(); } });
+        }
+    };
+}

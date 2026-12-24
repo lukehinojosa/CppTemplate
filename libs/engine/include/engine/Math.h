@@ -105,6 +105,8 @@ namespace engine
     Quaternion fromAxisAngle(Vector3 axis, float angle);
     // Turns about x, then y, then z
     Quaternion fromEuler(float x, float y, float z);
+    // Angles that give the same turn, with y no more than a quarter turn either way
+    Vector3 toEuler(Quaternion rotation);
     // The shortest turn that points one direction along another
     Quaternion fromTo(Vector3 from, Vector3 to);
     Quaternion normalize(Quaternion q);

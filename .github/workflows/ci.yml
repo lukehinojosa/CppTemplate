@@ -51,13 +51,13 @@ jobs:
       - name: Build with SDL3's graphics
         run: |
           cmake --preset release-vulkan -B build/sdl3 -DTEMPLATE_GRAPHICS=sdl3
-          cmake --build build/sdl3 --target app sandbox physics2d menus mist wind grass playground gallery platformer paths creature_garden creature_caves creature_studio echoes outdoors
+          cmake --build build/sdl3 --target app sandbox physics2d menus mist wind grass playground yard gallery platformer paths creature_garden creature_caves creature_studio echoes outdoors
 
       # Without precompiled headers, to find files that don't include everything they use
       - name: Build with OpenGL
         run: |
           cmake --preset release-vulkan -B build/opengl -DTEMPLATE_GRAPHICS=opengl -DTEMPLATE_PRECOMPILE=OFF
-          cmake --build build/opengl --target app sandbox physics2d menus mist wind grass playground gallery platformer paths creature_garden creature_caves creature_studio echoes outdoors
+          cmake --build build/opengl --target app sandbox physics2d menus mist wind grass playground yard gallery platformer paths creature_garden creature_caves creature_studio echoes outdoors
 
   windows:
     runs-on: windows-latest
@@ -115,7 +115,7 @@ jobs:
           {
               exit 1
           }
-          cmake --build --preset windows-release-opengl --target app sandbox physics2d menus mist wind grass playground gallery platformer paths creature_garden creature_caves creature_studio echoes outdoors
+          cmake --build --preset windows-release-opengl --target app sandbox physics2d menus mist wind grass playground yard gallery platformer paths creature_garden creature_caves creature_studio echoes outdoors
 
       - name: Run clang-tidy
         run: python tools/run_clang_tidy.py build/windows-release-vulkan --clang-tidy "C:/Program Files/LLVM/bin/clang-tidy.exe"

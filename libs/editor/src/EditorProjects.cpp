@@ -1,11 +1,16 @@
+#include <algorithm>
+#include <memory>
 #include <utility>
 
 #include <imgui.h>
 
 #include <core/Assert.h>
+#include <engine/Game.h>
 #include <engine/Storage.h>
 #include <engine/Tools.h>
+#include <objects/Camera.h>
 
+#include "ScenePreview.h"
 #include "editor/Editor.h"
 
 // Opening a project, building it, and swapping its code for a newer build
@@ -74,11 +79,17 @@ namespace editor
     void Editor::switchProject(const Project& project)
     {
         mPlayer.stop();
+        if (mpProject != nullptr)
+        {
+            mLastScenes.set(mpProject->target, mScene.getPath());
+        }
         removeGameWindows();
+        mPlayer.setPreview(nullptr);
+        mScene.setProject(project.folder, project.target);
         mCode.clear();
         mpProject = &project;
         showTitle();
-        const bool isLoaded = loadGame();
+        const bool isLoaded = !mCode.isOld(getLibrary(mWorkplace, project)) && loadGame();
         CORE_ASSERT(isLoaded == mCode.isLoaded());
         if (!isLoaded && !buildProject())
         {
@@ -101,7 +112,77 @@ namespace editor
         }
         addGameWindows();
         engine::logInfo("EDITOR: opened %s", mpProject->name.c_str());
+        if (!mScene.isOpen())
+        {
+            openLastScene();
+        }
         return true;
+    }
+
+    void Editor::openLastScene()
+    {
+        CORE_ASSERT(mpProject != nullptr);
+        CORE_ASSERT(!mScene.isOpen());
+        if (mScene.recover())
+        {
+            return;
+        }
+        const std::vector<std::string> scenes = OpenScene::findScenes(mpProject->folder);
+        const std::string last = mLastScenes.get(mpProject->target).getText();
+        const bool isThere = std::find(scenes.begin(), scenes.end(), last) != scenes.end();
+        const std::string path = isThere ? last : !scenes.empty() ? scenes.front() : std::string();
+        const Edits::Outcome opened = path.empty() ? Edits::Outcome(true) : mScene.open(path);
+        if (!opened.isOk())
+        {
+            engine::logWarning("EDITOR: %s", opened.getError().c_str());
+        }
+    }
+
+    Edits& Editor::getEdits()
+    {
+        objects::World* pPlayed = mPlayer.getWorld();
+        if (pPlayed != mPlayEdits.getWorld()) // The same objects are chosen in the game as in the scene it was made from
+        {
+            const Edits::Ids chosen = mPlayEdits.getWorld() != nullptr ? mPlayEdits.getChosen() : mScene.getEdits().getChosen();
+            mPlayEdits.setWorld(pPlayed);
+            (pPlayed != nullptr ? mPlayEdits : mScene.getEdits()).choose(chosen);
+        }
+        CORE_ASSERT(mPlayEdits.getWorld() == pPlayed);
+        return mPlayer.isPlaying() ? mPlayEdits : mScene.getEdits();
+    }
+
+    void Editor::updateScene()
+    {
+        mScene.update(ImGui::GetIO().DeltaTime);
+        if (!mPlayer.isPlaying())
+        {
+            mScene.lend(false);
+        }
+        showTitle();
+        const bool canShow = mScene.isOpen() && mCode.isLoaded() && mScene.getWorld().findComponent<objects::Camera>() != nullptr;
+        if (mPlayer.isPlaying() || !canShow)
+        {
+            mPlayer.setPreview(nullptr);
+            mShownVersion = -1;
+            return;
+        }
+        const int version = mScene.getWorld().getVersion();
+        if (mShownVersion < 0)
+        {
+            const auto makePreview = [this]() -> std::unique_ptr<engine::Game>
+            {
+                const engine::GameMaker makeGame = mCode.findGame();
+                const std::unique_ptr<engine::Game> pGame = makeGame != nullptr ? makeGame() : nullptr; // Only for its settings
+                return std::make_unique<ScenePreview>(pGame != nullptr ? pGame->getConfig() : engine::GameConfig(), mScene.getWorld());
+            };
+            mPlayer.setPreview(makePreview);
+        }
+        if (version != mShownVersion)
+        {
+            mPlayer.refreshPreview();
+        }
+        mShownVersion = version;
+        CORE_ASSERT(mShownVersion >= 0);
     }
 
     void Editor::takeBuild()
@@ -117,10 +198,15 @@ namespace editor
         }
         const bool wasPlaying = mPlayer.isPlaying();
         mPlayer.stop();
+        mPlayer.setPreview(nullptr);
+        mShownVersion = -1;
         removeGameWindows();
-        if (loadGame() && wasPlaying)
+        mScene.putAway();
+        const bool isLoaded = loadGame();
+        mScene.bringBack();
+        if (isLoaded && wasPlaying)
         {
-            mPlayer.start();
+            startPlaying();
         }
         CORE_ASSERT(mCode.isLoaded() || !mPlayer.isPlaying());
     }
@@ -174,8 +260,14 @@ namespace editor
 
     void Editor::showTitle()
     {
-        CORE_ASSERT(mpProject != nullptr);
-        mHost.setTitle(mpProject->name + " - Editor");
+        const std::string scene = mScene.isOpen() ? mScene.getName() + (mScene.isSaved() ? " - " : "* - ") : std::string();
+        const std::string title = scene + (mpProject != nullptr ? mpProject->name + " - Editor" : std::string("Editor"));
+        if (title != mShownTitle)
+        {
+            mHost.setTitle(title);
+            mShownTitle = title;
+        }
+        CORE_ASSERT(!mShownTitle.empty());
     }
 
     void Editor::drawProjectMenu()
@@ -197,6 +289,41 @@ namespace editor
                 }
             }
             ImGui::EndMenu();
+        }
+        drawSceneMenu();
+        ImGui::EndMenu();
+    }
+
+    void Editor::drawSceneMenu()
+    {
+        CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
+        ImGui::Separator();
+        if (ImGui::MenuItem("New Scene...", nullptr, false, mpProject != nullptr))
+        {
+            askName("New scene", "scene new");
+        }
+        if (!ImGui::BeginMenu("Open Scene", mpProject != nullptr))
+        {
+            return;
+        }
+        if (!CORE_ASSERT(mpProject != nullptr))
+        {
+            ImGui::EndMenu();
+            return;
+        }
+        const std::vector<std::string> scenes = OpenScene::findScenes(mpProject->folder);
+        for (const std::string& path : scenes)
+        {
+            if (ImGui::MenuItem(path.c_str(), nullptr, path == mScene.getPath()))
+            {
+                core::Data given = core::Data::makeGroup();
+                given.set("name", path);
+                use("scene open", given);
+            }
+        }
+        if (scenes.empty())
+        {
+            ImGui::TextDisabled("There are none yet");
         }
         ImGui::EndMenu();
     }

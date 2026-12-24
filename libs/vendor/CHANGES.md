@@ -67,7 +67,8 @@ mouse and the keyboard.
 
 **What:** the last line includes `rcore_standin.c`, a file of ours beside it. Between `BeginWindowStandIn` and
 `EndWindowStandIn`, raylib's own state says the window is only that part, and holds back keys, buttons and touches that
-aren't for the game. It uses the fields of `CORE` directly, so check it against a new release's. The include is marked
+aren't for the game. `KeepWindowOpen` forgets that the player asked to close the window, so the editor can ask about
+unsaved changes first. It uses the fields of `CORE` directly, so check it against a new release's. The include is marked
 `// CppTemplate`.
 
 ## raylib: `raylib/src/rmodels.c`

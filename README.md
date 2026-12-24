@@ -2,7 +2,7 @@
 
 A starting point for C++20 games and simulations that runs on Windows, Linux, Android (phones and the Quest), and in the browser, phones included. It comes with raylib rendering (realistic materials, lights and shadows, baked light, reflections, ray tracing, sky, terrain) and audio, background loading, saved games, translations, 2D tilemaps and sprites, animated menus with themes, Dear ImGui tools, Cyclone physics in 3D and 2D, game AI that finds its way over any surface, an event-driven game architecture, and netcode: TCP, UDP with LAN discovery, a WebSocket relay, and online lobbies that need no server, the last two working the same on desktop and web.
 
-**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; the playground example is a level to walk around; the gallery example shows off the graphics; the platformer example is a small 2D game; the paths example has characters finding their way about odd places; the creatures example has animals with any number of legs that work out their own steps; the caves example has the same animals in 2D, climbing about a cave; the echoes example has places to hear walls and echoes in; the outdoors example is a valley with wind, clouds, fog and skies to light it; the mist example has fog that sunlight and lamps fall through; the wind example has places to hear the wind in; and the unit tests cover acoustics, core, net, ai, engine, synth, ui, and both physics engines.
+**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; the playground example is a level to walk around; the gallery example shows off the graphics; the platformer example is a small 2D game; the paths example has characters finding their way about odd places; the creatures example has animals with any number of legs that work out their own steps; the caves example has the same animals in 2D, climbing about a cave; the echoes example has places to hear walls and echoes in; the outdoors example is a valley with wind, clouds, fog and skies to light it; the mist example has fog that sunlight and lamps fall through; the wind example has places to hear the wind in; the yard example is a scene made in the editor; and the unit tests cover acoustics, core, net, ai, engine, synth, ui, and both physics engines.
 
 ## Getting started
 
@@ -36,12 +36,14 @@ Windows 10/11, from the repo folder in File Explorer:
 | `examples/mist/` | Woods, a barn with gaps between its boards, a lane with lamps, a searchlight and a pond, to see fog and mist in at any time of day |
 | `examples/wind/` | Grass, a leafy wood, pines, reeds round a pond, wires on poles and a shed with gaps between its boards, to hear wind made up from the air |
 | `examples/grass/` | A field of grass with a path, a meadow and a fence, and sliders for how tall, dense, curved and dry it is, the wind and the time of day |
+| `examples/yard/` | A scene made of objects in the editor, with a few components of its own: crates drop onto a turntable, and pads light lamps |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
 | `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, tilemaps and sprites, saved games, translations, crash reports, fonts, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
 | `libs/editor/` | The editor: windows that dock, layouts, a console, and a view the game runs in, with a command line. See [The editor](#the-editor). |
 | `libs/renderer/` | Direct3D 12 and Vulkan drawing, through SDL3 or our own Vulkan code, unless `TEMPLATE_GRAPHICS` is `opengl` |
-| `libs/core/` | Events, components, memory pools, config, timers |
+| `libs/core/` | Events, memory pools, config, timers |
+| `libs/objects/` | Game objects made of components, and scenes of them that the editor opens. See [Objects](#objects). |
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
 | `libs/acoustics/` | How walls hold sounds back and what echoes off them, worked out by following rays. See [Walls and echoes](#walls-and-echoes). |
 | `libs/creatures/` | Creatures with any number of legs that work out how to walk, climb, jump and grab. See [Creatures](#creatures). |
@@ -317,6 +319,59 @@ showPhysics(gizmos, world); // Every collider, contact and trigger
 ```
 
 It can also draw a camera's view, lights and a model's bones.
+
+## Objects
+
+`libs/objects` makes a scene from game objects, each with a name, a place, others inside it, and components that say what it is and does. The [editor](#the-editor) makes and changes such scenes. A game needn't use them, and can have scenes of both kinds. `examples/yard` is made this way.
+
+```cpp
+getScenes().add<objects::WorldScene>("yard", "assets/yard.scene");
+getScenes().switchTo("yard");
+```
+
+| Component | What it's for |
+| --- | --- |
+| `Shape` | A box, ball, cylinder, cone or plane, with a colour, roughness and glow |
+| `Model` | A `.glb` or `.obj` file, read once however many show it |
+| `Light` | A bulb, spot, panel, tube or the sun |
+| `Sky` | Light from all around, the sky itself, and haze |
+| `Camera` | What the game sees from, being the first one that's on |
+| `Body` | Something physics moves, that stays still, or that's carried by its object. As a trigger it's solid to nothing. |
+| `Sound` | A file, heard from where it is |
+
+**A component of your own** is a class in the game. What `visit()` lists is in the Inspector, scene files, undo and the command line, with nothing more to write:
+
+```cpp
+#include <objects/Component.h>
+#include <objects/GameObject.h>
+
+class Spinner : public objects::Component
+{
+public:
+    static constexpr const char* TYPE = "Spinner"; // What scene files call it
+
+    void visit(objects::Properties& values) override
+    {
+        values("speed", mSpeed, { .help = "How far it turns each second", .unit = "degrees" });
+    }
+
+    void onFixedUpdate(float dt) override
+    {
+        getObject().setAngles(getObject().getAngles() + mSpeed * dt);
+    }
+
+private:
+    engine::Vector3 mSpeed = { 0.0f, 45.0f, 0.0f };
+};
+
+const objects::AddComponent<Spinner> SPINNER;
+```
+
+- Values can be numbers, flags, text, vectors, colours, enums with `.choices`, files with `.files`, lists of those, and an `objects::Reference<T>` to another object or component, which gives null once that has gone.
+- `onStart()` runs once when the game starts, or when it's added later, and `onStop()` before it goes. `onTouch()` tells both sides when something comes into or out of a trigger, including when it's deleted or turned off.
+- `getObject().get<T>()` finds a component beside it, and `getWorld()` everything else: `find("Barn/Lamp")`, `add()`, `copy()`, `remove()`, and `getPhysics()`. What's removed while components are running goes once they have.
+- `GameObject` and `Component` are both an `Object`, so each has an id that stays the same through saving, undo and playing.
+- A component whose code is missing keeps its values, so opening and saving a scene never loses them.
 
 ## Finding a way
 
@@ -712,8 +767,17 @@ On a computer, saving a file shows the change in the running game: models, level
 - Drag a window by its tab to put it beside another, in a tab with it, or by itself. The Layout menu saves where everything is under a name. Layouts are files in `.editor/layouts`, which Git leaves out, and every project shares them.
 - The Console has the game's log and its failed checks. The lines raylib writes for each file and mesh are under Options, "Show details".
 - Games run without VR there, and don't list settings for the window itself.
-- The Scene, Hierarchy, Inspector and Project windows only hold their places so far.
+- A game built before the engine was is built again before it opens, as it may no longer fit.
+- The Scene and Project windows only hold their places so far.
 - It needs `TEMPLATE_GRAPHICS` to be `vulkan` or `sdl3`, and `TEMPLATE_NET_SOCKETS`. `-DTEMPLATE_BUILD_EDITOR=OFF` leaves it out.
+
+**Scenes** are the `.scene` files in a project's `assets/`, made of [objects](#objects). File has New, Open and Save (Ctrl+S). While nothing plays, the Game window shows the open scene through its camera.
+
+- The **Hierarchy** lists the objects. Click to choose one, with Ctrl or Shift for several, and drag them onto another to put them inside it, or between two. F2 renames, Ctrl+D copies, Delete deletes, and **+** adds more. Its search finds names and components.
+- The **Inspector** changes what's chosen, all of them at once when there are several. It leaves out what makes no difference, such as the angle of a light that isn't a spot.
+- Ctrl+Z and Ctrl+Y undo and redo everything done to a scene, however it was done.
+- Play starts with the scene as it is, saved or not. The same windows then show the game's own objects, and what's changed there is gone when it stops.
+- Changes that aren't saved are copied to `.editor/unsaved` every few seconds, and are there again if the editor crashes. It asks before giving them up, and commands need `--discard`.
 
 **A window of your own** is a class that draws with ImGui. Add its file in the game's `CMakeLists.txt` with `template_add_editor_windows(mygame editor/MusicWindow.cpp)`, which its own program leaves out:
 
@@ -773,7 +837,8 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - It waits for what takes a while: `play start` until the game runs, `project build` until the new code is in, with the compiler's errors if it isn't. `--no-wait` doesn't, and `--timeout 20` gives up waiting after 20 seconds instead of 300, while the editor carries on.
 - `engine editor status` answers at once even while the editor is busy, and says for how long it has been.
 - `--json` gives answers for programs to read.
-- `play start --paused` and then `play step --count 60` moves a game on by exactly as much each time.
+- `object set Lamp Light.intensity 4` changes a scene, and `object get Lamp` says all about an object. Objects go by name, by path such as `Barn/Lamp`, or by id, and without one it's what's chosen. `object`, `component`, `scene` and `edit` list the rest.
+- `play start --paused`, which holds the game after its first frame, and then `play step --count 60` moves a game on by exactly as much each time.
 
 | Exit code | Meaning |
 | --- | --- |

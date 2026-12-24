@@ -1,0 +1,683 @@
+{
+  "format": 1,
+  "objects": [
+    {
+      "id": "800db06a6665",
+      "name": "Camera",
+      "active": true,
+      "position": [6.2, 3.6, 7.4],
+      "turn": [-17.0, 40.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Camera",
+          "id": "3e8836d56b71",
+          "on": true,
+          "values": {
+            "fieldOfView": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "9a771bfe6b28",
+      "name": "Sun",
+      "active": true,
+      "position": [0.0, 12.0, 0.0],
+      "turn": [-16.0, 205.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Light",
+          "id": "4f4ace56a5f3",
+          "on": true,
+          "values": {
+            "kind": "sun",
+            "color": "#ffecce",
+            "intensity": 1.0,
+            "range": 15.0,
+            "angle": 30.0,
+            "softEdge": 10.0,
+            "area": [1.0, 1.0],
+            "size": 0.05,
+            "sunSize": 0.8,
+            "castsShadows": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "9de1638d62c5",
+      "name": "Sky",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Sky",
+          "id": "eb7cd1a0add6",
+          "on": true,
+          "values": {
+            "look": "air",
+            "brightness": 1.0,
+            "stars": 1.0,
+            "haze": 600.0,
+            "hazeHeight": 30.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "ceccd492a8c7",
+      "name": "Ground",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [120.0, 1.0, 120.0],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "a01504bb7edf",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#7d8a63",
+            "roughness": 0.95,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "e47cc0d6f46e",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box",
+            "fits": true,
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 1.0,
+            "trigger": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "e438d8019757",
+      "name": "Turntable",
+      "active": true,
+      "position": [0.0, 0.15, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [4.0, 0.3, 4.0],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "807565604090",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#8c8f96",
+            "roughness": 0.35,
+            "metalness": 0.8,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "a67e457a4b38",
+          "on": true,
+          "values": {
+            "kind": "carried",
+            "form": "box",
+            "fits": true,
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 1.0,
+            "trigger": false
+          }
+        },
+        {
+          "type": "Spinner",
+          "id": "f92b927871d6",
+          "on": true,
+          "values": {
+            "speed": [0.0, 30.0, 0.0]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ced89a6657c9",
+      "name": "Sweeper",
+      "active": true,
+      "position": [0.0, 0.7, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [5.0, 0.25, 0.25],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "94172f710bb0",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#c8452f",
+            "roughness": 0.6,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "5394806b8c62",
+          "on": true,
+          "values": {
+            "kind": "carried",
+            "form": "box",
+            "fits": true,
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 1.0,
+            "trigger": false
+          }
+        },
+        {
+          "type": "Spinner",
+          "id": "99c25a66be6d",
+          "on": true,
+          "values": {
+            "speed": [0.0, -50.0, 0.0]
+          }
+        }
+      ]
+    },
+    {
+      "id": "dc0caaea424b",
+      "name": "Dropper",
+      "active": true,
+      "position": [0.0, 6.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Dropper",
+          "id": "ca6053f8d6a4",
+          "on": true,
+          "values": {
+            "thing": "e7f643de2639",
+            "seconds": 1.5,
+            "most": 30,
+            "spread": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "id": "e7f643de2639",
+      "name": "Crate",
+      "active": false,
+      "position": [0.0, 6.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.6, 0.6, 0.6],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "76a0062238a1",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#b0814c",
+            "roughness": 0.6,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "3546891ed8c6",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "box",
+            "fits": true,
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 8.0,
+            "trigger": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "b8429c50e81c",
+      "name": "Pads",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": []
+    },
+    {
+      "id": "450412299918",
+      "parent": "b8429c50e81c",
+      "name": "Post1",
+      "active": true,
+      "position": [-3.0, 0.0, -3.6],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": []
+    },
+    {
+      "id": "9c42627e6855",
+      "parent": "450412299918",
+      "name": "Pole",
+      "active": true,
+      "position": [0.0, 1.3, -0.9],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.12, 2.6, 0.12],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "d84139319733",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#33363b",
+            "roughness": 0.6,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "44f6c3a8778c",
+      "parent": "450412299918",
+      "name": "Lamp",
+      "active": true,
+      "position": [0.0, 2.7, -0.9],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.35, 0.35, 0.35],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "e04cb4da8795",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#c8c8c8",
+            "roughness": 0.6,
+            "metalness": 0.0,
+            "glow": "#ffb765",
+            "glowStrength": 1.5,
+            "castsShadow": false
+          }
+        },
+        {
+          "type": "Light",
+          "id": "ed20b09ee5d9",
+          "on": true,
+          "values": {
+            "kind": "point",
+            "color": "#ffb765",
+            "intensity": 6.0,
+            "range": 9.0,
+            "angle": 30.0,
+            "softEdge": 10.0,
+            "area": [1.0, 1.0],
+            "size": 0.05,
+            "sunSize": 0.5,
+            "castsShadows": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "0e31bd8cc194",
+      "parent": "450412299918",
+      "name": "Plate",
+      "active": true,
+      "position": [0.0, 0.02, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [2.0, 0.04, 1.4],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "220754b8a2ba",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#454a52",
+            "roughness": 0.6,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "22247768e77e",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box",
+            "fits": false,
+            "size": [1.0, 40.0, 1.0],
+            "middle": [0.0, 20.0, 0.0],
+            "mass": 1.0,
+            "trigger": true
+          }
+        },
+        {
+          "type": "Pad",
+          "id": "b545632035f2",
+          "on": true,
+          "values": {
+            "light": "ed20b09ee5d9",
+            "lit": "#ffaa46"
+          }
+        }
+      ]
+    },
+    {
+      "id": "56afc5179791",
+      "parent": "b8429c50e81c",
+      "name": "Post2",
+      "active": true,
+      "position": [0.0, 0.0, -3.6],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": []
+    },
+    {
+      "id": "ed86b67d2ad0",
+      "parent": "56afc5179791",
+      "name": "Pole",
+      "active": true,
+      "position": [0.0, 1.3, -0.9],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.12, 2.6, 0.12],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "2df43bfb8ef7",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#33363b",
+            "roughness": 0.6,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "fd22a7e800c1",
+      "parent": "56afc5179791",
+      "name": "Lamp",
+      "active": true,
+      "position": [0.0, 2.7, -0.9],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.35, 0.35, 0.35],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "218b673c8428",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#c8c8c8",
+            "roughness": 0.6,
+            "metalness": 0.0,
+            "glow": "#ffb765",
+            "glowStrength": 1.5,
+            "castsShadow": false
+          }
+        },
+        {
+          "type": "Light",
+          "id": "2c8158251665",
+          "on": true,
+          "values": {
+            "kind": "point",
+            "color": "#ffb765",
+            "intensity": 6.0,
+            "range": 9.0,
+            "angle": 30.0,
+            "softEdge": 10.0,
+            "area": [1.0, 1.0],
+            "size": 0.05,
+            "sunSize": 0.5,
+            "castsShadows": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "092892930585",
+      "parent": "56afc5179791",
+      "name": "Plate",
+      "active": true,
+      "position": [0.0, 0.02, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [2.0, 0.04, 1.4],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "60774e3d5ed0",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#454a52",
+            "roughness": 0.6,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "707d7f398553",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box",
+            "fits": false,
+            "size": [1.0, 40.0, 1.0],
+            "middle": [0.0, 20.0, 0.0],
+            "mass": 1.0,
+            "trigger": true
+          }
+        },
+        {
+          "type": "Pad",
+          "id": "1685b9cc5197",
+          "on": true,
+          "values": {
+            "light": "2c8158251665",
+            "lit": "#ffaa46"
+          }
+        }
+      ]
+    },
+    {
+      "id": "aaa484535393",
+      "parent": "b8429c50e81c",
+      "name": "Post3",
+      "active": true,
+      "position": [3.0, 0.0, -3.6],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": []
+    },
+    {
+      "id": "9b3c7a1fa306",
+      "parent": "aaa484535393",
+      "name": "Pole",
+      "active": true,
+      "position": [0.0, 1.3, -0.9],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.12, 2.6, 0.12],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "ca0bb0647b13",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#33363b",
+            "roughness": 0.6,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "5c18fab2c0f3",
+      "parent": "aaa484535393",
+      "name": "Lamp",
+      "active": true,
+      "position": [0.0, 2.7, -0.9],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.35, 0.35, 0.35],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "5732890b9e40",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#c8c8c8",
+            "roughness": 0.6,
+            "metalness": 0.0,
+            "glow": "#ffb765",
+            "glowStrength": 1.5,
+            "castsShadow": false
+          }
+        },
+        {
+          "type": "Light",
+          "id": "7fb2c92853b8",
+          "on": true,
+          "values": {
+            "kind": "point",
+            "color": "#ffb765",
+            "intensity": 6.0,
+            "range": 9.0,
+            "angle": 30.0,
+            "softEdge": 10.0,
+            "area": [1.0, 1.0],
+            "size": 0.05,
+            "sunSize": 0.5,
+            "castsShadows": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "f78a24c7080a",
+      "parent": "aaa484535393",
+      "name": "Plate",
+      "active": true,
+      "position": [0.0, 0.02, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [2.0, 0.04, 1.4],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "635a1ffe6566",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#454a52",
+            "roughness": 0.6,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "48571bb5a901",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box",
+            "fits": false,
+            "size": [1.0, 40.0, 1.0],
+            "middle": [0.0, 20.0, 0.0],
+            "mass": 1.0,
+            "trigger": true
+          }
+        },
+        {
+          "type": "Pad",
+          "id": "2ade3bc2e7bb",
+          "on": true,
+          "values": {
+            "light": "7fb2c92853b8",
+            "lit": "#ffaa46"
+          }
+        }
+      ]
+    },
+    {
+      "id": "90f188199b12",
+      "name": "Wall",
+      "active": true,
+      "position": [0.0, 0.6, -5.5],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [12.0, 1.2, 0.3],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "6befe4f06fe8",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#9a6a55",
+            "roughness": 0.6,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "a9066d8c306a",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box",
+            "fits": true,
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 1.0,
+            "trigger": false
+          }
+        }
+      ]
+    }
+  ]
+}

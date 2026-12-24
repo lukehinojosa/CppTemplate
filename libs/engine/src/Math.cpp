@@ -39,6 +39,20 @@ namespace engine
         return fromAxisAngle({ 0.0f, 0.0f, 1.0f }, z) * fromAxisAngle({ 0.0f, 1.0f, 0.0f }, y) * fromAxisAngle({ 1.0f, 0.0f, 0.0f }, x);
     }
 
+    Vector3 toEuler(Quaternion rotation)
+    {
+        constexpr float STRAIGHT_UP = 0.99999f;
+        const Quaternion q = normalize(rotation);
+        const float rise = 2.0f * (q.w * q.y - q.z * q.x);
+        CORE_ASSERT(std::isfinite(rise));
+        if (std::abs(rise) > STRAIGHT_UP) // There x and z turn about the same line, so one of them can do for both
+        {
+            return { 2.0f * std::atan2(q.x, q.w), std::copysign(std::numbers::pi_v<float> / 2.0f, rise), 0.0f };
+        }
+        return { std::atan2(2.0f * (q.w * q.x + q.y * q.z), 1.0f - 2.0f * (q.x * q.x + q.y * q.y)), std::asin(rise),
+                 std::atan2(2.0f * (q.w * q.z + q.x * q.y), 1.0f - 2.0f * (q.y * q.y + q.z * q.z)) };
+    }
+
     Quaternion fromTo(Vector3 from, Vector3 to)
     {
         const Vector3 start = normalize(from);

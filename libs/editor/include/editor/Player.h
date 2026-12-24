@@ -35,6 +35,12 @@ namespace editor
         [[nodiscard]] bool isStepping() const { return mStepsDue > 0; }
         void setMuted(bool isMuted);
 
+        // What to show while nothing plays, or null for nothing
+        void setPreview(engine::GameMaker makePreview);
+        // It's only drawn again for a moment after this, as nothing in it moves
+        void refreshPreview();
+        [[nodiscard]] bool isPreviewing() const { return mIsPreview; }
+
         // Once a frame, between those of the window
         void update(const engine::GameArea& area);
 
@@ -43,13 +49,22 @@ namespace editor
         [[nodiscard]] bool isPaused() const { return mState == State::PAUSED; }
         [[nodiscard]] bool isMuted() const { return mIsMuted; }
         const engine::HostedGame& getGame() const { return mGame; }
+        // Of the scene that's playing, or null
+        objects::World* getWorld() const { return mIsPreview ? nullptr : mGame.getWorld(); }
 
     private:
+        void updatePreview(const engine::GameArea& area);
+        void stopPreview();
+
         GameFinder mFindGame;
+        engine::GameMaker mMakePreview;
         engine::HostedGame mGame;
         State mState = State::STOPPED;
         int mFramesToStart = 0;
         int mStepsDue = 0;
+        int mPreviewFrames = 0; // Still to be drawn
+        engine::GameArea mPreviewArea; // It was drawn for
+        bool mIsPreview = false; // Whether that's what is hosted
         bool mStartsPaused = false;
         bool mIsMuted = false;
     };

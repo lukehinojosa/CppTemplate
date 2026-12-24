@@ -1,0 +1,42 @@
+#pragma once
+
+#include <engine/Lighting.h>
+#include <engine/Quality.h>
+#include <engine/View.h>
+
+namespace objects
+{
+    class World;
+
+    // Draws a World with light and shadows. WorldScene has one, and so does anything else that shows one.
+    class WorldView
+    {
+    public:
+        // What's about to be drawn, as the game has it
+        struct Frame
+        {
+            const engine::Quality& quality;
+            engine::View main; // See Game::getMainView() and those beside it
+            engine::View whole;
+            engine::ViewList drawn;
+        };
+
+        // After the window opens
+        void load(const engine::Quality& quality);
+        void unload();
+
+        // Once a frame in onRenderOffscreen(): lights, shadows and so on
+        void prepare(const World& world, const Frame& frame);
+        // In onDraw3D()
+        void draw(const World& world, const engine::View& view);
+
+        // For what World doesn't cover. Its sun, lights and fog are filled in again each frame.
+        engine::Lighting& getLighting() { return mLighting; }
+
+    private:
+        void drawSolids(const World& world) const;
+
+        engine::Lighting mLighting;
+        bool mIsLoaded = false;
+    };
+}

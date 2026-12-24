@@ -14,6 +14,11 @@ namespace core
     class CallbackManager;
 }
 
+namespace objects
+{
+    class World;
+}
+
 namespace engine
 {
     class AudioManager;
@@ -86,6 +91,9 @@ namespace engine
         // An overlay, such as a pause menu, leaves the scenes under it drawn though not updated
         [[nodiscard]] virtual bool isOverlay() const { return false; }
 
+        // The objects it's made of, for the editor to look into, or null when it isn't made of any; see objects::WorldScene
+        virtual objects::World* getWorld() { return nullptr; }
+
         const std::string& getName() const { return mName; }
         [[nodiscard]] bool isLoaded() const { return mLoaded; }
 
@@ -131,6 +139,10 @@ namespace engine
         void pop() const;
         Camera3D& getCamera() const;
         const View& getView() const;
+        // See those in Game
+        View getMainView() const;
+        View getWholeView() const;
+        ViewList getDrawnViews() const;
         InputSystem& getInput() const;
         Headset& getHeadset() const;
         AudioManager& getAudio() const;

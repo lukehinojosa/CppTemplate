@@ -1,0 +1,50 @@
+#include "ScenePreview.h"
+
+#include <utility>
+
+#include <core/Assert.h>
+#include <objects/Camera.h>
+#include <objects/World.h>
+
+namespace editor
+{
+    namespace
+    {
+        engine::GameConfig quieten(engine::GameConfig config)
+        {
+            config.audio = false;
+            config.vr = false;
+            config.keepsSettings = false;
+            return config;
+        }
+    }
+
+    ScenePreview::ScenePreview(engine::GameConfig config, const objects::World& world) : engine::Game(quieten(std::move(config))), mWorld(world)
+    {
+    }
+
+    void ScenePreview::onInit()
+    {
+        mView.load(getQuality());
+    }
+
+    void ScenePreview::onShutdown()
+    {
+        mView.unload();
+    }
+
+    void ScenePreview::onRenderOffscreen()
+    {
+        if (const objects::Camera* pCamera = mWorld.findComponent<objects::Camera>())
+        {
+            pCamera->aim(getCamera());
+        }
+        CORE_ASSERT(!mWorld.isPlaying());
+        mView.prepare(mWorld, { getQuality(), getMainView(), getWholeView(), getDrawnViews() });
+    }
+
+    void ScenePreview::onDraw3D()
+    {
+        mView.draw(mWorld, getView());
+    }
+}

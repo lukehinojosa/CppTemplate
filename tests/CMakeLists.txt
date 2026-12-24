@@ -62,9 +62,10 @@ add_executable(tests
     ShadowLampTests.cpp
     ShadowPagesTests.cpp
     BlockerTests.cpp
+    ObjectTests.cpp
 )
 # raylib is only here to compare our maths and keys with its own
-target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai acoustics engine synth ui creatures creatures2d raylib doctest::doctest)
+target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai acoustics engine synth ui creatures creatures2d objects raylib doctest::doctest)
 template_set_warnings(tests)
 template_precompile(tests)
 # To check the smooth skin as it's made, before its limbs are folded back
@@ -73,6 +74,7 @@ target_include_directories(tests PRIVATE ${CMAKE_SOURCE_DIR}/libs/creatures/src)
 if(TARGET editor_parts)
     target_sources(tests PRIVATE
         CommandLineTests.cpp
+        EditorSceneTests.cpp
         EditorTests.cpp
     )
     target_link_libraries(tests PRIVATE editor_parts)

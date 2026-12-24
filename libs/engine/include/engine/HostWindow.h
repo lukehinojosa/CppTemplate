@@ -30,6 +30,8 @@ namespace engine
         void setTitle(const std::string& title);
         // Whether the player has asked for that
         [[nodiscard]] bool isClosing() const;
+        // Forgets that they did, such as to ask them about something first
+        void stayOpen();
 
         void beginFrame();
         // If it's given somewhere to put one, with a picture of all that the window shows

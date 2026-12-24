@@ -1,7 +1,6 @@
 #include "ConsoleWindow.h"
 
 #include <algorithm>
-#include <cctype>
 #include <unordered_map>
 
 #include <IconsFontAwesome6.h>
@@ -11,6 +10,7 @@
 #include <core/Assert.h>
 
 #include "Look.h"
+#include "Text.h"
 #include "editor/Editor.h"
 
 namespace editor
@@ -32,12 +32,6 @@ namespace editor
                 case engine::LogLevel::DETAIL: break;
             }
             return ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
-        }
-
-        bool hasText(const std::string& text, const std::string& wanted)
-        {
-            const auto isSame = [](char a, char b) { return std::tolower((unsigned char)a) == std::tolower((unsigned char)b); };
-            return std::search(text.begin(), text.end(), wanted.begin(), wanted.end(), isSame) != text.end();
         }
     }
 

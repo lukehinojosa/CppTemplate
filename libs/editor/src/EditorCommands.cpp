@@ -24,8 +24,14 @@ namespace editor
         };
         const auto finishQuit = [](const core::Data&) -> std::optional<Outcome> { return std::nullopt; }; // See stopListening()
         mCommands.add({ .name = "editor status", .help = "Says which project is open and whether it's running", .run = status });
+        addSceneCommands();
         addProjectCommands();
-        mCommands.add({ .name = "editor quit", .help = "Closes the editor", .run = quit, .menu = "File/Quit", .startsSection = true, .finish = finishQuit });
+        const Argument discard = { "discard", "whether to give up changes that aren't saved", false, Argument::Kind::FLAG };
+        mCommands.add({ .name = "editor quit", .help = "Closes the editor", .run = quit, .arguments = { discard }, .menu = "File/Quit", .startsSection = true, .finish = finishQuit, .losesChanges = true });
+        addEditCommands();
+        addObjectCommands();
+        addChosenCommands();
+        addComponentCommands();
         addPlayCommands();
         addWindowCommands();
         addLayoutCommands();
@@ -40,12 +46,26 @@ namespace editor
         data.set("ready", mCode.isLoaded());
         data.set("building", mBuilder.isBuilding());
         data.set("state", getName(mPlayer.getState()));
-        data.set("scene", mPlayer.getGame().getSceneName());
+        data.set("scene", mPlayer.isPlaying() ? mPlayer.getGame().getSceneName() : std::string());
+        data.set("open", mScene.getPath());
+        data.set("saved", mScene.isSaved());
         data.set("warnings", mLog.getCount(engine::LogLevel::WARNING));
         data.set("errors", mLog.getCount(engine::LogLevel::FAILURE));
         CORE_ASSERT(data.get("project").getText().empty() == (mpProject == nullptr));
         CORE_ASSERT(data.has("state"));
         return data;
+    }
+
+    void Editor::startPlaying()
+    {
+        if (mPlayer.isPlaying())
+        {
+            return;
+        }
+        mScene.keepCopy(); // As the game might crash, and the editor with it
+        mScene.lend(true);
+        mPlayer.start();
+        CORE_ASSERT(mPlayer.isPlaying());
     }
 
     std::optional<Outcome> Editor::finishBuild(bool isOnlyOpening) const
@@ -89,10 +109,11 @@ namespace editor
             }
             return projects;
         };
+        const Argument discard = { "discard", "whether to give up changes to the scene that aren't saved", false, Argument::Kind::FLAG };
         const auto finishOpen = [this](const core::Data&) { return finishBuild(true); };
         const auto finish = [this](const core::Data&) { return finishBuild(false); };
         const auto canBuild = [this]() { return mpProject != nullptr && !mBuilder.isBuilding(); };
-        mCommands.add({ .name = "project open", .help = "Opens a project, building it first if it never was", .run = open, .arguments = { { "name", "the project's, such as sandbox" } }, .finish = finishOpen });
+        mCommands.add({ .name = "project open", .help = "Opens a project, building it first if it never was", .run = open, .arguments = { { "name", "the project's, such as sandbox" }, discard }, .finish = finishOpen, .losesChanges = true });
         mCommands.add({ .name = "project list", .help = "Lists the projects that can be opened", .run = list });
         mCommands.add({ .name = "project build",
                         .help = "Builds the open project and swaps in the new code, starting the game again if it was playing",
@@ -111,7 +132,7 @@ namespace editor
         const auto isPlaying = [this]() { return mPlayer.isPlaying(); };
         const auto start = [this](const core::Data& given) -> Outcome
         {
-            mPlayer.start();
+            startPlaying();
             mPlayer.setPaused(given.get("paused").getFlag(mPlayer.isPaused()));
             return core::Data(getName(mPlayer.getState()));
         };
@@ -130,13 +151,13 @@ namespace editor
         };
         const auto toggle = [this](const core::Data&) -> Outcome
         {
-            mPlayer.isPlaying() ? mPlayer.stop() : mPlayer.start();
+            mPlayer.isPlaying() ? mPlayer.stop() : startPlaying();
             return core::Data(getName(mPlayer.getState()));
         };
         mCommands.add({ .name = "play start",
                         .help = "Starts the game",
                         .run = start,
-                        .arguments = { { "paused", "whether to hold it before its first frame", false, Argument::Kind::FLAG } },
+                        .arguments = { { "paused", "whether to hold it after its first frame", false, Argument::Kind::FLAG } },
                         .finish = finishStart,
                         .canRun = canPlay });
         mCommands.add({ .name = "play stop", .help = "Stops the game", .run = stop, .canRun = isPlaying });

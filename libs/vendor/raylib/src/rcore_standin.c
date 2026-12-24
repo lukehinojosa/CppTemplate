@@ -150,3 +150,8 @@ float GetWindowStandInScale(void)
 {
     return standIn.isOn? CORE.Input.Mouse.scale.x : 1.0f;
 }
+
+void KeepWindowOpen(void)
+{
+    CORE.Window.shouldClose = false;
+}

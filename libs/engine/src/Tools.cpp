@@ -69,6 +69,11 @@ namespace engine
         va_end(values);
     }
 
+    bool isWindowOpen()
+    {
+        return IsWindowReady();
+    }
+
     int getWindowWidth()
     {
         return GetScreenWidth();

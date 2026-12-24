@@ -21,6 +21,21 @@ namespace engine
         return mpGame->getView();
     }
 
+    View Scene::getMainView() const
+    {
+        return mpGame->getMainView();
+    }
+
+    View Scene::getWholeView() const
+    {
+        return mpGame->getWholeView();
+    }
+
+    ViewList Scene::getDrawnViews() const
+    {
+        return mpGame->getDrawnViews();
+    }
+
     InputSystem& Scene::getInput() const
     {
         return mpGame->getInput();

@@ -49,6 +49,8 @@ namespace editor
         std::function<std::optional<core::Result<core::Data>>(const core::Data& started)> finish{};
         std::function<bool()> canRun{}; // Always, without one
         std::function<bool()> isOn{}; // For a tick beside it
+        bool worksWhileTyping = false; // Whether its shortcut does while something is being typed, as Delete mustn't
+        bool losesChanges = false; // To the open scene, so it's refused while there are any unless it's given a "discard" flag
     };
 
     // What someone typed, once it has been made sense of

@@ -60,8 +60,13 @@ namespace editor
             mListener.answer(request.id, Listener::OK, request.isForProgram ? order.list : core::Data(order.help));
             return;
         }
-        const core::Result<core::Data> result = mCommands.run(order.command, order.given);
         const Command* pCommand = mCommands.find(order.command);
+        if (pCommand != nullptr && losesChanges(*pCommand, order.given))
+        {
+            mListener.answer(request.id, Listener::FAILED, mScene.getName() + " has changes that aren't saved. Save them with \"scene save\", or give them up with --discard");
+            return;
+        }
+        const core::Result<core::Data> result = mCommands.run(order.command, order.given);
         if (result.isOk() && pCommand != nullptr && pCommand->finish != nullptr && request.isWaiting)
         {
             mUnfinished.push_back({ request.id, order.command, result.getValue() });

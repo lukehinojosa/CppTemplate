@@ -11,6 +11,7 @@
 
 #include "Platform.h"
 #include "ToolLook.h"
+#include "WindowStandIn.h"
 #include "engine/CrashReports.h"
 #include "engine/Touch.h"
 
@@ -102,6 +103,13 @@ namespace engine
     bool HostWindow::isClosing() const
     {
         return WindowShouldClose();
+    }
+
+    void HostWindow::stayOpen()
+    {
+        CORE_ASSERT(mIsOpen);
+        KeepWindowOpen();
+        CORE_ASSERT(!isClosing());
     }
 
     void HostWindow::beginFrame()

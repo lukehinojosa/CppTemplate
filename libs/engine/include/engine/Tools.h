@@ -18,6 +18,7 @@ namespace engine
     void logWarning(const char* pFormat, ...);
 
     // In pixels
+    [[nodiscard]] bool isWindowOpen();
     int getWindowWidth();
     int getWindowHeight();
     int getFps();

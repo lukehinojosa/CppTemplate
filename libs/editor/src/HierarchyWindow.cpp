@@ -1,0 +1,460 @@
+#include "HierarchyWindow.h"
+
+#include <algorithm>
+#include <array>
+#include <utility>
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
+
+#include <core/Assert.h>
+#include <engine/Tools.h>
+
+#include "Look.h"
+#include "Text.h"
+#include "ValueEditor.h"
+#include "editor/Editor.h"
+
+namespace editor
+{
+    using objects::GameObject;
+
+    namespace
+    {
+        // What can be added from the menu, and what it's made of
+        struct Kind
+        {
+            const char* pName = nullptr;
+            const char* pComponent = nullptr;
+            const char* pValue = nullptr; // Of that, to begin with
+            const char* pTo = nullptr;
+        };
+
+        constexpr std::array<Kind, 12> KINDS = { {
+            { "Empty" },
+            { "Box", "Shape" },
+            { "Ball", "Shape", "form", "ball" },
+            { "Cylinder", "Shape", "form", "cylinder" },
+            { "Cone", "Shape", "form", "cone" },
+            { "Plane", "Shape", "form", "plane" },
+            { "Model", "Model" },
+            { "Light", "Light" },
+            { "Sun", "Light", "kind", "sun" },
+            { "Sky", "Sky" },
+            { "Camera", "Camera" },
+            { "Sound", "Sound" },
+        } };
+
+        const char* getIcon(const GameObject& object)
+        {
+            constexpr std::array<std::pair<const char*, const char*>, 6> ICONS = { { { "Camera", ICON_FA_VIDEO }, { "Light", ICON_FA_LIGHTBULB }, { "Sky", ICON_FA_CLOUD }, { "Sound", ICON_FA_VOLUME_HIGH }, { "Model", ICON_FA_CUBES }, { "Shape", ICON_FA_CUBE } } };
+            for (const std::pair<const char*, const char*>& icon : ICONS)
+            {
+                CORE_ASSERT(icon.second != nullptr);
+                if (object.find(icon.first) != nullptr)
+                {
+                    return icon.second;
+                }
+            }
+            return object.getComponents().empty() ? ICON_FA_FOLDER : ICON_FA_GEAR;
+        }
+    }
+
+    HierarchyWindow::HierarchyWindow() : Window("Hierarchy", "Hierarchy")
+    {
+    }
+
+    void HierarchyWindow::onCommands(Commands& commands)
+    {
+        const auto rename = [this](const core::Data& /*given*/) -> core::Result<core::Data>
+        {
+            Edits& edits = getEditor().getEdits();
+            const GameObject* pObject = !edits.getChosen().empty() ? edits.find(edits.getChosen().back()) : nullptr;
+            if (pObject == nullptr)
+            {
+                return core::Result<core::Data>::failure("nothing is chosen");
+            }
+            mRenamed = pObject->getId();
+            mNewName = pObject->getName();
+            mIsRenameNew = true;
+            getEditor().show(*this);
+            return core::Data();
+        };
+        commands.add({ .name = "object rename", .help = "Lets a new name be typed in the Hierarchy for what's chosen; \"object set Lamp name Lantern\" gives it one", .run = rename, .menu = "Edit/Rename", .shortcut = ImGuiKey_F2 });
+        CORE_ASSERT(commands.find("object rename") != nullptr);
+    }
+
+    void HierarchyWindow::onDraw()
+    {
+        Edits& edits = getEditor().getEdits();
+        if (edits.getWorld() == nullptr)
+        {
+            drawNothing();
+            return;
+        }
+        drawBar(edits);
+        if (ImGui::BeginChild("##rows"))
+        {
+            reveal(edits);
+            findRows(*edits.getWorld());
+            drawRows(edits);
+        }
+        ImGui::EndChild();
+        grantWish(edits);
+        CORE_ASSERT(mWish.command.empty());
+    }
+
+    void HierarchyWindow::drawNothing()
+    {
+        const Player& player = getEditor().getPlayer();
+        const bool isStarting = player.getState() == Player::State::STARTING;
+        CORE_ASSERT(player.isPlaying() || getEditor().getEdits().getWorld() == nullptr);
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", isStarting ? "Starting..." : "This scene of the game isn't made of objects, so there's nothing to list.");
+        ImGui::PopStyleColor();
+    }
+
+    void HierarchyWindow::drawBar(Edits& edits)
+    {
+        OpenScene& scene = getEditor().getScene();
+        const bool isPlaying = getEditor().getPlayer().isPlaying();
+        CORE_ASSERT(edits.getWorld() != nullptr);
+        ImGui::BeginDisabled(!isPlaying && !scene.isOpen());
+        if (ImGui::Button(ICON_FA_PLUS))
+        {
+            ImGui::OpenPopup("##add");
+        }
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("Add an object");
+        if (ImGui::BeginPopup("##add"))
+        {
+            drawAddMenu(objects::Id());
+            ImGui::EndPopup();
+        }
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(-1.0f);
+        ImGui::InputTextWithHint("##search", ICON_FA_MAGNIFYING_GLASS "  Search by name or component", &mSearch);
+        if (isPlaying)
+        {
+            ImGui::TextColored(PLAYING_COLOR, "The game's own, until it stops");
+        }
+        else if (!scene.isOpen())
+        {
+            const bool hasProject = getEditor().getProject() != nullptr;
+            ImGui::TextDisabled("%s", hasProject ? "There's no scene open" : "There's no project open");
+            if (hasProject && ImGui::Button("New Scene..."))
+            {
+                getEditor().askName("New scene", "scene new");
+            }
+        }
+    }
+
+    void HierarchyWindow::reveal(const Edits& edits)
+    {
+        if (edits.getChosen() == mShown)
+        {
+            return;
+        }
+        mShown = edits.getChosen();
+        CORE_ASSERT(mShown.empty() || edits.getWorld() != nullptr);
+        for (const objects::Id id : mShown)
+        {
+            const GameObject* pObject = edits.find(id);
+            CORE_ASSERT(pObject != nullptr);
+            pObject = pObject != nullptr ? pObject->getParent() : nullptr;
+            // Bounded: by how many it's inside
+            while (pObject != nullptr)
+            {
+                mClosed.erase(pObject->getId().value);
+                pObject = pObject->getParent();
+            }
+        }
+    }
+
+    void HierarchyWindow::findRows(const objects::World& world)
+    {
+        mRows.clear();
+        const GameObject* pHiding = nullptr; // The closed one that's being passed over
+        for (GameObject* pObject : world.list())
+        {
+            CORE_ASSERT(pObject != nullptr);
+            if (!mSearch.empty())
+            {
+                const auto matches = [this](const std::unique_ptr<objects::Component>& pComponent) { return hasText(pComponent->getType(), mSearch); };
+                if (hasText(pObject->getName(), mSearch) || std::any_of(pObject->getComponents().begin(), pObject->getComponents().end(), matches))
+                {
+                    mRows.push_back({ pObject, 0 });
+                }
+                continue;
+            }
+            if (pHiding != nullptr && pHiding->holds(*pObject))
+            {
+                continue;
+            }
+            const auto parent = std::find_if(mRows.rbegin(), mRows.rend(), [pObject](const Row& row) { return row.pObject == pObject->getParent(); });
+            mRows.push_back({ pObject, pObject->getParent() != nullptr && parent != mRows.rend() ? parent->depth + 1 : 0 });
+            pHiding = mClosed.contains(pObject->getId().value) ? pObject : nullptr;
+        }
+        CORE_ASSERT(mRows.size() <= world.getCount());
+    }
+
+    void HierarchyWindow::drawRows(Edits& edits)
+    {
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { ImGui::GetStyle().ItemSpacing.x, 0.0f });
+        ImGuiListClipper clipper;
+        clipper.Begin((int)mRows.size());
+        // Bounded: by how many rows there are
+        while (clipper.Step())
+        {
+            for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
+            {
+                drawRow(edits, mRows[(std::size_t)i]);
+            }
+        }
+        ImGui::PopStyleVar();
+        // Below them all, to choose nothing or to put something outside all others
+        const ImVec2 room = ImGui::GetContentRegionAvail();
+        ImGui::InvisibleButton("##rest", { std::max(1.0f, room.x), std::max(ImGui::GetFrameHeight(), room.y) });
+        if (ImGui::IsItemClicked())
+        {
+            edits.choose({});
+        }
+        if (ImGui::BeginDragDropTarget())
+        {
+            if (ImGui::AcceptDragDropPayload(OBJECT_PAYLOAD) != nullptr)
+            {
+                mWish.isMoving = true;
+                mWish.moveTo = {};
+                mWish.moveBefore = objects::World::AT_END;
+            }
+            ImGui::EndDragDropTarget();
+        }
+        if (ImGui::BeginPopupContextItem("##menu"))
+        {
+            drawMenu(nullptr);
+            ImGui::EndPopup();
+        }
+        CORE_ASSERT(edits.getWorld() != nullptr);
+    }
+
+    void HierarchyWindow::drawRow(Edits& edits, const Row& row)
+    {
+        const GameObject& object = *row.pObject;
+        CORE_ASSERT(row.depth >= 0);
+        ImGui::PushID(objects::writeId(object.getId()).c_str());
+        const float indent = (float)row.depth * ImGui::GetStyle().IndentSpacing * 0.7f;
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + indent);
+        if (mRenamed == object.getId())
+        {
+            drawName(edits, row);
+            ImGui::PopID();
+            return;
+        }
+        const bool isLeaf = object.getChildren().empty() || !mSearch.empty();
+        const ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_FramePadding |
+                                         (isLeaf ? ImGuiTreeNodeFlags_Leaf : 0) | (edits.isChosen(object.getId()) ? ImGuiTreeNodeFlags_Selected : 0);
+        const bool isClosed = mClosed.contains(object.getId().value);
+        ImGui::SetNextItemOpen(!isClosed);
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(object.isInUse() ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+        ImGui::TreeNodeEx("##row", flags, "%s  %s", getIcon(object), object.getName().c_str());
+        ImGui::PopStyleColor();
+        if (ImGui::IsItemToggledOpen())
+        {
+            isClosed ? (void)mClosed.erase(object.getId().value) : (void)mClosed.insert(object.getId().value);
+        }
+        else if (ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::GetDragDropPayload() == nullptr && ImGui::GetIO().MouseDragMaxDistanceSqr[0] < ImGui::GetIO().MouseDragThreshold * ImGui::GetIO().MouseDragThreshold)
+        {
+            clickRow(edits, object); // Once it's let go, so that several can be dragged at once
+        }
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && !edits.isChosen(object.getId()))
+        {
+            edits.choose({ object.getId() });
+        }
+        dragRow(edits, row);
+        if (ImGui::BeginPopupContextItem("##menu"))
+        {
+            drawMenu(&object);
+            ImGui::EndPopup();
+        }
+        ImGui::PopID();
+    }
+
+    void HierarchyWindow::drawName(Edits& edits, const Row& row)
+    {
+        CORE_ASSERT(mRenamed == row.pObject->getId());
+        const bool isFirst = std::exchange(mIsRenameNew, false);
+        if (isFirst)
+        {
+            ImGui::SetKeyboardFocusHere();
+            ImGui::SetScrollHereY();
+        }
+        ImGui::SetNextItemWidth(-1.0f);
+        const bool isEntered = ImGui::InputText("##name", &mNewName, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+        const bool isLeft = ImGui::IsKeyPressed(ImGuiKey_Escape);
+        const bool isDone = isEntered || isLeft || (!isFirst && ImGui::IsItemDeactivated());
+        if (isDone && !isLeft && !mNewName.empty() && mNewName != row.pObject->getName())
+        {
+            const Edits::Outcome outcome = edits.set({ mRenamed }, "name", core::Data(mNewName));
+            CORE_ASSERT(outcome.isOk());
+        }
+        if (isDone)
+        {
+            mRenamed = {};
+        }
+    }
+
+    void HierarchyWindow::clickRow(Edits& edits, const GameObject& object)
+    {
+        Edits::Ids ids = edits.getChosen();
+        const objects::Id id = object.getId();
+        CORE_ASSERT(!id.isNone());
+        if (ImGui::GetIO().KeyShift && !mFrom.isNone())
+        {
+            const auto find = [this](objects::Id wanted) { return std::find_if(mRows.begin(), mRows.end(), [wanted](const Row& row) { return row.pObject->getId() == wanted; }); };
+            const std::ptrdiff_t from = find(mFrom) - mRows.begin();
+            const std::ptrdiff_t to = find(id) - mRows.begin();
+            const std::size_t last = std::min((std::size_t)std::max(from, to) + 1, mRows.size());
+            ids.clear();
+            for (std::size_t i = (std::size_t)std::min(from, to); i < last; i++)
+            {
+                ids.push_back(mRows[i].pObject->getId());
+            }
+            CORE_ASSERT(!ids.empty());
+        }
+        else if (ImGui::GetIO().KeyCtrl)
+        {
+            edits.isChosen(id) ? (void)std::erase(ids, id) : ids.push_back(id);
+            mFrom = id;
+        }
+        else
+        {
+            ids = { id };
+            mFrom = id;
+        }
+        edits.choose(ids);
+        mShown = edits.getChosen(); // It can be seen already
+        CORE_ASSERT(edits.getWorld() != nullptr);
+    }
+
+    void HierarchyWindow::dragRow(Edits& edits, const Row& row)
+    {
+        const GameObject& object = *row.pObject;
+        CORE_ASSERT(edits.getWorld() != nullptr);
+        if (ImGui::BeginDragDropSource())
+        {
+            if (!edits.isChosen(object.getId()))
+            {
+                edits.choose({ object.getId() });
+            }
+            const std::uint64_t id = object.getId().value;
+            ImGui::SetDragDropPayload(OBJECT_PAYLOAD, &id, sizeof(id));
+            const std::size_t count = edits.getChosen().size();
+            ImGui::TextUnformatted(count == 1 ? object.getName().c_str() : (std::to_string(count) + " objects").c_str());
+            ImGui::EndDragDropSource();
+        }
+        if (!mSearch.empty() || !ImGui::BeginDragDropTarget()) // What's found isn't in any order
+        {
+            return;
+        }
+        const ImVec2 low = ImGui::GetItemRectMin();
+        const ImVec2 high = ImGui::GetItemRectMax();
+        const float part = (ImGui::GetIO().MousePos.y - low.y) / std::max(1.0f, high.y - low.y);
+        const bool isBefore = part < 0.25f;
+        const bool isAfter = part > 0.75f && (object.getChildren().empty() || mClosed.contains(object.getId().value));
+        if (isBefore || isAfter)
+        {
+            const float y = isBefore ? low.y : high.y;
+            ImGui::GetWindowDrawList()->AddLine({ low.x, y }, { high.x, y }, ImGui::GetColorU32(ImGuiCol_DragDropTarget), 2.0f);
+        }
+        const ImGuiDragDropFlags flags = isBefore || isAfter ? ImGuiDragDropFlags_AcceptNoDrawDefaultRect : ImGuiDragDropFlags_None;
+        if (ImGui::AcceptDragDropPayload(OBJECT_PAYLOAD, flags) != nullptr)
+        {
+            const std::size_t place = edits.getWorld()->findPlace(object);
+            const bool isBeside = isBefore || isAfter;
+            const GameObject* pParent = object.getParent();
+            mWish.isMoving = true;
+            mWish.moveTo = !isBeside ? object.getId() : pParent != nullptr ? pParent->getId() : objects::Id();
+            mWish.moveBefore = isBefore ? place : isAfter ? place + 1 : objects::World::AT_END;
+        }
+        ImGui::EndDragDropTarget();
+    }
+
+    void HierarchyWindow::drawMenu(const GameObject* pObject)
+    {
+        CORE_ASSERT(mWish.command.empty());
+        if (ImGui::BeginMenu(pObject != nullptr ? "Add inside" : "Add"))
+        {
+            drawAddMenu(pObject != nullptr ? pObject->getId() : objects::Id());
+            ImGui::EndMenu();
+        }
+        if (pObject == nullptr)
+        {
+            return;
+        }
+        ImGui::Separator();
+        constexpr std::array<std::array<const char*, 3>, 3> ITEMS = { { { "Rename", "F2", "object rename" }, { "Duplicate", "Ctrl+D", "object copy" }, { "Delete", "Delete", "object delete" } } };
+        for (const std::array<const char*, 3>& item : ITEMS)
+        {
+            if (ImGui::MenuItem(item[0], item[1]))
+            {
+                mWish.command = item[2];
+            }
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem(pObject->isActive() ? "Turn off" : "Turn on"))
+        {
+            const Edits::Outcome outcome = getEditor().getEdits().set(getEditor().getEdits().getChosen(), "active", core::Data(!pObject->isActive()));
+            CORE_ASSERT(outcome.isOk());
+        }
+    }
+
+    void HierarchyWindow::drawAddMenu(objects::Id inside)
+    {
+        for (std::size_t i = 0; i < KINDS.size(); i++)
+        {
+            if (ImGui::MenuItem(KINDS[i].pName))
+            {
+                mWish.adds = (int)i;
+                mWish.inside = inside;
+            }
+        }
+        CORE_ASSERT(mWish.adds < (int)KINDS.size());
+        CORE_ASSERT(mWish.command.empty());
+    }
+
+    void HierarchyWindow::grantWish(Edits& edits)
+    {
+        const Wish wish = std::exchange(mWish, Wish());
+        if (wish.isMoving)
+        {
+            const Edits::Outcome outcome = edits.move(edits.getChosen(), wish.moveTo, wish.moveBefore);
+            if (!outcome.isOk())
+            {
+                engine::logWarning("EDITOR: %s", outcome.getError().c_str());
+            }
+            mClosed.erase(wish.moveTo.value);
+        }
+        else if (wish.adds >= 0)
+        {
+            const Kind& kind = KINDS[(std::size_t)wish.adds];
+            Edits::Start start = { .name = wish.adds == 0 ? "Object" : kind.pName, .parent = wish.inside };
+            if (kind.pComponent != nullptr)
+            {
+                start.components.emplace_back(kind.pComponent);
+            }
+            if (kind.pValue != nullptr)
+            {
+                start.values.set(kind.pValue, kind.pTo);
+            }
+            const GameObject* pAdded = edits.add(start);
+            CORE_ASSERT(pAdded != nullptr);
+        }
+        else if (!wish.command.empty())
+        {
+            getEditor().use(wish.command);
+        }
+        CORE_ASSERT(mWish.command.empty());
+        CORE_ASSERT(mWish.adds < 0);
+    }
+}

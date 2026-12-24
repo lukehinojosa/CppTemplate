@@ -11,6 +11,7 @@ namespace editor
     namespace
     {
         constexpr int FRAMES_BEFORE = 2; // Until the editor's own picture says that the game is starting
+        constexpr int PREVIEW_FRAMES = 40; // Until shadows, reflections and smoothed edges have settled
     }
 
     void Player::open(GameFinder findGame)
@@ -23,6 +24,7 @@ namespace editor
     void Player::close()
     {
         stop();
+        setPreview(nullptr);
         mGame.unload();
         mFindGame = nullptr;
         CORE_ASSERT(mState == State::STOPPED);
@@ -34,6 +36,7 @@ namespace editor
         {
             return;
         }
+        stopPreview();
         mState = State::STARTING;
         mFramesToStart = FRAMES_BEFORE;
         mStepsDue = 0;
@@ -43,9 +46,65 @@ namespace editor
 
     void Player::stop()
     {
-        mGame.stop();
+        if (!mIsPreview)
+        {
+            mGame.stop();
+        }
         mState = State::STOPPED;
-        CORE_ASSERT(!mGame.isStarted());
+        CORE_ASSERT(mGame.isStarted() == mIsPreview);
+    }
+
+    void Player::setPreview(engine::GameMaker makePreview)
+    {
+        stopPreview();
+        mMakePreview = std::move(makePreview);
+        CORE_ASSERT(!mIsPreview);
+    }
+
+    void Player::refreshPreview()
+    {
+        mPreviewFrames = PREVIEW_FRAMES;
+    }
+
+    void Player::stopPreview()
+    {
+        if (mIsPreview)
+        {
+            CORE_ASSERT(mState == State::STOPPED);
+            mGame.stop();
+        }
+        mIsPreview = false;
+        CORE_ASSERT(mState != State::STOPPED || !mGame.isStarted());
+    }
+
+    void Player::updatePreview(const engine::GameArea& area)
+    {
+        if (mMakePreview == nullptr)
+        {
+            return;
+        }
+        if (!mIsPreview)
+        {
+            if (!mGame.start(mMakePreview, area))
+            {
+                mMakePreview = nullptr; // Rather than trying each frame
+                return;
+            }
+            mIsPreview = true;
+            refreshPreview();
+        }
+        if (area.width != mPreviewArea.width || area.height != mPreviewArea.height)
+        {
+            refreshPreview();
+        }
+        mPreviewArea = area;
+        if (mPreviewFrames > 0)
+        {
+            mPreviewFrames--;
+            mGame.frame(area, engine::GameFlow::RUN);
+        }
+        CORE_ASSERT(mGame.isStarted());
+        CORE_ASSERT(mPreviewFrames >= 0);
     }
 
     void Player::setPaused(bool isPaused)
@@ -59,7 +118,7 @@ namespace editor
             CORE_ASSERT(mGame.isStarted());
             mState = isPaused ? State::PAUSED : State::PLAYING;
         }
-        CORE_ASSERT(mState != State::STOPPED || !mGame.isStarted());
+        CORE_ASSERT(mState != State::STOPPED || !mGame.isStarted() || mIsPreview);
     }
 
     void Player::step(int count)
@@ -97,9 +156,11 @@ namespace editor
                 return;
             }
             mState = mStartsPaused ? State::PAUSED : State::PLAYING;
+            mStepsDue = mStartsPaused && mStepsDue == 0 ? 1 : mStepsDue; // So that there's something to see
         }
         if (mState == State::STOPPED)
         {
+            updatePreview(area);
             return;
         }
         const bool isStepping = mState == State::PAUSED && mStepsDue > 0;

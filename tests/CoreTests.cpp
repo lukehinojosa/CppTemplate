@@ -1,7 +1,6 @@
 #include <doctest/doctest.h>
 
 #include <core/CallbackManager.h>
-#include <core/ComponentPool.h>
 #include <core/EventListener.h>
 #include <core/EventSystem.h>
 #include <core/MemoryManager.h>
@@ -40,15 +39,6 @@ namespace
         ~EventSystemFixture()
         {
             core::EventSystem::destroyInstance();
-        }
-    };
-
-    struct CounterComponent : public core::Component
-    {
-        int updates = 0;
-        void update(double) override
-        {
-            updates++;
         }
     };
 }
@@ -178,25 +168,6 @@ TEST_CASE("CallbackManager conditional callbacks and cancel")
     callbacks.update(0.0);
     callbacks.update(0.0);
     CHECK(fired == 1);
-}
-
-TEST_CASE("ComponentPool reuses slots and updates only live components")
-{
-    core::Entity owner(1);
-    core::ComponentPool<CounterComponent> pool;
-    pool.init(2);
-
-    CounterComponent* a = pool.acquire(&owner);
-    CounterComponent* b = pool.acquire(&owner);
-    REQUIRE(a != nullptr);
-    REQUIRE(b != nullptr);
-    CHECK(a->getOwner() == &owner);
-    CHECK(pool.acquire(&owner) == nullptr);
-
-    pool.release(b);
-    pool.updateAll(0.016);
-    CHECK(a->updates == 1);
-    CHECK(pool.getNumInUse() == 1);
 }
 
 #include <core/Config.h>

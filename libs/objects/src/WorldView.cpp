@@ -1,0 +1,99 @@
+#include "objects/WorldView.h"
+
+#include <algorithm>
+
+#include <core/Assert.h>
+#include <engine/DrawSettings.h>
+#include <engine/Frustum.h>
+#include <engine/Tools.h>
+
+#include "objects/World.h"
+
+namespace objects
+{
+    namespace
+    {
+        constexpr float SHADOWS_NEAR = 22.0f; // Metres, for shadows that aren't cut into pages
+        constexpr float SHADOWS_FAR = 150.0f;
+        constexpr int MOST_REFLECTION = 512;
+    }
+
+    void WorldView::load(const engine::Quality& quality)
+    {
+        CORE_ASSERT(!mIsLoaded);
+        if (!mLighting.init(quality.shadowMapSize))
+        {
+            engine::logWarning("OBJECTS: couldn't set up the lighting, so the scene will look plain");
+        }
+        mLighting.shadowExtent = SHADOWS_NEAR;
+        mLighting.shadowReach = SHADOWS_FAR;
+        mIsLoaded = true;
+        CORE_ASSERT(!mLighting.isCasting());
+    }
+
+    void WorldView::unload()
+    {
+        CORE_ASSERT(!mLighting.isCasting());
+        if (mIsLoaded)
+        {
+            mLighting.unload();
+        }
+        mIsLoaded = false;
+    }
+
+    void WorldView::drawSolids(const World& world) const
+    {
+        CORE_ASSERT(mIsLoaded);
+        world.draw({ .lighting = mLighting, .pSeen = &mLighting.getCasterFrustum() });
+    }
+
+    void WorldView::prepare(const World& world, const Frame& frame)
+    {
+        const engine::Quality& quality = frame.quality;
+        if (!CORE_ASSERT(mIsLoaded) || !CORE_ASSERT(!mLighting.isCasting()))
+        {
+            return;
+        }
+        mLighting.setPlain(quality.hasPlainLight);
+        mLighting.setShadowMapSize(quality.shadowMapSize);
+        mLighting.setLightShadowMapSize(quality.lightShadowMapSize);
+        mLighting.setReflectionSize(std::min(quality.reflectionSize, MOST_REFLECTION));
+        mLighting.shadowPages = quality.shadowPages;
+        mLighting.shadowCascades = quality.shadowCascades;
+        mLighting.softShadows = quality.softShadows;
+        mLighting.lightsAtOnce = quality.lightsAtOnce;
+        mLighting.rays = quality.rays;
+
+        // Objects put in whatever there is
+        mLighting.lights.clear();
+        mLighting.sun = {};
+        mLighting.sun.intensity = 0.0f;
+        mLighting.surroundings = {};
+        mLighting.ambient = 1.0f;
+        mLighting.fog = {};
+        const engine::Vector3 eye = frame.whole.position;
+        world.light(mLighting, eye);
+
+        const auto drawAll = [this, &world]() { drawSolids(world); };
+        mLighting.renderShadows(frame.whole, eye, drawAll);
+        mLighting.renderMist(frame.whole);
+        mLighting.renderNooks(quality.hasNooks ? frame.main : engine::View{}, drawAll);
+        mLighting.renderRays(frame.drawn, drawAll);
+    }
+
+    void WorldView::draw(const World& world, const engine::View& view)
+    {
+        if (!CORE_ASSERT(mIsLoaded))
+        {
+            return;
+        }
+        mLighting.apply(view);
+        const engine::Frustum seen(view.view * view.projection);
+        const Drawing drawing = { .lighting = mLighting, .pSeen = &seen, .pView = &view };
+        engine::setBlend(engine::Blend::NONE);
+        world.draw(drawing);
+        engine::setBlend(engine::Blend::NORMAL);
+        world.drawLast(drawing);
+        CORE_ASSERT(!mLighting.isCasting());
+    }
+}

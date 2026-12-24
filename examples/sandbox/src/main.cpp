@@ -21,6 +21,7 @@ int main()
     settings.game.fixedHz = config.get("physics.fixed_hz", settings.game.fixedHz);
     const std::string quality = config.get<std::string>("graphics.quality", engine::getName(settings.game.quality.level));
     settings.game.quality = engine::makeQuality(engine::findQualityLevel(quality, settings.game.quality.level));
+    settings.game.quality.shadowPages = config.get("graphics.shadow_pages", settings.game.quality.shadowPages);
     const bool hasRays = config.get("graphics.rays", false);
     settings.game.quality.rays = { .hasShadows = hasRays, .hasReflections = hasRays, .hasBounces = hasRays };
     settings.game.quality.resolution = config.get("graphics.resolution", settings.game.quality.resolution);

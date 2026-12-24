@@ -1,4 +1,4 @@
-// Made from grass_mist_capsules.frag.hlsl by tools/build_shaders.py; edit that file instead. b3fe41ebbe86cd42
+// Made from grass_mist_capsules.frag.hlsl by tools/build_shaders.py; edit that file instead. 33f1e53a22242665
 gpu-shader frag
 block 6672
 uniform colDiffuse 0 16 1 16

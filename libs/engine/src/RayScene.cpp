@@ -10,6 +10,7 @@
 #include "RaylibResources.h"
 #include "core/Assert.h"
 #include "engine/Light.h"
+#include "engine/Lighting.h"
 #include "engine/Wind.h"
 
 namespace engine
@@ -19,12 +20,6 @@ namespace engine
         constexpr std::uint64_t HASH_START = 14695981039346656037u;
         constexpr std::uint64_t HASH_STEP = 1099511628211u;
         constexpr std::size_t BONES_PER_CORNER = 4;
-
-        RayScene*& gathering()
-        {
-            static RayScene* pGathering = nullptr;
-            return pGathering;
-        }
 
         // Where a corner goes, with each bone moving it as much as it holds it
         Vector3 bend(Vector3 corner, std::span<const Matrix> moves, std::span<const unsigned char, BONES_PER_CORNER> bones, std::span<const float, BONES_PER_CORNER> weights)
@@ -43,16 +38,10 @@ namespace engine
         }
     }
 
-    RayScene* RayScene::getGathering()
-    {
-        return gathering();
-    }
-
     void RayScene::begin()
     {
-        CORE_ASSERT(gathering() == nullptr);
         CORE_ASSERT(graphics::hasRays());
-        gathering() = this;
+        start();
         mSolids.clear();
         mHash = HASH_START;
         std::for_each(mBent.begin(), mBent.end(), [](Bent& bent) { bent.isUsed = false; });
@@ -60,8 +49,7 @@ namespace engine
 
     void RayScene::end()
     {
-        CORE_ASSERT(gathering() == this);
-        gathering() = nullptr;
+        stop();
         std::erase_if(mBent, [](const Bent& bent)
         {
             if (!bent.isUsed)
@@ -71,12 +59,12 @@ namespace engine
             return !bent.isUsed;
         });
         graphics::setRayScene(mSolids);
-        CORE_ASSERT(gathering() == nullptr);
+        CORE_ASSERT(getCurrent() == nullptr);
     }
 
     void RayScene::unload()
     {
-        CORE_ASSERT(gathering() == nullptr);
+        CORE_ASSERT(getCurrent() == nullptr);
         std::for_each(mBent.begin(), mBent.end(), freeBent);
         mBent.clear();
         mSolids.clear();
@@ -123,15 +111,26 @@ namespace engine
 
     void RayScene::add(const ::Mesh& mesh, const Matrix& place, Color color, const TextureHandle& picture, const Surface& surface)
     {
-        CORE_ASSERT(gathering() == this);
+        CORE_ASSERT(getCurrent() == this);
         CORE_ASSERT(mesh.vaoId != 0);
         const int indices = mesh.indices != nullptr ? mesh.triangleCount * 3 : 0;
         addShape(graphics::findRayShape(mesh.vaoId, mesh.vertexCount, indices, false), place, color, picture, surface);
     }
 
-    void RayScene::addCopies(const Mesh& source, std::span<const InstancedMesh::Copy> copies, const Surface& surface, const Wind* pWind)
+    void RayScene::addGround(Terrain&, const ::Mesh& mesh, const Lighting& lighting, Color color)
     {
-        CORE_ASSERT(gathering() == this);
+        CORE_ASSERT(lighting.isCasting());
+        CORE_ASSERT(mesh.vaoId != 0);
+        add(mesh, makeIdentity(), color, {}, { .roughness = 0.9f });
+    }
+
+    void RayScene::addCopies(const GatheredCopies& given)
+    {
+        const Mesh& source = given.mesh;
+        const std::span<const InstancedMesh::Copy> copies = given.copies;
+        const Surface& surface = given.surface;
+        const Wind* pWind = given.pWind;
+        CORE_ASSERT(getCurrent() == this);
         CORE_ASSERT(source.isLoaded());
         const ::Mesh& mesh = source.getData()->mesh;
         const bool isSwaying = pWind != nullptr && surface.sway > 0.0f;
@@ -206,7 +205,7 @@ namespace engine
     void RayScene::addBent(const ::Mesh& mesh, std::span<const Matrix> moves, const Matrix& place, Color color, const TextureHandle& picture,
                            const Surface& surface)
     {
-        if (!CORE_ASSERT(gathering() == this) || !CORE_ASSERT(mesh.boneIndices != nullptr && mesh.boneWeights != nullptr) || mesh.normals == nullptr)
+        if (!CORE_ASSERT(getCurrent() == this) || !CORE_ASSERT(mesh.boneIndices != nullptr && mesh.boneWeights != nullptr) || mesh.normals == nullptr)
         {
             return;
         }

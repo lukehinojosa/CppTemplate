@@ -4,6 +4,10 @@
 #include "surface.hlsli"
 #include "lights.hlsli"
 
+#if defined(HAS_PAGES) && !defined(IS_PLAIN)
+#define READS_PAGES // Only light that isn't plain has them
+#endif
+
 // What a surface has pictures for, the same numbers as in Surface.cpp
 #define HAS_METALNESS 1
 #define HAS_BUMPS 2
@@ -39,14 +43,14 @@ Texture2D mistMap : register(t12, space2); // From mist_sum.frag.hlsl
 SamplerState mistMapSampler : register(s12, space2);
 
 #ifdef HAS_RAYS // Only the last ones can be, as the rest are in the same places without
-Texture2D rayShadowMap : register(t13, space2); // How lit each spot on the screen is, by the sun and three lamps
-SamplerState rayShadowMapSampler : register(s13, space2);
-Texture2D moreRayShadowMap : register(t14, space2); // And by four more
-SamplerState moreRayShadowMapSampler : register(s14, space2);
-Texture2D bounceMap : register(t15, space2); // Light thrown onto it by everything else
-SamplerState bounceMapSampler : register(s15, space2);
-Texture2D raySolidMap : register(t16, space2); // How far away what those are about is, as the card stores it
-SamplerState raySolidMapSampler : register(s16, space2);
+Texture2D rayShadowMap : register(t14, space2); // How lit each spot on the screen is, by the sun and three lamps
+SamplerState rayShadowMapSampler : register(s14, space2);
+Texture2D moreRayShadowMap : register(t15, space2); // And by four more
+SamplerState moreRayShadowMapSampler : register(s15, space2);
+Texture2D bounceMap : register(t16, space2); // Light thrown onto it by everything else
+SamplerState bounceMapSampler : register(s16, space2);
+Texture2D raySolidMap : register(t17, space2); // How far away what those are about is, as the card stores it
+SamplerState raySolidMapSampler : register(s17, space2);
 #endif
 
 cbuffer Uniforms : register(b0, space3)
@@ -98,12 +102,23 @@ cbuffer Uniforms : register(b0, space3)
     float4 capsuleBodies[MOST_BODIES]; // Each one's middle, and how far off it darkens what's around
     float4 capsuleParts[MOST_BODIES]; // Its first capsule and how many there are, then its size
     int capsuleCount; // Of bodies
+#ifdef READS_PAGES
+#include "page_values.hlsli"
+#endif
 #include "mist_values.hlsli"
 #include "light_values.hlsli"
 };
 
 #include "six.hlsli"
+#ifdef READS_PAGES
+#define PAGE_TABLE_PLACE t13
+#define PAGE_TABLE_SAMPLER s13
+#include "pages.hlsli"
+#endif
 #include "shadows.hlsli"
+#ifdef READS_PAGES
+#include "page_shadow.hlsli"
+#endif
 #include "capsules.hlsli"
 #include "lamps.hlsli"
 #include "fog.hlsli"

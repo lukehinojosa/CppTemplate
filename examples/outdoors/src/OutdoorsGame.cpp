@@ -504,19 +504,21 @@ void OutdoorsGame::onRenderOffscreen()
     mLighting.setPlain(getQuality().hasPlainLight);
     mLighting.setShadowMapSize(getQuality().shadowMapSize);
     mLighting.shadowCascades = getQuality().shadowCascades;
+    mLighting.shadowPages = getQuality().shadowPages;
     mLighting.softShadows = getQuality().softShadows;
     mLighting.shadowExtent = NEAR_SHADOWS[(std::size_t)std::clamp(mLighting.shadowCascades, 1, 4) - 1];
     mLighting.lightsAtOnce = getQuality().lightsAtOnce;
     mLighting.setReflectionSize(std::min(getQuality().reflectionSize, 512)); // The sky has no small things in it
     mSky.light(mLighting, getCamera().position);
-    mSky.renderClouds(getHeadset().isShown() ? getHeadset().getWideView() : getMainView());
+    const engine::View wide = getWholeView();
+    mSky.renderClouds(wide);
     mEffects.setFog(mLighting.fog, mLighting.sun.direction);
     const Vector3 light = mLighting.surroundings.above + engine::toLight(mLighting.sun.color, mLighting.sun.intensity) * (0.3f * mLighting.cloudShade.atEye);
     const auto toShown = [](float amount) { return (unsigned char)(std::pow(std::clamp(amount, 0.0f, 1.0f), 1.0f / 2.2f) * 255.0f); };
     mEffects.setSurroundings({ toShown(light.x), toShown(light.y), toShown(light.z), 255 });
     const auto drawSolids = [this]() { mValley.draw(mLighting); };
-    mLighting.renderShadows(getCamera().position, drawSolids);
-    mLighting.renderMist(getHeadset().isShown() ? getHeadset().getWideView() : getMainView());
+    mLighting.renderShadows(wide, getCamera().position, drawSolids);
+    mLighting.renderMist(wide);
     mLighting.renderNooks(getQuality().hasNooks ? getMainView() : engine::View{}, drawSolids);
     if (mHud.isOn(mPaths))
     {

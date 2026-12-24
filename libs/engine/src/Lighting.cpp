@@ -27,6 +27,8 @@
 #include "shaders/lit.vert.h"
 #include "shaders/lit_raised.frag.h"
 #include "shaders/lit_solid.frag.h"
+#include "shaders/page_marks.frag.h"
+#include "shaders/page_marks_holes.frag.h"
 #include "shaders/raised.vert.h"
 #include "shaders/lit_plain_raised.frag.h"
 #include "shaders/lit_plain_capsules_raised.frag.h"
@@ -85,6 +87,7 @@ namespace engine
         constexpr int RAY_MAP_SLOT = 6; // And the next three, which materials leave free
 
         constexpr int CLOUD_SHADE_SLOT = 15;
+        constexpr int PAGE_TABLE_SLOT = 17; // After the mist's
 
         constexpr int NO_SOURCE = -2;
         constexpr int SUN_SOURCE = -1;
@@ -262,6 +265,7 @@ namespace engine
             pShader->set("bounceMap", RAY_MAP_SLOT + 2);
             pShader->set("raySolidMap", RAY_MAP_SLOT + 3);
             pShader->set("cloudShadeMap", CLOUD_SHADE_SLOT);
+            pShader->set("pageTable", PAGE_TABLE_SLOT);
         }
     }
 
@@ -330,7 +334,8 @@ namespace engine
             return;
         }
         unloadShadowMap();
-        if (size > 0)
+        mShadowMapSize = size;
+        if (size > 0 && !mHasPages)
         {
             createShadowMap(size, 1);
         }
@@ -353,7 +358,6 @@ namespace engine
             rlUnloadTexture(mShadowMap.depth.id);
         }
         mShadowMap = RenderTexture2D{};
-        mShadowMapSize = 0;
         mShadowSpaces = 0;
         mHasShadowMap = false;
     }
@@ -361,6 +365,11 @@ namespace engine
     void Lighting::unload()
     {
         unloadShadowMap();
+        mShadowMapSize = 0;
+        mVirtual.unload();
+        mHasPages = false;
+        mMarkShaders = {};
+        mHoledMark = {};
         mLightShadows.unload();
         mist.unload();
         mNooks.unload();
@@ -376,6 +385,79 @@ namespace engine
         mSolidShaders = {};
         mHoledCaster = {};
         mHoledSolid = {};
+    }
+
+    bool Lighting::loadMarks()
+    {
+        if (!mMarkShaders.areLoaded())
+        {
+            mMarkShaders = { Shader(shaders::SHADOW_VERT, shaders::PAGE_MARKS_FRAG), Shader(shaders::SHADOW_INSTANCED_VERT, shaders::PAGE_MARKS_FRAG),
+                             Shader(shaders::SHADOW_ANIMATED_VERT, shaders::PAGE_MARKS_FRAG), {}, {}, {}, {}, {} };
+            mHoledMark = Shader(shaders::SHADOW_HOLES_VERT, shaders::PAGE_MARKS_HOLES_FRAG);
+            if (!mMarkShaders.areLoaded() || !mHoledMark.isLoaded())
+            {
+                return false;
+            }
+            useForHoles(mMarkShaders.plain, mHoledMark);
+        }
+        CORE_ASSERT(mMarkShaders.areLoaded());
+        CORE_ASSERT(mHoledMark.isLoaded());
+        return true;
+    }
+
+    bool Lighting::beginPages()
+    {
+        CORE_ASSERT(!mIsCasting);
+        CORE_ASSERT(shadowPages >= 0);
+        mVirtual.setRoom(mIsPlain ? 0 : shadowPages);
+        // Without any light from it, such as at night, there's nothing to draw
+        const bool isWanted = hasShadowMaps() && mShadowMapSize > 0 && length(sun.direction) > 0.0f;
+        if (!isWanted || !mVirtual.begin())
+        {
+            if (mHasPages && mShadowMapSize > 0)
+            {
+                createShadowMap(mShadowMapSize, 1);
+            }
+            mHasPages = false;
+            return false;
+        }
+        if (!mHasPages)
+        {
+            unloadShadowMap();
+        }
+        mHasPages = true;
+        Matrix everything{};
+        everything.m15 = 1.0f;
+        mCasterFrustum = Frustum(everything);
+        mIsCasting = true;
+        mIsSun = true;
+        return true;
+    }
+
+    void Lighting::endPages(const View& view, Vector3 focus)
+    {
+        CORE_ASSERT(mIsCasting && mIsSun);
+        CORE_ASSERT(mHasPages);
+        mVirtual.end();
+        for (const int slot : { SHADOW_MAP_SLOT, PAGE_TABLE_SLOT })
+        {
+            rlActiveTextureSlot(slot); // They can't be read while they're drawn into
+            rlDisableTexture();
+        }
+        rlActiveTextureSlot(0);
+        mVirtual.setPixels(mPixelsPerMetre);
+        const float reach = std::max(shadowExtent + distance(view.position, focus), shadowReach); // At least all that one map would cover
+        uploadWind(mCasterShaders.instanced);
+        mVirtual.draw(*this, normalize(sun.direction), view.position, reach);
+        mIsSun = false;
+        if (loadMarks())
+        {
+            uploadWind(mMarkShaders.instanced);
+            mIsMarking = true;
+            mVirtual.mark(*this, view, { &mMarkShaders.plain, &mMarkShaders.instanced, &mMarkShaders.animated, &mHoledMark });
+            mIsMarking = false;
+        }
+        mIsCasting = false;
     }
 
     bool Lighting::beginShadowPass(Vector3 focus)
@@ -501,6 +583,7 @@ namespace engine
         shader.set("shadowMap", SHADOW_MAP_SLOT);
         shader.set("lightShadowMap", LIGHT_SHADOW_MAP_SLOT);
         shader.set("cloudShadeMap", CLOUD_SHADE_SLOT);
+        shader.set("pageTable", PAGE_TABLE_SLOT);
         bindShadows();
         mist.end();
         CORE_ASSERT(mist.areFor(view));
@@ -808,6 +891,7 @@ namespace engine
         blockers.move(by * -1.0f);
         mist.moveOrigin(by);
         mRays.moveOrigin(by);
+        mVirtual.moveOrigin(by);
         mReflections.moveOrigin(by);
     }
 
@@ -861,10 +945,11 @@ namespace engine
     {
         CORE_ASSERT(shader.isLoaded());
         CORE_ASSERT(shadowSharpness >= 0.0f && shadowSharpness <= 1.0f);
-        shader.set("shadowsEnabled", mHasShadowMap && shadowsEnabled ? 1 : 0);
+        shader.set("shadowsEnabled", (mHasShadowMap || mHasPages) && shadowsEnabled ? 1 : 0);
+        mVirtual.upload(shader, mHasPages && shadowsEnabled);
         shader.set("shadowTexel", 1.0f / (float)std::max(mShadowMapSize, 1));
         shader.set("shadowSharpness", shadowSharpness);
-        const int count = mCascades.getCount();
+        const int count = mHasPages ? 0 : mCascades.getCount();
         shader.set("shadowCount", count);
         shader.set("softShadows", softShadows ? 1 : 0);
         if (count > 0)
@@ -925,6 +1010,10 @@ namespace engine
         {
             rlActiveTextureSlot(SHADOW_MAP_SLOT);
             rlEnableTexture(mShadowMap.depth.id);
+        }
+        if (mHasPages && shadowsEnabled)
+        {
+            mVirtual.bind(SHADOW_MAP_SLOT, PAGE_TABLE_SLOT);
         }
         if (cloudShade.picture.id != 0)
         {

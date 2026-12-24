@@ -384,9 +384,10 @@ void EchoesGame::onRenderOffscreen()
     CORE_ASSERT(getQuality().lightsAtOnce >= 0);
     mLighting.setPlain(getQuality().hasPlainLight);
     mLighting.setShadowMapSize(getQuality().shadowMapSize);
+    mLighting.shadowPages = getQuality().shadowPages;
     mLighting.lightsAtOnce = getQuality().lightsAtOnce;
     mLighting.surroundings = mSky.getSurroundings(mLighting.sun.direction);
-    mLighting.renderShadows(mNext, [this]() { mPlace.draw(mLighting); });
+    mLighting.renderShadows(getWholeView(), mNext, [this]() { mPlace.draw(mLighting); });
     mLighting.renderNooks(getQuality().hasNooks ? getMainView() : engine::View{}, [this]() { mPlace.draw(mLighting); });
     CORE_ASSERT(!mLighting.isCasting());
 }

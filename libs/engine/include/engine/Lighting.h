@@ -24,6 +24,7 @@
 #include "Shader.h"
 #include "TextureHandle.h"
 #include "View.h"
+#include "VirtualShadows.h"
 
 namespace engine
 {
@@ -100,6 +101,12 @@ namespace engine
 
         RayParts rays; // See renderRays()
 
+        // How many pages the sun's shadows can be cut into, such as Quality::shadowPages, for shadows as fine as the screen
+        // from right in front of the eye to shadowReach (or shadowExtent, if that's further). Each takes 64 KB. With 0, with
+        // plain light, or without our own Vulkan renderer, they're drawn in squares as above. It takes renderShadows() with a
+        // view, and only meshes, models, copies and terrain can cast them.
+        int shadowPages = 0;
+
         // shadowMapSize is in texels; 0 disables the sun's shadows entirely (no depth framebuffer is made)
         [[nodiscard]] bool init(int shadowMapSize = 2048);
         void unload();
@@ -150,6 +157,8 @@ namespace engine
         [[nodiscard]] bool isCasting() const { return mIsCasting; }
         // The same, for the sun's alone
         [[nodiscard]] bool isSunCasting() const { return mIsCasting && mIsSun; }
+        // While that's into one small page after another
+        [[nodiscard]] bool isCastingInPages() const { return isSunCasting() && mHasPages; }
         // Inside renderReflections(), where what shouldn't see itself can be left out
         [[nodiscard]] bool isReflecting() const { return mIsReflecting; }
         // Whether fog hides all of a ball from the eye that was last applied, for skipping what's in it. Never while casting,
@@ -176,15 +185,25 @@ namespace engine
                 }
                 endShadowPass();
             }
-            const std::size_t pictures = hasShadowMaps() ? mLightShadows.start(lights, focus) : 0;
-            for (std::size_t i = 0; i < pictures; i++)
-            {
-                beginLightShadow(i);
-                drawCasters();
-                endLightShadow();
-            }
-            mHasLightShadows = pictures > 0;
+            renderLightShadows(focus, drawCasters);
         }
+
+        // The same for a view such as Game::getMainView(), or Headset::getWideView() for both eyes, which shadowPages needs.
+        // Whatever isn't in pages is focused on the spot.
+        template<class DrawFn>
+        void renderShadows(const View& view, Vector3 focus, DrawFn drawCasters)
+        {
+            if (!beginPages())
+            {
+                renderShadows(focus, drawCasters);
+                return;
+            }
+            drawCasters();
+            endPages(view, focus);
+            renderLightShadows(focus, drawCasters);
+        }
+        // For showing how it's doing
+        const VirtualShadows& getVirtualShadows() const { return mVirtual; }
 
         // Works out the mist in front of a view such as Game::getMainView(), or Headset::getWideView() for both eyes. Call it
         // once a frame after renderShadows(). It costs nothing without any fog or banks, and other views have even fog.
@@ -310,6 +329,19 @@ namespace engine
         void uploadTo(Shader& shader, const View& view) const;
 
     private:
+        template<class DrawFn>
+        void renderLightShadows(Vector3 focus, DrawFn drawCasters)
+        {
+            const std::size_t pictures = hasShadowMaps() ? mLightShadows.start(lights, focus) : 0;
+            for (std::size_t i = 0; i < pictures; i++)
+            {
+                beginLightShadow(i);
+                drawCasters();
+                endLightShadow();
+            }
+            mHasLightShadows = pictures > 0;
+        }
+
         // For what's drawn as it is, as many copies, and with bones
         struct Shaders
         {
@@ -331,11 +363,14 @@ namespace engine
             Shaders holed; // For what has holes in its picture
         };
 
-        const Shaders& getShaders() const { return mIsFacing ? mSolidShaders : mIsCasting ? mCasterShaders : mIsPlain ? mPlainShaders[mPlainInUse].solid : mLitShaders; }
+        const Shaders& getShaders() const { return mIsMarking ? mMarkShaders : mIsFacing ? mSolidShaders : mIsCasting ? mCasterShaders : mIsPlain ? mPlainShaders[mPlainInUse].solid : mLitShaders; }
         [[nodiscard]] bool beginShadowPass(Vector3 focus);
         void beginCascade(int which);
         void endCascade();
         void endShadowPass();
+        [[nodiscard]] bool beginPages();
+        void endPages(const View& view, Vector3 focus);
+        [[nodiscard]] bool loadMarks();
         [[nodiscard]] bool beginNooks(const View& view);
         void endNooks();
         const View& beginReflection(std::size_t picture);
@@ -384,6 +419,8 @@ namespace engine
         std::size_t mPlainInUse = 0;
         Shaders mSolidShaders; // For rays, which need to know how things face as well. Only where they can be followed.
         Shader mHoledSolid;
+        Shaders mMarkShaders; // For finding which pages of the sun's shadow map show
+        Shader mHoledMark;
         bool mAllowsRaised = false;
         bool mAllowsGrass = false;
         mutable bool mWantsCutGrass = false;
@@ -393,6 +430,7 @@ namespace engine
         int mShadowMapSize = 0; // For each cascade
         int mShadowSpaces = 0; // How many of those it has room for
         Cascades mCascades;
+        VirtualShadows mVirtual;
         Matrix mLightViewProj{};
         LightCube mAround{}; // Where the eye is
         Vector3 mEye{};
@@ -412,6 +450,8 @@ namespace engine
         bool mIsSun = false;
         bool mIsReflecting = false;
         bool mIsFacing = false; // While those are in use
+        bool mIsMarking = false; // The same for the marks
+        bool mHasPages = false; // The sun's shadows are in pages rather than cascades
         bool mHasRays = false; // There's something to follow them through
     };
 }

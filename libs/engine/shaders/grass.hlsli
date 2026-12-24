@@ -1,3 +1,6 @@
+#if defined(HAS_PAGES) && !defined(HAS_CHOICES)
+#undef HAS_PAGES // Headsets are slower for even having them
+#endif
 #include "lit_surface.hlsli"
 #include "nearest_lamp.hlsli"
 #ifdef HAS_CHOICES
@@ -53,9 +56,19 @@ float4 main(LitVertex input) : SV_Target0
     {
         const float3 sunDir = normalize(sunDirection);
         // As the ground is, or blades facing away from the sun would let none of it through
-        float sunLit = 1.0 - sunShadowOnMany(input.seenFromSun, sunDir, input.clipPosition.xy);
+        float sunLit = 1.0;
+#ifdef READS_PAGES
+        if (pageLast >= 0)
+        {
+            sunLit -= pageShadowOnMany(input.position, sunDir, input.clipPosition.xy, grassHasSoftShadows != 0);
+        }
+        else
+#endif
+        {
+            sunLit -= sunShadowOnMany(input.seenFromSun, sunDir, input.clipPosition.xy);
+        }
 #ifdef HAS_CAPSULES
-        if (isPastSunMap(input.seenFromSun))
+        if (isPastSunMap(input.seenFromSun, input.position))
         {
             sunLit *= getCapsuleLight(input.position, sunDir, tan(sunSize), 10000.0);
         }

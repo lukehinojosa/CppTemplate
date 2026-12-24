@@ -302,7 +302,8 @@ void GalleryGame::onRenderOffscreen()
     mLighting.setLightShadowMapSize(getQuality().lightShadowMapSize);
     mLighting.lightsAtOnce = getQuality().lightsAtOnce;
     mLighting.surroundings = mSky.getSurroundings(mLighting.sun.direction);
-    mLighting.renderShadows({}, [this]() { drawSolids(&mLighting.getCasterFrustum()); });
+    mLighting.shadowPages = getQuality().shadowPages;
+    mLighting.renderShadows(getWholeView(), {}, [this]() { drawSolids(&mLighting.getCasterFrustum()); });
     const bool hasNooks = getQuality().hasNooks && isOn(Part::NOOKS);
     mLighting.renderNooks(hasNooks ? getMainView() : engine::View{}, [this]() { drawSolids(&mLighting.getCasterFrustum()); });
     mLighting.renderRays(getDrawnViews(), [this]() { drawSolids(&mLighting.getCasterFrustum()); });

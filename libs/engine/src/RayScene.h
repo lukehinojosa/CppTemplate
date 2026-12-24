@@ -7,17 +7,13 @@
 
 #include <raylib.h>
 
+#include "Gathering.h"
 #include "engine/Graphics.h"
-#include "engine/InstancedMesh.h"
-#include "engine/Mesh.h"
 
 namespace engine
 {
-    class Wind;
-
-    // Everything solid, for rays to meet. While it's being gathered, whatever would draw a mesh gives it to this instead,
-    // so games use one function to draw what's solid for shadows, rays and all the rest.
-    class RayScene
+    // Everything solid, for rays to meet
+    class RayScene : public Gathering
     {
     public:
         // The same numbers as in rays.hlsli
@@ -26,19 +22,16 @@ namespace engine
         static constexpr std::uint8_t CASTS_SHADOWS = 1; // Lamps don't, as their light would never get out of them
         static constexpr std::uint8_t CASTS_NONE = 2;
 
-        // The one being gathered, or null while drawing is just that
-        [[nodiscard]] static RayScene* getGathering();
-
         void begin();
         // Hands it all to the graphics card
         void end();
         void unload();
 
-        void add(const ::Mesh& mesh, const Matrix& place, Color color, const TextureHandle& picture, const Surface& surface);
-        void addCopies(const Mesh& mesh, std::span<const InstancedMesh::Copy> copies, const Surface& surface, const Wind* pWind);
-        // One that its bones have bent out of shape. The moves are for the bones its corners name.
+        void add(const ::Mesh& mesh, const Matrix& place, Color color, const TextureHandle& picture, const Surface& surface) override;
+        void addCopies(const GatheredCopies& given) override;
         void addBent(const ::Mesh& mesh, std::span<const Matrix> moves, const Matrix& place, Color color, const TextureHandle& picture,
-                     const Surface& surface);
+                     const Surface& surface) override;
+        void addGround(Terrain& terrain, const ::Mesh& mesh, const Lighting& lighting, Color color) override;
 
         [[nodiscard]] bool isEmpty() const { return mSolids.empty(); }
         // Differs once anything in it has changed

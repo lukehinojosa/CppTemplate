@@ -185,6 +185,7 @@ void MistGame::onRenderOffscreen()
     CORE_ASSERT(!mLighting.isCasting());
     mLighting.setPlain(quality.hasPlainLight);
     mLighting.setShadowMapSize(quality.shadowMapSize);
+    mLighting.shadowPages = quality.shadowPages;
     mLighting.setLightShadowMapSize(quality.lightShadowMapSize);
     mLighting.shadowCascades = quality.shadowCascades;
     mLighting.softShadows = quality.softShadows;
@@ -192,8 +193,8 @@ void MistGame::onRenderOffscreen()
     mLighting.setReflectionSize(std::min(quality.reflectionSize, 512));
     mSky.light(mLighting, getCamera().position);
     const auto drawSolids = [this]() { mGlade.draw(mLighting); };
-    mLighting.renderShadows(getCamera().position, drawSolids);
-    mLighting.renderMist(getHeadset().isShown() ? getHeadset().getWideView() : getMainView());
+    mLighting.renderShadows(getWholeView(), getCamera().position, drawSolids);
+    mLighting.renderMist(getWholeView());
     mLighting.renderNooks(quality.hasNooks ? getMainView() : engine::View{}, drawSolids);
     CORE_ASSERT(mLighting.fog.height > 0.0f);
 }

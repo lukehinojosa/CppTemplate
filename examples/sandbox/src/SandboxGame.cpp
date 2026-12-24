@@ -424,6 +424,7 @@ void SandboxGame::onRenderOffscreen()
     // No sun shadows at night; the cube's point light still lights the scene
     mLighting.setPlain(getQuality().hasPlainLight);
     mLighting.setShadowMapSize(getQuality().shadowMapSize);
+    mLighting.shadowPages = getQuality().shadowPages;
     mLighting.shadowsEnabled = mShadows && sunlight > 0.0f;
     mLighting.softShadows = getQuality().softShadows;
     mLighting.capsules.clear();
@@ -431,7 +432,7 @@ void SandboxGame::onRenderOffscreen()
     {
         mWalkers.addTo(mLighting.capsules);
     }
-    mLighting.renderShadows({ 0.0f, 0.0f, 0.0f }, [this]() { drawScene(); });
+    mLighting.renderShadows(getWholeView(), { 0.0f, 0.0f, 0.0f }, [this]() { drawScene(); });
     mLighting.rays = getQuality().rays;
     mLighting.renderRays(getDrawnViews(), [this]() { drawScene(); });
 }

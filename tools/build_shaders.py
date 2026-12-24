@@ -301,7 +301,7 @@ def keeps_inside(source):
 def compile_rays(source, stage, temp):
     """A second part of the file, with its own description, as following rays can take more than doing without."""
     rays = temp / "rays.spv"
-    run(DXC, "-spirv", "-fspv-target-env=vulkan1.1spirv1.4", "-fvk-use-dx-layout", "-T", "ps_6_5", "-E", "main", "-Zpr", "-WX", "-D", "HAS_RAYS", source, "-Fo", rays)
+    run(DXC, "-spirv", "-fspv-target-env=vulkan1.1spirv1.4", "-fvk-use-dx-layout", "-T", "ps_6_5", "-E", "main", "-Zpr", "-WX", "-D", "HAS_RAYS", "-D", "HAS_PAGES", source, "-Fo", rays)
     reflected = json.loads(run(CROSS, rays, "--reflect"))
     compared = re.findall(r"SamplerComparisonState (\w+)Sampler", read_whole(source))
     return describe(reflected, stage, compared, "rays-shader") + pack("spirv", rays.read_bytes())
@@ -313,6 +313,8 @@ def compile_for_sdl(source, stage, profile, temp, for_mobile=False):
     shared = ["-T", profile, "-E", "main", "-Zpr", "-WX", "-I", source.parent, text]
     if for_mobile:
         shared += ["-D", "centroid="]
+    else:
+        shared += ["-D", "HAS_PAGES"]  # Shadow maps in pages, which only our own renderer can read back and phones have no time for
     text.write_text(hlsl, encoding="utf8")
     run(DXC, "-spirv", "-fspv-target-env=vulkan1.0", "-fvk-use-dx-layout", *shared, "-Fo", spirv)
     reflected = json.loads(run(CROSS, spirv, "--reflect"))

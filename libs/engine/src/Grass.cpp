@@ -8,7 +8,7 @@
 #include <rlgl.h>
 
 #include "LowSun.h"
-#include "RayScene.h"
+#include "Gathering.h"
 #include "RaylibResources.h"
 #include "SurfaceValues.h"
 #include "core/Assert.h"
@@ -896,7 +896,7 @@ namespace engine
         mDrawn = 0;
         const float tall = flat.settings.height;
         const bool isWanted = tall > 0.0f && flat.settings.uprightCover > 0.0f && flat.settings.uprightReach > 0.0f && flat.isLoaded();
-        if (!isWanted || mpLighting == nullptr || mPatches.empty() || RayScene::getGathering() != nullptr || !mpLighting->getCutGrassShader().isLoaded())
+        if (!isWanted || mpLighting == nullptr || mPatches.empty() || Gathering::getCurrent() != nullptr || !mpLighting->getCutGrassShader().isLoaded())
         {
             return;
         }
@@ -945,7 +945,7 @@ namespace engine
     void Grass::draw() const
     {
         mDrawn = 0;
-        if (mpLighting == nullptr || mPatches.empty() || RayScene::getGathering() != nullptr || !CORE_ASSERT(mBlades != 0))
+        if (mpLighting == nullptr || mPatches.empty() || Gathering::getCurrent() != nullptr || !CORE_ASSERT(mBlades != 0))
         {
             return;
         }

@@ -230,13 +230,14 @@ void PathsGame::onRenderOffscreen()
     const bool isInSpace = mWorld >= 0 && mWorlds[(std::size_t)mWorld].isInSpace;
     mLighting.setPlain(getQuality().hasPlainLight);
     mLighting.setShadowMapSize(getQuality().shadowMapSize);
+    mLighting.shadowPages = getQuality().shadowPages;
     mLighting.surroundings = mSky.getSurroundings(mLighting.sun.direction);
     if (isInSpace)
     {
         // Enough to see the dark side by
         mLighting.surroundings = { { 0.16f, 0.17f, 0.22f }, { 0.15f, 0.16f, 0.21f }, { 0.14f, 0.15f, 0.20f } };
     }
-    mLighting.renderShadows(mOrbit.focus, [this] { drawSolids(); });
+    mLighting.renderShadows(getWholeView(), mOrbit.focus, [this] { drawSolids(); });
     mLighting.renderNooks(getQuality().hasNooks ? getMainView() : engine::View{}, [this] { drawSolids(); });
     CORE_ASSERT(!mLighting.isCasting());
 }

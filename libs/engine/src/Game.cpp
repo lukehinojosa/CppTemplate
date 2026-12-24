@@ -722,6 +722,12 @@ namespace engine
         return mHeadset.isShown() ? View{} : makeView(mCamera, getWindowArea());
     }
 
+    View Game::getWholeView() const
+    {
+        CORE_ASSERT(IsWindowReady());
+        return mHeadset.isShown() ? mHeadset.getWideView() : getMainView();
+    }
+
     View Game::getDrawnView() const
     {
         View view = getMainView();

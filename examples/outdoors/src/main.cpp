@@ -52,6 +52,7 @@ int main()
     settings.quality = engine::makeQuality(engine::findQualityLevel(quality, settings.quality.level));
     settings.quality.resolution = config.get("graphics.resolution", settings.quality.resolution);
     settings.quality.upscaler = engine::findUpscaler(config.get<std::string>("graphics.upscaler", ""), settings.quality.upscaler);
+    settings.quality.shadowPages = config.get("graphics.shadow_pages", settings.quality.shadowPages);
     settings.quality.softShadows = config.get("graphics.soft_shadows", settings.quality.softShadows);
     settings.vr = config.get("vr.enabled", settings.vr);
     const bool isAlone = settings.vr && core::IS_ANDROID; // With no computer

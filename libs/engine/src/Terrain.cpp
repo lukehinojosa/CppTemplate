@@ -8,7 +8,7 @@
 #include <raylib.h>
 #include <rlgl.h>
 
-#include "RayScene.h"
+#include "Gathering.h"
 #include "RaylibResources.h"
 #include "SurfaceValues.h"
 #include "core/Assert.h"
@@ -197,9 +197,9 @@ namespace engine
         {
             return;
         }
-        if (RayScene* pScene = RayScene::getGathering())
+        if (Gathering* pGathering = Gathering::getCurrent())
         {
-            pScene->add(mMesh.getData()->mesh, makeIdentity(), color, {}, { .roughness = 0.9f });
+            pGathering->addGround(*this, mMesh.getData()->mesh, lighting, color);
             return;
         }
         const Matrix toWorld = rlGetMatrixTransform();

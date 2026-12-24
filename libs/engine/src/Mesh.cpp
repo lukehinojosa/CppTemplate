@@ -4,7 +4,7 @@
 #include <utility>
 
 #include "MovedMeshes.h"
-#include "RayScene.h"
+#include "Gathering.h"
 #include "RaylibResources.h"
 #include "SurfaceValues.h"
 #include "core/Assert.h"
@@ -213,7 +213,7 @@ namespace engine
         {
             return;
         }
-        if (RayScene* pScene = RayScene::getGathering())
+        if (Gathering* pScene = Gathering::getCurrent())
         {
             pScene->add(mesh.getData()->mesh, transform, material.color, material.textures[0], material.surface);
             return;
@@ -249,7 +249,7 @@ namespace engine
             return;
         }
         CORE_ASSERT(mesh.getData()->mesh.boneIndices != nullptr);
-        if (RayScene* pScene = RayScene::getGathering())
+        if (Gathering* pScene = Gathering::getCurrent())
         {
             pScene->addBent(mesh.getData()->mesh, moves, transform, material.color, material.textures[0], material.surface);
             return;
@@ -264,7 +264,7 @@ namespace engine
         {
             return;
         }
-        if (RayScene* pScene = RayScene::getGathering())
+        if (Gathering* pScene = Gathering::getCurrent())
         {
             std::for_each(transforms.begin(), transforms.end(), [pScene, &mesh, &material](const Matrix& transform)
             {

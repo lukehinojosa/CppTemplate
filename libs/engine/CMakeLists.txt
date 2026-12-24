@@ -19,7 +19,11 @@ add_library(engine STATIC
     src/Capsules.cpp
     src/FlatGrass.cpp
     src/Grass.cpp
+    src/CasterScene.cpp
     src/Cascades.cpp
+    src/Gathering.cpp
+    src/ShadowPages.cpp
+    src/VirtualShadows.cpp
     src/Clouds.cpp
     src/CloudFronts.cpp
     src/CloudGrid.cpp

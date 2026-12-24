@@ -22,6 +22,7 @@ int main()
     settings.quality.resolution = config.get("graphics.resolution", settings.quality.resolution);
     settings.quality.upscaler = engine::findUpscaler(config.get<std::string>("graphics.upscaler", ""), settings.quality.upscaler);
     settings.quality.rayReconstruction = config.get("graphics.ray_reconstruction", settings.quality.rayReconstruction);
+    settings.quality.shadowPages = config.get("graphics.shadow_pages", settings.quality.shadowPages);
     settings.quality.eyeRays = config.get("graphics.eye_rays", settings.quality.eyeRays);
     settings.vr = config.get("vr.enabled", settings.vr);
     engine::runGame<GalleryGame>(settings, config);

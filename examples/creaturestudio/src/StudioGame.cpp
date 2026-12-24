@@ -310,8 +310,9 @@ void StudioGame::onRenderOffscreen()
 {
     mLighting.setPlain(getQuality().hasPlainLight);
     mLighting.setShadowMapSize(getQuality().shadowMapSize);
+    mLighting.shadowPages = getQuality().shadowPages;
     mLighting.surroundings = mSky.getSurroundings(mLighting.sun.direction);
-    mLighting.renderShadows(mpCreature->getPlace().position, [this] { drawSolids(); });
+    mLighting.renderShadows(getWholeView(), mpCreature->getPlace().position, [this] { drawSolids(); });
     mLighting.renderNooks(getQuality().hasNooks ? getMainView() : engine::View{}, [this] { drawSolids(); });
     CORE_ASSERT(!mLighting.isCasting());
 }

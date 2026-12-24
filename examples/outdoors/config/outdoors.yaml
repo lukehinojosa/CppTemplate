@@ -2,6 +2,7 @@
 
 graphics:
   quality: high # low, medium or high
+  # shadow_pages: 0 # how many pieces the sun's shadows are kept in, 64 KB each, for ones as fine as the screen near and far; the quality picks it, and 0 is for the usual maps (needs our Vulkan renderer)
   upscaler: none # automatic, dlss, xess or fsr make up what a lower resolution leaves out (Windows with Vulkan); "resolution: 0.67" here goes well with it
   soft_shadows: true # rays followed to the sun's disc at each shadow's edge, so they soften away from what casts them; false for crisp ones
 

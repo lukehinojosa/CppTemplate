@@ -4,11 +4,13 @@
 #include <cmath>
 #include <utility>
 
-#include "RayScene.h"
+#include "Gathering.h"
 #include "RaylibResources.h"
 #include "SurfaceValues.h"
 #include "engine/Frustum.h"
+#include "engine/Graphics.h"
 #include "engine/Lighting.h"
+#include "engine/Wind.h"
 #include "core/Assert.h"
 
 namespace engine
@@ -17,6 +19,8 @@ namespace engine
     {
         constexpr std::size_t MOST_COPIES = 10000000; // Their sizes in bytes still fit an int
         constexpr std::size_t GROUP_SIZE = 48;
+        constexpr std::size_t MOST_PARTS = 4096; // Unless a group is the smallest that can be
+        constexpr float SWAY_ROOM = 1.5f; // As copies in a part lean differently
         constexpr float MOST_LEAN = 0.64f; // For each metre up, as in wind.hlsli
 
         Vector3 placeOf(const Matrix& transform)
@@ -67,6 +71,7 @@ namespace engine
         CORE_ASSERT(lighting.getInstancedShader().isLoaded());
         unload();
         mMesh = std::move(mesh);
+        mTop = mMesh.getBox().highest.y;
         mpLighting = &lighting;
     }
 
@@ -80,6 +85,7 @@ namespace engine
         mMesh = Mesh();
         mpLighting = nullptr;
         mGroups.clear();
+        mParts.clear();
         mCopies.clear();
         mBuffer = 0;
         mLocation = -1;
@@ -99,7 +105,7 @@ namespace engine
             lowest = { std::min(lowest.x, place.x), std::min(lowest.y, place.y), std::min(lowest.z, place.z) };
             highest = { std::max(highest.x, place.x), std::max(highest.y, place.y), std::max(highest.z, place.z) };
         }
-        Group group{ (int)first, (int)count, (lowest + highest) * 0.5f, 0.0f, {}, 0.0f };
+        Group group{ (int)first, (int)count, (lowest + highest) * 0.5f, 0.0f, {}, 0.0f, copies[first].transform };
         const Box shape = mMesh.getBox();
         group.box = { lowest, highest };
         for (std::size_t i = first; i < first + count; i++)
@@ -127,6 +133,41 @@ namespace engine
         return { group.box.lowest - Vector3{ lean, 0.0f, lean }, group.box.highest + Vector3{ lean, 0.0f, lean } };
     }
 
+    Box InstancedMesh::getBox() const
+    {
+        CORE_ASSERT(!mGroups.empty());
+        Box all = getBox(mGroups.front());
+        for (const Group& group : mGroups)
+        {
+            const Box box = getBox(group);
+            all.lowest = { std::min(all.lowest.x, box.lowest.x), std::min(all.lowest.y, box.lowest.y), std::min(all.lowest.z, box.lowest.z) };
+            all.highest = { std::max(all.highest.x, box.highest.x), std::max(all.highest.y, box.highest.y), std::max(all.highest.z, box.highest.z) };
+        }
+        CORE_ASSERT(all.lowest.y <= all.highest.y);
+        return all;
+    }
+
+    bool InstancedMesh::isSwaying() const
+    {
+        CORE_ASSERT(mpLighting != nullptr);
+        return mpLighting->pWind != nullptr && mSurface.sway > 0.0f;
+    }
+
+    InstancedMesh::Sway InstancedMesh::findSway(std::size_t which) const
+    {
+        CORE_ASSERT(which < mParts.size());
+        CORE_ASSERT(isSwaying());
+        CORE_ASSERT(mMesh.isLoaded());
+        const float top = mTop;
+        const Vector3 moved = placeOf(rlGetMatrixTransform());
+        const Group& part = mParts[which];
+        const Vector3 tip = transform({ 0.0f, top, 0.0f }, mpLighting->pWind->lean(part.sample, top, mSurface.sway, moved));
+        const Vector3 lean = (tip - transform({ 0.0f, top, 0.0f }, part.sample)) * SWAY_ROOM;
+        return { tip,
+                 { part.box.lowest + Vector3{ std::min(lean.x, 0.0f), std::min(lean.y, 0.0f), std::min(lean.z, 0.0f) },
+                   part.box.highest + Vector3{ std::max(lean.x, 0.0f), std::max(lean.y, 0.0f), std::max(lean.z, 0.0f) } } };
+    }
+
     void InstancedMesh::setCopies(const std::vector<Copy>& copies)
     {
         if (!CORE_ASSERT(copies.size() <= MOST_COPIES))
@@ -140,6 +181,7 @@ namespace engine
         }
         mCount = 0;
         mGroups.clear();
+        mParts.clear();
         mCopies.clear();
         mLocation = mpLighting != nullptr ? toRaylib(&mpLighting->getInstancedShader()).locs[SHADER_LOC_VERTEX_INSTANCETRANSFORM] : -1;
         if (copies.empty() || mLocation < 0 || !mMesh.isLoaded())
@@ -153,6 +195,17 @@ namespace engine
         for (std::size_t i = 0; i < sorted.size(); i += GROUP_SIZE)
         {
             mGroups.push_back(makeGroup(sorted, i, std::min(GROUP_SIZE, sorted.size() - i), meshReach));
+        }
+        // Bounded: a group splits into fewer each time
+        std::size_t partSize = 1;
+        while (partSize < GROUP_SIZE && sorted.size() / partSize > MOST_PARTS)
+        {
+            partSize = partSize < 16 ? partSize * 2 : GROUP_SIZE;
+        }
+        mPartsEach = GROUP_SIZE / partSize;
+        for (std::size_t i = 0; i < sorted.size(); i += partSize)
+        {
+            mParts.push_back(makeGroup(sorted, i, std::min(partSize, sorted.size() - i), meshReach));
         }
 
         std::vector<float> data;
@@ -211,6 +264,46 @@ namespace engine
         }
     }
 
+    std::vector<InstancedMesh::Run> InstancedMesh::findRuns(const Matrix& toPicture, const Matrix& toWorld) const
+    {
+        CORE_ASSERT(mpLighting != nullptr);
+        CORE_ASSERT(mPartsEach > 0);
+        std::vector<Run> runs;
+        const auto add = [&runs](const Group& group)
+        {
+            if (!runs.empty() && runs.back().first + runs.back().count == group.first)
+            {
+                runs.back().count += group.count;
+                return;
+            }
+            runs.push_back({ group.first, group.count });
+        };
+        const Frustum frustum(toPicture);
+        const bool isInPages = mpLighting->isCastingInPages();
+        for (std::size_t i = 0; i < mGroups.size(); i++)
+        {
+            const Group& group = mGroups[i];
+            if (!frustum.canSee(group.center, group.radius) || mpLighting->isHidden(getBox(group), toWorld))
+            {
+                continue;
+            }
+            if (!isInPages)
+            {
+                add(group);
+                continue;
+            }
+            const std::size_t end = std::min((i + 1) * mPartsEach, mParts.size());
+            for (std::size_t part = i * mPartsEach; part < end; part++)
+            {
+                if (frustum.canSee(mParts[part].center, mParts[part].radius))
+                {
+                    add(mParts[part]);
+                }
+            }
+        }
+        return runs;
+    }
+
     void InstancedMesh::draw() const
     {
         if (!CORE_ASSERT(mCount >= 0) || !CORE_ASSERT(mCount == 0 || mBuffer != 0))
@@ -221,14 +314,19 @@ namespace engine
         {
             return;
         }
-        if (RayScene* pScene = RayScene::getGathering())
+        if (Gathering* pGathering = Gathering::getCurrent())
         {
-            pScene->addCopies(mMesh, mCopies, mSurface, mpLighting->pWind);
+            pGathering->addCopies({ *this, mMesh, mCopies, mSurface, mpLighting->pWind });
+            return;
+        }
+        const Matrix toWorld = rlGetMatrixTransform();
+        const Matrix toPicture = toWorld * rlGetMatrixModelview() * rlGetMatrixProjection();
+        const std::vector<Run> runs = findRuns(toPicture, toWorld);
+        if (runs.empty())
+        {
             return;
         }
         rlDrawRenderBatchActive();
-        const Matrix toWorld = rlGetMatrixTransform();
-        const Matrix toPicture = toWorld * rlGetMatrixModelview() * rlGetMatrixProjection();
         const int slot = 0;
         const float white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
         const ::Shader shader = toRaylib(&mpLighting->getInstancedShader());
@@ -248,24 +346,7 @@ namespace engine
         rlEnableTexture(rlGetTextureIdDefault());
         if (rlEnableVertexArray(mMesh.getData()->mesh.vaoId))
         {
-            // Groups in sight that follow each other are drawn together
-            const Frustum frustum(toPicture);
-            int first = 0;
-            int count = 0;
-            for (const Group& group : mGroups)
-            {
-                if (frustum.canSee(group.center, group.radius) && !mpLighting->isHidden(getBox(group), toWorld))
-                {
-                    first = count == 0 ? group.first : first;
-                    count += group.count;
-                }
-                else
-                {
-                    drawCopies(first, count);
-                    count = 0;
-                }
-            }
-            drawCopies(first, count);
+            std::for_each(runs.begin(), runs.end(), [this](const Run& run) { drawCopies(run.first, run.count); });
         }
         rlDisableVertexArray();
         rlDisableTexture();

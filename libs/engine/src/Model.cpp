@@ -6,7 +6,7 @@
 
 #include "ModelData.h"
 #include "MovedMeshes.h"
-#include "RayScene.h"
+#include "Gathering.h"
 #include "RaylibResources.h"
 #include "SurfaceValues.h"
 #include "core/Assert.h"
@@ -132,7 +132,7 @@ namespace engine
         {
             return;
         }
-        if (RayScene::getGathering() != nullptr)
+        if (Gathering::getCurrent() != nullptr)
         {
             gatherPart(part, nullptr, transform, tint, marks);
             return;
@@ -165,7 +165,7 @@ namespace engine
 
     void Model::gatherPart(std::size_t part, const Animator* pAnimator, const Matrix& transform, Color tint, PartMarks marks) const
     {
-        RayScene* pScene = RayScene::getGathering();
+        Gathering* pScene = Gathering::getCurrent();
         if (!CORE_ASSERT(pScene != nullptr) || !CORE_ASSERT(part < getPartCount()))
         {
             return;
@@ -197,7 +197,7 @@ namespace engine
         const bool isAnimated = pAnimator != nullptr && bones > 0 && CORE_ASSERT(pAnimator->getMoves().size() == bones);
         for (std::size_t i = 0; i < getPartCount(); i++)
         {
-            if (isAnimated && RayScene::getGathering() != nullptr)
+            if (isAnimated && Gathering::getCurrent() != nullptr)
             {
                 gatherPart(i, pAnimator, transform, tint, {});
                 continue;

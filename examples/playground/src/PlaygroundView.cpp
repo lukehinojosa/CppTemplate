@@ -170,10 +170,11 @@ void PlaygroundGame::onRenderOffscreen()
 {
     mLighting.setPlain(getQuality().hasPlainLight);
     mLighting.setShadowMapSize(getQuality().shadowMapSize);
+    mLighting.shadowPages = getQuality().shadowPages;
     mLighting.setLightShadowMapSize(getQuality().lightShadowMapSize);
     mLighting.lightsAtOnce = getQuality().lightsAtOnce;
     mLighting.surroundings = mSky.getSurroundings(mLighting.sun.direction);
-    mLighting.renderShadows(mPlayer.getFeet(), [this]() { drawSolids(&mLighting.getCasterFrustum()); });
+    mLighting.renderShadows(getWholeView(), mPlayer.getFeet(), [this]() { drawSolids(&mLighting.getCasterFrustum()); });
     mLighting.renderNooks(getQuality().hasNooks ? getMainView() : engine::View{}, [this]() { drawSolids(&mLighting.getCasterFrustum()); });
     mLighting.rays = getQuality().rays;
     mLighting.renderRays(getDrawnViews(), [this]() { drawSolids(&mLighting.getCasterFrustum()); });

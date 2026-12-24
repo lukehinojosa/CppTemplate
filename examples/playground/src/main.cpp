@@ -16,6 +16,7 @@ int main()
     }
     const std::string quality = config.get<std::string>("graphics.quality", engine::getName(settings.quality.level));
     settings.quality = engine::makeQuality(engine::findQualityLevel(quality, settings.quality.level));
+    settings.quality.shadowPages = config.get("graphics.shadow_pages", settings.quality.shadowPages);
     const bool hasRays = config.get("graphics.rays", false);
     settings.quality.resolution = config.get("graphics.resolution", settings.quality.resolution);
     settings.quality.upscaler = engine::findUpscaler(config.get<std::string>("graphics.upscaler", ""), settings.quality.upscaler);

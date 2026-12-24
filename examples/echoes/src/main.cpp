@@ -19,6 +19,7 @@ int main()
     }
     const std::string quality = config.get<std::string>("graphics.quality", engine::getName(settings.quality.level));
     settings.quality = engine::makeQuality(engine::findQualityLevel(quality, settings.quality.level));
+    settings.quality.shadowPages = config.get("graphics.shadow_pages", settings.quality.shadowPages);
     settings.vr = config.get("vr.enabled", settings.vr);
     engine::runGame<EchoesGame>(settings);
     return 0;

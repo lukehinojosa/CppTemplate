@@ -63,6 +63,9 @@ namespace engine
         bool sharpening = true; // Has a Quest sharpen the picture while Headset::setSharpPanel() is off
         int shadowMapSize = 2048; // For Lighting::setShadowMapSize(); 0 turns shadows off
         int shadowCascades = 4; // For Lighting::shadowCascades, where shadowReach is set
+        // For Lighting::shadowPages, which draws the sun's shadows as fine as the screen in place of both of those; 0 turns it off.
+        // Needs our own Vulkan renderer, and light that isn't plain. Each takes 64 KB.
+        int shadowPages = 2048;
         int lightShadowMapSize = 4096; // For Lighting::setLightShadowMapSize(), shared by every light but the sun; 0 turns them off
         int lightsAtOnce = 32; // For Lighting::lightsAtOnce
         int reflectionSize = 1024; // For Lighting::setReflectionSize(); 0 turns them off

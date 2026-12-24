@@ -12,6 +12,11 @@ SamplerState cloudNoiseSampler : register(s2, space2);
 Texture2D lastMap : register(t3, space2); // What this gave a frame ago
 SamplerState lastMapSampler : register(s3, space2);
 
+#ifdef HAS_PAGES
+#define PAGE_TABLE_PLACE t5
+#define PAGE_TABLE_SAMPLER s5
+#endif
+
 #define MOST_BANKS 16 // The same number as in Mist.h
 
 cbuffer Uniforms : register(b0, space3)
@@ -48,6 +53,9 @@ cbuffer Uniforms : register(b0, space3)
     float4 mistBankPlace[MOST_BANKS]; // And how thick it is
     float4 mistBankSize[MOST_BANKS]; // One over that, each way
 #include "light_values.hlsli"
+#ifdef HAS_PAGES
+#include "page_values.hlsli"
+#endif
 };
 
 #include "six.hlsli"
@@ -55,6 +63,9 @@ cbuffer Uniforms : register(b0, space3)
 #include "fog.hlsli"
 #include "cloud_shade.hlsli"
 #include "noise_block.hlsli"
+#ifdef HAS_PAGES
+#include "pages.hlsli"
+#endif
 
 #define LAMP_NEAREST 0.05 // The same number as in LightShadows.cpp
 #define SMALLER 3.1 // How much finer the second look at the noise is
@@ -102,6 +113,13 @@ float getSunLit(float3 place)
     {
         return 1.0;
     }
+#ifdef HAS_PAGES
+    if (pageLast >= 0)
+    {
+        // Air has no page of its own, so this starts from where there's always one
+        return isPageLit(place - pageEye, min(max(getPageLevel(place - pageEye), 7), pageLast), 0.0);
+    }
+#endif
     const float4 seen = mul(float4(place, 1.0), lightViewProj);
     const float3 first = seen.xyz / seen.w * 0.5 + 0.5;
     if (first.z > 1.0)

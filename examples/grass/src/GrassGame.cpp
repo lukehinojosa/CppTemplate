@@ -235,6 +235,7 @@ void GrassGame::onRenderOffscreen()
     CORE_ASSERT(!mLighting.isCasting());
     mLighting.setPlain(quality.hasPlainLight);
     mLighting.setShadowMapSize(quality.shadowMapSize);
+    mLighting.shadowPages = quality.shadowPages;
     mLighting.shadowCascades = quality.shadowCascades;
     mLighting.softShadows = quality.softShadows;
     mField.getGrass().settings.share = quality.grass;
@@ -245,7 +246,7 @@ void GrassGame::onRenderOffscreen()
     mLighting.lightsAtOnce = quality.lightsAtOnce;
     mSky.light(mLighting, getCamera().position);
     const auto drawSolids = [this]() { mField.drawSolids(mLighting); };
-    mLighting.renderShadows(getCamera().position, drawSolids);
+    mLighting.renderShadows(getWholeView(), getCamera().position, drawSolids);
     mLighting.renderNooks(quality.hasNooks ? getMainView() : engine::View{}, drawSolids);
     CORE_ASSERT(!mLighting.isCasting());
 }

@@ -237,12 +237,22 @@ float4 main(LitVertex input) : SV_Target0
     const float3 sunDir = normalize(sunDirection);
     if (any(sunColor > 0.0)) // Not at night
     {
-        float sunLit = 1.0 - sunShadow(input.seenFromSun, flatNormal, sunDir, input.clipPosition.xy);
+        float sunLit = 1.0;
+#ifdef READS_PAGES
+        if (pageLast >= 0)
+        {
+            sunLit -= sunShadowFromPages(surface.position, flatNormal, sunDir, input.clipPosition.xy);
+        }
+        else
+#endif
+        {
+            sunLit -= sunShadow(input.seenFromSun, flatNormal, sunDir, input.clipPosition.xy);
+        }
         if (softShadows != 0)
         {
             sunLit = smoothInQuad(sunLit, input.clipPosition.xy, depth);
         }
-        if (capsuleCount > 0 && isPastSunMap(input.seenFromSun))
+        if (capsuleCount > 0 && isPastSunMap(input.seenFromSun, surface.position))
         {
             sunLit *= getCapsuleLight(surface.position, sunDir, tan(sunSize), 10000.0);
         }

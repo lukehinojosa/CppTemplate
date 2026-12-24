@@ -59,6 +59,7 @@ add_executable(tests
     AtmosphereTests.cpp
     CloudsTests.cpp
     CascadeTests.cpp
+    ShadowPagesTests.cpp
     BlockerTests.cpp
 )
 # raylib is only here to compare our maths and keys with its own

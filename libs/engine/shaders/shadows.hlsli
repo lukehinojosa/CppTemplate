@@ -188,8 +188,14 @@ float traceCascade(int which, float3 first, float3 firstAcross, float3 firstDown
 }
 
 // Where the sun's map has nothing, so capsules shade from it instead
-bool isPastSunMap(float4 seenFromSun)
+bool isPastSunMap(float4 seenFromSun, float3 position)
 {
+#ifdef READS_PAGES
+    if (pageLast >= 0)
+    {
+        return distance(position, pageEye) >= pageReach;
+    }
+#endif
     const float3 place = seenFromSun.xyz / seenFromSun.w * 0.5 + 0.5;
     return shadowsEnabled == 0 || shadowCount == 0 || place.z > 1.0 || getOut(shadowCount - 1, place.xy) >= 1.0 - 2.0 * MOST_REACH * shadowTexel;
 }

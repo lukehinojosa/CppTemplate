@@ -147,6 +147,8 @@ namespace engine
         FieldOfView& getFieldOfView() { return mFieldOfView; }
         // What getCamera() sees in the whole window, for Lighting::renderNooks(). Empty in a headset.
         View getMainView() const;
+        // The same, or in a headset all that either eye sees, for Lighting::renderShadows() and renderMist()
+        View getWholeView() const;
         // What's about to be drawn, for Lighting::renderRays(): the window, or each of a headset's eyes. It's at the resolution
         // the player chose for rays, as following them takes longest of all. Empty where they can't be followed in a headset.
         ViewList getDrawnViews();

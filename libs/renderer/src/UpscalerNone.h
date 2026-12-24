@@ -20,6 +20,11 @@ namespace renderer
         return false;
     }
 
+    [[nodiscard]] bool canCleanRays(UpscalerKind)
+    {
+        return false;
+    }
+
     UpscalerKind findOwnUpscaler()
     {
         return UpscalerKind::FSR;

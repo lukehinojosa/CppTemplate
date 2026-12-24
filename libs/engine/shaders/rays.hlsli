@@ -3,6 +3,7 @@
 #define RAYS_FOR_SHADOWS 1 // The same numbers as in Rays.h
 #define RAYS_FOR_REFLECTIONS 2
 #define RAYS_FOR_BOUNCES 4
+#define RAYS_ARE_RAW 8 // An upscaler cleans them up, so chance can pick anything it likes
 
 #define SOLID_IS_BAKED 1 // The same numbers as in RayScene.h
 #define SOLID_IS_LAMP 2
@@ -194,14 +195,14 @@ void readSolid(Solid solid, uint3 corners, float3 shares, float3x3 places, float
     met.roughness = clamp(met.roughness, 0.08, 1.0);
 }
 
-// Spread is how much wider the ray gets with each metre
-Met findMet(float3 from, float3 direction, float spread)
+// Spread is how much wider the ray gets with each metre. Nothing nearer than the nearest counts.
+Met findMetPast(float3 from, float3 direction, float spread, float nearest)
 {
     RayQuery<RAY_FLAG_NONE> query;
     RayDesc ray;
     ray.Origin = from;
     ray.Direction = direction;
-    ray.TMin = 0.0;
+    ray.TMin = nearest;
     ray.TMax = FURTHEST_RAY;
     query.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, ray);
     while (query.Proceed())
@@ -245,6 +246,11 @@ Met findMet(float3 from, float3 direction, float spread)
     const float slant = max(abs(dot(met.flatNormal, direction)), 0.1);
     readSolid(solid, corners, shares, places, spread * met.distance / slant, met);
     return met;
+}
+
+Met findMet(float3 from, float3 direction, float spread)
+{
+    return findMetPast(from, direction, spread, 0.0);
 }
 
 // Just off a surface, or the ray would meet that

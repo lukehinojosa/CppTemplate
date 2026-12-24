@@ -8,6 +8,8 @@
 
 namespace engine
 {
+    struct RayGuides;
+
     // One picture of the 3D scene: where it goes, and the eye it's seen from. A window is usually one view, split
     // screen is one for each player, and a headset is one for each eye.
     struct View
@@ -21,6 +23,7 @@ namespace engine
         Vector3 eyeApart{}; // From there to a headset's right eye, when both are drawn at once
         float finer = 1.0f; // How many times as sharp as the area it's shown each way, when Upscaling makes up the rest
         Vector2 shift{}; // How far Upscaling moves everything within a pixel, for what looks things up by pixel
+        RayGuides* pGuides = nullptr; // For Lighting::renderRays() to fill in, where Upscaling cleans up rays
         bool isUnbounded = false; // Colours can be brighter than white, as screen effects come after
         bool isBothEyes = false; // Of a headset, drawn at once. The eye is then between them, and sees what either does.
     };

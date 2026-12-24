@@ -77,10 +77,11 @@ float4 followMirrored(Surface surface, float3 flatNormal, float3 bounced, float 
     if (!met.isSolid)
     {
         // Through a window, say
-        return float4(skyRow >= 0 ? readSky(direction, 0.0) * openAmount : getOpenSky(direction), 1.0 - smoothstep(0.02, 0.12, spread));
+        return float4(skyRow >= 0 ? readSky(direction, 0.0) * openAmount : getOpenSky(direction),
+                      (rayParts & RAYS_ARE_RAW) != 0 ? 1.0 : 1.0 - smoothstep(0.02, 0.12, spread));
     }
     const float blur = spread * met.distance / (met.distance + away);
-    const float share = 1.0 - smoothstep(0.006, 0.03, blur);
+    const float share = (rayParts & RAYS_ARE_RAW) != 0 ? 1.0 : 1.0 - smoothstep(0.006, 0.03, blur);
     if (share <= 0.0)
     {
         return 0.0;
@@ -211,7 +212,14 @@ float4 main(LitVertex input) : SV_Target0
 #endif
     float3 reflected = lerp(outside, room.rgb * lerp(1.0, openness, saturate(surface.roughness * 2.0)), room.a);
 #ifdef HAS_RAYS
-    if ((rayParts & RAYS_FOR_REFLECTIONS) != 0 && surface.roughness < 0.6 && dot(mirrored, 0.333) > 0.004)
+    const bool hasMirrored = (rayParts & RAYS_FOR_REFLECTIONS) != 0 && dot(mirrored, 0.333) > 0.004;
+    if (hasMirrored && (rayParts & RAYS_ARE_RAW) != 0)
+    {
+        const float2 chances = getSpread((uint2)input.clipPosition.xy, 57, raySeed);
+        const float3 direction = pickMirrored(surface.normal, surface.toEye, surface.roughness, chances);
+        reflected = followMirrored(surface, flatNormal, direction, eyeDistance, rayed).rgb;
+    }
+    else if (hasMirrored && surface.roughness < 0.6)
     {
         const float4 met = getMirrored(surface, flatNormal, bounced, eyeDistance, dot(mirrored, 0.333), rayed);
         reflected = lerp(reflected, met.rgb, met.a);

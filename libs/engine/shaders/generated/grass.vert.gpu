@@ -1,4 +1,4 @@
-// Made from grass.vert.hlsl by tools/build_shaders.py; edit that file instead. 0505ee4d48b68967
+// Made from grass.vert.hlsl by tools/build_shaders.py; edit that file instead. 057bb0d184b6ad46
 gpu-shader vert
 block 1040
 uniform mvp 0 64 1 64

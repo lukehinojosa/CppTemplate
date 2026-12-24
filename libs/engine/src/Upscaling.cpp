@@ -1,5 +1,6 @@
 #include "engine/Upscaling.h"
 
+#include "shaders/light_turned.frag.h"
 #include "shaders/moved_camera.frag.h"
 #include "shaders/moved_mesh.frag.h"
 #include "shaders/moved_mesh.vert.h"
@@ -16,6 +17,7 @@
 
 #include "MovedMeshes.h"
 #include "PictureTarget.h"
+#include "RayGuides.h"
 #include "RaylibResources.h"
 #include "core/Assert.h"
 
@@ -25,6 +27,7 @@ namespace engine
     {
         constexpr int FRAMES_TO_SETTLE = 10; // While a window is being dragged larger, there's no making new ones for each size
         constexpr float SHIFTS = 8.0f; // How many places within a finished pixel are seen before starting over
+        constexpr int SHIFTS_FOR_RAYS = 32;
         constexpr float FINER = 0.5f; // Than the finished size calls for, as many frames add up to more than one can show
         constexpr float TURNED = 0.7f; // Less than this in common with the last frame's direction is a cut to somewhere else
 
@@ -143,16 +146,16 @@ namespace engine
         return pickUpscaler(wish, own, ready, found);
     }
 
-    Vector2 findShift(int frame, float scale)
+    Vector2 findShift(int frame, float scale, int least)
     {
         CORE_ASSERT(frame >= 0);
         CORE_ASSERT(scale > 0.0f && scale <= 1.0f);
-        const int count = (int)std::ceil(SHIFTS / (scale * scale));
+        const int count = std::max((int)std::ceil(SHIFTS / (scale * scale)), least);
         const int index = frame % count + 1; // The first of the sequence is a corner
         return { findHalton(index, 2) - 0.5f, findHalton(index, 3) - 0.5f };
     }
 
-    Upscaling::Upscaling() : mpMoved(std::make_unique<MovedMeshes>())
+    Upscaling::Upscaling() : mpGuides(std::make_unique<RayGuides>()), mpMoved(std::make_unique<MovedMeshes>())
     {
     }
 
@@ -167,7 +170,11 @@ namespace engine
             graphics::freeUpscaler(mUpscaler);
         }
         graphics::freeSmoothTarget(mScene);
-        freePictureTarget(mMotion);
+        for (RenderTexture2D* pPicture : { &mMotion, &mLight, &mFinished, &mpGuides->diffuse, &mpGuides->mirror, &mpGuides->normals, &mpGuides->reflected })
+        {
+            freePictureTarget(*pPicture);
+        }
+        mpGuides->isReady = false;
         if (mOutput.id != 0)
         {
             rlUnloadTexture(mOutput.id);
@@ -185,6 +192,7 @@ namespace engine
         mMesh = {};
         mAnimated = {};
         mShown = {};
+        mTurned = {};
         mpMoved->forget();
         mIsChosen = false;
     }
@@ -198,8 +206,9 @@ namespace engine
             mMesh = Shader(shaders::MOVED_MESH_VERT, shaders::MOVED_MESH_FRAG);
             mAnimated = Shader(shaders::MOVED_MESH_ANIMATED_VERT, shaders::MOVED_MESH_FRAG);
             mShown = Shader(shaders::PICTURE_VERT, shaders::UPSCALED_FRAG);
+            mTurned = Shader(shaders::PICTURE_VERT, shaders::LIGHT_TURNED_FRAG);
         }
-        return mCamera.isLoaded() && mMesh.isLoaded() && mAnimated.isLoaded() && mShown.isLoaded();
+        return mTurned.isLoaded() && mCamera.isLoaded() && mMesh.isLoaded() && mAnimated.isLoaded() && mShown.isLoaded();
     }
 
     bool Upscaling::choose(Upscaler wish)
@@ -219,13 +228,21 @@ namespace engine
     bool Upscaling::fit(const Wish& wish)
     {
         CORE_ASSERT(wish.width > 0 && wish.height > 0);
-        const graphics::Part size = { wish.width, wish.height };
-        const bool isSame = wish.width == mAsked.width && wish.height == mAsked.height;
+        const auto isLike = [](const Wish& a, const Wish& b)
+        {
+            return a.width == b.width && a.height == b.height && a.cleansRays == b.cleansRays && (!a.cleansRays || a.steadyScale == b.steadyScale);
+        };
+        const bool isSame = isLike(wish, mAsked);
         mFramesAsked = isSame ? std::min(mFramesAsked + 1, FRAMES_TO_SETTLE) : 0;
         mAsked = wish;
-        if (mMade.width == wish.width && mMade.height == wish.height && mMade.colors == wish.colors && mMade.upscaler == wish.upscaler)
+        if (isLike(wish, mMade) && mMade.colors == wish.colors && mMade.upscaler == wish.upscaler)
         {
-            return mUpscaler != 0 && mOutput.id != 0 && graphics::getUpscaler(mUpscaler) == graphics::Readiness::READY;
+            const graphics::Readiness readiness = mUpscaler != 0 && mOutput.id != 0 ? graphics::getUpscaler(mUpscaler) : graphics::Readiness::NEVER;
+            if (readiness == graphics::Readiness::NEVER)
+            {
+                giveUpCleaning();
+            }
+            return readiness == graphics::Readiness::READY;
         }
         if (mMade.width != 0 && mFramesAsked < FRAMES_TO_SETTLE)
         {
@@ -233,23 +250,103 @@ namespace engine
         }
         freePictures();
         mMade = wish; // Even if it fails, as trying again each frame wouldn't help
-        if (!load() || !graphics::makeSmoothTarget(mScene, size, 1, wish.colors))
+        if (!makePictures(wish))
+        {
+            TraceLog(LOG_WARNING, "UPSCALING: the graphics driver has no room for %dx%d", wish.width, wish.height);
+            giveUpCleaning();
+        }
+        return false; // It's still being made
+    }
+
+    void Upscaling::giveUpCleaning()
+    {
+        CORE_ASSERT(!mIsDrawing);
+        CORE_ASSERT(mMade.width > 0);
+        if (mMade.cleansRays)
+        {
+            TraceLog(LOG_WARNING, "UPSCALING: it can't clean up rays here, so they're smoothed the usual way");
+            mCantClean = true;
+        }
+    }
+
+    void Upscaling::sizeDrawn(const Wish& wish)
+    {
+        const float scale = std::clamp(wish.cleansRays ? wish.steadyScale : wish.scale, LOWEST_RESOLUTION, 1.0f);
+        CORE_ASSERT(wish.width > 0 && wish.height > 0);
+        // Never less than half, however that rounds
+        mWidth = std::clamp((int)std::round((float)wish.width * scale), (wish.width + 1) / 2, wish.width);
+        mHeight = std::clamp((int)std::round((float)wish.height * scale), (wish.height + 1) / 2, wish.height);
+        CORE_ASSERT(mWidth > 0 && mHeight > 0);
+    }
+
+    bool Upscaling::makeGuides(int width, int height)
+    {
+        CORE_ASSERT(width > 0 && height > 0);
+        CORE_ASSERT(mpGuides->diffuse.id == 0);
+        const std::array<RenderTexture2D*, 4> pictures = { &mpGuides->diffuse, &mpGuides->mirror, &mpGuides->normals, &mpGuides->reflected };
+        for (RenderTexture2D* pPicture : pictures)
+        {
+            *pPicture = makePictureTarget(width, height);
+        }
+        mLight = makePictureTarget(mMade.width, mMade.height);
+        mFinished = makePictureTarget(mMade.width, mMade.height);
+        const bool areMade = std::all_of(pictures.begin(), pictures.end(), [](const RenderTexture2D* pPicture) { return pPicture->id != 0; });
+        return areMade && mLight.id != 0 && mFinished.id != 0;
+    }
+
+    bool Upscaling::makePictures(const Wish& wish)
+    {
+        const graphics::Part size = { wish.width, wish.height };
+        const graphics::Colors colors = wish.cleansRays ? graphics::Colors::UNBOUNDED : wish.colors;
+        CORE_ASSERT(mUpscaler == 0 && mOutput.id == 0);
+        CORE_ASSERT(size.width > 0 && size.height > 0);
+        if (!load() || !graphics::makeSmoothTarget(mScene, size, 1, colors))
         {
             return false;
         }
         mMotion = makePictureTarget(wish.width, wish.height);
-        const unsigned int output = graphics::makeUpscaled(size, wish.colors);
-        mUpscaler = graphics::makeUpscaler(mKind, size, wish.colors);
-        if (mMotion.id == 0 || output == 0 || mUpscaler == 0)
+        mOutput = { graphics::makeUpscaled(size, colors), wish.width, wish.height, 1, getFormat(colors) };
+        if (wish.cleansRays)
         {
-            TraceLog(LOG_WARNING, "UPSCALING: the graphics driver has no room for %dx%d", wish.width, wish.height);
+            sizeDrawn(wish);
+            mUpscaler = makeGuides(mWidth, mHeight) ? graphics::makeRayCleaner(mKind, size, { mWidth, mHeight }) : 0;
+        }
+        else
+        {
+            mUpscaler = graphics::makeUpscaler(mKind, size, colors);
+        }
+        if (mMotion.id == 0 || mOutput.id == 0 || mUpscaler == 0)
+        {
             return false;
         }
-        mOutput = { output, wish.width, wish.height, 1, getFormat(wish.colors) };
         readPlainly(mOutput.id, RL_TEXTURE_FILTER_LINEAR);
         readPlainly(mScene.color, RL_TEXTURE_FILTER_LINEAR);
         readPlainly(mScene.depth, RL_TEXTURE_FILTER_NEAREST);
-        return false; // It's still being made
+        return true;
+    }
+
+    Vector2 Upscaling::findNextShift() const
+    {
+        CORE_ASSERT(mMade.width > 0);
+        CORE_ASSERT(mWidth > 0 && mWidth <= mMade.width);
+        return findShift(mFrame, (float)mWidth / (float)mMade.width, mMade.cleansRays ? SHIFTS_FOR_RAYS : 1);
+    }
+
+    View Upscaling::getNext(const View& view) const
+    {
+        View next = view;
+        const bool isSame = (int)view.area.width == mMade.width && (int)view.area.height == mMade.height;
+        CORE_ASSERT(!mIsDrawing);
+        next.pGuides = mpGuides.get();
+        mpGuides->isReady = isSame && isCleaningRays() && graphics::getUpscaler(mUpscaler) == graphics::Readiness::READY;
+        if (mpGuides->isReady)
+        {
+            next.area.width = (float)mWidth;
+            next.area.height = (float)mHeight;
+            next.shift = findNextShift();
+        }
+        CORE_ASSERT(next.area.width > 0.0f && next.area.height > 0.0f);
+        return next;
     }
 
     bool Upscaling::open(const Wish& wish)
@@ -279,15 +376,15 @@ namespace engine
         {
             freePictures();
         }
-        if (!fit(wish))
+        Wish possible = wish;
+        possible.cleansRays = wish.cleansRays && !mCantClean && mpGuides->isAsked && graphics::canCleanRays(mKind);
+        mpGuides->isAsked = false;
+        if (!fit(possible))
         {
             return false;
         }
-        const float scale = std::clamp(wish.scale, LOWEST_RESOLUTION, 1.0f);
-        // Never less than half, however that rounds
-        mWidth = std::clamp((int)std::round((float)wish.width * scale), (wish.width + 1) / 2, wish.width);
-        mHeight = std::clamp((int)std::round((float)wish.height * scale), (wish.height + 1) / 2, wish.height);
-        return true;
+        sizeDrawn(possible);
+        return !possible.cleansRays || mpGuides->isReady; // Or this frame's rays were followed for another picture
     }
 
     View Upscaling::begin(const View& view)
@@ -302,8 +399,9 @@ namespace engine
         mView.target.texture.height = mHeight;
         mView.area = { 0.0f, 0.0f, (float)mWidth, (float)mHeight };
         mView.finer = 1.0f / scale;
-        mShift = findShift(mFrame, scale);
+        mShift = findNextShift();
         mView.shift = mShift;
+        mView.isUnbounded = view.isUnbounded || mMade.cleansRays;
         mFrame = (mFrame + 1) % 100000;
         mIsDrawing = true;
         mpMoved->begin();
@@ -379,6 +477,35 @@ namespace engine
         rlSetMatrixModelview(modelview);
     }
 
+    void Upscaling::turnLight(const Texture2D& from, Vector2 part, const RenderTexture2D& to, bool isShown)
+    {
+        CORE_ASSERT(mTurned.isLoaded());
+        CORE_ASSERT(from.id != 0 && to.id != 0);
+        RenderTexture2D target = to;
+        target.texture.width = (int)part.x;
+        target.texture.height = (int)part.y;
+        mTurned.set("isShown", isShown ? 1 : 0);
+        mTurned.set("isUnbounded", mMade.colors == graphics::Colors::UNBOUNDED ? 1 : 0);
+        rlDisableColorBlend();
+        BeginTextureMode(target);
+        beginShader(mTurned);
+        fillWithPicture(from, { 0.0f, 0.0f, part.x, part.y }, part);
+        endShader();
+        EndTextureMode();
+        rlEnableColorBlend();
+    }
+
+    void Upscaling::addSurfaces(graphics::Upscale& what)
+    {
+        CORE_ASSERT(mMade.cleansRays);
+        CORE_ASSERT(mpGuides->normals.texture.width == mWidth && mpGuides->normals.texture.height == mHeight);
+        const Vector2 part = { (float)mWidth, (float)mHeight };
+        turnLight({ mScene.color, mMade.width, mMade.height, 1, mOutput.format }, part, mLight, false);
+        what.color = mLight.texture.id;
+        what.surfaces = { mpGuides->diffuse.texture.id, mpGuides->mirror.texture.id, mpGuides->normals.texture.id, mpGuides->reflected.texture.id, mView.view,
+                          mView.projection };
+    }
+
     Upscaling::Picture Upscaling::finish(float seconds)
     {
         CORE_ASSERT(mIsDrawing);
@@ -406,6 +533,10 @@ namespace engine
         what.farthest = lens.m14 / (lens.m10 + 1.0f);
         what.angle = std::atan((1.0f + lens.m9) / lens.m5) + std::atan((1.0f - lens.m9) / lens.m5);
         what.isNew = isNew;
+        if (mMade.cleansRays)
+        {
+            addSurfaces(what);
+        }
         const bool isDone = graphics::upscale(mUpscaler, what);
         mViewBefore = mView;
         mHasBefore = true;
@@ -414,7 +545,13 @@ namespace engine
         {
             return { { mScene.color, mMade.width, mMade.height, 1, mOutput.format }, { (float)mWidth, (float)mHeight } };
         }
-        return { mOutput, { (float)mMade.width, (float)mMade.height } };
+        const Vector2 made = { (float)mMade.width, (float)mMade.height };
+        if (mMade.cleansRays)
+        {
+            turnLight(mOutput, made, mFinished, true);
+            return { mFinished.texture, made };
+        }
+        return { mOutput, made };
     }
 
     void Upscaling::show(const Picture& picture)
@@ -452,6 +589,10 @@ namespace engine
 
     const char* Upscaling::getName() const
     {
-        return mIsChosen && mUpscaler != 0 ? graphics::getUpscalerName(mKind) : "";
+        if (!mIsChosen || mUpscaler == 0)
+        {
+            return "";
+        }
+        return mMade.cleansRays ? "DLSS Ray Reconstruction" : graphics::getUpscalerName(mKind); // The only one that can so far
     }
 }

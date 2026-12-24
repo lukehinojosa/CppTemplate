@@ -42,7 +42,7 @@ GalleryGame::GalleryGame(const engine::GameConfig& config, const core::Config& s
 {
     static_assert(LABELS.size() == PARTS);
     mIsOn.fill(true);
-    mIsOn[(std::size_t)Part::RAYS] = false;
+    mIsOn[(std::size_t)Part::RAYS] = config.quality.rays.isAny();
     mIsOn[(std::size_t)Part::PATHS] = false;
     mLook.exposure = settings.get("look.exposure", mLook.exposure);
     mLook.bloom = settings.get("look.bloom", mLook.bloom);

@@ -47,6 +47,26 @@ float2 pickInDisc(float2 chances)
     return float2(cos(angle), sin(angle)) * sqrt(chances.y);
 }
 
+// The way a ray leaves a rough mirror, or the smooth one's for no roughness. Both directions point away from it.
+float3 pickMirrored(float3 normal, float3 toEye, float roughness, float2 chances)
+{
+    float3 across;
+    float3 along;
+    findSides(normal, across, along);
+    const float alpha = roughness * roughness;
+    const float3 local = float3(dot(toEye, across), dot(toEye, along), max(dot(toEye, normal), 1e-3));
+    // Only facets that can be seen from the eye are worth picking
+    const float3 stretched = normalize(float3(alpha * local.xy, local.z));
+    const float3 sideA = normalize(float3(-stretched.y, stretched.x, 0.0) + float3(1e-5, 0.0, 0.0));
+    const float3 sideB = cross(stretched, sideA);
+    float2 flat = pickInDisc(chances);
+    const float seen = 0.5 * (1.0 + stretched.z);
+    flat.y = lerp(sqrt(max(1.0 - flat.x * flat.x, 0.0)), flat.y, seen);
+    const float3 facet = sideA * flat.x + sideB * flat.y + stretched * sqrt(max(1.0 - dot(flat, flat), 0.0));
+    const float3 turned = normalize(float3(alpha * facet.xy, max(facet.z, 1e-4)));
+    return reflect(-toEye, across * turned.x + along * turned.y + normal * turned.z);
+}
+
 // More often towards where the surface faces, as that's where most light comes from
 float3 pickAround(float3 normal, float2 chances)
 {

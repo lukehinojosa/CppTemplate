@@ -60,6 +60,18 @@ TEST_CASE("One that's still starting is waited for, rather than another used unt
     CHECK(kind == UpscalerKind::DLSS);
 }
 
+TEST_CASE("Cleaning up rays sees more places in each pixel before starting over")
+{
+    const engine::Vector2 first = engine::findShift(0, 1.0f, 32);
+    for (int frame = 1; frame < 32; frame++)
+    {
+        const engine::Vector2 shift = engine::findShift(frame, 1.0f, 32);
+        CHECK((shift.x != first.x || shift.y != first.y));
+    }
+    CHECK(engine::findShift(32, 1.0f, 32).x == first.x);
+    CHECK(engine::findShift(8, 1.0f).x == first.x); // Fewer without
+}
+
 TEST_CASE("Over a few frames, each pixel is seen all over")
 {
     for (const float scale : { 1.0f, 0.67f, 0.5f })

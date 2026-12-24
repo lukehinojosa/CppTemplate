@@ -183,6 +183,11 @@ namespace engine::graphics
         return false;
     }
 
+    bool canCleanRays(UpscalerKind)
+    {
+        return false;
+    }
+
     UpscalerKind findOwnUpscaler()
     {
         return UpscalerKind::FSR;
@@ -194,6 +199,11 @@ namespace engine::graphics
     }
 
     unsigned int makeUpscaler(UpscalerKind, Part, Colors)
+    {
+        return 0;
+    }
+
+    unsigned int makeRayCleaner(UpscalerKind, Part, Part)
     {
         return 0;
     }

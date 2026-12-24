@@ -3,6 +3,7 @@
 #include "shaders/picture.vert.h"
 #include "shaders/ray_blend.frag.h"
 #include "shaders/ray_bounces.frag.h"
+#include "shaders/ray_guides.frag.h"
 #include "shaders/ray_shadows.frag.h"
 #include "shaders/ray_smooth.frag.h"
 
@@ -13,6 +14,7 @@
 #include <rlgl.h>
 
 #include "PictureTarget.h"
+#include "RayGuides.h"
 #include "RayScene.h"
 #include "core/Assert.h"
 
@@ -62,6 +64,16 @@ namespace engine
             return { 1.0f / (float)target.texture.width, 1.0f / (float)target.texture.height };
         }
 
+        // The same lens, seeing everything moved by part of a pixel
+        Matrix shiftLens(Matrix lens, Vector2 by, Vector2 size)
+        {
+            CORE_ASSERT(size.x > 0.0f && size.y > 0.0f);
+            CORE_ASSERT(std::abs(by.x) <= 1.0f && std::abs(by.y) <= 1.0f);
+            lens.m8 -= 2.0f * by.x / size.x;
+            lens.m9 -= 2.0f * by.y / size.y;
+            return lens;
+        }
+
         Vector2 getToDepth(const Matrix& lens)
         {
             return { -0.5f * lens.m14, 0.5f - 0.5f * lens.m10 };
@@ -106,6 +118,7 @@ namespace engine
         }
         freePictureTarget(mRaw);
         freePictureTarget(mSpare);
+        mpGuides = nullptr;
         mIsReady = false;
         mHasSolidsBefore = false;
         mSolidFrames = 0;
@@ -129,6 +142,7 @@ namespace engine
         mBounces = {};
         mBlend = {};
         mSmoothen = {};
+        mGuide = {};
         mHasFailed = false;
     }
 
@@ -146,6 +160,7 @@ namespace engine
             mBounces = Shader(shaders::PICTURE_VERT, shaders::RAY_BOUNCES_FRAG);
             mBlend = Shader(shaders::PICTURE_VERT, shaders::RAY_BLEND_FRAG);
             mSmoothen = Shader(shaders::PICTURE_VERT, shaders::RAY_SMOOTH_FRAG);
+            mGuide = Shader(shaders::PICTURE_VERT, shaders::RAY_GUIDES_FRAG);
         }
         std::generate(mSolids.begin(), mSolids.end(), [width, height]() { return makeSolidTarget(width, height); });
         const auto make = [width, height]() { return makePictureTarget(width, height); };
@@ -156,7 +171,7 @@ namespace engine
         }
         mRaw = make();
         mSpare = make();
-        const bool areLoaded = mShadows.isLoaded() && mBounces.isLoaded() && mBlend.isLoaded() && mSmoothen.isLoaded();
+        const bool areLoaded = mShadows.isLoaded() && mBounces.isLoaded() && mBlend.isLoaded() && mSmoothen.isLoaded() && mGuide.isLoaded();
         const bool areMade = std::all_of(mFindings.begin(), mFindings.end(), [](const Finding& finding)
         {
             return finding.settled[0].id != 0 && finding.settled[1].id != 0 && finding.smooth.id != 0;
@@ -169,6 +184,7 @@ namespace engine
         const int width = (int)view.area.width;
         const int height = (int)view.area.height;
         mIsReady = false;
+        mpGuides = nullptr;
         if (mHasFailed || width < 2 || height < 2 || view.isBothEyes)
         {
             return false;
@@ -185,6 +201,8 @@ namespace engine
         mView = view;
         mView.target = mSolids[mNow];
         mView.area = { 0.0f, 0.0f, (float)width, (float)height };
+        mView.projection = shiftLens(view.projection, view.shift, { (float)width, (float)height });
+        mpGuides = view.pGuides != nullptr && view.pGuides->isReady ? view.pGuides : nullptr;
         for (Shader* pShader : shaders)
         {
             uploadEye(*pShader, mView);
@@ -201,7 +219,7 @@ namespace engine
         CORE_ASSERT(mSolids[mNow].id != 0);
         endView(mView);
         rlEnableColorBlend();
-        for (Shader* pShader : { &mShadows, &mBounces, &mBlend, &mSmoothen })
+        for (Shader* pShader : { &mShadows, &mBounces, &mBlend, &mSmoothen, &mGuide })
         {
             uploadEye(*pShader, mView);
             pShader->set("texel", getTexel(mRaw));
@@ -223,6 +241,30 @@ namespace engine
         fillWithPicture(picture.texture, { 0.0f, 0.0f, size.x, size.y }, size);
         endShader();
         EndTextureMode();
+    }
+
+    void Rays::fillGuides()
+    {
+        if (mpGuides == nullptr)
+        {
+            return;
+        }
+        CORE_ASSERT(mIsReady);
+        rlDisableColorBlend();
+        mGuide.set("spread", 2.0f / (mView.projection.m5 * mView.area.height));
+        // In the order of the numbers in ray_guides.frag.hlsl
+        const std::array<const RenderTexture2D*, 4> pictures = { &mpGuides->normals, &mpGuides->diffuse, &mpGuides->mirror, &mpGuides->reflected };
+        for (std::size_t i = 0; i < pictures.size(); i++)
+        {
+            CORE_ASSERT(pictures[i]->texture.width == mRaw.texture.width && pictures[i]->texture.height == mRaw.texture.height);
+            mGuide.set("what", (int)i);
+            BeginTextureMode(*pictures[i]);
+            beginShader(mGuide);
+            mGuide.set("depthMap", mSolids[mNow].depth);
+            mGuide.set("solidMap", mSolids[mNow].texture);
+            run(mGuide, mSolids[mNow], *pictures[i]);
+        }
+        rlEnableColorBlend();
     }
 
     void Rays::settle(Finding& finding, bool isBounced)
@@ -281,11 +323,16 @@ namespace engine
                 continue; // Nothing here is ever asked for
             }
             mShadows.set("sources", some);
-            BeginTextureMode(mRaw);
+            const RenderTexture2D& raw = mpGuides != nullptr ? finding.smooth : mRaw;
+            BeginTextureMode(raw);
             beginShader(mShadows);
             mShadows.set("depthMap", mSolids[mNow].depth);
             mShadows.set("solidMap", mSolids[mNow].texture);
-            run(mShadows, mSolids[mNow], mRaw);
+            run(mShadows, mSolids[mNow], raw);
+            if (mpGuides != nullptr)
+            {
+                continue;
+            }
             settle(finding, false);
             smoothen(finding, SHADOW_SMOOTHINGS, false);
         }
@@ -297,7 +344,8 @@ namespace engine
         CORE_ASSERT(mIsReady);
         CORE_ASSERT(mBounces.isLoaded());
         rlDisableColorBlend();
-        BeginTextureMode(mRaw);
+        const RenderTexture2D& raw = mpGuides != nullptr ? mFindings[BOUNCES].smooth : mRaw;
+        BeginTextureMode(raw);
         beginShader(mBounces);
         mBounces.set("depthMap", mSolids[mNow].depth);
         mBounces.set("solidMap", mSolids[mNow].texture);
@@ -305,9 +353,12 @@ namespace engine
         {
             mBounces.set("bakedMap", baked);
         }
-        run(mBounces, mSolids[mNow], mRaw);
-        settle(mFindings[BOUNCES], true);
-        smoothen(mFindings[BOUNCES], BOUNCE_SMOOTHINGS, true);
+        run(mBounces, mSolids[mNow], raw);
+        if (mpGuides == nullptr)
+        {
+            settle(mFindings[BOUNCES], true);
+            smoothen(mFindings[BOUNCES], BOUNCE_SMOOTHINGS, true);
+        }
         rlEnableColorBlend();
     }
 
@@ -332,7 +383,7 @@ namespace engine
             return;
         }
         CORE_ASSERT(view.area.width > 0.0f);
-        shader.set("rayPlace", Vector4{ view.shift.x, view.shift.y, mView.area.width / view.area.width, mView.area.height / view.area.height });
+        shader.set("rayPlace", Vector4{ view.shift.x - mView.shift.x, view.shift.y - mView.shift.y, mView.area.width / view.area.width, mView.area.height / view.area.height });
         shader.set("raySize", Vector2{ mView.area.width, mView.area.height });
     }
 

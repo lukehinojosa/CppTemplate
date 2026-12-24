@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <span>
 
+#include "Math.h"
+
 // What the engine needs of the graphics card that raylib doesn't offer. Each graphics library answers all of it in a
 // file of its own, and only one is built. Nothing else may call the library directly, and no raylib types belong here.
 namespace engine::graphics
@@ -101,16 +103,31 @@ namespace engine::graphics
     [[nodiscard]] Readiness startUpscaler(UpscalerKind kind);
     // Whether the graphics card is of a sort it's for, without starting it
     [[nodiscard]] bool mayUpscale(UpscalerKind kind);
+    // Whether it can also clean up the grain of rays, once it's ready
+    [[nodiscard]] bool canCleanRays(UpscalerKind kind);
     // The one from whoever made the graphics card, though it may not work on it
     [[nodiscard]] UpscalerKind findOwnUpscaler();
     // With its version, once it's ready
     [[nodiscard]] const char* getUpscalerName(UpscalerKind kind);
     // For one view, whose finished picture is this large. Gives 0 when it can't, and it's not ready at once either.
     [[nodiscard]] unsigned int makeUpscaler(UpscalerKind kind, Part size, Colors colors);
+    // One that cleans up rays as well, only ever from pictures of the size drawn
+    [[nodiscard]] unsigned int makeRayCleaner(UpscalerKind kind, Part size, Part drawn);
     void freeUpscaler(unsigned int upscaler);
     [[nodiscard]] Readiness getUpscaler(unsigned int upscaler);
     // Somewhere for one to put its picture
     [[nodiscard]] unsigned int makeUpscaled(Part size, Colors colors);
+
+    // What cleaning up rays takes to know of surfaces
+    struct SurfacePictures
+    {
+        unsigned int diffuse = 0; // How much of each colour they scatter
+        unsigned int mirror = 0; // And reflect, as seen from here
+        unsigned int normals = 0; // In the world, with the roughness last
+        unsigned int reflected = 0; // How many metres away what's in the mirror is, or 0 where it's not one
+        Matrix toEye{};
+        Matrix toPicture{}; // From the eye
+    };
 
     struct Upscale
     {
@@ -125,6 +142,7 @@ namespace engine::graphics
         float farthest = 0.0f;
         float angle = 0.0f;
         bool isNew = false; // It looks nothing like the last one
+        SurfacePictures surfaces; // For makeRayCleaner(), which wants colours as amounts of light too
     };
     [[nodiscard]] bool upscale(unsigned int upscaler, const Upscale& what);
     // Moves all that's drawn into one framebuffer by part of a pixel, and has its textures show finer detail, where 1 is

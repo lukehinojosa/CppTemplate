@@ -1,10 +1,12 @@
 #include "Upscalers.h"
 
+#include <array>
 #include <string>
 
 #include <nvsdk_ngx_vk.h>
 #include <nvsdk_ngx_helpers.h>
 #include <nvsdk_ngx_helpers_vk.h>
+#include <nvsdk_ngx_helpers_dlssd_vk.h>
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
@@ -28,14 +30,15 @@ namespace renderer
                                                           (unsigned int)texture.shape.height, isWritten);
         }
 
-        class DlssView : public ViewUpscaler
+        // What both of NVIDIA's have in common
+        class NvidiaView : public ViewUpscaler
         {
         public:
-            explicit DlssView(const UpscalerShape& shape) : mShape(shape) {}
-            DlssView(const DlssView&) = delete;
-            DlssView& operator=(const DlssView&) = delete;
+            explicit NvidiaView(const UpscalerShape& shape) : mShape(shape) {}
+            NvidiaView(const NvidiaView&) = delete;
+            NvidiaView& operator=(const NvidiaView&) = delete;
 
-            ~DlssView() override
+            ~NvidiaView() override
             {
                 if (mpFeature != nullptr)
                 {
@@ -46,6 +49,24 @@ namespace renderer
                     (void)NVSDK_NGX_VULKAN_DestroyParameters(mpValues);
                 }
             }
+
+        protected:
+            [[nodiscard]] bool makeValues()
+            {
+                CORE_ASSERT(mpFeature == nullptr);
+                CORE_ASSERT(mShape.width > 0 && mShape.height > 0);
+                return mpValues != nullptr || NVSDK_NGX_SUCCEED(NVSDK_NGX_VULKAN_GetCapabilityParameters(&mpValues));
+            }
+
+            UpscalerShape mShape;
+            NVSDK_NGX_Handle* mpFeature = nullptr;
+            NVSDK_NGX_Parameter* mpValues = nullptr;
+        };
+
+        class DlssView : public NvidiaView
+        {
+        public:
+            using NvidiaView::NvidiaView;
 
             [[nodiscard]] bool run(VkCommandBuffer commands, const Pictures& pictures, const UpscalerInput& input) override
             {
@@ -77,9 +98,7 @@ namespace renderer
         private:
             [[nodiscard]] bool make(VkCommandBuffer commands)
             {
-                CORE_ASSERT(mpFeature == nullptr);
-                CORE_ASSERT(mShape.width > 0 && mShape.height > 0);
-                if (mpValues == nullptr && NVSDK_NGX_FAILED(NVSDK_NGX_VULKAN_GetCapabilityParameters(&mpValues)))
+                if (!makeValues())
                 {
                     return false;
                 }
@@ -101,10 +120,84 @@ namespace renderer
                 }
                 return NVSDK_NGX_SUCCEED(NGX_VULKAN_CREATE_DLSS_EXT1(device().device, commands, 1, 1, &mpFeature, mpValues, &values));
             }
+        };
 
-            UpscalerShape mShape;
-            NVSDK_NGX_Handle* mpFeature = nullptr;
-            NVSDK_NGX_Parameter* mpValues = nullptr;
+        // Ray Reconstruction, which does the work of the other as well
+        class DlssRayView : public NvidiaView
+        {
+        public:
+            using NvidiaView::NvidiaView;
+
+            [[nodiscard]] bool run(VkCommandBuffer commands, const Pictures& pictures, const UpscalerInput& input) override
+            {
+                const bool areAll = pictures.pDiffuse != nullptr && pictures.pMirror != nullptr && pictures.pNormals != nullptr && pictures.pReflected != nullptr;
+                if (!CORE_ASSERT(areAll) || !CORE_ASSERT(input.width == mShape.drawnWidth && input.height == mShape.drawnHeight) ||
+                    (mpFeature == nullptr && !make(commands)))
+                {
+                    return false;
+                }
+                NVSDK_NGX_Resource_VK color = describe(pictures.color, false);
+                NVSDK_NGX_Resource_VK depth = describe(pictures.depth, false);
+                NVSDK_NGX_Resource_VK motion = describe(pictures.motion, false);
+                NVSDK_NGX_Resource_VK output = describe(pictures.output, true);
+                NVSDK_NGX_Resource_VK diffuse = describe(*pictures.pDiffuse, false);
+                NVSDK_NGX_Resource_VK mirror = describe(*pictures.pMirror, false);
+                NVSDK_NGX_Resource_VK normals = describe(*pictures.pNormals, false);
+                NVSDK_NGX_Resource_VK reflected = describe(*pictures.pReflected, false);
+                std::array<float, 16> toEye = input.rays.toEye;
+                std::array<float, 16> toPicture = input.rays.toPicture;
+                NVSDK_NGX_VK_DLSSD_Eval_Params values{};
+                values.pInColor = &color;
+                values.pInOutput = &output;
+                values.pInDepth = &depth;
+                values.pInMotionVectors = &motion;
+                values.pInDiffuseAlbedo = &diffuse;
+                values.pInSpecularAlbedo = &mirror;
+                values.pInNormals = &normals;
+                values.pInRoughness = &normals;
+                values.pInSpecularHitDistance = &reflected;
+                values.pInWorldToViewMatrix = toEye.data();
+                values.pInViewToClipMatrix = toPicture.data();
+                values.InJitterOffsetX = input.shiftX;
+                values.InJitterOffsetY = input.shiftY;
+                values.InRenderSubrectDimensions = { (unsigned int)input.width, (unsigned int)input.height };
+                values.InMVScaleX = (float)input.width;
+                values.InMVScaleY = (float)input.height;
+                values.InReset = input.isNew ? 1 : 0;
+                values.InFrameTimeDeltaInMsec = input.seconds * 1000.0f;
+                return NVSDK_NGX_SUCCEED(NGX_VULKAN_EVALUATE_DLSSD_EXT(commands, mpFeature, mpValues, &values));
+            }
+
+        private:
+            [[nodiscard]] NVSDK_NGX_PerfQuality_Value findAmount() const
+            {
+                const float share = (float)mShape.drawnWidth / (float)mShape.width;
+                CORE_ASSERT(share > 0.0f && share <= 1.0f);
+                if (share > 0.95f)
+                {
+                    return NVSDK_NGX_PerfQuality_Value_DLAA;
+                }
+                return share > 0.62f ? NVSDK_NGX_PerfQuality_Value_MaxQuality : share > 0.54f ? NVSDK_NGX_PerfQuality_Value_Balanced : NVSDK_NGX_PerfQuality_Value_MaxPerf;
+            }
+
+            [[nodiscard]] bool make(VkCommandBuffer commands)
+            {
+                if (!makeValues() || !CORE_ASSERT(mShape.isUnbounded))
+                {
+                    return false;
+                }
+                NVSDK_NGX_DLSSD_Create_Params values{};
+                values.InDenoiseMode = NVSDK_NGX_DLSS_Denoise_Mode_DLUnified;
+                values.InRoughnessMode = NVSDK_NGX_DLSS_Roughness_Mode_Packed;
+                values.InUseHWDepth = NVSDK_NGX_DLSS_Depth_Type_HW;
+                values.InWidth = (unsigned int)mShape.drawnWidth;
+                values.InHeight = (unsigned int)mShape.drawnHeight;
+                values.InTargetWidth = (unsigned int)mShape.width;
+                values.InTargetHeight = (unsigned int)mShape.height;
+                values.InPerfQualityValue = findAmount();
+                values.InFeatureCreateFlags = NVSDK_NGX_DLSS_Feature_Flags_MVLowRes | NVSDK_NGX_DLSS_Feature_Flags_IsHDR;
+                return NVSDK_NGX_SUCCEED(NGX_VULKAN_CREATE_DLSSD_EXT1(device().device, commands, 1, 1, &mpFeature, mpValues, &values));
+            }
         };
 
         void ignoreLog(const char* /*pMessage*/, NVSDK_NGX_Logging_Level /*level*/, NVSDK_NGX_Feature /*source*/)
@@ -155,13 +248,19 @@ namespace renderer
                     NVSDK_NGX_VULKAN_Init_with_ProjectID(PROJECT, NVSDK_NGX_ENGINE_TYPE_CUSTOM, "1.0", pWide, gpu.instance, gpu.card, gpu.device,
                                                          gpu.vk.getInstanceProcAddr, gpu.vk.getDeviceProcAddr, &info);
                 mHasStarted = NVSDK_NGX_SUCCEED(result);
-                return mHasStarted && isPossible();
+                mCanCleanRays = mHasStarted && isPossible(NVSDK_NGX_Parameter_SuperSamplingDenoising_Available);
+                return mHasStarted && isPossible(NVSDK_NGX_Parameter_SuperSampling_Available);
             }
 
             [[nodiscard]] std::unique_ptr<ViewUpscaler> make(const UpscalerShape& shape) override
             {
                 CORE_ASSERT(mHasStarted);
-                return std::make_unique<DlssView>(shape); // The rest needs a frame's commands
+                // The rest needs a frame's commands
+                if (shape.cleansRays)
+                {
+                    return std::make_unique<DlssRayView>(shape);
+                }
+                return std::make_unique<DlssView>(shape);
             }
 
             void stop() override
@@ -172,9 +271,10 @@ namespace renderer
             }
 
             [[nodiscard]] const char* getName() const override { return "DLSS"; }
+            [[nodiscard]] bool canCleanRays() const override { return mCanCleanRays; }
 
         private:
-            [[nodiscard]] static bool isPossible()
+            [[nodiscard]] static bool isPossible(const char* pWhat)
             {
                 NVSDK_NGX_Parameter* pValues = nullptr;
                 if (NVSDK_NGX_FAILED(NVSDK_NGX_VULKAN_GetCapabilityParameters(&pValues)) || !CORE_ASSERT(pValues != nullptr))
@@ -182,12 +282,13 @@ namespace renderer
                     return false;
                 }
                 int isAvailable = 0;
-                const bool isKnown = NVSDK_NGX_SUCCEED(pValues->Get(NVSDK_NGX_Parameter_SuperSampling_Available, &isAvailable));
+                const bool isKnown = NVSDK_NGX_SUCCEED(pValues->Get(pWhat, &isAvailable));
                 (void)NVSDK_NGX_VULKAN_DestroyParameters(pValues);
                 return isKnown && isAvailable != 0;
             }
 
             bool mHasStarted = false;
+            bool mCanCleanRays = false;
         };
     }
 

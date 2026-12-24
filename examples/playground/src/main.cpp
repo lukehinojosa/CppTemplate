@@ -19,6 +19,7 @@ int main()
     const bool hasRays = config.get("graphics.rays", false);
     settings.quality.resolution = config.get("graphics.resolution", settings.quality.resolution);
     settings.quality.upscaler = engine::findUpscaler(config.get<std::string>("graphics.upscaler", ""), settings.quality.upscaler);
+    settings.quality.rayReconstruction = config.get("graphics.ray_reconstruction", settings.quality.rayReconstruction);
     settings.quality.rays = { .hasShadows = hasRays, .hasReflections = hasRays, .hasBounces = hasRays };
     settings.vr = config.get("vr.enabled", settings.vr);
     engine::runGame<PlaygroundGame>(settings, config);

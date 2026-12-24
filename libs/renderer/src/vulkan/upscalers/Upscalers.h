@@ -31,6 +31,11 @@ namespace renderer
             const Texture& depth;
             const Texture& motion;
             const Texture& output; // Laid out for anything
+            // Null unless it cleans up rays
+            const Texture* pDiffuse = nullptr;
+            const Texture* pMirror = nullptr;
+            const Texture* pNormals = nullptr;
+            const Texture* pReflected = nullptr;
         };
         [[nodiscard]] virtual bool run(VkCommandBuffer commands, const Pictures& pictures, const UpscalerInput& input) = 0;
     };
@@ -49,6 +54,8 @@ namespace renderer
         [[nodiscard]] virtual std::unique_ptr<ViewUpscaler> make(const UpscalerShape& shape) = 0;
         virtual void stop() = 0;
         [[nodiscard]] virtual const char* getName() const = 0;
+        // Once it has started
+        [[nodiscard]] virtual bool canCleanRays() const { return false; }
     };
     [[nodiscard]] std::unique_ptr<UpscalerMaker> makeDlss();
     [[nodiscard]] std::unique_ptr<UpscalerMaker> makeXess();

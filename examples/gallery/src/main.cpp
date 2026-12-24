@@ -17,6 +17,11 @@ int main()
     }
     const std::string quality = config.get<std::string>("graphics.quality", engine::getName(settings.quality.level));
     settings.quality = engine::makeQuality(engine::findQualityLevel(quality, settings.quality.level));
+    const bool hasRays = config.get("graphics.rays", false);
+    settings.quality.rays = { .hasShadows = hasRays, .hasReflections = hasRays, .hasBounces = hasRays };
+    settings.quality.resolution = config.get("graphics.resolution", settings.quality.resolution);
+    settings.quality.upscaler = engine::findUpscaler(config.get<std::string>("graphics.upscaler", ""), settings.quality.upscaler);
+    settings.quality.rayReconstruction = config.get("graphics.ray_reconstruction", settings.quality.rayReconstruction);
     settings.vr = config.get("vr.enabled", settings.vr);
     engine::runGame<GalleryGame>(settings, config);
     return 0;

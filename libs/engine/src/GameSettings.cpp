@@ -264,6 +264,8 @@ namespace engine
             quality.autoResolution = mConfig.quality.autoResolution;
             quality.foveation = mConfig.quality.foveation;
             quality.sharpening = mConfig.quality.sharpening;
+            quality.rays = mConfig.quality.rays;
+            quality.rayReconstruction = mConfig.quality.rayReconstruction;
             mSettings.setUsual(setting::RESOLUTION, quality.resolution);
         }
         mUsedLevel = level;

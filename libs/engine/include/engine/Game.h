@@ -152,8 +152,8 @@ namespace engine
         // What it is until the player chooses a level themselves; see setting::QUALITY
         void setQuality(const Quality& quality);
         // What the 3D scene is drawn at right now, which Quality::autoResolution changes
-        float getResolution() const { return mScaler.getScale(); }
-        // What makes up for that, such as "DLSS", or empty while nothing does. See Quality::upscaler.
+        float getResolution() const { return isSteady() ? mConfig.quality.resolution : mScaler.getScale(); }
+        // What makes up for that, such as "DLSS" or "DLSS Ray Reconstruction", or empty while nothing does. See Quality::upscaler.
         const char* getUpscaler() const { return mUpscalings[0].getName(); }
         double getFixedDt() const { return 1.0 / mConfig.fixedHz; }
         double getTime() const { return mTime; }
@@ -208,6 +208,8 @@ namespace engine
         [[nodiscard]] bool drawUpscaled(Rectangle window);
         // Whether the headset's eyes are, for which it has to be known how sharp they'll be
         [[nodiscard]] bool areEyesUpscaled() const;
+        // What cleans up rays can only do so from one resolution
+        [[nodiscard]] bool isSteady() const { return !mHeadset.isShown() && mUpscalings[0].isCleaningRays(); }
         void openEyeUpscalings(std::size_t eyes);
         void drawView(const View& view, Upscaling* pUpscaling, bool isEye);
         void drawWorld(const View& view, bool isEye);

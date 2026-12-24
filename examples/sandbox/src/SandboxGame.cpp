@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <string_view>
 #include <utility>
 
 #include <imgui.h>
@@ -1120,6 +1121,12 @@ void SandboxGame::drawUpscalerGui()
         {
             getSettings().setNumber(engine::setting::RESOLUTION, resolution);
         }
+        engine::Quality quality = getQuality();
+        const bool isDlss = std::string_view(getUpscaler()).substr(0, 4) == "DLSS";
+        if (isDlss && quality.rays.isAny() && !getHeadset().isShown() && ImGui::Checkbox("Ray Reconstruction", &quality.rayReconstruction))
+        {
+            setQuality(quality);
+        }
         ImGui::Text("%s from %.0f%%", *getUpscaler() != '\0' ? getUpscaler() : "Starting", (double)getResolution() * 100.0);
     }
 }
@@ -1140,6 +1147,7 @@ void SandboxGame::drawQualityGui()
         quality.sharpening = before.sharpening;
         quality.rays = before.rays;
         quality.upscaler = before.upscaler;
+        quality.rayReconstruction = before.rayReconstruction;
         setQuality(quality);
     }
     drawUpscalerGui();

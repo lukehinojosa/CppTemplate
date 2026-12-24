@@ -22,6 +22,26 @@ namespace engine::graphics
             CORE_ASSERT(state <= renderer::UpscalerState::READY);
             return state == renderer::UpscalerState::READY ? Readiness::READY : state == renderer::UpscalerState::STARTING ? Readiness::SOON : Readiness::NEVER;
         }
+
+        // Column by column
+        std::array<float, 16> flatten(const Matrix& m)
+        {
+            return { m.m0, m.m1, m.m2, m.m3, m.m4, m.m5, m.m6, m.m7, m.m8, m.m9, m.m10, m.m11, m.m12, m.m13, m.m14, m.m15 };
+        }
+
+        // The card keeps depths from 0 to 1, and takes a picture's first row for its top, where ours is its bottom
+        std::array<float, 16> flattenLens(const Matrix& m)
+        {
+            std::array<float, 16> lens = flatten(m);
+            CORE_ASSERT(m.m11 != 0.0f);
+            for (std::size_t i = 0; i < lens.size(); i += 4)
+            {
+                lens[i + 1] = -lens[i + 1];
+                lens[i + 2] = 0.5f * (lens[i + 2] + lens[i + 3]);
+            }
+            CORE_ASSERT(lens[3] == m.m3);
+            return lens;
+        }
     }
 
     bool makeSmoothTarget(SmoothTarget& target, Part size, int samples, Colors colors)
@@ -166,6 +186,11 @@ namespace engine::graphics
         return renderer::maySuit((renderer::UpscalerKind)kind);
     }
 
+    bool canCleanRays(UpscalerKind kind)
+    {
+        return renderer::canCleanRays((renderer::UpscalerKind)kind);
+    }
+
     UpscalerKind findOwnUpscaler()
     {
         return (UpscalerKind)renderer::findOwnUpscaler();
@@ -180,6 +205,13 @@ namespace engine::graphics
     {
         CORE_ASSERT(size.width > 0 && size.height > 0);
         return renderer::makeUpscaler((renderer::UpscalerKind)kind, { size.width, size.height, colors == Colors::UNBOUNDED });
+    }
+
+    unsigned int makeRayCleaner(UpscalerKind kind, Part size, Part drawn)
+    {
+        CORE_ASSERT(size.width > 0 && size.height > 0);
+        CORE_ASSERT(drawn.width > 0 && drawn.width <= size.width && drawn.height > 0 && drawn.height <= size.height);
+        return renderer::makeUpscaler((renderer::UpscalerKind)kind, { size.width, size.height, true, true, drawn.width, drawn.height });
     }
 
     void freeUpscaler(unsigned int upscaler)
@@ -218,6 +250,11 @@ namespace engine::graphics
         input.farthest = what.farthest;
         input.angle = what.angle;
         input.isNew = what.isNew;
+        if (what.surfaces.diffuse != 0)
+        {
+            const SurfacePictures& seen = what.surfaces;
+            input.rays = { seen.diffuse, seen.mirror, seen.normals, seen.reflected, flatten(seen.toEye), flattenLens(seen.toPicture) };
+        }
         CORE_ASSERT(input.width > 0 && input.height > 0);
         return renderer::upscale(upscaler, input);
     }

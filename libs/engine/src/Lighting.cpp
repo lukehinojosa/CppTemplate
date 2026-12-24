@@ -59,6 +59,7 @@
 #include <raymath.h>
 #include <rlgl.h>
 
+#include "RayGuides.h"
 #include "RayScene.h"
 #include "RaylibResources.h"
 #include "core/Assert.h"
@@ -617,7 +618,8 @@ namespace engine
             rlDisableTexture();
         }
         rlActiveTextureSlot(0);
-        if (!rays.hasShadows && !rays.hasBounces)
+        const bool isCleaned = view.pGuides != nullptr && view.pGuides->isReady;
+        if (!rays.hasShadows && !rays.hasBounces && !isCleaned)
         {
             mRays.forget();
             return false; // Reflections are followed while drawing
@@ -649,6 +651,7 @@ namespace engine
         mIsFacing = false;
         mAround = hasBakedLight() ? pBakedLight->measure(view.position) : makeCube(surroundings);
         graphics::followRays(true);
+        mRays.fillGuides();
         if (hasRayShadows())
         {
             pickSources(view.position);
@@ -718,11 +721,21 @@ namespace engine
         mPaths.draw(view, exposure);
     }
 
-    void Lighting::uploadRays(Shader& shader) const
+    void Lighting::askForGuides(const View& view) const
+    {
+        CORE_ASSERT(!mIsCasting);
+        if (view.pGuides != nullptr)
+        {
+            CORE_ASSERT(!view.isBothEyes);
+            view.pGuides->isAsked = rays.isAny() && canFollowRays() && !mIsPlain;
+        }
+    }
+
+    void Lighting::uploadRays(Shader& shader, bool areRaw) const
     {
         CORE_ASSERT(shader.isLoaded());
         CORE_ASSERT(sun.size >= 0.0f);
-        const int parts = mHasRays ? (hasRayShadows() ? 1 : 0) + (rays.hasReflections ? 2 : 0) + (rays.hasBounces ? 4 : 0) : 0;
+        const int parts = mHasRays ? (hasRayShadows() ? 1 : 0) + (rays.hasReflections ? 2 : 0) + (rays.hasBounces ? 4 : 0) + (areRaw ? 8 : 0) : 0;
         shader.set("rayParts", parts);
         shader.set("raySeed", mRays.getSeed());
         shader.set("sunSize", toRadians(sun.size * 0.5f));
@@ -839,7 +852,7 @@ namespace engine
         shader.set("sunColor", toLight(sun.color, sun.intensity));
         uploadSurroundings(shader);
         fog.upload(shader);
-        uploadRays(shader);
+        uploadRays(shader, mRays.areRaw(view));
         uploadLights(shader, view.position);
     }
 

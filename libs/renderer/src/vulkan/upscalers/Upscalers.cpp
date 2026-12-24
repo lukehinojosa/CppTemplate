@@ -169,6 +169,14 @@ namespace renderer
         return kind != UpscalerKind::DLSS || (gpu.properties.vendorID == NVIDIA && gpu.hasRays);
     }
 
+    bool canCleanRays(UpscalerKind kind)
+    {
+        const Maker& maker = getMaker(kind);
+        CORE_ASSERT(isOpen());
+        CORE_ASSERT(maker.isAsked || maker.pMaker == nullptr);
+        return maker.job.getState() == UpscalerState::READY && maker.pMaker->canCleanRays();
+    }
+
     UpscalerKind findOwnUpscaler()
     {
         const std::uint32_t maker = device().properties.vendorID;
@@ -178,7 +186,8 @@ namespace renderer
 
     unsigned int makeUpscaler(UpscalerKind kind, const UpscalerShape& shape)
     {
-        if (!CORE_ASSERT(shape.width > 0 && shape.height > 0) || startUpscaler(kind) != UpscalerState::READY)
+        const bool isWhole = !shape.cleansRays || (shape.drawnWidth > 0 && shape.drawnHeight > 0 && canCleanRays(kind));
+        if (!CORE_ASSERT(shape.width > 0 && shape.height > 0) || !CORE_ASSERT(isWhole) || startUpscaler(kind) != UpscalerState::READY)
         {
             return 0;
         }
@@ -228,9 +237,10 @@ namespace renderer
         }
         endPass();
         MadeView& view = *known().views[upscaler];
-        const std::array<unsigned int, 4> ids = { input.color, input.depth, input.motion, input.output };
-        std::array<Texture*, 4> pictures{};
-        for (std::size_t i = 0; i < ids.size(); i++)
+        const RayPictures& rays = input.rays;
+        const std::array<unsigned int, 8> ids = { input.color, input.depth, input.motion, input.output, rays.diffuse, rays.mirror, rays.normals, rays.reflected };
+        std::array<Texture*, 8> pictures{};
+        for (std::size_t i = 0; i < (view.shape.cleansRays ? ids.size() : 4); i++)
         {
             pictures[i] = findTexture(ids[i]);
             if (!CORE_ASSERT(pictures[i] != nullptr) || !CORE_ASSERT(pictures[i]->shape.samples == 1))
@@ -247,7 +257,7 @@ namespace renderer
         Texture& output = *pictures[3];
         waitAround(commands, true);
         moveOutput(commands, output, true);
-        const bool isDone = view.pUpscaler->run(commands, { *pictures[0], *pictures[1], *pictures[2], output }, input);
+        const bool isDone = view.pUpscaler->run(commands, { *pictures[0], *pictures[1], *pictures[2], output, pictures[4], pictures[5], pictures[6], pictures[7] }, input);
         moveOutput(commands, output, false);
         waitAround(commands, false);
         output.isBlank = !isDone && output.isBlank;

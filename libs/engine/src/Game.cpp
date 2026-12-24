@@ -15,6 +15,7 @@
 #include "HeadsetDevice.h"
 #include "LiveReload.h"
 #include "Platform.h"
+#include "RayGuides.h"
 #include "ToolLook.h"
 #include "engine/CrashReports.h"
 #include "engine/Display.h"
@@ -509,7 +510,7 @@ namespace engine
         }
         double gpuSeconds = 0.0;
         const bool isRead = mGpuTimer.read(gpuSeconds);
-        if (isWaitingForFilling() || !isRead || !mConfig.quality.autoResolution)
+        if (isWaitingForFilling() || !isRead || !mConfig.quality.autoResolution || isSteady())
         {
             return;
         }
@@ -656,6 +657,8 @@ namespace engine
         wish.height = (int)window.height;
         wish.scale = mScaler.getScale();
         wish.colors = quality.hasScreenEffects ? graphics::Colors::UNBOUNDED : graphics::Colors::PLAIN;
+        wish.cleansRays = quality.rayReconstruction;
+        wish.steadyScale = quality.resolution;
         if (!mUpscalings[0].open(wish))
         {
             return false;
@@ -722,7 +725,16 @@ namespace engine
     View Game::getDrawnView() const
     {
         View view = getMainView();
-        const float share = mConfig.quality.resolution;
+        const Quality& quality = mConfig.quality;
+        if (quality.upscaler != Upscaler::NONE && quality.rayReconstruction && !mHeadset.isShown())
+        {
+            view = mUpscalings[0].getNext(view);
+            if (view.pGuides->isReady)
+            {
+                return view; // Just what's drawn next
+            }
+        }
+        const float share = quality.resolution;
         CORE_ASSERT(share > 0.0f && share <= 1.0f);
         CORE_ASSERT(view.area.x == 0.0f && view.area.y == 0.0f);
         view.area.width = std::round(view.area.width * share);

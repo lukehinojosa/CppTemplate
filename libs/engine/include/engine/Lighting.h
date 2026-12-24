@@ -245,6 +245,7 @@ namespace engine
         template<class DrawFn>
         void renderRays(const View& view, DrawFn drawSolids)
         {
+            askForGuides(view);
             if (!rays.isAny())
             {
                 mRays.rest();
@@ -355,7 +356,8 @@ namespace engine
         void addPaths(const View& view);
         // Which of the lights that are picked get their shadows from rays that are smoothed, by what's most important
         void pickSources(Vector3 eye);
-        void uploadRays(Shader& shader) const;
+        void askForGuides(const View& view) const;
+        void uploadRays(Shader& shader, bool areRaw) const;
         enum class ShadowsFrom
         {
             RAYS, // Where they're followed

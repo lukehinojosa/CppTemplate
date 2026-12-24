@@ -25,6 +25,7 @@ int main()
     settings.game.quality.rays = { .hasShadows = hasRays, .hasReflections = hasRays, .hasBounces = hasRays };
     settings.game.quality.resolution = config.get("graphics.resolution", settings.game.quality.resolution);
     settings.game.quality.upscaler = engine::findUpscaler(config.get<std::string>("graphics.upscaler", ""), settings.game.quality.upscaler);
+    settings.game.quality.rayReconstruction = config.get("graphics.ray_reconstruction", settings.game.quality.rayReconstruction);
     settings.game.quality.autoResolution = config.get("graphics.auto_resolution", settings.game.quality.autoResolution);
     settings.restitution = config.get("physics.restitution", settings.restitution);
     settings.game.masterVolume = config.get("audio.master_volume", settings.game.masterVolume);

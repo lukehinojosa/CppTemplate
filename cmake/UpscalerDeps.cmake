@@ -35,18 +35,22 @@ endfunction()
 template_fetch_upscaler_files("https://raw.githubusercontent.com/NVIDIA/DLSS/${dlssVersion}" "${dlssDir}"
     include/nvsdk_ngx.h include/nvsdk_ngx.h dc38e7467cf415379c9d12ae1b6e4a494c453ed92720fb53e92aecb523e7b848
     include/nvsdk_ngx_defs.h include/nvsdk_ngx_defs.h ea23f33497cd274860d1c25a97644fce807dcb0037c594547203343103fad03e
+    include/nvsdk_ngx_defs_dlssd.h include/nvsdk_ngx_defs_dlssd.h 2e97fe1595b1334f71b51724f2cb67496e8c296a7a2eec5606da53055882e716
     include/nvsdk_ngx_defs_vk.h include/nvsdk_ngx_defs_vk.h 0a24d0861ace7d6b9362a67b7f08bea1b33ea123c5ce730b19133de8a891d031
     include/nvsdk_ngx_helpers.h include/nvsdk_ngx_helpers.h 5bcbadfe7478b802cf6d3aca4dc5ddd7d0889b99726e69c63f9e9bd555f44471
     include/nvsdk_ngx_helpers_cuda.h include/nvsdk_ngx_helpers_cuda.h f2851a76107bdf4fbcb7b261f3c35573c312d8ecb4bc18fb02d9e2cec7705042
     include/nvsdk_ngx_helpers_d3d.h include/nvsdk_ngx_helpers_d3d.h ec75224f36ed6580baaf250fa83620405ad81a1d98c2c436654a0c9cf6a6b8ba
+    include/nvsdk_ngx_helpers_dlssd_vk.h include/nvsdk_ngx_helpers_dlssd_vk.h 11df8fbda532a97fe867c8ef2b40058b49b7898183710f3468e55b1eedb8f40b
     include/nvsdk_ngx_helpers_vk.h include/nvsdk_ngx_helpers_vk.h c192bff72138f12f770db48e12c1d8f712dfc81ea0e8e055ebb27d8dd1b31623
     include/nvsdk_ngx_params.h include/nvsdk_ngx_params.h 943bc8cc5cdae03b6303016fbad3183636f2335ae27a2d18776798c3b4efabbc
+    include/nvsdk_ngx_params_dlssd.h include/nvsdk_ngx_params_dlssd.h d41e3ba8f1d72583b55273092c99bf426dc4a0d46de827229e25d5b1325a370e
     include/nvsdk_ngx_vk.h include/nvsdk_ngx_vk.h 2d364ce7132881eb669e9498fd570d74cba563b1fbebc82c235f8e1ad2dd8b6d
     lib/Windows_x86_64/x64/nvsdk_ngx_d.lib lib/nvsdk_ngx_d.lib bc43df9ec032004fde681d3e3afd01cde239e03a0125b822e88674c84287f99c
     lib/Windows_x86_64/x64/nvsdk_ngx_d_dbg.lib lib/nvsdk_ngx_d_dbg.lib 3f804d50b0323baa2c4976c4c94e2454c4a3f9c6c04e7d1f2302392d5add0009
     lib/Windows_x86_64/x64/nvsdk_ngx_s.lib lib/nvsdk_ngx_s.lib 7b9a5239c1145af5f645ab472aa066f9ea79db36ac819562312aae69d65f3765
     lib/Windows_x86_64/x64/nvsdk_ngx_s_dbg.lib lib/nvsdk_ngx_s_dbg.lib d4beb60cfd83468ea1f58ac885c3e826011a1199e358ba159e7fa0604ace290e
     lib/Windows_x86_64/rel/nvngx_dlss.dll bin/nvngx_dlss.dll d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e
+    lib/Windows_x86_64/rel/nvngx_dlssd.dll bin/nvngx_dlssd.dll b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee
     LICENSE.txt LICENSE.txt d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0
 )
 template_fetch_upscaler_files("https://raw.githubusercontent.com/intel/xess/${xessVersion}" "${xessDir}"
@@ -83,7 +87,7 @@ target_include_directories(upscalers SYSTEM INTERFACE "${dlssDir}/include" "${xe
 target_link_libraries(upscalers INTERFACE "${dlssDir}/lib/nvsdk_ngx_$<IF:${isStatic},s,d>$<${isDebug}:_dbg>.lib")
 
 # The rest is only looked for once a game runs, so it sits next to every game, and still starts without
-set(upscalerFiles "${dlssDir}/bin/nvngx_dlss.dll" "${xessDir}/bin/libxess.dll" "${fsrDir}/bin/amd_fidelityfx_loader_vk.dll" "${fsrDir}/bin/amd_fidelityfx_upscaler_vk.dll")
+set(upscalerFiles "${dlssDir}/bin/nvngx_dlss.dll" "${dlssDir}/bin/nvngx_dlssd.dll" "${xessDir}/bin/libxess.dll" "${fsrDir}/bin/amd_fidelityfx_loader_vk.dll" "${fsrDir}/bin/amd_fidelityfx_upscaler_vk.dll")
 set_property(GLOBAL APPEND PROPERTY TEMPLATE_EXTRA ${upscalerFiles})
 set(copied "${CMAKE_BINARY_DIR}/upscalers.copied")
 add_custom_command(OUTPUT "${copied}"

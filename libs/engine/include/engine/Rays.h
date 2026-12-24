@@ -13,6 +13,7 @@
 namespace engine
 {
     class RayScene;
+    struct RayGuides;
 
     // What rays of light are followed for, in place of simpler ways. That takes a newer graphics card and our own Vulkan
     // renderer, and everywhere else these change nothing; see Lighting::canFollowRays().
@@ -55,6 +56,11 @@ namespace engine
         // With the picture of the baked light, or none
         void traceBounces(const TextureHandle& baked);
 
+        // Between endSolids() and the next frame, when the view has guides that are ready
+        void fillGuides();
+
+        // Whether an upscaler cleans up what's shown in this view
+        [[nodiscard]] bool areRaw(const View& view) const { return mpGuides != nullptr && areFor(view); }
         // Whether it's for this view, rather than for another player's
         [[nodiscard]] bool areFor(const View& view) const;
         void upload(Shader& shader, const View& view) const;
@@ -89,6 +95,8 @@ namespace engine
         Shader mBounces;
         Shader mBlend;
         Shader mSmoothen;
+        Shader mGuide;
+        RayGuides* mpGuides = nullptr; // While an upscaler cleans up after this
         std::array<TargetHandle, 2> mSolids{}; // Which way things face, for this frame and the last
         std::array<Finding, FINDINGS> mFindings;
         TargetHandle mRaw{};

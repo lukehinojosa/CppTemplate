@@ -101,10 +101,10 @@ namespace engine
 
         RayParts rays; // See renderRays()
 
-        // How many pages the sun's shadows can be cut into, such as Quality::shadowPages, for shadows as fine as the screen
-        // from right in front of the eye to shadowReach (or shadowExtent, if that's further). Each takes 64 KB. With 0, with
-        // plain light, or without our own Vulkan renderer, they're drawn in squares as above. It takes renderShadows() with a
-        // view, and only meshes, models, copies and terrain can cast them.
+        // How many pages the sun's and the other lights' shadows can be cut into, such as Quality::shadowPages, for shadows as
+        // fine as the screen from right in front of the eye to shadowReach (or shadowExtent, if that's further). Each takes
+        // 80 KB. With 0, with plain light, or without our own Vulkan renderer, they're drawn in squares as above. It takes
+        // renderShadows() with a view, and only meshes, models, copies and terrain can cast them.
         int shadowPages = 0;
 
         // shadowMapSize is in texels; 0 disables the sun's shadows entirely (no depth framebuffer is made)
@@ -158,7 +158,7 @@ namespace engine
         // The same, for the sun's alone
         [[nodiscard]] bool isSunCasting() const { return mIsCasting && mIsSun; }
         // While that's into one small page after another
-        [[nodiscard]] bool isCastingInPages() const { return isSunCasting() && mHasPages; }
+        [[nodiscard]] bool isCastingInPages() const { return mIsCasting && mHasPages && !mIsMarking; }
         // Inside renderReflections(), where what shouldn't see itself can be left out
         [[nodiscard]] bool isReflecting() const { return mIsReflecting; }
         // Whether fog hides all of a ball from the eye that was last applied, for skipping what's in it. Never while casting,
@@ -332,6 +332,12 @@ namespace engine
         template<class DrawFn>
         void renderLightShadows(Vector3 focus, DrawFn drawCasters)
         {
+            if (mHasPages)
+            {
+                mHasLightShadows = false; // They're in there too
+                return;
+            }
+            mLightShadows.setSize(mLightShadowSize);
             const std::size_t pictures = hasShadowMaps() ? mLightShadows.start(lights, focus) : 0;
             for (std::size_t i = 0; i < pictures; i++)
             {
@@ -370,6 +376,8 @@ namespace engine
         void endShadowPass();
         [[nodiscard]] bool beginPages();
         void endPages(const View& view, Vector3 focus);
+        void markPages(const View& view);
+        [[nodiscard]] bool hasSunShadows() const;
         [[nodiscard]] bool loadMarks();
         [[nodiscard]] bool beginNooks(const View& view);
         void endNooks();
@@ -421,6 +429,7 @@ namespace engine
         Shader mHoledSolid;
         Shaders mMarkShaders; // For finding which pages of the sun's shadow map show
         Shader mHoledMark;
+        Shader mLampMark;
         bool mAllowsRaised = false;
         bool mAllowsGrass = false;
         mutable bool mWantsCutGrass = false;
@@ -436,6 +445,7 @@ namespace engine
         Vector3 mEye{};
         float mPixelsPerMetre = 700.0f;
         LightShadows mLightShadows;
+        int mLightShadowSize = 0; // What's wanted, as there are none of those while they're in pages
         Nooks mNooks;
         Reflections mReflections;
         Rays mRays;

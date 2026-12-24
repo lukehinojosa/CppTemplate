@@ -22,6 +22,7 @@ add_library(engine STATIC
     src/CasterScene.cpp
     src/Cascades.cpp
     src/Gathering.cpp
+    src/ShadowLamp.cpp
     src/ShadowPages.cpp
     src/VirtualShadows.cpp
     src/Clouds.cpp

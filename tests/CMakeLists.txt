@@ -59,6 +59,7 @@ add_executable(tests
     AtmosphereTests.cpp
     CloudsTests.cpp
     CascadeTests.cpp
+    ShadowLampTests.cpp
     ShadowPagesTests.cpp
     BlockerTests.cpp
 )

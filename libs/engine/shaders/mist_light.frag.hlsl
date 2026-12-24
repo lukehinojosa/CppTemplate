@@ -65,6 +65,7 @@ cbuffer Uniforms : register(b0, space3)
 #include "noise_block.hlsli"
 #ifdef HAS_PAGES
 #include "pages.hlsli"
+#include "lamp_pages.hlsli"
 #endif
 
 #define LAMP_NEAREST 0.05 // The same number as in LightShadows.cpp
@@ -142,6 +143,12 @@ float getSunLit(float3 place)
 
 float getLampLit(float3 place, Lamp lamp)
 {
+#ifdef HAS_PAGES
+    if (hasLampPages != 0)
+    {
+        return isLampLit(getLampEye(lamp), place - lamp.position, LAMP_PAGE_MIPS - 1, 0.0); // There's always one of these
+    }
+#endif
     const float4 home = lightShadowPlace[lamp.shadow];
     const float3 from = place - lamp.position;
     float3 seen;

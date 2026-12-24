@@ -268,6 +268,12 @@ float4 main(LitVertex input) : SV_Target0
 #endif
         light += sunLit * (shine(surface, sunDir, sunColor, 0.0) + shineThrough(surface, sunDir, sunColor, through));
     }
+#ifdef READS_PAGES
+    const float3 acrossPixel = ddx(surface.position);
+    const float3 downPixel = ddy(surface.position);
+    float3 lampsGiven = 0.0; // From those with soft shadows, without and with them
+    float3 lampsLit = 0.0;
+#endif
     for (int i = 0; i < MOST_LIGHTS && i < lightCount; i++)
     {
         const Lamp lamp = getLamp(i);
@@ -288,9 +294,20 @@ float4 main(LitVertex input) : SV_Target0
             continue;
         }
 #endif
-        if (lamp.shadow >= 0 && any(given > 0.0))
+        // Shadows from a lamp that brightens this by less than a hundredth wouldn't show
+        if (lamp.shadow >= 0 && any(given > 0.01 * light))
         {
+#ifdef READS_PAGES
+            if (hasLampPages != 0)
+            {
+                lampsGiven += given;
+                lampsLit += given * lampShadowFromPages(surface, lamp, acrossPixel, downPixel, input.clipPosition.xy);
+                continue;
+            }
             given *= lampShadow(surface, lamp);
+#else
+            given *= lampShadow(surface, lamp);
+#endif
         }
         else if (lamp.casts && capsuleCount > 0 && any(given > 0.0))
         {
@@ -300,6 +317,12 @@ float4 main(LitVertex input) : SV_Target0
         }
         light += given;
     }
+#ifdef READS_PAGES
+    // Shares them with the pixels beside it as the sun's are, all at once
+    const float3 lampsShare = lampsLit / max(lampsGiven, 1e-6);
+    light += lampsGiven * float3(smoothInQuad(lampsShare.r, input.clipPosition.xy, depth), smoothInQuad(lampsShare.g, input.clipPosition.xy, depth),
+                                 smoothInQuad(lampsShare.b, input.clipPosition.xy, depth));
+#endif
 
     float3 glow = surfaceGlow.rgb;
     if ((surfaceMaps & HAS_GLOW) != 0)

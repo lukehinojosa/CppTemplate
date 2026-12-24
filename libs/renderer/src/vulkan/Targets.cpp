@@ -506,6 +506,40 @@ namespace renderer
         noteDrawn(*pTarget, End::KEEP);
     }
 
+    bool copyDepth(unsigned int from, unsigned int to, std::span<const DepthPart> parts)
+    {
+        Device& gpu = device();
+        CORE_ASSERT(from != to);
+        CORE_ASSERT(!parts.empty());
+        endPass();
+        const Texture* pSource = findTexture(from);
+        Texture* pTarget = findTexture(to);
+        VkCommandBuffer commands = draws();
+        if (pSource == nullptr || pTarget == nullptr || commands == VK_NULL_HANDLE || !CORE_ASSERT(pSource->format == pTarget->format))
+        {
+            return false;
+        }
+        std::vector<VkImageCopy> copies(parts.size());
+        std::transform(parts.begin(), parts.end(), copies.begin(), [](const DepthPart& part)
+        {
+            VkImageCopy copy{};
+            copy.srcSubresource = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1 };
+            copy.dstSubresource = copy.srcSubresource;
+            copy.srcOffset = { part.from.x, part.from.y, 0 };
+            copy.dstOffset = { part.x, part.y, 0 };
+            copy.extent = { (std::uint32_t)part.from.width, (std::uint32_t)part.from.height, 1 };
+            return copy;
+        });
+        moveLayout(commands, *pSource, pSource->rest, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        moveLayout(commands, *pTarget, pTarget->isBlank ? VK_IMAGE_LAYOUT_UNDEFINED : pTarget->rest, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        gpu.vk.cmdCopyImage(commands, pSource->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, pTarget->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                            (std::uint32_t)copies.size(), copies.data());
+        moveLayout(commands, *pSource, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, pSource->rest);
+        moveLayout(commands, *pTarget, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, pTarget->rest);
+        noteDrawn(*pTarget, End::KEEP);
+        return true;
+    }
+
     bool readTarget(int width, int height, unsigned char* pPixels)
     {
         if (!CORE_ASSERT(width > 0 && height > 0) || !CORE_ASSERT(pPixels != nullptr))

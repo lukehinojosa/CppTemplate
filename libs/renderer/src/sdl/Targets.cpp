@@ -396,6 +396,11 @@ namespace renderer
         pTarget->lastUse = gpu.batch;
     }
 
+    bool copyDepth(unsigned int, unsigned int, std::span<const DepthPart>)
+    {
+        return false;
+    }
+
     bool readTarget(int width, int height, unsigned char* pPixels)
     {
         if (!CORE_ASSERT(width > 0 && height > 0) || !CORE_ASSERT(pPixels != nullptr))

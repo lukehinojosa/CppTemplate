@@ -102,7 +102,11 @@ float4 main(LitVertex input) : SV_Target0
             }
             if (grassHasLampShadows != 0 && lamp.shadow >= 0 && any(given > 0.0))
             {
+#ifdef READS_PAGES
+                given *= hasLampPages != 0 ? lampShadowOnMany(input.position, lamp) : lampShadow(surface, lamp);
+#else
                 given *= lampShadow(surface, lamp);
+#endif
             }
 #endif
             light += given;

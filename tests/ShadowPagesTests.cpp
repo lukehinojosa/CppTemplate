@@ -73,9 +73,9 @@ TEST_CASE("A page that's asked for shows up in the table, and coarser ones stand
     const Vector3 spot = { 1.0f, 0.2f, -2.0f };
     pass(pages, {});
     std::vector<ShadowPages::Cell> cells;
-    CHECK(pages.fillTable(cells));
+    CHECK(pages.fillTable(cells).isSun);
     CHECK(findCell(pages, cells, 3, spot).levelsUp == 4); // The nearest kind there's always one of
-    CHECK_FALSE(pages.fillTable(cells));
+    CHECK_FALSE(pages.fillTable(cells).isSun);
 
     pages.look(TO_SUN, {}, REACH);
     want(pages, 3, spot);
@@ -90,7 +90,7 @@ TEST_CASE("A page that's asked for shows up in the table, and coarser ones stand
     CHECK(std::abs(dot(apart, level.up)) <= ShadowPages::getPageSize(3) * 0.51f);
     const int which = drawn[0];
     pages.finish();
-    CHECK(pages.fillTable(cells));
+    CHECK(pages.fillTable(cells).isSun);
     const ShadowPages::Cell& cell = findCell(pages, cells, 3, spot);
     CHECK(cell.levelsUp == 0);
     CHECK(cell.row * ShadowPages::CELLS + cell.column == which);
@@ -245,4 +245,58 @@ TEST_CASE("No level is used further away than its part of the table goes, howeve
         }
     }
     CHECK(ShadowPages::getFineness(627.0f) < 0.5f / 627.0f);
+}
+
+TEST_CASE("Texels widen until everything wanted fits, then stay, and go back once there's room")
+{
+    float coarser = 1.0f;
+    const auto wantedAt = [](float scale, float needed) { return (int)(needed / (scale * scale)); };
+    for (int i = 0; i < 100; i++)
+    {
+        coarser = ShadowPages::easeCoarser(coarser, wantedAt(coarser, 5000.0f), 2048);
+    }
+    CHECK(wantedAt(coarser, 5000.0f) <= 2048);
+    CHECK(wantedAt(coarser, 5000.0f) > 1200);
+    const float settled = coarser;
+    CHECK(ShadowPages::easeCoarser(coarser, wantedAt(coarser, 5000.0f), 2048) == settled);
+    for (int i = 0; i < 400; i++)
+    {
+        coarser = ShadowPages::easeCoarser(coarser, wantedAt(coarser, 700.0f), 2048);
+    }
+    CHECK(coarser == 1.0f);
+}
+
+TEST_CASE("A page that's drawn again gets a copy of what never moves, which lasts until something settles there")
+{
+    ShadowPages pages;
+    pages.reset(1024, 256);
+    const Vector3 spot = { 1.0f, 0.0f, 0.0f };
+    const auto draw = [&pages, spot](bool hasMoved, bool hasSettled)
+    {
+        pages.look(TO_SUN, {}, REACH);
+        want(pages, 2, spot);
+        if (hasMoved)
+        {
+            pages.invalidate(around(spot, 0.01f), ShadowPages::Change::MOVED, 2, 2);
+        }
+        if (hasSettled)
+        {
+            pages.invalidate(around(spot, 0.01f), ShadowPages::Change::SETTLED, 2, 2);
+        }
+        const std::span<const int> drawn = pages.choose(PLENTY, PLENTY);
+        const ShadowPages::Page page = drawn.empty() ? ShadowPages::Page{} : pages.getPage(drawn.back());
+        pages.finish();
+        return page;
+    };
+    draw(false, false);
+    CHECK(pages.countResting() == 0);
+    const ShadowPages::Page first = draw(true, false);
+    CHECK(first.resting >= 0);
+    CHECK_FALSE(first.isResting);
+    const ShadowPages::Page second = draw(true, false);
+    CHECK(second.resting == first.resting);
+    CHECK(second.isResting);
+    CHECK_FALSE(draw(true, true).isResting);
+    CHECK(draw(true, false).isResting);
+    CHECK(pages.countResting() == 1);
 }

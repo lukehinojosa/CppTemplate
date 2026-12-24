@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 struct SDL_Window;
 
@@ -115,6 +116,8 @@ namespace renderer
     void freeReader(unsigned int reader);
     // The texture has to fit the reader
     [[nodiscard]] bool startReading(unsigned int reader, unsigned int texture);
+    // Waits until everything drawn so far is done, so what's being read is there. It holds up the game.
+    void waitForReaders();
     // The first so many bytes, or false until they're there
     [[nodiscard]] bool finishReading(unsigned int reader, void* pPixels, std::size_t size);
 
@@ -148,6 +151,15 @@ namespace renderer
     [[nodiscard]] unsigned int getTarget();
     // Copies the bottom left of one target to a place in another, blending its samples
     void copyTarget(unsigned int from, unsigned int to, const Region& place);
+    // A part of one depth texture that goes somewhere in another
+    struct DepthPart
+    {
+        Region from;
+        int x = 0;
+        int y = 0;
+    };
+    // Between textures of the same format. False when it can't, as with SDL3.
+    [[nodiscard]] bool copyDepth(unsigned int from, unsigned int to, std::span<const DepthPart> parts);
     // The colours of the target in use, as RGBA8. Waits for the card.
     [[nodiscard]] bool readTarget(int width, int height, unsigned char* pPixels);
 

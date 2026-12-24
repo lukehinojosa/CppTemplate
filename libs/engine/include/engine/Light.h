@@ -26,7 +26,7 @@ namespace engine
         float size = 0.0f; // The radius of the bulb, the torch or the tube. Larger ones have softer highlights.
         float innerAngle = 20.0f; // Degrees from the middle of a spot to where it starts to fade
         float outerAngle = 30.0f; // And to where it ends, at most 80
-        bool castsShadows = false; // Costs a picture of what's around it every frame, or six unless it's a spot or a panel
+        bool castsShadows = false; // Costs a picture of what's around it every frame, or six unless it's a spot or a panel. Less with Lighting::shadowPages.
         bool isBaked = false; // Already in the baked light, so it's left out where there is any
     };
 

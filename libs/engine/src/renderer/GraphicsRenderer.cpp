@@ -171,6 +171,21 @@ namespace engine::graphics
         return renderer::startReading(reader, texture);
     }
 
+    bool copyDepth(unsigned int from, unsigned int to, std::span<const DepthPart> parts)
+    {
+        std::vector<renderer::DepthPart> wanted(parts.size());
+        CORE_ASSERT(renderer::isOpen());
+        std::transform(parts.begin(), parts.end(), wanted.begin(),
+                       [](const DepthPart& part) { return renderer::DepthPart{ { part.fromX, part.fromY, part.size, part.size }, part.x, part.y }; });
+        return renderer::copyDepth(from, to, wanted);
+    }
+
+    void waitForReaders()
+    {
+        CORE_ASSERT(renderer::isOpen());
+        renderer::waitForReaders();
+    }
+
     bool finishReading(unsigned int reader, void* pPixels, std::size_t size)
     {
         return renderer::finishReading(reader, pPixels, size);

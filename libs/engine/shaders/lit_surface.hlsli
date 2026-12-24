@@ -121,6 +121,10 @@ cbuffer Uniforms : register(b0, space3)
 #endif
 #include "capsules.hlsli"
 #include "lamps.hlsli"
+#ifdef READS_PAGES
+#include "lamp_pages.hlsli"
+#include "lamp_shadow.hlsli"
+#endif
 #include "fog.hlsli"
 #include "mist.hlsli"
 #include "cloud_shade.hlsli"

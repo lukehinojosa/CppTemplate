@@ -2,7 +2,7 @@
 
 graphics:
   quality: high # low, medium or high
-  # shadow_pages: 0 # how many pieces the sun's shadows are kept in, 64 KB each, for ones as fine as the screen near and far; the quality picks it, and 0 is for the usual maps (needs our Vulkan renderer)
+  # shadow_pages: 0 # how many pieces shadows are kept in, 80 KB each, for ones as fine as the screen near and far from the sun and lamps; the quality picks it, and 0 is for the usual maps (needs our Vulkan renderer)
 
 vr:
   enabled: true # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)

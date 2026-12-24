@@ -26,10 +26,59 @@ namespace engine
             return page & (ShadowPages::CELLS - 1);
         }
 
+        constexpr int FACES_ACROSS = ShadowPages::TABLE_WIDTH / ShadowLamp::CELLS; // Side by side in the table
+        constexpr int FACE_ROWS = ShadowLamp::CELLS * 2; // Its sizes are below each other
+        constexpr int LAMP_ALWAYS = ShadowLamp::MIPS - 1; // The coarsest is always there for lamps in sight
+
+        std::size_t findLampCell(int face, int mip, int x, int y)
+        {
+            CORE_ASSERT(face >= 0 && face < ShadowLamp::MOST * ShadowLamp::FACES);
+            CORE_ASSERT(x >= 0 && y >= 0 && std::max(x, y) < ShadowLamp::getCells(mip));
+            const int row = ShadowPages::CELLS + face / FACES_ACROSS * FACE_ROWS + FACE_ROWS - (FACE_ROWS >> mip) + y;
+            return (std::size_t)row * ShadowPages::TABLE_WIDTH + (std::size_t)(face % FACES_ACROSS * ShadowLamp::CELLS + x);
+        }
+
         std::size_t findCell(int level, int x, int y)
         {
-            CORE_ASSERT(level >= 0 && level < ShadowPages::LEVELS);
+            CORE_ASSERT(level >= 0 && level < ShadowPages::LEVELS + ShadowPages::LAMP_LEVELS);
+            if (ShadowPages::isLamp(level))
+            {
+                const ShadowPages::LampLevel lamp = ShadowPages::getLampLevel(level);
+                return findLampCell(lamp.lamp * ShadowLamp::FACES + lamp.face, lamp.mip, x, y);
+            }
             return ((std::size_t)level * ShadowPages::CELLS + (std::size_t)wrap(y)) * ShadowPages::CELLS + (std::size_t)wrap(x);
+        }
+
+        // Higher ones come first, as whatever is missing falls back on them
+        int getRank(int level)
+        {
+            CORE_ASSERT(level >= 0);
+            if (!ShadowPages::isLamp(level))
+            {
+                return level;
+            }
+            const int mip = ShadowPages::getLampLevel(level).mip;
+            return mip == LAMP_ALWAYS ? ShadowPages::LEVELS : mip * 2;
+        }
+
+        bool isHigher(int level, int other)
+        {
+            const int rank = getRank(level);
+            const int otherRank = getRank(other);
+            CORE_ASSERT(rank >= 0 && otherRank >= 0);
+            return rank != otherRank ? rank > otherRank : level > other;
+        }
+
+        int toCell(float place, int cells)
+        {
+            CORE_ASSERT(cells > 0);
+            return (int)std::floor(std::clamp(place, -1.0f, (float)cells));
+        }
+
+        ShadowPages::Cell toPool(int page)
+        {
+            CORE_ASSERT(page >= 0 && page < ShadowPages::CELLS * 256);
+            return { (std::uint8_t)(page % ShadowPages::CELLS), (std::uint8_t)(page / ShadowPages::CELLS), 0, 0 };
         }
 
         int toPage(float place, float size)
@@ -73,9 +122,47 @@ namespace engine
         return std::max(TEXEL_PER_PIXEL / pixels, FINEST_POSSIBLE);
     }
 
-    void ShadowPages::reset(int room)
+    float ShadowPages::easeCoarser(float coarser, int wanted, int room)
+    {
+        constexpr float FULL = 0.92f; // Of the room
+        constexpr float ROOMY = 0.68f; // Low enough that going finer doesn't fill it again
+        constexpr float MOST = 8.0f;
+        CORE_ASSERT(coarser >= 1.0f && wanted >= 0);
+        CORE_ASSERT(room > 0);
+        const float share = (float)wanted / (float)room;
+        if (share > FULL)
+        {
+            return std::min(coarser * 1.03f, MOST);
+        }
+        return share < ROOMY ? std::max(coarser * 0.995f, 1.0f) : coarser;
+    }
+
+    ShadowPages::LampLevel ShadowPages::getLampLevel(int level)
+    {
+        CORE_ASSERT(isLamp(level));
+        CORE_ASSERT(level < LEVELS + LAMP_LEVELS);
+        const int which = level - LEVELS;
+        const int face = which / ShadowLamp::MIPS;
+        return { face / ShadowLamp::FACES, face % ShadowLamp::FACES, which % ShadowLamp::MIPS };
+    }
+
+    int ShadowPages::getLevel(const LampLevel& level)
+    {
+        CORE_ASSERT(level.lamp >= 0 && level.lamp < ShadowLamp::MOST);
+        CORE_ASSERT(level.face >= 0 && level.face < ShadowLamp::FACES && level.mip >= 0 && level.mip < ShadowLamp::MIPS);
+        return LEVELS + (level.lamp * ShadowLamp::FACES + level.face) * ShadowLamp::MIPS + level.mip;
+    }
+
+    int ShadowPages::countResting() const
+    {
+        CORE_ASSERT(mResting.size() <= mPages.size());
+        return (int)(mResting.size() - (std::size_t)std::count(mResting.begin(), mResting.end(), -1));
+    }
+
+    void ShadowPages::reset(int room, int resting)
     {
         CORE_ASSERT(room >= 0);
+        CORE_ASSERT(resting >= 0 && resting <= room);
         CORE_ASSERT(room <= CELLS * 256);
         mPages.assign((std::size_t)room, {});
         mFree.clear();
@@ -84,7 +171,11 @@ namespace engine
             mFree.push_back(i);
         }
         mTable.assign(ALL_CELLS, -1);
-        mInLevel = {};
+        mInLevel.assign((std::size_t)LEVELS + LAMP_LEVELS, {});
+        mResting.assign((std::size_t)resting, -1);
+        mLamps = {};
+        mHasFaceChanged.fill(true);
+        mLast = -1;
         mWishes.clear();
         mToDraw.clear();
         mLevels = {};
@@ -105,6 +196,7 @@ namespace engine
 
     Vector3 ShadowPages::getMiddle(const Page& page) const
     {
+        CORE_ASSERT(!isLamp(page.level));
         const Level& level = mLevels[(std::size_t)page.level];
         const float size = getPageSize(page.level);
         CORE_ASSERT(level.isAimed);
@@ -154,15 +246,89 @@ namespace engine
         }
     }
 
+    void ShadowPages::start()
+    {
+        mFrame++;
+        mWishes.clear();
+        mToDraw.clear();
+        mHasOldest = false;
+        mHasSpareResting = false;
+        mWantedNow = 0;
+        mMissing = 0;
+        CORE_ASSERT(mInLevel.size() > (std::size_t)LEVELS);
+    }
+
+    void ShadowPages::lookWithoutSun()
+    {
+        start();
+        mHasChanged = mHasChanged || mLast >= 0;
+        mLast = -1;
+        dropUnseen();
+        CORE_ASSERT(mWishes.empty());
+    }
+
+    void ShadowPages::setLamp(int number, const ShadowLamp& lamp, bool isInSight)
+    {
+        CORE_ASSERT(number >= 0 && number < ShadowLamp::MOST);
+        CORE_ASSERT(lamp.faces == 0 || lamp.range > 0.0f);
+        ShadowLamp& before = mLamps[(std::size_t)number];
+        const bool isSame = lamp.isSame(before);
+        const bool isOther = lamp.faces != before.faces;
+        before = isSame ? before : lamp;
+        for (int i = 0; i < ShadowLamp::FACES * ShadowLamp::MIPS && !isSame; i++)
+        {
+            const int level = getLevel({ number, 0, 0 }) + i;
+            const std::vector<int>& pages = mInLevel[(std::size_t)level];
+            for (std::size_t j = pages.size(); j-- > 0;)
+            {
+                Page& page = mPages[(std::size_t)pages[j]];
+                if (isOther || mFrame - page.lastWanted > KEPT_FRAMES)
+                {
+                    drop(pages[j]);
+                    continue;
+                }
+                page.isStale = true;
+                page.isWrong = true;
+                page.isResting = false;
+            }
+        }
+        constexpr int AROUND_LAMP = ShadowLamp::getCells(LAMP_ALWAYS);
+        for (int i = 0; i < lamp.faces * AROUND_LAMP * AROUND_LAMP && isInSight; i++)
+        {
+            const int cell = i % (AROUND_LAMP * AROUND_LAMP);
+            wantPage(getLevel({ number, i / (AROUND_LAMP * AROUND_LAMP), LAMP_ALWAYS }), cell % AROUND_LAMP, cell / AROUND_LAMP);
+        }
+    }
+
+    void ShadowPages::wantOfLamp(const LampLevel& level, int x, int y)
+    {
+        CORE_ASSERT(x >= 0 && y >= 0);
+        const bool isThere = level.lamp < ShadowLamp::MOST && level.mip < ShadowLamp::MIPS && level.face < mLamps[(std::size_t)std::clamp(level.lamp, 0, ShadowLamp::MOST - 1)].faces;
+        if (isThere && std::max(x, y) < ShadowLamp::getCells(level.mip))
+        {
+            wantPage(getLevel(level), x, y);
+        }
+    }
+
+    void ShadowPages::noteChange(int level)
+    {
+        CORE_ASSERT(level >= 0);
+        if (!isLamp(level))
+        {
+            mHasChanged = true;
+            return;
+        }
+        const LampLevel lamp = getLampLevel(level);
+        CORE_ASSERT(lamp.lamp < ShadowLamp::MOST);
+        mHasFaceChanged[(std::size_t)lamp.lamp * ShadowLamp::FACES + (std::size_t)lamp.face] = true;
+    }
+
     void ShadowPages::look(Vector3 toSun, Vector3 eye, float reach)
     {
         CORE_ASSERT(reach > 0.0f);
         CORE_ASSERT(std::abs(length(toSun) - 1.0f) < 0.01f);
-        mFrame++;
-        mWishes.clear();
-        mHasOldest = false;
-        mWantedNow = 0;
-        mMissing = 0;
+        start();
+        const int last = mLast;
         mDepth = std::max(LEAST_DEPTH, reach * 2.0f);
         mLast = 0;
         // Bounded: there are only so many levels
@@ -170,6 +336,7 @@ namespace engine
         {
             mLast++;
         }
+        mHasChanged = mHasChanged || mLast != last;
         int aimed = 0;
         for (int i = 0; i < LEVELS; i++)
         {
@@ -220,9 +387,13 @@ namespace engine
         others[(std::size_t)page.inLevel] = last;
         mPages[(std::size_t)last].inLevel = page.inLevel;
         others.pop_back();
+        noteChange(page.level);
+        if (page.resting >= 0)
+        {
+            mResting[(std::size_t)page.resting] = -1;
+        }
         page = {};
         mFree.push_back(which);
-        mHasChanged = true;
     }
 
     // Pages the eye has left behind would be taken for others that share their cells
@@ -233,7 +404,8 @@ namespace engine
         {
             const Page& page = mPages[(std::size_t)i];
             const bool isStaleAndUnwanted = page.isWrong && mFrame - page.lastWanted > KEPT_FRAMES;
-            if (page.isUsed && (page.level > mLast || isStaleAndUnwanted || !isNear(mLevels[(std::size_t)page.level], page.x, page.y)))
+            const bool isPast = page.isUsed && !isLamp(page.level) && (page.level > mLast || !isNear(mLevels[(std::size_t)page.level], page.x, page.y));
+            if (page.isUsed && (isPast || isStaleAndUnwanted))
             {
                 drop(i);
             }
@@ -243,7 +415,7 @@ namespace engine
 
     void ShadowPages::wantPage(int level, int x, int y)
     {
-        CORE_ASSERT(level >= 0 && level < LEVELS);
+        CORE_ASSERT(level >= 0 && level < LEVELS + LAMP_LEVELS);
         const int which = at(level, x, y);
         if (which >= 0 && mPages[(std::size_t)which].x == x && mPages[(std::size_t)which].y == y)
         {
@@ -284,7 +456,62 @@ namespace engine
         }
     }
 
-    void ShadowPages::invalidate(const Box& box, Change change, int first, int last)
+    void ShadowPages::change(int level, Change how, const std::array<int, 4>& part)
+    {
+        CORE_ASSERT(level >= 0);
+        CORE_ASSERT(part[0] <= part[2] && part[1] <= part[3]);
+        for (const int which : mInLevel[(std::size_t)level])
+        {
+            Page& page = mPages[(std::size_t)which];
+            if (page.x < part[0] || page.x > part[2] || page.y < part[1] || page.y > part[3])
+            {
+                continue;
+            }
+            if (how == Change::SETTLED)
+            {
+                page.isResting = false;
+                continue;
+            }
+            page.isStale = true;
+            page.isWrong = page.isWrong || how == Change::MOVED;
+        }
+    }
+
+    void ShadowPages::invalidateAll(const Box& box, Change how)
+    {
+        CORE_ASSERT(box.lowest.x <= box.highest.x);
+        CORE_ASSERT(box.lowest.y <= box.highest.y);
+        invalidate(box, how);
+        invalidateLamps(box, how);
+    }
+
+    void ShadowPages::invalidateLamps(const Box& box, Change how, int first, int last)
+    {
+        CORE_ASSERT(first >= 0 && last < ShadowLamp::MIPS);
+        CORE_ASSERT(box.lowest.x <= box.highest.x);
+        for (int number = 0; number < ShadowLamp::MOST; number++)
+        {
+            const ShadowLamp& lamp = mLamps[(std::size_t)number];
+            if (lamp.faces == 0 || !lamp.isInRange(box))
+            {
+                continue;
+            }
+            for (int face = 0; face < lamp.faces; face++)
+            {
+                const ShadowLamp::Part part = lamp.findPart(face, box);
+                for (int mip = first; mip <= last && part.isAny; mip++)
+                {
+                    const int cells = ShadowLamp::getCells(mip);
+                    constexpr float EDGE = (float)(BORDER + 1) / (float)INSIDE;
+                    change(getLevel({ number, face, mip }), how,
+                           { toCell(part.lowest.x * (float)cells - EDGE, cells), toCell(part.lowest.y * (float)cells - EDGE, cells),
+                             toCell(part.highest.x * (float)cells + EDGE, cells), toCell(part.highest.y * (float)cells + EDGE, cells) });
+                }
+            }
+        }
+    }
+
+    void ShadowPages::invalidate(const Box& box, Change how, int first, int last)
     {
         CORE_ASSERT(first >= 0 && last < LEVELS);
         CORE_ASSERT(box.lowest.x <= box.highest.x);
@@ -299,19 +526,7 @@ namespace engine
             const float tall = std::abs(level.up.x) * half.x + std::abs(level.up.y) * half.y + std::abs(level.up.z) * half.z + edge;
             const float x = dot(middle - level.anchor, level.right);
             const float y = dot(middle - level.anchor, level.up);
-            const int left = toPage(x - wide, size);
-            const int right = toPage(x + wide, size);
-            const int bottom = toPage(y - tall, size);
-            const int top = toPage(y + tall, size);
-            for (const int which : mInLevel[(std::size_t)i])
-            {
-                Page& page = mPages[(std::size_t)which];
-                if (page.x >= left && page.x <= right && page.y >= bottom && page.y <= top)
-                {
-                    page.isStale = true;
-                    page.isWrong = page.isWrong || change == Change::MOVED;
-                }
-            }
+            change(i, how, { toPage(x - wide, size), toPage(y - tall, size), toPage(x + wide, size), toPage(y + tall, size) });
         }
     }
 
@@ -360,21 +575,72 @@ namespace engine
         mPages[(std::size_t)which] = { wish.level, wish.x, wish.y, mFrame, 0, true, false, true, false, (int)mInLevel[(std::size_t)wish.level].size() };
         mInLevel[(std::size_t)wish.level].push_back(which);
         at(wish.level, wish.x, wish.y) = which;
-        CORE_ASSERT(isNear(mLevels[(std::size_t)wish.level], wish.x, wish.y) || wish.level > mLast);
     }
 
     void ShadowPages::placeWishes()
     {
         CORE_ASSERT(mLast < LEVELS);
-        std::stable_sort(mWishes.begin(), mWishes.end(), [](const Wish& a, const Wish& b) { return a.level > b.level; });
+        std::stable_sort(mWishes.begin(), mWishes.end(), [](const Wish& a, const Wish& b) { return isHigher(a.level, b.level); });
         for (const Wish& wish : mWishes)
         {
-            if (wish.level <= mLast && isNear(mLevels[(std::size_t)wish.level], wish.x, wish.y))
+            if (isLamp(wish.level) || (wish.level <= mLast && isNear(mLevels[(std::size_t)wish.level], wish.x, wish.y)))
             {
                 place(wish);
             }
         }
         CORE_ASSERT(mMissing <= (int)mWishes.size());
+    }
+
+    void ShadowPages::findSpareResting()
+    {
+        CORE_ASSERT(!mHasSpareResting);
+        mHasSpareResting = true;
+        mSpareResting.clear();
+        // Those not drawn from for longest go to others first, after any that are free
+        const auto getLast = [this](int resting)
+        {
+            const int page = mResting[(std::size_t)resting];
+            return page < 0 ? 0 : mPages[(std::size_t)page].lastDrawn;
+        };
+        for (int i = 0; i < (int)mResting.size(); i++)
+        {
+            if (mResting[(std::size_t)i] < 0 || mFrame - getLast(i) > KEPT_FRAMES)
+            {
+                mSpareResting.push_back(i);
+            }
+        }
+        std::sort(mSpareResting.begin(), mSpareResting.end(), [getLast](int a, int b) { return getLast(a) > getLast(b); });
+        CORE_ASSERT(mSpareResting.size() <= mResting.size());
+    }
+
+    void ShadowPages::giveResting(int which)
+    {
+        Page& page = mPages[(std::size_t)which];
+        CORE_ASSERT(page.isUsed);
+        if (page.resting >= 0)
+        {
+            return;
+        }
+        if (!mHasSpareResting)
+        {
+            findSpareResting();
+        }
+        if (mSpareResting.empty())
+        {
+            return;
+        }
+        const int resting = mSpareResting.back();
+        mSpareResting.pop_back();
+        const int before = mResting[(std::size_t)resting];
+        CORE_ASSERT(before != which);
+        if (before >= 0)
+        {
+            mPages[(std::size_t)before].resting = -1;
+            mPages[(std::size_t)before].isResting = false;
+        }
+        mResting[(std::size_t)resting] = which;
+        page.resting = resting;
+        page.isResting = false;
     }
 
     std::span<const int> ShadowPages::choose(int most, int mostSwayed)
@@ -400,7 +666,7 @@ namespace engine
             {
                 return other.isDrawn;
             }
-            return one.level != other.level ? one.level > other.level : a < b;
+            return one.level != other.level ? isHigher(one.level, other.level) : a < b;
         });
         if (mToDraw.size() > (std::size_t)most)
         {
@@ -410,8 +676,16 @@ namespace engine
         // Then what the wind has moved, in turn
         std::sort(mSwayed.begin(), mSwayed.end(), [this](int a, int b) { return mPages[(std::size_t)a].lastDrawn < mPages[(std::size_t)b].lastDrawn; });
         const std::size_t swayed = std::min({ mSwayed.size(), (std::size_t)mostSwayed, (std::size_t)most - mToDraw.size() });
-        std::sort(mSwayed.begin(), mSwayed.begin() + (std::ptrdiff_t)swayed, [this](int a, int b) { return mPages[(std::size_t)a].level > mPages[(std::size_t)b].level; });
+        std::sort(mSwayed.begin(), mSwayed.begin() + (std::ptrdiff_t)swayed, [this](int a, int b) { return isHigher(mPages[(std::size_t)a].level, mPages[(std::size_t)b].level); });
         mToDraw.insert(mToDraw.end(), mSwayed.begin(), mSwayed.begin() + (std::ptrdiff_t)swayed);
+        // Whatever is drawn again is likely to be once more
+        for (const int which : mToDraw)
+        {
+            if (mPages[(std::size_t)which].isDrawn)
+            {
+                giveResting(which);
+            }
+        }
         CORE_ASSERT(mToDraw.size() <= mPages.size());
         return mToDraw;
     }
@@ -422,8 +696,12 @@ namespace engine
         {
             Page& page = mPages[(std::size_t)which];
             CORE_ASSERT(page.isUsed);
-            mHasChanged = mHasChanged || !page.isDrawn;
+            if (!page.isDrawn)
+            {
+                noteChange(page.level);
+            }
             page.isDrawn = true;
+            page.isResting = page.resting >= 0;
             page.isStale = false;
             page.isWrong = false;
             page.lastDrawn = mFrame;
@@ -454,7 +732,7 @@ namespace engine
                 const int which = mTable[findCell(number, cellX, cellY)];
                 if (which >= 0 && mPages[(std::size_t)which].isDrawn)
                 {
-                    cell = { (std::uint8_t)(which % CELLS), (std::uint8_t)(which / CELLS), 0, 0 };
+                    cell = toPool(which);
                     continue;
                 }
                 if (!hasNext)
@@ -472,22 +750,59 @@ namespace engine
         CORE_ASSERT(cells.size() == mTable.size());
     }
 
-    bool ShadowPages::fillTable(std::vector<Cell>& cells)
+    void ShadowPages::fillFace(std::vector<Cell>& cells, int face) const
+    {
+        CORE_ASSERT(face >= 0);
+        CORE_ASSERT(cells.size() == mTable.size());
+        for (int mip = LAMP_ALWAYS; mip >= 0; mip--)
+        {
+            const int across = ShadowLamp::getCells(mip);
+            for (int i = 0; i < across * across; i++)
+            {
+                const int x = i % across;
+                const int y = i / across;
+                const std::size_t place = findLampCell(face, mip, x, y);
+                const int which = mTable[place];
+                cells[place] = {};
+                if (which >= 0 && mPages[(std::size_t)which].isDrawn)
+                {
+                    cells[place] = toPool(which);
+                }
+                else if (mip < LAMP_ALWAYS)
+                {
+                    const std::uint8_t up = cells[findLampCell(face, mip + 1, x / 2, y / 2)].levelsUp;
+                    cells[place].levelsUp = up == NONE ? NONE : (std::uint8_t)(up + 1);
+                }
+            }
+        }
+    }
+
+    ShadowPages::Changes ShadowPages::fillTable(std::vector<Cell>& cells)
     {
         CORE_ASSERT(!mTable.empty());
-        if (!mHasChanged)
-        {
-            return false;
-        }
         cells.resize(mTable.size());
-        std::fill(cells.begin(), cells.end(), Cell{});
-        for (int i = mLast; i >= 0; i--)
+        const bool isSun = mHasChanged;
+        if (isSun)
         {
-            fillLevel(cells, i);
+            std::fill(cells.begin(), cells.begin() + TABLE_WIDTH * CELLS, Cell{});
+            for (int i = mLast; i >= 0; i--)
+            {
+                fillLevel(cells, i);
+            }
         }
         mHasChanged = false;
+        mChangedFaces.clear();
+        for (std::size_t i = 0; i < mHasFaceChanged.size(); i++)
+        {
+            if (mHasFaceChanged[i])
+            {
+                fillFace(cells, (int)i);
+                mChangedFaces.push_back((int)i);
+            }
+        }
+        mHasFaceChanged.fill(false);
         CORE_ASSERT(cells.size() == ALL_CELLS);
-        return true;
+        return { isSun, mChangedFaces };
     }
 
     void ShadowPages::moveOrigin(Vector3 by)
@@ -495,5 +810,6 @@ namespace engine
         CORE_ASSERT(std::isfinite(length(by)));
         CORE_ASSERT(mLevels.size() == (std::size_t)LEVELS);
         std::for_each(mLevels.begin(), mLevels.end(), [by](Level& level) { level.anchor -= by; });
+        std::for_each(mLamps.begin(), mLamps.end(), [by](ShadowLamp& lamp) { lamp.place -= by; });
     }
 }

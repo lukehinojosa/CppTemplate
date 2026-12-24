@@ -122,10 +122,10 @@ float sunShadowOnMany(float4 seenFromSun, float3 lightDir, float2 pixel)
     return which + 1 < shadowCount ? hidden : hidden * saturate((usable - far) / CASCADE_BLEND);
 }
 
-// Spread evenly over a disc of radius 1, turned for each pixel
+// Spread evenly over a disc of radius 1, turned for each pixel. All the way round, or shadows would lean to one side.
 float2 getInDisc(int number, int count, float turn)
 {
-    const float angle = (number + turn) * 2.39996323;
+    const float angle = number * 2.39996323 + turn * 6.2831853;
     return float2(cos(angle), sin(angle)) * sqrt((number + 0.5) / count);
 }
 

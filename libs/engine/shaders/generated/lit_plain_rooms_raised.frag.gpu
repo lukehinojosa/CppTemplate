@@ -1,4 +1,4 @@
-// Made from lit_plain_rooms_raised.frag.hlsl by tools/build_shaders.py; edit that file instead. c95cc157b4924321
+// Made from lit_plain_rooms_raised.frag.hlsl by tools/build_shaders.py; edit that file instead. 48e4ce9a38c7a3f2
 gpu-shader frag
 block 6720
 uniform colDiffuse 0 16 1 16

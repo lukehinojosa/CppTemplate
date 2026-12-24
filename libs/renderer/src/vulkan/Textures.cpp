@@ -668,6 +668,13 @@ namespace renderer
         return isCopied;
     }
 
+    void waitForReaders()
+    {
+        CORE_ASSERT(device().device != VK_NULL_HANDLE);
+        submit(Wait::FOR_CARD);
+        CORE_ASSERT(device().sent.empty());
+    }
+
     bool finishReading(unsigned int id, void* pPixels, std::size_t size)
     {
         Device& gpu = device();

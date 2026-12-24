@@ -7,6 +7,7 @@
 #include "shaders/grass_choices.frag.h"
 #include "shaders/grass_mist.frag.h"
 #include "shaders/grass_mist_capsules.frag.h"
+#include "shaders/lamp_marks.frag.h"
 #include "shaders/lit.frag.h"
 #include "shaders/lit_plain.frag.h"
 #include "shaders/lit_plain_capsules.frag.h"
@@ -29,6 +30,7 @@
 #include "shaders/lit_solid.frag.h"
 #include "shaders/page_marks.frag.h"
 #include "shaders/page_marks_holes.frag.h"
+#include "shaders/picture.vert.h"
 #include "shaders/raised.vert.h"
 #include "shaders/lit_plain_raised.frag.h"
 #include "shaders/lit_plain_capsules_raised.frag.h"
@@ -96,7 +98,7 @@ namespace engine
         constexpr int KINDS = 4;
         constexpr int BAKED = 64;
         constexpr int CASTS = 128;
-        static_assert(KINDS * ((int)LightShadows::MOST + 1) <= BAKED);
+        static_assert(KINDS * (std::max((int)LightShadows::MOST, ShadowLamp::MOST) + 1) <= BAKED);
         constexpr float SMALLEST = 0.001f;
 
         // Lights laid out the way the shader wants them
@@ -345,7 +347,7 @@ namespace engine
     {
         if (CORE_ASSERT(!mIsCasting) && CORE_ASSERT(size >= 0))
         {
-            mLightShadows.setSize(size);
+            mLightShadowSize = size;
         }
     }
 
@@ -370,7 +372,9 @@ namespace engine
         mHasPages = false;
         mMarkShaders = {};
         mHoledMark = {};
+        mLampMark = {};
         mLightShadows.unload();
+        mLightShadowSize = 0;
         mist.unload();
         mNooks.unload();
         mReflections.unload();
@@ -394,7 +398,8 @@ namespace engine
             mMarkShaders = { Shader(shaders::SHADOW_VERT, shaders::PAGE_MARKS_FRAG), Shader(shaders::SHADOW_INSTANCED_VERT, shaders::PAGE_MARKS_FRAG),
                              Shader(shaders::SHADOW_ANIMATED_VERT, shaders::PAGE_MARKS_FRAG), {}, {}, {}, {}, {} };
             mHoledMark = Shader(shaders::SHADOW_HOLES_VERT, shaders::PAGE_MARKS_HOLES_FRAG);
-            if (!mMarkShaders.areLoaded() || !mHoledMark.isLoaded())
+            mLampMark = Shader(shaders::PICTURE_VERT, shaders::LAMP_MARKS_FRAG);
+            if (!mMarkShaders.areLoaded() || !mHoledMark.isLoaded() || !mLampMark.isLoaded())
             {
                 return false;
             }
@@ -405,13 +410,20 @@ namespace engine
         return true;
     }
 
+    bool Lighting::hasSunShadows() const
+    {
+        CORE_ASSERT(mShadowMapSize >= 0);
+        CORE_ASSERT(sun.intensity >= 0.0f);
+        return mShadowMapSize > 0 && length(sun.direction) > 0.0f && sun.intensity > 0.0f;
+    }
+
     bool Lighting::beginPages()
     {
         CORE_ASSERT(!mIsCasting);
         CORE_ASSERT(shadowPages >= 0);
         mVirtual.setRoom(mIsPlain ? 0 : shadowPages);
-        // Without any light from it, such as at night, there's nothing to draw
-        const bool isWanted = hasShadowMaps() && mShadowMapSize > 0 && length(sun.direction) > 0.0f;
+        const bool hasLamps = mLightShadowSize > 0 && std::any_of(lights.begin(), lights.end(), [](const Light& light) { return light.castsShadows; });
+        const bool isWanted = hasShadowMaps() && (hasSunShadows() || hasLamps);
         if (!isWanted || !mVirtual.begin())
         {
             if (mHasPages && mShadowMapSize > 0)
@@ -424,19 +436,29 @@ namespace engine
         if (!mHasPages)
         {
             unloadShadowMap();
+            mLightShadows.setSize(0);
         }
         mHasPages = true;
         Matrix everything{};
         everything.m15 = 1.0f;
         mCasterFrustum = Frustum(everything);
         mIsCasting = true;
-        mIsSun = true;
         return true;
+    }
+
+    void Lighting::markPages(const View& view)
+    {
+        CORE_ASSERT(mIsCasting);
+        CORE_ASSERT(mMarkShaders.areLoaded());
+        uploadWind(mMarkShaders.instanced);
+        mIsMarking = true;
+        mVirtual.mark(*this, view, { &mMarkShaders.plain, &mMarkShaders.instanced, &mMarkShaders.animated, &mHoledMark }, mLampMark);
+        mIsMarking = false;
     }
 
     void Lighting::endPages(const View& view, Vector3 focus)
     {
-        CORE_ASSERT(mIsCasting && mIsSun);
+        CORE_ASSERT(mIsCasting && !mIsSun);
         CORE_ASSERT(mHasPages);
         mVirtual.end();
         for (const int slot : { SHADOW_MAP_SLOT, PAGE_TABLE_SLOT })
@@ -446,16 +468,30 @@ namespace engine
         }
         rlActiveTextureSlot(0);
         mVirtual.setPixels(mPixelsPerMetre);
-        const float reach = std::max(shadowExtent + distance(view.position, focus), shadowReach); // At least all that one map would cover
-        uploadWind(mCasterShaders.instanced);
-        mVirtual.draw(*this, normalize(sun.direction), view.position, reach);
-        mIsSun = false;
-        if (loadMarks())
+        VirtualShadows::Scene scene;
+        scene.hasSun = hasSunShadows();
+        scene.focus = focus;
+        scene.toSun = scene.hasSun ? normalize(sun.direction) : scene.toSun;
+        scene.reach = std::max(shadowExtent + distance(view.position, focus), shadowReach); // At least all that one map would cover
+        scene.lights = mLightShadowSize > 0 ? std::span<const Light>(lights) : scene.lights;
+        mVirtual.look(scene, view);
+        const bool canMark = loadMarks();
+        if (canMark && mVirtual.hasJumped(view))
         {
-            uploadWind(mMarkShaders.instanced);
-            mIsMarking = true;
-            mVirtual.mark(*this, view, { &mMarkShaders.plain, &mMarkShaders.instanced, &mMarkShaders.animated, &mHoledMark });
-            mIsMarking = false;
+            markPages(view);
+            mVirtual.wait();
+        }
+        uploadWind(mCasterShaders.instanced);
+        mVirtual.choose();
+        mIsSun = true;
+        mVirtual.draw(*this, VirtualShadows::Of::SUN);
+        mIsSun = false;
+        mVirtual.draw(*this, VirtualShadows::Of::LAMPS);
+        const View next = mVirtual.foresee(view);
+        mVirtual.finish(view);
+        if (canMark)
+        {
+            markPages(next);
         }
         mIsCasting = false;
     }
@@ -836,7 +872,7 @@ namespace engine
         for (std::size_t i = 0; i < picked.size(); i++)
         {
             const std::size_t light = picked[i].light;
-            int shadow = mHasLightShadows ? mLightShadows.findPlace(light) : -1;
+            int shadow = mHasPages ? mVirtual.findLamp(light) : mHasLightShadows ? mLightShadows.findPlace(light) : -1;
             if (hasRayShadows() && from == ShadowsFrom::RAYS)
             {
                 const auto source = std::find(mSources.begin() + 1, mSources.end(), (int)light);
@@ -945,7 +981,8 @@ namespace engine
     {
         CORE_ASSERT(shader.isLoaded());
         CORE_ASSERT(shadowSharpness >= 0.0f && shadowSharpness <= 1.0f);
-        shader.set("shadowsEnabled", (mHasShadowMap || mHasPages) && shadowsEnabled ? 1 : 0);
+        const bool isSunInPages = mHasPages && mVirtual.getPages().getLast() >= 0;
+        shader.set("shadowsEnabled", (mHasShadowMap || isSunInPages) && shadowsEnabled ? 1 : 0);
         mVirtual.upload(shader, mHasPages && shadowsEnabled);
         shader.set("shadowTexel", 1.0f / (float)std::max(mShadowMapSize, 1));
         shader.set("shadowSharpness", shadowSharpness);

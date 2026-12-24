@@ -77,10 +77,24 @@ namespace engine::graphics
     // Shaders that can follow rays do so in what's drawn from now on
     void followRays(bool areFollowed);
 
+    // A part of one depth texture that goes somewhere in another, both in pixels
+    struct DepthPart
+    {
+        int fromX = 0;
+        int fromY = 0;
+        int x = 0;
+        int y = 0;
+        int size = 0; // Each way
+    };
+    // False where it can't be done, which is where there are no readers either
+    [[nodiscard]] bool copyDepth(unsigned int from, unsigned int to, std::span<const DepthPart> parts);
+
     // Reads a texture a few frames after it's drawn, without waiting for it. Gives 0 where there are no rays either.
     [[nodiscard]] unsigned int makeReader(std::size_t size);
     void freeReader(unsigned int reader);
     [[nodiscard]] bool startReading(unsigned int reader, unsigned int texture);
+    // Waits until everything drawn so far is done, so what's being read is there. It holds up the game.
+    void waitForReaders();
     // The first so many bytes, or false until they're there
     [[nodiscard]] bool finishReading(unsigned int reader, void* pPixels, std::size_t size);
 

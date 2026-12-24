@@ -2,7 +2,7 @@
 
 graphics:
   quality: high # low, medium or high
-  # shadow_pages: 0 # how many pieces the sun's shadows are kept in, 64 KB each, for ones as fine as the screen near and far; the quality picks it, and 0 is for the usual maps (needs our Vulkan renderer)
+  # shadow_pages: 0 # how many pieces shadows are kept in, 80 KB each, for ones as fine as the screen near and far from the sun and lamps; the quality picks it, and 0 is for the usual maps (needs our Vulkan renderer)
   rays: false # real light paths for shadows, reflections and bounced light, with our Vulkan renderer and a card made for it; key 8 does the same
   upscaler: none # automatic, dlss, xess or fsr make up what a lower resolution leaves out (Windows with Vulkan); "resolution: 0.67" here goes well with it
   ray_reconstruction: true # DLSS turns the grain of rays into light too, which is closest to real but takes longer; false keeps our own filter

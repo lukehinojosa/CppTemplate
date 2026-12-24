@@ -381,6 +381,10 @@ namespace renderer
         return false;
     }
 
+    void waitForReaders()
+    {
+    }
+
     bool finishReading(unsigned int, void*, std::size_t)
     {
         return false;

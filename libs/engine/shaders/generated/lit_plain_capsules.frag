@@ -1,4 +1,4 @@
-// Made from lit_plain_capsules.frag.hlsl by tools/build_shaders.py; edit that file instead. d880befae443564c
+// Made from lit_plain_capsules.frag.hlsl by tools/build_shaders.py; edit that file instead. e3a55a3a1e3e09fa
 uniform vec4 colDiffuse;
 uniform vec4 surfaceNumbers;
 uniform vec4 surfaceGlow;

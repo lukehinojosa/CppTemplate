@@ -3,6 +3,10 @@
 
 float4 markPage(float4 clipPosition)
 {
+    if (pageLast < 0)
+    {
+        return 0.0; // Only lamps have shadows, which lamp_marks.frag.hlsl sees to
+    }
     const float depth = depthScale / (depthEnd - clipPosition.z);
     const float2 across = clipPosition.xy * texel;
     const float3 seen = eye - pageEye + (rayCorner + rayAcross * across.x + rayAlong * across.y) * depth;

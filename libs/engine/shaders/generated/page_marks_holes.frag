@@ -1,4 +1,4 @@
-// Made from page_marks_holes.frag.hlsl by tools/build_shaders.py; edit that file instead. e9224fc68b84a252
+// Made from page_marks_holes.frag.hlsl by tools/build_shaders.py; edit that file instead. 1fd8a4b0be59e60b
 uniform vec3 rayCorner;
 uniform float depthScale;
 uniform vec3 rayAcross;
@@ -14,8 +14,9 @@ uniform vec2 pageShare;
 uniform float pageDepth;
 uniform float pageReach;
 uniform int pageLast;
-uniform float pagePad;
-uniform vec2 pagePad2;
+uniform int hasLampPages;
+uniform vec2 pagePad;
+uniform vec4 lampPageReach[4];
 uniform vec4 colDiffuse;
 uniform vec4 surfaceNumbers;
 uniform vec2 texel;
@@ -32,40 +33,51 @@ void main()
     {
         discard;
     }
-    vec2 _90 = gl_FragCoord.xy * texel;
-    vec3 _109 = (eye - pageEye) + (((rayCorner + (rayAcross * _90.x)) + (rayAlong * _90.y)) * (depthScale / (depthEnd - gl_FragCoord.z)));
-    uvec2 _110 = uvec2(gl_FragCoord.xy);
-    uint _112 = _110.x & 3u;
-    bool _119;
-    if (_112 == 0u)
+    vec4 _177;
+    do
     {
-        _119 = (_110.y & 3u) == 0u;
-    }
-    else
-    {
-        _119 = false;
-    }
-    int _131;
-    if (_119)
-    {
-        _131 = 2;
-    }
-    else
-    {
-        bool _129;
-        if (_112 == 2u)
+        if (pageLast < 0)
         {
-            _129 = (_110.y & 3u) == 2u;
+            _177 = vec4(0.0);
+            break;
+        }
+        vec2 _100 = gl_FragCoord.xy * texel;
+        vec3 _119 = (eye - pageEye) + (((rayCorner + (rayAcross * _100.x)) + (rayAlong * _100.y)) * (depthScale / (depthEnd - gl_FragCoord.z)));
+        uvec2 _120 = uvec2(gl_FragCoord.xy);
+        uint _122 = _120.x & 3u;
+        bool _129;
+        if (_122 == 0u)
+        {
+            _129 = (_120.y & 3u) == 0u;
         }
         else
         {
             _129 = false;
         }
-        _131 = int(_129);
-    }
-    float _145 = clamp(floor(log2(max(length(_109), 0.001000000047497451305389404296875) * pageFineness) + 0.5) + float(_131), 0.0, float(pageLast));
-    vec4 _149 = vec4(_109, 1.0);
-    int _151 = int(_145) * 3;
-    vec2 _160 = floor(vec2(dot(_149, pageRows[_151]), dot(_149, pageRows[_151 + 1])));
-    finalColor = vec4(_160 - (floor(_160 * vec2(0.015625)) * 64.0), _145, 255.0) * vec4(0.0039215688593685626983642578125);
+        int _141;
+        if (_129)
+        {
+            _141 = 2;
+        }
+        else
+        {
+            bool _139;
+            if (_122 == 2u)
+            {
+                _139 = (_120.y & 3u) == 2u;
+            }
+            else
+            {
+                _139 = false;
+            }
+            _141 = int(_139);
+        }
+        float _153 = clamp(floor(log2(max(length(_119), 0.001000000047497451305389404296875) * pageFineness) + 0.5) + float(_141), 0.0, float(pageLast));
+        vec4 _157 = vec4(_119, 1.0);
+        int _159 = int(_153) * 3;
+        vec2 _168 = floor(vec2(dot(_157, pageRows[_159]), dot(_157, pageRows[_159 + 1])));
+        _177 = vec4(_168 - (floor(_168 * vec2(0.015625)) * 64.0), _153, 255.0) * vec4(0.0039215688593685626983642578125);
+        break;
+    } while(false);
+    finalColor = _177;
 }

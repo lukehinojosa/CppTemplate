@@ -4,7 +4,6 @@
 #include <bit>
 #include <cmath>
 #include <cstddef>
-#include <iterator>
 #include <utility>
 
 #include <raymath.h>
@@ -25,6 +24,8 @@ namespace engine
         constexpr int BONES_PER_CORNER = 4;
         constexpr float MOST_SWAY = 0.6f; // Texels the wind may move things before a page is drawn again
         constexpr float NEAR_SWAY = 20.0f; // Metres
+        constexpr int STILL_AFTER = 8; // Frames without moving
+        constexpr int OLDEST = 1000; // Nothing counts any further
 
         std::uint64_t mix(std::uint64_t hash, std::span<const Matrix> places)
         {
@@ -162,7 +163,7 @@ namespace engine
         CORE_ASSERT(!isEmpty(caster.box));
         std::uint64_t hash = (HASH_START ^ caster.mesh.vaoId) * HASH_STEP;
         hash = (hash ^ caster.picture.id ^ ((std::uint64_t)std::bit_cast<std::uint32_t>(caster.cutout) << 32u)) * HASH_STEP;
-        mNow.push_back({ mix(mix(hash, std::span(&caster.place, 1)), moves), caster.box });
+        mNow.push_back({ mix(mix(hash, std::span(&caster.place, 1)), moves), caster.box, mCasters.size() });
         mCasters.push_back(caster);
     }
 
@@ -224,19 +225,43 @@ namespace engine
             const bool isSame = i < swaying.boxes.size() && isSameBox(boxes[i], swaying.boxes[i]);
             if (!isSame)
             {
-                pages.invalidate(boxes[i], ShadowPages::Change::MOVED);
+                pages.invalidateAll(boxes[i], ShadowPages::Change::MOVED);
             }
             if (!isSame && i < swaying.boxes.size())
             {
-                pages.invalidate(swaying.boxes[i], ShadowPages::Change::MOVED);
+                pages.invalidateAll(swaying.boxes[i], ShadowPages::Change::MOVED);
             }
         }
         for (std::size_t i = count; i < swaying.boxes.size(); i++)
         {
-            pages.invalidate(swaying.boxes[i], ShadowPages::Change::MOVED);
+            pages.invalidateAll(swaying.boxes[i], ShadowPages::Change::MOVED);
         }
         swaying.boxes = std::move(boxes);
         swaying.buffer = caster.pCopies->getBuffer();
+        swaying.age = 0;
+    }
+
+    void CasterScene::blowForLamps(std::span<Vector3> before, const InstancedMesh::Sway& now, const Box& box, std::span<const ShadowLamp> lamps, ShadowPages& pages)
+    {
+        CORE_ASSERT(before.size() == (std::size_t)ShadowLamp::MIPS);
+        float finest = 1e30f;
+        for (const ShadowLamp& lamp : lamps)
+        {
+            CORE_ASSERT(lamp.faces > 0);
+            if (lamp.isInRange(box))
+            {
+                finest = std::min(finest, lamp.getTexel(0, std::max(distance(now.tip, lamp.place), lamp.nearest)));
+            }
+        }
+        for (int mip = 0; mip < ShadowLamp::MIPS; mip++)
+        {
+            Vector3& tip = before[(std::size_t)mip];
+            if (distance(now.tip, tip) > MOST_SWAY * finest * (float)(1u << (unsigned int)mip))
+            {
+                tip = now.tip;
+                pages.invalidateLamps(box, ShadowPages::Change::SWAYED, mip, mip);
+            }
+        }
     }
 
     void CasterScene::blow(const Caster& caster, Swaying& swaying, ShadowPages& pages, Vector3 eye)
@@ -246,6 +271,14 @@ namespace engine
         if (swaying.tips.size() != count)
         {
             swaying.tips.assign(count, {});
+        }
+        mNearLamps.clear();
+        for (int i = 0; i < ShadowLamp::MOST; i++)
+        {
+            if (pages.getLamp(i).faces > 0 && pages.getLamp(i).isInRange(caster.box))
+            {
+                mNearLamps.push_back(pages.getLamp(i));
+            }
         }
         rlPushMatrix();
         rlMultMatrixf(MatrixToFloatV(caster.place).v);
@@ -270,8 +303,62 @@ namespace engine
                     pages.invalidate(box, ShadowPages::Change::SWAYED, level, level);
                 }
             }
+            if (!mNearLamps.empty())
+            {
+                blowForLamps(std::span(swaying.tips[i]).subspan(ShadowPages::LEVELS), now, box, mNearLamps, pages);
+            }
         }
         rlPopMatrix();
+    }
+
+    void CasterScene::findMoved(ShadowPages& pages)
+    {
+        const auto comesFirst = [](const Seen& a, const Seen& b) { return a.hash < b.hash; };
+        std::sort(mNow.begin(), mNow.end(), comesFirst);
+        CORE_ASSERT(std::is_sorted(mBefore.begin(), mBefore.end(), comesFirst));
+        const auto leave = [&pages](const Seen& gone)
+        {
+            pages.invalidateAll(gone.box, ShadowPages::Change::MOVED);
+            if (gone.isStill)
+            {
+                pages.invalidateAll(gone.box, ShadowPages::Change::SETTLED);
+            }
+        };
+        auto before = mBefore.begin();
+        for (Seen& now : mNow)
+        {
+            for (; before != mBefore.end() && before->hash < now.hash; ++before)
+            {
+                leave(*before);
+            }
+            if (before != mBefore.end() && before->hash == now.hash)
+            {
+                now.age = std::min(before->age + 1, OLDEST);
+                now.wasStill = before->isStill;
+                ++before;
+            }
+            else
+            {
+                pages.invalidateAll(now.box, ShadowPages::Change::MOVED);
+            }
+            CORE_ASSERT(now.caster < mCasters.size());
+            mCasters[now.caster].isStill = now.age >= STILL_AFTER;
+        }
+        std::for_each(before, mBefore.end(), leave);
+    }
+
+    void CasterScene::findSettled(ShadowPages& pages)
+    {
+        CORE_ASSERT(mNow.size() == mCasters.size());
+        for (Seen& now : mNow)
+        {
+            CORE_ASSERT(now.caster < mCasters.size());
+            now.isStill = mCasters[now.caster].isStill;
+            if (now.isStill != now.wasStill)
+            {
+                pages.invalidateAll(now.box, ShadowPages::Change::SETTLED);
+            }
+        }
     }
 
     void CasterScene::invalidate(ShadowPages& pages, Vector3 eye)
@@ -279,13 +366,9 @@ namespace engine
         mFrame++;
         CORE_ASSERT(getCurrent() == nullptr);
         CORE_ASSERT(pages.getRoom() > 0);
-        const auto comesFirst = [](const Seen& a, const Seen& b) { return a.hash < b.hash; };
-        std::sort(mNow.begin(), mNow.end(), comesFirst);
-        std::vector<Seen> changed;
-        std::set_symmetric_difference(mNow.begin(), mNow.end(), mBefore.begin(), mBefore.end(), std::back_inserter(changed), comesFirst);
-        std::for_each(changed.begin(), changed.end(), [&pages](const Seen& seen) { pages.invalidate(seen.box, ShadowPages::Change::MOVED); });
+        findMoved(pages);
         std::for_each(mSwaying.begin(), mSwaying.end(), [](SwayingOf& each) { each.second.isUsed = false; });
-        for (const Caster& caster : mCasters)
+        for (Caster& caster : mCasters)
         {
             if (caster.kind != Kind::COPIES)
             {
@@ -294,11 +377,14 @@ namespace engine
             Swaying& swaying = mSwaying[caster.pCopies];
             swaying.isUsed = true;
             follow(caster, swaying, pages);
+            swaying.age = std::min(swaying.age + 1, OLDEST);
+            caster.isStill = caster.isStill && swaying.age > STILL_AFTER && !caster.pCopies->isSwaying();
             if (caster.pCopies->isSwaying())
             {
                 blow(caster, swaying, pages, eye);
             }
         }
+        findSettled(pages);
         std::erase_if(mSwaying, [](const SwayingOf& each) { return !each.second.isUsed; });
     }
 
@@ -318,6 +404,20 @@ namespace engine
                 shadow.half = { -1e30f, -1e30f }; // Too small to show
             }
             mShadows.push_back(shadow);
+        }
+    }
+
+    void CasterScene::lookFrom(const ShadowLamp& lamp, int face, float least)
+    {
+        CORE_ASSERT(face >= 0 && face < lamp.faces);
+        CORE_ASSERT(least >= 0.0f);
+        mShadows.clear();
+        for (const Caster& caster : mCasters)
+        {
+            const ShadowLamp::Part part = lamp.findPart(face, caster.box);
+            const Vector2 half = (part.highest - part.lowest) * 0.5f;
+            const bool isShown = part.isAny && std::max(half.x, half.y) >= least;
+            mShadows.push_back({ (part.lowest + part.highest) * 0.5f, isShown ? half : Vector2{ -1e30f, -1e30f } });
         }
     }
 
@@ -370,14 +470,15 @@ namespace engine
         }
     }
 
-    void CasterScene::draw(const Lighting& lighting, Vector2 middle, float half) const
+    void CasterScene::draw(const Lighting& lighting, Vector2 middle, float half, Part part) const
     {
         CORE_ASSERT(mShadows.size() == mCasters.size());
         CORE_ASSERT(half > 0.0f);
         for (std::size_t i = 0; i < mCasters.size(); i++)
         {
             const Shadow& shadow = mShadows[i];
-            if (std::abs(shadow.middle.x - middle.x) < shadow.half.x + half && std::abs(shadow.middle.y - middle.y) < shadow.half.y + half)
+            const bool isAsked = part == Part::ALL || (part == Part::STILL) == mCasters[i].isStill;
+            if (isAsked && std::abs(shadow.middle.x - middle.x) < shadow.half.x + half && std::abs(shadow.middle.y - middle.y) < shadow.half.y + half)
             {
                 drawOne(lighting, mCasters[i]);
             }

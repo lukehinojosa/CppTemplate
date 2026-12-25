@@ -178,7 +178,9 @@ namespace objects
     core::Result<bool> World::loadFile(const std::string& path)
     {
         const core::Result<core::Data> read = readScene(path);
-        return read.isOk() ? load(read.getValue()) : core::Result<bool>::failure(read.getError());
+        core::Result<bool> loaded = read.isOk() ? load(read.getValue()) : core::Result<bool>::failure(read.getError());
+        mFile = loaded.isOk() ? path : mFile;
+        return loaded;
     }
 
     GameObject& World::copy(GameObject& object)

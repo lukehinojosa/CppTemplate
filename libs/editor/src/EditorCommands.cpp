@@ -40,6 +40,7 @@ namespace editor
         addValueCommands();
         addPackageCommands();
         addPlayCommands();
+        addPlayChangeCommands();
         addWindowCommands();
         addLayoutCommands();
         addCaptureCommands();
@@ -71,6 +72,8 @@ namespace editor
         {
             return;
         }
+        followPlayed(); // As it may only just have stopped
+        mPlayChanges.clear();
         mScene.keepCopy(); // As the game might crash, and the editor with it
         mScene.lend(true);
         mGlobal.keepCopy();

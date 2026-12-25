@@ -7,6 +7,8 @@
 
 #include <objects/World.h>
 
+#include "PlayChanges.h"
+
 namespace editor
 {
     // The changes made to a world, to go back and forth through. Each keeps the objects it changed as they were before and
@@ -14,14 +16,8 @@ namespace editor
     class History
     {
     public:
-        struct State
-        {
-            objects::Id id;
-            core::Data data;
-            std::size_t place = 0; // Among its parent's children
-        };
-        // In the order a world lists them, so each comes after what it's inside
-        using States = std::vector<State>;
+        using State = ObjectState;
+        using States = ObjectStates;
 
         struct Step
         {
@@ -33,6 +29,7 @@ namespace editor
             std::string key{}; // Steps with the same one, in a row, are one until close(), such as while a slider is dragged
             std::uint64_t number = 0; // Each later step of any history has a higher one. Given unless it has one already.
             bool isShared = false; // Another history has the other half of it, by the same number
+            std::vector<PlayChange> changes{}; // What it did by hand, when that was made in a game while it plays
         };
 
         static States capture(const objects::World& world, const std::vector<objects::Id>& ids);
@@ -53,6 +50,9 @@ namespace editor
         const Step* getUndo() const { return mDone > 0 ? &mSteps[mDone - 1] : nullptr; }
         const Step* getRedo() const { return mDone < mSteps.size() ? &mSteps[mDone] : nullptr; }
 
+        // Has those of each step that's done, from the first
+        void addChangesTo(PlayChanges& changes) const;
+
         // Every description there is, of all but some objects, to be changed along with something outside the world
         std::vector<core::Data*> listData(const std::vector<objects::Id>& except = {});
 
@@ -68,6 +68,7 @@ namespace editor
         static void change(objects::World& world, const States& from, const States& to);
 
         std::vector<Step> mSteps;
+        std::vector<PlayChange> mOldChanges; // Of steps that can't be gone back through any more
         std::size_t mDone = 0; // How many of those are in the world. Those after can be done again.
         std::ptrdiff_t mSaved = 0; // How many were when it was saved, or -1 when there's no going back to that
         bool mIsOpen = false;

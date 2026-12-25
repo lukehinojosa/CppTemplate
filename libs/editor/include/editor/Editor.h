@@ -106,6 +106,23 @@ namespace editor
         engine::SavedValues& getSaved();
         void readSaved();
 
+        // In PlayChangeCommands.cpp. Something that was changed by hand while the game played, and how it stands in the scene.
+        struct ShownChange
+        {
+            PlayChange change;
+            std::string path; // Of its object
+            std::string what; // Such as "Light.intensity", or what was done to it
+            std::string from{}; // What a value is in the scene, unless it's kept
+            std::string to{};
+            bool isKept = false;
+            std::string problem{}; // Why it can't be kept as things are, or empty
+            std::size_t place = 0; // Among all of them as they were made, as here each object's are together
+        };
+        // Those of the game that plays, or else of the one that did last
+        const std::vector<ShownChange>& listPlayChanges();
+        // Puts them in the scene and the Global one, as one change to undo. How many that was.
+        std::size_t keepPlayChanges(const std::vector<std::size_t>& which);
+
         // Whichever still has something to settle, the scene first
         OpenScene& getUnsettled();
         // Without the Global one
@@ -305,6 +322,25 @@ namespace editor
         // Once in each copy of the project, if Git keeps it and doesn't merge scenes yet
         void offerGit();
 
+        // In PlayChangeCommands.cpp
+        void addPlayChangeCommands();
+        // Keeps what was changed in a world that the game is about to let go of
+        void notePlayChanges(const Edits& edits);
+        // Leaves out what's the same in the scene, such as a value that was put back, before any are kept
+        void dropPointless(PlayChanges& changes);
+        ShownChange describeChange(const PlayChange& change, const objects::SceneNames& names);
+        // Why nothing can be put in the file it's from, or empty
+        std::string findFileProblem(const PlayChange& change);
+        std::string nameChanged(const PlayChange& change) const;
+        void showChanges(const PlayChanges& changes);
+        // What points at something that isn't there, in both
+        std::vector<std::string> listLost();
+        core::Result<std::vector<std::size_t>> readWhich(const std::string& text);
+        core::Data describePlayChanges();
+        core::Result<core::Data> keepNamedChanges(const std::string& which);
+        core::Result<core::Data> forgetChanges(const std::string& which);
+        void drawChangesButton();
+
         // In PrefabCommands.cpp
         void addPrefabCommands();
         core::Result<objects::Id> findOne(const core::Data& given, bool isForFile);
@@ -416,6 +452,11 @@ namespace editor
         std::vector<std::string> mChangedFiles; // That the scene is still to be told of
         Edits mPlayEdits; // Of the game's objects, while it plays
         Edits mPlayGlobalEdits;
+        PlayChanges mPlayChanges; // Without those that are still in the history of those two
+        std::vector<ShownChange> mShownChanges;
+        std::string mShownChangesFor; // What those were found in, to find them again once that's different
+        std::unique_ptr<objects::SceneNames> mpSceneNames; // Of the scene then
+        std::string mSceneNamesFor;
         std::string mShownTitle;
         int mShownVersion = -1; // Of the scene, in the Game window while nothing plays
         LogKeeper mLog;

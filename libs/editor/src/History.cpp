@@ -19,6 +19,24 @@ namespace editor
         {
             return std::any_of(states.begin(), states.end(), [id](const History::State& state) { return state.id == id; });
         }
+
+        std::vector<PlayChange> addTogether(std::vector<PlayChange> first, std::vector<PlayChange> then)
+        {
+            if (first.empty() || then.empty())
+            {
+                return first.empty() ? then : first;
+            }
+            PlayChanges all;
+            for (std::vector<PlayChange>* pEach : { &first, &then })
+            {
+                for (PlayChange& change : *pEach)
+                {
+                    all.add(std::move(change));
+                }
+            }
+            CORE_ASSERT(!all.getAll().empty());
+            return all.getAll();
+        }
     }
 
     History::States History::capture(const objects::World& world, const std::vector<objects::Id>& ids)
@@ -84,6 +102,7 @@ namespace editor
         if (isMore)
         {
             mSteps.back().after = std::move(step.after);
+            mSteps.back().changes = addTogether(std::move(mSteps.back().changes), std::move(step.changes));
             mSaved = mSaved == (std::ptrdiff_t)mDone ? -1 : mSaved;
             return;
         }
@@ -93,6 +112,7 @@ namespace editor
         mSteps.push_back(std::move(step));
         if (mSteps.size() > MOST)
         {
+            mOldChanges = addTogether(std::move(mOldChanges), std::move(mSteps.front().changes));
             mSteps.erase(mSteps.begin());
             mSaved = std::max<std::ptrdiff_t>(mSaved - 1, -1);
         }
@@ -103,10 +123,27 @@ namespace editor
     void History::clear()
     {
         mSteps.clear();
+        mOldChanges.clear();
         mDone = 0;
         mSaved = 0;
         mIsOpen = false;
         CORE_ASSERT(isSaved());
+    }
+
+    void History::addChangesTo(PlayChanges& changes) const
+    {
+        CORE_ASSERT(mDone <= mSteps.size());
+        for (const PlayChange& change : mOldChanges)
+        {
+            changes.add(change);
+        }
+        for (std::size_t i = 0; i < mDone; i++)
+        {
+            for (const PlayChange& change : mSteps[i].changes)
+            {
+                changes.add(change);
+            }
+        }
     }
 
     std::vector<core::Data*> History::listData(const std::vector<objects::Id>& except)

@@ -123,6 +123,8 @@ namespace editor
         }
         const bool wasPlaying = mPlayer.isPlaying();
         mPlayer.stop();
+        followPlayed();
+        const PlayChanges changes = mPlayChanges;
         mPlayer.setPreview(nullptr);
         mShownVersion = -1;
         removeGameWindows();
@@ -134,6 +136,7 @@ namespace editor
         if (isLoaded && wasPlaying)
         {
             startPlaying();
+            mPlayChanges = changes; // It goes on as far as anyone's concerned
         }
         CORE_ASSERT(mCode.isLoaded() || !mPlayer.isPlaying());
     }

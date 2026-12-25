@@ -202,6 +202,9 @@ namespace editor
             return {};
         }
 
+        // What was changed by hand in a world that a test plays, as if the game had stopped
+        void notePlayChanges(const Edits& edits) { editor.notePlayChanges(edits); }
+
         [[nodiscard]] bool lookIntoCanvases() { return editor.lookIntoCanvases(); }
 
         // Clicks something in whichever menu is open

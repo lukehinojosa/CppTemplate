@@ -45,6 +45,10 @@ add_library(editor_parts STATIC
     src/PackageCommands.cpp
     src/PackageWindow.cpp
     src/Packager.cpp
+    src/PlayChangeCommands.cpp
+    src/PlayChanges.cpp
+    src/PlayChangesWindow.cpp
+    src/PlayParts.cpp
     src/Player.cpp
     src/PrefabCommands.cpp
     src/ProjectActions.cpp

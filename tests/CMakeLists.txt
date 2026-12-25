@@ -84,6 +84,7 @@ if(TARGET editor_parts)
         EditorFileTests.cpp
         EditorConflictTests.cpp
         EditorGlobalTests.cpp
+        EditorPlayTests.cpp
         EditorSceneTests.cpp
         EditorTests.cpp
         EditorValueTests.cpp

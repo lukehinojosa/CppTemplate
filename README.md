@@ -862,7 +862,8 @@ On a computer, saving a file shows the change in the running game: models, level
 - The **Project** window has the project's files. Double click a scene or a prefab to open it, and anything else opens in the computer's own program for it.
 - **Values**, in the Windows menu, has everything that's [published by name](#named-values): what it is while the game plays, what's saved, and which object it's from. What's saved can be forgotten there once the game has stopped, so it starts as it would for a new player.
 - Ctrl+Z and Ctrl+Y undo and redo everything done to a scene, however it was done.
-- Play starts with the scene as it is, saved or not. The same windows then show the game's own objects, and what's changed there is gone when it stops.
+- Play starts with the scene as it is, saved or not. The same windows then show the game's own objects, and what's changed there is gone when it stops, unless you keep it.
+- **Play Changes** lists what you changed by hand while the game played, and nothing of what the game did itself. Once it has stopped, **Keep** puts one in the scene, and Ctrl+Z takes it out again. The button beside Play says how many there are, and opens it. Only one part of where something is counts if only that was changed, so a crate moved sideways as it falls stays as high as it was in the scene. The order of an object's components isn't listed, and neither is what was changed in Values. The next Play starts a new list.
 - Changes that aren't saved are copied to `.editor/unsaved` every few seconds, and are there again if the editor crashes. It asks before giving them up, and commands need `--discard`.
 
 | In the Scene window | |
@@ -960,6 +961,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `window float Console` takes a window out, and `--left 2000 --top 100 --width 900 --height 600` says where to, in pixels from the editor's corner. `window list` says which are outside.
 - `asset place assets/crate.prefab` puts a file in the scene, and `asset rename` and `asset move` keep what names it right. `prefab make Lamp assets` makes a prefab of an object, and `prefab changes Lamp` says what one has changed.
 - `scene diff` says what changed in each scene since the last commit, such as `Barn/Lamp Light.intensity: 2.0 to 4.0`, or in one: `scene diff examples/yard/assets/yard.scene`. A commit or another file after that is what to compare with. It needs no editor. `scene conflicts` and `scene settle 2 there` settle what [two people changed](#working-together).
+- `play changes` lists what was changed by hand while the game played, and once it has stopped `play keep 2`, `play keep 1,3` or `play keep all` puts that in the scene. `play forget` takes changes off the list.
 - `play start --paused`, which holds the game after its first frame, and then `play step --count 60` moves a game on by exactly as much each time.
 
 | Exit code | Meaning |

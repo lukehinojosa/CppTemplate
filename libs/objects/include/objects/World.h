@@ -107,6 +107,8 @@ namespace objects
         // In place of what's there. Fails with the reason, leaving it as it was.
         [[nodiscard]] core::Result<bool> load(const core::Data& data);
         [[nodiscard]] core::Result<bool> loadFile(const std::string& path);
+        // The one it was read from last, or empty
+        const std::string& getFile() const { return mFile; }
         // One of them, with its components but not what's inside it
         static core::Data describe(GameObject& object);
         // Makes one from that, or puts the one with that Id back to how it was then
@@ -357,6 +359,7 @@ namespace objects
         std::vector<World*> mLevels; // That play along with this one, when it's the Global scene. The last is on top.
         std::map<std::string, std::vector<Id>, std::less<>> mPublished; // Who does, by name. The first in use counts.
         float mSinceKept = 0.0f; // Seconds
+        std::string mFile;
         int mVersion = 0;
         int mCalls = 0; // Of components, that are being made right now
         bool mIsPlaying = false;

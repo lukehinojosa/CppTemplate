@@ -84,6 +84,8 @@ namespace editor
     void Editor::switchProject(const Project& project)
     {
         mPlayer.stop();
+        followPlayed();
+        mPlayChanges.clear();
         if (mpProject != nullptr)
         {
             mLastScenes.set(mpProject->target, mScene.getLastScene());

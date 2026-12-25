@@ -102,6 +102,11 @@ namespace editor
 
     void Edits::keep(History::Step step)
     {
+        if (mIsForPlay)
+        {
+            CORE_ASSERT(mpWorld != nullptr);
+            step.changes = findPlayChanges(*mpWorld, step.before, step.after);
+        }
         if (mpBeside != nullptr)
         {
             mpBeside->mHistory.dropUndone();
@@ -428,6 +433,68 @@ namespace editor
         mpWorld->noteChange();
         CORE_ASSERT(!name.empty());
         return true;
+    }
+
+    std::size_t Edits::keepPlayed(const std::string& name, const std::vector<PlayChange>& own, const std::vector<PlayChange>& beside)
+    {
+        std::size_t count = 0;
+        std::optional<History::Step> other = mpBeside != nullptr ? mpBeside->putPlayed(name, beside, count) : std::nullopt; // First, as what's here can point at it
+        std::optional<History::Step> step = putPlayed(name, own, count);
+        CORE_ASSERT(beside.empty() || mpBeside != nullptr);
+        if (step.has_value() && other.has_value())
+        {
+            step->number = History::nextNumber();
+            other->number = step->number;
+            step->isShared = true;
+            other->isShared = true;
+        }
+        if (other.has_value() && mpBeside != nullptr)
+        {
+            mpBeside->keep(std::move(*other));
+        }
+        if (step.has_value())
+        {
+            keep(std::move(*step));
+        }
+        CORE_ASSERT(count <= own.size() + beside.size());
+        return count;
+    }
+
+    std::optional<History::Step> Edits::putPlayed(const std::string& name, const std::vector<PlayChange>& changes, std::size_t& count)
+    {
+        if (mpWorld == nullptr || changes.empty())
+        {
+            return std::nullopt;
+        }
+        CORE_ASSERT(!mpWorld->isPlaying());
+        CORE_ASSERT(!name.empty());
+        hideFile();
+        Ids ids;
+        for (const PlayChange& change : changes)
+        {
+            const bool isGoing = change.kind == PlayChange::Kind::REMOVED;
+            ids.push_back(change.object);
+            for (const ObjectState& state : change.states)
+            {
+                const Ids inside = isGoing && find(state.id) != nullptr ? listInside({ state.id }) : Ids{ state.id };
+                ids.insert(ids.end(), inside.begin(), inside.end());
+            }
+        }
+        History::Step step = { .name = name, .before = History::capture(*mpWorld, ids), .after = {}, .chosenBefore = mChosen, .chosenAfter = {} };
+        const std::size_t before = count;
+        for (const PlayChange& change : changes)
+        {
+            if (!isKept(*mpWorld, change) && findKeepProblem(*mpWorld, change).empty())
+            {
+                keepChange(*mpWorld, change);
+                count++;
+            }
+        }
+        step.after = History::capture(*mpWorld, ids);
+        dropGone();
+        step.chosenAfter = mChosen;
+        mpWorld->noteChange();
+        return count > before ? std::optional<History::Step>(std::move(step)) : std::nullopt;
     }
 
     Edits::Outcome Edits::linkPrefab(Id id, const std::string& path)

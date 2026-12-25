@@ -34,6 +34,13 @@ namespace editor
         const Edits& level = wasPlaying ? mPlayEdits : mScene.getEdits();
         const Edits& global = wasPlaying ? mPlayGlobalEdits : mGlobal.getEdits();
         const Edits::Ids chosen = !global.getChosen().empty() ? global.getChosen() : level.getChosen();
+        for (const Edits* pEdits : { &mPlayEdits, &mPlayGlobalEdits })
+        {
+            if (pEdits->getWorld() != (pEdits == &mPlayEdits ? pPlayed : pGlobal))
+            {
+                notePlayChanges(*pEdits);
+            }
+        }
         mPlayEdits.setWorld(pPlayed);
         mPlayGlobalEdits.setWorld(pGlobal);
         const bool isPlaying = pPlayed != nullptr || pGlobal != nullptr;

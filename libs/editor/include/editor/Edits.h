@@ -84,6 +84,11 @@ namespace editor
         };
         [[nodiscard]] Outcome place(const std::vector<Placing>& placings, const std::string& name, bool isDragged = false);
         void letGo() { mHistory.close(); }
+        // For the world of a game that plays: its history also has what each step did, to keep some of it later
+        void setForPlay() { mIsForPlay = true; }
+        // Does those here, and the others in the world beside this one, all as one change. Those that are there already or
+        // can't be are passed over. How many it did.
+        std::size_t keepPlayed(const std::string& name, const std::vector<PlayChange>& own, const std::vector<PlayChange>& beside);
         // Has all of it be as in a scene file, as one change to those that are different
         [[nodiscard]] Outcome replace(const std::string& name, const core::Data& scene);
         [[nodiscard]] Outcome addComponent(const Ids& ids, const std::string& type);
@@ -123,6 +128,8 @@ namespace editor
         std::string nameAll(const Ids& ids) const;
         std::string follow(const History::Step* pStep, bool isUndone);
         void keep(History::Step step);
+        // The half of keepPlayed() that's in this world, still to be kept in its history. Nothing when that did none of them.
+        std::optional<History::Step> putPlayed(const std::string& name, const std::vector<PlayChange>& changes, std::size_t& count);
         // Has nothing be chosen in the one beside it
         void takeChoice();
         // Those and everything inside them
@@ -136,6 +143,7 @@ namespace editor
         std::string mShownFile; // The path of what's dragged over the scene, or empty
         std::string mShownProblem; // Why it can't be added
         objects::Id mShown{};
+        bool mIsForPlay = false;
     };
 
     // What an object is made of to show or play a file, by its ending. Nothing when no component can.

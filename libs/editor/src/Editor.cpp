@@ -23,6 +23,7 @@
 #include "Look.h"
 #include "Menu.h"
 #include "PackageWindow.h"
+#include "PlayChangesWindow.h"
 #include "ProjectWindow.h"
 #include "SceneWindow.h"
 #include "SettingsWindow.h"
@@ -63,6 +64,8 @@ namespace editor
         mGlobal.getEdits().setBeside(&mScene.getEdits());
         mPlayEdits.setBeside(&mPlayGlobalEdits);
         mPlayGlobalEdits.setBeside(&mPlayEdits);
+        mPlayEdits.setForPlay();
+        mPlayGlobalEdits.setForPlay();
     }
 
     Editor::~Editor()
@@ -158,6 +161,7 @@ namespace editor
         addWindow(std::make_unique<PackageWindow>());
         addWindow(std::make_unique<ValuesWindow>());
         addWindow(std::make_unique<ConflictsWindow>());
+        addWindow(std::make_unique<PlayChangesWindow>());
         for (const WindowMaker& makeWindow : getWindowMakers()) // Those of libraries, rather than of a game
         {
             addWindow(makeWindow());
@@ -651,6 +655,7 @@ namespace editor
             use("play step");
         }
         ImGui::PopStyleVar();
+        drawChangesButton();
     }
 
     void Editor::drawStatus()

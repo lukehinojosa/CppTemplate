@@ -34,8 +34,14 @@ namespace engine
     class SoundBank;
 }
 
+namespace ui
+{
+    class Theme;
+}
+
 namespace objects
 {
+    struct CanvasFrame;
     class SceneWriter;
     class Solid;
     struct Prefab;
@@ -154,7 +160,7 @@ namespace objects
         // In WorldValues.cpp. While it plays, what components publish by name, wherever they are: in the scene on top, one that's
         // paused under it, or the Global one. Whoever asks gets the same one. None while nothing that's on publishes it.
         std::optional<NamedValue> findValue(std::string_view name) const;
-        // Only what it is: getValue("coins").getWhole()
+        // Only what it is: getValue("coins").getWhole(), or getValue("coins.full") for what a bar of it is full at
         core::Data getValue(std::string_view name) const;
         // False when there's none, or it can't be that. Its component has onChanged() called.
         [[nodiscard]] bool setValue(std::string_view name, const core::Data& value) const;
@@ -163,6 +169,10 @@ namespace objects
         std::optional<std::string> fillText(std::string_view pattern) const;
         // Everything that is or would be published, each name once. Also in the editor, where nothing plays.
         std::vector<NamedValue> listValues() const;
+        // For showing what it will be like before anything plays: the same as findValue() and fillText() while it does, and
+        // otherwise what values start as. Any that are missing stay in the text as they're written.
+        std::optional<NamedValue> findStartValue(std::string_view name) const;
+        std::string fillStartText(std::string_view pattern) const;
         // For a component that has other names for its values from now on
         void notePublished(Component& component);
 
@@ -184,6 +194,25 @@ namespace objects
         // The same number until what hides things behind it has changed; see Component::findBlocking()
         std::uint64_t findBlocking() const;
         void addBlockers(engine::Blockers& blockers) const;
+        // In WorldCanvases.cpp. update() calls it, for this scene and for those that play along with it when it's the Global one.
+        // The pointer is for the topmost canvas under it, and nothing under a menu that's open can be used.
+        void useCanvases(const CanvasFrame& frame, float dt);
+        // The topmost that's open, in this scene or any that plays along with it, or null
+        Canvas* findOpenMenu();
+        // While a menu that asks for it is open, components aren't updated. Those in the Global scene still are.
+        [[nodiscard]] bool isPaused() const { return mIsPaused; }
+        // Those on the screen, from the lowest. For the editor they're put as they will be on a screen this large.
+        void drawCanvases() const;
+        void settleCanvases(engine::Vector2 screen, float scale) const;
+        // Its own, from the lowest
+        std::vector<Canvas*> listCanvases() const;
+        // The object seen there in pixels, on a canvas that's on the screen, or null
+        GameObject* findOnCanvas(engine::Vector2 pixel) const;
+        // Where that is for an object on one, or nothing
+        std::optional<engine::Rectangle> findCanvasArea(const GameObject& object) const;
+        // The Theme in this scene, or else in the Global one, or else a plain one
+        ui::Theme& getTheme();
+
         // Before the window closes, as this empties it and lets go of what's on the graphics card
         void unload();
 
@@ -263,6 +292,18 @@ namespace objects
         // Puts what's marked as saved where it's remembered
         void keepValues() const;
         void keepValues(Component& component) const;
+        static std::string fillWith(std::string_view pattern, const std::function<std::optional<NamedValue>(std::string_view)>& find, bool& isWhole);
+        void readCanvasInput(float dt);
+        // This one and those that play along with it, from what's drawn first
+        std::vector<World*> listDrawn();
+        // All of theirs, from the topmost
+        std::vector<Canvas*> listTopmost();
+        void openWithStart();
+        // Null unless it's being used
+        const engine::Headset* findWornHeadset() const;
+        static void tellClicked(GameObject& button, const Canvas& canvas);
+        // Those that aren't on the screen, from the furthest
+        void drawPlacedCanvases(const Drawing& drawing) const;
         void tellTouches();
         void tellKnocks();
         void tellKnock(const cyclone::Contact& contact) const;
@@ -311,6 +352,7 @@ namespace objects
         std::map<std::string, std::unique_ptr<engine::Model>, std::less<>> mModels;
         std::map<std::string, engine::Mesh, std::less<>> mMeshes;
         std::shared_ptr<PrefabStore> mpPrefabs;
+        std::unique_ptr<ui::Theme> mpPlainTheme; // Only once one is needed
         World* mpGlobal = nullptr;
         std::vector<World*> mLevels; // That play along with this one, when it's the Global scene. The last is on top.
         std::map<std::string, std::vector<Id>, std::less<>> mPublished; // Who does, by name. The first in use counts.
@@ -321,6 +363,14 @@ namespace objects
         bool mHasBegun = false; // And the Global scene knows
         bool mHasNew = false;
         bool mHasGoing = false;
+        bool mIsPaused = false;
+        struct Laser
+        {
+            engine::Ray ray;
+            float length = 0.0f;
+        };
+        std::optional<Laser> mLaser; // From a hand to the canvas it points at
+        bool mHasFreedMouse = false; // For a menu, so it's locked again after
     };
 
     // The prefabs named in what a scene file has in it, each once

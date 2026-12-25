@@ -227,6 +227,18 @@ namespace ui
         return (int)Part::PLAIN;
     }
 
+    std::vector<std::string_view> Theme::getStyleNames() const
+    {
+        std::vector<std::string_view> names;
+        names.reserve(mStyles.size());
+        for (const NamedStyle& each : mStyles)
+        {
+            names.emplace_back(each.name);
+        }
+        CORE_ASSERT(names.size() >= (std::size_t)Part::COUNT);
+        return names;
+    }
+
     const Style& Theme::getStyle(int number) const
     {
         const bool isThere = CORE_ASSERT(number >= 0 && (std::size_t)number < mStyles.size());

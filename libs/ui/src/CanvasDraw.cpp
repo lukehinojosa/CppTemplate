@@ -86,11 +86,21 @@ namespace ui
 
     void Canvas::draw()
     {
-        if (isGone() || !CORE_ASSERT(mScale > 0.0f))
+        drawAll(mScale, true);
+    }
+
+    void Canvas::drawInWorld(float pixelsPerUnit)
+    {
+        drawAll(pixelsPerUnit, false);
+    }
+
+    void Canvas::drawAll(float pixelsPerUnit, bool isOnScreen)
+    {
+        if (isGone() || !CORE_ASSERT(pixelsPerUnit > 0.0f))
         {
             return;
         }
-        mPainter.begin(mScale);
+        mPainter.begin(pixelsPerUnit, isOnScreen);
         for (std::size_t i = 1; i < mElements.size(); i++)
         {
             const Element& element = mElements[i];

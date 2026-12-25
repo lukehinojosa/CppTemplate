@@ -28,6 +28,7 @@ namespace objects
         double most = std::numeric_limits<double>::infinity();
         std::vector<std::string_view> choices{}; // The only ones there are, for an enum in its order, or for text
         std::string_view files{}; // Endings such as ".glb .obj", for text that's the path of a file
+        std::function<std::vector<std::string>()> suggest{}; // Some that make sense, for text that can also be something else
         bool isUsed = true; // Off, it decides nothing as things are, such as the angle of a light that isn't a spot, so it isn't shown
     };
 

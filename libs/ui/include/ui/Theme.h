@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -143,6 +144,8 @@ namespace ui
 
         // By name, or PLAIN when there's none by that name. Its number stays the same when the theme is loaded again.
         int findStyle(const std::string& name) const;
+        // Every one there is. They last until the theme changes.
+        std::vector<std::string_view> getStyleNames() const;
         const Style& getStyle(int number) const;
         const Style& getStyle(Part part) const { return getStyle((int)part); }
         // To change it in code

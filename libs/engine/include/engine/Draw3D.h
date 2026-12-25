@@ -10,6 +10,11 @@ namespace engine
     // Seen only from the side its corners go round anticlockwise
     void drawTriangle3D(Vector3 a, Vector3 b, Vector3 c, Color color);
 
+    // 2D shapes, text and menus drawn between these go on something flat in the world, which the matrix takes them to: x goes
+    // across it, y down it, and z out of its front. They can't be one inside another.
+    void beginFlat(const Matrix& toWorld);
+    void endFlat();
+
     // Flat on the ground
     void drawPlane(Vector3 center, Vector2 size, Color color);
     // Lines across the ground about the origin

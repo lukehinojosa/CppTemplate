@@ -6,6 +6,7 @@
 
 #include <core/Assert.h>
 #include <engine/Tools.h>
+#include <ui/Theme.h>
 
 #include "Prefab.h"
 #include "objects/Body.h"

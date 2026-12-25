@@ -9,6 +9,8 @@
 #include <engine/Storage.h>
 #include <engine/Tools.h>
 #include <objects/Camera.h>
+#include <objects/Canvas.h>
+#include <objects/Theme.h>
 
 #include "ScenePreview.h"
 #include "editor/Editor.h"
@@ -16,6 +18,34 @@
 // Opening a project, and what goes with it
 namespace editor
 {
+    namespace
+    {
+        // Has a hidden canvas be seen while something on it is chosen. Whether that changed any.
+        [[nodiscard]] bool lookInto(const objects::World& world, const Edits& edits)
+        {
+            bool isChanged = false;
+            for (objects::Canvas* pCanvas : world.listCanvases())
+            {
+                const auto isOnIt = [&edits, pCanvas](objects::Id id)
+                {
+                    const objects::GameObject* pObject = edits.find(id);
+                    return pObject != nullptr && pCanvas->getObject().holds(*pObject);
+                };
+                const bool isLookedAt = std::any_of(edits.getChosen().begin(), edits.getChosen().end(), isOnIt);
+                isChanged = isChanged || (isLookedAt != pCanvas->isLookedAt() && !pCanvas->isShown);
+                pCanvas->setLookedAt(isLookedAt);
+            }
+            CORE_ASSERT(!world.isPlaying());
+            return isChanged;
+        }
+
+        int findStyleVersion(const objects::World& world)
+        {
+            objects::Theme* pTheme = world.findComponent<objects::Theme>();
+            return pTheme != nullptr ? pTheme->getKit().getVersion() : 0;
+        }
+    }
+
     bool Editor::openProject(const std::string& name)
     {
         const Project* pProject = findProject(mProjects, name);
@@ -119,6 +149,17 @@ namespace editor
         }
     }
 
+    bool Editor::lookIntoCanvases()
+    {
+        bool isOther = false;
+        for (const objects::World* pWorld : { &mScene.getWorld(), &mGlobal.getWorld() })
+        {
+            CORE_ASSERT(!pWorld->isPlaying());
+            isOther = lookInto(*pWorld, getChosenEdits()) || isOther;
+        }
+        return isOther;
+    }
+
     void Editor::updateScene()
     {
         mScene.update(ImGui::GetIO().DeltaTime);
@@ -136,6 +177,7 @@ namespace editor
             mGlobal.lend(false);
         }
         showTitle();
+        const bool isOther = lookIntoCanvases();
         const bool canShow = mScene.isOpen() && mCode.isLoaded() && mScene.getWorld().findComponent<objects::Camera>() != nullptr;
         if (mPlayer.isPlaying() || !canShow)
         {
@@ -143,7 +185,8 @@ namespace editor
             mShownVersion = -1;
             return;
         }
-        const int version = mScene.getWorld().getVersion() + mGlobal.getWorld().getVersion(); // Either only goes up
+        const int style = findStyleVersion(mScene.getWorld()) + findStyleVersion(mGlobal.getWorld()); // As a theme's file can be edited meanwhile
+        const int version = mScene.getWorld().getVersion() + mGlobal.getWorld().getVersion() + style; // Each only goes up
         if (mShownVersion < 0)
         {
             const auto makePreview = [this]() -> std::unique_ptr<engine::Game>
@@ -154,7 +197,7 @@ namespace editor
             };
             mPlayer.setPreview(makePreview);
         }
-        if (version != mShownVersion)
+        if (isOther || version != mShownVersion)
         {
             mPlayer.refreshPreview();
         }

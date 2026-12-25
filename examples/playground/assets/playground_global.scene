@@ -2,22 +2,6 @@
   "format": 1,
   "objects": [
     {
-      "id": "5d1f0a7c93b2",
-      "name": "Hud",
-      "active": true,
-      "position": [0.0, 0.0, 0.0],
-      "turn": [0.0, 0.0, 0.0],
-      "scale": [1.0, 1.0, 1.0],
-      "components": [
-        {
-          "type": "Hud",
-          "id": "b80e46d2715c",
-          "on": true,
-          "values": {}
-        }
-      ]
-    },
-    {
       "id": "16dd979ee1bd",
       "name": "Best coins",
       "active": true,
@@ -37,6 +21,280 @@
             "yes": false,
             "full": 0.0,
             "saved": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "e00fa1ab14e4",
+      "name": "Theme",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Theme",
+          "id": "21926be26c24",
+          "on": true,
+          "values": {
+            "file": "",
+            "base": "glass",
+            "still": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "ab7bf0885ae1",
+      "name": "Hud",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Canvas",
+          "id": "1cc5edce5fea",
+          "on": true,
+          "values": {
+            "shown": true,
+            "order": 0,
+            "place": "screen",
+            "area": [400.0, 300.0],
+            "width": 1.0,
+            "facesPlayer": false,
+            "menu": false,
+            "pauses": false,
+            "closesWithBack": true,
+            "opensWithStart": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "8ba2a5187f8b",
+      "parent": "ab7bf0885ae1",
+      "name": "Coins",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Panel",
+          "id": "93d2051bfafe",
+          "on": true,
+          "values": {
+            "flow": "column",
+            "gap": -1.0,
+            "scrolls": false,
+            "style": "",
+            "anchor": "top left",
+            "offset": [20.0, 20.0],
+            "size": [0.0, 0.0],
+            "share": 0.0,
+            "shownWhile": "coins.full"
+          }
+        }
+      ]
+    },
+    {
+      "id": "476253438f84",
+      "parent": "8ba2a5187f8b",
+      "name": "Row",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Panel",
+          "id": "72a13e5e5309",
+          "on": true,
+          "values": {
+            "flow": "row",
+            "gap": -1.0,
+            "scrolls": false,
+            "style": "plain",
+            "anchor": "top left",
+            "offset": [0.0, 0.0],
+            "size": [0.0, 0.0],
+            "share": 0.0,
+            "shownWhile": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "e91d152a2e6f",
+      "parent": "476253438f84",
+      "name": "Label",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Text",
+          "id": "2aac49c3eb83",
+          "on": true,
+          "values": {
+            "text": "Coins",
+            "style": "",
+            "anchor": "top left",
+            "offset": [0.0, 0.0],
+            "size": [0.0, 0.0],
+            "share": 0.0,
+            "shownWhile": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "5f2564506ef6",
+      "parent": "476253438f84",
+      "name": "Space",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Space",
+          "id": "41bab13ae0ab",
+          "on": true,
+          "values": {
+            "room": 40.0,
+            "share": 1.0,
+            "shownWhile": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "db72392464dd",
+      "parent": "476253438f84",
+      "name": "Count",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Text",
+          "id": "e4a6482c81bf",
+          "on": true,
+          "values": {
+            "text": "{coins} / {coins.full}",
+            "style": "heading",
+            "anchor": "top left",
+            "offset": [0.0, 0.0],
+            "size": [0.0, 0.0],
+            "share": 0.0,
+            "shownWhile": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "35c7c0a3618b",
+      "parent": "8ba2a5187f8b",
+      "name": "Found",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Bar",
+          "id": "a9436ac6669f",
+          "on": true,
+          "values": {
+            "value": "coins",
+            "style": "",
+            "anchor": "top left",
+            "offset": [0.0, 0.0],
+            "size": [0.0, 0.0],
+            "share": 0.0,
+            "shownWhile": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "6cdf464c831a",
+      "parent": "8ba2a5187f8b",
+      "name": "Best",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Text",
+          "id": "b2dad637e578",
+          "on": true,
+          "values": {
+            "text": "Best so far: {best_coins}",
+            "style": "hint",
+            "anchor": "top left",
+            "offset": [0.0, 0.0],
+            "size": [0.0, 0.0],
+            "share": 0.0,
+            "shownWhile": "behind_best"
+          }
+        }
+      ]
+    },
+    {
+      "id": "48205c7efe60",
+      "parent": "ab7bf0885ae1",
+      "name": "Help",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Panel",
+          "id": "987eee9be2c3",
+          "on": true,
+          "values": {
+            "flow": "column",
+            "gap": -1.0,
+            "scrolls": false,
+            "style": "",
+            "anchor": "bottom left",
+            "offset": [20.0, 20.0],
+            "size": [0.0, 0.0],
+            "share": 0.0,
+            "shownWhile": "needs_help"
+          }
+        }
+      ]
+    },
+    {
+      "id": "c387aef5014a",
+      "parent": "48205c7efe60",
+      "name": "Keys",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Text",
+          "id": "4e5de3f1ac05",
+          "on": true,
+          "values": {
+            "text": "Click to look around, WASD to walk, Space to jump, Shift to run, C to crouch, E to wave, F to throw, V for the view, G for gizmos",
+            "style": "hint",
+            "anchor": "top left",
+            "offset": [0.0, 0.0],
+            "size": [0.0, 0.0],
+            "share": 0.0,
+            "shownWhile": ""
           }
         }
       ]

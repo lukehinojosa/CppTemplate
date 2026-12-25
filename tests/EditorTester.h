@@ -202,6 +202,32 @@ namespace editor
             return {};
         }
 
+        [[nodiscard]] bool lookIntoCanvases() { return editor.lookIntoCanvases(); }
+
+        // Clicks something in whichever menu is open
+        void choose(const std::string& name)
+        {
+            ImGuiContext& context = *ImGui::GetCurrentContext();
+            for (int i = context.OpenPopupStack.Size - 1; i >= 0; i--)
+            {
+                const ImGuiWindow* pMenu = context.OpenPopupStack[i].Window;
+                const ImGuiID id = pMenu != nullptr ? ImHashStr(name.c_str(), 0, pMenu->ID) : 0;
+                const ImVec2 corner = pMenu != nullptr ? pMenu->Pos : ImVec2();
+                const float height = pMenu != nullptr ? pMenu->Size.y : 0.0f;
+                for (float y = 6.0f; y < height; y += 6.0f)
+                {
+                    moveMouse({ corner.x + 20.0f, corner.y + y });
+                    if (context.HoveredId == id)
+                    {
+                        click({ corner.x + 20.0f, corner.y + y });
+                        frame(2);
+                        return;
+                    }
+                }
+            }
+            FAIL("there's no " << name << " in the menu");
+        }
+
         void moveMouse(ImVec2 to)
         {
             ImGui::GetIO().AddMousePosEvent(to.x, to.y);

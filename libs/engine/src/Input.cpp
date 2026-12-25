@@ -145,6 +145,12 @@ namespace engine
     {
         CORE_ASSERT(gTypingFrames >= 0);
         gTypingFrames = gTypingFrames > 0 ? gTypingFrames - 1 : 0;
+        if (ImGui::GetCurrentContext() != nullptr)
+        {
+            // It shows the cursor whenever its shape changes, which would let go of a locked mouse
+            ImGuiConfigFlags& flags = ImGui::GetIO().ConfigFlags;
+            flags = isMouseLocked() ? flags | ImGuiConfigFlags_NoMouseCursorChange : flags & ~ImGuiConfigFlags_NoMouseCursorChange;
+        }
     }
 
     void showHand()

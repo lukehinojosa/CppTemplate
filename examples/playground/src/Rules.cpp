@@ -30,6 +30,7 @@ void Rules::visit(objects::Properties& values)
 void Rules::publish(objects::NamedValues& values)
 {
     values("coins", mCoinsFound, { .help = "Found since the scene started", .full = (double)mCoinsInAll });
+    values("behind_best", mIsBehind, { .help = "Whether more were found another time" });
 }
 
 void Rules::takeCoin()
@@ -54,6 +55,7 @@ void Rules::startAgain()
 
 void Rules::onUpdate(float /*dt*/)
 {
+    mIsBehind = getWorld().getValue(BEST).getWhole() > mCoinsFound;
     const objects::Services& services = getWorld().getServices();
     const Player* pPlayer = getWorld().findComponent<Player>();
     if (pPlayer == nullptr || services.pGizmos == nullptr || services.pInput == nullptr)

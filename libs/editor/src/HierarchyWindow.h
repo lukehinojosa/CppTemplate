@@ -69,6 +69,8 @@ namespace editor
         [[nodiscard]] bool isGlobal(const objects::GameObject& object) const;
         void grantWish();
         void addWished(const Wish& wish);
+        // Where to put something that has to be on a canvas, which is added when there's none
+        static objects::Id findCanvas(Edits& edits, objects::Id inside);
         // Those that can be seen, as closed ones hide what's inside. While something is searched for, those that match.
         void findRows(const Edits& edits, std::vector<Row>& rows) const;
         // So that whatever was chosen elsewhere can be seen

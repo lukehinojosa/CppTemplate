@@ -2,7 +2,6 @@
 template_add_game(playground
     src/main.cpp
     src/Bomb.cpp
-    src/Hud.cpp
     src/Movers.cpp
     src/Player.cpp
     src/PlayerControls.cpp
@@ -11,7 +10,7 @@ template_add_game(playground
     src/Sounds.cpp
     src/Things.cpp
 )
-target_link_libraries(playground PRIVATE engine objects synth ui)
+target_link_libraries(playground PRIVATE engine objects synth)
 template_set_warnings(playground)
 template_add_data_dir(playground ${CMAKE_CURRENT_SOURCE_DIR}/assets assets)
 template_add_data_dir(playground ${CMAKE_CURRENT_SOURCE_DIR}/config config)

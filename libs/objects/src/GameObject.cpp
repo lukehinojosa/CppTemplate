@@ -274,6 +274,7 @@ namespace objects
         using Kind = Property::Kind;
         values.add({ .name = "name", .kind = Kind::TEXT, .read = [this]() { return writeValue(mName); }, .write = [this](const core::Data& data) { setName(data.getText(mName)); } });
         values.add({ .name = "active", .kind = Kind::FLAG, .hints = { .help = "Off, neither it nor anything inside it does or shows anything" }, .read = [this]() { return writeValue(mIsActive); }, .write = [this](const core::Data& data) { setActive(data.getFlag(mIsActive)); } });
+        const bool isPlaced = std::none_of(mComponents.begin(), mComponents.end(), [](const std::unique_ptr<Component>& pComponent) { return pComponent->isLaidOut(); });
         const auto addVector = [&values](std::string_view name, Hints hints, const engine::Vector3& now, std::function<void(engine::Vector3)> set)
         {
             const auto write = [&now, set = std::move(set)](const core::Data& data)
@@ -284,9 +285,9 @@ namespace objects
             };
             values.add({ .name = name, .kind = Kind::VECTOR3, .hints = std::move(hints), .read = [&now]() { return writeValue(now); }, .write = write });
         };
-        addVector("position", { .help = "Counted from the object it's inside", .unit = "m" }, mPosition, [this](engine::Vector3 value) { setPosition(value); });
-        addVector("turn", { .help = "About x, then y, then z", .unit = "degrees" }, mAngles, [this](engine::Vector3 value) { setAngles(value); });
-        addVector("scale", { .help = "How many times as large it is along each side" }, mScale, [this](engine::Vector3 value) { setScale(value); });
+        addVector("position", { .help = "Counted from the object it's inside", .unit = "m", .isUsed = isPlaced }, mPosition, [this](engine::Vector3 value) { setPosition(value); });
+        addVector("turn", { .help = "About x, then y, then z", .unit = "degrees", .isUsed = isPlaced }, mAngles, [this](engine::Vector3 value) { setAngles(value); });
+        addVector("scale", { .help = "How many times as large it is along each side", .isUsed = isPlaced }, mScale, [this](engine::Vector3 value) { setScale(value); });
         CORE_ASSERT(values.find("scale") != nullptr);
     }
 }

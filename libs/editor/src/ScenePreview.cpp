@@ -3,6 +3,8 @@
 #include <utility>
 
 #include <core/Assert.h>
+#include <engine/Display.h>
+#include <engine/Tools.h>
 #include <objects/Camera.h>
 #include <objects/World.h>
 
@@ -46,5 +48,19 @@ namespace editor
     void ScenePreview::onDraw3D()
     {
         mView.draw(mWorld, getView());
+    }
+
+    void ScenePreview::onDraw2D()
+    {
+        const engine::Vector2 screen = { (float)engine::getWindowWidth(), (float)engine::getWindowHeight() };
+        CORE_ASSERT(!mWorld.isPlaying());
+        for (const objects::World* pWorld : { &mWorld, static_cast<const objects::World*>(mWorld.getGlobal()) }) // What's Global is over the rest
+        {
+            if (pWorld != nullptr && screen.x > 0.0f && screen.y > 0.0f)
+            {
+                pWorld->settleCanvases(screen, engine::uiScale());
+                pWorld->drawCanvases();
+            }
+        }
     }
 }

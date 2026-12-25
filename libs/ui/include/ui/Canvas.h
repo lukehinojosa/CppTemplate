@@ -1,5 +1,6 @@
 #pragma once
 
+#include <span>
 #include <string>
 #include <vector>
 
@@ -48,14 +49,27 @@ namespace ui
         // A column that scrolls when more is in it than fits this height
         Id addList(Id parent, float height);
 
+        // Has only these, in this order, each coming after what it's in. Their numbers are then 1, 2, 3 and so on. Those that were
+        // there before carry on with whatever they were doing. For what builds a canvas from something that changes.
+        struct Spot
+        {
+            Id id = ROOT;
+            Id parent = ROOT; // Both as they're numbered now
+        };
+        void rearrange(std::span<const Spot> order);
+
         // Laying out
         void setAnchor(Id id, Anchor anchor, Vector2 offset = {});
         void setSize(Id id, Vector2 size); // 0 for as much as it needs
         void setShare(Id id, float share); // Of the room left over in its row or column
         void setGap(Id id, float gap);
+        void setFlow(Id id, Flow flow) { get(id).flow = flow; }
+        // A list, for something with a height of its own
+        void setScrolling(Id id, bool isScrolling);
 
         // Changing how one element looks
         void setStyle(Id id, const std::string& style);
+        // One that isn't loaded goes back to the style's
         void setPicture(Id id, const engine::Texture& texture, float slice = 0.0f, float sliceSize = 0.0f);
         void setFrames(Id id, const Frames& frames);
         void setShader(Id id, engine::Shader* pShader);
@@ -65,10 +79,12 @@ namespace ui
         // Changing what it holds. None of these counts as the player's doing.
         void setText(Id id, const char* pText);
         void setValue(Id id, float value);
+        void setRange(Id id, const Range& range);
         void setOn(Id id, bool isOn);
         void setChoice(Id id, int choice);
         void setOptions(Id id, std::vector<std::string> options, int choice);
         void setTyped(Id id, const std::string& text);
+        void setHint(Id id, const std::string& hint, std::size_t mostLetters);
         // Shows stars in place of the letters, as for a password
         void setSecret(Id id, bool isSecret) { get(id).isSecret = isSecret; }
         void setEnabled(Id id, bool isEnabled);
@@ -100,7 +116,12 @@ namespace ui
         void update(const engine::InputSystem& input, float dt);
         // With input from elsewhere, and a screen of this many pixels with so many for each GUI unit
         void update(const Input& input, float dt, Vector2 screen, float scale);
+        // After that one: says what it used, so the game and other menus leave it alone
+        void claimInput();
         void draw();
+        // Between engine::beginFlat() and endFlat(), with so many of its pixels for each GUI unit. That can be another number each
+        // time, to suit how far off it's seen from.
+        void drawInWorld(float pixelsPerUnit);
 
         // What the player did in the last update(). Pressing Enter in a text box clicks it, and each letter changes it.
         [[nodiscard]] bool isClicked(Id id) const { return mClicked == id; }
@@ -118,11 +139,16 @@ namespace ui
         float getValue(Id id) const { return get(id).value; }
         [[nodiscard]] bool isOn(Id id) const { return get(id).isOn; }
         int getChoice(Id id) const { return (int)get(id).value; }
+        const std::string& getText(Id id) const { return get(id).text; }
         const std::string& getTyped(Id id) const { return get(id).valueText; }
         Element::Kind getKind(Id id) const { return get(id).kind; }
         const Range& getRange(Id id) const { return get(id).range; }
         // Where it is on the screen, in GUI units, before anything moves it
         Rectangle getArea(Id id) const { return get(id).area; }
+        // The same in pixels, as it's seen right now. None of it while it's hidden.
+        Rectangle getSeenArea(Id id) const;
+        // The last drawn of any kind that's seen at a place in pixels, or ROOT
+        Id findSeen(Vector2 pixel) const;
 
     private:
         struct Tween
@@ -208,6 +234,7 @@ namespace ui
         void drawTextBox(const Element& element, const Look& look);
 
         // In CanvasDraw.cpp
+        void drawAll(float pixelsPerUnit, bool isOnScreen);
         void drawElement(const Element& element);
         void drawFace(const Element& element, const Look& look);
         void drawShape(const Space& space, const Rectangle& area, const Look& look);

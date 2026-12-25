@@ -32,9 +32,10 @@ namespace editor
             const char* pComponent = nullptr;
             const char* pValue = nullptr; // Of that, to begin with
             const char* pTo = nullptr;
+            const char* pStyle = nullptr; // For what's on a canvas, when it isn't the usual
         };
 
-        constexpr std::array<Kind, 12> KINDS = { {
+        constexpr std::array<Kind, 26> KINDS = { {
             { "Empty" },
             { "Box", "Shape" },
             { "Ball", "Shape", "form", "ball" },
@@ -47,11 +48,28 @@ namespace editor
             { "Sky", "Sky" },
             { "Camera", "Camera" },
             { "Sound", "Sound" },
+            { "Canvas", "Canvas" },
+            { "Panel", "Panel" },
+            { "Row", "Panel", "flow", "row", "plain" },
+            { "Text", "Text" },
+            { "Picture", "Picture" },
+            { "Bar", "Bar" },
+            { "Space", "Space" },
+            { "Button", "Button" },
+            { "Slider", "Slider" },
+            { "Switch", "Switch" },
+            { "Picker", "Picker" },
+            { "Text box", "TextBox" },
+            { "Theme", "Theme" },
+            { "Language", "Language" },
         } };
+        constexpr std::size_t FIRST_UI = 12; // These have a menu of their own
+        constexpr std::size_t FIRST_ELEMENT = 13;
+        constexpr std::size_t LAST_ELEMENT = 23;
 
         const char* getIcon(const GameObject& object)
         {
-            constexpr std::array<std::pair<const char*, const char*>, 6> ICONS = { { { "Camera", ICON_FA_VIDEO }, { "Light", ICON_FA_LIGHTBULB }, { "Sky", ICON_FA_CLOUD }, { "Sound", ICON_FA_VOLUME_HIGH }, { "Model", ICON_FA_CUBES }, { "Shape", ICON_FA_CUBE } } };
+            constexpr std::array<std::pair<const char*, const char*>, 20> ICONS = { { { "Canvas", ICON_FA_DISPLAY }, { "Panel", ICON_FA_TABLE_COLUMNS }, { "Text", ICON_FA_FONT }, { "Picture", ICON_FA_IMAGE }, { "Bar", ICON_FA_BATTERY_HALF }, { "Space", ICON_FA_ARROWS_LEFT_RIGHT }, { "Button", ICON_FA_ARROW_POINTER }, { "Slider", ICON_FA_SLIDERS }, { "Switch", ICON_FA_TOGGLE_ON }, { "Picker", ICON_FA_LIST }, { "TextBox", ICON_FA_KEYBOARD }, { "Theme", ICON_FA_PALETTE }, { "Language", ICON_FA_LANGUAGE }, { "Canvases", ICON_FA_DISPLAY }, { "Camera", ICON_FA_VIDEO }, { "Light", ICON_FA_LIGHTBULB }, { "Sky", ICON_FA_CLOUD }, { "Sound", ICON_FA_VOLUME_HIGH }, { "Model", ICON_FA_CUBES }, { "Shape", ICON_FA_CUBE } } };
             for (const std::pair<const char*, const char*>& icon : ICONS)
             {
                 CORE_ASSERT(icon.second != nullptr);
@@ -594,7 +612,7 @@ namespace editor
 
     void HierarchyWindow::drawAddMenu(objects::Id inside, bool isGlobal)
     {
-        for (std::size_t i = 0; i < KINDS.size(); i++)
+        const auto drawKind = [this, inside, isGlobal](std::size_t i)
         {
             if (ImGui::MenuItem(KINDS[i].pName))
             {
@@ -602,6 +620,18 @@ namespace editor
                 mWish.inside = inside;
                 mWish.isGlobal = isGlobal;
             }
+        };
+        for (std::size_t i = 0; i < FIRST_UI; i++)
+        {
+            drawKind(i);
+        }
+        if (ImGui::BeginMenu("UI"))
+        {
+            for (std::size_t i = FIRST_UI; i < KINDS.size(); i++)
+            {
+                drawKind(i);
+            }
+            ImGui::EndMenu();
         }
         CORE_ASSERT(mWish.adds < (int)KINDS.size());
         CORE_ASSERT(mWish.command.empty());
@@ -630,6 +660,28 @@ namespace editor
         }
         CORE_ASSERT(mWish.command.empty());
         CORE_ASSERT(mWish.adds < 0);
+    }
+
+    objects::Id HierarchyWindow::findCanvas(Edits& edits, objects::Id inside)
+    {
+        const GameObject* pInside = edits.find(inside);
+        // Bounded: each is further out
+        for (const GameObject* pObject = pInside; pObject != nullptr; pObject = pObject->getParent())
+        {
+            if (pObject->find("Canvas") != nullptr)
+            {
+                return inside;
+            }
+        }
+        for (const GameObject* pObject : edits.getWorld()->list())
+        {
+            if (pInside == nullptr && pObject->find("Canvas") != nullptr)
+            {
+                return pObject->getId();
+            }
+        }
+        const GameObject* pAdded = edits.add({ .name = "Canvas", .parent = inside, .components = { "Canvas" } });
+        return CORE_ASSERT(pAdded != nullptr) ? pAdded->getId() : inside;
     }
 
     void HierarchyWindow::addWished(const Wish& wish)
@@ -663,8 +715,18 @@ namespace editor
         {
             start.values.set(kind.pValue, kind.pTo);
         }
+        if (kind.pStyle != nullptr)
+        {
+            start.values.set("style", kind.pStyle);
+        }
+        const bool isElement = (std::size_t)wish.adds >= FIRST_ELEMENT && (std::size_t)wish.adds <= LAST_ELEMENT;
+        if (isElement)
+        {
+            start.parent = findCanvas(edits, wish.inside);
+        }
         const SceneWindow* pScene = static_cast<const SceneWindow*>(getEditor().find("Scene"));
-        if (!wish.isGlobal && wish.inside.isNone() && CORE_ASSERT(pScene != nullptr)) // What's Global isn't anywhere in the scene
+        const bool isSomewhere = !wish.isGlobal && wish.inside.isNone() && (std::size_t)wish.adds < FIRST_UI;
+        if (isSomewhere && CORE_ASSERT(pScene != nullptr)) // What's Global isn't anywhere in the scene
         {
             start.ground = pScene->findGround();
         }

@@ -345,7 +345,7 @@ namespace editor
         updateProject();
         answerRequests();
         const bool wasPlaying = mPlayer.getState() == Player::State::PLAYING;
-        const bool isLetGo = wasPlaying && pGame->getArea().hasKeys && engine::isKeyPressed(engine::Key::ESCAPE);
+        const bool isLetGo = wasPlaying && pGame->getArea().hasKeys && engine::isMouseLocked() && engine::isKeyPressed(engine::Key::ESCAPE);
         updateScene();
         const std::vector<std::string> changed = mFiles.update(ImGui::GetIO().DeltaTime);
         mChangedFiles.insert(mChangedFiles.end(), changed.begin(), changed.end());

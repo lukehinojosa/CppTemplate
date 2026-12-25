@@ -22,6 +22,7 @@ namespace editor
         void onShutdown() override;
         void onRenderOffscreen() override;
         void onDraw3D() override;
+        void onDraw2D() override;
 
         const objects::World& mWorld;
         objects::WorldView mView;

@@ -3,6 +3,7 @@
 #include <utility>
 
 #include <core/Assert.h>
+#include <ui/Theme.h>
 #include <engine/Frustum.h>
 #include <engine/Lighting.h>
 #include <engine/Loader.h>
@@ -80,6 +81,7 @@ namespace objects
             mpGlobal->endLevel(*this);
         }
         mIsPlaying = false;
+        mIsPaused = false;
         mCalls++;
         for (std::size_t i = 0; i < mObjects.size(); i++)
         {
@@ -150,7 +152,7 @@ namespace objects
     void World::fixedUpdate(float dt)
     {
         CORE_ASSERT(dt > 0.0f);
-        if (!mIsPlaying)
+        if (!mIsPlaying || mIsPaused)
         {
             return;
         }
@@ -185,11 +187,15 @@ namespace objects
         }
         mCalls++;
         startNew();
-        for (std::size_t i = 0; i < mSolids.size(); i++)
+        readCanvasInput(dt);
+        if (!mIsPaused)
         {
-            mSolids[i]->show(alpha);
+            for (std::size_t i = 0; i < mSolids.size(); i++)
+            {
+                mSolids[i]->show(alpha);
+            }
+            forEach([dt](Component& component) { component.onUpdate(dt); });
         }
-        forEach([dt](Component& component) { component.onUpdate(dt); });
         mCalls--;
         sweep();
         mSinceKept += dt;
@@ -262,12 +268,14 @@ namespace objects
     {
         CORE_ASSERT(!drawing.lighting.isCasting());
         forAll([&drawing](Component& component) { component.onDrawLast(drawing); });
+        drawPlacedCanvases(drawing);
     }
 
     void World::draw2D() const
     {
         CORE_ASSERT(mIsPlaying);
         forEach([](Component& component) { component.onDraw2D(); });
+        drawCanvases();
     }
 
     std::uint64_t World::findBlocking() const
@@ -298,6 +306,7 @@ namespace objects
     void World::unload()
     {
         clear();
+        mpPlainTheme.reset();
         mModels.clear();
         mMeshes.clear();
         CORE_ASSERT(mObjects.empty());

@@ -342,6 +342,11 @@ getScenes().switchTo("yard");
 | `Sound` | A file, or one of the game's own from its settings, heard from where it is |
 | `Effect` | Fire, smoke, sparks or any of the game's own [effects](#effects) |
 | `Value` | A number, some text, or a yes or no that anything finds by its name, and that can be saved; see [Named values](#named-values) |
+| `Canvas` | A menu or an on-screen display, made of the objects inside it; see [Canvases](#canvases) |
+| `Panel`, `Text`, `Picture`, `Bar`, `Space` | What a canvas shows. A panel places what's in it in a column, in a row, or each by itself. |
+| `Button`, `Slider`, `Switch`, `Picker`, `TextBox` | What the player uses on one |
+| `Theme`, `Language` | How canvases look, and the words on them |
+| `Canvases` | Which of the Global scene's canvases a level shows or hides |
 
 **A component of your own** is a class in the game. What `visit()` lists is in the Inspector, scene files, undo and the command line, with nothing more to write:
 
@@ -390,7 +395,7 @@ scenes:
   global: assets/playground_global.scene
 ```
 
-- Things in a scene find what's Global as they find each other: `getWorld().findComponent<Hud>()`, `find("Music")`, or a `Reference` picked in the Inspector. Their own scene is looked through first.
+- Things in a scene find what's Global as they find each other: `getWorld().findComponent<Score>()`, `find("Music")`, or a `Reference` picked in the Inspector. Their own scene is looked through first.
 - Something Global can't have a `Reference` to a thing in a scene, which comes and goes. It asks for what's there now instead, `getWorld().getLevel()`, which is null between scenes, or is told: `onLevelStart()` and `onLevelEnd()` give it each scene as it comes and before it goes.
 - Everything there is drawn, heard and lights the scene as usual, but nothing solid belongs there and no `Effect`, as each scene has its own physics and particles. A player who goes from scene to scene keeps their belongings there, and has a body in each.
 
@@ -425,6 +430,23 @@ if (!getWorld().setValue("gems", core::Data(gems + 1)))
 - They're kept in one file for each game, in the same places as saves.
 
 In the editor, **Windows > Values** lists them all, to watch and change while the game plays, and to forget what's saved.
+
+### Canvases
+
+A menu or an on-screen display can be made of objects too. An object with a `Canvas` is one, and the objects inside it are its elements, in the order the Hierarchy has them. In the [Global scene](#the-global-scene) it's set up once and is there in every level. The playground's coin counter is made this way, with no code of its own.
+
+- **Text and values:** a `Text` such as `{coins} / {coins.full}` shows [named values](#named-values), and `@menu.play` a word from the `Language`. A `Bar` shows how full a value is. Both are gone while nothing publishes the value.
+- **Shown while** takes a value's name, and has an element there only while that's yes or more than nothing, or the other way round after a `!`. **Usable while** does the same for whether it can be used.
+- **Tied to** has a slider, switch, picker or text box show a value and set it. If the value is a saved one, that's a whole setting without any code.
+- **A button** can open another canvas, close its own, or go to another scene. For anything else, `onClick(GameObject& button)` is called on every component of the button and of what it's inside, up to the canvas.
+- **Menus** are canvases with **Menu** ticked. The topmost one that's open gets the keyboard and controllers, and nothing under it can be used, whichever scene each is in. It frees the mouse, and can pause the level while it's open. Escape closes it, or opens it with **Opens with start** ticked.
+- **Which are over which:** Global's are over the level's, and in one scene those with more **Order** are over the others.
+- **In a level**, a `Canvases` component says which of Global's to show or hide there, such as no coin counter on the title screen.
+- **Place** says where it is: on the screen, in the world where its object is, or on a wrist. In a headset the screen is the panel that floats ahead, and a hand points at the others; without one, a wrist is the screen. In the world, **Area** is how much room there is on it, **Width** how many metres that takes up, and **Faces player** turns it to them, as for bars over enemies. It's only seen from its front, and is used with the mouse, or by looking at it while the mouse turns the camera.
+- **How it looks** is up to a `Theme`, the scene's own or else Global's, which names a [theme file](#themes). Without one it's the `glass` base.
+- In code, `getWorld().findComponent<T>()` finds any of them. Set its values and call `onChanged()`, or `show()` and `hide()` a canvas. `isClicked()` on a button and `isChanged()` on a setting say what happened this frame.
+
+In the editor, the Game window shows them while nothing plays. Click an element there to choose it, and drag it to move it. A hidden canvas is seen while something on it is chosen.
 
 ## Finding a way
 
@@ -534,7 +556,7 @@ A menu's font is set in its theme, below.
 
 ## Menus
 
-Menus and on-screen displays are made with `libs/ui`, and how they look is in a theme file. The title screen, pause menu and box counter in `app/` use it, and `examples/menus/` has everything it can do on one screen, in four looks. Dear ImGui is still there for tools and debugging, as in the sandbox.
+Menus and on-screen displays are made with `libs/ui`, and how they look is in a theme file. The title screen, pause menu and box counter in `app/` use it, and `examples/menus/` has everything it can do on one screen, in four looks. Dear ImGui is still there for tools and debugging, as in the sandbox. In a scene made of objects they can be [objects as well](#canvases), made in the editor; what follows is for making them in code.
 
 Add the elements once, then each frame update the canvas, ask what happened, and draw it:
 
@@ -830,9 +852,9 @@ On a computer, saving a file shows the change in the running game: models, level
 - A game built before the engine was is built again before it opens, as it may no longer fit.
 - It needs `TEMPLATE_GRAPHICS` to be `vulkan` or `sdl3`, and `TEMPLATE_NET_SOCKETS`. `-DTEMPLATE_BUILD_EDITOR=OFF` leaves it out.
 
-**Scenes** are the `.scene` files in a project's `assets/`, made of [objects](#objects). File has New, Open and Save (Ctrl+S). While nothing plays, the Game window shows the open scene through its camera.
+**Scenes** are the `.scene` files in a project's `assets/`, made of [objects](#objects). File has New, Open and Save (Ctrl+S). While nothing plays, the Game window shows the open scene through its camera, with its [canvases](#canvases).
 
-- The **Hierarchy** lists the objects. Click to choose one, with Ctrl or Shift for several, and drag them onto another to put them inside it, or between two. F2 renames, Ctrl+D copies, Delete deletes, and **+** adds more. Its search finds names and components.
+- The **Hierarchy** lists the objects. Click to choose one, with Ctrl or Shift for several, and drag them onto another to put them inside it, or between two. F2 renames, Ctrl+D copies, Delete deletes, and **+** adds more, with everything for menus under UI. Its search finds names and components.
 - **Global**, at the top of it, has what's there [in every scene](#the-global-scene). Its **+** adds something, and dragging an object onto it makes that Global, with whatever points at it still doing so. It stays open while you go from scene to scene, and saving, undo and everything else works on both.
 - The **Inspector** changes what's chosen, all of them at once when there are several. It leaves out what makes no difference, such as the angle of a light that isn't a spot. Typing a name that isn't there into **Add Component**, such as `DoorBell`, writes the code for a new one, builds it and adds it.
 - The **Scene** window shows the scene from a camera of your own, to choose things and move them. It keeps where it was for each scene, and is only drawn again when something in it changes. While the game plays it shows the game's objects as they go.

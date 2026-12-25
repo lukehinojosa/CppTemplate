@@ -37,7 +37,8 @@ namespace ui
     {
     public:
         // Everything goes between these, in onDraw2D()
-        void begin(float pixelsPerUnit);
+        // On the screen edges line up with its pixels, which something in the world has none of
+        void begin(float pixelsPerUnit, bool isOnScreen = true);
         void end();
 
         // Nothing is drawn outside this until it's changed back to EVERYWHERE
@@ -110,9 +111,10 @@ namespace ui
         using Corners4 = std::array<engine::ShaderCorner, 4>;
         void drawCut(const engine::TextureHandle& texture, const Corners4& corners, const Placed& placed) const;
 
-        engine::Shader mShader;
+        std::shared_ptr<engine::Shader> mpShader; // All of them have the same one
         Rectangle mClip = EVERYWHERE;
         float mPixels = 1.0f; // For each GUI unit
+        bool mIsOnScreen = true;
         bool mIsDrawing = false;
     };
 }

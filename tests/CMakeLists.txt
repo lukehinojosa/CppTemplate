@@ -64,6 +64,7 @@ add_executable(tests
     BlockerTests.cpp
     GlobalSceneTests.cpp
     NamedValueTests.cpp
+    CanvasObjectTests.cpp
     ObjectTests.cpp
     ObjectWorldTests.cpp
     SceneMergeTests.cpp
@@ -86,6 +87,7 @@ if(TARGET editor_parts)
         EditorSceneTests.cpp
         EditorTests.cpp
         EditorValueTests.cpp
+        EditorCanvasTests.cpp
     )
     target_link_libraries(tests PRIVATE editor_parts)
     target_compile_definitions(tests PRIVATE "TEST_CMAKE=\"${CMAKE_COMMAND}\"") # A program that's sure to be there

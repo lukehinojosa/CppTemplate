@@ -7,6 +7,7 @@
 #include <core/Assert.h>
 #include <engine/Conversions.h>
 #include <engine/Effects.h>
+#include <engine/Input.h>
 #include <engine/Lighting.h>
 #include <engine/SoundBank.h>
 #include <engine/Tools.h>
@@ -54,6 +55,11 @@ void Player::visit(objects::Properties& values)
     values("thrown", mThrown, { .help = "What they throw", .files = ".prefab" });
     values("mostThrown", mMostThrown, { .help = "The first goes once there are more", .least = 1, .most = 100 });
     values("throwSpeed", mThrowSpeed, { .unit = "m/s", .least = 0.0, .most = 100.0 });
+}
+
+void Player::publish(objects::NamedValues& values)
+{
+    values("needs_help", mNeedsHelp, { .help = "Whether they have a keyboard and haven't clicked to look around" });
 }
 
 objects::Character& Player::getCharacter() const
@@ -203,6 +209,7 @@ void Player::onUpdate(float dt)
     }
     CORE_ASSERT(dt >= 0.0f);
     mWishes = readControls(dt);
+    mNeedsHelp = !engine::isMouseLocked() && !isUsingTouch() && !services.pHeadset->isShown();
     mWantsJump = mWantsJump || mWishes.hasJumped;
     if (mWishes.hasWaved && mIsAnimated)
     {

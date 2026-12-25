@@ -8,18 +8,24 @@ template_set_warnings(scene_files)
 add_library(objects STATIC
     src/Body.cpp
     src/BodySound.cpp
+    src/Canvas.cpp
     src/Character.cpp
     src/Component.cpp
+    src/Control.cpp
+    src/Element.cpp
     src/GameObject.cpp
     src/GlobalScene.cpp
+    src/Language.cpp
     src/Level.cpp
     src/Object.cpp
     src/Prefab.cpp
     src/Property.cpp
     src/SceneWriter.cpp
+    src/Theme.cpp
     src/UsualComponents.cpp
     src/UsualSounds.cpp
     src/World.cpp
+    src/WorldCanvases.cpp
     src/WorldFile.cpp
     src/WorldPrefabs.cpp
     src/WorldRun.cpp
@@ -29,6 +35,6 @@ add_library(objects STATIC
     src/WorldView.cpp
 )
 target_include_directories(objects PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(objects PUBLIC core cyclone engine scene_files)
+target_link_libraries(objects PUBLIC core cyclone engine scene_files ui)
 template_set_warnings(objects)
 template_precompile(objects)

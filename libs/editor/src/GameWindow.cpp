@@ -8,14 +8,20 @@
 #include <imgui.h>
 
 #include <core/Assert.h>
+#include <engine/Display.h>
 #include <engine/Input.h>
 #include <engine/Tools.h>
+#include <objects/Element.h>
+#include <objects/World.h>
 
 #include "Look.h"
 #include "editor/Editor.h"
 
 namespace editor
 {
+    using objects::GameObject;
+    using objects::World;
+
     namespace
     {
         struct Shape
@@ -284,10 +290,81 @@ namespace editor
         const bool isTaken = ImGui::IsWindowFocused() && !mIsReleased && player.getState() == Player::State::PLAYING;
         mArea.hasKeys = isTaken;
         mArea.hasMouse = player.getState() == Player::State::PLAYING && (isUsed || (isTaken && engine::isMouseLocked())) && !(mIsReleased && !ImGui::IsItemActive());
+        if (!player.isPlaying() && player.getGame().isStarted() && picture.id != 0)
+        {
+            useCanvases(from, to);
+        }
         if (mShowsFacts && player.isPlaying() && player.getGame().isStarted())
         {
             drawFacts(player, from);
         }
+    }
+
+    void GameWindow::useCanvases(const ImVec2& from, const ImVec2& to)
+    {
+        const World* pLevel = getEditor().getEdits().getWorld();
+        if (pLevel == nullptr || to.x <= from.x || mArea.width <= 0)
+        {
+            return;
+        }
+        const float unit = (to.x - from.x) / (float)mArea.width; // ImGui's for each of the game's pixels
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        CORE_ASSERT(unit > 0.0f);
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
+        {
+            const engine::Vector2 pixel = { (mouse.x - from.x) / unit, (mouse.y - from.y) / unit };
+            const GameObject* pFound = pLevel->getGlobal() != nullptr ? pLevel->getGlobal()->findOnCanvas(pixel) : nullptr;
+            pFound = pFound == nullptr ? pLevel->findOnCanvas(pixel) : pFound;
+            getEditor().choose(pFound != nullptr ? Edits::Ids{ pFound->getId() } : Edits::Ids());
+        }
+        Edits& edits = getEditor().getChosenEdits();
+        for (const objects::Id id : Edits::Ids(edits.getChosen()))
+        {
+            const GameObject* pObject = edits.find(id);
+            const std::optional<engine::Rectangle> area = pObject != nullptr ? edits.getWorld()->findCanvasArea(*pObject) : std::nullopt;
+            if (area.has_value() && area->width > 0.0f)
+            {
+                const ImVec2 start = { from.x + area->x * unit, from.y + area->y * unit };
+                ImGui::GetWindowDrawList()->AddRect(start, { start.x + area->width * unit, start.y + area->height * unit }, IM_COL32(255, 150, 40, 255), 0.0f, 0, 1.5f);
+            }
+        }
+        const GameObject* pChosen = edits.getChosen().size() == 1 ? edits.find(edits.getChosen().front()) : nullptr;
+        if (pChosen != nullptr && ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+        {
+            const ImVec2 moved = ImGui::GetIO().MouseDelta;
+            const float scale = engine::uiScaleFor(mArea.width, mArea.height, engine::Pointer::MOUSE);
+            dragElement(*pChosen, engine::Vector2{ moved.x, moved.y } / (unit * scale));
+        }
+        if (ImGui::IsItemDeactivated())
+        {
+            edits.letGo();
+        }
+    }
+
+    void GameWindow::dragElement(const GameObject& chosen, engine::Vector2 by)
+    {
+        Edits& edits = getEditor().getChosenEdits();
+        objects::Element* pFree = nullptr;
+        // Bounded: each is further out. What's in a row or column goes where that goes.
+        for (const GameObject* pObject = &chosen; pObject != nullptr && pFree == nullptr; pObject = pObject->getParent())
+        {
+            for (const std::unique_ptr<objects::Component>& pComponent : pObject->getComponents())
+            {
+                objects::Element* pElement = pComponent->getElement();
+                pFree = pElement != nullptr && pElement->isFree() ? pElement : pFree;
+            }
+        }
+        if (pFree == nullptr || (by.x == 0.0f && by.y == 0.0f))
+        {
+            return;
+        }
+        using ui::Anchor;
+        const Anchor anchor = pFree->anchor;
+        const bool isRight = anchor == Anchor::TOP_RIGHT || anchor == Anchor::RIGHT || anchor == Anchor::BOTTOM_RIGHT;
+        const bool isBottom = anchor == Anchor::BOTTOM_LEFT || anchor == Anchor::BOTTOM || anchor == Anchor::BOTTOM_RIGHT;
+        const engine::Vector2 offset = { pFree->offset.x + (isRight ? -by.x : by.x), pFree->offset.y + (isBottom ? -by.y : by.y) }; // Which is counted inwards
+        const Edits::Outcome outcome = edits.set({ pFree->getObject().getId() }, pFree->getType() + ".offset", objects::writeValue(offset), true);
+        CORE_ASSERT(outcome.isOk());
     }
 
     void GameWindow::drawFacts(const Player& player, const ImVec2& corner) const

@@ -25,4 +25,5 @@ private:
     float mBottom = -15.0f;
     int mCoinsFound = 0;
     int mCoinsInAll = 0;
+    bool mIsBehind = false; // The most there have been
 };

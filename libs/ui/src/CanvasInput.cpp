@@ -40,6 +40,38 @@ namespace ui
         return ROOT;
     }
 
+    Rectangle Canvas::getSeenArea(Id id) const
+    {
+        const Element& element = get(id);
+        if (!element.isThere || id == ROOT)
+        {
+            return {};
+        }
+        CORE_ASSERT(mScale > 0.0f);
+        const Vector2 middle = toScreen(element.space, getCenter(element.area));
+        const Vector2 size = Vector2{ element.area.width, element.area.height } * getScale(element.space);
+        const Rectangle seen = overlap(element.clip, { middle.x - size.x / 2.0f, middle.y - size.y / 2.0f, size.x, size.y });
+        CORE_ASSERT(std::isfinite(seen.x) && std::isfinite(seen.y));
+        return { seen.x * mScale, seen.y * mScale, seen.width * mScale, seen.height * mScale };
+    }
+
+    Id Canvas::findSeen(Vector2 pixel) const
+    {
+        const Vector2 point = pixel / mScale;
+        CORE_ASSERT(std::isfinite(point.x) && std::isfinite(point.y));
+        CORE_ASSERT(!mElements.empty());
+        for (std::size_t i = mElements.size() - 1; i > 0; i--)
+        {
+            const Element& element = mElements[i];
+            const bool isSeen = element.isThere && element.space.opacity > 0.0f;
+            if (isSeen && engine::contains(element.clip, point) && engine::contains(element.area, fromScreen(element.space, point)))
+            {
+                return (Id)i;
+            }
+        }
+        return ROOT;
+    }
+
     Id Canvas::findBoxAt(Vector2 point) const
     {
         CORE_ASSERT(std::isfinite(point.x) && std::isfinite(point.y));

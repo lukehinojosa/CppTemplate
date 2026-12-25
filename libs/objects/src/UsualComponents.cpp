@@ -11,14 +11,19 @@
 #include "UsualTypes.h"
 #include "objects/Body.h"
 #include "objects/Camera.h"
+#include "objects/Canvas.h"
 #include "objects/Character.h"
+#include "objects/Control.h"
 #include "objects/Effect.h"
+#include "objects/Element.h"
+#include "objects/Language.h"
 #include "objects/Level.h"
 #include "objects/Light.h"
 #include "objects/Model.h"
 #include "objects/Shape.h"
 #include "objects/Sky.h"
 #include "objects/Sound.h"
+#include "objects/Theme.h"
 #include "objects/Value.h"
 #include "objects/World.h"
 
@@ -41,7 +46,9 @@ namespace objects
 
     std::vector<ComponentType> makeUsualTypes()
     {
-        return { makeType<Shape>(), makeType<Model>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Camera>(), makeType<Body>(), makeType<Character>(), makeType<Sound>(), makeType<Effect>(), makeType<Value>() };
+        return { makeType<Shape>(), makeType<Model>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Camera>(), makeType<Body>(), makeType<Character>(), makeType<Sound>(), makeType<Effect>(), makeType<Value>(),
+                 makeType<Canvas>(), makeType<Panel>(), makeType<Text>(), makeType<Picture>(), makeType<Bar>(), makeType<Space>(), makeType<Button>(), makeType<Slider>(), makeType<Switch>(), makeType<Picker>(), makeType<TextBox>(),
+                 makeType<Theme>(), makeType<Language>(), makeType<Canvases>() };
     }
 
     void Shape::visit(Properties& values)

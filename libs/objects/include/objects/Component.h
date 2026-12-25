@@ -25,6 +25,8 @@ namespace engine
 
 namespace objects
 {
+    class Canvas;
+    class Element;
     class GameObject;
     class World;
 
@@ -63,6 +65,8 @@ namespace objects
         // The name of the object it's on
         const std::string& getName() const override;
         GameObject& getObject() const;
+        // Not yet when it was only made to see what its values are
+        [[nodiscard]] bool hasObject() const { return mpObject != nullptr; }
         // Off, it does nothing and isn't drawn
         [[nodiscard]] bool isOn() const { return mIsOn; }
         void setOn(bool isOn);
@@ -83,6 +87,8 @@ namespace objects
         virtual void onTouch(GameObject& /*other*/, Touch /*touch*/) {}
         // When something solid runs into the Body or Character beside it, or it into that. Not for resting on each other.
         virtual void onKnock(const Knock& /*knock*/) {}
+        // When a Button is clicked that's beside it, or inside its object, up to the Canvas
+        virtual void onClick(GameObject& /*button*/) {}
         // For those in the Global scene: as another scene starts, with all its objects there but none of them started, and before
         // it goes
         virtual void onLevelStart(World& /*level*/) {}
@@ -111,6 +117,11 @@ namespace objects
         virtual engine::RayHit castRay(const engine::Ray& ray);
         // Whether it's a Solid, with something in the physics
         [[nodiscard]] virtual bool isSolid() const { return false; }
+        // Itself, for a Canvas and for what's on one
+        virtual Canvas* getCanvas() { return nullptr; }
+        virtual Element* getElement() { return nullptr; }
+        // Whether something else says where it's seen, so where its object is decides nothing
+        [[nodiscard]] virtual bool isLaidOut() const { return false; }
         // Whether the code for it is missing, and this only keeps its values
         [[nodiscard]] virtual bool isMissing() const { return false; }
 

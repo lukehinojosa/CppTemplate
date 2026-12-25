@@ -79,29 +79,44 @@ namespace ui
         }
     }
 
+    namespace
+    {
+        // Kept for as long as any painter has it
+        std::shared_ptr<engine::Shader> shareShader()
+        {
+            static std::weak_ptr<engine::Shader> shared;
+            std::shared_ptr<engine::Shader> pShader = shared.lock();
+            if (pShader == nullptr)
+            {
+                pShader = std::make_shared<engine::Shader>(shaders::UI_VERT, shaders::UI_FRAG);
+                shared = pShader;
+            }
+            CORE_ASSERT(pShader != nullptr);
+            return pShader;
+        }
+    }
+
     const char* Painter::getVertexShader()
     {
         return shaders::UI_VERT;
     }
 
-    void Painter::begin(float pixelsPerUnit)
+    void Painter::begin(float pixelsPerUnit, bool isOnScreen)
     {
         if (!CORE_ASSERT(!mIsDrawing) || !CORE_ASSERT(pixelsPerUnit > 0.0f))
         {
             return;
         }
-        if (!mShader.isLoaded())
-        {
-            mShader = engine::Shader(shaders::UI_VERT, shaders::UI_FRAG);
-        }
-        if (!CORE_ASSERT(mShader.isLoaded()))
+        mpShader = mpShader == nullptr ? shareShader() : mpShader;
+        if (!CORE_ASSERT(mpShader->isLoaded()))
         {
             return;
         }
         mPixels = pixelsPerUnit;
+        mIsOnScreen = isOnScreen;
         mClip = EVERYWHERE;
         mIsDrawing = true;
-        engine::beginShader(mShader);
+        engine::beginShader(*mpShader);
     }
 
     void Painter::end()
@@ -129,7 +144,8 @@ namespace ui
         }
         const Vector2 start = toScreen(space, { area.x, area.y }) * mPixels;
         const Vector2 end = toScreen(space, { area.x + area.width, area.y + area.height }) * mPixels;
-        placed.area = { std::round(start.x), std::round(start.y), std::round(end.x) - std::round(start.x), std::round(end.y) - std::round(start.y) };
+        const auto fit = [this](float at) { return mIsOnScreen ? std::round(at) : at; };
+        placed.area = { fit(start.x), fit(start.y), fit(end.x) - fit(start.x), fit(end.y) - fit(start.y) };
         return placed;
     }
 
@@ -324,7 +340,7 @@ namespace ui
         }
         Shape shape = makeShape(space, box, nullptr, EDGE_ROOM);
         const float pixels = width * shape.placed.scale;
-        shape.kind = space.isMoving ? std::max(pixels, 1.0f) : std::max(std::round(pixels), 1.0f);
+        shape.kind = space.isMoving || !mIsOnScreen ? std::max(pixels, 1.0f) : std::max(std::round(pixels), 1.0f);
         CORE_ASSERT(shape.kind < SHEEN);
         emit(shape, box);
     }
@@ -388,7 +404,7 @@ namespace ui
         engine::beginShader(shader);
         emit(shape, box);
         engine::endShader();
-        engine::beginShader(mShader);
+        engine::beginShader(*mpShader);
     }
 
     void Painter::drawText(const engine::Font3D& font, const TextSpec& spec, const Space& space, const Rectangle& area, const char* pText,
@@ -428,7 +444,7 @@ namespace ui
         const float above = (capital.offset.y + engine::Font3D::ROOM) * scale;
         const float below = (capital.offset.y + capital.part.height - engine::Font3D::ROOM) * scale;
         const float foot = placed.area.y + (placed.area.height + below - above) / 2.0f;
-        const bool isStill = placed.move.x == 0.0f && placed.move.y == 0.0f;
+        const bool isStill = mIsOnScreen && placed.move.x == 0.0f && placed.move.y == 0.0f;
         Vector2 start = { placed.area.x, (isStill ? std::round(foot) : foot) - below };
         const char* pNext = line.pStart;
         // Bounded: each letter is drawn once, up to the end of the line

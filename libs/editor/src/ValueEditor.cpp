@@ -121,7 +121,7 @@ namespace editor
             case Kind::NUMBER: return drawNumber(property, now);
             case Kind::VECTOR2:
             case Kind::VECTOR3: return drawVector(property, now);
-            case Kind::TEXT: return drawText(now);
+            case Kind::TEXT: return property.hints.suggest != nullptr ? drawChoosable(now, ICON_FA_CARET_DOWN, property.hints.suggest) : drawText(now);
             case Kind::CHOICE: return drawChoice(property, now);
             case Kind::FILE: return drawFile(property, now);
             case Kind::COLOR: return drawColor(now);
@@ -299,20 +299,20 @@ namespace editor
         return chosen;
     }
 
-    ValueEditor::Answer ValueEditor::drawFile(const Property& property, const core::Data& now)
+    ValueEditor::Answer ValueEditor::drawChoosable(const core::Data& now, const char* pIcon, const std::function<std::vector<std::string>()>& list)
     {
         const float button = ImGui::GetFrameHeight();
-        CORE_ASSERT(!property.hints.files.empty());
+        CORE_ASSERT(list != nullptr && pIcon != nullptr);
         ImGui::BeginGroup();
         ImGui::SetNextItemWidth(std::max(8.0f, ImGui::GetContentRegionAvail().x - button - 4.0f));
         Answer answer = drawText(now);
         ImGui::SameLine(0.0f, 4.0f);
-        if (ImGui::Button(ICON_FA_FOLDER_OPEN, { button, 0.0f }))
+        if (ImGui::Button(pIcon, { button, 0.0f }))
         {
             mOptions.clear();
-            for (const std::string& path : mFindFiles(property.hints.files))
+            for (const std::string& option : list())
             {
-                mOptions.emplace_back(path, path);
+                mOptions.emplace_back(option, option);
             }
             ImGui::OpenPopup(CHOOSER);
         }
@@ -326,6 +326,14 @@ namespace editor
             ImGui::EndPopup();
         }
         ImGui::EndGroup();
+        CORE_ASSERT(answer.axis < 0);
+        return answer;
+    }
+
+    ValueEditor::Answer ValueEditor::drawFile(const Property& property, const core::Data& now)
+    {
+        CORE_ASSERT(!property.hints.files.empty());
+        Answer answer = drawChoosable(now, ICON_FA_FOLDER_OPEN, [this, &property]() { return mFindFiles(property.hints.files); });
         const std::vector<std::string> dragged = getDraggedAssets();
         if (dragged.size() == 1 && hasEnding(dragged.front(), property.hints.files) && ImGui::BeginDragDropTarget())
         {

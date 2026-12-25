@@ -1,10 +1,16 @@
 #pragma once
 
 #include <engine/HostedGame.h>
+#include <engine/Math.h>
 
 #include "editor/Window.h"
 
 struct ImVec2;
+
+namespace objects
+{
+    class GameObject;
+}
 
 namespace editor
 {
@@ -35,6 +41,9 @@ namespace editor
         void drawPicture(const Player& player);
         // Instead of a picture while there's no game: what's being waited for, or the projects to choose from
         void drawChoices();
+        // Before it plays, what's on canvases can be chosen and dragged
+        void useCanvases(const ImVec2& from, const ImVec2& to);
+        void dragElement(const objects::GameObject& chosen, engine::Vector2 by);
         void drawFacts(const Player& player, const ImVec2& corner) const;
         // How large the game's picture is in a space of this many pixels
         void fitPicture(float width, float height);

@@ -44,6 +44,8 @@ namespace editor
         static Answer drawColor(const core::Data& now);
         Answer drawText(const core::Data& now);
         Answer drawFile(const objects::Property& property, const core::Data& now);
+        // Text with a button beside it to choose one of these instead
+        Answer drawChoosable(const core::Data& now, const char* pIcon, const std::function<std::vector<std::string>()>& list);
         Answer drawReference(const objects::Property& property, const core::Data& now, const objects::World& world);
         // The objects or files to choose from, in a popup. An empty text is for none of them.
         std::optional<std::string> drawChooser(const std::vector<std::pair<std::string, std::string>>& options);

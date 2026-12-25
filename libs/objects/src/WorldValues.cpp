@@ -2,6 +2,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 #include <core/Assert.h>
 #include <engine/SavedValues.h>
@@ -214,6 +215,11 @@ namespace objects
     {
         const std::optional<NamedValue> found = findValue(name);
         CORE_ASSERT(!found.has_value() || found->pOwner != nullptr);
+        if (!found.has_value() && name.ends_with(FULL))
+        {
+            const std::optional<NamedValue> whole = findValue(name.substr(0, name.size() - FULL.size()));
+            return whole.has_value() ? core::Data(whole->full) : core::Data();
+        }
         return found.has_value() ? found->property.read() : core::Data();
     }
 
@@ -238,9 +244,10 @@ namespace objects
         return true;
     }
 
-    std::optional<std::string> World::fillText(std::string_view pattern) const
+    std::string World::fillWith(std::string_view pattern, const std::function<std::optional<NamedValue>(std::string_view)>& find, bool& isWhole)
     {
         std::string text;
+        isWhole = true;
         std::size_t start = 0;
         for (std::size_t open = pattern.find('{'); open != std::string_view::npos; open = pattern.find('{', start))
         {
@@ -253,17 +260,46 @@ namespace objects
             start = close + 1;
             std::string_view name = pattern.substr(open + 1, close - open - 1);
             const std::optional<int> digits = takeDigits(name);
-            std::optional<NamedValue> found = findValue(name);
+            std::optional<NamedValue> found = find(name);
             const bool isFull = !found.has_value() && name.ends_with(FULL);
-            found = isFull ? findValue(name.substr(0, name.size() - FULL.size())) : found;
+            found = isFull ? find(name.substr(0, name.size() - FULL.size())) : found;
             if (!found.has_value())
             {
-                return std::nullopt;
+                isWhole = false;
+                text += pattern.substr(open, start - open);
+                continue;
             }
             text += showValue(isFull ? core::Data(found->full) : found->property.read(), digits);
             CORE_ASSERT(start > open);
         }
         return text + std::string(pattern.substr(start));
+    }
+
+    std::optional<std::string> World::fillText(std::string_view pattern) const
+    {
+        bool isWhole = false;
+        std::string text = fillWith(pattern, [this](std::string_view name) { return findValue(name); }, isWhole);
+        return isWhole ? std::optional<std::string>(std::move(text)) : std::nullopt;
+    }
+
+    std::string World::fillStartText(std::string_view pattern) const
+    {
+        bool isWhole = false;
+        std::string text = fillWith(pattern, [this](std::string_view name) { return findStartValue(name); }, isWhole);
+        CORE_ASSERT(isWhole || !text.empty());
+        return text;
+    }
+
+    std::optional<NamedValue> World::findStartValue(std::string_view name) const
+    {
+        if (mIsPlaying)
+        {
+            return findValue(name);
+        }
+        const std::vector<NamedValue> values = listValues();
+        const auto it = std::find_if(values.begin(), values.end(), [name](const NamedValue& value) { return value.property.name == name; });
+        CORE_ASSERT(it == values.end() || it->pOwner != nullptr);
+        return it != values.end() ? std::optional<NamedValue>(*it) : std::nullopt;
     }
 
     std::vector<NamedValue> World::listValues() const

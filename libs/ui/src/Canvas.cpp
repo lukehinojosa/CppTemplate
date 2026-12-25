@@ -108,6 +108,11 @@ namespace ui
             read.typing = readTyping(input);
         }
         update(read, dt, screen, engine::uiScale());
+        claimInput();
+    }
+
+    void Canvas::claimInput()
+    {
         if (isTyping())
         {
             engine::claimTyping();

@@ -367,6 +367,8 @@ namespace editor
         // The one that was open last, or the project's first
         void openLastScene();
         void updateScene();
+        // Has the canvases that something is chosen on be seen, even if they're hidden. Whether that changed any.
+        [[nodiscard]] bool lookIntoCanvases();
         void showTitle();
         void drawProjectMenu();
         void drawSceneMenu();

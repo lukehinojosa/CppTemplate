@@ -50,6 +50,7 @@ public:
     cyclone::QueryFilter getOthers() const { return { .pIgnore = getCharacter().getRigidBody() }; }
 
     void visit(objects::Properties& values) override;
+    void publish(objects::NamedValues& values) override;
     void onPrepare(engine::Loader& loader) override;
     void onStart() override;
     void onFixedUpdate(float dt) override;
@@ -84,6 +85,7 @@ private:
     int mJumpButton = 0;
     int mThrowButton = 0;
     int mGizmoButton = 0;
+    bool mNeedsHelp = false; // With the keyboard, until they've clicked to look around
     std::deque<objects::Reference<objects::GameObject>> mInPlay;
 
     engine::Animator mAnimator;

@@ -137,6 +137,78 @@ namespace ui
         return id;
     }
 
+    void Canvas::rearrange(std::span<const Spot> order)
+    {
+        std::vector<Id> numbers(mElements.size(), ROOT); // What each will be, or ROOT for those that go
+        for (std::size_t i = 0; i < order.size(); i++)
+        {
+            const bool isNew = CORE_ASSERT(order[i].id > ROOT && (std::size_t)order[i].id < numbers.size()) && CORE_ASSERT(numbers[(std::size_t)order[i].id] == ROOT);
+            if (!isNew)
+            {
+                return;
+            }
+            numbers[(std::size_t)order[i].id] = (Id)i + 1;
+        }
+        if (mTyped != ROOT && numbers[(std::size_t)mTyped] == ROOT)
+        {
+            stopTyping();
+        }
+        std::vector<Element> elements;
+        elements.reserve(order.size() + 1);
+        elements.push_back(std::move(mElements.front()));
+        for (const Spot& spot : order)
+        {
+            const Id parent = spot.parent > ROOT && (std::size_t)spot.parent < numbers.size() ? numbers[(std::size_t)spot.parent] : ROOT;
+            const bool isAfter = CORE_ASSERT((std::size_t)parent < elements.size());
+            elements.push_back(std::move(mElements[(std::size_t)spot.id]));
+            elements.back().parent = isAfter ? parent : ROOT;
+        }
+        mElements = std::move(elements);
+        for (Id* pId : { &mGliding, &mHovered, &mPressed, &mDraggedList, &mClicked, &mChanged, &mTyped, &mFirst, &mFocus })
+        {
+            *pId = numbers[(std::size_t)*pId];
+        }
+        for (std::size_t i = mTweens.size(); i > 0; i--)
+        {
+            Tween& tween = mTweens[i - 1];
+            tween.id = numbers[(std::size_t)tween.id];
+            if (tween.id == ROOT)
+            {
+                tween = mTweens[mTweens.size() - 1];
+                mTweens.pop();
+            }
+        }
+    }
+
+    void Canvas::setScrolling(Id id, bool isScrolling)
+    {
+        Element& element = get(id);
+        CORE_ASSERT(element.kind == Element::Kind::BOX);
+        element.isScrolling = isScrolling;
+        if (!isScrolling)
+        {
+            element.scroll = 0.0f;
+            element.wantedScroll = 0.0f;
+        }
+    }
+
+    void Canvas::setRange(Id id, const Range& range)
+    {
+        if (CORE_ASSERT(range.high > range.low) && CORE_ASSERT(range.step >= 0.0f && range.decimals >= 0))
+        {
+            get(id).range = range;
+            setValue(id, get(id).value);
+        }
+    }
+
+    void Canvas::setHint(Id id, const std::string& hint, std::size_t mostLetters)
+    {
+        CORE_ASSERT(get(id).kind == Element::Kind::TEXT_BOX);
+        CORE_ASSERT(mostLetters > 0);
+        get(id).hint = hint;
+        get(id).mostLetters = mostLetters;
+    }
+
     void Canvas::setAnchor(Id id, Anchor anchor, Vector2 offset)
     {
         get(id).anchor = anchor;
@@ -168,9 +240,9 @@ namespace ui
 
     void Canvas::setPicture(Id id, const engine::Texture& texture, float slice, float sliceSize)
     {
-        CORE_ASSERT(texture.isLoaded());
         CORE_ASSERT(slice >= 0.0f && sliceSize >= 0.0f);
         Element& element = get(id);
+        CORE_ASSERT(element.kind != Element::Kind::BAR);
         element.texture = texture.getHandle();
         element.slice = slice;
         element.sliceSize = sliceSize;

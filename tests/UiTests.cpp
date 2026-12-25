@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include <core/Assert.h>
 #include <core/Config.h>
@@ -416,6 +417,42 @@ TEST_SUITE("ui")
         menu.run(Menu::pointAt({ start.x - 60.0f, start.y }, false));
         CHECK(canvas.getValue(first) < 80.0f);
         CHECK(canvas.getArea(first).y == doctest::Approx(row.y));
+    }
+
+    TEST_CASE("elements can be put in another order and go without the others noticing")
+    {
+        core::resetFailedAsserts();
+        Menu menu;
+        ui::Canvas& canvas = menu.canvas;
+        const ui::Id panel = canvas.addPanel();
+        const ui::Id gone = canvas.addText(panel, "Gone");
+        const ui::Id low = canvas.addSlider(panel, "Low", {}, 0.5f);
+        const ui::Id play = canvas.addButton(panel, "Play");
+        menu.run();
+        const float before = canvas.getArea(play).y;
+        menu.run(Menu::pointAt(menu.middleOf(play), false));
+        menu.run(Menu::pointAt(menu.middleOf(play), true)); // Held while everything moves
+        const ui::Id row = canvas.addRow(ui::ROOT);
+        const std::vector<ui::Canvas::Spot> order = { { panel }, { row, panel }, { play, row }, { low, panel } };
+        canvas.rearrange(order);
+        CHECK(canvas.getKind(3) == ui::Element::Kind::BUTTON);
+        CHECK(canvas.getKind(4) == ui::Element::Kind::SLIDER);
+        CHECK(canvas.getValue(4) == doctest::Approx(0.5f));
+        menu.run(Menu::pointAt({ 60.0f, before }, true));
+        CHECK(canvas.getArea(3).y < before);
+        CHECK(canvas.getArea(4).y > canvas.getArea(3).y);
+        menu.run(Menu::pointAt(menu.middleOf(3), true));
+        menu.run(Menu::pointAt(menu.middleOf(3), false));
+        CHECK(canvas.isClicked(3));
+        menu.run();
+        menu.run();
+        CHECK(canvas.findSeen(menu.middleOf(3) * SCALE) == 3);
+        CHECK(canvas.getSeenArea(3).width == doctest::Approx(canvas.getArea(3).width * SCALE));
+        canvas.rearrange({});
+        menu.run(Menu::pointAt({ 60.0f, before }, true));
+        CHECK(canvas.findSeen({ 60.0f, before }) == ui::ROOT);
+        CHECK(gone != ui::ROOT);
+        CHECK(core::getNumFailedAsserts() == 0);
     }
 
     TEST_CASE("a canvas comes and goes with its animations")

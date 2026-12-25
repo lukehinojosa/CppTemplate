@@ -134,6 +134,8 @@ TEST_CASE("text is filled in with values, or is nothing when one isn't there")
     CHECK(world.fillText("At {speed:1} m/s, or {speed}, or {speed:0}") == "At 1.3 m/s, or 1.26, or 1");
     CHECK(world.fillText("{who} is {mood}") == "Ann {health} is calm"); // What a value has in it isn't filled in
     CHECK(world.fillText("Just text") == "Just text");
+    CHECK(world.getValue("health.full").getNumber() == 50.0);
+    CHECK(world.getValue("coins.full").isNothing());
     CHECK(world.fillText("") == "");
     CHECK(world.fillText("{health} {") == "40 {");
     CHECK_FALSE(world.fillText("{health} {coins}").has_value());

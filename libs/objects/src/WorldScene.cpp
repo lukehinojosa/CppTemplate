@@ -119,7 +119,10 @@ namespace objects
         {
             pCamera->aim(getCamera());
         }
-        mEffects.update((float)frameDt);
+        if (!mWorld.isPaused())
+        {
+            mEffects.update((float)frameDt);
+        }
         if (mpSounds != nullptr)
         {
             mpSounds->update((float)frameDt);

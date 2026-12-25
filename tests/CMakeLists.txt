@@ -67,6 +67,7 @@ add_executable(tests
     CanvasObjectTests.cpp
     ObjectTests.cpp
     ObjectWorldTests.cpp
+    RewindTests.cpp
     SceneMergeTests.cpp
     PrefabTests.cpp
 )

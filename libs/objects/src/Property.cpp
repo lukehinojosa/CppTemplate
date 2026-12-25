@@ -336,7 +336,18 @@ namespace objects
     {
         CORE_ASSERT(property.read != nullptr);
         CORE_ASSERT(property.write != nullptr);
-        mList.push_back(std::move(property));
+        if (mpSnapshot == nullptr)
+        {
+            mList.push_back(std::move(property));
+            return;
+        }
+        std::string text = mpSnapshot->isPuttingBack() ? std::string() : property.read().write(false);
+        mpSnapshot->add(text);
+        const core::Result<core::Data> kept = core::Data::read(text);
+        if (mpSnapshot->isPuttingBack() && CORE_ASSERT(kept.isOk()))
+        {
+            property.write(kept.getValue());
+        }
     }
 
     const Property* Properties::find(std::string_view name) const

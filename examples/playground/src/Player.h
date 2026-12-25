@@ -51,6 +51,7 @@ public:
 
     void visit(objects::Properties& values) override;
     void publish(objects::NamedValues& values) override;
+    void onKeep(core::Snapshot& snapshot) override;
     void onPrepare(engine::Loader& loader) override;
     void onStart() override;
     void onFixedUpdate(float dt) override;

@@ -2,7 +2,10 @@
 
 #include <editor/PlayChanges.h>
 #include <objects/Light.h>
+#include <objects/Rewinder.h>
 #include <objects/Shape.h>
+
+#include "../libs/editor/src/RewindStrip.h"
 
 // Choosing which changes made while the game plays to keep
 using core::Data;
@@ -60,6 +63,45 @@ namespace
     std::string get(EditorTester& tester, const std::string& object, const std::string& value)
     {
         return tester.ask("object get", { { "object", object }, { "value", value } }).write(false);
+    }
+
+    // Has the strip that a paused game does
+    struct StripWindow : editor::Window
+    {
+        StripWindow(objects::Rewinder& rewinder, World& world) : Window("Strip", "Tests/Strip"), rewinder(rewinder), world(world) {}
+
+        void onDraw() override
+        {
+            const ImVec2 start = ImGui::GetCursorScreenPos();
+            const ImVec2 room = ImGui::GetContentRegionAvail();
+            const std::optional<std::size_t> moment = editor::drawRewindStrip(rewinder, start, { start.x + room.x, start.y + room.y });
+            if (moment.has_value())
+            {
+                rewinder.goTo(world, *moment);
+            }
+        }
+
+        objects::Rewinder& rewinder;
+        World& world;
+    };
+
+    // Something in the strip, along the bottom of the window it's in
+    ImVec2 findInStrip(EditorTester& tester, const char* pName)
+    {
+        const ImGuiWindow* pWindow = ImGui::FindWindowByName("Strip");
+        REQUIRE(pWindow != nullptr);
+        const ImGuiID wanted = ImHashStr(pName, 0, pWindow->ID);
+        const float y = pWindow->Pos.y + pWindow->Size.y - ImGui::GetStyle().WindowPadding.y - ImGui::GetFrameHeight();
+        for (float x = pWindow->Pos.x + 4.0f; x < pWindow->Pos.x + pWindow->Size.x; x += 4.0f)
+        {
+            tester.moveMouse({ x, y });
+            if (ImGui::GetCurrentContext()->HoveredId == wanted)
+            {
+                return { x + 4.0f, y };
+            }
+        }
+        FAIL("it isn't in the strip");
+        return {};
     }
 
     // Each on a line of its own
@@ -283,5 +325,104 @@ TEST_CASE("the Play Changes window keeps what's clicked")
         tester.frame(2);
         CHECK(tester.editor.listPlayChanges().empty());
     }
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("what was changed by hand stays when the game goes back")
+{
+    core::resetFailedAsserts();
+    const SceneCleaner cleaner;
+    EditorTester tester;
+    openYard(tester);
+    Played played(tester);
+    objects::Rewinder rewinder;
+    GameObject& lamp = *played.world.find("Lamp");
+    const auto play = [&played, &rewinder, &lamp](int steps)
+    {
+        for (int i = 0; i < steps; i++)
+        {
+            lamp.setPosition(lamp.getPosition() + engine::Vector3{ 1.0f, 0.0f, 0.0f }); // As the game would
+            played.world.fixedUpdate(0.02f);
+            played.world.update(0.02f, 0.0f);
+            rewinder.keep(played.world, objects::Rewinder::Pace::ALL);
+            played.edits.setMoment(rewinder.getLastNumber());
+        }
+    };
+    const auto goTo = [&played, &rewinder](std::size_t which)
+    {
+        rewinder.goTo(played.world, which);
+        played.edits.setMoment(rewinder.getLastNumber());
+        return played.edits.putChangesBack(rewinder.getNumber(which));
+    };
+    play(10);
+    REQUIRE(played.edits.set({ played.find("Lamp") }, "Light.intensity", Data(4.0)).isOk());
+    REQUIRE(played.edits.set({ played.find("Lamp") }, "Light.intensity", Data(6.0)).isOk());
+    REQUIRE(played.edits.set({ played.find("Lamp") }, "position", Data::read("[50, 3, 0]").getValue()).isOk());
+    REQUIRE(played.edits.remove({ played.find("Barn") }).isOk());
+    REQUIRE(played.edits.addComponent({ played.find("Crate") }, "Light").isOk());
+    play(10);
+
+    CHECK(goTo(4) == 4);
+    CHECK(lamp.get<objects::Light>()->intensity == 6.0f);
+    CHECK(lamp.getPosition().x == 5.0f); // As the game moves it itself
+    CHECK(played.world.find("Barn") == nullptr);
+    CHECK(played.world.find("Crate")->get<objects::Light>() != nullptr);
+    CHECK(goTo(15) == 0); // Which has all of them already
+    CHECK(lamp.get<objects::Light>()->intensity == 6.0f);
+    CHECK(lamp.getPosition().x == 56.0f);
+
+    CHECK(goTo(4) == 4);
+    REQUIRE(played.edits.set({ played.find("Lamp") }, "Light.range", Data(9.0)).isOk());
+    CHECK(goTo(15) == 1);
+    CHECK(lamp.get<objects::Light>()->range == 9.0f);
+    CHECK(goTo(6) == 5);
+    play(3); // From there
+    CHECK(rewinder.getCount() == 10);
+    CHECK(lamp.getPosition().x == 10.0f);
+    CHECK(goTo(8) == 0);
+    played.edits.undo();
+    CHECK(goTo(2) == 4);
+    CHECK(lamp.get<objects::Light>()->range != 9.0f);
+    played.stop();
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("the strip under a held game goes back and forth through it")
+{
+    core::resetFailedAsserts();
+    const SceneCleaner cleaner;
+    World world;
+    GameObject& marker = world.add("Marker");
+    objects::Rewinder rewinder;
+    editor::getWindowMakers().push_back([&rewinder, &world]() { return std::make_unique<StripWindow>(rewinder, world); });
+    {
+        EditorTester tester;
+        world.start();
+        for (int i = 0; i < 101; i++)
+        {
+            marker.setPosition({ (float)i, 0.0f, 0.0f });
+            world.fixedUpdate(0.02f);
+            rewinder.keep(world, objects::Rewinder::Pace::ALL);
+        }
+        tester.ask("window open", { { "title", "Strip" } });
+        tester.frame(3);
+        tester.click(findInStrip(tester, "###back"));
+        tester.frame(2);
+        CHECK(marker.getPosition().x == 99.0f);
+        tester.click(findInStrip(tester, "##moments")); // Its start
+        tester.frame(2);
+        CHECK(marker.getPosition().x < 5.0f);
+        const float early = marker.getPosition().x;
+        tester.click(findInStrip(tester, "###forward"));
+        tester.frame(2);
+        CHECK(marker.getPosition().x == early + 1.0f);
+        tester.click(findInStrip(tester, "###newest"));
+        tester.frame(2);
+        CHECK(marker.getPosition().x == 100.0f);
+        CHECK_FALSE(rewinder.isBack());
+        CHECK(tester.editor.getCommands().run("play rewind", Data::makeGroup()).isOk() == false); // As the editor's own game doesn't play
+        world.stop();
+    }
+    editor::getWindowMakers().pop_back();
     CHECK(core::getNumFailedAsserts() == 0);
 }

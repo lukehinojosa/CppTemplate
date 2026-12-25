@@ -1,6 +1,7 @@
 #include <algorithm>
 
 #include <core/Assert.h>
+#include <core/Snapshot.h>
 #include <engine/Audio.h>
 #include <engine/Loader.h>
 #include <engine/Tools.h>
@@ -170,6 +171,11 @@ namespace objects
             CORE_ASSERT(scale > 0.0f);
             pEffects->play(effect, getObject().getWorldPosition(), findUp(), scale);
         }
+    }
+
+    void Effect::onKeep(core::Snapshot& snapshot)
+    {
+        snapshot(mGoing);
     }
 
     void Effect::onUpdate(float /*dt*/)

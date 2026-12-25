@@ -12,6 +12,7 @@ public:
     void light() { mIsLit = true; }
 
     void visit(objects::Properties& values) override;
+    void onKeep(core::Snapshot& snapshot) override { snapshot(mIsLit); }
     void onFixedUpdate(float dt) override;
     void onKnock(const objects::Knock& knock) override;
 

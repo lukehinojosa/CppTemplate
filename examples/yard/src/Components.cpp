@@ -48,6 +48,8 @@ namespace
             values("spread", mSpread, { .help = "How far from here they can start", .unit = "m", .least = 0.0, .most = 20.0 });
         }
 
+        void onKeep(core::Snapshot& snapshot) override { snapshot(mWaited, mDropped, mAll); }
+
         void onUpdate(float dt) override
         {
             mWaited += dt;
@@ -105,6 +107,7 @@ namespace
         }
 
         void onStart() override { show(); }
+        void onKeep(core::Snapshot& snapshot) override { snapshot(mTouching); }
 
         void onTouch(objects::GameObject& /*other*/, objects::Touch touch) override
         {

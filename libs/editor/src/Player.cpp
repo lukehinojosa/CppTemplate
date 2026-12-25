@@ -1,6 +1,8 @@
 #include "editor/Player.h"
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <utility>
 
 #include <core/Assert.h>
@@ -51,6 +53,7 @@ namespace editor
             mGame.stop();
         }
         mState = State::STOPPED;
+        mRewinder.clear();
         CORE_ASSERT(mGame.isStarted() == mIsPreview);
     }
 
@@ -132,6 +135,62 @@ namespace editor
         CORE_ASSERT(mStepsDue > 0);
     }
 
+    bool Player::canRewind() const
+    {
+        const objects::World* pWorld = getWorld();
+        CORE_ASSERT(pWorld == nullptr || mGame.isStarted());
+        return isPlaying() && pWorld != nullptr && mRewinder.isOf(*pWorld);
+    }
+
+    void Player::keepMoment(engine::GameFlow flow)
+    {
+        CORE_ASSERT(!mIsPreview);
+        objects::World* pWorld = getWorld();
+        if (pWorld == nullptr)
+        {
+            mRewinder.clear();
+        }
+        else if (flow != engine::GameFlow::HOLD || !mRewinder.isBack())
+        {
+            using Pace = objects::Rewinder::Pace;
+            mRewinder.keep(*pWorld, flow == engine::GameFlow::RUN ? Pace::LIGHT : Pace::ALL);
+        }
+        CORE_ASSERT(pWorld != nullptr || mRewinder.getCount() == 0);
+    }
+
+    void Player::prepareRewind()
+    {
+        CORE_ASSERT(canRewind());
+        setPaused(true);
+        mStepsDue = 0;
+        if (!mRewinder.isBack())
+        {
+            mRewinder.keepNow(*getWorld()); // To come back to
+        }
+        CORE_ASSERT(mRewinder.getCount() > 0);
+    }
+
+    void Player::rewindTo(double secondsBack)
+    {
+        CORE_ASSERT(secondsBack >= 0.0);
+        if (CORE_ASSERT(canRewind()))
+        {
+            prepareRewind();
+            mRewinder.goTo(*getWorld(), mRewinder.find(secondsBack));
+        }
+    }
+
+    void Player::rewindBy(int moments)
+    {
+        CORE_ASSERT(moments != 0);
+        if (CORE_ASSERT(canRewind()))
+        {
+            prepareRewind();
+            const std::ptrdiff_t wanted = (std::ptrdiff_t)mRewinder.getShown() + moments;
+            mRewinder.goTo(*getWorld(), (std::size_t)std::clamp<std::ptrdiff_t>(wanted, 0, (std::ptrdiff_t)mRewinder.getCount() - 1));
+        }
+    }
+
     void Player::setMuted(bool isMuted)
     {
         mIsMuted = isMuted;
@@ -165,7 +224,9 @@ namespace editor
         }
         const bool isStepping = mState == State::PAUSED && mStepsDue > 0;
         mStepsDue = isStepping ? mStepsDue - 1 : 0;
-        mGame.frame(area, mState == State::PLAYING ? engine::GameFlow::RUN : isStepping ? engine::GameFlow::STEP : engine::GameFlow::HOLD);
+        const engine::GameFlow flow = mState == State::PLAYING ? engine::GameFlow::RUN : isStepping ? engine::GameFlow::STEP : engine::GameFlow::HOLD;
+        mGame.frame(area, flow);
+        keepMoment(flow);
         if (mGame.hasQuit())
         {
             engine::logInfo("EDITOR: the game closed itself");

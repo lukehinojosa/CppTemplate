@@ -25,6 +25,8 @@ namespace editor
     {
         World* pPlayed = mPlayer.getWorld();
         World* pGlobal = mPlayer.getGlobalWorld();
+        mPlayEdits.setMoment(mPlayer.getRewinder().getLastNumber());
+        mPlayGlobalEdits.setMoment(mPlayer.getRewinder().getLastNumber());
         if (pPlayed == mPlayEdits.getWorld() && pGlobal == mPlayGlobalEdits.getWorld())
         {
             return;

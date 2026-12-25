@@ -12,6 +12,7 @@
 #include <core/Data.h>
 #include <core/DataVisitor.h>
 #include <core/Result.h>
+#include <core/Snapshot.h>
 #include <engine/Color.h>
 #include <engine/Math.h>
 
@@ -88,8 +89,17 @@ namespace objects
     class Properties
     {
     public:
+        Properties() = default;
+        // Only puts the values in there, or back from there, which is much quicker than a list
+        explicit Properties(core::Snapshot& snapshot) : mpSnapshot(&snapshot) {}
+
         template<typename T> void operator()(std::string_view name, T& value, Hints hints = {})
         {
+            if (mpSnapshot != nullptr)
+            {
+                mpSnapshot->add(value);
+                return;
+            }
             Property property;
             property.name = name;
             property.hints = std::move(hints);
@@ -122,6 +132,8 @@ namespace objects
         const std::vector<Property>& getAll() const& { return mList; }
         const std::vector<Property>& getAll() && = delete; // As they'd be gone at once, so keep the Properties first
         const Property* find(std::string_view name) const;
+        // Whether it was given one by that name, if it's a list
+        [[nodiscard]] bool holds(std::string_view name) const { return mpSnapshot != nullptr || find(name) != nullptr; }
 
     private:
         static core::Data writeChoice(std::size_t choice, const std::vector<std::string_view>& names);
@@ -237,5 +249,6 @@ namespace objects
         }
 
         std::vector<Property> mList;
+        core::Snapshot* mpSnapshot = nullptr;
     };
 }

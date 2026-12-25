@@ -13,7 +13,7 @@ namespace objects
     {
         values("codes", codes, { .help = "Such as en, de or pt-BR. The first has the words the others are missing." });
         values("folder", folder, { .help = "In the config folder, with a file such as en.yaml for each" });
-        CORE_ASSERT(values.find("codes") != nullptr);
+        CORE_ASSERT(values.holds("codes"));
     }
 
     void Language::publish(NamedValues& values)

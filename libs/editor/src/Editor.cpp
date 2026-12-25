@@ -640,11 +640,17 @@ namespace editor
         const bool isPlaying = mPlayer.isPlaying();
         CORE_ASSERT(isPlaying || !mPlayer.isPaused());
         CORE_ASSERT(ImGui::GetWindowWidth() > 0.0f);
-        ImGui::SetCursorPosX((ImGui::GetWindowWidth() - BUTTON_WIDTH * 3.0f - gap * 2.0f) / 2.0f);
+        ImGui::SetCursorPosX((ImGui::GetWindowWidth() - BUTTON_WIDTH * 4.0f - gap * 3.0f) / 2.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { gap, 4.0f });
         if (drawIcon(isPlaying ? ICON_FA_STOP : ICON_FA_PLAY, isPlaying ? "Stop (Ctrl+P)" : "Play (Ctrl+P)", isPlaying, isPlaying || mCode.isLoaded()))
         {
             use(isPlaying ? "play stop" : "play start");
+        }
+        ImGui::SameLine();
+        const bool canGoBack = mPlayer.canRewind() && (mPlayer.getRewinder().getShown() > 0 || !mPlayer.isPaused());
+        if (drawIcon(ICON_FA_BACKWARD_STEP, "One step back (Ctrl+Alt+O)", false, canGoBack))
+        {
+            use("play step_back");
         }
         ImGui::SameLine();
         if (drawIcon(ICON_FA_PAUSE, mPlayer.isPaused() ? "Carry on (Ctrl+Shift+P)" : "Pause (Ctrl+Shift+P)", mPlayer.isPaused(), isPlaying))

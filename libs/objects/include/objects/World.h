@@ -20,6 +20,7 @@
 #include <engine/Model.h>
 
 #include "GameObject.h"
+#include "Moment.h"
 
 namespace engine
 {
@@ -42,6 +43,8 @@ namespace ui
 namespace objects
 {
     struct CanvasFrame;
+    struct KeptObject;
+    struct KeptWorld;
     class SceneWriter;
     class Solid;
     struct Prefab;
@@ -186,6 +189,18 @@ namespace objects
         // With how far between the last two fixed steps it is, from 0 to 1
         void update(float dt, float alpha);
 
+        // In WorldMoments.cpp. All of it as it is now, between two steps. It's quicker with the last one, to share with. A
+        // Rewinder keeps the last while of a world.
+        Moment keepMoment(const Moment* pLast = nullptr);
+        // Back to one from this same run: things that have gone since are there again, and those that have come are not. Then
+        // it can be played on from there. What a script goes by and doesn't list anywhere stays as it is now; see
+        // Component::onKeep().
+        void goTo(const Moment& moment);
+        // What its fixed steps add up to since it started, less what it went back
+        double getPlayedSeconds() const { return mPlayedSeconds; }
+        // How many times it has started, which tells one run from another
+        int getStarts() const { return mStarts; }
+
         void prepare(engine::Loader& loader) const;
         void light(engine::Lighting& lighting, engine::Vector3 eye, const LeftOut* pLeftOut = nullptr) const;
         void draw(const Drawing& drawing) const;
@@ -235,6 +250,9 @@ namespace objects
         // For what makes something solid: has it called every step from onStart() to onStop(), and says what in the physics is its
         void addSolid(Solid& solid, const cyclone::Collider* pCollider = nullptr, const cyclone::RigidBody* pBody = nullptr);
         void removeSolid(const Solid& solid);
+        // The Id of the component something in the physics belongs to, and back again. None, or null, when there isn't one.
+        Id findSolid(const cyclone::Collider* pCollider) const;
+        cyclone::Collider* findCollider(Id solid) const;
         // Before taking a collider out of the physics: tells what it was touching, as the physics says nothing of that
         void tellGone(const cyclone::Collider& collider);
         const Services& getServices() const { return mServices; }
@@ -306,6 +324,16 @@ namespace objects
         static void tellClicked(GameObject& button, const Canvas& canvas);
         // Those that aren't on the screen, from the furthest
         void drawPlacedCanvases(const Drawing& drawing) const;
+        Moment::Shared keepRest(const Moment* pLast) const;
+        void removeOthers(const KeptWorld& kept);
+        void makeMissing(const KeptWorld& kept);
+        void putPlaces(const KeptWorld& kept);
+        // Those that weren't the same
+        std::vector<Id> putValues(const KeptWorld& kept);
+        void startKept(const KeptWorld& kept);
+        void putOwn(const KeptWorld& kept, bool isForSolids);
+        void putPhysics(const KeptWorld& kept);
+        Component* findKept(Id id) const;
         void tellTouches();
         void tellKnocks();
         void tellKnock(const cyclone::Contact& contact) const;
@@ -362,6 +390,9 @@ namespace objects
         std::string mFile;
         int mVersion = 0;
         int mCalls = 0; // Of components, that are being made right now
+        int mStarts = 0;
+        double mPlayedSeconds = 0.0;
+        bool mIsGoingBack = false; // To a moment, so nothing that happens is told to components
         bool mIsPlaying = false;
         bool mHasBegun = false; // And the Global scene knows
         bool mHasNew = false;

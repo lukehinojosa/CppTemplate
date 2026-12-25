@@ -20,6 +20,7 @@ add_library(objects STATIC
     src/Object.cpp
     src/Prefab.cpp
     src/Property.cpp
+    src/Rewinder.cpp
     src/SceneWriter.cpp
     src/Theme.cpp
     src/UsualComponents.cpp
@@ -27,6 +28,7 @@ add_library(objects STATIC
     src/World.cpp
     src/WorldCanvases.cpp
     src/WorldFile.cpp
+    src/WorldMoments.cpp
     src/WorldPrefabs.cpp
     src/WorldRun.cpp
     src/WorldScene.cpp

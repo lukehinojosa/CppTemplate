@@ -86,6 +86,11 @@ namespace editor
         void letGo() { mHistory.close(); }
         // For the world of a game that plays: its history also has what each step did, to keep some of it later
         void setForPlay() { mIsForPlay = true; }
+        // The last of the game's moments that was kept, which what's changed from now on comes after
+        void setMoment(std::uint64_t number) { mMoment = number; }
+        // Once the game is back at a moment: does what was changed by hand since, wherever the game hasn't come to differ
+        // there. How many of those it did.
+        std::size_t putChangesBack(std::uint64_t moment);
         // Does those here, and the others in the world beside this one, all as one change. Those that are there already or
         // can't be are passed over. How many it did.
         std::size_t keepPlayed(const std::string& name, const std::vector<PlayChange>& own, const std::vector<PlayChange>& beside);
@@ -143,6 +148,7 @@ namespace editor
         std::string mShownFile; // The path of what's dragged over the scene, or empty
         std::string mShownProblem; // Why it can't be added
         objects::Id mShown{};
+        std::uint64_t mMoment = 0;
         bool mIsForPlay = false;
     };
 

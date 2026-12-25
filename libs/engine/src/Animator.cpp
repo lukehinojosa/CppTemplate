@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "core/Assert.h"
+#include "core/Snapshot.h"
 #include "engine/Tools.h"
 
 namespace engine
@@ -555,5 +556,29 @@ namespace engine
         const float angle = std::acos(std::clamp(dot(facing, wanted), -1.0f, 1.0f));
         const float share = angle > most ? most / angle : 1.0f;
         turnBone(bone, slerp(identity(), fromTo(facing, wanted), share * strength));
+    }
+
+    void MoveSet::Part::keep(core::Snapshot& snapshot)
+    {
+        snapshot(animation, speed);
+    }
+
+    void MoveSet::keep(core::Snapshot& snapshot)
+    {
+        snapshot(name, parts);
+    }
+
+    void Animator::keep(core::Snapshot& snapshot)
+    {
+        int skeleton = mSkeletonId;
+        snapshot(skeleton, mName, mMissing, mPlayback, mSpeed, mSeconds, mFade, mFadeSeconds, mIsFinished, mHasStarted, mIsFresh, mIsFollowing, mIsSwitching);
+        snapshot(mSet, mClips, mWantedMove, mMove, mStep, mLayers, mPose, mOther, mBefore, mGiven, mSwitch, mBeforeSeconds, mInModel, mMoves);
+        CORE_ASSERT(mPose.size() == mInModel.size());
+        if (skeleton != mSkeletonId) // Its model has been read again since, so there can be other bones
+        {
+            CORE_ASSERT(snapshot.isPuttingBack());
+            mSkeletonId = 0;
+            refit();
+        }
     }
 }

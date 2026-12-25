@@ -38,6 +38,8 @@ namespace
             }
         }
 
+        void onKeep(core::Snapshot& snapshot) override { snapshot(mStart, mTime, mIsTaken); }
+
         void onFixedUpdate(float dt) override
         {
             CORE_ASSERT(dt > 0.0f);
@@ -127,6 +129,8 @@ namespace
             mUsual = pLight != nullptr ? pLight->intensity : 0.0f;
             mTime = std::abs(std::fmod(place.x * 5.0f + place.z * 3.0f, 60.0f));
         }
+
+        void onKeep(core::Snapshot& snapshot) override { snapshot(mUsual, mTime); }
 
         void onUpdate(float dt) override
         {

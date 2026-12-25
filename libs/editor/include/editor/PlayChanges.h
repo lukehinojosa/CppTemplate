@@ -38,6 +38,7 @@ namespace editor
         objects::Id component{}; // None when it's about the object itself
         std::string type{}; // Of that, such as "Light", or "Light:2" for the second
         std::string value{}; // Such as "intensity"
+        core::Data was{}; // Before that
         core::Data data{}; // What that was set to, or the whole component, or the place of what was moved
         std::vector<bool> parts{}; // Of a vector, those that were set, as the game can move an object along the others
         objects::Id parent{}; // What it's inside, for where it is
@@ -55,6 +56,8 @@ namespace editor
     [[nodiscard]] bool isKept(const objects::World& world, const PlayChange& change);
     // Why it can't be made there, or empty
     std::string findKeepProblem(const objects::World& world, const PlayChange& change);
+    // Whether a value is still what it was before it was changed, or anything else hasn't been done there
+    [[nodiscard]] bool isStillBefore(const objects::World& world, const PlayChange& change);
     // What a value would be there once it's kept
     core::Data findKeptValue(const objects::World& world, const PlayChange& change);
     core::Data readKeptValue(const objects::World& world, const PlayChange& change);

@@ -80,6 +80,9 @@ namespace objects
         // Lists what others can show and change by name alone, as visit() lists what's kept in files: values("health", mHealth,
         // { .full = 100.0, .isSaved = true }); See World::findValue(). When a name changes while it plays, call notePublished().
         virtual void publish(NamedValues& /*values*/) {}
+        // Lists what else it goes by while it plays, so that all of it is put back when the game is rewound: snapshot(mWaited,
+        // mStart); Anything but pointers, as those things may be made again. What visit() and publish() list is kept anyway.
+        virtual void onKeep(core::Snapshot& /*snapshot*/) {}
 
         // Only while the game plays, so never in the editor's own scene. Once, before its first step, when all the others are there.
         virtual void onStart() {}

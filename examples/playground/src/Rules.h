@@ -15,6 +15,7 @@ public:
 
     void visit(objects::Properties& values) override;
     void publish(objects::NamedValues& values) override;
+    void onKeep(core::Snapshot& snapshot) override { snapshot(mCoinsInAll); }
     void onUpdate(float dt) override;
     void onLightAround(engine::Lighting& lighting, engine::Vector3 eye) override;
 

@@ -29,6 +29,7 @@ namespace editor
             std::string key{}; // Steps with the same one, in a row, are one until close(), such as while a slider is dragged
             std::uint64_t number = 0; // Each later step of any history has a higher one. Given unless it has one already.
             bool isShared = false; // Another history has the other half of it, by the same number
+            std::uint64_t moment = 0; // The last one of the game's that had been kept by then
             std::vector<PlayChange> changes{}; // What it did by hand, when that was made in a game while it plays
         };
 
@@ -52,6 +53,8 @@ namespace editor
 
         // Has those of each step that's done, from the first
         void addChangesTo(PlayChanges& changes) const;
+        // Those of steps that a moment of the game doesn't have yet, in order
+        std::vector<PlayChange> listChangesSince(std::uint64_t moment) const;
 
         // Every description there is, of all but some objects, to be changed along with something outside the world
         std::vector<core::Data*> listData(const std::vector<objects::Id>& except = {});

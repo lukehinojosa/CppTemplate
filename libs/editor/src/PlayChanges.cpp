@@ -65,14 +65,6 @@ namespace editor
             return isEach;
         }
 
-        // Where an object is comes back slightly different after going through the world's axes
-        bool isSamePart(double before, double after, bool isRough)
-        {
-            const double least = isRough ? 0.0001 * std::max(1.0, std::abs(before)) : 0.0;
-            CORE_ASSERT(least >= 0.0);
-            return std::abs(after - before) <= least;
-        }
-
         void compareValue(PlayChange change, const Data& before, const Data& after, std::vector<PlayChange>& changes)
         {
             const bool isWhere = change.component.isNone() && isPlaceName(change.value);
@@ -96,6 +88,7 @@ namespace editor
                     change.parts.clear();
                 }
             }
+            change.was = before;
             change.data = after;
             changes.push_back(std::move(change));
         }

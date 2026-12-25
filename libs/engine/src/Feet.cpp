@@ -6,6 +6,7 @@
 #include <cyclone/cyclone.h>
 
 #include "core/Assert.h"
+#include "core/Snapshot.h"
 #include "engine/Animator.h"
 #include "engine/Conversions.h"
 #include "engine/Tools.h"
@@ -171,5 +172,16 @@ namespace engine
         const float lift = (animated.y - foot.restHeight) * scale;
         const float planted = std::clamp(1.0f - lift / mSettings.liftToFree, 0.0f, 1.0f);
         animator.turnBone(foot.bone, slerp(identity(), tilt, (angle > most ? most / angle : 1.0f) * planted * mStrength));
+    }
+
+    void Feet::Foot::keep(core::Snapshot& snapshot)
+    {
+        snapshot(name, bone, restHeight, height, normal, held, aside, isHeld);
+    }
+
+    void Feet::keep(core::Snapshot& snapshot)
+    {
+        snapshot(mFeet, mAnimated, mHips, mSkeletonId, mDrop, mStrength, mIsOn);
+        CORE_ASSERT(mDrop >= 0.0f || mStrength >= 0.0f);
     }
 }

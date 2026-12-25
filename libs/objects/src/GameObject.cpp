@@ -288,6 +288,6 @@ namespace objects
         addVector("position", { .help = "Counted from the object it's inside", .unit = "m", .isUsed = isPlaced }, mPosition, [this](engine::Vector3 value) { setPosition(value); });
         addVector("turn", { .help = "About x, then y, then z", .unit = "degrees", .isUsed = isPlaced }, mAngles, [this](engine::Vector3 value) { setAngles(value); });
         addVector("scale", { .help = "How many times as large it is along each side", .isUsed = isPlaced }, mScale, [this](engine::Vector3 value) { setScale(value); });
-        CORE_ASSERT(values.find("scale") != nullptr);
+        CORE_ASSERT(values.holds("scale"));
     }
 }

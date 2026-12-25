@@ -15,6 +15,7 @@
 namespace core
 {
     class Config;
+    class Snapshot;
 }
 
 namespace engine
@@ -117,6 +118,8 @@ namespace engine
         void update(float dt);
         // After everything solid, in onDraw3D()
         void draw(const View& view);
+        // Everything that's in the air, and what goes on, to be put back as it was
+        void keep(core::Snapshot& snapshot);
         std::size_t countParticles() const { return mParticles.size(); }
         // Where each one is, such as for a test
         Vector3 getParticle(std::size_t index) const { return mParticles[index].place; }
@@ -186,6 +189,7 @@ namespace engine
         std::minstd_rand mRandom{ 7 };
         std::size_t mMost;
         unsigned int mNextId = 1;
+        int mLooks = 0; // Goes up when any effect is replaced, which those in the air point at
         float mTime = 0.0f;
     };
 

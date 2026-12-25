@@ -146,6 +146,21 @@ namespace editor
         }
     }
 
+    std::vector<PlayChange> History::listChangesSince(std::uint64_t moment) const
+    {
+        std::vector<PlayChange> changes;
+        CORE_ASSERT(mDone <= mSteps.size());
+        for (std::size_t i = 0; i < mDone; i++)
+        {
+            if (mSteps[i].moment >= moment)
+            {
+                changes.insert(changes.end(), mSteps[i].changes.begin(), mSteps[i].changes.end());
+            }
+        }
+        CORE_ASSERT(changes.empty() || mDone > 0);
+        return changes;
+    }
+
     std::vector<core::Data*> History::listData(const std::vector<objects::Id>& except)
     {
         std::vector<core::Data*> list;

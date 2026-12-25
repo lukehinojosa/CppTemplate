@@ -109,6 +109,15 @@ void World::compareTriggers()
     CORE_ASSERT(wasInside.size() == inside.size());
 }
 
+void World::setInside(std::span<const TriggerTouch> touches)
+{
+    inside.assign(touches.begin(), touches.end());
+    compareTriggers();
+    entered.clear();
+    left.clear();
+    CORE_ASSERT(wasInside.size() == touches.size());
+}
+
 WorldHit World::castRay(const Vector3& from, const Vector3& direction, real furthest, const QueryFilter& filter) const
 {
     WorldHit best;

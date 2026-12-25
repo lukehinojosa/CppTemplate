@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "core/Assert.h"
+#include "core/Snapshot.h"
 
 namespace engine
 {
@@ -124,5 +125,11 @@ namespace engine
             pose[i].turn = normalize(toTurn(fade(offset.turn, share)) * pose[i].turn);
             pose[i].scale += fade(offset.scale, share);
         }
+    }
+
+    void PoseSwitch::keep(core::Snapshot& snapshot)
+    {
+        snapshot(mOffsets, mSeconds);
+        CORE_ASSERT(mSeconds >= 0.0f);
     }
 }

@@ -12,6 +12,11 @@
 #include "PoseSwitch.h"
 #include "Skeleton.h"
 
+namespace core
+{
+    class Snapshot;
+}
+
 namespace engine
 {
     // Animations for moving at different speeds, such as standing, walking and running, each with how fast it was made
@@ -22,10 +27,14 @@ namespace engine
         {
             std::string animation;
             Vector2 speed{}; // Right is +x and forward +y. At 0 it's for standing still, and takes its own time.
+
+            void keep(core::Snapshot& snapshot);
         };
 
         std::string name;
         std::vector<Part> parts;
+
+        void keep(core::Snapshot& snapshot);
     };
 
     // Plays an animated Model's animations by name, going smoothly from one into the next. Each character has its own, and
@@ -61,6 +70,8 @@ namespace engine
 
         // Once a frame, from onUpdate()
         void update(double dt);
+        // All of it but its events, to be put back as it was
+        void keep(core::Snapshot& snapshot);
         // 2 is twice as fast, and 0 holds still
         void setSpeed(float speed) { mSpeed = speed; }
         float getSpeed() const { return mSpeed; }

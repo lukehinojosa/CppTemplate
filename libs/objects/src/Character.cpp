@@ -65,6 +65,25 @@ namespace objects
         }
     }
 
+    void Character::onKeep(core::Snapshot& snapshot)
+    {
+        bool isIn = mIsIn;
+        cyclone::Character::State state = mpCharacter != nullptr ? mpCharacter->getState() : cyclone::Character::State();
+        Id ground = mpCharacter != nullptr ? getWorld().findSolid(mpCharacter->getGround()) : Id();
+        snapshot(isIn, state, ground);
+        if (snapshot.isPuttingBack() && mpCharacter != nullptr)
+        {
+            if (isIn != mIsIn)
+            {
+                isIn ? putIn() : takeOut();
+            }
+            mpCharacter->setState(state, getWorld().findCollider(ground));
+            CORE_ASSERT(mIsIn == isIn);
+        }
+        snapshot(mWanted, mShift, mLast, mNext, mShown, mFallSpeed);
+        CORE_ASSERT(std::isfinite(mShown.x + mShown.y + mShown.z));
+    }
+
     void Character::putIn()
     {
         CORE_ASSERT(!mIsIn);

@@ -8,6 +8,11 @@
 #include "Skeleton.h"
 #include "core/FixedVector.h"
 
+namespace core
+{
+    class Snapshot;
+}
+
 namespace engine
 {
     // What happened in the animations during an update, such as "footstep"
@@ -45,6 +50,7 @@ namespace engine
         void setStrength(float strength) { mSettings.strength = strength; }
         // The skeleton has changed, such as from its file being edited
         void refit(const Skeleton& skeleton);
+        void keep(core::Snapshot& snapshot);
 
     private:
         void sample(const Skeleton& skeleton);

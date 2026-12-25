@@ -379,6 +379,7 @@ const objects::AddComponent<Spinner> SPINNER;
 - Values can be numbers, flags, text, vectors, colours, enums with `.choices`, files with `.files`, lists of those, and an `objects::Reference<T>` to another object or component, which gives null once that has gone.
 - `onStart()` runs once when the game starts, or when it's added later, and `onStop()` before it goes. `onTouch()` tells both sides when something comes into or out of a trigger, including when it's deleted or turned off. `onKnock()` tells them when they run into each other, and how fast.
 - `onDraw2D()` draws over everything, such as how many coins there are.
+- `onKeep()` lists what else a component goes by, such as a timer, for when a game goes [back a few seconds](#going-back): `void onKeep(core::Snapshot& snapshot) override { snapshot(mTime, mIsOpen); }`. What `visit()` and `publish()` list is kept already. It can list numbers, text, vectors, `Reference`s, lists of those, and structs with a `keep()` of their own.
 - `getObject().get<T>()` finds a component beside it, and `getWorld()` everything else: `find("Barn/Lamp")`, `add()`, `copy()`, `remove()`, and `getPhysics()`. What's removed while components are running goes once they have.
 - `getWorld().addPrefab("assets/crate.prefab")` adds one of a [prefab](#the-editor), as the yard's `Dropper` does. A value with `{ .files = ".prefab" }` lets the Inspector say which.
 - `GameObject` and `Component` are both an `Object`, so each has an id that stays the same through saving, undo and playing.
@@ -844,7 +845,7 @@ On a computer, saving a file shows the change in the running game: models, level
 - **Project Settings** has the project's name and version, and everything in its [settings files](#what-a-game-starts-with), whose comments stay as they are. **Add Setting** lists the others that every game understands. The game has changes the next time it starts.
 - Games need no changes for it, and their own programs and players' copies have none of it. Each is also built as a library, in `games/` beside the editor, and they share one copy of the engine, `editor_engine`.
 - Each Play runs the game's `main()` again, so it has the newest settings from its files.
-- **Play** (Ctrl+P) starts the game in the Game window and stops it again, as often as you like. **Pause** (Ctrl+Shift+P) holds it, still drawn, and **Step** (Ctrl+Alt+P) moves it on by one fixed step. These work while the game has the keyboard too. Escape gives the mouse back from a game that locked it.
+- **Play** (Ctrl+P) starts the game in the Game window and stops it again, as often as you like. **Pause** (Ctrl+Shift+P) holds it, still drawn, and **Step** (Ctrl+Alt+P) moves it on by one fixed step. [Step Back](#going-back) goes the other way. These work while the game has the keyboard too. Escape gives the mouse back from a game that locked it.
 - The Game window can take a shape such as 16:9, or a size such as 1920x1080, which is shown smaller when there isn't room.
 - Drag a window by its tab to put it beside another, in a tab with it, or by itself. The Layout menu saves where everything is under a name. Layouts are files in `.editor/layouts`, which Git leaves out, and every project shares them.
 - Drag a tab past the editor's edge, such as onto a second monitor, and its window is one of its own, which others can be docked in as well. Right click a tab and choose **Take Out** for the same: it goes to another monitor if there is one. Drag it back to dock it again. Layouts remember windows outside too, by where they are on the desk. Everything has the size that suits the editor's own monitor, even on one Windows scales differently. Linux's Wayland doesn't let programs place their windows, so they stay inside there unless the editor is started with `SDL_VIDEO_DRIVER=x11`.
@@ -934,6 +935,19 @@ const editor::AddWindow<MusicWindow> ADDED;
 
 It docks and goes in layouts like the others, and comes and goes with its game. `onUpdate()` runs each frame even while it can't be seen, and `onSave()` and `onLoad()` keep what it should still know next time. Whatever the editor can do is a command, run by name from menus, shortcuts and buttons, so give a window's actions names the same way.
 
+### Going back
+
+While a game plays, the editor keeps its last 20 seconds. Pause it, and there's a slider along the bottom of its picture, like that of a video. Drag it to go back, look around in the Scene window and the Inspector, and change things. Press Pause again, and the game plays on from what's shown.
+
+- **Step Back** (Ctrl+Alt+O), beside Pause, goes back one moment at a time, and holds the game if it was running.
+- Everything about the objects comes back: where they are, their speeds, values and children, which ones there are, what's touching, the camera and the particles. So does the [Global scene](#the-global-scene).
+- What you changed by hand stays changed when you go back past it, unless the game had come to change the same thing. A lamp you made brighter is bright all along, and one you deleted stays gone. Undo it to be rid of it.
+- What came after is forgotten once the game plays on, and all of it when another scene starts.
+- A component's own members come back when it lists them in [`onKeep()`](#objects). One that has a timer and doesn't list it goes on from where the timer is now.
+- Sounds aren't kept, and neither is what a game holds outside its objects, such as in its `Game` or a `static` variable. A game that isn't made of objects can't go back.
+- Keeping it takes at most a tenth of the time and 256 MB. A game with very many objects has fewer moments each second for that, or fewer seconds. `editor status` says how long one takes.
+- A game can turn back time itself with an `objects::Rewinder`: `keep(world)` after each update, and `goTo(world, which)` between two.
+
 ### The command line
 
 `engine` tells the open editor what to do, for scripts, tests and AI agents. Everything in its menus is there, and so is every command a window adds, such as `engine music play` above. In the project's folder:
@@ -962,6 +976,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `asset place assets/crate.prefab` puts a file in the scene, and `asset rename` and `asset move` keep what names it right. `prefab make Lamp assets` makes a prefab of an object, and `prefab changes Lamp` says what one has changed.
 - `scene diff` says what changed in each scene since the last commit, such as `Barn/Lamp Light.intensity: 2.0 to 4.0`, or in one: `scene diff examples/yard/assets/yard.scene`. A commit or another file after that is what to compare with. It needs no editor. `scene conflicts` and `scene settle 2 there` settle what [two people changed](#working-together).
 - `play changes` lists what was changed by hand while the game played, and once it has stopped `play keep 2`, `play keep 1,3` or `play keep all` puts that in the scene. `play forget` takes changes off the list.
+- `play rewind 2` holds the game as it was two seconds earlier, `play rewind --to 5` five seconds before the newest moment, `play forward 1` goes forward again, and `play step_back` goes back by one moment. Each says how far back that is and how much is kept, as `editor status` does. `capture game` then shows what happened there.
 - `play start --paused`, which holds the game after its first frame, and then `play step --count 60` moves a game on by exactly as much each time.
 
 | Exit code | Meaning |

@@ -11,6 +11,7 @@
 #include "GltfFile.h"
 #include "LevelReader.h"
 #include "core/Assert.h"
+#include "core/Snapshot.h"
 #include "engine/Blockers.h"
 #include "engine/Conversions.h"
 #include "engine/Frustum.h"
@@ -347,6 +348,25 @@ namespace engine
                 object.pBody->setAngularVelocity(cyclone::Vector3(0, 0, 0));
             }
             object.isCarried = false;
+        }
+    }
+
+    void Level::keep(core::Snapshot& snapshot)
+    {
+        std::size_t count = mObjects.size();
+        snapshot(count);
+        if (count != mObjects.size()) // Its file has been read again since
+        {
+            CORE_ASSERT(snapshot.isPuttingBack());
+            return;
+        }
+        for (LevelObject& object : mObjects)
+        {
+            snapshot(object.isHidden, object.place);
+            if (object.pBody != nullptr)
+            {
+                snapshot(*object.pBody, object.lastPosition, object.nextPosition, object.lastTurn, object.nextTurn, object.isCarried);
+            }
         }
     }
 

@@ -7,6 +7,11 @@
 #include "Math.h"
 #include "Picking.h"
 
+namespace core
+{
+    class Snapshot;
+}
+
 namespace cyclone
 {
     class World;
@@ -35,6 +40,9 @@ namespace engine
     class Feet
     {
     public:
+        // Where they are, but not their settings, to be put back as it was
+        void keep(core::Snapshot& snapshot);
+
         // Finds the ground on the way from one place to another, in the world
         using FindGround = std::function<RayHit(Vector3 from, Vector3 to)>;
 
@@ -61,6 +69,8 @@ namespace engine
             Vector3 held{}; // Where it came down, in the world
             Vector3 aside{}; // How far that is from where the animation has it
             bool isHeld = false;
+
+            void keep(core::Snapshot& snapshot);
         };
 
         void findBones(const Skeleton& skeleton);

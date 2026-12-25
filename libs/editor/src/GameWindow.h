@@ -41,6 +41,8 @@ namespace editor
         void drawPicture(const Player& player);
         // Instead of a picture while there's no game: what's being waited for, or the projects to choose from
         void drawChoices();
+        // Goes back and forth through what a held game did
+        void useStrip(const Player& player, const ImVec2& from, const ImVec2& to);
         // Before it plays, what's on canvases can be chosen and dragged
         void useCanvases(const ImVec2& from, const ImVec2& to);
         void dragElement(const objects::GameObject& chosen, engine::Vector2 by);

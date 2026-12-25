@@ -38,6 +38,23 @@ namespace cyclone
         void addTo(World& world);
         void removeFrom(World& world);
 
+        // All that changes as they go about, but for what they stand on, to be put back later
+        struct State
+        {
+            RigidBody body;
+            Vector3 feet;
+            Vector3 velocity;
+            Vector3 groundNormal;
+            real height = 0;
+            real jumpWanted = 0;
+            real sinceGround = 0;
+            bool onGround = false;
+            bool landed = false;
+        };
+        State getState() const { return { body, feet, velocity, groundNormal, settings.height, jumpWanted, sinceGround, onGround, landed }; }
+        // With what they stood on then, or null
+        void setState(const State& state, Collider* pStoodOn);
+
         // Straight there, standing still
         void setFeet(const Vector3& feet);
         Vector3 getFeet() const { return feet; }

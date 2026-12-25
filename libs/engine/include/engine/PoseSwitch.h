@@ -5,6 +5,11 @@
 
 #include "Skeleton.h"
 
+namespace core
+{
+    class Snapshot;
+}
+
 namespace engine
 {
     // Goes from one way of moving to another without a jump or a pause: the new one starts at once, and what was different
@@ -23,6 +28,7 @@ namespace engine
         // Adds what's left of the old one to the new one's pose, so long after the switch
         void apply(float seconds, std::span<BonePlace> pose) const;
         float getSeconds() const { return mSeconds; }
+        void keep(core::Snapshot& snapshot);
 
     private:
         // For a bone's place, its turn as an axis times an angle, or its size

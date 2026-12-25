@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "core/Assert.h"
+#include "core/Snapshot.h"
 
 namespace engine
 {
@@ -150,5 +151,12 @@ namespace engine
                 pose[i] = mix(pose[i], wanted, amount);
             }
         }
+    }
+
+    void AnimationLayer::keep(core::Snapshot& snapshot)
+    {
+        snapshot(mName, mSettings.fromBone, mSettings.kind, mSettings.playback, mSettings.fadeSeconds, mSettings.strength, mSettings.speed);
+        snapshot(mAnimation, mIsWanted, mSeconds, mAmount, mFadeSeconds, mChange, mHasBone, mPose, mStart, mFrom);
+        CORE_ASSERT(mSeconds >= 0.0f);
     }
 }

@@ -103,6 +103,34 @@ namespace objects
         CORE_ASSERT(mpCollider != nullptr);
     }
 
+    void Body::onKeep(core::Snapshot& snapshot)
+    {
+        bool isIn = mIsIn;
+        bool hasBody = mpBody != nullptr;
+        cyclone::RigidBody body = hasBody ? *mpBody : cyclone::RigidBody();
+        snapshot(isIn, hasBody);
+        if (snapshot.isPuttingBack() && mpCollider != nullptr && isIn != mIsIn)
+        {
+            isIn ? putIn() : takeOut();
+        }
+        if (hasBody)
+        {
+            snapshot(body);
+        }
+        snapshot(mPosition, mTurn, mLastPosition, mNextPosition, mLastTurn, mNextTurn, mStartVelocity, mLastOwn, mNextOwn, mShown, mNextAngles);
+        if (!snapshot.isPuttingBack() || mpCollider == nullptr)
+        {
+            return;
+        }
+        if (hasBody && CORE_ASSERT(mpBody != nullptr))
+        {
+            *mpBody = body;
+        }
+        placeStill();
+        moveEcho();
+        CORE_ASSERT(mIsIn == isIn);
+    }
+
     void Body::build()
     {
         const GameObject& object = getObject();

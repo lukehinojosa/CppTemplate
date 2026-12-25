@@ -20,6 +20,8 @@ namespace editor
     // By its Id, or how many there are when it has none
     std::size_t findEntry(const core::Data& components, const std::string& id);
 
+    // Where an object is comes back slightly different after going through the world's axes, so that's compared roughly
+    [[nodiscard]] bool isSamePart(double before, double after, bool isRough);
     // The value as it is now, with those parts that were changed
     core::Data mergeParts(const core::Data& now, const PlayChange& change);
     void changeComponent(core::Data& component, const PlayChange& change);

@@ -55,6 +55,10 @@ namespace editor
         data.set("building", mBuilder.isBuilding());
         data.set("waiting", mBuild.isWaiting);
         data.set("state", getName(mPlayer.getState()));
+        if (mPlayer.canRewind())
+        {
+            data.set("rewind", describeRewind());
+        }
         data.set("scene", mPlayer.isPlaying() ? mPlayer.getGame().getSceneName() : std::string());
         data.set("open", mScene.getPath());
         data.set("global", mGlobal.getPath());
@@ -154,6 +158,7 @@ namespace editor
                         .canRun = canPlay,
                         .isOn = isPlaying });
         addPauseCommands();
+        addRewindCommands();
         CORE_ASSERT(mCommands.find("play start") != nullptr);
         CORE_ASSERT(mCommands.find("play step") != nullptr);
     }

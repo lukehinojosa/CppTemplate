@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -15,6 +16,7 @@
 #include <objects/World.h>
 
 #include "Look.h"
+#include "RewindStrip.h"
 #include "editor/Editor.h"
 
 namespace editor
@@ -281,6 +283,7 @@ namespace editor
         CORE_ASSERT(mArea.scale >= 1.0f);
         ImGui::SetCursorScreenPos(from);
         const ImGuiButtonFlags anyButton = ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle;
+        ImGui::SetNextItemAllowOverlap(); // For the strip
         ImGui::InvisibleButton("##game", { std::max(1.0f, to.x - from.x), std::max(1.0f, to.y - from.y) }, anyButton);
         const bool isUsed = ImGui::IsItemHovered() || ImGui::IsItemActive();
         if (ImGui::IsItemActivated())
@@ -297,6 +300,23 @@ namespace editor
         if (mShowsFacts && player.isPlaying() && player.getGame().isStarted())
         {
             drawFacts(player, from);
+        }
+        if (player.isPaused() && player.canRewind())
+        {
+            useStrip(player, from, to);
+        }
+    }
+
+    void GameWindow::useStrip(const Player& player, const ImVec2& from, const ImVec2& to)
+    {
+        CORE_ASSERT(player.canRewind());
+        const std::optional<std::size_t> moment = drawRewindStrip(player.getRewinder(), from, to);
+        if (moment.has_value())
+        {
+            CORE_ASSERT(*moment < player.getRewinder().getCount());
+            core::Data given = core::Data::makeGroup();
+            given.set("to", player.getRewinder().getSecondsBack(*moment));
+            getEditor().use("play rewind", given);
         }
     }
 

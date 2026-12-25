@@ -80,6 +80,26 @@ void Character::launch(const Vector3& velocityChange)
     }
 }
 
+void Character::setState(const State& state, Collider* pStoodOn)
+{
+    if (!CORE_ASSERT(state.height >= 2 * settings.radius) || !CORE_ASSERT(isFinite(state.feet)))
+    {
+        return;
+    }
+    body = state.body;
+    feet = state.feet;
+    velocity = state.velocity;
+    groundNormal = state.groundNormal;
+    settings.height = state.height;
+    collider.halfHeight = state.height / 2 - settings.radius;
+    jumpWanted = state.jumpWanted;
+    sinceGround = state.sinceGround;
+    onGround = state.onGround;
+    landed = state.landed;
+    pGround = pStoodOn;
+    placeBody();
+}
+
 bool Character::setHeight(const World& world, real height)
 {
     if (!CORE_ASSERT(height >= 2 * settings.radius))

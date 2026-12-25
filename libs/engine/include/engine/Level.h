@@ -14,6 +14,11 @@
 #include "Picking.h"
 #include "WatchedFiles.h"
 
+namespace core
+{
+    class Snapshot;
+}
+
 namespace engine
 {
     class Blockers;
@@ -112,6 +117,8 @@ namespace engine
         void afterStep();
         // Once a frame, with onUpdate()'s alpha: works out where moving things are between steps
         void update(float alpha);
+        // How its loose things move, to be put back as it was
+        void keep(core::Snapshot& snapshot);
 
         // Takes an object with the property "moves" to a place, along with whoever stands on it. Call it every fixed step,
         // before moving characters and runPhysics(), as without it the object stays where it is.

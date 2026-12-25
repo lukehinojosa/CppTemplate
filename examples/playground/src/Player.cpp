@@ -62,6 +62,13 @@ void Player::publish(objects::NamedValues& values)
     values("needs_help", mNeedsHelp, { .help = "Whether they have a keyboard and haven't clicked to look around" });
 }
 
+void Player::onKeep(core::Snapshot& snapshot)
+{
+    snapshot(mInPlay, mAnimator, mFeetOnGround, mFollow, mShake, mWishes, mWantsJump);
+    snapshot(mRoomMove, mHeadInSpace, mFacing, mIsSeen, mHasTurned);
+    CORE_ASSERT(std::isfinite(mFacing));
+}
+
 objects::Character& Player::getCharacter() const
 {
     objects::Character* pCharacter = getObject().get<objects::Character>();

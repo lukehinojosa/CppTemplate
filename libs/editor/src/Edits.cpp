@@ -106,6 +106,7 @@ namespace editor
         {
             CORE_ASSERT(mpWorld != nullptr);
             step.changes = findPlayChanges(*mpWorld, step.before, step.after);
+            step.moment = mMoment;
         }
         if (mpBeside != nullptr)
         {
@@ -113,6 +114,27 @@ namespace editor
         }
         mHistory.add(std::move(step));
         CORE_ASSERT(mHistory.getRedo() == nullptr);
+    }
+
+    std::size_t Edits::putChangesBack(std::uint64_t moment)
+    {
+        CORE_ASSERT(mIsForPlay);
+        std::size_t count = 0;
+        letGo();
+        if (mpWorld == nullptr)
+        {
+            return count;
+        }
+        for (const PlayChange& change : mHistory.listChangesSince(moment))
+        {
+            if (change.scene == mpWorld->getFile() && findKeepProblem(*mpWorld, change).empty() && isStillBefore(*mpWorld, change))
+            {
+                keepChange(*mpWorld, change);
+                count++;
+            }
+        }
+        CORE_ASSERT(mpWorld->isPlaying() || count == 0);
+        return count;
     }
 
     void Edits::takeChoice()

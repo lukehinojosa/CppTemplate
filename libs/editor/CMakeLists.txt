@@ -58,6 +58,8 @@ add_library(editor_parts STATIC
     src/ProjectFiles.cpp
     src/ProjectSettings.cpp
     src/ProjectWindow.cpp
+    src/RewindCommands.cpp
+    src/RewindStrip.cpp
     src/Projects.cpp
     src/SceneCamera.cpp
     src/SceneCheck.cpp

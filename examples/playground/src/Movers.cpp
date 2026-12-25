@@ -67,6 +67,7 @@ namespace
         }
 
         void onStart() override { mStart = getObject().getPosition(); }
+        void onKeep(core::Snapshot& snapshot) override { snapshot(mStart, mTime); }
 
         void onFixedUpdate(float dt) override
         {
@@ -104,6 +105,7 @@ namespace
         }
 
         void onStart() override { mShut = getObject().getPosition(); }
+        void onKeep(core::Snapshot& snapshot) override { snapshot(mShut, mOpen, mIsWanted); }
 
         void onFixedUpdate(float dt) override
         {
@@ -138,6 +140,7 @@ namespace
         static constexpr const char* TYPE = "DoorArea";
 
         void visit(objects::Properties& values) override { values("door", mDoor, { .help = "What it opens" }); }
+        void onKeep(core::Snapshot& snapshot) override { snapshot(mInside); }
 
         void onTouch(objects::GameObject& other, objects::Touch touch) override
         {

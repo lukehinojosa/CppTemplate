@@ -34,7 +34,7 @@ namespace objects
         values("sound", sound, { .help = "One of the game's in place of the theme's, or none" });
         values("usableWhile", usableWhile, hintValue(USABLE));
         Element::visit(values);
-        CORE_ASSERT(values.find("style") != nullptr);
+        CORE_ASSERT(values.holds("style"));
     }
 
     ui::Id Button::make(ui::Canvas& kit)
@@ -117,7 +117,7 @@ namespace objects
         values("unit", range.unit, { .help = "Shown after the number" });
         values("usableWhile", usableWhile, hintValue(USABLE));
         Element::visit(values);
-        CORE_ASSERT(values.find("style") != nullptr);
+        CORE_ASSERT(values.holds("style"));
     }
 
     ui::Id Slider::make(ui::Canvas& kit)
@@ -155,7 +155,7 @@ namespace objects
         values("yes", isYes, { .help = "To start with", .isUsed = tiedTo.empty() });
         values("usableWhile", usableWhile, hintValue(USABLE));
         Element::visit(values);
-        CORE_ASSERT(values.find("style") != nullptr);
+        CORE_ASSERT(values.holds("style"));
     }
 
     ui::Id Switch::make(ui::Canvas& kit)
@@ -184,7 +184,7 @@ namespace objects
         values("choice", choice, { .help = "To start with, counted from 0", .least = 0.0, .isUsed = tiedTo.empty() });
         values("usableWhile", usableWhile, hintValue(USABLE));
         Element::visit(values);
-        CORE_ASSERT(values.find("style") != nullptr);
+        CORE_ASSERT(values.holds("style"));
     }
 
     ui::Id Picker::make(ui::Canvas& kit)
@@ -248,7 +248,7 @@ namespace objects
         values("secret", isSecret, { .help = "Shows stars, as for a password" });
         values("usableWhile", usableWhile, hintValue(USABLE));
         Element::visit(values);
-        CORE_ASSERT(values.find("style") != nullptr);
+        CORE_ASSERT(values.holds("style"));
     }
 
     ui::Id TextBox::make(ui::Canvas& kit)

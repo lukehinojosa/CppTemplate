@@ -53,6 +53,21 @@ namespace objects
         CORE_ASSERT(mOwners.size() <= mSolids.size());
     }
 
+    Id World::findSolid(const cyclone::Collider* pCollider) const
+    {
+        const auto it = mOwners.find(pCollider);
+        CORE_ASSERT(it == mOwners.end() || it->second != nullptr);
+        return it != mOwners.end() ? it->second->getId() : Id();
+    }
+
+    cyclone::Collider* World::findCollider(Id solid) const
+    {
+        const auto isIts = [this, solid](const cyclone::Collider* pCollider) { return findSolid(pCollider) == solid; };
+        const auto it = !solid.isNone() ? std::find_if(mPhysics.colliders.begin(), mPhysics.colliders.end(), isIts) : mPhysics.colliders.end();
+        CORE_ASSERT(it == mPhysics.colliders.end() || *it != nullptr);
+        return it != mPhysics.colliders.end() ? *it : nullptr;
+    }
+
     void World::tell(cyclone::Collider* pOne, cyclone::Collider* pOther, Touch touch) const
     {
         CORE_ASSERT(pOne != nullptr);
@@ -158,7 +173,7 @@ namespace objects
 
     void World::tellGone(const cyclone::Collider& collider)
     {
-        if (!mIsPlaying)
+        if (!mIsPlaying || mIsGoingBack)
         {
             return;
         }

@@ -325,6 +325,10 @@ namespace editor
 
         // In PlayChangeCommands.cpp
         void addPlayChangeCommands();
+        void addRewindCommands();
+        // After the player has gone to another moment: does again what was changed by hand since, and says where it is
+        core::Data finishRewind();
+        core::Data describeRewind() const;
         // Keeps what was changed in a world that the game is about to let go of
         void notePlayChanges(const Edits& edits);
         // Leaves out what's the same in the scene, such as a value that was put back, before any are kept

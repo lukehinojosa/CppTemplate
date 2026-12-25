@@ -10,6 +10,7 @@
 
 #include "EffectPictures.h"
 #include "core/Assert.h"
+#include "core/Snapshot.h"
 #include "engine/DrawSettings.h"
 #include "engine/View.h"
 #include "engine/Wind.h"
@@ -54,6 +55,7 @@ namespace engine
         std::vector<ParticleSettings>& ours = mEffects[name].layers;
         if (ours.size() != layers.size())
         {
+            mLooks++;
             // Particles point at their settings, which are about to move
             const ParticleSettings* pFirst = ours.data();
             const std::less<> before;
@@ -116,6 +118,20 @@ namespace engine
     {
         mParticles.clear();
         mSources.clear();
+    }
+
+    void Effects::keep(core::Snapshot& snapshot)
+    {
+        int looks = mLooks;
+        snapshot(looks);
+        if (looks != mLooks) // What was in the air then points at settings that have moved
+        {
+            CORE_ASSERT(snapshot.isPuttingBack());
+            clear();
+            return;
+        }
+        snapshot(mParticles, mSources, mRandom, mNextId, mTime);
+        CORE_ASSERT(mParticles.size() <= mMost);
     }
 
     unsigned int Effects::begin(const std::string& name, Vector3 place, Vector3 direction, float scale, bool isLasting)

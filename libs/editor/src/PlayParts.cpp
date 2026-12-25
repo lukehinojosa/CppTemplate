@@ -1,6 +1,7 @@
 #include "PlayParts.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include <core/Assert.h>
@@ -137,6 +138,13 @@ namespace editor
         return components.getCount();
     }
 
+    bool isSamePart(double before, double after, bool isRough)
+    {
+        const double least = isRough ? 0.0001 * std::max(1.0, std::abs(before)) : 0.0;
+        CORE_ASSERT(least >= 0.0);
+        return std::abs(after - before) <= least;
+    }
+
     Data mergeParts(const Data& now, const PlayChange& change)
     {
         if (change.parts.empty() || now.getCount() != change.parts.size())
@@ -255,6 +263,29 @@ namespace editor
         }
         const Data now = readKeptValue(world, change);
         return findKeepProblem(world, change).empty() && now.write(false) == mergeParts(now, change).write(false);
+    }
+
+    bool isStillBefore(const World& world, const PlayChange& change)
+    {
+        if (change.kind != Kind::VALUE)
+        {
+            return !isKept(world, change);
+        }
+        const Data now = readKeptValue(world, change);
+        const bool isWhere = change.component.isNone() && isPlaceName(change.value);
+        CORE_ASSERT(!change.value.empty());
+        if (!change.was.isList() || now.getCount() != change.was.getCount() || (change.parts.empty() && !isWhere))
+        {
+            return now.write(false) == change.was.write(false);
+        }
+        bool isSame = true;
+        for (std::size_t i = 0; i < now.getCount(); i++)
+        {
+            const bool isIts = change.parts.size() <= i || change.parts[i];
+            isSame = isSame && (!isIts || isSamePart(change.was.at(i).getNumber(), now.at(i).getNumber(), isWhere));
+        }
+        CORE_ASSERT(change.parts.empty() || change.parts.size() == now.getCount());
+        return isSame;
     }
 
     std::string findKeepProblem(const World& world, const PlayChange& change)

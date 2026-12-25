@@ -5,6 +5,7 @@
 
 #include <engine/GameHost.h>
 #include <engine/HostedGame.h>
+#include <objects/Rewinder.h>
 
 namespace editor
 {
@@ -35,6 +36,14 @@ namespace editor
         [[nodiscard]] bool isStepping() const { return mStepsDue > 0; }
         void setMuted(bool isMuted);
 
+        // Whether the scene that's playing is made of objects, and some of what they did is kept
+        [[nodiscard]] bool canRewind() const;
+        // Holds the game as it was so many seconds before the newest moment there is, or by so many moments from what's
+        // shown, such as -1 for the one before. Once it carries on, it does from there. Only when it can.
+        void rewindTo(double secondsBack);
+        void rewindBy(int moments);
+        const objects::Rewinder& getRewinder() const { return mRewinder; }
+
         // What to show while nothing plays, or null for nothing
         void setPreview(engine::GameMaker makePreview);
         // It's only drawn again for a moment after this, as nothing in it moves
@@ -57,10 +66,13 @@ namespace editor
     private:
         void updatePreview(const engine::GameArea& area);
         void stopPreview();
+        void keepMoment(engine::GameFlow flow);
+        void prepareRewind();
 
         GameFinder mFindGame;
         engine::GameMaker mMakePreview;
         engine::HostedGame mGame;
+        objects::Rewinder mRewinder;
         State mState = State::STOPPED;
         int mFramesToStart = 0;
         int mStepsDue = 0;

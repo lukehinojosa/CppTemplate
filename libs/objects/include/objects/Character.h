@@ -46,6 +46,7 @@ namespace objects
         const cyclone::RigidBody* getRigidBody() const;
 
         void visit(Properties& values) override;
+        void onKeep(core::Snapshot& snapshot) override;
         void onChanged() override;
         void onStart() override;
         void onStop() override;

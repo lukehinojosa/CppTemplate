@@ -89,6 +89,18 @@ namespace objects
         }
     }
 
+    void Level::onKeep(core::Snapshot& snapshot)
+    {
+        bool isIn = mIsIn;
+        snapshot(isIn);
+        if (snapshot.isPuttingBack() && mIsRunning && isIn != mIsIn)
+        {
+            isIn ? putIn() : takeOut();
+        }
+        CORE_ASSERT(isIn == mIsIn || !mIsRunning);
+        mLevel.keep(snapshot);
+    }
+
     void Level::putIn()
     {
         CORE_ASSERT(!mIsIn);

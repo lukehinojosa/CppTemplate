@@ -105,6 +105,8 @@ namespace cyclone
         std::span<const TriggerTouch> getEntered() const { return entered; }
         std::span<const TriggerTouch> getLeft() const { return left; }
         std::span<const TriggerTouch> getInside() const { return inside; }
+        // After putting things back where they were, so that the next step tells what has changed since then
+        void setInside(std::span<const TriggerTouch> touches);
 
         // Takes a collider out, and out of every trigger without saying it left. Use it before deleting one.
         void removeCollider(const Collider& collider);

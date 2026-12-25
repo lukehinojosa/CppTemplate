@@ -39,12 +39,19 @@ namespace objects
     {
     public:
         explicit NamedValues(Component& owner) : mpOwner(&owner) {}
+        // As with Properties
+        NamedValues(Component& owner, core::Snapshot& snapshot) : mpOwner(&owner), mpSnapshot(&snapshot) {}
 
         // Without a name it isn't published
         template<typename T> void operator()(std::string_view name, T& value, const Publishing& about = {})
         {
             if (name.empty())
             {
+                return;
+            }
+            if (mpSnapshot != nullptr)
+            {
+                mpSnapshot->add(value);
                 return;
             }
             Properties one;
@@ -59,6 +66,7 @@ namespace objects
 
     private:
         Component* mpOwner;
+        core::Snapshot* mpSnapshot = nullptr;
         std::vector<NamedValue> mList;
     };
 

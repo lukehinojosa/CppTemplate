@@ -31,6 +31,8 @@ namespace objects
         CORE_ASSERT(mCalls == 0);
         mIsPlaying = true;
         mHasNew = true;
+        mStarts++;
+        mPlayedSeconds = 0.0;
     }
 
     void World::setGlobal(World* pGlobal)
@@ -180,6 +182,7 @@ namespace objects
         tellKnocks();
         mCalls--;
         sweep();
+        mPlayedSeconds += (double)dt;
         CORE_ASSERT(mCalls >= 0);
     }
 

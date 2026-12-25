@@ -64,6 +64,7 @@ namespace objects
         const cyclone::Collider* getCollider() const { return mpCollider.get(); }
 
         void visit(Properties& values) override;
+        void onKeep(core::Snapshot& snapshot) override;
         void onChanged() override;
         void onStart() override;
         void onStop() override;

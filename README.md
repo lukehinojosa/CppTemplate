@@ -935,6 +935,17 @@ const editor::AddWindow<MusicWindow> ADDED;
 
 It docks and goes in layouts like the others, and comes and goes with its game. `onUpdate()` runs each frame even while it can't be seen, and `onSave()` and `onLoad()` keep what it should still know next time. Whatever the editor can do is a command, run by name from menus, shortcuts and buttons, so give a window's actions names the same way.
 
+### Searching
+
+**Ctrl+K**, or the magnifying glass beside the hammer, opens one search for commands, objects and files, from anywhere, even while the game has the keyboard. Type some of a name, choose with the arrow keys and press Enter, or click.
+
+- Words go in any order, and capitals don't matter. The start of a word fits best, and the first letters of a name's words do too, so `sb` finds Step Back.
+- An object is found by its name, its components and what it's inside, in the scene and the Global scene, or in the game while it plays. Enter chooses it and goes to it in the Scene window. Ctrl+Enter only chooses it.
+- A scene or a prefab opens in the editor, and any other file in the computer's own program for it. Ctrl+Enter shows it in the Project window instead.
+- Commands include the menus with their shortcuts, windows, layouts, and whatever a game's own windows add. Grey ones can't be used at the moment.
+- What's on the command line can be typed out here too, such as `object set Lamp Light.intensity 4`, and it answers below. Names with spaces go in quotes.
+- Tab shows only commands, objects or files. With nothing typed, what you used last is there.
+
 ### Going back
 
 While a game plays, the editor keeps its last 20 seconds. Pause it, and there's a slider along the bottom of its picture, like that of a video. Drag it to go back, look around in the Scene window and the Inspector, and change things. Press Pause again, and the game plays on from what's shown.
@@ -972,6 +983,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `object add Score --parent Global` adds something that's there in every scene, `object move Lamp Global` makes something so, and `Global:Score` is its name wherever one is asked for. `scene global` says which file they're in.
 - `value list` has everything that's [published by name](#named-values), and what's saved. `value set coins 9` changes one in the game while it plays, or what's saved while it's stopped, and `value forget --all` has the game start as if it had never been played.
 - `settings list` has everything the game starts with, and `settings set graphics.quality medium` changes one. `component new DoorBell` writes a new component, and `package make web` a package.
+- `search find lamp` lists the commands, objects and files that [fit](#searching), the best first. `--kind object` has only those, and `--count 50` more of them.
 - `window float Console` takes a window out, and `--left 2000 --top 100 --width 900 --height 600` says where to, in pixels from the editor's corner. `window list` says which are outside.
 - `asset place assets/crate.prefab` puts a file in the scene, and `asset rename` and `asset move` keep what names it right. `prefab make Lamp assets` makes a prefab of an object, and `prefab changes Lamp` says what one has changed.
 - `scene diff` says what changed in each scene since the last commit, such as `Barn/Lamp Light.intensity: 2.0 to 4.0`, or in one: `scene diff examples/yard/assets/yard.scene`. A commit or another file after that is what to compare with. It needs no editor. `scene conflicts` and `scene settle 2 there` settle what [two people changed](#working-together).

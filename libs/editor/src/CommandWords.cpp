@@ -65,18 +65,6 @@ namespace editor
             return text;
         }
 
-        // Such as "layout save <name>", with what can be left out in brackets
-        std::string writeUse(const Command& command)
-        {
-            CORE_ASSERT(!command.name.empty());
-            std::string text = command.name;
-            for (const Argument& argument : command.arguments)
-            {
-                text += argument.isNeeded ? " <" + argument.name + ">" : " [" + argument.name + "]";
-            }
-            return text;
-        }
-
         core::Data listArguments(const Command& command)
         {
             constexpr std::array<const char*, 5> KINDS = { "text", "whole", "number", "flag", "path" };
@@ -181,6 +169,43 @@ namespace editor
             core::Data mGiven = core::Data::makeGroup();
             std::string mProblem;
         };
+    }
+
+    // What can be left out is in brackets
+    std::string writeUse(const Command& command)
+    {
+        CORE_ASSERT(!command.name.empty());
+        std::string text = command.name;
+        for (const Argument& argument : command.arguments)
+        {
+            CORE_ASSERT(!argument.name.empty());
+            text += argument.isNeeded ? " <" + argument.name + ">" : " [" + argument.name + "]";
+        }
+        return text;
+    }
+
+    std::vector<std::string> splitWords(std::string_view line)
+    {
+        std::vector<std::string> words;
+        bool isInQuotes = false;
+        bool isInWord = false;
+        for (const char letter : line)
+        {
+            const bool isGap = !isInQuotes && (letter == ' ' || letter == '\t');
+            if (!isGap && !isInWord)
+            {
+                words.emplace_back();
+            }
+            isInWord = !isGap;
+            isInQuotes = letter == '"' ? !isInQuotes : isInQuotes;
+            if (!isGap && letter != '"')
+            {
+                words.back() += letter;
+            }
+        }
+        CORE_ASSERT(words.size() <= line.size());
+        CORE_ASSERT(!isInWord || !words.empty());
+        return words;
     }
 
     core::Result<Order> Commands::read(const std::vector<std::string>& words, const std::string& folder) const

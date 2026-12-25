@@ -35,6 +35,7 @@ add_library(editor_parts STATIC
     src/GlobalCommands.cpp
     src/HierarchyWindow.cpp
     src/History.cpp
+    src/Icons.cpp
     src/InspectorWindow.cpp
     src/Layouts.cpp
     src/Listener.cpp
@@ -60,6 +61,9 @@ add_library(editor_parts STATIC
     src/ProjectWindow.cpp
     src/RewindCommands.cpp
     src/RewindStrip.cpp
+    src/Search.cpp
+    src/SearchBox.cpp
+    src/SearchCommands.cpp
     src/Projects.cpp
     src/SceneCamera.cpp
     src/SceneCheck.cpp

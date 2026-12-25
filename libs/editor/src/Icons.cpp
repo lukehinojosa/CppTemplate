@@ -1,0 +1,59 @@
+#include "Icons.h"
+
+#include <algorithm>
+#include <array>
+#include <utility>
+
+#include <IconsFontAwesome6.h>
+
+#include <core/Assert.h>
+#include <objects/GameObject.h>
+
+#include "Files.h"
+
+namespace editor
+{
+    namespace
+    {
+        struct Sort
+        {
+            const char* pEndings;
+            FileIcon icon;
+        };
+
+        constexpr std::array<Sort, 9> SORTS = { {
+            { ".prefab", { ICON_FA_CUBE, IM_COL32(120, 175, 245, 255) } },
+            { ".scene", { ICON_FA_MOUNTAIN_SUN, IM_COL32(230, 230, 235, 255) } },
+            { ".glb .obj .gltf .fbx", { ICON_FA_CUBES, IM_COL32(200, 205, 212, 255) } },
+            { ".png .jpg .bmp .gif .qoi .dds .hdr .aseprite", { ICON_FA_IMAGE, IM_COL32(150, 205, 150, 255) } },
+            { ".wav .ogg .mp3 .qoa .mid .midi", { ICON_FA_MUSIC, IM_COL32(240, 185, 95, 255) } },
+            { ".ttf .otf", { ICON_FA_FONT, IM_COL32(210, 170, 225, 255) } },
+            { ".cpp .h .hlsl .hlsli .glsl .cmake .py", { ICON_FA_FILE_CODE, IM_COL32(140, 200, 215, 255) } },
+            { ".txt .md .json .yaml .yml .csv .project", { ICON_FA_FILE_LINES, IM_COL32(190, 192, 196, 255) } },
+            { "", { ICON_FA_FILE, IM_COL32(150, 152, 158, 255) } },
+        } };
+        constexpr ImU32 FOLDER_COLOR = IM_COL32(205, 180, 120, 255);
+    }
+
+    const char* getObjectIcon(const objects::GameObject& object)
+    {
+        constexpr std::array<std::pair<const char*, const char*>, 20> ICONS = { { { "Canvas", ICON_FA_DISPLAY }, { "Panel", ICON_FA_TABLE_COLUMNS }, { "Text", ICON_FA_FONT }, { "Picture", ICON_FA_IMAGE }, { "Bar", ICON_FA_BATTERY_HALF }, { "Space", ICON_FA_ARROWS_LEFT_RIGHT }, { "Button", ICON_FA_ARROW_POINTER }, { "Slider", ICON_FA_SLIDERS }, { "Switch", ICON_FA_TOGGLE_ON }, { "Picker", ICON_FA_LIST }, { "TextBox", ICON_FA_KEYBOARD }, { "Theme", ICON_FA_PALETTE }, { "Language", ICON_FA_LANGUAGE }, { "Canvases", ICON_FA_DISPLAY }, { "Camera", ICON_FA_VIDEO }, { "Light", ICON_FA_LIGHTBULB }, { "Sky", ICON_FA_CLOUD }, { "Sound", ICON_FA_VOLUME_HIGH }, { "Model", ICON_FA_CUBES }, { "Shape", ICON_FA_CUBE } } };
+        for (const std::pair<const char*, const char*>& icon : ICONS)
+        {
+            CORE_ASSERT(icon.second != nullptr);
+            if (object.find(icon.first) != nullptr)
+            {
+                return icon.second;
+            }
+        }
+        return object.getComponents().empty() ? ICON_FA_FOLDER : ICON_FA_GEAR;
+    }
+
+    FileIcon getFileIcon(const std::string& path, bool isFolder)
+    {
+        CORE_ASSERT(!path.empty());
+        const auto it = std::find_if(SORTS.begin(), SORTS.end() - 1, [&path](const Sort& sort) { return hasEnding(path, sort.pEndings); });
+        CORE_ASSERT(it->icon.pIcon != nullptr);
+        return isFolder ? FileIcon{ ICON_FA_FOLDER, FOLDER_COLOR } : it->icon;
+    }
+}

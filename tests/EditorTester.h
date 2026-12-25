@@ -205,6 +205,8 @@ namespace editor
         // What was changed by hand in a world that a test plays, as if the game had stopped
         void notePlayChanges(const Edits& edits) { editor.notePlayChanges(edits); }
 
+        const SearchBox& getSearch() const { return editor.mSearch; }
+
         [[nodiscard]] bool lookIntoCanvases() { return editor.lookIntoCanvases(); }
 
         // Clicks something in whichever menu is open

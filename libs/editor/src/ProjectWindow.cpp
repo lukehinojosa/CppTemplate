@@ -1,7 +1,6 @@
 #include "ProjectWindow.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <filesystem>
 #include <utility>
@@ -14,7 +13,7 @@
 #include <core/Assert.h>
 #include <engine/Tools.h>
 
-#include "Files.h"
+#include "Icons.h"
 #include "Look.h"
 #include "Text.h"
 #include "editor/Editor.h"
@@ -28,33 +27,6 @@ namespace editor
         constexpr float USUAL = 76.0f;
         constexpr float WIDE = 520.0f; // When there's room for the folders beside them
         constexpr float GAP = 8.0f;
-
-        struct Sort
-        {
-            const char* pEndings;
-            const char* pIcon;
-            ImU32 color;
-        };
-
-        constexpr std::array<Sort, 9> SORTS = { {
-            { ".prefab", ICON_FA_CUBE, IM_COL32(120, 175, 245, 255) },
-            { ".scene", ICON_FA_MOUNTAIN_SUN, IM_COL32(230, 230, 235, 255) },
-            { ".glb .obj .gltf .fbx", ICON_FA_CUBES, IM_COL32(200, 205, 212, 255) },
-            { ".png .jpg .bmp .gif .qoi .dds .hdr .aseprite", ICON_FA_IMAGE, IM_COL32(150, 205, 150, 255) },
-            { ".wav .ogg .mp3 .qoa .mid .midi", ICON_FA_MUSIC, IM_COL32(240, 185, 95, 255) },
-            { ".ttf .otf", ICON_FA_FONT, IM_COL32(210, 170, 225, 255) },
-            { ".cpp .h .hlsl .hlsli .glsl .cmake .py", ICON_FA_FILE_CODE, IM_COL32(140, 200, 215, 255) },
-            { ".txt .md .json .yaml .yml .csv .project", ICON_FA_FILE_LINES, IM_COL32(190, 192, 196, 255) },
-            { "", ICON_FA_FILE, IM_COL32(150, 152, 158, 255) },
-        } };
-        constexpr ImU32 FOLDER_COLOR = IM_COL32(205, 180, 120, 255);
-
-        Sort findSort(const ProjectFiles::Entry& entry)
-        {
-            CORE_ASSERT(!entry.path.empty());
-            const auto it = std::find_if(SORTS.begin(), SORTS.end() - 1, [&entry](const Sort& sort) { return hasEnding(entry.path, sort.pEndings); });
-            return entry.isFolder ? Sort{ "", ICON_FA_FOLDER, FOLDER_COLOR } : *it;
-        }
 
         std::string getName(const std::string& path)
         {
@@ -463,7 +435,7 @@ namespace editor
             list.AddImageRounded((ImTextureID)pPicture->getHandle().id, { middle.x - half.x, middle.y - half.y }, { middle.x + half.x, middle.y + half.y }, { 0.0f, 0.0f }, { 1.0f, 1.0f }, IM_COL32_WHITE, edge);
             return;
         }
-        const Sort sort = findSort(entry);
+        const FileIcon sort = getFileIcon(entry.path, entry.isFolder);
         const float size = std::max(8.0f, place.width * (entry.isFolder ? 0.66f : 0.5f));
         const ImVec2 icon = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, sort.pIcon);
         CORE_ASSERT(sort.pIcon != nullptr);

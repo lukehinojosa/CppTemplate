@@ -30,6 +30,7 @@ namespace editor
         const Argument discard = { "discard", "whether to give up changes that aren't saved", false, Argument::Kind::FLAG };
         mCommands.add({ .name = "editor quit", .help = "Closes the editor", .run = quit, .arguments = { discard }, .menu = "File/Quit", .startsSection = true, .finish = finishQuit, .losesChanges = true, .losesGlobal = true });
         addEditCommands();
+        addSearchCommands();
         addObjectCommands();
         addChosenCommands();
         addComponentCommands();

@@ -25,6 +25,7 @@
 #include "ProjectFiles.h"
 #include "ProjectSettings.h"
 #include "Projects.h"
+#include "SearchBox.h"
 #include "Window.h"
 
 namespace editor
@@ -123,6 +124,17 @@ namespace editor
         const std::vector<ShownChange>& listPlayChanges();
         // Puts them in the scene and the Global one, as one change to undo. How many that was.
         std::size_t keepPlayChanges(const std::vector<std::size_t>& which);
+
+        // In SearchCommands.cpp. What there is to use, choose or open whose name or the like has all of those words, or only of
+        // one kind. With no words it's what was found and used last, or all of that kind.
+        std::vector<Found> search(const std::string& text, std::optional<Found::Kind> kind = {});
+        // Something else each time there's something else to find
+        std::string describeSearched();
+        [[nodiscard]] bool canUse(const Found& found) const;
+        // Runs it, chooses it and goes to it, or opens it. Or only shows where it is. What a command that was typed answers.
+        core::Result<std::string> useFound(const Found& found, bool isOnlyShown);
+        // One of the project's: a scene or a prefab here, and anything else in the computer's own program for it
+        void openFile(const std::string& path);
 
         // Whichever still has something to settle, the scene first
         OpenScene& getUnsettled();
@@ -346,6 +358,14 @@ namespace editor
         core::Result<core::Data> forgetChanges(const std::string& which);
         void drawChangesButton();
 
+        // In SearchCommands.cpp
+        void addSearchCommands();
+        void findCommands(const std::vector<std::string>& words, std::vector<Found>& found) const;
+        void findObjects(const std::vector<std::string>& words, std::vector<Found>& found);
+        void findFiles(const std::vector<std::string>& words, std::vector<Found>& found) const;
+        // Puts a command that's typed out with what it's given before the others
+        void readTyped(const std::vector<std::string>& words, std::vector<Found>& found) const;
+
         // In PrefabCommands.cpp
         void addPrefabCommands();
         core::Result<objects::Id> findOne(const core::Data& given, bool isForFile);
@@ -498,6 +518,8 @@ namespace editor
         Asked mNaming;
         Asked mUnsaved; // For what would lose changes
         Doubt mDoubt;
+        SearchBox mSearch;
+        std::vector<std::string> mUsed; // Keys of what was found there, the last first
         bool mNeedsFirstLayout = false;
         bool mHasOfferedGit = false;
         bool mIsClosing = false;

@@ -313,6 +313,11 @@ namespace editor
         }
         mBuild.isAutomatic = state.get("builds_when_saved").getFlag(true);
         mHasOfferedGit = state.get("offered_git").getFlag();
+        const core::Data& used = state.get("searched");
+        for (std::size_t i = 0; i < used.getCount() && used.isList(); i++)
+        {
+            mUsed.push_back(used.at(i).getText());
+        }
         mNextProject = state.get("project").getText();
         CORE_ASSERT(!mWindows.empty());
     }
@@ -343,7 +348,13 @@ namespace editor
         state.set("scenes", mLastScenes);
         state.set("builds_when_saved", mBuild.isAutomatic);
         state.set("offered_git", mHasOfferedGit);
-        CORE_ASSERT(state.getCount() == 7);
+        core::Data used = core::Data::makeList();
+        for (const std::string& key : mUsed)
+        {
+            used.add(key);
+        }
+        state.set("searched", std::move(used));
+        CORE_ASSERT(state.getCount() == 8);
         if (!engine::writeText(mFolder + "/state.json", state.write()))
         {
             engine::logWarning("EDITOR: couldn't write to %s, so the windows won't be where they are now next time", mFolder.c_str());
@@ -418,6 +429,7 @@ namespace editor
         {
             drawWindow(*pWindow);
         }
+        mSearch.draw(*this);
         drawQuestions();
     }
 
@@ -619,6 +631,11 @@ namespace editor
             ImGui::SameLine();
             drawPlayButtons();
             const float width = 110.0f;
+            ImGui::SameLine(ImGui::GetWindowWidth() - width - 100.0f - BUTTON_WIDTH - 6.0f);
+            if (drawIcon(ICON_FA_MAGNIFYING_GLASS, "Find a command, an object or a file (Ctrl+K)", false, true))
+            {
+                use("search open");
+            }
             ImGui::SameLine(ImGui::GetWindowWidth() - width - 100.0f);
             drawBuildButton();
             ImGui::SameLine(ImGui::GetWindowWidth() - width - 8.0f);

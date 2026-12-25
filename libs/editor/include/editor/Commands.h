@@ -32,6 +32,9 @@ namespace editor
     // What its value has to be, such as "a whole number"
     std::string describe(const Argument& argument);
 
+    // A line that's typed, as separate words. Those with spaces go in quotes.
+    std::vector<std::string> splitWords(std::string_view line);
+
     // Something the editor can do. Menus, shortcuts and buttons all run it by its name, so whatever one of them can do the
     // others can too.
     struct Command
@@ -53,6 +56,9 @@ namespace editor
         bool losesChanges = false; // To the open scene, so it's refused while there are any unless it's given a "discard" flag
         bool losesGlobal = false; // The same for the Global scene, which stays open while other scenes are opened
     };
+
+    // How it's typed, such as "play step [count]"
+    std::string writeUse(const Command& command);
 
     // What someone typed, once it has been made sense of
     struct Order

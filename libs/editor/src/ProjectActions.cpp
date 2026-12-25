@@ -223,16 +223,8 @@ namespace editor
         {
             return;
         }
-        if (pEntry->isFolder)
-        {
-            goTo(path);
-            return;
-        }
-        const bool isObjects = path.ends_with(".scene") || path.ends_with(OpenScene::PREFAB);
-        core::Data given = core::Data::makeGroup();
-        given.set(isObjects ? "name" : "path", path);
         CORE_ASSERT(!path.empty());
-        getEditor().use(isObjects ? "scene open" : "asset open", given); // The first asks about changes that aren't saved
+        pEntry->isFolder ? goTo(path) : getEditor().openFile(path);
     }
 
     void ProjectWindow::removeChosen()

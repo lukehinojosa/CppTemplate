@@ -13,6 +13,7 @@
 #include <engine/Tools.h>
 
 #include "AssetDrag.h"
+#include "Icons.h"
 #include "Look.h"
 #include "SceneWindow.h"
 #include "Text.h"
@@ -66,20 +67,6 @@ namespace editor
         constexpr std::size_t FIRST_UI = 12; // These have a menu of their own
         constexpr std::size_t FIRST_ELEMENT = 13;
         constexpr std::size_t LAST_ELEMENT = 23;
-
-        const char* getIcon(const GameObject& object)
-        {
-            constexpr std::array<std::pair<const char*, const char*>, 20> ICONS = { { { "Canvas", ICON_FA_DISPLAY }, { "Panel", ICON_FA_TABLE_COLUMNS }, { "Text", ICON_FA_FONT }, { "Picture", ICON_FA_IMAGE }, { "Bar", ICON_FA_BATTERY_HALF }, { "Space", ICON_FA_ARROWS_LEFT_RIGHT }, { "Button", ICON_FA_ARROW_POINTER }, { "Slider", ICON_FA_SLIDERS }, { "Switch", ICON_FA_TOGGLE_ON }, { "Picker", ICON_FA_LIST }, { "TextBox", ICON_FA_KEYBOARD }, { "Theme", ICON_FA_PALETTE }, { "Language", ICON_FA_LANGUAGE }, { "Canvases", ICON_FA_DISPLAY }, { "Camera", ICON_FA_VIDEO }, { "Light", ICON_FA_LIGHTBULB }, { "Sky", ICON_FA_CLOUD }, { "Sound", ICON_FA_VOLUME_HIGH }, { "Model", ICON_FA_CUBES }, { "Shape", ICON_FA_CUBE } } };
-            for (const std::pair<const char*, const char*>& icon : ICONS)
-            {
-                CORE_ASSERT(icon.second != nullptr);
-                if (object.find(icon.first) != nullptr)
-                {
-                    return icon.second;
-                }
-            }
-            return object.getComponents().empty() ? ICON_FA_FOLDER : ICON_FA_GEAR;
-        }
     }
 
     HierarchyWindow::HierarchyWindow() : Window("Hierarchy", "Hierarchy")
@@ -385,7 +372,7 @@ namespace editor
         const ImVec4 usual = pInstance == nullptr ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : pInstance->isPrefabMissing() ? WARNING_COLOR : PREFAB_COLOR;
         const float strength = object.isInUse() ? 1.0f : 0.5f;
         ImGui::PushStyleColor(ImGuiCol_Text, { usual.x * strength, usual.y * strength, usual.z * strength, usual.w });
-        ImGui::TreeNodeEx("##row", flags, "%s  %s", getIcon(object), object.getName().c_str());
+        ImGui::TreeNodeEx("##row", flags, "%s  %s", getObjectIcon(object), object.getName().c_str());
         ImGui::PopStyleColor();
         if (ImGui::IsItemToggledOpen())
         {

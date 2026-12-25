@@ -134,6 +134,22 @@ TEST_CASE("an editor's layouts can't be called something that leads elsewhere")
     CHECK(editor::Layouts::isNameFine("My layout_2-b"));
 }
 
+TEST_CASE("Windows outside the editor's own stay where they were on the desk")
+{
+    const std::string places = "[Window][Scene]\nPos=0,50\nSize=300,200\nDockId=0x00000001,0\n\n"
+                               "[Window][Game]\nViewportPos=1300,-20\nViewportId=0x1234\nSize=300,200\nDockId=0x00000005,0\n\n"
+                               "[Docking][Data]\nDockNode  ID=0x00000004 Pos=60,70 Size=300,200\nDockNode  ID=0x00000005 Pos=1300,-20 Size=300,200\n"
+                               "DockSpace ID=0x00000001 Window=0x1 Pos=0,50 Size=1920,936 CentralNode=1\n";
+    const std::string moved = editor::moveOutside(places, 100, -30);
+    CHECK(moved.find("ViewportPos=1400,-50\n") != std::string::npos);
+    CHECK(moved.find("ID=0x00000005 Pos=1400,-50 Size=300,200\n") != std::string::npos);
+    CHECK(moved.find("ID=0x00000004 Pos=60,70 ") != std::string::npos);
+    CHECK(moved.find("[Window][Scene]\nPos=0,50\n") != std::string::npos);
+    CHECK(moved.find("Pos=0,50 Size=1920,936") != std::string::npos);
+    CHECK(editor::moveOutside(moved, -100, 30) == places);
+    CHECK(editor::moveOutside("", 5, 5).empty());
+}
+
 TEST_CASE("an editor keeps the log from every thread and drops the oldest")
 {
     editor::LogKeeper log;

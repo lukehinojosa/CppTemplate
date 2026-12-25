@@ -19,22 +19,35 @@ namespace renderer
         // Older AMD drivers add a layer to Vulkan that can freeze every program using it
         constexpr const char* BROKEN_LAYER = "DISABLE_LAYER_AMD_SWITCHABLE_GRAPHICS_1";
 
-        void applySync()
+        void applySync(SDL_Window* pWindow, ScreenSync sync)
         {
-            Device& gpu = device();
-            CORE_ASSERT(gpu.pDevice != nullptr && gpu.pWindow != nullptr);
+            const Device& gpu = device();
+            CORE_ASSERT(gpu.pDevice != nullptr && pWindow != nullptr);
             SDL_GPUPresentMode mode = SDL_GPU_PRESENTMODE_VSYNC;
-            if (gpu.sync == ScreenSync::IGNORE)
+            if (sync == ScreenSync::IGNORE)
             {
                 for (SDL_GPUPresentMode wanted : { SDL_GPU_PRESENTMODE_MAILBOX, SDL_GPU_PRESENTMODE_IMMEDIATE })
                 {
-                    mode = SDL_WindowSupportsGPUPresentMode(gpu.pDevice, gpu.pWindow, wanted) ? wanted : mode;
+                    mode = SDL_WindowSupportsGPUPresentMode(gpu.pDevice, pWindow, wanted) ? wanted : mode;
                 }
             }
-            if (!SDL_SetGPUSwapchainParameters(gpu.pDevice, gpu.pWindow, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, mode))
+            if (!SDL_SetGPUSwapchainParameters(gpu.pDevice, pWindow, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, mode))
             {
                 warn("Couldn't choose whether to wait for the screen");
             }
+        }
+
+        void copyToScreen(SDL_GPUCommandBuffer* pCommands, const Texture& picture, SDL_GPUTexture* pScreen, Uint32 width, Uint32 height)
+        {
+            CORE_ASSERT(pCommands != nullptr && pScreen != nullptr);
+            CORE_ASSERT(width > 0 && height > 0);
+            SDL_GPUBlitInfo blit{};
+            blit.source = { picture.pTexture, 0, 0, 0, 0, (Uint32)picture.shape.width, (Uint32)picture.shape.height };
+            blit.destination = { pScreen, 0, 0, 0, 0, width, height };
+            blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
+            blit.flip_mode = SDL_FLIP_VERTICAL;
+            blit.filter = SDL_GPU_FILTER_NEAREST;
+            SDL_BlitGPUTexture(pCommands, &blit);
         }
 
         // For shaders that are told to read a texture that isn't there. White, as raylib's is, and the furthest depth.
@@ -238,7 +251,7 @@ namespace renderer
         gpu.samples = samples;
         gpu.constantInputs.fill({ 0.0f, 0.0f, 0.0f, 1.0f });
         gpu.targets[WINDOW] = {};
-        applySync();
+        applySync(gpu.pWindow, gpu.sync);
         // Phones' chips draw much faster when they needn't keep or copy anything, and their screens have the window's format
         gpu.isWindowDrawnLate = core::IS_ANDROID && SDL_GetGPUSwapchainTextureFormat(gpu.pDevice, pWindow) == toSdl(Format::RGBA8);
         SDL_LogInfo(SDL_LOG_CATEGORY_GPU, "GRAPHICS: Drawing with SDL3 through %s", SDL_GetGPUDeviceDriver(gpu.pDevice));
@@ -294,7 +307,7 @@ namespace renderer
         if (hasChanged && gpu.pDevice != nullptr)
         {
             submit(Wait::NO);
-            applySync();
+            applySync(gpu.pWindow, sync);
         }
     }
 
@@ -362,18 +375,56 @@ namespace renderer
         const Texture* pPicture = isDrawn ? nullptr : findTexture(resolve(WINDOW));
         if (pScreen != nullptr && pPicture != nullptr)
         {
-            CORE_ASSERT(width > 0 && height > 0);
-            SDL_GPUBlitInfo blit{};
-            blit.source = { pPicture->pTexture, 0, 0, 0, 0, (Uint32)pPicture->shape.width, (Uint32)pPicture->shape.height };
-            blit.destination = { pScreen, 0, 0, 0, 0, width, height };
-            blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
-            blit.flip_mode = SDL_FLIP_VERTICAL;
-            blit.filter = SDL_GPU_FILTER_NEAREST;
-            SDL_BlitGPUTexture(pCommands, &blit);
+            copyToScreen(pCommands, *pPicture, pScreen, width, height);
         }
         submit(Wait::NO);
         gpu.isWindowChecked = false;
         gpu.isWindowResized = false;
+    }
+
+    bool openWindow(SDL_Window* pWindow)
+    {
+        const Device& gpu = device();
+        CORE_ASSERT(pWindow != nullptr && pWindow != gpu.pWindow);
+        if (!CORE_ASSERT(isOpen()) || !SDL_ClaimWindowForGPUDevice(gpu.pDevice, pWindow))
+        {
+            warn("The graphics card can't draw on another window");
+            return false;
+        }
+        applySync(pWindow, ScreenSync::IGNORE);
+        return true;
+    }
+
+    void closeWindow(SDL_Window* pWindow)
+    {
+        CORE_ASSERT(pWindow != nullptr);
+        CORE_ASSERT(isOpen());
+        submit(Wait::FOR_CARD);
+        SDL_ReleaseWindowFromGPUDevice(device().pDevice, pWindow);
+    }
+
+    void showInWindow(SDL_Window* pWindow, unsigned int target)
+    {
+        CORE_ASSERT(pWindow != nullptr);
+        CORE_ASSERT(target != WINDOW);
+        const Texture* pPicture = findTexture(resolve(target));
+        SDL_GPUCommandBuffer* pCommands = commands();
+        SDL_GPUTexture* pScreen = nullptr;
+        Uint32 width = 0;
+        Uint32 height = 0;
+        if (pCommands == nullptr || pPicture == nullptr || !SDL_WaitAndAcquireGPUSwapchainTexture(pCommands, pWindow, &pScreen, &width, &height))
+        {
+            return;
+        }
+        if (pScreen != nullptr)
+        {
+            copyToScreen(pCommands, *pPicture, pScreen, width, height);
+        }
+        submit(Wait::NO);
+    }
+
+    void finishWindows() // SDL sees to that
+    {
     }
 
     Chunk* findRoom(std::vector<Chunk>& chunks, std::vector<Chunk>& spares, std::size_t size, std::size_t alignment)

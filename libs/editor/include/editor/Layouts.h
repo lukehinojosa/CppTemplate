@@ -29,4 +29,7 @@ namespace editor
 
         std::string mFolder;
     };
+
+    // The same places, as ImGui writes them, with every window that's outside the editor's own moved by that much
+    std::string moveOutside(const std::string& places, int right, int down);
 }

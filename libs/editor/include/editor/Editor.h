@@ -382,6 +382,9 @@ namespace editor
         void drawStatus();
         void drawDocks();
         void drawWindow(Window& window);
+        void drawTabMenu(const Window& window);
+        core::Result<core::Data> takeOut(const core::Data& given); // A window, from among the others
+        std::array<float, 4> findRoomToFloat(const Window& window) const; // On another monitor, or else beside where it is
         static void placeBeside(const std::string& title, const std::string& other);
         void runShortcuts();
 

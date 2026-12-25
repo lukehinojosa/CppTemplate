@@ -288,7 +288,7 @@ static void ImGuiRenderTriangles(unsigned int count, int indexStart, const ImVec
     rlEnd();
 }
 
-static void EnableScissor(float x, float y, float width, float height)
+static void EnableScissor(float x, float y, float width, float height, float shownHeight) // CppTemplate change: of the window it's in, not always the main one
 {
     rlEnableScissorTest();
     ImGuiIO& io = ImGui::GetIO();
@@ -303,7 +303,7 @@ static void EnableScissor(float x, float y, float width, float height)
 #endif
 
     rlScissor((int)(x * scale.x),
-        (int)((io.DisplaySize.y - (y + height)) * scale.y),
+        (int)((shownHeight - (y + height)) * scale.y),
         (int)ceilf(width * scale.x),
         (int)ceilf(height * scale.y));
 }
@@ -859,6 +859,7 @@ void ImGui_ImplRaylib_RenderDrawData(ImDrawData* draw_data)
     rlDisableBackfaceCulling();
     rlPushMatrix();
     rlScalef(GuiScale, GuiScale, 1.0f);
+    rlTranslatef(-draw_data->DisplayPos.x, -draw_data->DisplayPos.y, 0.0f); // CppTemplate addition
 
     for (int l = 0; l < draw_data->CmdListsCount; ++l)
     {
@@ -866,7 +867,7 @@ void ImGui_ImplRaylib_RenderDrawData(ImDrawData* draw_data)
 
         for (const auto& cmd : commandList->CmdBuffer)
         {
-            EnableScissor(cmd.ClipRect.x - draw_data->DisplayPos.x, cmd.ClipRect.y - draw_data->DisplayPos.y, cmd.ClipRect.z - (cmd.ClipRect.x - draw_data->DisplayPos.x), cmd.ClipRect.w - (cmd.ClipRect.y - draw_data->DisplayPos.y));
+            EnableScissor(cmd.ClipRect.x - draw_data->DisplayPos.x, cmd.ClipRect.y - draw_data->DisplayPos.y, cmd.ClipRect.z - cmd.ClipRect.x, cmd.ClipRect.w - cmd.ClipRect.y, draw_data->DisplaySize.y); // CppTemplate change
             if (cmd.UserCallback != nullptr)
             {
                 cmd.UserCallback(commandList, &cmd);

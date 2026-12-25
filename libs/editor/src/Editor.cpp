@@ -254,6 +254,11 @@ namespace editor
         }
         layout.set("open", std::move(open));
         layout.set("places", ImGui::SaveIniSettingsToMemory());
+        const engine::Vector2 corner = mHost.getCorner();
+        core::Data from = core::Data::makeList();
+        from.add((double)corner.x);
+        from.add((double)corner.y);
+        layout.set("corner", std::move(from));
         CORE_ASSERT(layout.has("places"));
         return layout;
     }
@@ -261,7 +266,11 @@ namespace editor
     void Editor::useLayout(const core::Data& layout)
     {
         const core::Data& open = layout.get("open");
-        const std::string places = layout.get("places").getText();
+        const core::Data& corner = layout.get("corner");
+        const engine::Vector2 now = mHost.getCorner();
+        const int right = corner.getCount() == 2 ? (int)(corner.at(0).getNumber() - (double)now.x) : 0;
+        const int down = corner.getCount() == 2 ? (int)(corner.at(1).getNumber() - (double)now.y) : 0;
+        const std::string places = moveOutside(layout.get("places").getText(), right, down); // So they stay where they were on the desk
         mNeedsFirstLayout = places.empty() || open.getCount() == 0;
         mNextPlaces = mNeedsFirstLayout ? std::string() : places;
         for (const std::unique_ptr<Window>& pWindow : mWindows)
@@ -441,8 +450,19 @@ namespace editor
         ImGui::SetNextWindowSize({ 460.0f, 340.0f }, ImGuiCond_FirstUseEver);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, window.isEdgeless() ? ImVec2(0.0f, 0.0f) : ImGui::GetStyle().WindowPadding);
         const ImGuiWindowFlags flags = window.isEdgeless() ? ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse : ImGuiWindowFlags_None;
+        if (window.mFloatAt.has_value())
+        {
+            const std::array<float, 4>& at = *window.mFloatAt;
+            ImGui::SetNextWindowDockID(0);
+            ImGui::SetNextWindowPos({ at[0], at[1] });
+            ImGui::SetNextWindowSize({ at[2], at[3] });
+            window.mFloatAt.reset();
+        }
         const bool isSeen = ImGui::Begin(window.getTitle().c_str(), &window.mIsOpen, flags);
         ImGui::PopStyleVar();
+        drawTabMenu(window);
+        const ImGuiViewport& viewport = *ImGui::GetWindowViewport(); // Also behind another tab
+        window.mViewport = viewport.ID != ImGui::GetMainViewport()->ID ? viewport.ID : 0;
         if (isSeen)
         {
             const ImVec2 place = ImGui::GetWindowPos();
@@ -450,10 +470,51 @@ namespace editor
             const float scale = mHost.getScale();
             window.mIsSeen = true;
             window.mHasFocus = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-            window.mPlaceInWindow = { (int)(place.x * scale), (int)(place.y * scale), (int)(size.x * scale), (int)(size.y * scale) };
+            window.mPlaceInWindow = { (int)((place.x - viewport.Pos.x) * scale), (int)((place.y - viewport.Pos.y) * scale), (int)(size.x * scale), (int)(size.y * scale) };
             window.onDraw();
         }
         ImGui::End();
+    }
+
+    void Editor::drawTabMenu(const Window& window)
+    {
+        CORE_ASSERT(window.mpEditor == this);
+        if (!ImGui::BeginPopupContextItem(("##tab" + window.getTitle()).c_str()))
+        {
+            return;
+        }
+        core::Data given = core::Data::makeGroup();
+        given.set("title", window.getTitle());
+        if (ImGui::MenuItem("Take Out", nullptr, false, ImGui::IsWindowDocked()))
+        {
+            use("window float", given);
+        }
+        if (ImGui::MenuItem("Close"))
+        {
+            use("window close", given);
+        }
+        ImGui::EndPopup();
+        CORE_ASSERT(given.getCount() == 1);
+    }
+
+    std::array<float, 4> Editor::findRoomToFloat(const Window& window) const
+    {
+        const float scale = mHost.getScale();
+        const std::array<int, 4>& place = window.mPlaceInWindow;
+        const ImVec2 size = { std::max(320.0f, (float)place[2] / scale), std::max(240.0f, (float)place[3] / scale) };
+        const ImVec2 middle = ImGui::GetMainViewport()->GetCenter();
+        CORE_ASSERT(scale > 0.0f);
+        for (const ImGuiPlatformMonitor& monitor : ImGui::GetPlatformIO().Monitors)
+        {
+            const ImVec2 end = { monitor.MainPos.x + monitor.MainSize.x, monitor.MainPos.y + monitor.MainSize.y };
+            if (middle.x < monitor.MainPos.x || middle.x >= end.x || middle.y < monitor.MainPos.y || middle.y >= end.y) // Not the editor's own
+            {
+                const ImVec2 fitted = { std::min(size.x, monitor.WorkSize.x), std::min(size.y, monitor.WorkSize.y) };
+                return { monitor.WorkPos.x + (monitor.WorkSize.x - fitted.x) / 2.0f, monitor.WorkPos.y + (monitor.WorkSize.y - fitted.y) / 2.0f, fitted.x, fitted.y };
+            }
+        }
+        CORE_ASSERT(size.x > 0.0f && size.y > 0.0f);
+        return { (float)place[0] / scale + 40.0f, (float)place[1] / scale + 40.0f, size.x, size.y };
     }
 
     void Editor::drawMenus()

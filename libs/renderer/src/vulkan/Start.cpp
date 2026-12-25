@@ -379,7 +379,7 @@ namespace renderer
             warn("There's no Vulkan here");
             return false;
         }
-        if (!makeInstance() || !makeSurface())
+        if (!makeInstance() || !makeSurface(gpu.screen, gpu.pWindow))
         {
             warn("Couldn't connect Vulkan to the window");
             return false;

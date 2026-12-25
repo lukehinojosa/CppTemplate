@@ -53,6 +53,10 @@ number of markers `libs/vendor/CMakeLists.txt` expects.
 10. Restoring a maximized window clears raylib's flag for it, where it cleared an unrelated one.
 11. With `TEMPLATE_RENDERER`, which `-DTEMPLATE_GRAPHICS=sdl3` and `vulkan` set, OpenGL's header is left out, and
     `libs/renderer` is opened with the window, shows each frame and waits for the screen.
+12. A program can have other windows beside raylib's, as the editor does. `SkipSdlEvent` keeps their being moved, resized
+    or closed from passing for the main window's, and counts the mouse from the main window's corner wherever it is. The
+    mouse is locked in the window that has the keyboard. `GetMainSdlWindow` and `GetSdlWindowInUse` tell the engine which
+    is which.
 
 ## raylib: `raylib/src/rcore.c`
 
@@ -95,8 +99,11 @@ what's pointing at it with `libs/ui`.
 
 The editor's GUI and that of the game inside it are apart, which `rlImGuiUseGui` switches between.
 
+ImGui's windows can leave the main one, as the engine's `GuiWindows` does, so what's drawn can start somewhere else than
+at 0, 0.
+
 **What:** `rlImGuiUseGui`, `rlImGuiSetScale`, `rlImGuiSetPointer`, `rlImGuiUseMouse`, `rlImGuiGetPointer` and `rlImGuiAddIcons`, and how
-the scale is used when drawing. The larger ones are marked `CppTemplate`.
+the scale and place are used when drawing. The larger ones are marked `CppTemplate`.
 
 ## Dear ImGui: `imgui/`
 

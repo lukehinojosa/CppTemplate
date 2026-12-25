@@ -3,6 +3,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -65,7 +66,9 @@ namespace editor
         bool mIsWanted = false; // In front, and with the keyboard
         bool mIsSeen = false; // Rather than closed, or behind another tab
         bool mHasFocus = false;
-        std::array<int, 4> mPlaceInWindow{}; // Left, top, width and height, in pixels
+        std::array<int, 4> mPlaceInWindow{}; // Left, top, width and height, in pixels, in the system's window it's in
+        unsigned int mViewport = 0; // ImGui's number for that when it isn't the main one
+        std::optional<std::array<float, 4>> mFloatAt; // Where it's to be taken out to, from the main window's corner
     };
 
     using WindowMaker = std::function<std::unique_ptr<Window>()>;

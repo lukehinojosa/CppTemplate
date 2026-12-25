@@ -207,20 +207,20 @@ namespace renderer
             infos[0].commandBufferCount = count;
             infos[0].pCommandBuffers = early.data();
             infos[1].sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-            if (batch.hasScreen)
+            if (batch.pScreen != nullptr)
             {
-                CORE_ASSERT(gpu.screen.current < gpu.screen.rendered.size());
+                CORE_ASSERT(batch.pScreen->current < batch.pScreen->rendered.size());
                 infos[1].waitSemaphoreCount = 1;
                 infos[1].pWaitSemaphores = &batch.acquired;
                 infos[1].pWaitDstStageMask = &stage;
                 infos[1].commandBufferCount = 1;
                 infos[1].pCommandBuffers = &batch.screen;
                 infos[1].signalSemaphoreCount = 1;
-                infos[1].pSignalSemaphores = &gpu.screen.rendered[gpu.screen.current];
+                infos[1].pSignalSemaphores = &batch.pScreen->rendered[batch.pScreen->current];
             }
             CORE_ASSERT(batch.fence != VK_NULL_HANDLE);
             return worked(gpu.vk.resetFences(gpu.device, 1, &batch.fence), "Couldn't reuse a fence") &&
-                   worked(gpu.vk.queueSubmit(gpu.queue, batch.hasScreen ? 2 : 1, infos.data(), batch.fence), "The graphics card didn't take the commands");
+                   worked(gpu.vk.queueSubmit(gpu.queue, batch.pScreen != nullptr ? 2 : 1, infos.data(), batch.fence), "The graphics card didn't take the commands");
         }
 
         // Shaders get at their values through sets that point at the whole chunk, each draw saying where in it
@@ -301,7 +301,7 @@ namespace renderer
         batch.number = gpu.batch;
         batch.hasCopies = false;
         batch.hasDraws = false;
-        batch.hasScreen = false;
+        batch.pScreen = nullptr;
         batch.isFrame = false;
         gpu.current = std::move(batch);
         gpu.isBatchOpen = begin(gpu.current.copies) && begin(gpu.current.draws) && begin(gpu.current.screen);
@@ -351,7 +351,7 @@ namespace renderer
         {
             endTimedPart(open.draws);
         }
-        if (gpu.isBatchOpen && (open.hasCopies || open.hasDraws || open.hasScreen || open.isFrame))
+        if (gpu.isBatchOpen && (open.hasCopies || open.hasDraws || open.pScreen != nullptr || open.isFrame))
         {
             gpu.isBatchOpen = false;
             gpu.batch++;

@@ -324,7 +324,9 @@ namespace editor
             return;
         }
         const std::array<int, 4>& place = pWindow->mPlaceInWindow;
-        saveCapture(*it, picture.getPart(place[0], place[1], std::max(1, place[2]), std::max(1, place[3])));
+        const engine::Image outside = pWindow->mViewport != 0 ? mHost.readWindow(pWindow->mViewport) : engine::Image();
+        const engine::Image& whole = pWindow->mViewport != 0 ? outside : picture;
+        saveCapture(*it, whole.isEmpty() ? engine::Image() : whole.getPart(place[0], place[1], std::max(1, place[2]), std::max(1, place[3])));
         if (it->wasClosed)
         {
             pWindow->mIsOpen = false;

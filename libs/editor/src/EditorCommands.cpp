@@ -197,6 +197,24 @@ namespace editor
         CORE_ASSERT(mCommands.find("play step") != nullptr);
     }
 
+    core::Result<core::Data> Editor::takeOut(const core::Data& given)
+    {
+        Window* pWindow = find(given.get("title").getText());
+        if (pWindow == nullptr)
+        {
+            return Outcome::failure("there's no window called " + given.get("title").getText());
+        }
+        std::array<float, 4> at = findRoomToFloat(*pWindow);
+        const std::array<const char*, 4> names = { "left", "top", "width", "height" };
+        for (std::size_t i = 0; i < at.size(); i++)
+        {
+            at[i] = given.has(names[i]) ? (float)given.get(names[i]).getNumber() / mHost.getScale() : at[i];
+        }
+        pWindow->mFloatAt = at;
+        show(*pWindow);
+        return core::Data(pWindow->getTitle());
+    }
+
     void Editor::addWindowCommands()
     {
         const auto set = [this](const core::Data& given, bool isOpen) -> Outcome
@@ -224,6 +242,7 @@ namespace editor
                 core::Data window = core::Data::makeGroup();
                 window.set("title", pWindow->getTitle());
                 window.set("open", pWindow->isOpen());
+                window.set("outside", pWindow->isOpen() && pWindow->mViewport != 0);
                 windows.add(std::move(window));
             }
             return windows;
@@ -232,6 +251,15 @@ namespace editor
         mCommands.add({ .name = "window open", .help = "Opens a window, or brings it to the front", .run = [set](const core::Data& given) { return set(given, true); }, .arguments = { title } });
         mCommands.add({ .name = "window close", .help = "Closes a window", .run = [set](const core::Data& given) { return set(given, false); }, .arguments = { title } });
         mCommands.add({ .name = "window list", .help = "Lists every window there is", .run = list });
+        const auto pixels = [](const char* pName, const char* pHelp) { return Argument{ pName, pHelp, false, Argument::Kind::NUMBER }; };
+        mCommands.add({ .name = "window float",
+                        .help = "Takes a window out from among the others, onto another monitor if there is one",
+                        .run = [this](const core::Data& given) { return takeOut(given); },
+                        .arguments = { title,
+                                       pixels("left", "how far right of the editor's corner to put it, in pixels"),
+                                       pixels("top", "how far below it"),
+                                       pixels("width", "how wide it's to be"),
+                                       pixels("height", "how tall") } });
         CORE_ASSERT(mCommands.find("window list") != nullptr);
     }
 

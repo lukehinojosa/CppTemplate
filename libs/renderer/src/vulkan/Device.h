@@ -123,6 +123,8 @@ namespace renderer
         std::vector<Allocation> memory;
     };
 
+    struct Screen;
+
     // Commands that are sent to the card together
     struct Batch
     {
@@ -135,7 +137,7 @@ namespace renderer
         VkSemaphore acquired = VK_NULL_HANDLE;
         bool hasCopies = false;
         bool hasDraws = false;
-        bool hasScreen = false;
+        Screen* pScreen = nullptr; // Which it draws on, if any
         bool isFrame = false; // The last of one
         std::vector<Chunk> chunks;
         std::vector<VkDescriptorPool> pools;
@@ -225,9 +227,10 @@ namespace renderer
         Draw what;
     };
 
-    // The pictures the window shows
+    // The pictures a window shows
     struct Screen
     {
+        SDL_Window* pWindow = nullptr;
         VkSurfaceKHR surface = VK_NULL_HANDLE;
         void* pSystemWindow = nullptr; // Android's, which it can replace at any time
         VkSwapchainKHR swapchain = VK_NULL_HANDLE;
@@ -317,6 +320,7 @@ namespace renderer
         int samples = 1;
         ScreenSync sync = ScreenSync::IGNORE;
         Screen screen;
+        std::unordered_map<SDL_Window*, Screen> otherScreens; // Of the windows beside the main one
 
         std::unordered_map<unsigned int, Texture> textures;
         std::unordered_map<unsigned int, Buffer> buffers;
@@ -446,8 +450,8 @@ namespace renderer
     void drawCalls(VkCommandBuffer commands, const TargetKind& target, int height);
 
     // Screen.cpp
-    [[nodiscard]] bool makeSurface();
-    void closeScreen();
+    [[nodiscard]] bool makeSurface(Screen& screen, SDL_Window* pWindow);
+    void closeScreen(Screen& screen);
 
     // Timers.cpp
     // Around what a batch draws, while a timer runs

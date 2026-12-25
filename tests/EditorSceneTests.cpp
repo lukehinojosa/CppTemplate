@@ -692,6 +692,35 @@ TEST_CASE("the Scene window chooses and drags things with the mouse")
     CHECK(core::getNumFailedAsserts() == 0);
 }
 
+TEST_CASE("a window is taken out from among the others to where a command says")
+{
+    const SceneCleaner cleaner;
+    core::resetFailedAsserts();
+    {
+        editor::EditorTester tester;
+        tester.frame(3);
+        const ImGuiWindow* pConsole = ImGui::FindWindowByName("Console");
+        REQUIRE(pConsole != nullptr);
+        CHECK(pConsole->DockIsActive);
+        CHECK(tester.ask("window float", { { "title", "Console" }, { "left", 200.0 }, { "top", 120.0 }, { "width", 420.0 }, { "height", 260.0 } }).getText() == "Console");
+        tester.frame(3);
+        CHECK_FALSE(pConsole->DockIsActive);
+        CHECK(pConsole->Pos.x == 200.0f);
+        CHECK(pConsole->Pos.y == 120.0f);
+        CHECK(pConsole->Size.x == 420.0f);
+        CHECK(pConsole->Size.y == 260.0f);
+        const Data windows = tester.ask("window list");
+        for (std::size_t i = 0; i < windows.getCount(); i++)
+        {
+            CHECK_FALSE(windows.at(i).get("outside").getFlag()); // There's only the editor's own window here
+        }
+        Data wrong = Data::makeGroup();
+        wrong.set("title", "Kitchen");
+        CHECK_FALSE(tester.editor.getCommands().find("window float")->run(wrong).isOk());
+    }
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
 TEST_CASE("the Scene window's camera moves with the mouse, the keys and commands")
 {
     const SceneCleaner cleaner;

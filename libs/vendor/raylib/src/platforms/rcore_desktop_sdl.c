@@ -396,6 +396,8 @@ int SDL_NumJoysticks(void)
     return numJoysticks;
 }
 
+SDL_Window *GetSdlWindowInUse(void); // CppTemplate: defined at the end
+
 // SDL_SetRelativeMouseMode
 // returns 0 on success or a negative error code on failure
 // If relative mode is not supported, this returns -1
@@ -403,7 +405,12 @@ int SDL_SetRelativeMouseMode_Adapter(SDL_bool enabled)
 {
     // SDL_SetWindowRelativeMouseMode(SDL_Window *window, bool enabled)
     // \returns true on success or false on failure; call SDL_GetError() for more
-    if (SDL_SetWindowRelativeMouseMode(platform.window, enabled))
+    // CppTemplate: whichever of the program's windows is in use, and the same one again to let go
+    static SDL_WindowID locked = 0;
+    SDL_Window *window = enabled? GetSdlWindowInUse() : SDL_GetWindowFromID(locked);
+    if (window == NULL) window = platform.window;
+    locked = SDL_GetWindowID(window);
+    if (SDL_SetWindowRelativeMouseMode(window, enabled))
     {
         return 0; // success
     }
@@ -417,7 +424,7 @@ int SDL_SetRelativeMouseMode_Adapter(SDL_bool enabled)
 
 bool SDL_GetRelativeMouseMode_Adapter(void)
 {
-    return SDL_GetWindowRelativeMouseMode(platform.window);
+    return SDL_GetWindowRelativeMouseMode(GetSdlWindowInUse());
 }
 
 #define SDL_GetRelativeMouseMode SDL_GetRelativeMouseMode_Adapter
@@ -455,6 +462,8 @@ static KeyboardKey ConvertScancodeToKey(SDL_Scancode sdlScancode);  // Help conv
 static int GetCodepointNextSDL(const char *text, int *codepointSize); // Get next codepoint in a byte sequence and bytes processed
 static void UpdateTouchPointsSDL(SDL_TouchFingerEvent event); // Update CORE input touch point info from SDL touch data
 static void OpenGamepadSlot(int slot, SDL_JoystickID id);     // CppTemplate: one place that opens controllers
+static Vector2 GetSdlWindowOffset(SDL_Window *window);        // CppTemplate: the same for the three below, for programs with several windows
+static bool SkipSdlEvent(SDL_Event *event);
 
 //----------------------------------------------------------------------------------
 // Module Functions Declaration
@@ -1300,6 +1309,9 @@ void EnableCursor(void)
 
     // CppTemplate: the cursor is back where it was locked, so say so without waiting for it to move
     SDL_GetMouseState(&CORE.Input.Mouse.currentPosition.x, &CORE.Input.Mouse.currentPosition.y);
+    const Vector2 offset = GetSdlWindowOffset(SDL_GetMouseFocus()); // CppTemplate
+    CORE.Input.Mouse.currentPosition.x += offset.x;
+    CORE.Input.Mouse.currentPosition.y += offset.y;
     CORE.Input.Mouse.previousPosition = CORE.Input.Mouse.currentPosition;
 }
 
@@ -1503,6 +1515,8 @@ void PollInputEvents(void)
     SDL_Event event = { 0 };
     while (SDL_PollEvent(&event) != 0)
     {
+        if (SkipSdlEvent(&event)) continue; // CppTemplate
+
         // All input events can be processed after polling
         switch (event.type)
         {
@@ -2319,4 +2333,47 @@ unsigned int GetGamepadSdlId(int gamepad)
 {
     bool isOpen = (gamepad >= 0) && (gamepad < MAX_GAMEPADS) && CORE.Input.Gamepad.ready[gamepad];
     return isOpen? platform.gamepadId[gamepad] : 0;
+}
+
+// CppTemplate: the window raylib opened, or none, as a program can have others beside it
+SDL_Window *GetMainSdlWindow(void)
+{
+    return CORE.Window.ready? platform.window : NULL;
+}
+
+// CppTemplate: the one that has the keyboard, or the main one when that's another program's
+SDL_Window *GetSdlWindowInUse(void)
+{
+    SDL_Window *window = SDL_GetKeyboardFocus();
+    return (window != NULL)? window : platform.window;
+}
+
+// CppTemplate: how far a window is from the main one, whose corner everything is counted from
+static Vector2 GetSdlWindowOffset(SDL_Window *window)
+{
+    int x = 0, y = 0, mainX = 0, mainY = 0;
+    if ((window == NULL) || (window == platform.window)) return (Vector2){ 0.0f, 0.0f };
+    if (!SDL_GetWindowPosition(window, &x, &y) || !SDL_GetWindowPosition(platform.window, &mainX, &mainY)) return (Vector2){ 0.0f, 0.0f };
+    return (Vector2){ (float)(x - mainX), (float)(y - mainY) };
+}
+
+// CppTemplate: whether an event of another window's isn't for raylib. What's typed and pressed there is, and which has the
+// keyboard, but not that it was moved or closed, which is noted on it instead.
+static bool SkipSdlEvent(SDL_Event *event)
+{
+    SDL_Window *window = SDL_GetWindowFromEvent(event);
+    if ((window == platform.window) && (event->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)) CORE.Window.shouldClose = true;
+    if ((window == NULL) || (window == platform.window)) return false;
+    if (event->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) SDL_SetBooleanProperty(SDL_GetWindowProperties(window), "CppTemplate.isClosing", true);
+    if ((event->type >= SDL_EVENT_WINDOW_FIRST) && (event->type <= SDL_EVENT_WINDOW_LAST))
+    {
+        return (event->type != SDL_EVENT_WINDOW_FOCUS_GAINED) && (event->type != SDL_EVENT_WINDOW_FOCUS_LOST);
+    }
+    if (event->type == SDL_EVENT_MOUSE_MOTION)
+    {
+        const Vector2 offset = GetSdlWindowOffset(window);
+        event->motion.x += offset.x;
+        event->motion.y += offset.y;
+    }
+    return (event->type >= SDL_EVENT_FINGER_DOWN) && (event->type <= SDL_EVENT_FINGER_CANCELED); // The mouse follows fingers there
 }

@@ -1,4 +1,5 @@
 #include "Platform.h"
+#include "SdlWindows.h"
 #include "engine/Storage.h"
 
 #include <algorithm>
@@ -85,15 +86,15 @@ namespace engine::platform
             return pPath.get();
         }
 
-        // Null before it opens
-        Vector2 heldPlace{}; // Where the mouse was when it was held, in the window
+        Vector2 heldPlace{}; // Where the mouse was when it was held, in the window it was in
+        SDL_WindowID heldWindow = 0;
 
-        SDL_Window* findWindow()
+        // The one that's in use as it's held, and the same one again to let go
+        SDL_Window* findHeldWindow(bool isHeld)
         {
-            int count = 0;
-            const std::unique_ptr<SDL_Window*, SdlFree> pWindows(SDL_GetWindows(&count));
-            CORE_ASSERT(count >= 0);
-            return pWindows != nullptr && count > 0 ? *pWindows : nullptr;
+            heldWindow = isHeld ? SDL_GetWindowID(GetSdlWindowInUse()) : heldWindow;
+            SDL_Window* pWindow = SDL_GetWindowFromID(heldWindow);
+            return pWindow != nullptr ? pWindow : GetMainSdlWindow();
         }
 
         // With the main one first
@@ -253,7 +254,7 @@ namespace engine::platform
 
     WindowMode getWindowMode()
     {
-        SDL_Window* pWindow = findWindow();
+        SDL_Window* pWindow = GetMainSdlWindow();
         if (pWindow == nullptr || (SDL_GetWindowFlags(pWindow) & SDL_WINDOW_FULLSCREEN) == 0)
         {
             return WindowMode::WINDOW;
@@ -263,7 +264,7 @@ namespace engine::platform
 
     void setWindowMode(WindowMode mode)
     {
-        SDL_Window* pWindow = findWindow();
+        SDL_Window* pWindow = GetMainSdlWindow();
         if (!CORE_ASSERT(pWindow != nullptr) || !canFillScreen())
         {
             return;
@@ -305,7 +306,7 @@ namespace engine::platform
 
     void moveToMonitor(int monitor)
     {
-        SDL_Window* pWindow = findWindow();
+        SDL_Window* pWindow = GetMainSdlWindow();
         const std::vector<SDL_DisplayID> displays = findDisplays();
         if (!CORE_ASSERT(pWindow != nullptr) || !CORE_ASSERT(monitor >= 0) || (std::size_t)monitor >= displays.size())
         {
@@ -530,7 +531,7 @@ namespace engine::platform
 
     void showKeyboard(bool isShown)
     {
-        SDL_Window* pWindow = isTouchPrimary() ? findWindow() : nullptr; // On desktop typing is always on
+        SDL_Window* pWindow = isTouchPrimary() ? GetMainSdlWindow() : nullptr; // On desktop typing is always on
         if (pWindow == nullptr)
         {
             return;
@@ -610,7 +611,7 @@ namespace engine::platform
 
     void holdMouse(bool isHeld)
     {
-        SDL_Window* pWindow = findWindow();
+        SDL_Window* pWindow = findHeldWindow(isHeld);
         if (isHeld)
         {
             SDL_GetMouseState(&heldPlace.x, &heldPlace.y);
@@ -629,7 +630,7 @@ namespace engine::platform
     {
         Vector2 moved{};
         SDL_GetRelativeMouseState(&moved.x, &moved.y);
-        SDL_Window* pWindow = findWindow();
+        SDL_Window* pWindow = SDL_GetWindowFromID(heldWindow);
         if (pWindow != nullptr && SDL_GetWindowRelativeMouseMode(pWindow))
         {
             SDL_WarpMouseInWindow(pWindow, heldPlace.x, heldPlace.y); // It counts itself as moving on, even past other things

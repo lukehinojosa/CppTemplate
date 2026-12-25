@@ -122,7 +122,12 @@ namespace renderer
         submit(Wait::FOR_CARD);
         (void)worked(gpu.vk.deviceWaitIdle(gpu.device), "Couldn't wait for the graphics card"); // It's let go of either way
         stopUpscalers();
-        closeScreen();
+        // Bounded: each round takes one off
+        while (!gpu.otherScreens.empty())
+        {
+            closeWindow(gpu.otherScreens.begin()->first);
+        }
+        closeScreen(gpu.screen);
         freeEverything();
         stopVulkan();
         CORE_ASSERT(!isOpen());

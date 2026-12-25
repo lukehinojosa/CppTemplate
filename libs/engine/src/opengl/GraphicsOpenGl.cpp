@@ -83,6 +83,28 @@ namespace engine::graphics
         return false; // raylib draws to the window by itself here
     }
 
+    bool canOpenWindows()
+    {
+        return false; // OpenGL is only connected to raylib's
+    }
+
+    bool openWindow(SDL_Window*)
+    {
+        return false;
+    }
+
+    void closeWindow(SDL_Window*)
+    {
+    }
+
+    void showInWindow(SDL_Window*, unsigned int)
+    {
+    }
+
+    void finishWindows()
+    {
+    }
+
     void compareDepthWhenRead(unsigned int depthTexture)
     {
         CORE_ASSERT(depthTexture != 0);

@@ -88,6 +88,34 @@ namespace engine::graphics
         return true;
     }
 
+    bool canOpenWindows()
+    {
+        return true;
+    }
+
+    bool openWindow(SDL_Window* pWindow)
+    {
+        CORE_ASSERT(renderer::isOpen());
+        return renderer::openWindow(pWindow);
+    }
+
+    void closeWindow(SDL_Window* pWindow)
+    {
+        CORE_ASSERT(renderer::isOpen());
+        renderer::closeWindow(pWindow);
+    }
+
+    void showInWindow(SDL_Window* pWindow, unsigned int framebuffer)
+    {
+        CORE_ASSERT(framebuffer != 0);
+        renderer::showInWindow(pWindow, framebuffer);
+    }
+
+    void finishWindows()
+    {
+        renderer::finishWindows();
+    }
+
     void compareDepthWhenRead(unsigned int depthTexture)
     {
         CORE_ASSERT(depthTexture != 0);

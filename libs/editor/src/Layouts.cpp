@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <filesystem>
+#include <string_view>
 #include <system_error>
+#include <vector>
 #include <utility>
 
 #include <core/Assert.h>
@@ -21,6 +24,39 @@ namespace editor
             CORE_ASSERT(!Layouts::isNameFine(name));
             return core::Result<core::Data>::failure("a layout can't be called \"" + name + "\"; use letters, numbers, spaces, - and _");
         }
+    }
+
+    std::string moveOutside(const std::string& places, int right, int down)
+    {
+        constexpr std::string_view OUTSIDE = "ViewportPos=";
+        std::vector<std::string> corners; // Of those outside, which any docked together there have on a line of their own too
+        std::string moved;
+        std::size_t start = 0;
+        // Bounded: each round takes a line
+        while (start < places.size())
+        {
+            const std::size_t end = std::min(places.find('\n', start), places.size());
+            std::string line = places.substr(start, end - start);
+            const bool isDock = line.find("DockNode") != std::string::npos || line.find("DockSpace") != std::string::npos;
+            const std::size_t at = isDock ? line.find(" Pos=") : line.find(OUTSIDE);
+            const std::size_t from = at == std::string::npos ? at : line.find('=', at) + 1;
+            const std::size_t to = std::min(line.find(' ', from), line.size());
+            const std::string corner = from == std::string::npos ? std::string() : line.substr(from, to - from);
+            const std::size_t comma = corner.find(',');
+            const bool isKnown = std::find(corners.begin(), corners.end(), corner) != corners.end();
+            if (comma != std::string::npos && (!isDock || isKnown))
+            {
+                const long x = std::strtol(corner.c_str(), nullptr, 10) + right;
+                const long y = std::strtol(corner.c_str() + comma + 1, nullptr, 10) + down;
+                corners.push_back(corner);
+                line.replace(from, to - from, std::to_string(x) + "," + std::to_string(y));
+            }
+            moved += line + (end < places.size() ? "\n" : "");
+            start = end + 1;
+        }
+        CORE_ASSERT(moved.empty() == places.empty());
+        CORE_ASSERT(std::count(moved.begin(), moved.end(), '\n') == std::count(places.begin(), places.end(), '\n'));
+        return moved;
     }
 
     Layouts::Layouts(std::string folder) : mFolder(std::move(folder))

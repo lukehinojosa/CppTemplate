@@ -7,6 +7,8 @@
 
 #include "Math.h"
 
+struct SDL_Window;
+
 // What the engine needs of the graphics card that raylib doesn't offer. Each graphics library answers all of it in a
 // file of its own, and only one is built. Nothing else may call the library directly, and no raylib types belong here.
 namespace engine::graphics
@@ -41,6 +43,13 @@ namespace engine::graphics
 
     // Everything drawn to the window goes here instead until this is called with nothing. False where it can't.
     [[nodiscard]] bool setWindowStandIn(unsigned int framebuffer);
+
+    // Whether the program can have other windows beside the main one, which each show what was drawn to a framebuffer
+    [[nodiscard]] bool canOpenWindows();
+    [[nodiscard]] bool openWindow(SDL_Window* pWindow);
+    void closeWindow(SDL_Window* pWindow); // Before SDL closes it
+    void showInWindow(SDL_Window* pWindow, unsigned int framebuffer);
+    void finishWindows(); // After the last of those in a frame
 
     // Reading this depth texture gives how much of a spot is lit instead of a depth, smoothed between texels
     void compareDepthWhenRead(unsigned int depthTexture);

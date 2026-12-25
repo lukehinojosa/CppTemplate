@@ -32,6 +32,14 @@ namespace renderer
     void setScreenSync(ScreenSync sync);
     // Puts the window's target on the screen
     void present();
+    // Other windows of the same program, which only ever show the picture of a target. False when the card can't draw on
+    // one. Close each before SDL does.
+    [[nodiscard]] bool openWindow(SDL_Window* pWindow);
+    void closeWindow(SDL_Window* pWindow);
+    // Straight away, and without waiting for the screen, as present() has already done that
+    void showInWindow(SDL_Window* pWindow, unsigned int target);
+    // After the last of them in a frame, or some graphics drivers can leave them all standing still for half a second
+    void finishWindows();
 
     enum class Format
     {

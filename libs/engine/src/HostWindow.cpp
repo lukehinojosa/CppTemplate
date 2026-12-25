@@ -3,12 +3,14 @@
 #include <algorithm>
 
 #include <imgui.h>
+#include <imgui_impl_raylib.h>
 #include <raylib.h>
 #include <rlImGui.h>
 
 #include <core/Assert.h>
 #include <core/Threads.h>
 
+#include "GuiWindows.h"
 #include "Platform.h"
 #include "ToolLook.h"
 #include "WindowStandIn.h"
@@ -33,6 +35,10 @@ namespace engine
         }
 
         constexpr double HIDDEN_SECONDS = 1.0 / 60.0; // Between frames while it's minimized
+    }
+
+    HostWindow::HostWindow() : mpWindows(std::make_unique<GuiWindows>())
+    {
     }
 
     HostWindow::~HostWindow()
@@ -70,6 +76,7 @@ namespace engine
         io.IniFilename = nullptr; // Whoever opened it keeps its layouts
         io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
         styleTools();
+        mpWindows->start();
         mIsOpen = true;
         return true;
     }
@@ -82,6 +89,7 @@ namespace engine
         }
         CORE_ASSERT(IsWindowReady());
         rlImGuiUseGui(OWN_GUI);
+        mpWindows->stop();
         rlImGuiShutdown();
         rlImGuiUseGui(0);
         if (IsAudioDeviceReady()) // Left open by the games
@@ -160,8 +168,23 @@ namespace engine
         BeginDrawing();
         ClearBackground(BLACK);
         rlImGuiSetScale(mScale);
+        mpWindows->beginFrame(mScale);
         rlImGuiBegin();
         CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
+    }
+
+    Vector2 HostWindow::getCorner() const
+    {
+        CORE_ASSERT(mScale > 0.0f);
+        const Vector2 corner = mIsOpen ? GetWindowPosition() : Vector2{};
+        return { std::round(corner.x / mScale), std::round(corner.y / mScale) };
+    }
+
+    Image HostWindow::readWindow(unsigned int viewport) const
+    {
+        CORE_ASSERT(mIsOpen);
+        CORE_ASSERT(viewport != 0);
+        return mpWindows->read(viewport);
     }
 
     void HostWindow::endFrame(Image* pPicture)
@@ -170,12 +193,15 @@ namespace engine
         {
             return;
         }
-        rlImGuiEnd();
+        ImGui::Render();
+        mpWindows->draw();
+        ImGui_ImplRaylib_RenderDrawData(ImGui::GetDrawData());
         if (pPicture != nullptr)
         {
             *pPicture = readScreen();
         }
         EndDrawing();
+        mpWindows->show();
         if (IsWindowMinimized()) // There's no screen to wait for then
         {
             WaitTime(HIDDEN_SECONDS);

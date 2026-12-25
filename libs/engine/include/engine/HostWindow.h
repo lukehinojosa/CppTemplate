@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -7,8 +8,11 @@
 
 namespace engine
 {
+    class GuiWindows;
+
     // The window of a program that runs games inside itself, such as the editor, with an ImGui of its own that has room
-    // for windows docked to one another. Everything in it is drawn with ImGui, between beginFrame() and endFrame().
+    // for windows docked to one another. Everything in it is drawn with ImGui, between beginFrame() and endFrame(). On a
+    // computer those windows can be dragged out of it too, such as onto another monitor.
     class HostWindow
     {
     public:
@@ -21,7 +25,7 @@ namespace engine
             bool isMaximized = true;
         };
 
-        HostWindow() = default;
+        HostWindow();
         ~HostWindow();
         HostWindow(const HostWindow&) = delete;
         HostWindow& operator=(const HostWindow&) = delete;
@@ -37,6 +41,8 @@ namespace engine
         void beginFrame();
         // If it's given somewhere to put one, with a picture of all that the window shows
         void endFrame(Image* pPicture = nullptr);
+        // What a window that was dragged out showed last, by the ID of its ImGui viewport. Nothing for those still inside.
+        Image readWindow(unsigned int viewport) const;
 
         // Files and folders that were dropped on it from other programs since this was last asked
         std::vector<std::string> takeDropped();
@@ -52,8 +58,11 @@ namespace engine
 
         // Window pixels for each of ImGui's units, which goes by how large Windows has everything
         float getScale() const { return mScale; }
+        // Of its corner on the desktop, in ImGui's units, which count from there. Zero until it's open.
+        Vector2 getCorner() const;
 
     private:
+        std::unique_ptr<GuiWindows> mpWindows;
         bool mIsOpen = false;
         bool mIsMouseHeld = false;
         Vector2 mHeldMovement{};

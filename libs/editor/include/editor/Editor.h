@@ -279,6 +279,7 @@ namespace editor
 
         // In ConnectCommands.cpp
         void addConnectCommands();
+        void addVrCommands();
         core::Result<core::Data> connectGame(bool isOnDevice);
         std::optional<core::Result<core::Data>> finishConnecting() const;
         core::Data describeConnection() const;
@@ -286,6 +287,7 @@ namespace editor
         void updateConnection(bool wasRemote);
         // Such as "Paused", for the corner of the window
         std::string describeState() const;
+        std::string describeVr() const; // Follows the state, and is empty when it has nothing to say
 
         // In EditorBuilds.cpp
         void addBuildCommands();

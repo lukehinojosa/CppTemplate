@@ -851,7 +851,7 @@ On a computer, saving a file shows the change in the running game: models, level
 - Drag a window by its tab to put it beside another, in a tab with it, or by itself. The Layout menu saves where everything is under a name. Layouts are files in `.editor/layouts`, which Git leaves out, and every project shares them.
 - Drag a tab past the editor's edge, such as onto a second monitor, and its window is one of its own, which others can be docked in as well. Right click a tab and choose **Take Out** for the same: it goes to another monitor if there is one. Drag it back to dock it again. Layouts remember windows outside too, by where they are on the desk. Everything has the size that suits the editor's own monitor, even on one Windows scales differently. Linux's Wayland doesn't let programs place their windows, so they stay inside there unless the editor is started with `SDL_VIDEO_DRIVER=x11`.
 - The Console has the game's log and its failed checks. The lines raylib writes for each file and mesh are under Options, "Show details".
-- Games run without VR there, and don't list settings for the window itself.
+- Games run in the window there unless they're [played in VR](#playing-in-vr), and don't list settings for the window itself.
 - A game built before the engine was is built again before it opens, as it may no longer fit.
 - It needs `TEMPLATE_GRAPHICS` to be `vulkan` or `sdl3`, and `TEMPLATE_NET_SOCKETS`. `-DTEMPLATE_BUILD_EDITOR=OFF` leaves it out.
 
@@ -979,6 +979,20 @@ Sky, particles and mist are left out meanwhile. It goes back to light when the e
 - A game's own code gets one with `const engine::CostPart part("Pathfinding", engine::CostPart::Of::PROCESSOR);`, which counts to the end of its scope. Leave out the second value for what draws.
 - With OpenGL the graphics card only says how long the whole frame took.
 - A card with little to do slows itself down to save power, so a light scene can seem to cost more than it would in a busy one.
+
+### Playing in VR
+
+The headset button beside Play, or **Play > In the Headset**, has games play in the headset that's connected to this computer, whatever `vr: enabled` says in their settings. It's remembered, and turning it on or off while a game plays changes over at once.
+
+- The Game window shows what the eyes see. Next to its shape is a choice of the left eye, the right one or both, side by side.
+- Everything else is as in the window: objects can be looked at and changed, Play Changes keeps them, and pictures can be saved. In the Scene window a blue outline shows where the player's eyes are.
+- **Pause**, **Step** and [going back](#going-back) hold only the game. The headset still gets every frame, so the player can look around in a moment that stands still. Menus don't react until the game carries on.
+- The headset says when each frame starts, and the editor's own windows are drawn in what's left of it. The Scene window follows a game with a quarter as many frames meanwhile, except while you move its camera. Close it, or put another window over it, if a heavy game needs the time, which **Costs** shows.
+- The game's picture has at least 1080 rows, shown smaller in the Game window, as menus in the headset are as sharp as that.
+- Without a headset the game plays in the window, and the bottom of the editor says so. Once one is connected, turn the button off and on again.
+- On Windows only, as with any [VR on a computer](#vr-headsets).
+
+From the command line it's `engine play vr --on yes` and `engine game show_eyes both`.
 
 ### Connecting to a running game
 

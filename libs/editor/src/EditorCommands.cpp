@@ -60,6 +60,8 @@ namespace editor
         {
             data.set("rewind", describeRewind());
         }
+        data.set("vr", mPlayer.isVrOn());
+        data.set("in headset", mPlayer.isRemote() ? mPlayer.getRemote().getStatus().isInHeadset : mPlayer.getGame().isInHeadset());
         data.set("scene", mPlayer.isPlaying() ? mPlayer.getSceneName() : std::string());
         if (mPlayer.isRemote())
         {
@@ -171,6 +173,7 @@ namespace editor
         addPauseCommands();
         addRewindCommands();
         addConnectCommands();
+        addVrCommands();
         CORE_ASSERT(mCommands.find("play start") != nullptr);
         CORE_ASSERT(mCommands.find("play step") != nullptr);
     }

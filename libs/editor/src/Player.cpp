@@ -141,6 +141,7 @@ namespace editor
         }
         if (!mIsPreview)
         {
+            mGame.setVr(false); // It's of what's flat
             if (!mGame.start(mMakePreview, area))
             {
                 mMakePreview = nullptr; // Rather than trying each frame
@@ -260,6 +261,19 @@ namespace editor
         mGame.setMuted(isMuted);
     }
 
+    void Player::setVr(bool isInVr)
+    {
+        mIsVrOn = isInVr;
+        mGame.setVr(isInVr && !mIsPreview);
+        CORE_ASSERT(!mIsPreview || !mGame.isInHeadset());
+    }
+
+    void Player::setShownEyes(engine::ShownEyes shown)
+    {
+        mShownEyes = shown;
+        mGame.setShownEyes(shown);
+    }
+
     void Player::update(const engine::GameArea& area)
     {
         CORE_ASSERT(area.width > 0 && area.height > 0);
@@ -276,6 +290,7 @@ namespace editor
                 return;
             }
             const engine::GameMaker makeGame = mFindGame();
+            mGame.setVr(mIsVrOn);
             if (makeGame == nullptr || !mGame.start(makeGame, area))
             {
                 engine::logWarning("EDITOR: the game couldn't start");

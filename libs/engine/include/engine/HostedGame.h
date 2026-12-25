@@ -6,6 +6,8 @@
 #include "DrawTarget.h"
 #include "FrameCosts.h"
 #include "GameHost.h"
+#include "GameWatcher.h"
+#include "Headset.h"
 #include "Texture.h"
 #include "TextureHandle.h"
 
@@ -30,8 +32,8 @@ namespace engine
 
     class SavedValues;
 
-    // Runs a game inside a HostWindow, drawing it into a picture. To the game that picture is the whole window. It never
-    // starts VR, and what the player chose about the window doesn't count.
+    // Runs a game inside a HostWindow, drawing it into a picture. To the game that picture is the whole window, and what
+    // the player chose about the window doesn't count. It's in VR only when what hosts it says so.
     class HostedGame
     {
     public:
@@ -51,6 +53,20 @@ namespace engine
         void frame(const GameArea& area, GameFlow flow);
         void setMuted(bool isMuted) { mIsMuted = isMuted; }
 
+        // Whether to play in the headset, from the next frame or start on. The picture is then what the eyes see. Without a
+        // headset to be found it plays on as before, until this has been turned off and on again.
+        void setVr(bool isInVr) { mWantsVr = isInVr; }
+        void setShownEyes(ShownEyes shown) { mShownEyes = shown; }
+        // Whether a headset has been found, whether the player is seeing the game in it, and whether it says when each
+        // frame starts, so that nothing else should wait
+        [[nodiscard]] bool hasHeadset() const;
+        [[nodiscard]] bool isInHeadset() const;
+        [[nodiscard]] bool isPacedByHeadset() const;
+        // How many frames a second the headset gets from the game
+        float getHeadsetRate() const;
+        // Where the player sees from. Only while it's started.
+        RunningGame::Eye getEye() const;
+
         // As it was drawn last, with its rows from the bottom up. Kept after the game has stopped.
         const TextureHandle& getPicture() const { return mPicture; }
         // The same in ordinary memory, the right way up, for saving. Empty when there's no picture.
@@ -63,7 +79,7 @@ namespace engine
         [[nodiscard]] bool isMeasuring() const { return mIsMeasuring; }
         const FrameCosts& getCosts() const { return mCosts; }
 
-        // How long the processor took over the last frame
+        // How long the processor took over the last frame, without waiting for the headset
         double getSeconds() const { return mSeconds; }
         const std::string& getTitle() const;
         // Empty when it isn't using scenes
@@ -81,6 +97,9 @@ namespace engine
         void fillOpacity();
         void silence(bool isSilent);
         void run(GameFlow flow, double seconds);
+        void followVr();
+        // Until a headset wants the next frame, if there's one. Gives how long the game has to move on by.
+        double waitForHeadset(GameFlow flow, double seconds);
 
         std::unique_ptr<Game> mpGame;
         SceneTarget mTarget;
@@ -90,5 +109,8 @@ namespace engine
         double mSeconds = 0.0;
         bool mIsMuted = false;
         bool mIsSilent = false;
+        ShownEyes mShownEyes = ShownEyes::LEFT;
+        bool mWantsVr = false;
+        bool mHadVr = false; // As the game was last told
     };
 }

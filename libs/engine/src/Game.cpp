@@ -323,6 +323,10 @@ namespace engine
     void Game::hold()
     {
         CORE_ASSERT(IsWindowReady());
+        if (mHeadset.isShown())
+        {
+            mPanel.letGo(); // Its menus are held as well
+        }
         double unused = 0.0;
         if (mGpuTimer.isAvailable())
         {
@@ -973,10 +977,10 @@ namespace engine
         CORE_ASSERT(mViews.size() >= eyes);
         openEyeUpscalings(eyes);
         drawViews(0, eyes, true);
-        const EyePicture picture = mHeadset.closeEyes();
-        if (picture.texture.id != 0)
+        const EyePictures pictures = mHeadset.closeEyes();
+        if (pictures[0].texture.id != 0)
         {
-            drawMirror(picture);
+            drawMirror(pictures);
         }
         drawViews(eyes, mViews.size(), false);
         CORE_ASSERT(mHeadset.isStarted());
@@ -1076,31 +1080,47 @@ namespace engine
         }
     }
 
-    void Game::drawMirror(const EyePicture& picture) const
+    void Game::drawMirror(const EyePictures& pictures) const
     {
+        const Rectangle window = getWindowArea();
+        const ShownEyes shown = mHeadset.getShownEyes();
+        CORE_ASSERT(window.width > 0.0f);
+        CORE_ASSERT(mViews.size() >= pictures.size());
+        const float half = std::floor(window.width / 2.0f);
+        if (shown != ShownEyes::BOTH || half < 1.0f)
+        {
+            drawEyeOver(pictures, shown == ShownEyes::RIGHT ? 1 : 0, window);
+            return;
+        }
+        drawEyeOver(pictures, 0, { window.x, window.y, half, window.height });
+        drawEyeOver(pictures, 1, { window.x + half, window.y, window.width - half, window.height });
+    }
+
+    void Game::drawEyeOver(const EyePictures& pictures, std::size_t eye, const Rectangle& area) const
+    {
+        const EyePicture& picture = pictures[eye];
         const Rectangle& seen = picture.part;
         if (!CORE_ASSERT(seen.width > 0.0f && seen.height > 0.0f))
         {
             return;
         }
-        // As much of the middle as fits the window's shape
-        const Rectangle window = getWindowArea();
-        CORE_ASSERT(window.width > 0.0f && window.height > 0.0f);
-        const float scale = std::min(seen.width / window.width, seen.height / window.height);
-        const Vector2 size = { window.width * scale, window.height * scale };
+        // As much of the middle as fits the area's shape
+        CORE_ASSERT(area.width > 0.0f && area.height > 0.0f);
+        const float scale = std::min(seen.width / area.width, seen.height / area.height);
+        const Vector2 size = { area.width * scale, area.height * scale };
         if (mPanel.isApart())
         {
-            View behind = mViews[0]; // The left eye, but as much of it as the window shows
+            View behind = mViews[eye]; // But as much of it as is shown
             behind.target = {};
             behind.rowsFromTop = 0;
-            behind.area = window;
+            behind.area = area;
             behind.projection = behind.projection * makeScale({ seen.width / size.x, seen.height / size.y, 1.0f });
             beginView(behind, BLANK); // What shows through the eye is added to this
             mPanel.drawBehind(mHeadset);
             endView(behind);
         }
         drawOverWindow(picture.texture,
-                       { seen.x + (seen.width - size.x) / 2.0f, seen.y + (seen.height - size.y) / 2.0f, size.x, size.y }, picture.startsAtTop, mPanel.isApart());
+                       { seen.x + (seen.width - size.x) / 2.0f, seen.y + (seen.height - size.y) / 2.0f, size.x, size.y }, picture.startsAtTop, mPanel.isApart(), area);
     }
 
     const View& Game::getView() const

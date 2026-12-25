@@ -21,6 +21,7 @@ namespace editor
     namespace
     {
         constexpr float COMPASS_EDGE = 58.0f; // From the corner to its middle
+        constexpr int MOST_SKIPPED = 3; // Frames in a row while a game is in the headset, which is what has to be smooth
         constexpr float NOTHING_SEEN = 0.5f; // How large something is taken to be when it can't be seen, in metres
 
         void include(engine::Box& box, bool& isStarted, Vector3 place)
@@ -179,7 +180,9 @@ namespace editor
             mFramesDue = SceneRenderer::FRAMES_TO_SETTLE;
         }
         CORE_ASSERT(mFramesDue >= 0);
-        if (mFramesDue > 0)
+        const bool canSkip = player.getGame().isPacedByHeadset() && !isMoving && !hasMoved && mFramesSkipped < MOST_SKIPPED;
+        mFramesSkipped = canSkip ? mFramesSkipped + 1 : 0;
+        if (mFramesDue > 0 && !canSkip)
         {
             mFramesDue--;
             mDrawn = std::move(wanted);
@@ -460,9 +463,10 @@ namespace editor
             drawSigns(overlay, findSigns(*pEdits->getWorld(), overlay.getSight()), *pEdits);
         }
         const Player& player = getEditor().getPlayer();
-        if (player.isRemote() && player.getState() != Player::State::STARTING) // There's no other way to tell where its player is
+        const bool isElsewhere = player.isRemote() && player.getState() != Player::State::STARTING;
+        if (isElsewhere || player.getGame().isInHeadset()) // There's no other way to tell where its player is
         {
-            const engine::RunningGame::Eye& eye = player.getRemote().getStatus().eye;
+            const engine::RunningGame::Eye eye = isElsewhere ? player.getRemote().getStatus().eye : player.getGame().getEye();
             engine::Camera3D seen{};
             seen.position = eye.position;
             seen.target = eye.position + eye.forward;

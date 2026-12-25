@@ -41,8 +41,8 @@ namespace engine::openxr
         int getRows(std::size_t eye) const;
         // Which part of its target to draw an eye in, in pixels from the top left
         Rectangle getArea(std::size_t eye) const;
-        // Smooths what was drawn into those pictures, and gives the left one to look at until they're released
-        EyePicture finish();
+        // Smooths what was drawn into those pictures, and gives them to look at until they're released
+        EyePictures finish();
         // Gives them to the headset. Does nothing when none are open.
         void release();
         [[nodiscard]] bool areOpen() const { return mAreOpen; }

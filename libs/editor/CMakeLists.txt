@@ -19,6 +19,7 @@ add_library(editor_parts STATIC
     src/ConflictCommands.cpp
     src/ConflictsWindow.cpp
     src/ConnectCommands.cpp
+    src/VrCommands.cpp
     src/ConsoleWindow.cpp
     src/CostsWindow.cpp
     src/DefaultLayout.cpp

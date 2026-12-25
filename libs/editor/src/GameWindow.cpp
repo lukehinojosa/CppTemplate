@@ -26,6 +26,10 @@ namespace editor
 
     namespace
     {
+        constexpr float SHARP_ROWS = 1080.0f; // Menus in the headset have as many as the game's window, so at least these
+        constexpr std::array<const char*, 3> EYES = { "Left eye", "Right eye", "Both eyes" }; // In ShownEyes' order
+        constexpr std::array<std::string_view, 3> EYE_NAMES = { "left", "right", "both" };
+
         struct Shape
         {
             const char* pName;
@@ -100,21 +104,46 @@ namespace editor
         commands.add({ .name = "game mute", .help = "Turns the game's sound off, or on again", .run = mute, .arguments = { { "on", "whether to silence it, or the other way round from now unless given", false, Argument::Kind::FLAG } } });
         const auto showFacts = [this](const core::Data& given) -> Outcome { return core::Data(mShowsFacts = given.get("on").getFlag(!mShowsFacts)); };
         commands.add({ .name = "game facts", .help = "Shows how fast the game runs over its picture", .run = showFacts, .arguments = { { "on", "yes or no, or the other way round from now unless given", false, Argument::Kind::FLAG } } });
+        addEyeCommands(commands);
         CORE_ASSERT(commands.find("game mute") != nullptr);
+    }
+
+    void GameWindow::addEyeCommands(Commands& commands)
+    {
+        const auto show = [this](const core::Data& given) -> core::Result<core::Data>
+        {
+            const auto it = std::find(EYE_NAMES.begin(), EYE_NAMES.end(), given.get("eyes").getText());
+            if (it == EYE_NAMES.end())
+            {
+                return core::Result<core::Data>::failure("it can be left, right or both");
+            }
+            getEditor().getPlayer().setShownEyes((engine::ShownEyes)(it - EYE_NAMES.begin()));
+            return core::Data(std::string(*it));
+        };
+        commands.add({ .name = "game show_eyes", .help = "Chooses which eyes' pictures are shown for a game that's in the headset", .run = show, .arguments = { { "eyes", "left, right or both" } } });
+        CORE_ASSERT(commands.find("game show_eyes") != nullptr);
+        CORE_ASSERT(EYES.size() == EYE_NAMES.size());
     }
 
     void GameWindow::onSave(core::Data& data) const
     {
         data.set("shape", SHAPES[(std::size_t)mShape].pName);
         data.set("facts", mShowsFacts);
-        data.set("muted", getEditor().getPlayer().isMuted());
+        const Player& player = getEditor().getPlayer();
+        data.set("muted", player.isMuted());
+        data.set("vr", player.isVrOn());
+        data.set("eyes", std::string(EYE_NAMES[(std::size_t)player.getShownEyes()]));
     }
 
     void GameWindow::onLoad(const core::Data& data)
     {
         mShape = std::max(0, findShape(data.get("shape").getText()));
         mShowsFacts = data.get("facts").getFlag();
-        getEditor().getPlayer().setMuted(data.get("muted").getFlag());
+        Player& player = getEditor().getPlayer();
+        player.setMuted(data.get("muted").getFlag());
+        player.setVr(data.get("vr").getFlag() && engine::Headset::isBuiltIn());
+        const auto it = std::find(EYE_NAMES.begin(), EYE_NAMES.end(), data.get("eyes").getText());
+        player.setShownEyes(it != EYE_NAMES.end() ? (engine::ShownEyes)(it - EYE_NAMES.begin()) : engine::ShownEyes::LEFT);
         CORE_ASSERT((std::size_t)mShape < SHAPES.size());
     }
 
@@ -148,8 +177,10 @@ namespace editor
         else
         {
             const float ratio = shape.width > 0 ? (float)shape.width / (float)shape.height : width / height;
-            mArea.width = std::max(1, (int)std::floor(std::min(width, height * ratio) + 0.01f));
-            mArea.height = std::max(1, (int)std::floor(std::min(height, width / ratio) + 0.01f));
+            const bool hasHeadset = getEditor().getPlayer().getGame().hasHeadset();
+            const float finer = hasHeadset ? std::max(1.0f, SHARP_ROWS / std::min(height, width / ratio)) : 1.0f;
+            mArea.width = std::max(1, (int)std::floor(std::min(width, height * ratio) * finer + 0.01f));
+            mArea.height = std::max(1, (int)std::floor(std::min(height, width / ratio) * finer + 0.01f));
         }
         // A fixed size is shown smaller when there isn't room, but never larger, which would only blur it
         mArea.scale = std::max({ 1.0f, (float)mArea.width / width, (float)mArea.height / height });
@@ -197,6 +228,33 @@ namespace editor
         ImGui::EndChild();
     }
 
+    void GameWindow::drawEyeChoice(const Player& player)
+    {
+        const std::size_t shown = (std::size_t)player.getShownEyes();
+        CORE_ASSERT(shown < EYES.size());
+        if (!player.getGame().hasHeadset()) // There'd be no eyes to choose from
+        {
+            return;
+        }
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(110.0f);
+        if (ImGui::BeginCombo("##eyes", EYES[shown]))
+        {
+            for (std::size_t i = 0; i < EYES.size(); i++)
+            {
+                if (ImGui::Selectable(EYES[i], i == shown))
+                {
+                    core::Data given = core::Data::makeGroup();
+                    given.set("eyes", std::string(EYE_NAMES[i]));
+                    getEditor().use("game show_eyes", given);
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SetItemTooltip("Which of the headset's pictures to show");
+        CORE_ASSERT(!player.isRemote());
+    }
+
     void GameWindow::drawBar(Player& player)
     {
         const ImGuiStyle& style = ImGui::GetStyle();
@@ -214,6 +272,7 @@ namespace editor
             }
             ImGui::EndCombo();
         }
+        drawEyeChoice(player);
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         if (mArea.scale > 1.001f)

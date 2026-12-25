@@ -75,13 +75,14 @@ namespace engine
 
         // Reads where the eyes are as late as possible, and gets something to draw them into
         [[nodiscard]] virtual bool openEyes(HeadsetFrame& frame, const EyeDetail& detail) = 0;
-        // The left eye's picture, or an empty one if it can't be shown anywhere else. The space is where the player's own
-        // was in the world for this frame.
-        virtual EyePicture closeEyes(const PlayerSpace& space) = 0;
+        // The eyes' pictures, or empty ones if they can't be shown anywhere else. The space is where the player's own was in
+        // the world for this frame.
+        virtual EyePictures closeEyes(const PlayerSpace& space) = 0;
         virtual void endFrame() = 0;
         virtual void rumble(Hand hand, float strength, float seconds) = 0;
     };
 
+    [[nodiscard]] bool hasHeadsetDevice();
     // Null when this build has no VR
     [[nodiscard]] std::unique_ptr<HeadsetDevice> makeHeadsetDevice();
 

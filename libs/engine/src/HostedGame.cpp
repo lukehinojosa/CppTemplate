@@ -85,9 +85,11 @@ namespace engine
         }
         mpGame = makeGame();
         mpGame->mIsHosted = true;
-        mpGame->mConfig.vr = false;
+        mpGame->mConfig.vr = mWantsVr;
         mpGame->mConfig.frameLog = false;
-        mpGame->mHeadset.setAllowed(false);
+        mpGame->mHeadset.setAllowed(mWantsVr);
+        mpGame->mHeadset.setShownEyes(mShownEyes);
+        mHadVr = mWantsVr;
         mpGame->mAudio.setKeepsDevice(true);
         ResetWindowStandIn();
         if (!enter(area, 0.0))
@@ -134,7 +136,6 @@ namespace engine
         {
             return;
         }
-        const double start = GetTime();
         Game& game = *mpGame;
         const bool isHeld = flow == GameFlow::HOLD;
         const double seconds = isHeld ? 0.0 : flow == GameFlow::STEP ? game.getFixedDt() : std::min((double)GetFrameTime(), MOST_SECONDS);
@@ -147,20 +148,95 @@ namespace engine
         {
             return;
         }
+        followVr();
+        const double passed = waitForHeadset(flow, seconds);
+        const double start = GetTime();
         if (mIsMeasuring)
         {
             mCosts.beginFrame();
         }
-        run(flow, seconds);
+        run(flow, passed);
         if (mIsMeasuring)
         {
             mCosts.endFrame();
         }
+        game.mHeadset.endFrame(); // Before the rest of the window, which would only make it late
         fillOpacity();
         leave();
         mPicture = mTarget.finish();
+        if (area.scale > 1.0f)
+        {
+            graphics::smoothWhenShrunk(mPicture.id); // Or thin things would flicker as they move
+        }
         silence(mIsMuted || flow != GameFlow::RUN);
         mSeconds = GetTime() - start;
+    }
+
+    void HostedGame::followVr()
+    {
+        Headset& headset = mpGame->mHeadset;
+        const GameConfig& config = mpGame->getConfig();
+        CORE_ASSERT(IsWindowReady());
+        headset.setShownEyes(mShownEyes);
+        if (mWantsVr == mHadVr)
+        {
+            return;
+        }
+        mHadVr = mWantsVr;
+        headset.setAllowed(mWantsVr);
+        if (!mWantsVr)
+        {
+            headset.stop();
+        }
+        else if (!headset.start(config.vrOrigin, config.vrFrameRate))
+        {
+            TraceLog(LOG_INFO, "GAME: carrying on without VR");
+        }
+        CORE_ASSERT(mWantsVr || !headset.isStarted());
+    }
+
+    double HostedGame::waitForHeadset(GameFlow flow, double seconds)
+    {
+        Game& game = *mpGame;
+        CORE_ASSERT(seconds >= 0.0);
+        if (flow != GameFlow::HOLD)
+        {
+            game.keepNear();
+        }
+        const double passed = std::min(game.beginHeadsetFrame(), MOST_SECONDS); // Held as well, so the player can look around
+        CORE_ASSERT(passed >= 0.0);
+        return flow == GameFlow::RUN && game.mHeadset.isPacing() ? passed : seconds;
+    }
+
+    bool HostedGame::hasHeadset() const
+    {
+        return mpGame != nullptr && mpGame->mHeadset.isStarted();
+    }
+
+    bool HostedGame::isInHeadset() const
+    {
+        return mpGame != nullptr && mpGame->mHeadset.isShown();
+    }
+
+    bool HostedGame::isPacedByHeadset() const
+    {
+        return mpGame != nullptr && mpGame->mHeadset.isPacing();
+    }
+
+    float HostedGame::getHeadsetRate() const
+    {
+        const float rate = isInHeadset() ? mpGame->mHeadset.getDrawnRate() : 0.0f;
+        CORE_ASSERT(rate >= 0.0f);
+        return rate;
+    }
+
+    RunningGame::Eye HostedGame::getEye() const
+    {
+        if (!CORE_ASSERT(mpGame != nullptr))
+        {
+            return {};
+        }
+        return RunningGame(*mpGame).getEye();
     }
 
     void HostedGame::run(GameFlow flow, double seconds)
@@ -170,8 +246,6 @@ namespace engine
         CORE_ASSERT(IsWindowReady());
         if (flow != GameFlow::HOLD)
         {
-            game.keepNear();
-            (void)game.beginHeadsetFrame(); // Only for the pads, as there's no headset
             (void)game.advance(seconds);
         }
         else

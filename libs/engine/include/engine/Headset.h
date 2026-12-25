@@ -66,6 +66,16 @@ namespace engine
         bool startsAtTop = false; // Its top row is stored first, and it's measured from there
     };
 
+    using EyePictures = std::array<EyePicture, 2>; // The left one first
+
+    // What the window shows while the player is in the headset
+    enum class ShownEyes
+    {
+        LEFT,
+        RIGHT,
+        BOTH // Side by side
+    };
+
     // Somewhere to draw the panel with the menus by itself
     struct PanelTarget
     {
@@ -131,12 +141,15 @@ namespace engine
         Headset(const Headset&) = delete;
         Headset& operator=(const Headset&) = delete;
 
+        // Whether this build has VR at all
+        [[nodiscard]] static bool isBuiltIn();
+
         // False when this build has no VR, or there's no headset to be found; the log says which. Needs the window.
         // Browsers only let players start VR themselves, so there it puts an "Enter VR" button on the page, unless the
         // player has just clicked something. The frame rate is for Quest apps and browsers, and 0 leaves it open.
         [[nodiscard]] bool start(HeadsetOrigin origin, float frameRate = 0.0f);
         void stop();
-        // Never starts after being told so, as when the window is something else's
+        // Never starts after being told so, as when the window is something else's that hasn't asked for it
         void setAllowed(bool isAllowed) { mIsAllowed = isAllowed; }
 
         // Whether it's been started and hasn't been stopped or lost since. It may not be on anyone's head.
@@ -163,6 +176,10 @@ namespace engine
         // The plain controllers drawn where the player's hands are; turn them off to draw your own
         void setShowControllers(bool show) { mShowControllers = show; }
         [[nodiscard]] bool showsControllers() const { return mShowControllers; }
+
+        // Computers only, as elsewhere there's no window to see
+        void setShownEyes(ShownEyes shown) { mShownEyes = shown; }
+        ShownEyes getShownEyes() const { return mShownEyes; }
 
         // Has the headset show the panel with the menus by itself, as sharp as its screens, rather than as part of the
         // scene. It's on unless turned off, which saves a Quest about a millisecond a frame and can leave a busy scene sharper.
@@ -222,9 +239,9 @@ namespace engine
         [[nodiscard]] bool findEyes(const Camera3D& camera, ViewList& views);
         // Adds a view for each eye, or one for both where they can be drawn at once. False when there's nothing to draw into this frame.
         [[nodiscard]] bool openEyes(const Camera3D& camera, ViewList& views, const EyeDetail& detail);
-        // Finishes both eyes, and gives the left one's picture to show in the window until endFrame(). It's empty in
-        // browsers, which keep it to themselves, and where there's no window to see.
-        EyePicture closeEyes();
+        // Finishes both eyes, and gives their pictures to show in the window until endFrame(). They're empty in browsers,
+        // which keep them to themselves, and where there's no window to see.
+        EyePictures closeEyes();
         void endFrame();
 
     private:
@@ -236,6 +253,7 @@ namespace engine
         std::unique_ptr<HeadsetFrame> mpFrame;
         PlayerSpace mSpace;
         std::array<HandController, NUM_HANDS> mHands{};
+        ShownEyes mShownEyes = ShownEyes::LEFT;
         bool mShowControllers = true;
         bool mIsPanelSharp = true;
         bool mWantsFilled = false;

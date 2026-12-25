@@ -141,14 +141,14 @@ namespace engine
             void setFillsFrames(bool isFilling) override { mWantsFilled = isFilling; }
             [[nodiscard]] bool canFillFrames() const override { return mSession.canFillFrames(); }
 
-            EyePicture closeEyes(const PlayerSpace& space) override
+            EyePictures closeEyes(const PlayerSpace& space) override
             {
-                const EyePicture picture = mImages.finish();
+                const EyePictures pictures = mImages.finish();
                 if (mIsFilling)
                 {
                     mMotion.draw(mImages, mEyes, space, mCarried);
                 }
-                return picture;
+                return pictures;
             }
 
             [[nodiscard]] bool openPanel(int width, int height, PanelTarget& panel) override
@@ -229,6 +229,11 @@ namespace engine
             openxr::OpenXrSession::Eyes mEyes{};
             bool mAreEyesFound = false; // For this frame already
         };
+    }
+
+    bool hasHeadsetDevice()
+    {
+        return true;
     }
 
     std::unique_ptr<HeadsetDevice> makeHeadsetDevice()

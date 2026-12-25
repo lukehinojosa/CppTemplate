@@ -251,7 +251,9 @@ namespace engine
         void drawInHeadset();
         void drawViews(std::size_t first, std::size_t last, bool areEyes);
         // What the headset's left eye sees, filling the window
-        void drawMirror(const EyePicture& picture) const;
+        // What the eyes see, in the window
+        void drawMirror(const EyePictures& pictures) const;
+        void drawEyeOver(const EyePictures& pictures, std::size_t eye, const Rectangle& area) const;
         void drawGui();
         void shutdown();
         static void webFrame(void* pGame);

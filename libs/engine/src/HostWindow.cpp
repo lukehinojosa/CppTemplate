@@ -78,6 +78,7 @@ namespace engine
         styleTools();
         mpWindows->start();
         mIsOpen = true;
+        mIsWaiting = true;
         return true;
     }
 
@@ -157,6 +158,18 @@ namespace engine
         platform::readHeldMouse(); // What came before doesn't count
     }
 
+    void HostWindow::setWaiting(bool isWaiting)
+    {
+        if (!mIsOpen || isWaiting == mIsWaiting)
+        {
+            return;
+        }
+        CORE_ASSERT(IsWindowReady());
+        isWaiting ? SetWindowState(FLAG_VSYNC_HINT) : ClearWindowState(FLAG_VSYNC_HINT);
+        mIsWaiting = isWaiting;
+        CORE_ASSERT(IsWindowState(FLAG_VSYNC_HINT) == isWaiting);
+    }
+
     void HostWindow::beginFrame()
     {
         if (!CORE_ASSERT(mIsOpen))
@@ -202,7 +215,7 @@ namespace engine
         }
         EndDrawing();
         mpWindows->show();
-        if (IsWindowMinimized()) // There's no screen to wait for then
+        if (mIsWaiting && IsWindowMinimized()) // There's no screen to wait for then
         {
             WaitTime(HIDDEN_SECONDS);
         }

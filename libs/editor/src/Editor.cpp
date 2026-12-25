@@ -395,6 +395,7 @@ namespace editor
         }
         const bool wasRemote = mPlayer.isRemote();
         mPlayer.update(pGame->getArea());
+        mHost.setWaiting(!mPlayer.getGame().isPacedByHeadset());
         updateConnection(wasRemote);
         if (isLetGo && mPlayer.isPlaying() && engine::isMouseLocked()) // The game would have let go itself if it does so with Escape
         {
@@ -664,8 +665,14 @@ namespace editor
         const bool isPlaying = mPlayer.isPlaying();
         CORE_ASSERT(isPlaying || !mPlayer.isPaused());
         CORE_ASSERT(ImGui::GetWindowWidth() > 0.0f);
-        ImGui::SetCursorPosX((ImGui::GetWindowWidth() - BUTTON_WIDTH * 4.0f - gap * 3.0f) / 2.0f);
+        ImGui::SetCursorPosX((ImGui::GetWindowWidth() - BUTTON_WIDTH * 5.0f - gap * 4.0f) / 2.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { gap, 4.0f });
+        const bool isVrPossible = engine::Headset::isBuiltIn();
+        if (drawIcon(ICON_FA_VR_CARDBOARD, !isVrPossible ? "There's no VR in this build" : mPlayer.isVrOn() ? "Play only in the window" : "Play in the headset", mPlayer.isVrOn(), isVrPossible && !mPlayer.isRemote()))
+        {
+            use("play vr");
+        }
+        ImGui::SameLine();
         if (drawIcon(isPlaying ? ICON_FA_STOP : ICON_FA_PLAY, mPlayer.isRemote() ? "Let go of the game (Ctrl+P)" : isPlaying ? "Stop (Ctrl+P)" : "Play (Ctrl+P)", isPlaying, isPlaying || mCode.isLoaded()))
         {
             use(isPlaying ? "play stop" : "play start");

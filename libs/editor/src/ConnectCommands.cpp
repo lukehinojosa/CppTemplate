@@ -110,7 +110,7 @@ namespace editor
         std::string state = getName(mPlayer.getState());
         if (!mPlayer.isRemote())
         {
-            return state;
+            return state + describeVr();
         }
         const remote::Status& status = mPlayer.getRemote().getStatus();
         CORE_ASSERT(status.frameSeconds >= 0.0);

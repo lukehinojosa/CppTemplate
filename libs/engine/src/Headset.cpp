@@ -180,6 +180,11 @@ namespace engine
 
     Headset::~Headset() = default;
 
+    bool Headset::isBuiltIn()
+    {
+        return hasHeadsetDevice();
+    }
+
     bool Headset::start(HeadsetOrigin origin, float frameRate)
     {
         if (!CORE_ASSERT(IsWindowReady()) || !CORE_ASSERT(frameRate >= 0.0f))
@@ -192,7 +197,7 @@ namespace engine
         }
         if (!mIsAllowed)
         {
-            TraceLog(LOG_INFO, "HEADSET: there's no VR inside the editor yet, so run the game by itself for that");
+            TraceLog(LOG_INFO, "HEADSET: VR is off in the editor; the headset button beside Play turns it on");
             return false;
         }
         mpDevice = makeHeadsetDevice();
@@ -486,9 +491,9 @@ namespace engine
         return view;
     }
 
-    EyePicture Headset::closeEyes()
+    EyePictures Headset::closeEyes()
     {
-        return CORE_ASSERT(mIsStarted) ? mpDevice->closeEyes(mSpace) : EyePicture{};
+        return CORE_ASSERT(mIsStarted) ? mpDevice->closeEyes(mSpace) : EyePictures{};
     }
 
     void Headset::endFrame()

@@ -262,7 +262,7 @@ namespace engine::openxr
         return { (float)part.offset.x / wide, (float)part.offset.y / high, (float)part.extent.width / wide, (float)part.extent.height / high };
     }
 
-    EyePicture EyeImages::finish()
+    EyePictures EyeImages::finish()
     {
         if (!CORE_ASSERT(mAreOpen))
         {
@@ -272,16 +272,18 @@ namespace engine::openxr
         {
             return {}; // Already in the headset's own pictures, and only headsets without a window draw this way
         }
-        for (const Eye& eye : getUsed())
+        EyePictures pictures;
+        for (std::size_t i = 0; i < pictures.size(); i++)
         {
+            const Eye& eye = getEye(i);
             const XrRect2Di& part = eye.part;
+            CORE_ASSERT(eye.pictures.getTextures().size() > eye.pictures.getCurrent());
             eye.draw.copyTo(eye.framebuffers[eye.pictures.getCurrent()], part.extent.width, part.extent.height, part.offset.x, part.offset.y);
+            pictures[i] = { { eye.pictures.getTextures()[eye.pictures.getCurrent()], eye.width, eye.height, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 },
+                            { (float)part.offset.x, (float)part.offset.y, (float)part.extent.width, (float)part.extent.height },
+                            getPictureRules().startsAtTop };
         }
-        const Eye& left = mEyes[0];
-        CORE_ASSERT(left.pictures.getTextures().size() > left.pictures.getCurrent());
-        return { { left.pictures.getTextures()[left.pictures.getCurrent()], left.width, left.height, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 },
-                 { (float)left.part.offset.x, (float)left.part.offset.y, (float)left.part.extent.width, (float)left.part.extent.height },
-                 getPictureRules().startsAtTop };
+        return pictures;
     }
 
     void EyeImages::release()

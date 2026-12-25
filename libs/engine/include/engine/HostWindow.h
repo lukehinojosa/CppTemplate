@@ -38,6 +38,9 @@ namespace engine
         // Forgets that they did, such as to ask them about something first
         void stayOpen();
 
+        // Whether each frame waits for the screen, as it does unless something else says when they start, such as a headset
+        void setWaiting(bool isWaiting);
+
         void beginFrame();
         // If it's given somewhere to put one, with a picture of all that the window shows
         void endFrame(Image* pPicture = nullptr);
@@ -65,6 +68,7 @@ namespace engine
         std::unique_ptr<GuiWindows> mpWindows;
         bool mIsOpen = false;
         bool mIsMouseHeld = false;
+        bool mIsWaiting = true;
         Vector2 mHeldMovement{};
         float mScale = 1.0f;
     };

@@ -395,6 +395,13 @@ namespace engine
         rlImGuiUseMouse();
     }
 
+    void HeadsetPanel::letGo()
+    {
+        mIsDown = false;
+        rlImGuiSetPointer(false, 0.0f, 0.0f, false, 0.0f);
+        CORE_ASSERT(!mIsDown);
+    }
+
     void HeadsetPanel::unload()
     {
         if (mLayer.id != 0)

@@ -126,6 +126,7 @@ namespace editor
         SceneCamera mCamera;
         engine::Camera3D mShown{}; // That the picture was drawn with
         Drawn mDrawn;
+        int mFramesSkipped = 0; // Since it was last drawn, for a game in the headset to have the time
         int mFramesDue = 0; // Until everything in the picture has settled
         engine::GameArea mArea; // In the window's pixels
         engine::Rectangle mSpots{}; // The same in ImGui's units

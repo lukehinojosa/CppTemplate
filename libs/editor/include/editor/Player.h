@@ -5,6 +5,7 @@
 #include <vector>
 
 #include <engine/GameHost.h>
+#include <engine/Headset.h>
 #include <engine/HostedGame.h>
 #include <objects/Rewinder.h>
 #include <remote/RemoteGame.h>
@@ -47,6 +48,13 @@ namespace editor
         void step(int count = 1);
         [[nodiscard]] bool isStepping() const { return mIsRemote ? mRemote.isBusy() : mStepsDue > 0; }
         void setMuted(bool isMuted);
+
+        // Whether to play in the headset, for the game that plays here and those after it
+        void setVr(bool isInVr);
+        [[nodiscard]] bool isVrOn() const { return mIsVrOn; }
+        // Which eyes' pictures stand for the game's while it does
+        void setShownEyes(engine::ShownEyes shown);
+        engine::ShownEyes getShownEyes() const { return mShownEyes; }
 
         // Whether the scene that's playing is made of objects, and some of what they did is kept
         [[nodiscard]] bool canRewind() const;
@@ -103,6 +111,8 @@ namespace editor
         bool mIsPreview = false; // Whether that's what is hosted
         bool mStartsPaused = false;
         bool mIsMuted = false;
+        bool mIsVrOn = false;
+        engine::ShownEyes mShownEyes = engine::ShownEyes::LEFT;
         bool mIsRemote = false;
     };
 

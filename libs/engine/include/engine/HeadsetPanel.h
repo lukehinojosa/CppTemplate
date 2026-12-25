@@ -71,6 +71,8 @@ namespace engine
 
         // Moves the panel and works out where the player points. Once per frame while the headset is shown.
         void update(const Headset& headset, float dt);
+        // Nothing on it is pointed at or pressed until the next update()
+        void letGo();
         // Forgets where it was, so it starts in front of the player next time
         void reset();
         void unload();

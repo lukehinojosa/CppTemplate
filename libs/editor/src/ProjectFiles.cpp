@@ -516,7 +516,7 @@ namespace editor
         return to;
     }
 
-    std::vector<ProjectFiles::Use> ProjectFiles::findUses(const std::vector<std::string>& paths, const Open& open) const
+    std::vector<ProjectFiles::Use> ProjectFiles::findUses(const std::vector<std::string>& paths, const std::vector<Open>& open) const
     {
         std::vector<Use> uses;
         for (const Entry& entry : mEntries)
@@ -527,7 +527,8 @@ namespace editor
             {
                 continue;
             }
-            const std::string text = entry.path == open.path && !open.data.isNothing() ? open.data.write() : readWhole(findSource(entry.path));
+            const auto it = std::find_if(open.begin(), open.end(), [&entry](const Open& each) { return each.path == entry.path; });
+            const std::string text = it != open.end() ? it->data.write() : readWhole(findSource(entry.path));
             findInText(entry.path, text, paths, uses);
         }
         CORE_ASSERT(!paths.empty() || uses.empty());

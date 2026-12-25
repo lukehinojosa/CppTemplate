@@ -22,7 +22,7 @@ namespace editor
         {
             return Outcome::failure(mpProject == nullptr ? "no project is open" : "there's no platform called " + name + "; package list says which there are");
         }
-        if (mScene.isOpen() && !mScene.isSaved())
+        if (!isAllSaved())
         {
             engine::logWarning("EDITOR: the scene has changes that aren't saved, so the package won't have them");
         }

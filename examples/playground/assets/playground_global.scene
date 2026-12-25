@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "objects": [
+    {
+      "id": "5d1f0a7c93b2",
+      "name": "Hud",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Hud",
+          "id": "b80e46d2715c",
+          "on": true,
+          "values": {}
+        }
+      ]
+    }
+  ]
+}

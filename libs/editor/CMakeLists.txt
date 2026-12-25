@@ -30,6 +30,7 @@ add_library(editor_parts STATIC
     src/GameCode.cpp
     src/GameWindow.cpp
     src/Handles.cpp
+    src/GlobalCommands.cpp
     src/HierarchyWindow.cpp
     src/History.cpp
     src/InspectorWindow.cpp

@@ -11,6 +11,7 @@ add_library(objects STATIC
     src/Character.cpp
     src/Component.cpp
     src/GameObject.cpp
+    src/GlobalScene.cpp
     src/Level.cpp
     src/Object.cpp
     src/Prefab.cpp

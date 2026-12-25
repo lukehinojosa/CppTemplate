@@ -89,8 +89,9 @@ namespace editor
         }
     }
 
-    void SceneWindow::putHandles(const Edits& edits, const SceneSight& sight)
+    void SceneWindow::putHandles(const SceneSight& sight)
     {
+        const Edits& edits = getEditor().getChosenEdits();
         const Edits::Ids ids = edits.getOutermost(edits.getChosen());
         const GameObject* pLast = !ids.empty() ? edits.find(ids.back()) : nullptr;
         if (pLast == nullptr)
@@ -158,20 +159,20 @@ namespace editor
             mPointed = isPointedAt && !io.KeyAlt && mCompass < 0 ? mHandles.find(getMouse(), sight) : Handles::Grip::NONE;
             if (ImGui::IsItemActivated())
             {
-                press(edits, sight);
+                press(sight);
             }
         }
         else if (!ImGui::IsItemActive())
         {
             finish(edits, sight);
         }
-        else if (mDoing == Doing::DRAGGING && (ImGui::IsKeyPressed(ImGuiKey_Escape) || mpHeldWorld != edits.getWorld()))
+        else if (mDoing == Doing::DRAGGING && (ImGui::IsKeyPressed(ImGuiKey_Escape) || mpHeldWorld != getEditor().getChosenEdits().getWorld()))
         {
-            giveUp(edits);
+            giveUp();
         }
         else
         {
-            dragOn(edits, sight);
+            dragOn(sight);
         }
         if ((isPointedAt || mDoing == Doing::LOOKING) && io.MouseWheel != 0.0f)
         {
@@ -182,7 +183,7 @@ namespace editor
         CORE_ASSERT(mDoing != Doing::DRAGGING || mHandles.getHeld() != Handles::Grip::NONE);
     }
 
-    void SceneWindow::press(Edits& edits, const SceneSight& sight)
+    void SceneWindow::press(const SceneSight& sight)
     {
         const ImGuiIO& io = ImGui::GetIO();
         mPressed = getMouse();
@@ -207,7 +208,7 @@ namespace editor
         {
             mDoing = Doing::DRAGGING;
             mHandles.grab(mPointed, mPressed, sight);
-            holdChosen(edits);
+            holdChosen();
         }
         else
         {
@@ -254,7 +255,7 @@ namespace editor
         CORE_ASSERT(mCamera.getSpeed() > 0.0f);
     }
 
-    void SceneWindow::dragOn(Edits& edits, const SceneSight& sight)
+    void SceneWindow::dragOn(const SceneSight& sight)
     {
         const Vector2 mouse = getMouse();
         CORE_ASSERT(mDoing != Doing::NOTHING);
@@ -269,7 +270,7 @@ namespace editor
             {
                 Snap snap = mSnap;
                 snap.isOn = mSnap.isOn != ImGui::GetIO().KeyCtrl;
-                placeHeld(edits, mHandles.drag(mouse, sight, snap));
+                placeHeld(mHandles.drag(mouse, sight, snap));
             }
             CORE_ASSERT(!mHeld.empty());
         }
@@ -288,12 +289,12 @@ namespace editor
         if (done == Doing::DRAGGING)
         {
             mHandles.letGo();
-            edits.letGo();
+            getEditor().getChosenEdits().letGo();
             mHeld.clear();
         }
         if (isClick) // The handles are in the way of what they move, so a click goes through them
         {
-            chooseUnder(edits, mPressed, sight);
+            chooseUnder(mPressed, sight);
         }
         else if (done == Doing::BOXING)
         {
@@ -302,8 +303,9 @@ namespace editor
         CORE_ASSERT(mHandles.getHeld() == Handles::Grip::NONE);
     }
 
-    void SceneWindow::giveUp(Edits& edits)
+    void SceneWindow::giveUp()
     {
+        Edits& edits = getEditor().getChosenEdits();
         const bool isDragging = mDoing == Doing::DRAGGING;
         mDoing = Doing::NOTHING;
         mHandles.letGo();
@@ -319,8 +321,9 @@ namespace editor
         CORE_ASSERT(mHeld.empty());
     }
 
-    void SceneWindow::holdChosen(const Edits& edits)
+    void SceneWindow::holdChosen()
     {
+        const Edits& edits = getEditor().getChosenEdits();
         mHeld.clear();
         mHasDragged = false;
         mpHeldWorld = edits.getWorld();
@@ -335,8 +338,9 @@ namespace editor
         CORE_ASSERT(!mHeld.empty());
     }
 
-    void SceneWindow::placeHeld(Edits& edits, const Handles::Change& change)
+    void SceneWindow::placeHeld(const Handles::Change& change)
     {
+        Edits& edits = getEditor().getChosenEdits();
         const Handles::Place& handles = mHandles.getPlace();
         const Tool tool = mHandles.getTool();
         std::vector<Edits::Placing> placings;
@@ -367,60 +371,68 @@ namespace editor
         {
             engine::logWarning("EDITOR: %s", outcome.getError().c_str());
             mHasDragged = false;
-            giveUp(edits);
+            giveUp();
         }
         CORE_ASSERT(placings.size() >= mHeld.size());
     }
 
-    std::vector<objects::Id> SceneWindow::findUnder(const objects::World& world, Vector2 spot, const SceneSight& sight) const
+    std::vector<objects::Id> SceneWindow::findUnder(Vector2 spot, const SceneSight& sight) const
     {
         std::vector<objects::Id> found;
+        std::vector<objects::World::Met> met;
         CORE_ASSERT(mSpots.width > 0.0f);
-        const std::vector<Sign> signs = mHasSigns ? findSigns(world, sight) : std::vector<Sign>();
-        for (std::size_t i = signs.size(); i > 0; i--) // The nearest first
+        for (const Edits* pEdits : getEditor().listEdits())
         {
-            if (distance(signs[i - 1].spot, spot) < SIGN_SIZE * 0.6f)
+            const std::vector<Sign> signs = mHasSigns ? findSigns(*pEdits->getWorld(), sight) : std::vector<Sign>();
+            for (std::size_t i = signs.size(); i > 0; i--) // The nearest first
             {
-                found.push_back(signs[i - 1].pObject->getId());
+                if (distance(signs[i - 1].spot, spot) < SIGN_SIZE * 0.6f)
+                {
+                    found.push_back(signs[i - 1].pObject->getId());
+                }
+            }
+            const std::vector<objects::World::Met> its = pEdits->getWorld()->castRay(sight.makeRay(spot));
+            met.insert(met.end(), its.begin(), its.end());
+        }
+        std::stable_sort(met.begin(), met.end(), [](const objects::World::Met& one, const objects::World::Met& other) { return one.hit.distance < other.hit.distance; });
+        for (const objects::World::Met& each : met)
+        {
+            if (std::find(found.begin(), found.end(), each.pObject->getId()) == found.end())
+            {
+                found.push_back(each.pObject->getId());
             }
         }
-        for (const objects::World::Met& met : world.castRay(sight.makeRay(spot)))
-        {
-            if (std::find(found.begin(), found.end(), met.pObject->getId()) == found.end())
-            {
-                found.push_back(met.pObject->getId());
-            }
-        }
-        CORE_ASSERT(found.size() <= world.getCount());
+        CORE_ASSERT(found.size() >= std::min<std::size_t>(met.size(), 1));
         return found;
     }
 
-    void SceneWindow::chooseUnder(Edits& edits, Vector2 spot, const SceneSight& sight)
+    void SceneWindow::chooseUnder(Vector2 spot, const SceneSight& sight)
     {
-        const std::vector<objects::Id> under = findUnder(*edits.getWorld(), spot, sight);
+        const std::vector<objects::Id> under = findUnder(spot, sight);
         const bool isAgain = distance(spot, mLastSpot) < START_OF_DRAG && under == mLastUnder;
         mLastSpot = spot;
         mLastUnder = under;
-        Edits::Ids chosen = edits.getChosen();
-        CORE_ASSERT(edits.getWorld() != nullptr);
+        Editor& editor = getEditor();
+        Edits::Ids chosen = editor.getChosenEdits().getChosen();
+        CORE_ASSERT(editor.getEdits().getWorld() != nullptr);
         if (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeyShift)
         {
             if (!under.empty())
             {
-                edits.isChosen(under.front()) ? (void)std::erase(chosen, under.front()) : chosen.push_back(under.front());
-                edits.choose(chosen);
+                editor.getChosenEdits().isChosen(under.front()) ? (void)std::erase(chosen, under.front()) : chosen.push_back(under.front());
+                editor.choose(chosen);
             }
             return;
         }
         if (under.empty())
         {
-            edits.choose({});
+            editor.choose({});
             return;
         }
         const auto now = chosen.size() == 1 ? std::find(under.begin(), under.end(), chosen.front()) : under.end();
         const bool isNext = isAgain && now != under.end();
-        edits.choose({ isNext ? under[(std::size_t)(now - under.begin() + 1) % under.size()] : under.front() });
-        CORE_ASSERT(edits.getChosen().size() == 1);
+        editor.choose({ isNext ? under[(std::size_t)(now - under.begin() + 1) % under.size()] : under.front() });
+        CORE_ASSERT(editor.getChosenEdits().getChosen().size() == 1);
     }
 
     void SceneWindow::chooseInBox(Edits& edits, const SceneSight& sight)

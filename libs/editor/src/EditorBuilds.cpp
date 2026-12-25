@@ -127,7 +127,9 @@ namespace editor
         mShownVersion = -1;
         removeGameWindows();
         mScene.putAway();
+        mGlobal.putAway();
         const bool isLoaded = loadGame();
+        mGlobal.bringBack();
         mScene.bringBack();
         if (isLoaded && wasPlaying)
         {
@@ -187,7 +189,8 @@ namespace editor
                         .arguments = { discard },
                         .menu = "File/Rebuild and Restart Editor",
                         .canRun = [this]() { return !mBuilder.isBuilding(); },
-                        .losesChanges = true });
+                        .losesChanges = true,
+                        .losesGlobal = true });
         addCodeCommands();
         CORE_ASSERT(mCommands.find("project build") != nullptr);
         CORE_ASSERT(mCommands.find("editor rebuild") != nullptr);
@@ -262,7 +265,7 @@ namespace editor
             return written;
         }
         mBuild.component = name;
-        mBuild.receivers = mPlayer.isPlaying() ? Edits::Ids() : getEdits().getChosen();
+        mBuild.receivers = mPlayer.isPlaying() ? Edits::Ids() : getChosenEdits().getChosen();
         (void)mFiles.lookAgain();
         mBuild.codeTime = std::max({ mBuild.codeTime, getFileTime(mpProject->folder + "/" + written.getValue()), getFileTime(mpProject->folder + "/CMakeLists.txt") });
         engine::logInfo("EDITOR: wrote %s", written.getValue().c_str());
@@ -278,11 +281,11 @@ namespace editor
     {
         const std::string name = std::exchange(mBuild.component, std::string());
         const Edits::Ids receivers = std::exchange(mBuild.receivers, Edits::Ids());
-        if (name.empty() || receivers.empty() || mPlayer.isPlaying() || !mScene.isOpen())
+        if (name.empty() || receivers.empty() || mPlayer.isPlaying())
         {
             return;
         }
-        const Edits::Outcome added = mScene.getEdits().addComponent(receivers, name);
+        const Edits::Outcome added = getEditsWith(receivers.front()).addComponent(receivers, name);
         CORE_ASSERT(added.isOk() || !added.getError().empty());
         if (!added.isOk())
         {

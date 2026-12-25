@@ -160,6 +160,16 @@ namespace objects
         CORE_ASSERT(mKnown.size() >= std::min<std::size_t>(scene.get("objects").getCount(), 1) || !scene.get("objects").at(0).has("id"));
     }
 
+    void SceneNames::addGlobal(const SceneNames& global)
+    {
+        for (const std::pair<const std::string, Known>& known : global.mKnown)
+        {
+            mGlobal[known.first] = std::string(GLOBAL_NAME) + global.describe(known.first);
+        }
+        CORE_ASSERT(this != &global);
+        CORE_ASSERT(mGlobal.size() >= global.mKnown.size());
+    }
+
     const SceneNames::Known* SceneNames::find(const std::string& id) const
     {
         const auto it = mKnown.find(id);
@@ -185,6 +195,11 @@ namespace objects
     {
         const Known* pKnown = find(id);
         CORE_ASSERT(pKnown == nullptr || !pKnown->entry.empty());
+        const auto global = mGlobal.find(id);
+        if (pKnown == nullptr && global != mGlobal.end())
+        {
+            return global->second;
+        }
         return pKnown != nullptr && !pKnown->type.empty() ? getPath(id) + " " + pKnown->type : getPath(id);
     }
 }

@@ -17,12 +17,12 @@ namespace editor
 
     void ConflictsWindow::look()
     {
-        OpenScene& scene = getEditor().getScene();
+        OpenScene& scene = getEditor().getUnsettled();
         const int version = scene.getWorld().getVersion();
         const core::Data now = scene.getWorld().save();
         if (mpNames == nullptr || mVersion != version || mPath != scene.getPath())
         {
-            mpNames = std::make_unique<objects::SceneNames>(Settling::findNames(now));
+            mpNames = std::make_unique<objects::SceneNames>(Settling::findNames(now, scene.getWorld().getGlobal()));
             mVersion = version;
             mPath = scene.getPath();
         }
@@ -53,7 +53,7 @@ namespace editor
 
     void ConflictsWindow::onDraw()
     {
-        OpenScene& scene = getEditor().getScene();
+        OpenScene& scene = getEditor().getUnsettled();
         if (!scene.isOpen() || scene.getSettling().isEmpty())
         {
             ImGui::TextDisabled("There's nothing to settle");
@@ -82,7 +82,7 @@ namespace editor
 
     void ConflictsWindow::drawTop()
     {
-        const objects::Conflicts& conflicts = getEditor().getScene().getSettling().getConflicts();
+        const objects::Conflicts& conflicts = getEditor().getUnsettled().getSettling().getConflicts();
         const std::size_t left = (std::size_t)std::count_if(mStandings.begin(), mStandings.end(), [](const Settling::Standing& standing) { return !standing.isSettled; });
         CORE_ASSERT(left <= mStandings.size());
         if (left == 0)
@@ -119,7 +119,7 @@ namespace editor
     void ConflictsWindow::drawConflict(std::size_t which)
     {
         Editor& editor = getEditor();
-        const objects::Conflicts& conflicts = editor.getScene().getSettling().getConflicts();
+        const objects::Conflicts& conflicts = editor.getUnsettled().getSettling().getConflicts();
         if (!CORE_ASSERT(which < mStandings.size() && which < conflicts.list.size()))
         {
             return;
@@ -132,9 +132,9 @@ namespace editor
         if (ImGui::Selectable((conflict.name + "##name").c_str()))
         {
             const objects::Id id = objects::readId(conflict.getShown());
-            if (editor.getScene().getEdits().find(id) != nullptr) // It can be deleted on this side
+            if (editor.getUnsettled().getEdits().find(id) != nullptr) // It can be deleted on this side
             {
-                editor.getScene().getEdits().choose({ id });
+                editor.getUnsettled().getEdits().choose({ id });
                 editor.use("view frame");
             }
         }
@@ -157,7 +157,7 @@ namespace editor
 
     void ConflictsWindow::drawChoice(std::size_t which, objects::Side side)
     {
-        const objects::Conflicts& conflicts = getEditor().getScene().getSettling().getConflicts();
+        const objects::Conflicts& conflicts = getEditor().getUnsettled().getSettling().getConflicts();
         const bool isHere = side == objects::Side::HERE;
         if (which >= conflicts.list.size())
         {

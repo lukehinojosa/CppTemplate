@@ -22,9 +22,57 @@ namespace objects
         mHasNew = true;
     }
 
+    void World::setGlobal(World* pGlobal)
+    {
+        CORE_ASSERT(!mIsPlaying);
+        CORE_ASSERT(pGlobal != this && (pGlobal == nullptr || pGlobal->mpGlobal == nullptr));
+        mpGlobal = pGlobal;
+    }
+
+    void World::beginLevel(World& level)
+    {
+        CORE_ASSERT(&level != this);
+        mLevels.push_back(&level);
+        if (!mIsPlaying)
+        {
+            return;
+        }
+        mCalls++;
+        startOwn(); // As they'd have to be there before it
+        forEach([&level](Component& component) { component.onLevelStart(level); });
+        mCalls--;
+        sweep();
+        CORE_ASSERT(mCalls >= 0);
+    }
+
+    void World::endLevel(World& level)
+    {
+        CORE_ASSERT(std::find(mLevels.begin(), mLevels.end(), &level) != mLevels.end());
+        if (mIsPlaying)
+        {
+            mCalls++;
+            const auto tell = [&level](Component& component)
+            {
+                if (component.mHasStarted)
+                {
+                    component.onLevelEnd(level);
+                }
+            };
+            forEach(tell);
+            mCalls--;
+            sweep();
+        }
+        std::erase(mLevels, &level);
+        CORE_ASSERT(getLevel() != &level);
+    }
+
     void World::stop()
     {
         CORE_ASSERT(mCalls == 0);
+        if (std::exchange(mHasBegun, false))
+        {
+            mpGlobal->endLevel(*this);
+        }
         mIsPlaying = false;
         mCalls++;
         for (std::size_t i = 0; i < mObjects.size(); i++)
@@ -47,6 +95,16 @@ namespace objects
     void World::startNew()
     {
         CORE_ASSERT(mIsPlaying);
+        CORE_ASSERT(mCalls > 0);
+        if (mpGlobal != nullptr && !std::exchange(mHasBegun, true))
+        {
+            mpGlobal->beginLevel(*this);
+        }
+        startOwn();
+    }
+
+    void World::startOwn()
+    {
         CORE_ASSERT(mCalls > 0);
         mHasNew = false;
         const auto startOne = [](Component& component)
@@ -116,13 +174,13 @@ namespace objects
     void World::light(engine::Lighting& lighting, engine::Vector3 eye) const
     {
         CORE_ASSERT(!lighting.isCasting());
-        forEach([&lighting](Component& component) { component.onLight(lighting); });
-        forEach([&lighting, eye](Component& component) { component.onLightAround(lighting, eye); });
+        forAll([&lighting](Component& component) { component.onLight(lighting); }); // This one's own sun or sky is the one that counts
+        forAll([&lighting, eye](Component& component) { component.onLightAround(lighting, eye); });
     }
 
     void World::draw(const Drawing& drawing) const
     {
-        forEach([&drawing](Component& component) { component.onDraw(drawing); });
+        forAll([&drawing](Component& component) { component.onDraw(drawing); });
     }
 
     void World::draw(const GameObject& object, const Drawing& drawing)
@@ -167,7 +225,7 @@ namespace objects
     void World::drawLast(const Drawing& drawing) const
     {
         CORE_ASSERT(!drawing.lighting.isCasting());
-        forEach([&drawing](Component& component) { component.onDrawLast(drawing); });
+        forAll([&drawing](Component& component) { component.onDrawLast(drawing); });
     }
 
     void World::draw2D() const
@@ -185,7 +243,7 @@ namespace objects
             const std::uint64_t blocking = component.findBlocking();
             all = blocking != 0 ? (all ^ component.getId().value ^ (blocking << 32)) * SPREAD : all;
         };
-        forEach(add);
+        forAll(add);
         return all;
     }
 
@@ -198,7 +256,7 @@ namespace objects
                 component.addBlockers(blockers);
             }
         };
-        forEach(add);
+        forAll(add);
     }
 
     void World::unload()

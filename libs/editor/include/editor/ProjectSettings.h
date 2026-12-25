@@ -44,6 +44,8 @@ namespace editor
         // Of one that's there, or one of those
         Outcome set(const std::string& file, const std::string& key, const core::Data& value);
         Outcome remove(const std::string& file, const std::string& key);
+        // What the first of them has for it, as it's written, or empty
+        std::string getText(const std::string& key) const;
         // The one file a setting is in, or else the first
         std::string findFileWith(const std::string& key) const;
 

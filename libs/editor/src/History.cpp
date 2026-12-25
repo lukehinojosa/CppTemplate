@@ -45,6 +45,38 @@ namespace editor
         return states;
     }
 
+    std::uint64_t History::nextNumber()
+    {
+        static std::uint64_t last = 0;
+        last++;
+        CORE_ASSERT(last != 0);
+        return last;
+    }
+
+    void History::dropUndone()
+    {
+        mSaved = mSaved > (std::ptrdiff_t)mDone ? -1 : mSaved; // It was one of those
+        mSteps.erase(mSteps.begin() + (std::ptrdiff_t)mDone, mSteps.end());
+        CORE_ASSERT(getRedo() == nullptr);
+    }
+
+    void History::dropShared()
+    {
+        const auto isShared = [](const Step& step) { return step.isShared; };
+        const std::ptrdiff_t done = (std::ptrdiff_t)mDone;
+        if (std::any_of(mSteps.begin() + done, mSteps.end(), isShared))
+        {
+            dropUndone();
+        }
+        const auto last = std::find_if(mSteps.rbegin(), mSteps.rend(), isShared);
+        const std::ptrdiff_t gone = mSteps.rend() - last;
+        CORE_ASSERT(gone <= (std::ptrdiff_t)mSteps.size());
+        mSteps.erase(mSteps.begin(), mSteps.begin() + gone);
+        mDone -= (std::size_t)gone;
+        mSaved = std::max<std::ptrdiff_t>(mSaved - gone, -1);
+        CORE_ASSERT(mDone <= mSteps.size());
+    }
+
     void History::add(Step step)
     {
         CORE_ASSERT(!step.name.empty());
@@ -55,12 +87,9 @@ namespace editor
             mSaved = mSaved == (std::ptrdiff_t)mDone ? -1 : mSaved;
             return;
         }
-        if (mSaved > (std::ptrdiff_t)mDone)
-        {
-            mSaved = -1; // It was one of those that are given up now
-        }
-        mSteps.erase(mSteps.begin() + (std::ptrdiff_t)mDone, mSteps.end());
+        dropUndone();
         mIsOpen = !step.key.empty();
+        step.number = step.number != 0 ? step.number : nextNumber();
         mSteps.push_back(std::move(step));
         if (mSteps.size() > MOST)
         {

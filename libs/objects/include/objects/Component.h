@@ -25,6 +25,7 @@ namespace engine
 namespace objects
 {
     class GameObject;
+    class World;
 
     // For drawing with
     struct Drawing
@@ -77,6 +78,10 @@ namespace objects
         virtual void onTouch(GameObject& /*other*/, Touch /*touch*/) {}
         // When something solid runs into the Body or Character beside it, or it into that. Not for resting on each other.
         virtual void onKnock(const Knock& /*knock*/) {}
+        // For those in the Global scene: as another scene starts, with all its objects there but none of them started, and before
+        // it goes
+        virtual void onLevelStart(World& /*level*/) {}
+        virtual void onLevelEnd(World& /*level*/) {}
         // Over everything, such as how many lives are left. It isn't seen in a headset.
         virtual void onDraw2D() {}
 
@@ -99,6 +104,8 @@ namespace objects
         // Where a line in the world first meets what's seen of it, such as to choose it by clicking. It goes by the box unless
         // this says otherwise.
         virtual engine::RayHit castRay(const engine::Ray& ray);
+        // Whether it's a Solid, with something in the physics
+        [[nodiscard]] virtual bool isSolid() const { return false; }
         // Whether the code for it is missing, and this only keeps its values
         [[nodiscard]] virtual bool isMissing() const { return false; }
 

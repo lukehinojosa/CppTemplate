@@ -67,7 +67,7 @@ namespace editor
 
     void InspectorWindow::onDraw()
     {
-        Edits& edits = getEditor().getEdits();
+        Edits& edits = getEditor().getChosenEdits();
         GameObject* pObject = !edits.getChosen().empty() ? edits.find(edits.getChosen().back()) : nullptr;
         if (pObject == nullptr)
         {
@@ -126,7 +126,7 @@ namespace editor
     void InspectorWindow::drawPrefab(GameObject& object)
     {
         const GameObject* pInstance = object.getWorld().findInstance(object);
-        if (pInstance == nullptr || getEditor().getEdits().getChosen().size() != 1)
+        if (pInstance == nullptr || getEditor().getChosenEdits().getChosen().size() != 1)
         {
             return;
         }

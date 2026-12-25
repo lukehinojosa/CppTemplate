@@ -37,11 +37,6 @@ namespace editor
         mNaming = { .title = title, .command = command, .name = {}, .isNew = true, .start = start };
     }
 
-    bool Editor::losesChanges(const Command& command, const core::Data& given) const
-    {
-        return command.losesChanges && mScene.isOpen() && !mScene.isSaved() && !given.get("discard").getFlag();
-    }
-
     void Editor::drawQuestions()
     {
         drawNaming();
@@ -149,7 +144,9 @@ namespace editor
         {
             return;
         }
-        ImGui::Text("%s has changes that aren't saved.", mScene.getName().c_str());
+        const Command* pCommand = mCommands.find(mUnsaved.command);
+        const std::string lost = pCommand != nullptr ? findLosses(*pCommand, mUnsaved.given) : std::string();
+        ImGui::Text("%s.", lost.c_str());
         ImGui::Spacing();
         const bool isSaved = ImGui::Button("Save");
         ImGui::SetItemDefaultFocus();
@@ -166,7 +163,7 @@ namespace editor
         {
             use("scene save");
         }
-        if (isGivenUp || (isSaved && mScene.isSaved()))
+        if (isGivenUp || (isSaved && isAllSaved()))
         {
             CORE_ASSERT(!mUnsaved.command.empty());
             mUnsaved.given.set("discard", true);

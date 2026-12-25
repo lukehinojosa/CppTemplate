@@ -7,6 +7,7 @@
 
 #include <core/Data.h>
 #include <objects/SceneConflicts.h>
+#include <objects/World.h>
 
 namespace editor
 {
@@ -40,7 +41,7 @@ namespace editor
         [[nodiscard]] bool isEmpty() const { return mConflicts.list.empty(); }
         std::vector<Standing> findStandings(const core::Data& scene) const;
         // For telling people about what's in a scene
-        static objects::SceneNames findNames(const core::Data& scene);
+        static objects::SceneNames findNames(const core::Data& scene, const objects::World* pGlobal);
 
     private:
         struct Decision

@@ -28,6 +28,9 @@ namespace objects
 
         SceneNames(const core::Data& scene, const ReadFile& read);
 
+        // What's Global isn't in the scene's own file, though the scene can point at it
+        void addGlobal(const SceneNames& global);
+
         // Null when there's nothing by that Id
         const Known* find(const std::string& id) const;
         // Such as "Pads/Post1" for an object, or for the one a component is on
@@ -37,5 +40,6 @@ namespace objects
 
     private:
         std::unordered_map<std::string, Known> mKnown;
+        std::unordered_map<std::string, std::string> mGlobal; // What each is described as
     };
 }

@@ -29,11 +29,14 @@ namespace editor
         // What a typed name such as "yard" or "post.prefab" stands for, or an empty text when it can't be a file
         static std::string findPath(const std::string& name);
 
+        // What scenes opened from now on can point at, and are drawn with. A prefab can't, as it's for any scene.
+        void setGlobal(objects::World* pGlobal) { mpGlobal = pGlobal; }
+
         // Lets go of the scene, whether or not it was saved
         void setProject(const std::string& folder, const std::string& target);
         [[nodiscard]] core::Result<bool> open(const std::string& path);
-        // With a sun, a sky and a camera
-        [[nodiscard]] core::Result<bool> make(const std::string& path);
+        // With a sun, a sky and a camera, or with nothing
+        [[nodiscard]] core::Result<bool> make(const std::string& path, bool isEmpty = false);
         [[nodiscard]] core::Result<bool> save();
         // The prefabs that the scene has objects from. Each needs an object by its Id, and writes to its prefab's file.
         // Has it, and what's inside it, in a new one, which it becomes an instance of
@@ -101,6 +104,7 @@ namespace editor
         std::string mTarget;
         std::string mPath;
         std::string mLastScene;
+        objects::World* mpGlobal = nullptr;
         objects::World mWorld;
         Edits mEdits;
         Settling mSettling;

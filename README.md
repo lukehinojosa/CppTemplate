@@ -378,6 +378,21 @@ const objects::AddComponent<Spinner> SPINNER;
 - `GameObject` and `Component` are both an `Object`, so each has an id that stays the same through saving, undo and playing.
 - A component whose code is missing keeps its values, so opening and saving a scene never loses them.
 
+### The Global scene
+
+A project can have one more scene, for what's there whichever scene is played: music, the score, menus, or what the player carries. It loads before the first `WorldScene`, and goes on while others load, start again or are paused. It takes the place of singletons and static variables, with everything in it to be seen and changed in the [editor](#the-editor), and it starts afresh each time the game does. The playground keeps its coin count there, so it still knows the best so far when you fall out and start again.
+
+The game's settings name it, which the editor does for you with the first object you add under **Global**:
+
+```yaml
+scenes:
+  global: assets/playground_global.scene
+```
+
+- Things in a scene find what's Global as they find each other: `getWorld().findComponent<Hud>()`, `find("Music")`, or a `Reference` picked in the Inspector. Their own scene is looked through first.
+- Something Global can't have a `Reference` to a thing in a scene, which comes and goes. It asks for what's there now instead, `getWorld().getLevel()`, which is null between scenes, or is told: `onLevelStart()` and `onLevelEnd()` give it each scene as it comes and before it goes.
+- Everything there is drawn, heard and lights the scene as usual, but nothing solid belongs there and no `Effect`, as each scene has its own physics and particles. A player who goes from scene to scene keeps their belongings there, and has a body in each.
+
 ## Finding a way
 
 `examples/paths/` has people on stairs and bridges, round a planet and inside a spinning space station, beetles on walls and ceilings, and birds flying through windows. Click to send them somewhere or put a crate in their way. `libs/ai` does the work:
@@ -785,6 +800,7 @@ On a computer, saving a file shows the change in the running game: models, level
 **Scenes** are the `.scene` files in a project's `assets/`, made of [objects](#objects). File has New, Open and Save (Ctrl+S). While nothing plays, the Game window shows the open scene through its camera.
 
 - The **Hierarchy** lists the objects. Click to choose one, with Ctrl or Shift for several, and drag them onto another to put them inside it, or between two. F2 renames, Ctrl+D copies, Delete deletes, and **+** adds more. Its search finds names and components.
+- **Global**, at the top of it, has what's there [in every scene](#the-global-scene). Its **+** adds something, and dragging an object onto it makes that Global, with whatever points at it still doing so. It stays open while you go from scene to scene, and saving, undo and everything else works on both.
 - The **Inspector** changes what's chosen, all of them at once when there are several. It leaves out what makes no difference, such as the angle of a light that isn't a spot. Typing a name that isn't there into **Add Component**, such as `DoorBell`, writes the code for a new one, builds it and adds it.
 - The **Scene** window shows the scene from a camera of your own, to choose things and move them. It keeps where it was for each scene, and is only drawn again when something in it changes. While the game plays it shows the game's objects as they go.
 - The **Project** window has the project's files. Double click a scene or a prefab to open it, and anything else opens in the computer's own program for it.
@@ -881,6 +897,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `engine editor status` answers at once even while the editor is busy, and says for how long it has been.
 - `--json` gives answers for programs to read.
 - `object set Lamp Light.intensity 4` changes a scene, and `object get Lamp` says all about an object. Objects go by name, by path such as `Barn/Lamp`, or by id, and without one it's what's chosen. `object`, `component`, `scene` and `edit` list the rest.
+- `object add Score --parent Global` adds something that's there in every scene, `object move Lamp Global` makes something so, and `Global:Score` is its name wherever one is asked for. `scene global` says which file they're in.
 - `settings list` has everything the game starts with, and `settings set graphics.quality medium` changes one. `component new DoorBell` writes a new component, and `package make web` a package.
 - `asset place assets/crate.prefab` puts a file in the scene, and `asset rename` and `asset move` keep what names it right. `prefab make Lamp assets` makes a prefab of an object, and `prefab changes Lamp` says what one has changed.
 - `scene diff` says what changed in each scene since the last commit, such as `Barn/Lamp Light.intensity: 2.0 to 4.0`, or in one: `scene diff examples/yard/assets/yard.scene`. A commit or another file after that is what to compare with. It needs no editor. `scene conflicts` and `scene settle 2 there` settle what [two people changed](#working-together).

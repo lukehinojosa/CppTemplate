@@ -8,6 +8,9 @@ graphics:
   ray_reconstruction: true # DLSS turns the grain of rays into light too, which is closest to real but takes longer; false keeps our own filter
   eye_rays: 0.5 # how finely shadows and bounced light are followed for each eye of a headset, from 0.1 to 1
 
+scenes:
+  global: assets/playground_global.scene # what's there in every scene, and goes on while they change
+
 vr:
   enabled: true # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)
 

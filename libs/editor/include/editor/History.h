@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -30,11 +31,18 @@ namespace editor
             std::vector<objects::Id> chosenBefore;
             std::vector<objects::Id> chosenAfter;
             std::string key{}; // Steps with the same one, in a row, are one until close(), such as while a slider is dragged
+            std::uint64_t number = 0; // Each later step of any history has a higher one. Given unless it has one already.
+            bool isShared = false; // Another history has the other half of it, by the same number
         };
 
         static States capture(const objects::World& world, const std::vector<objects::Id>& ids);
 
         void add(Step step);
+        static std::uint64_t nextNumber();
+        // Those that could be done again
+        void dropUndone();
+        // Those with another half that has gone, along with all before them, as they can't be gone back through any more
+        void dropShared();
         void close() { mIsOpen = false; }
         void clear();
 

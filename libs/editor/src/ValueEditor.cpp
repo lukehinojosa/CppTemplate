@@ -12,6 +12,7 @@
 #include <misc/cpp/imgui_stdlib.h>
 
 #include <core/Assert.h>
+#include <engine/Tools.h>
 #include <objects/World.h>
 
 #include "AssetDrag.h"
@@ -45,15 +46,29 @@ namespace editor
 
         std::string describeTarget(const objects::World& world, const std::string& text, bool& isGone)
         {
-            const objects::Object* pTarget = world.find(objects::readId(text));
+            const objects::Object* pTarget = objects::findIn(world, objects::readId(text));
             isGone = pTarget == nullptr && !text.empty();
-            return pTarget != nullptr ? pTarget->getName() : isGone ? "Gone" : "None";
+            const std::string start = pTarget != nullptr && &pTarget->getWorld() != &world ? std::string(objects::World::GLOBAL_NAME) : std::string();
+            return pTarget != nullptr ? start + pTarget->getName() : isGone ? "Gone" : "None";
         }
 
         // What of an object a reference to that type would be to, or null when it has none
         objects::Object* findWanted(GameObject& object, std::string_view type)
         {
             return type == GameObject::TYPE ? static_cast<objects::Object*>(&object) : object.find(type);
+        }
+
+        // Everything in a world that a reference to that type could be to
+        void addTargets(const objects::World& world, std::string_view type, const std::string& start, std::vector<std::pair<std::string, std::string>>& options)
+        {
+            CORE_ASSERT(!type.empty());
+            for (GameObject* pObject : world.list())
+            {
+                if (const objects::Object* pWanted = findWanted(*pObject, type))
+                {
+                    options.emplace_back(start + pObject->getPath(), objects::writeId(pWanted->getId()));
+                }
+            }
         }
 
         // What a list starts with
@@ -340,9 +355,13 @@ namespace editor
         {
             if (const ImGuiPayload* pPayload = ImGui::AcceptDragDropPayload(OBJECT_PAYLOAD))
             {
-                objects::Object* pDropped = world.find(objects::Id{ *static_cast<const std::uint64_t*>(pPayload->Data) });
+                objects::Object* pDropped = objects::findIn(world, objects::Id{ *static_cast<const std::uint64_t*>(pPayload->Data) });
                 GameObject* pObject = pDropped != nullptr ? pDropped->as<GameObject>() : nullptr;
                 const objects::Object* pWanted = pObject != nullptr ? findWanted(*pObject, property.wants) : nullptr;
+                if (pDropped == nullptr)
+                {
+                    engine::logWarning("EDITOR: something Global can't point at what's in a scene, as that comes and goes");
+                }
                 answer = { .value = pWanted != nullptr ? std::optional<core::Data>(objects::writeId(pWanted->getId())) : std::nullopt, .isLetGo = true };
             }
             ImGui::EndDragDropTarget();
@@ -350,12 +369,10 @@ namespace editor
         if (isClicked)
         {
             mOptions.clear();
-            for (GameObject* pObject : world.list())
+            addTargets(world, property.wants, {}, mOptions);
+            if (world.getGlobal() != nullptr)
             {
-                if (const objects::Object* pWanted = findWanted(*pObject, property.wants))
-                {
-                    mOptions.emplace_back(pObject->getPath(), objects::writeId(pWanted->getId()));
-                }
+                addTargets(*world.getGlobal(), property.wants, std::string(objects::World::GLOBAL_NAME), mOptions);
             }
             ImGui::OpenPopup(CHOOSER);
         }

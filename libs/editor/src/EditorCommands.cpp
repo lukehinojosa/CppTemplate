@@ -25,9 +25,10 @@ namespace editor
         const auto finishQuit = [](const core::Data&) -> std::optional<Outcome> { return std::nullopt; }; // See stopListening()
         mCommands.add({ .name = "editor status", .help = "Says which project is open and whether it's running", .run = status });
         addSceneCommands();
+        addGlobalCommands();
         addProjectCommands();
         const Argument discard = { "discard", "whether to give up changes that aren't saved", false, Argument::Kind::FLAG };
-        mCommands.add({ .name = "editor quit", .help = "Closes the editor", .run = quit, .arguments = { discard }, .menu = "File/Quit", .startsSection = true, .finish = finishQuit, .losesChanges = true });
+        mCommands.add({ .name = "editor quit", .help = "Closes the editor", .run = quit, .arguments = { discard }, .menu = "File/Quit", .startsSection = true, .finish = finishQuit, .losesChanges = true, .losesGlobal = true });
         addEditCommands();
         addObjectCommands();
         addChosenCommands();
@@ -54,7 +55,8 @@ namespace editor
         data.set("state", getName(mPlayer.getState()));
         data.set("scene", mPlayer.isPlaying() ? mPlayer.getGame().getSceneName() : std::string());
         data.set("open", mScene.getPath());
-        data.set("saved", mScene.isSaved());
+        data.set("global", mGlobal.getPath());
+        data.set("saved", isAllSaved());
         data.set("warnings", mLog.getCount(engine::LogLevel::WARNING));
         data.set("errors", mLog.getCount(engine::LogLevel::FAILURE));
         CORE_ASSERT(data.get("project").getText().empty() == (mpProject == nullptr));
@@ -70,6 +72,8 @@ namespace editor
         }
         mScene.keepCopy(); // As the game might crash, and the editor with it
         mScene.lend(true);
+        mGlobal.keepCopy();
+        mGlobal.lend(true);
         mPlayer.start();
         CORE_ASSERT(mPlayer.isPlaying());
     }
@@ -96,7 +100,7 @@ namespace editor
         };
         const Argument discard = { "discard", "whether to give up changes to the scene that aren't saved", false, Argument::Kind::FLAG };
         const auto finishOpen = [this](const core::Data&) { return finishBuild(true); };
-        mCommands.add({ .name = "project open", .help = "Opens a project, building it first if it never was", .run = open, .arguments = { { "name", "the project's, such as sandbox" }, discard }, .finish = finishOpen, .losesChanges = true });
+        mCommands.add({ .name = "project open", .help = "Opens a project, building it first if it never was", .run = open, .arguments = { { "name", "the project's, such as sandbox" }, discard }, .finish = finishOpen, .losesChanges = true, .losesGlobal = true });
         mCommands.add({ .name = "project list", .help = "Lists the projects that can be opened", .run = list });
         addBuildCommands();
         CORE_ASSERT(mCommands.find("project build") != nullptr);

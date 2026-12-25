@@ -105,8 +105,9 @@ namespace editor
         mAway = {};
         mEdits.setPrefab(isPrefab() ? path : std::string());
         mEdits.setWorld(&mWorld);
-        mEdits.getHistory().clear();
-        mEdits.choose(mEdits.getChosen()); // Those that are still there
+        mEdits.forgetChanges();
+        mEdits.dropGone();
+        mWorld.setGlobal(isPrefab() ? nullptr : mpGlobal);
         mFileTime = getFileTime(findSource(path));
         mCopied = mWorld.getVersion();
         CORE_ASSERT(isOpen() && isSaved());
@@ -201,7 +202,7 @@ namespace editor
         return left.empty() ? Outcome(true) : Outcome::failure(problem);
     }
 
-    Outcome OpenScene::make(const std::string& path)
+    Outcome OpenScene::make(const std::string& path, bool isEmpty)
     {
         if (mFolder.empty())
         {
@@ -217,11 +218,14 @@ namespace editor
         }
         dropCopy();
         mWorld.clear();
-        fill(mWorld);
+        if (!isEmpty)
+        {
+            fill(mWorld);
+        }
         mSettling.clear();
         use(path);
         CORE_ASSERT(isOpen());
-        CORE_ASSERT(mWorld.getCount() > 0);
+        CORE_ASSERT(isEmpty == (mWorld.getCount() == 0));
         return save();
     }
 
@@ -350,7 +354,7 @@ namespace editor
         CORE_ASSERT(isOpen());
         CORE_ASSERT(mAway.isNothing());
         mWorld.reloadPrefabs(mEdits.getHistory().listData(except));
-        mEdits.choose(mEdits.getChosen());
+        mEdits.dropGone();
     }
 
     void OpenScene::noteChanged(const std::vector<std::string>& paths)
@@ -384,7 +388,7 @@ namespace editor
         {
             const Outcome loaded = mWorld.load(renamed);
             CORE_ASSERT(loaded.isOk());
-            mEdits.choose(mEdits.getChosen());
+            mEdits.dropGone();
         }
         mPath = renamePath(mPath, from, to);
         mLastScene = renamePath(mLastScene, from, to);
@@ -403,7 +407,7 @@ namespace editor
         }
         mWorld.clear();
         mEdits.setWorld(nullptr);
-        mEdits.getHistory().clear();
+        mEdits.forgetChanges();
         mSettling.clear();
         mPath.clear();
         mAway = {};
@@ -451,7 +455,7 @@ namespace editor
         }
         const Outcome loaded = mWorld.load(std::exchange(mAway, core::Data()));
         CORE_ASSERT(loaded.isOk());
-        mEdits.choose(mEdits.getChosen());
+        mEdits.dropGone();
         CORE_ASSERT(isOpen());
     }
 

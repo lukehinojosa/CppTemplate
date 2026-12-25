@@ -72,7 +72,7 @@ namespace editor
     {
         const auto rename = [this](const core::Data& /*given*/) -> core::Result<core::Data>
         {
-            Edits& edits = getEditor().getEdits();
+            const Edits& edits = getEditor().getChosenEdits();
             const GameObject* pObject = !edits.getChosen().empty() ? edits.find(edits.getChosen().back()) : nullptr;
             if (pObject == nullptr)
             {
@@ -90,40 +90,130 @@ namespace editor
 
     void HierarchyWindow::onDraw()
     {
-        Edits& edits = getEditor().getEdits();
-        if (edits.getWorld() == nullptr)
-        {
-            drawNothing();
-            return;
-        }
-        drawBar(edits);
+        Editor& editor = getEditor();
+        const bool isPlaying = editor.getPlayer().isPlaying();
+        mHasGlobal = editor.findGlobalEdits() != nullptr || (!isPlaying && editor.getProject() != nullptr && !editor.getScene().isPrefab());
+        drawBar();
         if (ImGui::BeginChild("##rows"))
         {
-            reveal(edits);
-            findRows(*edits.getWorld());
-            drawRows(edits);
+            reveal();
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { ImGui::GetStyle().ItemSpacing.x, 0.0f });
+            if (mHasGlobal)
+            {
+                drawPart(true);
+            }
+            if (editor.getEdits().getWorld() != nullptr)
+            {
+                drawPart(false);
+                drawRest();
+            }
+            ImGui::PopStyleVar();
+            if (isPlaying && editor.getEdits().getWorld() == nullptr)
+            {
+                drawNothing();
+            }
         }
         ImGui::EndChild();
-        grantWish(edits);
+        grantWish();
         CORE_ASSERT(mWish.command.empty());
+    }
+
+    bool HierarchyWindow::isGlobal(const GameObject& object) const
+    {
+        const Edits* pGlobal = getEditor().findGlobalEdits();
+        CORE_ASSERT(!object.getId().isNone());
+        return pGlobal != nullptr && pGlobal->getWorld() == &object.getWorld();
+    }
+
+    void HierarchyWindow::drawPart(bool isGlobal)
+    {
+        Edits* pEdits = isGlobal ? getEditor().findGlobalEdits() : &getEditor().getEdits();
+        std::vector<Row>& rows = isGlobal ? mGlobalRows : mRows;
+        CORE_ASSERT(isGlobal || pEdits->getWorld() != nullptr);
+        rows.clear();
+        if (mHasGlobal)
+        {
+            drawHeader(isGlobal);
+        }
+        if (pEdits == nullptr || (mHasGlobal && (isGlobal ? mIsGlobalClosed : mIsClosed)))
+        {
+            return;
+        }
+        findRows(*pEdits, rows);
+        drawRows(*pEdits, rows);
+        CORE_ASSERT(rows.size() <= pEdits->getWorld()->getCount());
+    }
+
+    void HierarchyWindow::drawHeader(bool isGlobal)
+    {
+        Editor& editor = getEditor();
+        const bool isPlaying = editor.getPlayer().isPlaying();
+        const OpenScene& scene = isGlobal ? editor.getGlobal() : editor.getScene();
+        bool& isClosed = isGlobal ? mIsGlobalClosed : mIsClosed;
+        const std::string name = isGlobal ? ICON_FA_GLOBE "  Global" : ICON_FA_MAP "  " + (isPlaying ? editor.getPlayer().getGame().getSceneName() : scene.getName());
+        CORE_ASSERT(mHasGlobal);
+        ImGui::PushID(isGlobal ? "##global" : "##scene");
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float width = ImGui::GetContentRegionAvail().x;
+        ImGui::GetWindowDrawList()->AddRectFilled(at, { at.x + width, at.y + ImGui::GetFrameHeight() }, ImGui::GetColorU32(ImGuiCol_FrameBg));
+        const ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_FramePadding | ImGuiTreeNodeFlags_AllowOverlap;
+        ImGui::SetNextItemOpen(!isClosed);
+        ImGui::TreeNodeEx("##header", flags, "%s%s", name.c_str(), !isPlaying && !scene.isSaved() ? "*" : "");
+        isClosed = ImGui::IsItemToggledOpen() ? !isClosed : isClosed;
+        if (isGlobal)
+        {
+            ImGui::SetItemTooltip("What's there in every scene and goes on while they change, such as music, the score and menus.\nThings in a scene can point at what's here.");
+        }
+        if (ImGui::BeginDragDropTarget())
+        {
+            if (acceptDragged(ImGuiDragDropFlags_None))
+            {
+                mWish.moveTo = {};
+                mWish.moveBefore = objects::World::AT_END;
+                mWish.isGlobal = isGlobal;
+            }
+            ImGui::EndDragDropTarget();
+        }
+        if (ImGui::BeginPopupContextItem("##menu"))
+        {
+            drawMenu(nullptr, isGlobal);
+            ImGui::EndPopup();
+        }
+        if (isGlobal)
+        {
+            const float button = ImGui::GetFrameHeight();
+            ImGui::SameLine(ImGui::GetCursorStartPos().x + width - button);
+            if (ImGui::Button(ICON_FA_PLUS, { button, button }))
+            {
+                ImGui::OpenPopup("##add");
+            }
+            ImGui::SetItemTooltip("Add an object that's there in every scene");
+            if (ImGui::BeginPopup("##add"))
+            {
+                drawAddMenu(objects::Id(), true);
+                ImGui::EndPopup();
+            }
+        }
+        ImGui::PopID();
+        CORE_ASSERT(!name.empty());
     }
 
     void HierarchyWindow::drawNothing()
     {
         const Player& player = getEditor().getPlayer();
         const bool isStarting = player.getState() == Player::State::STARTING;
-        CORE_ASSERT(player.isPlaying() || getEditor().getEdits().getWorld() == nullptr);
+        CORE_ASSERT(player.isPlaying());
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ImGui::TextWrapped("%s", isStarting ? "Starting..." : "This scene of the game isn't made of objects, so there's nothing to list.");
         ImGui::PopStyleColor();
     }
 
-    void HierarchyWindow::drawBar(Edits& edits)
+    void HierarchyWindow::drawBar()
     {
         OpenScene& scene = getEditor().getScene();
         const bool isPlaying = getEditor().getPlayer().isPlaying();
-        CORE_ASSERT(edits.getWorld() != nullptr);
-        ImGui::BeginDisabled(!isPlaying && !scene.isOpen());
+        CORE_ASSERT(isPlaying || scene.isOpen() == (scene.getEdits().getWorld() != nullptr));
+        ImGui::BeginDisabled(getEditor().getEdits().getWorld() == nullptr);
         if (ImGui::Button(ICON_FA_PLUS))
         {
             ImGui::OpenPopup("##add");
@@ -132,7 +222,7 @@ namespace editor
         ImGui::SetItemTooltip("Add an object");
         if (ImGui::BeginPopup("##add"))
         {
-            drawAddMenu(objects::Id());
+            drawAddMenu(objects::Id(), false);
             ImGui::EndPopup();
         }
         ImGui::SameLine();
@@ -157,14 +247,19 @@ namespace editor
         }
     }
 
-    void HierarchyWindow::reveal(const Edits& edits)
+    void HierarchyWindow::reveal()
     {
+        const Edits& edits = getEditor().getChosenEdits();
         if (edits.getChosen() == mShown)
         {
             return;
         }
         mShown = edits.getChosen();
         CORE_ASSERT(mShown.empty() || edits.getWorld() != nullptr);
+        if (!mShown.empty())
+        {
+            (&edits == getEditor().findGlobalEdits() ? mIsGlobalClosed : mIsClosed) = false;
+        }
         for (const objects::Id id : mShown)
         {
             const GameObject* pObject = edits.find(id);
@@ -179,14 +274,13 @@ namespace editor
         }
     }
 
-    void HierarchyWindow::findRows(const objects::World& world)
+    void HierarchyWindow::findRows(const Edits& edits, std::vector<Row>& rows) const
     {
-        mRows.clear();
         const GameObject* pHiding = nullptr; // The closed one that's being passed over
-        for (GameObject* pObject : world.list())
+        for (GameObject* pObject : edits.getWorld()->list())
         {
             CORE_ASSERT(pObject != nullptr);
-            if (getEditor().getEdits().isShownFile(*pObject))
+            if (edits.isShownFile(*pObject))
             {
                 continue; // Until it's let go
             }
@@ -195,7 +289,7 @@ namespace editor
                 const auto matches = [this](const std::unique_ptr<objects::Component>& pComponent) { return hasText(pComponent->getType(), mSearch); };
                 if (hasText(pObject->getName(), mSearch) || std::any_of(pObject->getComponents().begin(), pObject->getComponents().end(), matches))
                 {
-                    mRows.push_back({ pObject, 0 });
+                    rows.push_back({ pObject, 0 });
                 }
                 continue;
             }
@@ -203,33 +297,36 @@ namespace editor
             {
                 continue;
             }
-            const auto parent = std::find_if(mRows.rbegin(), mRows.rend(), [pObject](const Row& row) { return row.pObject == pObject->getParent(); });
-            mRows.push_back({ pObject, pObject->getParent() != nullptr && parent != mRows.rend() ? parent->depth + 1 : 0 });
+            const auto parent = std::find_if(rows.rbegin(), rows.rend(), [pObject](const Row& row) { return row.pObject == pObject->getParent(); });
+            rows.push_back({ pObject, pObject->getParent() != nullptr && parent != rows.rend() ? parent->depth + 1 : 0 });
             pHiding = mClosed.contains(pObject->getId().value) ? pObject : nullptr;
         }
-        CORE_ASSERT(mRows.size() <= world.getCount());
+        CORE_ASSERT(rows.size() <= edits.getWorld()->getCount());
     }
 
-    void HierarchyWindow::drawRows(Edits& edits)
+    void HierarchyWindow::drawRows(Edits& edits, const std::vector<Row>& rows)
     {
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { ImGui::GetStyle().ItemSpacing.x, 0.0f });
+        CORE_ASSERT(edits.getWorld() != nullptr);
         ImGuiListClipper clipper;
-        clipper.Begin((int)mRows.size());
+        clipper.Begin((int)rows.size());
         // Bounded: by how many rows there are
         while (clipper.Step())
         {
             for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
             {
-                drawRow(edits, mRows[(std::size_t)i]);
+                drawRow(edits, rows[(std::size_t)i]);
             }
         }
-        ImGui::PopStyleVar();
-        // Below them all, to choose nothing or to put something outside all others
+        CORE_ASSERT(rows.size() <= edits.getWorld()->getCount());
+    }
+
+    void HierarchyWindow::drawRest()
+    {
         const ImVec2 room = ImGui::GetContentRegionAvail();
         ImGui::InvisibleButton("##rest", { std::max(1.0f, room.x), std::max(ImGui::GetFrameHeight(), room.y) });
         if (ImGui::IsItemClicked())
         {
-            edits.choose({});
+            getEditor().choose({});
         }
         if (ImGui::BeginDragDropTarget())
         {
@@ -242,10 +339,10 @@ namespace editor
         }
         if (ImGui::BeginPopupContextItem("##menu"))
         {
-            drawMenu(nullptr);
+            drawMenu(nullptr, false);
             ImGui::EndPopup();
         }
-        CORE_ASSERT(edits.getWorld() != nullptr);
+        CORE_ASSERT(getEditor().getEdits().getWorld() != nullptr);
     }
 
     void HierarchyWindow::drawRow(Edits& edits, const Row& row)
@@ -253,7 +350,7 @@ namespace editor
         const GameObject& object = *row.pObject;
         CORE_ASSERT(row.depth >= 0);
         ImGui::PushID(objects::writeId(object.getId()).c_str());
-        const float indent = (float)row.depth * ImGui::GetStyle().IndentSpacing * 0.7f;
+        const float indent = (float)(row.depth + (mHasGlobal ? 1 : 0)) * ImGui::GetStyle().IndentSpacing * 0.7f;
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + indent);
         if (mRenamed == object.getId())
         {
@@ -291,7 +388,7 @@ namespace editor
         dragRow(edits, row);
         if (ImGui::BeginPopupContextItem("##menu"))
         {
-            drawMenu(&object);
+            drawMenu(&object, isGlobal(object));
             ImGui::EndPopup();
         }
         ImGui::PopID();
@@ -326,16 +423,17 @@ namespace editor
         Edits::Ids ids = edits.getChosen();
         const objects::Id id = object.getId();
         CORE_ASSERT(!id.isNone());
-        if (ImGui::GetIO().KeyShift && !mFrom.isNone())
+        const std::vector<Row>& rows = isGlobal(object) ? mGlobalRows : mRows;
+        const auto find = [&rows](objects::Id wanted) { return std::find_if(rows.begin(), rows.end(), [wanted](const Row& row) { return row.pObject->getId() == wanted; }); };
+        if (ImGui::GetIO().KeyShift && find(mFrom) != rows.end()) // It can be in the other part
         {
-            const auto find = [this](objects::Id wanted) { return std::find_if(mRows.begin(), mRows.end(), [wanted](const Row& row) { return row.pObject->getId() == wanted; }); };
-            const std::ptrdiff_t from = find(mFrom) - mRows.begin();
-            const std::ptrdiff_t to = find(id) - mRows.begin();
-            const std::size_t last = std::min((std::size_t)std::max(from, to) + 1, mRows.size());
+            const std::ptrdiff_t from = find(mFrom) - rows.begin();
+            const std::ptrdiff_t to = find(id) - rows.begin();
+            const std::size_t last = std::min((std::size_t)std::max(from, to) + 1, rows.size());
             ids.clear();
             for (std::size_t i = (std::size_t)std::min(from, to); i < last; i++)
             {
-                ids.push_back(mRows[i].pObject->getId());
+                ids.push_back(rows[i].pObject->getId());
             }
             CORE_ASSERT(!ids.empty());
         }
@@ -392,6 +490,7 @@ namespace editor
             const GameObject* pParent = object.getParent();
             mWish.moveTo = !isBeside ? object.getId() : pParent != nullptr ? pParent->getId() : objects::Id();
             mWish.moveBefore = isBefore ? place : isAfter ? place + 1 : objects::World::AT_END;
+            mWish.isGlobal = isGlobal(object);
         }
         ImGui::EndDragDropTarget();
     }
@@ -463,12 +562,12 @@ namespace editor
         CORE_ASSERT(!pInstance->getPrefab().empty());
     }
 
-    void HierarchyWindow::drawMenu(const GameObject* pObject)
+    void HierarchyWindow::drawMenu(const GameObject* pObject, bool isGlobal)
     {
         CORE_ASSERT(mWish.command.empty());
         if (ImGui::BeginMenu(pObject != nullptr ? "Add inside" : "Add"))
         {
-            drawAddMenu(pObject != nullptr ? pObject->getId() : objects::Id());
+            drawAddMenu(pObject != nullptr ? pObject->getId() : objects::Id(), isGlobal);
             ImGui::EndMenu();
         }
         if (pObject == nullptr)
@@ -488,12 +587,12 @@ namespace editor
         ImGui::Separator();
         if (ImGui::MenuItem(pObject->isActive() ? "Turn off" : "Turn on"))
         {
-            const Edits::Outcome outcome = getEditor().getEdits().set(getEditor().getEdits().getChosen(), "active", core::Data(!pObject->isActive()));
+            const Edits::Outcome outcome = getEditor().getChosenEdits().set(getEditor().getChosenEdits().getChosen(), "active", core::Data(!pObject->isActive()));
             CORE_ASSERT(outcome.isOk());
         }
     }
 
-    void HierarchyWindow::drawAddMenu(objects::Id inside)
+    void HierarchyWindow::drawAddMenu(objects::Id inside, bool isGlobal)
     {
         for (std::size_t i = 0; i < KINDS.size(); i++)
         {
@@ -501,55 +600,29 @@ namespace editor
             {
                 mWish.adds = (int)i;
                 mWish.inside = inside;
+                mWish.isGlobal = isGlobal;
             }
         }
         CORE_ASSERT(mWish.adds < (int)KINDS.size());
         CORE_ASSERT(mWish.command.empty());
     }
 
-    void HierarchyWindow::grantWish(Edits& edits)
+    void HierarchyWindow::grantWish()
     {
         const Wish wish = std::exchange(mWish, Wish());
         if (wish.isMoving)
         {
-            const Edits::Outcome outcome = edits.move(edits.getChosen(), wish.moveTo, wish.moveBefore);
+            const Edits::Outcome outcome = getEditor().moveObjects(getEditor().getChosenEdits().getChosen(), wish.isGlobal, wish.moveTo, wish.moveBefore);
             if (!outcome.isOk())
             {
                 engine::logWarning("EDITOR: %s", outcome.getError().c_str());
             }
             mClosed.erase(wish.moveTo.value);
         }
-        else if (!wish.files.empty())
+        else if (!wish.files.empty() || wish.adds >= 0)
         {
-            for (const std::string& path : wish.files)
-            {
-                const core::Result<objects::Id> added = edits.addFile(path, wish.moveTo, wish.moveBefore);
-                if (!added.isOk())
-                {
-                    engine::logWarning("EDITOR: %s", added.getError().c_str());
-                }
-            }
+            addWished(wish);
             mClosed.erase(wish.moveTo.value);
-        }
-        else if (wish.adds >= 0)
-        {
-            const Kind& kind = KINDS[(std::size_t)wish.adds];
-            Edits::Start start = { .name = wish.adds == 0 ? "Object" : kind.pName, .parent = wish.inside };
-            if (kind.pComponent != nullptr)
-            {
-                start.components.emplace_back(kind.pComponent);
-            }
-            if (kind.pValue != nullptr)
-            {
-                start.values.set(kind.pValue, kind.pTo);
-            }
-            const SceneWindow* pScene = static_cast<const SceneWindow*>(getEditor().find("Scene"));
-            if (wish.inside.isNone() && CORE_ASSERT(pScene != nullptr))
-            {
-                start.ground = pScene->findGround();
-            }
-            const GameObject* pAdded = edits.add(start);
-            CORE_ASSERT(pAdded != nullptr);
         }
         else if (!wish.command.empty())
         {
@@ -557,5 +630,45 @@ namespace editor
         }
         CORE_ASSERT(mWish.command.empty());
         CORE_ASSERT(mWish.adds < 0);
+    }
+
+    void HierarchyWindow::addWished(const Wish& wish)
+    {
+        const core::Result<Edits*> opened = getEditor().openEdits(wish.isGlobal);
+        if (!opened.isOk())
+        {
+            engine::logWarning("EDITOR: %s", opened.getError().c_str());
+            return;
+        }
+        Edits& edits = *opened.getValue();
+        for (const std::string& path : wish.files)
+        {
+            const core::Result<objects::Id> added = edits.addFile(path, wish.moveTo, wish.moveBefore);
+            if (!added.isOk())
+            {
+                engine::logWarning("EDITOR: %s", added.getError().c_str());
+            }
+        }
+        if (wish.adds < 0)
+        {
+            return;
+        }
+        const Kind& kind = KINDS[(std::size_t)wish.adds];
+        Edits::Start start = { .name = wish.adds == 0 ? "Object" : kind.pName, .parent = wish.inside };
+        if (kind.pComponent != nullptr)
+        {
+            start.components.emplace_back(kind.pComponent);
+        }
+        if (kind.pValue != nullptr)
+        {
+            start.values.set(kind.pValue, kind.pTo);
+        }
+        const SceneWindow* pScene = static_cast<const SceneWindow*>(getEditor().find("Scene"));
+        if (!wish.isGlobal && wish.inside.isNone() && CORE_ASSERT(pScene != nullptr)) // What's Global isn't anywhere in the scene
+        {
+            start.ground = pScene->findGround();
+        }
+        const GameObject* pAdded = edits.add(start);
+        CORE_ASSERT(pAdded != nullptr);
     }
 }

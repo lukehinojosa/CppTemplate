@@ -148,7 +148,7 @@ namespace editor
             return ids.isOk() ? frame(ids.getValue()) : Outcome::failure(ids.getError());
         };
         const auto align = [this](const core::Data&) { return alignChosen(); };
-        const auto hasChosen = [this]() { return !getEditor().getEdits().getChosen().empty(); };
+        const auto hasChosen = [this]() { return !getEditor().getChosenEdits().getChosen().empty(); };
         const Argument object = { "object", "its name, a path or an id; what's chosen unless given", false };
         const std::vector<Argument> places = { { "from", "where to look from, such as 3,2,5", false },
                                                { "at", "an object, or a place such as 0,1,0", false },
@@ -217,7 +217,7 @@ namespace editor
 
     core::Result<core::Data> SceneWindow::frame(const Edits::Ids& ids)
     {
-        const std::optional<Surround> around = findSurround(getEditor().getEdits(), ids);
+        const std::optional<Surround> around = findSurround(getEditor().getEditsWith(ids.front()), ids);
         CORE_ASSERT(!ids.empty());
         if (!around.has_value())
         {
@@ -230,7 +230,7 @@ namespace editor
 
     core::Result<core::Data> SceneWindow::alignChosen()
     {
-        Edits& edits = getEditor().getEdits();
+        Edits& edits = getEditor().getChosenEdits();
         const Edits::Ids ids = edits.getOutermost(edits.getChosen());
         if (ids.empty())
         {
@@ -291,7 +291,7 @@ namespace editor
         if (!atText.empty() && !at.has_value())
         {
             const core::Result<Edits::Ids> ids = getEditor().findNamed(atText);
-            const std::optional<Surround> around = ids.isOk() ? findSurround(getEditor().getEdits(), ids.getValue()) : std::nullopt;
+            const std::optional<Surround> around = ids.isOk() ? findSurround(getEditor().getEditsWith(ids.getValue().front()), ids.getValue()) : std::nullopt;
             if (!around.has_value())
             {
                 return Found::failure(ids.isOk() ? "it's no longer there" : ids.getError());

@@ -74,7 +74,7 @@ namespace editor
         static std::string findPlace(const std::string& file, const std::string& folder);
 
         // Whatever names any of them, or something inside them, other than they themselves
-        std::vector<Use> findUses(const std::vector<std::string>& paths, const Open& open = {}) const;
+        std::vector<Use> findUses(const std::vector<std::string>& paths, const std::vector<Open>& open = {}) const;
 
         static constexpr const char* ASSETS = "assets";
         [[nodiscard]] static bool isAsset(const std::string& path) { return path == ASSETS || path.starts_with("assets/"); }

@@ -22,17 +22,23 @@ namespace editor
         using Ids = std::vector<objects::Id>;
         using Outcome = core::Result<bool>;
 
+        // Those of the Global scene for a level's, and the other way round. Only one of the two has anything chosen, and a
+        // change to either gives up what was undone in both.
+        void setBeside(Edits* pBeside) { mpBeside = pBeside; }
         // Forgets the changes if it's another one than before. Null for none.
         void setWorld(objects::World* pWorld);
         objects::World* getWorld() const { return mpWorld; }
         History& getHistory() { return mHistory; }
         const History& getHistory() const { return mHistory; }
+        void forgetChanges();
         // Null when it has gone
         objects::GameObject* find(objects::Id id) const;
 
         // Those that are still there, in the order they were chosen
         const Ids& getChosen() const { return mChosen; }
         void choose(const Ids& ids);
+        // Only without those that have gone
+        void dropGone();
         [[nodiscard]] bool isChosen(objects::Id id) const;
         // Without those inside another of them, as they go where that goes
         Ids getOutermost(const Ids& ids) const;
@@ -63,6 +69,8 @@ namespace editor
         [[nodiscard]] Outcome copy(const Ids& ids);
         // Inside another or none, before the child with that number
         [[nodiscard]] Outcome move(const Ids& ids, objects::Id parent, std::size_t place = objects::World::AT_END);
+        // The same into the world beside this one. Both keep half of the change, so both have to be undone.
+        [[nodiscard]] Outcome moveBeside(const Ids& ids, objects::Id parent, std::size_t place = objects::World::AT_END);
         // The value at an address such as "Light.intensity" of each of them that has it. While something is being dragged it's
         // all one change, until letGo().
         [[nodiscard]] Outcome set(const Ids& ids, std::string_view address, const core::Data& value, bool isDragged = false);
@@ -114,9 +122,14 @@ namespace editor
         objects::Id findOutside() const;
         std::string nameAll(const Ids& ids) const;
         std::string follow(const History::Step* pStep, bool isUndone);
-        void dropGone();
+        void keep(History::Step step);
+        // Has nothing be chosen in the one beside it
+        void takeChoice();
+        // Those and everything inside them
+        Ids listInside(const Ids& ids) const;
 
         objects::World* mpWorld = nullptr;
+        Edits* mpBeside = nullptr;
         History mHistory;
         Ids mChosen;
         std::string mPrefab;

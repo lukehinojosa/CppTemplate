@@ -207,6 +207,11 @@ namespace engine
         return mpGame != nullptr ? mpGame->getWorld() : nullptr;
     }
 
+    objects::World* HostedGame::getGlobalWorld() const
+    {
+        return mpGame != nullptr ? mpGame->getGlobalWorld() : nullptr;
+    }
+
     std::string HostedGame::getSceneName() const
     {
         const Scene* pScene = mpGame != nullptr ? mpGame->mScenes.getCurrent() : nullptr;

@@ -4,7 +4,7 @@
 
 namespace objects
 {
-    // Finds something by its Id, or null
+    // Finds something by its Id, in the Global scene as well, or null
     Object* findIn(const World& world, Id id);
 
     // Points at a GameObject, or at one kind of component, without keeping it alive. It's null once that has gone, and it's

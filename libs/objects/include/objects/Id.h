@@ -15,6 +15,9 @@ namespace objects
         friend bool operator==(Id, Id) = default;
     };
 
+    // In front of the name or path of something in the Global scene
+    inline constexpr std::string_view GLOBAL_NAME = "Global:";
+
     // As files have it, such as "3f09a1c4be27", and back again. None when it isn't one.
     std::string writeId(Id id);
     Id readId(std::string_view text);

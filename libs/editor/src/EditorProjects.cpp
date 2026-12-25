@@ -61,6 +61,8 @@ namespace editor
         removeGameWindows();
         mPlayer.setPreview(nullptr);
         mScene.setProject(project.folder, project.target);
+        mGlobal.setProject(project.folder, project.target + ".global");
+        mGlobalPath.clear();
         mFiles.setProject(project.folder);
         mSettings.setProject(project.folder, project.target);
         mCode.clear();
@@ -90,6 +92,7 @@ namespace editor
         }
         addGameWindows();
         engine::logInfo("EDITOR: opened %s", mpProject->name.c_str());
+        followGlobal(); // First, as the scene can point at what's in it
         if (!mScene.isOpen())
         {
             openLastScene();
@@ -105,7 +108,7 @@ namespace editor
         {
             return;
         }
-        const std::vector<std::string> scenes = OpenScene::findScenes(mpProject->folder);
+        const std::vector<std::string> scenes = listScenes();
         const std::string last = mLastScenes.get(mpProject->target).getText();
         const bool isThere = std::find(scenes.begin(), scenes.end(), last) != scenes.end();
         const std::string path = isThere ? last : !scenes.empty() ? scenes.front() : std::string();
@@ -116,31 +119,21 @@ namespace editor
         }
     }
 
-    Edits& Editor::getEdits()
-    {
-        objects::World* pPlayed = mPlayer.getWorld();
-        if (pPlayed != mPlayEdits.getWorld()) // The same objects are chosen in the game as in the scene it was made from
-        {
-            const Edits::Ids chosen = mPlayEdits.getWorld() != nullptr ? mPlayEdits.getChosen() : mScene.getEdits().getChosen();
-            mPlayEdits.setWorld(pPlayed);
-            (pPlayed != nullptr ? mPlayEdits : mScene.getEdits()).choose(chosen);
-        }
-        CORE_ASSERT(mPlayEdits.getWorld() == pPlayed);
-        return mPlayer.isPlaying() ? mPlayEdits : mScene.getEdits();
-    }
-
     void Editor::updateScene()
     {
         mScene.update(ImGui::GetIO().DeltaTime);
+        mGlobal.update(ImGui::GetIO().DeltaTime);
+        followGlobal();
         constexpr int FRAMES_TO_PLACE = 3; // Until every window is where the layout has it
         const bool isAsking = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel); // Which another window would close
-        if (ImGui::GetFrameCount() > FRAMES_TO_PLACE && !isAsking && mScene.getSettling().takeNew())
+        if (ImGui::GetFrameCount() > FRAMES_TO_PLACE && !isAsking && (mScene.getSettling().takeNew() || mGlobal.getSettling().takeNew()))
         {
             showBeside("Conflicts", "Inspector");
         }
         if (!mPlayer.isPlaying())
         {
             mScene.lend(false);
+            mGlobal.lend(false);
         }
         showTitle();
         const bool canShow = mScene.isOpen() && mCode.isLoaded() && mScene.getWorld().findComponent<objects::Camera>() != nullptr;
@@ -150,7 +143,7 @@ namespace editor
             mShownVersion = -1;
             return;
         }
-        const int version = mScene.getWorld().getVersion();
+        const int version = mScene.getWorld().getVersion() + mGlobal.getWorld().getVersion(); // Either only goes up
         if (mShownVersion < 0)
         {
             const auto makePreview = [this]() -> std::unique_ptr<engine::Game>
@@ -222,7 +215,7 @@ namespace editor
 
     void Editor::showTitle()
     {
-        const std::string scene = mScene.isOpen() ? mScene.getName() + (mScene.isSaved() ? " - " : "* - ") : std::string();
+        const std::string scene = mScene.isOpen() ? mScene.getName() + (isAllSaved() ? " - " : "* - ") : std::string();
         const std::string title = scene + (mpProject != nullptr ? mpProject->name + " - Editor" : std::string("Editor"));
         if (title != mShownTitle)
         {
@@ -273,7 +266,7 @@ namespace editor
             ImGui::EndMenu();
             return;
         }
-        const std::vector<std::string> scenes = OpenScene::findScenes(mpProject->folder);
+        const std::vector<std::string> scenes = listScenes();
         for (const std::string& path : scenes)
         {
             if (ImGui::MenuItem(path.c_str(), nullptr, path == mScene.getPath()))

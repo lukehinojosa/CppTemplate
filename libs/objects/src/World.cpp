@@ -268,7 +268,7 @@ namespace objects
         return listed;
     }
 
-    Component* World::findUsed(std::string_view type) const
+    Component* World::findOwn(std::string_view type) const
     {
         CORE_ASSERT(!type.empty());
         for (const std::unique_ptr<GameObject>& pObject : mObjects)
@@ -281,5 +281,12 @@ namespace objects
             }
         }
         return nullptr;
+    }
+
+    Component* World::findUsed(std::string_view type) const
+    {
+        Component* pFound = findOwn(type);
+        CORE_ASSERT(mpGlobal != this);
+        return pFound == nullptr && mpGlobal != nullptr ? mpGlobal->findOwn(type) : pFound;
     }
 }

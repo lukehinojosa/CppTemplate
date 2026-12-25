@@ -3,15 +3,13 @@
 #include <core/Assert.h>
 #include <engine/Conversions.h>
 #include <engine/Gizmos.h>
-#include <engine/Input.h>
-#include <engine/InputSystem.h>
 #include <engine/Lighting.h>
 #include <engine/PhysicsGizmos.h>
 #include <engine/SceneManager.h>
-#include <engine/Tools.h>
 #include <objects/Body.h>
 #include <objects/World.h>
 
+#include "Hud.h"
 #include "Player.h"
 
 using engine::Vector3;
@@ -28,40 +26,17 @@ void Rules::visit(objects::Properties& values)
     values("bottom", mBottom, { .help = "It starts again when the player falls below this", .unit = "m" });
 }
 
-void Rules::onStart()
-{
-    if (!engine::isWindowOpen())
-    {
-        return;
-    }
-    mTheme.loadFiles();
-    mTheme.startFrom(ui::Base::GLASS);
-    const ui::Id tag = mHud.addBox(ui::ROOT, ui::Flow::COLUMN, "panel");
-    mHud.setAnchor(tag, ui::Anchor::TOP_LEFT, { 20.0f, 20.0f });
-    const ui::Id row = mHud.addRow(tag);
-    mHud.addText(row, "Coins");
-    mHud.addSpace(row, 40.0f, 1.0f);
-    mCoinText = mHud.addText(row, "0", "heading");
-    mCoinBar = mHud.addBar(tag, 0.0f);
-    mHelp = mHud.addBox(ui::ROOT, ui::Flow::COLUMN, "panel");
-    mHud.addText(mHelp, "Click to look around, WASD to walk, Space to jump, Shift to run, C to crouch, E to wave, F to throw, V for the view, G for gizmos",
-                 "hint");
-    mHud.setAnchor(mHelp, ui::Anchor::BOTTOM_LEFT, { 20.0f, 20.0f });
-    mHud.setUsesKeys(false);
-    CORE_ASSERT(mCoinText != ui::ROOT);
-    CORE_ASSERT(mCoinBar != ui::ROOT);
-}
-
 void Rules::startAgain()
 {
     engine::SceneManager* pScenes = getWorld().getServices().pScenes;
+    CORE_ASSERT(pScenes == nullptr || pScenes->getCurrent() != nullptr);
     if (pScenes != nullptr && pScenes->getCurrent() != nullptr)
     {
         pScenes->switchTo(pScenes->getCurrent()->getName()); // Which reads it from its file again
     }
 }
 
-void Rules::onUpdate(float dt)
+void Rules::onUpdate(float /*dt*/)
 {
     const objects::Services& services = getWorld().getServices();
     const Player* pPlayer = getWorld().findComponent<Player>();
@@ -70,6 +45,7 @@ void Rules::onUpdate(float dt)
         return;
     }
     CORE_ASSERT(mCoinsFound <= mCoinsInAll);
+    CORE_ASSERT(mCoinsFound >= 0);
     if (pPlayer->hasAskedToStartAgain() || pPlayer->getFeet().y < mBottom)
     {
         startAgain();
@@ -78,18 +54,11 @@ void Rules::onUpdate(float dt)
     {
         services.pGizmos->setShown(!services.pGizmos->isShown());
     }
-    updateHud(*pPlayer, dt);
+    if (Hud* pHud = getWorld().findComponent<Hud>()) // Which is Global
+    {
+        pHud->showCoins(mCoinsFound, mCoinsInAll);
+    }
     showGizmos(*pPlayer);
-}
-
-void Rules::updateHud(const Player& player, float dt)
-{
-    const bool isInHeadset = getWorld().getServices().pHeadset != nullptr && getWorld().getServices().pHeadset->isShown();
-    CORE_ASSERT(mCoinsFound >= 0);
-    mHud.setText(mCoinText, engine::format("%d / %d", mCoinsFound, mCoinsInAll).c_str());
-    mHud.setValue(mCoinBar, mCoinsInAll > 0 ? (float)mCoinsFound / (float)mCoinsInAll : 0.0f);
-    mHud.setVisible(mHelp, !engine::isMouseLocked() && !player.isUsingTouch() && !isInHeadset);
-    mHud.update(*getWorld().getServices().pInput, dt);
 }
 
 void Rules::showGizmos(const Player& player) const
@@ -132,9 +101,4 @@ void Rules::onLightAround(engine::Lighting& lighting, engine::Vector3 eye)
         CORE_ASSERT(!lighting.isCasting());
         pGizmos->lights(lighting, eye);
     }
-}
-
-void Rules::onDraw2D()
-{
-    mHud.draw();
 }

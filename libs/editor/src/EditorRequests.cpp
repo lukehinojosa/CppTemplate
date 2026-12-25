@@ -61,9 +61,10 @@ namespace editor
             return;
         }
         const Command* pCommand = mCommands.find(order.command);
-        if (pCommand != nullptr && losesChanges(*pCommand, order.given))
+        const std::string lost = pCommand != nullptr ? findLosses(*pCommand, order.given) : std::string();
+        if (!lost.empty())
         {
-            mListener.answer(request.id, Listener::FAILED, mScene.getName() + " has changes that aren't saved. Save them with \"scene save\", or give them up with --discard");
+            mListener.answer(request.id, Listener::FAILED, lost + ". Save them with \"scene save\", or give them up with --discard");
             return;
         }
         const core::Result<core::Data> result = mCommands.run(order.command, order.given);

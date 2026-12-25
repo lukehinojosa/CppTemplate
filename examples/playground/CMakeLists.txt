@@ -2,6 +2,7 @@
 template_add_game(playground
     src/main.cpp
     src/Bomb.cpp
+    src/Hud.cpp
     src/Movers.cpp
     src/Player.cpp
     src/PlayerControls.cpp

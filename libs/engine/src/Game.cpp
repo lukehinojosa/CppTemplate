@@ -760,6 +760,12 @@ namespace engine
         return pScene != nullptr ? pScene->getWorld() : nullptr;
     }
 
+    objects::World* Game::getGlobalWorld()
+    {
+        Scene* pGlobal = mScenes.getGlobal();
+        return pGlobal != nullptr ? pGlobal->getWorld() : nullptr;
+    }
+
     View Game::getMainView() const
     {
         CORE_ASSERT(IsWindowReady());

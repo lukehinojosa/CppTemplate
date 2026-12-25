@@ -25,7 +25,7 @@ namespace objects
         if (!readId(text).isNone())
         {
             const std::string name = names.describe(text);
-            return name.empty() ? "something that's gone" : name;
+            return name.empty() ? "something that isn't in this scene" : name;
         }
         const std::string shown = value.getKind() != core::Data::Kind::TEXT ? value.write(false) : text.empty() ? "nothing" : text;
         CORE_ASSERT(!shown.empty());

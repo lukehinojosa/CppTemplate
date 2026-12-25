@@ -14,7 +14,8 @@
 
 namespace editor
 {
-    // Every object in the scene, each under the one it's inside, to choose, rename, and drag into one another
+    // Every object that's Global and every one in the scene, each under the one it's inside, to choose, rename, and drag into
+    // one another
     class HierarchyWindow : public Window
     {
     public:
@@ -24,6 +25,8 @@ namespace editor
         void onCommands(Commands& commands) override;
 
     private:
+        friend struct EditorTester; // Which has to find the rows
+
         struct Row
         {
             objects::GameObject* pObject = nullptr;
@@ -41,30 +44,42 @@ namespace editor
             objects::Id moveTo{}; // What's dragged goes inside this one
             std::size_t moveBefore = 0;
             bool isMoving = false;
+            bool isGlobal = false; // Whether that's in the Global scene
         };
 
-        void drawBar(Edits& edits);
+        void drawBar();
         void drawNothing();
-        void drawRows(Edits& edits);
+        // What's Global, or what's in the scene, under a line with its name when both are there
+        void drawPart(bool isGlobal);
+        void drawHeader(bool isGlobal);
+        void drawRows(Edits& edits, const std::vector<Row>& rows);
+        // Below all of the scene's, to choose nothing or to put something outside all others
+        void drawRest();
         void drawRow(Edits& edits, const Row& row);
         void drawName(Edits& edits, const Row& row);
         // While a prefab is open, to go back to the scene
         void drawPrefabBar();
-        void drawMenu(const objects::GameObject* pObject);
+        void drawMenu(const objects::GameObject* pObject, bool isGlobal);
         void drawPrefabMenu(const objects::GameObject& object);
-        void drawAddMenu(objects::Id inside);
+        void drawAddMenu(objects::Id inside, bool isGlobal);
         void dragRow(Edits& edits, const Row& row);
         // An object or a file, onto whatever was just drawn. Whether there was one.
         [[nodiscard]] bool acceptDragged(ImGuiDragDropFlags flags);
         void clickRow(Edits& edits, const objects::GameObject& object);
-        void grantWish(Edits& edits);
+        [[nodiscard]] bool isGlobal(const objects::GameObject& object) const;
+        void grantWish();
+        void addWished(const Wish& wish);
         // Those that can be seen, as closed ones hide what's inside. While something is searched for, those that match.
-        void findRows(const objects::World& world);
+        void findRows(const Edits& edits, std::vector<Row>& rows) const;
         // So that whatever was chosen elsewhere can be seen
-        void reveal(const Edits& edits);
+        void reveal();
 
         std::string mSearch;
         std::vector<Row> mRows;
+        std::vector<Row> mGlobalRows;
+        bool mHasGlobal = false; // Whether both parts are there
+        bool mIsClosed = false; // All of the scene
+        bool mIsGlobalClosed = false;
         std::unordered_set<std::uint64_t> mClosed; // By their Ids
         Edits::Ids mShown; // What was chosen the last time
         objects::Id mFrom{}; // Where choosing a range starts

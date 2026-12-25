@@ -69,6 +69,8 @@ namespace engine
         std::string getSceneName() const;
         // The objects of the scene it's in, or null when that isn't made of any
         objects::World* getWorld() const;
+        // Those that are there in every scene, or null
+        objects::World* getGlobalWorld() const;
 
     private:
         [[nodiscard]] bool enter(const GameArea& area, double frameSeconds);

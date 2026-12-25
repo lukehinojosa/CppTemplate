@@ -233,6 +233,13 @@ namespace editor
         return true;
     }
 
+    std::string ProjectSettings::getText(const std::string& key) const
+    {
+        const SettingsFile::Entry* pEntry = !mFiles.empty() ? mFiles.front().content.find(key) : nullptr;
+        CORE_ASSERT(!key.empty());
+        return pEntry != nullptr ? pEntry->text : std::string();
+    }
+
     std::string ProjectSettings::findFileWith(const std::string& key) const
     {
         CORE_ASSERT(mFiles.size() == mNames.size());

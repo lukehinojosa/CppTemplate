@@ -84,7 +84,7 @@ namespace objects
         // All of them by a name such as Lamp, a path such as Barn/Lamp, or an Id such as #3f09a1c4be27
         std::vector<GameObject*> findAll(std::string_view name) const;
         Object* find(Id id) const;
-        // The first component of a kind that's in use, or null
+        // The first component of a kind that's in use, or null. When there's none here it looks in the Global scene.
         template<typename T> [[nodiscard]] T* findComponent() const { return static_cast<T*>(findUsed(T::TYPE)); }
 
         // Those that aren't inside another
@@ -137,6 +137,16 @@ namespace objects
         // Reads them again after they've been changed, and has that in every instance. Each object is a new one with the same Id.
         // Descriptions kept elsewhere, such as for undoing, can get the same change.
         void reloadPrefabs(const std::vector<core::Data*>& kept = {});
+
+        // The Global scene goes on while others come and go. What's in those can point at what's in it and is drawn along with it,
+        // but not the other way round, as nothing in it can count on them being there. Null when there's none.
+        World* getGlobal() const { return mpGlobal; }
+        // Not while it plays
+        void setGlobal(World* pGlobal);
+        // In front of the name of an object there, for telling which it is: "Global:Score"
+        static constexpr std::string_view GLOBAL_NAME = objects::GLOBAL_NAME;
+        // For the Global scene: the one that's being played along with it, or null between two of them
+        World* getLevel() const { return !mLevels.empty() ? mLevels.back() : nullptr; }
 
         // Everything starts before the next step, and what's added later before its own first one
         void start();
@@ -216,10 +226,15 @@ namespace objects
         void renew(core::Data& description, const PrefabStore& before, const std::map<std::uint64_t, std::string>& instances) const;
         // What one is in the prefab of an instance it would be part of, or null
         static const core::Data* findPart(const Prefab& prefab, const GameObject& instance, const GameObject& object);
+        Component* findOwn(std::string_view type) const;
+        // Or else what's Global
         Component* findUsed(std::string_view type) const;
 
         // While components are being called nothing can go, so it waits until they have been
         void startNew();
+        void startOwn();
+        void beginLevel(World& level);
+        void endLevel(World& level);
         void sweep();
         void stopGoing();
         void tellTouches();
@@ -249,6 +264,16 @@ namespace objects
             }
         }
 
+        // What's Global comes first
+        template<typename Do> void forAll(Do act) const
+        {
+            if (mpGlobal != nullptr)
+            {
+                mpGlobal->forEach(act);
+            }
+            forEach(act);
+        }
+
         std::vector<std::unique_ptr<GameObject>> mObjects;
         std::vector<GameObject*> mRoots;
         std::unordered_map<std::uint64_t, Object*> mById;
@@ -260,9 +285,12 @@ namespace objects
         std::map<std::string, std::unique_ptr<engine::Model>, std::less<>> mModels;
         std::map<std::string, engine::Mesh, std::less<>> mMeshes;
         std::shared_ptr<PrefabStore> mpPrefabs;
+        World* mpGlobal = nullptr;
+        std::vector<World*> mLevels; // That play along with this one, when it's the Global scene. The last is on top.
         int mVersion = 0;
         int mCalls = 0; // Of components, that are being made right now
         bool mIsPlaying = false;
+        bool mHasBegun = false; // And the Global scene knows
         bool mHasNew = false;
         bool mHasGoing = false;
     };

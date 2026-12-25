@@ -16,13 +16,17 @@
 #include <editor/Editor.h>
 #include <editor/OpenScene.h>
 #include <editor/SceneSight.h>
+#include <engine/Storage.h>
 #include <objects/World.h>
 
+#include "../libs/editor/src/HierarchyWindow.h"
 #include "../libs/editor/src/ProjectWindow.h"
+#include "../libs/editor/src/SceneWindow.h"
 
 // Where the tests of the editor keep a project of their own, both counted from the folder with the built games
 constexpr const char* FOLDER = "editor_scene_tests";
 constexpr const char* TEST_ASSETS = "assets/editor_tests"; // In the project, and copied beside the games
+constexpr const char* GLOBAL_SCENE = "assets/test_global.scene"; // As the editor calls that of a project called test
 
 // Takes away what a test leaves
 struct SceneCleaner
@@ -37,6 +41,8 @@ struct SceneCleaner
         std::filesystem::remove_all(FOLDER, error);
         std::filesystem::remove_all(TEST_ASSETS, error);
         std::filesystem::remove("assets/editor_test_yard.scene", error);
+        std::filesystem::remove(GLOBAL_SCENE, error);
+        std::filesystem::remove("config/test.yaml", error);
     }
 };
 
@@ -70,6 +76,7 @@ namespace editor
             editor.mProjects = { { "Test", "test", FOLDER } };
             editor.mpProject = &editor.mProjects.front();
             editor.mScene.setProject(FOLDER, "test");
+            editor.mGlobal.setProject(FOLDER, "test.global");
             std::error_code error;
             std::filesystem::create_directories(std::string(FOLDER) + "/" + TEST_ASSETS, error);
             editor.mFiles.setProject(FOLDER);
@@ -80,6 +87,7 @@ namespace editor
         {
             editor.mWindows.clear();
             editor.mScene.unload();
+            editor.mGlobal.unload();
             for (ImTextureData* pTexture : ImGui::GetPlatformIO().Textures)
             {
                 pTexture->SetStatus(ImTextureStatus_Destroyed);
@@ -251,9 +259,20 @@ namespace editor
             frame(2);
         }
 
-        // The middle of a row of the Hierarchy, counted from the first
-        ImVec2 findRow(int row) const
+        // With a settings file, which names the project's Global scene once it has one
+        void giveSettings()
         {
+            REQUIRE(engine::writeText(std::string(FOLDER) + "/config/test.yaml", "window:\n  width: 640\n"));
+            editor.mSettings.setProject(FOLDER, "test");
+        }
+
+        std::string getSetting(const std::string& key) const { return editor.mSettings.getText(key); }
+
+        // The middle of a row of the Hierarchy, counted from the first in the scene, or of those that are Global. -1 is the line
+        // with its name.
+        ImVec2 findRow(int row, bool isGlobal = false) const
+        {
+            row += !getHierarchy().mHasGlobal ? 0 : isGlobal ? 1 : 2 + (int)getHierarchy().mGlobalRows.size();
             const ImGuiWindow* pRows = nullptr;
             for (const ImGuiWindow* pEach : ImGui::GetCurrentContext()->Windows)
             {
@@ -295,6 +314,25 @@ namespace editor
             return {};
         }
 
+        const HierarchyWindow& getHierarchy() const { return static_cast<const HierarchyWindow&>(*editor.find("Hierarchy")); }
+        // As a click there in the Scene window's picture does, and then a drag of a handle
+        void clickScene(engine::Vector2 spot, const SceneSight& sight, engine::Rectangle picture)
+        {
+            SceneWindow& window = static_cast<SceneWindow&>(*editor.find("Scene"));
+            window.mSpots = picture;
+            window.chooseUnder(spot, sight);
+        }
+
+        void dragScene(engine::Vector3 moved, const SceneSight& sight)
+        {
+            SceneWindow& window = static_cast<SceneWindow&>(*editor.find("Scene"));
+            window.putHandles(sight);
+            window.holdChosen();
+            window.placeHeld({ .moved = moved });
+            editor.getChosenEdits().letGo();
+        }
+
+        [[nodiscard]] bool isGlobalClosed() const { return getHierarchy().mIsGlobalClosed; }
         ProjectWindow& getProjectWindow() { return static_cast<ProjectWindow&>(*editor.find("Project")); }
         const std::string& getShownFolder() { return getProjectWindow().mFolder; }
         const std::vector<std::string>& getChosenFiles() { return getProjectWindow().mChosen; }

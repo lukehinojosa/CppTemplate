@@ -8,6 +8,9 @@ namespace objects
     // that it can take that out.
     class Solid : public Component
     {
+    public:
+        [[nodiscard]] bool isSolid() const final { return true; }
+
     protected:
         friend class World;
 

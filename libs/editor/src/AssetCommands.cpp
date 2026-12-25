@@ -40,10 +40,19 @@ namespace editor
         }
     }
 
-    ProjectFiles::Open Editor::describeOpen()
+    std::vector<ProjectFiles::Open> Editor::describeOpen()
     {
-        CORE_ASSERT(mScene.isOpen() || mScene.getPath().empty());
-        return { mScene.getPath(), mScene.isOpen() ? mScene.getWorld().save() : core::Data() };
+        std::vector<ProjectFiles::Open> all;
+        for (OpenScene* pScene : { &mScene, &mGlobal })
+        {
+            CORE_ASSERT(pScene->isOpen() || pScene->getPath().empty());
+            if (pScene->isOpen())
+            {
+                all.push_back({ pScene->getPath(), pScene->getWorld().save() });
+            }
+        }
+        CORE_ASSERT(all.size() <= 2);
+        return all;
     }
 
     core::Result<core::Data> Editor::moveAsset(const std::string& from, const std::string& to)
@@ -52,12 +61,17 @@ namespace editor
         {
             return Outcome::failure("the game has to stop first");
         }
-        const core::Result<std::vector<ProjectFiles::Use>> moved = mFiles.move(from, to);
+        core::Result<std::vector<ProjectFiles::Use>> moved = mFiles.move(from, to);
         if (!moved.isOk())
         {
             return Outcome::failure(moved.getError());
         }
         mScene.noteMoved(from, to);
+        mGlobal.noteMoved(from, to);
+        if (moveGlobal(from, to))
+        {
+            moved = mFiles.findUses({ from }); // The settings no longer do
+        }
         CORE_ASSERT(mFiles.find(to) != nullptr);
         core::Data answer = core::Data::makeGroup();
         answer.set("path", to);
@@ -76,10 +90,11 @@ namespace editor
     core::Result<core::Data> Editor::removeAsset(const core::Data& given)
     {
         const std::string path = ProjectFiles::tidy(given.get("path").getText());
-        const bool isOpen = mScene.getPath() == path || mScene.getPath().starts_with(path + "/");
+        const bool isGlobal = mGlobal.isOpen() && (mGlobal.getPath() == path || mGlobal.getPath().starts_with(path + "/"));
+        const bool isOpen = isGlobal || mScene.getPath() == path || mScene.getPath().starts_with(path + "/");
         if (mPlayer.isPlaying() || (isOpen && !path.empty()))
         {
-            return Outcome::failure(isOpen ? mScene.getPath() + " is open, so open another scene first" : "the game has to stop first");
+            return Outcome::failure(!isOpen ? "the game has to stop first" : isGlobal ? mGlobal.getPath() + " is the Global scene, so take it out of the project's settings first" : mScene.getPath() + " is open, so open another scene first");
         }
         const std::vector<ProjectFiles::Use> uses = path.empty() ? std::vector<ProjectFiles::Use>() : mFiles.findUses({ path }, describeOpen());
         if (!uses.empty() && !given.get("anyway").getFlag())
@@ -106,7 +121,7 @@ namespace editor
         }
         if (path.ends_with(".scene") || path.ends_with(OpenScene::PREFAB))
         {
-            if (!mScene.isSaved() && !given.get("discard").getFlag())
+            if (path != mGlobal.getPath() && !mScene.isSaved() && !given.get("discard").getFlag())
             {
                 return Outcome::failure(mScene.getName() + " has changes that aren't saved. Save them with \"scene save\", or give them up with --discard");
             }
@@ -131,7 +146,7 @@ namespace editor
     {
         const std::string parent = given.get("parent").getText();
         const std::string path = ProjectFiles::tidy(given.get("path").getText());
-        const core::Result<Edits::Ids> inside = parent.empty() ? core::Result<Edits::Ids>(Edits::Ids{ objects::Id() }) : findNamed(parent);
+        const core::Result<Spot> inside = findSpot(parent);
         if (path.empty() || !inside.isOk())
         {
             return Outcome::failure(inside.isOk() ? "it has to be inside the project" : inside.getError());
@@ -150,17 +165,15 @@ namespace editor
             objects::readValue(typed.getValue(), at);
             ground = at;
         }
-        const core::Result<objects::Id> added = getEdits().addFile(path, inside.getValue().front(), objects::World::AT_END, ground);
+        const core::Result<Edits*> edits = openEdits(inside.getValue().isGlobal);
+        const core::Result<objects::Id> added = edits.isOk() ? edits.getValue()->addFile(path, inside.getValue().parent, objects::World::AT_END, ground) : core::Result<objects::Id>::failure(edits.getError());
         if (!added.isOk())
         {
             return Outcome::failure(added.getError());
         }
-        const objects::GameObject* pAdded = getEdits().find(added.getValue());
+        const objects::GameObject* pAdded = getEditsWith(added.getValue()).find(added.getValue());
         CORE_ASSERT(pAdded != nullptr);
-        core::Data answer = core::Data::makeGroup();
-        answer.set("path", pAdded->getPath());
-        answer.set("id", "#" + objects::writeId(pAdded->getId()));
-        return answer;
+        return nameObject(*pAdded);
     }
 
     void Editor::placeInView(const std::string& path)

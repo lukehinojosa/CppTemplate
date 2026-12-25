@@ -21,10 +21,11 @@ namespace editor
 
     Outcome Editor::listConflicts()
     {
-        const core::Data scene = mScene.getWorld().save();
-        const objects::SceneNames names = Settling::findNames(scene);
-        const objects::Conflicts& conflicts = mScene.getSettling().getConflicts();
-        const std::vector<Settling::Standing> standings = mScene.getSettling().findStandings(scene);
+        OpenScene& open = getUnsettled();
+        const core::Data scene = open.getWorld().save();
+        const objects::SceneNames names = Settling::findNames(scene, open.getWorld().getGlobal());
+        const objects::Conflicts& conflicts = open.getSettling().getConflicts();
+        const std::vector<Settling::Standing> standings = open.getSettling().findStandings(scene);
         core::Data list = core::Data::makeList();
         for (std::size_t i = 0; i < conflicts.list.size(); i++)
         {
@@ -47,7 +48,8 @@ namespace editor
     {
         const std::string which = given.get("which").getText();
         const std::string side = given.get("side").getText();
-        const std::size_t count = mScene.getSettling().getConflicts().list.size();
+        OpenScene& open = getUnsettled();
+        const std::size_t count = open.getSettling().getConflicts().list.size();
         if (side != "here" && side != "there" && side != "now")
         {
             return Outcome::failure("it's here, there or now, rather than " + side);
@@ -59,7 +61,7 @@ namespace editor
         {
             return Outcome::failure("there are " + std::to_string(count) + " to settle, by number, or all");
         }
-        const std::vector<Settling::Standing> standings = mScene.getSettling().findStandings(mScene.getWorld().save());
+        const std::vector<Settling::Standing> standings = open.getSettling().findStandings(open.getWorld().save());
         for (std::size_t i = 0; i < count; i++)
         {
             if (which == "all" ? !standings[i].isSettled : i + 1 == number)
@@ -70,19 +72,23 @@ namespace editor
         CORE_ASSERT(chosen.size() <= count);
         CORE_ASSERT(!mPlayer.isPlaying());
         const std::optional<objects::Side> wanted = side == "now" ? std::nullopt : std::optional<objects::Side>(side == "here" ? objects::Side::HERE : objects::Side::THERE);
-        const core::Result<bool> settled = mScene.settle(chosen, wanted);
+        const core::Result<bool> settled = open.settle(chosen, wanted);
         return settled.isOk() ? listConflicts() : Outcome::failure(settled.getError());
     }
 
     void Editor::addConflictCommands()
     {
-        const auto hasConflicts = [this]() { return mScene.isOpen() && !mPlayer.isPlaying() && !mScene.getSettling().isEmpty(); };
+        const auto hasConflicts = [this]() { return getUnsettled().isOpen() && !mPlayer.isPlaying() && !getUnsettled().getSettling().isEmpty(); };
         const auto check = [this](const core::Data&) -> Outcome
         {
             core::Data lost = core::Data::makeList();
             for (const std::string& value : findLost(mScene.getWorld()))
             {
                 lost.add(value + " points at something that's gone");
+            }
+            for (const std::string& value : findLost(mGlobal.getWorld()))
+            {
+                lost.add(std::string(objects::World::GLOBAL_NAME) + value + " points at something that isn't Global");
             }
             return lost.getCount() > 0 ? lost : core::Data("Everything that points at something still has it");
         };
@@ -107,7 +113,7 @@ namespace editor
                         .run = [this](const core::Data& given) { return settleConflicts(given); },
                         .arguments = { { "which", "its number in scene conflicts, or all that aren't settled" }, { "side", "here, there, or now to keep it as it has been changed since" } },
                         .canRun = hasConflicts });
-        mCommands.add({ .name = "scene check", .help = "Lists what points at something that isn't in the scene any more", .run = check, .canRun = [this]() { return mScene.isOpen(); } });
+        mCommands.add({ .name = "scene check", .help = "Lists what points at something that isn't in the scene any more", .run = check, .canRun = [this]() { return mScene.isOpen() || mGlobal.isOpen(); } });
         mCommands.add({ .name = "git setup", .help = "Has Git merge scenes and prefabs object by object, in this copy of the project", .run = setUp, .menu = "File/Set Up Git for Scenes" });
         CORE_ASSERT(mCommands.find("scene settle") != nullptr);
         CORE_ASSERT(mCommands.find("git setup") != nullptr);

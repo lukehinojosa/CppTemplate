@@ -62,6 +62,7 @@ add_executable(tests
     ShadowLampTests.cpp
     ShadowPagesTests.cpp
     BlockerTests.cpp
+    GlobalSceneTests.cpp
     ObjectTests.cpp
     ObjectWorldTests.cpp
     SceneMergeTests.cpp
@@ -80,6 +81,7 @@ if(TARGET editor_parts)
         EditorBuildTests.cpp
         EditorFileTests.cpp
         EditorConflictTests.cpp
+        EditorGlobalTests.cpp
         EditorSceneTests.cpp
         EditorTests.cpp
     )

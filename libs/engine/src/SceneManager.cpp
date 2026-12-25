@@ -30,6 +30,18 @@ namespace engine
         return pAdded;
     }
 
+    void SceneManager::setGlobal(std::unique_ptr<Scene> pScene)
+    {
+        if (!CORE_ASSERT(pScene != nullptr) || !CORE_ASSERT(mpGlobal == nullptr))
+        {
+            return;
+        }
+        pScene->mpGame = &mGame;
+        pScene->mpManager = this;
+        pScene->mName = "Global";
+        mpGlobal = std::move(pScene);
+    }
+
     Scene* SceneManager::find(const std::string& name) const
     {
         const auto it = mScenes.find(name);
@@ -148,6 +160,13 @@ namespace engine
 
     bool SceneManager::isPrepared(Scene& scene)
     {
+        const bool isDone = isRead(scene); // First, as it can be what gives the global one
+        const bool isGlobalDone = mpGlobal == nullptr || isRead(*mpGlobal);
+        return isDone && isGlobalDone;
+    }
+
+    bool SceneManager::isRead(Scene& scene)
+    {
         CORE_ASSERT(scene.mpManager == this);
         if (!scene.mLoaded && scene.mpLoader == nullptr)
         {
@@ -232,6 +251,10 @@ namespace engine
 
     void SceneManager::updateLoaders()
     {
+        if (mpGlobal != nullptr && mpGlobal->mpLoader != nullptr)
+        {
+            mpGlobal->mpLoader->update();
+        }
         for (const std::pair<const std::string, std::unique_ptr<Scene>>& entry : mScenes)
         {
             if (entry.second->mpLoader != nullptr)
@@ -239,6 +262,27 @@ namespace engine
                 entry.second->mpLoader->update();
             }
         }
+    }
+
+    void SceneManager::load(Scene& scene)
+    {
+        CORE_ASSERT(!scene.mLoaded);
+        CORE_ASSERT(scene.mpLoader != nullptr);
+        scene.onLoad();
+        scene.mLoaded = true;
+        scene.mpLoader.reset();
+    }
+
+    void SceneManager::enterGlobal()
+    {
+        if (mpGlobal == nullptr || mIsGlobalIn || !isRead(*mpGlobal))
+        {
+            return; // Not yet, which is only when a loading scene comes before it
+        }
+        load(*mpGlobal);
+        mIsGlobalIn = true;
+        mpGlobal->onEnter();
+        CORE_ASSERT(mpGlobal->isLoaded());
     }
 
     void SceneManager::enter(Scene& scene, const std::any& value)
@@ -252,15 +296,14 @@ namespace engine
             return;
         }
         scene.mParameter = value;
+        if (!isRead(scene))
+        {
+            scene.mpLoader->finishAll(); // Only a loading scene with files of its own
+        }
+        enterGlobal();
         if (!scene.mLoaded)
         {
-            if (!isPrepared(scene))
-            {
-                scene.mpLoader->finishAll(); // Only a loading scene with files of its own
-            }
-            scene.onLoad();
-            scene.mLoaded = true;
-            scene.mpLoader.reset();
+            load(scene);
         }
         mStack.push_back(&scene);
         scene.onEnter();
@@ -372,6 +415,10 @@ namespace engine
         {
             return;
         }
+        if (mIsGlobalIn)
+        {
+            mpGlobal->onFixedUpdate(dt);
+        }
         if (Scene* pTop = getCurrent())
         {
             pTop->onFixedUpdate(dt);
@@ -432,6 +479,10 @@ namespace engine
         {
             return;
         }
+        if (mIsGlobalIn)
+        {
+            mpGlobal->onUpdate(frameDt, alpha);
+        }
         if (Scene* pTop = getCurrent())
         {
             pTop->onUpdate(frameDt, alpha);
@@ -440,62 +491,69 @@ namespace engine
 
     void SceneManager::moveOrigin(Vector3 by)
     {
+        if (mIsGlobalIn)
+        {
+            mpGlobal->onOriginMoved(by);
+        }
         for (Scene* pScene : mStack)
         {
             pScene->onOriginMoved(by);
         }
     }
 
+    std::vector<Scene*> SceneManager::listVisible() const
+    {
+        std::vector<Scene*> visible;
+        if (!mStack.empty())
+        {
+            visible.assign(mStack.begin() + (std::ptrdiff_t)firstVisible(), mStack.end());
+        }
+        if (mIsGlobalIn)
+        {
+            visible.insert(visible.empty() ? visible.end() : visible.begin() + 1, mpGlobal.get());
+        }
+        CORE_ASSERT(visible.size() <= mStack.size() + 1);
+        return visible;
+    }
+
     void SceneManager::renderOffscreen()
     {
-        if (mStack.empty())
+        for (Scene* pScene : listVisible())
         {
-            return;
-        }
-        for (std::size_t i = firstVisible(); i < mStack.size(); i++)
-        {
-            mStack[i]->onRenderOffscreen();
+            pScene->onRenderOffscreen();
         }
     }
 
     void SceneManager::arrangeViews(ViewList& views)
     {
-        if (mStack.empty())
+        for (Scene* pScene : listVisible())
         {
-            return;
-        }
-        for (std::size_t i = firstVisible(); i < mStack.size(); i++)
-        {
-            mStack[i]->onArrangeViews(views);
+            pScene->onArrangeViews(views);
         }
     }
 
     void SceneManager::draw3D()
     {
-        if (mStack.empty())
+        for (Scene* pScene : listVisible())
         {
-            return;
-        }
-        for (std::size_t i = firstVisible(); i < mStack.size(); i++)
-        {
-            mStack[i]->onDraw3D();
+            pScene->onDraw3D();
         }
     }
 
     void SceneManager::draw2D()
     {
-        if (mStack.empty())
+        for (Scene* pScene : listVisible())
         {
-            return;
-        }
-        for (std::size_t i = firstVisible(); i < mStack.size(); i++)
-        {
-            mStack[i]->onDraw2D();
+            pScene->onDraw2D();
         }
     }
 
     void SceneManager::gui()
     {
+        if (mIsGlobalIn)
+        {
+            mpGlobal->onGui();
+        }
         if (Scene* pTop = getCurrent())
         {
             pTop->onGui();
@@ -520,6 +578,22 @@ namespace engine
         }
     }
 
+    void SceneManager::unloadGlobal()
+    {
+        CORE_ASSERT(mStack.empty()); // As they can still need it
+        if (std::exchange(mIsGlobalIn, false))
+        {
+            mpGlobal->onExit();
+            mpGlobal->onUnload();
+            mpGlobal->mLoaded = false;
+        }
+        if (mpGlobal != nullptr)
+        {
+            mpGlobal->mpLoader.reset();
+        }
+        CORE_ASSERT(mpGlobal == nullptr || !mpGlobal->isLoaded());
+    }
+
     void SceneManager::unloadAll()
     {
         CORE_ASSERT(mFadeDuration >= 0.0f);
@@ -537,5 +611,6 @@ namespace engine
                 scene.mLoaded = false;
             }
         }
+        unloadGlobal();
     }
 }

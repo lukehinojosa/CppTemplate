@@ -52,6 +52,12 @@ namespace engine
         // From 0 to 1, for what the loading scene is waiting for
         float getLoadingProgress() const;
 
+        // One that's there alongside whichever is on the stack: entered before the next of them, and then updated every frame,
+        // also while others load or are paused. What it draws goes over the lowest scene that shows and under those on top of it.
+        void setGlobal(std::unique_ptr<Scene> pScene);
+        // Null when there's none
+        [[nodiscard]] Scene* getGlobal() const { return mpGlobal.get(); }
+
         [[nodiscard]] Scene* getCurrent() const { return mStack.empty() ? nullptr : mStack.back(); }
         std::size_t getDepth() const { return mStack.size(); }
         [[nodiscard]] bool isTransitioning() const { return mFade != FadeState::None || !mRequests.empty() || mIsWaiting; }
@@ -101,8 +107,13 @@ namespace engine
 
         void applyRequests();
         void start(const Request& request);
-        // Asks the scene what it needs, unless that has been done. False while there's some of it left to read.
+        // The same for the scene and the global one, which has to be there first
         [[nodiscard]] bool isPrepared(Scene& scene);
+        // Asks the scene what it needs, unless that has been done. False while there's some of it left to read.
+        [[nodiscard]] bool isRead(Scene& scene);
+        void load(Scene& scene);
+        void enterGlobal();
+        void unloadGlobal();
         // Until the scene that mWaitingFor wants can be shown
         void startWaiting(const Request& request);
         void keepWaiting();
@@ -121,10 +132,14 @@ namespace engine
 
         // The lowest scene that's drawn: the top one, or further down while the ones above are overlays
         std::size_t firstVisible() const;
+        // Those that are, from the lowest up, with the global one after that
+        std::vector<Scene*> listVisible() const;
 
         Game& mGame;
+        std::unique_ptr<Scene> mpGlobal; // Before the others, as they can still need it when they go
         std::map<std::string, std::unique_ptr<Scene>> mScenes;
         std::vector<Scene*> mStack;
+        bool mIsGlobalIn = false;
         std::deque<Request> mRequests;
 
         FadeState mFade = FadeState::None;

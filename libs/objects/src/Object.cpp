@@ -44,6 +44,7 @@ namespace objects
 
     Object* findIn(const World& world, Id id)
     {
-        return world.find(id);
+        Object* pFound = world.find(id);
+        return pFound == nullptr && world.getGlobal() != nullptr ? world.getGlobal()->find(id) : pFound;
     }
 }

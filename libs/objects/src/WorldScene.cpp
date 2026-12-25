@@ -6,12 +6,14 @@
 
 #include <core/Assert.h>
 #include <engine/Conversions.h>
+#include <engine/Game.h>
 #include <engine/Loader.h>
 #include <engine/SceneManager.h>
 #include <engine/Tools.h>
 
 #include "objects/Camera.h"
 #include "objects/Character.h"
+#include "objects/GlobalScene.h"
 
 namespace objects
 {
@@ -58,6 +60,7 @@ namespace objects
 
     void WorldScene::onPrepare(engine::Loader& loader)
     {
+        GlobalScene::bring(getScenes(), getConfig().globalScene, mSettings);
         read();
         if (mpSounds != nullptr)
         {
@@ -89,6 +92,8 @@ namespace objects
             read();
         }
         mIsFresh = false;
+        const engine::Scene* pGlobal = getScenes().getGlobal();
+        mWorld.setGlobal(pGlobal != nullptr ? getScenes().getGlobal()->getWorld() : nullptr);
         mWorld.start();
         CORE_ASSERT(mWorld.isPlaying());
     }

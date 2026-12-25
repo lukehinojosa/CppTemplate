@@ -163,13 +163,15 @@ namespace editor
         {
             if (mDoing != Doing::NOTHING && !isSeen())
             {
-                giveUp(edits);
+                giveUp();
             }
             return;
         }
         const Player& player = getEditor().getPlayer();
         const bool isLive = player.getState() == Player::State::PLAYING || player.isStepping();
-        Drawn wanted = { pWorld, pWorld->getVersion(), mArea.width, mArea.height, mHasGrid, edits.getChosen() };
+        const Edits& chosen = getEditor().getChosenEdits();
+        const int globalVersion = pWorld->getGlobal() != nullptr ? pWorld->getGlobal()->getVersion() : 0;
+        Drawn wanted = { pWorld, pWorld->getVersion() + globalVersion, mArea.width, mArea.height, mHasGrid, chosen.getChosen() };
         const engine::Camera3D camera = mCamera.get();
         const bool hasMoved = distance(camera.position, mShown.position) + distance(camera.target, mShown.target) > 0.0f || camera.fovy != mShown.fovy || camera.projection != mShown.projection;
         if (isMoving || isLive || hasMoved || wanted != mDrawn)
@@ -181,7 +183,7 @@ namespace editor
         {
             mFramesDue--;
             mDrawn = std::move(wanted);
-            render(*pWorld, edits);
+            render(*pWorld, chosen);
         }
     }
 
@@ -233,7 +235,7 @@ namespace editor
         ImGui::GetWindowDrawList()->AddText({ mSpots.x + (mSpots.width - size.x) * 0.5f, mSpots.y + (mSpots.height - size.y) * 0.5f }, ImGui::GetColorU32(ImGuiCol_TextDisabled), pText);
         if (mDoing != Doing::NOTHING)
         {
-            giveUp(edits);
+            giveUp();
         }
     }
 
@@ -365,11 +367,11 @@ namespace editor
         const ImGuiButtonFlags anyButton = ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle;
         ImGui::InvisibleButton("##scene", { mSpots.width, mSpots.height }, anyButton);
         dragFiles(edits, sight);
-        putHandles(edits, sight);
+        putHandles(sight);
         useMouse(edits, sight);
         CORE_ASSERT(edits.getWorld() != nullptr);
         Overlay overlay(*pDrawList, sight);
-        drawMarks(overlay, edits);
+        drawMarks(overlay);
         if (getEditor().getPlayer().isPlaying())
         {
             pDrawList->AddRect(from, to, ImGui::GetColorU32(PLAYING_COLOR), 0.0f, ImDrawFlags_None, 2.0f);
@@ -377,20 +379,21 @@ namespace editor
         CORE_ASSERT(mShown.fovy > 0.0f);
     }
 
-    void SceneWindow::drawMarks(Overlay& overlay, Edits& edits)
+    void SceneWindow::drawMarks(Overlay& overlay)
     {
         const ImVec2 mouse = ImGui::GetIO().MousePos;
-        CORE_ASSERT(edits.getWorld() != nullptr);
-        for (const objects::Id id : edits.getChosen())
+        CORE_ASSERT(getEditor().getEdits().getWorld() != nullptr);
+        const Edits& chosen = getEditor().getChosenEdits();
+        for (const objects::Id id : chosen.getChosen())
         {
-            if (GameObject* pObject = edits.find(id))
+            if (GameObject* pObject = chosen.find(id))
             {
                 drawReach(overlay, *pObject);
             }
         }
-        if (mHasSigns)
+        for (const Edits* pEdits : mHasSigns ? getEditor().listEdits() : std::vector<Edits*>())
         {
-            drawSigns(overlay, findSigns(*edits.getWorld(), overlay.getSight()), edits);
+            drawSigns(overlay, findSigns(*pEdits->getWorld(), overlay.getSight()), *pEdits);
         }
         drawHandles(overlay, mHandles, mPointed);
         const bool canPoint = ImGui::IsItemHovered() && mDoing == Doing::NOTHING;

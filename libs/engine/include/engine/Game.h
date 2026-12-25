@@ -43,6 +43,7 @@ namespace engine
     {
         std::string title = "CppTemplate";
         std::string version = "1.0"; // For crash reports
+        std::string globalScene{}; // A scene file that's there alongside every other, such as "assets/global.scene"; see objects::GlobalScene
         std::string maker{}; // You or your studio, which players find their saves under once the game is packaged
         std::string icon = "assets/icon.png"; // The window's on Linux, if it's there. On Windows it's the program's own.
         int width = 1280;
@@ -117,6 +118,8 @@ namespace engine
 
         // The objects of the scene it's in, for the editor to look into. A game without scenes can give its own.
         virtual objects::World* getWorld();
+        // Those of the Global scene, or null when there's none
+        virtual objects::World* getGlobalWorld();
 
         void handleEvent(const core::Event& /*theEvent*/) override {}
 

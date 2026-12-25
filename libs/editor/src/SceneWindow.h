@@ -84,7 +84,7 @@ namespace editor
         [[nodiscard]] bool drawButton(const char* pIcon, const char* pTip, bool isOn, const char* pCommand);
         void fitPicture();
         void drawPicture(Edits& edits);
-        void drawMarks(Overlay& overlay, Edits& edits);
+        void drawMarks(Overlay& overlay);
         // Each scene has a place of its own that it was last seen from
         void followScene();
         void render(const objects::World& world, const Edits& edits);
@@ -93,17 +93,17 @@ namespace editor
         void useMouse(Edits& edits, const SceneSight& sight);
         // Shows a file from the Project window where the mouse is, and adds it once it's let go
         void dragFiles(Edits& edits, const SceneSight& sight);
-        void press(Edits& edits, const SceneSight& sight);
+        void press(const SceneSight& sight);
         void moveCamera();
         void flyCamera();
-        void dragOn(Edits& edits, const SceneSight& sight);
+        void dragOn(const SceneSight& sight);
         void finish(Edits& edits, const SceneSight& sight);
-        void putHandles(const Edits& edits, const SceneSight& sight);
-        void holdChosen(const Edits& edits);
-        void placeHeld(Edits& edits, const Handles::Change& change);
-        void giveUp(Edits& edits);
-        std::vector<objects::Id> findUnder(const objects::World& world, engine::Vector2 spot, const SceneSight& sight) const;
-        void chooseUnder(Edits& edits, engine::Vector2 spot, const SceneSight& sight);
+        void putHandles(const SceneSight& sight);
+        void holdChosen();
+        void placeHeld(const Handles::Change& change);
+        void giveUp();
+        std::vector<objects::Id> findUnder(engine::Vector2 spot, const SceneSight& sight) const;
+        void chooseUnder(engine::Vector2 spot, const SceneSight& sight);
         void chooseInBox(Edits& edits, const SceneSight& sight);
 
         // In ViewCommands.cpp

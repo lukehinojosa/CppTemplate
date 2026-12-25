@@ -68,9 +68,34 @@ namespace editor
 
         // The scene file that's being worked on, if one is
         OpenScene& getScene() { return mScene; }
-        // Changes what the Hierarchy and the Inspector show: that scene, or the objects of the game while it plays, whose
+        // Changes what the Hierarchy and the Scene view show: that scene, or the objects of the game while it plays, whose
         // changes are gone once it stops
         Edits& getEdits();
+
+        // In GlobalCommands.cpp. What's there in every scene is a file of its own, beside whichever scene is open.
+        OpenScene& getGlobal() { return mGlobal; }
+        // The same as getEdits() for that. Null when there's none, and while a prefab is open, as that's for any scene.
+        Edits* findGlobalEdits();
+        // Both, without those that have nothing open
+        std::vector<Edits*> listEdits();
+        // Those with something chosen, or else the scene's
+        Edits& getChosenEdits();
+        // Those with that object, or else the scene's
+        Edits& getEditsWith(objects::Id id);
+        // Chooses them in whichever has the last one, or nothing in either
+        void choose(const Edits::Ids& ids);
+        // Makes the file and has the project's settings name it, unless there's one already
+        [[nodiscard]] core::Result<bool> makeGlobal();
+        // Inside another in either, or outside all others there. Moving between the two keeps what points at them.
+        [[nodiscard]] Edits::Outcome moveObjects(const Edits::Ids& ids, bool isToGlobal, objects::Id parent, std::size_t place = objects::World::AT_END);
+        // Those to add something to, making the Global scene if there's none yet
+        core::Result<Edits*> openEdits(bool isGlobal);
+        // With "Global:" in front for those that are
+        std::string namePath(const objects::GameObject& object);
+        // Whichever still has something to settle, the scene first
+        OpenScene& getUnsettled();
+        // Without the Global one
+        std::vector<std::string> listScenes() const;
         // Those of the project that's open
         ProjectFiles& getFiles() { return mFiles; }
         const ProjectSettings& getSettings() const { return mSettings; }
@@ -230,6 +255,28 @@ namespace editor
         core::Result<core::Data> describeObject(const core::Data& given);
         core::Result<core::Data> setValue(const core::Data& given);
 
+        // In GlobalCommands.cpp
+        struct Spot
+        {
+            bool isGlobal = false;
+            objects::Id parent{}; // Or none, for outside all others
+        };
+        core::Result<Spot> findSpot(const std::string& name);
+        void addGlobalCommands();
+        // Opens the one that the settings name, whenever that changes
+        void followGlobal();
+        // Has the settings name it where it is now, if it was moved. Whether it was.
+        [[nodiscard]] bool moveGlobal(const std::string& from, const std::string& to);
+        // Has the objects of the game be the ones to change while it plays, with the same ones chosen
+        void followPlayed();
+        core::Result<core::Data> goBack(bool isUndo);
+        OpenScene& getSceneWith(objects::Id id);
+        core::Data nameObject(const objects::GameObject& object);
+        core::Data nameObjects(const Edits::Ids& ids);
+        [[nodiscard]] bool isAllSaved() const { return mScene.isSaved() && mGlobal.isSaved(); }
+        // What that would lose, such as "yard has changes that aren't saved", or empty
+        std::string findLosses(const Command& command, const core::Data& given) const;
+
         // In ConflictCommands.cpp
         void addConflictCommands();
         core::Result<core::Data> listConflicts();
@@ -246,7 +293,7 @@ namespace editor
         // In AssetCommands.cpp
         void addAssetCommands();
         void addFileCommands();
-        ProjectFiles::Open describeOpen();
+        std::vector<ProjectFiles::Open> describeOpen();
         core::Result<core::Data> moveAsset(const std::string& from, const std::string& to);
         core::Result<core::Data> removeAsset(const core::Data& given);
         core::Result<core::Data> openAsset(const core::Data& given);
@@ -315,7 +362,6 @@ namespace editor
         void runShortcuts();
 
         // In EditorQuestions.cpp
-        [[nodiscard]] bool losesChanges(const Command& command, const core::Data& given) const;
         void drawQuestions();
         void drawNaming();
         void drawUnsaved();
@@ -334,11 +380,14 @@ namespace editor
         Packager mPackager;
         Build mBuild;
         Player mPlayer;
+        OpenScene mGlobal; // Before the scene, which points at it
         OpenScene mScene;
+        std::string mGlobalPath; // The file that the settings name for it, once it has been opened
         ProjectFiles mFiles;
         ProjectSettings mSettings;
         std::vector<std::string> mChangedFiles; // That the scene is still to be told of
         Edits mPlayEdits; // Of the game's objects, while it plays
+        Edits mPlayGlobalEdits;
         std::string mShownTitle;
         int mShownVersion = -1; // Of the scene, in the Game window while nothing plays
         LogKeeper mLog;

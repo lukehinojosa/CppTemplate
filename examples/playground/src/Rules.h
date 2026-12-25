@@ -1,7 +1,6 @@
 #pragma once
 
 #include <objects/Component.h>
-#include <ui/Canvas.h>
 
 class Player;
 
@@ -15,23 +14,14 @@ public:
     void takeCoin() { mCoinsFound++; }
 
     void visit(objects::Properties& values) override;
-    void onStart() override;
     void onUpdate(float dt) override;
     void onLightAround(engine::Lighting& lighting, engine::Vector3 eye) override;
-    void onDraw2D() override;
 
 private:
     void startAgain();
-    void updateHud(const Player& player, float dt);
     void showGizmos(const Player& player) const;
 
     float mBottom = -15.0f;
     int mCoinsFound = 0;
     int mCoinsInAll = 0;
-
-    ui::Theme mTheme;
-    ui::Canvas mHud{ mTheme };
-    ui::Id mCoinText = ui::ROOT;
-    ui::Id mCoinBar = ui::ROOT;
-    ui::Id mHelp = ui::ROOT;
 };

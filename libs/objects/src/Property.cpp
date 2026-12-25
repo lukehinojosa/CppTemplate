@@ -97,7 +97,12 @@ namespace objects
             {
                 return core::Data("");
             }
-            const std::vector<GameObject*> found = world.findAll(text);
+            const bool isGlobal = text.starts_with(World::GLOBAL_NAME);
+            std::vector<GameObject*> found = isGlobal ? std::vector<GameObject*>() : world.findAll(text);
+            if (found.empty() && world.getGlobal() != nullptr)
+            {
+                found = world.getGlobal()->findAll(isGlobal ? text.substr(World::GLOBAL_NAME.size()) : text);
+            }
             if (found.size() != 1)
             {
                 return Typed::failure(found.empty() ? "there's no object called " + text : "there's more than one object called " + text + ", so give its path or #id");

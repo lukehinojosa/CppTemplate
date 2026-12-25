@@ -33,7 +33,7 @@ namespace editor
         {
             return Found::failure(ids.getError());
         }
-        const Edits::Ids outermost = getEdits().getOutermost(ids.getValue());
+        const Edits::Ids outermost = getEditsWith(ids.getValue().front()).getOutermost(ids.getValue());
         CORE_ASSERT(!outermost.empty());
         return outermost.size() == 1 ? Found(outermost.front()) : Found::failure("choose only one object, or put the others inside it first");
     }
@@ -45,7 +45,7 @@ namespace editor
         {
             return Outcome::failure(found.getError());
         }
-        const objects::GameObject* pObject = getEdits().find(found.getValue());
+        const objects::GameObject* pObject = getEditsWith(found.getValue()).find(found.getValue());
         std::string wanted = ProjectFiles::tidy(given.get("path").getText());
         const ProjectFiles::Entry* pFolder = mFiles.find(wanted);
         if (wanted.empty() || (pFolder != nullptr && pFolder->isFolder)) // Its own name then, as far as files can have it
@@ -59,7 +59,7 @@ namespace editor
         }
         wanted += wanted.ends_with(OpenScene::PREFAB) ? "" : std::string(OpenScene::PREFAB);
         const std::string path = OpenScene::findPath(wanted);
-        const Edits::Outcome made = path.empty() ? Edits::Outcome::failure("a prefab can't be called \"" + wanted + "\"") : mScene.makePrefab(found.getValue(), path);
+        const Edits::Outcome made = path.empty() ? Edits::Outcome::failure("a prefab can't be called \"" + wanted + "\"") : getSceneWith(found.getValue()).makePrefab(found.getValue(), path);
         CORE_ASSERT(pObject != nullptr);
         (void)mFiles.lookAgain();
         return say(made, path);
@@ -74,15 +74,19 @@ namespace editor
         }
         const objects::Id id = found.getValue();
         const std::string value = given.get("value").getText();
-        const objects::GameObject* pInstance = getEdits().findInstance(id);
+        Edits& edits = getEditsWith(id);
+        const objects::GameObject* pInstance = edits.findInstance(id);
         const std::string path = pInstance != nullptr ? pInstance->getPrefab() : std::string();
         if (isApplied)
         {
             CORE_ASSERT(!mPlayer.isPlaying());
-            return say(value.empty() ? mScene.applyPrefab(id) : mScene.applyValue(id, value), path);
+            OpenScene& scene = getSceneWith(id);
+            const Edits::Outcome applied = value.empty() ? scene.applyPrefab(id) : scene.applyValue(id, value);
+            (&scene == &mGlobal ? mScene : mGlobal).noteChanged({ path }); // It can have some from the same prefab
+            return say(applied, path);
         }
         CORE_ASSERT(!id.isNone());
-        return say(value.empty() ? getEdits().resetPrefab(id) : getEdits().resetValue(id, value), path);
+        return say(value.empty() ? edits.resetPrefab(id) : edits.resetValue(id, value), path);
     }
 
     void Editor::addPrefabCommands()
@@ -93,17 +97,17 @@ namespace editor
         const auto unpack = [this](const core::Data& given) -> Outcome
         {
             const core::Result<objects::Id> found = findOne(given, false);
-            return found.isOk() ? say(getEdits().unlinkPrefab(found.getValue()), {}) : Outcome::failure(found.getError());
+            return found.isOk() ? say(getEditsWith(found.getValue()).unlinkPrefab(found.getValue()), {}) : Outcome::failure(found.getError());
         };
         const auto changes = [this](const core::Data& given) -> Outcome
         {
             const core::Result<objects::Id> found = findOne(given, false);
-            objects::GameObject* pInstance = found.isOk() ? getEdits().findInstance(found.getValue()) : nullptr;
+            objects::GameObject* pInstance = found.isOk() ? getEditsWith(found.getValue()).findInstance(found.getValue()) : nullptr;
             if (pInstance == nullptr)
             {
                 return Outcome::failure(found.isOk() ? "it isn't from a prefab" : found.getError());
             }
-            return getEdits().getWorld()->describeChanges(*pInstance);
+            return pInstance->getWorld().describeChanges(*pInstance);
         };
         const auto close = [this](const core::Data& given) -> Outcome
         {
@@ -114,7 +118,7 @@ namespace editor
         const auto open = [this](const core::Data& given) -> Outcome
         {
             const core::Result<objects::Id> found = findOne(given, true);
-            const objects::GameObject* pInstance = found.isOk() ? getEdits().findInstance(found.getValue()) : nullptr;
+            const objects::GameObject* pInstance = found.isOk() ? getEditsWith(found.getValue()).findInstance(found.getValue()) : nullptr;
             if (pInstance == nullptr)
             {
                 return Outcome::failure(found.isOk() ? "it isn't from a prefab" : found.getError());

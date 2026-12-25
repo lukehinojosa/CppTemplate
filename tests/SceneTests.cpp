@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -104,6 +105,42 @@ namespace
     };
 
     using Log = std::vector<std::string>;
+}
+
+TEST_CASE("A global scene is there before the first and goes on under those on top")
+{
+    Fixture f;
+    f.add("level");
+    f.add("pause", true);
+    f.scenes.setGlobal(std::make_unique<RecordingScene>(f.log));
+    f.scenes.switchTo("level");
+    f.frame();
+    CHECK(f.take() == Log{ "Global:load", "Global:enter", "level:load", "level:enter", "Global:fixed", "level:fixed", "Global:update", "level:update", "level:draw", "Global:draw", "Global:gui", "level:gui" });
+    f.scenes.push("pause");
+    f.frame();
+    CHECK(f.take() == Log{ "level:pause", "pause:load", "pause:enter", "Global:fixed", "pause:fixed", "Global:update", "pause:update", "level:draw", "Global:draw", "pause:draw", "Global:gui", "pause:gui" });
+    CHECK(f.scenes.getCurrent()->getName() == "pause");
+    CHECK(f.scenes.getGlobal()->getName() == "Global");
+    f.scenes.unloadAll();
+    const Log last = f.take();
+    CHECK(last.at(last.size() - 2) == "Global:exit");
+    CHECK(last.back() == "Global:unload");
+}
+
+TEST_CASE("A global scene that comes later is there from the next one on")
+{
+    Fixture f;
+    f.add("title");
+    f.add("level");
+    f.scenes.switchTo("title");
+    f.frame();
+    f.take();
+    f.scenes.setGlobal(std::make_unique<RecordingScene>(f.log));
+    f.frame();
+    CHECK(f.take() == Log{ "title:fixed", "title:update", "title:draw", "title:gui" });
+    f.scenes.switchTo("level");
+    f.scenes.beginFrame(0.02);
+    CHECK(f.take() == Log{ "title:exit", "Global:load", "Global:enter", "level:load", "level:enter" });
 }
 
 TEST_CASE("A switch waits for the next update, loads the scene once, and exits the old one")

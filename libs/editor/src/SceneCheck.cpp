@@ -15,7 +15,7 @@ namespace editor
         {
             const objects::Id id = objects::readId(value.getText());
             CORE_ASSERT(!value.isGroup());
-            return !id.isNone() && world.find(id) == nullptr;
+            return !id.isNone() && objects::findIn(world, id) == nullptr;
         }
 
         void addLost(std::vector<std::string>& lost, objects::Object& object, const std::string& start)

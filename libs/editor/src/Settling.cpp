@@ -31,7 +31,7 @@ namespace editor
         return standings;
     }
 
-    objects::SceneNames Settling::findNames(const core::Data& scene)
+    objects::SceneNames Settling::findNames(const core::Data& scene, const objects::World* pGlobal)
     {
         const auto read = [](const std::string& path) -> core::Data
         {
@@ -39,7 +39,12 @@ namespace editor
             return file.isOk() ? file.getValue() : core::Data();
         };
         CORE_ASSERT(scene.isGroup());
-        return objects::SceneNames(scene, read);
+        objects::SceneNames names(scene, read);
+        if (pGlobal != nullptr)
+        {
+            names.addGlobal(objects::SceneNames(pGlobal->save(), read));
+        }
+        return names;
     }
 
     void Settling::write(core::Data& scene) const

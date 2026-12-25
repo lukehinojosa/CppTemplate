@@ -53,10 +53,15 @@ namespace editor
         }
     }
 
-    Editor::Editor(Workplace workplace) : mWorkplace(std::move(workplace)), mFolder(mWorkplace.folder + "/.editor"), mScene(mFolder + "/unsaved"), mFiles(mFolder + "/trash"), mLayouts(mFolder + "/layouts"), mKept(core::Data::makeGroup()), mLastScenes(core::Data::makeGroup())
+    Editor::Editor(Workplace workplace) : mWorkplace(std::move(workplace)), mFolder(mWorkplace.folder + "/.editor"), mGlobal(mFolder + "/unsaved"), mScene(mFolder + "/unsaved"), mFiles(mFolder + "/trash"), mLayouts(mFolder + "/layouts"), mKept(core::Data::makeGroup()), mLastScenes(core::Data::makeGroup())
     {
         CORE_ASSERT(!mWorkplace.folder.empty());
         CORE_ASSERT(!mWorkplace.gamesFolder.empty());
+        mScene.setGlobal(&mGlobal.getWorld());
+        mScene.getEdits().setBeside(&mGlobal.getEdits());
+        mGlobal.getEdits().setBeside(&mScene.getEdits());
+        mPlayEdits.setBeside(&mPlayGlobalEdits);
+        mPlayGlobalEdits.setBeside(&mPlayEdits);
     }
 
     Editor::~Editor()
@@ -108,6 +113,7 @@ namespace editor
         mPlayer.close();
         mpShotRenderer.reset();
         mScene.unload();
+        mGlobal.unload();
         CORE_ASSERT(!mPlayer.isPlaying());
         engine::setLogListener(nullptr);
         mWindows.clear();
@@ -203,7 +209,7 @@ namespace editor
     {
         CORE_ASSERT(!command.empty());
         const Command* pWanted = mCommands.find(command);
-        if (pWanted != nullptr && losesChanges(*pWanted, given))
+        if (pWanted != nullptr && !findLosses(*pWanted, given).empty())
         {
             mUnsaved = { .title = "Unsaved changes", .command = pWanted->name, .given = given, .name = {}, .isNew = true };
             return;
@@ -333,7 +339,9 @@ namespace editor
         mChangedFiles.insert(mChangedFiles.end(), changed.begin(), changed.end());
         if (!mPlayer.isPlaying()) // The game has the scene until then
         {
-            mScene.noteChanged(std::exchange(mChangedFiles, {}));
+            const std::vector<std::string> files = std::exchange(mChangedFiles, {});
+            mScene.noteChanged(files);
+            mGlobal.noteChanged(files);
         }
         const std::vector<std::string> dropped = mHost.takeDropped();
         if (!dropped.empty() && mpProject != nullptr)
@@ -527,7 +535,7 @@ namespace editor
         if (ImGui::BeginViewportSideBar("##toolbar", ImGui::GetMainViewport(), ImGuiDir_Up, height, flags))
         {
             ImGui::AlignTextToFramePadding();
-            const std::string scene = mScene.isOpen() ? "  /  " + mScene.getName() + (mScene.isSaved() ? "" : "*") : std::string();
+            const std::string scene = mScene.isOpen() ? "  /  " + mScene.getName() + (isAllSaved() ? "" : "*") : std::string();
             ImGui::TextDisabled("%s%s", mpProject != nullptr ? mpProject->name.c_str() : "No project", scene.c_str());
             ImGui::SameLine();
             drawPlayButtons();

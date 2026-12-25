@@ -78,7 +78,7 @@ namespace editor
         {
             hideFile();
             mpWorld = pWorld;
-            mHistory.clear();
+            forgetChanges();
         }
         dropGone();
         CORE_ASSERT(mpWorld != nullptr || mChosen.empty());
@@ -88,6 +88,49 @@ namespace editor
     {
         objects::Object* pFound = mpWorld != nullptr && !id.isNone() ? mpWorld->find(id) : nullptr;
         return pFound != nullptr ? pFound->as<GameObject>() : nullptr;
+    }
+
+    void Edits::forgetChanges()
+    {
+        mHistory.clear();
+        if (mpBeside != nullptr)
+        {
+            mpBeside->mHistory.dropShared();
+        }
+        CORE_ASSERT(mpBeside != this);
+    }
+
+    void Edits::keep(History::Step step)
+    {
+        if (mpBeside != nullptr)
+        {
+            mpBeside->mHistory.dropUndone();
+        }
+        mHistory.add(std::move(step));
+        CORE_ASSERT(mHistory.getRedo() == nullptr);
+    }
+
+    void Edits::takeChoice()
+    {
+        if (mpBeside != nullptr)
+        {
+            mpBeside->mChosen.clear();
+        }
+        CORE_ASSERT(mpBeside == nullptr || mpBeside->mpBeside == this);
+    }
+
+    Edits::Ids Edits::listInside(const Ids& ids) const
+    {
+        Ids all;
+        for (const Id id : ids)
+        {
+            for (const GameObject* pObject : World::list(*find(id)))
+            {
+                all.push_back(pObject->getId());
+            }
+        }
+        CORE_ASSERT(all.size() >= ids.size());
+        return all;
     }
 
     void Edits::dropGone()
@@ -106,6 +149,7 @@ namespace editor
             }
         }
         mChosen = std::move(chosen); // At the end, as they may be the ones given
+        takeChoice();
         CORE_ASSERT(mChosen.size() <= ids.size());
     }
 
@@ -163,7 +207,7 @@ namespace editor
             }
         }
         step.after = History::capture(*mpWorld, ids);
-        mHistory.add(std::move(step));
+        keep(std::move(step));
         mpWorld->noteChange();
         return true;
     }
@@ -196,14 +240,11 @@ namespace editor
 
     void Edits::noteAdded(GameObject& object)
     {
-        Ids all;
-        for (const GameObject* pObject : World::list(object))
-        {
-            all.push_back(pObject->getId());
-        }
         const Ids ids = { object.getId() };
+        const Ids all = listInside(ids);
         const Ids chosenBefore = std::exchange(mChosen, ids);
-        mHistory.add({ .name = "Add " + object.getName(), .before = {}, .after = History::capture(*mpWorld, all), .chosenBefore = chosenBefore, .chosenAfter = ids });
+        takeChoice();
+        keep({ .name = "Add " + object.getName(), .before = {}, .after = History::capture(*mpWorld, all), .chosenBefore = chosenBefore, .chosenAfter = ids });
         mpWorld->noteChange();
         CORE_ASSERT(!all.empty());
     }
@@ -330,22 +371,14 @@ namespace editor
     void Edits::changeAll(const std::string& name, GameObject& object, const std::function<void(GameObject&)>& act)
     {
         const Id id = object.getId();
-        const auto capture = [this, id]()
-        {
-            Ids ids;
-            for (const GameObject* pObject : World::list(*find(id)))
-            {
-                ids.push_back(pObject->getId());
-            }
-            return History::capture(*mpWorld, ids);
-        };
+        const auto capture = [this, id]() { return History::capture(*mpWorld, listInside({ id })); };
         History::Step step = { .name = name, .before = capture(), .after = {}, .chosenBefore = mChosen, .chosenAfter = {} };
         act(object);
         CORE_ASSERT(find(id) != nullptr);
         step.after = capture();
         dropGone();
         step.chosenAfter = mChosen;
-        mHistory.add(std::move(step));
+        keep(std::move(step));
         mpWorld->noteChange();
         CORE_ASSERT(mHistory.getRedo() == nullptr);
     }
@@ -390,7 +423,7 @@ namespace editor
         step.chosenAfter = mChosen;
         if (!step.before.empty() || !step.after.empty())
         {
-            mHistory.add(std::move(step));
+            keep(std::move(step));
         }
         mpWorld->noteChange();
         CORE_ASSERT(!name.empty());
@@ -465,22 +498,14 @@ namespace editor
         {
             return Outcome::failure("a prefab needs its outermost object");
         }
-        Ids all;
-        for (const Id id : outermost)
-        {
-            for (const GameObject* pObject : World::list(*find(id)))
-            {
-                all.push_back(pObject->getId());
-            }
-        }
-        History::Step step = { .name = "Delete " + nameAll(outermost), .before = History::capture(*mpWorld, all), .after = {}, .chosenBefore = mChosen, .chosenAfter = {} };
+        History::Step step = { .name = "Delete " + nameAll(outermost), .before = History::capture(*mpWorld, listInside(outermost)), .after = {}, .chosenBefore = mChosen, .chosenAfter = {} };
         for (const Id id : outermost)
         {
             mpWorld->remove(*find(id));
         }
         dropGone();
         step.chosenAfter = mChosen;
-        mHistory.add(std::move(step));
+        keep(std::move(step));
         CORE_ASSERT(find(outermost.front()) == nullptr);
         return true;
     }
@@ -497,18 +522,14 @@ namespace editor
             return Outcome::failure("a prefab can only have one outermost object");
         }
         Ids copies;
-        Ids all;
         for (const Id id : outermost)
         {
-            GameObject& copied = mpWorld->copy(*find(id));
-            copies.push_back(copied.getId());
-            for (const GameObject* pObject : World::list(copied))
-            {
-                all.push_back(pObject->getId());
-            }
+            copies.push_back(mpWorld->copy(*find(id)).getId());
         }
+        const Ids all = listInside(copies);
         const Ids chosenBefore = std::exchange(mChosen, copies);
-        mHistory.add({ .name = "Copy " + nameAll(outermost), .before = {}, .after = History::capture(*mpWorld, all), .chosenBefore = chosenBefore, .chosenAfter = copies });
+        takeChoice();
+        keep({ .name = "Copy " + nameAll(outermost), .before = {}, .after = History::capture(*mpWorld, all), .chosenBefore = chosenBefore, .chosenAfter = copies });
         CORE_ASSERT(copies.size() == outermost.size());
         return true;
     }
@@ -539,6 +560,57 @@ namespace editor
         CORE_ASSERT(outermost.size() <= ids.size());
         CORE_ASSERT(pParent == nullptr || mpWorld != nullptr);
         return change("Move " + nameAll(outermost), outermost, {}, act);
+    }
+
+    Edits::Outcome Edits::moveBeside(const Ids& ids, Id parent, std::size_t place)
+    {
+        const Ids outermost = getOutermost(ids);
+        if (mpBeside == nullptr || mpBeside->mpWorld == nullptr || outermost.empty())
+        {
+            return Outcome::failure(outermost.empty() ? "nothing is chosen" : "there's no scene open to move it to");
+        }
+        Edits& other = *mpBeside;
+        CORE_ASSERT(!mpWorld->isPlaying() && !other.mpWorld->isPlaying());
+        hideFile();
+        other.hideFile();
+        const Ids all = listInside(outermost);
+        const bool isTaken = std::any_of(all.begin(), all.end(), [&other](Id id) { return other.mpWorld->find(id) != nullptr; });
+        GameObject* pParent = other.find(parent);
+        if (isTaken || (pParent == nullptr && !parent.isNone()))
+        {
+            return Outcome::failure(isTaken ? "it's there already" : "it's no longer there");
+        }
+        const std::string name = "Move " + nameAll(outermost);
+        History::Step gone = { .name = name, .before = History::capture(*mpWorld, all), .after = {}, .chosenBefore = mChosen, .chosenAfter = {}, .key = {}, .number = History::nextNumber(), .isShared = true };
+        for (const Id id : outermost)
+        {
+            const bool isMoved = mpWorld->move(*find(id), nullptr); // So that its place is the one in the world
+            CORE_ASSERT(isMoved);
+        }
+        const History::States states = History::capture(*mpWorld, all);
+        for (const Id id : outermost)
+        {
+            mpWorld->remove(*find(id));
+        }
+        for (const History::State& state : states)
+        {
+            const GameObject* pMade = other.mpWorld->restore(state.data);
+            CORE_ASSERT(pMade != nullptr);
+        }
+        other.mpWorld->readPrefabs();
+        for (std::size_t i = 0; i < outermost.size(); i++)
+        {
+            const bool isMoved = other.mpWorld->move(*other.find(outermost[i]), pParent, World::Keep::WORLD_PLACE, place == World::AT_END ? place : place + i);
+            CORE_ASSERT(isMoved);
+        }
+        History::Step come = { .name = name, .before = {}, .after = History::capture(*other.mpWorld, all), .chosenBefore = {}, .chosenAfter = outermost, .key = {}, .number = gone.number, .isShared = true };
+        keep(std::move(gone));
+        other.keep(std::move(come));
+        other.choose(outermost);
+        mpWorld->noteChange();
+        other.mpWorld->noteChange();
+        CORE_ASSERT(mChosen.empty());
+        return true;
     }
 
     Edits::Outcome Edits::set(const Ids& ids, std::string_view address, const core::Data& value, bool isDragged)
@@ -674,7 +746,12 @@ namespace editor
             return {};
         }
         mpWorld->readPrefabs(); // As one may be back that nothing was from before
-        choose(isUndone ? pStep->chosenBefore : pStep->chosenAfter);
+        const Ids& chosen = isUndone ? pStep->chosenBefore : pStep->chosenAfter;
+        if (!chosen.empty() || !pStep->isShared) // They're in the other half then
+        {
+            choose(chosen);
+        }
+        dropGone();
         mpWorld->noteChange();
         CORE_ASSERT(!pStep->name.empty());
         return pStep->name;

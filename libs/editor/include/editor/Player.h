@@ -51,6 +51,8 @@ namespace editor
         const engine::HostedGame& getGame() const { return mGame; }
         // Of the scene that's playing, or null
         objects::World* getWorld() const { return mIsPreview ? nullptr : mGame.getWorld(); }
+        // Of what's there in every scene, or null
+        objects::World* getGlobalWorld() const { return mIsPreview ? nullptr : mGame.getGlobalWorld(); }
 
     private:
         void updatePreview(const engine::GameArea& area);

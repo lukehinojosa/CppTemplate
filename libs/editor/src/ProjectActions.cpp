@@ -316,7 +316,7 @@ namespace editor
 
     void ProjectWindow::drawNewMenu()
     {
-        const Edits& edits = getEditor().getEdits();
+        const Edits& edits = getEditor().getChosenEdits();
         CORE_ASSERT(getEditor().getProject() != nullptr);
         if (ImGui::MenuItem("Folder"))
         {

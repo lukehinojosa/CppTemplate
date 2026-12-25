@@ -13,6 +13,7 @@
 
 #include "engine/DrawSettings.h"
 #include "engine/Shader.h"
+#include "engine/Texture.h"
 #include "files/Roboto.h"
 #include "shaders/text3d.frag.h"
 #include "shaders/text3d.vert.h"
@@ -171,6 +172,23 @@ namespace engine
         mpData = std::make_unique<Data>(loaded);
     }
 
+    Font Font::makePlain(int size)
+    {
+        Font font;
+        if (!CORE_ASSERT(IsWindowReady()) || !CORE_ASSERT(size > 0))
+        {
+            return font;
+        }
+        const std::vector<int> letters = listLetters({});
+        ::Font loaded = LoadFontFromMemory(".ttf", (const unsigned char*)files::ROBOTO, (int)sizeof(files::ROBOTO), size, letters.data(), (int)letters.size());
+        if (loaded.texture.id != 0 && !isBuiltIn(loaded))
+        {
+            SetTextureFilter(loaded.texture, TEXTURE_FILTER_BILINEAR);
+            font.mpData = std::make_unique<Data>(loaded);
+        }
+        return font;
+    }
+
     void drawText(const Font& font, const char* pText, Vector2 position, float size, Color color)
     {
         if (!CORE_ASSERT(pText != nullptr) || !CORE_ASSERT(size > 0.0f))
@@ -178,6 +196,16 @@ namespace engine
             return;
         }
         DrawTextEx(toRaylib(font), pText, position, size, getGap(font, size), color);
+    }
+
+    void drawText(Image& image, const Font& font, const char* pText, Vector2 position, float size, Color color)
+    {
+        if (!CORE_ASSERT(pText != nullptr) || !CORE_ASSERT(size > 0.0f) || !CORE_ASSERT(!image.isEmpty()))
+        {
+            return;
+        }
+        ::Image lent = { image.getPixels().data(), image.getWidth(), image.getHeight(), 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
+        ImageDrawTextEx(&lent, toRaylib(font), pText, position, size, getGap(font, size), color);
     }
 
     Vector2 measureText(const Font& font, const char* pText, float size)

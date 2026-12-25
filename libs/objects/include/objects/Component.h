@@ -30,6 +30,9 @@ namespace objects
     class GameObject;
     class World;
 
+    // Which objects to do without, such as for a picture of only some of them. What's inside one is asked about by itself.
+    using LeftOut = std::function<bool(const GameObject& object)>;
+
     // For drawing with
     struct Drawing
     {
@@ -37,6 +40,7 @@ namespace objects
         const engine::Frustum* pSeen = nullptr; // What can be seen, by whoever or whatever light it's for
         const engine::View* pView = nullptr; // Null while it's only for shadows and such
         bool isOutline = false; // Only its shape counts, for the line around what's chosen in the editor
+        const LeftOut* pLeftOut = nullptr; // Null for none
 
         // Whether any of a box might be, once the matrix has placed it in the world
         [[nodiscard]] bool canSee(const engine::Box& box, const engine::Matrix& place) const;

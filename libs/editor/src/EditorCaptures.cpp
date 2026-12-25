@@ -8,6 +8,8 @@
 #include <core/Assert.h>
 #include <engine/Tools.h>
 
+#include "AroundShots.h"
+#include "Pictures.h"
 #include "SceneWindow.h"
 #include "editor/Editor.h"
 
@@ -22,46 +24,6 @@ namespace editor
         constexpr int MOST_FRAMES = 60; // Before giving up on one
         constexpr int MOST_NAMES = 100000;
         constexpr int MOST_ACROSS = 8192; // Pixels
-
-        // In the background, as it takes most of a second for a large one
-        Outcome save(engine::Image& picture, const std::string& path, int largest)
-        {
-            CORE_ASSERT(!path.empty());
-            if (picture.isEmpty())
-            {
-                return Outcome::failure("there was nothing to take a picture of");
-            }
-            const int longest = std::max(picture.getWidth(), picture.getHeight());
-            if (largest > 0 && longest > largest)
-            {
-                const float share = (float)largest / (float)longest;
-                picture.resize(std::max(1, (int)std::lround((float)picture.getWidth() * share)), std::max(1, (int)std::lround((float)picture.getHeight() * share)));
-            }
-            std::error_code error;
-            std::filesystem::create_directories(std::filesystem::path(path).parent_path(), error);
-            if (!picture.save(path))
-            {
-                return Outcome::failure("couldn't write " + path);
-            }
-            core::Data data = core::Data::makeGroup();
-            data.set("path", path);
-            data.set("width", picture.getWidth());
-            data.set("height", picture.getHeight());
-            CORE_ASSERT(data.getCount() == 3);
-            return data;
-        }
-
-        // The file it's to go in, with the ending of a kind that can be written, or nothing if it can't be
-        std::string findPath(const std::string& wanted)
-        {
-            std::filesystem::path path(wanted);
-            if (path.extension().empty())
-            {
-                path += ".png";
-            }
-            CORE_ASSERT(path.has_extension());
-            return path.extension() == ".png" ? path.generic_string() : std::string();
-        }
     }
 
     void Editor::addCaptureCommands()
@@ -89,6 +51,7 @@ namespace editor
                         .arguments = named,
                         .finish = finish });
         addShotCommand();
+        addAroundCommand();
         CORE_ASSERT(mCommands.find("capture game") != nullptr);
         CORE_ASSERT(mCommands.find("capture window") != nullptr);
     }
@@ -139,7 +102,7 @@ namespace editor
     void Editor::drawShots()
     {
         constexpr int FRAMES_TO_REST = 600; // Before what draws them is put away
-        if (mShots.empty())
+        if (mShots.empty() && mAround.empty())
         {
             mShotsRested++;
             if (mShotsRested > FRAMES_TO_REST)
@@ -152,6 +115,11 @@ namespace editor
         if (mpShotRenderer == nullptr)
         {
             mpShotRenderer = std::make_unique<SceneRenderer>();
+        }
+        if (mShots.empty())
+        {
+            drawAround();
+            return;
         }
         Shot& shot = mShots.front();
         const objects::World* pWorld = getEdits().getWorld();
@@ -208,13 +176,19 @@ namespace editor
 
     void Editor::saveCapture(Capture& capture, engine::Image picture)
     {
+        const std::shared_ptr<engine::Image> pPicture = std::make_shared<engine::Image>(std::move(picture));
+        saveCapture(capture, [pPicture, path = capture.path, largest = capture.largest]() { return savePicture(*pPicture, path, largest); });
+        CORE_ASSERT(capture.isTaken);
+    }
+
+    void Editor::saveCapture(Capture& capture, const std::function<Outcome()>& write)
+    {
         CORE_ASSERT(!capture.isTaken);
         capture.isTaken = true;
-        const std::shared_ptr<engine::Image> pPicture = std::make_shared<engine::Image>(std::move(picture));
         const std::shared_ptr<Outcome> pOutcome = std::make_shared<Outcome>(core::Data());
-        const auto work = [pPicture, pOutcome, path = capture.path, largest = capture.largest]()
+        const auto work = [pOutcome, write]()
         {
-            *pOutcome = save(*pPicture, path, largest);
+            *pOutcome = write();
             return true;
         };
         const auto finish = [this, pOutcome, path = capture.path]()
@@ -241,7 +215,7 @@ namespace editor
     Outcome Editor::startCapture(const std::string& title, const core::Data& given)
     {
         const std::int64_t largest = given.get("largest").getWhole();
-        const std::string path = given.has("path") ? findPath(given.get("path").getText()) : nameCapture(title.empty() ? "editor" : title);
+        const std::string path = given.has("path") ? findPicturePath(given.get("path").getText()) : nameCapture(title.empty() ? "editor" : title);
         if (path.empty() || largest < 0 || largest > INT16_MAX)
         {
             return Outcome::failure(path.empty() ? "pictures can only be .png files" : "largest has to be from 1 to 32767");

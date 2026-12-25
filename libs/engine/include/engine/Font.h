@@ -10,6 +10,8 @@
 
 namespace engine
 {
+    class Image;
+
     // Letters for drawing text in 2D, from a .ttf, .otf or .fnt file, freed with this object. Load it after the window
     // opens. Until it's loaded, or when the file is missing, text is drawn in the plain built-in font instead.
     class Font
@@ -23,6 +25,8 @@ namespace engine
         // such as every one a translation uses.
         explicit Font(const std::string& path, int size = USUAL_SIZE, const std::string& extraLetters = {});
         ~Font();
+        // The one that comes with the engine, Roboto
+        static Font makePlain(int size = USUAL_SIZE);
         Font(Font&& other) noexcept;
         Font& operator=(Font&& other) noexcept;
 
@@ -38,6 +42,8 @@ namespace engine
 
     // Placed by its top left, with letters this many pixels tall. It can have several lines.
     void drawText(const Font& font, const char* pText, Vector2 position, float size, Color color);
+    // The same into a picture in memory. It's sharpest at the size the font was made with.
+    void drawText(Image& image, const Font& font, const char* pText, Vector2 position, float size, Color color);
     // How much room it takes up
     Vector2 measureText(const Font& font, const char* pText, float size);
 

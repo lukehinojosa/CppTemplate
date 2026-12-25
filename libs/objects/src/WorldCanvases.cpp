@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <utility>
 
 #include <core/Assert.h>
@@ -450,7 +451,8 @@ namespace objects
             }
             for (Canvas* pCanvas : pWorld->listCanvases())
             {
-                const bool isSeen = !pCanvas->isOnScreen(pHeadset != nullptr) && (pCanvas->isSeen() || !pCanvas->isGone());
+                const bool isWanted = drawing.pLeftOut == nullptr || !std::invoke(*drawing.pLeftOut, pCanvas->getObject());
+                const bool isSeen = isWanted && !pCanvas->isOnScreen(pHeadset != nullptr) && (pCanvas->isSeen() || !pCanvas->isGone());
                 const std::optional<Board> board = isSeen ? pCanvas->findBoard(drawing.pView->head, pHeadset) : std::nullopt;
                 if (!board.has_value())
                 {

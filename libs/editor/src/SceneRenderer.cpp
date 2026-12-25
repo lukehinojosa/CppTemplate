@@ -1,5 +1,7 @@
 #include "SceneRenderer.h"
 
+#include <cmath>
+
 #include <core/Assert.h>
 #include <engine/Tools.h>
 #include <objects/Light.h>
@@ -11,6 +13,7 @@ namespace editor
     namespace
     {
         constexpr engine::Color CHOSEN_COLOR = { 255, 150, 40, 255 };
+        constexpr const char* STUDIO_SUN = "Sun";
         constexpr engine::Color BACKDROP = { 52, 56, 62, 255 };
 
         // As good as games start with, but without what only makes up for a slow graphics card, or expects one view
@@ -34,7 +37,9 @@ namespace editor
         {
             return false;
         }
-        const engine::Quality quality = makeSceneQuality(shot.isSmall);
+        engine::Quality quality = makeSceneQuality(shot.isSmall);
+        const objects::LeftOut* pLeftOut = shot.leftOut != nullptr ? &shot.leftOut : nullptr;
+        quality.shadowPages = pLeftOut == nullptr || shot.isAlone ? quality.shadowPages : 0; // They'd be put where what's left out is
         if (!mIsLoaded)
         {
             mView.load(quality);
@@ -44,18 +49,19 @@ namespace editor
         {
             lightStudio();
         }
+        aimStudio(shot);
         const objects::World* pStudio = shot.isInStudio ? &mStudio : nullptr;
         engine::ScenePicture::Steps steps;
-        steps.prepare = [this, &world, &quality, pStudio](const engine::View& view)
+        steps.prepare = [this, &world, &quality, &shot, pStudio, pLeftOut](const engine::View& view)
         {
             engine::ViewList views;
             const bool isKept = views.push(view);
             CORE_ASSERT(isKept);
-            mView.prepare(world, { quality, view, view, views, pStudio });
+            mView.prepare(world, { quality, view, view, views, pStudio, pLeftOut, shot.isAlone });
         };
-        steps.draw = [this, &world, &shot](const engine::View& view)
+        steps.draw = [this, &world, &shot, pLeftOut](const engine::View& view)
         {
-            mView.draw(world, view);
+            mView.draw(world, view, pLeftOut);
             if (shot.hasGrid)
             {
                 mGrid.draw(view);
@@ -74,8 +80,7 @@ namespace editor
     void SceneRenderer::lightStudio()
     {
         CORE_ASSERT(mStudio.getCount() == 0);
-        objects::GameObject& sun = mStudio.add("Sun");
-        sun.setAngles({ -42.0f, -35.0f, 0.0f });
+        objects::GameObject& sun = mStudio.add(STUDIO_SUN);
         objects::Light& light = sun.add<objects::Light>();
         light.kind = objects::Light::Kind::SUN;
         light.color = { 255, 248, 238, 255 };
@@ -83,6 +88,27 @@ namespace editor
         light.castsShadows = true;
         objects::Sky& sky = mStudio.add("Sky").add<objects::Sky>();
         sky.look = objects::Sky::Look::PAINTED;
+        CORE_ASSERT(mStudio.getCount() == 2);
+    }
+
+    void SceneRenderer::aimStudio(const Shot& shot)
+    {
+        objects::GameObject* pSun = shot.isInStudio ? mStudio.find(STUDIO_SUN) : nullptr;
+        if (pSun == nullptr)
+        {
+            return;
+        }
+        engine::Vector3 angles = { -42.0f, -35.0f, 0.0f };
+        if (shot.isAlone)
+        {
+            const engine::Vector3 forward = normalize(shot.camera.target - shot.camera.position);
+            const engine::Vector3 right = normalize(cross(forward, shot.camera.up));
+            const float up = forward.y > 0.1f ? 0.6f : -0.6f; // From lower down when it's seen from below, so that side isn't dark
+            const engine::Vector3 way = normalize(forward + right * 0.45f + cross(right, forward) * up);
+            angles = { engine::toDegrees(std::asin(way.y)), engine::toDegrees(std::atan2(-way.x, -way.z)), 0.0f };
+        }
+        CORE_ASSERT(std::isfinite(angles.x) && std::isfinite(angles.y));
+        pSun->setAngles(angles);
         CORE_ASSERT(mStudio.getCount() == 2);
     }
 

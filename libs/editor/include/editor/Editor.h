@@ -30,6 +30,7 @@
 namespace editor
 {
     class SceneRenderer;
+    struct AroundCapture;
 
     // The editor itself: one window with everything docked in it, and the game of the project that's open running inside.
     // See "The editor" in the README.
@@ -388,9 +389,22 @@ namespace editor
         [[nodiscard]] bool updateCaptures();
         void takeCapture(const engine::Image& picture);
         void saveCapture(Capture& capture, engine::Image picture);
+        // With what writes it in the background
+        void saveCapture(Capture& capture, const std::function<core::Result<core::Data>()>& write);
         std::optional<core::Result<core::Data>> finishCapture(const core::Data& started);
         // Where one goes when nobody has said
         std::string nameCapture(const std::string& what);
+
+        // In AroundCaptures.cpp
+        void addAroundCommand();
+        core::Result<core::Data> captureObject(const core::Data& given);
+        // Those that are on, with all that's inside them
+        std::vector<const objects::GameObject*> findSeen(const Edits::Ids& ids);
+        // For the next side, and before the first of them
+        void aimAround(AroundCapture& around, const std::vector<const objects::GameObject*>& wanted);
+        void drawAround();
+        // Saves them all, unless there was a problem
+        void endAround(const std::string& problem);
 
         // In EditorProjects.cpp
         void updateProject();
@@ -465,6 +479,7 @@ namespace editor
         std::vector<Unfinished> mUnfinished;
         std::vector<Capture> mCaptures;
         std::vector<Shot> mShots;
+        std::vector<std::unique_ptr<AroundCapture>> mAround; // After those
         std::unique_ptr<SceneRenderer> mpShotRenderer; // While there are any, and for a moment after
         int mShotsRested = 0; // Frames since the last one
         engine::Loader mSaver; // Of those

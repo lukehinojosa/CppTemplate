@@ -976,6 +976,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 
 - `capture game` has the game alone, at the size it's drawn. `game set_shape 1920x1080` sets that, whatever room its window has.
 - `capture scene` has the scene, from the Scene window's camera or from anywhere: `capture scene --from 3,2,5 --at Barn`. With only `--at Barn` the barn is seen whole, and `--side top` looks from above. The window needn't be open, and nothing in the editor moves.
+- `capture object Barn` has the barn from twelve sides on one sheet: all around, all around from above, from the top, and from below. It fills each picture however long or flat it is, and its front is the side it faces, which is along -z until it's turned. When something hides more than half of it from a side, that's left out there and named over the picture, though its shadow stays. A game stands still until all twelve are taken. `--alone` leaves out everything else, with a light that follows the camera, `--each` writes each picture to a file of its own too, such as `barn_front.png`, and `--size 800` makes them larger than 480 pixels. Without a name it's what's chosen, which **Picture from every side** in the Hierarchy's menu does too.
 - `capture editor` has all of the editor, and `capture window Console` one window. A window that's closed or behind another tab is brought to the front for a moment, and then everything goes back as it was.
 
 The editor only listens to programs on the same computer that can read the key in `.editor/connection.json`, which changes each time it opens.

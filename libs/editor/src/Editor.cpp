@@ -14,6 +14,7 @@
 #include <engine/Storage.h>
 #include <engine/Tools.h>
 
+#include "AroundShots.h"
 #include "ConflictsWindow.h"
 #include "ConsoleWindow.h"
 #include "DefaultLayout.h"
@@ -115,6 +116,7 @@ namespace editor
         finishRequests();
         saveState();
         mPlayer.close();
+        mAround.clear();
         mpShotRenderer.reset();
         mScene.unload();
         mGlobal.unload();

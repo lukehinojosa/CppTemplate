@@ -167,6 +167,21 @@ namespace engine
         mPixels = takePixels(image);
     }
 
+    void Image::paste(const Image& other, int x, int y)
+    {
+        CORE_ASSERT(this != &other);
+        const int left = std::clamp(x, 0, mWidth);
+        const int right = std::clamp(x + other.mWidth, left, mWidth);
+        const int top = std::clamp(y, 0, mHeight);
+        const int bottom = std::clamp(y + other.mHeight, top, mHeight);
+        for (int row = top; row < bottom && right > left; row++)
+        {
+            const auto from = other.mPixels.begin() + (std::ptrdiff_t)(row - y) * other.mWidth + (left - x);
+            std::copy_n(from, right - left, mPixels.begin() + (std::ptrdiff_t)row * mWidth + left);
+        }
+        CORE_ASSERT(mPixels.size() == (std::size_t)mWidth * (std::size_t)mHeight);
+    }
+
     Image Image::getPart(int x, int y, int width, int height) const
     {
         CORE_ASSERT(width > 0 && height > 0);

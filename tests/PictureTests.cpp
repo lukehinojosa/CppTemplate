@@ -40,6 +40,25 @@ TEST_CASE("Shapes fill their middle, and a see-through one cuts a hole")
     CHECK(isSame(image.getPixel(33, 10), engine::LIME));
 }
 
+TEST_CASE("A picture is put in another, without what's past the edges")
+{
+    engine::Image sheet(6, 4, engine::BLACK);
+    engine::Image part(3, 3, engine::RED);
+    part.setPixel(1, 1, engine::BLUE);
+    sheet.paste(part, 1, 0);
+    CHECK(isSame(sheet.getPixel(2, 1), engine::BLUE));
+    CHECK(isSame(sheet.getPixel(0, 0), engine::BLACK));
+    CHECK(isSame(sheet.getPixel(3, 2), engine::RED));
+    CHECK(isSame(sheet.getPixel(4, 0), engine::BLACK));
+    sheet.paste(part, -1, -1);
+    CHECK(isSame(sheet.getPixel(0, 0), engine::BLUE));
+    sheet.paste(part, 5, 3);
+    CHECK(isSame(sheet.getPixel(5, 3), engine::RED));
+    sheet.paste(part, 60, -30);
+    sheet.paste(engine::Image(), 0, 0);
+    CHECK(isSame(sheet.getPixel(5, 0), engine::BLACK));
+}
+
 TEST_CASE("Pictures survive being saved, loaded and resized")
 {
     const std::filesystem::path path = std::filesystem::temp_directory_path() / "cpptemplate_picture_test.png";

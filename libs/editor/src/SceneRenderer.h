@@ -34,6 +34,8 @@ namespace editor
             float lineWidth = 2.0f; // Pixels
             bool isInStudio = false; // With light from the editor as well, for what has none of its own
             bool isSmall = false; // So without what only shows in a larger picture
+            objects::LeftOut leftOut{}; // Not seen, though still there for the light and shadows. Nothing is when it's empty.
+            bool isAlone = false; // As if what's left out weren't there at all, with the studio's light from over the shoulder
         };
 
         // Outside of any other drawing. False when the graphics card can't.
@@ -50,6 +52,8 @@ namespace editor
 
     private:
         void lightStudio();
+        // From over the shoulder of whoever looks, or from where it usually is
+        void aimStudio(const Shot& shot);
         void drawOutline(const engine::View& view, const Shot& shot);
 
         engine::ScenePicture mPicture;

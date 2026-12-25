@@ -8,6 +8,8 @@ template_set_warnings(editor_connection)
 # The editor that games can be run and looked into with. The games' own programs have none of it.
 add_library(editor_parts STATIC
     src/Address.cpp
+    src/AroundCaptures.cpp
+    src/AroundShots.cpp
     src/AssetCommands.cpp
     src/AssetDrag.cpp
     src/Builder.cpp
@@ -45,6 +47,7 @@ add_library(editor_parts STATIC
     src/PackageCommands.cpp
     src/PackageWindow.cpp
     src/Packager.cpp
+    src/Pictures.cpp
     src/PlayChangeCommands.cpp
     src/PlayChanges.cpp
     src/PlayChangesWindow.cpp

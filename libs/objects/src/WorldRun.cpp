@@ -18,6 +18,11 @@ namespace objects
     namespace
     {
         constexpr float SECONDS_BETWEEN_KEEPING = 0.25f; // Looking at what's saved. What setValue() changes is kept at once.
+
+        [[nodiscard]] bool isLeftOut(const LeftOut* pLeftOut, const Component& component)
+        {
+            return pLeftOut != nullptr && std::invoke(*pLeftOut, component.getObject());
+        }
     }
 
     void World::start()
@@ -213,16 +218,37 @@ namespace objects
         forEach([&loader](Component& component) { component.onPrepare(loader); });
     }
 
-    void World::light(engine::Lighting& lighting, engine::Vector3 eye) const
+    void World::light(engine::Lighting& lighting, engine::Vector3 eye, const LeftOut* pLeftOut) const
     {
         CORE_ASSERT(!lighting.isCasting());
-        forAll([&lighting](Component& component) { component.onLight(lighting); }); // This one's own sun or sky is the one that counts
-        forAll([&lighting, eye](Component& component) { component.onLightAround(lighting, eye); });
+        const auto shine = [&lighting, pLeftOut](Component& component)
+        {
+            if (!isLeftOut(pLeftOut, component))
+            {
+                component.onLight(lighting);
+            }
+        };
+        const auto shineAround = [&lighting, eye, pLeftOut](Component& component)
+        {
+            if (!isLeftOut(pLeftOut, component))
+            {
+                component.onLightAround(lighting, eye);
+            }
+        };
+        forAll(shine); // This one's own sun or sky is the one that counts
+        forAll(shineAround);
     }
 
     void World::draw(const Drawing& drawing) const
     {
-        forAll([&drawing](Component& component) { component.onDraw(drawing); });
+        const auto show = [&drawing](Component& component)
+        {
+            if (!isLeftOut(drawing.pLeftOut, component))
+            {
+                component.onDraw(drawing);
+            }
+        };
+        forAll(show);
     }
 
     void World::draw(const GameObject& object, const Drawing& drawing)
@@ -267,7 +293,14 @@ namespace objects
     void World::drawLast(const Drawing& drawing) const
     {
         CORE_ASSERT(!drawing.lighting.isCasting());
-        forAll([&drawing](Component& component) { component.onDrawLast(drawing); });
+        const auto show = [&drawing](Component& component)
+        {
+            if (!isLeftOut(drawing.pLeftOut, component))
+            {
+                component.onDrawLast(drawing);
+            }
+        };
+        forAll(show);
         drawPlacedCanvases(drawing);
     }
 

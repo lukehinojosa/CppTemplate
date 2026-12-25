@@ -602,6 +602,11 @@ namespace editor
             }
         }
         drawPrefabMenu(*pObject);
+        if (ImGui::MenuItem("Picture from every side"))
+        {
+            mWish.command = "capture object";
+        }
+        ImGui::SetItemTooltip("Twelve on one sheet, in .editor/captures");
         ImGui::Separator();
         if (ImGui::MenuItem(pObject->isActive() ? "Turn off" : "Turn on"))
         {

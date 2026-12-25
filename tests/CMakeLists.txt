@@ -81,6 +81,7 @@ if(TARGET editor_parts)
     target_sources(tests PRIVATE
         CommandLineTests.cpp
         EditorBuildTests.cpp
+        EditorCaptureTests.cpp
         EditorFileTests.cpp
         EditorConflictTests.cpp
         EditorGlobalTests.cpp

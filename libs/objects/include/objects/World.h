@@ -187,7 +187,7 @@ namespace objects
         void update(float dt, float alpha);
 
         void prepare(engine::Loader& loader) const;
-        void light(engine::Lighting& lighting, engine::Vector3 eye) const;
+        void light(engine::Lighting& lighting, engine::Vector3 eye, const LeftOut* pLeftOut = nullptr) const;
         void draw(const Drawing& drawing) const;
         // Only one of them, without what's inside it
         static void draw(const GameObject& object, const Drawing& drawing);

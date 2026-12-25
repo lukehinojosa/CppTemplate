@@ -43,10 +43,10 @@ namespace objects
         mIsLoaded = false;
     }
 
-    void WorldView::drawSolids(const World& world) const
+    void WorldView::drawSolids(const World& world, const LeftOut* pLeftOut) const
     {
         CORE_ASSERT(mIsLoaded);
-        world.draw({ .lighting = mLighting, .pSeen = &mLighting.getCasterFrustum() });
+        world.draw({ .lighting = mLighting, .pSeen = &mLighting.getCasterFrustum(), .pLeftOut = pLeftOut });
     }
 
     void WorldView::prepare(const World& world, const Frame& frame)
@@ -66,12 +66,15 @@ namespace objects
         mLighting.lightsAtOnce = quality.lightsAtOnce;
         mLighting.rays = quality.rays;
 
-        const std::uint64_t blocking = world.findBlocking();
+        const std::uint64_t blocking = frame.pLeftOut == nullptr ? world.findBlocking() : 0; // What isn't drawn hides nothing
         if (blocking != mBlocking)
         {
             mBlocking = blocking;
             mLighting.blockers.clear();
-            world.addBlockers(mLighting.blockers);
+            if (blocking != 0)
+            {
+                world.addBlockers(mLighting.blockers);
+            }
         }
 
         // Objects put in whatever there is
@@ -87,18 +90,20 @@ namespace objects
         {
             frame.pStudio->light(mLighting, eye);
         }
-        world.light(mLighting, eye);
+        const LeftOut* pGone = frame.isGone ? frame.pLeftOut : nullptr;
+        world.light(mLighting, eye, pGone);
         const bool isFlat = engine::isFlat(frame.whole);
         mLighting.fog = isFlat ? engine::Fog{} : mLighting.fog; // As how far off things are says nothing then
 
-        const auto drawAll = [this, &world]() { drawSolids(world); };
-        mLighting.renderShadows(frame.whole, eye, drawAll);
+        const auto drawCasters = [this, &world, pGone]() { drawSolids(world, pGone); };
+        const auto drawSeen = [this, &world, &frame]() { drawSolids(world, frame.pLeftOut); };
+        mLighting.renderShadows(frame.whole, eye, drawCasters);
         mLighting.renderMist(frame.whole);
-        mLighting.renderNooks(quality.hasNooks && !isFlat ? frame.main : engine::View{}, drawAll);
-        mLighting.renderRays(frame.drawn, drawAll);
+        mLighting.renderNooks(quality.hasNooks && !isFlat ? frame.main : engine::View{}, drawSeen);
+        mLighting.renderRays(frame.drawn, drawSeen);
     }
 
-    void WorldView::draw(const World& world, const engine::View& view)
+    void WorldView::draw(const World& world, const engine::View& view, const LeftOut* pLeftOut)
     {
         if (!CORE_ASSERT(mIsLoaded))
         {
@@ -106,7 +111,7 @@ namespace objects
         }
         mLighting.apply(view);
         const engine::Frustum seen(view.view * view.projection);
-        const Drawing drawing = { .lighting = mLighting, .pSeen = &seen, .pView = &view };
+        const Drawing drawing = { .lighting = mLighting, .pSeen = &seen, .pView = &view, .pLeftOut = pLeftOut };
         engine::setBlend(engine::Blend::NONE);
         world.draw(drawing);
         engine::setBlend(engine::Blend::NORMAL);

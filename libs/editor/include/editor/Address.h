@@ -6,6 +6,7 @@
 #include <core/Data.h>
 #include <core/Result.h>
 #include <objects/GameObject.h>
+#include <objects/HandChange.h>
 
 namespace editor
 {
@@ -25,11 +26,6 @@ namespace editor
         objects::Property property;
         int axis = -1;
     };
-
-    // What it lists in visit(), and whether it's on when it's a component
-    objects::Properties listValues(objects::Object& object);
-    // Sets those that are given by their names, as those are listed
-    void setValues(objects::Object& object, const core::Data& values);
 
     objects::Component* findComponent(const objects::GameObject& object, std::string_view name);
     // The other way round, such as "Light" for the first and "Light:2" for the second

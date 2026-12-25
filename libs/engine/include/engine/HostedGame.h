@@ -28,13 +28,6 @@ namespace engine
         bool hasMouse = false;
     };
 
-    enum class GameFlow
-    {
-        RUN,
-        HOLD, // Drawn again just as it is
-        STEP // One fixed step
-    };
-
     class SavedValues;
 
     // Runs a game inside a HostWindow, drawing it into a picture. To the game that picture is the whole window. It never

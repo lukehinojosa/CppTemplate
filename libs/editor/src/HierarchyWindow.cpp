@@ -155,7 +155,7 @@ namespace editor
         const bool isPlaying = editor.getPlayer().isPlaying();
         const OpenScene& scene = isGlobal ? editor.getGlobal() : editor.getScene();
         bool& isClosed = isGlobal ? mIsGlobalClosed : mIsClosed;
-        const std::string name = isGlobal ? ICON_FA_GLOBE "  Global" : ICON_FA_MAP "  " + (isPlaying ? editor.getPlayer().getGame().getSceneName() : scene.getName());
+        const std::string name = isGlobal ? ICON_FA_GLOBE "  Global" : ICON_FA_MAP "  " + (isPlaying ? editor.getPlayer().getSceneName() : scene.getName());
         CORE_ASSERT(mHasGlobal);
         ImGui::PushID(isGlobal ? "##global" : "##scene");
         const ImVec2 at = ImGui::GetCursorScreenPos();

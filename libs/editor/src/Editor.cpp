@@ -68,6 +68,8 @@ namespace editor
         mPlayGlobalEdits.setBeside(&mPlayEdits);
         mPlayEdits.setForPlay();
         mPlayGlobalEdits.setForPlay();
+        mPlayEdits.setOnChange([this](const std::vector<PlayChange>& changes) { mPlayer.tellChanges(false, changes); });
+        mPlayGlobalEdits.setOnChange([this](const std::vector<PlayChange>& changes) { mPlayer.tellChanges(true, changes); });
     }
 
     Editor::~Editor()
@@ -117,6 +119,7 @@ namespace editor
         finishRequests();
         saveState();
         mPlayer.close();
+        mLink.stop();
         mAround.clear();
         mpShotRenderer.reset();
         mScene.unload();
@@ -390,12 +393,14 @@ namespace editor
             show(window);
             static_cast<ProjectWindow&>(window).take(dropped);
         }
+        const bool wasRemote = mPlayer.isRemote();
         mPlayer.update(pGame->getArea());
+        updateConnection(wasRemote);
         if (isLetGo && mPlayer.isPlaying() && engine::isMouseLocked()) // The game would have let go itself if it does so with Escape
         {
             pGame->releaseInput();
         }
-        if (!wasPlaying && mPlayer.getState() == Player::State::PLAYING)
+        if (!wasPlaying && mPlayer.getState() == Player::State::PLAYING && !mPlayer.isRemote())
         {
             pGame->takeInput();
         }
@@ -661,7 +666,7 @@ namespace editor
         CORE_ASSERT(ImGui::GetWindowWidth() > 0.0f);
         ImGui::SetCursorPosX((ImGui::GetWindowWidth() - BUTTON_WIDTH * 4.0f - gap * 3.0f) / 2.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { gap, 4.0f });
-        if (drawIcon(isPlaying ? ICON_FA_STOP : ICON_FA_PLAY, isPlaying ? "Stop (Ctrl+P)" : "Play (Ctrl+P)", isPlaying, isPlaying || mCode.isLoaded()))
+        if (drawIcon(isPlaying ? ICON_FA_STOP : ICON_FA_PLAY, mPlayer.isRemote() ? "Let go of the game (Ctrl+P)" : isPlaying ? "Stop (Ctrl+P)" : "Play (Ctrl+P)", isPlaying, isPlaying || mCode.isLoaded()))
         {
             use(isPlaying ? "play stop" : "play start");
         }
@@ -695,7 +700,7 @@ namespace editor
         ImGui::PushStyleColor(ImGuiCol_WindowBg, ImGui::GetStyleColorVec4(ImGuiCol_MenuBarBg));
         if (ImGui::BeginViewportSideBar("##status", ImGui::GetMainViewport(), ImGuiDir_Down, height, flags))
         {
-            const std::string state = mBuilder.isBuilding() ? "Building " + mBuilder.getProgress() : mBuild.hasFailed ? "Build failed" : getName(mPlayer.getState());
+            const std::string state = describeState();
             const float width = ImGui::CalcTextSize(state.c_str()).x;
             const std::deque<LogKeeper::Line>& lines = mLog.getLines();
             const auto it = std::find_if(lines.rbegin(), lines.rend(), [](const LogKeeper::Line& line) { return line.level != engine::LogLevel::DETAIL; });

@@ -226,7 +226,7 @@ namespace editor
         }
         const float button = ImGui::GetFrameHeight() + 6.0f;
         ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - (button + style.ItemSpacing.x) * 3.0f - style.WindowPadding.x));
-        ImGui::BeginDisabled(player.getGame().getPicture().id == 0);
+        ImGui::BeginDisabled(player.getGame().getPicture().id == 0 || player.isRemote());
         if (ImGui::Button(ICON_FA_CAMERA "##capture", { button, 0.0f }))
         {
             getEditor().use("capture game");
@@ -247,6 +247,23 @@ namespace editor
         }
         ImGui::PopStyleColor();
         ImGui::SetItemTooltip("How fast the game runs");
+    }
+
+    std::string GameWindow::describeNothing(const Player& player)
+    {
+        const bool isStarting = player.getState() == Player::State::STARTING;
+        CORE_ASSERT(!isStarting || player.isPlaying());
+        if (player.isRemote())
+        {
+            return isStarting ? "Waiting for the game to answer..." : "The game draws on its own screen. The Scene window shows its objects.";
+        }
+        const Builder& builder = getEditor().getBuilder();
+        if (player.isPlaying())
+        {
+            return "Starting...";
+        }
+        CORE_ASSERT(!player.isPaused());
+        return builder.isBuilding() ? "Building... " + builder.getProgress() : "Press Play to start the game";
     }
 
     void GameWindow::drawPicture(const Player& player)
@@ -270,15 +287,13 @@ namespace editor
         const engine::TextureHandle& picture = player.getGame().getPicture();
         const ImVec2 from = { (float)mArea.x / unit, (float)mArea.y / unit };
         const ImVec2 to = { from.x + shown.x / unit, from.y + shown.y / unit };
-        if (player.getGame().isStarted() && picture.id != 0 && player.getState() != Player::State::STARTING)
+        if (player.getGame().isStarted() && picture.id != 0 && player.getState() != Player::State::STARTING && !player.isRemote())
         {
             pDrawList->AddImage((ImTextureID)picture.id, from, to, { 0.0f, 1.0f }, { 1.0f, 0.0f });
         }
         else
         {
-            const Builder& builder = getEditor().getBuilder();
-            const std::string building = builder.isBuilding() ? "Building... " + builder.getProgress() : std::string("Press Play to start the game");
-            writeMiddle(player.isPlaying() ? "Starting..." : building.c_str(), corner, { width / unit, height / unit });
+            writeMiddle(describeNothing(player).c_str(), corner, { width / unit, height / unit });
         }
         CORE_ASSERT(mArea.scale >= 1.0f);
         ImGui::SetCursorScreenPos(from);
@@ -291,8 +306,8 @@ namespace editor
             mIsReleased = false;
         }
         const bool isTaken = ImGui::IsWindowFocused() && !mIsReleased && player.getState() == Player::State::PLAYING;
-        mArea.hasKeys = isTaken;
-        mArea.hasMouse = player.getState() == Player::State::PLAYING && (isUsed || (isTaken && engine::isMouseLocked())) && !(mIsReleased && !ImGui::IsItemActive());
+        mArea.hasKeys = isTaken && !player.isRemote();
+        mArea.hasMouse = !player.isRemote() && player.getState() == Player::State::PLAYING && (isUsed || (isTaken && engine::isMouseLocked())) && !(mIsReleased && !ImGui::IsItemActive());
         if (!player.isPlaying() && player.getGame().isStarted() && picture.id != 0)
         {
             useCanvases(from, to);

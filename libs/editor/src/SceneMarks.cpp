@@ -90,24 +90,12 @@ namespace editor
 
         void drawCamera(Overlay& overlay, const objects::Camera& camera)
         {
-            constexpr float WIDE = 16.0f / 9.0f;
             constexpr float USUAL_VIEW = 60.0f;
             engine::Camera3D seen{};
             seen.fovy = USUAL_VIEW;
             camera.aim(seen);
-            const float far = std::clamp(overlay.getSight().findUnit(seen.position) * 260.0f, 0.5f, 60.0f);
-            const SceneSight inside(seen, { 0.0f, 0.0f, WIDE, 1.0f });
-            std::array<Vector3, 4> corners{};
-            constexpr std::array<Vector2, 4> SPOTS = { { { 0.0f, 0.0f }, { WIDE, 0.0f }, { WIDE, 1.0f }, { 0.0f, 1.0f } } };
             CORE_ASSERT(seen.fovy > 0.0f);
-            for (std::size_t i = 0; i < corners.size(); i++)
-            {
-                const Vector3 way = inside.makeRay(SPOTS[i]).direction;
-                corners[i] = seen.position + way * (far / std::max(dot(way, inside.getForward()), 0.01f));
-                overlay.line(seen.position, corners[i], CAMERA_COLOR);
-            }
-            CORE_ASSERT(far > 0.0f);
-            overlay.patch(corners, fade(CAMERA_COLOR, 0.06f), CAMERA_COLOR);
+            drawEye(overlay, seen, CAMERA_COLOR);
         }
 
         void drawBody(Overlay& overlay, const objects::Body& body)
@@ -220,6 +208,24 @@ namespace editor
             }
             return {};
         }
+    }
+
+    void drawEye(Overlay& overlay, const engine::Camera3D& seen, ImU32 color)
+    {
+        constexpr float WIDE = 16.0f / 9.0f;
+        const float far = std::clamp(overlay.getSight().findUnit(seen.position) * 260.0f, 0.5f, 60.0f);
+        const SceneSight inside(seen, { 0.0f, 0.0f, WIDE, 1.0f });
+        std::array<Vector3, 4> corners{};
+        constexpr std::array<Vector2, 4> SPOTS = { { { 0.0f, 0.0f }, { WIDE, 0.0f }, { WIDE, 1.0f }, { 0.0f, 1.0f } } };
+        for (std::size_t i = 0; i < corners.size(); i++)
+        {
+            const Vector3 way = inside.makeRay(SPOTS[i]).direction;
+            corners[i] = seen.position + way * (far / std::max(dot(way, inside.getForward()), 0.01f));
+            overlay.line(seen.position, corners[i], color);
+        }
+        CORE_ASSERT(seen.fovy > 0.0f);
+        CORE_ASSERT(far > 0.0f);
+        overlay.patch(corners, fade(color, 0.06f), color);
     }
 
     std::vector<Sign> findSigns(const objects::World& world, const SceneSight& sight)

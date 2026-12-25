@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <memory>
 #include <string>
 
 #include <core/CallbackManager.h>
@@ -16,6 +17,7 @@
 #include "FrameProfiler.h"
 #include "FrameRatePicker.h"
 #include "Gizmos.h"
+#include "GameWatcher.h"
 #include "GpuTimer.h"
 #include "Headset.h"
 #include "HeadsetPanel.h"
@@ -65,6 +67,7 @@ namespace engine
         float masterVolume = 1.0f;
         bool liveReload = true; // Edited files show while the game runs, on a computer; see WatchedFiles.h
         bool crashReports = true; // Writes what happened to the crashes folder beside the game; see CrashReports.h
+        bool editorLink = true; // Lets the editor look into the game while it runs, over a developer's cable or on the same computer
         bool frameLog = false; // Writes slow frames and where their time went to frame_log.txt beside the game (desktop only)
         bool vr = false; // Starts in a VR headset if one is connected; see Headset for starting it later
         HeadsetOrigin vrOrigin = HeadsetOrigin::SEATED;
@@ -172,6 +175,7 @@ namespace engine
 
     private:
         friend class HostedGame; // Runs it inside something else, such as the editor
+        friend class RunningGame; // Looks into it while it runs by itself
         friend class Scene;
 
         void init();
@@ -185,6 +189,8 @@ namespace engine
         // Everything up to drawing, returning how many fixed steps that took
         int advance(double frameDt);
         void render(double frameDt);
+        // In place of advance() while it's held
+        void hold();
 
         // In GameSettings.cpp
         void startSettings();
@@ -251,6 +257,7 @@ namespace engine
         static void webFrame(void* pGame);
 
         GameConfig mConfig;
+        std::unique_ptr<RunningGame> mpRunning; // Null without a watcher
         Camera3D mCamera{};
         WorldPlace mOrigin;
         ViewList mViews;

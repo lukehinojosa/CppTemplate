@@ -96,7 +96,7 @@ namespace editor
         {
             return Outcome::failure("the game stopped first");
         }
-        if (!player.getGame().isMeasuring() || player.getGame().getCosts().getSummary().number < SETTLED)
+        if (!player.isMeasuring() || player.getCosts().getSummary().number < SETTLED)
         {
             if (mAskedFor > 0.0f)
             {
@@ -104,8 +104,8 @@ namespace editor
             }
             return Outcome::failure("the game drew too few frames to tell");
         }
-        CORE_ASSERT(!player.getGame().getCosts().getSummary().costs.empty());
-        return writeCosts(player.getGame().getCosts().getSummary(), started.get("least").getNumber());
+        CORE_ASSERT(!player.getCosts().getSummary().costs.empty());
+        return writeCosts(player.getCosts().getSummary(), started.get("least").getNumber());
     }
 
     void CostsWindow::onUpdate(float dt)
@@ -114,7 +114,7 @@ namespace editor
         CORE_ASSERT(dt >= 0.0f);
         player.setMeasuring(isSeen() || mAskedFor > 0.0f);
         mAskedFor = std::max(mAskedFor - dt, 0.0f);
-        const FrameCosts& costs = player.getGame().getCosts();
+        const FrameCosts& costs = player.getCosts();
         if (player.isPlaying() && costs.getSummary().number > 0)
         {
             mShown = costs.getSummary();
@@ -195,6 +195,7 @@ namespace editor
         const auto drawLine = [&start, &end, width, most, pDrawList](const FrameCosts::History& history, ImU32 color)
         {
             std::vector<ImVec2> points;
+            points.reserve(history.size());
             for (std::size_t i = 0; i < history.size(); i++)
             {
                 points.push_back({ start.x + width * (float)i / (float)std::max<std::size_t>(history.size() - 1, 1), end.y - history[i] / most * HISTORY_HEIGHT });

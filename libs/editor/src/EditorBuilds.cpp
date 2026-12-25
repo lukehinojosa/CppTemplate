@@ -121,7 +121,7 @@ namespace editor
         {
             return;
         }
-        const bool wasPlaying = mPlayer.isPlaying();
+        const bool wasPlaying = mPlayer.isPlaying() && !mPlayer.isRemote(); // One that runs by itself still has the old code
         mPlayer.stop();
         followPlayed();
         const PlayChanges changes = mPlayChanges;

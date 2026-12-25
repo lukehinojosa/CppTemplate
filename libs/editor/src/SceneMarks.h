@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include <engine/Camera.h>
 #include <engine/Math.h>
 #include <objects/World.h>
 
@@ -30,6 +31,9 @@ namespace editor
 
     // How far a light shines, what a camera sees, how solid it is, and so on
     void drawReach(Overlay& overlay, objects::GameObject& object);
+
+    // What a camera there sees
+    void drawEye(Overlay& overlay, const engine::Camera3D& seen, ImU32 color);
 
     void drawHandles(Overlay& overlay, const Handles& handles, Handles::Grip pointed);
     // The way the world lies, in a corner. Gives the end that's pointed at: 0 to 2 for x, y and z, 3 to 5 for the other ends,

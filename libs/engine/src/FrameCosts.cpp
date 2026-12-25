@@ -41,6 +41,15 @@ namespace engine
         mGraphicsHistory.clear();
     }
 
+    void FrameCosts::show(Summary summary, History processor, History graphics)
+    {
+        CORE_ASSERT(pMeasuring != this);
+        CORE_ASSERT(summary.number > 0 && !summary.costs.empty());
+        mSummary = std::move(summary);
+        mProcessorHistory = std::move(processor);
+        mGraphicsHistory = std::move(graphics);
+    }
+
     void FrameCosts::beginFrame()
     {
         if (!CORE_ASSERT(pMeasuring == nullptr) || !CORE_ASSERT(mDepth == 0))

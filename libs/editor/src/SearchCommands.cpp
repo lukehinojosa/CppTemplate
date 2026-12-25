@@ -126,7 +126,7 @@ namespace editor
         {
             CORE_ASSERT(pEdits->getWorld() != nullptr);
             const bool isGlobal = pEdits == findGlobalEdits();
-            const std::string scene = isGlobal ? "Global" : mPlayer.isPlaying() ? mPlayer.getGame().getSceneName() : mScene.getName();
+            const std::string scene = isGlobal ? "Global" : mPlayer.isPlaying() ? mPlayer.getSceneName() : mScene.getName();
             for (const GameObject* pObject : pEdits->getWorld()->list())
             {
                 if (pObject->getName().empty() || pEdits->isShownFile(*pObject))

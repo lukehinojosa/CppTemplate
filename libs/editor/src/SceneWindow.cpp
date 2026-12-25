@@ -459,6 +459,17 @@ namespace editor
         {
             drawSigns(overlay, findSigns(*pEdits->getWorld(), overlay.getSight()), *pEdits);
         }
+        const Player& player = getEditor().getPlayer();
+        if (player.isRemote() && player.getState() != Player::State::STARTING) // There's no other way to tell where its player is
+        {
+            const engine::RunningGame::Eye& eye = player.getRemote().getStatus().eye;
+            engine::Camera3D seen{};
+            seen.position = eye.position;
+            seen.target = eye.position + eye.forward;
+            seen.up = eye.up;
+            seen.fovy = std::max(eye.fieldOfView, 1.0f);
+            drawEye(overlay, seen, ImGui::GetColorU32(PLAYING_COLOR));
+        }
         drawHandles(overlay, mHandles, mPointed);
         const bool canPoint = ImGui::IsItemHovered() && mDoing == Doing::NOTHING;
         mCompass = drawCompass(overlay, { mSpots.x + mSpots.width - COMPASS_EDGE, mSpots.y + COMPASS_EDGE }, canPoint ? engine::Vector2{ mouse.x, mouse.y } : engine::Vector2{ -1.0e6f, -1.0e6f });

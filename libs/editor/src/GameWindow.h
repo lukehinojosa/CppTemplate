@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 #include <engine/HostedGame.h>
 #include <engine/Math.h>
 
@@ -38,6 +40,7 @@ namespace editor
 
     private:
         void drawBar(Player& player);
+        std::string describeNothing(const Player& player); // In place of a picture
         void drawPicture(const Player& player);
         // Instead of a picture while there's no game: what's being waited for, or the projects to choose from
         void drawChoices();

@@ -46,12 +46,65 @@ namespace editor
         CORE_ASSERT(!mGame.isStarted());
     }
 
+    bool Player::connect()
+    {
+        CORE_ASSERT(mState == State::STOPPED);
+        stopPreview();
+        if (mState != State::STOPPED || !mRemote.open())
+        {
+            return false;
+        }
+        mIsRemote = true;
+        mState = State::STARTING;
+        CORE_ASSERT(!mGame.isStarted());
+        return true;
+    }
+
+    void Player::tellChanges(bool isGlobal, const std::vector<objects::HandChange>& changes)
+    {
+        if (mIsRemote)
+        {
+            mRemote.change(isGlobal, changes);
+        }
+    }
+
+    void Player::setMeasuring(bool isMeasuring)
+    {
+        CORE_ASSERT(!mIsRemote || !mIsPreview);
+        if (mIsRemote)
+        {
+            mRemote.setMeasuring(isMeasuring);
+        }
+        mGame.setMeasuring(isMeasuring && isPlaying() && !mIsPreview && !mIsRemote);
+    }
+
+    void Player::updateRemote()
+    {
+        using RemoteState = remote::RemoteGame::State;
+        mRemote.update();
+        if (mRemote.getState() == RemoteState::CLOSED)
+        {
+            stop();
+            return;
+        }
+        if (mRemote.getState() == RemoteState::CONNECTED && mRemote.isWhole() && !(mState != State::STARTING && mRemote.isBusy()))
+        {
+            mState = mRemote.getStatus().isHeld ? State::PAUSED : State::PLAYING;
+        }
+        CORE_ASSERT(isPlaying());
+    }
+
     void Player::stop()
     {
-        if (!mIsPreview)
+        if (mIsRemote)
+        {
+            mRemote.close();
+        }
+        else if (!mIsPreview)
         {
             mGame.stop();
         }
+        mIsRemote = false;
         mState = State::STOPPED;
         mRewinder.clear();
         CORE_ASSERT(mGame.isStarted() == mIsPreview);
@@ -118,8 +171,12 @@ namespace editor
         }
         else if (mState != State::STOPPED)
         {
-            CORE_ASSERT(mGame.isStarted());
+            CORE_ASSERT(mGame.isStarted() || mIsRemote);
             mState = isPaused ? State::PAUSED : State::PLAYING;
+            if (mIsRemote)
+            {
+                mRemote.setHeld(isPaused);
+            }
         }
         CORE_ASSERT(mState != State::STOPPED || !mGame.isStarted() || mIsPreview);
     }
@@ -130,6 +187,12 @@ namespace editor
         {
             return;
         }
+        if (mIsRemote && mState != State::STARTING)
+        {
+            mState = State::PAUSED;
+            mRemote.step(count);
+            return;
+        }
         setPaused(true);
         mStepsDue += count;
         CORE_ASSERT(mStepsDue > 0);
@@ -138,7 +201,7 @@ namespace editor
     bool Player::canRewind() const
     {
         const objects::World* pWorld = getWorld();
-        CORE_ASSERT(pWorld == nullptr || mGame.isStarted());
+        CORE_ASSERT(pWorld == nullptr || mGame.isStarted() || mIsRemote);
         return isPlaying() && pWorld != nullptr && mRewinder.isOf(*pWorld);
     }
 
@@ -200,6 +263,11 @@ namespace editor
     void Player::update(const engine::GameArea& area)
     {
         CORE_ASSERT(area.width > 0 && area.height > 0);
+        if (mIsRemote)
+        {
+            updateRemote();
+            return;
+        }
         if (mState == State::STARTING)
         {
             mFramesToStart--;

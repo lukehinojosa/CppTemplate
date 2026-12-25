@@ -29,6 +29,8 @@ namespace engine
     core::Result<core::Data> readData(const std::string& path);
     // The one that the program itself is in, ending in a slash
     std::string getProgramFolder();
+    // Where another program on this computer, or a developer's cable, can leave a file for this one, ending in a slash
+    std::string getSharedFolder();
     // The path of a file named inside another, counted from that one's folder
     std::string findBeside(const std::string& path, const std::string& name);
 }

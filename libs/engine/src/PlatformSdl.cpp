@@ -383,6 +383,27 @@ namespace engine::platform
         return folder;
     }
 
+    namespace
+    {
+        std::string& getOtherFolder()
+        {
+            static std::string folder;
+            return folder;
+        }
+    }
+
+    const std::string& sharedFolder()
+    {
+        CORE_ASSERT(getOtherFolder().empty() || getOtherFolder().back() == '/');
+        return getOtherFolder().empty() ? writableFolder() : getOtherFolder();
+    }
+
+    void setSharedFolder(const std::string& folder)
+    {
+        CORE_ASSERT(!folder.empty());
+        getOtherFolder() = folder + "/";
+    }
+
     void printLog(int level, const char* pLevel, const char* pText)
     {
         CORE_ASSERT(pLevel != nullptr && pText != nullptr);

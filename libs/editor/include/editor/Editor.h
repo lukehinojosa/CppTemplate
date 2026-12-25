@@ -18,6 +18,7 @@
 #include "GameCode.h"
 #include "Layouts.h"
 #include "Edits.h"
+#include "GameLink.h"
 #include "Listener.h"
 #include "LogKeeper.h"
 #include "OpenScene.h"
@@ -273,6 +274,18 @@ namespace editor
         core::Data describeStatus() const;
         // With the open scene as it is, saved or not
         void startPlaying();
+        // Lets the game have the scenes that are open
+        void prepareToPlay();
+
+        // In ConnectCommands.cpp
+        void addConnectCommands();
+        core::Result<core::Data> connectGame(bool isOnDevice);
+        std::optional<core::Result<core::Data>> finishConnecting() const;
+        core::Data describeConnection() const;
+        // Once a frame, with whether there was one before it
+        void updateConnection(bool wasRemote);
+        // Such as "Paused", for the corner of the window
+        std::string describeState() const;
 
         // In EditorBuilds.cpp
         void addBuildCommands();
@@ -483,6 +496,8 @@ namespace editor
         Packager mPackager;
         Build mBuild;
         Player mPlayer;
+        GameLink mLink; // To a game that runs by itself
+        std::string mConnectTrouble; // Why there's none the last time, or empty
         OpenScene mGlobal; // Before the scene, which points at it
         OpenScene mScene;
         std::string mGlobalPath; // The file that the settings name for it, once it has been opened

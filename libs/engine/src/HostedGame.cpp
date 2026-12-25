@@ -174,10 +174,9 @@ namespace engine
             (void)game.beginHeadsetFrame(); // Only for the pads, as there's no headset
             (void)game.advance(seconds);
         }
-        else if (game.mGpuTimer.isAvailable())
+        else
         {
-            double unused = 0.0;
-            (void)game.readGpuTime(unused); // Or there'd soon be none left to time with
+            game.hold();
         }
         game.render(seconds);
     }

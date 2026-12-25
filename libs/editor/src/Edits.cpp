@@ -107,6 +107,10 @@ namespace editor
             CORE_ASSERT(mpWorld != nullptr);
             step.changes = findPlayChanges(*mpWorld, step.before, step.after);
             step.moment = mMoment;
+            if (mOnChange != nullptr)
+            {
+                mOnChange(step.changes);
+            }
         }
         if (mpBeside != nullptr)
         {
@@ -842,6 +846,10 @@ namespace editor
         }
         dropGone();
         mpWorld->noteChange();
+        if (mOnChange != nullptr)
+        {
+            mOnChange(isUndone ? findPlayChanges(*mpWorld, pStep->after, pStep->before) : findPlayChanges(*mpWorld, pStep->before, pStep->after));
+        }
         CORE_ASSERT(!pStep->name.empty());
         return pStep->name;
     }

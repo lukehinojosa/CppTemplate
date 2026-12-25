@@ -1,27 +1,25 @@
-#include "PlayParts.h"
+#include "objects/HandChange.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <utility>
 
 #include <core/Assert.h>
 
-#include "editor/Address.h"
-
-namespace editor
+namespace objects
 {
     using core::Data;
-    using objects::GameObject;
-    using objects::Id;
-    using objects::World;
 
     namespace
     {
-        using Kind = PlayChange::Kind;
+        using Kind = HandChange::Kind;
+        constexpr const char* ON = "on";
+        constexpr std::array<const char*, 6> KINDS = { "value", "added", "removed", "moved", "component added", "component removed" }; // In their order
 
-        objects::Component* findComponentOf(const GameObject& object, Id id)
+        Component* findComponentOf(const GameObject& object, Id id)
         {
-            for (const std::unique_ptr<objects::Component>& pComponent : object.getComponents())
+            for (const std::unique_ptr<Component>& pComponent : object.getComponents())
             {
                 CORE_ASSERT(pComponent != nullptr);
                 if (pComponent->getId() == id)
@@ -40,11 +38,11 @@ namespace editor
         }
 
         // What it's a value of, or null
-        objects::Object* findSubject(const World& world, const PlayChange& change)
+        Object* findSubject(const World& world, const HandChange& change)
         {
             GameObject* pObject = findObject(world, change.object);
             CORE_ASSERT(!change.object.isNone());
-            return pObject == nullptr || change.component.isNone() ? static_cast<objects::Object*>(pObject) : findComponentOf(*pObject, change.component);
+            return pObject == nullptr || change.component.isNone() ? static_cast<Object*>(pObject) : findComponentOf(*pObject, change.component);
         }
 
         // Whether it, or any in a list, stands for something that isn't there
@@ -53,7 +51,7 @@ namespace editor
             const World* pGlobal = world.getGlobal();
             const auto isLost = [&world, pGlobal](const Data& one)
             {
-                const Id id = objects::readId(one.getText());
+                const Id id = readId(one.getText());
                 return !id.isNone() && world.find(id) == nullptr && (pGlobal == nullptr || pGlobal->find(id) == nullptr);
             };
             CORE_ASSERT(pGlobal != &world);
@@ -86,7 +84,7 @@ namespace editor
             world.readPrefabs();
         }
 
-        void moveKept(World& world, GameObject& object, const PlayChange& change)
+        void moveKept(World& world, GameObject& object, const HandChange& change)
         {
             const bool isMoved = world.move(object, findObject(world, change.parent), World::Keep::WORLD_PLACE, change.place);
             CORE_ASSERT(isMoved);
@@ -109,6 +107,100 @@ namespace editor
         }
     }
 
+    Properties listValues(Object& object)
+    {
+        Properties values;
+        if (object.getType() != GameObject::TYPE)
+        {
+            Component& component = static_cast<Component&>(object);
+            const auto read = [&component]() { return core::Data(component.isOn()); };
+            const auto write = [&component](const core::Data& data) { component.setOn(data.getFlag(component.isOn())); };
+            values.add({ .name = ON, .kind = Property::Kind::FLAG, .hints = { .help = "Off, it does nothing and isn't drawn" }, .read = read, .write = write });
+        }
+        object.visit(values);
+        CORE_ASSERT(object.getType().empty() == false);
+        return values;
+    }
+
+    void setValues(Object& object, const core::Data& values)
+    {
+        CORE_ASSERT(values.isGroup());
+        if (object.getType() != GameObject::TYPE && values.has(ON))
+        {
+            Component& component = static_cast<Component&>(object);
+            component.setOn(values.get(ON).getFlag(component.isOn()));
+        }
+        object.load(values);
+        object.getWorld().noteChange();
+    }
+
+    Data writeChange(const HandChange& change)
+    {
+        CORE_ASSERT((std::size_t)change.kind < KINDS.size());
+        CORE_ASSERT(!change.object.isNone());
+        Data data = Data::makeGroup();
+        data.set("kind", KINDS[(std::size_t)change.kind]);
+        data.set("object", writeId(change.object));
+        data.set("component", writeId(change.component));
+        data.set("value", change.value);
+        data.set("data", change.data);
+        data.set("parent", writeId(change.parent));
+        data.set("place", (std::int64_t)change.place);
+        data.set("elsewhere", change.isElsewhere);
+        data.set("placed", change.isPlaced);
+        Data parts = Data::makeList();
+        for (const bool isSet : change.parts)
+        {
+            parts.add(isSet);
+        }
+        data.set("parts", std::move(parts));
+        Data states = Data::makeList();
+        for (const ObjectState& state : change.states)
+        {
+            Data one = Data::makeGroup();
+            one.set("place", (std::int64_t)state.place);
+            one.set("data", state.data);
+            states.add(std::move(one));
+        }
+        data.set("states", std::move(states));
+        return data;
+    }
+
+    HandChange readChange(const Data& data)
+    {
+        HandChange change;
+        const auto it = std::find(KINDS.begin(), KINDS.end(), data.get("kind").getText());
+        if (it == KINDS.end())
+        {
+            return change;
+        }
+        change.kind = (Kind)(it - KINDS.begin());
+        change.object = readId(data.get("object").getText());
+        change.component = readId(data.get("component").getText());
+        change.value = data.get("value").getText();
+        change.data = data.get("data");
+        change.parent = readId(data.get("parent").getText());
+        change.place = (std::size_t)data.get("place").getWhole();
+        change.isElsewhere = data.get("elsewhere").getFlag();
+        change.isPlaced = data.get("placed").getFlag();
+        const Data& parts = data.get("parts");
+        for (std::size_t i = 0; i < parts.getCount(); i++)
+        {
+            change.parts.push_back(parts.at(i).getFlag());
+        }
+        const Data& states = data.get("states");
+        for (std::size_t i = 0; i < states.getCount(); i++)
+        {
+            const Data& one = states.at(i).get("data");
+            change.states.push_back({ readId(one.get("id").getText()), one, (std::size_t)states.at(i).get("place").getWhole() });
+        }
+        const bool isWhole = change.kind == Kind::VALUE ? !change.value.empty() && !change.data.isNothing() : change.kind != Kind::ADDED || !change.states.empty();
+        change.object = isWhole ? change.object : Id();
+        CORE_ASSERT(change.parts.size() == parts.getCount());
+        CORE_ASSERT(change.states.size() == states.getCount());
+        return change;
+    }
+
     bool isPlaceName(std::string_view name)
     {
         return std::find(PLACE_NAMES.begin(), PLACE_NAMES.end(), name) != PLACE_NAMES.end();
@@ -116,13 +208,13 @@ namespace editor
 
     GameObject* findObject(const World& world, Id id)
     {
-        objects::Object* pFound = !id.isNone() ? world.find(id) : nullptr;
+        Object* pFound = !id.isNone() ? world.find(id) : nullptr;
         return pFound != nullptr ? pFound->as<GameObject>() : nullptr;
     }
 
     Id getParent(const ObjectState& state)
     {
-        return objects::readId(state.data.get("parent").getText());
+        return readId(state.data.get("parent").getText());
     }
 
     std::size_t findEntry(const Data& components, const std::string& id)
@@ -145,7 +237,7 @@ namespace editor
         return std::abs(after - before) <= least;
     }
 
-    Data mergeParts(const Data& now, const PlayChange& change)
+    Data mergeParts(const Data& now, const HandChange& change)
     {
         if (change.parts.empty() || now.getCount() != change.parts.size())
         {
@@ -160,7 +252,7 @@ namespace editor
         return merged;
     }
 
-    void changeComponent(Data& component, const PlayChange& change)
+    void changeComponent(Data& component, const HandChange& change)
     {
         CORE_ASSERT(!change.value.empty());
         CORE_ASSERT(component.isGroup());
@@ -173,7 +265,7 @@ namespace editor
         values.set(change.value, mergeParts(values.get(change.value), change));
     }
 
-    void changeState(ObjectState& state, const PlayChange& change)
+    void changeState(ObjectState& state, const HandChange& change)
     {
         CORE_ASSERT(state.id == change.object);
         if (change.kind == Kind::VALUE && change.component.isNone())
@@ -187,7 +279,7 @@ namespace editor
             state.data.remove("parent");
             if (!change.parent.isNone())
             {
-                state.data.set("parent", objects::writeId(change.parent));
+                state.data.set("parent", writeId(change.parent));
             }
             for (const char* pName : PLACE_NAMES)
             {
@@ -199,7 +291,7 @@ namespace editor
             return;
         }
         const Data& before = state.data.get("components");
-        const std::size_t which = findEntry(before, objects::writeId(change.component));
+        const std::size_t which = findEntry(before, writeId(change.component));
         Data components = Data::makeList();
         for (std::size_t i = 0; i < before.getCount(); i++)
         {
@@ -221,27 +313,27 @@ namespace editor
         CORE_ASSERT(state.data.get("components").isList());
     }
 
-    Data readKeptValue(const World& world, const PlayChange& change)
+    Data readKeptValue(const World& world, const HandChange& change)
     {
-        objects::Object* pSubject = findSubject(world, change);
+        Object* pSubject = findSubject(world, change);
         CORE_ASSERT(change.kind == Kind::VALUE);
         if (pSubject == nullptr)
         {
             return {};
         }
-        const objects::Properties values = listValues(*pSubject);
-        const auto it = std::find_if(values.getAll().begin(), values.getAll().end(), [&change](const objects::Property& property) { return property.name == change.value; });
+        const Properties values = listValues(*pSubject);
+        const auto it = std::find_if(values.getAll().begin(), values.getAll().end(), [&change](const Property& property) { return property.name == change.value; });
         return it != values.getAll().end() ? it->read() : Data();
     }
 
-    Data findKeptValue(const World& world, const PlayChange& change)
+    Data findKeptValue(const World& world, const HandChange& change)
     {
         CORE_ASSERT(change.kind == Kind::VALUE);
         CORE_ASSERT(!change.data.isNothing());
         return mergeParts(readKeptValue(world, change), change);
     }
 
-    bool isKept(const World& world, const PlayChange& change)
+    bool isKept(const World& world, const HandChange& change)
     {
         const GameObject* pObject = findObject(world, change.object);
         const auto isThere = [&world](const ObjectState& state) { return findObject(world, state.id) != nullptr; };
@@ -265,7 +357,7 @@ namespace editor
         return findKeepProblem(world, change).empty() && now.write(false) == mergeParts(now, change).write(false);
     }
 
-    bool isStillBefore(const World& world, const PlayChange& change)
+    bool isStillBefore(const World& world, const HandChange& change)
     {
         if (change.kind != Kind::VALUE)
         {
@@ -288,7 +380,7 @@ namespace editor
         return isSame;
     }
 
-    std::string findKeepProblem(const World& world, const PlayChange& change)
+    std::string findKeepProblem(const World& world, const HandChange& change)
     {
         const GameObject* pObject = findObject(world, change.object);
         CORE_ASSERT(!change.object.isNone());
@@ -320,7 +412,7 @@ namespace editor
         return change.kind == Kind::VALUE && pointsNowhere(world, change.data) ? "it stands for something that isn't in the scene" : std::string();
     }
 
-    void keepChange(World& world, const PlayChange& change)
+    void keepChange(World& world, const HandChange& change)
     {
         CORE_ASSERT(findKeepProblem(world, change).empty());
         if (change.kind == Kind::ADDED)

@@ -58,6 +58,11 @@ namespace engine::platform
     // while it's being made, and the app's own storage on Android
     const std::string& writableFolder();
 
+    // Where other programs can leave files for it, ending in a slash. The same folder, unless the start of an Android app has
+    // said otherwise.
+    const std::string& sharedFolder();
+    void setSharedFolder(const std::string& folder);
+
     [[nodiscard]] bool saveText(const std::string& name, const std::string& text);
     std::string loadText(const std::string& name);
     void removeText(const std::string& name);

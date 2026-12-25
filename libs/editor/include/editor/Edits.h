@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <core/Data.h>
@@ -86,6 +87,9 @@ namespace editor
         void letGo() { mHistory.close(); }
         // For the world of a game that plays: its history also has what each step did, to keep some of it later
         void setForPlay() { mIsForPlay = true; }
+        // Hears of each change that's made by hand there, undone or done again, as what it does to the objects
+        using ChangeListener = std::function<void(const std::vector<PlayChange>&)>;
+        void setOnChange(ChangeListener onChange) { mOnChange = std::move(onChange); }
         // The last of the game's moments that was kept, which what's changed from now on comes after
         void setMoment(std::uint64_t number) { mMoment = number; }
         // Once the game is back at a moment: does what was changed by hand since, wherever the game hasn't come to differ
@@ -149,6 +153,7 @@ namespace editor
         std::string mShownProblem; // Why it can't be added
         objects::Id mShown{};
         std::uint64_t mMoment = 0;
+        ChangeListener mOnChange;
         bool mIsForPlay = false;
     };
 

@@ -162,6 +162,10 @@ namespace editor
 
     Outcome Editor::captureGame(const core::Data& given)
     {
+        if (mPlayer.isRemote())
+        {
+            return Outcome::failure("the game that it's connected to draws only on its own screen; \"capture scene\" shows its objects");
+        }
         if (mPlayer.getGame().getPicture().id == 0)
         {
             return Outcome::failure("the game hasn't drawn anything yet; \"play start\" starts it");

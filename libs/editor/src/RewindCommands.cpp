@@ -14,7 +14,7 @@ namespace editor
     {
         using Outcome = core::Result<core::Data>;
 
-        constexpr const char* CANNOT = "there's nothing to go back to: only a game whose scene is made of objects, and that has moved on, can be rewound";
+        constexpr const char* CANNOT = "there's nothing to go back to: only a game whose scene is made of objects, that has moved on and that plays in the editor itself, can be rewound";
         constexpr std::int64_t MOST_BACK = 100000;
 
         core::Data writeSeconds(double seconds)

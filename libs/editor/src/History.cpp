@@ -9,12 +9,6 @@ namespace editor
 {
     namespace
     {
-        objects::GameObject* findObject(const objects::World& world, objects::Id id)
-        {
-            objects::Object* pFound = world.find(id);
-            return pFound != nullptr ? pFound->as<objects::GameObject>() : nullptr;
-        }
-
         bool has(const History::States& states, objects::Id id)
         {
             return std::any_of(states.begin(), states.end(), [id](const History::State& state) { return state.id == id; });

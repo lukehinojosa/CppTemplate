@@ -75,7 +75,7 @@ namespace editor
     {
         std::vector<ShownValue> all;
         const objects::World* pWorld = findValueWorld();
-        const core::Data& saved = getSaved().getAll();
+        const core::Data saved = !mPlayer.isRemote() ? getSaved().getAll() : core::Data::makeGroup(); // What it has saved is with the game
         for (objects::NamedValue& value : pWorld != nullptr ? pWorld->listValues() : std::vector<objects::NamedValue>())
         {
             const std::string name(value.property.name);
@@ -131,10 +131,16 @@ namespace editor
             return Outcome::failure("nothing here publishes " + name + ", so there's no telling what it can be");
         }
         const objects::Property property = it->published.has_value() ? it->published->property : objects::Property{ .name = it->name, .kind = *kind };
-        const Outcome read = objects::readTyped(property, text, it->published.has_value() ? it->published->pOwner->getWorld() : mScene.getWorld());
+        Outcome read = objects::readTyped(property, text, it->published.has_value() ? it->published->pOwner->getWorld() : mScene.getWorld());
         if (!read.isOk())
         {
             return Outcome::failure(name + " " + read.getError());
+        }
+        if (mPlayer.isRemote() && it->published.has_value())
+        {
+            mPlayer.getRemote().setValue(name, read.getValue());
+            it->published->property.write(read.getValue());
+            return read;
         }
         if (isPlaying && it->published.has_value())
         {

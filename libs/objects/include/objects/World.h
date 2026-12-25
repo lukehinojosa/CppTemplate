@@ -112,6 +112,8 @@ namespace objects
         [[nodiscard]] core::Result<bool> loadFile(const std::string& path);
         // The one it was read from last, or empty
         const std::string& getFile() const { return mFile; }
+        // For one that's filled some other way, such as from a game that runs somewhere else
+        void setFile(const std::string& path) { mFile = path; }
         // One of them, with its components but not what's inside it
         static core::Data describe(GameObject& object);
         // Makes one from that, or puts the one with that Id back to how it was then

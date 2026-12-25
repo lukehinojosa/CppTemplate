@@ -60,7 +60,11 @@ namespace editor
         {
             data.set("rewind", describeRewind());
         }
-        data.set("scene", mPlayer.isPlaying() ? mPlayer.getGame().getSceneName() : std::string());
+        data.set("scene", mPlayer.isPlaying() ? mPlayer.getSceneName() : std::string());
+        if (mPlayer.isRemote())
+        {
+            data.set("connected", describeConnection());
+        }
         data.set("open", mScene.getPath());
         data.set("global", mGlobal.getPath());
         data.set("saved", isAllSaved());
@@ -77,14 +81,20 @@ namespace editor
         {
             return;
         }
+        prepareToPlay();
+        mPlayer.start();
+        CORE_ASSERT(mPlayer.isPlaying());
+    }
+
+    void Editor::prepareToPlay()
+    {
+        CORE_ASSERT(!mPlayer.isPlaying());
         followPlayed(); // As it may only just have stopped
         mPlayChanges.clear();
         mScene.keepCopy(); // As the game might crash, and the editor with it
         mScene.lend(true);
         mGlobal.keepCopy();
         mGlobal.lend(true);
-        mPlayer.start();
-        CORE_ASSERT(mPlayer.isPlaying());
     }
 
     void Editor::addProjectCommands()
@@ -149,7 +159,7 @@ namespace editor
                         .arguments = { { "paused", "whether to hold it after its first frame", false, Argument::Kind::FLAG } },
                         .finish = finishStart,
                         .canRun = canPlay });
-        mCommands.add({ .name = "play stop", .help = "Stops the game", .run = stop, .canRun = isPlaying });
+        mCommands.add({ .name = "play stop", .help = "Stops the game, or lets go of the one it's connected to, which carries on by itself", .run = stop, .canRun = isPlaying });
         mCommands.add({ .name = "play toggle",
                         .help = "Starts the game, or stops it",
                         .run = toggle,
@@ -160,6 +170,7 @@ namespace editor
                         .isOn = isPlaying });
         addPauseCommands();
         addRewindCommands();
+        addConnectCommands();
         CORE_ASSERT(mCommands.find("play start") != nullptr);
         CORE_ASSERT(mCommands.find("play step") != nullptr);
     }

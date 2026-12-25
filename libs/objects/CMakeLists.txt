@@ -15,6 +15,7 @@ add_library(objects STATIC
     src/Element.cpp
     src/GameObject.cpp
     src/GlobalScene.cpp
+    src/HandChange.cpp
     src/Language.cpp
     src/Level.cpp
     src/Object.cpp

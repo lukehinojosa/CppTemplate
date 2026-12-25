@@ -91,6 +91,11 @@ namespace engine
         return GetApplicationDirectory();
     }
 
+    std::string getSharedFolder()
+    {
+        return platform::sharedFolder();
+    }
+
     std::string findBeside(const std::string& path, const std::string& name)
     {
         return (std::filesystem::path(path).parent_path() / name).lexically_normal().generic_string();

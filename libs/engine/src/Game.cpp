@@ -136,6 +136,10 @@ namespace engine
             TraceLog(LOG_INFO, "GAME: carrying on without VR");
         }
         onInit();
+        if (mConfig.editorLink && !mIsHosted && getGameWatcher() != nullptr)
+        {
+            mpRunning = std::make_unique<RunningGame>(*this);
+        }
         if (mConfig.frameLog && !core::IS_WEB)
         {
             mProfiler.start(platform::writableFolder() + "frame_log.txt", mConfig.fixedHz);
@@ -278,13 +282,35 @@ namespace engine
             return;
         }
 
+        GameWatcher* pWatcher = mpRunning != nullptr ? getGameWatcher() : nullptr;
+        if (pWatcher != nullptr)
+        {
+            pWatcher->onFrame(*mpRunning);
+        }
+        const GameFlow flow = pWatcher != nullptr ? mpRunning->takeFlow() : GameFlow::RUN;
         mProfiler.beginFrame();
-        keepNear();
+        if (flow != GameFlow::HOLD)
+        {
+            keepNear();
+        }
         // Clamped so a breakpoint or a dragged window doesn't trigger hundreds of catch-up steps
-        const double frameDt = std::min(beginHeadsetFrame(), MAX_FRAME_SECONDS);
+        const double passed = std::min(beginHeadsetFrame(), MAX_FRAME_SECONDS);
+        const double frameDt = flow == GameFlow::RUN ? passed : flow == GameFlow::STEP ? getFixedDt() : 0.0;
         mProfiler.lap("headset");
-        const int steps = advance(frameDt);
+        if (pWatcher != nullptr)
+        {
+            mpRunning->beginFrame(passed);
+        }
+        const int steps = flow != GameFlow::HOLD ? advance(frameDt) : 0;
+        if (flow == GameFlow::HOLD)
+        {
+            hold();
+        }
         render(frameDt);
+        if (pWatcher != nullptr)
+        {
+            mpRunning->endFrame();
+        }
         mHeadset.endFrame();
         EndDrawing();
         mProfiler.lap("present");
@@ -292,6 +318,17 @@ namespace engine
         static const std::string NO_SCENE;
         const Scene* pScene = mScenes.getCurrent();
         mProfiler.endFrame(steps, pScene != nullptr ? pScene->getName() : NO_SCENE);
+    }
+
+    void Game::hold()
+    {
+        CORE_ASSERT(IsWindowReady());
+        double unused = 0.0;
+        if (mGpuTimer.isAvailable())
+        {
+            (void)readGpuTime(unused); // Or there'd soon be none left to time with
+        }
+        CORE_ASSERT(unused >= 0.0);
     }
 
     int Game::advance(double frameDt)
@@ -1109,6 +1146,11 @@ namespace engine
     {
         CORE_ASSERT(IsWindowReady());
         CORE_ASSERT(!mOwnsEventSystem || core::EventSystem::getInstance() != nullptr);
+        if (mpRunning != nullptr && getGameWatcher() != nullptr)
+        {
+            getGameWatcher()->onEnd();
+        }
+        mpRunning.reset();
         mProfiler.stop();
         live::stop();
         onShutdown();

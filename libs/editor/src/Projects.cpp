@@ -35,6 +35,7 @@ namespace editor
         workplace.code = data.get("code").getText();
         workplace.cmake = data.get("cmake").getText();
         workplace.ninja = data.get("ninja").getText();
+        workplace.python = data.get("python").getText();
         const core::Data& variables = data.get("variables");
         for (std::size_t i = 0; i < variables.getCount(); i++)
         {

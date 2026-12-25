@@ -10,6 +10,13 @@ namespace engine
     // Makes the game that main() asked for, from the same settings each time
     using GameMaker = std::function<std::unique_ptr<Game>()>;
 
+    enum class GameFlow
+    {
+        RUN,
+        HOLD, // Drawn again just as it is
+        STEP // One fixed step
+    };
+
     // Something that runs games inside itself in place of the window they'd have, as the editor does. See HostedGame.
     class GameHost
     {

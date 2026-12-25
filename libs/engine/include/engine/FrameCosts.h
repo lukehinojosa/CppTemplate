@@ -46,6 +46,8 @@ namespace engine
         // The card is a few frames behind, so its times come by themselves. The parts are numbered as they were split.
         void addGraphics(double seconds, std::span<const double> parts);
         void forget();
+        // What another program measured, in place of what's here
+        void show(Summary summary, History processor, History graphics);
 
         const Summary& getSummary() const { return mSummary; }
         const History& getProcessorHistory() const { return mProcessorHistory; }

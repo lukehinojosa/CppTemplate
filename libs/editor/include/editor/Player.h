@@ -2,14 +2,17 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 #include <engine/GameHost.h>
 #include <engine/HostedGame.h>
 #include <objects/Rewinder.h>
+#include <remote/RemoteGame.h>
 
 namespace editor
 {
-    // Starts, pauses, steps and stops the game. Each start runs its main() again, so it has the newest settings.
+    // Starts, pauses, steps and stops the game. Each start runs its main() again, so it has the newest settings. Or it stands
+    // for a game that runs by itself, such as in a headset, once connected to one.
     class Player
     {
     public:
@@ -29,11 +32,20 @@ namespace editor
         void close();
 
         void start();
+        // Or lets go of the one it's connected to, which carries on by itself
         void stop();
+        // Waits for a game that runs by itself, in place of starting one. False when nothing can listen here.
+        [[nodiscard]] bool connect();
+        // Whether it's that, connected or still waiting for it
+        [[nodiscard]] bool isRemote() const { return mIsRemote; }
+        remote::RemoteGame& getRemote() { return mRemote; }
+        const remote::RemoteGame& getRemote() const { return mRemote; }
+        // What was done by hand to the game's objects, for one that runs by itself to do as well
+        void tellChanges(bool isGlobal, const std::vector<objects::HandChange>& changes);
         void setPaused(bool isPaused);
         // So many fixed steps, one a frame, leaving it paused
         void step(int count = 1);
-        [[nodiscard]] bool isStepping() const { return mStepsDue > 0; }
+        [[nodiscard]] bool isStepping() const { return mIsRemote ? mRemote.isBusy() : mStepsDue > 0; }
         void setMuted(bool isMuted);
 
         // Whether the scene that's playing is made of objects, and some of what they did is kept
@@ -44,8 +56,10 @@ namespace editor
         void rewindBy(int moments);
         const objects::Rewinder& getRewinder() const { return mRewinder; }
 
-        // Whether to work out where each frame's time goes, for HostedGame::getCosts(). Only while the game plays.
-        void setMeasuring(bool isMeasuring) { mGame.setMeasuring(isMeasuring && isPlaying() && !mIsPreview); }
+        // Whether to work out where each frame's time goes, for getCosts(). Only while the game plays.
+        void setMeasuring(bool isMeasuring);
+        [[nodiscard]] bool isMeasuring() const { return mIsRemote ? mRemote.isMeasuring() : mGame.isMeasuring(); }
+        const engine::FrameCosts& getCosts() const { return mIsRemote ? mRemote.getCosts() : mGame.getCosts(); }
 
         // What to show while nothing plays, or null for nothing
         void setPreview(engine::GameMaker makePreview);
@@ -60,14 +74,18 @@ namespace editor
         [[nodiscard]] bool isPlaying() const { return mState != State::STOPPED; }
         [[nodiscard]] bool isPaused() const { return mState == State::PAUSED; }
         [[nodiscard]] bool isMuted() const { return mIsMuted; }
+        // The one that runs here, which has nothing to show for one that runs by itself
         const engine::HostedGame& getGame() const { return mGame; }
+        // Empty when it isn't using scenes
+        std::string getSceneName() const { return mIsRemote ? mRemote.getStatus().scene : mGame.getSceneName(); }
         // Of the scene that's playing, or null
-        objects::World* getWorld() const { return mIsPreview ? nullptr : mGame.getWorld(); }
+        objects::World* getWorld() const { return mIsRemote ? mRemote.getWorld() : mIsPreview ? nullptr : mGame.getWorld(); }
         // Of what's there in every scene, or null
-        objects::World* getGlobalWorld() const { return mIsPreview ? nullptr : mGame.getGlobalWorld(); }
+        objects::World* getGlobalWorld() const { return mIsRemote ? mRemote.getGlobalWorld() : mIsPreview ? nullptr : mGame.getGlobalWorld(); }
 
     private:
         void updatePreview(const engine::GameArea& area);
+        void updateRemote();
         void stopPreview();
         void keepMoment(engine::GameFlow flow);
         void prepareRewind();
@@ -75,6 +93,7 @@ namespace editor
         GameFinder mFindGame;
         engine::GameMaker mMakePreview;
         engine::HostedGame mGame;
+        remote::RemoteGame mRemote;
         objects::Rewinder mRewinder;
         State mState = State::STOPPED;
         int mFramesToStart = 0;
@@ -84,6 +103,7 @@ namespace editor
         bool mIsPreview = false; // Whether that's what is hosted
         bool mStartsPaused = false;
         bool mIsMuted = false;
+        bool mIsRemote = false;
     };
 
     // Such as "Paused"

@@ -2,7 +2,7 @@
 add_library(editor_connection STATIC src/Connection.cpp src/Git.cpp src/PlainText.cpp)
 target_sources(editor_connection PRIVATE $<IF:$<BOOL:${WIN32}>,src/LaunchWindows.cpp,src/LaunchSdl.cpp>)
 target_include_directories(editor_connection PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(editor_connection PUBLIC core net_sockets PRIVATE SDL3::SDL3)
+target_link_libraries(editor_connection PUBLIC core remote_wire PRIVATE SDL3::SDL3)
 template_set_warnings(editor_connection)
 
 # The editor that games can be run and looked into with. The games' own programs have none of it.
@@ -18,6 +18,7 @@ add_library(editor_parts STATIC
     src/CommandWords.cpp
     src/ConflictCommands.cpp
     src/ConflictsWindow.cpp
+    src/ConnectCommands.cpp
     src/ConsoleWindow.cpp
     src/CostsWindow.cpp
     src/DefaultLayout.cpp
@@ -31,6 +32,7 @@ add_library(editor_parts STATIC
     src/EditorRequests.cpp
     src/Files.cpp
     src/GameCode.cpp
+    src/GameLink.cpp
     src/GameWindow.cpp
     src/Handles.cpp
     src/GlobalCommands.cpp
@@ -53,7 +55,6 @@ add_library(editor_parts STATIC
     src/PlayChangeCommands.cpp
     src/PlayChanges.cpp
     src/PlayChangesWindow.cpp
-    src/PlayParts.cpp
     src/Player.cpp
     src/PrefabCommands.cpp
     src/ProjectActions.cpp
@@ -91,13 +92,13 @@ add_library(editor_parts STATIC
 )
 target_include_directories(editor_parts PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_include_directories(editor_parts SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/libs/vendor/rlImGui/extras) # The names of icons
-target_link_libraries(editor_parts PUBLIC engine objects editor_connection)
+target_link_libraries(editor_parts PUBLIC engine objects remote editor_connection)
 template_set_warnings(editor_parts)
 template_precompile(editor_parts)
 
 # Every library in one that's loaded once, so the editor and the game it has open share the same engine, window and log.
 # It's put together from what was compiled for the games' own programs, so nothing is compiled twice.
-set(shared core_assert core ai acoustics cyclone cyclone2d synth ui creatures creatures2d renderer raylib imgui rlImGui engine scene_files objects editor_connection editor_parts)
+set(shared core_assert core ai acoustics cyclone cyclone2d synth ui creatures creatures2d renderer raylib imgui rlImGui engine scene_files objects remote_wire remote editor_connection editor_parts)
 foreach(library net_sockets net_relay gpu video)
     if(TARGET ${library})
         list(APPEND shared ${library})
@@ -174,6 +175,11 @@ set(code_program "${TEMPLATE_CODE_PROGRAM}")
 if(NOT code_program)
     set(code_program "")
 endif()
+find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+set(python "")
+if(Python3_Interpreter_FOUND)
+    set(python "${Python3_EXECUTABLE}")
+endif()
 file(GENERATE OUTPUT "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/editor.json" CONTENT "{
   \"folder\": \"${CMAKE_SOURCE_DIR}\",
   \"build\": \"${CMAKE_BINARY_DIR}\",
@@ -185,6 +191,7 @@ file(GENERATE OUTPUT "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/editor.json" CONTENT "{
   \"code\": \"${code_program}\",
   \"cmake\": \"${CMAKE_COMMAND}\",
   \"ninja\": \"${CMAKE_MAKE_PROGRAM}\",
+  \"python\": \"${python}\",
   \"variables\": {
 ${variables}  }
 }

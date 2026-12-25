@@ -5,6 +5,7 @@
     python tools/android.py --check         only reports which are missing
     python tools/android.py run <game.apk>  installs it on the connected device, starts it and shows its log
     python tools/android.py resume <game.apk>  leaves the game and comes back a few times, and reports any crash
+    python tools/android.py link --game <game> --door <file>  what the editor runs to reach a game on the device
     python tools/android.py unlock          opens a window to draw a Quest's unlock pattern in
 
 The android preset's build runs "package" itself, which makes <game>.apk beside the game's library. Android Studio
@@ -13,6 +14,7 @@ places, including those Android Studio and Visual Studio use.
 """
 import argparse
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -468,6 +470,55 @@ def find_unlocked_device():
     return adb
 
 
+def find_game(adb, game):
+    """The installed app that a target of the build was made into, whatever its ID starts with."""
+    lines = run(adb, "shell", "pm", "list", "packages").splitlines()
+    packages = [line.removeprefix("package:").strip() for line in lines if line.strip().endswith("." + game)]
+    if not packages:
+        sys.exit(f"{game} isn't installed on the device. Build it with the android-vulkan or android-opengl preset, then run "
+                 f"python tools/android.py run on its .apk.")
+    return packages[0]
+
+
+def door_folder(package):
+    return f"/sdcard/Android/data/{package}/files"  # What Android's getExternalFilesDir() gives the game
+
+
+def link(args):
+    """Lets a game on the device reach a port of this computer, and tells it so, starting it if it isn't running."""
+    adb = find_device()
+    package = find_game(adb, args.game)
+    door = Path(args.door)
+    asked = json.loads(door.read_text(encoding="utf8"))
+    port = run(adb, "reverse", "tcp:0", f"tcp:{asked['port']}").strip()
+    if not port.isdigit():
+        sys.exit("The device's software is too old to reach this computer over its cable.")
+    door.write_text(json.dumps({**asked, "device": f"tcp:{port}"}), encoding="utf8")  # For unlink()
+    with tempfile.TemporaryDirectory() as folder:
+        told = Path(folder) / door.name
+        told.write_text(json.dumps({"port": int(port), "key": asked["key"]}), encoding="utf8")
+        run(adb, "shell", "mkdir", "-p", door_folder(package))
+        run(adb, "push", told, f"{door_folder(package)}/{door.name}")
+    if find_process(adb, package):
+        print(f"{args.game} is running on the device")
+        return
+    if is_locked(adb):
+        sys.exit("The device is locked, and a headset starts nothing while it is, so unlock it first.")
+    start(adb, package)
+    print(f"Started {args.game} on the device")
+
+
+def unlink(args):
+    """Takes back what link() did. The device may have gone meanwhile, and then so has most of that."""
+    door = Path(args.door)
+    device = json.loads(door.read_text(encoding="utf8")).get("device") if door.exists() else None
+    door.unlink(missing_ok=True)
+    adb = find_adb()
+    if device and adb is not None and connected_devices(adb):
+        subprocess.run([str(adb), "reverse", "--remove", device], capture_output=True)
+        subprocess.run([str(adb), "shell", "rm", "-f", f"{door_folder(find_game(adb, args.game))}/{door.name}"], capture_output=True)
+
+
 def run_on_device(args):
     adb = find_unlocked_device()
     package = install(adb, args.apk)
@@ -546,6 +597,10 @@ def main():
     install = commands.add_parser("run", help="install an app on the connected device and start it")
     install.add_argument("apk")
     install.add_argument("--no-log", action="store_true", help="don't show its log afterwards")
+    for name, what in (("link", "let a game on the device reach the editor, which runs this itself"), ("unlink", "take that back")):
+        linking = commands.add_parser(name, help=what)
+        linking.add_argument("--game", required=True, help="its target in the build, such as yard")
+        linking.add_argument("--door", required=True, help="the file that says where the editor listens")
     resume = commands.add_parser("resume", help="install an app, then leave it and come back a few times to see if it crashes")
     resume.add_argument("apk")
     resume.add_argument("--times", type=int, default=3)
@@ -558,6 +613,10 @@ def main():
         run_on_device(args)
     elif args.command == "resume":
         test_resuming(args)
+    elif args.command == "link":
+        link(args)
+    elif args.command == "unlink":
+        unlink(args)
     elif args.command == "unlock":
         unlock()
     elif args.check or args.get_tools:

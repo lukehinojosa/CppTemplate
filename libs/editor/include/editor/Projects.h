@@ -33,6 +33,7 @@ namespace editor
         std::string code; // Such as CLion or Visual Studio Code, or empty when neither was found
         std::string cmake;
         std::string ninja{}; // Which CMake builds with
+        std::string python{}; // What reaches headsets and phones, or empty when it wasn't found
         std::vector<engine::ChildProgram::Variable> variables; // What the compiler needs in its environment
     };
 

@@ -12,7 +12,6 @@ namespace editor
     namespace
     {
         constexpr std::array<std::string_view, 3> AXES = { ".x", ".y", ".z" };
-        constexpr const char* ON = "on";
 
         // Everything a value can be asked for by, for when it's mistyped
         std::string listNames(objects::Object& object)
@@ -25,33 +24,6 @@ namespace editor
             }
             return names.empty() ? "nothing" : names;
         }
-    }
-
-    objects::Properties listValues(objects::Object& object)
-    {
-        objects::Properties values;
-        if (object.getType() != objects::GameObject::TYPE)
-        {
-            objects::Component& component = static_cast<objects::Component&>(object);
-            const auto read = [&component]() { return core::Data(component.isOn()); };
-            const auto write = [&component](const core::Data& data) { component.setOn(data.getFlag(component.isOn())); };
-            values.add({ .name = ON, .kind = objects::Property::Kind::FLAG, .hints = { .help = "Off, it does nothing and isn't drawn" }, .read = read, .write = write });
-        }
-        object.visit(values);
-        CORE_ASSERT(object.getType().empty() == false);
-        return values;
-    }
-
-    void setValues(objects::Object& object, const core::Data& values)
-    {
-        CORE_ASSERT(values.isGroup());
-        if (object.getType() != objects::GameObject::TYPE && values.has(ON))
-        {
-            objects::Component& component = static_cast<objects::Component&>(object);
-            component.setOn(values.get(ON).getFlag(component.isOn()));
-        }
-        object.load(values);
-        object.getWorld().noteChange();
     }
 
     objects::Component* findComponent(const objects::GameObject& object, std::string_view name)

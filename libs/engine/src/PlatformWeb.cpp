@@ -254,6 +254,16 @@ namespace engine::platform
         return FOLDER;
     }
 
+    const std::string& sharedFolder()
+    {
+        return writableFolder();
+    }
+
+    void setSharedFolder(const std::string& folder)
+    {
+        CORE_ASSERT(!folder.empty()); // There's no other in a browser
+    }
+
     bool saveText(const std::string& name, const std::string& text)
     {
         return jsSaveText(name.c_str(), text.c_str()) != 0;

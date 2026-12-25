@@ -7,13 +7,16 @@
 
 #include <core/Assert.h>
 
-#include "PlayParts.h"
-
 // What someone changed in a game while it played, told apart from what the game did
 namespace editor
 {
     using core::Data;
+    using objects::findEntry;
     using objects::Id;
+    using objects::isPlaceName;
+    using objects::isSamePart;
+    using objects::OTHER_NAMES;
+    using objects::PLACE_NAMES;
     using objects::World;
 
     namespace

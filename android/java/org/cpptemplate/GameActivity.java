@@ -26,7 +26,7 @@ public class GameActivity extends SDLActivity
     private static final String TAG = "CppTemplate";
     private static final String FOLDER = "game"; // Its name in the app and in the app's storage
 
-    private static native void nativeEnterFolder(String path);
+    private static native void nativeEnterFolder(String path, String shared);
 
     @Override
     protected String[] getLibraries()
@@ -81,7 +81,8 @@ public class GameActivity extends SDLActivity
         {
             Log.e(TAG, "Couldn't copy out the game's files: " + e);
         }
-        nativeEnterFolder(folder.getAbsolutePath());
+        File shared = getExternalFilesDir(null); // Which makes it, if it isn't there
+        nativeEnterFolder(folder.getAbsolutePath(), shared != null ? shared.getAbsolutePath() : null);
         super.main();
     }
 

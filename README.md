@@ -44,6 +44,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/renderer/` | Direct3D 12 and Vulkan drawing, through SDL3 or our own Vulkan code, unless `TEMPLATE_GRAPHICS` is `opengl` |
 | `libs/core/` | Events, memory pools, config, timers |
 | `libs/objects/` | Game objects made of components, and scenes of them that the editor opens. See [Objects](#objects). |
+| `libs/remote/` | Lets the editor show and change a game that runs by itself, such as in a headset. See [Connecting to a running game](#connecting-to-a-running-game). |
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
 | `libs/acoustics/` | How walls hold sounds back and what echoes off them, worked out by following rays. See [Walls and echoes](#walls-and-echoes). |
 | `libs/creatures/` | Creatures with any number of legs that work out how to walk, climb, jump and grab. See [Creatures](#creatures). |
@@ -979,6 +980,22 @@ Sky, particles and mist are left out meanwhile. It goes back to light when the e
 - With OpenGL the graphics card only says how long the whole frame took.
 - A card with little to do slows itself down to save power, so a light scene can seem to cost more than it would in a busy one.
 
+### Connecting to a running game
+
+The editor can also show and change a game that runs by itself, on this computer or in a headset or on a phone that's plugged in. Open its project, then:
+
+- **Play > Connect to the Game in the Headset** starts it there if it isn't running, and connects within a second or two. The game has to be [installed](#android-phones-and-the-quest) and the headset unlocked, as it starts nothing while it's locked.
+- **Play > Connect to the Game on This Computer** connects to one that you started yourself from the same build, such as from CLion.
+
+The Hierarchy, Inspector and Scene window then have the game's own objects, as they do while it plays in the editor. What you change is changed in the game at once, Ctrl+Z undoes it, and Play Changes can keep it for the scene. A blue outline in the Scene window shows where the player's eyes are and which way they look. Pause and Step hold the game and move it on, Costs shows where its frames' time goes on that device, and its log is in the Console. Stop lets go of the game, which carries on by itself.
+
+- The game's picture stays on its own screen, and it can't [go back in time](#going-back). What it has saved by name stays with it.
+- Its objects need the same components as in the editor's build, so build and install it again after changing those. New code isn't swapped into it.
+- Meshes, pictures and other files are this computer's, so one that only the device has looks like a missing one.
+- Everything goes over the cable. The editor listens for this computer only, and a game obeys it only with a key that's made anew each time, which only someone with access to the device can read.
+- Games packaged for players have none of this, and neither have games on the web. `editor_link: false` under `debug` in its settings turns it off in any other.
+- It needs `TEMPLATE_NET_SOCKETS`, which is on unless it was turned off, and Python for headsets and phones.
+
 ### The command line
 
 `engine` tells the open editor what to do, for scripts, tests and AI agents. Everything in its menus is there, and so is every command a window adds, such as `engine music play` above. In the project's folder:
@@ -1009,6 +1026,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `scene diff` says what changed in each scene since the last commit, such as `Barn/Lamp Light.intensity: 2.0 to 4.0`, or in one: `scene diff examples/yard/assets/yard.scene`. A commit or another file after that is what to compare with. It needs no editor. `scene conflicts` and `scene settle 2 there` settle what [two people changed](#working-together).
 - `play changes` lists what was changed by hand while the game played, and once it has stopped `play keep 2`, `play keep 1,3` or `play keep all` puts that in the scene. `play forget` takes changes off the list.
 - `play rewind 2` holds the game as it was two seconds earlier, `play rewind --to 5` five seconds before the newest moment, `play forward 1` goes forward again, and `play step_back` goes back by one moment. Each says how far back that is and how much is kept, as `editor status` does. `capture game` then shows what happened there.
+- `play connect` [connects to a game](#connecting-to-a-running-game) that runs by itself on this computer, and `play connect --headset` to one in the headset. Everything below then works on it, but for `capture game` and going back. `editor status` says how fast it runs there and where the player's eyes are.
 - `play costs` says [where each frame's time goes](#where-a-frames-time-goes), in milliseconds for the processor and then the graphics card. `--least 0.5` leaves out the small parts.
 - `view show normals` shows [one thing alone](#seeing-what-surfaces-are-like) in the Scene window, `view show light` goes back, and `view show` says which it is.
 - `play start --paused`, which holds the game after its first frame, and then `play step --count 60` moves a game on by exactly as much each time.

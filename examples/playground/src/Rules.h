@@ -11,9 +11,10 @@ public:
     static constexpr const char* TYPE = "Rules";
 
     void addCoin() { mCoinsInAll++; }
-    void takeCoin() { mCoinsFound++; }
+    void takeCoin();
 
     void visit(objects::Properties& values) override;
+    void publish(objects::NamedValues& values) override;
     void onUpdate(float dt) override;
     void onLightAround(engine::Lighting& lighting, engine::Vector3 eye) override;
 

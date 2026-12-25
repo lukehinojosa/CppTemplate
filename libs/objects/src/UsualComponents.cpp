@@ -19,6 +19,7 @@
 #include "objects/Shape.h"
 #include "objects/Sky.h"
 #include "objects/Sound.h"
+#include "objects/Value.h"
 #include "objects/World.h"
 
 namespace objects
@@ -40,7 +41,7 @@ namespace objects
 
     std::vector<ComponentType> makeUsualTypes()
     {
-        return { makeType<Shape>(), makeType<Model>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Camera>(), makeType<Body>(), makeType<Character>(), makeType<Sound>(), makeType<Effect>() };
+        return { makeType<Shape>(), makeType<Model>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Camera>(), makeType<Body>(), makeType<Character>(), makeType<Sound>(), makeType<Effect>(), makeType<Value>() };
     }
 
     void Shape::visit(Properties& values)
@@ -233,6 +234,40 @@ namespace objects
         {
             mSky.draw(*drawing.pView, drawing.lighting);
         }
+    }
+
+    void Value::visit(Properties& values)
+    {
+        CORE_ASSERT((int)kind >= 0 && kind <= Kind::FLAG);
+        values("name", name, { .help = "What anything finds it by, such as best_score" });
+        values("kind", kind, { .choices = { "number", "text", "yes or no" } });
+        values("number", number, { .help = "To start with", .isUsed = kind == Kind::NUMBER });
+        values("text", text, { .help = "To start with", .isUsed = kind == Kind::TEXT });
+        values("yes", isYes, { .help = "To start with", .isUsed = kind == Kind::FLAG });
+        values("full", full, { .help = "What a bar of it is full at, or 0 if it never is", .isUsed = kind == Kind::NUMBER });
+        values("saved", isSaved, { .help = "Kept between runs, rather than starting the same each time" });
+    }
+
+    void Value::publish(NamedValues& values)
+    {
+        switch (kind)
+        {
+        case Kind::NUMBER:
+            values(name, number, { .full = full, .isSaved = isSaved });
+            break;
+        case Kind::TEXT:
+            values(name, text, { .isSaved = isSaved });
+            break;
+        case Kind::FLAG:
+            values(name, isYes, { .isSaved = isSaved });
+            break;
+        }
+        CORE_ASSERT(values.getAll().size() <= 1);
+    }
+
+    void Value::onChanged()
+    {
+        getWorld().notePublished(*this); // As it may have another name
     }
 
     void Camera::visit(Properties& values)

@@ -25,6 +25,7 @@ add_library(objects STATIC
     src/WorldRun.cpp
     src/WorldScene.cpp
     src/WorldSolids.cpp
+    src/WorldValues.cpp
     src/WorldView.cpp
 )
 target_include_directories(objects PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

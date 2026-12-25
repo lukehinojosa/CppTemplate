@@ -29,10 +29,12 @@ namespace editor
         ImGui::DockBuilderDockWindow("Game", game);
         ImGui::DockBuilderDockWindow("Project", project);
         ImGui::DockBuilderDockWindow("Console", console);
+        ImGui::DockBuilderDockWindow("Values", console);
         ImGui::DockBuilderDockWindow("Inspector", inspector);
         ImGui::DockBuilderDockWindow("Inspector (Debug)", inspector);
         // In front of the tab beside each
         ImGui::DockBuilderGetNode(scene)->SelectedTabId = ImHashStr("#TAB", 0, ImHashStr("Scene"));
+        ImGui::DockBuilderGetNode(console)->SelectedTabId = ImHashStr("#TAB", 0, ImHashStr("Console"));
         ImGui::DockBuilderGetNode(inspector)->SelectedTabId = ImHashStr("#TAB", 0, ImHashStr("Inspector"));
         ImGui::DockBuilderFinish(dockSpace);
     }

@@ -6,10 +6,10 @@
 #include <engine/Lighting.h>
 #include <engine/PhysicsGizmos.h>
 #include <engine/SceneManager.h>
+#include <engine/Tools.h>
 #include <objects/Body.h>
 #include <objects/World.h>
 
-#include "Hud.h"
 #include "Player.h"
 
 using engine::Vector3;
@@ -17,6 +17,7 @@ using engine::Vector3;
 namespace
 {
     constexpr float LABEL_REACH = 12.0f;
+    constexpr const char* BEST = "best_coins"; // A Value in the Global scene, which is saved
 
     const objects::AddComponent<Rules> RULES;
 }
@@ -24,6 +25,21 @@ namespace
 void Rules::visit(objects::Properties& values)
 {
     values("bottom", mBottom, { .help = "It starts again when the player falls below this", .unit = "m" });
+}
+
+void Rules::publish(objects::NamedValues& values)
+{
+    values("coins", mCoinsFound, { .help = "Found since the scene started", .full = (double)mCoinsInAll });
+}
+
+void Rules::takeCoin()
+{
+    mCoinsFound++;
+    if (mCoinsFound > getWorld().getValue(BEST).getWhole() && !getWorld().setValue(BEST, core::Data(mCoinsFound)))
+    {
+        engine::logWarning("PLAYGROUND: nothing is there to keep the most coins found");
+    }
+    CORE_ASSERT(mCoinsFound <= mCoinsInAll);
 }
 
 void Rules::startAgain()
@@ -53,10 +69,6 @@ void Rules::onUpdate(float /*dt*/)
     if (pPlayer->hasAskedForGizmos())
     {
         services.pGizmos->setShown(!services.pGizmos->isShown());
-    }
-    if (Hud* pHud = getWorld().findComponent<Hud>()) // Which is Global
-    {
-        pHud->showCoins(mCoinsFound, mCoinsInAll);
     }
     showGizmos(*pPlayer);
 }

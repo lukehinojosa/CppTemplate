@@ -230,6 +230,7 @@ namespace engine
         const double alpha = mAccumulator / getFixedDt();
         mScenes.update(frameDt, alpha);
         onUpdate(frameDt, alpha);
+        mSavedValues.update((float)frameDt);
         if (mFieldOfView.isOn && mCamera.projection == Projection::PERSPECTIVE)
         {
             mCamera.fovy = mFieldOfView.update(mSettings.getNumber(setting::FIELD_OF_VIEW), (float)frameDt);
@@ -1042,18 +1043,27 @@ namespace engine
         rlImGuiEnd();
     }
 
+    void Game::saveChanges()
+    {
+        const bool isSettingsSaved = mSettings.save();
+        const bool isRestSaved = mSavedValues.save();
+        CORE_ASSERT(!mConfig.title.empty());
+        if (!isSettingsSaved || !isRestSaved)
+        {
+            TraceLog(LOG_WARNING, "GAME: couldn't save the %s", isSettingsSaved ? "values it remembers" : "settings");
+        }
+    }
+
     void Game::shutdown()
     {
         CORE_ASSERT(IsWindowReady());
         CORE_ASSERT(!mOwnsEventSystem || core::EventSystem::getInstance() != nullptr);
         mProfiler.stop();
         live::stop();
-        if (!mSettings.save())
-        {
-            TraceLog(LOG_WARNING, "GAME: couldn't save the settings");
-        }
         onShutdown();
         mScenes.unloadAll();
+        saveChanges(); // Once the scenes have left theirs
+        platform::setBeforeHide(nullptr);
         mHeadset.stop();
         mPanel.unload();
         mGizmos.unload();

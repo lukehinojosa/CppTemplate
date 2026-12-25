@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -60,6 +61,8 @@ namespace engine::platform
     [[nodiscard]] bool saveText(const std::string& name, const std::string& text);
     std::string loadText(const std::string& name);
     void removeText(const std::string& name);
+    // Called as a phone puts the app away or a browser hides the page, after which either can end it without a word
+    void setBeforeHide(std::function<void()> act);
 
     // Empty when the controller has no ID, as in the browser
     std::string gamepadGuid(int gamepad);

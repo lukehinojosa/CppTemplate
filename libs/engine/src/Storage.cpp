@@ -1,5 +1,6 @@
 #include "engine/Storage.h"
 
+#include <cctype>
 #include <climits>
 #include <filesystem>
 #include <system_error>
@@ -24,6 +25,17 @@ namespace engine
     void removeText(const std::string& name)
     {
         platform::removeText(name);
+    }
+
+    std::string makeFileName(const std::string& title)
+    {
+        std::string name;
+        for (const char letter : title)
+        {
+            name += std::isalnum((unsigned char)letter) != 0 ? (char)std::tolower((unsigned char)letter) : '_';
+        }
+        CORE_ASSERT(name.size() == title.size());
+        return name;
     }
 
     std::string readText(const std::string& path)

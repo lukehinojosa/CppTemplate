@@ -34,6 +34,8 @@ namespace engine
         STEP // One fixed step
     };
 
+    class SavedValues;
+
     // Runs a game inside a HostWindow, drawing it into a picture. To the game that picture is the whole window. It never
     // starts VR, and what the player chose about the window doesn't count.
     class HostedGame
@@ -71,6 +73,8 @@ namespace engine
         objects::World* getWorld() const;
         // Those that are there in every scene, or null
         objects::World* getGlobalWorld() const;
+        // Or null while nothing's started
+        SavedValues* getSavedValues() const;
 
     private:
         [[nodiscard]] bool enter(const GameArea& area, double frameSeconds);

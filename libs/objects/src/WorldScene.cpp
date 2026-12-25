@@ -48,7 +48,7 @@ namespace objects
             mpSounds = std::make_unique<engine::SoundBank>(getAudio());
             mpSounds->readSettings(mSettings);
         }
-        mWorld.setServices({ &getAudio(), &getInput(), &getHeadset(), &getScenes(), &getCamera(), &getGizmos(), &mEffects, mpSounds.get() });
+        mWorld.setServices({ &getAudio(), &getInput(), &getHeadset(), &getScenes(), &getCamera(), &getGizmos(), &mEffects, mpSounds.get(), &getSavedValues() });
         const core::Result<bool> result = mWorld.loadFile(mFile);
         if (!result.isOk())
         {

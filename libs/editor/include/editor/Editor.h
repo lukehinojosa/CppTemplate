@@ -9,6 +9,7 @@
 
 #include <engine/HostWindow.h>
 #include <engine/Loader.h>
+#include <engine/SavedValues.h>
 #include <engine/Texture.h>
 
 #include "Builder.h"
@@ -92,6 +93,19 @@ namespace editor
         core::Result<Edits*> openEdits(bool isGlobal);
         // With "Global:" in front for those that are
         std::string namePath(const objects::GameObject& object);
+        // In ValueCommands.cpp. One that components publish by name, or that was saved by one that isn't here. Use it at once.
+        struct ShownValue
+        {
+            std::string name;
+            std::optional<objects::NamedValue> published{};
+            core::Data saved{};
+        };
+        // Those of the game while it plays, and otherwise of what's open
+        std::vector<ShownValue> listNamedValues();
+        // What the game remembers: its own while it plays, or as the file had it when it was last read
+        engine::SavedValues& getSaved();
+        void readSaved();
+
         // Whichever still has something to settle, the scene first
         OpenScene& getUnsettled();
         // Without the Global one
@@ -277,6 +291,13 @@ namespace editor
         // What that would lose, such as "yard has changes that aren't saved", or empty
         std::string findLosses(const Command& command, const core::Data& given) const;
 
+        // In ValueCommands.cpp
+        void addValueCommands();
+        objects::World* findValueWorld();
+        core::Data describeValue(const ShownValue& value);
+        core::Result<core::Data> setNamedValue(const std::string& name, const std::string& text);
+        core::Result<core::Data> forgetValues(const core::Data& given);
+
         // In ConflictCommands.cpp
         void addConflictCommands();
         core::Result<core::Data> listConflicts();
@@ -359,6 +380,7 @@ namespace editor
         void drawStatus();
         void drawDocks();
         void drawWindow(Window& window);
+        static void placeBeside(const std::string& title, const std::string& other);
         void runShortcuts();
 
         // In EditorQuestions.cpp
@@ -385,6 +407,7 @@ namespace editor
         std::string mGlobalPath; // The file that the settings name for it, once it has been opened
         ProjectFiles mFiles;
         ProjectSettings mSettings;
+        engine::SavedValues mSaved; // What the game does, while it's stopped
         std::vector<std::string> mChangedFiles; // That the scene is still to be told of
         Edits mPlayEdits; // Of the game's objects, while it plays
         Edits mPlayGlobalEdits;

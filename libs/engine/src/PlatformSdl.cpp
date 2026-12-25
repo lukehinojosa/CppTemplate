@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <memory>
 #include <system_error>
+#include <utility>
 
 #include <raylib.h>
 
@@ -135,6 +136,12 @@ namespace engine::platform
             TraceLog(level, "%s", pMessage);
         }
 
+        std::function<void()>& getBeforeHide()
+        {
+            static std::function<void()> beforeHide;
+            return beforeHide;
+        }
+
         // Sound would otherwise carry on while the app is in the background, where SDL holds up the game's loop
         bool SDLCALL quietenInBackground(void*, SDL_Event* pEvent)
         {
@@ -147,6 +154,10 @@ namespace engine::platform
             {
                 volumeBefore = GetMasterVolume();
                 SetMasterVolume(0.0f);
+                if (getBeforeHide() != nullptr)
+                {
+                    getBeforeHide()();
+                }
             }
             else if (pEvent->type == SDL_EVENT_DID_ENTER_FOREGROUND)
             {
@@ -422,6 +433,11 @@ namespace engine::platform
         std::string text((const char*)pData, (std::size_t)size);
         UnloadFileData(pData);
         return text;
+    }
+
+    void setBeforeHide(std::function<void()> act)
+    {
+        getBeforeHide() = std::move(act);
     }
 
     void removeText(const std::string& name)

@@ -71,6 +71,12 @@ namespace engine
         return mpGame->getSettings();
     }
 
+    SavedValues& Scene::getSavedValues() const
+    {
+        CORE_ASSERT(mpGame != nullptr);
+        return mpGame->getSavedValues();
+    }
+
     const Quality& Scene::getQuality() const
     {
         return mpGame->getQuality();

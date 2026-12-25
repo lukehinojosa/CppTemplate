@@ -21,6 +21,7 @@
 #include "HeadsetPanel.h"
 #include "InputSystem.h"
 #include "Quality.h"
+#include "SavedValues.h"
 #include "SceneManager.h"
 #include "ScreenEffects.h"
 #include "Settings.h"
@@ -51,7 +52,7 @@ namespace engine
         double fixedHz = 50.0; // Physics rate, independent of the frame rate
         int targetFps = 0; // 0 goes at the screen's own rate, with vsync
         WindowMode windowMode = WindowMode::WINDOW; // Until the player chooses another
-        bool keepsSettings = true; // Saves what the player changes in getSettings(), and starts with that next time
+        bool keepsSettings = true; // Saves what the player changes in getSettings(), and getSavedValues(), for next time
         // Metres the camera gets from where numbers start before they start again beside it, so that nothing shakes far away.
         // 0 never does. A game that uses it needs onOriginMoved().
         float originReach = 0.0f;
@@ -145,6 +146,8 @@ namespace engine
         core::CallbackManager& getCallbacks() { return mCallbacks; }
         // What the player can change, whatever menu shows it. Those in setting:: are applied as soon as they change.
         Settings& getSettings() { return mSettings; }
+        // What the game remembers between runs by name, such as the best score
+        SavedValues& getSavedValues() { return mSavedValues; }
         // How much detail to draw with, which can be changed at any time
         const Quality& getQuality() const { return mConfig.quality; }
         // How the 3D scene is shown, such as its bloom; change it whenever you like
@@ -186,6 +189,8 @@ namespace engine
         // In GameSettings.cpp
         void startSettings();
         void updateSettings(float dt);
+        // To their files, as the game ends or is hidden, which can be the last it hears
+        void saveChanges();
         void applyWindow();
         void applyQuality();
         void useQuality(const Quality& quality);
@@ -272,6 +277,7 @@ namespace engine
         ScreenLook mLook;
         FieldOfView mFieldOfView;
         Settings mSettings;
+        SavedValues mSavedValues;
         int mSettingsVersion = 0; // Applied last, as are these
         int mUsedLevel = 0;
         float mUsedResolution = 1.0f;

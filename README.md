@@ -341,6 +341,7 @@ getScenes().switchTo("yard");
 | `Level` | A place [made in Blender](#levels), with its solid walls, lights and echoes |
 | `Sound` | A file, or one of the game's own from its settings, heard from where it is |
 | `Effect` | Fire, smoke, sparks or any of the game's own [effects](#effects) |
+| `Value` | A number, some text, or a yes or no that anything finds by its name, and that can be saved; see [Named values](#named-values) |
 
 **A component of your own** is a class in the game. What `visit()` lists is in the Inspector, scene files, undo and the command line, with nothing more to write:
 
@@ -380,7 +381,7 @@ const objects::AddComponent<Spinner> SPINNER;
 
 ### The Global scene
 
-A project can have one more scene, for what's there whichever scene is played: music, the score, menus, or what the player carries. It loads before the first `WorldScene`, and goes on while others load, start again or are paused. It takes the place of singletons and static variables, with everything in it to be seen and changed in the [editor](#the-editor), and it starts afresh each time the game does. The playground keeps its coin count there, so it still knows the best so far when you fall out and start again.
+A project can have one more scene, for what's there whichever scene is played: music, the score, menus, or what the player carries. It loads before the first `WorldScene`, and goes on while others load, start again or are paused. It takes the place of singletons and static variables, with everything in it to be seen and changed in the [editor](#the-editor), and it starts afresh each time the game does. The playground has its coin counter there, and the most coins there have ever been.
 
 The game's settings name it, which the editor does for you with the first object you add under **Global**:
 
@@ -392,6 +393,38 @@ scenes:
 - Things in a scene find what's Global as they find each other: `getWorld().findComponent<Hud>()`, `find("Music")`, or a `Reference` picked in the Inspector. Their own scene is looked through first.
 - Something Global can't have a `Reference` to a thing in a scene, which comes and goes. It asks for what's there now instead, `getWorld().getLevel()`, which is null between scenes, or is told: `onLevelStart()` and `onLevelEnd()` give it each scene as it comes and before it goes.
 - Everything there is drawn, heard and lights the scene as usual, but nothing solid belongs there and no `Effect`, as each scene has its own physics and particles. A player who goes from scene to scene keeps their belongings there, and has a body in each.
+
+### Named values
+
+A component can publish a value by name, such as `health`, and anything can show or change it with only that name. A health bar then needs no pointer to the player, who comes and goes with each scene. `publish()` lists them as `visit()` lists what's kept in the scene file:
+
+```cpp
+void publish(objects::NamedValues& values) override
+{
+    values("health", mHealth, { .full = mMostHealth });
+    values("gems", mGems, { .isSaved = true });
+}
+```
+
+```cpp
+const std::optional<std::string> text = getWorld().fillText("{health} / {health.full}"); // Nothing while nobody publishes it
+const std::optional<objects::NamedValue> health = getWorld().findValue("health"); // Its getShare() is how full a bar is
+const std::int64_t gems = getWorld().getValue("gems").getWhole();
+if (!getWorld().setValue("gems", core::Data(gems + 1)))
+{
+    // Nothing publishes it now
+}
+```
+
+- **It's found wherever it is**: in the scene that's played, one that's paused under it, or the [Global scene](#the-global-scene), whoever asks. When its component is turned off or goes, there's no such value, so what shows it can hide.
+- **Saved** ones are kept between runs with nothing else to write, and put back before `onStart()`. They also last when a scene starts again, so what should start afresh each time isn't one to save.
+- **A `Value`** is a component that's only that, for one with no code. The playground's `best_coins` is one, on an object in its Global scene, with **Saved** ticked.
+- Each name is for one thing. When two in a scene publish it, the first is used and the log says so. For something that several have, such as the health of every enemy, publish it only for the one that others look for.
+- `{speed:1}` in a text has one digit after the point.
+- A game without objects can use `getSavedValues()` itself, with `set()` and `get()`. For progress in slots that players choose from, use [Saves](#saved-games).
+- They're kept in one file for each game, in the same places as saves.
+
+In the editor, **Windows > Values** lists them all, to watch and change while the game plays, and to forget what's saved.
 
 ## Finding a way
 
@@ -804,6 +837,7 @@ On a computer, saving a file shows the change in the running game: models, level
 - The **Inspector** changes what's chosen, all of them at once when there are several. It leaves out what makes no difference, such as the angle of a light that isn't a spot. Typing a name that isn't there into **Add Component**, such as `DoorBell`, writes the code for a new one, builds it and adds it.
 - The **Scene** window shows the scene from a camera of your own, to choose things and move them. It keeps where it was for each scene, and is only drawn again when something in it changes. While the game plays it shows the game's objects as they go.
 - The **Project** window has the project's files. Double click a scene or a prefab to open it, and anything else opens in the computer's own program for it.
+- **Values**, in the Windows menu, has everything that's [published by name](#named-values): what it is while the game plays, what's saved, and which object it's from. What's saved can be forgotten there once the game has stopped, so it starts as it would for a new player.
 - Ctrl+Z and Ctrl+Y undo and redo everything done to a scene, however it was done.
 - Play starts with the scene as it is, saved or not. The same windows then show the game's own objects, and what's changed there is gone when it stops.
 - Changes that aren't saved are copied to `.editor/unsaved` every few seconds, and are there again if the editor crashes. It asks before giving them up, and commands need `--discard`.
@@ -898,6 +932,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `--json` gives answers for programs to read.
 - `object set Lamp Light.intensity 4` changes a scene, and `object get Lamp` says all about an object. Objects go by name, by path such as `Barn/Lamp`, or by id, and without one it's what's chosen. `object`, `component`, `scene` and `edit` list the rest.
 - `object add Score --parent Global` adds something that's there in every scene, `object move Lamp Global` makes something so, and `Global:Score` is its name wherever one is asked for. `scene global` says which file they're in.
+- `value list` has everything that's [published by name](#named-values), and what's saved. `value set coins 9` changes one in the game while it plays, or what's saved while it's stopped, and `value forget --all` has the game start as if it had never been played.
 - `settings list` has everything the game starts with, and `settings set graphics.quality medium` changes one. `component new DoorBell` writes a new component, and `package make web` a package.
 - `asset place assets/crate.prefab` puts a file in the scene, and `asset rename` and `asset move` keep what names it right. `prefab make Lamp assets` makes a prefab of an object, and `prefab changes Lamp` says what one has changed.
 - `scene diff` says what changed in each scene since the last commit, such as `Barn/Lamp Light.intensity: 2.0 to 4.0`, or in one: `scene diff examples/yard/assets/yard.scene`. A commit or another file after that is what to compare with. It needs no editor. `scene conflicts` and `scene settle 2 there` settle what [two people changed](#working-together).

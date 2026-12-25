@@ -1,11 +1,13 @@
 #include "Hud.h"
 
-#include <algorithm>
+#include <optional>
+#include <string>
 
 #include <core/Assert.h>
 #include <engine/Input.h>
 #include <engine/InputSystem.h>
 #include <engine/Tools.h>
+#include <objects/NamedValues.h>
 #include <objects/World.h>
 
 #include "Player.h"
@@ -23,15 +25,14 @@ void Hud::onStart()
     }
     mTheme.loadFiles();
     mTheme.startFrom(ui::Base::GLASS);
-    const ui::Id tag = mCanvas.addBox(ui::ROOT, ui::Flow::COLUMN, "panel");
-    mCanvas.setAnchor(tag, ui::Anchor::TOP_LEFT, { 20.0f, 20.0f });
-    const ui::Id row = mCanvas.addRow(tag);
+    mCoins = mCanvas.addBox(ui::ROOT, ui::Flow::COLUMN, "panel");
+    mCanvas.setAnchor(mCoins, ui::Anchor::TOP_LEFT, { 20.0f, 20.0f });
+    const ui::Id row = mCanvas.addRow(mCoins);
     mCanvas.addText(row, "Coins");
     mCanvas.addSpace(row, 40.0f, 1.0f);
     mCoinText = mCanvas.addText(row, "0", "heading");
-    mCoinBar = mCanvas.addBar(tag, 0.0f);
-    mBestText = mCanvas.addText(tag, "", "hint");
-    mCanvas.setVisible(mBestText, false);
+    mCoinBar = mCanvas.addBar(mCoins, 0.0f);
+    mBestText = mCanvas.addText(mCoins, "", "hint");
     mHelp = mCanvas.addBox(ui::ROOT, ui::Flow::COLUMN, "panel");
     mCanvas.addText(mHelp, "Click to look around, WASD to walk, Space to jump, Shift to run, C to crouch, E to wave, F to throw, V for the view, G for gizmos",
                     "hint");
@@ -41,19 +42,23 @@ void Hud::onStart()
     CORE_ASSERT(mCoinBar != ui::ROOT);
 }
 
-void Hud::showCoins(int found, int inAll)
+// Hidden where there are none to find
+void Hud::showCoins()
 {
-    CORE_ASSERT(found >= 0 && found <= inAll);
-    mBest = std::max(mBest, found);
-    if (mCoinText == ui::ROOT) // Without a window
+    const objects::World& world = getWorld();
+    const std::optional<objects::NamedValue> coins = world.findValue("coins");
+    const std::optional<std::string> best = world.fillText("Best so far: {best_coins}");
+    CORE_ASSERT(mCoins != ui::ROOT);
+    mCanvas.setVisible(mCoins, coins.has_value());
+    if (coins.has_value())
     {
-        return;
+        const bool isBeaten = world.getValue("best_coins").getNumber() > coins->property.read().getNumber();
+        mCanvas.setText(mCoinText, world.fillText("{coins} / {coins.full}").value_or("").c_str());
+        mCanvas.setValue(mCoinBar, coins->getShare());
+        mCanvas.setText(mBestText, best.value_or("").c_str());
+        mCanvas.setVisible(mBestText, best.has_value() && isBeaten);
     }
-    mCanvas.setText(mCoinText, engine::format("%d / %d", found, inAll).c_str());
-    mCanvas.setValue(mCoinBar, inAll > 0 ? (float)found / (float)inAll : 0.0f);
-    mCanvas.setText(mBestText, engine::format("Best so far: %d", mBest).c_str());
-    mCanvas.setVisible(mBestText, mBest > found); // Once it has started again
-    CORE_ASSERT(mBest >= found);
+    CORE_ASSERT(mCoinBar != ui::ROOT);
 }
 
 void Hud::onUpdate(float dt)
@@ -67,12 +72,12 @@ void Hud::onUpdate(float dt)
     }
     const bool isInHeadset = services.pHeadset != nullptr && services.pHeadset->isShown();
     mCanvas.setVisible(mHelp, pPlayer != nullptr && !engine::isMouseLocked() && !pPlayer->isUsingTouch() && !isInHeadset);
+    showCoins();
     mCanvas.update(*services.pInput, dt);
     CORE_ASSERT(mCoinBar != ui::ROOT);
 }
 
 void Hud::onDraw2D()
 {
-    CORE_ASSERT(mBest >= 0);
     mCanvas.draw();
 }

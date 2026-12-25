@@ -164,6 +164,11 @@ namespace objects
             {
                 Component& component = *object.mComponents[j];
                 component.mIsGoing = component.mIsGoing || object.mIsGoing;
+                if (component.mIsGoing && component.mIsPublishing)
+                {
+                    keepValues(component);
+                    forgetPublished(component);
+                }
                 if (component.mIsGoing && std::exchange(component.mHasStarted, false))
                 {
                     component.onStop();

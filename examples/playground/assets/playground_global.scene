@@ -16,6 +16,30 @@
           "values": {}
         }
       ]
+    },
+    {
+      "id": "16dd979ee1bd",
+      "name": "Best coins",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Value",
+          "id": "9a3504bd5778",
+          "on": true,
+          "values": {
+            "name": "best_coins",
+            "kind": "number",
+            "number": 0.0,
+            "text": "",
+            "yes": false,
+            "full": 0.0,
+            "saved": true
+          }
+        }
+      ]
     }
   ]
 }

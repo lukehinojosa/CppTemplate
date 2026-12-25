@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -28,6 +29,7 @@ namespace engine
     class Gizmos;
     class Headset;
     class InputSystem;
+    class SavedValues;
     class SceneManager;
     class SoundBank;
 }
@@ -50,6 +52,7 @@ namespace objects
         engine::Gizmos* pGizmos = nullptr;
         engine::Effects* pEffects = nullptr;
         engine::SoundBank* pSounds = nullptr; // Those in the game's settings, by name
+        engine::SavedValues* pSaved = nullptr; // What's remembered between runs
     };
 
     // Every GameObject of a scene, with the physics they share. It's what a .scene file holds. WorldScene runs one as one of
@@ -148,6 +151,21 @@ namespace objects
         // For the Global scene: the one that's being played along with it, or null between two of them
         World* getLevel() const { return !mLevels.empty() ? mLevels.back() : nullptr; }
 
+        // In WorldValues.cpp. While it plays, what components publish by name, wherever they are: in the scene on top, one that's
+        // paused under it, or the Global one. Whoever asks gets the same one. None while nothing that's on publishes it.
+        std::optional<NamedValue> findValue(std::string_view name) const;
+        // Only what it is: getValue("coins").getWhole()
+        core::Data getValue(std::string_view name) const;
+        // False when there's none, or it can't be that. Its component has onChanged() called.
+        [[nodiscard]] bool setValue(std::string_view name, const core::Data& value) const;
+        // Text with values in it: "{coins} of {coins.full}", or "{speed:1} m/s" for a digit after the point. Nothing while any of
+        // them has none, so it can be hidden.
+        std::optional<std::string> fillText(std::string_view pattern) const;
+        // Everything that is or would be published, each name once. Also in the editor, where nothing plays.
+        std::vector<NamedValue> listValues() const;
+        // For a component that has other names for its values from now on
+        void notePublished(Component& component);
+
         // Everything starts before the next step, and what's added later before its own first one
         void start();
         void stop();
@@ -233,10 +251,18 @@ namespace objects
         // While components are being called nothing can go, so it waits until they have been
         void startNew();
         void startOwn();
+        std::vector<Component*> findUnstarted() const;
         void beginLevel(World& level);
         void endLevel(World& level);
         void sweep();
         void stopGoing();
+        // Those with values to find by name: the scenes that are played, from the top, and then the Global one
+        std::vector<const World*> listWorlds() const;
+        std::optional<NamedValue> findOwnValue(std::string_view name) const;
+        void forgetPublished(const Component& component);
+        // Puts what's marked as saved where it's remembered
+        void keepValues() const;
+        void keepValues(Component& component) const;
         void tellTouches();
         void tellKnocks();
         void tellKnock(const cyclone::Contact& contact) const;
@@ -287,6 +313,8 @@ namespace objects
         std::shared_ptr<PrefabStore> mpPrefabs;
         World* mpGlobal = nullptr;
         std::vector<World*> mLevels; // That play along with this one, when it's the Global scene. The last is on top.
+        std::map<std::string, std::vector<Id>, std::less<>> mPublished; // Who does, by name. The first in use counts.
+        float mSinceKept = 0.0f; // Seconds
         int mVersion = 0;
         int mCalls = 0; // Of components, that are being made right now
         bool mIsPlaying = false;

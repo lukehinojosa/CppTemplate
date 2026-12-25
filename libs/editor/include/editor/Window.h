@@ -53,6 +53,7 @@ namespace editor
         [[nodiscard]] bool isSeen() const { return mIsSeen; }
 
         bool mIsEdgeless = false;
+        std::string mBeside; // The title of one to be a tab beside, until it has had a place of its own
 
     private:
         friend class Editor;

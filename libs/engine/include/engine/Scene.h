@@ -27,6 +27,7 @@ namespace engine
     class Headset;
     class InputSystem;
     class Loader;
+    class SavedValues;
     class SceneManager;
     class Settings;
     struct GameConfig;
@@ -150,6 +151,7 @@ namespace engine
         core::CallbackManager& getCallbacks() const;
         const GameConfig& getConfig() const;
         Settings& getSettings() const;
+        SavedValues& getSavedValues() const;
         const Quality& getQuality() const;
         void setQuality(const Quality& quality) const;
         double getTime() const;

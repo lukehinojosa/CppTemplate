@@ -14,6 +14,11 @@
 // Playing a world and drawing it
 namespace objects
 {
+    namespace
+    {
+        constexpr float SECONDS_BETWEEN_KEEPING = 0.25f; // Looking at what's saved. What setValue() changes is kept at once.
+    }
+
     void World::start()
     {
         CORE_ASSERT(!mIsPlaying);
@@ -69,6 +74,7 @@ namespace objects
     void World::stop()
     {
         CORE_ASSERT(mCalls == 0);
+        keepValues(); // First, as they may be put away in onStop()
         if (std::exchange(mHasBegun, false))
         {
             mpGlobal->endLevel(*this);
@@ -87,6 +93,7 @@ namespace objects
             }
         }
         mCalls--;
+        mPublished.clear();
         sweep();
         CORE_ASSERT(mSolids.empty());
     }
@@ -107,14 +114,37 @@ namespace objects
     {
         CORE_ASSERT(mCalls > 0);
         mHasNew = false;
-        const auto startOne = [](Component& component)
+        std::vector<Component*> unstarted = findUnstarted();
+        // Bounded: each starts once, and there's only more when those that did have added some
+        while (!unstarted.empty())
         {
-            if (!std::exchange(component.mHasStarted, true))
+            // All of them before any starts, so each finds what the others publish
+            std::for_each(unstarted.begin(), unstarted.end(), [this](Component* pComponent) { notePublished(*pComponent); });
+            for (Component* pComponent : unstarted)
             {
-                component.onStart();
+                const bool isWanted = pComponent->isInUse() && !pComponent->getObject().mIsGoing; // One before it may have seen to that
+                if (isWanted && !std::exchange(pComponent->mHasStarted, true))
+                {
+                    pComponent->onStart();
+                }
+            }
+            unstarted = findUnstarted();
+        }
+    }
+
+    std::vector<Component*> World::findUnstarted() const
+    {
+        std::vector<Component*> found;
+        const auto look = [&found](Component& component)
+        {
+            if (!component.mHasStarted)
+            {
+                found.push_back(&component);
             }
         };
-        forEach(startOne);
+        forEach(look);
+        CORE_ASSERT(mIsPlaying);
+        return found;
     }
 
     void World::fixedUpdate(float dt)
@@ -162,6 +192,12 @@ namespace objects
         forEach([dt](Component& component) { component.onUpdate(dt); });
         mCalls--;
         sweep();
+        mSinceKept += dt;
+        if (mSinceKept >= SECONDS_BETWEEN_KEEPING)
+        {
+            mSinceKept = 0.0f;
+            keepValues();
+        }
         CORE_ASSERT(mCalls >= 0);
     }
 

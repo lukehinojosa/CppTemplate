@@ -4,11 +4,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <utility>
 
 #include <raylib.h>
 
 #include <emscripten/em_js.h>
 #include <emscripten/emscripten.h>
+#include <emscripten/html5.h>
 #include <emscripten/html5_webgl.h>
 
 #include <core/Assert.h>
@@ -148,6 +150,21 @@ namespace engine::platform
             void* pGame = nullptr;
         };
         Loop gLoop;
+
+        std::function<void()>& getBeforeHide()
+        {
+            static std::function<void()> beforeHide;
+            return beforeHide;
+        }
+
+        EM_BOOL onVisibility(int, const EmscriptenVisibilityChangeEvent* pEvent, void*)
+        {
+            if (CORE_ASSERT(pEvent != nullptr) && pEvent->hidden && getBeforeHide() != nullptr)
+            {
+                getBeforeHide()();
+            }
+            return EM_FALSE;
+        }
     }
 
     void giveLoopToBrowser(void (*pFrame)(void* pGame), void* pGame)
@@ -246,6 +263,13 @@ namespace engine::platform
     {
         const std::unique_ptr<char, decltype(&std::free)> pText(jsLoadText(name.c_str()), &std::free);
         return CORE_ASSERT(pText != nullptr) ? std::string(pText.get()) : std::string();
+    }
+
+    void setBeforeHide(std::function<void()> act)
+    {
+        const EMSCRIPTEN_RESULT result = emscripten_set_visibilitychange_callback(nullptr, EM_FALSE, act != nullptr ? onVisibility : nullptr);
+        CORE_ASSERT(result == EMSCRIPTEN_RESULT_SUCCESS);
+        getBeforeHide() = std::move(act);
     }
 
     void removeText(const std::string& name)

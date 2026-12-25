@@ -10,6 +10,7 @@
 #include <engine/Mesh.h>
 #include <engine/Picking.h>
 
+#include "NamedValues.h"
 #include "Object.h"
 #include "Property.h"
 
@@ -68,6 +69,10 @@ namespace objects
         // Whether it's on, and so are its object and everything that's inside
         [[nodiscard]] bool isInUse() const;
 
+        // Lists what others can show and change by name alone, as visit() lists what's kept in files: values("health", mHealth,
+        // { .full = 100.0, .isSaved = true }); See World::findValue(). When a name changes while it plays, call notePublished().
+        virtual void publish(NamedValues& /*values*/) {}
+
         // Only while the game plays, so never in the editor's own scene. Once, before its first step, when all the others are there.
         virtual void onStart() {}
         // Once, before it goes or the game stops, if it was started
@@ -117,6 +122,7 @@ namespace objects
         bool mIsOn = true;
         bool mHasStarted = false;
         bool mIsGoing = false;
+        bool mIsPublishing = false;
     };
 
     // A kind of component that objects can be given by its name

@@ -26,6 +26,7 @@
 #include "ProjectWindow.h"
 #include "SceneWindow.h"
 #include "SettingsWindow.h"
+#include "ValuesWindow.h"
 
 namespace editor
 {
@@ -155,6 +156,7 @@ namespace editor
         addWindow(std::make_unique<ConsoleWindow>());
         addWindow(std::make_unique<SettingsWindow>());
         addWindow(std::make_unique<PackageWindow>());
+        addWindow(std::make_unique<ValuesWindow>());
         addWindow(std::make_unique<ConflictsWindow>());
         for (const WindowMaker& makeWindow : getWindowMakers()) // Those of libraries, rather than of a game
         {
@@ -185,8 +187,23 @@ namespace editor
     void Editor::show(Window& window)
     {
         CORE_ASSERT(window.mpEditor == this);
+        if (!window.mBeside.empty())
+        {
+            placeBeside(window.getTitle(), window.mBeside);
+        }
         window.mIsOpen = true;
         window.mIsWanted = true;
+    }
+
+    void Editor::placeBeside(const std::string& title, const std::string& other)
+    {
+        const ImGuiWindow* pBeside = ImGui::FindWindowByName(other.c_str());
+        const bool isPlaced = ImGui::FindWindowByName(title.c_str()) != nullptr || ImGui::FindWindowSettingsByID(ImHashStr(title.c_str())) != nullptr;
+        CORE_ASSERT(title != other);
+        if (!isPlaced && pBeside != nullptr && pBeside->DockId != 0)
+        {
+            ImGui::DockBuilderDockWindow(title.c_str(), pBeside->DockId);
+        }
     }
 
     void Editor::showBeside(const std::string& title, const std::string& other)
@@ -196,12 +213,7 @@ namespace editor
         {
             return;
         }
-        const ImGuiWindow* pBeside = ImGui::FindWindowByName(other.c_str());
-        const bool isPlaced = ImGui::FindWindowByName(title.c_str()) != nullptr || ImGui::FindWindowSettingsByID(ImHashStr(title.c_str())) != nullptr;
-        if (!isPlaced && pBeside != nullptr && pBeside->DockId != 0)
-        {
-            ImGui::DockBuilderDockWindow(title.c_str(), pBeside->DockId);
-        }
+        placeBeside(title, other);
         show(*pWindow);
     }
 

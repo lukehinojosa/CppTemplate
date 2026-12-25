@@ -67,7 +67,9 @@ add_library(editor_parts STATIC
     src/Settling.cpp
     src/Text.cpp
     src/Thumbnails.cpp
+    src/ValueCommands.cpp
     src/ValueEditor.cpp
+    src/ValuesWindow.cpp
     src/ViewCommands.cpp
     src/Window.cpp
     ${CMAKE_SOURCE_DIR}/libs/vendor/imgui/misc/cpp/imgui_stdlib.cpp

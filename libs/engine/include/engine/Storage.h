@@ -17,6 +17,10 @@ namespace engine
 
     void removeText(const std::string& name);
 
+    // Any text as the start of a file's name: "Sky Race" is sky_race. Games that are being made share a folder, so what each
+    // keeps starts with its title.
+    std::string makeFileName(const std::string& title);
+
     // A text file that came with the game, such as "assets/words.yaml", from any thread. Empty when it isn't there.
     std::string readText(const std::string& path);
     // To anywhere on a computer, making the folder if it isn't there. If it fails, what was there before stays.

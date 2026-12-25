@@ -32,7 +32,7 @@ namespace objects
             mpSounds->load(mSettings, "assets", loader);
         }
         // Effects are somewhere, so they belong to the scenes that are
-        mWorld.setServices({ .pAudio = &getAudio(), .pInput = &getInput(), .pHeadset = &getHeadset(), .pScenes = &getScenes(), .pCamera = &getCamera(), .pGizmos = &getGizmos(), .pEffects = nullptr, .pSounds = mpSounds.get() });
+        mWorld.setServices({ .pAudio = &getAudio(), .pInput = &getInput(), .pHeadset = &getHeadset(), .pScenes = &getScenes(), .pCamera = &getCamera(), .pGizmos = &getGizmos(), .pEffects = nullptr, .pSounds = mpSounds.get(), .pSaved = &getSavedValues() });
         const core::Result<bool> result = mWorld.loadFile(mFile);
         if (!result.isOk())
         {

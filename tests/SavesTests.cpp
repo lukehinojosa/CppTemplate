@@ -3,6 +3,7 @@
 #include <string>
 
 #include <core/Assert.h>
+#include <engine/SavedValues.h>
 #include <engine/Saves.h>
 #include <engine/Storage.h>
 
@@ -148,4 +149,50 @@ TEST_CASE("Times are written for people")
     CHECK(engine::writeDuration(-4.0) == "0:00");
     CHECK(engine::writeDate(1700000000).substr(0, 8) == "2023-11-");
     CHECK(engine::writeDate(1700000000).size() == 16);
+}
+
+TEST_CASE("small things are remembered by name in a file for each game")
+{
+    constexpr const char* TITLE = "Test Values!";
+    constexpr const char* FILE = "test_values__values";
+    Saves(1, FILE).remove(0);
+    {
+        engine::SavedValues values;
+        values.open(TITLE);
+        CHECK(values.get("best").isNothing());
+        values.set("best", Data(3));
+        values.set("name", Data("Ann"));
+        values.update(0.3f);
+        CHECK(Saves(1, FILE).getInfo(0).state == SaveState::EMPTY); // Not before it has been still for a moment
+        values.update(0.3f);
+        CHECK(Saves(1, FILE).getInfo(0).state == SaveState::GOOD);
+    }
+    {
+        engine::SavedValues values;
+        values.open(TITLE);
+        CHECK(values.get("best").getWhole() == 3);
+        CHECK(values.get("name").getText() == "Ann");
+        values.remove("name");
+        // What never stops changing is saved all the same
+        for (int i = 0; i < 110; i++)
+        {
+            values.set("best", Data(i));
+            values.update(0.1f);
+        }
+        engine::SavedValues others;
+        others.open(TITLE);
+        CHECK(others.get("best").getWhole() > 90);
+        CHECK_FALSE(others.getAll().has("name"));
+        others.clear();
+        CHECK(others.save());
+        others.open(TITLE);
+        CHECK(others.getAll().getCount() == 0);
+    }
+    // Without a title nothing is written
+    engine::SavedValues values;
+    values.set("best", Data(3));
+    CHECK(values.save());
+    values.open("");
+    CHECK(values.get("best").isNothing());
+    Saves(1, FILE).remove(0);
 }

@@ -39,6 +39,7 @@ add_library(engine STATIC
     src/HdrFile.cpp
     src/FrameProfiler.cpp
     src/Reflections.cpp
+    src/SavedValues.cpp
     src/Saves.cpp
     src/Settings.cpp
     src/Scene.cpp

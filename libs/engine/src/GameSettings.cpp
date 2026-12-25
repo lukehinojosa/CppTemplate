@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <charconv>
 #include <string>
 #include <utility>
@@ -15,6 +14,7 @@
 #include "engine/Game.h"
 #include "engine/Graphics.h"
 #include "engine/RunGame.h"
+#include "engine/Storage.h"
 
 // The settings every game has: what they can be, and putting them to use
 namespace engine
@@ -33,18 +33,6 @@ namespace engine
             { SoundGroup::SURROUNDINGS, setting::SURROUNDINGS },
             { SoundGroup::MENUS, setting::MENU_SOUNDS },
         } };
-
-        // Games being made share a folder, so each needs a file of its own
-        std::string makeFileName(const std::string& title)
-        {
-            std::string name;
-            for (const char letter : title)
-            {
-                name += std::isalnum((unsigned char)letter) != 0 ? (char)std::tolower((unsigned char)letter) : '_';
-            }
-            CORE_ASSERT(name.size() == title.size());
-            return name + "_settings.json";
-        }
 
         void addFrameRates(Settings& settings, int usual)
         {
@@ -140,7 +128,12 @@ namespace engine
         CORE_ASSERT(IsWindowReady() == mIsHosted);
         CORE_ASSERT(!mConfig.title.empty());
         platform::setGameName(mConfig.maker, mConfig.title);
-        mSettings.open(mConfig.keepsSettings ? makeFileName(mConfig.title) : std::string());
+        mSettings.open(mConfig.keepsSettings ? makeFileName(mConfig.title) + "_settings.json" : std::string());
+        mSavedValues.open(mConfig.keepsSettings ? mConfig.title : std::string());
+        if (!mIsHosted)
+        {
+            platform::setBeforeHide([this]() { saveChanges(); });
+        }
         const bool ownsWindow = !mIsHosted;
         if (ownsWindow && platform::canFillScreen())
         {

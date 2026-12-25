@@ -15,10 +15,12 @@
 #include <objects/Link.h>
 
 #include "Builder.h"
+#include "CodePlace.h"
 #include "Commands.h"
 #include "GameCode.h"
 #include "Layouts.h"
 #include "Edits.h"
+#include "EventChart.h"
 #include "GameLink.h"
 #include "Listener.h"
 #include "LogKeeper.h"
@@ -125,6 +127,32 @@ namespace editor
         std::vector<ShownEvent> listEvents();
         // In LinkCommands.cpp. Those that have an object do something, from any other. Use them at once.
         std::vector<objects::Link*> listLinksTo(const objects::GameObject& object);
+        // Links to make at once: from each that tells of the event to each that does something about it
+        struct LinkWish
+        {
+            Edits::Ids senders{}; // None for an event from anyone
+            std::string event;
+            Edits::Ids targets{}; // None for each sender itself
+            std::string does;
+            core::Data steps = core::Data::makeGroup(); // With "with", as Link lists them
+            std::vector<EventChart::Part> replaced{}; // Those they're instead of
+        };
+        // As one change, on the senders or else on the targets. Those that were made or changed.
+        [[nodiscard]] core::Result<std::vector<EventChart::Part>> makeLinks(const LinkWish& wish);
+        // What one is given, and what it has on the way there, or empty when it's gone
+        core::Data describeSteps(const EventChart::Part& link);
+        // Both worlds, for an EventChart
+        std::vector<EventChart::Source> listSources();
+        // An event is chosen instead of any object, for the Inspector to say all about it
+        void chooseEvent(const std::string& event);
+        // Empty when there's none, or once an object is chosen
+        std::string getChosenEvent();
+        // Has the Inspector go to a component of what's chosen
+        void showComponent(objects::Id component) { mShownComponent = component; }
+        // Whether that's the one, which is only said once
+        [[nodiscard]] bool takeShownComponent(objects::Id component);
+        // The code where a kind of component tells of an event or hears it
+        [[nodiscard]] core::Result<CodePlace> findConnection(const std::string& component, const std::string& event) const;
         // What the game remembers: its own while it plays, or as the file had it when it was last read
         engine::SavedValues& getSaved();
         void readSaved();
@@ -373,6 +401,8 @@ namespace editor
         void addLinkCommands();
         core::Result<core::Data> listLinks(const core::Data& given);
         core::Result<core::Data> addLink(const core::Data& given);
+        // Those parts, and what they're instead of
+        core::Result<std::vector<EventChart::Part>> putLinks(Edits& edits, const LinkWish& wish, std::vector<Edits::Part> parts);
 
         // In ConflictCommands.cpp
         void addConflictCommands();
@@ -545,6 +575,8 @@ namespace editor
         std::string mSceneNamesFor;
         std::string mShownTitle;
         int mShownVersion = -1; // Of the scene, in the Game window while nothing plays
+        std::string mChosenEvent;
+        objects::Id mShownComponent{};
         LogKeeper mLog;
         Commands mCommands;
         Listener mListener;

@@ -17,6 +17,30 @@ namespace objects
     {
         constexpr int MOST_ROUNDS = 32; // Of events that others set off, after which they must be going in a circle
         constexpr std::size_t MOST_WAITING = 10000; // For when each sets off several
+
+        Told makeNamed(std::string_view event)
+        {
+            CORE_ASSERT(!event.empty());
+            for (const ComponentType& type : getComponentTypes())
+            {
+                const std::unique_ptr<Component> pComponent = type.make();
+                Events events(*pComponent);
+                pComponent->connect(events);
+                for (const Connection& connection : events.getAll())
+                {
+                    if (connection.name == event && connection.make != nullptr)
+                    {
+                        return connection.make();
+                    }
+                }
+            }
+            static const char NOTHING = 0; // As it carries nothing
+            Told told;
+            told.pEvent = &NOTHING;
+            told.copy = []() -> std::shared_ptr<const void> { return std::make_shared<const char>(NOTHING); };
+            told.save = [](const void* /*pEvent*/) { return core::Data::makeGroup(); };
+            return told;
+        }
     }
 
     void Component::tellAll(const Told& told)
@@ -134,6 +158,24 @@ namespace objects
         tellNow(known);
         first.mIsTelling = false;
         first.tellWaiting();
+    }
+
+    void World::announce(GameObject& from, std::string_view event)
+    {
+        CORE_ASSERT(&from.getWorld() == this);
+        if (!mIsPlaying || mIsGoingBack || !CORE_ASSERT(!event.empty()))
+        {
+            return;
+        }
+        auto it = mAnnounced.find(event);
+        if (it == mAnnounced.end())
+        {
+            it = mAnnounced.emplace(event, makeNamed(event)).first;
+        }
+        Told told = it->second;
+        told.name = it->first; // Which stays, as it may have to wait
+        told.object = from.getId();
+        tell(told, nullptr);
     }
 
     void World::addWaiting(const Told& told, World& from)

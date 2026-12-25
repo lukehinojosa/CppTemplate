@@ -472,7 +472,7 @@ void connect(objects::Events& events) override
 - Something that starts later doesn't hear what happened before. What it needs to know then is a named value.
 - When two events keep setting each other off, they're stopped after 32 rounds and the log says so.
 - `connect()` has to list the same things each time, whatever the component is like then. It's also asked in the editor, where nothing plays, so only what's inside the `{ }` of each may use the object or the world.
-- `getWorld().act(object, "Bell.ring")` has an object do what it can be told to, and `getWorld().act(object, "Lamp.dim", "0.5")` gives it a value. Every component can `turnOn`, `turnOff` and `toggle`, and so can every object, which can also be told to `remove` itself or to `goToScene`. A `Sound`, an `Effect`, a `Canvas` and a `Value` have more.
+- `getWorld().act(object, "Bell.ring")` has an object do what it can be told to, and `getWorld().act(object, "Lamp.dim", "0.5")` gives it a value. Every component can `turnOn`, `turnOff` and `toggle`, and so can every object, which can also be told to `remove` itself, to `goToScene` or to `announce` an event by its name. A `Sound`, an `Effect`, a `Canvas` and a `Value` have more.
 - Some events are there without any code: a `Button` tells of `Clicked`, a `Body` of `Entered` and `Left` when it's a trigger and of `Knocked` when it isn't, and a `Character` of `Knocked`. They're in `objects/UsualEvents.h`.
 - For one object and one other that it always works with, a `Reference` and a plain function call are still simplest.
 
@@ -495,6 +495,18 @@ In the Inspector, **Events** lists what an object tells of. The **+** beside one
 - Keep one for an event from anyone on the object that does something about it.
 - Links hear an event after everything in code has, so a named value that the event changes is already right for **Only If**.
 - They're for joining things up. What needs loops or sums is still a component.
+- A link can also have an object `announce` an event for anyone, such as `GateOpened`. That needs no struct, but when there is one by that name it's told of with its usual values.
+
+**The Event System window**, in the Windows menu, has the same links as a flow chart, for a whole scene and Global at once. What tells of events is on the left, and what does something about them on the right.
+
+- **Drag from an event** onto what another object can do, or onto the object to pick from all that it can. In empty space, it finds anything there is.
+- **An event for anyone** is a purple box, which says how many hear it or that nobody does. Drag an event onto it to have it announced, and from it to have something listen. **+** makes a new one, and choosing one has the Inspector say who tells of it and who hears it.
+- **Drag either end** of a link to put it somewhere else. Right click it to turn it off or have it wait, count or happen only once, and press Delete to take it away. That never takes an object out of the scene.
+- **Dashed lines** are written in C++ and can only be changed there. A double click opens the code.
+- **Red lines** can't work as they are, such as when an object they point at has gone or when events set each other off in a circle. Point at one to see why.
+- Things that are alike, such as every coin, are one box, and linking that links them all. Right click it for a box for each.
+- It shows **What's Linked** at first, and otherwise only what has to do with **What's Chosen**, or **Everything** that tells of events. Drag objects in from the Hierarchy to link something new.
+- F goes to what's chosen, A shows all of it, the wheel zooms, and the right or middle button moves it. Boxes stay where you put them until **Lay it all out anew**.
 
 ### Canvases
 
@@ -925,6 +937,7 @@ On a computer, saving a file shows the change in the running game: models, level
 - The **Inspector** changes what's chosen, all of them at once when there are several. It leaves out what makes no difference, such as the angle of a light that isn't a spot. Typing a name that isn't there into **Add Component**, such as `DoorBell`, writes the code for a new one, builds it and adds it.
 - The **Scene** window shows the scene from a camera of your own, to choose things and move them. It keeps where it was for each scene, and is only drawn again when something in it changes. While the game plays it shows the game's objects as they go.
 - The **Project** window has the project's files. Double click a scene or a prefab to open it, and anything else opens in the computer's own program for it.
+- **Event System**, beside the Scene window, has [the links between events and actions](#links) as a flow chart, and they're made and changed there by dragging.
 - **Values**, in the Windows menu, has everything that's [published by name](#named-values): what it is while the game plays, what's saved, and which object it's from. What's saved can be forgotten there once the game has stopped, so it starts as it would for a new player.
 - Ctrl+Z and Ctrl+Y undo and redo everything done to a scene, however it was done.
 - Play starts with the scene as it is, saved or not. The same windows then show the game's own objects, and what's changed there is gone when it stops, unless you keep it.
@@ -1098,6 +1111,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `value list` has everything that's [published by name](#named-values), and what's saved. `value set coins 9` changes one in the game while it plays, or what's saved while it's stopped, and `value forget --all` has the game start as if it had never been played.
 - `event list` has every [event](#events), with what tells of it and what hears it, and `event get CoinTaken` says what one carries and which objects those are. `event actions Siren` says what an object can be told to do, and `event act Siren Sound.play` has it do so while the game plays.
 - `event link Clicked Play Canvas.hide --to Menu` adds a [link](#links), and `--wait 2`, `--once` and its other values go along by name. `event links` lists them all in words, with what's wrong with any that can't work.
+- `event chart` gives the Event System window's boxes and lines, `event show CoinTaken` goes to one there, `event arrange` lays it out anew, and `event code Rules CoinTaken` says where that's written.
 - `settings list` has everything the game starts with, and `settings set graphics.quality medium` changes one. `component new DoorBell` writes a new component, and `package make web` a package.
 - `search find lamp` lists the commands, objects and files that [fit](#searching), the best first. `--kind object` has only those, and `--count 50` more of them.
 - `window float Console` takes a window out, and `--left 2000 --top 100 --width 900 --height 600` says where to, in pixels from the editor's corner. `window list` says which are outside.

@@ -1,11 +1,16 @@
 #pragma once
 
+#include <string_view>
+
 #include "GameObject.h"
 
 // The events that the engine's own components tell of. Those in code of its own have onClick(), onTouch() and onKnock() for
 // the same.
 namespace objects
 {
+    // Whether it's one of these
+    [[nodiscard]] bool isUsualEvent(std::string_view name);
+
     // By a Button
     struct Clicked
     {

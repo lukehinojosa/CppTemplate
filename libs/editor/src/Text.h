@@ -10,4 +10,10 @@ namespace editor
 
     // Makes a name from code easier to read: "castsShadow" becomes "Casts shadow"
     std::string makeLabel(std::string_view name);
+
+    // The same for what an object can be told to do: "Light.turnOn" becomes "Light: turn on"
+    std::string labelAction(const std::string& action);
+
+    // As code would name an event: "gate opened" becomes "GateOpened"
+    std::string makeEventName(std::string_view text);
 }

@@ -1,10 +1,13 @@
 #include "objects/Actions.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 
 #include <core/Assert.h>
 
+#include "objects/Link.h"
+#include "objects/UsualEvents.h"
 #include "objects/World.h"
 
 namespace objects
@@ -82,6 +85,36 @@ namespace objects
         }
         std::sort(all.begin(), all.end(), [](const Connection& one, const Connection& other) { return one.name < other.name; });
         return all;
+    }
+
+    std::vector<std::string> listAnnounced(const World& world, Id object)
+    {
+        std::vector<std::string> all;
+        for (const World* pWorld : { &world, static_cast<const World*>(world.getGlobal()) })
+        {
+            for (const GameObject* pObject : pWorld != nullptr ? pWorld->list() : std::vector<GameObject*>())
+            {
+                CORE_ASSERT(pObject != nullptr);
+                for (const std::unique_ptr<Component>& pComponent : pObject->getComponents())
+                {
+                    const Link* pLink = pComponent->as<Link>();
+                    const bool isIt = pLink != nullptr && pLink->does == ANNOUNCE && !pLink->with.empty() && pLink->with.find('{') == std::string::npos;
+                    const GameObject* pTeller = isIt && !object.isNone() ? pLink->findTarget() : nullptr;
+                    if (isIt && (object.isNone() || (pTeller != nullptr && pTeller->getId() == object)) && std::find(all.begin(), all.end(), pLink->with) == all.end())
+                    {
+                        all.push_back(pLink->with);
+                    }
+                }
+            }
+        }
+        return all;
+    }
+
+    bool isUsualEvent(std::string_view name)
+    {
+        constexpr std::array<std::string_view, 4> USUAL = { Clicked::TYPE, Entered::TYPE, Left::TYPE, Knocked::TYPE };
+        CORE_ASSERT(!name.empty());
+        return std::find(USUAL.begin(), USUAL.end(), name) != USUAL.end();
     }
 
     Component* findComponent(const GameObject& object, std::string_view name)

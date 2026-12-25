@@ -87,7 +87,86 @@ namespace editor
         }
     }
 
-    void InspectorWindow::drawTold(Edits& edits, const Connection& told) const
+    void InspectorWindow::linkPicked()
+    {
+        const std::optional<ActionPicker::Picked> picked = mPicker.draw();
+        if (!picked.has_value())
+        {
+            return;
+        }
+        const Edits::Ids senders = getEditor().getChosenEdits().getChosen(); // None when it's the event that's chosen
+        const bool isAnnounced = !picked->event.empty();
+        CORE_ASSERT(!mPickedFor.empty());
+        CORE_ASSERT(isAnnounced || !picked->object.isNone());
+        const bool isEachItself = isAnnounced || senders == Edits::Ids{ picked->object };
+        Editor::LinkWish wish = { .senders = senders, .event = mPickedFor, .targets = isEachItself ? Edits::Ids() : Edits::Ids{ picked->object }, .does = isAnnounced ? std::string(objects::ANNOUNCE) : picked->action };
+        wish.steps.set("with", picked->event);
+        const core::Result<std::vector<EventChart::Part>> made = getEditor().makeLinks(wish);
+        if (!made.isOk())
+        {
+            engine::logWarning("EDITOR: %s", made.getError().c_str());
+            return;
+        }
+        if (!senders.empty())
+        {
+            getEditor().showComponent(made.getValue().back().component);
+        }
+    }
+
+    void InspectorWindow::drawChosenEvent(const std::string& event)
+    {
+        const std::vector<Editor::ShownEvent> all = getEditor().listEvents();
+        const auto it = std::find_if(all.begin(), all.end(), [&event](const Editor::ShownEvent& each) { return each.name == event; });
+        const std::vector<Editor::ShownEvent::End> ends = it != all.end() ? it->ends : std::vector<Editor::ShownEvent::End>();
+        CORE_ASSERT(!event.empty());
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text(ICON_FA_BULLHORN "  %s", event.c_str());
+        std::string carried;
+        for (const objects::Property& value : !ends.empty() ? ends.front().connection.values : std::vector<objects::Property>())
+        {
+            carried += (carried.empty() ? "" : ", ") + std::string(value.name);
+        }
+        ImGui::TextDisabled("%s", carried.empty() ? "An event, for whoever hears it" : ("An event that carries " + carried).c_str());
+        objects::Id chosen;
+        for (const Connection::Kind kind : { Connection::Kind::TELLS, Connection::Kind::HEARS })
+        {
+            const bool isTold = kind == Connection::Kind::TELLS;
+            ImGui::Spacing();
+            ImGui::SeparatorText(isTold ? "Told by" : "Heard by");
+            bool isAny = false;
+            for (const Editor::ShownEvent::End& end : ends)
+            {
+                const GameObject* pObject = getEditor().getEditsWith(end.object).find(end.object);
+                if (end.connection.kind != kind || pObject == nullptr)
+                {
+                    continue;
+                }
+                isAny = true;
+                ImGui::PushID(objects::writeId(end.component).c_str());
+                const std::string text = getEditor().namePath(*pObject) + (end.connection.help.empty() ? "" : ": " + std::string(end.connection.help));
+                chosen = ImGui::Selectable(text.c_str()) ? end.object : chosen;
+                ImGui::SetItemTooltip("%s", end.type == Link::TYPE ? "By a link. Click to choose it." : ("In the code of " + end.type + ". Click to choose it.").c_str());
+                ImGui::PopID();
+            }
+            if (!isAny)
+            {
+                ImGui::TextDisabled("%s", isTold ? "Nobody yet. Drag a line to it in the chart, or have a link announce it." : "Nobody yet");
+            }
+        }
+        ImGui::Spacing();
+        if (ImGui::Button(ICON_FA_PLUS "  Add a Listener###listener", { -1.0f, 0.0f }))
+        {
+            mPickedFor = event;
+            mPicker.open(getEditor(), {}, false);
+        }
+        if (!chosen.isNone())
+        {
+            getEditor().choose({ chosen });
+        }
+        CORE_ASSERT(!ends.empty() || chosen.isNone());
+    }
+
+    void InspectorWindow::drawTold(Edits& edits, const Connection& told)
     {
         const std::string name(told.name);
         CORE_ASSERT(!name.empty());
@@ -99,13 +178,9 @@ namespace editor
         }
         if (ImGui::Button(ICON_FA_PLUS "###link", { ImGui::GetFrameHeight(), 0.0f }))
         {
-            core::Data values = core::Data::makeGroup();
-            values.set("event", name);
-            const Edits::Outcome added = edits.addComponent(edits.getChosen(), Link::TYPE, values);
-            if (!added.isOk())
-            {
-                engine::logWarning("EDITOR: %s", added.getError().c_str());
-            }
+            CORE_ASSERT(!edits.getChosen().empty());
+            mPickedFor = name;
+            mPicker.open(getEditor(), {}, true);
         }
         ImGui::SetItemTooltip("Have something done when it happens");
         ImGui::SameLine();

@@ -29,4 +29,34 @@ namespace editor
         CORE_ASSERT(label.size() >= name.size());
         return label;
     }
+
+    std::string labelAction(const std::string& action)
+    {
+        const std::size_t dot = action.rfind('.');
+        if (action.empty() || dot == std::string::npos || dot + 1 >= action.size() || dot == 0)
+        {
+            return action.empty() ? "Nothing yet" : makeLabel(action);
+        }
+        std::string act = makeLabel(action.substr(dot + 1));
+        act.front() = (char)std::tolower((unsigned char)act.front());
+        CORE_ASSERT(!act.empty());
+        return makeLabel(action.substr(0, dot)) + ": " + act;
+    }
+
+    std::string makeEventName(std::string_view text)
+    {
+        std::string name;
+        bool isStart = true;
+        for (const char letter : text)
+        {
+            const bool isLetter = std::isalnum((unsigned char)letter) != 0;
+            if (isLetter && !(name.empty() && std::isdigit((unsigned char)letter) != 0))
+            {
+                name += isStart ? (char)std::toupper((unsigned char)letter) : letter;
+            }
+            isStart = !isLetter;
+        }
+        CORE_ASSERT(name.size() <= text.size());
+        return name;
+    }
 }

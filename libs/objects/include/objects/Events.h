@@ -34,6 +34,7 @@ namespace objects
         std::vector<Property> values{}; // What the event carries, or the one the action takes, without a way to read or change it
         bool isFromOne = false; // It only hears it from the one below, which can be none
         Id from{};
+        std::function<Told()> make{}; // One of that event with its usual values, unless only its name is known
     };
 
     // What Component::connect() gives its events and actions to. It lists them, or passes on one that has happened, whatever
@@ -53,9 +54,11 @@ namespace objects
         {
             if (isListing())
             {
-                mList.push_back({ .kind = Connection::Kind::TELLS, .name = T::TYPE, .help = help, .values = describe<T>() });
+                mList.push_back({ .kind = Connection::Kind::TELLS, .name = T::TYPE, .help = help, .values = describe<T>(), .make = []() { return makeUsual<T>(); } });
             }
         }
+        // One that's only known by its name, as it is to a Link
+        void tellsNamed(std::string_view name, std::string_view help = {});
 
         // Whoever told of it. What's done can take the event, and after that the GameObject* it came from, which is null when it
         // came from none or that has gone: [this](const CoinTaken& taken) { mWorth += taken.worth; }
@@ -132,6 +135,12 @@ namespace objects
         GameObject* findTeller() const;
         static std::vector<Property> takeNames(const Properties& values);
 
+        template<IsEvent T> static Told makeUsual()
+        {
+            static const T USUAL{};
+            return makeTold(USUAL);
+        }
+
         template<typename T> static std::vector<Property> describe()
         {
             if constexpr (requires(T& event, Properties& values) { event.visit(values); })
@@ -151,7 +160,7 @@ namespace objects
         {
             if (isListing())
             {
-                mList.push_back({ .kind = Connection::Kind::HEARS, .name = T::TYPE, .help = help, .values = describe<T>(), .isFromOne = isFromOne, .from = from });
+                mList.push_back({ .kind = Connection::Kind::HEARS, .name = T::TYPE, .help = help, .values = describe<T>(), .isFromOne = isFromOne, .from = from, .make = []() { return makeUsual<T>(); } });
                 return;
             }
             const bool isIt = mpTold != nullptr && mpTold->name == T::TYPE && (!isFromOne || isFrom(from));

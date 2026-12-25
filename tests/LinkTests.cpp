@@ -298,7 +298,7 @@ TEST_CASE("an object and each of its components can be turned on and off, and an
     CHECK_FALSE(world.act(lamp, "dim")); // Without what it takes
     CHECK(world.act(lamp, "dim", Data(1.0)));
     const std::vector<objects::Action> all = objects::listActions(object);
-    REQUIRE(all.size() == 11);
+    REQUIRE(all.size() == 12);
     CHECK(all[1].name == "TestLamp.dim");
     CHECK(all[1].help == "Darker");
     REQUIRE(all[1].takes.has_value());
@@ -472,5 +472,38 @@ TEST_CASE("a link says what it does and what's wrong with it")
     CHECK(made.findProblem() == "The object that does it has gone");
     const std::vector<objects::Connection> all = objects::listAllTold();
     CHECK(std::any_of(all.begin(), all.end(), [](const objects::Connection& each) { return each.name == "Clicked"; }));
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("an event that only has a name is announced and heard with no code at all")
+{
+    core::resetFailedAsserts();
+    World world;
+    Lever& lever = addOne<Lever>(world, "Lever");
+    Lamp& lamp = addOne<Lamp>(world, "Lamp");
+    Counter& counter = addOne<Counter>(world, "Counter");
+    Link& opens = link(lever.getObject(), "TestPulled", "announce");
+    CHECK(opens.findProblem() == "It has no event to announce yet");
+    opens.with = "GateOpened";
+    CHECK(opens.describe() == "When TestPulled, this announces GateOpened");
+    CHECK(opens.findProblem().empty());
+    Link& flashes = link(lamp.getObject(), "GateOpened", "TestLamp.flash");
+    flashes.from = Link::From::ANYONE;
+    CHECK(flashes.findProblem().empty());
+    const std::vector<std::string> names = objects::listAnnounced(world);
+    CHECK(names == std::vector<std::string>{ "GateOpened" });
+    world.start();
+    step(world);
+    lever.pull(3);
+    CHECK(lamp.flashes == 1);
+    // One by the name of an event in code is that one, with its usual values
+    CHECK(counter.pulls == 1);
+    CHECK(world.act(lamp.getObject(), "announce", "TestPulled").getValue());
+    CHECK(counter.pulls == 2);
+    CHECK(lamp.flashes == 1); // As it's from the Lamp, and only the Lever's own is heard there
+    world.stop();
+    link(lamp.getObject(), "GateOpened", "announce").with = "GateOpened";
+    lamp.getObject().get<Link>()->from = Link::From::ANYONE;
+    CHECK_FALSE(lamp.getObject().getComponents().back()->as<Link>()->findProblem().empty());
     CHECK(core::getNumFailedAsserts() == 0);
 }

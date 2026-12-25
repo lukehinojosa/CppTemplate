@@ -5,6 +5,7 @@
 #include <objects/GameObject.h>
 #include <objects/Link.h>
 
+#include "ActionPicker.h"
 #include "ValueEditor.h"
 #include "editor/Address.h"
 #include "editor/Edits.h"
@@ -44,7 +45,11 @@ namespace editor
         // In InspectorEvents.cpp. What it tells of and hears, and the links to it from other objects.
         void drawEvents(Edits& edits, objects::GameObject& object);
         // One that it tells of, with a button to link it to something
-        void drawTold(Edits& edits, const objects::Connection& told) const;
+        void drawTold(Edits& edits, const objects::Connection& told);
+        // An event that's chosen instead of an object, with all that tells of it and hears it
+        void drawChosenEvent(const std::string& event);
+        // Makes a link of what was picked for the event that asked for it
+        void linkPicked();
         // Short enough for its title
         static std::string nameLink(const objects::Link& link);
         // Above a link's values: all that it does in words, and why it can't if it can't
@@ -71,6 +76,8 @@ namespace editor
         std::string mCommand; // That was asked for, once everything is drawn
         core::Data mGiven;
         ValueEditor mValues;
+        ActionPicker mPicker; // For what's to be done about an event
+        std::string mPickedFor; // Which
         std::string mSearch; // For a component to add
         std::string mRemoved; // A component that was asked to go, once everything is drawn
         std::string mShifted;

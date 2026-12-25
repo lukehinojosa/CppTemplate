@@ -31,6 +31,15 @@ namespace objects
         return true;
     }
 
+    void Events::tellsNamed(std::string_view name, std::string_view help)
+    {
+        CORE_ASSERT(!name.empty());
+        if (isListing())
+        {
+            mList.push_back({ .kind = Connection::Kind::TELLS, .name = name, .help = help });
+        }
+    }
+
     void Events::onNamed(std::string_view name, std::optional<Id> from, const std::function<void(const Told&)>& act, std::string_view help)
     {
         CORE_ASSERT(!name.empty());

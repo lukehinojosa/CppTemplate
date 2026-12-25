@@ -83,7 +83,7 @@ TEST_CASE("the editor lists events with who tells of them and who hears them, an
         CHECK(rang.get("heard_by").at(1).get("object").getText() == "Global:Ear");
         CHECK(rang.get("heard_by").at(1).get("from").getText() == "none");
         const Data actions = tester.ask("event actions", { { "object", "Bell" } });
-        REQUIRE(actions.getCount() == 9);
+        REQUIRE(actions.getCount() == 10);
         CHECK(actions.at(0).get("action").getText() == "TestBell.ring");
         CHECK(actions.at(5).get("action").getText() == "goToScene");
         CHECK(actions.at(5).get("takes").getText() == "text");
@@ -136,10 +136,12 @@ TEST_CASE("links are made, changed, undone and shown in the editor")
         const std::string id = objects::writeId(tester.editor.getEdits().getChosen().front());
         tester.click(tester.find("Inspector", { id, "TestRang", "###link" }));
         tester.frame(2);
+        tester.type("Bird toggle");
+        tester.key(ImGuiKey_Enter);
         const Data links = tester.ask("event links", { { "object", "Bell" } });
         REQUIRE(links.getCount() == 2);
-        CHECK(links.at(1).get("says").getText() == "When TestRang, this does nothing yet");
-        CHECK(links.at(1).get("problem").getText() == "It has nothing to do yet");
+        CHECK(links.at(1).get("says").getText() == "When TestRang, Bird does toggle");
+        CHECK(links.at(1).get("problem").getText().empty());
     }
     CHECK(core::getNumFailedAsserts() == 0);
 }

@@ -73,6 +73,10 @@ namespace objects
         const Id own = hasObject() ? getObject().getId() : Id();
         const std::optional<Id> whose = from == From::ANYONE ? std::nullopt : std::optional<Id>(from == From::THIS ? own : sender.id);
         events.onNamed(event, whose, [this](const Told& told) { hear(told); });
+        if (does == ANNOUNCE && !with.empty() && to.id.isNone())
+        {
+            events.tellsNamed(with);
+        }
     }
 
     void Link::onChanged()
@@ -230,8 +234,12 @@ namespace objects
         text += every > 1 ? ", every " + std::to_string(every) + " times" : "";
         text += once ? ", only once" : "";
         text += wait > 0.0f ? ", " + showValue(writeValue((double)wait)) + " s later" : "";
-        text += ", " + (to.id.isNone() ? "this" : pTarget != nullptr ? pTarget->getName() : "something that's gone") + " does ";
-        text += (does.empty() ? "nothing yet" : does) + (with.empty() ? "" : " with " + with);
+        text += ", " + (to.id.isNone() ? "this" : pTarget != nullptr ? pTarget->getName() : "something that's gone");
+        if (does == ANNOUNCE)
+        {
+            return text + " announces " + (with.empty() ? "nothing yet" : with);
+        }
+        text += " does " + (does.empty() ? "nothing yet" : does) + (with.empty() ? "" : " with " + with);
         CORE_ASSERT(!text.empty());
         return text;
     }
@@ -252,7 +260,15 @@ namespace objects
         {
             return "The object that does it has gone";
         }
-        if (pSender != nullptr && findNamed(listTold(*pSender), event) == nullptr)
+        if (does == ANNOUNCE && with.empty())
+        {
+            return "It has no event to announce yet";
+        }
+        if (does == ANNOUNCE && with == event && wait <= 0.0f && !once && (from == From::ANYONE || pSender == pTarget))
+        {
+            return "It announces the same event that sets it off, over and over";
+        }
+        if (pSender != nullptr && findNamed(listTold(*pSender), event) == nullptr && !isAnnounced(*pSender))
         {
             return "Nothing on " + pSender->getName() + " tells of " + event + ", so it has to be from another object or anyone";
         }
@@ -268,15 +284,29 @@ namespace objects
         return read.isOk() ? std::string() : "What " + does + " is given " + read.getError();
     }
 
+    bool Link::isAnnounced(const GameObject& by) const
+    {
+        const std::vector<std::string> names = listAnnounced(getWorld(), by.getId());
+        CORE_ASSERT(!event.empty());
+        return std::find(names.begin(), names.end(), event) != names.end();
+    }
+
     std::vector<std::string> Link::suggestEvents() const
     {
         const GameObject* pSender = hasObject() ? findSender() : nullptr;
         std::vector<std::string> names;
+        if (hasObject())
+        {
+            names = listAnnounced(getWorld(), pSender != nullptr ? pSender->getId() : Id());
+        }
         const std::vector<Connection> own = pSender != nullptr ? listTold(*pSender) : std::vector<Connection>();
-        for (const Connection& told : !own.empty() ? own : listAllTold())
+        for (const Connection& told : !own.empty() || !names.empty() ? own : listAllTold())
         {
             CORE_ASSERT(!told.name.empty());
-            names.emplace_back(told.name);
+            if (std::find(names.begin(), names.end(), told.name) == names.end())
+            {
+                names.emplace_back(told.name);
+            }
         }
         return names;
     }

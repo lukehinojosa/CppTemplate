@@ -19,6 +19,7 @@
 #include <engine/Storage.h>
 #include <objects/World.h>
 
+#include "../libs/editor/src/EventsWindow.h"
 #include "../libs/editor/src/HierarchyWindow.h"
 #include "../libs/editor/src/ProjectWindow.h"
 #include "../libs/editor/src/SceneWindow.h"
@@ -204,6 +205,70 @@ namespace editor
 
         // What was changed by hand in a world that a test plays, as if the game had stopped
         void notePlayChanges(const Edits& edits) { editor.notePlayChanges(edits); }
+
+        // The Event System window, in front
+        EventsWindow& openChart()
+        {
+            EventsWindow& window = static_cast<EventsWindow&>(*editor.find("Event System"));
+            editor.show(window);
+            frame(4);
+            return window;
+        }
+
+        // Where a port in it is, or the middle of a box when the port has no name
+        ImVec2 findPort(const std::string& box, const std::string& port, bool isOut = true)
+        {
+            const EventsWindow& window = openChart();
+            const std::vector<EventChart::Box>& boxes = window.mChart.getBoxes();
+            const auto it = std::find_if(boxes.begin(), boxes.end(), [&box](const EventChart::Box& each) { return each.title == box; });
+            INFO(box << " " << port);
+            REQUIRE(it != boxes.end());
+            const std::size_t which = (std::size_t)(it - boxes.begin());
+            const engine::Vector2 size = ChartShape::findSize(*it, EventsWindow::measure);
+            const engine::Vector2 place = window.getPlace(which);
+            if (port.empty())
+            {
+                return window.mSight.show({ place.x + size.x * 0.5f, place.y + 12.0f });
+            }
+            const std::vector<EventChart::Port>& ports = isOut ? it->outs : it->ins;
+            const auto found = std::find_if(ports.begin(), ports.end(), [&port](const EventChart::Port& each) { return each.name == port; });
+            REQUIRE(found != ports.end());
+            return window.findPort(which, (std::size_t)(found - ports.begin()), isOut);
+        }
+
+        // Whether every box there is can be seen whole
+        [[nodiscard]] bool isChartInSight()
+        {
+            const EventsWindow& window = openChart();
+            for (std::size_t i = 0; i < window.mChart.getBoxes().size(); i++)
+            {
+                const engine::Vector2 size = ChartShape::findSize(window.mChart.getBoxes()[i], EventsWindow::measure);
+                const engine::Vector2 place = window.getPlace(i);
+                const ImVec2 low = window.mSight.show(place);
+                const ImVec2 high = window.mSight.show({ place.x + size.x, place.y + size.y });
+                const EventsWindow::Sight& sight = window.mSight;
+                if (low.x < sight.corner.x || low.y < sight.corner.y || high.x > sight.corner.x + sight.size.x || high.y > sight.corner.y + sight.size.y)
+                {
+                    return false;
+                }
+            }
+            return !window.mChart.getBoxes().empty();
+        }
+
+        // The middle of a line in the chart, counted from the first
+        ImVec2 findLine(std::size_t which)
+        {
+            const EventsWindow& window = openChart();
+            REQUIRE(which < window.mChart.getLines().size());
+            return window.makePath(window.mChart.getLines()[which]).middle;
+        }
+
+        // Somewhere with nothing in it
+        ImVec2 findEmpty()
+        {
+            const EventsWindow& window = openChart();
+            return { window.mSight.corner.x + window.mSight.size.x - 40.0f, window.mSight.corner.y + 40.0f };
+        }
 
         const SearchBox& getSearch() const { return editor.mSearch; }
 

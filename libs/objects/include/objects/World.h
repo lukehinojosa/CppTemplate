@@ -199,6 +199,9 @@ namespace objects
         [[nodiscard]] core::Result<bool> act(GameObject& object, std::string_view action, const std::string& with = {});
         // For a component that hears of other events from now on
         void noteConnected(Component& component);
+        // Has an object tell of an event that's only known by its name. When something in code hears or tells of one by that
+        // name it's that, with its usual values.
+        void announce(GameObject& from, std::string_view event);
 
         // Everything starts before the next step, and what's added later before its own first one
         void start();
@@ -431,6 +434,7 @@ namespace objects
             World* pFrom = nullptr;
         };
         std::vector<Waiting> mWaiting;
+        std::map<std::string, Told, std::less<>> mAnnounced; // What those told of by name alone are
         std::set<std::string, std::less<>> mCircles; // Events that went on and on, each only said once
         int mRound = 0; // Of what's being told
         int mStarting = 0; // Scenes, whose events wait

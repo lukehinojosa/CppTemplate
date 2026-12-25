@@ -69,9 +69,11 @@ namespace editor
     {
         Edits& edits = getEditor().getChosenEdits();
         GameObject* pObject = !edits.getChosen().empty() ? edits.find(edits.getChosen().back()) : nullptr;
+        const std::string event = getEditor().getChosenEvent();
+        linkPicked();
         if (pObject == nullptr)
         {
-            ImGui::TextDisabled("Nothing is chosen");
+            event.empty() ? ImGui::TextDisabled("Nothing is chosen") : drawChosenEvent(event);
             return;
         }
         ImGui::PushID(objects::writeId(pObject->getId()).c_str()); // So that what's being typed doesn't end up in another
@@ -317,6 +319,11 @@ namespace editor
         const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
         const objects::Link* pLink = component.as<objects::Link>();
         const std::string title = "        " + (component.isMissing() ? component.getType() + " (its code is missing)" : pLink != nullptr ? nameLink(*pLink) : makeLabel(component.getType())) + "###header";
+        if (getEditor().takeShownComponent(component.getId()))
+        {
+            ImGui::SetNextItemOpen(true);
+            ImGui::SetScrollHereY(0.0f);
+        }
         ImGui::PushStyleColor(ImGuiCol_Text, component.isMissing() ? WARNING_COLOR : ImGui::GetStyleColorVec4(component.isOn() ? ImGuiCol_Text : ImGuiCol_TextDisabled));
         const float place = ImGui::GetCursorPosX() + ImGui::GetTreeNodeToLabelSpacing();
         const bool isOpen = ImGui::CollapsingHeader(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap);

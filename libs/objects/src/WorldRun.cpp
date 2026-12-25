@@ -32,6 +32,7 @@ namespace objects
         mIsPlaying = true;
         mTellers.clear();
         mCircles.clear();
+        mAnnounced.clear();
         mHasNew = true;
         mStarts++;
         mPlayedSeconds = 0.0;
@@ -106,6 +107,7 @@ namespace objects
         mCalls--;
         mPublished.clear();
         mListening.clear();
+        mAnnounced.clear();
         sweep();
         CORE_ASSERT(mSolids.empty());
     }

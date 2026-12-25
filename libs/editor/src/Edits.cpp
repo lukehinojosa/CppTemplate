@@ -807,6 +807,48 @@ namespace editor
         return change("Remove " + component + " from " + nameAll(ids), ids, {}, act);
     }
 
+    Edits::Outcome Edits::changeParts(const std::string& name, const std::string& type, const std::vector<Part>& parts, bool isDragged)
+    {
+        Ids ids;
+        for (const Part& part : parts)
+        {
+            CORE_ASSERT(!part.component.isNone() || part.values.has_value());
+            if (std::find(ids.begin(), ids.end(), part.object) == ids.end())
+            {
+                ids.push_back(part.object);
+            }
+        }
+        const auto act = [&parts, &type](GameObject& object) -> Outcome
+        {
+            for (const Part& part : parts)
+            {
+                if (part.object != object.getId())
+                {
+                    continue;
+                }
+                const auto isIt = [&part](const std::unique_ptr<objects::Component>& pEach) { return pEach->getId() == part.component; };
+                const std::span<const std::unique_ptr<objects::Component>> all = object.getComponents();
+                const auto it = std::find_if(all.begin(), all.end(), isIt);
+                objects::Component* pComponent = part.component.isNone() ? object.add(type) : it != all.end() ? it->get() : nullptr;
+                if (pComponent == nullptr || pComponent->getType() != type)
+                {
+                    return Outcome::failure("it's no longer there");
+                }
+                if (part.values.has_value())
+                {
+                    setValues(*pComponent, *part.values);
+                }
+                else
+                {
+                    object.remove(*pComponent);
+                }
+            }
+            return true;
+        };
+        CORE_ASSERT(ids.size() <= parts.size());
+        return change(name, ids, isDragged ? name : std::string(), act);
+    }
+
     Edits::Outcome Edits::shiftComponent(Id id, const std::string& component, int by)
     {
         CORE_ASSERT(by == 1 || by == -1);

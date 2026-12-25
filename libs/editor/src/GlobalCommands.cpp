@@ -115,6 +115,31 @@ namespace editor
         CORE_ASSERT(getChosenEdits().getChosen().size() <= ids.size());
     }
 
+    void Editor::chooseEvent(const std::string& event)
+    {
+        choose({});
+        mChosenEvent = event;
+        CORE_ASSERT(getChosenEvent() == event);
+    }
+
+    std::string Editor::getChosenEvent()
+    {
+        if (!getChosenEdits().getChosen().empty())
+        {
+            mChosenEvent.clear();
+        }
+        CORE_ASSERT(mChosenEvent.empty() || getChosenEdits().getChosen().empty());
+        return mChosenEvent;
+    }
+
+    bool Editor::takeShownComponent(objects::Id component)
+    {
+        CORE_ASSERT(!component.isNone());
+        const bool isIt = component == mShownComponent;
+        mShownComponent = isIt ? objects::Id() : mShownComponent;
+        return isIt;
+    }
+
     std::string Editor::namePath(const GameObject& object)
     {
         const Edits* pGlobal = findGlobalEdits();

@@ -9,6 +9,7 @@
 #include <engine/Tools.h>
 
 #include "MissingComponent.h"
+#include "objects/Actions.h"
 #include "objects/World.h"
 
 namespace objects
@@ -309,6 +310,26 @@ namespace objects
         events.can("toggle", [this]() { setActive(!isActive()); }, "On when it's off, and off when it's on");
         events.can("remove", [this]() { getWorld().remove(*this); }, "For good, with everything inside it");
         events.can<std::string>("goToScene", goTo, { .help = "The whole game, to a scene by its name" });
+        const auto listEvents = [this]()
+        {
+            std::vector<std::string> names = listAnnounced(getWorld());
+            for (const Connection& told : listAllTold())
+            {
+                if (std::find(names.begin(), names.end(), told.name) == names.end())
+                {
+                    names.emplace_back(told.name);
+                }
+            }
+            return names;
+        };
+        const auto announce = [this](const std::string& event)
+        {
+            if (!event.empty())
+            {
+                getWorld().announce(*this, event);
+            }
+        };
+        events.can<std::string>(ANNOUNCE, announce, { .help = "An event by that name, for anyone who hears it. It can be a new one.", .suggest = listEvents });
         CORE_ASSERT(mpWorld != nullptr);
     }
 }

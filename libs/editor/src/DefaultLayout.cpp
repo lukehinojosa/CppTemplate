@@ -25,6 +25,7 @@ namespace editor
         const ImGuiID scene = ImGui::DockBuilderSplitNode(middle, ImGuiDir_Up, 0.5f, nullptr, &game);
         ImGui::DockBuilderDockWindow("Hierarchy", hierarchy);
         ImGui::DockBuilderDockWindow("Scene", scene);
+        ImGui::DockBuilderDockWindow("Event System", scene);
         ImGui::DockBuilderDockWindow("Project Settings", scene);
         ImGui::DockBuilderDockWindow("Game", game);
         ImGui::DockBuilderDockWindow("Project", project);

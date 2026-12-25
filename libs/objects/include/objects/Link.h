@@ -71,6 +71,8 @@ namespace objects
         std::vector<std::string> suggestGiven() const;
         // The one whose events it hears, or null for anyone's and for one that isn't there
         GameObject* findSender() const;
+        // Whether a link has that object announce what this one hears
+        [[nodiscard]] bool isAnnounced(const GameObject& by) const;
 
         int mCount = 0; // Since it last did it
         bool mIsDone = false; // Once at least

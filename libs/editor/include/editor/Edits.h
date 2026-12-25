@@ -104,6 +104,16 @@ namespace editor
         [[nodiscard]] Outcome addComponent(const Ids& ids, const std::string& type, const core::Data& values = core::Data::makeGroup());
         // By their names, such as "Light" or "Light:2"
         [[nodiscard]] Outcome removeComponent(const Ids& ids, const std::string& component);
+        // One that's changed, or made when it has no Id yet, or taken away when it's given no values
+        struct Part
+        {
+            objects::Id object{};
+            objects::Id component{};
+            std::optional<core::Data> values{};
+        };
+        // Does all of those to components of a kind, as one change. While something is being dragged that's one too, as with
+        // set().
+        [[nodiscard]] Outcome changeParts(const std::string& name, const std::string& type, const std::vector<Part>& parts, bool isDragged = false);
         // Before or after the one beside it, by -1 or 1
         [[nodiscard]] Outcome shiftComponent(objects::Id id, const std::string& component, int by);
 

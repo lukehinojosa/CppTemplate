@@ -6,6 +6,9 @@
 #include "rays.hlsli"
 #include "ray_light.hlsli"
 #endif
+#ifdef IS_SHOWN
+#include "shown.hlsli"
+#endif
 
 #ifdef HAS_RAYS
 // What was found with rays for this spot on the screen
@@ -161,6 +164,9 @@ float4 main(LitVertex input) : SV_Target0
 #endif
     float nooks;
     const Surface surface = readSurface(input, toLight(base.rgb), nooks);
+#ifdef IS_SHOWN
+    return float4(showPart(surface, input.seenFromSun, base.rgb), 1.0);
+#else
     const float depth = dot(input.position - viewPos, viewForward);
     const float seenNooks = getNooks(input.clipPosition.xy, depth);
     const float3 flatNormal = normalize(input.normal);
@@ -332,4 +338,5 @@ float4 main(LitVertex input) : SV_Target0
     light = addAir((light + glow) * exposure, viewPos, input.position);
     light = addMist(isUnbounded != 0 ? light : fitBrightness(light), viewPos, input.position);
     return float4(toScreen(light), base.a);
+#endif
 }

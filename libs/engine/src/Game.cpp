@@ -22,6 +22,7 @@
 #include "engine/Input.h"
 #include "engine/Touch.h"
 #include "core/Assert.h"
+#include "engine/FrameCosts.h"
 
 namespace engine
 {
@@ -297,6 +298,40 @@ namespace engine
     {
         CORE_ASSERT(frameDt >= 0.0);
         CORE_ASSERT(IsWindowReady());
+        {
+            const CostPart part("Input", CostPart::Of::PROCESSOR);
+            readInput(frameDt);
+        }
+        mGizmos.beginFrame(frameDt);
+        live::update();
+        onBeginFrame(frameDt);
+        mCallbacks.update(frameDt);
+        mScenes.beginFrame(frameDt);
+        mProfiler.lap("begin");
+
+        int steps = 0;
+        {
+            const CostPart part("Fixed steps", CostPart::Of::PROCESSOR);
+            steps = runFixedSteps(frameDt);
+        }
+        mProfiler.lap("steps");
+        {
+            const CostPart part("Update", CostPart::Of::PROCESSOR);
+            updateGame(frameDt);
+        }
+        {
+            const CostPart part("Sound", CostPart::Of::PROCESSOR);
+            updateSound((float)frameDt);
+        }
+        adjustResolution();
+        mProfiler.lap("update");
+        return steps;
+    }
+
+    void Game::readInput(double frameDt)
+    {
+        CORE_ASSERT(frameDt >= 0.0);
+        CORE_ASSERT(IsWindowReady());
         fitCanvas();
         if (!mIsHosted) // Fingers are counted across the whole window
         {
@@ -306,20 +341,6 @@ namespace engine
         updateSettings((float)frameDt);
         mProfiler.lap("input");
         mProfiler.note("switchpro", mInput.getSwitchProSeconds());
-        mGizmos.beginFrame(frameDt);
-        live::update();
-        onBeginFrame(frameDt);
-        mCallbacks.update(frameDt);
-        mScenes.beginFrame(frameDt);
-        mProfiler.lap("begin");
-
-        const int steps = runFixedSteps(frameDt);
-        mProfiler.lap("steps");
-        updateGame(frameDt);
-        updateSound((float)frameDt);
-        adjustResolution();
-        mProfiler.lap("update");
-        return steps;
     }
 
     void Game::render(double frameDt)
@@ -328,8 +349,11 @@ namespace engine
         CORE_ASSERT(IsWindowReady());
         mGpuTimer.begin();
         traceEchoes((float)frameDt);
-        mScenes.renderOffscreen();
-        onRenderOffscreen();
+        {
+            const CostPart part("Before the picture");
+            mScenes.renderOffscreen();
+            onRenderOffscreen();
+        }
         mProfiler.lap("offscreen");
 
         if (!mIsHosted) // Whatever hosts it draws too, and there's only one of these for each frame
@@ -343,13 +367,40 @@ namespace engine
         }
         else
         {
-            draw();
-            mProfiler.lap("draw");
-            drawGui();
-            mScenes.drawTransition(); // Over everything, GUI included, so a fade covers the whole screen
+            drawPicture();
             mProfiler.lap("gui");
         }
-        mGpuTimer.end();
+        mGpuTimer.end(mIsHosted); // What hosts it draws more in the same frame, which isn't this game's
+    }
+
+    void Game::drawPicture()
+    {
+        CORE_ASSERT(!mHeadset.isShown());
+        CORE_ASSERT(!mIsDrawingView);
+        {
+            const CostPart part("Picture");
+            draw();
+        }
+        mProfiler.lap("draw");
+        const CostPart part("Menus");
+        drawGui();
+        mScenes.drawTransition(); // Over everything, GUI included, so a fade covers the whole screen
+    }
+
+    bool Game::readGpuTime(double& seconds)
+    {
+        std::array<double, graphics::MOST_TIMER_PARTS> parts{};
+        CORE_ASSERT(mGpuTimer.isAvailable());
+        if (!mGpuTimer.read(seconds, parts))
+        {
+            return false;
+        }
+        CORE_ASSERT(seconds >= 0.0);
+        if (FrameCosts* pCosts = FrameCosts::getCurrent())
+        {
+            pCosts->addGraphics(seconds, parts);
+        }
+        return true;
     }
 
     double Game::beginHeadsetFrame()
@@ -548,7 +599,7 @@ namespace engine
             return;
         }
         double gpuSeconds = 0.0;
-        const bool isRead = mGpuTimer.read(gpuSeconds);
+        const bool isRead = readGpuTime(gpuSeconds);
         if (isWaitingForFilling() || !isRead || !mConfig.quality.autoResolution || isSteady())
         {
             return;

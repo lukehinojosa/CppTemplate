@@ -50,6 +50,7 @@ namespace editor
             lightStudio();
         }
         aimStudio(shot);
+        mView.getLighting().shown = shot.part;
         const objects::World* pStudio = shot.isInStudio ? &mStudio : nullptr;
         engine::ScenePicture::Steps steps;
         steps.prepare = [this, &world, &quality, &shot, pStudio, pLeftOut](const engine::View& view)
@@ -74,6 +75,7 @@ namespace editor
         job.height = shot.height;
         job.background = BACKDROP;
         job.furthest = (double)quality.drawDistance;
+        job.isExact = shot.part != engine::SurfaceView::LIT;
         return mPicture.draw(job, steps);
     }
 

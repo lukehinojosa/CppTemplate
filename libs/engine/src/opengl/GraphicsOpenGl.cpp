@@ -292,14 +292,25 @@ namespace engine::graphics
         glBeginQuery(TIME_ELAPSED, timer);
     }
 
-    void endTimer()
+    void endTimer(bool)
     {
         glEndQuery(TIME_ELAPSED);
     }
 
-    bool readTimer(unsigned int timer, double& seconds)
+    bool canSplitTimers()
+    {
+        return false;
+    }
+
+    void splitTimer(std::size_t part)
+    {
+        CORE_ASSERT(part < MOST_TIMER_PARTS);
+    }
+
+    bool readTimer(unsigned int timer, double& seconds, std::span<double> parts)
     {
         CORE_ASSERT(timer != 0);
+        std::fill(parts.begin(), parts.end(), 0.0);
         GLuint isReady = 0;
         glGetQueryObjectuiv(timer, GL_QUERY_RESULT_AVAILABLE, &isReady);
         if (isReady == 0)

@@ -14,14 +14,15 @@ namespace engine
 
     bool ScenePicture::drawScene(const Job& job, const Steps& steps)
     {
-        const graphics::Colors colors = mIsPlain ? graphics::Colors::PLAIN : graphics::Colors::UNBOUNDED;
+        const bool isPlain = mIsPlain || job.isExact;
+        const graphics::Colors colors = isPlain ? graphics::Colors::PLAIN : graphics::Colors::UNBOUNDED;
         if (!mScene.open(job.width, job.height, 1.0f, 1.0f, SMOOTH, colors))
         {
             return false;
         }
         CORE_ASSERT(mScene.getTarget().id != 0);
         View view = makeTextureView(job.camera, mScene.getTarget());
-        view.isUnbounded = !mIsPlain;
+        view.isUnbounded = !isPlain;
         steps.prepare(view);
         beginView(view, job.background);
         steps.draw(view);
@@ -41,7 +42,7 @@ namespace engine
         rlSetClipPlanes(job.camera.projection == Projection::ORTHOGRAPHIC ? -job.furthest : job.nearest, job.furthest);
         const bool isReady = mShown.open(job.width, job.height, 1.0f, 1.0f, 1, graphics::Colors::PLAIN);
         bool isDrawn = isReady && drawScene(job, steps);
-        if (isReady && !isDrawn && !mIsPlain)
+        if (isReady && !isDrawn && !mIsPlain && !job.isExact)
         {
             mIsPlain = true;
             isDrawn = drawScene(job, steps);
@@ -53,7 +54,7 @@ namespace engine
         }
         const RenderTexture2D target = mShown.getTarget();
         const Texture2D& scene = mScene.finish();
-        if (mIsPlain || !mEffects.show(scene, mScene.getPart(), job.look, nullptr, &target))
+        if (mIsPlain || job.isExact || !mEffects.show(scene, mScene.getPart(), job.look, nullptr, &target))
         {
             BeginTextureMode(target);
             drawOverWindow(scene, { 0.0f, 0.0f, mScene.getPart().x, mScene.getPart().y });

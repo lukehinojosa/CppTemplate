@@ -27,6 +27,9 @@
 #include "shaders/lit_plain_rooms_holes.frag.h"
 #include "shaders/lit.vert.h"
 #include "shaders/lit_raised.frag.h"
+#include "shaders/lit_shown.frag.h"
+#include "shaders/lit_shown_raised.frag.h"
+#include "shaders/lit_shown_solid.frag.h"
 #include "shaders/lit_solid.frag.h"
 #include "shaders/page_marks.frag.h"
 #include "shaders/page_marks_holes.frag.h"
@@ -370,6 +373,7 @@ namespace engine
         mShadowMapSize = 0;
         mVirtual.unload();
         mHasPages = false;
+        mShownShaders = {};
         mMarkShaders = {};
         mHoledMark = {};
         mLampMark = {};
@@ -604,6 +608,7 @@ namespace engine
 
     void Lighting::renderMist(const View& view)
     {
+        const CostPart part("Mist");
         CORE_ASSERT(!mIsCasting);
         mist.watch(lights);
         if (!mist.isWanted(fog) || !mist.isInReach(fog, view.position) || !mist.begin(view))
@@ -1033,6 +1038,7 @@ namespace engine
             {
                 continue;
             }
+            pShader->set("shownPart", (int)shown);
             uploadTo(*pShader, view);
             uploadShadows(*pShader);
             mRays.upload(*pShader, view);
@@ -1130,6 +1136,37 @@ namespace engine
         }
     }
 
+    void Lighting::loadShown()
+    {
+        CORE_ASSERT(shown != SurfaceView::LIT);
+        CORE_ASSERT(!mIsCasting);
+        if (!mShownShaders.areLoaded())
+        {
+            mShownShaders = { Shader(shaders::LIT_VERT, shaders::LIT_SHOWN_FRAG), Shader(shaders::LIT_INSTANCED_VERT, shaders::LIT_SHOWN_FRAG),
+                              Shader(shaders::LIT_ANIMATED_VERT, shaders::LIT_SHOWN_FRAG), {}, {}, {}, {}, {} };
+            if (!mShownShaders.areLoaded())
+            {
+                return; // It goes on as usual
+            }
+            setSlots(mShownShaders);
+        }
+        loadRaised(mShownShaders, shaders::LIT_SHOWN_RAISED_FRAG);
+        const bool needsGrass = mAllowsGrass && !mShownShaders.grass.isLoaded();
+        const bool needsCut = mWantsCutGrass && !mShownShaders.cutGrass.isLoaded();
+        if (needsGrass)
+        {
+            mShownShaders.grass = Shader(shaders::GRASS_VERT, shaders::LIT_SHOWN_SOLID_FRAG);
+        }
+        if (needsCut)
+        {
+            mShownShaders.cutGrass = Shader(shaders::GRASS_VERT, shaders::LIT_SHOWN_FRAG);
+        }
+        if (needsGrass || needsCut)
+        {
+            setSlots(mShownShaders);
+        }
+    }
+
     // Each of these costs a little, so it only has what's there to show
     void Lighting::choosePlain(const View& view)
     {
@@ -1169,7 +1206,15 @@ namespace engine
             mPixelsPerMetre = view.area.height * view.finer * 0.5f * (isFlat(view) ? USUAL_LENS : view.projection.m5);
         }
         mAround = hasBakedLight() ? pBakedLight->measure(view.position) : makeCube(surroundings);
-        if (mIsPlain)
+        if (shown != SurfaceView::LIT && !mIsReflecting)
+        {
+            loadShown();
+        }
+        if (isShowingPart())
+        {
+            applyTo(mShownShaders, view);
+        }
+        else if (mIsPlain)
         {
             choosePlain(view);
             applyTo(mPlainShaders[mPlainInUse].solid, view);

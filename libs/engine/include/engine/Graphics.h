@@ -181,7 +181,13 @@ namespace engine::graphics
     void freeTimers(const unsigned int* pTimers, std::size_t count);
     // Only one can run at a time
     void beginTimer(unsigned int timer);
-    void endTimer();
-    // False while the card hasn't finished what was timed
-    [[nodiscard]] bool readTimer(unsigned int timer, double& seconds);
+    // What the screen takes counts too, unless it's to stop right here
+    void endTimer(bool isHere = false);
+    // While one runs, what's drawn from here on counts as this part of it, from part 0 that it starts with. Only our own
+    // Vulkan renderer can.
+    constexpr std::size_t MOST_TIMER_PARTS = 48;
+    [[nodiscard]] bool canSplitTimers();
+    void splitTimer(std::size_t part);
+    // False while the card hasn't finished what was timed. Fills in each part that there's room for.
+    [[nodiscard]] bool readTimer(unsigned int timer, double& seconds, std::span<double> parts = {});
 }

@@ -9,6 +9,7 @@
 
 #include <engine/Camera.h>
 #include <engine/Font.h>
+#include <engine/Lighting.h>
 #include <engine/Math.h>
 #include <objects/World.h>
 
@@ -47,6 +48,7 @@ namespace editor
         int size = 0; // Of each, in pixels both ways
         int largest = 0; // Of them all together, or 0 for as it is
         bool isAlone = false; // Without what's around it
+        engine::SurfaceView part = engine::SurfaceView::LIT;
         bool hasEach = false; // Each is wanted as a file of its own too
         bool isHolding = false; // The game stands still meanwhile, and goes on after
         const objects::World* pWorld = nullptr; // It started with, so stopping the game ends it

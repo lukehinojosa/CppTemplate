@@ -13,6 +13,7 @@
 
 #include "PictureTarget.h"
 #include "core/Assert.h"
+#include "engine/FrameCosts.h"
 #include "engine/Nooks.h"
 #include "engine/Rays.h"
 #include "engine/Sky.h"
@@ -139,6 +140,7 @@ namespace engine
 
     bool ScreenEffects::show(const Texture2D& scene, Vector2 part, const ScreenLook& look, const View* pView, const RenderTexture2D* pTarget)
     {
+        const CostPart cost("Screen effects");
         if (mHasFailed || !CORE_ASSERT(scene.id != 0) || !CORE_ASSERT(part.x > 0.0f && part.y > 0.0f))
         {
             return false;

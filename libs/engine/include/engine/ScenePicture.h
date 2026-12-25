@@ -24,6 +24,7 @@ namespace engine
             double furthest = 4000.0;
             Color background = { 0, 0, 0, 255 }; // Behind everything, for a flat view as it has no sky
             ScreenLook look;
+            bool isExact = false; // Colours are just as they're drawn, with none of that look
         };
         using Step = std::function<void(const View& view)>;
         struct Steps

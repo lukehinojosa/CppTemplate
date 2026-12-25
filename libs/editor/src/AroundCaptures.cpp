@@ -9,6 +9,7 @@
 
 #include "AroundShots.h"
 #include "SceneRenderer.h"
+#include "SurfaceParts.h"
 #include "editor/Editor.h"
 
 // Pictures of an object from every side, on one sheet
@@ -111,7 +112,8 @@ namespace editor
                                                   { "size", "how many pixels each picture is across and down; 480 unless given", false, Kind::WHOLE },
                                                   { "largest", "the most pixels the whole sheet can be across or down, or as it is unless given", false, Kind::WHOLE },
                                                   { "alone", "whether to leave out everything else, with a light that follows the camera", false, Kind::FLAG },
-                                                  { "each", "whether to write each picture to a file of its own too, such as barn_front.png", false, Kind::FLAG } };
+                                                  { "each", "whether to write each picture to a file of its own too, such as barn_front.png", false, Kind::FLAG },
+                                                  { "show", "one part of what surfaces are like, in place of the light on them", false, Kind::TEXT, nameSurfaceParts() } };
         mCommands.add({ .name = "capture object",
                         .help = "Saves twelve pictures of an object on one sheet: from every side, above and below. What hides it from a side is left out there, and a game stands still meanwhile.",
                         .run = [this](const core::Data& given) { return captureObject(given); },
@@ -169,6 +171,7 @@ namespace editor
         around.largest = mCaptures.back().largest;
         around.isAlone = given.get("alone").getFlag();
         around.hasEach = given.get("each").getFlag();
+        around.part = findSurfaceView(given.get("show").getText());
         mAround.push_back(std::make_unique<AroundCapture>(std::move(around)));
         return started;
     }
@@ -228,6 +231,7 @@ namespace editor
         SceneRenderer::Shot shot = { .camera = around.cameras[next], .width = around.size, .height = around.size };
         shot.isInStudio = around.isAlone || (mScene.isPrefab() && !mPlayer.isPlaying());
         shot.isAlone = around.isAlone;
+        shot.part = around.part;
         if (around.isAlone)
         {
             shot.leftOut = [kept = ObjectSet(wanted.begin(), wanted.end())](const GameObject& object) { return !kept.contains(&object); };

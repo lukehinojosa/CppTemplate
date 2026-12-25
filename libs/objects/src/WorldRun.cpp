@@ -173,11 +173,19 @@ namespace objects
             }
         };
         forSolids([](Solid& solid) { solid.goBack(); });
-        forEach([dt](Component& component) { component.onFixedUpdate(dt); });
-        forSolids([dt](Solid& solid) { solid.beforeStep(dt); });
-        forSolids([dt](Solid& solid) { solid.stepLast(dt); });
-        mPhysics.runPhysics((cyclone::real)dt);
-        forSolids([](Solid& solid) { solid.afterStep(); });
+        const auto step = [dt](Component& component)
+        {
+            const engine::CostPart part(component.getType(), engine::CostPart::Of::PROCESSOR);
+            component.onFixedUpdate(dt);
+        };
+        forEach(step);
+        {
+            const engine::CostPart part("Physics", engine::CostPart::Of::PROCESSOR);
+            forSolids([dt](Solid& solid) { solid.beforeStep(dt); });
+            forSolids([dt](Solid& solid) { solid.stepLast(dt); });
+            mPhysics.runPhysics((cyclone::real)dt);
+            forSolids([](Solid& solid) { solid.afterStep(); });
+        }
         tellTouches();
         tellKnocks();
         mCalls--;
@@ -202,7 +210,12 @@ namespace objects
             {
                 mSolids[i]->show(alpha);
             }
-            forEach([dt](Component& component) { component.onUpdate(dt); });
+            const auto update = [dt](Component& component)
+            {
+                const engine::CostPart part(component.getType(), engine::CostPart::Of::PROCESSOR);
+                component.onUpdate(dt);
+            };
+            forEach(update);
         }
         mCalls--;
         sweep();

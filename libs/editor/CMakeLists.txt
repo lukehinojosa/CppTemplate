@@ -19,6 +19,7 @@ add_library(editor_parts STATIC
     src/ConflictCommands.cpp
     src/ConflictsWindow.cpp
     src/ConsoleWindow.cpp
+    src/CostsWindow.cpp
     src/DefaultLayout.cpp
     src/Edits.cpp
     src/Editor.cpp
@@ -78,6 +79,7 @@ add_library(editor_parts STATIC
     src/SettingsFile.cpp
     src/SettingsWindow.cpp
     src/Settling.cpp
+    src/SurfaceParts.cpp
     src/Text.cpp
     src/Thumbnails.cpp
     src/ValueCommands.cpp

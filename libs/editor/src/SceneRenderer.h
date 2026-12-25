@@ -3,6 +3,7 @@
 #include <vector>
 
 #include <engine/GroundGrid.h>
+#include <engine/Lighting.h>
 #include <engine/Outline.h>
 #include <engine/ScenePicture.h>
 #include <objects/World.h>
@@ -35,6 +36,7 @@ namespace editor
             bool isInStudio = false; // With light from the editor as well, for what has none of its own
             bool isSmall = false; // So without what only shows in a larger picture
             objects::LeftOut leftOut{}; // Not seen, though still there for the light and shadows. Nothing is when it's empty.
+            engine::SurfaceView part = engine::SurfaceView::LIT; // What's shown of surfaces
             bool isAlone = false; // As if what's left out weren't there at all, with the studio's light from over the shoulder
         };
 

@@ -49,6 +49,7 @@ namespace editor
         addSnapCommand(commands);
         addViewCommands(commands);
         addSideCommands(commands);
+        addPartCommand(commands);
         CORE_ASSERT(commands.find("view get") != nullptr);
         CORE_ASSERT(commands.find("tool move") != nullptr);
     }
@@ -201,17 +202,37 @@ namespace editor
         CORE_ASSERT(commands.find("view top") != nullptr);
     }
 
+    void SceneWindow::addPartCommand(Commands& commands)
+    {
+        const auto show = [this](const core::Data& given) -> Outcome
+        {
+            mPart = given.has("what") ? findSurfaceView(given.get("what").getText()) : mPart;
+            const SurfacePart& part = describe(mPart);
+            core::Data data = core::Data::makeGroup();
+            data.set("what", part.pName);
+            data.set("means", part.pHelp);
+            return data;
+        };
+        commands.add({ .name = "view show",
+                       .help = "Shows one part of what surfaces are like in the Scene window, in place of the light on them, and says what its colours mean",
+                       .run = show,
+                       .arguments = { { "what", "which part, or light for the usual", false, Argument::Kind::TEXT, nameSurfaceParts() } } });
+        CORE_ASSERT(commands.find("view show") != nullptr);
+        CORE_ASSERT(describe(mPart).pName != nullptr);
+    }
+
     core::Data SceneWindow::describeView() const
     {
         core::Data data = core::Data::makeGroup();
         data.set("from", objects::writeValue(mCamera.getPosition()));
         data.set("at", objects::writeValue(mCamera.getSpot()));
         data.set("flat", mCamera.isFlat());
+        data.set("show", describe(mPart).pName);
         data.set("tool", TOOLS[(std::size_t)mTool]);
         data.set("local", mIsLocal);
         data.set("middle", mIsAtMiddle);
         data.set("snap", mSnap.isOn);
-        CORE_ASSERT(data.getCount() == 7);
+        CORE_ASSERT(data.getCount() == 8);
         return data;
     }
 

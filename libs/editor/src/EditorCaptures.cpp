@@ -11,6 +11,7 @@
 #include "AroundShots.h"
 #include "Pictures.h"
 #include "SceneWindow.h"
+#include "SurfaceParts.h"
 #include "editor/Editor.h"
 
 // Pictures of the game, of the editor and of its windows, saved to files
@@ -65,7 +66,8 @@ namespace editor
                                                   { "side", "which side to look from", false, Kind::TEXT, { "top", "bottom", "front", "back", "right", "left" } },
                                                   { "width", "how many pixels across; 1280 unless given", false, Kind::WHOLE },
                                                   { "height", "how many pixels down; 720 unless given", false, Kind::WHOLE },
-                                                  { "grid", "whether to show the lines over the ground", false, Kind::FLAG } };
+                                                  { "grid", "whether to show the lines over the ground", false, Kind::FLAG },
+                                                  { "show", "one part of what surfaces are like, in place of the light on them", false, Kind::TEXT, nameSurfaceParts() } };
         mCommands.add({ .name = "capture scene",
                         .help = "Saves a picture of the scene from anywhere, or from where the Scene window looks. Given only an object, it's seen whole.",
                         .run = [this](const core::Data& given) { return captureScene(given); },
@@ -95,7 +97,7 @@ namespace editor
         }
         CORE_ASSERT(!mCaptures.empty());
         mCaptures.back().isShot = true;
-        mShots.push_back({ mCaptures.back().path, camera.getValue().get(), (int)width, (int)height, given.get("grid").getFlag(), SceneRenderer::FRAMES_TO_SETTLE });
+        mShots.push_back({ mCaptures.back().path, camera.getValue().get(), (int)width, (int)height, given.get("grid").getFlag(), findSurfaceView(given.get("show").getText()), SceneRenderer::FRAMES_TO_SETTLE });
         return started;
     }
 
@@ -123,7 +125,7 @@ namespace editor
         }
         Shot& shot = mShots.front();
         const objects::World* pWorld = getEdits().getWorld();
-        const bool isDrawn = pWorld != nullptr && mpShotRenderer->draw(*pWorld, { .camera = shot.camera, .width = shot.width, .height = shot.height, .hasGrid = shot.hasGrid, .isInStudio = mScene.isPrefab() && !mPlayer.isPlaying() });
+        const bool isDrawn = pWorld != nullptr && mpShotRenderer->draw(*pWorld, { .camera = shot.camera, .width = shot.width, .height = shot.height, .hasGrid = shot.hasGrid, .isInStudio = mScene.isPrefab() && !mPlayer.isPlaying(), .part = shot.part });
         shot.framesLeft--;
         if (isDrawn && shot.framesLeft > 0)
         {

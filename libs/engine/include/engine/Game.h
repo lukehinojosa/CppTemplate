@@ -217,9 +217,13 @@ namespace engine
         void adjustResolution();
         // Of the graphics card's time, how much there is for the game
         [[nodiscard]] double findHeadsetShare() const;
+        // The next one there is, which goes to FrameCosts as well
+        [[nodiscard]] bool readGpuTime(double& seconds);
+        void readInput(double frameDt);
         void updateGame(double frameDt);
         void keepNear();
         void moveOrigin(Vector3 by);
+        void drawPicture();
         void draw();
         // Draws the window's views, at another resolution or smoothness if the quality asks for it
         void drawWindowViews();

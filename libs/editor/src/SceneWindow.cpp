@@ -171,7 +171,7 @@ namespace editor
         const bool isLive = player.getState() == Player::State::PLAYING || player.isStepping();
         const Edits& chosen = getEditor().getChosenEdits();
         const int globalVersion = pWorld->getGlobal() != nullptr ? pWorld->getGlobal()->getVersion() : 0;
-        Drawn wanted = { pWorld, pWorld->getVersion() + globalVersion, mArea.width, mArea.height, mHasGrid, chosen.getChosen() };
+        Drawn wanted = { pWorld, pWorld->getVersion() + globalVersion, mArea.width, mArea.height, mHasGrid, mPart, chosen.getChosen() };
         const engine::Camera3D camera = mCamera.get();
         const bool hasMoved = distance(camera.position, mShown.position) + distance(camera.target, mShown.target) > 0.0f || camera.fovy != mShown.fovy || camera.projection != mShown.projection;
         if (isMoving || isLive || hasMoved || wanted != mDrawn)
@@ -194,6 +194,7 @@ namespace editor
         shot.width = mArea.width;
         shot.height = mArea.height;
         shot.hasGrid = mHasGrid;
+        shot.part = mPart;
         shot.isInStudio = getEditor().getScene().isPrefab() && &world == &getEditor().getScene().getWorld();
         shot.lineWidth = std::max(2.0f, 2.0f * (float)mArea.height / std::max(mSpots.height, 1.0f));
         CORE_ASSERT(shot.width > 0 && shot.height > 0);
@@ -315,13 +316,75 @@ namespace editor
         ImGui::EndPopup();
     }
 
+    void SceneWindow::drawPartMenu()
+    {
+        if (!ImGui::BeginPopup("##part"))
+        {
+            return;
+        }
+        for (const SurfacePart& part : getSurfaceParts())
+        {
+            if (ImGui::MenuItem(part.pLabel, nullptr, part.view == mPart))
+            {
+                core::Data given = core::Data::makeGroup();
+                given.set("what", part.pName);
+                getEditor().use("view show", given);
+            }
+            ImGui::SetItemTooltip("%s", part.pHelp);
+        }
+        ImGui::EndPopup();
+        CORE_ASSERT(getEditor().getCommands().find("view show") != nullptr);
+    }
+
+    void SceneWindow::drawLegend() const
+    {
+        constexpr float EDGE = 10.0f;
+        constexpr float PAD = 8.0f;
+        // The same as in shown.hlsli
+        static constexpr std::array<ImU32, 8> FINENESS = { IM_COL32(51, 107, 242, 255), IM_COL32(38, 191, 230, 255), IM_COL32(38, 184, 107, 255), IM_COL32(158, 204, 51, 255),
+                                                           IM_COL32(245, 209, 46, 255), IM_COL32(245, 140, 36, 255), IM_COL32(230, 61, 51, 255), IM_COL32(204, 64, 179, 255) };
+        if (mPart == engine::SurfaceView::LIT)
+        {
+            return;
+        }
+        const SurfacePart& part = describe(mPart);
+        const std::string text = std::string(part.pLabel) + "\n" + part.pHelp;
+        const bool hasLevels = mPart == engine::SurfaceView::SUN_SHADOWS || mPart == engine::SurfaceView::LAMP_SHADOWS;
+        const float line = ImGui::GetTextLineHeight();
+        const ImVec2 words = ImGui::CalcTextSize(text.c_str());
+        const float height = words.y + (hasLevels ? line + 4.0f : 0.0f) + PAD * 2.0f;
+        const ImVec2 start = { mSpots.x + EDGE, mSpots.y + mSpots.height - height - EDGE };
+        ImDrawList* pDrawList = ImGui::GetWindowDrawList();
+        pDrawList->AddRectFilled(start, { start.x + words.x + PAD * 2.0f, start.y + height }, IM_COL32(0, 0, 0, 180), 4.0f);
+        pDrawList->AddText({ start.x + PAD, start.y + PAD }, IM_COL32_WHITE, text.c_str());
+        if (hasLevels)
+        {
+            const float top = start.y + PAD + words.y + 4.0f;
+            const float fine = ImGui::CalcTextSize("Fine ").x;
+            pDrawList->AddText({ start.x + PAD, top }, IM_COL32_WHITE, "Fine");
+            for (std::size_t i = 0; i < FINENESS.size(); i++)
+            {
+                const float left = start.x + PAD + fine + (float)i * line;
+                pDrawList->AddRectFilled({ left, top }, { left + line, top + line }, FINENESS[i]);
+            }
+            pDrawList->AddText({ start.x + PAD + fine + (float)FINENESS.size() * line + 5.0f, top }, IM_COL32_WHITE, "Coarse");
+        }
+        CORE_ASSERT(!text.empty());
+        CORE_ASSERT(height > 0.0f);
+    }
+
     void SceneWindow::drawBar()
     {
         const ImGuiStyle& style = ImGui::GetStyle();
         ImGui::SetCursorPos({ ImGui::GetCursorPosX() + style.WindowPadding.x, ImGui::GetCursorPosY() + 3.0f });
         drawToolButtons();
         const float button = ImGui::GetFrameHeight() + 8.0f;
-        ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 6.0f, ImGui::GetWindowWidth() - button * 4.0f - style.WindowPadding.x));
+        ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 6.0f, ImGui::GetWindowWidth() - button * 5.0f - style.WindowPadding.x));
+        if (drawButton(ICON_FA_LAYER_GROUP, "What to show of surfaces, such as which way they face", mPart != engine::SurfaceView::LIT, nullptr))
+        {
+            ImGui::OpenPopup("##part");
+        }
+        drawPartMenu();
         (void)drawButton(ICON_FA_BORDER_ALL, "Lines a metre apart over the ground", mHasGrid, "view grid");
         (void)drawButton(ICON_FA_LIGHTBULB, "Signs for lights, cameras and sounds", mHasSigns, "view signs");
         if (drawButton(ICON_FA_VIDEO, "The camera this is seen with", false, nullptr))
@@ -372,6 +435,7 @@ namespace editor
         CORE_ASSERT(edits.getWorld() != nullptr);
         Overlay overlay(*pDrawList, sight);
         drawMarks(overlay);
+        drawLegend();
         if (getEditor().getPlayer().isPlaying())
         {
             pDrawList->AddRect(from, to, ImGui::GetColorU32(PLAYING_COLOR), 0.0f, ImDrawFlags_None, 2.0f);

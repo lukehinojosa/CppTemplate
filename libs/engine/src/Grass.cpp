@@ -13,6 +13,7 @@
 #include "SurfaceValues.h"
 #include "core/Assert.h"
 #include "engine/FlatGrass.h"
+#include "engine/FrameCosts.h"
 #include "engine/Frustum.h"
 #include "engine/Lighting.h"
 #include "engine/Wind.h"
@@ -944,6 +945,7 @@ namespace engine
 
     void Grass::draw() const
     {
+        const CostPart part("Grass");
         mDrawn = 0;
         if (mpLighting == nullptr || mPatches.empty() || Gathering::getCurrent() != nullptr || !CORE_ASSERT(mBlades != 0))
         {

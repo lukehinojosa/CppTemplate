@@ -25,12 +25,17 @@ namespace renderer
         CORE_ASSERT(hasTimers());
     }
 
-    void endTimer()
+    void endTimer(bool)
     {
         CORE_ASSERT(hasTimers());
     }
 
-    bool readTimer(unsigned int, double&)
+    void splitTimer(std::size_t)
+    {
+        CORE_ASSERT(hasTimers());
+    }
+
+    bool readTimer(unsigned int, double&, std::span<double>)
     {
         return false;
     }

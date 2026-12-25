@@ -20,6 +20,7 @@
 #include "RayGuides.h"
 #include "RaylibResources.h"
 #include "core/Assert.h"
+#include "engine/FrameCosts.h"
 
 namespace engine
 {
@@ -510,6 +511,7 @@ namespace engine
 
     Upscaling::Picture Upscaling::finish(float seconds)
     {
+        const CostPart part("Upscaling");
         CORE_ASSERT(mIsDrawing);
         CORE_ASSERT(seconds >= 0.0f);
         rlDrawRenderBatchActive();

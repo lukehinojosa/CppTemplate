@@ -4,6 +4,7 @@
 #include <string>
 
 #include "DrawTarget.h"
+#include "FrameCosts.h"
 #include "GameHost.h"
 #include "Texture.h"
 #include "TextureHandle.h"
@@ -64,6 +65,11 @@ namespace engine
         // Lets go of that picture. Before the window closes.
         void unload();
 
+        // Works out where each frame's time goes, which takes a little of it
+        void setMeasuring(bool isMeasuring);
+        [[nodiscard]] bool isMeasuring() const { return mIsMeasuring; }
+        const FrameCosts& getCosts() const { return mCosts; }
+
         // How long the processor took over the last frame
         double getSeconds() const { return mSeconds; }
         const std::string& getTitle() const;
@@ -81,10 +87,13 @@ namespace engine
         void leave();
         void fillOpacity();
         void silence(bool isSilent);
+        void run(GameFlow flow, double seconds);
 
         std::unique_ptr<Game> mpGame;
         SceneTarget mTarget;
         TextureHandle mPicture{};
+        FrameCosts mCosts;
+        bool mIsMeasuring = false;
         double mSeconds = 0.0;
         bool mIsMuted = false;
         bool mIsSilent = false;

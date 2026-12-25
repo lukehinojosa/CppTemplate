@@ -12,6 +12,7 @@
 #include "Color.h"
 #include "Fog.h"
 #include "Cascades.h"
+#include "FrameCosts.h"
 #include "Frustum.h"
 #include "Light.h"
 #include "LightShadows.h"
@@ -60,6 +61,19 @@ namespace engine
         [[nodiscard]] bool isAny() const { return hasShine || hasSoftShadows || hasLampShadows || hasNooks; }
     };
 
+    // One part of what surfaces are like or how they're shaded, to look for mistakes. Shadows have a colour for how fine they
+    // are, from blue to red, and a shade for each page they're cut into.
+    enum class SurfaceView
+    {
+        LIT, // As usual
+        NORMALS, // Which way they face, bumps and all: red is towards +x, green up and blue towards +z
+        COLORS,
+        ROUGHNESS,
+        METALNESS,
+        SUN_SHADOWS,
+        LAMP_SHADOWS // Of the lamp that shines on it the most
+    };
+
     // Lights surfaces the way real ones behave, from a sun with a shadow map, the surroundings, and up to MOST_LIGHTS
     // others that can cast shadows too. Each frame: renderShadows(...) in onRenderOffscreen() with a function that draws
     // everything solid. Then in onDraw3D(), apply(getView()) before anything lit.
@@ -98,6 +112,7 @@ namespace engine
         // always has. Such as Quality::softShadows.
         bool softShadows = true;
         GrassLight grassLight;
+        SurfaceView shown = SurfaceView::LIT; // In place of the light on everything lit. Its shaders are loaded once it's needed.
 
         RayParts rays; // See renderRays()
 
@@ -161,6 +176,8 @@ namespace engine
         [[nodiscard]] bool isCastingInPages() const { return mIsCasting && mHasPages && !mIsMarking; }
         // Inside renderReflections(), where what shouldn't see itself can be left out
         [[nodiscard]] bool isReflecting() const { return mIsReflecting; }
+        // While only a part of what surfaces are like is drawn, where a sky or anything else that isn't one is best left out
+        [[nodiscard]] bool isShowingPart() const { return shown != SurfaceView::LIT && !mIsReflecting && mShownShaders.areLoaded(); }
         // Whether fog hides all of a ball from the eye that was last applied, for skipping what's in it. Never while casting,
         // as shadows can fall outside the fog. Leave what shines through.
         [[nodiscard]] bool isLostInFog(Vector3 center, float radius) const { return !mIsCasting && getThinnestFog().hides(mEye, center, radius); }
@@ -175,6 +192,7 @@ namespace engine
         template<class DrawFn>
         void renderShadows(Vector3 focus, DrawFn drawCasters)
         {
+            const CostPart part("Shadows");
             if (beginShadowPass(focus))
             {
                 for (int i = 0; i < mCascades.getCount(); i++)
@@ -198,6 +216,7 @@ namespace engine
                 renderShadows(focus, drawCasters);
                 return;
             }
+            const CostPart part("Shadows");
             drawCasters();
             endPages(view, focus);
             renderLightShadows(focus, drawCasters);
@@ -214,6 +233,7 @@ namespace engine
         template<class DrawFn>
         void renderNooks(const View& view, DrawFn drawSolids)
         {
+            const CostPart part("Nooks");
             if (beginNooks(view))
             {
                 drawSolids();
@@ -239,6 +259,7 @@ namespace engine
         template<class DrawFn>
         void renderReflections(std::span<const Room> rooms, DrawFn drawAll)
         {
+            const CostPart part("Reflections");
             // Twice, so that shiny things show up in each other
             for (int pass = 0; pass < 2; pass++)
             {
@@ -258,6 +279,7 @@ namespace engine
         template<class DrawFn>
         void renderSky(bool hasChanged, DrawFn drawSky)
         {
+            const CostPart part("Reflected sky");
             const std::size_t pictures = mIsPlain ? 0 : mReflections.startSky(hasChanged);
             for (std::size_t i = 0; i < pictures; i++)
             {
@@ -284,6 +306,7 @@ namespace engine
                 mRays.rest();
                 return;
             }
+            const CostPart part("Rays");
             if (!beginGathering())
             {
                 return;
@@ -379,7 +402,7 @@ namespace engine
             Shaders holed; // For what has holes in its picture
         };
 
-        const Shaders& getShaders() const { return mIsMarking ? mMarkShaders : mIsFacing ? mSolidShaders : mIsCasting ? mCasterShaders : mIsPlain ? mPlainShaders[mPlainInUse].solid : mLitShaders; }
+        const Shaders& getShaders() const { return mIsMarking ? mMarkShaders : mIsFacing ? mSolidShaders : mIsCasting ? mCasterShaders : isShowingPart() ? mShownShaders : mIsPlain ? mPlainShaders[mPlainInUse].solid : mLitShaders; }
         [[nodiscard]] bool beginShadowPass(Vector3 focus);
         void beginCascade(int which);
         void endCascade();
@@ -389,6 +412,7 @@ namespace engine
         void markPages(const View& view);
         [[nodiscard]] bool hasSunShadows() const;
         [[nodiscard]] bool loadMarks();
+        void loadShown();
         [[nodiscard]] bool beginNooks(const View& view);
         void beginShapes(const View& view);
         void endShapes(const View& view);
@@ -439,6 +463,7 @@ namespace engine
         std::size_t mPlainInUse = 0;
         Shaders mSolidShaders; // For rays, which need to know how things face as well. Only where they can be followed.
         Shader mHoledSolid;
+        Shaders mShownShaders; // For what isn't light, see shown
         Shaders mMarkShaders; // For finding which pages of the sun's shadow map show
         Shader mHoledMark;
         Shader mLampMark;

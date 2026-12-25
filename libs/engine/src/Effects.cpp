@@ -12,6 +12,7 @@
 #include "core/Assert.h"
 #include "core/Snapshot.h"
 #include "engine/DrawSettings.h"
+#include "engine/FrameCosts.h"
 #include "engine/View.h"
 #include "engine/Wind.h"
 
@@ -406,6 +407,7 @@ namespace engine
 
     void Effects::draw(const View& view)
     {
+        const CostPart part("Effects");
         if (mParticles.empty() || !CORE_ASSERT(mUsual.isLoaded()))
         {
             return;

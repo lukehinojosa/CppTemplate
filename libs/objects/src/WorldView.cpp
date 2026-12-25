@@ -4,6 +4,7 @@
 
 #include <core/Assert.h>
 #include <engine/DrawSettings.h>
+#include <engine/FrameCosts.h>
 #include <engine/Frustum.h>
 #include <engine/Tools.h>
 
@@ -113,8 +114,12 @@ namespace objects
         const engine::Frustum seen(view.view * view.projection);
         const Drawing drawing = { .lighting = mLighting, .pSeen = &seen, .pView = &view, .pLeftOut = pLeftOut };
         engine::setBlend(engine::Blend::NONE);
-        world.draw(drawing);
+        {
+            const engine::CostPart part("Solid things");
+            world.draw(drawing);
+        }
         engine::setBlend(engine::Blend::NORMAL);
+        const engine::CostPart part("See-through things");
         world.drawLast(drawing);
         CORE_ASSERT(!mLighting.isCasting());
     }

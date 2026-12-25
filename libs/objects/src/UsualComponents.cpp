@@ -237,7 +237,7 @@ namespace objects
 
     void Sky::onDrawLast(const Drawing& drawing)
     {
-        if (mIsReady && drawing.pView != nullptr)
+        if (mIsReady && drawing.pView != nullptr && !drawing.lighting.isShowingPart())
         {
             mSky.draw(*drawing.pView, drawing.lighting);
         }

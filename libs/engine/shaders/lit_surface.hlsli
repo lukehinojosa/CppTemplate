@@ -102,6 +102,9 @@ cbuffer Uniforms : register(b0, space3)
     float4 capsuleBodies[MOST_BODIES]; // Each one's middle, and how far off it darkens what's around
     float4 capsuleParts[MOST_BODIES]; // Its first capsule and how many there are, then its size
     int capsuleCount; // Of bodies
+#ifdef IS_SHOWN
+    int shownPart; // See shown.hlsli
+#endif
 #ifdef READS_PAGES
 #include "page_values.hlsli"
 #endif
@@ -175,6 +178,10 @@ float3 getReflected(float3 direction, float roughness)
     return lerp(skyBelow, above, smoothstep(-blur, blur, direction.y));
 }
 
+#ifdef IS_SHOWN
+static float shownMetalness;
+#endif
+
 Surface readSurface(LitVertex input, float3 color, out float nooks)
 {
     float metalness = surfaceNumbers.x;
@@ -210,6 +217,9 @@ Surface readSurface(LitVertex input, float3 color, out float nooks)
         surface.normal = addBumps(surface.normal, input.position, input.texturePlace, surfaceNumbers.z * fine);
     }
     surface.roughness = calmRoughness(clamp(roughness, 0.08, 1.0), surface.normal);
+#ifdef IS_SHOWN
+    shownMetalness = metalness;
+#endif
     surface.diffuse = color * (1.0 - metalness);
     surface.mirror = lerp(0.04 * (1.0 - surfaceDullness), color, metalness);
     surface.facingEye = max(dot(surface.normal, surface.toEye), 1e-3);

@@ -139,6 +139,10 @@ namespace renderer
             int high = 0;
             for (const Call& call : calls)
             {
+                if (call.times != VK_NULL_HANDLE)
+                {
+                    continue;
+                }
                 const Region& view = call.viewport;
                 left = std::min(left, view.x - MARGIN);
                 low = std::min(low, view.y - MARGIN);

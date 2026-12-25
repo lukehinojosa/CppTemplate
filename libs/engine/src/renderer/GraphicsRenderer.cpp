@@ -339,13 +339,24 @@ namespace engine::graphics
         renderer::beginTimer(timer);
     }
 
-    void endTimer()
+    void endTimer(bool isHere)
     {
-        renderer::endTimer();
+        renderer::endTimer(isHere);
     }
 
-    bool readTimer(unsigned int timer, double& seconds)
+    bool canSplitTimers()
     {
-        return renderer::readTimer(timer, seconds);
+        return hasTimers();
+    }
+
+    void splitTimer(std::size_t part)
+    {
+        static_assert(MOST_TIMER_PARTS == renderer::MOST_TIMER_PARTS);
+        renderer::splitTimer(part);
+    }
+
+    bool readTimer(unsigned int timer, double& seconds, std::span<double> parts)
+    {
+        return renderer::readTimer(timer, seconds, parts);
     }
 }

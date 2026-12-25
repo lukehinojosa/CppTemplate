@@ -224,6 +224,8 @@ namespace renderer
         std::uint32_t eyesOffset = 0;
         VkDescriptorSet textures = VK_NULL_HANDLE;
         VkDescriptorSet scene = VK_NULL_HANDLE; // Only when it follows rays
+        VkQueryPool times = VK_NULL_HANDLE; // When there's one, this only notes the time there, as one part of a timer turns into the next
+        std::uint32_t firstTime = 0;
         Draw what;
     };
 
@@ -247,10 +249,14 @@ namespace renderer
     // Counts only while the card has something of ours to do, not while it waits for a headset or a screen
     struct Timer
     {
+        static constexpr std::uint32_t MOST_STRETCHES = 128;
+
         VkQueryPool queries = VK_NULL_HANDLE;
-        std::uint32_t parts = 0; // One for each batch it ran over
-        bool isInPart = false;
-        bool hasScreenPart = false;
+        std::uint32_t stretches = 0; // One for each batch it ran over, and each time it was split
+        std::array<std::uint8_t, MOST_STRETCHES> partOf{};
+        std::uint8_t part = 0;
+        bool isInStretch = false;
+        bool hasScreenStretch = false;
         std::uint64_t batch = 0; // The one it ended in
     };
 
@@ -457,6 +463,8 @@ namespace renderer
     // Around what a batch draws, while a timer runs
     void beginTimedPart(VkCommandBuffer commands);
     void endTimedPart(VkCommandBuffer commands);
+    // Where a timer was split among the draws that waited
+    void noteTimes(VkCommandBuffer commands, const Call& call);
     // Around what's drawn straight onto the screen, once it's there to draw on
     void beginTimedScreen(VkCommandBuffer commands);
     // At the end of the frame. Without a screen to show it on, there are no commands for one.

@@ -379,6 +379,11 @@ namespace renderer
         CORE_ASSERT(height > 0);
         for (Call& call : gpu.calls)
         {
+            if (call.times != VK_NULL_HANDLE)
+            {
+                noteTimes(commands, call);
+                continue;
+            }
             call.key.target = target;
             const VkPipeline pipeline = findPipeline(call.key);
             if (pipeline == VK_NULL_HANDLE)

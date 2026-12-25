@@ -17,6 +17,7 @@
 #include "AroundShots.h"
 #include "ConflictsWindow.h"
 #include "ConsoleWindow.h"
+#include "CostsWindow.h"
 #include "DefaultLayout.h"
 #include "GameWindow.h"
 #include "HierarchyWindow.h"
@@ -164,6 +165,7 @@ namespace editor
         addWindow(std::make_unique<ValuesWindow>());
         addWindow(std::make_unique<ConflictsWindow>());
         addWindow(std::make_unique<PlayChangesWindow>());
+        addWindow(std::make_unique<CostsWindow>());
         for (const WindowMaker& makeWindow : getWindowMakers()) // Those of libraries, rather than of a game
         {
             addWindow(makeWindow());

@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <span>
 
 namespace engine
 {
@@ -16,10 +17,11 @@ namespace engine
         [[nodiscard]] bool isAvailable() const { return mIsLoaded; }
 
         void begin();
-        void end();
+        // What the screen takes counts too, unless it's to stop right here, for what's drawn inside something else
+        void end(bool isHere = false);
 
-        // Seconds, the next time there is one that hasn't been read
-        [[nodiscard]] bool read(double& seconds);
+        // Seconds, the next time there is one that hasn't been read. For the parts see graphics::splitTimer().
+        [[nodiscard]] bool read(double& seconds, std::span<double> parts = {});
 
     private:
         static constexpr std::size_t NUM_QUERIES = 6;

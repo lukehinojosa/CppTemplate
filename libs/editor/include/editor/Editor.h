@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <engine/HostWindow.h>
+#include <engine/Lighting.h>
 #include <engine/Loader.h>
 #include <engine/SavedValues.h>
 #include <engine/Texture.h>
@@ -217,6 +218,7 @@ namespace editor
             int width = 0;
             int height = 0;
             bool hasGrid = false;
+            engine::SurfaceView part = engine::SurfaceView::LIT;
             int framesLeft = 0;
         };
 

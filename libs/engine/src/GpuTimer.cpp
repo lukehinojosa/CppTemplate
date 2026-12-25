@@ -43,7 +43,7 @@ namespace engine
         mIsTiming = true;
     }
 
-    void GpuTimer::end()
+    void GpuTimer::end(bool isHere)
     {
         if (!mIsTiming)
         {
@@ -52,15 +52,15 @@ namespace engine
         CORE_ASSERT(mIsLoaded);
         CORE_ASSERT(mStarted - mRead < NUM_QUERIES);
         rlDrawRenderBatchActive();
-        graphics::endTimer();
+        graphics::endTimer(isHere);
         mStarted++;
         mIsTiming = false;
     }
 
-    bool GpuTimer::read(double& seconds)
+    bool GpuTimer::read(double& seconds, std::span<double> parts)
     {
         CORE_ASSERT(mRead <= mStarted);
-        if (!mIsLoaded || mRead == mStarted || !graphics::readTimer(mQueries[mRead % NUM_QUERIES], seconds))
+        if (!mIsLoaded || mRead == mStarted || !graphics::readTimer(mQueries[mRead % NUM_QUERIES], seconds, parts))
         {
             return false;
         }

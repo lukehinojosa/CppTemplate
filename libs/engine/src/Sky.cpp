@@ -17,6 +17,7 @@
 #include <numbers>
 
 #include "core/Assert.h"
+#include "engine/FrameCosts.h"
 
 namespace engine
 {
@@ -381,6 +382,7 @@ namespace engine
 
     void Sky::renderClouds(const View& view)
     {
+        const CostPart part("Clouds");
         if (mpClouds != nullptr && mpClouds->mpSky != nullptr)
         {
             mpClouds->mpSky->render(*mpClouds, view);
@@ -409,6 +411,7 @@ namespace engine
 
     void Sky::draw(const View& view, Vector3 sunDirection, const Fog& fog, const SkyFront& front)
     {
+        const CostPart part("Sky");
         if (!CORE_ASSERT(mShader.isLoaded()) || isFlat(view)) // Every line of sight goes the same way then, so there's no sky to see
         {
             return;

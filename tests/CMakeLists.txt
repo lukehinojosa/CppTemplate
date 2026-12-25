@@ -33,6 +33,7 @@ add_executable(tests
     PickingTests.cpp
     ViewTests.cpp
     HeadsetTests.cpp
+    FrameCostTests.cpp
     FrameFillingTests.cpp
     FrameRateTests.cpp
     QualityTests.cpp
@@ -89,6 +90,7 @@ if(TARGET editor_parts)
         EditorPlayTests.cpp
         EditorSceneTests.cpp
         EditorSearchTests.cpp
+        EditorViewTests.cpp
         EditorTests.cpp
         EditorValueTests.cpp
         EditorCanvasTests.cpp

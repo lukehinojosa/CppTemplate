@@ -9,6 +9,7 @@
 
 #include "SceneMarks.h"
 #include "SceneRenderer.h"
+#include "SurfaceParts.h"
 #include "editor/Edits.h"
 #include "editor/Handles.h"
 #include "editor/SceneCamera.h"
@@ -62,6 +63,7 @@ namespace editor
             int width = 0;
             int height = 0;
             bool hasGrid = false;
+            engine::SurfaceView part = engine::SurfaceView::LIT;
             Edits::Ids chosen;
 
             friend bool operator==(const Drawn&, const Drawn&) = default;
@@ -81,6 +83,9 @@ namespace editor
         void drawToolButtons();
         void drawSnapMenu();
         void drawCameraMenu();
+        void drawPartMenu();
+        // What the colours mean, while they aren't the usual ones
+        void drawLegend() const;
         [[nodiscard]] bool drawButton(const char* pIcon, const char* pTip, bool isOn, const char* pCommand);
         void fitPicture();
         void drawPicture(Edits& edits);
@@ -111,6 +116,7 @@ namespace editor
         void addSnapCommand(Commands& commands);
         void addViewCommands(Commands& commands);
         void addSideCommands(Commands& commands);
+        void addPartCommand(Commands& commands);
         core::Data describeView() const;
         [[nodiscard]] core::Result<core::Data> frame(const Edits::Ids& ids);
         [[nodiscard]] core::Result<core::Data> alignChosen();
@@ -132,6 +138,7 @@ namespace editor
         Snap mSnap;
         bool mHasGrid = true;
         bool mHasSigns = true;
+        engine::SurfaceView mPart = engine::SurfaceView::LIT; // What's shown of surfaces. Not kept, as it would be puzzling the next day.
 
         Handles mHandles;
         Handles::Grip mPointed = Handles::Grip::NONE;

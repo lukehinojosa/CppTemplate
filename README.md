@@ -959,6 +959,26 @@ While a game plays, the editor keeps its last 20 seconds. Pause it, and there's 
 - Keeping it takes at most a tenth of the time and 256 MB. A game with very many objects has fewer moments each second for that, or fewer seconds. `editor status` says how long one takes.
 - A game can turn back time itself with an `objects::Rewinder`: `keep(world)` after each update, and `goTo(world, which)` between two.
 
+### Seeing what surfaces are like
+
+The layers button in the Scene window's bar shows one thing alone in place of light, with a legend for its colours. It works on a game that plays, too.
+
+- **Normals** colours each surface by the way it faces, so one that's inside out or a normal map that's upside down stands out.
+- **Colors**, **Roughness** and **Metalness** show just that, without any light.
+- **Sun's Shadow Pages** and **Lamps' Shadow Pages** colour how sharp the shadow maps are at each place, with a shade for each page. They need our own Vulkan renderer. Only lamps that cast shadows have pages.
+
+Sky, particles and mist are left out meanwhile. It goes back to light when the editor opens again.
+
+### Where a frame's time goes
+
+**Windows > Costs** shows what each part of a game's frame takes, for the processor and the graphics card, averaged over half a second, with the last few seconds as a graph. What's inside a part counts for it too, and the rest is the part's own.
+
+- It's only measured while the window can be seen, or for a moment when the command line asks. Measuring takes a little time itself.
+- Each kind of component has a row for its updates. Shadows, sky, clouds, mist, grass, the ground, reflections, rays, upscaling and screen effects have theirs in any game.
+- A game's own code gets one with `const engine::CostPart part("Pathfinding", engine::CostPart::Of::PROCESSOR);`, which counts to the end of its scope. Leave out the second value for what draws.
+- With OpenGL the graphics card only says how long the whole frame took.
+- A card with little to do slows itself down to save power, so a light scene can seem to cost more than it would in a busy one.
+
 ### The command line
 
 `engine` tells the open editor what to do, for scripts, tests and AI agents. Everything in its menus is there, and so is every command a window adds, such as `engine music play` above. In the project's folder:
@@ -989,6 +1009,8 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `scene diff` says what changed in each scene since the last commit, such as `Barn/Lamp Light.intensity: 2.0 to 4.0`, or in one: `scene diff examples/yard/assets/yard.scene`. A commit or another file after that is what to compare with. It needs no editor. `scene conflicts` and `scene settle 2 there` settle what [two people changed](#working-together).
 - `play changes` lists what was changed by hand while the game played, and once it has stopped `play keep 2`, `play keep 1,3` or `play keep all` puts that in the scene. `play forget` takes changes off the list.
 - `play rewind 2` holds the game as it was two seconds earlier, `play rewind --to 5` five seconds before the newest moment, `play forward 1` goes forward again, and `play step_back` goes back by one moment. Each says how far back that is and how much is kept, as `editor status` does. `capture game` then shows what happened there.
+- `play costs` says [where each frame's time goes](#where-a-frames-time-goes), in milliseconds for the processor and then the graphics card. `--least 0.5` leaves out the small parts.
+- `view show normals` shows [one thing alone](#seeing-what-surfaces-are-like) in the Scene window, `view show light` goes back, and `view show` says which it is.
 - `play start --paused`, which holds the game after its first frame, and then `play step --count 60` moves a game on by exactly as much each time.
 
 | Exit code | Meaning |
@@ -1002,7 +1024,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 **Pictures** are `.png` files, in `.editor/captures` unless `--path` says where. `--largest 1000` shrinks one to at most that many pixels across or down.
 
 - `capture game` has the game alone, at the size it's drawn. `game set_shape 1920x1080` sets that, whatever room its window has.
-- `capture scene` has the scene, from the Scene window's camera or from anywhere: `capture scene --from 3,2,5 --at Barn`. With only `--at Barn` the barn is seen whole, and `--side top` looks from above. The window needn't be open, and nothing in the editor moves.
+- `capture scene` has the scene, from the Scene window's camera or from anywhere: `capture scene --from 3,2,5 --at Barn`. With only `--at Barn` the barn is seen whole, and `--side top` looks from above. The window needn't be open, and nothing in the editor moves. `--show normals` has that in place of light, here and for `capture object`.
 - `capture object Barn` has the barn from twelve sides on one sheet: all around, all around from above, from the top, and from below. It fills each picture however long or flat it is, and its front is the side it faces, which is along -z until it's turned. When something hides more than half of it from a side, that's left out there and named over the picture, though its shadow stays. A game stands still until all twelve are taken. `--alone` leaves out everything else, with a light that follows the camera, `--each` writes each picture to a file of its own too, such as `barn_front.png`, and `--size 800` makes them larger than 480 pixels. Without a name it's what's chosen, which **Picture from every side** in the Hierarchy's menu does too.
 - `capture editor` has all of the editor, and `capture window Console` one window. A window that's closed or behind another tab is brought to the front for a moment, and then everything goes back as it was.
 

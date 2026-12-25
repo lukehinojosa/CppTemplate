@@ -128,6 +128,7 @@ add_library(engine STATIC
     src/TileMover.cpp
     src/Transform.cpp
     src/GpuTimer.cpp
+    src/FrameCosts.cpp
     src/GraphicsBuffer.cpp
     src/GraphicsBufferManager.cpp
     src/Animation.cpp

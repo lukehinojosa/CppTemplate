@@ -96,6 +96,7 @@ namespace engine
             mpGame.reset();
             return false;
         }
+        mCosts.forget();
         mpGame->init();
         leave();
         mIsSilent = false;
@@ -146,18 +147,49 @@ namespace engine
         {
             return;
         }
-        if (!isHeld)
+        if (mIsMeasuring)
         {
-            game.keepNear();
-            (void)game.beginHeadsetFrame(); // Only for the pads, as there's no headset
-            (void)game.advance(seconds);
+            mCosts.beginFrame();
         }
-        game.render(seconds);
+        run(flow, seconds);
+        if (mIsMeasuring)
+        {
+            mCosts.endFrame();
+        }
         fillOpacity();
         leave();
         mPicture = mTarget.finish();
         silence(mIsMuted || flow != GameFlow::RUN);
         mSeconds = GetTime() - start;
+    }
+
+    void HostedGame::run(GameFlow flow, double seconds)
+    {
+        Game& game = *mpGame;
+        CORE_ASSERT(seconds >= 0.0);
+        CORE_ASSERT(IsWindowReady());
+        if (flow != GameFlow::HOLD)
+        {
+            game.keepNear();
+            (void)game.beginHeadsetFrame(); // Only for the pads, as there's no headset
+            (void)game.advance(seconds);
+        }
+        else if (game.mGpuTimer.isAvailable())
+        {
+            double unused = 0.0;
+            (void)game.readGpuTime(unused); // Or there'd soon be none left to time with
+        }
+        game.render(seconds);
+    }
+
+    void HostedGame::setMeasuring(bool isMeasuring)
+    {
+        CORE_ASSERT(FrameCosts::getCurrent() == nullptr);
+        if (isMeasuring != mIsMeasuring)
+        {
+            mCosts.forget();
+        }
+        mIsMeasuring = isMeasuring;
     }
 
     // Its picture is put over others, where a window would be solid whatever was drawn to it

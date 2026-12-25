@@ -316,7 +316,12 @@ namespace renderer
     void freeTimer(unsigned int timer);
     // Only one can run at a time
     void beginTimer(unsigned int timer);
-    void endTimer();
-    // False while the card hasn't finished what was timed
-    [[nodiscard]] bool readTimer(unsigned int timer, double& seconds);
+    // What the screen takes counts too, unless it's to stop right here
+    void endTimer(bool isHere = false);
+    // While one runs, what's drawn from here on counts as this part of it. It starts with part 0. The same part can come
+    // again, and past a few dozen of these in a frame the rest count as the last.
+    constexpr std::size_t MOST_TIMER_PARTS = 48;
+    void splitTimer(std::size_t part);
+    // False while the card hasn't finished what was timed. Fills in each part that there's room for.
+    [[nodiscard]] bool readTimer(unsigned int timer, double& seconds, std::span<double> parts = {});
 }

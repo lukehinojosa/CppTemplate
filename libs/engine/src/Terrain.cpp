@@ -13,6 +13,7 @@
 #include "SurfaceValues.h"
 #include "core/Assert.h"
 #include "engine/Blockers.h"
+#include "engine/FrameCosts.h"
 #include "engine/Frustum.h"
 #include "engine/Lighting.h"
 
@@ -193,6 +194,7 @@ namespace engine
 
     void Terrain::draw(const Lighting& lighting, Color color)
     {
+        const CostPart part("Ground");
         if (!CORE_ASSERT(isGenerated()) || !CORE_ASSERT(lighting.getShader().isLoaded()))
         {
             return;

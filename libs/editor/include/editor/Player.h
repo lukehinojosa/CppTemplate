@@ -44,6 +44,9 @@ namespace editor
         void rewindBy(int moments);
         const objects::Rewinder& getRewinder() const { return mRewinder; }
 
+        // Whether to work out where each frame's time goes, for HostedGame::getCosts(). Only while the game plays.
+        void setMeasuring(bool isMeasuring) { mGame.setMeasuring(isMeasuring && isPlaying() && !mIsPreview); }
+
         // What to show while nothing plays, or null for nothing
         void setPreview(engine::GameMaker makePreview);
         // It's only drawn again for a moment after this, as nothing in it moves

@@ -37,9 +37,6 @@ namespace objects
         std::map<std::string, Prefab, std::less<>> prefabs;
     };
 
-    // The Id in an instance of what has this one in the prefab, and back again. The outermost object of an instance has any Id.
-    Id convertId(Id id, Id instance);
-
     // The same data with other Ids wherever it has some. Those it's given nothing for stay.
     core::Data renewIds(const core::Data& data, const std::function<std::optional<std::string>(Id id)>& renew);
 

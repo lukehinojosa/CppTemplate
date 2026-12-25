@@ -5,21 +5,9 @@
       "id": "baec0aaf3a94",
       "name": "Barrel",
       "active": true,
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "turn": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
       "components": [
         {
           "type": "Model",
@@ -39,14 +27,23 @@
             "kind": "moves",
             "form": "cylinder",
             "fits": true,
-            "mass": 20.0
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 20.0,
+            "drag": 0.01,
+            "spinDrag": 0.01,
+            "trigger": false,
+            "echo": "none"
           }
         },
         {
           "type": "Knocks",
           "id": "7a2dc3b072e1",
           "on": true,
-          "values": {}
+          "values": {
+            "least": 2.0,
+            "sparks": 6.0
+          }
         }
       ]
     }

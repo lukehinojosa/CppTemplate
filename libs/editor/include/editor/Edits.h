@@ -76,6 +76,8 @@ namespace editor
         };
         [[nodiscard]] Outcome place(const std::vector<Placing>& placings, const std::string& name, bool isDragged = false);
         void letGo() { mHistory.close(); }
+        // Has all of it be as in a scene file, as one change to those that are different
+        [[nodiscard]] Outcome replace(const std::string& name, const core::Data& scene);
         [[nodiscard]] Outcome addComponent(const Ids& ids, const std::string& type);
         // By their names, such as "Light" or "Light:2"
         [[nodiscard]] Outcome removeComponent(const Ids& ids, const std::string& component);

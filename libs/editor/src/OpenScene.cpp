@@ -11,6 +11,7 @@
 #include <objects/Shape.h>
 
 #include "Files.h"
+#include "SceneCheck.h"
 #include "editor/Address.h"
 #include "editor/Layouts.h"
 
@@ -120,7 +121,8 @@ namespace editor
         const core::Result<core::Data> read = engine::readData(findSource(path));
         if (!read.isOk())
         {
-            return Outcome::failure(path + " couldn't be opened: " + read.getError());
+            const bool hasMarks = readWhole(findSource(path)).find("\n<<<<<<< ") != std::string::npos;
+            return Outcome::failure(path + " couldn't be opened: " + (hasMarks ? "Git merged it line by line, which leaves marks in it. After \"engine git setup\", this has Git do it again: git checkout -m " + findSource(path) : read.getError()));
         }
         if (path.ends_with(PREFAB) && read.getValue().get("objects").getCount() == 0)
         {
@@ -132,10 +134,71 @@ namespace editor
             return Outcome::failure(path + " couldn't be opened, as " + loaded.getError());
         }
         dropCopy();
+        mSettling.open(read.getValue());
         use(path);
+        warn();
         CORE_ASSERT(isOpen());
         CORE_ASSERT(isSaved());
         return true;
+    }
+
+    void OpenScene::warn() const
+    {
+        constexpr std::size_t MOST = 5;
+        const std::vector<std::string> lost = findLost(mWorld);
+        CORE_ASSERT(isOpen());
+        for (std::size_t i = 0; i < std::min(lost.size(), MOST); i++)
+        {
+            engine::logWarning("EDITOR: %s points at something that's gone", lost[i].c_str());
+        }
+        if (lost.size() > MOST)
+        {
+            engine::logWarning("EDITOR: \"scene check\" lists all %d of those", (int)lost.size());
+        }
+        const std::size_t count = mSettling.getConflicts().list.size();
+        if (count > 0)
+        {
+            engine::logWarning("EDITOR: %s was changed in two ways in %d places. The Conflicts window is for settling them.", mPath.c_str(), (int)count);
+        }
+        CORE_ASSERT(count == 0 || !mPath.empty());
+    }
+
+    Outcome OpenScene::settle(const std::vector<std::size_t>& which, std::optional<objects::Side> side)
+    {
+        CORE_ASSERT(isOpen());
+        CORE_ASSERT(mAway.isNothing());
+        mEdits.hideFile();
+        const std::vector<objects::Conflict> conflicts = mSettling.getConflicts().list;
+        const core::Data before = mWorld.save();
+        core::Data scene = before;
+        std::vector<std::size_t> left = which;
+        std::string problem;
+        for (std::size_t pass = 0; pass < which.size() && !left.empty(); pass++) // As one can be in the way of another
+        {
+            std::vector<std::size_t> waiting;
+            problem.clear();
+            for (const std::size_t i : left)
+            {
+                const bool isThere = !side.has_value() || objects::findSide(scene, conflicts.at(i)) == side;
+                core::Result<core::Data> settled = isThere ? core::Result<core::Data>(scene) : objects::settle(scene, conflicts.at(i), *side);
+                if (!settled.isOk())
+                {
+                    problem = problem.empty() ? settled.getError() : problem;
+                    waiting.push_back(i);
+                    continue;
+                }
+                scene = settled.takeValue();
+                mSettling.decide(i, side);
+            }
+            left = waiting;
+        }
+        if (scene.write(false) != before.write(false))
+        {
+            const Outcome replaced = mEdits.replace(which.size() == 1 ? "Settle " + conflicts.at(which.front()).name : "Settle conflicts", scene);
+            CORE_ASSERT(replaced.isOk());
+        }
+        mCopied = -1; // So that the copy has what was decided
+        return left.empty() ? Outcome(true) : Outcome::failure(problem);
     }
 
     Outcome OpenScene::make(const std::string& path)
@@ -155,6 +218,7 @@ namespace editor
         dropCopy();
         mWorld.clear();
         fill(mWorld);
+        mSettling.clear();
         use(path);
         CORE_ASSERT(isOpen());
         CORE_ASSERT(mWorld.getCount() > 0);
@@ -172,12 +236,18 @@ namespace editor
             return Outcome::failure("a prefab has to be one object with the rest inside it");
         }
         mEdits.hideFile();
-        Outcome written = write(mPath, mWorld.save());
+        core::Data scene = mWorld.save();
+        mSettling.write(scene);
+        Outcome written = write(mPath, scene);
         if (!written.isOk())
         {
             return written;
         }
         mFileTime = getFileTime(findSource(mPath));
+        if (mSettling.finish(scene))
+        {
+            engine::logInfo("EDITOR: all of %s is settled. This tells Git so: git add %s", mPath.c_str(), findSource(mPath).c_str());
+        }
         mEdits.getHistory().setSaved();
         dropCopy();
         CORE_ASSERT(isSaved());
@@ -318,6 +388,7 @@ namespace editor
         }
         mPath = renamePath(mPath, from, to);
         mLastScene = renamePath(mLastScene, from, to);
+        mSettling.rename(from, to);
         mEdits.setPrefab(isPrefab() ? mPath : std::string());
         mFileTime = getFileTime(findSource(mPath));
         CORE_ASSERT(isOpen());
@@ -333,6 +404,7 @@ namespace editor
         mWorld.clear();
         mEdits.setWorld(nullptr);
         mEdits.getHistory().clear();
+        mSettling.clear();
         mPath.clear();
         mAway = {};
         CORE_ASSERT(!isOpen() && isSaved());
@@ -392,7 +464,9 @@ namespace editor
         }
         core::Data copy = core::Data::makeGroup();
         copy.set("path", mPath);
-        copy.set("scene", mWorld.save());
+        core::Data scene = mWorld.save();
+        mSettling.write(scene);
+        copy.set("scene", std::move(scene));
         if (!engine::writeText(findCopy(), copy.write(false)))
         {
             engine::logWarning("EDITOR: couldn't write to %s, so unsaved changes aren't safe", mRecoveryFolder.c_str());
@@ -420,6 +494,7 @@ namespace editor
         {
             return false;
         }
+        mSettling.open(read.getValue().get("scene"));
         use(path);
         mEdits.getHistory().setUnsaved();
         engine::logWarning("EDITOR: %s has changes that weren't saved when the editor last closed", path.c_str());

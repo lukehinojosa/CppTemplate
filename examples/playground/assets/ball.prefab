@@ -5,21 +5,9 @@
       "id": "376c21211a73",
       "name": "Ball",
       "active": true,
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "turn": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "scale": [
-        0.32,
-        0.32,
-        0.32
-      ],
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.32, 0.32, 0.32],
       "components": [
         {
           "type": "Shape",
@@ -28,7 +16,11 @@
           "values": {
             "form": "ball",
             "color": "#f0823c",
-            "roughness": 0.6
+            "roughness": 0.6,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
           }
         },
         {
@@ -39,15 +31,23 @@
             "kind": "moves",
             "form": "ball",
             "fits": true,
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 3.0,
+            "drag": 0.01,
             "spinDrag": 0.4,
-            "mass": 3.0
+            "trigger": false,
+            "echo": "none"
           }
         },
         {
           "type": "Knocks",
           "id": "24ea38e7741b",
           "on": true,
-          "values": {}
+          "values": {
+            "least": 2.0,
+            "sparks": 6.0
+          }
         }
       ]
     }

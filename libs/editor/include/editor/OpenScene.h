@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -10,6 +12,7 @@
 #include <objects/World.h>
 
 #include "Edits.h"
+#include "Settling.h"
 
 namespace editor
 {
@@ -60,9 +63,14 @@ namespace editor
         const std::string& getPath() const { return mPath; }
         // Such as "yard"
         std::string getName() const;
-        [[nodiscard]] bool isSaved() const { return mEdits.getHistory().isSaved(); }
+        [[nodiscard]] bool isSaved() const { return mEdits.getHistory().isSaved() && !mSettling.isChanged(); }
         Edits& getEdits() { return mEdits; }
         objects::World& getWorld() { return mWorld; }
+        // What two people changed in two ways, when Git merged it
+        Settling& getSettling() { return mSettling; }
+        // Has the scene be as one side has it for each of those, or stay as it is now. Those that can't be are left, and
+        // the reason is given for the first of them.
+        [[nodiscard]] core::Result<bool> settle(const std::vector<std::size_t>& which, std::optional<objects::Side> side);
 
         // The game reads the scene as it is here rather than its file, until this is called with false
         void lend(bool isLent);
@@ -85,6 +93,8 @@ namespace editor
         void reloadPrefabs(const Edits::Ids& except);
         void dropCopy() const;
         void lookAgain();
+        // Says what in it can't be right
+        void warn() const;
 
         std::string mRecoveryFolder;
         std::string mFolder; // The project's
@@ -93,6 +103,7 @@ namespace editor
         std::string mLastScene;
         objects::World mWorld;
         Edits mEdits;
+        Settling mSettling;
         bool mIsLent = false;
         core::Data mAway; // The objects, between putAway() and bringBack()
         std::int64_t mFileTime = 0; // When the file was written, as far as is known here

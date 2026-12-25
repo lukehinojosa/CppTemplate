@@ -106,6 +106,8 @@ namespace editor
         Window* find(std::string_view title) const;
         // Opens it, or brings it to the front
         void show(Window& window);
+        // The same, as a tab beside another one unless it has had a place of its own before
+        void showBeside(const std::string& title, const std::string& other);
 
         // Where every window is, to go back to with useLayout()
         core::Data describeLayout() const;
@@ -227,6 +229,13 @@ namespace editor
         core::Result<core::Data> withNamed(const core::Data& given, const std::function<Edits::Outcome(Edits&, const Edits::Ids&)>& act);
         core::Result<core::Data> describeObject(const core::Data& given);
         core::Result<core::Data> setValue(const core::Data& given);
+
+        // In ConflictCommands.cpp
+        void addConflictCommands();
+        core::Result<core::Data> listConflicts();
+        core::Result<core::Data> settleConflicts(const core::Data& given);
+        // Once in each copy of the project, if Git keeps it and doesn't merge scenes yet
+        void offerGit();
 
         // In PrefabCommands.cpp
         void addPrefabCommands();
@@ -353,6 +362,7 @@ namespace editor
         Asked mUnsaved; // For what would lose changes
         Doubt mDoubt;
         bool mNeedsFirstLayout = false;
+        bool mHasOfferedGit = false;
         bool mIsClosing = false;
     };
 

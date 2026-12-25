@@ -14,6 +14,7 @@
 #include <engine/Storage.h>
 #include <engine/Tools.h>
 
+#include "ConflictsWindow.h"
 #include "ConsoleWindow.h"
 #include "DefaultLayout.h"
 #include "GameWindow.h"
@@ -80,6 +81,7 @@ namespace editor
                 engine::logWarning("EDITOR: there's no project called %s", project.c_str());
             }
         }
+        offerGit();
         // Bounded: ends when the editor is told to close
         while (!mIsClosing)
         {
@@ -147,6 +149,7 @@ namespace editor
         addWindow(std::make_unique<ConsoleWindow>());
         addWindow(std::make_unique<SettingsWindow>());
         addWindow(std::make_unique<PackageWindow>());
+        addWindow(std::make_unique<ConflictsWindow>());
         for (const WindowMaker& makeWindow : getWindowMakers()) // Those of libraries, rather than of a game
         {
             addWindow(makeWindow());
@@ -178,6 +181,22 @@ namespace editor
         CORE_ASSERT(window.mpEditor == this);
         window.mIsOpen = true;
         window.mIsWanted = true;
+    }
+
+    void Editor::showBeside(const std::string& title, const std::string& other)
+    {
+        Window* pWindow = find(title);
+        if (!CORE_ASSERT(pWindow != nullptr) || !CORE_ASSERT(find(other) != nullptr))
+        {
+            return;
+        }
+        const ImGuiWindow* pBeside = ImGui::FindWindowByName(other.c_str());
+        const bool isPlaced = ImGui::FindWindowByName(title.c_str()) != nullptr || ImGui::FindWindowSettingsByID(ImHashStr(title.c_str())) != nullptr;
+        if (!isPlaced && pBeside != nullptr && pBeside->DockId != 0)
+        {
+            ImGui::DockBuilderDockWindow(title.c_str(), pBeside->DockId);
+        }
+        show(*pWindow);
     }
 
     void Editor::use(std::string_view command, const core::Data& given)
@@ -260,6 +279,7 @@ namespace editor
             mLastScenes = state.get("scenes");
         }
         mBuild.isAutomatic = state.get("builds_when_saved").getFlag(true);
+        mHasOfferedGit = state.get("offered_git").getFlag();
         mNextProject = state.get("project").getText();
         CORE_ASSERT(!mWindows.empty());
     }
@@ -289,7 +309,8 @@ namespace editor
         }
         state.set("scenes", mLastScenes);
         state.set("builds_when_saved", mBuild.isAutomatic);
-        CORE_ASSERT(state.getCount() == 6);
+        state.set("offered_git", mHasOfferedGit);
+        CORE_ASSERT(state.getCount() == 7);
         if (!engine::writeText(mFolder + "/state.json", state.write()))
         {
             engine::logWarning("EDITOR: couldn't write to %s, so the windows won't be where they are now next time", mFolder.c_str());

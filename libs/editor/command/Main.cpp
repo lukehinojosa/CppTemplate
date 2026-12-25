@@ -1,7 +1,10 @@
+#include <algorithm>
 #include <charconv>
 #include <chrono>
 #include <cstdio>
+#include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -12,10 +15,12 @@
 
 #include <core/Assert.h>
 #include <editor/Connection.h>
+#include <editor/Git.h>
 #include <editor/Launch.h>
 #include <editor/PlainText.h>
 
 #include "Rebuild.h"
+#include "SceneFiles.h"
 
 // The engine command: passes what's typed on to the editor that's open, which knows every command there is, and prints
 // what it answers. See "The command line" in the README.
@@ -214,6 +219,51 @@ namespace
     }
 }
 
+// Those about files rather than what's open, which need no editor. Nothing when it isn't one of them.
+std::optional<int> runAlone(const Wish& wish)
+{
+    const std::string group = !wish.words.empty() ? wish.words[0] : std::string();
+    const std::string name = wish.words.size() > 1 ? wish.words[1] : std::string();
+    const std::vector<std::string> given(wish.words.begin() + (std::ptrdiff_t)std::min<std::size_t>(wish.words.size(), 2), wish.words.end());
+    CORE_ASSERT(given.size() <= wish.words.size());
+    if (group == "scene" && name == "merge")
+    {
+        const bool isFine = given.size() >= 3 && given.size() <= 6;
+        return isFine ? mergeSceneFiles(given) : print(wish, MISTYPED, "Use it like this: engine scene merge <file both started with> <file to merge into> <other file>");
+    }
+    if (group == "scene" && name == "diff")
+    {
+        if (given.size() > 2)
+        {
+            return print(wish, MISTYPED, "Use it like this: engine scene diff [file] [commit or older file]");
+        }
+        const core::Result<core::Data> compared = compareSceneFiles(given);
+        const bool isSame = compared.isOk() && compared.getValue().getCount() == 0 && !wish.isForProgram;
+        if (compared.isOk() && compared.getValue().isGroup() && !isSame && !wish.isForProgram)
+        {
+            const core::Data& files = compared.getValue();
+            for (std::size_t i = 0; i < files.getCount(); i++) // Each file's changes under its name
+            {
+                (void)print(wish, 0, core::Data((i > 0 ? "\n" : "") + files.getName(i)));
+                (void)print(wish, 0, files.at(i));
+            }
+            return 0;
+        }
+        return !compared.isOk() ? print(wish, FAILED, compared.getError()) : print(wish, 0, isSame ? core::Data("Nothing has changed") : compared.getValue());
+    }
+    CORE_ASSERT(group != "scene" || name != "diff");
+    return std::nullopt;
+}
+
+int setUpGit(const Wish& wish, const Place& place)
+{
+    const std::string folder = place.all.get("folder").getText();
+    CORE_ASSERT(!folder.empty());
+    const core::Result<bool> done = editor::setUpGit(folder, place.all.get("command").getText());
+    CORE_ASSERT(wish.words.size() == 2);
+    return done.isOk() ? print(wish, 0, "Git merges scenes and prefabs object by object from now on, in this copy of the project") : print(wish, FAILED, done.getError());
+}
+
 int main(int count, char** pArguments)
 {
     const Wish wish = readWish({ pArguments + 1, pArguments + count });
@@ -221,6 +271,10 @@ int main(int count, char** pArguments)
     if (!wish.problem.empty())
     {
         return print(wish, MISTYPED, wish.problem);
+    }
+    if (const std::optional<int> code = runAlone(wish))
+    {
+        return *code;
     }
     if (place.folder.empty())
     {
@@ -233,6 +287,10 @@ int main(int count, char** pArguments)
     if (!wish.words.empty() && wish.words.front() == "rebuild")
     {
         return rebuildEditor(wish, place);
+    }
+    if (wish.words == std::vector<std::string>{ "git", "setup" })
+    {
+        return setUpGit(wish, place);
     }
     return run(wish, place, wish.words);
 }

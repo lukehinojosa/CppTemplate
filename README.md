@@ -883,6 +883,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `object set Lamp Light.intensity 4` changes a scene, and `object get Lamp` says all about an object. Objects go by name, by path such as `Barn/Lamp`, or by id, and without one it's what's chosen. `object`, `component`, `scene` and `edit` list the rest.
 - `settings list` has everything the game starts with, and `settings set graphics.quality medium` changes one. `component new DoorBell` writes a new component, and `package make web` a package.
 - `asset place assets/crate.prefab` puts a file in the scene, and `asset rename` and `asset move` keep what names it right. `prefab make Lamp assets` makes a prefab of an object, and `prefab changes Lamp` says what one has changed.
+- `scene diff` says what changed in each scene since the last commit, such as `Barn/Lamp Light.intensity: 2.0 to 4.0`, or in one: `scene diff examples/yard/assets/yard.scene`. A commit or another file after that is what to compare with. It needs no editor. `scene conflicts` and `scene settle 2 there` settle what [two people changed](#working-together).
 - `play start --paused`, which holds the game after its first frame, and then `play step --count 60` moves a game on by exactly as much each time.
 
 | Exit code | Meaning |
@@ -933,7 +934,19 @@ The game writes a report to a `crashes` folder, in the same place as its saves: 
 - Commit small, self-contained changes with a message saying what changed.
 - Push once the project builds and runs.
 - A conflict means both people changed the same lines; resolve it together rather than discarding either side. Agreeing on who edits which file avoids most of them.
+- **Scenes and prefabs** can be changed by both at once. Git merges them object by object and value by value, so one person moving a lamp and the other making it brighter is no conflict, nor is both adding things. The editor offers to set this up when it opens, and `.\engine git setup` does it too. It's needed once in each copy of the project, as Git has nobody else's settings.
 - `build/` and `.cpm-cache/` are build output and are ignored by git.
+
+What both changed in two ways is settled in the editor. A scene with conflicts still opens, as it is in the branch being merged into, and the **Conflicts** window lists each by name with both values.
+
+- Pick one of the two, or change the object to something else and pick **As it is now**. **Take all from** settles the rest in one go, and Ctrl+Z undoes any of it.
+- Something one person deleted and the other changed, or put something in, is one conflict about the whole object.
+- Saving keeps those that aren't settled in the file, so they can wait. Once none are left, `git add` the file and carry on with the merge.
+- While rebasing, Git counts the branch you're rebasing onto as the one that's merged into, so your own changes are the other side.
+- `.\engine scene check` lists what points at something that's gone, which can happen without a conflict. Opening a scene says so too.
+- If Git merged a scene before it was set up, it left marks such as `<<<<<<<` that keep it from opening. Set it up, and `git checkout -m <file>` merges it again properly.
+- GitHub's own merge button doesn't use any of this. When it says there are conflicts, merge on your computer and push.
+- Models (`.glb`), pictures and sounds can't be merged, so only one person should change each at a time. Many small models placed in a scene get in each other's way less than one big level.
 
 <details>
 <summary><b>Troubleshooting</b></summary>

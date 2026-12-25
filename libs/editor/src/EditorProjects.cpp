@@ -132,6 +132,12 @@ namespace editor
     void Editor::updateScene()
     {
         mScene.update(ImGui::GetIO().DeltaTime);
+        constexpr int FRAMES_TO_PLACE = 3; // Until every window is where the layout has it
+        const bool isAsking = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel); // Which another window would close
+        if (ImGui::GetFrameCount() > FRAMES_TO_PLACE && !isAsking && mScene.getSettling().takeNew())
+        {
+            showBeside("Conflicts", "Inspector");
+        }
         if (!mPlayer.isPlaying())
         {
             mScene.lend(false);

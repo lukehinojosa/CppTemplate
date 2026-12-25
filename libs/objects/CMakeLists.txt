@@ -1,3 +1,9 @@
+# Scene files as text, without any engine, so that Git can have them merged by a small program. See "Working together" in the README
+add_library(scene_files STATIC src/Id.cpp src/SceneChanges.cpp src/SceneConflicts.cpp src/SceneData.cpp src/SceneMerge.cpp src/SceneNames.cpp src/SceneOrder.cpp src/SceneValues.cpp src/ValueMerge.cpp)
+target_include_directories(scene_files PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(scene_files PUBLIC core)
+template_set_warnings(scene_files)
+
 # Objects made of components, the worlds they're in, and the scene files those are kept in; see "Objects" in the README
 add_library(objects STATIC
     src/Body.cpp
@@ -21,6 +27,6 @@ add_library(objects STATIC
     src/WorldView.cpp
 )
 target_include_directories(objects PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(objects PUBLIC core cyclone engine)
+target_link_libraries(objects PUBLIC core cyclone engine scene_files)
 template_set_warnings(objects)
 template_precompile(objects)

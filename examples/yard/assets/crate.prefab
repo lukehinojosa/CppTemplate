@@ -34,7 +34,10 @@
             "size": [1.0, 1.0, 1.0],
             "middle": [0.0, 0.0, 0.0],
             "mass": 8.0,
-            "trigger": false
+            "drag": 0.01,
+            "spinDrag": 0.01,
+            "trigger": false,
+            "echo": "none"
           }
         }
       ]

@@ -1,5 +1,5 @@
 # What the editor and the engine command say to each other with, which is all that the command needs of it
-add_library(editor_connection STATIC src/Connection.cpp src/PlainText.cpp)
+add_library(editor_connection STATIC src/Connection.cpp src/Git.cpp src/PlainText.cpp)
 target_sources(editor_connection PRIVATE $<IF:$<BOOL:${WIN32}>,src/LaunchWindows.cpp,src/LaunchSdl.cpp>)
 target_include_directories(editor_connection PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(editor_connection PUBLIC core net_sockets PRIVATE SDL3::SDL3)
@@ -14,6 +14,8 @@ add_library(editor_parts STATIC
     src/CodePlace.cpp
     src/Commands.cpp
     src/CommandWords.cpp
+    src/ConflictCommands.cpp
+    src/ConflictsWindow.cpp
     src/ConsoleWindow.cpp
     src/DefaultLayout.cpp
     src/Edits.cpp
@@ -50,6 +52,7 @@ add_library(editor_parts STATIC
     src/ProjectWindow.cpp
     src/Projects.cpp
     src/SceneCamera.cpp
+    src/SceneCheck.cpp
     src/SceneCommands.cpp
     src/SceneMarks.cpp
     src/SceneMouse.cpp
@@ -60,6 +63,7 @@ add_library(editor_parts STATIC
     src/SettingsCommands.cpp
     src/SettingsFile.cpp
     src/SettingsWindow.cpp
+    src/Settling.cpp
     src/Text.cpp
     src/Thumbnails.cpp
     src/ValueEditor.cpp
@@ -75,7 +79,7 @@ template_precompile(editor_parts)
 
 # Every library in one that's loaded once, so the editor and the game it has open share the same engine, window and log.
 # It's put together from what was compiled for the games' own programs, so nothing is compiled twice.
-set(shared core_assert core ai acoustics cyclone cyclone2d synth ui creatures creatures2d renderer raylib imgui rlImGui engine objects editor_connection editor_parts)
+set(shared core_assert core ai acoustics cyclone cyclone2d synth ui creatures creatures2d renderer raylib imgui rlImGui engine scene_files objects editor_connection editor_parts)
 foreach(library net_sockets net_relay gpu video)
     if(TARGET ${library})
         list(APPEND shared ${library})
@@ -119,9 +123,9 @@ template_set_warnings(editor)
 template_name_functions(editor)
 
 # Tells an open editor what to do, from a terminal. It's small, so it starts at once.
-add_executable(engine_command command/Main.cpp command/Rebuild.cpp)
+add_executable(engine_command command/Main.cpp command/Rebuild.cpp command/SceneFiles.cpp)
 set_target_properties(engine_command PROPERTIES OUTPUT_NAME engine)
-target_link_libraries(engine_command PRIVATE editor_connection SDL3::SDL3)
+target_link_libraries(engine_command PRIVATE editor_connection scene_files SDL3::SDL3)
 template_set_warnings(engine_command)
 
 # Tells the editor where everything is. The compiler is told where its own files are by variables that only a terminal set

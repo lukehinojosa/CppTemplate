@@ -5,21 +5,9 @@
       "id": "db1ef8c4efb3",
       "name": "Coin",
       "active": true,
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "turn": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
       "components": [
         {
           "type": "Model",
@@ -39,24 +27,23 @@
             "kind": "carried",
             "form": "box",
             "fits": false,
-            "size": [
-              0.64,
-              0.64,
-              0.64
-            ],
-            "middle": [
-              0,
-              0,
-              0
-            ],
-            "trigger": true
+            "size": [0.64, 0.64, 0.64],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 1.0,
+            "drag": 0.01,
+            "spinDrag": 0.01,
+            "trigger": true,
+            "echo": "none"
           }
         },
         {
           "type": "Coin",
           "id": "b147c94b3f4a",
           "on": true,
-          "values": {}
+          "values": {
+            "turns": 0.4,
+            "bob": 0.06
+          }
         }
       ]
     }

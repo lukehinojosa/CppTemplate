@@ -5,21 +5,9 @@
       "id": "6380f4e89322",
       "name": "Fire",
       "active": true,
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "turn": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
       "components": [
         {
           "type": "Model",
@@ -39,7 +27,13 @@
             "kind": "still",
             "form": "cylinder",
             "fits": true,
-            "mass": 1.0
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 1.0,
+            "drag": 0.01,
+            "spinDrag": 0.01,
+            "trigger": false,
+            "echo": "none"
           }
         }
       ]
@@ -49,21 +43,9 @@
       "parent": "6380f4e89322",
       "name": "Flames",
       "active": true,
-      "position": [
-        0.0,
-        0.5,
-        0.0
-      ],
-      "turn": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
+      "position": [0.0, 0.5, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
       "components": [
         {
           "type": "Effect",
@@ -82,21 +64,9 @@
       "parent": "6380f4e89322",
       "name": "Smoke",
       "active": true,
-      "position": [
-        0.0,
-        1.2,
-        0.0
-      ],
-      "turn": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
+      "position": [0.0, 1.2, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
       "components": [
         {
           "type": "Effect",
@@ -115,21 +85,9 @@
       "parent": "6380f4e89322",
       "name": "Crackle",
       "active": true,
-      "position": [
-        0.0,
-        0.9,
-        0.0
-      ],
-      "turn": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
+      "position": [0.0, 0.9, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
       "components": [
         {
           "type": "Sound",
@@ -137,8 +95,12 @@
           "on": true,
           "values": {
             "file": "fire",
+            "volume": 1.0,
+            "pitch": 1.0,
             "playsAtStart": true,
-            "loops": true
+            "loops": true,
+            "fullWithin": 1.5,
+            "silentPast": 40.0
           }
         }
       ]
@@ -148,21 +110,9 @@
       "parent": "6380f4e89322",
       "name": "Glow",
       "active": true,
-      "position": [
-        0.0,
-        1.2,
-        0.0
-      ],
-      "turn": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
+      "position": [0.0, 1.2, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
       "components": [
         {
           "type": "Light",
@@ -172,14 +122,22 @@
             "kind": "point",
             "color": "#ff9440",
             "intensity": 3.5,
-            "range": 9.0
+            "range": 9.0,
+            "angle": 30.0,
+            "softEdge": 10.0,
+            "area": [1.0, 1.0],
+            "size": 0.05,
+            "sunSize": 0.5,
+            "castsShadows": false
           }
         },
         {
           "type": "Flicker",
           "id": "a4f60b384ba6",
           "on": true,
-          "values": {}
+          "values": {
+            "amount": 0.27
+          }
         }
       ]
     }

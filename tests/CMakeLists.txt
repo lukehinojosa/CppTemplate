@@ -64,6 +64,7 @@ add_executable(tests
     BlockerTests.cpp
     ObjectTests.cpp
     ObjectWorldTests.cpp
+    SceneMergeTests.cpp
     PrefabTests.cpp
 )
 # raylib is only here to compare our maths and keys with its own
@@ -78,6 +79,7 @@ if(TARGET editor_parts)
         CommandLineTests.cpp
         EditorBuildTests.cpp
         EditorFileTests.cpp
+        EditorConflictTests.cpp
         EditorSceneTests.cpp
         EditorTests.cpp
     )

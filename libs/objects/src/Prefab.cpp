@@ -144,12 +144,6 @@ namespace objects
         CORE_ASSERT(places.size() <= ids.size());
     }
 
-    Id convertId(Id id, Id instance)
-    {
-        CORE_ASSERT(!instance.isNone());
-        return { id.value ^ instance.value };
-    }
-
     core::Data renewIds(const core::Data& data, const std::function<std::optional<std::string>(Id id)>& renew)
     {
         const std::string text = data.write(false);

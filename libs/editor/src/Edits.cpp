@@ -1,7 +1,9 @@
 #include "editor/Edits.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
+#include <unordered_map>
 #include <utility>
 
 #include <core/Assert.h>
@@ -346,6 +348,53 @@ namespace editor
         mHistory.add(std::move(step));
         mpWorld->noteChange();
         CORE_ASSERT(mHistory.getRedo() == nullptr);
+    }
+
+    Edits::Outcome Edits::replace(const std::string& name, const core::Data& scene)
+    {
+        if (mpWorld == nullptr)
+        {
+            return Outcome::failure("there's no scene open");
+        }
+        CORE_ASSERT(!mpWorld->isPlaying());
+        hideFile();
+        const auto capture = [this]()
+        {
+            Ids ids;
+            for (const GameObject* pObject : mpWorld->list())
+            {
+                ids.push_back(pObject->getId());
+            }
+            return History::capture(*mpWorld, ids);
+        };
+        const auto leaveOut = [](History::States& states, const History::States& others)
+        {
+            std::unordered_map<std::uint64_t, std::string> texts;
+            for (const History::State& state : others)
+            {
+                texts[state.id.value] = state.data.write(false);
+            }
+            std::erase_if(states, [&texts](const History::State& state) { return texts.contains(state.id.value) && texts.at(state.id.value) == state.data.write(false); });
+        };
+        const History::States before = capture();
+        Outcome loaded = mpWorld->load(scene);
+        if (!loaded.isOk())
+        {
+            return loaded;
+        }
+        const History::States after = capture();
+        History::Step step = { .name = name, .before = before, .after = after, .chosenBefore = mChosen, .chosenAfter = {} };
+        leaveOut(step.before, after);
+        leaveOut(step.after, before);
+        dropGone();
+        step.chosenAfter = mChosen;
+        if (!step.before.empty() || !step.after.empty())
+        {
+            mHistory.add(std::move(step));
+        }
+        mpWorld->noteChange();
+        CORE_ASSERT(!name.empty());
+        return true;
     }
 
     Edits::Outcome Edits::linkPrefab(Id id, const std::string& path)

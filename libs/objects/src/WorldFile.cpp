@@ -227,7 +227,12 @@ namespace objects
     core::Result<core::Data> readScene(const std::string& path)
     {
         const auto it = getOpenScenes().find(tidy(path));
-        return it != getOpenScenes().end() ? core::Result<core::Data>(it->second) : engine::readData(path);
+        core::Result<core::Data> read = it != getOpenScenes().end() ? core::Result<core::Data>(it->second) : engine::readData(path);
+        if (read.isOk() && read.getValue().has("conflicts"))
+        {
+            engine::logWarning("OBJECTS: %s was changed in two ways and isn't settled yet; the editor's Conflicts window is for that", path.c_str());
+        }
+        return read;
     }
 
     void setOpenScene(const std::string& path, const core::Data& data)

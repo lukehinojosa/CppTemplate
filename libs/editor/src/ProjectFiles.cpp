@@ -156,8 +156,7 @@ namespace editor
                 continue;
             }
             mKnown[entry.path] = entry.time;
-            const std::int64_t copied = getFileTime(entry.path);
-            if (copied == 0 || copied < entry.time) // Missing, or from before it was changed
+            if (!isSameFile(findSource(entry.path), entry.path)) // Missing, out of date, or another project's by the same name
             {
                 copyToGames(entry.path);
             }

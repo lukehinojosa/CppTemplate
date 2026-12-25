@@ -98,6 +98,18 @@ TEST_CASE("files are listed, copied to the built games, and noticed when they ch
     CHECK(core::getNumFailedAsserts() == 0);
 }
 
+TEST_CASE("another project's file by the same name makes way for the one of the project that's opened")
+{
+    const SceneCleaner cleaner;
+    core::resetFailedAsserts();
+    writeFile(findSource(findAsset("crate.prefab")), "mine");
+    writeFile(findAsset("crate.prefab"), "else"); // Newer, and as long
+    ProjectFiles files(std::string(FOLDER) + "/trash");
+    files.setProject(FOLDER);
+    CHECK(engine::readText(findAsset("crate.prefab")) == "mine");
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
 TEST_CASE("files can be copied, imported and deleted, but only assets")
 {
     const SceneCleaner cleaner;

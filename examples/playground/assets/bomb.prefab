@@ -5,21 +5,9 @@
       "id": "bf6bfc9c2429",
       "name": "Bomb",
       "active": true,
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "turn": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
       "components": [
         {
           "type": "Model",
@@ -39,20 +27,33 @@
             "kind": "moves",
             "form": "cylinder",
             "fits": true,
-            "mass": 15.0
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 15.0,
+            "drag": 0.01,
+            "spinDrag": 0.01,
+            "trigger": false,
+            "echo": "none"
           }
         },
         {
           "type": "Knocks",
           "id": "6dfaa2ac704c",
           "on": true,
-          "values": {}
+          "values": {
+            "least": 2.0,
+            "sparks": 6.0
+          }
         },
         {
           "type": "Bomb",
           "id": "3e11f427d2bb",
           "on": true,
-          "values": {}
+          "values": {
+            "fuse": 4.0,
+            "reach": 4.5,
+            "push": 11.0
+          }
         }
       ]
     }

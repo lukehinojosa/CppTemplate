@@ -32,6 +32,7 @@ namespace editor
         addObjectCommands();
         addChosenCommands();
         addComponentCommands();
+        addConflictCommands();
         addPrefabCommands();
         addAssetCommands();
         addSettingsCommands();

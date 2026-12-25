@@ -10,16 +10,15 @@ class Rules : public objects::Component
 public:
     static constexpr const char* TYPE = "Rules";
 
-    void addCoin() { mCoinsInAll++; }
-    void takeCoin();
-
     void visit(objects::Properties& values) override;
     void publish(objects::NamedValues& values) override;
+    void connect(objects::Events& events) override;
     void onKeep(core::Snapshot& snapshot) override { snapshot(mCoinsInAll); }
     void onUpdate(float dt) override;
     void onLightAround(engine::Lighting& lighting, engine::Vector3 eye) override;
 
 private:
+    void takeCoins(int count);
     void startAgain();
     void showGizmos(const Player& player) const;
 

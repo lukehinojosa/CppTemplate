@@ -10,6 +10,7 @@
 #include <engine/Mesh.h>
 #include <engine/Picking.h>
 
+#include "Events.h"
 #include "NamedValues.h"
 #include "Object.h"
 #include "Property.h"
@@ -83,6 +84,10 @@ namespace objects
         // Lists what else it goes by while it plays, so that all of it is put back when the game is rewound: snapshot(mWaited,
         // mStart); Anything but pointers, as those things may be made again. What visit() and publish() list is kept anyway.
         virtual void onKeep(core::Snapshot& /*snapshot*/) {}
+        // Lists the events it tells of and hears, and what it can be told to do: events.tells<Opened>(); events.on<CoinTaken>(
+        // [this](const CoinTaken& taken) { mWorth += taken.worth; }); events.can("open", [this]() { open(); }); The same ones each
+        // time, as it's asked again for each event. See Events.h, and "Events" in the README.
+        virtual void connect(Events& /*events*/) {}
 
         // Only while the game plays, so never in the editor's own scene. Once, before its first step, when all the others are there.
         virtual void onStart() {}
@@ -132,15 +137,23 @@ namespace objects
         // Whether the code for it is missing, and this only keeps its values
         [[nodiscard]] virtual bool isMissing() const { return false; }
 
+    protected:
+        // Says that something happened, for whoever hears of it: tell(CoinTaken{ .worth = 1 }); See World::tell().
+        template<IsEvent T> void tell(const T& event) { tellAll(makeTold(event)); }
+
     private:
         friend class GameObject;
         friend class World;
+
+        // In WorldEvents.cpp
+        void tellAll(const Told& told);
 
         GameObject* mpObject = nullptr;
         bool mIsOn = true;
         bool mHasStarted = false;
         bool mIsGoing = false;
         bool mIsPublishing = false;
+        bool mIsListening = false;
     };
 
     // A kind of component that objects can be given by its name

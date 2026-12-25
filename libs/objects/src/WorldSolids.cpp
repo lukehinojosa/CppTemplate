@@ -68,7 +68,7 @@ namespace objects
         return it != mPhysics.colliders.end() ? *it : nullptr;
     }
 
-    void World::tell(cyclone::Collider* pOne, cyclone::Collider* pOther, Touch touch) const
+    void World::tellTouch(cyclone::Collider* pOne, cyclone::Collider* pOther, Touch touch) const
     {
         CORE_ASSERT(pOne != nullptr);
         CORE_ASSERT(pOther != nullptr);
@@ -161,13 +161,13 @@ namespace objects
         CORE_ASSERT(mCalls > 0); // So nothing goes before they've all been told
         for (const cyclone::TriggerTouch& touch : mPhysics.getEntered())
         {
-            tell(touch.pTrigger, touch.pOther, Touch::ENTERED);
-            tell(touch.pOther, touch.pTrigger, Touch::ENTERED);
+            tellTouch(touch.pTrigger, touch.pOther, Touch::ENTERED);
+            tellTouch(touch.pOther, touch.pTrigger, Touch::ENTERED);
         }
         for (const cyclone::TriggerTouch& touch : mPhysics.getLeft())
         {
-            tell(touch.pTrigger, touch.pOther, Touch::LEFT);
-            tell(touch.pOther, touch.pTrigger, Touch::LEFT);
+            tellTouch(touch.pTrigger, touch.pOther, Touch::LEFT);
+            tellTouch(touch.pOther, touch.pTrigger, Touch::LEFT);
         }
     }
 
@@ -183,8 +183,8 @@ namespace objects
         {
             if (touch.pTrigger == &collider || touch.pOther == &collider)
             {
-                tell(touch.pTrigger, touch.pOther, Touch::LEFT);
-                tell(touch.pOther, touch.pTrigger, Touch::LEFT);
+                tellTouch(touch.pTrigger, touch.pOther, Touch::LEFT);
+                tellTouch(touch.pOther, touch.pTrigger, Touch::LEFT);
             }
         }
         mCalls--;

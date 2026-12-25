@@ -8,9 +8,9 @@
 #include <objects/Light.h>
 #include <objects/World.h>
 
+#include "Coins.h"
 #include "Near.h"
 #include "Player.h"
-#include "Rules.h"
 
 // Small things to find, bump into and be thrown by
 using engine::Vector3;
@@ -25,6 +25,7 @@ namespace
 
         void visit(objects::Properties& values) override
         {
+            values("worth", mWorth, { .help = "How many it counts as", .least = 1.0, .most = 1000.0 });
             values("turns", mTurns, { .help = "Each second", .least = 0.0, .most = 10.0 });
             values("bob", mBob, { .help = "How far it goes up and down", .unit = "m", .least = 0.0, .most = 10.0 });
         }
@@ -32,10 +33,13 @@ namespace
         void onStart() override
         {
             mStart = getObject().getPosition();
-            if (Rules* pRules = getWorld().findComponent<Rules>())
-            {
-                pRules->addCoin();
-            }
+            tell(CoinPlaced{ .worth = mWorth });
+        }
+
+        void connect(objects::Events& events) override
+        {
+            events.tells<CoinPlaced>("As it starts");
+            events.tells<CoinTaken>("When the player touches it");
         }
 
         void onKeep(core::Snapshot& snapshot) override { snapshot(mStart, mTime, mIsTaken); }
@@ -64,14 +68,12 @@ namespace
                 services.pEffects->play("pickup", getObject().getWorldPosition());
                 services.pSounds->playAt("coin", getObject().getWorldPosition());
             }
-            if (Rules* pRules = getWorld().findComponent<Rules>())
-            {
-                pRules->takeCoin();
-            }
+            tell(CoinTaken{ .worth = mWorth });
             getWorld().remove(getObject());
         }
 
     private:
+        int mWorth = 1;
         float mTurns = 0.4f;
         float mBob = 0.06f;
         Vector3 mStart{};

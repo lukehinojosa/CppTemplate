@@ -283,6 +283,7 @@ namespace objects
         putOwn(kept, true); // Again, as taking one out of the physics wakes the others
         putOwn(kept, false);
         putPhysics(kept);
+        noteAllListening();
         mPlayedSeconds = moment.seconds;
         mHasNew = true;
         mIsGoingBack = false;

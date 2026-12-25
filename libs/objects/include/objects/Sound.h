@@ -29,6 +29,7 @@ namespace objects
         [[nodiscard]] bool isPlaying() const;
 
         void visit(Properties& values) override;
+        void connect(Events& events) override;
         void onPrepare(engine::Loader& loader) override;
         void onChanged() override;
         void onStart() override;

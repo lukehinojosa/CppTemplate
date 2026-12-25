@@ -10,6 +10,7 @@
 #include <objects/Body.h>
 #include <objects/World.h>
 
+#include "Coins.h"
 #include "Player.h"
 
 using engine::Vector3;
@@ -33,9 +34,15 @@ void Rules::publish(objects::NamedValues& values)
     values("behind_best", mIsBehind, { .help = "Whether more were found another time" });
 }
 
-void Rules::takeCoin()
+void Rules::connect(objects::Events& events)
 {
-    mCoinsFound++;
+    events.on<CoinPlaced>([this](const CoinPlaced& placed) { mCoinsInAll += placed.worth; }, "Adds to how many there are");
+    events.on<CoinTaken>([this](const CoinTaken& taken) { takeCoins(taken.worth); }, "Adds to those found");
+}
+
+void Rules::takeCoins(int count)
+{
+    mCoinsFound += count;
     if (mCoinsFound > getWorld().getValue(BEST).getWhole() && !getWorld().setValue(BEST, core::Data(mCoinsFound)))
     {
         engine::logWarning("PLAYGROUND: nothing is there to keep the most coins found");

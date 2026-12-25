@@ -31,6 +31,12 @@ namespace objects
         values("silentPast", silentPast, { .help = "How far off it can't be heard", .unit = "m", .least = 0.1, .most = 100000.0, .isUsed = isFile });
     }
 
+    void Sound::connect(Events& events)
+    {
+        events.can("play", [this]() { play(); }, "From its beginning");
+        events.can("stop", [this]() { stop(); });
+    }
+
     void Sound::onPrepare(engine::Loader& loader)
     {
         engine::AudioManager* pAudio = getWorld().getServices().pAudio;
@@ -122,6 +128,13 @@ namespace objects
         values("effect", effect, { .help = "Smoke, fire, dust, sparks, explosion, pickup, or one from the game's settings" });
         values("scale", scale, { .help = "Of its size and speed", .least = 0.01, .most = 100.0 });
         values("playsAtStart", playsAtStart, { .help = "And goes on until it's stopped. Off, a script has to start it." });
+    }
+
+    void Effect::connect(Events& events)
+    {
+        events.can("start", [this]() { start(); }, "Until it's stopped");
+        events.can("stop", [this]() { stop(); });
+        events.can("play", [this]() { play(); }, "Once");
     }
 
     engine::Vector3 Effect::findUp() const

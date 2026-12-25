@@ -74,6 +74,7 @@ namespace objects
         bool opensWithStart = false;
 
         void visit(Properties& values) override;
+        void connect(Events& events) override;
         void onStop() override;
         Canvas* getCanvas() override { return this; }
         [[nodiscard]] bool isLaidOut() const override { return place != Place::WORLD; }

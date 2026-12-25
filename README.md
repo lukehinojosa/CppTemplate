@@ -433,6 +433,47 @@ if (!getWorld().setValue("gems", core::Data(gems + 1)))
 
 In the editor, **Windows > Values** lists them all, to watch and change while the game plays, and to forget what's saved.
 
+### Events
+
+A named value is for how things are. For something that *happens*, a component tells of an event, and whatever cares does something about it. Neither has to know the other. An event is any struct with a `TYPE`, and a `visit()` when it carries something:
+
+```cpp
+struct CoinTaken
+{
+    static constexpr const char* TYPE = "CoinTaken";
+
+    int worth = 1;
+
+    void visit(objects::Properties& values) { values("worth", worth); }
+};
+```
+
+```cpp
+tell(CoinTaken{ .worth = 5 }); // In a component. Anything else has getWorld().tell(...), which comes from nobody.
+```
+
+`connect()` lists all that a component has to do with events, as `visit()` lists what's kept in the scene file:
+
+```cpp
+void connect(objects::Events& events) override
+{
+    events.on<CoinTaken>([this](const CoinTaken& taken) { mFound += taken.worth; }); // From anyone
+    events.from(mDoor).on<Opened>([this]() { ringBell(); }); // Only from what this Reference points at
+    events.tells<LevelDone>("When all the coins are found"); // One it tells of
+    events.can("ring", [this]() { ringBell(); }); // Something it can be told to do
+}
+```
+
+- **Who hears it:** everything that's on in the same scene, and in the [Global scene](#the-global-scene). One told of in the Global scene is also heard in the scene on top, but not in one that's paused under it.
+- There's nothing to sign up for or take back. It stops with the component, goes on after [going back](#going-back), and when `mDoor` points at another door it hears that one.
+- What's done can take the event, the event and the `GameObject*` it came from, or nothing. That pointer is null when it came from nobody or that has gone.
+- Everyone hears one event before the next. What's told of in `onStart()` waits until everything that starts along with it has, so the order doesn't matter. The playground's coins are counted that way.
+- Something that starts later doesn't hear what happened before. What it needs to know then is a named value.
+- When two events keep setting each other off, they're stopped after 32 rounds and the log says so.
+- `connect()` has to list the same things each time, whatever the component is like then. It's also asked in the editor, where nothing plays, so only what's inside the `{ }` of each may use the object or the world.
+- `getWorld().act(component, "ring")` has one do what it can be told to. A `Sound`, an `Effect` and a `Canvas` have some of these already.
+- For one object and one other that it always works with, a `Reference` and a plain function call are still simplest.
+
 ### Canvases
 
 A menu or an on-screen display can be made of objects too. An object with a `Canvas` is one, and the objects inside it are its elements, in the order the Hierarchy has them. In the [Global scene](#the-global-scene) it's set up once and is there in every level. The playground's coin counter is made this way, with no code of its own.
@@ -1033,6 +1074,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `object set Lamp Light.intensity 4` changes a scene, and `object get Lamp` says all about an object. Objects go by name, by path such as `Barn/Lamp`, or by id, and without one it's what's chosen. `object`, `component`, `scene` and `edit` list the rest.
 - `object add Score --parent Global` adds something that's there in every scene, `object move Lamp Global` makes something so, and `Global:Score` is its name wherever one is asked for. `scene global` says which file they're in.
 - `value list` has everything that's [published by name](#named-values), and what's saved. `value set coins 9` changes one in the game while it plays, or what's saved while it's stopped, and `value forget --all` has the game start as if it had never been played.
+- `event list` has every [event](#events), with what tells of it and what hears it, and `event get CoinTaken` says what one carries and which objects those are. `event actions Siren` says what an object can be told to do, and `event act Siren Sound.play` has it do so while the game plays.
 - `settings list` has everything the game starts with, and `settings set graphics.quality medium` changes one. `component new DoorBell` writes a new component, and `package make web` a package.
 - `search find lamp` lists the commands, objects and files that [fit](#searching), the best first. `--kind object` has only those, and `--count 50` more of them.
 - `window float Console` takes a window out, and `--left 2000 --top 100 --width 900 --height 600` says where to, in pixels from the editor's corner. `window list` says which are outside.

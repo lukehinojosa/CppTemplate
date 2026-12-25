@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -183,6 +184,14 @@ namespace objects
         // For a component that has other names for its values from now on
         void notePublished(Component& component);
 
+        // In WorldEvents.cpp. While it plays, has everything that hears of an event do what it does about it: in the same scene,
+        // and in the Global one. One that's told of there is also heard in the scene on top. Components have a tell() of their own,
+        // which says it was them. One told of while others are being passed on waits for those, and one from onStart() waits until
+        // all that start along with it have.
+        template<IsEvent T> void tell(const T& event) { tell(makeTold(event), nullptr); }
+        // Has a component do something it lists in connect(). False when there's no such thing, or it's off or hasn't started.
+        [[nodiscard]] bool act(Component& component, std::string_view action);
+
         // Everything starts before the next step, and what's added later before its own first one
         void start();
         void stop();
@@ -271,6 +280,7 @@ namespace objects
         void noteChange() { mVersion++; }
 
     private:
+        friend class Component;
         friend class GameObject;
         friend class SceneWriter;
 
@@ -311,6 +321,18 @@ namespace objects
         std::vector<const World*> listWorlds() const;
         std::optional<NamedValue> findOwnValue(std::string_view name) const;
         void forgetPublished(const Component& component);
+        // Who hears what
+        void noteListening(Component& component);
+        void noteAllListening();
+        void forgetListening(const Component& component);
+        void checkListed(Component& component, std::string_view name);
+        void tell(const Told& told, Component* pFrom);
+        // The Global scene, or this one when there's none. What's being told is kept there, as they share it.
+        World& getFirst() { return mpGlobal != nullptr ? *mpGlobal : *this; }
+        void addWaiting(const Told& told, World& from);
+        void tellWaiting();
+        void tellNow(const Told& told);
+        void tellOwn(const Told& told);
         // Puts what's marked as saved where it's remembered
         void keepValues() const;
         void keepValues(Component& component) const;
@@ -341,7 +363,7 @@ namespace objects
         void tellKnock(const cyclone::Contact& contact) const;
         // What's still at a place, which a contact doesn't say
         GameObject* findStillAt(const cyclone::Vector3& point) const;
-        void tell(cyclone::Collider* pOne, cyclone::Collider* pOther, Touch touch) const;
+        void tellTouch(cyclone::Collider* pOne, cyclone::Collider* pOther, Touch touch) const;
         // Each component that's in use
         template<typename Do> void forEach(Do act) const
         {
@@ -389,6 +411,20 @@ namespace objects
         std::vector<World*> mLevels; // That play along with this one, when it's the Global scene. The last is on top.
         std::map<std::string, std::vector<Id>, std::less<>> mPublished; // Who does, by name. The first in use counts.
         float mSinceKept = 0.0f; // Seconds
+        std::map<std::string, std::vector<Id>, std::less<>> mListening; // Who does, by the name of an event
+        std::map<std::string, std::set<std::string, std::less<>>, std::less<>> mTellers; // What each type of component has told of
+        struct Waiting
+        {
+            Told told;
+            std::shared_ptr<const void> pKept;
+            int round = 0; // How many others led to it
+            World* pFrom = nullptr;
+        };
+        std::vector<Waiting> mWaiting;
+        std::set<std::string, std::less<>> mCircles; // Events that went on and on, each only said once
+        int mRound = 0; // Of what's being told
+        int mStarting = 0; // Scenes, whose events wait
+        bool mIsTelling = false;
         std::string mFile;
         int mVersion = 0;
         int mCalls = 0; // Of components, that are being made right now

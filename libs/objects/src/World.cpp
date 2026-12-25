@@ -170,6 +170,10 @@ namespace objects
                     keepValues(component);
                     forgetPublished(component);
                 }
+                if (component.mIsGoing && component.mIsListening)
+                {
+                    forgetListening(component);
+                }
                 if (component.mIsGoing && std::exchange(component.mHasStarted, false))
                 {
                     component.onStop();

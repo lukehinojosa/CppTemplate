@@ -106,6 +106,22 @@ namespace editor
         };
         // Those of the game while it plays, and otherwise of what's open
         std::vector<ShownValue> listNamedValues();
+        // In EventCommands.cpp. An event, with every component that tells of it or hears it. Use it at once.
+        struct ShownEvent
+        {
+            struct End
+            {
+                objects::Id object;
+                objects::Id component;
+                std::string type; // Of that component
+                objects::Connection connection;
+            };
+
+            std::string name;
+            std::vector<End> ends{};
+        };
+        // By name. Those of the game while it plays, and otherwise of what's open.
+        std::vector<ShownEvent> listEvents();
         // What the game remembers: its own while it plays, or as the file had it when it was last read
         engine::SavedValues& getSaved();
         void readSaved();
@@ -344,6 +360,12 @@ namespace editor
         core::Data describeValue(const ShownValue& value);
         core::Result<core::Data> setNamedValue(const std::string& name, const std::string& text);
         core::Result<core::Data> forgetValues(const core::Data& given);
+
+        // In EventCommands.cpp
+        void addEventCommands();
+        core::Data describeEvent(const ShownEvent& event);
+        core::Result<core::Data> listActions(const core::Data& given);
+        core::Result<core::Data> actOn(const core::Data& given);
 
         // In ConflictCommands.cpp
         void addConflictCommands();

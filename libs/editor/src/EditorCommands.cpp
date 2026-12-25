@@ -39,6 +39,7 @@ namespace editor
         addAssetCommands();
         addSettingsCommands();
         addValueCommands();
+        addEventCommands();
         addPackageCommands();
         addPlayCommands();
         addPlayChangeCommands();

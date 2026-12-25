@@ -13,6 +13,7 @@ add_library(objects STATIC
     src/Component.cpp
     src/Control.cpp
     src/Element.cpp
+    src/Events.cpp
     src/GameObject.cpp
     src/GlobalScene.cpp
     src/HandChange.cpp
@@ -28,6 +29,7 @@ add_library(objects STATIC
     src/UsualSounds.cpp
     src/World.cpp
     src/WorldCanvases.cpp
+    src/WorldEvents.cpp
     src/WorldFile.cpp
     src/WorldMoments.cpp
     src/WorldPrefabs.cpp

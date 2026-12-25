@@ -65,6 +65,7 @@ add_executable(tests
     BlockerTests.cpp
     GlobalSceneTests.cpp
     NamedValueTests.cpp
+    EventTests.cpp
     CanvasObjectTests.cpp
     ObjectTests.cpp
     ObjectWorldTests.cpp
@@ -84,6 +85,7 @@ if(TARGET editor_parts)
         CommandLineTests.cpp
         EditorBuildTests.cpp
         EditorCaptureTests.cpp
+        EditorEventTests.cpp
         EditorFileTests.cpp
         EditorConflictTests.cpp
         EditorGlobalTests.cpp

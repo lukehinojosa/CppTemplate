@@ -40,6 +40,12 @@ namespace objects
         values("opensWithStart", opensWithStart, { .help = "Escape, or a controller's Start, opens it while no other menu is open", .isUsed = isMenu });
     }
 
+    void Canvas::connect(Events& events)
+    {
+        events.can("show", [this]() { show(); });
+        events.can("hide", [this]() { hide(); });
+    }
+
     void Canvas::onStop()
     {
         if (mpKit != nullptr)

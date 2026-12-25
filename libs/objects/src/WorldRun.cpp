@@ -30,6 +30,8 @@ namespace objects
         CORE_ASSERT(!mIsPlaying);
         CORE_ASSERT(mCalls == 0);
         mIsPlaying = true;
+        mTellers.clear();
+        mCircles.clear();
         mHasNew = true;
         mStarts++;
         mPlayedSeconds = 0.0;
@@ -103,6 +105,7 @@ namespace objects
         }
         mCalls--;
         mPublished.clear();
+        mListening.clear();
         sweep();
         CORE_ASSERT(mSolids.empty());
     }
@@ -112,11 +115,15 @@ namespace objects
     {
         CORE_ASSERT(mIsPlaying);
         CORE_ASSERT(mCalls > 0);
+        World& first = getFirst();
+        first.mStarting++; // What's told of meanwhile is for all of them
         if (mpGlobal != nullptr && !std::exchange(mHasBegun, true))
         {
             mpGlobal->beginLevel(*this);
         }
         startOwn();
+        first.mStarting--;
+        first.tellWaiting();
     }
 
     void World::startOwn()
@@ -134,6 +141,7 @@ namespace objects
                 const bool isWanted = pComponent->isInUse() && !pComponent->getObject().mIsGoing; // One before it may have seen to that
                 if (isWanted && !std::exchange(pComponent->mHasStarted, true))
                 {
+                    noteListening(*pComponent);
                     pComponent->onStart();
                 }
             }

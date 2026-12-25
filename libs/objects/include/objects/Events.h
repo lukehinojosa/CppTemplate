@@ -1,0 +1,152 @@
+#pragma once
+
+#include <concepts>
+#include <string_view>
+#include <type_traits>
+#include <vector>
+
+#include <core/Assert.h>
+
+#include "Event.h"
+#include "Property.h"
+#include "Reference.h"
+
+namespace objects
+{
+    class Component;
+    class GameObject;
+
+    // One line of what a component lists in connect()
+    struct Connection
+    {
+        enum class Kind
+        {
+            TELLS, // An event
+            HEARS, // An event
+            DOES // Something it can be told to do
+        };
+
+        Kind kind = Kind::TELLS;
+        std::string_view name;
+        std::string_view help{};
+        std::vector<Property> values{}; // What the event carries, without a way to read or change it as there's none here
+        bool isFromOne = false; // It only hears it from the one below, which can be none
+        Id from{};
+    };
+
+    // What Component::connect() gives its events and actions to. It lists them, or passes on one that has happened, whatever
+    // it's for, so connect() always has to go through all of them.
+    class Events
+    {
+    public:
+        // To list them
+        explicit Events(const Component& owner) : mpOwner(&owner) {}
+        // To pass one on to whatever it does about it
+        Events(const Component& owner, const Told& told) : mpOwner(&owner), mpTold(&told) {}
+        // To have it do something
+        Events(const Component& owner, std::string_view action) : mpOwner(&owner), mAction(action) {}
+
+        // That it does so itself is up to it, with tell()
+        template<IsEvent T> void tells(std::string_view help = {})
+        {
+            if (isListing())
+            {
+                mList.push_back({ .kind = Connection::Kind::TELLS, .name = T::TYPE, .help = help, .values = describe<T>() });
+            }
+        }
+
+        // Whoever told of it. What's done can take the event, and after that the GameObject* it came from, which is null when it
+        // came from none or that has gone: [this](const CoinTaken& taken) { mWorth += taken.worth; }
+        template<IsEvent T, typename Do> void on(Do act, std::string_view help = {}) { hear<T>(act, help, false, {}); }
+
+        class FromOne
+        {
+        public:
+            FromOne(Events& events, Id from) : mpEvents(&events), mFrom(from) {}
+            template<IsEvent T, typename Do> void on(Do act, std::string_view help = {}) const { mpEvents->hear<T>(act, help, true, mFrom); }
+
+        private:
+            Events* mpEvents;
+            Id mFrom;
+        };
+        // Only when it's that object or component that told of it, or never while it's none: events.from(mDoor).on<Opened>(...);
+        template<typename T> [[nodiscard]] FromOne from(const Reference<T>& one) { return { *this, one.id }; }
+
+        // Something it can be told to do, by a name such as "open"; see World::act()
+        template<typename Do> void can(std::string_view action, Do act, std::string_view help = {})
+        {
+            static_assert(std::is_invocable_v<Do&>, "What's done takes nothing");
+            CORE_ASSERT(!action.empty());
+            if (isListing())
+            {
+                mList.push_back({ .kind = Connection::Kind::DOES, .name = action, .help = help });
+            }
+            else if (!mHasActed && action == mAction)
+            {
+                mHasActed = true;
+                act();
+            }
+        }
+
+        const std::vector<Connection>& getAll() const& { return mList; }
+        const std::vector<Connection>& getAll() && = delete; // As with Properties
+        const Connection* find(Connection::Kind kind, std::string_view name) const;
+        // Whether there was something by the name it was given
+        [[nodiscard]] bool hasActed() const { return mHasActed; }
+
+    private:
+        [[nodiscard]] bool isListing() const { return mpTold == nullptr && mAction.empty(); }
+        [[nodiscard]] bool isFrom(Id one) const;
+        GameObject* findTeller() const;
+        static std::vector<Property> takeNames(const Properties& values);
+
+        template<typename T> static std::vector<Property> describe()
+        {
+            if constexpr (requires(T& event, Properties& values) { event.visit(values); })
+            {
+                T example{};
+                Properties values;
+                example.visit(values);
+                return takeNames(values);
+            }
+            else
+            {
+                return {};
+            }
+        }
+
+        template<typename T, typename Do> void hear(Do& act, std::string_view help, bool isFromOne, Id from)
+        {
+            if (isListing())
+            {
+                mList.push_back({ .kind = Connection::Kind::HEARS, .name = T::TYPE, .help = help, .values = describe<T>(), .isFromOne = isFromOne, .from = from });
+                return;
+            }
+            const bool isIt = mpTold != nullptr && mpTold->name == T::TYPE && (!isFromOne || isFrom(from));
+            if (!isIt || !CORE_ASSERT(mpTold->size == sizeof(T))) // Or there are two by the same name
+            {
+                return;
+            }
+            const T& event = *static_cast<const T*>(mpTold->pEvent);
+            if constexpr (std::is_invocable_v<Do&, const T&, GameObject*>)
+            {
+                act(event, findTeller());
+            }
+            else if constexpr (std::is_invocable_v<Do&, const T&>)
+            {
+                act(event);
+            }
+            else
+            {
+                static_assert(std::is_invocable_v<Do&>, "What's done takes the event, the event and a GameObject*, or nothing");
+                act();
+            }
+        }
+
+        const Component* mpOwner;
+        const Told* mpTold = nullptr;
+        std::string_view mAction{};
+        bool mHasActed = false;
+        std::vector<Connection> mList;
+    };
+}

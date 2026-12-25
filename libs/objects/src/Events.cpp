@@ -19,11 +19,37 @@ namespace objects
         return !one.isNone() && (mpTold->object == one || mpTold->component == one);
     }
 
+    bool Events::take(const Properties& one) const
+    {
+        CORE_ASSERT(one.getAll().size() == 1);
+        const Property& property = one.getAll().front();
+        if (mpValue == nullptr || !property.findProblem(*mpValue).empty())
+        {
+            return false;
+        }
+        property.write(*mpValue);
+        return true;
+    }
+
+    void Events::onNamed(std::string_view name, std::optional<Id> from, const std::function<void(const Told&)>& act, std::string_view help)
+    {
+        CORE_ASSERT(!name.empty());
+        CORE_ASSERT(act != nullptr);
+        if (isListing())
+        {
+            mList.push_back({ .kind = Connection::Kind::HEARS, .name = name, .help = help, .isFromOne = from.has_value(), .from = from.value_or(Id()) });
+        }
+        else if (mpTold != nullptr && mpTold->name == name && (!from.has_value() || isFrom(*from)))
+        {
+            act(*mpTold);
+        }
+    }
+
     GameObject* Events::findTeller() const
     {
         CORE_ASSERT(mpTold->pWorld != nullptr);
         Object* pFound = !mpTold->object.isNone() ? mpTold->pWorld->find(mpTold->object) : nullptr;
-        CORE_ASSERT(mpOwner->hasObject());
+        CORE_ASSERT(!mpOwner->getId().isNone());
         return pFound != nullptr ? pFound->as<GameObject>() : nullptr;
     }
 

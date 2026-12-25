@@ -33,6 +33,7 @@ namespace objects
 
         Button() { label = "Button"; }
         void visit(Properties& values) override;
+        void connect(Events& events) override;
         // In the last update, for asking in onUpdate()
         [[nodiscard]] bool isClicked() const { return mIsClicked; }
 

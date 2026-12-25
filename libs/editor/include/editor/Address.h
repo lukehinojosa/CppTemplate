@@ -5,6 +5,7 @@
 
 #include <core/Data.h>
 #include <core/Result.h>
+#include <objects/Actions.h>
 #include <objects/GameObject.h>
 #include <objects/HandChange.h>
 
@@ -26,10 +27,6 @@ namespace editor
         objects::Property property;
         int axis = -1;
     };
-
-    objects::Component* findComponent(const objects::GameObject& object, std::string_view name);
-    // The other way round, such as "Light" for the first and "Light:2" for the second
-    std::string nameComponent(const objects::Component& component);
 
     core::Result<Address> readAddress(const objects::GameObject& object, std::string_view text);
     std::string writeAddress(const Address& address);

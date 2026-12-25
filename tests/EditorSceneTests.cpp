@@ -49,7 +49,7 @@ TEST_CASE("one of an object's values is found by its address")
     CHECK(read("height") == "none");
     CHECK(editor::readAddress(lamp, "position.y").getValue().axis == 1);
     CHECK(editor::writeAddress({ "Light:2", "area", 0 }) == "Light:2.area.x");
-    CHECK(editor::nameComponent(*lamp.getComponents()[1]) == "Light:2");
+    CHECK(objects::nameComponent(*lamp.getComponents()[1]) == "Light:2");
 }
 
 TEST_CASE("every change to a scene can be undone and done again")

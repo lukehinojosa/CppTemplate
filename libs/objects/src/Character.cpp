@@ -6,6 +6,7 @@
 #include <core/Assert.h>
 #include <engine/Conversions.h>
 
+#include "objects/UsualEvents.h"
 #include "objects/World.h"
 
 namespace objects
@@ -25,6 +26,11 @@ namespace objects
         values("gravity", gravity, { .help = "The real one is 9.8, which feels floaty in games", .least = 0.1, .most = 1000.0 });
         values("mass", mass, { .help = "Presses down on what they stand on", .unit = "kg", .least = 0.0, .most = 1000000.0 });
         values("strength", strength, { .help = "For pushing loose things along", .unit = "N", .least = 0.0, .most = 1000000.0 });
+    }
+
+    void Character::connect(Events& events)
+    {
+        events.tells<Knocked>("When they run into something solid, or it into them");
     }
 
     void Character::onStart()

@@ -282,6 +282,25 @@ namespace objects
         return isWhole ? std::optional<std::string>(std::move(text)) : std::nullopt;
     }
 
+    std::optional<std::string> World::fillText(std::string_view pattern, const core::Data& first) const
+    {
+        const auto findFirst = [this, &first](std::string_view name) -> std::optional<NamedValue>
+        {
+            if (!first.has(name))
+            {
+                return findValue(name);
+            }
+            NamedValue value;
+            value.property.name = name;
+            value.property.read = [&first, name]() { return first.get(name); };
+            return value;
+        };
+        bool isWhole = false;
+        std::string text = fillWith(pattern, findFirst, isWhole);
+        CORE_ASSERT(first.isGroup() || first.isNothing());
+        return isWhole ? std::optional<std::string>(std::move(text)) : std::nullopt;
+    }
+
     std::string World::fillStartText(std::string_view pattern) const
     {
         bool isWhole = false;

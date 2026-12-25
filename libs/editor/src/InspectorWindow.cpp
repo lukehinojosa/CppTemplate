@@ -83,6 +83,7 @@ namespace editor
         {
             drawComponent(edits, *pObject, *pComponent);
         }
+        drawEvents(edits, *pObject);
         drawAdding(edits);
         if (mDetail == Detail::ALL)
         {
@@ -240,7 +241,7 @@ namespace editor
         for (const objects::Property& property : values.getAll())
         {
             const bool isInHeader = component.empty() ? property.name == "name" || property.name == "active" : property.name == "on";
-            if (!isInHeader && (property.hints.isUsed || mDetail == Detail::ALL))
+            if (!isInHeader && (isShown(*pListed, property) || mDetail == Detail::ALL))
             {
                 drawValue(edits, property, { component, std::string(property.name), -1 }, object);
             }
@@ -314,7 +315,8 @@ namespace editor
         ImGui::Spacing();
         const float button = ImGui::GetFrameHeight();
         const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-        const std::string title = "        " + (component.isMissing() ? component.getType() + " (its code is missing)" : makeLabel(component.getType()));
+        const objects::Link* pLink = component.as<objects::Link>();
+        const std::string title = "        " + (component.isMissing() ? component.getType() + " (its code is missing)" : pLink != nullptr ? nameLink(*pLink) : makeLabel(component.getType())) + "###header";
         ImGui::PushStyleColor(ImGuiCol_Text, component.isMissing() ? WARNING_COLOR : ImGui::GetStyleColorVec4(component.isOn() ? ImGuiCol_Text : ImGuiCol_TextDisabled));
         const float place = ImGui::GetCursorPosX() + ImGui::GetTreeNodeToLabelSpacing();
         const bool isOpen = ImGui::CollapsingHeader(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap);
@@ -334,6 +336,10 @@ namespace editor
         if (ImGui::Button(ICON_FA_ELLIPSIS_VERTICAL, { button, 0.0f }))
         {
             ImGui::OpenPopup("##menu");
+        }
+        if (pLink != nullptr)
+        {
+            drawLink(*pLink);
         }
         if (isOpen)
         {

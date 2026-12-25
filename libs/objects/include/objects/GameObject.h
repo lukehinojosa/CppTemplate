@@ -85,6 +85,8 @@ namespace objects
         [[nodiscard]] bool findBox(engine::Box& box) const;
 
         void visit(Properties& values) override;
+        // What any object can be told to do, besides what its components can
+        void connect(Events& events);
 
     private:
         friend class World;

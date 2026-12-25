@@ -1,10 +1,12 @@
 #include <algorithm>
+#include <array>
 #include <map>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <core/Assert.h>
+#include <objects/Link.h>
 
 #include "Text.h"
 #include "editor/Address.h"
@@ -27,6 +29,13 @@ namespace editor
                 names.add(std::string(value.name));
             }
             return names;
+        }
+
+        std::string nameKind(const objects::Property& value)
+        {
+            constexpr std::array<const char*, 10> KINDS = { "yes or no", "a whole number", "a number", "text", "one of its choices", "a file", "2 numbers", "3 numbers", "a colour", "an object" };
+            CORE_ASSERT((std::size_t)value.kind < KINDS.size());
+            return KINDS[(std::size_t)value.kind];
         }
 
         // Such as "Coin x10, Chest", with those of a type together
@@ -115,7 +124,8 @@ namespace editor
             core::Data data = core::Data::makeGroup();
             data.set("object", namePath(*pObject));
             data.set("component", nameComponent(static_cast<const objects::Component&>(*pFound)));
-            data.set("does", std::string(end.connection.help));
+            const objects::Link* pLink = pFound->getType() == objects::Link::TYPE ? static_cast<const objects::Link*>(pFound) : nullptr;
+            data.set("does", pLink != nullptr ? pLink->describe() : std::string(end.connection.help));
             if (end.connection.isFromOne)
             {
                 const objects::Object* pFrom = objects::findIn(pObject->getWorld(), end.connection.from);
@@ -134,26 +144,19 @@ namespace editor
     core::Result<core::Data> Editor::listActions(const core::Data& given)
     {
         const core::Result<Edits::Ids> ids = findNamed(given.get("object").getText());
-        const objects::GameObject* pObject = ids.isOk() ? getEditsWith(ids.getValue().front()).find(ids.getValue().front()) : nullptr;
+        objects::GameObject* pObject = ids.isOk() ? getEditsWith(ids.getValue().front()).find(ids.getValue().front()) : nullptr;
         if (pObject == nullptr)
         {
             return Outcome::failure(ids.getError());
         }
         core::Data all = core::Data::makeList();
-        for (const std::unique_ptr<objects::Component>& pComponent : pObject->getComponents())
+        for (const objects::Action& action : objects::listActions(*pObject))
         {
-            objects::Events events(*pComponent);
-            pComponent->connect(events);
-            for (const Connection& connection : events.getAll())
-            {
-                if (connection.kind == Connection::Kind::DOES)
-                {
-                    core::Data data = core::Data::makeGroup();
-                    data.set("action", nameComponent(*pComponent) + "." + std::string(connection.name));
-                    data.set("help", std::string(connection.help));
-                    all.add(std::move(data));
-                }
-            }
+            core::Data data = core::Data::makeGroup();
+            data.set("action", action.name);
+            data.set("help", action.help);
+            data.set("takes", action.takes.has_value() ? nameKind(*action.takes) : std::string());
+            all.add(std::move(data));
         }
         CORE_ASSERT(all.isList());
         return all;
@@ -171,24 +174,15 @@ namespace editor
         {
             return Outcome::failure("a game that runs by itself can't be told to do things from here yet");
         }
-        const std::string text = given.get("action").getText();
-        const std::size_t dot = text.find('.');
-        objects::Component* pComponent = dot != std::string::npos ? findComponent(*pObject, text.substr(0, dot)) : nullptr;
-        const std::string action = dot != std::string::npos ? text.substr(dot + 1) : std::string();
-        CORE_ASSERT(text.size() >= action.size());
-        if (pComponent == nullptr || action.empty())
-        {
-            return Outcome::failure(pObject->getName() + " can't do " + text + "; \"event actions\" says what it can");
-        }
-        objects::Events events(*pComponent);
-        pComponent->connect(events);
-        if (events.find(Connection::Kind::DOES, action) == nullptr)
-        {
-            return Outcome::failure("a " + pComponent->getType() + " can't do " + action + "; \"event actions\" says what it can");
-        }
-        const core::Data done = nameObject(*pObject); // First, as it may go
+        const std::string name = pObject->getName(); // First, as it may go
+        const core::Data object = nameObject(*pObject);
+        const core::Result<bool> done = pObject->getWorld().act(*pObject, given.get("action").getText(), given.get("with").getText());
         CORE_ASSERT(mPlayer.isPlaying());
-        return pObject->getWorld().act(*pComponent, action) ? Outcome(done) : Outcome::failure(pObject->getName() + " is off, or hasn't started yet");
+        if (!done.isOk())
+        {
+            return Outcome::failure(done.getError() + "; \"event actions\" says what it can do");
+        }
+        return done.getValue() ? Outcome(object) : Outcome::failure(name + " is off, or hasn't started yet");
     }
 
     void Editor::addEventCommands()
@@ -220,7 +214,8 @@ namespace editor
         mCommands.add({ .name = "event list", .help = "Every event, with what tells of it and what hears it", .run = list, .arguments = { { "search", "only those with this in their name", false } }, .canRun = isOpen });
         mCommands.add({ .name = "event get", .help = "What an event carries, and each object that tells of it or hears it", .run = get, .arguments = { { "name", "the event's, such as CoinTaken" } }, .canRun = isOpen });
         mCommands.add({ .name = "event actions", .help = "What an object can be told to do", .run = actions, .arguments = { object }, .canRun = isOpen });
-        mCommands.add({ .name = "event act", .help = "Has an object in the game do something it can be told to", .run = act, .arguments = { object, { "action", "such as Sound.play" } }, .canRun = isPlaying });
+        mCommands.add({ .name = "event act", .help = "Has an object in the game do something it can be told to", .run = act, .arguments = { object, { "action", "such as Sound.play" }, { "with", "what it takes, if it takes anything", false } }, .canRun = isPlaying });
+        addLinkCommands();
         CORE_ASSERT(mCommands.find("event list") != nullptr);
         CORE_ASSERT(mCommands.find("event act") != nullptr);
     }

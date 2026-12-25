@@ -5,6 +5,7 @@
 #include <utility>
 
 #include <core/Assert.h>
+#include <engine/SceneManager.h>
 #include <engine/Tools.h>
 
 #include "MissingComponent.h"
@@ -19,6 +20,8 @@ namespace objects
             box.lowest = { std::min(box.lowest.x, point.x), std::min(box.lowest.y, point.y), std::min(box.lowest.z, point.z) };
             box.highest = { std::max(box.highest.x, point.x), std::max(box.highest.y, point.y), std::max(box.highest.z, point.z) };
         }
+
+        constexpr float SCENE_FADE = 0.4f; // Seconds
 
         bool isFinite(engine::Vector3 v)
         {
@@ -289,5 +292,23 @@ namespace objects
         addVector("turn", { .help = "About x, then y, then z", .unit = "degrees", .isUsed = isPlaced }, mAngles, [this](engine::Vector3 value) { setAngles(value); });
         addVector("scale", { .help = "How many times as large it is along each side", .isUsed = isPlaced }, mScale, [this](engine::Vector3 value) { setScale(value); });
         CORE_ASSERT(values.holds("scale"));
+    }
+
+    void GameObject::connect(Events& events)
+    {
+        const auto goTo = [this](const std::string& scene)
+        {
+            engine::SceneManager* pScenes = getWorld().getServices().pScenes;
+            if (pScenes != nullptr && !scene.empty())
+            {
+                pScenes->switchTo(scene, engine::SceneTransition::fade(SCENE_FADE));
+            }
+        };
+        events.can("turnOn", [this]() { setActive(true); }, "With everything inside it");
+        events.can("turnOff", [this]() { setActive(false); }, "With everything inside it");
+        events.can("toggle", [this]() { setActive(!isActive()); }, "On when it's off, and off when it's on");
+        events.can("remove", [this]() { getWorld().remove(*this); }, "For good, with everything inside it");
+        events.can<std::string>("goToScene", goTo, { .help = "The whole game, to a scene by its name" });
+        CORE_ASSERT(mpWorld != nullptr);
     }
 }

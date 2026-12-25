@@ -5,7 +5,9 @@
 #include <core/Assert.h>
 #include <engine/Tools.h>
 
+#include "objects/Actions.h"
 #include "objects/Events.h"
+#include "objects/Link.h"
 #include "objects/World.h"
 
 // Passing events on to whoever hears them, and having components do what they can be told to
@@ -21,6 +23,23 @@ namespace objects
     {
         CORE_ASSERT(hasObject());
         getWorld().tell(told, this);
+    }
+
+    void Component::connectUsual(Events& events)
+    {
+        CORE_ASSERT(hasObject());
+        events.can("turnOn", [this]() { setOn(true); });
+        events.can("turnOff", [this]() { setOn(false); });
+        events.can("toggle", [this]() { setOn(!isOn()); }, "On when it's off, and off when it's on");
+    }
+
+    void World::noteConnected(Component& component)
+    {
+        CORE_ASSERT(&component.getWorld() == this);
+        if (mIsPlaying && component.mHasStarted) // Or it's noted when it does
+        {
+            noteListening(component);
+        }
     }
 
     void World::noteListening(Component& component)
@@ -166,11 +185,14 @@ namespace objects
                 pWorld->mCalls++; // So nothing goes before they've all been told
             }
         }
-        for (World* pWorld : hearing)
+        for (const bool isToLinks : { false, true }) // Links last, so named values that go by the event are right for them
         {
-            if (pWorld != nullptr && pWorld->mIsPlaying && !pWorld->mIsGoingBack)
+            for (World* pWorld : hearing)
             {
-                pWorld->tellOwn(told);
+                if (pWorld != nullptr && pWorld->mIsPlaying && !pWorld->mIsGoingBack)
+                {
+                    pWorld->tellOwn(told, isToLinks);
+                }
             }
         }
         for (World* pWorld : hearing)
@@ -184,7 +206,7 @@ namespace objects
         }
     }
 
-    void World::tellOwn(const Told& told)
+    void World::tellOwn(const Told& told, bool isToLinks)
     {
         CORE_ASSERT(mCalls > 0);
         const auto it = mListening.find(told.name);
@@ -196,7 +218,7 @@ namespace objects
         {
             Object* pFound = find(it->second[i]);
             Component* pComponent = pFound != nullptr && pFound->getType() != GameObject::TYPE ? static_cast<Component*>(pFound) : nullptr;
-            if (CORE_ASSERT(pComponent != nullptr) && pComponent->mHasStarted && pComponent->isInUse())
+            if (CORE_ASSERT(pComponent != nullptr) && (pComponent->getType() == Link::TYPE) == isToLinks && pComponent->mHasStarted && pComponent->isInUse())
             {
                 Events events(*pComponent, told);
                 pComponent->connect(events);
@@ -204,18 +226,55 @@ namespace objects
         }
     }
 
-    bool World::act(Component& component, std::string_view action)
+    bool World::act(Component& component, std::string_view action, const core::Data& value)
     {
         CORE_ASSERT(&component.getWorld() == this);
-        if (!mIsPlaying || !component.mHasStarted || !component.isInUse() || !CORE_ASSERT(!action.empty()))
+        if (!mIsPlaying || component.mIsGoing || component.getObject().mIsGoing || !CORE_ASSERT(!action.empty()))
         {
             return false;
         }
         mCalls++;
-        Events events(component, action);
-        component.connect(events);
+        Events events(component, action, value);
+        if (component.mHasStarted && component.isInUse())
+        {
+            component.connect(events);
+        }
+        component.connectUsual(events); // Also when it's off, or nothing could turn it on
         mCalls--;
         sweep();
         return events.hasActed();
+    }
+
+    core::Result<bool> World::act(GameObject& object, std::string_view action, const std::string& with)
+    {
+        using Outcome = core::Result<bool>;
+        CORE_ASSERT(&object.getWorld() == this);
+        const std::vector<Action> all = listActions(object);
+        const auto it = std::find_if(all.begin(), all.end(), [action](const Action& each) { return each.name == action; });
+        if (it == all.end())
+        {
+            return Outcome::failure(object.getName() + " can't do " + std::string(action));
+        }
+        const core::Result<core::Data> value = it->takes.has_value() ? readTyped(*it->takes, with, *this) : core::Result<core::Data>(core::Data());
+        if (!value.isOk())
+        {
+            return Outcome::failure("what " + it->name + " takes " + value.getError());
+        }
+        const std::size_t dot = action.rfind('.');
+        if (dot != std::string_view::npos)
+        {
+            Component* pComponent = objects::findComponent(object, action.substr(0, dot));
+            return CORE_ASSERT(pComponent != nullptr) && act(*pComponent, action.substr(dot + 1), value.getValue());
+        }
+        if (!mIsPlaying || object.mIsGoing)
+        {
+            return false;
+        }
+        mCalls++;
+        Events events(object, action, value.getValue());
+        object.connect(events);
+        mCalls--;
+        sweep();
+        return true;
     }
 }

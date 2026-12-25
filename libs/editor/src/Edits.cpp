@@ -770,14 +770,23 @@ namespace editor
         return change(name + " " + nameAll(ids), ids, isDragged ? name : std::string(), act);
     }
 
-    Edits::Outcome Edits::addComponent(const Ids& ids, const std::string& type)
+    Edits::Outcome Edits::addComponent(const Ids& ids, const std::string& type, const core::Data& values)
     {
         if (objects::findComponentType(type) == nullptr)
         {
             return Outcome::failure("there's no component called " + type + "; \"component list\" lists them");
         }
         CORE_ASSERT(!type.empty());
-        return change("Add " + type + " to " + nameAll(ids), ids, {}, [&type](GameObject& object) { return Outcome(object.add(type) != nullptr); });
+        const auto act = [&type, &values](GameObject& object) -> Outcome
+        {
+            objects::Component* pComponent = object.add(type);
+            if (pComponent != nullptr && values.getCount() > 0)
+            {
+                setValues(*pComponent, values);
+            }
+            return pComponent != nullptr;
+        };
+        return change("Add " + type + " to " + nameAll(ids), ids, {}, act);
     }
 
     Edits::Outcome Edits::removeComponent(const Ids& ids, const std::string& component)

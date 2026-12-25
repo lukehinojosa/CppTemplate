@@ -12,6 +12,7 @@
 #include <engine/Loader.h>
 #include <engine/SavedValues.h>
 #include <engine/Texture.h>
+#include <objects/Link.h>
 
 #include "Builder.h"
 #include "Commands.h"
@@ -122,6 +123,8 @@ namespace editor
         };
         // By name. Those of the game while it plays, and otherwise of what's open.
         std::vector<ShownEvent> listEvents();
+        // In LinkCommands.cpp. Those that have an object do something, from any other. Use them at once.
+        std::vector<objects::Link*> listLinksTo(const objects::GameObject& object);
         // What the game remembers: its own while it plays, or as the file had it when it was last read
         engine::SavedValues& getSaved();
         void readSaved();
@@ -366,6 +369,10 @@ namespace editor
         core::Data describeEvent(const ShownEvent& event);
         core::Result<core::Data> listActions(const core::Data& given);
         core::Result<core::Data> actOn(const core::Data& given);
+        // In LinkCommands.cpp
+        void addLinkCommands();
+        core::Result<core::Data> listLinks(const core::Data& given);
+        core::Result<core::Data> addLink(const core::Data& given);
 
         // In ConflictCommands.cpp
         void addConflictCommands();

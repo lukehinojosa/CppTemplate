@@ -40,8 +40,10 @@ add_library(editor_parts STATIC
     src/HierarchyWindow.cpp
     src/History.cpp
     src/Icons.cpp
+    src/InspectorEvents.cpp
     src/InspectorWindow.cpp
     src/Layouts.cpp
+    src/LinkCommands.cpp
     src/Listener.cpp
     src/LogKeeper.cpp
     src/Look.cpp

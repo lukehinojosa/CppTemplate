@@ -30,6 +30,7 @@ namespace objects
     class Element;
     class GameObject;
     class World;
+    struct Action;
 
     // Which objects to do without, such as for a picture of only some of them. What's inside one is asked about by itself.
     using LeftOut = std::function<bool(const GameObject& object)>;
@@ -61,6 +62,9 @@ namespace objects
         engine::Vector3 normal{}; // Straight out of the other one
         float speed = 0.0f; // How fast they came together, in metres a second
     };
+
+    // In Actions.h
+    std::vector<Action> listActions(GameObject& object);
 
     // One thing a GameObject is or does, such as a light, or a script of the game's own. Make a class from this with a TYPE
     // and add it with AddComponent; then scene files and the editor know it by that name. See "Objects" in the README.
@@ -144,9 +148,12 @@ namespace objects
     private:
         friend class GameObject;
         friend class World;
+        friend std::vector<Action> listActions(GameObject& object);
 
         // In WorldEvents.cpp
         void tellAll(const Told& told);
+        // What any of them can be told to do
+        void connectUsual(Events& events);
 
         GameObject* mpObject = nullptr;
         bool mIsOn = true;

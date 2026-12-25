@@ -356,6 +356,18 @@ namespace objects
         return it != mList.end() ? &*it : nullptr;
     }
 
+    core::Data Properties::save() const
+    {
+        core::Data data = core::Data::makeGroup();
+        CORE_ASSERT(mpSnapshot == nullptr);
+        for (const Property& property : mList)
+        {
+            CORE_ASSERT(!data.has(property.name)); // Two by the same name
+            data.set(property.name, property.read());
+        }
+        return data;
+    }
+
     core::Data Properties::writeChoice(std::size_t choice, const std::vector<std::string_view>& names)
     {
         return CORE_ASSERT(choice < names.size()) ? core::Data(std::string(names[choice])) : core::Data("");

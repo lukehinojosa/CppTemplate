@@ -48,7 +48,7 @@ namespace editor
         Answer drawChoosable(const core::Data& now, const char* pIcon, const std::function<std::vector<std::string>()>& list);
         Answer drawReference(const objects::Property& property, const core::Data& now, const objects::World& world);
         // The objects or files to choose from, in a popup. An empty text is for none of them.
-        std::optional<std::string> drawChooser(const std::vector<std::pair<std::string, std::string>>& options);
+        std::optional<std::string> drawChooser(const std::vector<std::pair<std::string, std::string>>& options, std::string_view none);
 
         FileFinder mFindFiles;
         std::vector<std::pair<std::string, std::string>> mOptions; // What's shown, and what it stands for

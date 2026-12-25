@@ -17,14 +17,7 @@ namespace objects
     {
         Properties values;
         visit(values);
-        core::Data data = core::Data::makeGroup();
-        for (const Property& property : values.getAll())
-        {
-            CORE_ASSERT(!data.has(property.name)); // Two by the same name
-            data.set(property.name, property.read());
-        }
-        CORE_ASSERT(data.isGroup());
-        return data;
+        return values.save();
     }
 
     void Object::load(const core::Data& data)

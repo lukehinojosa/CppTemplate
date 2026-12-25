@@ -19,6 +19,7 @@
 #include "objects/Language.h"
 #include "objects/Level.h"
 #include "objects/Light.h"
+#include "objects/Link.h"
 #include "objects/Model.h"
 #include "objects/Shape.h"
 #include "objects/Sky.h"
@@ -46,7 +47,7 @@ namespace objects
 
     std::vector<ComponentType> makeUsualTypes()
     {
-        return { makeType<Shape>(), makeType<Model>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Camera>(), makeType<Body>(), makeType<Character>(), makeType<Sound>(), makeType<Effect>(), makeType<Value>(),
+        return { makeType<Shape>(), makeType<Model>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Camera>(), makeType<Body>(), makeType<Character>(), makeType<Sound>(), makeType<Effect>(), makeType<Value>(), makeType<Link>(),
                  makeType<Canvas>(), makeType<Panel>(), makeType<Text>(), makeType<Picture>(), makeType<Bar>(), makeType<Space>(), makeType<Button>(), makeType<Slider>(), makeType<Switch>(), makeType<Picker>(), makeType<TextBox>(),
                  makeType<Theme>(), makeType<Language>(), makeType<Canvases>() };
     }
@@ -270,6 +271,30 @@ namespace objects
             break;
         }
         CORE_ASSERT(values.getAll().size() <= 1);
+    }
+
+    void Value::connect(Events& events)
+    {
+        const auto setText = [this](const std::string& to)
+        {
+            CORE_ASSERT(hasObject());
+            const core::Result<core::Data> read = readTyped({ .name = "it", .kind = kind == Kind::NUMBER ? Property::Kind::NUMBER : kind == Kind::FLAG ? Property::Kind::FLAG : Property::Kind::TEXT }, to, getWorld());
+            if (!read.isOk())
+            {
+                engine::logWarning("OBJECTS: %s can't be %s, as it %s", name.c_str(), to.c_str(), read.getError().c_str());
+                return;
+            }
+            number = read.getValue().getNumber(number);
+            isYes = read.getValue().getFlag(isYes);
+            text = kind == Kind::TEXT ? to : text;
+        };
+        events.can<std::string>("set", setText, { .help = "Has it be that" });
+        events.can<double>("add", [this](double by)
+        {
+            CORE_ASSERT(std::isfinite(by));
+            number += by;
+        }, { .help = "To a number, or less than 0 to take away" });
+        events.can("flip", [this]() { isYes = !isYes; }, "From yes to no, and back");
     }
 
     void Value::onChanged()

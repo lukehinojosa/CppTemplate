@@ -6,7 +6,10 @@
 #include <memory>
 #include <string_view>
 
+#include <core/Data.h>
+
 #include "Id.h"
+#include "Property.h"
 
 namespace objects
 {
@@ -26,6 +29,7 @@ namespace objects
         std::size_t size = 0; // Of its struct
         const void* pEvent = nullptr;
         std::function<std::shared_ptr<const void>()> copy{}; // For when it has to wait
+        std::function<core::Data(const void*)> save{}; // What one of those carries, by name
         const World* pWorld = nullptr;
         Id object{}; // None when it wasn't a component
         Id component{};
@@ -39,6 +43,17 @@ namespace objects
         told.size = sizeof(T);
         told.pEvent = &event;
         told.copy = [&event]() -> std::shared_ptr<const void> { return std::make_shared<const T>(event); };
+        told.save = []([[maybe_unused]] const void* pEvent) -> core::Data
+        {
+            Properties values;
+            if constexpr (requires(T& any) { any.visit(values); })
+            {
+                T same = *static_cast<const T*>(pEvent); // As it's only listed for changing
+                same.visit(values);
+                return values.save();
+            }
+            return values.save();
+        };
         return told;
     }
 }

@@ -16,7 +16,9 @@
 
 #include "objects/Canvas.h"
 #include "objects/Character.h"
+#include "objects/Control.h"
 #include "objects/Theme.h"
+#include "objects/UsualEvents.h"
 #include "objects/World.h"
 
 // The canvases of every scene that's played, so there's one place that says which of them the player is using
@@ -298,6 +300,11 @@ namespace objects
                     component.onClick(button);
                 }
             }
+        }
+        Button* pButton = button.get<Button>();
+        if (pButton != nullptr && pButton->mHasStarted)
+        {
+            pButton->tell(Clicked{});
         }
     }
 

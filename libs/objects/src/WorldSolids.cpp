@@ -6,6 +6,7 @@
 #include <engine/Conversions.h>
 
 #include "objects/Solid.h"
+#include "objects/UsualEvents.h"
 #include "objects/World.h"
 
 // What's solid in a world, and what it touches and runs into
@@ -88,6 +89,26 @@ namespace objects
         }
     }
 
+    void World::tellInside(const cyclone::Collider& trigger, const cyclone::Collider& other, Touch touch) const
+    {
+        const auto it = mOwners.find(&trigger);
+        const GameObject* pOther = findOwner(other);
+        if (it == mOwners.end() || pOther == nullptr || !it->second->mHasStarted || !it->second->isInUse())
+        {
+            return;
+        }
+        CORE_ASSERT(trigger.isTrigger);
+        Solid& solid = *it->second;
+        if (touch == Touch::ENTERED)
+        {
+            solid.tell(Entered{ .other = *pOther });
+        }
+        else
+        {
+            solid.tell(Left{ .other = *pOther });
+        }
+    }
+
     void World::tellKnocks()
     {
         CORE_ASSERT(mCalls > 0);
@@ -153,6 +174,11 @@ namespace objects
                     component.onKnock(knock);
                 }
             }
+            Solid& solid = *mBodies.at(contact.body[side]);
+            if (solid.mHasStarted && solid.isInUse())
+            {
+                solid.tell(Knocked{ .other = knock.pOther != nullptr ? Reference<GameObject>(*knock.pOther) : Reference<GameObject>(), .speed = knock.speed });
+            }
         }
     }
 
@@ -163,11 +189,13 @@ namespace objects
         {
             tellTouch(touch.pTrigger, touch.pOther, Touch::ENTERED);
             tellTouch(touch.pOther, touch.pTrigger, Touch::ENTERED);
+            tellInside(*touch.pTrigger, *touch.pOther, Touch::ENTERED);
         }
         for (const cyclone::TriggerTouch& touch : mPhysics.getLeft())
         {
             tellTouch(touch.pTrigger, touch.pOther, Touch::LEFT);
             tellTouch(touch.pOther, touch.pTrigger, Touch::LEFT);
+            tellInside(*touch.pTrigger, *touch.pOther, Touch::LEFT);
         }
     }
 
@@ -185,6 +213,7 @@ namespace objects
             {
                 tellTouch(touch.pTrigger, touch.pOther, Touch::LEFT);
                 tellTouch(touch.pOther, touch.pTrigger, Touch::LEFT);
+                tellInside(*touch.pTrigger, *touch.pOther, Touch::LEFT);
             }
         }
         mCalls--;

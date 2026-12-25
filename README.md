@@ -461,6 +461,7 @@ void connect(objects::Events& events) override
     events.from(mDoor).on<Opened>([this]() { ringBell(); }); // Only from what this Reference points at
     events.tells<LevelDone>("When all the coins are found"); // One it tells of
     events.can("ring", [this]() { ringBell(); }); // Something it can be told to do
+    events.can<float>("dim", [this](float by) { mBrightness -= by; }, { .help = "Darker by this much" }); // With one value
 }
 ```
 
@@ -471,8 +472,29 @@ void connect(objects::Events& events) override
 - Something that starts later doesn't hear what happened before. What it needs to know then is a named value.
 - When two events keep setting each other off, they're stopped after 32 rounds and the log says so.
 - `connect()` has to list the same things each time, whatever the component is like then. It's also asked in the editor, where nothing plays, so only what's inside the `{ }` of each may use the object or the world.
-- `getWorld().act(component, "ring")` has one do what it can be told to. A `Sound`, an `Effect` and a `Canvas` have some of these already.
+- `getWorld().act(object, "Bell.ring")` has an object do what it can be told to, and `getWorld().act(object, "Lamp.dim", "0.5")` gives it a value. Every component can `turnOn`, `turnOff` and `toggle`, and so can every object, which can also be told to `remove` itself or to `goToScene`. A `Sound`, an `Effect`, a `Canvas` and a `Value` have more.
+- Some events are there without any code: a `Button` tells of `Clicked`, a `Body` of `Entered` and `Left` when it's a trigger and of `Knocked` when it isn't, and a `Character` of `Knocked`. They're in `objects/UsualEvents.h`.
 - For one object and one other that it always works with, a `Reference` and a plain function call are still simplest.
+
+#### Links
+
+A `Link` has something done about an event without any code: when this Button is `Clicked`, the Door does `turnOff`. It's a component, so it's kept in the scene file, and undo, prefabs, merging and going back work as they do for any other.
+
+In the Inspector, **Events** lists what an object tells of. The **+** beside one links it to something, and then:
+
+| Value | What it says |
+| --- | --- |
+| From | Whether the event has to come from this object, from another one, or from anyone |
+| To, Does | Which object does something about it, and what. The button beside **Does** lists all that it can. |
+| With | What it's given for that, if it takes anything. `{worth}` is what the event carries by that name, and `{coins}` a [named value](#named-values). |
+| Only If | One of those names, and how it has to compare: `coins` is at least `{coins.full}` |
+| Every, Once, Wait | Only each third time, never again after the first, or some seconds later |
+
+- The playground's gold light goes on that way when the last coin is found.
+- Under a link's title is all of it in words, such as "When CoinTaken anywhere, Menu does Canvas.show". When it can't do anything as it is, that's said there too, and in the log if that happens while the game plays.
+- Keep one for an event from anyone on the object that does something about it.
+- Links hear an event after everything in code has, so a named value that the event changes is already right for **Only If**.
+- They're for joining things up. What needs loops or sums is still a component.
 
 ### Canvases
 
@@ -1075,6 +1097,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `object add Score --parent Global` adds something that's there in every scene, `object move Lamp Global` makes something so, and `Global:Score` is its name wherever one is asked for. `scene global` says which file they're in.
 - `value list` has everything that's [published by name](#named-values), and what's saved. `value set coins 9` changes one in the game while it plays, or what's saved while it's stopped, and `value forget --all` has the game start as if it had never been played.
 - `event list` has every [event](#events), with what tells of it and what hears it, and `event get CoinTaken` says what one carries and which objects those are. `event actions Siren` says what an object can be told to do, and `event act Siren Sound.play` has it do so while the game plays.
+- `event link Clicked Play Canvas.hide --to Menu` adds a [link](#links), and `--wait 2`, `--once` and its other values go along by name. `event links` lists them all in words, with what's wrong with any that can't work.
 - `settings list` has everything the game starts with, and `settings set graphics.quality medium` changes one. `component new DoorBell` writes a new component, and `package make web` a package.
 - `search find lamp` lists the commands, objects and files that [fit](#searching), the best first. `--kind object` has only those, and `--count 50` more of them.
 - `window float Console` takes a window out, and `--left 2000 --top 100 --width 900 --height 600` says where to, in pixels from the editor's corner. `window list` says which are outside.

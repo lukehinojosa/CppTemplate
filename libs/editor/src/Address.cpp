@@ -1,7 +1,6 @@
 #include "editor/Address.h"
 
 #include <array>
-#include <charconv>
 #include <utility>
 
 #include <core/Assert.h>
@@ -24,44 +23,6 @@ namespace editor
             }
             return names.empty() ? "nothing" : names;
         }
-    }
-
-    objects::Component* findComponent(const objects::GameObject& object, std::string_view name)
-    {
-        const std::size_t colon = name.find(':');
-        const std::string_view type = name.substr(0, colon);
-        int number = 1;
-        if (colon != std::string_view::npos)
-        {
-            const std::string_view digits = name.substr(colon + 1);
-            const std::from_chars_result read = std::from_chars(digits.data(), digits.data() + digits.size(), number);
-            number = read.ec == std::errc() && read.ptr == digits.data() + digits.size() ? number : 0;
-        }
-        for (const std::unique_ptr<objects::Component>& pComponent : object.getComponents())
-        {
-            CORE_ASSERT(pComponent != nullptr);
-            number -= pComponent->getType() == type ? 1 : 0;
-            if (number == 0 && pComponent->getType() == type)
-            {
-                return pComponent.get();
-            }
-        }
-        return nullptr;
-    }
-
-    std::string nameComponent(const objects::Component& component)
-    {
-        int number = 0;
-        for (const std::unique_ptr<objects::Component>& pComponent : component.getObject().getComponents())
-        {
-            number += pComponent->getType() == component.getType() ? 1 : 0;
-            if (pComponent.get() == &component)
-            {
-                break;
-            }
-        }
-        CORE_ASSERT(number > 0);
-        return number > 1 ? component.getType() + ":" + std::to_string(number) : component.getType();
     }
 
     core::Result<Address> readAddress(const objects::GameObject& object, std::string_view text)

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <concepts>
+#include <functional>
+#include <optional>
 #include <string_view>
 #include <type_traits>
 #include <vector>
@@ -13,8 +15,8 @@
 
 namespace objects
 {
-    class Component;
     class GameObject;
+    class Object;
 
     // One line of what a component lists in connect()
     struct Connection
@@ -29,7 +31,7 @@ namespace objects
         Kind kind = Kind::TELLS;
         std::string_view name;
         std::string_view help{};
-        std::vector<Property> values{}; // What the event carries, without a way to read or change it as there's none here
+        std::vector<Property> values{}; // What the event carries, or the one the action takes, without a way to read or change it
         bool isFromOne = false; // It only hears it from the one below, which can be none
         Id from{};
     };
@@ -40,11 +42,11 @@ namespace objects
     {
     public:
         // To list them
-        explicit Events(const Component& owner) : mpOwner(&owner) {}
+        explicit Events(const Object& owner) : mpOwner(&owner) {}
         // To pass one on to whatever it does about it
-        Events(const Component& owner, const Told& told) : mpOwner(&owner), mpTold(&told) {}
-        // To have it do something
-        Events(const Component& owner, std::string_view action) : mpOwner(&owner), mAction(action) {}
+        Events(const Object& owner, const Told& told) : mpOwner(&owner), mpTold(&told) {}
+        // To have it do something, with what that takes, or nothing
+        Events(const Object& owner, std::string_view action, const core::Data& value) : mpOwner(&owner), mAction(action), mpValue(&value) {}
 
         // That it does so itself is up to it, with tell()
         template<IsEvent T> void tells(std::string_view help = {})
@@ -71,6 +73,8 @@ namespace objects
         };
         // Only when it's that object or component that told of it, or never while it's none: events.from(mDoor).on<Opened>(...);
         template<typename T> [[nodiscard]] FromOne from(const Reference<T>& one) { return { *this, one.id }; }
+        // For one that's only known by its name, as it is to a Link. From anyone, unless it's given who.
+        void onNamed(std::string_view name, std::optional<Id> from, const std::function<void(const Told&)>& act, std::string_view help = {});
 
         // Something it can be told to do, by a name such as "open"; see World::act()
         template<typename Do> void can(std::string_view action, Do act, std::string_view help = {})
@@ -88,15 +92,43 @@ namespace objects
             }
         }
 
+        // One that takes a value, which is any that visit() can list: events.can<float>("fade", [this](float seconds) { ... },
+        // { .help = "Until it's silent", .unit = "s" });
+        template<typename T, typename Do> void can(std::string_view action, Do act, Hints about = {})
+        {
+            static_assert(std::is_invocable_v<Do&, const T&>, "What's done takes that value");
+            CORE_ASSERT(!action.empty());
+            const bool isIt = !isListing() && !mHasActed && action == mAction;
+            if (!isListing() && !isIt)
+            {
+                return;
+            }
+            T value{};
+            const std::string_view help = about.help;
+            Properties one;
+            one("value", value, std::move(about));
+            if (isListing())
+            {
+                mList.push_back({ .kind = Connection::Kind::DOES, .name = action, .help = help, .values = takeNames(one) });
+            }
+            else if (take(one))
+            {
+                mHasActed = true;
+                act(value);
+            }
+        }
+
         const std::vector<Connection>& getAll() const& { return mList; }
         const std::vector<Connection>& getAll() && = delete; // As with Properties
         const Connection* find(Connection::Kind kind, std::string_view name) const;
-        // Whether there was something by the name it was given
+        // Whether there was something by the name it was given, and it was given what that takes
         [[nodiscard]] bool hasActed() const { return mHasActed; }
 
     private:
         [[nodiscard]] bool isListing() const { return mpTold == nullptr && mAction.empty(); }
         [[nodiscard]] bool isFrom(Id one) const;
+        // Puts what it was given in there, if it can be that
+        [[nodiscard]] bool take(const Properties& one) const;
         GameObject* findTeller() const;
         static std::vector<Property> takeNames(const Properties& values);
 
@@ -143,9 +175,10 @@ namespace objects
             }
         }
 
-        const Component* mpOwner;
+        const Object* mpOwner;
         const Told* mpTold = nullptr;
         std::string_view mAction{};
+        const core::Data* mpValue = nullptr;
         bool mHasActed = false;
         std::vector<Connection> mList;
     };

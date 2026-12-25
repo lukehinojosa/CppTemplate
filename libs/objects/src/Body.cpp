@@ -9,6 +9,7 @@
 #include <core/Assert.h>
 #include <engine/Conversions.h>
 
+#include "objects/UsualEvents.h"
 #include "objects/World.h"
 
 namespace objects
@@ -69,6 +70,13 @@ namespace objects
         values("spinDrag", spinDrag, { .help = "The same for spinning, which also stops what rolls", .least = 0.0, .most = 1.0, .isUsed = kind == Kind::MOVES });
         values("trigger", isTrigger, { .help = "Solid to nothing, and tells what comes and goes instead" });
         values("echo", echo, { .help = "What it's made of to sounds, which bounce off it and are held back by it", .choices = { "none", "stone", "plaster", "wood", "metal", "glass", "cloth", "earth", "water" }, .isUsed = !isTrigger });
+    }
+
+    void Body::connect(Events& events)
+    {
+        events.tells<Entered>("When something comes into it, if it's a trigger");
+        events.tells<Left>("When that goes out again");
+        events.tells<Knocked>("When something solid runs into it, or it into that, unless it's still");
     }
 
     void Body::onStart()

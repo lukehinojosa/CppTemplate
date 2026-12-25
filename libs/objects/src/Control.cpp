@@ -7,6 +7,7 @@
 #include <core/Assert.h>
 #include <engine/SceneManager.h>
 
+#include "objects/UsualEvents.h"
 #include "objects/World.h"
 
 namespace objects
@@ -35,6 +36,11 @@ namespace objects
         values("usableWhile", usableWhile, hintValue(USABLE));
         Element::visit(values);
         CORE_ASSERT(values.holds("style"));
+    }
+
+    void Button::connect(Events& events)
+    {
+        events.tells<Clicked>("By the mouse, a hand or a gamepad");
     }
 
     ui::Id Button::make(ui::Canvas& kit)

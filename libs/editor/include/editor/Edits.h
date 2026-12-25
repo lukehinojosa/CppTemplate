@@ -100,7 +100,8 @@ namespace editor
         std::size_t keepPlayed(const std::string& name, const std::vector<PlayChange>& own, const std::vector<PlayChange>& beside);
         // Has all of it be as in a scene file, as one change to those that are different
         [[nodiscard]] Outcome replace(const std::string& name, const core::Data& scene);
-        [[nodiscard]] Outcome addComponent(const Ids& ids, const std::string& type);
+        // With the usual values, but for those it's given
+        [[nodiscard]] Outcome addComponent(const Ids& ids, const std::string& type, const core::Data& values = core::Data::makeGroup());
         // By their names, such as "Light" or "Light:2"
         [[nodiscard]] Outcome removeComponent(const Ids& ids, const std::string& component);
         // Before or after the one beside it, by -1 or 1

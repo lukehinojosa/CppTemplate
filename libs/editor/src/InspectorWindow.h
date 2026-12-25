@@ -3,6 +3,7 @@
 #include <string>
 
 #include <objects/GameObject.h>
+#include <objects/Link.h>
 
 #include "ValueEditor.h"
 #include "editor/Address.h"
@@ -40,6 +41,16 @@ namespace editor
         void drawValues(Edits& edits, objects::GameObject& object, const std::string& component);
         void drawValue(Edits& edits, const objects::Property& property, const Address& address, objects::GameObject& object);
         void drawAdding(Edits& edits);
+        // In InspectorEvents.cpp. What it tells of and hears, and the links to it from other objects.
+        void drawEvents(Edits& edits, objects::GameObject& object);
+        // One that it tells of, with a button to link it to something
+        void drawTold(Edits& edits, const objects::Connection& told) const;
+        // Short enough for its title
+        static std::string nameLink(const objects::Link& link);
+        // Above a link's values: all that it does in words, and why it can't if it can't
+        static void drawLink(const objects::Link& link);
+        // Whether a value has any use there, besides what it says itself
+        [[nodiscard]] static bool isShown(const objects::Object& listed, const objects::Property& property);
         void drawFacts(objects::GameObject& object) const;
         // Whether they all have the same value there
         [[nodiscard]] static bool isSameForAll(const Edits& edits, const Address& address, const core::Data& value);

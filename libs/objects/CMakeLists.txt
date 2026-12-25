@@ -6,6 +6,7 @@ template_set_warnings(scene_files)
 
 # Objects made of components, the worlds they're in, and the scene files those are kept in; see "Objects" in the README
 add_library(objects STATIC
+    src/Actions.cpp
     src/Body.cpp
     src/BodySound.cpp
     src/Canvas.cpp
@@ -19,6 +20,7 @@ add_library(objects STATIC
     src/HandChange.cpp
     src/Language.cpp
     src/Level.cpp
+    src/Link.cpp
     src/Object.cpp
     src/Prefab.cpp
     src/Property.cpp

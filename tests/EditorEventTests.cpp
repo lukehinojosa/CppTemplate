@@ -83,9 +83,63 @@ TEST_CASE("the editor lists events with who tells of them and who hears them, an
         CHECK(rang.get("heard_by").at(1).get("object").getText() == "Global:Ear");
         CHECK(rang.get("heard_by").at(1).get("from").getText() == "none");
         const Data actions = tester.ask("event actions", { { "object", "Bell" } });
-        REQUIRE(actions.getCount() == 1);
+        REQUIRE(actions.getCount() == 9);
         CHECK(actions.at(0).get("action").getText() == "TestBell.ring");
+        CHECK(actions.at(5).get("action").getText() == "goToScene");
+        CHECK(actions.at(5).get("takes").getText() == "text");
         CHECK(tester.ask("event list", { { "search", "nothing" } }).getCount() == 0);
+    }
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("links are made, changed, undone and shown in the editor")
+{
+    const SceneCleaner cleaner;
+    core::resetFailedAsserts();
+    {
+        editor::EditorTester tester;
+        tester.giveSettings();
+        REQUIRE(tester.editor.getScene().make(YARD).isOk());
+        tester.ask("object add", { { "name", "Bell" }, { "components", "TestBell" } });
+        tester.ask("object add", { { "name", "Bird" }, { "components", "Light" } });
+        tester.ask("object add", { { "name", "Clock" }, { "components", "TestBell" }, { "parent", "Global" } });
+        const Data first = tester.ask("event link", { { "event", "TestRang" }, { "from", "Bell" }, { "does", "turnOff" }, { "to", "Bird" }, { "wait", 0.5 }, { "every", 2 }, { "onlyIf", "times" }, { "check", "is at least" }, { "against", "3" } });
+        CHECK(first.get("object").getText() == "Bell");
+        CHECK(first.get("component").getText() == "Link");
+        CHECK(first.get("says").getText() == "When TestRang and times is at least 3, every 2 times, 0.5 s later, Bird does turnOff");
+        CHECK(first.get("problem").getText().empty());
+        const Data anyone = tester.ask("event link", { { "event", "TestRang" }, { "from", "anyone" }, { "does", "Light.toggle" }, { "to", "Bird" } });
+        CHECK(anyone.get("object").getText() == "Bird"); // As it comes from no object in particular
+        CHECK(anyone.get("says").getText() == "When TestRang anywhere, this does Light.toggle");
+        const Data global = tester.ask("event link", { { "event", "TestRang" }, { "from", "Clock" }, { "does", "turnOn" }, { "to", "Bird" } });
+        CHECK(global.get("object").getText() == "Bird"); // As something Global can't point at it
+        CHECK(global.get("says").getText() == "When TestRang at Clock, this does turnOn");
+        CHECK(tester.ask("event link", { { "event", "TestRang" }, { "from", "Bell" }, { "does", "TestBell.ring" } }).get("object").getText() == "Bell");
+        CHECK(tester.ask("event links").getCount() == 4);
+        CHECK(tester.ask("event links", { { "object", "Bird" } }).getCount() == 3);
+        CHECK(tester.ask("event list", { { "search", "TestRang" } }).at(0).get("heard_by").getText() == "Link x4");
+        CHECK(tester.ask("event get", { { "name", "TestRang" } }).get("heard_by").at(0).get("does").getText() == first.get("says").getText());
+
+        tester.ask("object set", { { "object", "Bell" }, { "value", "Link.does" }, { "to", "Light.turnUp" } });
+        CHECK(tester.ask("event links", { { "object", "Bell" } }).at(0).get("problem").getText() == "Bird can't do Light.turnUp");
+        tester.ask("edit undo");
+        CHECK(tester.ask("object get", { { "object", "Bell" }, { "value", "Link.does" } }).getText() == "turnOff");
+        tester.ask("edit undo"); // The last one that was added
+        CHECK(tester.ask("event links").getCount() == 3);
+        tester.ask("edit redo");
+        tester.ask("component remove", { { "object", "Bell" }, { "component", "Link:2" } });
+        CHECK(tester.ask("event links").getCount() == 3);
+
+        // In the Inspector, with what the Bell tells of and a button to link it
+        tester.ask("object select", { { "object", "Bell" } });
+        tester.frame(2);
+        const std::string id = objects::writeId(tester.editor.getEdits().getChosen().front());
+        tester.click(tester.find("Inspector", { id, "TestRang", "###link" }));
+        tester.frame(2);
+        const Data links = tester.ask("event links", { { "object", "Bell" } });
+        REQUIRE(links.getCount() == 2);
+        CHECK(links.at(1).get("says").getText() == "When TestRang, this does nothing yet");
+        CHECK(links.at(1).get("problem").getText() == "It has nothing to do yet");
     }
     CHECK(core::getNumFailedAsserts() == 0);
 }

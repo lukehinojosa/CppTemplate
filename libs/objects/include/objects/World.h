@@ -175,6 +175,8 @@ namespace objects
         // Text with values in it: "{coins} of {coins.full}", or "{speed:1} m/s" for a digit after the point. Nothing while any of
         // them has none, so it can be hidden.
         std::optional<std::string> fillText(std::string_view pattern) const;
+        // The same, with those in a group before any that are published
+        std::optional<std::string> fillText(std::string_view pattern, const core::Data& first) const;
         // Everything that is or would be published, each name once. Also in the editor, where nothing plays.
         std::vector<NamedValue> listValues() const;
         // For showing what it will be like before anything plays: the same as findValue() and fillText() while it does, and
@@ -189,8 +191,14 @@ namespace objects
         // which says it was them. One told of while others are being passed on waits for those, and one from onStart() waits until
         // all that start along with it have.
         template<IsEvent T> void tell(const T& event) { tell(makeTold(event), nullptr); }
-        // Has a component do something it lists in connect(). False when there's no such thing, or it's off or hasn't started.
-        [[nodiscard]] bool act(Component& component, std::string_view action);
+        // Has a component do something it lists in connect(), or turnOn, turnOff or toggle, which all of them can. False when
+        // there's no such thing, it's off or hasn't started, or the value isn't what that takes.
+        [[nodiscard]] bool act(Component& component, std::string_view action, const core::Data& value = {});
+        // By what listActions() calls it, such as "Sound.play", or "turnOff" for the object itself, with what it takes as text.
+        // Fails when there's no such thing, and gives false when it's only off or hasn't started.
+        [[nodiscard]] core::Result<bool> act(GameObject& object, std::string_view action, const std::string& with = {});
+        // For a component that hears of other events from now on
+        void noteConnected(Component& component);
 
         // Everything starts before the next step, and what's added later before its own first one
         void start();
@@ -332,7 +340,7 @@ namespace objects
         void addWaiting(const Told& told, World& from);
         void tellWaiting();
         void tellNow(const Told& told);
-        void tellOwn(const Told& told);
+        void tellOwn(const Told& told, bool isToLinks);
         // Puts what's marked as saved where it's remembered
         void keepValues() const;
         void keepValues(Component& component) const;
@@ -364,6 +372,8 @@ namespace objects
         // What's still at a place, which a contact doesn't say
         GameObject* findStillAt(const cyclone::Vector3& point) const;
         void tellTouch(cyclone::Collider* pOne, cyclone::Collider* pOther, Touch touch) const;
+        // The same as events
+        void tellInside(const cyclone::Collider& trigger, const cyclone::Collider& other, Touch touch) const;
         // Each component that's in use
         template<typename Do> void forEach(Do act) const
         {

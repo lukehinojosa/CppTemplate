@@ -30,6 +30,7 @@ namespace objects
 
         void visit(Properties& values) override;
         void publish(NamedValues& values) override;
+        void connect(Events& events) override;
         void onChanged() override;
     };
 }

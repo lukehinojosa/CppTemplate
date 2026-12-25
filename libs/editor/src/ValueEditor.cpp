@@ -44,12 +44,12 @@ namespace editor
             return std::isfinite(property.hints.least) && std::isfinite(property.hints.most) && property.hints.most - property.hints.least <= WIDEST_SLIDER;
         }
 
-        std::string describeTarget(const objects::World& world, const std::string& text, bool& isGone)
+        std::string describeTarget(const objects::World& world, const std::string& text, std::string_view none, bool& isGone)
         {
             const objects::Object* pTarget = objects::findIn(world, objects::readId(text));
             isGone = pTarget == nullptr && !text.empty();
             const std::string start = pTarget != nullptr && &pTarget->getWorld() != &world ? std::string(objects::World::GLOBAL_NAME) : std::string();
-            return pTarget != nullptr ? start + pTarget->getName() : isGone ? "Gone" : "None";
+            return pTarget != nullptr ? start + pTarget->getName() : isGone ? "Gone" : std::string(none);
         }
 
         // What of an object a reference to that type would be to, or null when it has none
@@ -258,7 +258,7 @@ namespace editor
         return answer;
     }
 
-    std::optional<std::string> ValueEditor::drawChooser(const std::vector<std::pair<std::string, std::string>>& options)
+    std::optional<std::string> ValueEditor::drawChooser(const std::vector<std::pair<std::string, std::string>>& options, std::string_view none)
     {
         std::optional<std::string> chosen;
         if (ImGui::IsWindowAppearing())
@@ -270,7 +270,7 @@ namespace editor
         const bool isEntered = ImGui::InputTextWithHint("##search", ICON_FA_MAGNIFYING_GLASS "  Search", &mSearch, ImGuiInputTextFlags_EnterReturnsTrue);
         if (ImGui::BeginChild("##options", { 300.0f, 240.0f }))
         {
-            if (mSearch.empty() && ImGui::Selectable("None"))
+            if (mSearch.empty() && ImGui::Selectable(std::string(none).c_str()))
             {
                 chosen = std::string();
             }
@@ -319,7 +319,7 @@ namespace editor
         const bool isOpen = ImGui::BeginPopup(CHOOSER);
         if (isOpen)
         {
-            if (const std::optional<std::string> chosen = drawChooser(mOptions))
+            if (const std::optional<std::string> chosen = drawChooser(mOptions, "None"))
             {
                 answer = { .value = core::Data(*chosen), .isLetGo = true };
             }
@@ -353,7 +353,7 @@ namespace editor
         CORE_ASSERT(property.kind == Property::Kind::REFERENCE);
         Answer answer;
         bool isGone = false;
-        const std::string label = describeTarget(world, now.getText(), isGone) + "  (" + std::string(property.wants) + ")";
+        const std::string label = describeTarget(world, now.getText(), property.hints.none, isGone) + "  (" + std::string(property.wants) + ")";
         ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, { 0.0f, 0.5f });
         ImGui::PushStyleColor(ImGuiCol_Text, isGone ? WARNING_COLOR : ImGui::GetStyleColorVec4(now.getText().empty() ? ImGuiCol_TextDisabled : ImGuiCol_Text));
         const bool isClicked = ImGui::Button((label + "###target").c_str(), { -FLT_MIN, 0.0f });
@@ -386,7 +386,7 @@ namespace editor
         }
         if (ImGui::BeginPopup(CHOOSER))
         {
-            if (const std::optional<std::string> chosen = drawChooser(mOptions))
+            if (const std::optional<std::string> chosen = drawChooser(mOptions, property.hints.none))
             {
                 answer = { .value = core::Data(*chosen), .isLetGo = true };
             }

@@ -9,6 +9,7 @@
 #include <objects/Canvas.h>
 #include <objects/Control.h>
 #include <objects/Element.h>
+#include <objects/Link.h>
 #include <objects/Theme.h>
 #include <objects/Value.h>
 #include <objects/World.h>
@@ -210,10 +211,17 @@ TEST_CASE("a button is heard of up to its canvas, and can take itself away")
     quit.anchor = ui::Anchor::MIDDLE;
     quit.usableWhile = "can_quit";
     Listener& beside = play.getObject().add<Listener>();
+    Value& presses = addOne<Value>(world, "Presses");
+    objects::Link& link = play.getObject().add<objects::Link>(); // Without any code
+    link.event = "Clicked";
+    link.to = presses.getObject();
+    link.does = "Value.add";
+    link.with = "1";
     world.start();
     step(world);
     click(world, canvas, play);
     CHECK(play.isClicked());
+    CHECK(presses.number == 1.0);
     CHECK(beside.clicked == std::vector<std::string>{ "Play" });
     Listener& onCanvas = *canvas.getObject().get<Listener>();
     CHECK(onCanvas.clicked.size() == 1);

@@ -30,6 +30,7 @@ namespace objects
         std::vector<std::string_view> choices{}; // The only ones there are, for an enum in its order, or for text
         std::string_view files{}; // Endings such as ".glb .obj", for text that's the path of a file
         std::function<std::vector<std::string>()> suggest{}; // Some that make sense, for text that can also be something else
+        std::string_view none = "None"; // What it means when a reference has nothing to point at
         bool isUsed = true; // Off, it decides nothing as things are, such as the angle of a light that isn't a spot, so it isn't shown
     };
 
@@ -132,6 +133,8 @@ namespace objects
         const std::vector<Property>& getAll() const& { return mList; }
         const std::vector<Property>& getAll() && = delete; // As they'd be gone at once, so keep the Properties first
         const Property* find(std::string_view name) const;
+        // What all of them are, by name
+        core::Data save() const;
         // Whether it was given one by that name, if it's a list
         [[nodiscard]] bool holds(std::string_view name) const { return mpSnapshot != nullptr || find(name) != nullptr; }
 

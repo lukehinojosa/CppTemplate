@@ -103,7 +103,7 @@ namespace editor
         const std::optional<Surround> around = mIsAtMiddle ? findSurround(edits, ids) : std::nullopt;
         CORE_ASSERT(!mIsAtMiddle || around.has_value());
         const bool isLocal = mIsLocal || mTool == Tool::SCALE; // As things only stretch along their own axes
-        mHandles.put(mTool, { around.has_value() ? around->middle : pLast->getWorldPosition(), isLocal ? pLast->getWorldTurn() : engine::identity() }, sight);
+        mHandles.put(mTool, { around.has_value() ? around->middle : pLast->getWorldPosition(), isLocal ? pLast->getWorldTurn() : engine::identity() }, sight, mCamera.is2D());
         CORE_ASSERT(mHandles.getSize() > 0.0f);
     }
 
@@ -123,8 +123,9 @@ namespace editor
         Vector3 ground = findGround(sight.makeRay(getMouse()));
         if (mSnap.isOn != ImGui::GetIO().KeyCtrl)
         {
+            float& along = mCamera.is2D() ? ground.y : ground.z;
             ground.x = std::round(ground.x / mSnap.move) * mSnap.move;
-            ground.z = std::round(ground.z / mSnap.move) * mSnap.move;
+            along = std::round(along / mSnap.move) * mSnap.move;
         }
         if (paths.size() == 1 && !getEditor().getPlayer().isPlaying())
         {
@@ -176,7 +177,7 @@ namespace editor
         }
         if ((isPointedAt || mDoing == Doing::LOOKING) && io.MouseWheel != 0.0f)
         {
-            mDoing == Doing::LOOKING ? mCamera.changeSpeed(io.MouseWheel) : mCamera.zoom(io.MouseWheel);
+            mDoing == Doing::LOOKING ? mCamera.changeSpeed(io.MouseWheel) : mCamera.zoom(io.MouseWheel, mCamera.is2D() ? std::optional(findGround(sight.makeRay(getMouse()))) : std::nullopt);
         }
         const bool isCameras = mDoing >= Doing::LOOKING && mDoing <= Doing::ZOOMING;
         getEditor().getHost().holdMouse(isCameras);
@@ -190,7 +191,7 @@ namespace editor
         CORE_ASSERT(mDoing == Doing::NOTHING);
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Right))
         {
-            mDoing = io.KeyAlt ? Doing::ZOOMING : Doing::LOOKING;
+            mDoing = io.KeyAlt ? Doing::ZOOMING : mCamera.is2D() ? Doing::SLIDING : Doing::LOOKING;
         }
         else if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle))
         {
@@ -198,7 +199,7 @@ namespace editor
         }
         else if (io.KeyAlt)
         {
-            mDoing = Doing::ORBITING;
+            mDoing = mCamera.is2D() ? Doing::SLIDING : Doing::ORBITING;
         }
         else if (mCompass >= 0)
         {

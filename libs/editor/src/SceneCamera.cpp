@@ -68,6 +68,10 @@ namespace editor
 
     void SceneCamera::look(float right, float up)
     {
+        if (mIs2D)
+        {
+            return;
+        }
         settle();
         const Vector3 position = getPosition();
         turn(right, up);
@@ -77,6 +81,10 @@ namespace editor
 
     void SceneCamera::orbit(float right, float up)
     {
+        if (mIs2D)
+        {
+            return;
+        }
         settle();
         turn(right, up);
     }
@@ -92,11 +100,12 @@ namespace editor
         CORE_ASSERT(std::isfinite(mNow.spot.x));
     }
 
-    void SceneCamera::zoom(float notches)
+    void SceneCamera::zoom(float notches, std::optional<Vector3> to)
     {
         CORE_ASSERT(std::isfinite(notches));
         settle();
         mZoomLeft += notches;
+        mZoomTo = mIs2D ? to : std::nullopt;
     }
 
     void SceneCamera::fly(Vector3 way, bool isFast)
@@ -104,7 +113,7 @@ namespace editor
         CORE_ASSERT(std::isfinite(way.x) && std::isfinite(way.y) && std::isfinite(way.z));
         const engine::Camera3D camera = get();
         const Vector3 forward = getForward();
-        const Vector3 wanted = cross(forward, camera.up) * way.x + camera.up * way.y + forward * way.z;
+        const Vector3 wanted = cross(forward, camera.up) * way.x + (mIs2D ? camera.up * (way.y + way.z) : camera.up * way.y + forward * way.z);
         mWay = normalize(wanted) * (mSpeed * (isFast ? FAST : 1.0f));
     }
 
@@ -140,6 +149,7 @@ namespace editor
     void SceneCamera::face(Facing facing)
     {
         CORE_ASSERT(std::isfinite(facing.turn));
+        mIs2D = mIs2D && facing.turn == 0.0f && facing.tilt == 0.0f;
         glideTo({ mNow.spot, mNow.away, { facing.turn, std::clamp(facing.tilt, -90.0f, 90.0f) } });
     }
 
@@ -159,11 +169,42 @@ namespace editor
         const float across = std::sqrt(way.x * way.x + way.z * way.z);
         mNow.facing.tilt = engine::toDegrees(std::atan2(way.y, across));
         mNow.facing.turn = across > 0.0001f * away ? engine::toDegrees(std::atan2(way.x, -way.z)) : mNow.facing.turn;
+        mIs2D = mIs2D && std::abs(mNow.facing.turn) < 0.01f && std::abs(mNow.facing.tilt) < 0.01f;
     }
 
     void SceneCamera::setFlat(bool isFlat)
     {
         mIsFlat = isFlat;
+        mIs2D = mIs2D && isFlat;
+    }
+
+    void SceneCamera::set2D(bool is2D)
+    {
+        if (is2D == mIs2D)
+        {
+            return;
+        }
+        if (is2D)
+        {
+            mFacingBefore = mGlided < 1.0f ? mTo.facing : mNow.facing;
+            mWasFlat = mIsFlat;
+        }
+        mIsFlat = is2D || mWasFlat;
+        mIs2D = is2D;
+        face(is2D ? Facing{ 0.0f, 0.0f } : mFacingBefore);
+        CORE_ASSERT(mIs2D == is2D);
+        CORE_ASSERT(mIsFlat || !mIs2D);
+    }
+
+    void SceneCamera::show2D(Vector3 middle, float height)
+    {
+        CORE_ASSERT(height > 0.0f);
+        set2D(true);
+        settle();
+        const float away = height * 0.5f / std::tan(engine::toRadians(fieldOfView) * 0.5f);
+        mNow = { middle, std::clamp(away, NEAREST, FURTHEST), {} };
+        mNow.facing = { 0.0f, 0.0f };
+        CORE_ASSERT(mIs2D);
     }
 
     bool SceneCamera::update(float dt)
@@ -186,8 +227,16 @@ namespace editor
         {
             const float step = std::abs(mZoomLeft) < 0.01f ? mZoomLeft : mZoomLeft * (1.0f - std::exp(-dt / ZOOM_SECONDS));
             const float wanted = mNow.away * std::pow(ZOOM, step);
+            const float before = mNow.away;
             mNow.away = std::clamp(wanted, NEAREST, FURTHEST);
-            mNow.spot += getForward() * (step > 0.0f ? mNow.away - wanted : 0.0f); // On past the spot, rather than stopping at it
+            if (!mIs2D)
+            {
+                mNow.spot += getForward() * (step > 0.0f ? mNow.away - wanted : 0.0f); // On past the spot, rather than stopping at it
+            }
+            else if (mZoomTo.has_value())
+            {
+                mNow.spot = lerp(*mZoomTo, mNow.spot, mNow.away / before);
+            }
             mZoomLeft -= step;
             isMoving = true;
         }
@@ -215,7 +264,8 @@ namespace editor
         data.set("speed", (double)mSpeed);
         data.set("flat", mIsFlat);
         data.set("view", (double)fieldOfView);
-        CORE_ASSERT(data.getCount() == 7);
+        data.set("2d", mIs2D);
+        CORE_ASSERT(data.getCount() == 8);
         return data;
     }
 
@@ -232,7 +282,11 @@ namespace editor
         mVelocity = {};
         mZoomLeft = 0.0f;
         setSpeed((float)data.get("speed").getNumber(6.0));
-        mIsFlat = data.get("flat").getFlag();
+        mIs2D = data.get("2d").getFlag();
+        mIsFlat = data.get("flat").getFlag() || mIs2D;
+        mNow.facing = mIs2D ? Facing{ 0.0f, 0.0f } : mNow.facing;
+        mFacingBefore = usual.facing;
+        mWasFlat = false;
         fieldOfView = std::clamp((float)data.get("view").getNumber(60.0), 20.0f, 110.0f);
         CORE_ASSERT(mNow.away > 0.0f);
     }

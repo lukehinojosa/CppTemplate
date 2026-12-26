@@ -37,6 +37,8 @@ namespace engine
     class SavedValues;
     class SceneManager;
     class SoundBank;
+    class SpritePainter;
+    class SpriteSheet;
 }
 
 namespace ui
@@ -300,6 +302,13 @@ namespace objects
         // Has one that couldn't be read be tried again, such as once its file is there
         void retryModel(const std::string& path);
         void prepareModel(const std::string& path, engine::Loader& loader);
+        // The same for the pictures and drawings that sprites show, which have a size and moves even without a window
+        const engine::SpriteSheet* getSheet(const std::string& path);
+        const engine::SpriteSheet* findSheet(const std::string& path) const;
+        void retrySheet(const std::string& path);
+        void prepareSheet(const std::string& path, engine::Loader& loader);
+        // Reads those that were edited again. Once a frame, by whoever draws it.
+        void followSheets() const;
         // The same for simple shapes: each is a metre across, about its middle
         const engine::Mesh& getMesh(std::string_view shape);
 
@@ -308,6 +317,8 @@ namespace objects
         void noteChange() { mVersion++; }
 
     private:
+        static void sortSprites(std::vector<Met>& met, engine::Vector3 forward);
+
         friend class Component;
         friend class GameObject;
         friend class SceneWriter;
@@ -392,6 +403,8 @@ namespace objects
         static void tellClicked(GameObject& button, const Canvas& canvas);
         // Those that aren't on the screen, from the furthest
         void drawPlacedCanvases(const Drawing& drawing) const;
+        // From what's furthest back to what's in front
+        void drawSprites(const Drawing& drawing) const;
         Moment::Shared keepRest(const Moment* pLast) const;
         void removeOthers(const KeptWorld& kept);
         void makeMissing(const KeptWorld& kept);
@@ -452,6 +465,8 @@ namespace objects
         Services mServices;
         std::map<std::string, std::unique_ptr<engine::Model>, std::less<>> mModels;
         std::map<std::string, engine::Mesh, std::less<>> mMeshes;
+        std::map<std::string, std::unique_ptr<engine::SpriteSheet>, std::less<>> mSheets;
+        std::unique_ptr<engine::SpritePainter> mpPainter;
         std::shared_ptr<PrefabStore> mpPrefabs;
         std::unique_ptr<ui::Theme> mpPlainTheme; // Only once one is needed
         World* mpGlobal = nullptr;

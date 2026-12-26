@@ -5,6 +5,8 @@
 #include <utility>
 
 #include <core/Assert.h>
+#include <engine/SpritePainter.h>
+#include <engine/SpriteSheet.h>
 #include <engine/Tools.h>
 #include <ui/Theme.h>
 
@@ -24,7 +26,7 @@ namespace objects
         }
     }
 
-    World::World() : mpPrefabs(std::make_shared<PrefabStore>()) {}
+    World::World() : mpPainter(std::make_unique<engine::SpritePainter>()), mpPrefabs(std::make_shared<PrefabStore>()) {}
 
     World::~World()
     {

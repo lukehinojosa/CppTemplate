@@ -8,6 +8,14 @@
 
 namespace cyclone
 {
+    // Those in a flat game only move across and up, and stay at the depth they're put at
+    enum class CharacterView
+    {
+        AROUND, // Not flat
+        SIDE, // They walk left and right, and fall
+        ABOVE // They walk both ways, nothing falls, and there's no ground to look for
+    };
+
     // How someone moves, in metres and seconds
     struct CharacterSettings
     {
@@ -23,6 +31,7 @@ namespace cyclone
         real mass = 80; // Presses down on what they stand on
         real strength = 400; // In newtons, for pushing loose things along
         real jumpGrace = (real)0.1; // Seconds a jump still works after walking off an edge, or asked for before landing
+        CharacterView view = CharacterView::AROUND; // From above they're as round as their radius, right at their feet
     };
 
     // A person walking about a World: along the ground, up and down steps and slopes, sliding along walls, jumping,
@@ -58,7 +67,7 @@ namespace cyclone
         // Straight there, standing still
         void setFeet(const Vector3& feet);
         Vector3 getFeet() const { return feet; }
-        Vector3 getMiddle() const { return feet + Vector3(0, settings.height / 2, 0); }
+        Vector3 getMiddle() const { return feet + Vector3(0, settings.radius + collider.halfHeight, 0); }
 
         // Walks at this velocity as far as the ground and walls allow. Only its sideways part counts.
         void move(World& world, const Vector3& wanted, real duration);
@@ -91,6 +100,11 @@ namespace cyclone
             Vector3 normal;
         };
 
+        [[nodiscard]] bool isFromAbove() const { return settings.view == CharacterView::ABOVE; }
+        // Only the ways they can walk
+        Vector3 level(const Vector3& v) const;
+        // Without what would take them out of a flat game
+        Vector3 keepFlat(const Vector3& v) const;
         void placeBody();
         void steer(const Vector3& wanted, real duration);
         Vector3 getGroundVelocity() const;

@@ -7,6 +7,7 @@ cbuffer Uniforms : register(b0, space3)
     float reach;
     float step; // Between the finest lines
     float toNext; // From 0 to 1 as those give way to ones ten times as far apart
+    int isUpright; // Across and up
 };
 
 // How much of a pixel is on a line, for lines this far apart
@@ -31,5 +32,6 @@ float4 main(PictureVertex input) : SV_Target0
     // The two that go through the middle of the world, in the colours of their axes
     const float2 axes = saturate(1.5 - abs(place) / max(size, 1e-6)) * fade * fade;
     shown = lerp(shown, float4(0.75, 0.10, 0.10, 0.9), axes.y);
-    return lerp(shown, float4(0.10, 0.22, 0.80, 0.9), axes.x);
+    const float3 other = isUpright != 0 ? float3(0.20, 0.55, 0.08) : float3(0.10, 0.22, 0.80);
+    return lerp(shown, float4(other, 0.9), axes.x);
 }

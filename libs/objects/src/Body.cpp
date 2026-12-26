@@ -56,12 +56,42 @@ namespace objects
             CORE_ASSERT(pCylinder->getVolume() > 0);
             return pCylinder;
         }
+
+        // A capsule as it's seen, and just as deep all over
+        std::unique_ptr<cyclone::ConvexCollider> makePill(Vector3 half)
+        {
+            constexpr int CORNERS = ROUND + 2; // Half of them round each end
+            const float radius = half.x;
+            const float straight = std::max(half.y - radius, 0.001f);
+            CORE_ASSERT(half.x > 0.0f && half.z > 0.0f);
+            std::vector<cyclone::Vector3> corners;
+            std::vector<std::vector<int>> faces(2);
+            constexpr int PARTS = CORNERS / 2 - 1; // Of each half
+            for (int i = 0; i < CORNERS; i++)
+            {
+                const bool isTop = i < CORNERS / 2;
+                const float angle = std::numbers::pi_v<float> * (float)(isTop ? i : i - 1) / (float)PARTS;
+                const Vector3 rim = { std::cos(angle) * radius, std::sin(angle) * radius + (isTop ? straight : -straight), half.z };
+                corners.push_back(toCyclone(rim));
+                corners.push_back(toCyclone(Vector3{ rim.x, rim.y, -rim.z }));
+                faces[0].push_back(i * 2);
+                faces[1].push_back(i * 2 + 1);
+                const int next = (i + 1) % CORNERS * 2;
+                faces.push_back({ i * 2, next, next + 1, i * 2 + 1 });
+            }
+            std::unique_ptr<cyclone::ConvexCollider> pPill = std::make_unique<cyclone::ConvexCollider>();
+            pPill->setShape(corners, faces);
+            CORE_ASSERT(pPill->getVolume() > 0);
+            return pPill;
+        }
     }
 
     void Body::visit(Properties& values)
     {
         values("kind", kind, { .help = "What moves it: physics, nothing, or whatever else moves its object", .choices = { "moves", "still", "carried" } });
         values("form", form, { .help = "What shape it is to bump into", .choices = { "box", "ball", "capsule", "cylinder" } });
+        values("seenFrom", seenFrom, { .help = "Flat things only move across and up, and those seen from above don't fall", .choices = getSeenFromNames() });
+        values("depth", depth, { .help = "From front to back. Flat things bump into each other wherever these overlap.", .unit = "m", .least = 0.1, .most = 10000.0, .isUsed = isFlat() });
         values("fits", fits, { .help = "As large as what's seen of the object, rather than size" });
         values("size", size, { .help = "Of the form it has to bump into", .unit = "m", .isUsed = !fits });
         values("middle", middle, { .help = "Where the middle of that is", .unit = "m", .isUsed = !fits });
@@ -153,7 +183,7 @@ namespace objects
         mOffset = multiply(box.lowest + box.highest, scale) * 0.5f;
         half = { std::abs(half.x), std::abs(half.y), std::abs(half.z) };
         mOffset.y -= std::max(0.0f, THINNEST - half.y); // So the top of a flat floor stays where it's seen
-        half = { std::max(half.x, THINNEST), std::max(half.y, THINNEST), std::max(half.z, THINNEST) };
+        half = { std::max(half.x, THINNEST), std::max(half.y, THINNEST), std::max(isFlat() ? depth * 0.5f : half.z, THINNEST) };
         mHalf = half;
         mPosition = object.getWorldPosition();
         mTurn = object.getWorldTurn();
@@ -164,9 +194,24 @@ namespace objects
 
     void Body::makeCollider(Vector3 half)
     {
-        const float across = std::max(half.x, half.z);
         CORE_ASSERT(half.x > 0.0f && half.y > 0.0f && half.z > 0.0f);
+        mFormTurn = engine::identity();
+        const cyclone::Matrix3 inertia = isFlat() ? makeFlatForm(half) : makeForm(half);
+        CORE_ASSERT(mpCollider != nullptr);
+        mpCollider->isTrigger = isTrigger;
+        mpBody.reset();
+        if (kind != Kind::STILL)
+        {
+            makeBody(inertia);
+            mpCollider->pBody = mpBody.get();
+        }
+    }
+
+    cyclone::Matrix3 Body::makeForm(Vector3 half)
+    {
+        const float across = std::max(half.x, half.z);
         cyclone::Matrix3 inertia;
+        CORE_ASSERT(across > 0.0f);
         inertia.setBlockInertiaTensor(toCyclone(half), (cyclone::real)mass);
         if (form == Form::BALL)
         {
@@ -189,14 +234,43 @@ namespace objects
         }
         else
         {
+            CORE_ASSERT(form == Form::BOX);
             mpCollider = std::make_unique<cyclone::BoxCollider>(toCyclone(half));
         }
-        mpCollider->isTrigger = isTrigger;
-        mpBody.reset();
-        if (kind == Kind::STILL)
+        return inertia;
+    }
+
+    cyclone::Matrix3 Body::makeFlatForm(Vector3 half)
+    {
+        constexpr float STIFF = 1.0e6f; // How much harder it is to tip over than to turn
+        const bool isRound = form == Form::BALL || (form == Form::CYLINDER && seenFrom == SeenFrom::ABOVE);
+        const float radius = std::max(half.x, half.y);
+        float spin = mass * (half.x * half.x + half.y * half.y) / 3.0f;
+        CORE_ASSERT(isFlat());
+        if (isRound)
         {
-            return;
+            spin = mass * radius * radius * 0.5f;
+            mpCollider = std::make_unique<cyclone::CapsuleCollider>((cyclone::real)radius, (cyclone::real)half.z);
+            mFormTurn = engine::fromAxisAngle({ 1.0f, 0.0f, 0.0f }, std::numbers::pi_v<float> * 0.5f);
+            mpCollider->offset = toCyclone(engine::makeRotation(mFormTurn));
         }
+        else if (form == Form::CAPSULE)
+        {
+            mpCollider = makePill(half);
+        }
+        else
+        {
+            mpCollider = std::make_unique<cyclone::BoxCollider>(toCyclone(half));
+        }
+        cyclone::Matrix3 inertia;
+        inertia.setDiagonal((cyclone::real)(spin * STIFF), (cyclone::real)(spin * STIFF), (cyclone::real)spin);
+        CORE_ASSERT(spin > 0.0f);
+        return inertia;
+    }
+
+    void Body::makeBody(const cyclone::Matrix3& inertia)
+    {
+        CORE_ASSERT(kind != Kind::STILL);
         mpBody = std::make_unique<cyclone::RigidBody>();
         mpBody->setMass(kind == Kind::MOVES ? (cyclone::real)mass : 0);
         if (kind == Kind::MOVES)
@@ -207,13 +281,26 @@ namespace objects
         }
         else
         {
-            mpBody->setAcceleration({ 0, 0, 0 });
             mpBody->setLinearDamping(1);
             mpBody->setAngularDamping(1);
             mpBody->setCanSleep(false);
         }
-        mpCollider->pBody = mpBody.get();
+        if (kind == Kind::CARRIED || seenFrom == SeenFrom::ABOVE)
+        {
+            mpBody->setAcceleration({ 0, 0, 0 });
+        }
         CORE_ASSERT(mpBody->hasFiniteMass() == (kind == Kind::MOVES));
+    }
+
+    void Body::keepFlat()
+    {
+        CORE_ASSERT(mpBody != nullptr);
+        const cyclone::Vector3 velocity = mpBody->getLinearVelocity();
+        const cyclone::Vector3 position = mpBody->getPosition();
+        mpBody->setLinearVelocity(cyclone::Vector3(velocity.x, velocity.y, 0));
+        mpBody->setAngularVelocity(cyclone::Vector3(0, 0, mpBody->getAngularVelocity().z));
+        mpBody->setPosition(cyclone::Vector3(position.x, position.y, (cyclone::real)mNextPosition.z));
+        CORE_ASSERT(std::isfinite(mNextPosition.z));
     }
 
     Vector3 Body::findMiddle() const
@@ -282,7 +369,7 @@ namespace objects
         CORE_ASSERT(mpCollider != nullptr);
         if (mpBody == nullptr)
         {
-            mpCollider->offset = toCyclone(engine::makeRotation(mTurn) * engine::makeTranslation(findMiddle()));
+            mpCollider->offset = toCyclone(engine::makeRotation(mTurn * mFormTurn) * engine::makeTranslation(findMiddle()));
         }
         mpCollider->updateInternals();
     }
@@ -383,6 +470,10 @@ namespace objects
         if (!mIsIn || kind != Kind::MOVES || mpBody == nullptr)
         {
             return;
+        }
+        if (isFlat())
+        {
+            keepFlat();
         }
         mLastPosition = mNextPosition;
         mLastTurn = mNextTurn;

@@ -18,13 +18,15 @@ namespace objects
 
     void Character::visit(Properties& values)
     {
-        values("height", height, { .unit = "m", .least = 0.1, .most = 100.0 });
+        const bool canFall = seenFrom != SeenFrom::ABOVE;
+        values("seenFrom", seenFrom, { .help = "In flat games they only walk across, or up and down as well when seen from above, where nothing falls", .choices = getSeenFromNames() });
+        values("height", height, { .unit = "m", .least = 0.1, .most = 100.0, .isUsed = canFall });
         values("radius", radius, { .help = "How far they reach to each side", .unit = "m", .least = 0.05, .most = 50.0 });
-        values("stepHeight", stepHeight, { .help = "What they climb without jumping, which is always less than the radius", .unit = "m", .least = 0.0, .most = 50.0 });
-        values("steepest", steepest, { .help = "They slide down anything steeper", .unit = "degrees", .least = 0.0, .most = 89.0 });
-        values("jumpHeight", jumpHeight, { .unit = "m", .least = 0.0, .most = 1000.0 });
-        values("gravity", gravity, { .help = "The real one is 9.8, which feels floaty in games", .least = 0.1, .most = 1000.0 });
-        values("mass", mass, { .help = "Presses down on what they stand on", .unit = "kg", .least = 0.0, .most = 1000000.0 });
+        values("stepHeight", stepHeight, { .help = "What they climb without jumping, which is always less than the radius", .unit = "m", .least = 0.0, .most = 50.0, .isUsed = canFall });
+        values("steepest", steepest, { .help = "They slide down anything steeper", .unit = "degrees", .least = 0.0, .most = 89.0, .isUsed = canFall });
+        values("jumpHeight", jumpHeight, { .unit = "m", .least = 0.0, .most = 1000.0, .isUsed = canFall });
+        values("gravity", gravity, { .help = "The real one is 9.8, which feels floaty in games", .least = 0.1, .most = 1000.0, .isUsed = canFall });
+        values("mass", mass, { .help = "Presses down on what they stand on", .unit = "kg", .least = 0.0, .most = 1000000.0, .isUsed = canFall });
         values("strength", strength, { .help = "For pushing loose things along", .unit = "N", .least = 0.0, .most = 1000000.0 });
     }
 
@@ -45,6 +47,7 @@ namespace objects
         settings.gravity = (real)gravity;
         settings.mass = (real)mass;
         settings.strength = (real)strength;
+        settings.view = seenFrom == SeenFrom::SIDE ? cyclone::CharacterView::SIDE : seenFrom == SeenFrom::ABOVE ? cyclone::CharacterView::ABOVE : cyclone::CharacterView::AROUND;
         mpCharacter = std::make_unique<cyclone::Character>(settings);
         getWorld().addSolid(*this, &mpCharacter->getCollider(), &mpCharacter->getBody());
         putIn();
@@ -148,7 +151,7 @@ namespace objects
 
     void Character::makeShift()
     {
-        const Vector3 by = mShift;
+        const Vector3 by = seenFrom == SeenFrom::ANYWHERE ? mShift : Vector3{ mShift.x, mShift.y, 0.0f };
         mShift = {};
         if (length(by) <= 0.0f)
         {

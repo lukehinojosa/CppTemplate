@@ -113,6 +113,7 @@ add_library(engine STATIC
     src/BoneMap.cpp
     src/Skeleton.cpp
     src/SixFaces.cpp
+    src/SpritePainter.cpp
     src/SpriteSheet.cpp
     src/Sky.cpp
     src/SkyPicture.cpp

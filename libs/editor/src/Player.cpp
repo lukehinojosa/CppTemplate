@@ -32,7 +32,7 @@ namespace editor
         CORE_ASSERT(mState == State::STOPPED);
     }
 
-    void Player::start()
+    void Player::start(const std::string& file)
     {
         if (!CORE_ASSERT(mFindGame != nullptr) || mState != State::STOPPED)
         {
@@ -43,6 +43,7 @@ namespace editor
         mFramesToStart = FRAMES_BEFORE;
         mStepsDue = 0;
         mStartsPaused = false;
+        mFile = file;
         CORE_ASSERT(!mGame.isStarted());
     }
 
@@ -377,6 +378,10 @@ namespace editor
                 letGoOfHistory();
                 mState = State::STOPPED;
                 return;
+            }
+            if (!mFile.empty() && !mGame.startWith(mFile))
+            {
+                engine::logInfo("EDITOR: the game's scenes aren't from files, so it starts as it always does");
             }
             mState = mStartsPaused ? State::PAUSED : State::PLAYING;
             mStepsDue = mStartsPaused && mStepsDue == 0 ? 1 : mStepsDue; // So that there's something to see

@@ -4,6 +4,7 @@
 
 #include <core/Assert.h>
 #include <engine/Tools.h>
+#include <objects/Camera.h>
 #include <objects/Light.h>
 #include <objects/Sky.h>
 #include <objects/World.h>
@@ -14,7 +15,6 @@ namespace editor
     {
         constexpr engine::Color CHOSEN_COLOR = { 255, 150, 40, 255 };
         constexpr const char* STUDIO_SUN = "Sun";
-        constexpr engine::Color BACKDROP = { 52, 56, 62, 255 };
 
         // As good as games start with, but without what only makes up for a slow graphics card, or expects one view
         engine::Quality makeSceneQuality(bool isSmall)
@@ -62,18 +62,25 @@ namespace editor
         };
         steps.draw = [this, &world, &shot, pLeftOut](const engine::View& view)
         {
+            mGrid.isUpright = shot.is2D;
+            if (shot.hasGrid && shot.is2D)
+            {
+                mGrid.draw(view);
+            }
             mView.draw(world, view, pLeftOut);
-            if (shot.hasGrid)
+            if (shot.hasGrid && !shot.is2D)
             {
                 mGrid.draw(view);
             }
         };
         steps.finish = [this, &shot](const engine::View& view) { drawOutline(view, shot); };
+        const objects::Camera* pCamera = shot.is2D ? world.findComponent<objects::Camera>() : nullptr;
         engine::ScenePicture::Job job;
         job.camera = shot.camera;
         job.width = shot.width;
         job.height = shot.height;
-        job.background = BACKDROP;
+        job.background = pCamera != nullptr && pCamera->isFlat ? pCamera->background : shot.background;
+        job.look.isExact = shot.is2D;
         job.furthest = (double)quality.drawDistance;
         job.isExact = shot.part != engine::SurfaceView::LIT;
         return mPicture.draw(job, steps);

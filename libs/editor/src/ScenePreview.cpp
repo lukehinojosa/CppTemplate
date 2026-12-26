@@ -1,5 +1,6 @@
 #include "ScenePreview.h"
 
+#include <optional>
 #include <utility>
 
 #include <core/Assert.h>
@@ -40,6 +41,8 @@ namespace editor
         if (const objects::Camera* pCamera = mWorld.findComponent<objects::Camera>())
         {
             pCamera->aim(getCamera());
+            getLook().isExact = pCamera->isFlat;
+            setBackground(pCamera->isFlat ? std::optional(pCamera->background) : std::nullopt);
         }
         CORE_ASSERT(!mWorld.isPlaying());
         mView.prepare(mWorld, { getQuality(), getMainView(), getWholeView(), getDrawnViews() });

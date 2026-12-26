@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include "core/Assert.h"
 #include "engine/Game.h"
 #include "engine/Loader.h"
 #include "engine/SceneManager.h"
@@ -14,6 +15,13 @@ namespace engine
     Camera3D& Scene::getCamera() const
     {
         return mpGame->getCamera();
+    }
+
+    void Scene::showFlat(std::optional<Color> background) const
+    {
+        CORE_ASSERT(mpGame != nullptr);
+        mpGame->getLook().isExact = background.has_value();
+        mpGame->setBackground(background);
     }
 
     const View& Scene::getView() const

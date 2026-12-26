@@ -46,7 +46,7 @@ namespace editor
 
     const char* getObjectIcon(const objects::GameObject& object)
     {
-        constexpr std::array<std::pair<const char*, const char*>, 20> ICONS = { { { "Canvas", ICON_FA_DISPLAY }, { "Panel", ICON_FA_TABLE_COLUMNS }, { "Text", ICON_FA_FONT }, { "Picture", ICON_FA_IMAGE }, { "Bar", ICON_FA_BATTERY_HALF }, { "Space", ICON_FA_ARROWS_LEFT_RIGHT }, { "Button", ICON_FA_ARROW_POINTER }, { "Slider", ICON_FA_SLIDERS }, { "Switch", ICON_FA_TOGGLE_ON }, { "Picker", ICON_FA_LIST }, { "TextBox", ICON_FA_KEYBOARD }, { "Theme", ICON_FA_PALETTE }, { "Language", ICON_FA_LANGUAGE }, { "Canvases", ICON_FA_DISPLAY }, { "Camera", ICON_FA_VIDEO }, { "Light", ICON_FA_LIGHTBULB }, { "Sky", ICON_FA_CLOUD }, { "Sound", ICON_FA_VOLUME_HIGH }, { "Model", ICON_FA_CUBES }, { "Shape", ICON_FA_CUBE } } };
+        constexpr std::array<std::pair<const char*, const char*>, 21> ICONS = { { { "Canvas", ICON_FA_DISPLAY }, { "Panel", ICON_FA_TABLE_COLUMNS }, { "Text", ICON_FA_FONT }, { "Picture", ICON_FA_IMAGE }, { "Bar", ICON_FA_BATTERY_HALF }, { "Space", ICON_FA_ARROWS_LEFT_RIGHT }, { "Button", ICON_FA_ARROW_POINTER }, { "Slider", ICON_FA_SLIDERS }, { "Switch", ICON_FA_TOGGLE_ON }, { "Picker", ICON_FA_LIST }, { "TextBox", ICON_FA_KEYBOARD }, { "Theme", ICON_FA_PALETTE }, { "Language", ICON_FA_LANGUAGE }, { "Canvases", ICON_FA_DISPLAY }, { "Camera", ICON_FA_VIDEO }, { "Light", ICON_FA_LIGHTBULB }, { "Sky", ICON_FA_CLOUD }, { "Sound", ICON_FA_VOLUME_HIGH }, { "Model", ICON_FA_CUBES }, { "Shape", ICON_FA_CUBE }, { "Sprite", ICON_FA_IMAGE } } };
         for (const std::pair<const char*, const char*>& icon : ICONS)
         {
             CORE_ASSERT(icon.second != nullptr);

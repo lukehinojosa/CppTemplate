@@ -25,6 +25,7 @@
 #include "objects/Shape.h"
 #include "objects/Sky.h"
 #include "objects/Sound.h"
+#include "objects/Sprite.h"
 #include "objects/Theme.h"
 #include "objects/Value.h"
 #include "objects/World.h"
@@ -48,7 +49,7 @@ namespace objects
 
     std::vector<ComponentType> makeUsualTypes()
     {
-        return { makeType<Shape>(), makeType<Model>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Camera>(), makeType<Body>(), makeType<Character>(), makeType<Sound>(), makeType<Effect>(), makeType<Value>(), makeType<Link>(),
+        return { makeType<Shape>(), makeType<Model>(), makeType<Sprite>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Camera>(), makeType<Body>(), makeType<Character>(), makeType<Sound>(), makeType<Effect>(), makeType<Value>(), makeType<Link>(),
                  makeType<Canvas>(), makeType<Panel>(), makeType<Text>(), makeType<Picture>(), makeType<Bar>(), makeType<Space>(), makeType<Button>(), makeType<Slider>(), makeType<Switch>(), makeType<Picker>(), makeType<TextBox>(),
                  makeType<Theme>(), makeType<Language>(), makeType<Canvases>() };
     }
@@ -262,16 +263,23 @@ namespace objects
 
     void Camera::visit(Properties& values)
     {
-        values("fieldOfView", fieldOfView, { .help = "From top to bottom, or 0 for what the player chose", .unit = "degrees", .least = 0.0, .most = 150.0 });
+        values("flat", isFlat, { .help = "Nothing looks smaller further off, as in 2D games" });
+        values("height", height, { .help = "How much of the world it sees, from top to bottom", .unit = "m", .least = 0.01, .most = 100000.0, .isUsed = isFlat });
+        values("background", background, { .help = "Behind everything", .isUsed = isFlat });
+        values("fieldOfView", fieldOfView, { .help = "From top to bottom, or 0 for what the player chose", .unit = "degrees", .least = 0.0, .most = 150.0, .isUsed = !isFlat });
     }
 
     void Camera::aim(engine::Camera3D& camera) const
     {
+        constexpr float USUAL_VIEW = 60.0f;
         const GameObject& object = getObject();
         camera.position = object.getWorldPosition();
         camera.target = camera.position + object.getForward();
         camera.up = rotate({ 0.0f, 1.0f, 0.0f }, object.getWorldTurn());
-        camera.fovy = fieldOfView > 0.0f ? std::max(fieldOfView, 1.0f) : camera.fovy;
+        const bool wasFlat = camera.projection == engine::Projection::ORTHOGRAPHIC;
+        camera.projection = isFlat ? engine::Projection::ORTHOGRAPHIC : engine::Projection::PERSPECTIVE;
+        const float usual = wasFlat ? USUAL_VIEW : camera.fovy; // Until the game says what the player chose
+        camera.fovy = isFlat ? std::max(height, 0.01f) : fieldOfView > 0.0f ? std::max(fieldOfView, 1.0f) : usual;
         CORE_ASSERT(distance(camera.position, camera.target) > 0.0f);
         CORE_ASSERT(camera.fovy > 0.0f);
     }

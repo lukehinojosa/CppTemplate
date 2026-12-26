@@ -194,9 +194,15 @@ namespace editor
             return core::Data(mCamera.isFlat());
         };
         commands.add({ .name = "view flat", .help = "Whether nothing in the Scene window looks smaller further off, as on a map", .run = flatten, .arguments = { on }, .menu = "View/Flat, as on a Map", .startsSection = true, .isOn = [this]() { return mCamera.isFlat(); } });
+        const auto go2D = [this](const core::Data& given) -> Outcome
+        {
+            mCamera.set2D(given.get("on").getFlag(!mCamera.is2D()));
+            return core::Data(mCamera.is2D());
+        };
+        commands.add({ .name = "view 2d", .help = "Whether the Scene window looks straight from the front, for flat games, where things only move across and up", .run = go2D, .arguments = { on }, .menu = "View/2D", .shortcut = ImGuiKey_2, .canRun = [this]() { return mDoing != Doing::LOOKING; }, .isOn = [this]() { return mCamera.is2D(); } });
         const auto showGrid = [this](const core::Data& given) -> Outcome { return core::Data(mHasGrid = given.get("on").getFlag(!mHasGrid)); };
         const auto showSigns = [this](const core::Data& given) -> Outcome { return core::Data(mHasSigns = given.get("on").getFlag(!mHasSigns)); };
-        commands.add({ .name = "view grid", .help = "Shows lines a metre apart over the ground in the Scene window", .run = showGrid, .arguments = { on }, .menu = "View/Grid", .isOn = [this]() { return mHasGrid; } });
+        commands.add({ .name = "view grid", .help = "Shows lines a metre apart in the Scene window, over the ground or behind everything in 2D", .run = showGrid, .arguments = { on }, .menu = "View/Grid", .isOn = [this]() { return mHasGrid; } });
         commands.add({ .name = "view signs", .help = "Shows signs for lights, cameras and sounds in the Scene window", .run = showSigns, .arguments = { on }, .menu = "View/Signs", .isOn = [this]() { return mHasSigns; } });
         CORE_ASSERT(commands.find("view flat") != nullptr);
         CORE_ASSERT(commands.find("view top") != nullptr);
@@ -227,12 +233,13 @@ namespace editor
         data.set("from", objects::writeValue(mCamera.getPosition()));
         data.set("at", objects::writeValue(mCamera.getSpot()));
         data.set("flat", mCamera.isFlat());
+        data.set("2d", mCamera.is2D());
         data.set("show", describe(mPart).pName);
         data.set("tool", TOOLS[(std::size_t)mTool]);
         data.set("local", mIsLocal);
         data.set("middle", mIsAtMiddle);
         data.set("snap", mSnap.isOn);
-        CORE_ASSERT(data.getCount() == 8);
+        CORE_ASSERT(data.getCount() == 9);
         return data;
     }
 

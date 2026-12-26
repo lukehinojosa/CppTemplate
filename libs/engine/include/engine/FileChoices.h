@@ -27,10 +27,12 @@ namespace engine
         int frameWidth = 0; // Of a picture that's cut into frames
         int frameHeight = 0;
         float framesPerSecond = 10.0f;
+        bool isByRow = false; // Each row of those is a move, rather than all of them being one
+        float pixelsPerMetre = 0.0f; // Of a picture that stands in a world, or 0 for the usual
         float scale = 1.0f; // A model's, on top of the size it was made at
         float loudness = 1.0f; // A sound's
         std::vector<SurfaceChoices> surfaces{}; // A model's, only those that were changed
-        std::vector<MoveChoices> moves{}; // And its animations
+        std::vector<MoveChoices> moves{}; // And its animations, or a picture's
         std::vector<std::string> movesFrom{}; // Other models whose animations it does as well, such as "assets/person@walk.fbx"
         std::string body{}; // What a model has to bump into once it's put in a scene: "none", "still", "moves" or "walks"
         std::string preparedFrom{}; // Which contents of the original its prepared copy was made from

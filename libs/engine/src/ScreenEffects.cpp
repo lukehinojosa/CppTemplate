@@ -168,6 +168,7 @@ namespace engine
         mScreen.set("vignette", look.vignette);
         mScreen.set("sharpening", look.sharpening);
         mScreen.set("grain", look.grain);
+        mScreen.set("isExact", look.isExact ? 1 : 0);
         mSeed = std::fmod(mSeed + 1.0f, 64.0f);
         mScreen.set("seed", mSeed);
         followCamera(look, pView);

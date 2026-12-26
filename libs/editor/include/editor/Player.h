@@ -34,7 +34,8 @@ namespace editor
         // Before the window closes
         void close();
 
-        void start();
+        // With a scene file, or as the game does when that's empty
+        void start(const std::string& file = {});
         // Or lets go of the one it's connected to, which carries on by itself
         void stop();
         // Waits for a game that runs by itself, in place of starting one. False when nothing can listen here.
@@ -125,6 +126,7 @@ namespace editor
         engine::GameArea mPreviewArea; // It was drawn for
         bool mIsPreview = false; // Whether that's what is hosted
         bool mStartsPaused = false;
+        std::string mFile; // The scene to start with, or empty for the game's own
         bool mIsMuted = false;
         bool mIsVrOn = false;
         engine::ShownEyes mShownEyes = engine::ShownEyes::LEFT;

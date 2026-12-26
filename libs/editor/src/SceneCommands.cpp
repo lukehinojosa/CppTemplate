@@ -71,7 +71,7 @@ namespace editor
         };
         const auto make = [this](const core::Data& given) -> Outcome
         {
-            const Edits::Outcome made = mScene.make(OpenScene::findPath(given.get("name").getText()));
+            const Edits::Outcome made = mScene.make(OpenScene::findPath(given.get("name").getText()), given.get("flat").getFlag() ? OpenScene::Start::FLAT : OpenScene::Start::USUAL);
             return say(made, mScene.getPath());
         };
         const auto save = [this](const core::Data&) -> Outcome
@@ -93,7 +93,7 @@ namespace editor
         const auto hasScene = [this]() { return mScene.isOpen() || mGlobal.isOpen(); };
         const Argument name = { "name", "the file's, in the project's assets folder, such as yard" };
         const Argument discard = { "discard", "whether to give up changes that aren't saved", false, Argument::Kind::FLAG };
-        mCommands.add({ .name = "scene new", .help = "Makes a scene with a camera, a sun, a sky and some ground", .run = make, .arguments = { name, discard }, .canRun = hasProject, .losesChanges = true });
+        mCommands.add({ .name = "scene new", .help = "Makes a scene with a camera, a sun, a sky and some ground, or a flat one with a floor", .run = make, .arguments = { name, { "flat", "whether it's for a 2D game", false, Argument::Kind::FLAG }, discard }, .canRun = hasProject, .losesChanges = true });
         mCommands.add({ .name = "scene open", .help = "Opens one of the project's scenes to work on, or a prefab such as post.prefab", .run = open, .arguments = { name, discard }, .canRun = hasProject, .losesChanges = true });
         mCommands.add({ .name = "scene save",
                         .help = "Saves the open scene, and the Global one if it has changed",

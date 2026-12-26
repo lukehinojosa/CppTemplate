@@ -57,6 +57,7 @@ namespace objects
         {
             return;
         }
+        world.followSheets();
         mLighting.setPlain(quality.hasPlainLight);
         mLighting.setShadowMapSize(quality.shadowMapSize);
         mLighting.setLightShadowMapSize(quality.lightShadowMapSize);

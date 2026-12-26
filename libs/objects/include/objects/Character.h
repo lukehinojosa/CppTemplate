@@ -17,6 +17,7 @@ namespace objects
     public:
         static constexpr const char* TYPE = "Character";
 
+        SeenFrom seenFrom = SeenFrom::ANYWHERE; // From above, only their radius counts, right at their feet
         float height = 1.8f;
         float radius = 0.35f;
         float stepHeight = 0.3f; // Climbed without jumping

@@ -24,6 +24,7 @@ namespace editor
         constexpr const char* LATER = "later"; // What's asked of a model that's still being read
 
         const Argument PATH = { "path", "of a model in the project, such as assets/hero.glb" };
+        const Argument MOVING = { "path", "of a model or a drawing in the project, such as assets/hero.aseprite" };
 
         double round(float number)
         {
@@ -159,18 +160,19 @@ namespace editor
         }
     }
 
-    core::Result<std::string> Editor::findModel(const core::Data& given)
+    core::Result<std::string> Editor::findModel(const core::Data& given, bool isMove)
     {
         using Found = core::Result<std::string>;
         const std::string path = ProjectFiles::tidy(given.get("path").getText());
         const ProjectFiles::Entry* pEntry = mFiles.find(path);
-        if (pEntry == nullptr || pEntry->isFolder || FileFacts::findSort(path) != FileFacts::Sort::MODEL)
+        const FileFacts::Sort sort = pEntry != nullptr && !pEntry->isFolder ? FileFacts::findSort(path) : FileFacts::Sort::OTHER;
+        if (sort != FileFacts::Sort::MODEL && (sort != FileFacts::Sort::PICTURE || !isMove))
         {
-            return Found::failure(pEntry == nullptr ? "there's no file at " + given.get("path").getText() + "; \"asset list --kind model\" lists them" : path + " isn't a model");
+            return Found::failure(pEntry == nullptr ? "there's no file at " + given.get("path").getText() + "; \"asset list --kind model\" lists them" : path + (isMove ? " isn't a model or a picture" : " isn't a model"));
         }
         const FileFacts* pFacts = mImporter.findFacts(path);
         CORE_ASSERT(!path.empty());
-        CORE_ASSERT(pFacts == nullptr || pFacts->sort == FileFacts::Sort::MODEL);
+        CORE_ASSERT(pFacts == nullptr || pFacts->sort == sort);
         const std::string problem = mImporter.findProblem(path);
         return pFacts != nullptr ? Found(path) : Found::failure(problem.empty() ? path + " can't be read" : problem);
     }
@@ -179,13 +181,14 @@ namespace editor
     {
         const std::string path = ProjectFiles::tidy(given.get("path").getText());
         const ProjectFiles::Entry* pEntry = mFiles.find(path);
-        const bool isModel = pEntry != nullptr && !pEntry->isFolder && FileFacts::findSort(path) == FileFacts::Sort::MODEL;
+        const FileFacts::Sort sort = pEntry != nullptr && !pEntry->isFolder ? FileFacts::findSort(path) : FileFacts::Sort::OTHER;
+        const bool isModel = sort == FileFacts::Sort::MODEL;
         CORE_ASSERT(given.isGroup());
         if (isModel && isMove && (given.has("from") || given.has("without")))
         {
             return chooseLender(path, given.get("from").getText(), given.get("without").getText());
         }
-        if (!isModel || mImporter.isKnown(path))
+        if (!(isModel || (sort == FileFacts::Sort::PICTURE && isMove)) || mImporter.isKnown(path))
         {
             return isMove ? chooseMove(given) : chooseSurface(given);
         }
@@ -210,7 +213,7 @@ namespace editor
 
     core::Result<core::Data> Editor::chooseSurface(const core::Data& given)
     {
-        const core::Result<std::string> path = findModel(given);
+        const core::Result<std::string> path = findModel(given, false);
         if (!path.isOk())
         {
             return Outcome::failure(path.getError());
@@ -267,12 +270,16 @@ namespace editor
 
     core::Result<core::Data> Editor::chooseMove(const core::Data& given)
     {
-        const core::Result<std::string> path = findModel(given);
+        const core::Result<std::string> path = findModel(given, true);
         if (!path.isOk())
         {
             return Outcome::failure(path.getError());
         }
         const FileFacts facts = *mImporter.findFacts(path.getValue());
+        if (facts.moves.empty() && given.getCount() > 1)
+        {
+            return Outcome::failure(path.getValue() + " doesn't move; \"asset choose\" can cut a picture into frames");
+        }
         FileChoices choices = mImporter.getChoices(path.getValue());
         std::vector<FileFacts::Move> moves = facts.listMoves(choices);
         const std::string name = given.get("move").getText();
@@ -323,9 +330,9 @@ namespace editor
                         .finish = [this](const core::Data& started) { return finishAbout(started, false); },
                         .canRun = hasProject });
         mCommands.add({ .name = "asset animation",
-                        .help = "Tells what a model can do, or changes one of its animations, or has it do what another model does",
+                        .help = "Tells what a model or a drawing can do, or changes one of its animations, or has a model do what another does",
                         .run = [this](const core::Data& given) { return startAbout(given, true); },
-                        .arguments = { PATH,
+                        .arguments = { MOVING,
                                        { "move", "one of them, or all to look at unless given", false },
                                        { "name", "what to call it, such as walk", false },
                                        { "speed", "2 is twice as fast as in the file", false, Argument::Kind::NUMBER },

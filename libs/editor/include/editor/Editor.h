@@ -335,7 +335,7 @@ namespace editor
         void addLayoutCommands();
         core::Data describeStatus() const;
         // With the open scene as it is, saved or not
-        void startPlaying();
+        void startPlaying(bool isWhole = false); // The open scene, or the game as players have it
         // Lets the game have the scenes that are open
         void prepareToPlay();
 
@@ -488,7 +488,7 @@ namespace editor
         // In ModelCommands.cpp
         void addModelCommands();
         // The model that's asked about, or why there's none
-        core::Result<std::string> findModel(const core::Data& given);
+        core::Result<std::string> findModel(const core::Data& given, bool isMove);
         // Either of the two after it, or what lets finishAbout() do that once the model has been read
         core::Result<core::Data> startAbout(const core::Data& given, bool isMove);
         std::optional<core::Result<core::Data>> finishAbout(const core::Data& started, bool isMove);

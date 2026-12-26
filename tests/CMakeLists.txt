@@ -23,6 +23,7 @@ add_executable(tests
     ParallelTests.cpp
     TileTests.cpp
     TouchTests.cpp
+    SpriteTests.cpp
     SynthTests.cpp
     SceneTests.cpp
     DataTests.cpp

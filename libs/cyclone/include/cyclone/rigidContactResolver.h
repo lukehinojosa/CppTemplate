@@ -57,6 +57,10 @@ namespace cyclone
         // The contact with the highest value of one kind, if any is above the smallest worth fixing
         [[nodiscard]] ContactState* findWorst(real ContactState::* value, real smallest);
         void adjustVelocities(real duration);
+        // A flat body that lands on a whole side is stopped there as one, as corner by corner would tip it over
+        void settleSides(real duration);
+        // Passes a change to one contact's bodies on to the other contacts they have
+        void spreadVelocityChange(const ContactState& from, const Vector3 velocityChange[2], const Vector3 rotationChange[2], real duration);
 
         void calculateContactBasis(ContactState& c) const;
         Vector3 calculateLocalVelocity(const ContactState& c, int bodyIndex, real duration) const;

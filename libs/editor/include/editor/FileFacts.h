@@ -32,9 +32,8 @@ namespace editor
             std::string name{};
             int frames = 0; // Of a picture's
             float seconds = 0.0f;
-            // Of a model's
             std::string from{}; // Its name in the file
-            std::string source{}; // Another file that it's from, or empty
+            std::string source{}; // Another file that a model has it from, or empty
             bool goesRound = true;
             std::vector<engine::AnimationEvent> marks{};
         };
@@ -64,6 +63,11 @@ namespace editor
         static FileFacts readPicture(const engine::Image& picture);
         // One that's finished, which was made that many times as large as in its file
         static FileFacts readModel(const engine::Model& model, float scale);
+
+        // How many of a picture's pixels are from the top to the bottom of what's shown at once
+        int findShownHeight(const engine::FileChoices& choices) const;
+        // How tall it is in a game, in metres
+        float findTall(const engine::FileChoices& choices) const;
 
         // Its animations as games have them, with what was chosen
         std::vector<Move> listMoves(const engine::FileChoices& choices) const;

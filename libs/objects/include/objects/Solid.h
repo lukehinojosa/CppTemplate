@@ -1,9 +1,27 @@
 #pragma once
 
+#include <string_view>
+#include <vector>
+
 #include "Component.h"
 
 namespace objects
 {
+    // How something is solid in a flat game. Flat things only move across and up, and turn like the hands of a clock. They're in
+    // the same physics as 3D ones, so both can bump into each other.
+    enum class SeenFrom
+    {
+        ANYWHERE, // Not flat
+        SIDE, // Things fall
+        ABOVE // Nothing falls
+    };
+
+    inline const std::vector<std::string_view>& getSeenFromNames()
+    {
+        static const std::vector<std::string_view> names = { "anywhere", "side", "above" };
+        return names;
+    }
+
     // A component with something in the physics, such as a Body. Unlike others it's asked every step even while it's off, so
     // that it can take that out.
     class Solid : public Component

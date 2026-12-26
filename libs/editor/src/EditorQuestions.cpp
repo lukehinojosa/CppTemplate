@@ -118,6 +118,15 @@ namespace editor
         }
         ImGui::SetNextItemWidth(260.0f);
         const bool isEntered = ImGui::InputTextWithHint("##name", "Its name", &mNaming.name, ImGuiInputTextFlags_EnterReturnsTrue);
+        if (mNaming.command == "scene new")
+        {
+            bool isFlat = mNaming.given.get("flat").getFlag();
+            if (ImGui::Checkbox("For a 2D game", &isFlat))
+            {
+                mNaming.given.set("flat", isFlat);
+            }
+            ImGui::SetItemTooltip("It starts with a floor, seen straight from the front. The same scene can still have things with depth.");
+        }
         const bool isFine = Layouts::isNameFine(mNaming.name);
         ImGui::BeginDisabled(!isFine);
         const bool isSaved = ImGui::Button("Save") || (isEntered && isFine);

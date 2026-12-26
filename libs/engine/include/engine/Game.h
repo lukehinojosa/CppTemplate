@@ -160,6 +160,8 @@ namespace engine
         const Quality& getQuality() const { return mConfig.quality; }
         // How the 3D scene is shown, such as its bloom; change it whenever you like
         ScreenLook& getLook() { return mLook; }
+        // What's behind everything where there's no sky, in place of the one in GameConfig, or that one again when it's given none
+        void setBackground(std::optional<Color> color) { mBackground = color; }
         // Widens or narrows how much getCamera() sees of what the player chose, at any moment
         FieldOfView& getFieldOfView() { return mFieldOfView; }
         // What getCamera() sees in the whole window, for Lighting::renderNooks(). Empty in a headset.
@@ -294,6 +296,7 @@ namespace engine
         bool mWasUpscaling = false;
         ScreenEffects mScreenEffects;
         ScreenLook mLook;
+        std::optional<Color> mBackground;
         FieldOfView mFieldOfView;
         Settings mSettings;
         SavedValues mSavedValues;

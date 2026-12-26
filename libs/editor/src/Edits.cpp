@@ -10,8 +10,11 @@
 #include <engine/FileChoices.h>
 #include <engine/Tools.h>
 #include <objects/Body.h>
+#include <objects/Canvas.h>
 #include <objects/Character.h>
+#include <objects/Element.h>
 #include <objects/Model.h>
+#include <objects/Sprite.h>
 
 #include "Files.h"
 #include "editor/Address.h"
@@ -55,7 +58,58 @@ namespace editor
             object.setWorldPlace(ground - engine::Vector3{ 0.0f, findBottom(object), 0.0f }, object.getWorldTurn());
         }
 
-        // What was chosen for a model to have to bump into, as large as it is
+        // Where a picture is seen from is also where what's solid about it is
+        void suitPicture(const GameObject& object, objects::Component& added)
+        {
+            constexpr float HELD = 0.95f; // By the floor, which nothing else does from above
+            const objects::Sprite* pSprite = object.get<objects::Sprite>();
+            if (pSprite == nullptr)
+            {
+                return;
+            }
+            const std::string view = pSprite->file.empty() ? std::string() : engine::FileChoices::read(pSprite->file).view;
+            if (view == "2.5d" || view == "3d" || view == "first-person") // Those stand in a place with depth
+            {
+                return;
+            }
+            const objects::SeenFrom seenFrom = view == "top-down" ? objects::SeenFrom::ABOVE : objects::SeenFrom::SIDE;
+            CORE_ASSERT(&added.getObject() == &object);
+            if (objects::Body* pBody = added.as<objects::Body>())
+            {
+                pBody->seenFrom = seenFrom;
+                pBody->drag = seenFrom == objects::SeenFrom::ABOVE ? HELD : pBody->drag;
+                pBody->spinDrag = seenFrom == objects::SeenFrom::ABOVE ? HELD : pBody->spinDrag;
+            }
+            if (objects::Character* pCharacter = added.as<objects::Character>())
+            {
+                pCharacter->seenFrom = seenFrom;
+            }
+        }
+
+        // How a drawing is shown, going by where it's to be seen, and what it does at first
+        void setUp(objects::Sprite& sprite, const engine::FileChoices& choices)
+        {
+            const engine::SpriteSheet* pSheet = sprite.getObject().getWorld().getSheet(sprite.file);
+            CORE_ASSERT(!sprite.file.empty());
+            sprite.isByFoot = choices.view == "top-down";
+            sprite.facesPlayer = choices.view == "2.5d" || choices.view == "3d";
+            sprite.isLit = sprite.facesPlayer;
+            sprite.move = pSheet != nullptr ? guessMove(*pSheet) : std::string();
+            CORE_ASSERT(pSheet != nullptr || sprite.move.empty());
+        }
+
+        [[nodiscard]] bool isInMenu(const GameObject* pObject)
+        {
+            const GameObject* pAt = pObject;
+            while (pAt != nullptr && pAt->get<objects::Canvas>() == nullptr) // Bounded: by how deep it is
+            {
+                pAt = pAt->getParent();
+            }
+            CORE_ASSERT(pAt == nullptr || pObject != nullptr);
+            return pAt != nullptr;
+        }
+
+        // What was chosen for a model or a drawing to have to bump into, as large as it is
         void addBody(GameObject& object, const std::string& body)
         {
             CORE_ASSERT(!object.getComponents().empty());
@@ -63,6 +117,7 @@ namespace editor
             {
                 objects::Body& added = object.add<objects::Body>();
                 added.kind = body == "still" ? objects::Body::Kind::STILL : objects::Body::Kind::MOVES;
+                suitPicture(object, added);
                 return;
             }
             engine::Box box;
@@ -71,24 +126,34 @@ namespace editor
                 return;
             }
             const bool isSeen = object.getComponents().front()->findBox(box);
+            const bool isDrawn = object.get<objects::Sprite>() != nullptr;
             objects::Character& walker = object.add<objects::Character>();
+            suitPicture(object, walker);
             if (isSeen && box.highest.y > 0.1f)
             {
+                const float wide = box.highest.x - box.lowest.x;
+                const float across = isDrawn ? wide * 0.4f : std::min(wide, box.highest.z - box.lowest.z) * 0.5f; // Drawings have arms and hats that stick out
                 walker.height = box.highest.y;
-                walker.radius = std::clamp(std::min(box.highest.x - box.lowest.x, box.highest.z - box.lowest.z) * 0.5f, walker.height * 0.1f, walker.height * 0.45f);
+                walker.radius = std::clamp(across, walker.height * 0.1f, walker.height * 0.45f);
                 walker.stepHeight = std::min(walker.stepHeight, walker.height * 0.25f);
             }
             CORE_ASSERT(walker.radius * 2.0f <= walker.height);
         }
     }
 
-    std::optional<Edits::Start> makeStart(const std::string& path)
+    std::optional<Edits::Start> makeStart(const std::string& path, bool isInMenu)
     {
         const std::filesystem::path file(path);
+        const std::vector<std::string> kinds = engine::FileChoices::read(path).kinds;
+        const bool isForMenu = isInMenu || std::find(kinds.begin(), kinds.end(), "ui") != kinds.end();
         CORE_ASSERT(!path.empty());
         for (const objects::ComponentType& type : objects::getComponentTypes())
         {
             const std::unique_ptr<objects::Component> pComponent = type.make();
+            if (isForMenu && type.name == objects::Sprite::TYPE)
+            {
+                continue;
+            }
             objects::Properties values;
             pComponent->visit(values);
             const auto takes = [&path](const objects::Property& property) { return property.kind == objects::Property::Kind::FILE && !property.isList && hasEnding(path, property.hints.files); };
@@ -285,8 +350,9 @@ namespace editor
         GameObject& object = mpWorld->add(start.name, find(start.parent.isNone() ? findOutside() : start.parent));
         for (const std::string& type : start.components)
         {
-            const objects::Component* pAdded = object.add(type);
+            objects::Component* pAdded = object.add(type);
             CORE_ASSERT(pAdded != nullptr);
+            suitPicture(object, *pAdded);
         }
         if (start.values.getCount() > 0 && !start.components.empty())
         {
@@ -370,7 +436,7 @@ namespace editor
 
     GameObject& Edits::putFile(const std::string& path, GameObject* pParent)
     {
-        const std::optional<Start> start = path.ends_with(".prefab") ? std::nullopt : makeStart(path);
+        const std::optional<Start> start = path.ends_with(".prefab") ? std::nullopt : makeStart(path, isInMenu(pParent));
         GameObject* pMade = start.has_value() ? nullptr : mpWorld->addPrefab(path, pParent);
         GameObject& added = pMade != nullptr ? *pMade : mpWorld->add(start.has_value() ? start->name : path, pParent);
         CORE_ASSERT(start.has_value() || pMade != nullptr);
@@ -379,7 +445,15 @@ namespace editor
             objects::Component* pComponent = added.add(start->components.front());
             CORE_ASSERT(pComponent != nullptr);
             setValues(*pComponent, start->values);
-            addBody(added, engine::FileChoices::read(path).body);
+            const engine::FileChoices choices = engine::FileChoices::read(path);
+            if (objects::Sprite* pSprite = pComponent != nullptr ? pComponent->as<objects::Sprite>() : nullptr)
+            {
+                setUp(*pSprite, choices);
+            }
+            if (pComponent != nullptr && pComponent->as<objects::Picture>() == nullptr)
+            {
+                addBody(added, choices.body);
+            }
             objects::Model* pShown = pComponent != nullptr ? pComponent->as<objects::Model>() : nullptr;
             const engine::Model* pModel = pShown != nullptr && engine::isWindowOpen() ? mpWorld->getModel(path) : nullptr;
             if (pModel != nullptr)
@@ -819,6 +893,10 @@ namespace editor
         const auto act = [&type, &values](GameObject& object) -> Outcome
         {
             objects::Component* pComponent = object.add(type);
+            if (pComponent != nullptr)
+            {
+                suitPicture(object, *pComponent);
+            }
             if (pComponent != nullptr && values.getCount() > 0)
             {
                 setValues(*pComponent, values);

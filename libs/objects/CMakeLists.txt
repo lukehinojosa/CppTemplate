@@ -30,6 +30,7 @@ add_library(objects STATIC
     src/SceneWriter.cpp
     src/Theme.cpp
     src/Model.cpp
+    src/Sprite.cpp
     src/UsualComponents.cpp
     src/UsualSounds.cpp
     src/World.cpp
@@ -42,6 +43,7 @@ add_library(objects STATIC
     src/WorldRun.cpp
     src/WorldScene.cpp
     src/WorldSolids.cpp
+    src/WorldSprites.cpp
     src/WorldValues.cpp
     src/WorldView.cpp
 )

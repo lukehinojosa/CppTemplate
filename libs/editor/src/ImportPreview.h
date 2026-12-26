@@ -49,6 +49,8 @@ namespace editor
 
     private:
         void update(const engine::Model& model, float dt);
+        // Has a drawing's move start over when it's done
+        void goRound();
         // As much as any of what it plays takes up
         void frame(const engine::Model& model);
         engine::Camera3D aim() const;
@@ -62,6 +64,8 @@ namespace editor
         void drawSound(ImVec2 from, ImVec2 size, const FileFacts& facts);
         // One frame, as large as fits
         void drawFrame(ImVec2 from, ImVec2 size, int frame) const;
+        // By its name in the file, or -1
+        int findMotion(const std::string& from) const;
         // Of a move, after it has played for so long
         int findFrame(int motion, double seconds) const;
 
@@ -69,6 +73,7 @@ namespace editor
         std::int64_t mStamp = 0;
         FileFacts::Sort mSort = FileFacts::Sort::OTHER;
         double mSeconds = 0.0; // It has played for
+        double mClock = 0.0; // The same for all the small ones
         std::string mMove;
 
         engine::SpriteSheet mSheet;

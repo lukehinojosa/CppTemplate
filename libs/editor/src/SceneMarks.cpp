@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numbers>
+#include <optional>
 
 #include <IconsFontAwesome6.h>
 
@@ -10,6 +12,7 @@
 #include <engine/Tools.h>
 #include <objects/Body.h>
 #include <objects/Camera.h>
+#include <objects/Character.h>
 #include <objects/Light.h>
 #include <objects/Sound.h>
 
@@ -98,6 +101,60 @@ namespace editor
             drawEye(overlay, seen, CAMERA_COLOR);
         }
 
+        // As it's seen from the front
+        void drawFlatBody(Overlay& overlay, const objects::Body& body, const engine::Box& box, ImU32 color)
+        {
+            constexpr int PARTS = 12; // Of each round end
+            using Form = objects::Body::Form;
+            const GameObject& object = body.getObject();
+            const Vector3 half = multiply(box.highest - box.lowest, object.getWorldScale()) * 0.5f;
+            const Vector3 middle = engine::transform((box.lowest + box.highest) * 0.5f, object.getPlace());
+            const engine::Quaternion turn = object.getWorldTurn();
+            const Vector2 wide = { std::abs(half.x), std::abs(half.y) };
+            const bool isRound = body.form == Form::BALL || (body.form == Form::CYLINDER && body.seenFrom == objects::SeenFrom::ABOVE);
+            const float radius = isRound ? std::max(wide.x, wide.y) : body.form == Form::CAPSULE ? wide.x : 0.0f;
+            const Vector2 straight = isRound ? Vector2{} : Vector2{ wide.x - radius, std::max(wide.y - radius, 0.0f) };
+            CORE_ASSERT(radius >= 0.0f);
+            std::optional<Vector3> before;
+            for (int i = 0; i <= PARTS * 2 + 2; i++)
+            {
+                const int step = i % (PARTS * 2 + 2);
+                const bool isTop = step <= PARTS;
+                const float angle = std::numbers::pi_v<float> * (float)(isTop ? step : step - 1) / (float)PARTS;
+                const float side = radius > 0.0f ? std::cos(angle) : (step == 0 || step == PARTS * 2 + 1 ? 1.0f : step == PARTS || step == PARTS + 1 ? -1.0f : std::cos(angle));
+                const Vector3 rim = { side * (radius > 0.0f ? radius : straight.x), std::sin(angle) * radius + (isTop ? straight.y : -straight.y), 0.0f };
+                const Vector3 place = middle + rotate(rim, turn);
+                if (before.has_value())
+                {
+                    overlay.line(*before, place, color);
+                }
+                before = place;
+            }
+        }
+
+        void drawCharacter(Overlay& overlay, const objects::Character& character)
+        {
+            const Vector3 feet = character.getObject().getWorldPosition();
+            const float radius = character.radius;
+            const bool isBall = character.seenFrom == objects::SeenFrom::ABOVE;
+            const float high = isBall ? 0.0f : std::max(character.height - radius * 2.0f, 0.0f);
+            const Vector3 low = feet + Vector3{ 0.0f, radius, 0.0f };
+            const Vector3 up = { 0.0f, high, 0.0f };
+            CORE_ASSERT(radius > 0.0f);
+            CORE_ASSERT(high >= 0.0f);
+            if (isBall)
+            {
+                overlay.circle(low, { 0.0f, 0.0f, 1.0f }, radius, SOLID_COLOR);
+                return;
+            }
+            overlay.sphere(low, radius, SOLID_COLOR);
+            overlay.sphere(low + up, radius, SOLID_COLOR);
+            for (const Vector3 side : { Vector3{ radius, 0.0f, 0.0f }, Vector3{ -radius, 0.0f, 0.0f }, Vector3{ 0.0f, 0.0f, radius }, Vector3{ 0.0f, 0.0f, -radius } })
+            {
+                overlay.line(low + side, low + up + side, SOLID_COLOR);
+            }
+        }
+
         void drawBody(Overlay& overlay, const objects::Body& body)
         {
             using Form = objects::Body::Form;
@@ -106,6 +163,11 @@ namespace editor
             engine::Box seen;
             box = body.fits && object.findBox(seen) ? seen : box;
             const ImU32 color = body.isTrigger ? TRIGGER_COLOR : SOLID_COLOR;
+            if (body.seenFrom != objects::SeenFrom::ANYWHERE)
+            {
+                drawFlatBody(overlay, body, box, color);
+                return;
+            }
             if (body.form == Form::BOX)
             {
                 overlay.box(box, object.getPlace(), color);
@@ -178,14 +240,17 @@ namespace editor
             const Vector3 middle = handles.getPlace().middle;
             const Grip held = handles.getHeld();
             CORE_ASSERT(handles.getTool() == Tool::TURN);
-            for (int axis = 0; axis < 3; axis++)
+            for (int axis = handles.is2D() ? 2 : 0; axis < 3; axis++)
             {
                 const Grip grip = (Grip)((int)Grip::X + axis);
                 const ImU32 color = pointed == grip ? HELD_COLOR : fade(AXIS_COLORS[(std::size_t)axis], held == Grip::NONE || held == grip ? 1.0f : 0.3f);
                 overlay.circle(middle, handles.getAxis(axis), handles.getSize(), color, 2.5f, held != grip);
             }
             const Vector3 toEye = handles.getAxis(Grip::ALL, overlay.getSight());
-            overlay.circle(middle, toEye, handles.getSize() * Handles::RING, pointed == Grip::ALL ? HELD_COLOR : fade(MIDDLE_COLOR, 0.7f), 2.0f);
+            if (!handles.is2D())
+            {
+                overlay.circle(middle, toEye, handles.getSize() * Handles::RING, pointed == Grip::ALL ? HELD_COLOR : fade(MIDDLE_COLOR, 0.7f), 2.0f);
+            }
             if (held != Grip::NONE)
             {
                 const float radius = handles.getSize() * (held == Grip::ALL ? Handles::RING : 1.0f);
@@ -213,6 +278,13 @@ namespace editor
     void drawEye(Overlay& overlay, const engine::Camera3D& seen, ImU32 color)
     {
         constexpr float WIDE = 16.0f / 9.0f;
+        if (seen.projection == engine::Projection::ORTHOGRAPHIC)
+        {
+            const Vector3 up = seen.up * (seen.fovy * 0.5f);
+            const Vector3 right = normalize(cross(seen.target - seen.position, seen.up)) * (seen.fovy * 0.5f * WIDE);
+            overlay.patch({ seen.position - right - up, seen.position + right - up, seen.position + right + up, seen.position - right + up }, fade(color, 0.0f), color);
+            return;
+        }
         const float far = std::clamp(overlay.getSight().findUnit(seen.position) * 260.0f, 0.5f, 60.0f);
         const SceneSight inside(seen, { 0.0f, 0.0f, WIDE, 1.0f });
         std::array<Vector3, 4> corners{};
@@ -275,6 +347,10 @@ namespace editor
         if (const objects::Body* pBody = object.get<objects::Body>())
         {
             drawBody(overlay, *pBody);
+        }
+        if (const objects::Character* pCharacter = object.get<objects::Character>())
+        {
+            drawCharacter(overlay, *pCharacter);
         }
         if (const objects::Light* pLight = object.get<objects::Light>())
         {

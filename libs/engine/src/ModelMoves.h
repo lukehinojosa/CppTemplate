@@ -2,6 +2,7 @@
 
 #include <span>
 #include <string>
+#include <string_view>
 
 #include "engine/ModelChoices.h"
 #include "engine/Skeleton.h"

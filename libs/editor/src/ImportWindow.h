@@ -37,6 +37,9 @@ namespace editor
         void drawDone(const std::string& path, const FileFacts& facts);
         void drawPictureDone(const FileFacts& facts);
         void drawFrames();
+        // How tall it is, and what it's like to bump into
+        void drawTall(const FileFacts& facts);
+        void drawBody();
         void drawModelDone(const FileFacts& facts);
         void drawSoundDone(const FileFacts& facts);
 

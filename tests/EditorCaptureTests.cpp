@@ -184,7 +184,7 @@ TEST_CASE("the Hierarchy's menu has pictures of what's clicked")
     core::resetFailedAsserts();
     {
         EditorTester tester;
-        REQUIRE(tester.editor.getScene().make("assets/editor_test_yard.scene", true).isOk());
+        REQUIRE(tester.editor.getScene().make("assets/editor_test_yard.scene", editor::OpenScene::Start::EMPTY).isOk());
         tester.ask("object add", { { "name", "Barn" }, { "components", "Shape" } });
         tester.ask("object add", { { "name", "Crate" }, { "components", "Shape" } }); // Which leaves this one chosen
         tester.frame(6);
@@ -203,7 +203,7 @@ TEST_CASE("the command for pictures of an object says what's wrong")
     core::resetFailedAsserts();
     EditorTester tester;
     CHECK_FALSE(tester.tryTo("capture object", { { "object", "Crate" } }).isOk());
-    REQUIRE(tester.editor.getScene().make("assets/editor_test_yard.scene", true).isOk());
+    REQUIRE(tester.editor.getScene().make("assets/editor_test_yard.scene", editor::OpenScene::Start::EMPTY).isOk());
     CHECK(tester.tryTo("capture object").getError().find("nothing is chosen") != std::string::npos);
     CHECK(tester.tryTo("capture object", { { "object", "Crate" } }).getError().find("Crate") != std::string::npos);
     tester.ask("object add", { { "name", "Crate" }, { "components", "Shape" } });

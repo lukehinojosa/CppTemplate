@@ -35,8 +35,14 @@ namespace editor
         // Lets go of the scene, whether or not it was saved
         void setProject(const std::string& folder, const std::string& target);
         [[nodiscard]] core::Result<bool> open(const std::string& path);
-        // With a sun, a sky and a camera, or with nothing
-        [[nodiscard]] core::Result<bool> make(const std::string& path, bool isEmpty = false);
+        // What there is in a new one, besides a camera
+        enum class Start
+        {
+            USUAL, // A sun, a sky and some ground
+            FLAT, // A floor to stand on, for a 2D game
+            EMPTY // Not even the camera
+        };
+        [[nodiscard]] core::Result<bool> make(const std::string& path, Start start = Start::USUAL);
         [[nodiscard]] core::Result<bool> save();
         // The prefabs that the scene has objects from. Each needs an object by its Id, and writes to its prefab's file.
         // Has it, and what's inside it, in a new one, which it becomes an instance of
@@ -69,6 +75,7 @@ namespace editor
         [[nodiscard]] bool isSaved() const { return mEdits.getHistory().isSaved() && !mSettling.isChanged(); }
         Edits& getEdits() { return mEdits; }
         objects::World& getWorld() { return mWorld; }
+        const objects::World& getWorld() const { return mWorld; }
         // What two people changed in two ways, when Git merged it
         Settling& getSettling() { return mSettling; }
         // Has the scene be as one side has it for each of those, or stay as it is now. Those that can't be are left, and

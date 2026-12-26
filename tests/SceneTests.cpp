@@ -3,6 +3,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <engine/Game.h>
@@ -73,6 +74,18 @@ namespace
         bool mPopNext = false;
     };
 
+    class FileScene : public engine::Scene
+    {
+    public:
+        explicit FileScene(std::string file) : mFile(std::move(file)) {}
+
+        std::string getFile() const override { return mFile; }
+        void setFile(const std::string& file) override { mFile = file; }
+
+    private:
+        std::string mFile;
+    };
+
     struct Fixture
     {
         engine::Game game;
@@ -105,6 +118,34 @@ namespace
     };
 
     using Log = std::vector<std::string>;
+}
+
+TEST_CASE("A game can be started with any scene file")
+{
+    Fixture fixture;
+    fixture.add("title");
+    fixture.scenes.switchTo("title");
+    CHECK_FALSE(fixture.scenes.startWith("assets/new.scene")); // As none come from files
+    REQUIRE(fixture.scenes.add<FileScene>("cave", "assets/cave.scene") != nullptr);
+    const FileScene* pYard = fixture.scenes.add<FileScene>("yard", "assets/yard.scene");
+
+    SUBCASE("the scene that's made from it")
+    {
+        CHECK(fixture.scenes.startWith("assets/yard.scene"));
+        fixture.step(0.02);
+        CHECK(fixture.scenes.getCurrent() == pYard);
+        CHECK(pYard->getFile() == "assets/yard.scene");
+        CHECK(fixture.take().empty()); // The title was never there
+    }
+    SUBCASE("one that nothing is made from, in place of what it was going to start with")
+    {
+        fixture.scenes.switchTo("cave");
+        CHECK(fixture.scenes.startWith("assets/new.scene"));
+        fixture.step(0.02);
+        CHECK(fixture.scenes.getCurrent()->getName() == "cave");
+        CHECK(fixture.scenes.getCurrent()->getFile() == "assets/new.scene");
+        CHECK(pYard->getFile() == "assets/yard.scene");
+    }
 }
 
 TEST_CASE("A global scene is there before the first and goes on under those on top")

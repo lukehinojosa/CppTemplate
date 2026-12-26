@@ -123,7 +123,6 @@ namespace editor
             {
                 return;
             }
-            facts.hasFrames = true;
             for (int i = 0; i < sheet.getMotionCount(); i++)
             {
                 const engine::SpriteSheet::Motion& motion = sheet.getMotion(i);
@@ -132,7 +131,7 @@ namespace editor
                 {
                     seconds += sheet.getFrame(frame).seconds;
                 }
-                facts.moves.push_back({ motion.name, (int)motion.frames.size(), seconds });
+                facts.moves.push_back({ .name = motion.from, .frames = (int)motion.frames.size(), .seconds = seconds, .from = motion.from, .goesRound = engine::seemsToGoRound(motion.from) });
             }
             CORE_ASSERT(!facts.moves.empty());
         }
@@ -184,6 +183,11 @@ namespace editor
                 facts.frameWidth = 0; // It says what its frames are itself
                 facts.frameHeight = 0;
                 readMoves(path, facts);
+                facts.hasFrames = !facts.moves.empty();
+            }
+            else if (facts.sort == sort && engine::FileChoices::read(path).isCut())
+            {
+                readMoves(path, facts);
             }
         }
         else if (sort == Sort::SOUND)
@@ -224,6 +228,21 @@ namespace editor
         facts.isOnlyMoves = facts.surfaces.size() == 1 && facts.surfaces.front().name == ONLY_MOVES;
         CORE_ASSERT(facts.size.y >= 0.0f);
         return facts;
+    }
+
+    int FileFacts::findShownHeight(const engine::FileChoices& choices) const
+    {
+        const bool isCut = choices.isCut() && !hasFrames;
+        CORE_ASSERT(height >= 0);
+        return isCut ? std::min(choices.frameHeight, height) : height;
+    }
+
+    float FileFacts::findTall(const engine::FileChoices& choices) const
+    {
+        const float usual = engine::SpriteSheet::guessPixelsPerMetre(!choices.isSmooth.value_or(!isPixelArt));
+        const float pixels = choices.pixelsPerMetre > 0.0f ? choices.pixelsPerMetre : usual;
+        CORE_ASSERT(pixels > 0.0f);
+        return sort == Sort::MODEL ? size.y * choices.scale : (float)findShownHeight(choices) / pixels;
     }
 
     std::vector<FileFacts::Move> FileFacts::listMoves(const engine::FileChoices& choices) const

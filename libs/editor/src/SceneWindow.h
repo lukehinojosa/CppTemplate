@@ -38,6 +38,7 @@ namespace editor
         engine::Vector3 findGround() const;
         // The same along any line, passing over a file that's being dragged in
         engine::Vector3 findGround(const engine::Ray& ray) const;
+        [[nodiscard]] bool is2D() const { return mCamera.is2D(); }
 
     private:
         friend struct EditorTester;
@@ -93,6 +94,8 @@ namespace editor
         void drawMarks(Overlay& overlay);
         // Each scene has a place of its own that it was last seen from
         void followScene();
+        // Where a line meets what's across and up from the middle of the world, which flat games are on
+        static engine::Vector3 findOnFlat(const engine::Ray& ray);
         void render(const objects::World& world, const Edits& edits);
 
         // In SceneMouse.cpp

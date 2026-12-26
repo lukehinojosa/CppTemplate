@@ -17,7 +17,9 @@
 #include <engine/FileChoices.h>
 #include <engine/Storage.h>
 #include <engine/Texture.h>
+#include <objects/Body.h>
 #include <objects/Character.h>
+#include <objects/Sprite.h>
 
 #include "../libs/editor/src/Files.h"
 #include "AsepriteWriter.h"
@@ -319,6 +321,79 @@ TEST_CASE("the Import window changes what's chosen as soon as it's clicked")
         tester.frame();
     }
     CHECK(tester.editor.find("Import")->isOpen());
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("a drawing that's put in a scene stands there, moves and is solid without anything being set")
+{
+    const OutsideCleaner cleaner;
+    core::resetFailedAsserts();
+    editor::EditorTester tester;
+    drawHero(findOutside("hero.aseprite"), 200);
+    drawHero(findOutside("button.aseprite"), 200);
+    const std::string hero = tester.ask("asset import", { { "file", findOutside("hero.aseprite") }, { "folder", TEST_ASSETS } }).getText();
+    const std::string button = tester.ask("asset import", { { "file", findOutside("button.aseprite") }, { "folder", TEST_ASSETS } }).getText();
+    settle(tester.editor, hero);
+    settle(tester.editor, button);
+    CHECK(tester.ask("asset choose", { { "path", hero } }).get("body").getText() == "walks");
+    CHECK(tester.ask("asset choose", { { "path", hero }, { "height", 2.0 } }).get("height").getNumber() == doctest::Approx(2.0));
+    CHECK(FileChoices::read(hero).pixelsPerMetre == doctest::Approx(4.0f));
+    CHECK(tester.ask("asset animation", { { "path", hero }, { "move", "walk" }, { "name", "idle" }, { "marks", "step 0.1" } }).get("name").getText() == "idle");
+    CHECK_FALSE(tester.tryTo("asset surface", { { "path", hero } }).isOk());
+
+    REQUIRE(tester.ask("scene new", { { "name", "editor_test_yard" }, { "flat", true } }).getText() == "assets/editor_test_yard.scene");
+    editor::Edits& edits = tester.editor.getEdits();
+    const core::Result<objects::Id> side = edits.addFile(hero, {}, objects::World::AT_END, engine::Vector3{ 1.0f, 0.0f, 0.0f });
+    REQUIRE(side.isOk());
+    const objects::GameObject* pHero = edits.find(side.getValue());
+    REQUIRE(pHero->get<objects::Sprite>() != nullptr);
+    CHECK(pHero->get<objects::Sprite>()->move == "idle");
+    REQUIRE(pHero->get<objects::Character>() != nullptr);
+    CHECK(pHero->get<objects::Character>()->seenFrom == objects::SeenFrom::SIDE);
+    CHECK(pHero->get<objects::Character>()->height == doctest::Approx(1.5f));
+    CHECK(pHero->getPosition().y == doctest::Approx(0.0f));
+    REQUIRE(tester.ask("asset choose", { { "path", hero }, { "view", "top-down" }, { "body", "moves" } }).get("body").getText() == "moves");
+    const core::Result<objects::Id> above = edits.addFile(hero);
+    REQUIRE(above.isOk());
+    CHECK(edits.find(above.getValue())->get<objects::Sprite>()->isByFoot);
+    CHECK(edits.find(above.getValue())->get<objects::Body>()->seenFrom == objects::SeenFrom::ABOVE);
+    CHECK(edits.addComponent({ above.getValue() }, "Character").isOk());
+    CHECK(edits.find(above.getValue())->get<objects::Character>()->seenFrom == objects::SeenFrom::ABOVE);
+    CHECK(editor::makeStart(button)->components.front() == "Picture"); // As it's for a menu
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("a picture that's cut into rows has a move for each")
+{
+    const OutsideCleaner cleaner;
+    core::resetFailedAsserts();
+    editor::EditorTester tester;
+    engine::Image picture(32, 32, engine::BLANK);
+    for (int i = 0; i < 4; i++)
+    {
+        picture.paste(engine::Image(8, 8, engine::WHITE), i % 2 * 16 + 4, i / 2 * 16 + 4);
+    }
+    std::filesystem::create_directories(OUTSIDE);
+    REQUIRE(picture.save(findOutside("slime.png")));
+    const std::string made = tester.ask("asset import", { { "file", findOutside("slime.png") }, { "folder", TEST_ASSETS } }).getText();
+    settle(tester.editor, made);
+    tester.ask("asset choose", { { "path", made }, { "frames", "16x16" }, { "rows", true } });
+    settle(tester.editor, made);
+    for (int i = 0; i < 500 && !tester.editor.getImporter().isKnown(made); i++)
+    {
+        tester.editor.getImporter().update(1.0f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    const Data moves = tester.ask("asset animation", { { "path", made } });
+    REQUIRE(moves.getCount() == 2);
+    CHECK(moves.at(1).get("name").getText() == "row 2");
+    CHECK(tester.ask("asset animation", { { "path", made }, { "move", "row 2" }, { "name", "jump" }, { "round", false } }).get("name").getText() == "jump");
+    tester.editor.reviewImports({ made });
+    for (int i = 0; i < 4; i++)
+    {
+        tester.editor.find("Import")->onUpdate(0.1f);
+        tester.frame();
+    }
     CHECK(core::getNumFailedAsserts() == 0);
 }
 

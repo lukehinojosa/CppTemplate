@@ -18,6 +18,7 @@ namespace editor
     namespace
     {
         constexpr const char* SOUND = "it";
+        constexpr float REST = 0.7f; // Seconds between one time and the next, for what doesn't go round
 
         // Squares behind whatever can be seen through
         void drawSquares(ImVec2 from, ImVec2 size)
@@ -73,6 +74,7 @@ namespace editor
     {
         CORE_ASSERT(!path.empty() && !file.empty());
         mSeconds += mIsPaused ? 0.0 : (double)dt;
+        mClock += (double)dt;
         if (!engine::isWindowOpen()) // As in a test
         {
             return;
@@ -98,6 +100,7 @@ namespace editor
         {
             update(*pModel, dt);
         }
+        goRound();
         if (mpWorld != nullptr && mFramesLeft > 0 && mSize.x >= 1.0f && mSize.y >= 1.0f)
         {
             drawModel();
@@ -148,10 +151,23 @@ namespace editor
         CORE_ASSERT(mpWorld->getCount() == 1);
     }
 
+    void ImportPreview::goRound()
+    {
+        if (!mIsDrawn || mSheet.getMotionCount() == 0)
+        {
+            return;
+        }
+        const int motion = std::max(0, findMotion(mMove));
+        const double length = (double)mSheet.getSeconds(motion);
+        const double whole = length + (mSheet.getMotion(motion).goesRound ? 0.0 : (double)REST);
+        mMove = mSheet.getMotion(motion).from;
+        mSeconds = !mIsPaused && whole > 0.0 ? std::fmod(mSeconds, whole) : mSeconds;
+        CORE_ASSERT(mSeconds >= 0.0);
+    }
+
     void ImportPreview::update(const engine::Model& model, float dt)
     {
         CORE_ASSERT(mpWorld != nullptr);
-        constexpr float REST = 0.7f; // Seconds between one time and the next, for what doesn't go round
         const engine::Skeleton& skeleton = model.getSkeleton();
         const int count = skeleton.getAnimationCount();
         objects::Model* pShown = mpWorld->list().front()->get<objects::Model>();
@@ -277,26 +293,24 @@ namespace editor
         CORE_ASSERT(mFramesLeft >= 0);
     }
 
+    int ImportPreview::findMotion(const std::string& from) const
+    {
+        int found = -1;
+        for (int i = 0; i < mSheet.getMotionCount() && found < 0; i++)
+        {
+            found = mSheet.getMotion(i).from == from ? i : -1;
+        }
+        CORE_ASSERT(found < mSheet.getMotionCount());
+        return found;
+    }
+
     int ImportPreview::findFrame(int motion, double seconds) const
     {
-        const std::vector<int>& frames = mSheet.getMotion(motion).frames;
-        double whole = 0.0;
-        CORE_ASSERT(!frames.empty());
-        for (const int frame : frames)
-        {
-            whole += (double)mSheet.getFrame(frame).seconds;
-        }
-        double left = whole > 0.0 ? std::fmod(seconds, whole) : 0.0;
-        for (const int frame : frames)
-        {
-            left -= (double)mSheet.getFrame(frame).seconds;
-            if (left < 0.0)
-            {
-                return frame;
-            }
-        }
-        CORE_ASSERT(left < 1.0e-3);
-        return frames.back();
+        const engine::SpriteSheet::Motion& played = mSheet.getMotion(motion);
+        CORE_ASSERT(!played.frames.empty());
+        const double length = (double)mSheet.getSeconds(motion);
+        const bool isOver = !played.goesRound && seconds >= length;
+        return isOver ? played.frames.back() : played.frames[mSheet.findStep(motion, (float)(length > 0.0 ? std::fmod(seconds, length) : 0.0))];
     }
 
     void ImportPreview::drawFrame(ImVec2 from, ImVec2 size, int frame) const
@@ -323,7 +337,7 @@ namespace editor
         {
             return;
         }
-        const int motion = std::max(0, mSheet.findMotion(mMove));
+        const int motion = std::max(0, findMotion(mMove));
         CORE_ASSERT(motion < mSheet.getMotionCount());
         drawFrame({ from.x + EDGE, from.y + EDGE }, { std::max(1.0f, size.x - EDGE * 2.0f), std::max(1.0f, size.y - EDGE * 2.0f) }, findFrame(motion, mSeconds));
     }
@@ -353,8 +367,8 @@ namespace editor
         for (std::size_t i = 0; i < facts.moves.size(); i++)
         {
             const FileFacts::Move& move = facts.moves[i];
-            const int motion = mIsDrawn ? mSheet.findMotion(move.name) : -1;
-            const std::string& own = move.from.empty() ? move.name : move.from;
+            const int motion = mIsDrawn ? findMotion(move.from) : -1;
+            const std::string& own = move.from;
             const bool canPlay = motion >= 0 || mpWorld != nullptr;
             const bool isPlaying = mMove.empty() ? i == 0 : mMove == own;
             ImGui::PushID((int)i);
@@ -369,7 +383,7 @@ namespace editor
             ImGui::GetWindowDrawList()->AddRectFilled(from, { from.x + wide, from.y + high }, ImGui::GetColorU32(isLit ? ImGuiCol_Header : ImGuiCol_FrameBg), 4.0f);
             if (motion >= 0)
             {
-                drawFrame({ from.x + 4.0f, from.y + 4.0f }, { wide - 8.0f, SIZE - 6.0f }, findFrame(motion, mSeconds));
+                drawFrame({ from.x + 4.0f, from.y + 4.0f }, { wide - 8.0f, SIZE - 6.0f }, findFrame(motion, mClock));
             }
             const float text = from.y + high - ImGui::GetTextLineHeight() * 2.0f - 4.0f;
             const std::string length = move.frames > 0 ? std::to_string(move.frames) + (move.frames == 1 ? " frame" : " frames") : engine::format("%.1f s", (double)move.seconds);
@@ -417,8 +431,8 @@ namespace editor
         constexpr float TURN = 0.01f; // Radians for each pixel
         constexpr float NEAR = 4.0f; // Pixels that a press can wander
         const bool isModel = mSort == FileFacts::Sort::MODEL;
-        const bool hasMoves = facts.moves.size() > 1 || (facts.moves.size() == 1 && (isModel || facts.moves.front().name != "all"));
-        const float time = isModel ? ImGui::GetFrameHeightWithSpacing() : 0.0f;
+        const bool hasMoves = !facts.moves.empty();
+        const float time = hasMoves ? ImGui::GetFrameHeightWithSpacing() : 0.0f;
         const float strip = hasMoves ? (isModel ? 0.0f : 58.0f) + ImGui::GetTextLineHeight() * 2.0f + 28.0f + time : 0.0f;
         const ImVec2 room = { std::max(40.0f, size.x), std::max(40.0f, size.y - strip) };
         const ImVec2 from = ImGui::GetCursorScreenPos();
@@ -457,7 +471,7 @@ namespace editor
         {
             drawSprite(from, room);
         }
-        if (hasMoves && isModel)
+        if (hasMoves)
         {
             drawTime(facts);
         }

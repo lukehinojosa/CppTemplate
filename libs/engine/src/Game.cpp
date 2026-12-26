@@ -44,6 +44,23 @@ namespace engine
             const float density = pixelDensity();
             return { std::max(1.0f, std::round(page.x * density)), std::max(1.0f, std::round(page.y * density)) };
         }
+
+        // A flat one also sees what's behind it, so that it doesn't matter how near it is
+        View makeCameraView(const Camera3D& camera, Rectangle area)
+        {
+            if (camera.projection != Projection::ORTHOGRAPHIC)
+            {
+                return makeView(camera, area);
+            }
+            const double nearest = rlGetCullDistanceNear();
+            const double furthest = rlGetCullDistanceFar();
+            CORE_ASSERT(furthest > 0.0);
+            rlSetClipPlanes(-furthest, furthest);
+            const View view = makeView(camera, area);
+            rlSetClipPlanes(nearest, furthest);
+            CORE_ASSERT(rlGetCullDistanceNear() == nearest);
+            return view;
+        }
     }
 
     Game::Game(GameConfig config) : mConfig(std::move(config))
@@ -732,7 +749,7 @@ namespace engine
     {
         ClearBackground(mConfig.clearColor);
         mViews.clear();
-        (void)mViews.push(makeView(mCamera, getWindowArea())); // Always fits, as the list was just emptied
+        (void)mViews.push(makeCameraView(mCamera, getWindowArea())); // Always fits, as the list was just emptied
         mScenes.arrangeViews(mViews);
         onArrangeViews(mViews);
         drawWindowViews();
@@ -855,7 +872,7 @@ namespace engine
     View Game::getMainView() const
     {
         CORE_ASSERT(IsWindowReady());
-        return mHeadset.isShown() ? View{} : makeView(mCamera, getWindowArea());
+        return mHeadset.isShown() ? View{} : makeCameraView(mCamera, getWindowArea());
     }
 
     View Game::getWholeView() const
@@ -1024,7 +1041,7 @@ namespace engine
         CORE_ASSERT(!mIsDrawingView);
         CORE_ASSERT(view.area.width > 0.0f && view.area.height > 0.0f);
         mIsDrawingView = true;
-        Color background = mConfig.clearColor;
+        Color background = mBackground.value_or(mConfig.clearColor);
         background.a = isEye ? 255 : background.a;
         mView = pUpscaling != nullptr ? pUpscaling->begin(view) : view;
         beginView(mView, background);

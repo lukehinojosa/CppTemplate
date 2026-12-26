@@ -125,7 +125,9 @@ namespace editor
         }
         Shot& shot = mShots.front();
         const objects::World* pWorld = getEdits().getWorld();
-        const bool isDrawn = pWorld != nullptr && mpShotRenderer->draw(*pWorld, { .camera = shot.camera, .width = shot.width, .height = shot.height, .hasGrid = shot.hasGrid, .isInStudio = mScene.isPrefab() && !mPlayer.isPlaying(), .part = shot.part });
+        const engine::Vector3 forward = shot.camera.target - shot.camera.position;
+        const bool is2D = shot.camera.projection == engine::Projection::ORTHOGRAPHIC && forward.z < -0.999f * length(forward);
+        const bool isDrawn = pWorld != nullptr && mpShotRenderer->draw(*pWorld, { .camera = shot.camera, .width = shot.width, .height = shot.height, .hasGrid = shot.hasGrid, .is2D = is2D, .isInStudio = mScene.isPrefab() && !mPlayer.isPlaying(), .part = shot.part });
         shot.framesLeft--;
         if (isDrawn && shot.framesLeft > 0)
         {

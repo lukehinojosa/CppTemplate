@@ -7,6 +7,8 @@
 #include <engine/Frustum.h>
 #include <engine/Lighting.h>
 #include <engine/Loader.h>
+#include <engine/SpritePainter.h>
+#include <engine/SpriteSheet.h>
 #include <engine/Tools.h>
 
 #include "objects/EventHistory.h"
@@ -320,6 +322,7 @@ namespace objects
         };
         forEach(look);
         std::stable_sort(all.begin(), all.end(), [](const Met& a, const Met& b) { return a.hit.distance < b.hit.distance; });
+        sortSprites(all, normalize(ray.direction));
         CORE_ASSERT(all.size() <= mObjects.size());
         return all;
     }
@@ -335,6 +338,7 @@ namespace objects
             }
         };
         forAll(show);
+        drawSprites(drawing);
         drawPlacedCanvases(drawing);
     }
 
@@ -376,6 +380,8 @@ namespace objects
         mpPlainTheme.reset();
         mModels.clear();
         mMeshes.clear();
+        mSheets.clear();
+        mpPainter->unload();
         CORE_ASSERT(mObjects.empty());
     }
 

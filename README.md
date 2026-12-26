@@ -334,9 +334,10 @@ getScenes().switchTo("yard");
 | --- | --- |
 | `Shape` | A box, ball, cylinder, cone or plane, with a colour, roughness and glow |
 | `Model` | A `.glb` or `.obj` file, read once however many show it, and [which of its moves](#bringing-in-art-and-sound) it does |
+| `Sprite` | A picture or a drawing that stands in the scene, with its moves; see [2D games](#in-scenes) |
 | `Light` | A bulb, spot, panel, tube or the sun |
 | `Sky` | Light from all around, the sky itself, and haze |
-| `Camera` | What the game sees from, being the first one that's on |
+| `Camera` | What the game sees from, being the first one that's on. `flat` is for 2D games, where `height` is how much of the world it sees. |
 | `Body` | Something physics moves, that stays still, or that's carried by its object. As a trigger it's solid to nothing. Its `echo` says what it's made of to sound. |
 | `Character` | Someone who walks, jumps, climbs steps and rides lifts, as a script beside it asks with `walk()` and `jump()` |
 | `Level` | A place [made in Blender](#levels), with its solid walls, lights and echoes |
@@ -630,6 +631,17 @@ creatures2d::drawCreature(lizard, look);
 - **Characters:** `SpriteSheet` loads [Aseprite](https://www.aseprite.org) files as they're saved, `assets/hero.aseprite`, with each tag as a move by that name. It also takes Aseprite's exports (JSON with tags), and cuts up a plain picture. Each character has a `SpritePlayer`, and `hasReached()` is for things like footsteps.
 - Seen from above works too: leave out gravity, and use `makeGridMap()` to find ways.
 - `python tools/make_platformer.py` draws the example's pictures and writes its maps. Once you edit them in Tiled, don't run it again, as it would write over them.
+
+### In scenes
+
+Scenes and the editor do all of this too, and 2D and 3D share one kind of scene. Tick **For a 2D game** when making a scene, or press **2D** above the Scene window at any time, then drag pictures in from the Project window. They arrive as [what they were said to be](#bringing-in-art-and-sound): a character walks, a wall is solid, and those that are seen from above don't fall.
+
+- A `Sprite` stands with its foot on its object's place. `layer` puts it over others, and `byFoot` has those further down be in front, for things seen from above. In a 3D place, `facesPlayer` and `lit` have a flat drawing stand among the rest, turned to whoever looks and lit by the same lamps.
+- `move` is what it does at first. A link can have it `play` another, and it tells `Finished` and `Reached` as a `Model` does.
+- `seenFrom` on a `Body` or a `Character` makes it flat. From the `side` it falls, tips over and never leaves the picture. From `above` it doesn't fall, and drag slows what's pushed. It's still solid from front to back, by `depth`, so it can bump into 3D things as well.
+- Colours are just as they were painted while the camera is flat, with `background` behind everything.
+
+In code it's a component like any other: `getObject().get<objects::Sprite>()->play("jump")`. Tilemaps aren't in scenes yet, and neither are 2D lights.
 
 ## Fonts
 
@@ -973,7 +985,7 @@ On a computer, saving a file shows the change in the running game: models, level
 - **Event System**, beside the Scene window, has [the links between events and actions](#links) as a flow chart, and they're made and changed there by dragging. While the game plays it shows what happens, and why something didn't.
 - **Values**, in the Windows menu, has everything that's [published by name](#named-values): what it is while the game plays, what's saved, and which object it's from. What's saved can be forgotten there once the game has stopped, so it starts as it would for a new player.
 - Ctrl+Z and Ctrl+Y undo and redo everything done to a scene, however it was done.
-- Play starts with the scene as it is, saved or not. The same windows then show the game's own objects, and what's changed there is gone when it stops, unless you keep it.
+- Play starts with the open scene as it is, saved or not, even one the game's code doesn't know of yet. **Play > Play From the Start** starts where players do. The same windows then show the game's own objects, and what's changed there is gone when it stops, unless you keep it.
 - **Play Changes** lists what you changed by hand while the game played, and nothing of what the game did itself. Once it has stopped, **Keep** puts one in the scene, and Ctrl+Z takes it out again. The button beside Play says how many there are, and opens it. Only one part of where something is counts if only that was changed, so a crate moved sideways as it falls stays as high as it was in the scene. The order of an object's components isn't listed, and neither is what was changed in Values. The next Play starts a new list.
 - Changes that aren't saved are copied to `.editor/unsaved` every few seconds, and are there again if the editor crashes. It asks before giving them up, and commands need `--discard`.
 
@@ -985,6 +997,7 @@ On a computer, saving a file shows the change in the running game: models, level
 | Wheel, or Alt and the right button | Nearer and further |
 | F, or a double click in the Hierarchy | Goes to what's chosen |
 | The compass in the corner | Looks along one of its ends. Its middle makes the view flat, as on a map. |
+| 2, or the button that says so | Straight from the front, for 2D games. The mouse then only slides and zooms, and things only move across and up. |
 | Click | Chooses what's there, and clicking again what's behind it. Ctrl and Shift choose more, and dragging chooses everything in a box. |
 | W, E, R and Q | Handles to move, turn or stretch what's chosen, or none |
 | X | Has the handles lie the way the object does, or the world |
@@ -995,7 +1008,7 @@ On a computer, saving a file shows the change in the running game: models, level
 
 **Files** are what's in a project's `assets/`, with small pictures of its models, pictures, scenes and prefabs.
 
-- Drag a model, a sound or a prefab into the Scene window to put it on the ground there, into the Hierarchy to put it inside something, or onto a value in the Inspector that takes such a file.
+- Drag a model, a picture, a sound or a prefab into the Scene window to put it on the ground there, into the Hierarchy to put it inside something, or onto a value in the Inspector that takes such a file.
 - Drag files in from other programs to [bring them into the project](#bringing-in-art-and-sound).
 - Files that are moved or renamed there are changed in the scenes and prefabs that name them. Code that names them isn't, so it says where that is. **Say what uses it**, with a right click, lists every place.
 - Deleted files go to `.editor/trash`. It asks first when something still uses them.
@@ -1126,9 +1139,9 @@ Drop a file on the editor from wherever you work on it: Aseprite's `.aseprite`, 
 
 The **Import** window then shows it as it will look, with its moves playing or from any side, and a guess at the rest. Every guess can be changed there, at once or months later: right click the file in the Project window and choose **What it is**. With several files the arrows go through them, and **Same for All** has the others of its sort be the same thing.
 
-- **What it is**, such as a character, something to use, part of the surroundings or part of a menu. Hold Ctrl for several. It decides what a model gets when it's put in a scene: a character can walk, and surroundings are something to bump into.
-- **Where it will be seen**, such as from the side or from above. It's kept with the file, and doesn't change how it looks.
-- **Pictures** made of few colours keep their pixels crisp, and others are smoothed. Tags in Aseprite are moves. A plain picture with frames side by side is cut into them.
+- **What it is**, such as a character, something to use, part of the surroundings or part of a menu. Hold Ctrl for several. It decides what it gets when it's put in a scene: a character can walk, and surroundings are something to bump into.
+- **Where it will be seen**, such as from the side or from above. It decides how a drawing stands in a scene: from the side it falls and stands on floors, from above it doesn't, and in 2.5D it turns to whoever looks.
+- **Pictures** made of few colours keep their pixels crisp, and others are smoothed. Tags in Aseprite are moves. A plain picture with frames side by side is cut into them, and each of its rows can be a move. How tall it is goes by how many pixels make a metre, and new ones take that from those that are there.
 - **Models** stand as tall as you say. One made in centimetres is noticed.
 - **Sounds** that are quiet are made louder.
 
@@ -1140,12 +1153,12 @@ What's chosen goes in a small file beside it, `hero.aseprite.import`, which the 
 
 **Surfaces.** Press one on the model, or find it in the list under **Surfaces**. It can have another colour, any picture in the project, bumps, and be rougher, shinier, metal or glowing. **Holes** are for leaves and fences, and **Crisp pixels** for pixel art. The model shows it as you drag, and everything in the scene that uses the file follows. Nothing is done to the file itself, so saving it again keeps what you changed, by the names its surfaces have in there. **As in the File** takes it back.
 
-**Moves** are its animations. Play one, stop it anywhere, and call it what you like: `walk` says more than `Take 001`, and scenes go by that name. Choose whether it goes again and again or once, and how fast. **Mark This Moment** puts a mark in it, such as `footstep` where a foot comes down, for a [link](#links) to play a sound at.
+**Moves** are the animations of a model or a drawing. Play one, stop it anywhere, and call it what you like: `walk` says more than `Take 001`, and scenes go by that name. Choose whether it goes again and again or once, and how fast. **Mark This Moment** puts a mark in it, such as `footstep` where a foot comes down, for a [link](#links) to play a sound at.
 
 - **Moves from Another File** has it do what another model does, such as from a library of them. The bones have to go by the same names, but not be the same size or stand the same way. What Mixamo, Blender and Unreal call the arms, legs and hips of a person counts as the same.
 - A file with only moves is shown as a stick figure, with **Give These Moves to...** under it. One called `person@walk.fbx` gives them to the `person` beside it by itself.
 
-In a scene, `move` on a **Model** says what it does at first: it stands about if it has a move called `idle`. A link can have it `play` another, and it tells `Finished` when one that goes once is done and `Reached` at each mark. In code that's `getObject().get<objects::Model>()->play("wave")`.
+In a scene, `move` on a **Model** or a **Sprite** says what it does at first: it stands about if it has a move called `idle`. A link can have it `play` another, and it tells `Finished` when one that goes once is done and `Reached` at each mark. In code that's `getObject().get<objects::Model>()->play("wave")`.
 
 **Players** get `.aseprite` files as they are, with their hidden layers, but not `.blend` and `.fbx` files.
 
@@ -1182,8 +1195,9 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `settings list` has everything the game starts with, and `settings set graphics.quality medium` changes one. `component new DoorBell` writes a new component, and `package make web` a package.
 - `search find lamp` lists the commands, objects and files that [fit](#searching), the best first. `--kind object` has only those, and `--count 50` more of them.
 - `window float Console` takes a window out, and `--left 2000 --top 100 --width 900 --height 600` says where to, in pixels from the editor's corner. `window list` says which are outside.
-- `asset import hero.aseprite --as character --view side` [brings a file in](#bringing-in-art-and-sound) and says what was made of it, once it's ready. `asset choose assets/hero.aseprite` tells what's chosen about it, and changes what's named, such as `--smooth no` or `--height 1.8`. `asset review` shows it in the Import window, `asset follow` and `asset unfollow` are about its original, and `asset prepare` has Blender do its part again.
-- `asset surface assets/chest.glb wood --color #a06030 --rough 0.8` changes [a surface of a model](#bringing-in-art-and-sound), and `asset animation assets/person.glb "Take 001" --name walk --marks "footstep 0.2, footstep 0.7"` one of its moves. With only the file they list them. `asset animation assets/person.glb --from assets/dance.fbx` has it do another's moves as well, and `--without` no longer.
+- `asset import hero.aseprite --as character --view side` [brings a file in](#bringing-in-art-and-sound) and says what was made of it, once it's ready. `asset choose assets/hero.aseprite` tells what's chosen about it, and changes what's named, such as `--smooth no`, `--height 1.8`, or `--frames 16x24 --rows` to cut a picture. `asset review` shows it in the Import window, `asset follow` and `asset unfollow` are about its original, and `asset prepare` has Blender do its part again.
+- `asset surface assets/chest.glb wood --color #a06030 --rough 0.8` changes [a surface of a model](#bringing-in-art-and-sound), and `asset animation assets/person.glb "Take 001" --name walk --marks "footstep 0.2, footstep 0.7"` one of its moves, or of a drawing's. With only the file they list them. `asset animation assets/person.glb --from assets/dance.fbx` has it do another's moves as well, and `--without` no longer.
+- `scene new cave --flat` makes a scene for [a 2D game](#in-scenes), and `view 2d` has the Scene window look straight from the front, or no longer.
 - `asset place assets/crate.prefab` puts a file in the scene, and `asset rename` and `asset move` keep what names it right. `prefab make Lamp assets` makes a prefab of an object, and `prefab changes Lamp` says what one has changed.
 - `scene diff` says what changed in each scene since the last commit, such as `Barn/Lamp Light.intensity: 2.0 to 4.0`, or in one: `scene diff examples/yard/assets/yard.scene`. A commit or another file after that is what to compare with. It needs no editor. `scene conflicts` and `scene settle 2 there` settle what [two people changed](#working-together).
 - `play changes` lists what was changed by hand while the game played, and once it has stopped `play keep 2`, `play keep 1,3` or `play keep all` puts that in the scene. `play forget` takes changes off the list.

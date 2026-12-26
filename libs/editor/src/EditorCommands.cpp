@@ -78,14 +78,14 @@ namespace editor
         return data;
     }
 
-    void Editor::startPlaying()
+    void Editor::startPlaying(bool isWhole)
     {
         if (mPlayer.isPlaying())
         {
             return;
         }
         prepareToPlay();
-        mPlayer.start();
+        mPlayer.start(isWhole || !mScene.isOpen() || mScene.isPrefab() ? std::string() : mScene.getPath());
         CORE_ASSERT(mPlayer.isPlaying());
     }
 
@@ -134,7 +134,7 @@ namespace editor
         const auto isPlaying = [this]() { return mPlayer.isPlaying(); };
         const auto start = [this](const core::Data& given) -> Outcome
         {
-            startPlaying();
+            startPlaying(given.get("whole").getFlag());
             mPlayer.setPaused(given.get("paused").getFlag(mPlayer.isPaused()));
             return core::Data(getName(mPlayer.getState()));
         };
@@ -157,9 +157,9 @@ namespace editor
             return core::Data(getName(mPlayer.getState()));
         };
         mCommands.add({ .name = "play start",
-                        .help = "Starts the game",
+                        .help = "Plays the open scene, as Play does, or the whole game",
                         .run = start,
-                        .arguments = { { "paused", "whether to hold it after its first frame", false, Argument::Kind::FLAG } },
+                        .arguments = { { "paused", "whether to hold it after its first frame", false, Argument::Kind::FLAG }, { "whole", "whether to start as players do, whichever scene is open", false, Argument::Kind::FLAG } },
                         .finish = finishStart,
                         .canRun = canPlay });
         mCommands.add({ .name = "play stop", .help = "Stops the game, or lets go of the one it's connected to, which carries on by itself", .run = stop, .canRun = isPlaying });
@@ -171,6 +171,12 @@ namespace editor
                         .worksInGame = true,
                         .canRun = canPlay,
                         .isOn = isPlaying });
+        const auto startWhole = [this](const core::Data&) -> Outcome
+        {
+            startPlaying(true);
+            return core::Data(getName(mPlayer.getState()));
+        };
+        mCommands.add({ .name = "play whole", .help = "Starts the game as players do, whichever scene is open", .run = startWhole, .menu = "Play/Play From the Start", .finish = finishStart, .canRun = [this]() { return !mPlayer.isPlaying() && mCode.isLoaded(); } });
         addPauseCommands();
         addRewindCommands();
         addConnectCommands();

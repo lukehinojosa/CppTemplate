@@ -29,7 +29,7 @@ cbuffer Uniforms : register(b0, space3)
     int hasSolids;
     int hasClouds;
     float blurNearest;
-    float blurPad;
+    int isExact; // Colours aren't eased towards white
     float2 blurPads;
 #include "eye_values.hlsli"
     float4x4 toBefore;
@@ -144,7 +144,7 @@ float4 main(PictureVertex input) : SV_Target0
     {
         light = 0.18 * pow(light / 0.18, contrast);
     }
-    shown = toScreen(fitBrightness(light));
+    shown = toScreen(isExact != 0 ? min(light, 1.0) : fitBrightness(light));
     // A little noise also hides the steps in smooth skies
     const float noise = scatter(input.clipPosition.xy + seed * 5.588238) - 0.5;
     shown += noise * (1.0 / 255.0 + grain * 0.12 * (1.0 - 0.6 * gray / (gray + 0.3)));

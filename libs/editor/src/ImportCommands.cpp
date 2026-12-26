@@ -77,8 +77,40 @@ namespace editor
             return isSize || text == "none";
         }
 
+        core::Result<bool> changeSize(const core::Data& given, const FileFacts* pFacts, FileChoices& choices)
+        {
+            using Changed = core::Result<bool>;
+            const float height = (float)given.get("height").getNumber();
+            const float pixels = (float)given.get("pixels").getNumber((double)choices.pixelsPerMetre);
+            if ((given.has("height") && height <= 0.0f) || (given.has("pixels") && pixels <= 0.0f))
+            {
+                return Changed::failure("its size has to be more than nothing");
+            }
+            choices.pixelsPerMetre = pixels;
+            if (!given.has("height"))
+            {
+                return true;
+            }
+            const float tall = pFacts != nullptr ? pFacts->findTall(choices) : 0.0f;
+            if (tall <= 0.0f)
+            {
+                return Changed::failure("how tall it is isn't known yet, so there's nothing to go by");
+            }
+            if (pFacts->sort == FileFacts::Sort::MODEL)
+            {
+                choices.scale = height / pFacts->size.y;
+            }
+            else
+            {
+                choices.pixelsPerMetre = (float)pFacts->findShownHeight(choices) / height;
+            }
+            CORE_ASSERT(choices.scale > 0.0f);
+            CORE_ASSERT(choices.pixelsPerMetre >= 0.0f);
+            return true;
+        }
+
         // Changes those that it's given
-        core::Result<bool> change(const core::Data& given, const FileFacts* pFacts, FileChoices& choices)
+        core::Result<bool> change(const core::Data& given, const std::string& path, const FileFacts* pFacts, FileChoices& choices)
         {
             using Changed = core::Result<bool>;
             if (given.has("as"))
@@ -89,7 +121,7 @@ namespace editor
                     return Changed::failure(kinds.getError());
                 }
                 choices.kinds = kinds.getValue();
-                choices.body = pFacts != nullptr ? guessBody(*pFacts, choices.kinds) : choices.body;
+                choices.body = pFacts != nullptr ? guessBody(*pFacts, choices.kinds, path) : choices.body;
             }
             for (const bool isView : { true, false })
             {
@@ -110,16 +142,10 @@ namespace editor
             {
                 return Changed::failure("frames have to be like 16x20, or none");
             }
+            choices.isByRow = given.get("rows").getFlag(choices.isByRow);
             choices.framesPerSecond = std::clamp((float)given.get("speed").getNumber((double)choices.framesPerSecond), 0.1f, 240.0f);
             choices.loudness = std::clamp((float)given.get("loudness").getNumber((double)choices.loudness), 0.0f, 100.0f);
-            const float height = (float)given.get("height").getNumber();
-            if (given.has("height") && (height <= 0.0f || pFacts == nullptr || pFacts->size.y <= 0.0f))
-            {
-                return Changed::failure(height <= 0.0f ? "the height has to be more than nothing" : "how tall it is isn't known yet, so there's nothing to go by");
-            }
-            choices.scale = given.has("height") && pFacts != nullptr ? height / pFacts->size.y : choices.scale;
-            CORE_ASSERT(choices.scale > 0.0f);
-            return true;
+            return changeSize(given, pFacts, choices);
         }
     }
 
@@ -143,9 +169,10 @@ namespace editor
             std::for_each(chosen.begin(), chosen.end(), [&moves](const FileFacts::Move& move) { moves.add(move.name); });
             data.set("moves", std::move(moves));
         }
-        if (pFacts != nullptr && pFacts->sort == FileFacts::Sort::MODEL)
+        const bool isInMenu = std::find(choices.kinds.begin(), choices.kinds.end(), "ui") != choices.kinds.end();
+        if (pFacts != nullptr && (pFacts->sort == FileFacts::Sort::MODEL || (pFacts->sort == FileFacts::Sort::PICTURE && !isInMenu)))
         {
-            data.set("height", std::round((double)(pFacts->size.y * choices.scale) * 1000.0) / 1000.0);
+            data.set("height", std::round((double)pFacts->findTall(choices) * 1000.0) / 1000.0);
             data.set("body", choices.body);
         }
         if (choices.isSmooth.has_value())
@@ -188,7 +215,7 @@ namespace editor
         {
             return Outcome(core::Data(path));
         }
-        if (mImporter.isBusy(path))
+        if (!mImporter.isKnown(path))
         {
             return std::nullopt;
         }
@@ -205,7 +232,7 @@ namespace editor
         }
         const bool isGuess = given.get("again").getFlag();
         FileChoices choices = mImporter.hasChoices(path) && !isGuess ? mImporter.getChoices(path) : mImporter.guess(path);
-        const core::Result<bool> changed = change(given, mImporter.findFacts(path), choices);
+        const core::Result<bool> changed = change(given, path, mImporter.findFacts(path), choices);
         if (!changed.isOk())
         {
             return Outcome::failure(changed.getError());
@@ -275,8 +302,10 @@ namespace editor
                                        { "smooth", "a picture: no keeps its pixels crisp", false, Argument::Kind::FLAG },
                                        { "frames", "a picture: how large each one in it is, such as 16x20, or none", false },
                                        { "speed", "a picture: how many frames a second", false, Argument::Kind::NUMBER },
-                                       { "height", "a model: how tall it stands, in metres", false, Argument::Kind::NUMBER },
-                                       { "body", "a model: what it has to bump into, which is " + listNames(getFileBodies()), false },
+                                       { "rows", "a picture that's cut: whether each row of it is a move", false, Argument::Kind::FLAG },
+                                       { "pixels", "a picture: how many of them make a metre", false, Argument::Kind::NUMBER },
+                                       { "height", "a picture or a model: how tall it stands, in metres", false, Argument::Kind::NUMBER },
+                                       { "body", "a picture or a model: what it has to bump into, which is " + listNames(getFileBodies()), false },
                                        { "loudness", "a sound: how many times as loud as in the file", false, Argument::Kind::NUMBER },
                                        { "again", "whether to start over from what the editor would guess", false, Argument::Kind::FLAG } },
                         .canRun = hasProject });

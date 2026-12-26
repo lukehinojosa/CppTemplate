@@ -23,6 +23,8 @@ namespace objects
         explicit WorldScene(std::string file, const core::Config& settings = {});
 
         World* getWorld() override { return &mWorld; }
+        std::string getFile() const override { return mFile; }
+        void setFile(const std::string& file) override;
 
     protected:
         void onPrepare(engine::Loader& loader) override;

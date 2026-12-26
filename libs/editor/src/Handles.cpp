@@ -60,13 +60,14 @@ namespace editor
         }
     }
 
-    void Handles::put(Tool tool, const Place& place, const SceneSight& sight)
+    void Handles::put(Tool tool, const Place& place, const SceneSight& sight, bool is2D)
     {
         CORE_ASSERT(std::isfinite(place.middle.x) && std::isfinite(place.middle.y) && std::isfinite(place.middle.z));
         if (mHeld == Grip::NONE)
         {
             mPlace = place;
             mTool = tool;
+            mIs2D = is2D;
         }
         mSize = sight.findUnit(place.middle) * LENGTH;
         CORE_ASSERT(mSize > 0.0f);
@@ -143,7 +144,7 @@ namespace editor
         Grip found = Grip::NONE;
         float nearest = NEAR_ENOUGH;
         CORE_ASSERT(mTool == Tool::TURN);
-        for (int axis = 0; axis < 3; axis++)
+        for (int axis = mIs2D ? 2 : 0; axis < 3; axis++)
         {
             if (isRingUnder(spot, getAxis(axis), mSize, true, sight, nearest))
             {
@@ -151,7 +152,7 @@ namespace editor
             }
         }
         CORE_ASSERT(nearest <= NEAR_ENOUGH);
-        return isRingUnder(spot, getAxis(Grip::ALL, sight), mSize * RING, false, sight, nearest) ? Grip::ALL : found;
+        return !mIs2D && isRingUnder(spot, getAxis(Grip::ALL, sight), mSize * RING, false, sight, nearest) ? Grip::ALL : found;
     }
 
     Handles::Grip Handles::findArrow(Vector2 spot, const SceneSight& sight) const
@@ -349,6 +350,6 @@ namespace editor
         }
         times = std::max(snap.isOn ? std::max(roundTo(times, snap.scale), snap.scale) : times, LEAST_SCALE);
         const bool isAll = mHeld == Grip::ALL;
-        mChange.scaled = { isAll || mHeld == Grip::X ? times : 1.0f, isAll || mHeld == Grip::Y ? times : 1.0f, isAll || mHeld == Grip::Z ? times : 1.0f };
+        mChange.scaled = { isAll || mHeld == Grip::X ? times : 1.0f, isAll || mHeld == Grip::Y ? times : 1.0f, (isAll && !mIs2D) || mHeld == Grip::Z ? times : 1.0f };
     }
 }

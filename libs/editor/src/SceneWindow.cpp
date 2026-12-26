@@ -8,6 +8,7 @@
 
 #include <core/Assert.h>
 #include <engine/Tools.h>
+#include <objects/Camera.h>
 
 #include "AssetDrag.h"
 #include "Look.h"
@@ -146,6 +147,13 @@ namespace editor
         mScene = name;
         const auto it = mCameras.find(name);
         mCamera.load(it != mCameras.end() ? it->second : core::Data());
+        const objects::World* pWorld = scene.isOpen() ? &scene.getWorld() : nullptr;
+        const objects::Camera* pCamera = pWorld != nullptr && it == mCameras.end() ? pWorld->findComponent<objects::Camera>() : nullptr;
+        if (pCamera != nullptr && pCamera->isFlat)
+        {
+            const Vector3 middle = pCamera->getObject().getWorldPosition();
+            mCamera.show2D({ middle.x, middle.y, 0.0f }, pCamera->height * 1.25f);
+        }
         mDrawn = {};
     }
 
@@ -198,6 +206,7 @@ namespace editor
         shot.width = mArea.width;
         shot.height = mArea.height;
         shot.hasGrid = mHasGrid;
+        shot.is2D = mCamera.is2D();
         shot.part = mPart;
         shot.isInStudio = getEditor().getScene().isPrefab() && &world == &getEditor().getScene().getWorld();
         shot.lineWidth = std::max(2.0f, 2.0f * (float)mArea.height / std::max(mSpots.height, 1.0f));
@@ -383,13 +392,14 @@ namespace editor
         ImGui::SetCursorPos({ ImGui::GetCursorPosX() + style.WindowPadding.x, ImGui::GetCursorPosY() + 3.0f });
         drawToolButtons();
         const float button = ImGui::GetFrameHeight() + 8.0f;
-        ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 6.0f, ImGui::GetWindowWidth() - button * 5.0f - style.WindowPadding.x));
+        ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 6.0f, ImGui::GetWindowWidth() - button * 6.0f - style.WindowPadding.x));
+        (void)drawButton("2D", "Straight from the front, for flat games: the mouse only slides and zooms, and things only move across and up", mCamera.is2D(), "view 2d");
         if (drawButton(ICON_FA_LAYER_GROUP, "What to show of surfaces, such as which way they face", mPart != engine::SurfaceView::LIT, nullptr))
         {
             ImGui::OpenPopup("##part");
         }
         drawPartMenu();
-        (void)drawButton(ICON_FA_BORDER_ALL, "Lines a metre apart over the ground", mHasGrid, "view grid");
+        (void)drawButton(ICON_FA_BORDER_ALL, mCamera.is2D() ? "Lines a metre apart, behind everything" : "Lines a metre apart over the ground", mHasGrid, "view grid");
         (void)drawButton(ICON_FA_LIGHTBULB, "Signs for lights, cameras and sounds", mHasSigns, "view signs");
         if (drawButton(ICON_FA_VIDEO, "The camera this is seen with", false, nullptr))
         {
@@ -493,9 +503,21 @@ namespace editor
         return findGround(engine::Ray{ mCamera.getPosition(), mCamera.getForward() });
     }
 
+    Vector3 SceneWindow::findOnFlat(const engine::Ray& ray)
+    {
+        CORE_ASSERT(std::abs(ray.direction.z) > 0.001f);
+        const Vector3 place = ray.origin - ray.direction * (ray.origin.z / ray.direction.z);
+        CORE_ASSERT(std::isfinite(place.x) && std::isfinite(place.y));
+        return { place.x, place.y, 0.0f };
+    }
+
     Vector3 SceneWindow::findGround(const engine::Ray& ray) const
     {
         constexpr float FURTHEST = 200.0f; // Metres
+        if (mCamera.is2D() && std::abs(ray.direction.z) > 0.5f) // It can still be turning that way
+        {
+            return findOnFlat(ray);
+        }
         const Edits& edits = getEditor().getEdits();
         std::vector<objects::World::Met> met = edits.getWorld() != nullptr ? edits.getWorld()->castRay(ray) : std::vector<objects::World::Met>();
         std::erase_if(met, [&edits](const objects::World::Met& each) { return edits.isShownFile(*each.pObject); });

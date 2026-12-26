@@ -55,6 +55,8 @@ namespace editor
         } };
         constexpr std::string_view MOVING = " walk run idle jump attack fall climb crouch wave talk sleep swim roll dash hurt die death ";
         constexpr std::string_view SIDEWAYS = " side jump fall climb ladder platformer ";
+        constexpr std::string_view STANDING = " idle stand standing breathe breathing rest ";
+        constexpr std::string_view PASSED_THROUGH = " background bg backdrop parallax sky cloud clouds flower flowers grass bush sun moon star stars "; // When it's drawn
         constexpr std::string_view FROM_ABOVE = " top topdown down up north south above ";
 
         // In small letters, wherever a name changes: "HeroWalk_2" is hero, walk and 2
@@ -209,15 +211,16 @@ namespace editor
         return it != labels.end() ? &*it : nullptr;
     }
 
-    std::string guessBody(const FileFacts& facts, std::span<const std::string> kinds)
+    std::string guessBody(const FileFacts& facts, std::span<const std::string> kinds, const std::string& path)
     {
         const auto isOne = [kinds](std::string_view kind) { return std::find(kinds.begin(), kinds.end(), kind) != kinds.end(); };
         CORE_ASSERT(findLabel(BODIES, "walks") != nullptr);
-        if (facts.sort != FileFacts::Sort::MODEL)
+        const bool isPicture = facts.sort == FileFacts::Sort::PICTURE;
+        if (facts.sort != FileFacts::Sort::MODEL && !isPicture)
         {
             return {};
         }
-        if (facts.isOnlyMoves)
+        if (facts.isOnlyMoves || (isPicture && (isOne("ui") || hasAny(split(path.substr(path.rfind('/') + 1)), PASSED_THROUGH))))
         {
             return "none";
         }
@@ -232,12 +235,15 @@ namespace editor
         CORE_ASSERT(!path.empty());
         choices.kinds = { guessKind(facts, path) };
         choices.view = guessView(facts, path, choices.kinds.front(), others);
-        choices.body = guessBody(facts, choices.kinds);
+        choices.body = guessBody(facts, choices.kinds, path);
         if (facts.sort == FileFacts::Sort::PICTURE)
         {
             choices.isSmooth = !facts.isPixelArt;
             choices.frameWidth = facts.frameWidth;
             choices.frameHeight = facts.frameHeight;
+            const auto isAlike = [&choices](const FileChoices& other) { return other.pixelsPerMetre > 0.0f && other.isSmooth == choices.isSmooth; };
+            const auto it = std::find_if(others.begin(), others.end(), isAlike);
+            choices.pixelsPerMetre = it != others.end() ? it->pixelsPerMetre : 0.0f; // So that they go together
         }
         if (facts.sort == FileFacts::Sort::MODEL)
         {
@@ -257,7 +263,7 @@ namespace editor
         for (int i = 0; i < skeleton.getAnimationCount(); i++)
         {
             const std::string& name = skeleton.getAnimationName(i);
-            if (hasAny(split(name), " idle stand standing breathe breathing rest "))
+            if (hasAny(split(name), STANDING))
             {
                 return name;
             }
@@ -265,6 +271,20 @@ namespace editor
         }
         CORE_ASSERT(only.empty() || skeleton.getAnimationCount() == 1);
         return only;
+    }
+
+    std::string guessMove(const engine::SpriteSheet& sheet)
+    {
+        for (int i = 0; i < sheet.getMotionCount(); i++)
+        {
+            if (hasAny(split(sheet.getMotion(i).name), STANDING))
+            {
+                return sheet.getMotion(i).name;
+            }
+        }
+        const bool isOnly = sheet.getMotionCount() == 1 && sheet.getMotion(0).goesRound && sheet.getMotion(0).frames.size() > 1;
+        CORE_ASSERT(!isOnly || !sheet.getMotion(0).name.empty());
+        return isOnly ? sheet.getMotion(0).name : std::string();
     }
 
     std::string describeChoices(const FileChoices& choices)

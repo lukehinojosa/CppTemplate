@@ -62,7 +62,9 @@ namespace editor
         static constexpr float RING = 1.18f; // How much larger the outer one is than the others
 
         // Each frame, before the rest. The place is left alone while something is held.
-        void put(Tool tool, const Place& place, const SceneSight& sight);
+        void put(Tool tool, const Place& place, const SceneSight& sight, bool is2D = false);
+        // Only across and up, and turning the way a clock's hands do
+        [[nodiscard]] bool is2D() const { return mIs2D; }
         Tool getTool() const { return mTool; }
         const Place& getPlace() const { return mPlace; }
         // How long an arrow is there, in metres
@@ -103,6 +105,7 @@ namespace editor
         Tool mTool = Tool::NONE;
         Place mPlace;
         float mSize = 1.0f;
+        bool mIs2D = false;
 
         Grip mHeld = Grip::NONE;
         Change mChange;

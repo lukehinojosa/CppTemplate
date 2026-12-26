@@ -7,6 +7,8 @@
 #include <core/Assert.h>
 #include <engine/Storage.h>
 #include <engine/Tools.h>
+#include <objects/Body.h>
+#include <objects/Camera.h>
 #include <objects/Light.h>
 #include <objects/Shape.h>
 
@@ -42,6 +44,26 @@ namespace editor
             objects::GameObject& ground = world.add("Ground");
             ground.setScale({ 20.0f, 1.0f, 20.0f });
             ground.add<objects::Shape>().form = objects::Shape::Form::PLANE;
+        }
+
+        // The same for a flat one, with its floor along the bottom
+        void fillFlat(objects::World& world)
+        {
+            constexpr float HEIGHT = 9.0f; // Of what the camera sees
+            CORE_ASSERT(world.getCount() == 0);
+            objects::GameObject& camera = world.add("Camera");
+            camera.setPosition({ 0.0f, HEIGHT * 0.5f - 1.0f, 10.0f });
+            objects::Camera& seen = camera.add<objects::Camera>();
+            seen.isFlat = true;
+            seen.height = HEIGHT;
+            objects::GameObject& ground = world.add("Ground");
+            ground.setPosition({ 0.0f, -0.5f, 0.0f });
+            ground.setScale({ 20.0f, 1.0f, 1.0f });
+            ground.add<objects::Shape>().color = { 94, 128, 84, 255 };
+            objects::Body& solid = ground.add<objects::Body>();
+            solid.kind = objects::Body::Kind::STILL;
+            solid.seenFrom = objects::SeenFrom::SIDE;
+            CORE_ASSERT(world.getCount() == 2);
         }
     }
 
@@ -202,7 +224,7 @@ namespace editor
         return left.empty() ? Outcome(true) : Outcome::failure(problem);
     }
 
-    Outcome OpenScene::make(const std::string& path, bool isEmpty)
+    Outcome OpenScene::make(const std::string& path, Start start)
     {
         if (mFolder.empty())
         {
@@ -218,14 +240,14 @@ namespace editor
         }
         dropCopy();
         mWorld.clear();
-        if (!isEmpty)
+        if (start != Start::EMPTY)
         {
-            fill(mWorld);
+            start == Start::FLAT ? fillFlat(mWorld) : fill(mWorld);
         }
         mSettling.clear();
         use(path);
         CORE_ASSERT(isOpen());
-        CORE_ASSERT(isEmpty == (mWorld.getCount() == 0));
+        CORE_ASSERT((start == Start::EMPTY) == (mWorld.getCount() == 0));
         return save();
     }
 
@@ -368,6 +390,7 @@ namespace editor
         for (const std::string& path : paths)
         {
             mWorld.retryModel(path);
+            mWorld.retrySheet(path);
         }
         if (std::any_of(paths.begin(), paths.end(), [&used](const std::string& path) { return std::find(used.begin(), used.end(), path) != used.end(); }))
         {

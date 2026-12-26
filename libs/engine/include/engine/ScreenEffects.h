@@ -36,6 +36,7 @@ namespace engine
         float vignette = 0.0f; // How dark the corners get, from 0 to 1
         float sharpening = 0.0f; // From 0 to 1, to go with a lower resolution
         float grain = 0.0f; // Like film, from 0 to 1
+        bool isExact = false; // Shows colours just as they're drawn, as 2D games want, where bright ones are otherwise eased towards white
         MotionBlur blur = {};
     };
 

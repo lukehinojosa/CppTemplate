@@ -259,9 +259,10 @@ namespace editor
         }
         CORE_ASSERT(!path.empty());
         FileChoices guessed = guessChoices(pFacts != nullptr ? *pFacts : guessFacts(path), path, others);
-        const FileChoices& kept = getChoices(path); // What someone changed about a model is never guessed
+        const FileChoices& kept = getChoices(path); // What someone changed is never guessed
         guessed.surfaces = kept.surfaces;
         guessed.moves = kept.moves;
+        guessed.pixelsPerMetre = kept.pixelsPerMetre > 0.0f ? kept.pixelsPerMetre : guessed.pixelsPerMetre;
         guessed.movesFrom = kept.movesFrom;
         return guessed;
     }
@@ -271,15 +272,21 @@ namespace editor
         constexpr std::uint64_t SPREAD = 1099511628211u;
         const std::int64_t own = getFileTime(FileChoices::findReadable(findSource(path)));
         std::uint64_t stamp = (std::uint64_t)own;
+        const FileChoices& choices = getChoices(path);
         CORE_ASSERT(!path.empty());
-        for (const std::string& from : getChoices(path).movesFrom)
+        if (choices.isCut()) // How it's cut makes its moves
+        {
+            stamp = (stamp ^ (((std::uint64_t)choices.frameWidth << 32u) + ((std::uint64_t)choices.frameHeight << 1u) + (choices.isByRow ? 1u : 0u))) * SPREAD;
+            stamp = (stamp ^ (std::uint64_t)(choices.framesPerSecond * 1000.0f)) * SPREAD;
+        }
+        for (const std::string& from : choices.movesFrom)
         {
             stamp = (stamp ^ std::hash<std::string>()(from)) * SPREAD;
             stamp = (stamp ^ (std::uint64_t)getFileTime(FileChoices::findReadable(findSource(from)))) * SPREAD;
             const ProjectFiles::Entry* pEntry = mFiles.find(from);
             stamp += pEntry != nullptr ? (std::uint64_t)pEntry->time : 0; // With what was chosen for it
         }
-        CORE_ASSERT(own != 0 || mFiles.find(path) == nullptr || FileChoices::needsPreparing(path) || !getChoices(path).movesFrom.empty() || stamp == 0);
+        CORE_ASSERT(own != 0 || mFiles.find(path) == nullptr || FileChoices::needsPreparing(path) || !choices.movesFrom.empty() || choices.isCut() || stamp == 0);
         return own == 0 ? 0 : std::max((std::int64_t)stamp, std::numeric_limits<std::int64_t>::min() + 1);
     }
 
@@ -481,7 +488,7 @@ namespace editor
             if (!wish.kinds.empty())
             {
                 choices.kinds = wish.kinds;
-                choices.body = guessBody(facts, wish.kinds);
+                choices.body = guessBody(facts, wish.kinds, path);
             }
             const Outcome chosen = choose(path, choices);
             if (!chosen.isOk())

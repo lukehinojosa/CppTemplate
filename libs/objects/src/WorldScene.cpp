@@ -41,6 +41,14 @@ namespace objects
         CORE_ASSERT(!mFile.empty());
     }
 
+    void WorldScene::setFile(const std::string& file)
+    {
+        CORE_ASSERT(!file.empty());
+        CORE_ASSERT(!isLoaded());
+        mFile = file;
+        mIsFresh = false;
+    }
+
     void WorldScene::read()
     {
         if (mpSounds == nullptr && mSettings.isLoaded())
@@ -102,6 +110,7 @@ namespace objects
     {
         mWorld.stop();
         mEffects.clear();
+        showFlat({});
         CORE_ASSERT(!mWorld.isPlaying());
     }
 
@@ -118,6 +127,7 @@ namespace objects
         if (const Camera* pCamera = mWorld.findComponent<Camera>())
         {
             pCamera->aim(getCamera());
+            showFlat(pCamera->isFlat ? std::optional(pCamera->background) : std::nullopt);
         }
         if (!mWorld.isPaused())
         {

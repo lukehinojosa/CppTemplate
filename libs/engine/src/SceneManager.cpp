@@ -75,6 +75,37 @@ namespace engine
         }
     }
 
+    bool SceneManager::startWith(const std::string& file)
+    {
+        const Scene* pFirst = mRequests.empty() ? nullptr : find(mRequests.front().name);
+        if (!CORE_ASSERT(!file.empty()) || !CORE_ASSERT(mStack.empty()))
+        {
+            return false;
+        }
+        if (pFirst != nullptr && pFirst->getFile() == file)
+        {
+            return true;
+        }
+        Scene* pFound = nullptr;
+        for (const std::pair<const std::string, std::unique_ptr<Scene>>& entry : mScenes)
+        {
+            Scene* pScene = entry.second.get();
+            const bool isBetter = pFound == nullptr || pScene->getFile() == file || (pScene == pFirst && pFound->getFile() != file);
+            pFound = !pScene->getFile().empty() && !pScene->isLoaded() && isBetter ? pScene : pFound;
+        }
+        if (pFound == nullptr)
+        {
+            return false;
+        }
+        if (pFound->getFile() != file)
+        {
+            pFound->setFile(file);
+        }
+        mRequests.clear();
+        switchTo(pFound->getName());
+        return true;
+    }
+
     void SceneManager::push(const std::string& name, std::any value)
     {
         if (known(name, "push"))

@@ -104,6 +104,7 @@ namespace engine
         std::vector<int> matchBones(const Skeleton& from, const Skeleton& to)
         {
             std::vector<std::string> keys;
+            keys.reserve((std::size_t)from.getBoneCount());
             for (int i = 0; i < from.getBoneCount(); i++)
             {
                 keys.push_back(findKey(from.getBoneName(i)));
@@ -283,6 +284,13 @@ namespace engine
         }
         CORE_ASSERT(skeleton.getFrameCount(animation) > 0);
         return true;
+    }
+
+    bool seemsToGoRound(std::string_view name)
+    {
+        const std::vector<std::string> words = split(name);
+        CORE_ASSERT(words.size() <= name.size());
+        return !hasWord(words, ONCE);
     }
 
     void changeMoves(std::span<const MoveChoices> choices, Skeleton& skeleton)

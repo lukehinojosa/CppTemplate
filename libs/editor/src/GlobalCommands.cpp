@@ -263,7 +263,7 @@ namespace editor
         const std::string given = mSettings.getText(SETTING);
         const std::string path = !given.empty() ? given : std::string(ProjectFiles::ASSETS) + "/" + mpProject->target + "_global.scene";
         const bool isThere = getFileTime(mpProject->folder + "/" + path) != 0;
-        Made opened = isThere ? mGlobal.open(path) : mGlobal.make(path, true);
+        Made opened = isThere ? mGlobal.open(path) : mGlobal.make(path, OpenScene::Start::EMPTY);
         if (!opened.isOk())
         {
             return opened;

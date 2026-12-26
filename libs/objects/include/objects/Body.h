@@ -46,6 +46,8 @@ namespace objects
         // From the next step on
         Kind kind = Kind::MOVES;
         Form form = Form::BOX;
+        SeenFrom seenFrom = SeenFrom::ANYWHERE;
+        float depth = 4.0f; // From front to back, when it's flat. Flat things bump into each other wherever these overlap.
         bool fits = true; // As large as what's seen of the object, rather than size
         engine::Vector3 size = { 1.0f, 1.0f, 1.0f };
         engine::Vector3 middle{};
@@ -82,7 +84,14 @@ namespace objects
         void moveEcho();
         void removeEcho();
         void build();
+        [[nodiscard]] bool isFlat() const { return seenFrom != SeenFrom::ANYWHERE; }
         void makeCollider(engine::Vector3 half);
+        // Gives how hard it is to turn. As seen from the front, or upright when it isn't flat.
+        cyclone::Matrix3 makeForm(engine::Vector3 half);
+        cyclone::Matrix3 makeFlatForm(engine::Vector3 half);
+        void makeBody(const cyclone::Matrix3& inertia);
+        // Takes back whatever would have it leave a flat game
+        void keepFlat();
         void putIn();
         void takeOut();
         void placeStill();
@@ -114,6 +123,7 @@ namespace objects
         OwnPlace mShown;
         engine::Vector3 mNextAngles{};
         engine::Vector3 mHalf{};
+        engine::Quaternion mFormTurn = engine::identity(); // For one that lies down, such as a flat ball
         std::size_t mEchoNumber = 0;
         bool mHasEcho = false;
         bool mIsIn = false; // The physics

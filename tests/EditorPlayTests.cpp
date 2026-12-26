@@ -53,7 +53,7 @@ namespace
 
     void openYard(EditorTester& tester)
     {
-        REQUIRE(tester.editor.getScene().make(YARD, true).isOk());
+        REQUIRE(tester.editor.getScene().make(YARD, editor::OpenScene::Start::EMPTY).isOk());
         tester.ask("object add", { { "name", "Barn" } });
         tester.ask("object add", { { "name", "Lamp" }, { "components", "Light" } });
         tester.ask("object add", { { "name", "Crate" }, { "components", "Shape" } });

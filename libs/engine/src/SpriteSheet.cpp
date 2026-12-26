@@ -1,10 +1,15 @@
 #include "engine/SpriteSheet.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <span>
+#include <utility>
 
 #include "AsepriteFile.h"
+#include "ModelMoves.h"
 #include "core/Assert.h"
+#include "core/Snapshot.h"
 #include "engine/Draw2D.h"
 #include "engine/FileChoices.h"
 #include "engine/Storage.h"
@@ -39,6 +44,52 @@ namespace engine
             }
             CORE_ASSERT(!frames.empty());
             return frames;
+        }
+
+        // Has what can't be seen take the colour of what's beside it, as that shows round the edges of a smooth picture
+        void spreadColors(Image& picture)
+        {
+            constexpr int REACH = 4; // Pixels
+            const int width = picture.getWidth();
+            const int height = picture.getHeight();
+            const std::span<Color> pixels = picture.getPixels();
+            std::vector<bool> isKnown(pixels.size());
+            std::transform(pixels.begin(), pixels.end(), isKnown.begin(), [](const Color& pixel) { return pixel.a > 0; });
+            CORE_ASSERT(width > 0 && height > 0);
+            for (int pass = 0; pass < REACH; pass++)
+            {
+                std::vector<std::pair<std::size_t, Color>> found;
+                for (std::size_t i = 0; i < pixels.size(); i++)
+                {
+                    if (isKnown[i])
+                    {
+                        continue;
+                    }
+                    const int x = (int)(i % (std::size_t)width);
+                    const int y = (int)(i / (std::size_t)width);
+                    std::array<int, 4> total{};
+                    for (const std::pair<int, int>& side : { std::pair(-1, 0), std::pair(1, 0), std::pair(0, -1), std::pair(0, 1) })
+                    {
+                        const int nearX = x + side.first;
+                        const int nearY = y + side.second;
+                        const std::size_t near = (std::size_t)nearY * (std::size_t)width + (std::size_t)nearX;
+                        if (nearX >= 0 && nearX < width && nearY >= 0 && nearY < height && isKnown[near])
+                        {
+                            total = { total[0] + pixels[near].r, total[1] + pixels[near].g, total[2] + pixels[near].b, total[3] + 1 };
+                        }
+                    }
+                    if (total[3] > 0)
+                    {
+                        found.push_back({ i, { (unsigned char)(total[0] / total[3]), (unsigned char)(total[1] / total[3]), (unsigned char)(total[2] / total[3]), 0 } });
+                    }
+                }
+                for (const std::pair<std::size_t, Color>& each : found)
+                {
+                    pixels[each.first] = each.second;
+                    isKnown[each.first] = true;
+                }
+            }
+            CORE_ASSERT(isKnown.size() == pixels.size());
         }
     }
 
@@ -89,6 +140,86 @@ namespace engine
         CORE_ASSERT(mFrames.empty() || !mMotions.empty());
     }
 
+    void SpriteSheet::addRows()
+    {
+        CORE_ASSERT(mMotions.empty());
+        std::size_t from = 0;
+        while (from < mFrames.size()) // Bounded: each goes past at least one frame
+        {
+            std::size_t to = from + 1;
+            while (to < mFrames.size() && mFrames[to].part.y == mFrames[from].part.y) // Bounded: by the number of frames
+            {
+                to++;
+            }
+            std::size_t last = to;
+            while (last > from && mFrames[last - 1].seen.width <= 0.0f) // Bounded: by the length of the row
+            {
+                last--; // As rows often end before the picture does
+            }
+            if (last > from)
+            {
+                mMotions.push_back({ "row " + std::to_string(mMotions.size() + 1), listFrames((int)from, (int)last - 1, "forward") });
+            }
+            from = to;
+        }
+        CORE_ASSERT(mMotions.size() <= mFrames.size());
+    }
+
+    void SpriteSheet::noteSolid()
+    {
+        constexpr unsigned char LEAST = 16;
+        const int width = mPicture.getWidth();
+        mPictureSize = { (float)width, (float)mPicture.getHeight() };
+        mSolid.assign((std::size_t)width * (std::size_t)mPicture.getHeight(), false);
+        const std::span<const Color> pixels = std::as_const(mPicture).getPixels();
+        std::transform(pixels.begin(), pixels.end(), mSolid.begin(), [](const Color& pixel) { return pixel.a >= LEAST; });
+        for (Frame& frame : mFrames)
+        {
+            Vector2 low = mSize;
+            Vector2 high{};
+            for (int y = (int)frame.part.y; y < std::min((int)(frame.part.y + frame.part.height), mPicture.getHeight()); y++)
+            {
+                for (int x = (int)frame.part.x; x < std::min((int)(frame.part.x + frame.part.width), width); x++)
+                {
+                    if (mSolid[(std::size_t)y * (std::size_t)width + (std::size_t)x])
+                    {
+                        const Vector2 at = { (float)x - frame.part.x + frame.offset.x, (float)y - frame.part.y + frame.offset.y };
+                        low = { std::min(low.x, at.x), std::min(low.y, at.y) };
+                        high = { std::max(high.x, at.x + 1.0f), std::max(high.y, at.y + 1.0f) };
+                    }
+                }
+            }
+            frame.seen = high.x > low.x ? Rectangle{ low.x, low.y, high.x - low.x, high.y - low.y } : Rectangle{};
+            CORE_ASSERT(frame.seen.width >= 0.0f);
+        }
+        CORE_ASSERT(mSolid.size() == pixels.size());
+    }
+
+    void SpriteSheet::choose(const FileChoices& choices)
+    {
+        mSmoothing = choices.getSmoothing(Smoothing::NONE);
+        mPixelsPerMetre = choices.pixelsPerMetre > 0.0f ? choices.pixelsPerMetre : guessPixelsPerMetre(isCrisp());
+        for (Motion& motion : mMotions)
+        {
+            motion.from = motion.name;
+            motion.goesRound = seemsToGoRound(motion.name);
+            const MoveChoices* pChosen = choices.findMove(motion.name);
+            if (pChosen != nullptr)
+            {
+                motion.name = pChosen->name.empty() ? motion.name : pChosen->name;
+                motion.goesRound = pChosen->goesRound.value_or(motion.goesRound);
+                motion.speed = pChosen->speed;
+                motion.marks = pChosen->marks.value_or(std::vector<AnimationEvent>());
+            }
+            CORE_ASSERT(motion.speed > 0.0f);
+        }
+        if (!isCrisp() && !mPicture.isEmpty())
+        {
+            spreadColors(mPicture);
+        }
+        CORE_ASSERT(mPixelsPerMetre > 0.0f);
+    }
+
     bool SpriteSheet::read(const std::string& path)
     {
         *this = SpriteSheet();
@@ -96,6 +227,14 @@ namespace engine
         const bool isRead = AsepriteFile::isOne(path) ? readDrawing(path) : path.ends_with(".json") ? readExport(path) : readCut(path);
         mPath = path;
         CORE_ASSERT(!isRead || !mFrames.empty());
+        if (isRead)
+        {
+            const FileChoices choices = FileChoices::read(path);
+            noteSolid();
+            choices.isByRow ? addRows() : (void)0;
+            addAll();
+            choose(choices);
+        }
         return isRead;
     }
 
@@ -128,8 +267,6 @@ namespace engine
         {
             mMotions.push_back({ tag.name, listFrames(tag.from, tag.to, tag.direction) });
         }
-        addAll();
-        mSmoothing = FileChoices::read(path).getSmoothing(Smoothing::NONE);
         CORE_ASSERT(getFrameCount() == count);
         return true;
     }
@@ -150,8 +287,6 @@ namespace engine
         {
             frame.seconds = 1.0f / choices.framesPerSecond;
         }
-        addAll();
-        mSmoothing = choices.getSmoothing(Smoothing::NONE);
         CORE_ASSERT(!mFrames.empty());
         return true;
     }
@@ -198,7 +333,8 @@ namespace engine
         if (!mPicture.isEmpty())
         {
             mTexture = Texture(mPicture);
-            mTexture.setSmoothing(mSmoothing);
+            mTexture.setSmoothing(isCrisp() ? Smoothing::NONE : Smoothing::MIPMAPS);
+            mTexture.setRepeating(false);
             mPicture = Image();
         }
         return true;
@@ -240,6 +376,70 @@ namespace engine
         return it == mMotions.end() ? -1 : (int)(it - mMotions.begin());
     }
 
+    float SpriteSheet::getSeconds(int motion) const
+    {
+        const Motion& asked = getMotion(motion);
+        float seconds = 0.0f;
+        std::for_each(asked.frames.begin(), asked.frames.end(), [this, &seconds](int frame) { seconds += getFrame(frame).seconds; });
+        CORE_ASSERT(asked.speed > 0.0f);
+        return seconds / asked.speed;
+    }
+
+    std::size_t SpriteSheet::findStep(int motion, float seconds) const
+    {
+        const Motion& asked = getMotion(motion);
+        const float whole = getSeconds(motion);
+        CORE_ASSERT(std::isfinite(seconds));
+        const float inside = whole > 0.0f && seconds >= whole ? std::fmod(seconds, whole) : seconds;
+        float left = std::max(inside, 0.0f) * asked.speed;
+        for (std::size_t i = 0; i < asked.frames.size(); i++)
+        {
+            left -= getFrame(asked.frames[i]).seconds;
+            if (left < 0.0f)
+            {
+                return i;
+            }
+        }
+        CORE_ASSERT(!asked.frames.empty());
+        return asked.frames.size() - 1;
+    }
+
+    bool SpriteSheet::isSolidAt(int frame, Vector2 pixel) const
+    {
+        const Frame& asked = getFrame(frame);
+        const Vector2 at = pixel - asked.offset;
+        CORE_ASSERT(std::isfinite(at.x) && std::isfinite(at.y));
+        if (at.x < 0.0f || at.y < 0.0f || at.x >= asked.part.width || at.y >= asked.part.height)
+        {
+            return false;
+        }
+        const std::size_t place = (std::size_t)(asked.part.y + std::floor(at.y)) * (std::size_t)mPictureSize.x + (std::size_t)(asked.part.x + std::floor(at.x));
+        return place < mSolid.size() && mSolid[place];
+    }
+
+    const Mesh& SpriteSheet::getMesh(int frame) const
+    {
+        CORE_ASSERT(mTexture.isLoaded());
+        CORE_ASSERT(frame >= 0 && frame < getFrameCount());
+        mMeshes.resize(mFrames.size());
+        Mesh& mesh = mMeshes[(std::size_t)frame];
+        if (!mesh.isLoaded())
+        {
+            const Rectangle& part = getFrame(frame).part;
+            const Vector2& offset = getFrame(frame).offset;
+            const float top = mSize.y - offset.y;
+            MeshData data;
+            data.positions = { { offset.x, top - part.height, 0.0f }, { offset.x + part.width, top - part.height, 0.0f }, { offset.x + part.width, top, 0.0f }, { offset.x, top, 0.0f } };
+            data.normals = std::vector<Vector3>(4, { 0.0f, 0.0f, 1.0f });
+            const Vector2 low = { part.x / mPictureSize.x, part.y / mPictureSize.y };
+            const Vector2 high = { (part.x + part.width) / mPictureSize.x, (part.y + part.height) / mPictureSize.y };
+            data.texturePlaces = { { low.x, high.y }, high, { high.x, low.y }, low };
+            data.indices = { 0, 1, 2, 0, 2, 3 };
+            mesh = Mesh(data);
+        }
+        return mesh;
+    }
+
     void SpritePlayer::play(const std::string& name, Playback playback)
     {
         if (!CORE_ASSERT(mpSheet != nullptr) || (name == mName && !mIsFinished))
@@ -262,6 +462,8 @@ namespace engine
 
     void SpritePlayer::update(double dt)
     {
+        const bool wasFresh = mIsFresh;
+        mEvents.clear();
         mHasMoved = mIsFresh;
         mIsFresh = false;
         if (!CORE_ASSERT(std::isfinite(dt) && dt >= 0.0) || mMotion < 0 || mIsFinished)
@@ -275,7 +477,11 @@ namespace engine
             return;
         }
         const SpriteSheet::Motion& motion = mpSheet->getMotion(mMotion);
-        mSeconds += (float)dt * mSpeed;
+        if (wasFresh)
+        {
+            noteMarks(motion);
+        }
+        mSeconds += (float)dt * mSpeed * motion.speed;
         CORE_ASSERT(mSpeed >= 0.0f);
         const std::size_t most = motion.frames.size();
         for (std::size_t i = 0; i < most && mSeconds >= mpSheet->getFrame(motion.frames[mStep]).seconds; i++)
@@ -288,7 +494,52 @@ namespace engine
             }
             mStep = (mStep + 1) % most;
             mHasMoved = true;
+            noteMarks(motion);
         }
+    }
+
+    // Those in the frame that's now shown
+    void SpritePlayer::noteMarks(const SpriteSheet::Motion& motion)
+    {
+        float from = 0.0f;
+        CORE_ASSERT(mStep < motion.frames.size());
+        for (std::size_t i = 0; i < mStep; i++)
+        {
+            from += mpSheet->getFrame(motion.frames[i]).seconds;
+        }
+        const float to = from + mpSheet->getFrame(motion.frames[mStep]).seconds;
+        const bool isLast = mStep + 1 == motion.frames.size();
+        CORE_ASSERT(to >= from);
+        for (const AnimationEvent& mark : motion.marks)
+        {
+            if (mark.seconds >= from && (mark.seconds < to || isLast))
+            {
+                mEvents.push_back(mark.name);
+            }
+        }
+    }
+
+    void SpritePlayer::setTime(float seconds)
+    {
+        CORE_ASSERT(std::isfinite(seconds));
+        mStep = mMotion >= 0 ? mpSheet->findStep(mMotion, seconds) : 0;
+        mSeconds = 0.0f;
+        mIsFinished = false;
+        CORE_ASSERT(mMotion < 0 || isStepThere());
+    }
+
+    void SpritePlayer::keep(core::Snapshot& snapshot)
+    {
+        snapshot(mName, mMotion, mStep, mSeconds, mSpeed, mPlayback, mIsFinished, mHasMoved, mIsFresh);
+        mMotion = mpSheet != nullptr ? mMotion : -1;
+        CORE_ASSERT(std::isfinite(mSeconds));
+    }
+
+    int SpritePlayer::getFrame() const
+    {
+        const bool isThere = mpSheet != nullptr && mMotion >= 0 && isStepThere();
+        CORE_ASSERT(mMotion < 0 || mpSheet != nullptr);
+        return isThere ? mpSheet->getMotion(mMotion).frames[mStep] : -1;
     }
 
     bool SpritePlayer::isStepThere() const

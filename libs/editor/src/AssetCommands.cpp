@@ -248,7 +248,7 @@ namespace editor
                         .arguments = { PATH, { "discard", "whether to give up changes that aren't saved", false, Argument::Kind::FLAG } },
                         .canRun = hasProject });
         mCommands.add({ .name = "asset place",
-                        .help = "Adds a prefab, a model or a sound to the scene, and chooses it",
+                        .help = "Adds a prefab, a model, a picture or a sound to the scene, and chooses it",
                         .run = [this](const core::Data& given) { return placeAsset(given); },
                         .arguments = { PATH, { "parent", "the object to put it inside", false }, { "at", "what to stand it on, such as 0,0,3", false } },
                         .canRun = hasProject });

@@ -1,6 +1,7 @@
 #include "engine/HostedGame.h"
 
 #include <algorithm>
+#include <filesystem>
 
 #include <raylib.h>
 #include <rlImGui.h>
@@ -104,6 +105,12 @@ namespace engine
         mIsSilent = false;
         CORE_ASSERT(isStarted());
         return true;
+    }
+
+    bool HostedGame::startWith(const std::string& file)
+    {
+        CORE_ASSERT(!file.empty());
+        return CORE_ASSERT(isStarted()) && mpGame->mScenes.startWith(file);
     }
 
     void HostedGame::stop()
@@ -325,6 +332,8 @@ namespace engine
     std::string HostedGame::getSceneName() const
     {
         const Scene* pScene = mpGame != nullptr ? mpGame->mScenes.getCurrent() : nullptr;
-        return pScene != nullptr ? pScene->getName() : std::string();
+        const std::string file = pScene != nullptr ? pScene->getFile() : std::string();
+        CORE_ASSERT(mpGame != nullptr || pScene == nullptr);
+        return !file.empty() ? std::filesystem::path(file).stem().string() : pScene != nullptr ? pScene->getName() : std::string();
     }
 }

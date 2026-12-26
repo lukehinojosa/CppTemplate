@@ -28,7 +28,7 @@ Character::Character(const CharacterSettings& wanted) : settings(wanted)
     settings.stepHeight = std::min(settings.stepHeight, settings.radius * (real)0.9);
     lowestFooting = real_cos(settings.steepest * (real)R_PI / 180);
     collider.radius = settings.radius;
-    collider.halfHeight = settings.height / 2 - settings.radius;
+    collider.halfHeight = isFromAbove() ? 0 : settings.height / 2 - settings.radius;
     collider.pBody = &body;
     body.setMass(0);
     body.setAcceleration(Vector3());
@@ -49,6 +49,16 @@ void Character::removeFrom(World& world)
 {
     std::erase(world.bodies, &body);
     world.removeCollider(collider);
+}
+
+Vector3 Character::level(const Vector3& v) const
+{
+    return isFromAbove() ? Vector3(v.x, v.y, 0) : keepFlat(flatten(v));
+}
+
+Vector3 Character::keepFlat(const Vector3& v) const
+{
+    return settings.view == CharacterView::AROUND ? v : Vector3(v.x, v.y, 0);
 }
 
 void Character::placeBody()
@@ -72,8 +82,8 @@ void Character::setFeet(const Vector3& place)
 void Character::launch(const Vector3& velocityChange)
 {
     CORE_ASSERT(isFinite(velocityChange));
-    velocity += velocityChange;
-    if (velocityChange.y > 0)
+    velocity += keepFlat(velocityChange);
+    if (velocityChange.y > 0 && !isFromAbove())
     {
         onGround = false;
         sinceGround = settings.jumpGrace;
@@ -91,7 +101,7 @@ void Character::setState(const State& state, Collider* pStoodOn)
     velocity = state.velocity;
     groundNormal = state.groundNormal;
     settings.height = state.height;
-    collider.halfHeight = state.height / 2 - settings.radius;
+    collider.halfHeight = isFromAbove() ? 0 : state.height / 2 - settings.radius;
     jumpWanted = state.jumpWanted;
     sinceGround = state.sinceGround;
     onGround = state.onGround;
@@ -106,7 +116,7 @@ bool Character::setHeight(const World& world, real height)
     {
         return false;
     }
-    if (height > settings.height)
+    if (height > settings.height && !isFromAbove())
     {
         const Vector3 top = feet + Vector3(0, settings.height - settings.radius, 0);
         QueryFilter filter;
@@ -118,7 +128,7 @@ bool Character::setHeight(const World& world, real height)
         }
     }
     settings.height = height;
-    collider.halfHeight = height / 2 - settings.radius;
+    collider.halfHeight = isFromAbove() ? 0 : height / 2 - settings.radius;
     CORE_ASSERT(collider.halfHeight >= 0);
     placeBody();
     return true;
@@ -137,16 +147,20 @@ Vector3 Character::getGroundVelocity() const
 void Character::steer(const Vector3& wanted, real duration)
 {
     CORE_ASSERT(duration > 0);
-    const Vector3 change = flatten(wanted) - flatten(velocity);
+    const Vector3 change = level(wanted) - level(velocity);
     const real most = (onGround ? settings.groundGrip : settings.airGrip) * duration;
     const real needed = change.magnitude();
     velocity += needed > most ? change * (most / needed) : change;
+    if (isFromAbove())
+    {
+        return;
+    }
 
     sinceGround = onGround ? 0 : sinceGround + duration;
     if (jumpWanted > 0 && sinceGround < settings.jumpGrace)
     {
         const Vector3 ground = getGroundVelocity();
-        velocity += flatten(ground);
+        velocity += level(ground);
         velocity.y = real_sqrt(2 * settings.gravity * settings.jumpHeight) + std::max(ground.y, (real)0);
         sinceGround = settings.jumpGrace;
         jumpWanted = 0;
@@ -167,7 +181,7 @@ void Character::steer(const Vector3& wanted, real duration)
 
 Vector3 Character::followSlope(const Vector3& travel) const
 {
-    if (!onGround || groundNormal.y < FLAT)
+    if (!onGround || groundNormal.y < FLAT || isFromAbove())
     {
         return travel;
     }
@@ -186,7 +200,7 @@ void Character::move(World& world, const Vector3& wanted, real duration)
     steer(wanted, duration);
     pressGround();
 
-    const Vector3 travel = followSlope(velocity * duration) + carried;
+    const Vector3 travel = keepFlat(followSlope(velocity * duration) + carried);
     const real pieceLength = settings.radius / 2;
     const int pieces = std::clamp((int)std::ceil(travel.magnitude() / pieceLength), 1, MOST_PIECES);
     for (int i = 0; i < pieces; i++)
@@ -244,6 +258,10 @@ Character::Push Character::findPush(const World& world, const Contact& contact) 
 {
     CORE_ASSERT(isUnit(contact.normal));
     CORE_ASSERT(contact.penetration > 0);
+    if (isFromAbove())
+    {
+        return { contact.normal * contact.penetration, contact.normal };
+    }
     Vector3 top;
     const bool isLow = contact.point.y < feet.y + settings.radius;
     if (isLow && velocity.y <= 0 && isFooting(world, contact.point, contact.normal, top))
@@ -271,7 +289,7 @@ Character::Push Character::findPush(const World& world, const Contact& contact) 
 void Character::pushLoose(const Contact& contact, const Vector3& normal, real duration) const
 {
     RigidBody* pOther = contact.body[1];
-    if (pOther == nullptr || !pOther->hasFiniteMass() || real_abs(normal.y) > (real)0.5)
+    if (pOther == nullptr || !pOther->hasFiniteMass() || (real_abs(normal.y) > (real)0.5 && !isFromAbove()))
     {
         return;
     }
@@ -282,7 +300,7 @@ void Character::pushLoose(const Contact& contact, const Vector3& normal, real du
     {
         const real change = std::min(closing, settings.strength * duration * pOther->getInverseMass());
         pOther->setAwake(true);
-        pOther->setLinearVelocity(pOther->getLinearVelocity() - flatten(normal) * change);
+        pOther->setLinearVelocity(pOther->getLinearVelocity() - level(normal) * change);
     }
 }
 
@@ -315,7 +333,7 @@ void Character::moveOut(const World& world, real duration)
                 continue;
             }
             const Push push = findPush(world, contact);
-            shift += push.shift;
+            shift += keepFlat(push.shift);
             if (i == 0)
             {
                 pushLoose(contact, push.normal, duration);
@@ -323,9 +341,9 @@ void Character::moveOut(const World& world, real duration)
             const Vector3 other = contact.body[1] != nullptr ? contact.body[1]->getLinearVelocity() : Vector3();
             const real into = (velocity - other) * push.normal;
             // Footing is dealt with by findGround, which keeps the speed along a slope
-            if (into < 0 && push.normal.y < lowestFooting)
+            if (into < 0 && (push.normal.y < lowestFooting || isFromAbove()))
             {
-                velocity -= push.normal * into;
+                velocity -= keepFlat(push.normal * into);
             }
         }
         feet += shift;
@@ -340,10 +358,10 @@ void Character::moveOut(const World& world, real duration)
 void Character::findGround(const World& world)
 {
     const bool wasOnGround = onGround;
-    onGround = false;
+    onGround = isFromAbove();
     pGround = nullptr;
     groundNormal = Vector3(0, 1, 0);
-    if (velocity.y > 0)
+    if (velocity.y > 0 || onGround)
     {
         return;
     }

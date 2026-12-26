@@ -7,12 +7,21 @@
 
 #include "Color.h"
 #include "Math.h"
+#include "Mesh.h"
 #include "Playback.h"
+#include "Skeleton.h"
 #include "Texture.h"
 #include "WatchedFiles.h"
 
+namespace core
+{
+    class Snapshot;
+}
+
 namespace engine
 {
+    struct FileChoices;
+
     // A picture with the frames of many animations, each with a name. From Aseprite, whose tags name them, or any other
     // picture cut into equal frames. Several SpritePlayers can share one.
     class SpriteSheet
@@ -23,12 +32,17 @@ namespace engine
             Rectangle part{}; // Of the picture
             Vector2 offset{}; // Where that goes, when the empty edges were cut off
             float seconds = 0.1f;
+            Rectangle seen{}; // What of the whole frame has anything drawn in it
         };
 
         struct Motion
         {
             std::string name;
             std::vector<int> frames; // In the order they're shown
+            std::string from{}; // Its name in the file, when it goes by another
+            float speed = 1.0f;
+            bool goesRound = true; // Rather than once, as a jump does
+            std::vector<AnimationEvent> marks{}; // At the speed it was drawn at
         };
 
         // An .aseprite file, a .json exported from one with its picture beside it, or a picture that the editor was told how to
@@ -51,6 +65,19 @@ namespace engine
         int getFrameCount() const { return (int)mFrames.size(); }
         Vector2 getSize() const { return mSize; } // Of a whole frame
         const Texture& getTexture() const { return mTexture; }
+        [[nodiscard]] bool isCrisp() const { return mSmoothing == Smoothing::NONE; }
+
+        // For when it stands in a world. How many of its pixels make a metre there:
+        float getPixelsPerMetre() const { return mPixelsPerMetre; }
+        static float guessPixelsPerMetre(bool isCrisp) { return isCrisp ? 16.0f : 100.0f; }
+        // How long a motion takes, at its own speed
+        float getSeconds(int motion) const;
+        // Which of its steps it's at then, going round when it's longer than that
+        std::size_t findStep(int motion, float seconds) const;
+        // Whether there's anything at a pixel of a whole frame, counted from its top left
+        [[nodiscard]] bool isSolidAt(int frame, Vector2 pixel) const;
+        // One frame's, a metre for each pixel, with the bottom left of the whole frame at the origin. After finish().
+        const Mesh& getMesh(int frame) const;
 
     private:
         [[nodiscard]] bool readDrawing(const std::string& path);
@@ -58,12 +85,19 @@ namespace engine
         [[nodiscard]] bool readExport(const std::string& path);
         void cut(int frameWidth, int frameHeight);
         void addAll(); // As one motion, unless they have names
+        void addRows(); // As one motion each
+        void noteSolid();
+        void choose(const FileChoices& choices);
 
         Vector2 mSize{};
         std::vector<Frame> mFrames;
         std::vector<Motion> mMotions;
         Image mPicture; // Until it's on the graphics card
         Texture mTexture;
+        std::vector<bool> mSolid; // Each pixel of the picture
+        Vector2 mPictureSize{};
+        mutable std::vector<Mesh> mMeshes; // Made as they're asked for
+        float mPixelsPerMetre = 16.0f;
         Smoothing mSmoothing = Smoothing::NONE;
         std::string mPath;
         WatchedFiles mFiles;
@@ -89,6 +123,13 @@ namespace engine
         void play(const std::string& name, Playback playback = Playback::LOOP);
         void update(double dt);
         void setSpeed(float speed) { mSpeed = speed; }
+        // Straight to a moment of it, such as for a still picture
+        void setTime(float seconds);
+        // The marks that the last update passed
+        const std::vector<std::string>& getEvents() const { return mEvents; }
+        const SpriteSheet* getSheet() const { return mpSheet; }
+        // Of its sheet, or -1 when there's nothing to show
+        int getFrame() const;
         void draw(Vector2 position, const SpriteLook& look = {}) const;
 
         const std::string& getPlaying() const { return mName; }
@@ -97,9 +138,14 @@ namespace engine
         // Whether the last update got to this many frames in, such as for the sound of a footstep
         [[nodiscard]] bool hasReached(int step) const { return mHasMoved && mStep == (std::size_t)step; }
 
+        // All but its sheet, which has to be the same one
+        void keep(core::Snapshot& snapshot);
+
     private:
         [[nodiscard]] bool isStepThere() const;
+        void noteMarks(const SpriteSheet::Motion& motion);
 
+        std::vector<std::string> mEvents;
         const SpriteSheet* mpSheet = nullptr;
         std::string mName;
         int mMotion = -1;

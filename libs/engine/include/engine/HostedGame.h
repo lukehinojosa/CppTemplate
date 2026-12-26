@@ -44,6 +44,8 @@ namespace engine
 
         // False when there's no room for its picture, or this build draws in a way that can't be hosted
         [[nodiscard]] bool start(const GameMaker& makeGame, const GameArea& area);
+        // Right after that, to play a scene file rather than what the game starts with. False when its scenes aren't from files.
+        [[nodiscard]] bool startWith(const std::string& file);
         void stop();
         [[nodiscard]] bool isStarted() const { return mpGame != nullptr; }
         // Whether the game itself has asked to close
@@ -82,7 +84,7 @@ namespace engine
         // How long the processor took over the last frame, without waiting for the headset
         double getSeconds() const { return mSeconds; }
         const std::string& getTitle() const;
-        // Empty when it isn't using scenes
+        // For one from a file it's that file's. Empty when it isn't using scenes.
         std::string getSceneName() const;
         // The objects of the scene it's in, or null when that isn't made of any
         objects::World* getWorld() const;

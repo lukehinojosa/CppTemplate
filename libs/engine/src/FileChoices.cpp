@@ -109,6 +109,8 @@ namespace engine
         choices.frameWidth = (int)std::clamp(data.get("frame_width").getNumber(), 0.0, LARGEST);
         choices.frameHeight = (int)std::clamp(data.get("frame_height").getNumber(), 0.0, LARGEST);
         choices.framesPerSecond = (float)std::clamp(data.get("frames_per_second").getNumber(10.0), 0.01, 1000.0);
+        choices.isByRow = data.get("by_row").getFlag();
+        choices.pixelsPerMetre = (float)std::clamp(data.get("pixels_per_metre").getNumber(), 0.0, LARGEST);
         choices.scale = (float)std::clamp(data.get("scale").getNumber(1.0), 1.0 / LARGEST, LARGEST);
         choices.loudness = (float)std::clamp(data.get("loudness").getNumber(1.0), 0.0, 100.0);
         readChanges(data, choices);
@@ -140,6 +142,14 @@ namespace engine
             data.set("frame_width", frameWidth);
             data.set("frame_height", frameHeight);
             data.set("frames_per_second", framesPerSecond);
+        }
+        if (isByRow && isCut())
+        {
+            data.set("by_row", true);
+        }
+        if (pixelsPerMetre > 0.0f)
+        {
+            data.set("pixels_per_metre", pixelsPerMetre);
         }
         if (scale != usual.scale)
         {

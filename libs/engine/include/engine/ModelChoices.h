@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <core/Data.h>
@@ -45,6 +46,9 @@ namespace engine
         static MoveChoices read(const core::Data& data);
         core::Data write() const;
     };
+
+    // Whether a drawn one is done over and over, going by its name, until someone says so. Most of them are.
+    [[nodiscard]] bool seemsToGoRound(std::string_view name);
 
     // Written as "footstep 0.2, footstep 0.7", and nothing when that can't be read
     std::optional<std::vector<AnimationEvent>> parseMarks(const std::string& text);

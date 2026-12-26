@@ -258,6 +258,11 @@ namespace editor
             {
                 drawModel(path, facts);
             }
+            else if (!facts.moves.empty())
+            {
+                ImGui::Spacing();
+                drawMoves(path, facts);
+            }
         }
         mIsHeld = ImGui::IsAnyItemActive() && mIsChanged;
         if (mIsChanged && !mIsHeld)
@@ -320,7 +325,7 @@ namespace editor
             std::erase(kinds, name);
         }
         const FileFacts* pFacts = getEditor().getImporter().findFacts(mPaths[mAt]);
-        mChoices.body = pFacts != nullptr ? guessBody(*pFacts, kinds) : mChoices.body;
+        mChoices.body = pFacts != nullptr ? guessBody(*pFacts, kinds, mPaths[mAt]) : mChoices.body;
         mIsChanged = true;
         CORE_ASSERT(!mChoices.kinds.empty());
         CORE_ASSERT(mAt < mPaths.size());
@@ -402,11 +407,18 @@ namespace editor
         if (!facts.hasFrames)
         {
             drawFrames();
-            return;
         }
-        const bool hasTags = facts.moves.size() > 1 || facts.moves.front().name != "all";
-        const std::string text = hasTags ? "Cut into " + describeCount(facts.moves.size(), "move") + ", from your tags" : describeCount((std::size_t)facts.moves.front().frames, "frame") + ", played as one move";
-        (void)drawLine(text, nullptr, "Each tag in Aseprite is a move with that name. Change them there and save.");
+        const bool hasTags = !facts.moves.empty() && (facts.moves.size() > 1 || facts.moves.front().name != "all");
+        if (facts.hasFrames)
+        {
+            const std::string text = hasTags ? "Cut into " + describeCount(facts.moves.size(), "move") + ", from your tags" : describeCount((std::size_t)facts.moves.front().frames, "frame") + ", played as one move";
+            (void)drawLine(text, nullptr, "Each tag in Aseprite is a move with that name. Change them there and save.");
+        }
+        if (std::find(mChoices.kinds.begin(), mChoices.kinds.end(), "ui") == mChoices.kinds.end()) // Menus have sizes of their own
+        {
+            drawTall(facts);
+            drawBody();
+        }
     }
 
     void ImportWindow::drawFrames()
@@ -431,45 +443,78 @@ namespace editor
         {
             mIsChanged = true;
         }
+        if (mChoices.isCut())
+        {
+            mIsChanged = ImGui::Checkbox("Each row is a move", &mChoices.isByRow) || mIsChanged;
+            ImGui::SetItemTooltip("Such as walking in the first and jumping in the next. They can be named below.");
+        }
         ImGui::Unindent();
         CORE_ASSERT(mChoices.framesPerSecond > 0.0f);
     }
 
     void ImportWindow::drawModelDone(const FileFacts& facts)
     {
-        if (facts.isOnlyMoves)
+        CORE_ASSERT(facts.sort == FileFacts::Sort::MODEL);
+        if (!facts.isOnlyMoves)
+        {
+            drawTall(facts);
+            drawBody();
+        }
+    }
+
+    void ImportWindow::drawTall(const FileFacts& facts)
+    {
+        const bool isModel = facts.sort == FileFacts::Sort::MODEL;
+        const int pixels = facts.findShownHeight(mChoices);
+        float tall = facts.findTall(mChoices);
+        CORE_ASSERT(mChoices.scale > 0.0f);
+        const bool isOther = isModel && std::abs(mChoices.scale - 1.0f) > 0.001f;
+        const std::string made = isOther ? engine::format(", though it was made %.4g m tall", (double)facts.size.y) : isModel ? std::string() : engine::format(", with %.4g pixels to a metre", (double)((float)pixels / std::max(tall, 0.001f)));
+        const char* pHelp = isModel ? "How tall it is in the game. The rest of it goes along." : "How tall it is in the game, with any empty space above. Drawings look best together when they all have as many pixels to a metre.";
+        if (!drawOpening(engine::format(isModel ? "Stands %.2f m tall" : "%.2f m tall", (double)tall) + made, "Change", pHelp))
         {
             return;
         }
-        float height = facts.size.y * mChoices.scale;
-        const std::string made = std::abs(mChoices.scale - 1.0f) > 0.001f ? engine::format(", though it was made %.4g m tall", (double)facts.size.y) : std::string();
-        CORE_ASSERT(mChoices.scale > 0.0f);
-        if (drawOpening(engine::format("Stands %.2f m tall", (double)height) + made, "Change", "How tall it is in the game. The rest of it goes along."))
+        ImGui::Indent();
+        ImGui::SetNextItemWidth(150.0f);
+        const bool isChanged = ImGui::DragFloat("Tall", &tall, 0.01f, 0.01f, 500.0f, "%.2f m", ImGuiSliderFlags_AlwaysClamp) && tall > 0.0f;
+        if (isChanged && isModel && facts.size.y > 0.0f)
         {
-            ImGui::Indent();
+            mChoices.scale = tall / facts.size.y;
+            mIsChanged = true;
+        }
+        if (!isModel && pixels > 0)
+        {
+            float dense = (float)pixels / std::max(tall, 0.001f);
             ImGui::SetNextItemWidth(150.0f);
-            if (ImGui::DragFloat("Tall", &height, 0.01f, 0.01f, 500.0f, "%.2f m", ImGuiSliderFlags_AlwaysClamp) && facts.size.y > 0.0f)
+            const bool isDenser = ImGui::DragFloat("Pixels to a metre", &dense, 0.25f, 0.1f, 4000.0f, "%.4g", ImGuiSliderFlags_AlwaysClamp);
+            mChoices.pixelsPerMetre = isChanged || isDenser ? dense : mChoices.pixelsPerMetre;
+            mIsChanged = mIsChanged || isChanged || isDenser;
+        }
+        ImGui::Unindent();
+        CORE_ASSERT(mChoices.pixelsPerMetre >= 0.0f);
+    }
+
+    void ImportWindow::drawBody()
+    {
+        const FileLabel* pBody = findLabel(getFileBodies(), mChoices.body.empty() ? "none" : mChoices.body);
+        CORE_ASSERT(!getFileBodies().empty());
+        if (pBody == nullptr || !drawOpening(pBody->pLabel, "Change", "What it's like to bump into, once it's put in a scene. Those already in one stay as they are."))
+        {
+            return;
+        }
+        ImGui::Indent();
+        for (const FileLabel& body : getFileBodies())
+        {
+            if (ImGui::RadioButton(body.pLabel, pBody == &body))
             {
-                mChoices.scale = height / facts.size.y;
+                mChoices.body = body.name;
                 mIsChanged = true;
             }
-            ImGui::Unindent();
+            ImGui::SetItemTooltip("%s", body.pHelp);
         }
-        const FileLabel* pBody = findLabel(getFileBodies(), mChoices.body.empty() ? "none" : mChoices.body);
-        if (pBody != nullptr && drawOpening(pBody->pLabel, "Change", "What it's like to bump into, once it's put in a scene. Those already in one stay as they are."))
-        {
-            ImGui::Indent();
-            for (const FileLabel& body : getFileBodies())
-            {
-                if (ImGui::RadioButton(body.pLabel, pBody == &body))
-                {
-                    mChoices.body = body.name;
-                    mIsChanged = true;
-                }
-                ImGui::SetItemTooltip("%s", body.pHelp);
-            }
-            ImGui::Unindent();
-        }
+        ImGui::Unindent();
+        CORE_ASSERT(pBody->pHelp != nullptr);
     }
 
     void ImportWindow::drawSoundDone(const FileFacts& facts)
@@ -530,12 +575,9 @@ namespace editor
 
     void ImportWindow::drawBottom(const std::string& path)
     {
-        const bool isMenuPart = std::find(mChoices.kinds.begin(), mChoices.kinds.end(), "ui") != mChoices.kinds.end();
-        const FileFacts::Sort sort = FileFacts::findSort(path);
-        const bool isFlat = sort == FileFacts::Sort::PICTURE && !isMenuPart;
         const bool hasScene = getEditor().getEdits().getWorld() != nullptr;
         ImGui::Separator();
-        ImGui::BeginDisabled(isFlat || !hasScene || getEditor().getImporter().isPreparing(path));
+        ImGui::BeginDisabled(!hasScene || getEditor().getImporter().isPreparing(path));
         if (ImGui::Button(ICON_FA_CUBE "  Put It in the Scene"))
         {
             getEditor().placeInView(path);
@@ -543,7 +585,7 @@ namespace editor
         ImGui::EndDisabled();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         {
-            ImGui::SetTooltip("%s", isFlat ? "Only pictures for a menu can be put in a scene so far" : hasScene ? "Where the Scene window looks" : "There's no scene open");
+            ImGui::SetTooltip("%s", hasScene ? "Where the Scene window looks" : "There's no scene open");
         }
         ImGui::SameLine();
         if (ImGui::Button("Show the File"))

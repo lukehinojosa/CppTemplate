@@ -15,6 +15,7 @@ namespace engine
         float spacing = 1.0f; // Of the finest lines
         float strength = 0.35f; // From 0 to 1
         Color color = { 190, 190, 195, 255 };
+        bool isUpright = false; // Rather than on the ground, for flat games: across and up, with its height as how near it is
 
         // After everything solid
         void draw(const View& view);

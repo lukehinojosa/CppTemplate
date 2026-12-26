@@ -39,6 +39,10 @@ namespace engine
         void switchTo(const std::string& name, SceneTransition transition = {});
         void switchTo(const std::string& name, std::any value, SceneTransition transition = {});
 
+        // Before the first frame: has the game start with a scene file, whatever it was going to start with. Uses the scene
+        // that's made from it, or else has one of the others be. False when none of them come from files.
+        [[nodiscard]] bool startWith(const std::string& file);
+
         // Puts a scene on top, pausing the one below, and takes it off again
         void push(const std::string& name, std::any value = {});
         void pop();

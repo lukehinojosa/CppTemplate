@@ -2,6 +2,7 @@
 
 #include <any>
 #include <memory>
+#include <optional>
 #include <string>
 #include <type_traits>
 
@@ -61,6 +62,10 @@ namespace engine
 
         // Once, before the window closes, if the scene was loaded: free anything on the GPU here
         virtual void onUnload() {}
+
+        // The scene file it's made from, empty for those that aren't, and having it be made from another before it's loaded
+        virtual std::string getFile() const { return {}; }
+        virtual void setFile(const std::string& /*file*/) {}
 
         // Each time the scene joins or leaves the stack
         virtual void onEnter() {}
@@ -140,6 +145,8 @@ namespace engine
         void push(const std::string& name, std::any value = {}) const;
         void pop() const;
         Camera3D& getCamera() const;
+        // Colours just as they were painted, over this one, as flat games want. Or as they usually are, when it's given none.
+        void showFlat(std::optional<Color> background) const;
         const View& getView() const;
         // See those in Game
         View getMainView() const;

@@ -169,5 +169,6 @@ namespace editor
     };
 
     // What an object is made of to show or play a file, by its ending. Nothing when no component can.
-    std::optional<Edits::Start> makeStart(const std::string& path);
+    // A picture is one that stands in the world, unless it's for a menu.
+    std::optional<Edits::Start> makeStart(const std::string& path, bool isInMenu = false);
 }

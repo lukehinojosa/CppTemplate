@@ -31,6 +31,8 @@ namespace editor
             int width = 0; // In pixels
             int height = 0;
             bool hasGrid = false;
+            bool is2D = false; // The grid is upright, behind everything, and colours are just as they were painted
+            engine::Color background = { 52, 56, 62, 255 }; // Of a flat view, unless the scene's camera has its own
             std::vector<const objects::GameObject*> outlined{};
             float lineWidth = 2.0f; // Pixels
             bool isInStudio = false; // With light from the editor as well, for what has none of its own

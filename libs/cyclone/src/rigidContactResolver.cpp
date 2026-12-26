@@ -13,6 +13,17 @@ namespace
     {
         return body != nullptr && body->hasFiniteMass();
     }
+
+    // Whether it only turns the way things in a 2D game do
+    bool turnsFlat(const RigidBody* body)
+    {
+        if (!movable(body))
+        {
+            return false;
+        }
+        const Matrix3 inverse = body->getInverseInertiaTensorWorld();
+        return inverse.data[0] + inverse.data[4] < inverse.data[8] * (real)0.001;
+    }
 }
 
 void RigidContactResolver::reserve(std::size_t maxContacts)
@@ -32,6 +43,7 @@ void RigidContactResolver::resolveContacts(Contact* contacts, unsigned numContac
     }
     prepareContacts(contacts, numContacts, duration);
     adjustPositions();
+    settleSides(duration);
     adjustVelocities(duration);
 
     // Hand the remaining penetration back, so callers can see what was left
@@ -447,6 +459,70 @@ void RigidContactResolver::adjustPositions()
     CORE_ASSERT(positionIterationsUsed <= limit);
 }
 
+void RigidContactResolver::spreadVelocityChange(const ContactState& from, const Vector3 velocityChange[2], const Vector3 rotationChange[2], real duration)
+{
+    CORE_ASSERT(duration > 0);
+    CORE_ASSERT(from.body[0] != nullptr);
+    for (ContactState& other : states)
+    {
+        for (int b = 0; b < 2; b++)
+        {
+            for (int d = 0; d < 2 && other.body[b] != nullptr; d++)
+            {
+                if (other.body[b] == from.body[d])
+                {
+                    const Vector3 deltaVel = velocityChange[d] + rotationChange[d] % other.relativeContactPosition[b];
+                    other.contactVelocity += other.contactToWorld.transformTranspose(deltaVel) * (b == 1 ? (real)-1 : (real)1);
+                    calculateDesiredDeltaVelocity(other, duration);
+                }
+            }
+        }
+    }
+}
+
+void RigidContactResolver::settleSides(real duration)
+{
+    CORE_ASSERT(duration > 0);
+    Vector3 velocityChange[2];
+    Vector3 rotationChange[2];
+    std::size_t next = 0;
+    for (std::size_t first = 0; first < states.size(); first = next)
+    {
+        ContactState middle = states[first];
+        next = first + 1;
+        if (middle.desiredDeltaVelocity < velocityLimit || (!turnsFlat(middle.body[0]) && !turnsFlat(middle.body[1])))
+        {
+            continue;
+        }
+
+        // The contacts of one pair follow each other. The middle of those that close stands for them all.
+        real count = 1;
+        for (; next < states.size() && states[next].body[0] == middle.body[0] && states[next].body[1] == middle.body[1]; next++)
+        {
+            const ContactState& other = states[next];
+            if (other.desiredDeltaVelocity >= velocityLimit && other.normal * middle.normal > (real)0.999)
+            {
+                middle.contactVelocity += other.contactVelocity;
+                middle.relativeContactPosition[0] += other.relativeContactPosition[0];
+                middle.relativeContactPosition[1] += other.relativeContactPosition[1];
+                count += 1;
+            }
+        }
+        if (count < 2)
+        {
+            continue;
+        }
+        middle.contactVelocity *= 1 / count;
+        middle.relativeContactPosition[0] *= 1 / count;
+        middle.relativeContactPosition[1] *= 1 / count;
+        calculateDesiredDeltaVelocity(middle, duration);
+        matchAwakeState(middle);
+        applyVelocityChange(middle, velocityChange, rotationChange);
+        spreadVelocityChange(middle, velocityChange, rotationChange, duration);
+    }
+    CORE_ASSERT(next >= states.size());
+}
+
 void RigidContactResolver::adjustVelocities(real duration)
 {
     const unsigned limit = velocityIterations > 0 ? velocityIterations : (unsigned)states.size() * 32;
@@ -464,22 +540,7 @@ void RigidContactResolver::adjustVelocities(real duration)
         matchAwakeState(*resolved);
         applyVelocityChange(*resolved, velocityChange, rotationChange);
 
-        // Recompute the closing velocity of every contact sharing those bodies
-        for (ContactState& other : states)
-        {
-            for (int b = 0; b < 2; b++)
-            {
-                for (int d = 0; d < 2 && other.body[b] != nullptr; d++)
-                {
-                    if (other.body[b] == resolved->body[d])
-                    {
-                        const Vector3 deltaVel = velocityChange[d] + rotationChange[d] % other.relativeContactPosition[b];
-                        other.contactVelocity += other.contactToWorld.transformTranspose(deltaVel) * (b == 1 ? (real)-1 : (real)1);
-                        calculateDesiredDeltaVelocity(other, duration);
-                    }
-                }
-            }
-        }
+        spreadVelocityChange(*resolved, velocityChange, rotationChange, duration);
     }
     CORE_ASSERT(velocityIterationsUsed <= limit);
 }

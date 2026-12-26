@@ -5,6 +5,7 @@
 #include <misc/cpp/imgui_stdlib.h>
 
 #include <core/Assert.h>
+#include <engine/Tools.h>
 
 #include "editor/Editor.h"
 
@@ -28,6 +29,36 @@ namespace editor
             ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, { 0.5f, 0.5f });
             return ImGui::BeginPopupModal(title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
         }
+
+        // Which part of it that is, when it's for, and who asks
+        void drawAskedFor(Request& request)
+        {
+            constexpr float WIDTH = 220.0f;
+            ImGui::SetNextItemWidth(WIDTH);
+            if (ImGui::BeginCombo("Part", request.part.has_value() ? getLabel(*request.part).pLabel : "Something else"))
+            {
+                for (const PartLabel& label : getParts())
+                {
+                    request.part = ImGui::Selectable(label.pLabel, request.part == label.part) ? std::optional(label.part) : request.part;
+                }
+                request.part = ImGui::Selectable("Something else", !request.part.has_value()) ? std::nullopt : request.part;
+                ImGui::EndCombo();
+            }
+            const bool isMoment = request.part == Part::SOUNDS || request.part == Part::EFFECTS || request.part == Part::MOVES;
+            if (isMoment)
+            {
+                ImGui::SetNextItemWidth(WIDTH);
+                ImGui::InputTextWithHint("When", "such as jump, or walk:2,6", &request.at);
+                ImGui::SetItemTooltip("A move, or some of its frames");
+            }
+            ImGui::TextDisabled("Asked by");
+            for (const RoleLabel& role : getRoles())
+            {
+                ImGui::SameLine();
+                request.by = ImGui::RadioButton(role.pLabel, request.by == role.role) ? std::optional(role.role) : request.by;
+            }
+            CORE_ASSERT(!getRoles().empty());
+        }
     }
 
     void Editor::askName(const std::string& title, const std::string& command, const std::string& start)
@@ -42,6 +73,44 @@ namespace editor
         drawNaming();
         drawUnsaved();
         drawDoubt();
+        drawAsking();
+    }
+
+    void Editor::drawAsking()
+    {
+        if (!beginQuestion(mAsking.title, mAsking.isNew))
+        {
+            return;
+        }
+        Request& request = mAsking.request;
+        std::string& text = mAsking.isAnswer ? request.answer : request.text;
+        ImGui::PushTextWrapPos(320.0f);
+        ImGui::TextUnformatted(mAsking.isAnswer ? request.describe().c_str() : "What's needed, in your own words? It's kept in the project, so everyone who works on it sees it.");
+        ImGui::PopTextWrapPos();
+        ImGui::IsWindowAppearing() ? ImGui::SetKeyboardFocusHere() : void();
+        ImGui::InputTextMultiline("##text", &text, { 320.0f, ImGui::GetTextLineHeight() * 4.0f });
+        if (!mAsking.isAnswer)
+        {
+            drawAskedFor(request);
+        }
+        ImGui::BeginDisabled(text.empty() && !request.part.has_value());
+        const bool isSure = ImGui::Button(mAsking.isAnswer ? "Answer" : "Ask");
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        const bool isLeft = ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape);
+        isSure || isLeft ? ImGui::CloseCurrentPopup() : void();
+        ImGui::EndPopup();
+        if (!isSure)
+        {
+            return;
+        }
+        mAskedBy = mAsking.isAnswer ? mAskedBy : request.by;
+        const std::string problem = mAsking.isAnswer ? mLibrary.answer(request.id, request.answer).getError() : mLibrary.ask(request).getError();
+        if (!problem.empty())
+        {
+            engine::logWarning("EDITOR: %s", problem.c_str());
+        }
+        CORE_ASSERT(mAsking.isAnswer || mAskedBy == request.by);
     }
 
     void Editor::askFirst(const std::string& title, const std::string& text, const std::string& button, std::vector<Planned> orders)

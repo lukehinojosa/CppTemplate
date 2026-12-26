@@ -18,6 +18,7 @@ namespace objects
         std::string file; // Such as "assets/sounds/bell.wav", or the name of one in the game's settings, which go for it then
         float volume = 1.0f; // Can be changed while it plays
         float pitch = 1.0f;
+        std::string when; // A move or a mark it goes off with, such as "jump" or "footstep", rather than at the start; see Cue.h
         bool playsAtStart = true;
         bool loops = false;
         float fullWithin = 1.5f; // Metres where it's as loud as it gets

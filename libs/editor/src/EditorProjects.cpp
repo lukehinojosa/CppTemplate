@@ -54,7 +54,7 @@ namespace editor
             return false;
         }
         CORE_ASSERT(!pProject->target.empty());
-        if (pProject == mpProject && mCode.isLoaded() && mCode.isNewest(getLibrary(mWorkplace, *pProject)))
+        if (pProject == mpProject && mCode.isLoaded() && mCode.isNewest(editor::getLibrary(mWorkplace, *pProject)))
         {
             mNextProject.clear();
             return true;
@@ -103,7 +103,7 @@ namespace editor
         mpProject = &project;
         mBuild = { .isAutomatic = mBuild.isAutomatic };
         showTitle();
-        const bool isLoaded = !mCode.isOld(getLibrary(mWorkplace, project)) && loadGame();
+        const bool isLoaded = !mCode.isOld(editor::getLibrary(mWorkplace, project)) && loadGame();
         CORE_ASSERT(isLoaded == mCode.isLoaded());
         if (!isLoaded && !buildProject(true))
         {
@@ -118,7 +118,7 @@ namespace editor
         {
             return false;
         }
-        const core::Result<bool> result = mCode.load(getLibrary(mWorkplace, *mpProject));
+        const core::Result<bool> result = mCode.load(editor::getLibrary(mWorkplace, *mpProject));
         if (!result.isOk())
         {
             engine::logInfo("EDITOR: %s", result.getError().c_str());

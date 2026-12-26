@@ -113,7 +113,7 @@ namespace editor
             mFolder = ProjectFiles::findFolder(mFolder);
         }
         std::erase_if(mChosen, [&files](const std::string& path) { return files.find(path) == nullptr; });
-        if (isSeen() && !getEditor().getPlayer().isPlaying())
+        if (!getEditor().getPlayer().isPlaying()) // Also for the windows that show some of them
         {
             mThumbnails.update(files, getEditor().hasCode());
         }

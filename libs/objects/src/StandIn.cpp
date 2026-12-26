@@ -49,7 +49,7 @@ namespace objects
 
     void StandIn::visit(Properties& values)
     {
-        values("for", role, { .help = "What takes its place on a stage: the player, anything else, or what's held in a hand", .choices = { "player", "thing", "hand" } });
+        values("for", role, { .help = "What takes its place on a stage: the player, anything else, or what's held in a hand. Or it's only how this looks until there's art of it.", .choices = { "player", "thing", "hand", "looks" } });
     }
 
     void InHand::visit(Properties& values)

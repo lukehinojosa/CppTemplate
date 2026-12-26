@@ -242,7 +242,7 @@ namespace editor
             importer.prepare(path);
         }
         ImGui::Spacing();
-        drawLabels("What is it?", getFileKinds(), false);
+        drawLabels("What is it?", getEditor().listKinds(), false);
         const FileFacts::Sort sort = FileFacts::findSort(path);
         if (sort != FileFacts::Sort::SOUND)
         {

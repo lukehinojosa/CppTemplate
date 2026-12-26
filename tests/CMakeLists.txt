@@ -100,6 +100,7 @@ if(TARGET editor_parts)
         EditorConflictTests.cpp
         EditorGlobalTests.cpp
         EditorImportTests.cpp
+        EditorLibraryTests.cpp
         EditorPlayTests.cpp
         EditorSceneTests.cpp
         EditorSearchTests.cpp

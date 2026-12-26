@@ -1,7 +1,6 @@
 #include "StageWindow.h"
 
 #include <algorithm>
-#include <cctype>
 #include <filesystem>
 
 #include <IconsFontAwesome6.h>
@@ -16,6 +15,7 @@
 #include "Look.h"
 #include "editor/Editor.h"
 #include "editor/FileGuess.h"
+#include "editor/Things.h"
 
 namespace editor
 {
@@ -23,14 +23,6 @@ namespace editor
 
     namespace
     {
-        std::string startLarge(const std::string& text)
-        {
-            std::string large = text;
-            CORE_ASSERT(!text.empty());
-            large.front() = (char)std::toupper((unsigned char)large.front());
-            return large;
-        }
-
         // So that a path with spaces can be typed as well
         std::string quote(const std::string& text)
         {
@@ -157,7 +149,7 @@ namespace editor
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::PushID(move.name.c_str());
-            if (ImGui::Selectable(startLarge(move.name).c_str(), move.isOnNow, ImGuiSelectableFlags_SpanAllColumns))
+            if (ImGui::Selectable(startLarge(move.name).c_str(), move.isOnNow, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap))
             {
                 getEditor().use("stage move", give("name", move.name));
             }
@@ -165,6 +157,17 @@ namespace editor
             ImGui::TableNextColumn();
             const std::string how = move.how + (move.isOnNow ? ", playing now" : "");
             ImGui::TextColored(move.isOnNow ? PLAYING_COLOR : move.isOwn ? HAPPENED_COLOR : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), "%s", how.c_str());
+            if (!move.isOwn)
+            {
+                ImGui::PushID(move.name.c_str());
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Ask for One"))
+                {
+                    getEditor().startAsking(stage.getFile(), Part::MOVES, move.name);
+                }
+                ImGui::SetItemTooltip("Lets whoever draws or models it know");
+                ImGui::PopID();
+            }
         }
         ImGui::EndTable();
     }
@@ -216,6 +219,14 @@ namespace editor
         const std::string command = "engine stage open " + quote(stage.getView().name) + (path.empty() ? "" : " --with " + quote(path)); // Before a button closes it
         CORE_ASSERT(stage.isOpen());
         ImGui::Separator();
+        if (getEditor().getLibrary().find(path) != nullptr)
+        {
+            if (ImGui::Button("Open Its Card", { ImGui::GetContentRegionAvail().x, 0.0f }))
+            {
+                getEditor().showCard(path);
+            }
+            ImGui::SetItemTooltip("All that it's made of, to add sounds, effects and the rest");
+        }
         if (!path.empty())
         {
             ImGui::BeginDisabled(!hasScene);

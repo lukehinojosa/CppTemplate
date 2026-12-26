@@ -55,7 +55,7 @@ namespace editor
         {
             mBuild.hasBuilt = true;
             mBuild.hasFailed = false;
-            mBuild.isWaiting = !mCode.isLoaded() || !mCode.isNewest(getLibrary(mWorkplace, *mpProject));
+            mBuild.isWaiting = !mCode.isLoaded() || !mCode.isNewest(editor::getLibrary(mWorkplace, *mpProject));
             if (!mBuild.isWaiting)
             {
                 engine::logInfo("EDITOR: %s was up to date already", mpProject->name.c_str());
@@ -106,7 +106,7 @@ namespace editor
             return;
         }
         mBuild.codeTime = code;
-        const std::int64_t built = getFileTime(getLibrary(mWorkplace, *mpProject));
+        const std::int64_t built = getFileTime(editor::getLibrary(mWorkplace, *mpProject));
         const bool isNewer = mBuild.hasBuilt || built == 0 || code > built; // Nought when it was never built
         if (isNewer && !buildProject(false))
         {

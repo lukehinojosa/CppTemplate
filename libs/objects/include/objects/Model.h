@@ -57,6 +57,8 @@ namespace objects
 
         // By name, once its file has been read
         std::vector<std::string> listMoves() const;
+        // Those in all of them, or only in one
+        std::vector<std::string> listMarks(const std::string& only = {}) const;
 
     private:
         // As it is now, or null when it has nothing to do

@@ -151,7 +151,8 @@ namespace editor
             const char* pTip;
             bool isEnabled;
         };
-        const std::array<Button, 4> buttons = { {
+        const std::array<Button, 5> buttons = { {
+            { "Card", "thing open", "All that it's made of, to add sounds, effects and the rest", !isMissing },
             { "Open", "prefab open", "Work on the prefab itself", isStill && !isMissing },
             { "Show", "asset show", "Show it in the Project window", !isMissing },
             { "Revert", "prefab revert", "Put all of it back to how the prefab has it, but for its name and where it is", mOriginal.isChanged },
@@ -170,7 +171,8 @@ namespace editor
             {
                 mCommand = button.pCommand;
                 mGiven = core::Data::makeGroup();
-                mGiven.set(mCommand == "asset show" ? "path" : "object", mCommand == "asset show" ? path : "#" + objects::writeId(object.getId()));
+                const bool isOfFile = mCommand == "asset show" || mCommand == "thing open";
+                mGiven.set(mCommand == "thing open" ? "name" : isOfFile ? "path" : "object", isOfFile ? path : "#" + objects::writeId(object.getId()));
             }
             ImGui::EndDisabled();
             ImGui::SetItemTooltip("%s", button.pTip);

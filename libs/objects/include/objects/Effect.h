@@ -16,6 +16,7 @@ namespace objects
 
         std::string effect = "smoke"; // One of the game's settings or of the engine's own; see engine::Effects
         float scale = 1.0f;
+        std::string when; // A move or a mark it goes off with, once each time, as with a Sound
         bool playsAtStart = true;
 
         // Goes on until it's stopped

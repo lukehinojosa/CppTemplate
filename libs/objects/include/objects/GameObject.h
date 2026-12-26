@@ -71,6 +71,9 @@ namespace objects
         // The first of a kind, or null
         template<typename T> [[nodiscard]] T* get() const { return static_cast<T*>(find(T::TYPE)); }
         Component* find(std::string_view type) const;
+        // The same, or else that of the first object inside it with one
+        template<typename T> [[nodiscard]] T* getInside() const { return static_cast<T*>(findInside(T::TYPE)); }
+        Component* findInside(std::string_view type) const;
         // At once, or once the step that's being taken is over
         void remove(Component& component);
         std::span<const std::unique_ptr<Component>> getComponents() const { return mComponents; }

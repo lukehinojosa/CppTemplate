@@ -13,6 +13,7 @@ add_library(objects STATIC
     src/Character.cpp
     src/Component.cpp
     src/Control.cpp
+    src/Cue.cpp
     src/Element.cpp
     src/EventHistory.cpp
     src/Events.cpp

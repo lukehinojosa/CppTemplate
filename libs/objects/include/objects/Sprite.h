@@ -73,6 +73,8 @@ namespace objects
         engine::RayHit castRay(const engine::Ray& ray) override;
 
         std::vector<std::string> listMoves() const;
+        // Those in all of them, or only in one
+        std::vector<std::string> listMarks(const std::string& only = {}) const;
 
     private:
         // Null when it can't be shown

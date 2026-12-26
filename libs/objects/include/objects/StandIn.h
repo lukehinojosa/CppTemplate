@@ -15,7 +15,8 @@ namespace objects
         {
             PLAYER, // Who the player walks about as
             THING, // Anything else
-            HAND // Something small enough to hold
+            HAND, // Something small enough to hold
+            LOOKS // How its own object looks, until there's a drawing or a model of it. A stage has nothing to do with it.
         };
 
         Role role = Role::THING;

@@ -173,7 +173,7 @@ namespace editor
         // A game's own scripts already have the player move theirs
         [[nodiscard]] bool hasOwnControls(const GameObject& object)
         {
-            constexpr std::array<std::string_view, 10> PLAIN = { "Character", "Body", "Model", "Sprite", "Shape", "Sound", "Light", "Effect", "Value", "Link" };
+            constexpr std::array<std::string_view, 11> PLAIN = { "StandIn", "Character", "Body", "Model", "Sprite", "Shape", "Sound", "Light", "Effect", "Value", "Link" };
             const auto isOther = [&PLAIN](const std::unique_ptr<objects::Component>& pComponent) { return std::find(PLAIN.begin(), PLAIN.end(), pComponent->getType()) == PLAIN.end(); };
             CORE_ASSERT(object.getComponents().size() < 1000);
             return std::any_of(object.getComponents().begin(), object.getComponents().end(), isOther);

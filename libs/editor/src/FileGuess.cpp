@@ -8,6 +8,8 @@
 #include <core/Assert.h>
 #include <objects/MoveNames.h>
 
+#include "editor/Things.h"
+
 namespace editor
 {
     using engine::FileChoices;
@@ -182,7 +184,7 @@ namespace editor
         {
             const std::string_view shown = label.pLabel;
             const auto isLetter = [](char one, char other) { return std::tolower((unsigned char)one) == std::tolower((unsigned char)other); };
-            return label.name == name || std::equal(shown.begin(), shown.end(), name.begin(), name.end(), isLetter);
+            return label.name == name || std::equal(shown.begin(), shown.end(), name.begin(), name.end(), isLetter) || (name.ends_with('s') && std::equal(shown.begin(), shown.end(), name.begin(), name.end() - 1, isLetter));
         };
         const auto it = std::find_if(labels.begin(), labels.end(), isSame);
         CORE_ASSERT(it == labels.end() || it->pHelp != nullptr);
@@ -271,7 +273,7 @@ namespace editor
         for (const std::string& kind : choices.kinds)
         {
             const FileLabel* pLabel = findLabel(KINDS, kind);
-            text += (text.empty() ? "" : " and ") + (pLabel != nullptr ? std::string(pLabel->pLabel) : kind);
+            text += (text.empty() ? "" : " and ") + (pLabel != nullptr ? std::string(pLabel->pLabel) : startLarge(kind)); // One of the project's own
         }
         const FileLabel* pView = findLabel(VIEWS, choices.view);
         if (pView == nullptr || pView->name == "unsure" || pView->name == "menu")

@@ -33,7 +33,7 @@ namespace editor
         }
 
         // Such as "character, player"
-        core::Result<std::vector<std::string>> readKinds(const std::string& text)
+        core::Result<std::vector<std::string>> readKinds(const std::string& text, std::span<const FileLabel> known)
         {
             using Read = core::Result<std::vector<std::string>>;
             std::vector<std::string> kinds;
@@ -44,10 +44,10 @@ namespace editor
                 const std::size_t end = std::min(text.find(',', at), text.size());
                 const std::size_t first = std::min(text.find_first_not_of(' ', at), end);
                 const std::string one = text.substr(first, end - first);
-                const FileLabel* pKind = findLabel(getFileKinds(), one);
+                const FileLabel* pKind = findLabel(known, one);
                 if (pKind == nullptr)
                 {
-                    return Read::failure("there's nothing called \"" + one + "\" that a file can be. It can be " + listNames(getFileKinds()));
+                    return Read::failure("there's nothing called \"" + one + "\" that a file can be. It can be " + listNames(known));
                 }
                 kinds.emplace_back(pKind->name);
                 at = end + 1;
@@ -110,12 +110,12 @@ namespace editor
         }
 
         // Changes those that it's given
-        core::Result<bool> change(const core::Data& given, const std::string& path, const FileFacts* pFacts, FileChoices& choices)
+        core::Result<bool> change(const core::Data& given, const std::string& path, const FileFacts* pFacts, std::span<const FileLabel> kindsKnown, FileChoices& choices)
         {
             using Changed = core::Result<bool>;
             if (given.has("as"))
             {
-                const core::Result<std::vector<std::string>> kinds = readKinds(given.get("as").getText());
+                const core::Result<std::vector<std::string>> kinds = readKinds(given.get("as").getText(), kindsKnown);
                 if (!kinds.isOk())
                 {
                     return Changed::failure(kinds.getError());
@@ -232,7 +232,7 @@ namespace editor
         }
         const bool isGuess = given.get("again").getFlag();
         FileChoices choices = mImporter.hasChoices(path) && !isGuess ? mImporter.getChoices(path) : mImporter.guess(path);
-        const core::Result<bool> changed = change(given, path, mImporter.findFacts(path), choices);
+        const core::Result<bool> changed = change(given, path, mImporter.findFacts(path), listKinds(), choices);
         if (!changed.isOk())
         {
             return Outcome::failure(changed.getError());
@@ -265,6 +265,23 @@ namespace editor
         window.review(std::move(shown));
         showBeside("Import", "Scene");
         CORE_ASSERT(window.isOpen());
+    }
+
+    std::vector<FileLabel> Editor::listKinds() const
+    {
+        std::vector<FileLabel> kinds;
+        for (const Category& category : mLibrary.getCategories())
+        {
+            kinds.push_back({ category.name, category.label.c_str(), category.help.c_str() });
+        }
+        CORE_ASSERT(!kinds.empty());
+        return kinds;
+    }
+
+    core::Result<std::vector<std::string>> Editor::readKinds(const std::string& text) const
+    {
+        CORE_ASSERT(!mLibrary.getCategories().empty());
+        return editor::readKinds(text, listKinds());
     }
 
     void Editor::addImportCommands()

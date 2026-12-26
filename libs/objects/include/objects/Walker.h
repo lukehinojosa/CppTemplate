@@ -89,13 +89,19 @@ namespace objects
         [[nodiscard]] bool isInHeadset() const;
 
         void measureJump(const Character& character);
+        // What they do now, telling of it when that's something else
+        void decide(const Character& character);
+        // Tells of footsteps when their looks don't
+        void step(const Character& character, float dt);
+        [[nodiscard]] bool isFlying(const Character& character) const;
+        static float findSpeed(const Character& character);
         void goBack(Character& character);
         // Faces it where they go, and has it do what goes with that
         void show(const Character& character, float dt);
         void turn(engine::Vector3 way, float dt);
         void animate(const Character& character, float dt);
         // Without a move of its own
-        void rock(float speed, bool isFlying, float dt);
+        void rock(float speed, bool isUp, float dt);
 
         engine::TouchControls mTouch;
         int mJumpButton = 0;
@@ -105,6 +111,8 @@ namespace objects
         bool mIsRunning = false;
         bool mPlayerRuns = false;
         bool mWantsJump = false; // Kept until a step has seen it
+        bool mHasJumped = false; // Until they're back on the ground
+        float mStepped = 0.0f; // Of the way to the next footstep
 
         engine::Vector3 mFirst{}; // Where they started
         engine::Vector3 mOffset{}; // The camera, from them
@@ -113,6 +121,7 @@ namespace objects
         std::string mUsual; // What it did before
         float mUsualSpeed = 1.0f;
         std::string mDoing = "idle";
+        std::string mTold; // Of what they did
         std::string mPerformed;
         std::string mPlayed; // What the look was last told
         Heading mHeading = Heading::ANY;

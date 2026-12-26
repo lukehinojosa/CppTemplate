@@ -10,11 +10,13 @@
 #include <imgui_internal.h>
 
 #include <core/Assert.h>
+#include <core/Threads.h>
 #include <engine/Input.h>
 #include <engine/Storage.h>
 #include <engine/Tools.h>
 
 #include "AroundShots.h"
+#include "CardWindow.h"
 #include "ConflictsWindow.h"
 #include "ConsoleWindow.h"
 #include "CostsWindow.h"
@@ -28,6 +30,7 @@
 #include "Menu.h"
 #include "PackageWindow.h"
 #include "PlayChangesWindow.h"
+#include "LibraryWindow.h"
 #include "ProjectWindow.h"
 #include "SceneWindow.h"
 #include "SettingsWindow.h"
@@ -185,6 +188,8 @@ namespace editor
         addWindow(std::make_unique<EventsWindow>());
         addWindow(std::make_unique<ImportWindow>());
         addWindow(std::make_unique<StageWindow>());
+        addWindow(std::make_unique<LibraryWindow>());
+        addWindow(std::make_unique<CardWindow>());
         for (const WindowMaker& makeWindow : getWindowMakers()) // Those of libraries, rather than of a game
         {
             addWindow(makeWindow());
@@ -384,6 +389,13 @@ namespace editor
         }
     }
 
+    void Editor::noteWritten(const std::vector<std::string>& paths)
+    {
+        CORE_ASSERT(core::isMainThread());
+        mChangedFiles.insert(mChangedFiles.end(), paths.begin(), paths.end());
+        mImporter.noteChanged(paths);
+    }
+
     void Editor::updateFiles()
     {
         const std::vector<std::string> changed = mFiles.update(ImGui::GetIO().DeltaTime);
@@ -391,6 +403,8 @@ namespace editor
         mImporter.noteChanged(changed);
         mImporter.update(ImGui::GetIO().DeltaTime);
         mStage.noteChanged(changed);
+        mLibrary.setReady(hasCode() || (!mBuilder.isBuilding() && !mBuild.isWaiting));
+        mLibrary.update();
         if (!mPlayer.isPlaying()) // The game has the scene until then
         {
             const std::vector<std::string> files = std::exchange(mChangedFiles, {});
@@ -401,8 +415,15 @@ namespace editor
         if (!dropped.empty() && mpProject != nullptr)
         {
             Window& window = *find("Project");
-            show(window);
-            static_cast<ProjectWindow&>(window).take(dropped);
+            const Window& card = *find("Card");
+            const ImVec2 mouse = ImGui::GetMousePos();
+            const std::array<float, 4>& place = card.mWhole;
+            const bool isOnCard = card.mIsSeen && mouse.x >= place[0] && mouse.y >= place[1] && mouse.x < place[0] + place[2] && mouse.y < place[1] + place[3];
+            if (!isOnCard || !static_cast<CardWindow&>(*find("Card")).take(dropped))
+            {
+                show(window);
+                static_cast<ProjectWindow&>(window).take(dropped);
+            }
         }
         CORE_ASSERT(mpProject != nullptr || dropped.empty() || mFiles.getFolder().empty());
     }
@@ -528,6 +549,7 @@ namespace editor
             const ImVec2 size = ImGui::GetWindowSize();
             const float scale = mHost.getScale();
             window.mIsSeen = true;
+            window.mWhole = { place.x, place.y, size.x, size.y };
             window.mHasFocus = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
             window.mPlaceInWindow = { (int)((place.x - viewport.Pos.x) * scale), (int)((place.y - viewport.Pos.y) * scale), (int)(size.x * scale), (int)(size.y * scale) };
             window.onDraw();

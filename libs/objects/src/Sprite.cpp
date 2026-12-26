@@ -10,7 +10,9 @@
 #include <engine/FileChoices.h>
 #include <engine/Lighting.h>
 
+#include "objects/Cue.h"
 #include "objects/UsualEvents.h"
+#include "objects/Walker.h"
 #include "objects/World.h"
 
 namespace objects
@@ -37,6 +39,7 @@ namespace objects
 
     void Sprite::connect(Events& events)
     {
+        events.tells<Began>("When it goes on to another");
         events.tells<Finished>("At the end of a move that doesn't go round");
         events.tells<Reached>("At a mark in a move, such as a footstep");
         events.can<std::string>("play", [this](const std::string& name) { play(name); }, { .help = "One of its moves", .suggest = [this]() { return listMoves(); } });
@@ -61,6 +64,26 @@ namespace objects
         for (int i = 0; pSheet != nullptr && i < pSheet->getMotionCount(); i++)
         {
             names.push_back(pSheet->getMotion(i).name);
+        }
+        CORE_ASSERT(pSheet != nullptr || names.empty());
+        return names;
+    }
+
+    std::vector<std::string> Sprite::listMarks(const std::string& only) const
+    {
+        std::vector<std::string> names;
+        const SpriteSheet* pSheet = hasObject() ? getWorld().findSheet(file) : nullptr;
+        for (int i = 0; pSheet != nullptr && i < pSheet->getMotionCount(); i++)
+        {
+            const std::vector<engine::AnimationEvent>& marks = pSheet->getMotion(i).marks;
+            const std::size_t count = only.empty() || pSheet->getMotion(i).name == only ? marks.size() : 0;
+            for (std::size_t j = 0; j < count; j++)
+            {
+                if (std::find(names.begin(), names.end(), marks[j].name) == names.end())
+                {
+                    names.push_back(marks[j].name);
+                }
+            }
         }
         CORE_ASSERT(pSheet != nullptr || names.empty());
         return names;
@@ -162,6 +185,7 @@ namespace objects
             mPlayer = engine::SpritePlayer(sheet);
         }
         const std::string wanted = mAsked.empty() ? move : mAsked;
+        const std::string before = mIsDone ? std::string() : mPlayer.getPlaying();
         const int motion = sheet.findMotion(wanted);
         mIsGoing = true;
         if (!wanted.empty() && (!mIsDone || wanted != mPlayer.getPlaying()))
@@ -178,6 +202,10 @@ namespace objects
         {
             mIsDone = true;
             mAsked = move.empty() || mIsHeld ? mAsked : std::string();
+        }
+        if (playing != before && !playing.empty() && !isAtEnd && !mIsDone && findDoer(getObject()).get<Walker>() == nullptr)
+        {
+            tell(Began{ .move = playing });
         }
         for (const std::string& mark : marks)
         {

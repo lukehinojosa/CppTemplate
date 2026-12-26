@@ -14,6 +14,8 @@ namespace editor
     class ProjectWindow : public Window
     {
     public:
+        using Entry = ProjectFiles::Entry;
+
         ProjectWindow();
 
         void onUpdate(float dt) override;
@@ -27,10 +29,11 @@ namespace editor
         // Copies files that were dropped from other programs into the folder it shows
         void take(const std::vector<std::string>& files);
 
+        // The one in that file, or else an icon, for other windows as well
+        void drawPicture(const std::string& path, engine::Rectangle place) { drawPicture(Entry{ .path = path }, place); }
+
     private:
         friend struct EditorTester;
-        using Entry = ProjectFiles::Entry;
-
         // In ProjectWindow.cpp
         void drawBar();
         void drawCrumbs();

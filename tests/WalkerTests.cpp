@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -11,6 +12,7 @@
 #include <objects/Body.h>
 #include <objects/Camera.h>
 #include <objects/Character.h>
+#include <objects/Cue.h>
 #include <objects/MoveNames.h>
 #include <objects/Shape.h>
 #include <objects/Sprite.h>
@@ -172,11 +174,9 @@ TEST_CASE("a walker's jump is measured, and they're back where they started afte
     world.start();
     run(world, 0.2f);
     walker.jump();
-    run(world, 0.1f);
-    CHECK(walker.getDoing() == "idle");
-    run(world, 0.1f);
+    run(world, 0.05f);
     CHECK(walker.getDoing() == "jump");
-    run(world, 1.0f);
+    run(world, 1.15f);
     CHECK(walker.getLastJump().y == doctest::Approx(1.2f).epsilon(0.1));
     walker.run(true);
     walker.walk({ 0.0f, -1.0f });
@@ -242,4 +242,107 @@ TEST_CASE("looking round something has all of it in view")
     run(world, 1.0f);
     CHECK(distance(first, seen.getPosition()) > 0.5f);
     CHECK(core::getNumFailedAsserts() == 0);
+}
+
+namespace
+{
+    // Counts what a sound would go off with
+    class Hearer : public objects::Component
+    {
+    public:
+        static constexpr const char* TYPE = "Hearer";
+
+        std::string when;
+        int played = 0;
+        int stopped = 0;
+
+        void visit(objects::Properties& values) override { values("when", when); }
+        void connect(objects::Events& events) override
+        {
+            objects::hearCue(events, getObject(), when, [this]() { played++; }, [this]() { stopped++; });
+        }
+    };
+
+    Hearer& addHearer(GameObject& object, const std::string& when)
+    {
+        Hearer& hearer = object.getWorld().add("Ears", &object).add<Hearer>();
+        hearer.when = when;
+        return hearer;
+    }
+}
+
+TEST_CASE("sounds go off with the moves and steps of whoever they're part of, whatever those look like")
+{
+    const Drawn drawn;
+    World world;
+    addFloor(world, SeenFrom::SIDE);
+    Walker& walker = addWalker(world, SeenFrom::SIDE);
+    walker.getObject().add<Sprite>().file = PICTURE;
+    Hearer& steps = addHearer(walker.getObject(), "Foot Step");
+    Hearer& jumps = addHearer(walker.getObject(), "jump");
+    Hearer& lands = addHearer(walker.getObject(), "land");
+    GameObject& other = world.add("Other");
+    other.add<Sprite>().file = PICTURE;
+    Hearer& others = addHearer(other, "jump");
+    world.start();
+    run(world, 0.4f);
+    CHECK(steps.played == 0);
+    walker.walk({ 1.0f, 0.0f });
+    run(world, 1.5f);
+    CHECK(steps.played >= 2); // Though nothing in the picture says where its steps are
+    CHECK(jumps.played == 0);
+    walker.walk({});
+    run(world, 0.3f);
+    walker.jump();
+    run(world, 0.1f);
+    CHECK(jumps.played == 1);
+    const int landed = lands.played;
+    run(world, 1.5f);
+    CHECK(jumps.played == 1);
+    CHECK(jumps.stopped > 0);
+    CHECK(lands.played == landed + 1);
+    CHECK(others.played == 0);
+
+    const std::vector<std::string> cues = objects::listCues(steps.getObject());
+    CHECK(std::find(cues.begin(), cues.end(), "footstep") != cues.end());
+    CHECK(std::find(cues.begin(), cues.end(), "wave") != cues.end());
+    CHECK(std::find(cues.begin(), cues.end(), "Hero_Walk") == cues.end()); // It's "walk", whatever it's called there
+    CHECK(std::find(cues.begin(), cues.end(), "walk") != cues.end());
+}
+
+TEST_CASE("steps marked in a drawing are heard where they were marked")
+{
+    const Drawn drawn;
+    REQUIRE(engine::writeText(CHOICES, R"({"frame_width":8,"frame_height":8,"frames_per_second":10,"by_row":true,"pixels_per_metre":4,
+        "moves":[{"from":"row 1","name":"walk","marks":"footstep 0.1"},{"from":"row 2","name":"wave","goes_round":false}]})"));
+    World world;
+    addFloor(world, SeenFrom::SIDE);
+    Walker& walker = addWalker(world, SeenFrom::SIDE);
+    walker.getObject().add<Sprite>().file = PICTURE;
+    Hearer& steps = addHearer(walker.getObject(), "footstep");
+    world.start();
+    run(world, 0.3f);
+    walker.walk({ 1.0f, 0.0f });
+    run(world, 2.0f);
+    CHECK(steps.played >= 7); // Once each time round, which is a fifth of a second
+    CHECK(steps.played <= 14);
+}
+
+TEST_CASE("a walk with something else marked in it still has footsteps")
+{
+    const Drawn drawn;
+    REQUIRE(engine::writeText(CHOICES, R"({"frame_width":8,"frame_height":8,"frames_per_second":10,"by_row":true,"pixels_per_metre":4,
+        "moves":[{"from":"row 1","name":"walk","marks":"blink 0.1"},{"from":"row 2","name":"wave","goes_round":false}]})"));
+    World world;
+    addFloor(world, SeenFrom::SIDE);
+    Walker& walker = addWalker(world, SeenFrom::SIDE);
+    walker.getObject().add<Sprite>().file = PICTURE;
+    Hearer& steps = addHearer(walker.getObject(), "footstep");
+    Hearer& blinks = addHearer(walker.getObject(), "blink");
+    world.start();
+    run(world, 0.3f);
+    walker.walk({ 1.0f, 0.0f });
+    run(world, 2.0f);
+    CHECK(steps.played >= 2);
+    CHECK(blinks.played >= 7);
 }

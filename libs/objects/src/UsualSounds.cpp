@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <functional>
 
 #include <core/Assert.h>
 #include <core/Snapshot.h>
@@ -7,6 +8,7 @@
 #include <engine/Loader.h>
 #include <engine/Tools.h>
 
+#include "objects/Cue.h"
 #include "objects/Effect.h"
 #include "objects/Sound.h"
 #include "objects/World.h"
@@ -26,7 +28,8 @@ namespace objects
         values("file", file, { .help = "Or the name of a sound in the game's settings, which go for it then", .files = engine::SOUND_ENDINGS });
         values("volume", volume, { .least = 0.0, .most = 4.0 });
         values("pitch", pitch, { .help = "Times as high, and as quick", .least = 0.05, .most = 8.0, .isUsed = isFile });
-        values("playsAtStart", playsAtStart);
+        values("when", when, { .help = "A move or a mark in one that it goes off with, such as jump, land or footstep", .suggest = [this]() { return hasObject() ? listCues(getObject()) : std::vector<std::string>(); } });
+        values("playsAtStart", playsAtStart, { .isUsed = when.empty() });
         values("loops", loops);
         values("fullWithin", fullWithin, { .help = "How near it's as loud as it gets", .unit = "m", .least = 0.01, .most = 1000.0, .isUsed = isFile });
         values("silentPast", silentPast, { .help = "How far off it can't be heard", .unit = "m", .least = 0.1, .most = 100000.0, .isUsed = isFile });
@@ -36,6 +39,10 @@ namespace objects
     {
         events.can("play", [this]() { play(); }, "From its beginning");
         events.can("stop", [this]() { stop(); });
+        if (hasObject())
+        {
+            hearCue(events, getObject(), when, [this]() { play(); }, loops ? std::function<void()>([this]() { stop(); }) : nullptr);
+        }
     }
 
     void Sound::onPrepare(engine::Loader& loader)
@@ -49,7 +56,7 @@ namespace objects
 
     void Sound::onStart()
     {
-        if (playsAtStart)
+        if (playsAtStart && when.empty())
         {
             play();
         }
@@ -57,6 +64,7 @@ namespace objects
 
     void Sound::onChanged()
     {
+        getWorld().noteConnected(*this); // As it may go off with something else
         if (isPlaying())
         {
             play(); // Again, as it should be now
@@ -128,7 +136,8 @@ namespace objects
     {
         values("effect", effect, { .help = "Smoke, fire, dust, sparks, explosion, pickup, or one from the game's settings" });
         values("scale", scale, { .help = "Of its size and speed", .least = 0.01, .most = 100.0 });
-        values("playsAtStart", playsAtStart, { .help = "And goes on until it's stopped. Off, a script has to start it." });
+        values("when", when, { .help = "A move or a mark in one that it goes off with, such as land or footstep", .suggest = [this]() { return hasObject() ? listCues(getObject()) : std::vector<std::string>(); } });
+        values("playsAtStart", playsAtStart, { .help = "And goes on until it's stopped. Off, a script has to start it.", .isUsed = when.empty() });
     }
 
     void Effect::connect(Events& events)
@@ -136,6 +145,10 @@ namespace objects
         events.can("start", [this]() { start(); }, "Until it's stopped");
         events.can("stop", [this]() { stop(); });
         events.can("play", [this]() { play(); }, "Once");
+        if (hasObject())
+        {
+            hearCue(events, getObject(), when, [this]() { play(); }, nullptr);
+        }
     }
 
     engine::Vector3 Effect::findUp() const
@@ -145,7 +158,7 @@ namespace objects
 
     void Effect::onStart()
     {
-        if (playsAtStart)
+        if (playsAtStart && when.empty())
         {
             start();
         }
@@ -153,6 +166,7 @@ namespace objects
 
     void Effect::onChanged()
     {
+        getWorld().noteConnected(*this);
         if (mGoing.id != 0)
         {
             start();

@@ -156,6 +156,19 @@ namespace editor
             return editor.getCommands().run(name, given);
         }
 
+        // Goes on with what buttons started, as once a frame
+        void finish()
+        {
+            const auto isDone = [this](const auto& unfinished)
+            {
+                const std::optional<core::Result<core::Data>> done = editor.getCommands().find(unfinished.command)->finish(unfinished.started);
+                INFO((done.has_value() ? done->getError() : std::string()));
+                CHECK((!done.has_value() || done->isOk()));
+                return done.has_value();
+            };
+            std::erase_if(editor.mUnfinished, isDone);
+        }
+
         // How the camera in the Scene window stands, by the command that tells
         engine::Camera3D getCamera()
         {

@@ -27,6 +27,8 @@
 #include "LogKeeper.h"
 #include "OpenScene.h"
 #include "Packager.h"
+#include "FileGuess.h"
+#include "Library.h"
 #include "Player.h"
 #include "ProjectFiles.h"
 #include "ProjectSettings.h"
@@ -205,7 +207,16 @@ namespace editor
         // Those of the project that's open
         ProjectFiles& getFiles() { return mFiles; }
         Importer& getImporter() { return mImporter; }
-        // In ImportCommands.cpp. Shows those, and what's inside those that are folders, in the Import window.
+        // In LibraryCommands.cpp. What the game is made of, by category, and what's still needed.
+        Library& getLibrary() { return mLibrary; }
+        // Shows one of those as a card with all its parts
+        void showCard(const std::string& path);
+        // Lets someone write what they need, for that part of it, or for anything when there's no path
+        void startAsking(const std::string& path, std::optional<Part> part, const std::string& at = {});
+        void startAnswering(const Request& request);
+        // In ImportCommands.cpp. What a file can be, with the project's own categories. Use them at once.
+        std::vector<FileLabel> listKinds() const;
+        // Shows those, and what's inside those that are folders, in the Import window.
         void reviewImports(const std::vector<std::string>& paths);
         // Something being tried out in place of the game
         Stage& getStage() { return mStage; }
@@ -310,6 +321,15 @@ namespace editor
             std::string name; // Being typed
             bool isNew = false; // It hasn't been asked yet
             std::string start{}; // Of the name, which isn't typed
+        };
+
+        // Something that's being asked for, or answered
+        struct Asking
+        {
+            std::string title{};
+            Request request{};
+            bool isAnswer = false;
+            bool isNew = false; // It hasn't been shown yet
         };
 
         // Commands that do, all at once
@@ -516,6 +536,25 @@ namespace editor
         core::Result<core::Data> chooseAbout(const core::Data& given);
         core::Data describeImport(const std::string& path);
 
+        // In LibraryCommands.cpp
+        void addLibraryCommands();
+        void addThingCommands();
+        void addPartCommands();
+        void addRequestCommands();
+        std::string findThingProblem(const std::string& path) const;
+        core::Result<std::vector<std::string>> readKinds(const std::string& text) const;
+        core::Result<core::Data> listThings(const core::Data& given);
+        core::Result<core::Data> changeCategory(const core::Data& given);
+        core::Data describeThing(const Thing& thing) const;
+        core::Data describeRequest(const Request& request) const;
+        // Either of them once what it needs has been read. Brings in a file from anywhere else first.
+        core::Result<std::string> findOrBring(const std::string& file, const Thing& thing, bool isArt);
+        core::Result<core::Data> startAdding(const core::Data& given);
+        std::optional<core::Result<core::Data>> finishAdding(const core::Data& started);
+        core::Result<core::Data> changeLine(const core::Data& given, bool isDropped);
+        core::Result<core::Data> addRequest(const core::Data& given);
+        core::Result<const Request*> findRequest(const std::string& text) const;
+
         // In PackageCommands.cpp
         void addPackageCommands();
         core::Result<core::Data> startPackage(const std::string& name);
@@ -585,6 +624,8 @@ namespace editor
         void updateFrame();
         // Follows what changes in the project, and takes what's dropped on the window
         void updateFiles();
+        // Files that the editor itself wrote to
+        void noteWritten(const std::vector<std::string>& paths);
         void drawFrame();
         void drawMenus();
         void drawLayoutMenu();
@@ -604,6 +645,7 @@ namespace editor
         void drawNaming();
         void drawUnsaved();
         void drawDoubt();
+        void drawAsking();
 
         Workplace mWorkplace;
         std::string mFolder; // Where the editor keeps layouts and what was open
@@ -627,6 +669,7 @@ namespace editor
         Importer mImporter; // Of those
         Stage mStage{ mPlayer, mImporter, mFiles };
         ProjectSettings mSettings;
+        Library mLibrary{ mFiles, mImporter, { .onChanged = [this](const std::vector<std::string>& paths) { noteWritten(paths); }, .findProblem = [this](const std::string& path) { return findThingProblem(path); }, .pControls = &mSettings.getControls() } };
         engine::SavedValues mSaved; // What the game does, while it's stopped
         std::vector<std::string> mChangedFiles; // That the scene is still to be told of
         Edits mPlayEdits; // Of the game's objects, while it plays
@@ -662,6 +705,8 @@ namespace editor
         Asked mNaming;
         Asked mUnsaved; // For what would lose changes
         Doubt mDoubt;
+        Asking mAsking;
+        std::optional<Role> mAskedBy{}; // Whoever asked last, as it's mostly the same person
         SearchBox mSearch;
         std::vector<std::string> mUsed; // Keys of what was found there, the last first
         bool mNeedsFirstLayout = false;

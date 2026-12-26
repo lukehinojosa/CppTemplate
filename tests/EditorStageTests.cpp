@@ -132,6 +132,17 @@ TEST_CASE("somebody takes the player's place on a stage, and walks as it's seen 
         CHECK(pCharacter->seenFrom == each.second);
         CHECK(pWalker->getObject().get<objects::Sprite>() != nullptr);
     }
+    // Somebody that's still grey can be played too
+    World grey;
+    GameObject& guard = grey.add("Guard");
+    guard.add<StandIn>().role = StandIn::Role::LOOKS;
+    guard.add<objects::Character>();
+    const std::string prefab = std::string(TEST_ASSETS) + "/stage_guard.prefab";
+    REQUIRE(engine::writeText(prefab, grey.save().write()));
+    World guarded;
+    fill(guarded, "side", prefab, { .kinds = { "character" } });
+    CHECK(editor::findPlayed(guarded, prefab) != nullptr);
+
     // Through their own eyes, they're somebody to meet
     World met;
     fill(met, "first-person", path, choices);

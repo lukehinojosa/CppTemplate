@@ -121,7 +121,7 @@ namespace objects
 
     bool isUsualEvent(std::string_view name)
     {
-        constexpr std::array<std::string_view, 6> USUAL = { Clicked::TYPE, Entered::TYPE, Left::TYPE, Knocked::TYPE, Finished::TYPE, Reached::TYPE };
+        constexpr std::array<std::string_view, 7> USUAL = { Clicked::TYPE, Entered::TYPE, Left::TYPE, Knocked::TYPE, Began::TYPE, Finished::TYPE, Reached::TYPE };
         CORE_ASSERT(!name.empty());
         return std::find(USUAL.begin(), USUAL.end(), name) != USUAL.end() || isInputEvent(name);
     }

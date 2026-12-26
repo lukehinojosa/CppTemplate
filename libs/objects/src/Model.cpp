@@ -1,5 +1,6 @@
 #include "objects/Model.h"
 
+#include <algorithm>
 #include <cmath>
 #include <span>
 #include <string_view>
@@ -11,7 +12,9 @@
 #include <engine/Model.h>
 #include <engine/Tools.h>
 
+#include "objects/Cue.h"
 #include "objects/UsualEvents.h"
+#include "objects/Walker.h"
 #include "objects/World.h"
 
 namespace objects
@@ -28,6 +31,7 @@ namespace objects
 
     void Model::connect(Events& events)
     {
+        events.tells<Began>("When it goes on to another");
         events.tells<Finished>("At the end of an animation that doesn't go round");
         events.tells<Reached>("At a mark in an animation, such as a footstep");
         events.can<std::string>("play", [this](const std::string& name) { play(name); }, { .help = "One of its animations", .suggest = [this]() { return listMoves(); } });
@@ -46,6 +50,27 @@ namespace objects
         for (int i = 0; pModel != nullptr && i < pModel->getSkeleton().getAnimationCount(); i++)
         {
             names.push_back(pModel->getSkeleton().getAnimationName(i));
+        }
+        CORE_ASSERT(pModel != nullptr || names.empty());
+        return names;
+    }
+
+    std::vector<std::string> Model::listMarks(const std::string& only) const
+    {
+        std::vector<std::string> names;
+        const engine::Model* pModel = hasObject() ? getWorld().findModel(file) : nullptr;
+        for (int i = 0; pModel != nullptr && i < pModel->getSkeleton().getAnimationCount(); i++)
+        {
+            const engine::Skeleton& skeleton = pModel->getSkeleton();
+            const std::span<const engine::AnimationEvent> marks = skeleton.getEvents(i);
+            const std::size_t count = only.empty() || skeleton.getAnimationName(i) == only ? marks.size() : 0;
+            for (std::size_t j = 0; j < count; j++)
+            {
+                if (std::find(names.begin(), names.end(), marks[j].name) == names.end())
+                {
+                    names.push_back(marks[j].name);
+                }
+            }
         }
         CORE_ASSERT(pModel != nullptr || names.empty());
         return names;
@@ -76,6 +101,7 @@ namespace objects
             mAnimator = engine::Animator(skeleton);
         }
         const std::string wanted = mAsked.empty() ? move : mAsked;
+        const std::string before = mIsDone ? std::string() : mAnimator.getPlaying();
         const int number = skeleton.findAnimation(wanted);
         const bool goesRound = number >= 0 && skeleton.goesRound(number);
         mIsGoing = true;
@@ -93,6 +119,10 @@ namespace objects
         {
             mIsDone = true;
             mAsked = move.empty() || mIsHeld ? mAsked : std::string();
+        }
+        if (playing != before && !playing.empty() && !isAtEnd && !mIsDone && findDoer(getObject()).get<Walker>() == nullptr)
+        {
+            tell(Began{ .move = playing });
         }
         for (const std::string& mark : marks)
         {

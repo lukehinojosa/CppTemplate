@@ -244,6 +244,24 @@ namespace objects
         return it != mComponents.end() ? it->get() : nullptr;
     }
 
+    Component* GameObject::findInside(std::string_view type) const
+    {
+        std::vector<const GameObject*> left = { this };
+        CORE_ASSERT(!type.empty());
+        // Bounded: each object is only inside one other
+        while (!left.empty())
+        {
+            const GameObject* pObject = left.back();
+            left.pop_back();
+            if (Component* pFound = pObject->find(type))
+            {
+                return pFound;
+            }
+            left.insert(left.end(), pObject->mChildren.rbegin(), pObject->mChildren.rend());
+        }
+        return nullptr;
+    }
+
     void GameObject::remove(Component& component)
     {
         if (!CORE_ASSERT(component.mpObject == this))

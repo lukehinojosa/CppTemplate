@@ -67,6 +67,7 @@ namespace editor
         bool mIsSeen = false; // Rather than closed, or behind another tab
         bool mHasFocus = false;
         std::array<int, 4> mPlaceInWindow{}; // Left, top, width and height, in pixels, in the system's window it's in
+        std::array<float, 4> mWhole{}; // The same as ImGui counts them, over all monitors
         unsigned int mViewport = 0; // ImGui's number for that when it isn't the main one
         std::optional<std::array<float, 4>> mFloatAt; // Where it's to be taken out to, from the main window's corner
     };

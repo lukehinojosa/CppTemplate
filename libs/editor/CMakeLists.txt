@@ -90,6 +90,12 @@ add_library(editor_parts STATIC
     src/RewindStrip.cpp
     src/Search.cpp
     src/SearchBox.cpp
+    src/CardWindow.cpp
+    src/Library.cpp
+    src/LibraryCommands.cpp
+    src/LibraryEdits.cpp
+    src/LibraryWindow.cpp
+    src/Requests.cpp
     src/SearchCommands.cpp
     src/Projects.cpp
     src/SceneCamera.cpp
@@ -110,7 +116,10 @@ add_library(editor_parts STATIC
     src/StageGame.cpp
     src/StageWindow.cpp
     src/Stages.cpp
+    src/Suit.cpp
     src/SurfaceParts.cpp
+    src/ThingEdits.cpp
+    src/Things.cpp
     src/Text.cpp
     src/Thumbnails.cpp
     src/ValueCommands.cpp

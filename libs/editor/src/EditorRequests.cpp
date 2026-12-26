@@ -2,6 +2,7 @@
 
 #include <core/Assert.h>
 #include <core/Threads.h>
+#include <engine/Tools.h>
 
 #include "editor/Editor.h"
 
@@ -19,6 +20,10 @@ namespace editor
             if (outcome.has_value() && unfinished.id != 0)
             {
                 mListener.answer(unfinished.id, outcome->isOk() ? Listener::OK : Listener::FAILED, outcome->isOk() ? outcome->getValue() : core::Data(outcome->getError()));
+            }
+            if (outcome.has_value() && unfinished.id == 0 && !outcome->isOk())
+            {
+                engine::logWarning("EDITOR: %s", outcome->getError().c_str()); // As a button has nobody else to tell
             }
             return outcome.has_value();
         };

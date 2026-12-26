@@ -18,6 +18,7 @@
 #include <objects/Walker.h>
 
 #include "Files.h"
+#include "Suit.h"
 #include "editor/Address.h"
 #include "editor/FileGuess.h"
 
@@ -29,14 +30,6 @@ namespace editor
 
     namespace
     {
-        // Of somebody it's as they stand, as they'd be put too high by what their legs could reach
-        [[nodiscard]] bool findStandingBox(const GameObject& object, engine::Box& box)
-        {
-            const objects::Model* pModel = object.get<objects::Model>();
-            CORE_ASSERT(!object.getId().isNone());
-            return pModel != nullptr ? pModel->findRestingBox(box) : object.findBox(box);
-        }
-
         // How far the lowest part of it and what's inside it is from its place, with nothing being as low as that
         float findBottom(GameObject& object)
         {
@@ -67,55 +60,6 @@ namespace editor
             object.setWorldPlace(ground - engine::Vector3{ 0.0f, findBottom(object), 0.0f }, object.getWorldTurn());
         }
 
-        // Where a picture is seen from is also where what's solid about it is
-        void suitPicture(const GameObject& object, objects::Component& added, const std::string& view)
-        {
-            constexpr float HELD = 0.95f; // By the floor, which nothing else does from above
-            if (object.get<objects::Sprite>() == nullptr)
-            {
-                return;
-            }
-            if (view == "2.5d" || view == "3d" || view == "first-person") // Those stand in a place with depth
-            {
-                return;
-            }
-            const objects::SeenFrom seenFrom = view == "top-down" ? objects::SeenFrom::ABOVE : objects::SeenFrom::SIDE;
-            CORE_ASSERT(&added.getObject() == &object);
-            if (objects::Body* pBody = added.as<objects::Body>())
-            {
-                pBody->seenFrom = seenFrom;
-                pBody->drag = seenFrom == objects::SeenFrom::ABOVE ? HELD : pBody->drag;
-                pBody->spinDrag = seenFrom == objects::SeenFrom::ABOVE ? HELD : pBody->spinDrag;
-            }
-            if (objects::Character* pCharacter = added.as<objects::Character>())
-            {
-                pCharacter->seenFrom = seenFrom;
-            }
-        }
-
-        // The same for a component that's added by hand
-        void suitAdded(const GameObject& object, objects::Component& added)
-        {
-            const objects::Sprite* pSprite = object.get<objects::Sprite>();
-            CORE_ASSERT(&added.getObject() == &object);
-            if (pSprite != nullptr)
-            {
-                suitPicture(object, added, pSprite->file.empty() ? std::string() : engine::FileChoices::read(pSprite->file).view);
-            }
-        }
-
-        // How a drawing is shown, going by where it's to be seen, and what it does at first
-        void setUp(objects::Sprite& sprite, const engine::FileChoices& choices)
-        {
-            const engine::SpriteSheet* pSheet = sprite.getObject().getWorld().getSheet(sprite.file);
-            CORE_ASSERT(!sprite.file.empty());
-            sprite.isByFoot = choices.view == "top-down";
-            sprite.facesPlayer = choices.view == "2.5d" || choices.view == "3d";
-            sprite.isLit = sprite.facesPlayer;
-            sprite.move = pSheet != nullptr ? guessMove(*pSheet) : std::string();
-            CORE_ASSERT(pSheet != nullptr || sprite.move.empty());
-        }
-
         [[nodiscard]] bool isInMenu(const GameObject* pObject)
         {
             const GameObject* pAt = pObject;
@@ -125,58 +69,6 @@ namespace editor
             }
             CORE_ASSERT(pAt == nullptr || pObject != nullptr);
             return pAt != nullptr;
-        }
-
-        // What was chosen for a model or a drawing to have to bump into, as large as it is
-        void addBody(GameObject& object, const engine::FileChoices& choices)
-        {
-            const std::string& body = choices.body;
-            CORE_ASSERT(!object.getComponents().empty());
-            if (body == "still" || body == "moves")
-            {
-                objects::Body& added = object.add<objects::Body>();
-                added.kind = body == "still" ? objects::Body::Kind::STILL : objects::Body::Kind::MOVES;
-                suitPicture(object, added, choices.view);
-                return;
-            }
-            engine::Box box;
-            if (body != "walks")
-            {
-                return;
-            }
-            const bool isSeen = findStandingBox(object, box);
-            const bool isDrawn = object.get<objects::Sprite>() != nullptr;
-            objects::Character& walker = object.add<objects::Character>();
-            suitPicture(object, walker, choices.view);
-            walker.jumpHeight = choices.feel.jumpHeight.value_or(walker.jumpHeight);
-            walker.gravity = choices.feel.gravity.value_or(walker.gravity);
-            if (isSeen && box.highest.y > 0.1f)
-            {
-                const float wide = box.highest.x - box.lowest.x;
-                const float across = isDrawn ? wide * 0.4f : std::min(wide, box.highest.z - box.lowest.z) * 0.5f; // Drawings have arms and hats that stick out
-                walker.height = box.highest.y;
-                walker.radius = std::clamp(across, walker.height * 0.1f, walker.height * 0.45f);
-                walker.stepHeight = std::min(walker.stepHeight, walker.height * 0.25f);
-            }
-            CORE_ASSERT(walker.radius * 2.0f <= walker.height);
-        }
-
-        // Has the player walk about as it, when it's meant for that and nobody else is there yet
-        void addPlayer(GameObject& object, const engine::FileChoices& choices)
-        {
-            const bool isPlayer = std::find(choices.kinds.begin(), choices.kinds.end(), "player") != choices.kinds.end();
-            const std::vector<GameObject*> all = object.getWorld().list();
-            CORE_ASSERT(!all.empty());
-            if (!isPlayer || object.get<objects::Character>() == nullptr || std::any_of(all.begin(), all.end(), [](const GameObject* pObject) { return pObject->get<objects::Walker>() != nullptr; }))
-            {
-                return;
-            }
-            using View = objects::Walker::View;
-            objects::Walker& walker = object.add<objects::Walker>();
-            walker.walkSpeed = choices.feel.walkSpeed.value_or(walker.walkSpeed);
-            walker.runSpeed = walker.walkSpeed * 2.0f;
-            walker.view = choices.view == "3d" ? View::BEHIND : choices.view == "first-person" ? View::EYES : View::ALONG;
-            CORE_ASSERT(walker.runSpeed >= walker.walkSpeed);
         }
     }
 
@@ -496,11 +388,9 @@ namespace editor
                 addBody(added, choices);
                 addPlayer(added, choices);
             }
-            objects::Model* pShown = pComponent != nullptr ? pComponent->as<objects::Model>() : nullptr;
-            const engine::Model* pModel = pShown != nullptr && engine::isWindowOpen() ? mpWorld->getModel(path) : nullptr;
-            if (pModel != nullptr)
+            if (objects::Model* pModel = pComponent != nullptr ? pComponent->as<objects::Model>() : nullptr)
             {
-                pShown->move = guessMove(pModel->getSkeleton());
+                setUp(*pModel);
             }
         }
         return added;

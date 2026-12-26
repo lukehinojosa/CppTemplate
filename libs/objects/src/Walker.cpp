@@ -10,8 +10,10 @@
 
 #include "objects/Camera.h"
 #include "objects/Character.h"
+#include "objects/Cue.h"
 #include "objects/Model.h"
 #include "objects/Sprite.h"
+#include "objects/UsualEvents.h"
 #include "objects/World.h"
 
 namespace objects
@@ -24,23 +26,8 @@ namespace objects
         constexpr float PI = std::numbers::pi_v<float>;
         constexpr float STANDS_BELOW = 0.2f; // Metres a second
         constexpr float TURN_RATE = 12.0f;
+        constexpr float STRIDES = 1.2f; // In each metre
         constexpr float STEP_AIR = 0.12f; // Seconds in the air that are only from walking down a step
-
-        template<typename T> T* findInside(const GameObject& object)
-        {
-            if (T* pOwn = object.get<T>())
-            {
-                return pOwn;
-            }
-            for (const GameObject* pChild : World::list(const_cast<GameObject&>(object))) // NOLINT(cppcoreguidelines-pro-type-const-cast): it only lists them
-            {
-                if (T* pInside = pChild->get<T>())
-                {
-                    return pInside;
-                }
-            }
-            return nullptr;
-        }
 
         float findShare(float rate, float dt)
         {
@@ -62,6 +49,8 @@ namespace objects
 
     void Walker::connect(Events& events)
     {
+        events.tells<Began>("When what they do changes");
+        events.tells<Reached>("On landing, and at each footstep when their looks have no marks");
         events.can("jump", [this]() { jump(); });
         events.can<Vector2>("walk", [this](const Vector2& way) { walk(way); }, { .help = "Which way, up to 1 across and 1 back, or 0,0 to stand" });
         events.can<bool>("run", [this](const bool& isRunning) { run(isRunning); }, { .help = "Rather than walk" });
@@ -70,8 +59,8 @@ namespace objects
 
     void Walker::onKeep(core::Snapshot& snapshot)
     {
-        snapshot(mFollow, mWay, mPlayerWay, mIsRunning, mPlayerRuns, mWantsJump, mFirst, mOffset, mLevel);
-        snapshot(mDoing, mPerformed, mPlayed, mHeading, mIsLeft, mFacing, mStride, mStretch);
+        snapshot(mFollow, mWay, mPlayerWay, mIsRunning, mPlayerRuns, mWantsJump, mHasJumped, mStepped, mFirst, mOffset, mLevel);
+        snapshot(mDoing, mTold, mPerformed, mPlayed, mHeading, mIsLeft, mFacing, mStride, mStretch);
         snapshot(mJumpedFrom, mJumped, mHighest, mAirTime, mFall, mRoomMove, mHeadInSpace, mHasTurned);
         CORE_ASSERT(std::isfinite(mFacing));
     }
@@ -79,8 +68,8 @@ namespace objects
     Walker::Look Walker::findLook() const
     {
         Look look;
-        look.pModel = findInside<Model>(getObject());
-        look.pSprite = look.pModel == nullptr ? findInside<Sprite>(getObject()) : nullptr;
+        look.pModel = getObject().getInside<Model>();
+        look.pSprite = look.pModel == nullptr ? getObject().getInside<Sprite>() : nullptr;
         CORE_ASSERT(look.pModel == nullptr || look.pSprite == nullptr);
         return look;
     }
@@ -131,6 +120,7 @@ namespace objects
     {
         mPerformed = move;
         mPlayed.clear(); // So that it starts again when it's the same one
+        mTold.clear();
         CORE_ASSERT(mPlayed.empty());
     }
 
@@ -151,6 +141,7 @@ namespace objects
         }
         if (mWantsJump)
         {
+            mHasJumped = pCharacter->isOnGround();
             pCharacter->jump();
             mWantsJump = false;
         }
@@ -182,6 +173,11 @@ namespace objects
             mFall = std::max(-character.getVelocity().y, 0.0f);
             return;
         }
+        if (mAirTime > STEP_AIR)
+        {
+            tell(Reached{ .mark = "land", .move = mDoing });
+        }
+        mHasJumped = false;
         if (mHighest > LEAST)
         {
             const Vector3 across = feet - mJumpedFrom;
@@ -226,8 +222,67 @@ namespace objects
         {
             readControls(dt);
         }
+        decide(*pCharacter);
+        step(*pCharacter, dt);
         show(*pCharacter, dt);
         moveCamera(dt);
+    }
+
+    bool Walker::isFlying(const Character& character) const
+    {
+        CORE_ASSERT(mAirTime >= 0.0f);
+        return !character.isOnGround() && (mHasJumped || mAirTime > STEP_AIR);
+    }
+
+    float Walker::findSpeed(const Character& character)
+    {
+        const Vector3 velocity = character.getVelocity();
+        const float speed = length(character.seenFrom == SeenFrom::ABOVE ? velocity : Vector3{ velocity.x, 0.0f, velocity.z });
+        CORE_ASSERT(std::isfinite(speed));
+        return speed;
+    }
+
+    void Walker::decide(const Character& character)
+    {
+        const Look look = findLook();
+        const float speed = findSpeed(character);
+        const bool isUp = isFlying(character);
+        const bool isFast = speed > (walkSpeed + runSpeed) * 0.5f;
+        const bool isOver = !mPlayed.empty() && ((look.pModel != nullptr && look.pModel->isFinished()) || (look.pSprite != nullptr && look.pSprite->isFinished()));
+        if (!mPerformed.empty() && (isUp || speed > STANDS_BELOW || (isOver && mPlayed == mPerformed)))
+        {
+            mPerformed.clear();
+        }
+        mDoing = !mPerformed.empty() ? mPerformed : isUp ? (character.getVelocity().y > 0.0f ? "jump" : "fall") : speed <= STANDS_BELOW ? "idle" : isFast ? "run" : "walk";
+        if (mDoing != mTold)
+        {
+            mTold = mDoing;
+            tell(Began{ .move = mDoing });
+        }
+        CORE_ASSERT(!mDoing.empty());
+    }
+
+    void Walker::step(const Character& character, float dt)
+    {
+        const Look look = findLook();
+        const float speed = findSpeed(character);
+        const bool isWalking = !isFlying(character) && speed > STANDS_BELOW;
+        const bool isSeen = (look.pModel != nullptr && look.pModel->isOn()) || (look.pSprite != nullptr && look.pSprite->isOn());
+        const std::vector<std::string> marks = !isSeen ? std::vector<std::string>() : look.pModel != nullptr ? look.pModel->listMarks(mPlayed) : look.pSprite->listMarks(mPlayed);
+        const bool isMarked = std::any_of(marks.begin(), marks.end(), [](const std::string& mark) { return isSameName(mark, "footstep"); });
+        CORE_ASSERT(dt >= 0.0f);
+        if (!isWalking || isMarked)
+        {
+            mStepped = 0.5f; // So that the first one comes soon after they set off
+            return;
+        }
+        mStepped += speed * STRIDES * dt;
+        if (mStepped >= 1.0f)
+        {
+            mStepped = std::fmod(mStepped, 1.0f);
+            tell(Reached{ .mark = "footstep", .move = mDoing });
+        }
+        CORE_ASSERT(mStepped < 1.0f);
     }
 
     void Walker::show(const Character& character, float dt)
@@ -279,17 +334,8 @@ namespace objects
     void Walker::animate(const Character& character, float dt)
     {
         const Look look = findLook();
-        const Vector3 velocity = character.getVelocity();
-        const bool isFlying = !character.isOnGround() && mAirTime > STEP_AIR;
-        const float speed = length(character.seenFrom == SeenFrom::ABOVE ? velocity : Vector3{ velocity.x, 0.0f, velocity.z });
-        const bool isFast = speed > (walkSpeed + runSpeed) * 0.5f;
-        CORE_ASSERT(std::isfinite(speed));
-        const bool isOver = !mPlayed.empty() && ((look.pModel != nullptr && look.pModel->isFinished()) || (look.pSprite != nullptr && look.pSprite->isFinished()));
-        if (!mPerformed.empty() && (isFlying || speed > STANDS_BELOW || (isOver && mPlayed == mPerformed)))
-        {
-            mPerformed.clear();
-        }
-        mDoing = !mPerformed.empty() ? mPerformed : isFlying ? (velocity.y > 0.0f ? "jump" : "fall") : speed <= STANDS_BELOW ? "idle" : isFast ? "run" : "walk";
+        const float speed = findSpeed(character);
+        CORE_ASSERT(dt >= 0.0f);
         const std::vector<std::string> moves = listMoves();
         MoveChoice choice = mPerformed.empty() ? chooseMove(moves, mDoing, mHeading) : MoveChoice{ .name = mPerformed, .isOwn = true, .isFlipped = mIsLeft };
         choice.isFlipped = choice.name.empty() ? mIsLeft : choice.isFlipped;
@@ -309,18 +355,17 @@ namespace objects
             name != mPlayed ? look.pSprite->play(name, mPerformed.empty()) : void();
         }
         mPlayed = name;
-        rock(choice.name.empty() && rocks ? speed : 0.0f, isFlying && choice.name.empty() && rocks, dt);
+        rock(choice.name.empty() && rocks ? speed : 0.0f, isFlying(character) && choice.name.empty() && rocks, dt);
     }
 
-    void Walker::rock(float speed, bool isFlying, float dt)
+    void Walker::rock(float speed, bool isUp, float dt)
     {
-        constexpr float STRIDES = 1.2f; // In each metre
         constexpr float ROCK = 0.06f;
         constexpr float REACH = 0.12f; // In the air
         CORE_ASSERT(speed >= 0.0f && dt >= 0.0f);
         mStride = std::fmod(mStride + speed * STRIDES * dt, 1.0f);
-        mStretch = engine::lerp(mStretch, isFlying ? REACH : 0.0f, findShare(TURN_RATE, dt));
-        const bool isStill = speed <= STANDS_BELOW || isFlying;
+        mStretch = engine::lerp(mStretch, isUp ? REACH : 0.0f, findShare(TURN_RATE, dt));
+        const bool isStill = speed <= STANDS_BELOW || isUp;
         const float wave = isStill || !rocks ? 0.0f : std::sin(mStride * 2.0f * PI) * ROCK;
         const float tall = 1.0f + (rocks ? mStretch : 0.0f) + wave;
         CORE_ASSERT(tall > 0.0f);

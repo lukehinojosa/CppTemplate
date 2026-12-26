@@ -28,6 +28,7 @@ namespace editor
         ImGui::DockBuilderDockWindow("Event System", scene);
         ImGui::DockBuilderDockWindow("Project Settings", scene);
         ImGui::DockBuilderDockWindow("Import", scene);
+        ImGui::DockBuilderDockWindow("Library", scene);
         ImGui::DockBuilderDockWindow("Game", game);
         ImGui::DockBuilderDockWindow("Project", project);
         ImGui::DockBuilderDockWindow("Console", console);
@@ -35,6 +36,7 @@ namespace editor
         ImGui::DockBuilderDockWindow("Inspector", inspector);
         ImGui::DockBuilderDockWindow("Inspector (Debug)", inspector);
         ImGui::DockBuilderDockWindow("Stage", inspector);
+        ImGui::DockBuilderDockWindow("Card", inspector);
         // In front of the tab beside each
         ImGui::DockBuilderGetNode(scene)->SelectedTabId = ImHashStr("#TAB", 0, ImHashStr("Scene"));
         ImGui::DockBuilderGetNode(console)->SelectedTabId = ImHashStr("#TAB", 0, ImHashStr("Console"));

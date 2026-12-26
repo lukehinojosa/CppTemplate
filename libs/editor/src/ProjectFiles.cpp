@@ -22,8 +22,8 @@ namespace editor
         constexpr float LOOK_SECONDS = 0.7f;
         constexpr std::size_t MOST_FILES = 20000;
         constexpr std::size_t LONGEST_NAME = 100;
-        constexpr const char* TEXTS = ".scene .prefab .json .yaml .yml .txt .cpp .h .hlsl .hlsli .cmake .tmj .tsj .project";
-        constexpr const char* OBJECTS = ".scene .prefab .import"; // Whose paths are changed when a file moves
+        constexpr const char* TEXTS = ".scene .prefab .request .json .yaml .yml .txt .cpp .h .hlsl .hlsli .cmake .tmj .tsj .project";
+        constexpr const char* OBJECTS = ".scene .prefab .import .request"; // Whose paths are changed when a file moves
 
         using Outcome = core::Result<bool>;
 

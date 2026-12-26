@@ -24,6 +24,8 @@ add_executable(tests
     TileTests.cpp
     TouchTests.cpp
     SpriteTests.cpp
+    EditorStageTests.cpp
+    WalkerTests.cpp
     SynthTests.cpp
     SceneTests.cpp
     DataTests.cpp
@@ -134,6 +136,7 @@ else()
 endif()
 target_compile_definitions(tests PRIVATE TEST_LEVEL="${CMAKE_SOURCE_DIR}/tests/assets/level.glb"
                            PLAYGROUND_ASSETS="${CMAKE_SOURCE_DIR}/examples/playground/assets"
+                           EDITOR_STAGES="${CMAKE_SOURCE_DIR}/libs/editor/stages"
                            GALLERY_LEVEL="${CMAKE_SOURCE_DIR}/examples/gallery/assets/gallery.glb"
                            DOG_MOVES_FILE="${CMAKE_SOURCE_DIR}/examples/creatures/assets/dog.moves.json"
                            CAT_MOVES_FILE="${CMAKE_SOURCE_DIR}/examples/creatures/assets/cat.moves.json")

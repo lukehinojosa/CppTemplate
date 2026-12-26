@@ -576,7 +576,18 @@ namespace editor
     void ImportWindow::drawBottom(const std::string& path)
     {
         const bool hasScene = getEditor().getEdits().getWorld() != nullptr;
+        const bool canTry = FileFacts::findSort(path) != FileFacts::Sort::SOUND && !getEditor().getImporter().isPreparing(path);
         ImGui::Separator();
+        ImGui::BeginDisabled(!canTry);
+        if (ImGui::Button(ICON_FA_PERSON_WALKING "  Try It"))
+        {
+            core::Data given = core::Data::makeGroup();
+            given.set("with", path);
+            getEditor().use("stage open", given);
+        }
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("On a stage, where it can walk about if it's somebody. No scene is changed.");
+        ImGui::SameLine();
         ImGui::BeginDisabled(!hasScene || getEditor().getImporter().isPreparing(path));
         if (ImGui::Button(ICON_FA_CUBE "  Put It in the Scene"))
         {

@@ -342,6 +342,13 @@ namespace editor
         {
             mLater.emplace_back([this, path]() { getEditor().placeInView(path); });
         }
+        const bool canTry = pEntry != nullptr && !pEntry->isFolder && ProjectFiles::isAsset(path) && (path.ends_with(OpenScene::PREFAB) || (makeStart(path).has_value() && FileFacts::findSort(path) != FileFacts::Sort::SOUND));
+        if (canTry && ImGui::MenuItem("Try It"))
+        {
+            core::Data given = core::Data::makeGroup();
+            given.set("with", path);
+            mLater.emplace_back([this, given]() { getEditor().use("stage open", given); });
+        }
         const bool hasChoices = pEntry != nullptr && (pEntry->isFolder || FileFacts::findSort(path) != FileFacts::Sort::OTHER);
         if (hasChoices && ProjectFiles::isAsset(path) && ImGui::MenuItem("What it is..."))
         {

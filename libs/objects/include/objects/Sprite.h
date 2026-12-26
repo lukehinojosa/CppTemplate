@@ -39,7 +39,7 @@ namespace objects
         float moveSpeed = 1.0f;
 
         // As in Model
-        void play(const std::string& name);
+        void play(const std::string& name, bool isHeld = false);
         const std::string& getPlaying() const { return mPlayer.getPlaying(); }
         [[nodiscard]] bool isFinished() const { return mIsDone; }
         // For a still picture of one, in place of what it does
@@ -72,8 +72,9 @@ namespace objects
         [[nodiscard]] bool findBox(engine::Box& box) override;
         engine::RayHit castRay(const engine::Ray& ray) override;
 
-    private:
         std::vector<std::string> listMoves() const;
+
+    private:
         // Null when it can't be shown
         const engine::SpriteSheet* findSheet() const;
         // When it holds still, and which one its size goes by
@@ -91,6 +92,7 @@ namespace objects
         std::string mShown;
         float mShownSeconds = 0.0f;
         engine::Vector3 mEye{}; // The player's
+        bool mIsHeld = false;
         bool mIsDone = false;
         bool mIsGoing = false;
     };

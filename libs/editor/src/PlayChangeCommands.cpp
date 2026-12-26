@@ -125,8 +125,13 @@ namespace editor
             return mShownChanges;
         }
         PlayChanges changes = mPlayChanges;
-        mPlayEdits.getHistory().addChangesTo(changes);
-        mPlayGlobalEdits.getHistory().addChangesTo(changes);
+        for (const Edits* pEdits : { &mPlayEdits, &mPlayGlobalEdits })
+        {
+            if (!mStage.isOpen()) // Which nothing of is to be kept
+            {
+                pEdits->getHistory().addChangesTo(changes);
+            }
+        }
         if (mPlayer.isPlaying())
         {
             dropPointless(changes);

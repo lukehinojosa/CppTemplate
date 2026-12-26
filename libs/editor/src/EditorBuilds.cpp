@@ -135,7 +135,15 @@ namespace editor
         mScene.bringBack();
         if (isLoaded && wasPlaying)
         {
-            startPlaying();
+            if (mStage.isOpen())
+            {
+                const core::Result<bool> opened = mStage.openAgain();
+                CORE_ASSERT(opened.isOk());
+            }
+            else
+            {
+                startPlaying();
+            }
             mPlayChanges = changes; // It goes on as far as anyone's concerned
         }
         CORE_ASSERT(mCode.isLoaded() || !mPlayer.isPlaying());

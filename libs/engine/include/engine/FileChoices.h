@@ -17,6 +17,18 @@ namespace engine
     constexpr std::string_view MODEL_ENDINGS = ".glb .blend .fbx .obj";
     constexpr std::string_view SOUND_ENDINGS = ".wav .ogg .mp3 .qoa";
 
+    // How someone who walks about feels to play. What isn't chosen is as usual.
+    struct FeelChoices
+    {
+        std::optional<float> walkSpeed{}; // Metres a second. They run twice as fast.
+        std::optional<float> jumpHeight{}; // Metres
+        std::optional<float> gravity{}; // Less feels floaty
+
+        [[nodiscard]] bool isUsual() const { return !walkSpeed.has_value() && !jumpHeight.has_value() && !gravity.has_value(); }
+        static FeelChoices read(const core::Data& data);
+        core::Data write() const;
+    };
+
     // What was chosen about a picture, a model or a sound when it was brought into a project. It's kept in a file beside it,
     // such as hero.png.import, and whatever loads the file goes by it.
     struct FileChoices
@@ -35,6 +47,7 @@ namespace engine
         std::vector<MoveChoices> moves{}; // And its animations, or a picture's
         std::vector<std::string> movesFrom{}; // Other models whose animations it does as well, such as "assets/person@walk.fbx"
         std::string body{}; // What a model has to bump into once it's put in a scene: "none", "still", "moves" or "walks"
+        FeelChoices feel{}; // Of one that walks
         std::string preparedFrom{}; // Which contents of the original its prepared copy was made from
 
         // Of a file, or the usual ones when it has none

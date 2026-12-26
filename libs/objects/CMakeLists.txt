@@ -23,6 +23,7 @@ add_library(objects STATIC
     src/Language.cpp
     src/Level.cpp
     src/Link.cpp
+    src/MoveNames.cpp
     src/Object.cpp
     src/Prefab.cpp
     src/Property.cpp
@@ -31,8 +32,11 @@ add_library(objects STATIC
     src/Theme.cpp
     src/Model.cpp
     src/Sprite.cpp
+    src/StandIn.cpp
     src/UsualComponents.cpp
     src/UsualSounds.cpp
+    src/Walker.cpp
+    src/WalkerControls.cpp
     src/World.cpp
     src/WorldCanvases.cpp
     src/InputEvents.cpp

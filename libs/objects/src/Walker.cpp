@@ -1,0 +1,338 @@
+#include "objects/Walker.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+#include <core/Assert.h>
+#include <core/Snapshot.h>
+#include <engine/Tools.h>
+
+#include "objects/Camera.h"
+#include "objects/Character.h"
+#include "objects/Model.h"
+#include "objects/Sprite.h"
+#include "objects/World.h"
+
+namespace objects
+{
+    using engine::Vector2;
+    using engine::Vector3;
+
+    namespace
+    {
+        constexpr float PI = std::numbers::pi_v<float>;
+        constexpr float STANDS_BELOW = 0.2f; // Metres a second
+        constexpr float TURN_RATE = 12.0f;
+        constexpr float STEP_AIR = 0.12f; // Seconds in the air that are only from walking down a step
+
+        template<typename T> T* findInside(const GameObject& object)
+        {
+            if (T* pOwn = object.get<T>())
+            {
+                return pOwn;
+            }
+            for (const GameObject* pChild : World::list(const_cast<GameObject&>(object))) // NOLINT(cppcoreguidelines-pro-type-const-cast): it only lists them
+            {
+                if (T* pInside = pChild->get<T>())
+                {
+                    return pInside;
+                }
+            }
+            return nullptr;
+        }
+
+        float findShare(float rate, float dt)
+        {
+            CORE_ASSERT(rate > 0.0f && dt >= 0.0f);
+            return 1.0f - std::exp(-rate * dt);
+        }
+    }
+
+    void Walker::visit(Properties& values)
+    {
+        values("walkSpeed", walkSpeed, { .unit = "m/s", .least = 0.0, .most = 100.0 });
+        values("runSpeed", runSpeed, { .help = "While Shift is held, or the stick is pushed in", .unit = "m/s", .least = 0.0, .most = 100.0 });
+        values("view", view, { .help = "What the scene's camera does: nothing, goes where they go, looks from behind them, or sees through their eyes", .choices = { "stays", "along", "behind", "eyes" } });
+        values("distance", distance, { .help = "How far behind the camera is for someone 1.8 m tall. It's closer to smaller ones.", .unit = "m", .least = 0.5, .most = 100.0, .isUsed = view == View::BEHIND });
+        values("listens", isListening, { .help = "To the keyboard, gamepads and fingers. Off, only events move them." });
+        values("rocks", rocks, { .help = "Rocks and stretches in place of moves that aren't there" });
+        values("deepest", deepest, { .help = "Once they've fallen this far they're back where they started. 0 never does that.", .unit = "m", .least = 0.0, .most = 100000.0 });
+    }
+
+    void Walker::connect(Events& events)
+    {
+        events.can("jump", [this]() { jump(); });
+        events.can<Vector2>("walk", [this](const Vector2& way) { walk(way); }, { .help = "Which way, up to 1 across and 1 back, or 0,0 to stand" });
+        events.can<bool>("run", [this](const bool& isRunning) { run(isRunning); }, { .help = "Rather than walk" });
+        events.can<std::string>("perform", [this](const std::string& move) { perform(move); }, { .help = "One of their other moves, such as a wave", .suggest = [this]() { return listMoves(); } });
+    }
+
+    void Walker::onKeep(core::Snapshot& snapshot)
+    {
+        snapshot(mFollow, mWay, mPlayerWay, mIsRunning, mPlayerRuns, mWantsJump, mFirst, mOffset, mLevel);
+        snapshot(mDoing, mPerformed, mPlayed, mHeading, mIsLeft, mFacing, mStride, mStretch);
+        snapshot(mJumpedFrom, mJumped, mHighest, mAirTime, mFall, mRoomMove, mHeadInSpace, mHasTurned);
+        CORE_ASSERT(std::isfinite(mFacing));
+    }
+
+    Walker::Look Walker::findLook() const
+    {
+        Look look;
+        look.pModel = findInside<Model>(getObject());
+        look.pSprite = look.pModel == nullptr ? findInside<Sprite>(getObject()) : nullptr;
+        CORE_ASSERT(look.pModel == nullptr || look.pSprite == nullptr);
+        return look;
+    }
+
+    Character* Walker::findCharacter() const
+    {
+        return getObject().get<Character>();
+    }
+
+    std::vector<std::string> Walker::listMoves() const
+    {
+        if (!hasObject())
+        {
+            return {};
+        }
+        const Look look = findLook();
+        CORE_ASSERT(look.pModel == nullptr || look.pSprite == nullptr);
+        return look.pModel != nullptr ? look.pModel->listMoves() : look.pSprite != nullptr ? look.pSprite->listMoves() : std::vector<std::string>();
+    }
+
+    void Walker::onStart()
+    {
+        if (findCharacter() == nullptr)
+        {
+            engine::logWarning("%s has a Walker and nothing to walk with, so it's been given a Character", getObject().getPath().c_str());
+            getObject().add<Character>();
+        }
+        const Look look = findLook();
+        mUsual = look.pModel != nullptr ? look.pModel->move : look.pSprite != nullptr ? look.pSprite->move : std::string();
+        mUsualSpeed = look.pModel != nullptr ? look.pModel->moveSpeed : look.pSprite != nullptr ? look.pSprite->moveSpeed : 1.0f;
+        mIsLeft = look.pSprite != nullptr && look.pSprite->isFlipped;
+        mFirst = getObject().getWorldPosition();
+        mScale = getObject().getScale();
+        const Camera* pCamera = getWorld().findComponent<Camera>();
+        mOffset = pCamera != nullptr ? pCamera->getObject().getWorldPosition() - mFirst : Vector3{};
+        mLevel = mFirst.y;
+        mFront = look.pModel != nullptr ? 1.0f : -1.0f;
+        const Vector3 front = getObject().getForward() * -mFront;
+        mFacing = std::atan2(front.x, front.z);
+        mFollow.yaw = std::atan2(-front.x, -front.z);
+        mFollow.pitch = 0.2f;
+        mFollow.reset();
+        CORE_ASSERT(findCharacter() != nullptr);
+        CORE_ASSERT(std::isfinite(mFacing + mOffset.x + mOffset.y + mOffset.z));
+    }
+
+    void Walker::perform(const std::string& move)
+    {
+        mPerformed = move;
+        mPlayed.clear(); // So that it starts again when it's the same one
+        CORE_ASSERT(mPlayed.empty());
+    }
+
+    void Walker::onFixedUpdate(float dt)
+    {
+        Character* pCharacter = findCharacter();
+        CORE_ASSERT(dt > 0.0f);
+        if (!CORE_ASSERT(pCharacter != nullptr))
+        {
+            return;
+        }
+        measureJump(*pCharacter);
+        mAirTime = pCharacter->isOnGround() ? 0.0f : mAirTime + dt;
+        if (deepest > 0.0f && pCharacter->seenFrom != SeenFrom::ABOVE && getObject().getWorldPosition().y < mFirst.y - deepest)
+        {
+            goBack(*pCharacter);
+            return;
+        }
+        if (mWantsJump)
+        {
+            pCharacter->jump();
+            mWantsJump = false;
+        }
+        const bool isFast = mIsRunning || mPlayerRuns;
+        pCharacter->walk(findWay(mWay + mPlayerWay) * (isFast ? runSpeed : walkSpeed));
+        pCharacter->shift(mRoomMove);
+        mRoomMove = {};
+    }
+
+    void Walker::goBack(Character& character)
+    {
+        getObject().setWorldPosition(mFirst);
+        character.launch(-character.getVelocity());
+        mFollow.reset();
+        mAirTime = 0.0f;
+        mHighest = 0.0f;
+        mIsReturned = true;
+        CORE_ASSERT(std::isfinite(mFirst.x + mFirst.y + mFirst.z));
+    }
+
+    void Walker::measureJump(const Character& character)
+    {
+        constexpr float LEAST = 0.1f; // Metres, or it was only a step
+        const Vector3 feet = getObject().getWorldPosition();
+        CORE_ASSERT(std::isfinite(feet.y));
+        if (!character.isOnGround())
+        {
+            mHighest = std::max(mHighest, feet.y - mJumpedFrom.y);
+            mFall = std::max(-character.getVelocity().y, 0.0f);
+            return;
+        }
+        if (mHighest > LEAST)
+        {
+            const Vector3 across = feet - mJumpedFrom;
+            mJumped = { length(Vector2{ across.x, across.z }), mHighest };
+        }
+        mStretch = mFall > 2.0f ? -std::min(mFall * 0.03f, 0.25f) : mStretch;
+        mJumpedFrom = feet;
+        mHighest = 0.0f;
+        mFall = 0.0f;
+    }
+
+    Vector3 Walker::findWay(Vector2 way) const
+    {
+        const Character* pCharacter = findCharacter();
+        const float size = length(way);
+        const Vector2 wanted = size > 1.0f ? way / size : way;
+        CORE_ASSERT(std::isfinite(size));
+        CORE_ASSERT(pCharacter != nullptr);
+        if (pCharacter->seenFrom != SeenFrom::ANYWHERE)
+        {
+            return { wanted.x, pCharacter->seenFrom == SeenFrom::ABOVE ? -wanted.y : 0.0f, 0.0f };
+        }
+        const Camera* pCamera = getWorld().findComponent<Camera>();
+        engine::FollowCamera seen = mFollow;
+        if (view != View::BEHIND && view != View::EYES && !isInHeadset() && pCamera != nullptr)
+        {
+            const Vector3 ahead = pCamera->getObject().getForward();
+            seen.yaw = std::atan2(-ahead.x, -ahead.z);
+        }
+        return seen.getWalk(wanted);
+    }
+
+    void Walker::onUpdate(float dt)
+    {
+        const Character* pCharacter = findCharacter();
+        CORE_ASSERT(dt >= 0.0f);
+        if (!CORE_ASSERT(pCharacter != nullptr))
+        {
+            return;
+        }
+        if (isListening)
+        {
+            readControls(dt);
+        }
+        show(*pCharacter, dt);
+        moveCamera(dt);
+    }
+
+    void Walker::show(const Character& character, float dt)
+    {
+        const Look look = findLook();
+        const bool isSeen = view != View::EYES && !isInHeadset();
+        CORE_ASSERT(dt >= 0.0f);
+        if (isSeen == mIsHidden) // Whatever was put there to be off stays so
+        {
+            mIsHidden = !isSeen;
+            look.pModel != nullptr ? look.pModel->setOn(isSeen) : void();
+            look.pSprite != nullptr ? look.pSprite->setOn(isSeen) : void();
+        }
+        if (!isSeen)
+        {
+            return;
+        }
+        turn(character.getVelocity(), dt);
+        animate(character, dt);
+    }
+
+    void Walker::turn(Vector3 way, float dt)
+    {
+        const SeenFrom seenFrom = findCharacter()->seenFrom;
+        const Vector2 flat = seenFrom == SeenFrom::ANYWHERE ? Vector2{ way.x, way.z } : Vector2{ way.x, seenFrom == SeenFrom::ABOVE ? -way.y : 0.0f };
+        const bool isGoing = length(flat) > STANDS_BELOW;
+        CORE_ASSERT(std::isfinite(flat.x + flat.y));
+        if (findLook().pSprite != nullptr)
+        {
+            const Camera* pCamera = getWorld().findComponent<Camera>();
+            const Vector3 right = seenFrom == SeenFrom::ANYWHERE && pCamera != nullptr ? rotate({ 1.0f, 0.0f, 0.0f }, pCamera->getObject().getWorldTurn()) : Vector3{ 1.0f, 0.0f, 0.0f };
+            const float across = dot(way, right);
+            const bool isUpright = seenFrom == SeenFrom::ABOVE && std::abs(way.y) > std::abs(across);
+            mIsLeft = isGoing && std::abs(across) > STANDS_BELOW ? across < 0.0f : mIsLeft;
+            const Heading sideways = mIsLeft ? Heading::LEFT : Heading::RIGHT;
+            mHeading = !isGoing && mHeading != Heading::ANY ? mHeading : isUpright ? (way.y > 0.0f ? Heading::UP : Heading::DOWN) : sideways;
+            return;
+        }
+        if (isGoing)
+        {
+            const float turned = std::remainder(std::atan2(flat.x, flat.y) - mFacing, 2.0f * PI);
+            mFacing += turned * findShare(TURN_RATE, dt);
+        }
+        const engine::Quaternion facing = engine::fromAxisAngle({ 0.0f, 1.0f, 0.0f }, mFacing + (mFront > 0.0f ? 0.0f : PI));
+        const engine::Quaternion lying = engine::fromAxisAngle({ 1.0f, 0.0f, 0.0f }, PI * 0.5f); // Seen from above, the picture is the ground
+        getObject().setTurn(seenFrom == SeenFrom::ABOVE ? lying * facing : facing);
+    }
+
+    void Walker::animate(const Character& character, float dt)
+    {
+        const Look look = findLook();
+        const Vector3 velocity = character.getVelocity();
+        const bool isFlying = !character.isOnGround() && mAirTime > STEP_AIR;
+        const float speed = length(character.seenFrom == SeenFrom::ABOVE ? velocity : Vector3{ velocity.x, 0.0f, velocity.z });
+        const bool isFast = speed > (walkSpeed + runSpeed) * 0.5f;
+        CORE_ASSERT(std::isfinite(speed));
+        const bool isOver = !mPlayed.empty() && ((look.pModel != nullptr && look.pModel->isFinished()) || (look.pSprite != nullptr && look.pSprite->isFinished()));
+        if (!mPerformed.empty() && (isFlying || speed > STANDS_BELOW || (isOver && mPlayed == mPerformed)))
+        {
+            mPerformed.clear();
+        }
+        mDoing = !mPerformed.empty() ? mPerformed : isFlying ? (velocity.y > 0.0f ? "jump" : "fall") : speed <= STANDS_BELOW ? "idle" : isFast ? "run" : "walk";
+        const std::vector<std::string> moves = listMoves();
+        MoveChoice choice = mPerformed.empty() ? chooseMove(moves, mDoing, mHeading) : MoveChoice{ .name = mPerformed, .isOwn = true, .isFlipped = mIsLeft };
+        choice.isFlipped = choice.name.empty() ? mIsLeft : choice.isFlipped;
+        const std::string name = choice.name.empty() ? mUsual : choice.name;
+        const float own = mDoing == "run" && choice.isOwn ? runSpeed : walkSpeed;
+        const bool isPaced = (mDoing == "run" || mDoing == "walk") && own > 0.0f;
+        const float pace = mUsualSpeed * (isPaced ? std::clamp(speed / own, 0.3f, 2.5f) : 1.0f);
+        if (look.pModel != nullptr)
+        {
+            look.pModel->moveSpeed = pace;
+            name != mPlayed ? look.pModel->play(name, mPerformed.empty()) : void();
+        }
+        if (look.pSprite != nullptr)
+        {
+            look.pSprite->isFlipped = choice.isFlipped && !(mHeading == Heading::UP || mHeading == Heading::DOWN);
+            look.pSprite->moveSpeed = pace;
+            name != mPlayed ? look.pSprite->play(name, mPerformed.empty()) : void();
+        }
+        mPlayed = name;
+        rock(choice.name.empty() && rocks ? speed : 0.0f, isFlying && choice.name.empty() && rocks, dt);
+    }
+
+    void Walker::rock(float speed, bool isFlying, float dt)
+    {
+        constexpr float STRIDES = 1.2f; // In each metre
+        constexpr float ROCK = 0.06f;
+        constexpr float REACH = 0.12f; // In the air
+        CORE_ASSERT(speed >= 0.0f && dt >= 0.0f);
+        mStride = std::fmod(mStride + speed * STRIDES * dt, 1.0f);
+        mStretch = engine::lerp(mStretch, isFlying ? REACH : 0.0f, findShare(TURN_RATE, dt));
+        const bool isStill = speed <= STANDS_BELOW || isFlying;
+        const float wave = isStill || !rocks ? 0.0f : std::sin(mStride * 2.0f * PI) * ROCK;
+        const float tall = 1.0f + (rocks ? mStretch : 0.0f) + wave;
+        CORE_ASSERT(tall > 0.0f);
+        const float wide = 1.0f / std::sqrt(tall);
+        getObject().setScale({ mScale.x * wide, mScale.y * tall, mScale.z * wide });
+    }
+
+    void Walker::onDraw2D()
+    {
+        if (isListening)
+        {
+            mTouch.draw();
+        }
+    }
+}

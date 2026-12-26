@@ -38,7 +38,7 @@ namespace editor
         const Edits::Ids chosen = !global.getChosen().empty() ? global.getChosen() : level.getChosen();
         for (const Edits* pEdits : { &mPlayEdits, &mPlayGlobalEdits })
         {
-            if (pEdits->getWorld() != (pEdits == &mPlayEdits ? pPlayed : pGlobal))
+            if (!mStage.isOpen() && pEdits->getWorld() != (pEdits == &mPlayEdits ? pPlayed : pGlobal))
             {
                 notePlayChanges(*pEdits);
             }

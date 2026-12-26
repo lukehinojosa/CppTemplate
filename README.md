@@ -983,6 +983,7 @@ On a computer, saving a file shows the change in the running game: models, level
 - The **Scene** window shows the scene from a camera of your own, to choose things and move them. It keeps where it was for each scene, and is only drawn again when something in it changes. While the game plays it shows the game's objects as they go.
 - The **Project** window has the project's files. Double click a scene or a prefab to open it, and anything else opens in the computer's own program for it.
 - **Event System**, beside the Scene window, has [the links between events and actions](#links) as a flow chart, and they're made and changed there by dragging. While the game plays it shows what happens, and why something didn't.
+- **Stage**, beside the Inspector, is for [trying a drawing or a model out](#trying-things-out-on-a-stage) before it's in any scene.
 - **Values**, in the Windows menu, has everything that's [published by name](#named-values): what it is while the game plays, what's saved, and which object it's from. What's saved can be forgotten there once the game has stopped, so it starts as it would for a new player.
 - Ctrl+Z and Ctrl+Y undo and redo everything done to a scene, however it was done.
 - Play starts with the open scene as it is, saved or not, even one the game's code doesn't know of yet. **Play > Play From the Start** starts where players do. The same windows then show the game's own objects, and what's changed there is gone when it stops, unless you keep it.
@@ -1163,6 +1164,21 @@ In a scene, `move` on a **Model** or a **Sprite** says what it does at first: it
 **Players** get `.aseprite` files as they are, with their hidden layers, but not `.blend` and `.fbx` files.
 
 In code all of these are used by their own names: `engine::Model chest("assets/chest.blend")`.
+
+### Trying things out on a stage
+
+**Try It**, in the Import window or with a right click in the Project window, puts a drawing or a model somewhere to try it out before it's in any scene. Somebody can be played there at once, with no code: W, A, S and D or the arrows walk, Shift runs, Space jumps, and a gamepad or a headset's controllers work as well. Something to use stands beside them to bump into, and anything else can be looked at from every side. It plays in the Game window, and nothing in it changes your game. Escape goes back.
+
+- The buttons over the picture change the stage: **Side**, **Top-down**, **2.5D**, **3D**, **First person**, **VR** and **Just looking**. It starts with whichever suits what the file was said to be. In first person a character is somebody to meet, and something small is held in a hand. So is anything said to be for first person, shown smaller if it's too large for one.
+- **Moves** in the Stage window says which are yours and what's done for the others until they're made: running is your walk but faster, and falling is your jump held at its end. They go by their names, such as `walk`, `hero_walk_down` or `Walking`, and one for each way they face is used from above. Click one to see it.
+- **How It Feels** has how fast they walk, how high they jump, and whether they fall floaty or heavy. It changes as you drag, is kept with the file, and they feel the same wherever they're put.
+- Save your drawing or model where you work on it, and it changes on the stage while you play.
+- **Put It in the Scene** goes back and puts it where the Scene window looks. A player walks there as well, by a **Walker** that anything with a Character can have. Games that move them in their own way take it off.
+- **Your own** makes a scene in `assets/stages` from the one that's open, to change like any other. What makes a scene a stage is an object with a **Stand In**, which is where things are put: `player` for somebody, `thing` for something and `hand` for what's held. Every scene in the project with one is among the buttons.
+
+`.\engine stage open side --with hero` does the same, `stage show` says which moves are missing, and `stage feel --jumps 2 --falls floaty` changes how it feels.
+
+In code, `getObject().get<objects::Walker>()->isListening = false` takes the controls away, such as while somebody talks, and `walk()`, `jump()` and `perform("wave")` tell them what to do instead. Links can do these too.
 
 ### The command line
 

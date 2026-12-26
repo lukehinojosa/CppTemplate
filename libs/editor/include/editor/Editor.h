@@ -32,6 +32,7 @@
 #include "ProjectSettings.h"
 #include "Projects.h"
 #include "SearchBox.h"
+#include "Stage.h"
 #include "Window.h"
 
 namespace editor
@@ -206,6 +207,8 @@ namespace editor
         Importer& getImporter() { return mImporter; }
         // In ImportCommands.cpp. Shows those, and what's inside those that are folders, in the Import window.
         void reviewImports(const std::vector<std::string>& paths);
+        // Something being tried out in place of the game
+        Stage& getStage() { return mStage; }
         const ProjectSettings& getSettings() const { return mSettings; }
         // The one a command names, or what's chosen when it doesn't
         core::Result<Edits::Ids> findNamed(const std::string& name);
@@ -350,6 +353,19 @@ namespace editor
         // Such as "Paused", for the corner of the window
         std::string describeState() const;
         std::string describeVr() const; // Follows the state, and is empty when it has nothing to say
+
+        // In StageCommands.cpp
+        void addStageCommands();
+        // By its path, or only its name when nothing else has the same
+        core::Result<std::string> findAsset(const std::string& name) const;
+        core::Result<core::Data> openStage(const std::string& view, const std::string& name);
+        // After it has stopped
+        void finishStage();
+        core::Data describeStage();
+        core::Result<core::Data> changeFeel(const core::Data& given);
+        core::Result<core::Data> makeStage(const std::string& name, const std::string& from);
+        // In the scene, going back to that
+        core::Result<core::Data> placeStaged();
 
         // In EditorBuilds.cpp
         void addBuildCommands();
@@ -567,6 +583,8 @@ namespace editor
         void drawSceneMenu();
 
         void updateFrame();
+        // Follows what changes in the project, and takes what's dropped on the window
+        void updateFiles();
         void drawFrame();
         void drawMenus();
         void drawLayoutMenu();
@@ -607,6 +625,7 @@ namespace editor
         std::string mGlobalPath; // The file that the settings name for it, once it has been opened
         ProjectFiles mFiles;
         Importer mImporter; // Of those
+        Stage mStage{ mPlayer, mImporter, mFiles };
         ProjectSettings mSettings;
         engine::SavedValues mSaved; // What the game does, while it's stopped
         std::vector<std::string> mChangedFiles; // That the scene is still to be told of

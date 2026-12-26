@@ -34,6 +34,7 @@ namespace editor
         ImGui::DockBuilderDockWindow("Values", console);
         ImGui::DockBuilderDockWindow("Inspector", inspector);
         ImGui::DockBuilderDockWindow("Inspector (Debug)", inspector);
+        ImGui::DockBuilderDockWindow("Stage", inspector);
         // In front of the tab beside each
         ImGui::DockBuilderGetNode(scene)->SelectedTabId = ImHashStr("#TAB", 0, ImHashStr("Scene"));
         ImGui::DockBuilderGetNode(console)->SelectedTabId = ImHashStr("#TAB", 0, ImHashStr("Console"));

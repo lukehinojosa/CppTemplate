@@ -2,15 +2,16 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <map>
 
 #include <core/Assert.h>
+#include <objects/MoveNames.h>
 
 namespace editor
 {
     using engine::FileChoices;
+    using objects::splitName;
 
     namespace
     {
@@ -59,29 +60,6 @@ namespace editor
         constexpr std::string_view PASSED_THROUGH = " background bg backdrop parallax sky cloud clouds flower flowers grass bush sun moon star stars "; // When it's drawn
         constexpr std::string_view FROM_ABOVE = " top topdown down up north south above ";
 
-        // In small letters, wherever a name changes: "HeroWalk_2" is hero, walk and 2
-        std::vector<std::string> split(std::string_view name)
-        {
-            std::vector<std::string> words(1);
-            bool wasSmall = false;
-            for (const char letter : name)
-            {
-                const bool isLetter = std::isalnum((unsigned char)letter) != 0;
-                const bool isLarge = std::isupper((unsigned char)letter) != 0;
-                if ((!isLetter || (isLarge && wasSmall)) && !words.back().empty())
-                {
-                    words.emplace_back();
-                }
-                if (isLetter)
-                {
-                    words.back() += (char)std::tolower((unsigned char)letter);
-                }
-                wasSmall = isLetter && !isLarge;
-            }
-            CORE_ASSERT(!words.empty());
-            return words;
-        }
-
         [[nodiscard]] bool hasAny(std::span<const std::string> words, std::string_view wanted)
         {
             const auto isIn = [wanted](const std::string& word)
@@ -106,7 +84,7 @@ namespace editor
             std::vector<std::string> words;
             for (const FileFacts::Move& move : facts.moves)
             {
-                const std::vector<std::string> own = split(move.name);
+                const std::vector<std::string> own = splitName(move.name);
                 words.insert(words.end(), own.begin(), own.end());
             }
             CORE_ASSERT(words.size() >= facts.moves.size());
@@ -118,7 +96,7 @@ namespace editor
             const std::size_t slash = path.rfind('/');
             const std::string name = path.substr(slash == std::string::npos ? 0 : slash + 1);
             const std::string folders = slash == std::string::npos ? std::string() : path.substr(0, slash);
-            std::string byName = findHinted(split(name.substr(0, name.rfind('.'))));
+            std::string byName = findHinted(splitName(name.substr(0, name.rfind('.'))));
             CORE_ASSERT(!name.empty());
             if (!byName.empty())
             {
@@ -128,7 +106,7 @@ namespace editor
             {
                 return "character";
             }
-            const std::string byFolder = findHinted(split(folders));
+            const std::string byFolder = findHinted(splitName(folders));
             const bool isPlace = facts.sort == FileFacts::Sort::MODEL || facts.sort == FileFacts::Sort::PICTURE;
             return !byFolder.empty() ? byFolder : isPlace ? "environment" : "other";
         }
@@ -159,7 +137,7 @@ namespace editor
                 return kind == "ui" ? "menu" : "3d";
             }
             const std::vector<std::string> moves = listMoves(facts);
-            const std::vector<std::string> names = split(path);
+            const std::vector<std::string> names = splitName(path);
             const std::string usual = findUsualView(others);
             CORE_ASSERT(usual != "menu");
             const bool isAbove = hasAny(moves, FROM_ABOVE) || hasAny(names, FROM_ABOVE);
@@ -220,7 +198,7 @@ namespace editor
         {
             return {};
         }
-        if (facts.isOnlyMoves || (isPicture && (isOne("ui") || hasAny(split(path.substr(path.rfind('/') + 1)), PASSED_THROUGH))))
+        if (facts.isOnlyMoves || (isPicture && (isOne("ui") || hasAny(splitName(path.substr(path.rfind('/') + 1)), PASSED_THROUGH))))
         {
             return "none";
         }
@@ -263,7 +241,7 @@ namespace editor
         for (int i = 0; i < skeleton.getAnimationCount(); i++)
         {
             const std::string& name = skeleton.getAnimationName(i);
-            if (hasAny(split(name), STANDING))
+            if (hasAny(splitName(name), STANDING))
             {
                 return name;
             }
@@ -277,7 +255,7 @@ namespace editor
     {
         for (int i = 0; i < sheet.getMotionCount(); i++)
         {
-            if (hasAny(split(sheet.getMotion(i).name), STANDING))
+            if (hasAny(splitName(sheet.getMotion(i).name), STANDING))
             {
                 return sheet.getMotion(i).name;
             }

@@ -57,6 +57,13 @@ namespace editor
         // Adds an instance of a prefab, or an object with the component that shows or plays the file, and chooses it. Before
         // the child with that number, and standing on something if it's given that.
         [[nodiscard]] core::Result<objects::Id> addFile(const std::string& path, objects::Id parent = {}, std::size_t place = objects::World::AT_END, std::optional<engine::Vector3> ground = {});
+        // Has files added from now on be seen from there, such as "side", with a body such as "walks", whatever was chosen for
+        // them. Empty for as chosen.
+        void setView(const std::string& view, const std::string& body = {})
+        {
+            mView = view;
+            mBody = body;
+        }
         // Why a file can't be added there, or nothing
         std::string findProblem(const std::string& path) const;
         // Shows what addFile() would add, there, until it's hidden. It isn't chosen, saved or a change to undo.
@@ -160,6 +167,8 @@ namespace editor
         History mHistory;
         Ids mChosen;
         std::string mPrefab;
+        std::string mView;
+        std::string mBody;
         std::string mShownFile; // The path of what's dragged over the scene, or empty
         std::string mShownProblem; // Why it can't be added
         objects::Id mShown{};

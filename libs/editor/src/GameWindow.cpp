@@ -17,6 +17,7 @@
 
 #include "Look.h"
 #include "RewindStrip.h"
+#include "StageWindow.h"
 #include "editor/Editor.h"
 
 namespace editor
@@ -193,6 +194,10 @@ namespace editor
         CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
         CORE_ASSERT(getEditor().getProject() != nullptr || !player.isPlaying());
         drawBar(player);
+        if (getEditor().getStage().isOpen())
+        {
+            drawStageRow(getEditor());
+        }
         if (getEditor().getProject() != nullptr)
         {
             drawPicture(player);
@@ -370,6 +375,10 @@ namespace editor
         if (!player.isPlaying() && player.getGame().isStarted() && picture.id != 0)
         {
             useCanvases(from, to);
+        }
+        if (getEditor().getStage().isOpen() && player.isPlaying())
+        {
+            drawStageNotes(getEditor(), from, to);
         }
         if (mShowsFacts && player.isPlaying() && player.getGame().isStarted())
         {

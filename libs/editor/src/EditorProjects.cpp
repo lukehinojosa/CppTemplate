@@ -84,6 +84,7 @@ namespace editor
     void Editor::switchProject(const Project& project)
     {
         mPlayer.stop();
+        finishStage();
         followPlayed();
         mPlayChanges.clear();
         if (mpProject != nullptr)

@@ -1,0 +1,1793 @@
+{
+  "format": 1,
+  "objects": [
+    {
+      "id": "66dc3ae2fc7e",
+      "name": "Camera",
+      "active": true,
+      "position": [
+        0.0,
+        2.4,
+        4.6
+      ],
+      "turn": [
+        -10.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Camera",
+          "id": "cb2878354216",
+          "on": true,
+          "values": {}
+        }
+      ]
+    },
+    {
+      "id": "8aecf6a827b1",
+      "name": "Sun",
+      "active": true,
+      "position": [
+        0.0,
+        8.0,
+        0.0
+      ],
+      "turn": [
+        -48.0,
+        35.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Light",
+          "id": "8c8f7b5080aa",
+          "on": true,
+          "values": {
+            "kind": "sun"
+          }
+        }
+      ]
+    },
+    {
+      "id": "84f999e35989",
+      "name": "Sky",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Sky",
+          "id": "7c06f06b0afe",
+          "on": true,
+          "values": {}
+        }
+      ]
+    },
+    {
+      "id": "c4e4f568cdc2",
+      "name": "Ground",
+      "active": true,
+      "position": [
+        0.0,
+        -0.5,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        40.0,
+        1.0,
+        40.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "c6dc9ee7b9fb",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#404a50",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "903dd0e4c53e",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box"
+          }
+        }
+      ]
+    },
+    {
+      "id": "6b5b21409df8",
+      "name": "Lines 2 m apart",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": []
+    },
+    {
+      "id": "beee66fcfe52",
+      "name": "Along -10",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        -10.0,
+        0.004,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        1.0,
+        20.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "1e6713f13ce7",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "2cbccf7f2c98",
+      "name": "Across -10",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        0.0,
+        0.004,
+        -10.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        20.0,
+        1.0,
+        0.03
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "ac1d9bc117c9",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "0e40462228b5",
+      "name": "Along -8",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        -8.0,
+        0.004,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        1.0,
+        20.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "64eb3337ba0a",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "15a2f04e6a8d",
+      "name": "Across -8",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        0.0,
+        0.004,
+        -8.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        20.0,
+        1.0,
+        0.03
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "6a3b32c6728a",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "c7b760b3f028",
+      "name": "Along -6",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        -6.0,
+        0.004,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        1.0,
+        20.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "62d049d6e29d",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "837f2371ac99",
+      "name": "Across -6",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        0.0,
+        0.004,
+        -6.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        20.0,
+        1.0,
+        0.03
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "27adf2f70ed7",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "f0181d6c9058",
+      "name": "Along -4",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        -4.0,
+        0.004,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        1.0,
+        20.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "ff0e2ebe9bb9",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a27585ba4046",
+      "name": "Across -4",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        0.0,
+        0.004,
+        -4.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        20.0,
+        1.0,
+        0.03
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "7fff5fb64f1d",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "d23191f660e0",
+      "name": "Along -2",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        -2.0,
+        0.004,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        1.0,
+        20.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "07c71b5a2652",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "26db44ada7ac",
+      "name": "Across -2",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        0.0,
+        0.004,
+        -2.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        20.0,
+        1.0,
+        0.03
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "a0eb6e91b96e",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "bf2496bdb20c",
+      "name": "Along 0",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        0.0,
+        0.004,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        1.0,
+        20.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "95363888606c",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "291b8a60b236",
+      "name": "Across 0",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        0.0,
+        0.004,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        20.0,
+        1.0,
+        0.03
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "c46625537b92",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "7c7088756886",
+      "name": "Along 2",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        2.0,
+        0.004,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        1.0,
+        20.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "cdedbb1f43dc",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "207ff17594ed",
+      "name": "Across 2",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        0.0,
+        0.004,
+        2.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        20.0,
+        1.0,
+        0.03
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "cfded226f256",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "823603d4eec5",
+      "name": "Along 4",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        4.0,
+        0.004,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        1.0,
+        20.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "cb224a6526c3",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "8fdfd364291a",
+      "name": "Across 4",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        0.0,
+        0.004,
+        4.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        20.0,
+        1.0,
+        0.03
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "3c2725665c61",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "d38142bef047",
+      "name": "Along 6",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        6.0,
+        0.004,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        1.0,
+        20.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "bfe052e4ace0",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "49560b973e47",
+      "name": "Across 6",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        0.0,
+        0.004,
+        6.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        20.0,
+        1.0,
+        0.03
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "2213a59c55db",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "7f45a5eecffa",
+      "name": "Along 8",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        8.0,
+        0.004,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        1.0,
+        20.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "aef6df5df93c",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "896bbc0a0e8e",
+      "name": "Across 8",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        0.0,
+        0.004,
+        8.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        20.0,
+        1.0,
+        0.03
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "841ba3bf29fe",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "54015cb90dec",
+      "name": "Along 10",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        10.0,
+        0.004,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        1.0,
+        20.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "1094a7a379c4",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "3b93041d9178",
+      "name": "Across 10",
+      "parent": "6b5b21409df8",
+      "active": true,
+      "position": [
+        0.0,
+        0.004,
+        10.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        20.0,
+        1.0,
+        0.03
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "5aeb07d04990",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#58646a",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "88d72fe38aae",
+      "name": "Low step",
+      "active": true,
+      "position": [
+        3.0,
+        0.25,
+        -3.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.5,
+        0.5,
+        1.5
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "5dbc375a5b1e",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#607082",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "3fc17f629e3a",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box"
+          }
+        }
+      ]
+    },
+    {
+      "id": "920a6bfb162f",
+      "name": "High step",
+      "active": true,
+      "position": [
+        4.5,
+        0.5,
+        -3.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.5,
+        1.0,
+        1.5
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "6bd32a62c3a4",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#607082",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "50fdf1cd141e",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box"
+          }
+        }
+      ]
+    },
+    {
+      "id": "2a54cd3ce143",
+      "name": "Slope",
+      "active": true,
+      "position": [
+        -4.6,
+        0.45,
+        -4.0
+      ],
+      "turn": [
+        20.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        2.4,
+        1.2,
+        5.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "7eabb04f4652",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#607082",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "ec0a5dff6486",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box"
+          }
+        }
+      ]
+    },
+    {
+      "id": "5c5edb824ffd",
+      "name": "Doorway, left",
+      "active": true,
+      "position": [
+        -0.8,
+        1.2,
+        -6.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.4,
+        2.4,
+        0.3
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "cce881ebf07f",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#969ca6",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "15588be65208",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box"
+          }
+        }
+      ]
+    },
+    {
+      "id": "34d5b7916ce4",
+      "name": "Doorway, right",
+      "active": true,
+      "position": [
+        0.8,
+        1.2,
+        -6.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.4,
+        2.4,
+        0.3
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "67fc4212de3b",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#969ca6",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "4de0c8724606",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box"
+          }
+        }
+      ]
+    },
+    {
+      "id": "663c22c28f71",
+      "name": "Doorway, top",
+      "active": true,
+      "position": [
+        0.0,
+        2.3,
+        -6.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.2,
+        0.2,
+        0.3
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "3edd26fceb00",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#969ca6",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "2812e0157429",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box"
+          }
+        }
+      ]
+    },
+    {
+      "id": "b421a320c5fc",
+      "name": "Crate",
+      "active": true,
+      "position": [
+        2.6,
+        0.35,
+        1.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.7,
+        0.7,
+        0.7
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "d1cda7c25a6f",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#a07c52",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "eef4774dbba1",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "box",
+            "mass": 20
+          }
+        }
+      ]
+    },
+    {
+      "id": "21787a9372f3",
+      "name": "0.5 m",
+      "active": true,
+      "position": [
+        3.0,
+        0.8,
+        -3.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Canvas",
+          "id": "7015caf5e3f8",
+          "on": true,
+          "values": {
+            "place": "world",
+            "area": [
+              240.0,
+              30.0
+            ],
+            "width": 2.6,
+            "facesPlayer": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "5b12de7c5eee",
+      "name": "Text",
+      "parent": "21787a9372f3",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Text",
+          "id": "eeeed15e0e64",
+          "on": true,
+          "values": {
+            "text": "0.5 m",
+            "anchor": "middle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ef351b16f3d5",
+      "name": "1 m",
+      "active": true,
+      "position": [
+        4.5,
+        1.3,
+        -3.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Canvas",
+          "id": "dae23a45ac94",
+          "on": true,
+          "values": {
+            "place": "world",
+            "area": [
+              240.0,
+              30.0
+            ],
+            "width": 2.6,
+            "facesPlayer": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "5de269eb993a",
+      "name": "Text",
+      "parent": "ef351b16f3d5",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Text",
+          "id": "ed9b21bd4075",
+          "on": true,
+          "values": {
+            "text": "1 m",
+            "anchor": "middle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "e2b8abd03d50",
+      "name": "A slope",
+      "active": true,
+      "position": [
+        -4.6,
+        2.2,
+        -4.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Canvas",
+          "id": "0c929b8ecfa8",
+          "on": true,
+          "values": {
+            "place": "world",
+            "area": [
+              240.0,
+              30.0
+            ],
+            "width": 2.6,
+            "facesPlayer": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "0d17bede266b",
+      "name": "Text",
+      "parent": "e2b8abd03d50",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Text",
+          "id": "bafe9c26c2ca",
+          "on": true,
+          "values": {
+            "text": "A slope",
+            "anchor": "middle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "83e1996540e5",
+      "name": "A doorway, 1.2 by 2.2 m",
+      "active": true,
+      "position": [
+        0.0,
+        2.7,
+        -6.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Canvas",
+          "id": "8eb27af831b1",
+          "on": true,
+          "values": {
+            "place": "world",
+            "area": [
+              240.0,
+              30.0
+            ],
+            "width": 2.6,
+            "facesPlayer": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "92eb43d78e6b",
+      "name": "Text",
+      "parent": "83e1996540e5",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Text",
+          "id": "51e709098e90",
+          "on": true,
+          "values": {
+            "text": "A doorway, 1.2 by 2.2 m",
+            "anchor": "middle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "2d1637b6cb32",
+      "name": "A crate to push",
+      "active": true,
+      "position": [
+        2.6,
+        1.05,
+        1.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Canvas",
+          "id": "08a42b7ecde6",
+          "on": true,
+          "values": {
+            "place": "world",
+            "area": [
+              240.0,
+              30.0
+            ],
+            "width": 2.6,
+            "facesPlayer": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "4396ca1912e2",
+      "name": "Text",
+      "parent": "2d1637b6cb32",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Text",
+          "id": "c68fad2adb8b",
+          "on": true,
+          "values": {
+            "text": "A crate to push",
+            "anchor": "middle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "5d58edc0f981",
+      "name": "Player",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "StandIn",
+          "id": "79018cea2f1b",
+          "on": true,
+          "values": {
+            "for": "player"
+          }
+        },
+        {
+          "type": "Character",
+          "id": "a50818247d3a",
+          "on": true,
+          "values": {
+            "height": 1.8,
+            "radius": 0.3
+          }
+        },
+        {
+          "type": "Walker",
+          "id": "1a6aa530d436",
+          "on": true,
+          "values": {
+            "view": "behind"
+          }
+        }
+      ]
+    },
+    {
+      "id": "d3d03f5ad897",
+      "name": "Body",
+      "parent": "5d58edc0f981",
+      "active": true,
+      "position": [
+        0.0,
+        0.62,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.5,
+        1.24,
+        0.3
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "e4bab02ec15d",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#5884b2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a4a3df8885c8",
+      "name": "Head",
+      "parent": "5d58edc0f981",
+      "active": true,
+      "position": [
+        0.0,
+        1.5,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.46,
+        0.5,
+        0.46
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "9004173b1408",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#d6b08c"
+          }
+        }
+      ]
+    },
+    {
+      "id": "22c0c0c8aec9",
+      "name": "Nose",
+      "parent": "5d58edc0f981",
+      "active": true,
+      "position": [
+        0.0,
+        1.5,
+        -0.25
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.12,
+        0.12,
+        0.12
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "9f9bf0fed061",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#f0f0f0"
+          }
+        }
+      ]
+    },
+    {
+      "id": "9fede3b03ba8",
+      "name": "Thing",
+      "active": true,
+      "position": [
+        -2.0,
+        0.0,
+        -1.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "StandIn",
+          "id": "92121461e4ea",
+          "on": true,
+          "values": {
+            "for": "thing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "382bc9bca103",
+      "name": "Ball",
+      "parent": "9fede3b03ba8",
+      "active": true,
+      "position": [
+        0.0,
+        0.4,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "5153e0ccc287",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#969ca6",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "641bc5902189",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "ball",
+            "mass": 5,
+            "spinDrag": 0.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "0725d7195ac2",
+      "name": "Something to bump into",
+      "parent": "9fede3b03ba8",
+      "active": true,
+      "position": [
+        0.0,
+        1.35,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Canvas",
+          "id": "c5f278b64b71",
+          "on": true,
+          "values": {
+            "place": "world",
+            "area": [
+              240.0,
+              30.0
+            ],
+            "width": 2.6,
+            "facesPlayer": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "9de73c311acc",
+      "name": "Text",
+      "parent": "0725d7195ac2",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Text",
+          "id": "1f013b5385ca",
+          "on": true,
+          "values": {
+            "text": "Something to bump into",
+            "anchor": "middle"
+          }
+        }
+      ]
+    }
+  ]
+}

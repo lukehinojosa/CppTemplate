@@ -105,6 +105,11 @@ add_library(editor_parts STATIC
     src/SettingsFile.cpp
     src/SettingsWindow.cpp
     src/Settling.cpp
+    src/Stage.cpp
+    src/StageCommands.cpp
+    src/StageGame.cpp
+    src/StageWindow.cpp
+    src/Stages.cpp
     src/SurfaceParts.cpp
     src/Text.cpp
     src/Thumbnails.cpp

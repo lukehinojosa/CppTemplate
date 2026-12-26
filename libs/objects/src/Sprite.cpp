@@ -50,7 +50,7 @@ namespace objects
         {
             mPlayer = engine::SpritePlayer(*pSheet);
         }
-        snapshot(mPlayer, mAsked, mIsDone, mIsGoing);
+        snapshot(mPlayer, mAsked, mIsHeld, mIsDone, mIsGoing);
         CORE_ASSERT(moveSpeed >= 0.0f);
     }
 
@@ -139,10 +139,11 @@ namespace objects
         return engine::makeTranslation({ -from.x, -from.y, 0.0f }) * engine::makeScale({ isFlipped ? -pixel : pixel, pixel, pixel }) * findTurned();
     }
 
-    void Sprite::play(const std::string& name)
+    void Sprite::play(const std::string& name, bool isHeld)
     {
         CORE_ASSERT(mShown.empty()); // Then it holds still
         mAsked = name;
+        mIsHeld = isHeld;
         mIsDone = false;
     }
 
@@ -176,7 +177,7 @@ namespace objects
         if (isAtEnd)
         {
             mIsDone = true;
-            mAsked = move.empty() ? mAsked : std::string();
+            mAsked = move.empty() || mIsHeld ? mAsked : std::string();
         }
         for (const std::string& mark : marks)
         {

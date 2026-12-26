@@ -75,6 +75,32 @@ namespace engine
         }
     }
 
+    FeelChoices FeelChoices::read(const core::Data& data)
+    {
+        const auto readOne = [&data](const char* pName, double least, double most) { return data.has(pName) ? std::optional<float>((float)std::clamp(data.get(pName).getNumber(), least, most)) : std::nullopt; };
+        FeelChoices feel;
+        feel.walkSpeed = readOne("walks", 0.0, 100.0);
+        feel.jumpHeight = readOne("jumps", 0.0, 1000.0);
+        feel.gravity = readOne("falls", 0.1, 1000.0);
+        CORE_ASSERT(feel.isUsual() || !data.isNothing());
+        return feel;
+    }
+
+    core::Data FeelChoices::write() const
+    {
+        core::Data data = core::Data::makeGroup();
+        using Named = std::pair<const char*, std::optional<float>>;
+        for (const Named& value : { Named("walks", walkSpeed), Named("jumps", jumpHeight), Named("falls", gravity) })
+        {
+            if (value.second.has_value())
+            {
+                data.set(value.first, *value.second);
+            }
+        }
+        CORE_ASSERT(isUsual() == (data.getCount() == 0));
+        return data;
+    }
+
     FileChoices FileChoices::read(const std::string& path)
     {
         const std::string file = findFile(path);
@@ -115,6 +141,7 @@ namespace engine
         choices.loudness = (float)std::clamp(data.get("loudness").getNumber(1.0), 0.0, 100.0);
         readChanges(data, choices);
         choices.body = data.get("body").getText();
+        choices.feel = FeelChoices::read(data.get("feel"));
         choices.preparedFrom = data.get("prepared_from").getText();
         CORE_ASSERT(choices.scale > 0.0f);
         CORE_ASSERT(choices.framesPerSecond > 0.0f);
@@ -163,6 +190,10 @@ namespace engine
         if (!body.empty())
         {
             data.set("body", body);
+        }
+        if (!feel.isUsual())
+        {
+            data.set("feel", feel.write());
         }
         if (!preparedFrom.empty())
         {

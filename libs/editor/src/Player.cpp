@@ -47,6 +47,17 @@ namespace editor
         CORE_ASSERT(!mGame.isStarted());
     }
 
+    void Player::startOther(engine::GameMaker makeOther)
+    {
+        CORE_ASSERT(makeOther != nullptr);
+        if (mState == State::STOPPED)
+        {
+            start();
+            mMakeOther = std::move(makeOther);
+        }
+        CORE_ASSERT(isPlaying());
+    }
+
     bool Player::connect()
     {
         CORE_ASSERT(mState == State::STOPPED);
@@ -134,6 +145,7 @@ namespace editor
             mGame.stop();
         }
         mIsRemote = false;
+        mMakeOther = nullptr;
         mState = State::STOPPED;
         mRewinder.clear();
         letGoOfHistory();
@@ -368,7 +380,7 @@ namespace editor
             {
                 return;
             }
-            const engine::GameMaker makeGame = mFindGame();
+            const engine::GameMaker makeGame = mMakeOther != nullptr ? mMakeOther : mFindGame();
             mGame.setVr(mIsVrOn);
             letGoOfHistory();
             objects::setEventHistory(&mHistory); // First, as some of it happens while it starts
@@ -376,6 +388,7 @@ namespace editor
             {
                 engine::logWarning("EDITOR: the game couldn't start");
                 letGoOfHistory();
+                mMakeOther = nullptr;
                 mState = State::STOPPED;
                 return;
             }

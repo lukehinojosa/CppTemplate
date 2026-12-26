@@ -80,6 +80,11 @@ namespace editor
 
     void Editor::startPlaying(bool isWhole)
     {
+        if (mStage.isOpen())
+        {
+            mPlayer.stop();
+            finishStage();
+        }
         if (mPlayer.isPlaying())
         {
             return;
@@ -181,6 +186,7 @@ namespace editor
         addRewindCommands();
         addConnectCommands();
         addVrCommands();
+        addStageCommands();
         CORE_ASSERT(mCommands.find("play start") != nullptr);
         CORE_ASSERT(mCommands.find("play step") != nullptr);
     }

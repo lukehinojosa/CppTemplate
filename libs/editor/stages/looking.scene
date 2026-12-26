@@ -1,0 +1,195 @@
+{
+  "format": 1,
+  "objects": [
+    {
+      "id": "04fa22f5c6dd",
+      "name": "Thing",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "StandIn",
+          "id": "21eef08fd986",
+          "on": true,
+          "values": {
+            "for": "thing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "91105aa752d1",
+      "name": "Shape",
+      "parent": "04fa22f5c6dd",
+      "active": true,
+      "position": [
+        0.0,
+        0.5,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "e5f6bbacae1b",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#969ca6"
+          }
+        }
+      ]
+    },
+    {
+      "id": "19f810dfbcf9",
+      "name": "Camera",
+      "active": true,
+      "position": [
+        0.0,
+        1.0,
+        4.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Camera",
+          "id": "d2d5101fed50",
+          "on": true,
+          "values": {
+            "fieldOfView": 35.0
+          }
+        },
+        {
+          "type": "LookRound",
+          "id": "463e9d845f93",
+          "on": true,
+          "values": {
+            "around": "04fa22f5c6dd"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a11ed6c0a7f9",
+      "name": "Sun",
+      "active": true,
+      "position": [
+        0.0,
+        8.0,
+        0.0
+      ],
+      "turn": [
+        -42.0,
+        30.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Light",
+          "id": "a80d9bb56c51",
+          "on": true,
+          "values": {
+            "kind": "sun"
+          }
+        }
+      ]
+    },
+    {
+      "id": "6514153097b3",
+      "name": "Sky",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Sky",
+          "id": "4f904db17f42",
+          "on": true,
+          "values": {}
+        }
+      ]
+    },
+    {
+      "id": "8607caf67cda",
+      "name": "Ground",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        60.0,
+        1.0,
+        60.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "ef8c25ef9def",
+          "on": true,
+          "values": {
+            "form": "plane",
+            "color": "#404a50",
+            "roughness": 0.95
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1918 @@
+{
+  "format": 1,
+  "objects": [
+    {
+      "id": "0f0503a93a11",
+      "name": "Camera",
+      "active": true,
+      "position": [
+        0.0,
+        2.6,
+        10.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Camera",
+          "id": "c5dd28f7db8d",
+          "on": true,
+          "values": {
+            "flat": true,
+            "height": 8.0,
+            "background": "#262e40"
+          }
+        }
+      ]
+    },
+    {
+      "id": "063b1391d401",
+      "name": "Light",
+      "active": true,
+      "position": [
+        0.0,
+        6.0,
+        8.0
+      ],
+      "turn": [
+        -25.0,
+        -20.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Light",
+          "id": "ab2338470ac9",
+          "on": true,
+          "values": {
+            "kind": "sun",
+            "color": "#ffffff",
+            "intensity": 0.9,
+            "castsShadows": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a3ba1560f278",
+      "name": "Player",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "StandIn",
+          "id": "e3c519bde988",
+          "on": true,
+          "values": {
+            "for": "player"
+          }
+        },
+        {
+          "type": "Character",
+          "id": "ee378dd67c7b",
+          "on": true,
+          "values": {
+            "height": 1.8,
+            "radius": 0.3,
+            "seenFrom": "side"
+          }
+        },
+        {
+          "type": "Walker",
+          "id": "41591f86b909",
+          "on": true,
+          "values": {
+            "view": "along"
+          }
+        }
+      ]
+    },
+    {
+      "id": "88ab95fc5b21",
+      "name": "Body",
+      "parent": "a3ba1560f278",
+      "active": true,
+      "position": [
+        0.0,
+        0.62,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.5,
+        1.24,
+        0.3
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "0b75e7018811",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#5884b2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "cce767575cad",
+      "name": "Head",
+      "parent": "a3ba1560f278",
+      "active": true,
+      "position": [
+        0.0,
+        1.5,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.46,
+        0.5,
+        0.46
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "5b005c1141b2",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#d6b08c"
+          }
+        }
+      ]
+    },
+    {
+      "id": "acab59509621",
+      "name": "Nose",
+      "parent": "a3ba1560f278",
+      "active": true,
+      "position": [
+        0.0,
+        1.5,
+        -0.25
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.12,
+        0.12,
+        0.12
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "1de485aff288",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#f0f0f0"
+          }
+        }
+      ]
+    },
+    {
+      "id": "e4f34ed6a55d",
+      "name": "Thing",
+      "active": true,
+      "position": [
+        -3.2,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "StandIn",
+          "id": "3310a9ac0041",
+          "on": true,
+          "values": {
+            "for": "thing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "2bb1b756cef6",
+      "name": "Ball",
+      "parent": "e4f34ed6a55d",
+      "active": true,
+      "position": [
+        0.0,
+        0.45,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.9,
+        0.9,
+        0.9
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "c5f114f8f938",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#969ca6",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "ebca0bc3b839",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "ball",
+            "spinDrag": 0.6,
+            "seenFrom": "side"
+          }
+        }
+      ]
+    },
+    {
+      "id": "aac3464c04a1",
+      "name": "Something to bump into",
+      "parent": "e4f34ed6a55d",
+      "active": true,
+      "position": [
+        0.0,
+        1.45,
+        0.6
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Canvas",
+          "id": "6afa5e0242fd",
+          "on": true,
+          "values": {
+            "place": "world",
+            "area": [
+              240.0,
+              30.0
+            ],
+            "width": 3.6,
+            "facesPlayer": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "df070fea6e70",
+      "name": "Text",
+      "parent": "aac3464c04a1",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Text",
+          "id": "31098f131f79",
+          "on": true,
+          "values": {
+            "text": "Something to bump into",
+            "anchor": "middle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ba70e06f821a",
+      "name": "Ground",
+      "active": true,
+      "position": [
+        -3.0,
+        -2.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        18.0,
+        4.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "24324c7df213",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#4a5868",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "649378e40cd3",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box",
+            "seenFrom": "side"
+          }
+        }
+      ]
+    },
+    {
+      "id": "5e2d9b20b673",
+      "name": "Ground past the gap",
+      "active": true,
+      "position": [
+        17.0,
+        -2.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        18.0,
+        4.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "7ae846eb3fb2",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#4a5868",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "29cebfb7b3ae",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box",
+            "seenFrom": "side"
+          }
+        }
+      ]
+    },
+    {
+      "id": "6b46ad2e0d7f",
+      "name": "Low step",
+      "active": true,
+      "position": [
+        2.6,
+        0.25,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.2,
+        0.5,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "3b83b16e469e",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#607082",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "6aa316442872",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box",
+            "seenFrom": "side"
+          }
+        }
+      ]
+    },
+    {
+      "id": "3d3860fec3ed",
+      "name": "High step",
+      "active": true,
+      "position": [
+        3.8,
+        0.5,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.2,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "c51d626441f4",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#607082",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "6f7dd21c8b53",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box",
+            "seenFrom": "side"
+          }
+        }
+      ]
+    },
+    {
+      "id": "fe850effd87e",
+      "name": "Platform",
+      "active": true,
+      "position": [
+        11.5,
+        1.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        2.5,
+        0.2,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "0cd63b0aa66c",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#607082",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "d16ae9192a9d",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box",
+            "seenFrom": "side"
+          }
+        }
+      ]
+    },
+    {
+      "id": "0748677137d4",
+      "name": "Slope",
+      "active": true,
+      "position": [
+        17.4,
+        0.33,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        20.0
+      ],
+      "scale": [
+        6.0,
+        1.4,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "6bbf18f3a8f2",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#607082",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "91a90d3bb123",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box",
+            "seenFrom": "side"
+          }
+        }
+      ]
+    },
+    {
+      "id": "b70694b440ea",
+      "name": "Left end",
+      "active": true,
+      "position": [
+        -12.5,
+        1.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        10.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "dfffcf2e2b8c",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#4a5868",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "23480e8b3ce7",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box",
+            "seenFrom": "side"
+          }
+        }
+      ]
+    },
+    {
+      "id": "da091e707cef",
+      "name": "Right end",
+      "active": true,
+      "position": [
+        26.5,
+        1.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        10.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "81a4078271b1",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#4a5868",
+            "roughness": 0.9
+          }
+        },
+        {
+          "type": "Body",
+          "id": "b23e0ab3e191",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box",
+            "seenFrom": "side"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a148e9c6e76b",
+      "name": "0.5 m",
+      "active": true,
+      "position": [
+        2.6,
+        0.75,
+        0.6
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Canvas",
+          "id": "438711627ffe",
+          "on": true,
+          "values": {
+            "place": "world",
+            "area": [
+              240.0,
+              30.0
+            ],
+            "width": 3.6,
+            "facesPlayer": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a54bdcf0ba8e",
+      "name": "Text",
+      "parent": "a148e9c6e76b",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Text",
+          "id": "79054642fbaa",
+          "on": true,
+          "values": {
+            "text": "0.5 m",
+            "anchor": "middle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dc3f4d01b274",
+      "name": "1 m",
+      "active": true,
+      "position": [
+        3.8,
+        1.25,
+        0.6
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Canvas",
+          "id": "895ac75ed481",
+          "on": true,
+          "values": {
+            "place": "world",
+            "area": [
+              240.0,
+              30.0
+            ],
+            "width": 3.6,
+            "facesPlayer": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "0e1f357c203f",
+      "name": "Text",
+      "parent": "dc3f4d01b274",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Text",
+          "id": "368a3811cd3c",
+          "on": true,
+          "values": {
+            "text": "1 m",
+            "anchor": "middle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "c5e8ae482a57",
+      "name": "A gap of 2 m",
+      "active": true,
+      "position": [
+        7.0,
+        0.4,
+        0.6
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Canvas",
+          "id": "a69ade930d3e",
+          "on": true,
+          "values": {
+            "place": "world",
+            "area": [
+              240.0,
+              30.0
+            ],
+            "width": 3.6,
+            "facesPlayer": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "3f9bcb802dfb",
+      "name": "Text",
+      "parent": "c5e8ae482a57",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Text",
+          "id": "a29167d5130c",
+          "on": true,
+          "values": {
+            "text": "A gap of 2 m",
+            "anchor": "middle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "585f9140203d",
+      "name": "Jump onto it",
+      "active": true,
+      "position": [
+        11.5,
+        1.4,
+        0.6
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Canvas",
+          "id": "3c7496edd0f3",
+          "on": true,
+          "values": {
+            "place": "world",
+            "area": [
+              240.0,
+              30.0
+            ],
+            "width": 3.6,
+            "facesPlayer": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "499cb0261ed7",
+      "name": "Text",
+      "parent": "585f9140203d",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Text",
+          "id": "e8d706f7e4ba",
+          "on": true,
+          "values": {
+            "text": "Jump onto it",
+            "anchor": "middle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "418cb8609140",
+      "name": "A slope",
+      "active": true,
+      "position": [
+        17.2,
+        2.2,
+        0.6
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Canvas",
+          "id": "d69ae33c7adf",
+          "on": true,
+          "values": {
+            "place": "world",
+            "area": [
+              240.0,
+              30.0
+            ],
+            "width": 3.6,
+            "facesPlayer": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "f7593e9e2510",
+      "name": "Text",
+      "parent": "418cb8609140",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": [
+        {
+          "type": "Text",
+          "id": "0515087f541e",
+          "on": true,
+          "values": {
+            "text": "A slope",
+            "anchor": "middle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "6c06cee1ca00",
+      "name": "Lines 2 m apart",
+      "active": true,
+      "position": [
+        0.0,
+        0.0,
+        -2.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "components": []
+    },
+    {
+      "id": "ad95e761ec79",
+      "name": "Up -12",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        -12.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "fc3f34a18d9f",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "5998c3ae3d18",
+      "name": "Up -10",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        -10.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "cd1e306eb56e",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "3ca74c685271",
+      "name": "Up -8",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        -8.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "8e22b1195f69",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a042b4a0aee4",
+      "name": "Up -6",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        -6.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "a5e1177de2ab",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "1fef43410853",
+      "name": "Up -4",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        -4.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "ecd5e70aa43f",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "afa6f7f96fd1",
+      "name": "Up -2",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        -2.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "cd7c173e3d91",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "558cbecbeb4f",
+      "name": "Up 0",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        0.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "672d2c0a1510",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "c2974c20d0a3",
+      "name": "Up 2",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        2.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "f6dc31e6ceb7",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "b9d72c706858",
+      "name": "Up 4",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        4.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "34abeef12e19",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "49d9b2d67bd4",
+      "name": "Up 6",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        6.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "c5cecd3e1b9c",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "065ee590380d",
+      "name": "Up 8",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        8.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "72ae644908e6",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "8a8325c4b457",
+      "name": "Up 10",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        10.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "eb791b9c5d56",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "4896c0139bb1",
+      "name": "Up 12",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        12.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "52a728ebbf3d",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "7be5838a237e",
+      "name": "Up 14",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        14.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "9afe901423ed",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a3debbadec08",
+      "name": "Up 16",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        16.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "1c7ad1c23c7c",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "128d044f4203",
+      "name": "Up 18",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        18.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "6826372179ce",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "56734dc11652",
+      "name": "Up 20",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        20.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "c6e127120189",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "5a9a36e76201",
+      "name": "Up 22",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        22.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "179afa6c9c9e",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a0eb81f699ae",
+      "name": "Up 24",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        24.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "6e9dcc3d801b",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "ef58d01a3a71",
+      "name": "Up 26",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        26.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03,
+        12.0,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "2fcb5e5f4c3b",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "08b15383fc90",
+      "name": "Across 0",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        7.0,
+        0.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        38.0,
+        0.03,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "56f27f88d949",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "53e91f57da0b",
+      "name": "Across 2",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        7.0,
+        2.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        38.0,
+        0.03,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "ff0f2fbf2b0e",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "e0574a3bc5b9",
+      "name": "Across 4",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        7.0,
+        4.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        38.0,
+        0.03,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "c5af37131427",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "bbd8682ef2f0",
+      "name": "Across 6",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        7.0,
+        6.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        38.0,
+        0.03,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "1abd6bf54126",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "ce4100ec5384",
+      "name": "Across 8",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        7.0,
+        8.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        38.0,
+        0.03,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "d19065c216e2",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "6c1c57a99f55",
+      "name": "Across 10",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        7.0,
+        10.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        38.0,
+        0.03,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "de6929ccd71e",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "e7ec7a8c0128",
+      "name": "Across 12",
+      "parent": "6c06cee1ca00",
+      "active": true,
+      "position": [
+        7.0,
+        12.0,
+        0.0
+      ],
+      "turn": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        38.0,
+        0.03,
+        0.01
+      ],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "1f3079576084",
+          "on": true,
+          "values": {
+            "color": "#343e54",
+            "castsShadow": false
+          }
+        }
+      ]
+    }
+  ]
+}

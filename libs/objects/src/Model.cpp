@@ -35,7 +35,7 @@ namespace objects
 
     void Model::onKeep(core::Snapshot& snapshot)
     {
-        snapshot(mAnimator, mAsked, mIsDone, mIsGoing);
+        snapshot(mAnimator, mAsked, mIsHeld, mIsDone, mIsGoing);
         CORE_ASSERT(std::isfinite(mAnimator.getTime()));
     }
 
@@ -51,10 +51,11 @@ namespace objects
         return names;
     }
 
-    void Model::play(const std::string& name)
+    void Model::play(const std::string& name, bool isHeld)
     {
         CORE_ASSERT(mShown.empty()); // Then it holds still
         mAsked = name;
+        mIsHeld = isHeld;
         mIsDone = false;
     }
 
@@ -91,7 +92,7 @@ namespace objects
         if (isAtEnd)
         {
             mIsDone = true;
-            mAsked = move.empty() ? mAsked : std::string();
+            mAsked = move.empty() || mIsHeld ? mAsked : std::string();
         }
         for (const std::string& mark : marks)
         {
@@ -149,6 +150,17 @@ namespace objects
         box = pPose != nullptr ? pModel->getBox(*pPose) : pModel->getBox();
         CORE_ASSERT(box.lowest.x <= box.highest.x);
         return true;
+    }
+
+    bool Model::findRestingBox(engine::Box& box) const
+    {
+        const engine::Model* pModel = engine::isWindowOpen() ? getWorld().getModel(file) : nullptr;
+        if (pModel != nullptr)
+        {
+            box = pModel->getBox();
+        }
+        CORE_ASSERT(pModel == nullptr || box.lowest.x <= box.highest.x);
+        return pModel != nullptr;
     }
 
     engine::RayHit Model::castRay(const engine::Ray& ray)

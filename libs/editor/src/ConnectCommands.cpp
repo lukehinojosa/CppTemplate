@@ -1,6 +1,7 @@
 #include "editor/Editor.h"
 
 #include <cmath>
+#include <filesystem>
 #include <utility>
 
 #include <imgui.h>
@@ -110,7 +111,9 @@ namespace editor
         std::string state = getName(mPlayer.getState());
         if (!mPlayer.isRemote())
         {
-            return state + describeVr();
+            const std::string what = mStage.getFile().empty() ? "on" : std::filesystem::path(mStage.getFile()).filename().string() + " on";
+            const std::string stage = mStage.isOpen() ? " " + what + " a stage (" + mStage.getView().label + "). Nothing here changes your game." : std::string();
+            return state + stage + describeVr();
         }
         const remote::Status& status = mPlayer.getRemote().getStatus();
         CORE_ASSERT(status.frameSeconds >= 0.0);

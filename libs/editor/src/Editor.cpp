@@ -31,6 +31,7 @@
 #include "ProjectWindow.h"
 #include "SceneWindow.h"
 #include "SettingsWindow.h"
+#include "StageWindow.h"
 #include "ValuesWindow.h"
 
 namespace editor
@@ -72,6 +73,13 @@ namespace editor
         mPlayGlobalEdits.setBeside(&mPlayEdits);
         mPlayEdits.setForPlay();
         mPlayGlobalEdits.setForPlay();
+        const auto findConfig = [this]()
+        {
+            const engine::GameMaker makeGame = mCode.isLoaded() ? mCode.findGame() : nullptr;
+            const std::unique_ptr<engine::Game> pGame = makeGame != nullptr ? makeGame() : nullptr; // Only for its settings
+            return pGame != nullptr ? pGame->getConfig() : engine::GameConfig();
+        };
+        mStage.setUp(mWorkplace.folder + "/libs/editor/stages", findConfig);
         mPlayEdits.setOnChange([this](const std::vector<PlayChange>& changes) { mPlayer.tellChanges(false, changes); });
         mPlayGlobalEdits.setOnChange([this](const std::vector<PlayChange>& changes) { mPlayer.tellChanges(true, changes); });
     }
@@ -176,6 +184,7 @@ namespace editor
         addWindow(std::make_unique<CostsWindow>());
         addWindow(std::make_unique<EventsWindow>());
         addWindow(std::make_unique<ImportWindow>());
+        addWindow(std::make_unique<StageWindow>());
         for (const WindowMaker& makeWindow : getWindowMakers()) // Those of libraries, rather than of a game
         {
             addWindow(makeWindow());
@@ -375,22 +384,13 @@ namespace editor
         }
     }
 
-    void Editor::updateFrame()
+    void Editor::updateFiles()
     {
-        GameWindow* pGame = static_cast<GameWindow*>(find(GAME_TITLE));
-        if (!CORE_ASSERT(pGame != nullptr))
-        {
-            return;
-        }
-        updateProject();
-        answerRequests();
-        const bool wasPlaying = mPlayer.getState() == Player::State::PLAYING;
-        const bool isLetGo = wasPlaying && pGame->getArea().hasKeys && engine::isMouseLocked() && engine::isKeyPressed(engine::Key::ESCAPE);
-        updateScene();
         const std::vector<std::string> changed = mFiles.update(ImGui::GetIO().DeltaTime);
         mChangedFiles.insert(mChangedFiles.end(), changed.begin(), changed.end());
         mImporter.noteChanged(changed);
         mImporter.update(ImGui::GetIO().DeltaTime);
+        mStage.noteChanged(changed);
         if (!mPlayer.isPlaying()) // The game has the scene until then
         {
             const std::vector<std::string> files = std::exchange(mChangedFiles, {});
@@ -404,10 +404,32 @@ namespace editor
             show(window);
             static_cast<ProjectWindow&>(window).take(dropped);
         }
+        CORE_ASSERT(mpProject != nullptr || dropped.empty() || mFiles.getFolder().empty());
+    }
+
+    void Editor::updateFrame()
+    {
+        GameWindow* pGame = static_cast<GameWindow*>(find(GAME_TITLE));
+        if (!CORE_ASSERT(pGame != nullptr))
+        {
+            return;
+        }
+        updateProject();
+        answerRequests();
+        const bool wasPlaying = mPlayer.getState() == Player::State::PLAYING;
+        const bool isLeaving = mStage.isOpen() && mPlayer.isPlaying() && pGame->mHasFocus && !engine::isMouseLocked() && engine::isKeyPressed(engine::Key::ESCAPE);
+        const bool isLetGo = wasPlaying && pGame->getArea().hasKeys && engine::isMouseLocked() && engine::isKeyPressed(engine::Key::ESCAPE);
+        updateScene();
+        updateFiles();
         const bool wasRemote = mPlayer.isRemote();
+        isLeaving ? mPlayer.stop() : mStage.update(ImGui::GetIO().DeltaTime);
         mPlayer.update(pGame->getArea());
         mHost.setWaiting(!mPlayer.getGame().isPacedByHeadset());
         updateConnection(wasRemote);
+        if (!mPlayer.isPlaying())
+        {
+            finishStage(); // If there was one, however it stopped
+        }
         if (isLetGo && mPlayer.isPlaying() && engine::isMouseLocked()) // The game would have let go itself if it does so with Escape
         {
             pGame->releaseInput();

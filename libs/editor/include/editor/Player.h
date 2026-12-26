@@ -36,6 +36,10 @@ namespace editor
 
         // With a scene file, or as the game does when that's empty
         void start(const std::string& file = {});
+        // Something else than the project's game, in the same way
+        void startOther(engine::GameMaker makeOther);
+        // Whether it's that which plays
+        [[nodiscard]] bool isOther() const { return mMakeOther != nullptr; }
         // Or lets go of the one it's connected to, which carries on by itself
         void stop();
         // Waits for a game that runs by itself, in place of starting one. False when nothing can listen here.
@@ -114,6 +118,7 @@ namespace editor
         void letGoOfHistory();
 
         GameFinder mFindGame;
+        engine::GameMaker mMakeOther; // Or null for the project's
         engine::GameMaker mMakePreview;
         engine::HostedGame mGame;
         remote::RemoteGame mRemote;

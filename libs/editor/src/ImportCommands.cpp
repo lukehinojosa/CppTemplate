@@ -139,7 +139,8 @@ namespace editor
         {
             data.set("about", pFacts->describe());
             core::Data moves = core::Data::makeList();
-            std::for_each(pFacts->moves.begin(), pFacts->moves.end(), [&moves](const FileFacts::Move& move) { moves.add(move.name); });
+            const std::vector<FileFacts::Move> chosen = pFacts->listMoves(choices);
+            std::for_each(chosen.begin(), chosen.end(), [&moves](const FileFacts::Move& move) { moves.add(move.name); });
             data.set("moves", std::move(moves));
         }
         if (pFacts != nullptr && pFacts->sort == FileFacts::Sort::MODEL)
@@ -281,6 +282,7 @@ namespace editor
                         .canRun = hasProject });
         mCommands.add({ .name = "asset review", .help = "Shows a file or folder in the Import window, with all that can be chosen about it", .run = review, .arguments = { PATH }, .canRun = hasProject });
         addFollowCommands();
+        addModelCommands();
         CORE_ASSERT(mCommands.find("asset import") != nullptr);
         CORE_ASSERT(mCommands.find("asset choose") != nullptr);
     }

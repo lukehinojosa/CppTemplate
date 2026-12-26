@@ -485,6 +485,16 @@ namespace editor
         // In ImportCommands.cpp
         void addImportCommands();
         void addFollowCommands();
+        // In ModelCommands.cpp
+        void addModelCommands();
+        // The model that's asked about, or why there's none
+        core::Result<std::string> findModel(const core::Data& given);
+        // Either of the two after it, or what lets finishAbout() do that once the model has been read
+        core::Result<core::Data> startAbout(const core::Data& given, bool isMove);
+        std::optional<core::Result<core::Data>> finishAbout(const core::Data& started, bool isMove);
+        core::Result<core::Data> chooseSurface(const core::Data& given);
+        core::Result<core::Data> chooseMove(const core::Data& given);
+        core::Result<core::Data> chooseLender(const std::string& path, const std::string& from, const std::string& without);
         core::Result<core::Data> importAsset(const core::Data& given);
         std::optional<core::Result<core::Data>> finishImport(const core::Data& started);
         core::Result<core::Data> chooseAbout(const core::Data& given);

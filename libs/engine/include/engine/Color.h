@@ -1,5 +1,8 @@
 #pragma once
 
+#include <optional>
+#include <string>
+
 namespace engine
 {
     // Red, green, blue and how solid it is, each from 0 to 255. Plain so raylib can share it; see Math.h.
@@ -47,4 +50,7 @@ namespace engine
     Color brighten(Color color, float amount);
     // Hue goes from 0 to 360, the others from 0 to 1
     Color colorFromHsv(float hue, float saturation, float value);
+    // Such as "#ffd9a0", with two more letters when it isn't solid, and back again, or nothing when it isn't one
+    std::string writeColor(Color color);
+    std::optional<Color> parseColor(const std::string& text);
 }

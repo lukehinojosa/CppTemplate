@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
 
 #include <raylib.h>
 
@@ -11,6 +12,69 @@
 
 namespace engine
 {
+    namespace
+    {
+        void readChanges(const core::Data& data, FileChoices& choices)
+        {
+            const core::Data& surfaces = data.get("surfaces");
+            for (std::size_t i = 0; i < surfaces.getCount(); i++)
+            {
+                choices.surfaces.push_back(SurfaceChoices::read(surfaces.at(i)));
+            }
+            const core::Data& moves = data.get("moves");
+            for (std::size_t i = 0; i < moves.getCount(); i++)
+            {
+                choices.moves.push_back(MoveChoices::read(moves.at(i)));
+            }
+            const core::Data& movesFrom = data.get("moves_from");
+            for (std::size_t i = 0; i < movesFrom.getCount(); i++)
+            {
+                choices.movesFrom.push_back(movesFrom.at(i).getText());
+            }
+            CORE_ASSERT(choices.surfaces.size() == surfaces.getCount());
+            CORE_ASSERT(choices.moves.size() == moves.getCount());
+        }
+
+        // Only what's there, so the file stays short
+        void writeList(core::Data& data, const std::string& name, core::Data list)
+        {
+            CORE_ASSERT(list.isList());
+            if (list.getCount() > 0)
+            {
+                data.set(name, std::move(list));
+            }
+        }
+
+        void writeChanges(const FileChoices& choices, core::Data& data)
+        {
+            core::Data surfaces = core::Data::makeList();
+            for (const SurfaceChoices& surface : choices.surfaces)
+            {
+                if (!surface.isUsual())
+                {
+                    surfaces.add(surface.write());
+                }
+            }
+            core::Data moves = core::Data::makeList();
+            for (const MoveChoices& move : choices.moves)
+            {
+                if (!move.isUsual())
+                {
+                    moves.add(move.write());
+                }
+            }
+            core::Data movesFrom = core::Data::makeList();
+            for (const std::string& path : choices.movesFrom)
+            {
+                movesFrom.add(path);
+            }
+            CORE_ASSERT(surfaces.getCount() <= choices.surfaces.size());
+            writeList(data, "surfaces", std::move(surfaces));
+            writeList(data, "moves", std::move(moves));
+            writeList(data, "moves_from", std::move(movesFrom));
+        }
+    }
+
     FileChoices FileChoices::read(const std::string& path)
     {
         const std::string file = findFile(path);
@@ -47,6 +111,7 @@ namespace engine
         choices.framesPerSecond = (float)std::clamp(data.get("frames_per_second").getNumber(10.0), 0.01, 1000.0);
         choices.scale = (float)std::clamp(data.get("scale").getNumber(1.0), 1.0 / LARGEST, LARGEST);
         choices.loudness = (float)std::clamp(data.get("loudness").getNumber(1.0), 0.0, 100.0);
+        readChanges(data, choices);
         choices.body = data.get("body").getText();
         choices.preparedFrom = data.get("prepared_from").getText();
         CORE_ASSERT(choices.scale > 0.0f);
@@ -84,6 +149,7 @@ namespace engine
         {
             data.set("loudness", loudness);
         }
+        writeChanges(*this, data);
         if (!body.empty())
         {
             data.set("body", body);
@@ -111,5 +177,33 @@ namespace engine
     std::string FileChoices::findReadable(const std::string& path)
     {
         return needsPreparing(path) ? path + ".glb" : path;
+    }
+
+    const SurfaceChoices* FileChoices::findSurface(const std::string& name) const
+    {
+        const auto it = std::find_if(surfaces.begin(), surfaces.end(), [&name](const SurfaceChoices& each) { return each.name == name; });
+        CORE_ASSERT(!name.empty());
+        return it != surfaces.end() ? &*it : nullptr;
+    }
+
+    const MoveChoices* FileChoices::findMove(const std::string& from) const
+    {
+        const auto it = std::find_if(moves.begin(), moves.end(), [&from](const MoveChoices& each) { return each.from == from; });
+        CORE_ASSERT(!from.empty());
+        return it != moves.end() ? &*it : nullptr;
+    }
+
+    SurfaceChoices& FileChoices::changeSurface(const std::string& name)
+    {
+        const auto it = std::find_if(surfaces.begin(), surfaces.end(), [&name](const SurfaceChoices& each) { return each.name == name; });
+        CORE_ASSERT(!name.empty());
+        return it != surfaces.end() ? *it : surfaces.emplace_back(SurfaceChoices{ .name = name });
+    }
+
+    MoveChoices& FileChoices::changeMove(const std::string& from)
+    {
+        const auto it = std::find_if(moves.begin(), moves.end(), [&from](const MoveChoices& each) { return each.from == from; });
+        CORE_ASSERT(!from.empty());
+        return it != moves.end() ? *it : moves.emplace_back(MoveChoices{ .from = from });
     }
 }

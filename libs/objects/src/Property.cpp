@@ -16,7 +16,6 @@ namespace objects
         using Kind = Property::Kind;
         using Typed = core::Result<core::Data>;
 
-        constexpr int HEXADECIMAL = 16;
 
         std::optional<double> readNumber(const std::string& text)
         {
@@ -47,22 +46,6 @@ namespace objects
             parts.push_back(std::move(part));
             CORE_ASSERT(!parts.empty());
             return parts;
-        }
-
-        std::optional<engine::Color> readColor(const std::string& text)
-        {
-            const bool isLongEnough = text.size() == 7 || text.size() == 9;
-            if (!isLongEnough || text.front() != '#' || text.find_first_not_of("0123456789abcdefABCDEF", 1) != std::string::npos)
-            {
-                return std::nullopt;
-            }
-            std::array<unsigned char, 4> parts = { 0, 0, 0, 255 };
-            CORE_ASSERT((text.size() - 1) / 2 <= parts.size());
-            for (std::size_t i = 0; i < (text.size() - 1) / 2; i++)
-            {
-                parts[i] = (unsigned char)std::strtol(text.substr(1 + i * 2, 2).c_str(), nullptr, HEXADECIMAL);
-            }
-            return engine::Color{ parts[0], parts[1], parts[2], parts[3] };
         }
 
         Typed readNumbers(const std::string& text, std::size_t count)
@@ -154,7 +137,7 @@ namespace objects
             case Kind::VECTOR3:
                 return isNumbers(value, 3) ? "" : "has to be a list of 3 numbers";
             case Kind::COLOR:
-                return isText && readColor(value.getText()).has_value() ? "" : "has to be a colour such as \"#ffd9a0\"";
+                return isText && engine::parseColor(value.getText()).has_value() ? "" : "has to be a colour such as \"#ffd9a0\"";
             case Kind::CHOICE:
                 return isText && std::find(choices.begin(), choices.end(), value.getText()) != choices.end() ? "" : listChoices(choices);
             case Kind::REFERENCE:
@@ -290,11 +273,7 @@ namespace objects
 
     core::Data writeValue(engine::Color value)
     {
-        std::array<char, 12> text{};
-        const int length = value.a == 255 ? std::snprintf(text.data(), text.size(), "#%02x%02x%02x", (unsigned)value.r, (unsigned)value.g, (unsigned)value.b)
-                                          : std::snprintf(text.data(), text.size(), "#%02x%02x%02x%02x", (unsigned)value.r, (unsigned)value.g, (unsigned)value.b, (unsigned)value.a);
-        CORE_ASSERT(length == 7 || length == 9);
-        return core::Data(std::string(text.data()));
+        return core::Data(engine::writeColor(value));
     }
 
     core::Data writeValue(Id value)
@@ -324,7 +303,7 @@ namespace objects
 
     void readValue(const core::Data& data, engine::Color& value)
     {
-        value = readColor(data.getText()).value_or(value);
+        value = engine::parseColor(data.getText()).value_or(value);
     }
 
     void readValue(const core::Data& data, Id& value)

@@ -2,16 +2,16 @@
 
 #include <algorithm>
 #include <cmath>
-#include <optional>
 
 #include <IconsFontAwesome6.h>
 
 #include <core/Assert.h>
+#include <engine/Model.h>
 #include <engine/Tools.h>
 #include <objects/Model.h>
 
 #include "Look.h"
-#include "SceneWindow.h"
+#include "editor/FileGuess.h"
 
 namespace editor
 {
@@ -60,21 +60,43 @@ namespace editor
         CORE_ASSERT(mpWorld == nullptr);
     }
 
-    void ImportPreview::update(const std::string& path, const std::string& file, std::int64_t stamp, float dt)
+    void ImportPreview::play(const std::string& move)
+    {
+        mMove = move;
+        mSeconds = 0.0;
+        mIsPaused = false;
+        mIsFramed = false;
+        CORE_ASSERT(!mIsPaused);
+    }
+
+    void ImportPreview::update(const std::string& path, const std::string& file, std::int64_t stamp, int reloads, float dt)
     {
         CORE_ASSERT(!path.empty() && !file.empty());
-        mSeconds += (double)dt;
+        mSeconds += mIsPaused ? 0.0 : (double)dt;
         if (!engine::isWindowOpen()) // As in a test
         {
             return;
         }
-        if (path != mPath || stamp != mStamp)
+        const engine::Model* pModel = mpWorld != nullptr && path == mPath ? mpWorld->getModel(path) : nullptr;
+        if (path != mPath || (stamp != mStamp && pModel == nullptr))
         {
             const std::string kept = path == mPath ? mMove : std::string();
             mPath = path;
             mStamp = stamp;
             read(path, file);
             mMove = kept;
+            pModel = mpWorld != nullptr ? mpWorld->getModel(path) : nullptr;
+        }
+        mStamp = stamp;
+        if (reloads != mReloads)
+        {
+            mReloads = reloads;
+            mFramesLeft = SceneRenderer::FRAMES_TO_SETTLE;
+            mIsFramed = false;
+        }
+        if (pModel != nullptr)
+        {
+            update(*pModel, dt);
         }
         if (mpWorld != nullptr && mFramesLeft > 0 && mSize.x >= 1.0f && mSize.y >= 1.0f)
         {
@@ -87,6 +109,10 @@ namespace editor
     {
         mSort = FileFacts::findSort(path);
         mSeconds = 0.0;
+        mIsPaused = false;
+        mIsFramed = false;
+        mWorn.clear();
+        mPressed.clear();
         mIsDrawn = false;
         mHasSound = false;
         mAudio.stopSound(SOUND);
@@ -122,23 +148,128 @@ namespace editor
         CORE_ASSERT(mpWorld->getCount() == 1);
     }
 
-    void ImportPreview::drawModel()
+    void ImportPreview::update(const engine::Model& model, float dt)
+    {
+        CORE_ASSERT(mpWorld != nullptr);
+        constexpr float REST = 0.7f; // Seconds between one time and the next, for what doesn't go round
+        const engine::Skeleton& skeleton = model.getSkeleton();
+        const int count = skeleton.getAnimationCount();
+        objects::Model* pShown = mpWorld->list().front()->get<objects::Model>();
+        if (!CORE_ASSERT(pShown != nullptr) || count == 0)
+        {
+            return;
+        }
+        int number = -1;
+        for (int i = 0; i < count && number < 0; i++)
+        {
+            number = skeleton.getFirstName(i) == mMove ? i : -1;
+        }
+        const std::string usual = guessMove(skeleton);
+        number = number >= 0 ? number : std::max(0, skeleton.findAnimation(usual));
+        mMove = skeleton.getFirstName(number);
+        const float length = skeleton.getSeconds(number);
+        const double whole = (double)length + (skeleton.goesRound(number) ? 0.0 : (double)REST);
+        mSeconds = !mIsPaused && whole > 0.0 ? std::fmod(mSeconds, whole) : mSeconds;
+        if (!mIsFramed)
+        {
+            frame(model);
+        }
+        pShown->showMove(skeleton.getAnimationName(number), std::min((float)mSeconds, length));
+        mFramesLeft = mIsPaused ? mFramesLeft : std::max(mFramesLeft, 1);
+        CORE_ASSERT(dt >= 0.0f);
+    }
+
+    void ImportPreview::frame(const engine::Model& model)
+    {
+        constexpr int LOOKS = 12;
+        const engine::Skeleton& skeleton = model.getSkeleton();
+        objects::Model* pShown = mpWorld->list().front()->get<objects::Model>();
+        mAround = model.getBox();
+        for (int i = 0; i < skeleton.getAnimationCount(); i++)
+        {
+            for (int look = 0; look < LOOKS && skeleton.getFirstName(i) == mMove; look++)
+            {
+                engine::Box box;
+                pShown->showMove(skeleton.getAnimationName(i), skeleton.getSeconds(i) * (float)look / (float)(LOOKS - 1));
+                if (pShown->findBox(box))
+                {
+                    mAround.lowest = { std::min(mAround.lowest.x, box.lowest.x), std::min(mAround.lowest.y, box.lowest.y), std::min(mAround.lowest.z, box.lowest.z) };
+                    mAround.highest = { std::max(mAround.highest.x, box.highest.x), std::max(mAround.highest.y, box.highest.y), std::max(mAround.highest.z, box.highest.z) };
+                }
+            }
+        }
+        mIsFramed = true;
+        CORE_ASSERT(mAround.lowest.y <= mAround.highest.y);
+    }
+
+    void ImportPreview::wear(const std::vector<engine::SurfaceChoices>& surfaces, const std::string& lit)
+    {
+        constexpr engine::Color LIGHT = { 255, 150, 40, 255 };
+        std::string worn = lit + "|";
+        std::vector<engine::SurfaceChoices> all = surfaces;
+        const auto it = std::find_if(all.begin(), all.end(), [&lit](const engine::SurfaceChoices& each) { return each.name == lit; });
+        if (!lit.empty())
+        {
+            engine::SurfaceChoices& shown = it != all.end() ? *it : all.emplace_back(engine::SurfaceChoices{ .name = lit });
+            shown.glow = LIGHT;
+            shown.glowStrength = 0.35f;
+        }
+        for (const engine::SurfaceChoices& each : all)
+        {
+            worn += each.write().write(false);
+        }
+        if (mpWorld == nullptr || worn == mWorn)
+        {
+            return;
+        }
+        mpWorld->wearSurfaces(mPath, all);
+        mWorn = worn;
+        mFramesLeft = SceneRenderer::FRAMES_TO_SETTLE;
+        CORE_ASSERT(!mWorn.empty());
+    }
+
+    engine::Camera3D ImportPreview::aim() const
     {
         constexpr float LENS = 32.0f; // Degrees
+        const engine::Vector3 middle = (mAround.lowest + mAround.highest) * 0.5f;
+        const float radius = std::max(0.01f, engine::distance(mAround.lowest, mAround.highest) * 0.5f);
+        const float away = radius / std::sin(engine::toRadians(LENS) * 0.5f) * std::max(1.0f, mSize.y / std::max(1.0f, mSize.x));
+        engine::Camera3D camera{};
+        camera.up = { 0.0f, 1.0f, 0.0f };
+        camera.fovy = LENS;
+        camera.projection = engine::Projection::PERSPECTIVE;
+        camera.target = middle;
+        camera.position = middle + engine::Vector3{ std::sin(mTurn.x) * std::cos(mTurn.y), std::sin(mTurn.y), std::cos(mTurn.x) * std::cos(mTurn.y) } * away;
+        CORE_ASSERT(away > 0.0f);
+        return camera;
+    }
+
+    void ImportPreview::press(ImVec2 from)
+    {
+        CORE_ASSERT(mSort == FileFacts::Sort::MODEL);
+        const engine::Model* pModel = mpWorld != nullptr ? mpWorld->getModel(mPath) : nullptr;
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        CORE_ASSERT(mSize.x > 0.0f && mSize.y > 0.0f);
+        if (pModel != nullptr)
+        {
+            mPressed = pModel->findSurface(engine::makeRay({ mouse.x, mouse.y }, aim(), { from.x, from.y, mSize.x, mSize.y }), engine::makeIdentity());
+        }
+    }
+
+    void ImportPreview::drawModel()
+    {
         CORE_ASSERT(mpWorld != nullptr);
-        const std::optional<Surround> around = findSurround(mpWorld->list());
+        const engine::Model* pModel = mpWorld->getModel(mPath);
         mFramesLeft--;
-        if (!around.has_value())
+        if (pModel == nullptr)
         {
             return; // There's nothing in it
         }
-        const float away = around->radius / std::sin(engine::toRadians(LENS) * 0.5f) * std::max(1.0f, mSize.y / mSize.x);
-        SceneRenderer::Shot shot = { .width = (int)mSize.x, .height = (int)mSize.y, .hasGrid = true, .isInStudio = true };
-        shot.camera.up = { 0.0f, 1.0f, 0.0f };
-        shot.camera.fovy = LENS;
-        shot.camera.projection = engine::Projection::PERSPECTIVE;
-        shot.camera.target = around->middle;
-        shot.camera.position = around->middle + engine::Vector3{ std::sin(mTurn.x) * std::cos(mTurn.y), std::sin(mTurn.y), std::cos(mTurn.x) * std::cos(mTurn.y) } * away;
+        if (!mIsFramed)
+        {
+            frame(*pModel);
+        }
+        SceneRenderer::Shot shot = { .camera = aim(), .width = (int)mSize.x, .height = (int)mSize.y, .hasGrid = true, .isInStudio = true };
         if (!mRenderer.draw(*mpWorld, shot))
         {
             mFramesLeft = 0;
@@ -223,17 +354,18 @@ namespace editor
         {
             const FileFacts::Move& move = facts.moves[i];
             const int motion = mIsDrawn ? mSheet.findMotion(move.name) : -1;
-            const bool isPlaying = mMove.empty() ? i == 0 : mMove == move.name;
+            const std::string& own = move.from.empty() ? move.name : move.from;
+            const bool canPlay = motion >= 0 || mpWorld != nullptr;
+            const bool isPlaying = mMove.empty() ? i == 0 : mMove == own;
             ImGui::PushID((int)i);
             const ImVec2 from = ImGui::GetCursorScreenPos();
             const float high = (motion >= 0 ? SIZE : 0.0f) + ImGui::GetTextLineHeight() * 2.0f + 8.0f;
             const float wide = std::max(SIZE, ImGui::CalcTextSize(move.name.c_str()).x) + 12.0f;
-            if (ImGui::InvisibleButton("##move", { wide, high }) && motion >= 0)
+            if (ImGui::InvisibleButton("##move", { wide, high }) && canPlay)
             {
-                play(move.name);
-                mSeconds = 0.0;
+                play(own);
             }
-            const bool isLit = (isPlaying && motion >= 0) || (ImGui::IsItemHovered() && motion >= 0);
+            const bool isLit = canPlay && (isPlaying || ImGui::IsItemHovered());
             ImGui::GetWindowDrawList()->AddRectFilled(from, { from.x + wide, from.y + high }, ImGui::GetColorU32(isLit ? ImGuiCol_Header : ImGuiCol_FrameBg), 4.0f);
             if (motion >= 0)
             {
@@ -250,18 +382,56 @@ namespace editor
         CORE_ASSERT(mSeconds >= 0.0);
     }
 
+    void ImportPreview::drawTime(const FileFacts& facts)
+    {
+        const auto isIt = [this](const FileFacts::Move& move) { return move.from == mMove; };
+        const auto it = std::find_if(facts.moves.begin(), facts.moves.end(), isIt);
+        const float length = it != facts.moves.end() ? it->seconds : 0.0f;
+        float seconds = std::min((float)mSeconds, length);
+        CORE_ASSERT(length >= 0.0f);
+        if (ImGui::Button(mIsPaused ? ICON_FA_PLAY : ICON_FA_PAUSE, { ImGui::GetFrameHeight() * 1.4f, 0.0f }))
+        {
+            mIsPaused = !mIsPaused;
+        }
+        ImGui::SetItemTooltip("%s", mIsPaused ? "Play it" : "Hold it still");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::SliderFloat("##time", &seconds, 0.0f, std::max(length, 0.001f), "%.2f s", ImGuiSliderFlags_AlwaysClamp))
+        {
+            mIsPaused = true;
+            mSeconds = (double)seconds;
+            mFramesLeft = SceneRenderer::SMALL_FRAMES;
+        }
+        const ImVec2 low = ImGui::GetItemRectMin();
+        const ImVec2 high = ImGui::GetItemRectMax();
+        for (std::size_t i = 0; it != facts.moves.end() && i < it->marks.size() && length > 0.0f; i++)
+        {
+            const float x = low.x + (high.x - low.x) * std::clamp(it->marks[i].seconds / length, 0.0f, 1.0f);
+            ImGui::GetWindowDrawList()->AddRectFilled({ x - 1.0f, low.y }, { x + 1.0f, high.y }, ImGui::GetColorU32(HAPPENED_COLOR));
+        }
+        CORE_ASSERT(mSeconds >= 0.0);
+    }
+
     void ImportPreview::draw(ImVec2 size, const FileFacts& facts)
     {
         constexpr float TURN = 0.01f; // Radians for each pixel
-        const bool hasMoves = facts.moves.size() > 1 || (facts.moves.size() == 1 && facts.moves.front().name != "all");
-        const float strip = hasMoves ? 58.0f + ImGui::GetTextLineHeight() * 2.0f + 28.0f : 0.0f;
+        constexpr float NEAR = 4.0f; // Pixels that a press can wander
+        const bool isModel = mSort == FileFacts::Sort::MODEL;
+        const bool hasMoves = facts.moves.size() > 1 || (facts.moves.size() == 1 && (isModel || facts.moves.front().name != "all"));
+        const float time = isModel ? ImGui::GetFrameHeightWithSpacing() : 0.0f;
+        const float strip = hasMoves ? (isModel ? 0.0f : 58.0f) + ImGui::GetTextLineHeight() * 2.0f + 28.0f + time : 0.0f;
         const ImVec2 room = { std::max(40.0f, size.x), std::max(40.0f, size.y - strip) };
         const ImVec2 from = ImGui::GetCursorScreenPos();
         ImGui::SetNextItemAllowOverlap();
         ImGui::InvisibleButton("##preview", room);
         const bool isTurned = ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0f);
-        if (mSort == FileFacts::Sort::MODEL)
+        const bool isPressed = ImGui::IsItemDeactivated() && ImGui::GetIO().MouseDragMaxDistanceSqr[0] < NEAR * NEAR;
+        if (isModel)
         {
+            if (isPressed)
+            {
+                press(from);
+            }
             const ImVec2 moved = isTurned ? ImGui::GetIO().MouseDelta : ImVec2();
             if (moved.x != 0.0f || moved.y != 0.0f || room.x != mSize.x || room.y != mSize.y)
             {
@@ -287,9 +457,13 @@ namespace editor
         {
             drawSprite(from, room);
         }
+        if (hasMoves && isModel)
+        {
+            drawTime(facts);
+        }
         if (hasMoves)
         {
-            if (ImGui::BeginChild("##moves", { size.x, strip - ImGui::GetStyle().ItemSpacing.y }, 0, ImGuiWindowFlags_HorizontalScrollbar))
+            if (ImGui::BeginChild("##moves", { size.x, strip - time - ImGui::GetStyle().ItemSpacing.y }, 0, ImGuiWindowFlags_HorizontalScrollbar))
             {
                 drawMoves(facts);
             }

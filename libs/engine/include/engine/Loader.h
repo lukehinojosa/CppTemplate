@@ -19,6 +19,7 @@ namespace engine
     class Model;
     class SpriteSheet;
     class Tilemap;
+    struct FileChoices;
 
     // Reads files in the background, so the game carries on meanwhile. Ask for things, call update() every frame, and use
     // them once it's done. Scenes get one for free: see Scene::onPrepare(). Whatever it fills has to outlive it, or its
@@ -32,6 +33,7 @@ namespace engine
         Loader& operator=(const Loader&) = delete;
 
         void load(Model& model, const std::string& path);
+        void load(Model& model, const std::string& path, const FileChoices& choices); // Other than those kept beside it
         void load(Level& level, const std::string& path);
         void load(Tilemap& map, const std::string& path);
         void load(SpriteSheet& sheet, const std::string& path); // From Aseprite

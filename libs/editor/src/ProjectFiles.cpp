@@ -23,7 +23,7 @@ namespace editor
         constexpr std::size_t MOST_FILES = 20000;
         constexpr std::size_t LONGEST_NAME = 100;
         constexpr const char* TEXTS = ".scene .prefab .json .yaml .yml .txt .cpp .h .hlsl .hlsli .cmake .tmj .tsj .project";
-        constexpr const char* OBJECTS = ".scene .prefab"; // Whose paths are changed when a file moves
+        constexpr const char* OBJECTS = ".scene .prefab .import"; // Whose paths are changed when a file moves
 
         using Outcome = core::Result<bool>;
 
@@ -664,7 +664,16 @@ namespace editor
         {
             CORE_ASSERT(!entry.path.empty());
             const bool isOwn = std::any_of(paths.begin(), paths.end(), [&entry](const std::string& path) { return isInside(entry.path, path); });
-            if (entry.isFolder || isOwn || !hasEnding(entry.path, TEXTS))
+            if (entry.isFolder || isOwn)
+            {
+                continue;
+            }
+            const std::string choices = engine::FileChoices::findFile(entry.path);
+            if (hasEnding(entry.path, engine::MODEL_ENDINGS)) // Such as the picture that was chosen for one of its surfaces
+            {
+                findInText(choices, readWhole(findSource(choices)), paths, uses);
+            }
+            if (!hasEnding(entry.path, TEXTS))
             {
                 continue;
             }

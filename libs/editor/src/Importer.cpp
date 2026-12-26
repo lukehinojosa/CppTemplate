@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <functional>
+#include <limits>
 #include <utility>
 
 #include <core/Assert.h>
@@ -256,7 +258,29 @@ namespace editor
             }
         }
         CORE_ASSERT(!path.empty());
-        return guessChoices(pFacts != nullptr ? *pFacts : guessFacts(path), path, others);
+        FileChoices guessed = guessChoices(pFacts != nullptr ? *pFacts : guessFacts(path), path, others);
+        const FileChoices& kept = getChoices(path); // What someone changed about a model is never guessed
+        guessed.surfaces = kept.surfaces;
+        guessed.moves = kept.moves;
+        guessed.movesFrom = kept.movesFrom;
+        return guessed;
+    }
+
+    std::int64_t Importer::findStamp(const std::string& path)
+    {
+        constexpr std::uint64_t SPREAD = 1099511628211u;
+        const std::int64_t own = getFileTime(FileChoices::findReadable(findSource(path)));
+        std::uint64_t stamp = (std::uint64_t)own;
+        CORE_ASSERT(!path.empty());
+        for (const std::string& from : getChoices(path).movesFrom)
+        {
+            stamp = (stamp ^ std::hash<std::string>()(from)) * SPREAD;
+            stamp = (stamp ^ (std::uint64_t)getFileTime(FileChoices::findReadable(findSource(from)))) * SPREAD;
+            const ProjectFiles::Entry* pEntry = mFiles.find(from);
+            stamp += pEntry != nullptr ? (std::uint64_t)pEntry->time : 0; // With what was chosen for it
+        }
+        CORE_ASSERT(own != 0 || mFiles.find(path) == nullptr || FileChoices::needsPreparing(path) || !getChoices(path).movesFrom.empty() || stamp == 0);
+        return own == 0 ? 0 : std::max((std::int64_t)stamp, std::numeric_limits<std::int64_t>::min() + 1);
     }
 
     const FileFacts* Importer::findFacts(const std::string& path)
@@ -268,11 +292,21 @@ namespace editor
         Known& known = mKnown[path];
         if (known.version != mFiles.getVersion())
         {
-            known.time = getFileTime(FileChoices::findReadable(findSource(path)));
+            known.time = findStamp(path);
             known.version = mFiles.getVersion();
         }
         CORE_ASSERT(known.version == mFiles.getVersion());
         return known.isRead && known.facts.sort != FileFacts::Sort::OTHER ? &known.facts : nullptr; // Those from before, until there are new ones
+    }
+
+    bool Importer::isKnown(const std::string& path)
+    {
+        (void)findFacts(path); // Which asks for them
+        const auto it = mKnown.find(path);
+        CORE_ASSERT(!path.empty());
+        const bool canCome = it != mKnown.end() && it->second.time != 0 && (FileFacts::findSort(path) != FileFacts::Sort::MODEL || engine::isWindowOpen());
+        CORE_ASSERT(it == mKnown.end() || it->second.version == mFiles.getVersion());
+        return !isBusy(path) && (!canCome || (it->second.isRead && it->second.readTime == it->second.time));
     }
 
     bool Importer::isBusy(const std::string& path) const
@@ -344,8 +378,11 @@ namespace editor
         const std::string file = findSource(it->first);
         if (FileFacts::findSort(file) == FileFacts::Sort::MODEL)
         {
-            mpReading->scale = FileChoices::read(file).scale;
-            mLoader.load(mpReading->model, file);
+            FileChoices choices = FileChoices::read(file);
+            choices.surfaces.clear(); // As the file has them, since what was chosen is known
+            choices.moves.clear();
+            mpReading->scale = choices.scale;
+            mLoader.load(mpReading->model, file, choices);
             return;
         }
         const auto read = [pReading = mpReading.get(), file]()
@@ -371,6 +408,52 @@ namespace editor
         it->second.readTime = pRead->time;
         it->second.isRead = true;
         CORE_ASSERT(it->second.readTime != 0);
+    }
+
+    core::Result<bool> Importer::giveMoves(const std::string& from, const std::string& to)
+    {
+        CORE_ASSERT(!from.empty() && !to.empty());
+        for (const std::string& path : { from, to })
+        {
+            if (mFiles.find(path) == nullptr || FileFacts::findSort(path) != FileFacts::Sort::MODEL)
+            {
+                return Outcome::failure(mFiles.find(path) == nullptr ? "there's no file at " + path : path + " isn't a model");
+            }
+        }
+        if (from == to || !FileChoices::findReadable(from).ends_with(".glb"))
+        {
+            return Outcome::failure(from == to ? "it has its own moves already" : from + " has no moves, as only .glb, .fbx and .blend files do");
+        }
+        FileChoices choices = hasChoices(to) ? getChoices(to) : guess(to);
+        if (std::find(choices.movesFrom.begin(), choices.movesFrom.end(), from) == choices.movesFrom.end())
+        {
+            choices.movesFrom.push_back(from);
+        }
+        return choose(to, choices);
+    }
+
+    void Importer::linkMoves(const std::string& path)
+    {
+        const std::string stem = fs::path(path).stem().string();
+        const std::size_t at = stem.find('@');
+        CORE_ASSERT(!stem.empty());
+        for (const std::string& other : listInside(ProjectFiles::ASSETS))
+        {
+            const std::string otherStem = fs::path(other).stem().string();
+            const bool isBeside = other != path && ProjectFiles::findFolder(other) == ProjectFiles::findFolder(path) && FileFacts::findSort(other) == FileFacts::Sort::MODEL;
+            const bool isFor = at != std::string::npos && otherStem == stem.substr(0, at) && !mNew.contains(other);
+            const bool isFrom = at == std::string::npos && otherStem.starts_with(stem + "@");
+            if (!isBeside || (!isFor && !isFrom))
+            {
+                continue;
+            }
+            const Outcome given = giveMoves(isFor ? path : other, isFor ? other : path);
+            if (given.isOk())
+            {
+                engine::logInfo("EDITOR: %s now does what's in %s", (isFor ? other : path).c_str(), (isFor ? path : other).c_str());
+            }
+            CORE_ASSERT(given.isOk() || !given.getError().empty());
+        }
     }
 
     void Importer::guessNew()
@@ -404,6 +487,11 @@ namespace editor
             if (!chosen.isOk())
             {
                 engine::logWarning("EDITOR: %s", chosen.getError().c_str());
+            }
+            else if (facts.sort == FileFacts::Sort::MODEL)
+            {
+                linkMoves(path);
+                it = mNew.begin(); // As it may have changed others
             }
         }
         CORE_ASSERT(mpReading == nullptr || !mpReading->path.empty());

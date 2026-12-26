@@ -1,16 +1,19 @@
 #include <algorithm>
 #include <cstdlib>
 #include <iterator>
+#include <optional>
 #include <span>
 
 #include "GltfFile.h"
 #include "LevelReader.h"
 #include "ModelData.h"
+#include "ModelMoves.h"
 #include "RaylibResources.h"
 #include "core/Assert.h"
 #include "core/Threads.h"
 #include "engine/FileChoices.h"
 #include "engine/Graphics.h"
+#include "engine/ModelChoices.h"
 
 // In raylib's rmodels.c, as one of our changes
 extern "C" ::Model LoadModelParts(const char* pPath, ::Image** ppImages);
@@ -43,11 +46,11 @@ namespace engine
         }
 
         // Or they'd sparkle further away
-        void smoothTexture(const TextureHandle& texture)
+        void smoothTexture(const TextureHandle& texture, bool isCrisp)
         {
             CORE_ASSERT(isOwn(texture));
             graphics::smoothWhenShrunk(texture.id);
-            rlTextureParameters(texture.id, RL_TEXTURE_MAG_FILTER, RL_TEXTURE_FILTER_LINEAR);
+            rlTextureParameters(texture.id, RL_TEXTURE_MAG_FILTER, isCrisp ? RL_TEXTURE_FILTER_NEAREST : RL_TEXTURE_FILTER_LINEAR);
             rlTextureParameters(texture.id, RL_TEXTURE_FILTER_ANISOTROPIC, 8);
         }
 
@@ -55,7 +58,7 @@ namespace engine
         void addPictures(const ::Model& model, std::span<Surface> surfaces)
         {
             CORE_ASSERT(surfaces.size() == (std::size_t)model.materialCount);
-            for (std::size_t i = 1; i < surfaces.size(); i++)
+            for (std::size_t i = 0; i < surfaces.size(); i++)
             {
                 const std::span<const MaterialMap> maps(model.materials[i].maps, TEXTURES_IN_MATERIAL);
                 CORE_ASSERT(!maps.empty());
@@ -222,32 +225,6 @@ namespace engine
             return skeleton;
         }
 
-        // Written as "footstep 0.2, footstep 0.7"
-        void readEvents(const std::string& text, int animation, Skeleton& skeleton)
-        {
-            std::size_t at = 0;
-            // Bounded: each pass reads up to one more comma
-            while (at < text.size())
-            {
-                const std::size_t end = std::min(text.find(',', at), text.size());
-                const std::string event = text.substr(at, end - at);
-                const std::size_t first = event.find_first_not_of(' ');
-                const std::size_t gap = event.find(' ', std::min(first, event.size()));
-                const float seconds = gap != std::string::npos ? std::strtof(event.c_str() + gap, nullptr) : -1.0f;
-                if (seconds >= 0.0f)
-                {
-                    skeleton.addEvent(animation, seconds, event.substr(first, gap - first));
-                }
-                else
-                {
-                    TraceLog(LOG_WARNING, "MODEL: the event \"%s\" needs a name and its seconds", event.c_str());
-                }
-                at = end + 1;
-            }
-            CORE_ASSERT(animation < skeleton.getAnimationCount());
-            CORE_ASSERT(at >= text.size());
-        }
-
         void readAnimations(const std::string& path, const GltfFile* pFile, float scale, Skeleton& skeleton)
         {
             int count = 0;
@@ -270,13 +247,19 @@ namespace engine
                     TraceLog(LOG_WARNING, "MODEL: the animation %s doesn't fit the bones, so it's left out", animation.name);
                     continue;
                 }
+                skeleton.setGoesRound(added, seemsToGoRound(skeleton, added));
                 const bool isInFile = pFile != nullptr && pFile->isLoaded() && (std::size_t)i < pFile->get().animations_count;
                 const char* pExtras = isInFile ? pFile->get().animations[i].extras.data : nullptr;
                 for (const LevelObject::Property& property : pExtras != nullptr ? readProperties(pExtras) : std::vector<LevelObject::Property>())
                 {
                     if (property.name == "events")
                     {
-                        readEvents(property.text, added, skeleton);
+                        const std::optional<std::vector<AnimationEvent>> events = parseMarks(property.text);
+                        if (!events.has_value())
+                        {
+                            TraceLog(LOG_WARNING, "MODEL: the events \"%s\" need a name and its seconds each", property.text.c_str());
+                        }
+                        skeleton.setEvents(added, events.value_or(std::vector<AnimationEvent>()));
                     }
                 }
             }
@@ -324,11 +307,33 @@ namespace engine
 
     bool Model::read(const std::string& path)
     {
-        return read(path, FileChoices::read(path).scale);
+        return read(path, FileChoices::read(path));
     }
 
-    bool Model::read(const std::string& path, float scale)
+    void Model::Data::borrow(const std::vector<std::string>& paths)
     {
+        for (const std::string& lender : paths)
+        {
+            CORE_ASSERT(!lender.empty());
+            others.push_back(lender);
+            const bool isGlb = IsFileExtension(FileChoices::findReadable(lender).c_str(), ".glb");
+            FileChoices choices = FileChoices::read(lender);
+            choices.movesFrom.clear(); // Or two could go on borrowing from each other
+            choices.surfaces.clear();
+            std::unique_ptr<Model> pLender = std::make_unique<Model>();
+            const bool isRead = isGlb && lender != path && pLender->read(lender, choices);
+            if (!isRead || !borrowMoves(pLender->getSkeleton(), lender, skeleton))
+            {
+                TraceLog(LOG_WARNING, "MODEL: %s has no use for what %s does, as %s", path.c_str(), lender.c_str(), isRead ? "too few of their bones have the same names" : "that can't be read");
+            }
+            lenders.push_back(std::move(pLender));
+        }
+        CORE_ASSERT(lenders.size() == paths.size());
+    }
+
+    bool Model::read(const std::string& path, const FileChoices& choices)
+    {
+        const float scale = choices.scale;
         mpData.reset();
         const std::string readable = FileChoices::findReadable(path);
         // raylib makes a cube in place of a missing file
@@ -354,16 +359,28 @@ namespace engine
         {
             resizeModel(model, scale);
         }
+        const BoundingBox around = GetModelBoundingBox(model);
+        pData->box = { around.min, around.max };
         pData->surfaces.resize((std::size_t)model.materialCount);
         const std::unique_ptr<GltfFile> pFile = isGlb ? std::make_unique<GltfFile>(readable) : nullptr;
         if (pFile != nullptr)
         {
             pData->surfaces = readMaterials(*pFile, model);
         }
+        pData->noteLooks(pFile.get());
+        pData->takePictures(choices.surfaces);
+        pData->wear(choices.surfaces);
+        for (const SurfaceChoices& surface : choices.surfaces)
+        {
+            pData->others.push_back(surface.picture.value_or(std::string()));
+            pData->others.push_back(surface.bumps.value_or(std::string()));
+        }
         pData->skeleton = readSkeleton(model);
         if (pData->skeleton.getBoneCount() > 0)
         {
             readAnimations(readable, pFile.get(), scale, pData->skeleton);
+            pData->borrow(choices.movesFrom);
+            changeMoves(choices.moves, pData->skeleton);
             pData->capsules = fitCapsules(model, pData->skeleton.getBoneCount());
             for (::Mesh& mesh : std::span(model.meshes, pData->getPartCount()))
             {
@@ -394,7 +411,7 @@ namespace engine
             texture = LoadTextureFromImage(picture);
             if (texture.id != 0)
             {
-                smoothTexture(texture);
+                smoothTexture(texture, next % TEXTURES_IN_MATERIAL == MATERIAL_MAP_DIFFUSE && mpData->areCrisp[next / TEXTURES_IN_MATERIAL]);
             }
             UnloadImage(picture);
             picture = {};
@@ -412,6 +429,7 @@ namespace engine
             MemFree(mpData->pPictures);
             mpData->pPictures = nullptr;
         }
+        mpData->lenders.clear();
         mpData->isReady = true;
         mpData->watchFile();
         return true;
@@ -429,8 +447,18 @@ namespace engine
     {
         if (live::isOn() && !ignoresEdits && CORE_ASSERT(isReady))
         {
-            watch = live::Watch(path, [this] { readAgain(); });
+            watch = live::Watch(listFiles(), [this] { readAgain(); });
         }
+    }
+
+    std::vector<std::string> Model::Data::listFiles() const
+    {
+        std::vector<std::string> files = others;
+        std::erase(files, std::string());
+        files.push_back(path);
+        CORE_ASSERT(!path.empty());
+        CORE_ASSERT(files.size() <= others.size() + 1);
+        return files;
     }
 
     void Model::Data::readAgain()
@@ -461,6 +489,13 @@ namespace engine
             std::swap(skeleton, pNew->mpData->skeleton);
             std::swap(bones, pNew->mpData->bones);
             std::swap(capsules, pNew->mpData->capsules);
+            std::swap(looks, pNew->mpData->looks);
+            std::swap(box, pNew->mpData->box);
+            if (others != pNew->mpData->others)
+            {
+                others = pNew->mpData->others;
+                watch.setPaths(listFiles());
+            }
             TraceLog(LOG_INFO, "LIVE: loaded %s again", path.c_str());
             return true;
         };

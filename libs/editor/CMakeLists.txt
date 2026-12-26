@@ -46,6 +46,8 @@ add_library(editor_parts STATIC
     src/HierarchyWindow.cpp
     src/History.cpp
     src/ImportCommands.cpp
+    src/ImportModel.cpp
+    src/ModelCommands.cpp
     src/Importer.cpp
     src/ImportWindow.cpp
     src/ImportPreview.cpp

@@ -42,6 +42,7 @@ namespace engine
         // From Blender, give the action a custom property called events, such as "footstep 0.2, footstep 0.7", which are
         // the seconds they happen at, and export with custom properties.
         void addEvent(int animation, float seconds, const std::string& name);
+        void setEvents(int animation, std::vector<AnimationEvent> events);
         std::span<const AnimationEvent> getEvents(int animation) const { return mAnimations[(std::size_t)animation].events; }
 
         // Changes when the model is loaded again
@@ -52,6 +53,18 @@ namespace engine
         int getAnimationCount() const { return (int)mAnimations.size(); }
         const std::string& getAnimationName(int animation) const;
         float getSeconds(int animation) const;
+        int getFrameCount(int animation) const { return (int)mAnimations[(std::size_t)animation].frames; }
+        float getFramesPerSecond(int animation) const { return mAnimations[(std::size_t)animation].framesPerSecond; }
+        // Whether it's made to be played over and over, as a walk is and a jump isn't
+        [[nodiscard]] bool goesRound(int animation) const { return mAnimations[(std::size_t)animation].goesRound; }
+        void setGoesRound(int animation, bool goesRound) { mAnimations[(std::size_t)animation].goesRound = goesRound; }
+        // Has it go by another name, or be played that many times as fast, along with its events
+        void rename(int animation, const std::string& name);
+        void speedUp(int animation, float times);
+        // What it was called when it was added, and which other file it's from, if any
+        const std::string& getFirstName(int animation) const { return mAnimations[(std::size_t)animation].firstName; }
+        const std::string& getSource(int animation) const { return mAnimations[(std::size_t)animation].source; }
+        void setSource(int animation, const std::string& source) { mAnimations[(std::size_t)animation].source = source; }
         // -1 when there's none by that name
         int findBone(std::string_view name) const;
         int findAnimation(std::string_view name) const;
@@ -85,6 +98,9 @@ namespace engine
             std::size_t frames = 0;
             std::vector<BonePlace> places; // A frame at a time
             std::vector<AnimationEvent> events;
+            std::string firstName{};
+            std::string source{};
+            bool goesRound = true;
         };
 
         [[nodiscard]] bool isPose(std::size_t size) const { return size == mBones.size(); }

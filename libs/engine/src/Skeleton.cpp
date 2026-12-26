@@ -86,7 +86,7 @@ namespace engine
         {
             return -1;
         }
-        Animation animation{ name, framesPerSecond, inModel.size() / bones, {}, {} };
+        Animation animation{ .name = name, .framesPerSecond = framesPerSecond, .frames = inModel.size() / bones, .places = {}, .events = {}, .firstName = name };
         animation.places.reserve(inModel.size());
         for (std::size_t i = 0; i < inModel.size(); i++)
         {
@@ -105,6 +105,37 @@ namespace engine
         if (CORE_ASSERT(animation >= 0 && animation < getAnimationCount()) && CORE_ASSERT(seconds >= 0.0f && !name.empty()))
         {
             mAnimations[(std::size_t)animation].events.push_back({ seconds, name });
+        }
+    }
+
+    void Skeleton::setEvents(int animation, std::vector<AnimationEvent> events)
+    {
+        CORE_ASSERT(std::none_of(events.begin(), events.end(), [](const AnimationEvent& event) { return event.name.empty() || event.seconds < 0.0f; }));
+        if (CORE_ASSERT(animation >= 0 && animation < getAnimationCount()))
+        {
+            mAnimations[(std::size_t)animation].events = std::move(events);
+        }
+    }
+
+    void Skeleton::rename(int animation, const std::string& name)
+    {
+        if (CORE_ASSERT(animation >= 0 && animation < getAnimationCount()) && CORE_ASSERT(!name.empty()))
+        {
+            mAnimations[(std::size_t)animation].name = name;
+        }
+    }
+
+    void Skeleton::speedUp(int animation, float times)
+    {
+        if (!CORE_ASSERT(animation >= 0 && animation < getAnimationCount()) || !CORE_ASSERT(times > 0.0f))
+        {
+            return;
+        }
+        Animation& chosen = mAnimations[(std::size_t)animation];
+        chosen.framesPerSecond *= times;
+        for (AnimationEvent& event : chosen.events)
+        {
+            event.seconds /= times;
         }
     }
 

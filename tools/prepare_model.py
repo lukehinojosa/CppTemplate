@@ -32,7 +32,37 @@ def name_moves(name):
     for action in bpy.data.actions:
         parts = [part for part in action.name.split("|") if part not in ("Layer0", "BaseLayer", "Base Layer")]
         move = parts[-1] if parts else name
-        action.name = name.split("@")[-1] if move in ("mixamo.com", "Take 001") else move
+        action.name = name.split("@")[-1] if move in ("mixamo.com", "Take 001", "Scene") else move
+
+
+def has_shapes():
+    return any(each.type in ("MESH", "CURVE", "SURFACE", "FONT", "META") and each.visible_get() for each in bpy.context.scene.objects)
+
+
+def draw_bones():
+    """A file with only animations gets a stick figure, as games need something that's moved. The editor knows it by the
+    material's name."""
+    for armature in [each for each in bpy.context.scene.objects if each.type == "ARMATURE"]:
+        corners, faces, parts = [], [], []
+        for bone in armature.data.bones:
+            way = bone.tail_local - bone.head_local
+            side = way.orthogonal().normalized() * way.length * 0.1
+            other = way.cross(side).normalized() * side.length
+            first = len(corners)
+            middle = bone.head_local + way * 0.2
+            corners += [bone.head_local, middle + side, middle + other, middle - side, middle - other, bone.tail_local]
+            for a, b in ((1, 2), (2, 3), (3, 4), (4, 1)):
+                faces += [(first, first + b, first + a), (first + 5, first + a, first + b)]
+            parts.append((bone.name, range(first, first + 6)))
+        mesh = bpy.data.meshes.new("bones")
+        mesh.from_pydata(corners, [], faces)
+        mesh.materials.append(bpy.data.materials.new("only moves"))
+        figure = bpy.data.objects.new("bones", mesh)
+        for name, numbers in parts:
+            figure.vertex_groups.new(name=name).add(list(numbers), 1.0, "REPLACE")
+        figure.modifiers.new("bones", "ARMATURE").object = armature
+        figure.parent = armature
+        bpy.context.scene.collection.objects.link(figure)
 
 
 def describe_lights():
@@ -62,7 +92,9 @@ def write(path):
 def main():
     source, out = (Path(each).resolve() for each in sys.argv[sys.argv.index("--") + 1:][:2])
     read(source)
-    if not any(each.type in ("MESH", "CURVE", "SURFACE", "FONT", "META") and each.visible_get() for each in bpy.context.scene.objects):
+    if not has_shapes() and bpy.data.actions:
+        draw_bones()
+    if not has_shapes():
         sys.exit(f"Error: there's nothing to see in {source.name}")
     describe_lights()
     # Written beside where it goes and then put there at once, so that nothing reads half of it

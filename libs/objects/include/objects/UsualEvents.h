@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <string_view>
 
 #include "GameObject.h"
@@ -48,6 +49,31 @@ namespace objects
         {
             values("other", other);
             values("speed", speed);
+        }
+    };
+
+    // By a Model, at the end of an animation that doesn't go round
+    struct Finished
+    {
+        static constexpr const char* TYPE = "Finished";
+
+        std::string move{};
+
+        void visit(Properties& values) { values("move", move); }
+    };
+
+    // By a Model, at a mark in what it does. They're put there in the editor, or by whoever made the model.
+    struct Reached
+    {
+        static constexpr const char* TYPE = "Reached";
+
+        std::string mark{}; // Such as "footstep"
+        std::string move{};
+
+        void visit(Properties& values)
+        {
+            values("mark", mark);
+            values("move", move);
         }
     };
 }

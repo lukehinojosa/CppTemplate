@@ -3,6 +3,7 @@
 #include <functional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "engine/Loader.h"
 
@@ -25,7 +26,9 @@ namespace engine::live
     {
     public:
         Watch() = default;
-        Watch(const std::string& path, std::function<void()> onEdited);
+        Watch(const std::string& path, std::function<void()> onEdited) : Watch(std::vector<std::string>{ path }, std::move(onEdited)) {}
+        // When any of them is
+        Watch(const std::vector<std::string>& paths, std::function<void()> onEdited);
         ~Watch();
         Watch(Watch&& other) noexcept : mToken(std::exchange(other.mToken, 0)) {}
         Watch& operator=(Watch&& other) noexcept
@@ -34,6 +37,8 @@ namespace engine::live
             return *this;
         }
 
+        // These from now on, in place of those before
+        void setPaths(const std::vector<std::string>& paths);
         int getToken() const { return mToken; }
 
     private:

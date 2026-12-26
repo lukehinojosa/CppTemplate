@@ -322,6 +322,74 @@ TEST_CASE("the Import window changes what's chosen as soon as it's clicked")
     CHECK(core::getNumFailedAsserts() == 0);
 }
 
+TEST_CASE("files with a person's moves give them to the person, whichever comes first")
+{
+    const OutsideCleaner cleaner;
+    core::resetFailedAsserts();
+    editor::EditorTester tester;
+    editor::Importer& importer = tester.editor.getImporter();
+    for (const char* pName : { "person@walk.glb", "person.glb", "person@run.glb", "other.glb" })
+    {
+        writeFile(findOutside(pName), pName);
+        settle(tester.editor, tester.ask("asset import", { { "file", findOutside(pName) }, { "folder", TEST_ASSETS } }).getText());
+    }
+    const std::string person = findAsset("person.glb");
+    CHECK(importer.getChoices(person).movesFrom == std::vector<std::string>{ findAsset("person@walk.glb"), findAsset("person@run.glb") });
+    CHECK(importer.getChoices(findAsset("other.glb")).movesFrom.empty());
+    REQUIRE(importer.giveMoves(findAsset("person@run.glb"), findAsset("other.glb")).isOk());
+    CHECK_FALSE(importer.giveMoves(person, person).isOk());
+    CHECK_FALSE(importer.giveMoves(findAsset("nobody.glb"), person).isOk());
+
+    // What was changed isn't guessed again, and follows files as they move
+    FileChoices choices = importer.getChoices(person);
+    choices.changeMove("Take 001").name = "walk";
+    choices.changeSurface("skin").picture = findAsset("skins/red.png");
+    REQUIRE(importer.choose(person, choices).isOk());
+    CHECK(importer.guess(person).findMove("Take 001")->name == "walk");
+    writeFile(findSource(findAsset("skins/red.png")), "red");
+    (void)tester.editor.getFiles().lookAgain();
+    CHECK(tester.editor.getFiles().findUses({ findAsset("skins/red.png") }).size() == 1);
+    REQUIRE(tester.editor.getFiles().move(findAsset("skins"), findAsset("looks")).isOk());
+    REQUIRE(tester.editor.getFiles().move(findAsset("person@run.glb"), findAsset("person@sprint.glb")).isOk());
+    const FileChoices moved = FileChoices::read(findSource(person));
+    REQUIRE(moved.findSurface("skin") != nullptr);
+    CHECK(moved.findSurface("skin")->picture == std::optional<std::string>(findAsset("looks/red.png")));
+    CHECK(moved.movesFrom.back() == findAsset("person@sprint.glb"));
+    CHECK(FileChoices::read(person).movesFrom.back() == findAsset("person@sprint.glb")); // For games too
+    CHECK_FALSE(tester.tryTo("asset surface", { { "path", person } }).isOk()); // Nothing can read it without a window
+    CHECK_FALSE(tester.tryTo("asset animation", { { "path", findAsset("skins/red.png") } }).isOk());
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("a model's moves are listed as they were chosen, and one of them is what it does at first")
+{
+    core::resetFailedAsserts();
+    FileFacts facts;
+    facts.sort = FileFacts::Sort::MODEL;
+    facts.moves = { { .name = "Take 001", .seconds = 2.0f, .from = "Take 001", .marks = { { 1.0f, "footstep" } } }, { .name = "jump", .seconds = 1.0f, .from = "jump" } };
+    FileChoices choices;
+    engine::MoveChoices& walk = choices.changeMove("Take 001");
+    walk.name = "walk";
+    walk.speed = 2.0f;
+    choices.changeMove("jump").goesRound = false;
+    const std::vector<FileFacts::Move> moves = facts.listMoves(choices);
+    CHECK(moves[0].name == "walk");
+    CHECK(moves[0].seconds == doctest::Approx(1.0f));
+    CHECK(moves[0].marks[0].seconds == doctest::Approx(0.5f));
+    CHECK_FALSE(moves[1].goesRound);
+
+    engine::Skeleton skeleton;
+    REQUIRE(skeleton.addBone("hips", -1, {}) == 0);
+    const std::vector<engine::BonePlace> still(2);
+    CHECK(editor::guessMove(skeleton).empty());
+    const int first = skeleton.addAnimation("walk", 1.0f, still);
+    skeleton.setGoesRound(first, true);
+    CHECK(editor::guessMove(skeleton) == "walk");
+    REQUIRE(skeleton.addAnimation("Idle_02", 1.0f, still) == 1);
+    CHECK(editor::guessMove(skeleton) == "Idle_02");
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
 TEST_CASE("Blender's versions are told apart, and only what changed is prepared")
 {
     const OutsideCleaner cleaner;

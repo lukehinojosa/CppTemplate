@@ -55,6 +55,12 @@ namespace editor
         // What it would choose itself, once the facts are there
         engine::FileChoices guess(const std::string& path);
 
+        // Has one model do what another can as well, from now on
+        [[nodiscard]] core::Result<bool> giveMoves(const std::string& from, const std::string& to);
+
+        // Whether what findFacts() tells is of the file as it is now, or it will never be known
+        [[nodiscard]] bool isKnown(const std::string& path);
+
         // Whether something about it is still to come
         [[nodiscard]] bool isBusy(const std::string& path) const;
         [[nodiscard]] bool isPreparing(const std::string& path) const { return mPreparer.isWaiting(path); }
@@ -102,6 +108,10 @@ namespace editor
         void readNext();
         void finishReading();
         void guessNew();
+        // What games read of it, and of others that it has moves from
+        std::int64_t findStamp(const std::string& path);
+        // "person@walk" is for "person", whichever came first
+        void linkMoves(const std::string& path);
 
         ProjectFiles& mFiles;
         const Workplace& mWorkplace;

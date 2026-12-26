@@ -70,7 +70,7 @@ namespace editor
             return;
         }
         const std::string& path = mPaths[mAt];
-        mPreview.update(path, files.getFolder() + "/" + path, files.find(path)->time, dt);
+        mPreview.update(path, files.getFolder() + "/" + path, files.find(path)->time, getEditor().getHost().countReloads(), dt);
         CORE_ASSERT(mAt < mPaths.size());
     }
 
@@ -121,6 +121,13 @@ namespace editor
     void ImportWindow::keepChoices()
     {
         CORE_ASSERT(mAt < mPaths.size());
+        for (engine::MoveChoices& move : mChoices.moves)
+        {
+            if (move.marks.has_value())
+            {
+                std::erase_if(*move.marks, [](const engine::AnimationEvent& mark) { return mark.name.empty(); });
+            }
+        }
         const core::Result<bool> kept = getEditor().getImporter().choose(mPaths[mAt], mChoices);
         if (!kept.isOk())
         {
@@ -201,7 +208,9 @@ namespace editor
             }
             else
             {
-                mPreview.draw(ImGui::GetContentRegionAvail(), pFacts != nullptr ? *pFacts : FileFacts());
+                FileFacts facts = pFacts != nullptr ? *pFacts : FileFacts();
+                facts.moves = facts.listMoves(mChoices);
+                mPreview.draw(ImGui::GetContentRegionAvail(), facts);
             }
         }
         ImGui::EndChild();
@@ -243,7 +252,12 @@ namespace editor
         ImGui::Spacing();
         if (pFacts != nullptr)
         {
-            drawDone(path, *pFacts);
+            const FileFacts facts = *pFacts;
+            drawDone(path, facts);
+            if (sort == FileFacts::Sort::MODEL)
+            {
+                drawModel(path, facts);
+            }
         }
         mIsHeld = ImGui::IsAnyItemActive() && mIsChanged;
         if (mIsChanged && !mIsHeld)
@@ -361,7 +375,11 @@ namespace editor
             drawPictureDone(facts);
             break;
         case FileFacts::Sort::MODEL:
-            drawModelDone(path, facts);
+            drawModelDone(facts);
+            if (engine::FileChoices::needsPreparing(path) && drawLine("Made ready by Blender, whenever it's saved", "Again", "Games can't read this kind of file, so what they need is kept beside it. Others don't need Blender to see it."))
+            {
+                getEditor().getImporter().prepare(path);
+            }
             break;
         case FileFacts::Sort::SOUND:
             drawSoundDone(facts);
@@ -417,8 +435,12 @@ namespace editor
         CORE_ASSERT(mChoices.framesPerSecond > 0.0f);
     }
 
-    void ImportWindow::drawModelDone(const std::string& path, const FileFacts& facts)
+    void ImportWindow::drawModelDone(const FileFacts& facts)
     {
+        if (facts.isOnlyMoves)
+        {
+            return;
+        }
         float height = facts.size.y * mChoices.scale;
         const std::string made = std::abs(mChoices.scale - 1.0f) > 0.001f ? engine::format(", though it was made %.4g m tall", (double)facts.size.y) : std::string();
         CORE_ASSERT(mChoices.scale > 0.0f);
@@ -447,10 +469,6 @@ namespace editor
                 ImGui::SetItemTooltip("%s", body.pHelp);
             }
             ImGui::Unindent();
-        }
-        if (engine::FileChoices::needsPreparing(path) && drawLine("Made ready by Blender, whenever it's saved", "Again", "Games can't read this kind of file, so what they need is kept beside it. Others don't need Blender to see it."))
-        {
-            getEditor().getImporter().prepare(path);
         }
     }
 

@@ -7,6 +7,7 @@
 
 #include <core/Data.h>
 
+#include "ModelChoices.h"
 #include "Texture.h"
 
 namespace engine
@@ -28,6 +29,9 @@ namespace engine
         float framesPerSecond = 10.0f;
         float scale = 1.0f; // A model's, on top of the size it was made at
         float loudness = 1.0f; // A sound's
+        std::vector<SurfaceChoices> surfaces{}; // A model's, only those that were changed
+        std::vector<MoveChoices> moves{}; // And its animations
+        std::vector<std::string> movesFrom{}; // Other models whose animations it does as well, such as "assets/person@walk.fbx"
         std::string body{}; // What a model has to bump into once it's put in a scene: "none", "still", "moves" or "walks"
         std::string preparedFrom{}; // Which contents of the original its prepared copy was made from
 
@@ -37,6 +41,13 @@ namespace engine
         core::Data write() const;
 
         Smoothing getSmoothing(Smoothing usual) const;
+        // To change what was chosen about one, by its name in the file
+        SurfaceChoices& changeSurface(const std::string& name);
+        MoveChoices& changeMove(const std::string& from);
+        // Null when nothing was
+        const SurfaceChoices* findSurface(const std::string& name) const;
+        const MoveChoices* findMove(const std::string& from) const;
+
         [[nodiscard]] bool isCut() const { return frameWidth > 0 && frameHeight > 0; }
 
         // Where a file's are kept

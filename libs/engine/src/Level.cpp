@@ -160,6 +160,13 @@ namespace engine
             return false;
         }
         mFiles.add(path);
+        for (const SurfaceChoices& surface : FileChoices::read(path).surfaces)
+        {
+            if (!surface.picture.value_or(std::string()).empty())
+            {
+                mFiles.add(*surface.picture);
+            }
+        }
         Reader(*this, file.get()).read();
         placeBodies();
         measure();
@@ -171,7 +178,9 @@ namespace engine
         {
             mpModel = std::make_unique<Model>();
             mSeen.reserve(mParts.size());
-            const bool isRead = mpModel->read(path, 1.0f); // A level is always as large as it was made
+            FileChoices choices = FileChoices::read(path);
+            choices.scale = 1.0f; // A level is always as large as it was made
+            const bool isRead = mpModel->read(path, choices);
             if (isRead)
             {
                 mpModel->ignoreEdits();

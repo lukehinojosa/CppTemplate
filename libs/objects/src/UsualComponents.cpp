@@ -112,49 +112,6 @@ namespace objects
         drawMesh(getWorld().getMesh(FORMS[(std::size_t)form]), place, material);
     }
 
-    void Model::visit(Properties& values)
-    {
-        values("file", file, { .files = engine::MODEL_ENDINGS });
-        values("tint", tint, { .help = "Multiplies its own colours" });
-        values("castsShadow", castsShadow);
-    }
-
-    void Model::onPrepare(engine::Loader& loader)
-    {
-        getWorld().prepareModel(file, loader);
-    }
-
-    bool Model::findBox(engine::Box& box)
-    {
-        const engine::Model* pModel = engine::isWindowOpen() ? getWorld().getModel(file) : nullptr;
-        if (pModel == nullptr)
-        {
-            return false;
-        }
-        box = pModel->getBox();
-        CORE_ASSERT(box.lowest.x <= box.highest.x);
-        return true;
-    }
-
-    engine::RayHit Model::castRay(const engine::Ray& ray)
-    {
-        const engine::Model* pModel = engine::isWindowOpen() ? getWorld().getModel(file) : nullptr;
-        CORE_ASSERT(pModel == nullptr || pModel->isLoaded());
-        return pModel != nullptr ? pModel->cast(ray, getObject().getPlace()) : engine::RayHit{};
-    }
-
-    void Model::onDraw(const Drawing& drawing)
-    {
-        engine::Box box;
-        if (isLeftOut(castsShadow, drawing) || !findBox(box) || !drawing.canSee(box, getObject().getPlace()))
-        {
-            return;
-        }
-        const engine::Model* pModel = getWorld().getModel(file);
-        CORE_ASSERT(pModel != nullptr);
-        pModel->draw(getObject().getPlace(), drawing.lighting.getShader(), tint);
-    }
-
     void Light::visit(Properties& values)
     {
         const bool isLamp = kind != Kind::SUN;

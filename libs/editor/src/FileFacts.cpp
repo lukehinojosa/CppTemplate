@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <set>
+#include <span>
 
 #include <core/Assert.h>
 #include <engine/Audio.h>
@@ -21,6 +22,7 @@ namespace editor
     namespace
     {
         constexpr const char* DRAWINGS = ".aseprite .ase";
+        constexpr const char* ONLY_MOVES = "only moves"; // As prepare_model.py calls it
         constexpr unsigned char FAINT = 8; // Less than this can't be seen
 
         // So many of each picture's pixels are looked at, which is enough to tell
@@ -215,10 +217,34 @@ namespace editor
         facts.hasBones = skeleton.getBoneCount() > 0;
         for (int i = 0; i < skeleton.getAnimationCount(); i++)
         {
-            facts.moves.push_back({ skeleton.getAnimationName(i), 0, skeleton.getSeconds(i) });
+            const std::span<const engine::AnimationEvent> marks = skeleton.getEvents(i);
+            facts.moves.push_back({ .name = skeleton.getAnimationName(i), .seconds = skeleton.getSeconds(i), .from = skeleton.getFirstName(i), .source = skeleton.getSource(i), .goesRound = skeleton.goesRound(i), .marks = { marks.begin(), marks.end() } });
         }
+        facts.surfaces = model.listSurfaces();
+        facts.isOnlyMoves = facts.surfaces.size() == 1 && facts.surfaces.front().name == ONLY_MOVES;
         CORE_ASSERT(facts.size.y >= 0.0f);
         return facts;
+    }
+
+    std::vector<FileFacts::Move> FileFacts::listMoves(const engine::FileChoices& choices) const
+    {
+        std::vector<Move> chosen = moves;
+        for (Move& move : chosen)
+        {
+            const engine::MoveChoices* pChosen = move.from.empty() ? nullptr : choices.findMove(move.from);
+            if (pChosen == nullptr)
+            {
+                continue;
+            }
+            CORE_ASSERT(pChosen->speed > 0.0f);
+            move.name = pChosen->name.empty() ? move.name : pChosen->name;
+            move.seconds /= pChosen->speed;
+            move.goesRound = pChosen->goesRound.value_or(move.goesRound);
+            move.marks = pChosen->marks.value_or(move.marks);
+            std::for_each(move.marks.begin(), move.marks.end(), [speed = pChosen->speed](engine::AnimationEvent& mark) { mark.seconds /= speed; });
+        }
+        CORE_ASSERT(chosen.size() == moves.size());
+        return chosen;
     }
 
     std::string FileFacts::describe() const
@@ -229,7 +255,7 @@ namespace editor
         case Sort::PICTURE:
             return (isPixelArt ? "Pixel art" : "A picture") + (moving.empty() ? ", " + std::to_string(width) + " x " + std::to_string(height) + " pixels" : moving) + ".";
         case Sort::MODEL:
-            return "A model" + moving + ".";
+            return isOnlyMoves ? count(moves.size(), "move") + " for others to do, without a model." : "A model" + moving + ".";
         case Sort::SOUND:
             return engine::format("A sound, %.1f seconds long.", (double)seconds);
         case Sort::OTHER:

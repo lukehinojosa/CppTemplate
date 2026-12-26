@@ -37,8 +37,26 @@ namespace editor
         void drawDone(const std::string& path, const FileFacts& facts);
         void drawPictureDone(const FileFacts& facts);
         void drawFrames();
-        void drawModelDone(const std::string& path, const FileFacts& facts);
+        void drawModelDone(const FileFacts& facts);
         void drawSoundDone(const FileFacts& facts);
+
+        // In ImportModel.cpp
+        void drawModel(const std::string& path, const FileFacts& facts);
+        void drawSurfaces(const FileFacts& facts);
+        void drawSurface(const engine::SurfaceLook& look);
+        // One of its pictures, which can be its own, none, or any of the project's
+        void drawPicture(const char* pLabel, std::optional<std::string>& picture, bool hasOwn);
+        void drawMoves(const std::string& path, const FileFacts& facts);
+        void drawMove(const FileFacts::Move& own, const FileFacts::Move& chosen);
+        void drawMarks(const FileFacts::Move& own, const FileFacts::Move& chosen);
+        // Other files' moves that it does as well, and more to add
+        void drawLenders(const std::string& path, const FileFacts& facts);
+        // For a file with only moves
+        void drawGiving(const std::string& path);
+        void drawModelRow(const std::string& name, const std::string& about, const char* pButton);
+        // A button that opens a list of the project's models. The one that was picked, or empty.
+        std::string pickModel(const char* pLabel, const std::string& path);
+        void openPressed();
         void drawFollowing(const std::string& path);
         // Something that was seen to, with a button to have it otherwise. Whether that was pressed.
         [[nodiscard]] bool drawLine(const std::string& text, const char* pButton, const char* pHelp);
@@ -61,5 +79,8 @@ namespace editor
         std::string mGuessedFor;
         engine::FileChoices mGuess;
         std::string mOpened; // The line that has more to choose from
+        bool mIsPressed = false; // On the model, so its line has to be seen
+        std::string mLit; // The surface that's pointed at in the list
+        std::string mSearch;
     };
 }

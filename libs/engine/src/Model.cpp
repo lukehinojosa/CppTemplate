@@ -69,8 +69,34 @@ namespace engine
         {
             return {};
         }
-        const BoundingBox box = GetModelBoundingBox(mpData->model);
-        return { box.min, box.max };
+        return mpData->box;
+    }
+
+    Box Model::getBox(const Animator& animator) const
+    {
+        const std::span<const BonePlace> places = animator.getPlaces();
+        if (!CORE_ASSERT(isLoaded()) || places.empty() || !CORE_ASSERT(places.size() == (std::size_t)mpData->skeleton.getBoneCount()))
+        {
+            return getBox();
+        }
+        const auto grow = [](Box& box, Vector3 place)
+        {
+            box.lowest = { std::min(box.lowest.x, place.x), std::min(box.lowest.y, place.y), std::min(box.lowest.z, place.z) };
+            box.highest = { std::max(box.highest.x, place.x), std::max(box.highest.y, place.y), std::max(box.highest.z, place.z) };
+        };
+        Box rest = { mpData->skeleton.getRestInModel(0).position, mpData->skeleton.getRestInModel(0).position };
+        Box now = { places.front().position, places.front().position };
+        for (std::size_t i = 0; i < places.size(); i++)
+        {
+            grow(rest, mpData->skeleton.getRestInModel((int)i).position);
+            grow(now, places[i].position);
+        }
+        // What's around the bones goes with them, whichever way they turn
+        const Vector3 below = rest.lowest - mpData->box.lowest;
+        const Vector3 above = mpData->box.highest - rest.highest;
+        const float around = std::max({ below.x, below.y, below.z, above.x, above.y, above.z, 0.0f });
+        const Vector3 margin = { around, around, around };
+        return { now.lowest - margin, now.highest + margin };
     }
 
     void Model::draw(const Matrix& transform, const Shader& shader, Color tint) const
@@ -109,7 +135,7 @@ namespace engine
         return !hasHoles(part) && mpData->model.materials[material].maps[MATERIAL_MAP_ALBEDO].color.a == 255;
     }
 
-    RayHit Model::cast(const Ray& ray, const Matrix& transform) const
+    RayHit Model::cast(const Ray& ray, const Matrix& transform, std::size_t* pPart) const
     {
         RayHit nearest;
         if (!CORE_ASSERT(isLoaded()) || !CORE_ASSERT(length(ray.direction) > 0.0f))
@@ -123,6 +149,10 @@ namespace engine
             if (found.hit && (!nearest.isHit || found.distance < nearest.distance))
             {
                 nearest = { found.hit, found.distance, found.point, found.normal };
+                if (pPart != nullptr)
+                {
+                    *pPart = (std::size_t)i;
+                }
             }
         }
         return nearest;

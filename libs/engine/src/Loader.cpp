@@ -59,6 +59,12 @@ namespace engine
         add({ path, [&model, path] { return model.read(path); }, [&model] { return model.finish(); }, measureFile(path), where });
     }
 
+    void Loader::load(Model& model, const std::string& path, const FileChoices& choices)
+    {
+        const Where where = IsFileExtension(FileChoices::findReadable(path).c_str(), ".glb") ? Where::BACKGROUND : Where::MAIN_THREAD;
+        add({ path, [&model, path, choices] { return model.read(path, choices); }, [&model] { return model.finish(); }, measureFile(path), where });
+    }
+
     void Loader::load(Level& level, const std::string& path)
     {
         run(path, [&level, path] { return level.read(path); }, [&level] { return level.finish(); }, measureFile(path));

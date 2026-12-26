@@ -19,6 +19,7 @@
 #include <engine/Camera.h>
 #include <engine/Mesh.h>
 #include <engine/Model.h>
+#include <engine/ModelChoices.h>
 #include <engine/Press.h>
 
 #include "GameObject.h"
@@ -292,6 +293,10 @@ namespace objects
 
         // Read once, however many objects show it. Null when it couldn't be.
         const engine::Model* getModel(const std::string& path);
+        // Only one that has been read already
+        const engine::Model* findModel(const std::string& path) const;
+        // Has a model's surfaces look otherwise until it's read again, such as while someone is choosing how
+        void wearSurfaces(const std::string& path, std::span<const engine::SurfaceChoices> surfaces);
         // Has one that couldn't be read be tried again, such as once its file is there
         void retryModel(const std::string& path);
         void prepareModel(const std::string& path, engine::Loader& loader);

@@ -73,6 +73,10 @@ namespace editor
             mUnfinished.push_back({ request.id, order.command, result.getValue() });
             return;
         }
+        if (result.isOk() && pCommand != nullptr && pCommand->finish != nullptr)
+        {
+            mUnfinished.push_back({ 0, order.command, result.getValue() }); // Though nobody waits for it
+        }
         CORE_ASSERT(result.isOk() || !result.getError().empty());
         mListener.answer(request.id, result.isOk() ? Listener::OK : Listener::FAILED, result.isOk() ? result.getValue() : core::Data(result.getError()));
     }

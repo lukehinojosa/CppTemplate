@@ -413,6 +413,23 @@ namespace objects
         return pKept->isLoaded() ? pKept.get() : nullptr;
     }
 
+    const engine::Model* World::findModel(const std::string& path) const
+    {
+        const auto it = mModels.find(path);
+        CORE_ASSERT(it == mModels.end() || it->second != nullptr);
+        return it != mModels.end() && it->second->isLoaded() ? it->second.get() : nullptr;
+    }
+
+    void World::wearSurfaces(const std::string& path, std::span<const engine::SurfaceChoices> surfaces)
+    {
+        const auto it = mModels.find(path);
+        CORE_ASSERT(!path.empty());
+        if (it != mModels.end() && it->second->isLoaded())
+        {
+            it->second->wear(surfaces);
+        }
+    }
+
     void World::retryModel(const std::string& path)
     {
         const auto it = mModels.find(path);

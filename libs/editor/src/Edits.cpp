@@ -8,11 +8,14 @@
 
 #include <core/Assert.h>
 #include <engine/FileChoices.h>
+#include <engine/Tools.h>
 #include <objects/Body.h>
 #include <objects/Character.h>
+#include <objects/Model.h>
 
 #include "Files.h"
 #include "editor/Address.h"
+#include "editor/FileGuess.h"
 
 namespace editor
 {
@@ -377,6 +380,12 @@ namespace editor
             CORE_ASSERT(pComponent != nullptr);
             setValues(*pComponent, start->values);
             addBody(added, engine::FileChoices::read(path).body);
+            objects::Model* pShown = pComponent != nullptr ? pComponent->as<objects::Model>() : nullptr;
+            const engine::Model* pModel = pShown != nullptr && engine::isWindowOpen() ? mpWorld->getModel(path) : nullptr;
+            if (pModel != nullptr)
+            {
+                pShown->move = guessMove(pModel->getSkeleton());
+            }
         }
         return added;
     }

@@ -333,7 +333,7 @@ getScenes().switchTo("yard");
 | Component | What it's for |
 | --- | --- |
 | `Shape` | A box, ball, cylinder, cone or plane, with a colour, roughness and glow |
-| `Model` | A `.glb` or `.obj` file, read once however many show it |
+| `Model` | A `.glb` or `.obj` file, read once however many show it, and [which of its moves](#bringing-in-art-and-sound) it does |
 | `Light` | A bulb, spot, panel, tube or the sun |
 | `Sky` | Light from all around, the sky itself, and haze |
 | `Camera` | What the game sees from, being the first one that's on |
@@ -1138,6 +1138,15 @@ What's chosen goes in a small file beside it, `hero.aseprite.import`, which the 
 
 **Blender's files** are read by Blender, which has to be installed but not open; `BLENDER` can say where it is. The editor runs it in the background whenever one is saved, and keeps what games need beside the file, as `chest.blend.glb`. Keep that in Git too, so that people without Blender, phones and the web have it. What's hidden in Blender stays out. `.fbx` files go the same way, with their moves by plain names such as `walk`; those from Mixamo are called after the file, `person@walk.fbx` or just `walk.fbx`. A `.psd` has to be saved with "Maximize Compatibility".
 
+**Surfaces.** Press one on the model, or find it in the list under **Surfaces**. It can have another colour, any picture in the project, bumps, and be rougher, shinier, metal or glowing. **Holes** are for leaves and fences, and **Crisp pixels** for pixel art. The model shows it as you drag, and everything in the scene that uses the file follows. Nothing is done to the file itself, so saving it again keeps what you changed, by the names its surfaces have in there. **As in the File** takes it back.
+
+**Moves** are its animations. Play one, stop it anywhere, and call it what you like: `walk` says more than `Take 001`, and scenes go by that name. Choose whether it goes again and again or once, and how fast. **Mark This Moment** puts a mark in it, such as `footstep` where a foot comes down, for a [link](#links) to play a sound at.
+
+- **Moves from Another File** has it do what another model does, such as from a library of them. The bones have to go by the same names, but not be the same size or stand the same way. What Mixamo, Blender and Unreal call the arms, legs and hips of a person counts as the same.
+- A file with only moves is shown as a stick figure, with **Give These Moves to...** under it. One called `person@walk.fbx` gives them to the `person` beside it by itself.
+
+In a scene, `move` on a **Model** says what it does at first: it stands about if it has a move called `idle`. A link can have it `play` another, and it tells `Finished` when one that goes once is done and `Reached` at each mark. In code that's `getObject().get<objects::Model>()->play("wave")`.
+
 **Players** get `.aseprite` files as they are, with their hidden layers, but not `.blend` and `.fbx` files.
 
 In code all of these are used by their own names: `engine::Model chest("assets/chest.blend")`.
@@ -1174,6 +1183,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `search find lamp` lists the commands, objects and files that [fit](#searching), the best first. `--kind object` has only those, and `--count 50` more of them.
 - `window float Console` takes a window out, and `--left 2000 --top 100 --width 900 --height 600` says where to, in pixels from the editor's corner. `window list` says which are outside.
 - `asset import hero.aseprite --as character --view side` [brings a file in](#bringing-in-art-and-sound) and says what was made of it, once it's ready. `asset choose assets/hero.aseprite` tells what's chosen about it, and changes what's named, such as `--smooth no` or `--height 1.8`. `asset review` shows it in the Import window, `asset follow` and `asset unfollow` are about its original, and `asset prepare` has Blender do its part again.
+- `asset surface assets/chest.glb wood --color #a06030 --rough 0.8` changes [a surface of a model](#bringing-in-art-and-sound), and `asset animation assets/person.glb "Take 001" --name walk --marks "footstep 0.2, footstep 0.7"` one of its moves. With only the file they list them. `asset animation assets/person.glb --from assets/dance.fbx` has it do another's moves as well, and `--without` no longer.
 - `asset place assets/crate.prefab` puts a file in the scene, and `asset rename` and `asset move` keep what names it right. `prefab make Lamp assets` makes a prefab of an object, and `prefab changes Lamp` says what one has changed.
 - `scene diff` says what changed in each scene since the last commit, such as `Barn/Lamp Light.intensity: 2.0 to 4.0`, or in one: `scene diff examples/yard/assets/yard.scene`. A commit or another file after that is what to compare with. It needs no editor. `scene conflicts` and `scene settle 2 there` settle what [two people changed](#working-together).
 - `play changes` lists what was changed by hand while the game played, and once it has stopped `play keep 2`, `play keep 1,3` or `play keep all` puts that in the scene. `play forget` takes changes off the list.

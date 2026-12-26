@@ -114,7 +114,7 @@ namespace engine::live
         CORE_ASSERT(live.seen >= 0);
     }
 
-    Watch::Watch(const std::string& path, std::function<void()> onEdited)
+    Watch::Watch(const std::vector<std::string>& paths, std::function<void()> onEdited)
     {
         if (!isOn())
         {
@@ -125,9 +125,23 @@ namespace engine::live
         Live& live = getLive();
         live.lastToken++;
         mToken = live.lastToken;
-        Entry entry{ mToken, {}, std::move(onEdited) };
-        entry.files.add(path);
-        live.entries.push_back(std::move(entry));
+        live.entries.push_back({ mToken, {}, std::move(onEdited) });
+        setPaths(paths);
+    }
+
+    void Watch::setPaths(const std::vector<std::string>& paths)
+    {
+        std::vector<Entry>& entries = getLive().entries;
+        const auto it = std::find_if(entries.begin(), entries.end(), [this](const Entry& entry) { return entry.token == mToken; });
+        if (!CORE_ASSERT(mToken != 0) || !CORE_ASSERT(it != entries.end()))
+        {
+            return;
+        }
+        it->files = {};
+        for (const std::string& path : paths)
+        {
+            it->files.add(path);
+        }
     }
 
     Watch::~Watch()

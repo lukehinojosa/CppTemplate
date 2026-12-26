@@ -217,6 +217,10 @@ namespace editor
         {
             return {};
         }
+        if (facts.isOnlyMoves)
+        {
+            return "none";
+        }
         return isOne("character") || isOne("player") ? "walks" : isOne("interactable") || isOne("environment") ? "still" : "none";
     }
 
@@ -245,6 +249,22 @@ namespace editor
         }
         CORE_ASSERT(findLabel(KINDS, choices.kinds.front()) != nullptr);
         return choices;
+    }
+
+    std::string guessMove(const engine::Skeleton& skeleton)
+    {
+        std::string only;
+        for (int i = 0; i < skeleton.getAnimationCount(); i++)
+        {
+            const std::string& name = skeleton.getAnimationName(i);
+            if (hasAny(split(name), " idle stand standing breathe breathing rest "))
+            {
+                return name;
+            }
+            only = i == 0 && skeleton.goesRound(i) ? name : std::string();
+        }
+        CORE_ASSERT(only.empty() || skeleton.getAnimationCount() == 1);
+        return only;
     }
 
     std::string describeChoices(const FileChoices& choices)

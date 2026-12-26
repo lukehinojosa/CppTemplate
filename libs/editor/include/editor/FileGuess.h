@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <engine/FileChoices.h>
+#include <engine/Skeleton.h>
 
 #include "FileFacts.h"
 
@@ -31,6 +32,10 @@ namespace editor
     engine::FileChoices guessChoices(const FileFacts& facts, const std::string& path, std::span<const engine::FileChoices> others = {});
     // A body that suits what a model is
     std::string guessBody(const FileFacts& facts, std::span<const std::string> kinds);
+
+    // What a model that was put in a scene does while nothing else is asked of it: stand about, or the one thing it can. Or
+    // empty.
+    std::string guessMove(const engine::Skeleton& skeleton);
 
     // Such as "Character, side view", or nothing when nothing was chosen
     std::string describeChoices(const engine::FileChoices& choices);

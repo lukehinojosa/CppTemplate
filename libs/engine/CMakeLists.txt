@@ -11,6 +11,9 @@ add_library(engine STATIC
     src/Display.cpp
     src/FieldOfView.cpp
     src/FileChoices.cpp
+    src/ModelChoices.cpp
+    src/ModelLooks.cpp
+    src/ModelMoves.cpp
     src/FileWatcher.cpp
     src/LiveReload.cpp
     src/DrawTarget.cpp

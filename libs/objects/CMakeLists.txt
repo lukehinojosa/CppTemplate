@@ -29,6 +29,7 @@ add_library(objects STATIC
     src/Rewinder.cpp
     src/SceneWriter.cpp
     src/Theme.cpp
+    src/Model.cpp
     src/UsualComponents.cpp
     src/UsualSounds.cpp
     src/World.cpp

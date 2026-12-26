@@ -89,7 +89,7 @@ namespace objects
             mpCharacter->setState(state, getWorld().findCollider(ground));
             CORE_ASSERT(mIsIn == isIn);
         }
-        snapshot(mWanted, mShift, mLast, mNext, mShown, mFallSpeed);
+        snapshot(mWanted, mShift, mLast, mNext, mShown, mFallSpeed, mPush, mPushedFor);
         CORE_ASSERT(std::isfinite(mShown.x + mShown.y + mShown.z));
     }
 
@@ -141,7 +141,8 @@ namespace objects
         }
         CORE_ASSERT(dt > 0.0f);
         mFallSpeed = std::max(-(float)mpCharacter->getVelocity().y, 0.0f);
-        mpCharacter->move(getWorld().getPhysics(), toCyclone(mWanted), (real)dt);
+        mpCharacter->move(getWorld().getPhysics(), toCyclone(mPushedFor > 0.0f ? mPush : mWanted), (real)dt);
+        mPushedFor = std::max(mPushedFor - dt, 0.0f);
         makeShift();
         mLast = mNext;
         mNext = toEngine(mpCharacter->getFeet());
@@ -167,6 +168,16 @@ namespace objects
             mpCharacter->launch(velocity);
         }
         CORE_ASSERT(length(mShift) <= 0.0f);
+    }
+
+    void Character::push(Vector3 velocity)
+    {
+        constexpr float LASTS = 0.25f; // Seconds
+        CORE_ASSERT(std::isfinite(velocity.x + velocity.y + velocity.z));
+        launch(velocity - getVelocity());
+        mPush = { velocity.x, seenFrom == SeenFrom::ABOVE ? velocity.y : 0.0f, velocity.z };
+        mPushedFor = LASTS;
+        CORE_ASSERT(mPushedFor > 0.0f);
     }
 
     void Character::show(float alpha)

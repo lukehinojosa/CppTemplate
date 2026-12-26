@@ -209,6 +209,8 @@ namespace editor
         Importer& getImporter() { return mImporter; }
         // In LibraryCommands.cpp. What the game is made of, by category, and what's still needed.
         Library& getLibrary() { return mLibrary; }
+        // Those with one of these endings, such as ".prefab": what the project has itself, and what's beside the built games
+        std::vector<std::string> findFilesFor(std::string_view endings) const;
         // Shows one of those as a card with all its parts
         void showCard(const std::string& path);
         // Lets someone write what they need, for that part of it, or for anything when there's no path
@@ -551,6 +553,7 @@ namespace editor
         core::Result<std::string> findOrBring(const std::string& file, const Thing& thing, bool isArt);
         core::Result<core::Data> startAdding(const core::Data& given);
         std::optional<core::Result<core::Data>> finishAdding(const core::Data& started);
+        core::Result<core::Data> setInThing(const core::Data& given);
         core::Result<core::Data> changeLine(const core::Data& given, bool isDropped);
         core::Result<core::Data> addRequest(const core::Data& given);
         core::Result<const Request*> findRequest(const std::string& text) const;

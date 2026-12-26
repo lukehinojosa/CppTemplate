@@ -123,7 +123,21 @@ namespace objects
     {
         constexpr std::array<std::string_view, 7> USUAL = { Clicked::TYPE, Entered::TYPE, Left::TYPE, Knocked::TYPE, Began::TYPE, Finished::TYPE, Reached::TYPE };
         CORE_ASSERT(!name.empty());
-        return std::find(USUAL.begin(), USUAL.end(), name) != USUAL.end() || isInputEvent(name);
+        return std::find(USUAL.begin(), USUAL.end(), name) != USUAL.end() || isInputEvent(name) || isBehaviourEvent(name);
+    }
+
+    std::span<const std::string_view> getBehaviourEvents()
+    {
+        static constexpr std::array<std::string_view, 15> ALL = { PickedUp::TYPE, Opened::TYPE, Closed::TYPE, Refused::TYPE, Hurt::TYPE, Healed::TYPE, Died::TYPE, Noticed::TYPE, LostSight::TYPE, Said::TYPE, Agreed::TYPE, Remembered::TYPE, Won::TYPE, Knocked::TYPE, Clicked::TYPE };
+        CORE_ASSERT(!ALL.empty());
+        return ALL;
+    }
+
+    bool isBehaviourEvent(std::string_view name)
+    {
+        const std::span<const std::string_view> all = getBehaviourEvents();
+        CORE_ASSERT(!name.empty());
+        return std::find(all.begin(), all.end(), name) != all.end();
     }
 
     Component* findComponent(const GameObject& object, std::string_view name)

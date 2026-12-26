@@ -16,8 +16,10 @@
 #include <objects/Character.h>
 #include <objects/Element.h>
 #include <objects/Model.h>
+#include <objects/Patrol.h>
 #include <objects/Sprite.h>
 #include <objects/StandIn.h>
+#include <objects/Talker.h>
 #include <objects/Walker.h>
 #include <objects/World.h>
 
@@ -153,6 +155,15 @@ namespace editor
             return pCharacter != nullptr ? std::optional(pCharacter->seenFrom) : std::nullopt;
         }
 
+        // Whether it does something about the player, who has to be someone else then
+        [[nodiscard]] bool isMet(const std::string& path)
+        {
+            World world;
+            const GameObject* pMade = path.ends_with(".prefab") ? world.addPrefab(path) : nullptr;
+            CORE_ASSERT(pMade == nullptr || !path.empty());
+            return pMade != nullptr && (pMade->get<objects::Patrol>() != nullptr || pMade->get<objects::Talker>() != nullptr);
+        }
+
         GameObject* choosePlace(const World& world, const std::string& path, const engine::FileChoices& choices)
         {
             GameObject* pPlayer = findPlace(world, Role::PLAYER);
@@ -161,7 +172,7 @@ namespace editor
             const bool isSomeone = isAmong(choices.kinds, "character") || isAmong(choices.kinds, "player") || choices.body == "walks" || findSomeone(path).has_value();
             const bool isEyes = findPlaying(world).view == Walker::View::EYES; // Who that is can't be seen
             CORE_ASSERT(!path.empty());
-            if (pPlayer != nullptr && ((isSomeone && !isEyes) || (pThing == nullptr && pHand == nullptr)))
+            if (pPlayer != nullptr && ((isSomeone && !isEyes && (pThing == nullptr || !isMet(path))) || (pThing == nullptr && pHand == nullptr)))
             {
                 return pPlayer;
             }
@@ -173,8 +184,11 @@ namespace editor
         // A game's own scripts already have the player move theirs
         [[nodiscard]] bool hasOwnControls(const GameObject& object)
         {
-            constexpr std::array<std::string_view, 11> PLAIN = { "StandIn", "Character", "Body", "Model", "Sprite", "Shape", "Sound", "Light", "Effect", "Value", "Link" };
-            const auto isOther = [&PLAIN](const std::unique_ptr<objects::Component>& pComponent) { return std::find(PLAIN.begin(), PLAIN.end(), pComponent->getType()) == PLAIN.end(); };
+            const auto isOther = [](const std::unique_ptr<objects::Component>& pComponent)
+            {
+                const objects::ComponentType* pType = objects::findComponentType(pComponent->getType());
+                return pType == nullptr || !pType->isUsual;
+            };
             CORE_ASSERT(object.getComponents().size() < 1000);
             return std::any_of(object.getComponents().begin(), object.getComponents().end(), isOther);
         }

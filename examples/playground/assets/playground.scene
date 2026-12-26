@@ -194,6 +194,7 @@
           "id": "2036132c0c5d",
           "on": true,
           "values": {
+            "opens": "told",
             "travel": [0.0, 0.0, -1.35],
             "seconds": 0.6
           }

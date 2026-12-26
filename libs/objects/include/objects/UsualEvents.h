@@ -1,5 +1,6 @@
 #pragma once
 
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -11,6 +12,9 @@ namespace objects
 {
     // Whether it's one of these, or of those in InputEvents.h
     [[nodiscard]] bool isUsualEvent(std::string_view name);
+    // Those that happen to something at one moment, so that sounds and effects can go off with them
+    std::span<const std::string_view> getBehaviourEvents();
+    [[nodiscard]] bool isBehaviourEvent(std::string_view name);
 
     // By a Button
     struct Clicked
@@ -87,5 +91,123 @@ namespace objects
             values("mark", mark);
             values("move", move);
         }
+    };
+
+    // By a Pickup, when the player takes it
+    struct PickedUp
+    {
+        static constexpr const char* TYPE = "PickedUp";
+
+        std::string what{}; // The name it counts for
+        int worth = 1;
+
+        void visit(Properties& values)
+        {
+            values("what", what);
+            values("worth", worth);
+        }
+    };
+
+    // By a Door, when it starts to
+    struct Opened
+    {
+        static constexpr const char* TYPE = "Opened";
+    };
+
+    struct Closed
+    {
+        static constexpr const char* TYPE = "Closed";
+    };
+
+    // By a Door, a Goal or anything else that wants something first, when the player hasn't got it
+    struct Refused
+    {
+        static constexpr const char* TYPE = "Refused";
+
+        std::string needs{};
+        int amount = 1;
+
+        void visit(Properties& values)
+        {
+            values("needs", needs);
+            values("amount", amount);
+        }
+    };
+
+    // By Health, with how much is left
+    struct Hurt
+    {
+        static constexpr const char* TYPE = "Hurt";
+
+        Reference<GameObject> by; // None when it wasn't an object
+        float left = 0.0f;
+
+        void visit(Properties& values)
+        {
+            values("by", by);
+            values("left", left);
+        }
+    };
+
+    struct Healed
+    {
+        static constexpr const char* TYPE = "Healed";
+
+        float left = 0.0f;
+
+        void visit(Properties& values) { values("left", left); }
+    };
+
+    // When there's none left
+    struct Died
+    {
+        static constexpr const char* TYPE = "Died";
+    };
+
+    // By a Patrol, when it goes after someone
+    struct Noticed
+    {
+        static constexpr const char* TYPE = "Noticed";
+
+        Reference<GameObject> who;
+
+        void visit(Properties& values) { values("who", who); }
+    };
+
+    struct LostSight
+    {
+        static constexpr const char* TYPE = "LostSight";
+    };
+
+    // By a Talker, with each line
+    struct Said
+    {
+        static constexpr const char* TYPE = "Said";
+
+        std::string line{};
+
+        void visit(Properties& values) { values("line", line); }
+    };
+
+    // By a Talker that has got what they wanted, or given what they have
+    struct Agreed
+    {
+        static constexpr const char* TYPE = "Agreed";
+
+        std::string gives{}; // The name of what the player has one more of, or empty
+
+        void visit(Properties& values) { values("gives", gives); }
+    };
+
+    // By a Checkpoint, when the player goes back there from then on
+    struct Remembered
+    {
+        static constexpr const char* TYPE = "Remembered";
+    };
+
+    // By a Goal, once the level is won
+    struct Won
+    {
+        static constexpr const char* TYPE = "Won";
     };
 }

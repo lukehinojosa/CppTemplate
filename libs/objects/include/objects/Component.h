@@ -29,6 +29,7 @@ namespace objects
     class Canvas;
     class Element;
     class GameObject;
+    class Usable;
     class World;
     struct Action;
 
@@ -136,6 +137,8 @@ namespace objects
         // Itself, for a Canvas and for what's on one
         virtual Canvas* getCanvas() { return nullptr; }
         virtual Element* getElement() { return nullptr; }
+        // And for what the player can go up to and use
+        virtual Usable* getUsable() { return nullptr; }
         // Whether something else says where it's seen, so where its object is decides nothing
         [[nodiscard]] virtual bool isLaidOut() const { return false; }
         // Whether the code for it is missing, and this only keeps its values
@@ -170,7 +173,20 @@ namespace objects
     {
         std::string name;
         std::function<std::unique_ptr<Component>()> make;
+        std::string help{}; // What one does, in a few words, for whoever chooses between them
+        bool isUsual = false; // The engine's, and not only this game's
     };
+
+    // Its help is a HELP of its own, if it has one: static constexpr const char* HELP = "Turns round and round";
+    template<typename T> ComponentType makeComponentType()
+    {
+        ComponentType type = { T::TYPE, []() -> std::unique_ptr<Component> { return std::make_unique<T>(); } };
+        if constexpr (requires { T::HELP; })
+        {
+            type.help = T::HELP;
+        }
+        return type;
+    }
 
     // Every kind there is: the usual ones, then the game's own
     const std::vector<ComponentType>& getComponentTypes();
@@ -186,7 +202,7 @@ namespace objects
     public:
         AddComponent()
         {
-            addComponentType({ T::TYPE, []() -> std::unique_ptr<Component> { return std::make_unique<T>(); } });
+            addComponentType(makeComponentType<T>());
         }
     };
 }

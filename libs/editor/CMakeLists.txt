@@ -90,11 +90,13 @@ add_library(editor_parts STATIC
     src/RewindStrip.cpp
     src/Search.cpp
     src/SearchBox.cpp
+    src/CardSettings.cpp
     src/CardWindow.cpp
     src/Library.cpp
     src/LibraryCommands.cpp
     src/LibraryEdits.cpp
     src/LibraryWindow.cpp
+    src/ReadyMades.cpp
     src/Requests.cpp
     src/SearchCommands.cpp
     src/Projects.cpp

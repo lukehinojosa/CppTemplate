@@ -14,19 +14,27 @@
 #include "objects/Camera.h"
 #include "objects/Canvas.h"
 #include "objects/Character.h"
+#include "objects/Checkpoint.h"
 #include "objects/Control.h"
+#include "objects/Door.h"
 #include "objects/Effect.h"
 #include "objects/Element.h"
+#include "objects/Goal.h"
+#include "objects/Health.h"
 #include "objects/Language.h"
 #include "objects/Level.h"
 #include "objects/Light.h"
 #include "objects/Link.h"
 #include "objects/Model.h"
+#include "objects/Movers.h"
+#include "objects/Patrol.h"
+#include "objects/Pickup.h"
 #include "objects/Shape.h"
 #include "objects/Sky.h"
 #include "objects/Sound.h"
 #include "objects/Sprite.h"
 #include "objects/StandIn.h"
+#include "objects/Talker.h"
 #include "objects/Theme.h"
 #include "objects/Value.h"
 #include "objects/Walker.h"
@@ -40,7 +48,9 @@ namespace objects
 
         template<typename T> ComponentType makeType()
         {
-            return { T::TYPE, []() -> std::unique_ptr<Component> { return std::make_unique<T>(); } };
+            ComponentType type = makeComponentType<T>();
+            type.isUsual = true;
+            return type;
         }
 
         bool isLeftOut(bool castsShadow, const Drawing& drawing)
@@ -53,7 +63,8 @@ namespace objects
     {
         return { makeType<Shape>(), makeType<Model>(), makeType<Sprite>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Camera>(), makeType<Body>(), makeType<Character>(), makeType<Walker>(), makeType<Sound>(), makeType<Effect>(), makeType<Value>(), makeType<Link>(),
                  makeType<Canvas>(), makeType<Panel>(), makeType<Text>(), makeType<Picture>(), makeType<Bar>(), makeType<Space>(), makeType<Button>(), makeType<Slider>(), makeType<Switch>(), makeType<Picker>(), makeType<TextBox>(),
-                 makeType<Theme>(), makeType<Language>(), makeType<Canvases>(), makeType<StandIn>(), makeType<InHand>(), makeType<LookRound>() };
+                 makeType<Theme>(), makeType<Language>(), makeType<Canvases>(), makeType<StandIn>(), makeType<InHand>(), makeType<LookRound>(),
+                 makeType<Door>(), makeType<Pickup>(), makeType<Health>(), makeType<Harm>(), makeType<Patrol>(), makeType<Talker>(), makeType<Goal>(), makeType<Checkpoint>(), makeType<Mover>(), makeType<Spinner>() };
     }
 
     void Shape::visit(Properties& values)

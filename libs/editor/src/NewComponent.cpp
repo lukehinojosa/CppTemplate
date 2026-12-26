@@ -25,6 +25,7 @@ namespace
     {
     public:
         static constexpr const char* TYPE = "NAME";
+        static constexpr const char* HELP = "What it does, in a few words";
 
         // What the Inspector shows, and scenes keep
         void visit(objects::Properties& values) override

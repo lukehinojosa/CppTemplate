@@ -349,33 +349,39 @@ getScenes().switchTo("yard");
 | `Button`, `Slider`, `Switch`, `Picker`, `TextBox` | What the player uses on one |
 | `Theme`, `Language` | How canvases look, and the words on them |
 | `Canvases` | Which of the Global scene's canvases a level shows or hides |
+| `Door`, `Pickup`, `Health`, `Harm`, `Patrol`, `Talker`, `Checkpoint`, `Goal`, `Mover`, `Spinner` | What things do in most games, with nothing to write; see [Behaviours](#behaviours) |
 
 **A component of your own** is a class in the game. What `visit()` lists is in the Inspector, scene files, undo and the command line, with nothing more to write:
 
 ```cpp
+#include <cmath>
+
 #include <objects/Component.h>
 #include <objects/GameObject.h>
 
-class Spinner : public objects::Component
+class Swing : public objects::Component
 {
 public:
-    static constexpr const char* TYPE = "Spinner"; // What scene files call it
+    static constexpr const char* TYPE = "Swing"; // What scene files call it
+    static constexpr const char* HELP = "Swings to and fro"; // What the Library says about it
 
     void visit(objects::Properties& values) override
     {
-        values("speed", mSpeed, { .help = "How far it turns each second", .unit = "degrees" });
+        values("angle", mAngle, { .help = "How far it swings to each side", .unit = "degrees" });
     }
 
     void onFixedUpdate(float dt) override
     {
-        getObject().setAngles(getObject().getAngles() + mSpeed * dt);
+        mTime += dt;
+        getObject().setAngles({ 0.0f, 0.0f, mAngle * std::sin(mTime * 2.0f) });
     }
 
 private:
-    engine::Vector3 mSpeed = { 0.0f, 45.0f, 0.0f };
+    float mAngle = 30.0f;
+    float mTime = 0.0f;
 };
 
-const objects::AddComponent<Spinner> SPINNER;
+const objects::AddComponent<Swing> SWING;
 ```
 
 - Values can be numbers, flags, text, vectors, colours, enums with `.choices`, files with `.files`, lists of those, and an `objects::Reference<T>` to another object or component, which gives null once that has gone.
@@ -386,6 +392,28 @@ const objects::AddComponent<Spinner> SPINNER;
 - `getWorld().addPrefab("assets/crate.prefab")` adds one of a [prefab](#the-editor), as the yard's `Dropper` does. A value with `{ .files = ".prefab" }` lets the Inspector say which.
 - `GameObject` and `Component` are both an `Object`, so each has an id that stays the same through saving, undo and playing.
 - A component whose code is missing keeps its values, so opening and saving a scene never loses them.
+
+### Behaviours
+
+What most games need is there already, and works seen from the side, from above and in 3D. Add one to a [card](#the-library) or an object, and change what it's set to right there.
+
+| | |
+| --- | --- |
+| `Door` | Slides or swings open when someone is near, when they use it, or only when it's told to, and shuts behind them. It can need something, such as a key. |
+| `Pickup` | Something to take by touching it. It adds to a number with a name you choose, such as `coins` or `key`, or gives back `Health`. |
+| `Health` | How much someone can take. The player goes back to the last `Checkpoint` when there's none left, and anything else goes away, unless you say otherwise. |
+| `Harm` | Hurts who touches it and pushes them back: spikes, an enemy, or only at a move such as `attack` |
+| `Patrol` | Walks there and back, turns at walls and edges, and goes after the player when it `sees` them |
+| `Talker` | Says something a line at a time, over its head. It can want something, and give something for it. |
+| `Checkpoint`, `Goal` | Where the player goes back to, and where the level is won |
+| `Mover`, `Spinner` | Goes there and back, such as a lift, or round and round |
+
+- **The player** is whoever has a [`Walker`](#characters-and-the-camera) that listens to the controls. Nothing has to be told who that is.
+- **Names join them up.** A `Pickup` that counts `key`, a `Door` that needs `key` and a `Talker` that gives `key` are all about the same keys. It's a [named value](#named-values), so a canvas can show it and code can change it. A `Value` with that name in the [Global scene](#the-global-scene) keeps it from one level to the next.
+- **What the player has** is shown in a free corner of the screen, until a canvas of the game's own shows that name. What needs a key says so over itself, such as "0 / 1 key".
+- **To use something** they press the control called `use`, which is E, the left face button or Use on a touch screen until the [settings](#controls) say otherwise. Only the nearest thing hears it.
+- **Each tells of what happens**, as [events](#events) such as `Opened`, `PickedUp`, `Hurt`, `Died`, `Agreed` and `Won`. A **Sound** or an **Effect** can go off with any of those, and a [link](#links) can have one do something: a chest that opens once an enemy has `Died`, say.
+- **Moves go by name.** Someone who's hurt does their `hurt`, and one with no health left their `die`, if the art has those.
 
 ### The Global scene
 
@@ -1200,6 +1228,8 @@ Click something and its **Card** opens beside the Inspector, with all of its par
 
 - **Dropping a file** on a card, from the Project window or any other program, puts it where it fits. From the Project window it can be dropped on a picture in the Library as well. A sound called `jump.wav` goes off with the jump, and one called `step` with each footstep, until you say otherwise.
 - **New** makes something before there's any art of it. It's grey, and can be put in scenes, walk about, be [tried on a stage](#trying-things-out-on-a-stage) and be heard already. The art takes its place later, everywhere at once.
+  **Start from something that works** there gives you somebody to play, a coin, a key, a heart, a door, an enemy, a villager, spikes, a moving platform, a checkpoint or a goal, made of plain shapes. A small level with a way to win it is a few of those.
+- **Behaviours** say what they're set to on the card, and are changed there. **Add** lists what there is with what each does: the engine's [behaviours](#behaviours) first, and then your game's own. Each brings what it takes, so somebody on patrol gets legs and a door something solid.
 - **The dots** under each picture are its parts. Green ones are there, and yellow rings are still needed. **Show what needs** lists only what waits for **Art**, **Sound**, **Design** or **Code**.
 - **Ask for It** lets the others know what you need, in your own words, such as footsteps on two frames of the walk. It's on the card and at the bottom of the Library for everyone, until someone adds it there or presses **Done**. **Ask**, above the pictures, is for what isn't in the Library yet, or isn't like anything there.
 - **Categories** are labels, and something can have several: Ctrl and a click on its card. Drag it onto another to move it. **New category** makes one of your own, with what each thing in it usually has, and the Import window offers it too. What a category usually has is only what's asked about, and anything can have any part.
@@ -1207,7 +1237,7 @@ Click something and its **Card** opens beside the Inspector, with all of its par
 
 Behind it, a thing is a [prefab](#the-editor) in the project's `assets`, so the Scene window can change everything about it as well. A drawing or a model that nobody has added to is there by itself, and gets a prefab with its first part. Requests are small files in the project's `requests` folder, and categories of your own are in `library.json`. Keep both in Git, and everyone has them.
 
-Sounds and effects go by the names of moves and never by files, so nothing has to be done again when the art changes. In a scene that's the `when` of a **Sound** or an **Effect**, such as `jump`, `land`, `footstep`, or any move or mark of whoever it's part of. Steps are heard as someone walks even if nobody has marked them in the art, and exactly there once somebody has.
+Sounds and effects go by the names of moves and never by files, so nothing has to be done again when the art changes. In a scene that's the `when` of a **Sound** or an **Effect**, such as `jump`, `land`, `footstep`, any move or mark of whoever it's part of, or what [happens to it](#behaviours) such as `Opened`. Steps are heard as someone walks even if nobody has marked them in the art, and exactly there once somebody has.
 
 `.\engine thing add hero sounds step.wav --at walk:2,6` adds a sound on two frames of the walk, `library list --needs art` says what there's still to draw, and `request add "a splash" --name fish --part effects --by design` asks for something.
 
@@ -1243,7 +1273,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `search find lamp` lists the commands, objects and files that [fit](#searching), the best first. `--kind object` has only those, and `--count 50` more of them.
 - `window float Console` takes a window out, and `--left 2000 --top 100 --width 900 --height 600` says where to, in pixels from the editor's corner. `window list` says which are outside.
 - `asset import hero.aseprite --as character --view side` [brings a file in](#bringing-in-art-and-sound) and says what was made of it, once it's ready. `asset choose assets/hero.aseprite` tells what's chosen about it, and changes what's named, such as `--smooth no`, `--height 1.8`, or `--frames 16x24 --rows` to cut a picture. `asset review` shows it in the Import window, `asset follow` and `asset unfollow` are about its original, and `asset prepare` has Blender do its part again.
-- `library list` has [what the game is made of](#the-library), `--needs sound` only what waits for someone, and `library category Vehicles --parts "looks, controls"` adds a category. `thing show hero` says all about one, `thing new Shopkeeper --as character` makes one, and `thing add`, `drop`, `when` and `sort` change it. `request list --for art` has what was asked for, with `request add`, `answer` and `done`. `library undo` takes back the last of these.
+- `library list` has [what the game is made of](#the-library), `--needs sound` only what waits for someone, and `library category Vehicles --parts "looks, controls"` adds a category. `thing show hero` says all about one, `thing new Shopkeeper --as character` makes one, and `thing add`, `drop`, `when` and `sort` change it. `thing new Gate --from door --view side` starts from [something that works](#behaviours), which `library starts` lists. `thing set Gate Door.needs key` changes what a behaviour is set to, and `library behaviours` says what each can be. `request list --for art` has what was asked for, with `request add`, `answer` and `done`. `library undo` takes back the last of these.
 - `asset surface assets/chest.glb wood --color #a06030 --rough 0.8` changes [a surface of a model](#bringing-in-art-and-sound), and `asset animation assets/person.glb "Take 001" --name walk --marks "footstep 0.2, footstep 0.7"` one of its moves, or of a drawing's. With only the file they list them. `asset animation assets/person.glb --from assets/dance.fbx` has it do another's moves as well, and `--without` no longer.
 - `scene new cave --flat` makes a scene for [a 2D game](#in-scenes), and `view 2d` has the Scene window look straight from the front, or no longer.
 - `asset place assets/crate.prefab` puts a file in the scene, and `asset rename` and `asset move` keep what names it right. `prefab make Lamp assets` makes a prefab of an object, and `prefab changes Lamp` says what one has changed.

@@ -9,23 +9,33 @@ add_library(objects STATIC
     src/Actions.cpp
     src/Body.cpp
     src/BodySound.cpp
+    src/Bubble.cpp
     src/Canvas.cpp
     src/Character.cpp
+    src/Checkpoint.cpp
     src/Component.cpp
     src/Control.cpp
+    src/Counts.cpp
     src/Cue.cpp
+    src/Door.cpp
     src/Element.cpp
     src/EventHistory.cpp
     src/Events.cpp
     src/GameObject.cpp
     src/GlobalScene.cpp
+    src/Goal.cpp
     src/HandAct.cpp
     src/HandChange.cpp
+    src/Health.cpp
     src/Language.cpp
     src/Level.cpp
     src/Link.cpp
     src/MoveNames.cpp
+    src/Movers.cpp
     src/Object.cpp
+    src/Patrol.cpp
+    src/People.cpp
+    src/Pickup.cpp
     src/Prefab.cpp
     src/Property.cpp
     src/Rewinder.cpp
@@ -34,6 +44,8 @@ add_library(objects STATIC
     src/Model.cpp
     src/Sprite.cpp
     src/StandIn.cpp
+    src/Talker.cpp
+    src/Usable.cpp
     src/UsualComponents.cpp
     src/UsualSounds.cpp
     src/Walker.cpp

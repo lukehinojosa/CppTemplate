@@ -101,7 +101,11 @@ namespace editor
         objects::Id component{};
         std::string address{}; // That component as commands name it, such as "Sound:2"
         std::string inside{}; // The name of the object it's on, unless that's the outermost
+        std::string when{}; // For a sound or an effect, as commands have it
+        core::Data values{}; // What a behaviour is set to
     };
+    // Such as for a coin, which works by being touched, so there's no need for anything solid
+    [[nodiscard]] bool isWalkedInto(const std::vector<ThingLine>& lines);
 
     // Something to go by when there's more to say than what's in the file
     struct ThingHelp
@@ -115,9 +119,23 @@ namespace editor
     // The same for a picture or a model that isn't part of anything yet
     std::vector<ThingLine> listLines(const std::string& path, const ThingHelp& help, bool& isWhole);
 
-    // Those that a thing can be given, by the names of their components: the project's own, and the few of the engine's that
-    // do something by themselves
-    std::vector<std::string> listBehaviours();
+    // Something that a thing can do by itself
+    struct Behaviour
+    {
+        std::string name; // Of the component
+        std::string label;
+        std::string help{};
+        bool isOwn = false; // The project's
+    };
+    // The engine's, and then the project's own
+    std::vector<Behaviour> listBehaviours();
+    // What that kind of component does, or empty
+    std::string describeBehaviour(const std::string& type);
+
+    // When something is to be heard or seen, besides the name of a move, a mark or an event
+    constexpr const char* ALWAYS = "always";
+    constexpr const char* AT_START = "start";
+    constexpr const char* WHEN_TOLD = "told";
 
     // When a sound or an effect goes off, such as "At each footstep"
     std::string describeWhen(const std::string& when);

@@ -12,6 +12,7 @@
 #include <objects/Canvas.h>
 #include <objects/Theme.h>
 
+#include "Files.h"
 #include "ScenePreview.h"
 #include "editor/Editor.h"
 
@@ -340,5 +341,25 @@ namespace editor
         }
         Editor editor(read.getValue());
         return editor.run(project) ? 0 : 1;
+    }
+
+    std::vector<std::string> Editor::findFilesFor(std::string_view endings) const
+    {
+        constexpr const char* ASSETS = "assets/";
+        const Project* pProject = getProject();
+        std::vector<std::string> paths;
+        for (const std::string& folder : { pProject != nullptr ? pProject->folder + "/" + ASSETS : std::string(ASSETS), std::string(ASSETS) })
+        {
+            for (const std::string& file : editor::findFiles(folder, endings))
+            {
+                const std::string path = ASSETS + file;
+                if (std::find(paths.begin(), paths.end(), path) == paths.end())
+                {
+                    paths.push_back(path);
+                }
+            }
+        }
+        CORE_ASSERT(!endings.empty());
+        return paths;
     }
 }

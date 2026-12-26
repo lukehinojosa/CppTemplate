@@ -57,7 +57,9 @@ namespace editor
         void standOn(GameObject& object, engine::Vector3 ground)
         {
             object.setWorldPlace(ground, object.getWorldTurn());
-            object.setWorldPlace(ground - engine::Vector3{ 0.0f, findBottom(object), 0.0f }, object.getWorldTurn());
+            const float bottom = findBottom(object);
+            const float down = object.getPrefab().empty() ? bottom : std::min(bottom, 0.0f); // One that's made to float still does
+            object.setWorldPlace(ground - engine::Vector3{ 0.0f, down, 0.0f }, object.getWorldTurn());
         }
 
         [[nodiscard]] bool isInMenu(const GameObject* pObject)

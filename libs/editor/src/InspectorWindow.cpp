@@ -40,29 +40,8 @@ namespace editor
     }
 
     InspectorWindow::InspectorWindow(const std::string& title, Detail detail) :
-        Window(title, title), mDetail(detail), mValues([this](std::string_view endings) { return findFilesFor(endings); })
+        Window(title, title), mDetail(detail), mValues([this](std::string_view endings) { return getEditor().findFilesFor(endings); })
     {
-    }
-
-    // What the project has itself, and what's beside the built games, which can be from any of them
-    std::vector<std::string> InspectorWindow::findFilesFor(std::string_view endings) const
-    {
-        constexpr const char* ASSETS = "assets/";
-        const Project* pProject = getEditor().getProject();
-        std::vector<std::string> paths;
-        for (const std::string& folder : { pProject != nullptr ? pProject->folder + "/" + ASSETS : std::string(ASSETS), std::string(ASSETS) })
-        {
-            for (const std::string& file : findFiles(folder, endings))
-            {
-                const std::string path = ASSETS + file;
-                if (std::find(paths.begin(), paths.end(), path) == paths.end())
-                {
-                    paths.push_back(path);
-                }
-            }
-        }
-        CORE_ASSERT(!endings.empty());
-        return paths;
     }
 
     void InspectorWindow::onDraw()

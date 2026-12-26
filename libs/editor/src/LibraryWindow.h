@@ -38,6 +38,7 @@ namespace editor
         void drawRequests();
         void drawRequest(const Request& request);
         void drawNewThing();
+        void drawStarts();
         void drawNewCategory();
         void findShown();
         [[nodiscard]] bool isIn(const Thing& thing, const std::string& category) const;
@@ -51,6 +52,7 @@ namespace editor
         std::string mNewName;
         std::vector<std::string> mNewKinds;
         std::string mNewView = "side";
+        std::string mNewFrom; // The ready-made one, or empty
         Category mNewCategory;
         bool mIsCategoryWanted = false; // To be changed, from the next frame
         std::vector<std::function<void()>> mLater; // What was asked for while drawing, for after it

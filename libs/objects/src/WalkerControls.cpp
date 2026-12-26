@@ -109,6 +109,7 @@ namespace objects
         bindUsual(bindings);
         mTouch.update();
         bindings.setHeld("jump", mTouch.isDown(mJumpButton));
+        mUseButton >= 0 ? bindings.setHeld("use", mTouch.isDown(mUseButton)) : void();
         if (canLook)
         {
             mFollow.look((engine::isMouseLocked() ? engine::getMouseMovement() * MOUSE_TURN : Vector2{}) + engine::touch().drag() * TOUCH_TURN);

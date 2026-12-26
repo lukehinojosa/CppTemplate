@@ -28,6 +28,7 @@ namespace objects
     {
     public:
         static constexpr const char* TYPE = "Walker";
+        static constexpr const char* HELP = "Walks, runs and jumps, for the player or a Patrol";
 
         // What the scene's camera does meanwhile
         enum class View
@@ -52,6 +53,8 @@ namespace objects
         // of what the player does.
         void walk(engine::Vector2 way) { mWay = way; }
         void run(bool isRunning) { mIsRunning = isRunning; }
+        // The same, along the world rather than as the camera sees it
+        void head(engine::Vector3 way) { mHead = way; }
         void jump() { mWantsJump = true; }
         // One of its other moves, such as a wave, until it's over or they walk on
         void perform(const std::string& move);
@@ -59,6 +62,10 @@ namespace objects
         std::vector<std::string> listMoves() const;
         // What's done now, of the usual ones or what perform() was given
         const std::string& getDoing() const { return mDoing; }
+        // To where they started, or the last place that was given here
+        void startOver();
+        void returnTo(engine::Vector3 place) { mFirst = place; }
+        [[nodiscard]] bool isUsingTouch() const { return mTouch.isVisible(); }
         // How high the last jump went, and how far across it, in metres
         engine::Vector2 getLastJump() const { return mJumped; }
 
@@ -95,7 +102,6 @@ namespace objects
         void step(const Character& character, float dt);
         [[nodiscard]] bool isFlying(const Character& character) const;
         static float findSpeed(const Character& character);
-        void goBack(Character& character);
         // Faces it where they go, and has it do what goes with that
         void show(const Character& character, float dt);
         void turn(engine::Vector3 way, float dt);
@@ -105,16 +111,19 @@ namespace objects
 
         engine::TouchControls mTouch;
         int mJumpButton = 0;
+        int mUseButton = -1; // Only while there's anything to use
         engine::FollowCamera mFollow;
         engine::Vector2 mWay{};
         engine::Vector2 mPlayerWay{};
+        engine::Vector3 mHead{};
+        bool mIsLed = false; // Someone else is played, so the camera isn't theirs to move
         bool mIsRunning = false;
         bool mPlayerRuns = false;
         bool mWantsJump = false; // Kept until a step has seen it
         bool mHasJumped = false; // Until they're back on the ground
         float mStepped = 0.0f; // Of the way to the next footstep
 
-        engine::Vector3 mFirst{}; // Where they started
+        engine::Vector3 mFirst{}; // Where they started, or go back to
         engine::Vector3 mOffset{}; // The camera, from them
         float mLevel = 0.0f; // How high they stand as far as that goes, which a jump doesn't change
         engine::Vector3 mScale = { 1.0f, 1.0f, 1.0f }; // Their object's, before it's stretched

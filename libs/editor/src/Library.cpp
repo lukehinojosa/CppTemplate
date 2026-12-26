@@ -248,7 +248,7 @@ namespace editor
             };
             const bool isUsual = std::any_of(thing.kinds.begin(), thing.kinds.end(), wants);
             const bool isThere = thing.states[(std::size_t)label.part] == Thing::State::THERE;
-            thing.isWanted[(std::size_t)label.part] = (isUsual && !isThere) || !mRequests.list(thing.path, label.part).empty();
+            thing.isWanted[(std::size_t)label.part] = (isUsual && !isThere && !(label.part == Part::BODY && isWalkedInto(thing.lines))) || !mRequests.list(thing.path, label.part).empty();
         }
         CORE_ASSERT(thing.listNeeds().size() <= PART_COUNT);
     }

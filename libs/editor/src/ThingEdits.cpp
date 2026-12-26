@@ -1,25 +1,33 @@
 #include "ThingEdits.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 
 #include <core/Assert.h>
 #include <objects/Body.h>
 #include <objects/Character.h>
+#include <objects/Checkpoint.h>
 #include <objects/Cue.h>
+#include <objects/Door.h>
 #include <objects/Effect.h>
+#include <objects/Goal.h>
 #include <objects/Model.h>
 #include <objects/MoveNames.h>
+#include <objects/Patrol.h>
+#include <objects/Pickup.h>
 #include <objects/Shape.h>
 #include <objects/Sound.h>
 #include <objects/Sprite.h>
 #include <objects/StandIn.h>
+#include <objects/Talker.h>
 #include <objects/Walker.h>
 #include <objects/World.h>
 
 #include "Suit.h"
 #include "editor/FileFacts.h"
+#include "editor/Things.h"
 
 namespace editor
 {
@@ -35,27 +43,6 @@ namespace editor
         [[nodiscard]] bool isOne(const std::vector<std::string>& kinds, std::string_view kind)
         {
             return std::find(kinds.begin(), kinds.end(), kind) != kinds.end();
-        }
-
-        void addShape(GameObject& parent, const char* pName, objects::Shape::Form form, engine::Vector3 position, engine::Vector3 scale, engine::Color color)
-        {
-            GameObject& added = parent.getWorld().add(pName, &parent);
-            added.setPosition(position);
-            added.setScale(scale);
-            objects::Shape& shape = added.add<objects::Shape>();
-            shape.form = form;
-            shape.color = color;
-            CORE_ASSERT(added.getParent() == &parent);
-        }
-
-        void addPerson(GameObject& root)
-        {
-            constexpr engine::Color GREY = { 150, 156, 166, 255 };
-            GameObject& person = root.getWorld().add(STAND_IN, &root);
-            addShape(person, "Body", objects::Shape::Form::CYLINDER, { 0.0f, 0.62f, 0.0f }, { 0.5f, 1.24f, 0.3f }, GREY);
-            addShape(person, "Head", objects::Shape::Form::BALL, { 0.0f, 1.5f, 0.0f }, { 0.46f, 0.5f, 0.46f }, GREY);
-            addShape(person, "Nose", objects::Shape::Form::BALL, { 0.0f, 1.5f, -0.25f }, { 0.12f, 0.12f, 0.12f }, { 240, 240, 240, 255 });
-            CORE_ASSERT(person.getParent() == &root);
         }
 
         void dropStandIn(GameObject& root)
@@ -142,6 +129,50 @@ namespace editor
             return pFound != nullptr ? *pFound : root.add<T>();
         }
 
+        // What such a sound is usually for, of the events there are
+        std::string guessEvent(const std::vector<std::string>& cues, const std::vector<std::string>& words)
+        {
+            struct Word
+            {
+                std::string_view word;
+                std::string_view event;
+            };
+            constexpr std::array<Word, 26> KNOWN = { { { "open", "Opened" }, { "opens", "Opened" }, { "opening", "Opened" }, { "creak", "Opened" }, { "close", "Closed" }, { "closes", "Closed" }, { "closing", "Closed" }, { "shut", "Closed" }, { "locked", "Refused" }, { "pickup", "PickedUp" }, { "pick", "PickedUp" }, { "collect", "PickedUp" }, { "coin", "PickedUp" }, { "chime", "PickedUp" }, { "hurt", "Hurt" }, { "hit", "Hurt" }, { "ouch", "Hurt" }, { "heal", "Healed" }, { "die", "Died" }, { "death", "Died" }, { "dead", "Died" }, { "talk", "Said" }, { "voice", "Said" }, { "win", "Won" }, { "victory", "Won" }, { "checkpoint", "Remembered" } } };
+            for (const Word& known : KNOWN)
+            {
+                const bool isSaid = std::find(words.begin(), words.end(), known.word) != words.end();
+                if (isSaid && std::find(cues.begin(), cues.end(), known.event) != cues.end())
+                {
+                    return std::string(known.event);
+                }
+            }
+            CORE_ASSERT(words.size() < 1000);
+            return {};
+        }
+
+        // Nothing that's solid is in the way of who comes to it
+        void letThrough(GameObject& root)
+        {
+            objects::Body* pBody = root.get<objects::Body>();
+            CORE_ASSERT(!root.getId().isNone());
+            if (pBody != nullptr && pBody->kind == objects::Body::Kind::STILL)
+            {
+                root.remove(*pBody);
+            }
+        }
+
+        // Someone who isn't played, and leaves the camera alone
+        void putWalker(GameObject& root, const std::string& view)
+        {
+            putBody(root, "walks", view);
+            objects::Walker& walker = root.get<objects::Walker>() != nullptr ? *root.get<objects::Walker>() : root.add<objects::Walker>();
+            walker.isListening = false;
+            walker.view = objects::Walker::View::STAYS;
+            walker.walkSpeed = std::min(walker.walkSpeed, 1.5f);
+            walker.runSpeed = std::min(walker.runSpeed, 2.8f);
+            CORE_ASSERT(root.get<objects::Character>() != nullptr);
+        }
+
         void useWhen(objects::Sound& sound, const std::string& when)
         {
             const bool isMoment = when != ALWAYS && when != AT_START && when != WHEN_TOLD;
@@ -158,6 +189,35 @@ namespace editor
             effect.when = isMoment ? when : std::string();
             effect.playsAtStart = when != WHEN_TOLD;
         }
+    }
+
+    GameObject& addStandIn(GameObject& root)
+    {
+        GameObject& added = root.getWorld().add(STAND_IN, &root);
+        CORE_ASSERT(added.getParent() == &root);
+        return added;
+    }
+
+    GameObject& addShape(GameObject& parent, const char* pName, objects::Shape::Form form, engine::Vector3 position, engine::Vector3 scale, engine::Color color)
+    {
+        GameObject& added = parent.getWorld().add(pName, &parent);
+        added.setPosition(position);
+        added.setScale(scale);
+        objects::Shape& shape = added.add<objects::Shape>();
+        shape.form = form;
+        shape.color = color;
+        CORE_ASSERT(added.getParent() == &parent);
+        return added;
+    }
+
+    void addPerson(GameObject& root)
+    {
+        constexpr engine::Color GREY = { 150, 156, 166, 255 };
+        GameObject& person = addStandIn(root);
+        addShape(person, "Body", objects::Shape::Form::CYLINDER, { 0.0f, 0.62f, 0.0f }, { 0.5f, 1.24f, 0.3f }, GREY);
+        addShape(person, "Head", objects::Shape::Form::BALL, { 0.0f, 1.5f, 0.0f }, { 0.46f, 0.5f, 0.46f }, GREY);
+        addShape(person, "Nose", objects::Shape::Form::BALL, { 0.0f, 1.5f, -0.25f }, { 0.12f, 0.12f, 0.12f }, { 240, 240, 240, 255 });
+        CORE_ASSERT(person.getParent() == &root);
     }
 
     void putStandIn(GameObject& root, const std::vector<std::string>& kinds, const std::string& view)
@@ -221,6 +281,7 @@ namespace editor
         if (objects::Body* pBody = shown.get<objects::Body>())
         {
             suitPicture(shown, *pBody, choices.view);
+            pBody->fits = pBody->fits || wasStandIn;
         }
         if (isFitting)
         {
@@ -241,6 +302,11 @@ namespace editor
         {
             cues.insert(cues.end(), { "footstep", "land" });
             cues.insert(cues.end(), objects::getUsualMoves().begin(), objects::getUsualMoves().end());
+        }
+        std::string told = guessEvent(cues, words);
+        if (!told.empty())
+        {
+            return told;
         }
         const bool canWalk = std::find(cues.begin(), cues.end(), "footstep") != cues.end();
         if (canWalk && (has("step") || has("steps") || has("footstep") || has("footsteps") || has("walk")))
@@ -322,8 +388,21 @@ namespace editor
         }
     }
 
-    Outcome putBehaviour(GameObject& root, const std::string& type, const std::string& view)
+    void suitDoor(objects::Door& door, const std::string& view)
     {
+        constexpr float MOST = 0.95f; // Of its size, so that it's still seen
+        objects::Reach reach;
+        reach.measure(door.getObject());
+        const engine::Vector3 size = reach.getBox().highest - reach.getBox().lowest;
+        const bool isDeep = view == "2.5d" || view == "3d" || view == "first-person";
+        door.way = isDeep ? objects::Door::Way::SWINGS : objects::Door::Way::SLIDES;
+        door.travel = view == "top-down" ? engine::Vector3{ size.x * MOST, 0.0f, 0.0f } : engine::Vector3{ 0.0f, size.y * MOST, 0.0f };
+        CORE_ASSERT(size.x >= 0.0f && size.y >= 0.0f);
+    }
+
+    Outcome putBehaviour(GameObject& root, const std::string& type, const std::string& view, const std::vector<std::string>& kinds)
+    {
+        const bool isSomeone = isOne(kinds, "character") || isOne(kinds, "player") || root.get<objects::Character>() != nullptr;
         CORE_ASSERT(!type.empty());
         if (type == objects::Walker::TYPE)
         {
@@ -336,7 +415,28 @@ namespace editor
             root.get<objects::Walker>()->isListening = false; // That's for its controls to say
             return true;
         }
-        return root.add(type) != nullptr ? Outcome(true) : Outcome::failure("there's no behaviour called " + type);
+        if (type == objects::Pickup::TYPE || type == objects::Goal::TYPE || type == objects::Checkpoint::TYPE)
+        {
+            letThrough(root);
+        }
+        if (type == objects::Patrol::TYPE && isSomeone)
+        {
+            putWalker(root, view);
+        }
+        if (type == objects::Talker::TYPE && isSomeone && root.get<objects::Character>() == nullptr)
+        {
+            putBody(root, "walks", view);
+        }
+        if (type == objects::Door::TYPE && root.get<objects::Body>() == nullptr)
+        {
+            putBody(root, "still", view);
+        }
+        Component* pAdded = root.add(type);
+        if (objects::Door* pDoor = pAdded != nullptr ? pAdded->as<objects::Door>() : nullptr)
+        {
+            suitDoor(*pDoor, view);
+        }
+        return pAdded != nullptr ? Outcome(true) : Outcome::failure("there's no behaviour called " + type);
     }
 
     void putControls(GameObject& root, bool isOn, const std::string& view)

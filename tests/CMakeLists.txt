@@ -26,6 +26,7 @@ add_executable(tests
     SpriteTests.cpp
     EditorStageTests.cpp
     WalkerTests.cpp
+    BehaviourTests.cpp
     SynthTests.cpp
     SceneTests.cpp
     DataTests.cpp

@@ -112,6 +112,8 @@ namespace objects
         std::size_t getCount() const { return mObjects.size(); }
         // As a list reads: each one, then what's inside it, then the next. Of everything, or only of one and what's inside.
         std::vector<GameObject*> list() const;
+        // The same in no order, for looking through them often
+        std::span<const std::unique_ptr<GameObject>> getObjects() const { return mObjects; }
         static std::vector<GameObject*> list(GameObject& from);
 
         core::Data save() const;

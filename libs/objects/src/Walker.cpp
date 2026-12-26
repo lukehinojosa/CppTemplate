@@ -12,7 +12,9 @@
 #include "objects/Character.h"
 #include "objects/Cue.h"
 #include "objects/Model.h"
+#include "objects/People.h"
 #include "objects/Sprite.h"
+#include "objects/Usable.h"
 #include "objects/UsualEvents.h"
 #include "objects/World.h"
 
@@ -28,6 +30,18 @@ namespace objects
         constexpr float TURN_RATE = 12.0f;
         constexpr float STRIDES = 1.2f; // In each metre
         constexpr float STEP_AIR = 0.12f; // Seconds in the air that are only from walking down a step
+
+        // Whether the player can press something beside it
+        [[nodiscard]] bool hasUsable(const GameObject& object)
+        {
+            const auto isIt = [](const std::unique_ptr<Component>& pComponent)
+            {
+                const Usable* pUsable = pComponent->getUsable();
+                return pUsable != nullptr && pUsable->starts == Usable::Starts::USED;
+            };
+            CORE_ASSERT(object.getComponents().size() < 1000);
+            return std::any_of(object.getComponents().begin(), object.getComponents().end(), isIt);
+        }
 
         float findShare(float rate, float dt)
         {
@@ -59,7 +73,7 @@ namespace objects
 
     void Walker::onKeep(core::Snapshot& snapshot)
     {
-        snapshot(mFollow, mWay, mPlayerWay, mIsRunning, mPlayerRuns, mWantsJump, mHasJumped, mStepped, mFirst, mOffset, mLevel);
+        snapshot(mFollow, mWay, mPlayerWay, mIsRunning, mPlayerRuns, mWantsJump, mHasJumped, mStepped, mFirst, mOffset, mLevel, mHead, mIsLed);
         snapshot(mDoing, mTold, mPerformed, mPlayed, mHeading, mIsLeft, mFacing, mStride, mStretch);
         snapshot(mJumpedFrom, mJumped, mHighest, mAirTime, mFall, mRoomMove, mHeadInSpace, mHasTurned);
         CORE_ASSERT(std::isfinite(mFacing));
@@ -112,6 +126,10 @@ namespace objects
         mFollow.yaw = std::atan2(-front.x, -front.z);
         mFollow.pitch = 0.2f;
         mFollow.reset();
+        const std::vector<GameObject*> all = getWorld().list();
+        mIsLed = !isListening && std::any_of(all.begin(), all.end(), [](const GameObject* pObject) { return isPlayer(*pObject); });
+        const auto isUsed = [](const GameObject* pObject) { return hasUsable(*pObject); };
+        mUseButton = mUseButton < 0 && std::any_of(all.begin(), all.end(), isUsed) ? mTouch.addButton({ .label = "Use", .place = { 0.0f, 1.0f } }) : mUseButton;
         CORE_ASSERT(findCharacter() != nullptr);
         CORE_ASSERT(std::isfinite(mFacing + mOffset.x + mOffset.y + mOffset.z));
     }
@@ -136,7 +154,7 @@ namespace objects
         mAirTime = pCharacter->isOnGround() ? 0.0f : mAirTime + dt;
         if (deepest > 0.0f && pCharacter->seenFrom != SeenFrom::ABOVE && getObject().getWorldPosition().y < mFirst.y - deepest)
         {
-            goBack(*pCharacter);
+            startOver();
             return;
         }
         if (mWantsJump)
@@ -146,15 +164,16 @@ namespace objects
             mWantsJump = false;
         }
         const bool isFast = mIsRunning || mPlayerRuns;
-        pCharacter->walk(findWay(mWay + mPlayerWay) * (isFast ? runSpeed : walkSpeed));
+        pCharacter->walk((findWay(mWay + mPlayerWay) + mHead) * (isFast ? runSpeed : walkSpeed));
         pCharacter->shift(mRoomMove);
         mRoomMove = {};
     }
 
-    void Walker::goBack(Character& character)
+    void Walker::startOver()
     {
+        Character* pCharacter = findCharacter();
         getObject().setWorldPosition(mFirst);
-        character.launch(-character.getVelocity());
+        pCharacter != nullptr ? pCharacter->launch(-pCharacter->getVelocity()) : void();
         mFollow.reset();
         mAirTime = 0.0f;
         mHighest = 0.0f;
@@ -222,10 +241,18 @@ namespace objects
         {
             readControls(dt);
         }
+        else
+        {
+            mPlayerWay = {};
+            mPlayerRuns = false;
+        }
         decide(*pCharacter);
         step(*pCharacter, dt);
         show(*pCharacter, dt);
-        moveCamera(dt);
+        if (isListening || !mIsLed)
+        {
+            moveCamera(dt);
+        }
     }
 
     bool Walker::isFlying(const Character& character) const

@@ -7,6 +7,8 @@
 #include <core/Assert.h>
 #include <engine/Storage.h>
 #include <objects/Cue.h>
+#include <objects/HandChange.h>
+#include <objects/MoveNames.h>
 #include <objects/World.h>
 
 #include "Files.h"
@@ -16,6 +18,7 @@
 #include "editor/FileGuess.h"
 #include "editor/Importer.h"
 #include "editor/ProjectFiles.h"
+#include "editor/ReadyMades.h"
 
 // Changes to the files of what's in the Library
 namespace editor
@@ -77,21 +80,27 @@ namespace editor
         }
     }
 
-    Changed Library::make(const std::string& name, const std::vector<std::string>& kinds, const std::string& view)
+    Changed Library::make(const std::string& name, const std::vector<std::string>& kinds, const std::string& view, const std::string& from)
     {
         if (name.empty() || !ProjectFiles::isNameFine(name))
         {
             return Changed::failure(name.empty() ? "it needs a name" : "a file can't be called " + name + " on every computer");
         }
+        const ReadyMade* pFrom = findReadyMade(from);
+        if (!from.empty() && pFrom == nullptr)
+        {
+            return Changed::failure("there's no " + from + " to start from; \"library starts\" lists what there is");
+        }
         followProject();
-        const std::vector<std::string> wanted = kinds.empty() ? std::vector<std::string>{ "other" } : kinds;
+        const std::vector<std::string> wanted = !kinds.empty() ? kinds : std::vector<std::string>{ pFrom != nullptr ? std::string(pFrom->kind) : "other" };
         const std::string path = findPlace(name, wanted);
         if (mFiles.find(path) != nullptr)
         {
             return Changed::failure("there's a " + name + " already, at " + path);
         }
         World world;
-        putStandIn(world.add(startLarge(name)), wanted, view);
+        GameObject& root = world.add(startLarge(name));
+        pFrom != nullptr ? pFrom->make(root, view) : putStandIn(root, wanted, view);
         const auto write = [this, &world, &path, &wanted, &view]() -> Outcome
         {
             if (!writeFile(path, world.save().write() + "\n"))
@@ -141,7 +150,7 @@ namespace editor
                 putBody(root, std::string(pBody->name), thing.view);
                 return true;
             }
-            case Part::BEHAVIOURS: return putBehaviour(root, addition.what, thing.view);
+            case Part::BEHAVIOURS: return putBehaviour(root, addition.what, thing.view, thing.kinds);
             case Part::CONTROLS: putControls(root, isYes(addition.what), thing.view); return true;
             case Part::EVENTS: return Outcome::failure("what's done about an event is set in the Event System window");
         }
@@ -204,6 +213,33 @@ namespace editor
         return change(path, "Take from " + (pThing != nullptr ? pThing->name : path), [component](GameObject& root) { return dropComponent(root, component); });
     }
 
+    Changed Library::set(const std::string& path, const Setting& setting)
+    {
+        const Thing* pThing = find(path);
+        const auto act = [&setting](GameObject& root) -> Outcome
+        {
+            objects::Object* pFound = root.getWorld().find(setting.component);
+            const objects::Properties values = pFound != nullptr ? objects::listValues(*pFound) : objects::Properties();
+            const auto it = std::find_if(values.getAll().begin(), values.getAll().end(), [&setting](const objects::Property& property) { return objects::isSameName(property.name, setting.value); });
+            if (pFound == nullptr || it == values.getAll().end())
+            {
+                return Outcome::failure(pFound == nullptr ? "it's no longer there" : pFound->getType() + " has no value called " + setting.value);
+            }
+            const core::Result<core::Data> read = setting.isTyped ? objects::readTyped(*it, setting.to.getText(), root.getWorld()) : core::Result<core::Data>(setting.to);
+            const std::string problem = read.isOk() ? it->findProblem(read.getValue()) : read.getError();
+            if (!problem.empty())
+            {
+                return Outcome::failure(setting.value + " " + problem);
+            }
+            core::Data given = core::Data::makeGroup();
+            given.set(it->name, read.getValue());
+            objects::setValues(*pFound, given);
+            return true;
+        };
+        CORE_ASSERT(!setting.value.empty());
+        return change(path, "Change " + (pThing != nullptr ? pThing->name : path), act);
+    }
+
     Changed Library::change(const std::string& path, const std::string& name, const Act& act)
     {
         const Thing* pFound = find(path);
@@ -229,9 +265,9 @@ namespace editor
         return done.isOk() ? Changed(to) : Changed::failure(done.getError());
     }
 
-    Outcome Library::rewrite(const Thing& thing, const std::string& to, const Act& act)
+    Outcome Library::fill(World& world, const Thing& thing) const
     {
-        World world;
+        CORE_ASSERT(world.getRoots().empty());
         if (thing.isFile())
         {
             Edits edits; // Which knows how files are put in a world
@@ -243,15 +279,22 @@ namespace editor
                 return Outcome::failure(added.getError());
             }
             world.getRoots().front()->setName(thing.name);
+            return true;
         }
-        else
+        const core::Result<core::Data> data = core::Data::read(readWhole(mFolder + "/" + thing.path));
+        Outcome loaded = data.isOk() ? world.load(data.getValue()) : Outcome::failure(data.getError());
+        const bool isOne = loaded.isOk() && world.getRoots().size() == 1;
+        CORE_ASSERT(!thing.path.empty());
+        return isOne || !loaded.isOk() ? loaded : Outcome::failure(thing.path + " isn't one object with the rest inside it");
+    }
+
+    Outcome Library::rewrite(const Thing& thing, const std::string& to, const Act& act)
+    {
+        World world;
+        Outcome filled = fill(world, thing);
+        if (!filled.isOk())
         {
-            const core::Result<core::Data> data = core::Data::read(readWhole(mFolder + "/" + thing.path));
-            const Outcome loaded = data.isOk() ? world.load(data.getValue()) : Outcome::failure(data.getError());
-            if (!loaded.isOk() || world.getRoots().size() != 1)
-            {
-                return Outcome::failure(loaded.isOk() ? thing.path + " isn't one object with the rest inside it" : loaded.getError());
-            }
+            return filled;
         }
         Outcome acted = act(*world.getRoots().front());
         if (!acted.isOk())

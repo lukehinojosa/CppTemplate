@@ -32,6 +32,8 @@ namespace objects
         void jump();
         // Such as from an explosion or a jump pad
         void launch(engine::Vector3 velocityChange);
+        // That fast whatever they were doing, and for a moment they can't walk against it
+        void push(engine::Vector3 velocity);
         // Straight there if nothing is in the way, such as for steps someone takes in their room in VR
         void shift(engine::Vector3 by) { mShift += by; }
         // For crouching, until they start again. False when there's no room to stand back up, and then nothing changes.
@@ -66,10 +68,12 @@ namespace objects
         std::unique_ptr<cyclone::Character> mpCharacter;
         engine::Vector3 mWanted{};
         engine::Vector3 mShift{};
+        engine::Vector3 mPush{};
         engine::Vector3 mLast{}; // Their feet, after each of the last two steps
         engine::Vector3 mNext{};
         engine::Vector3 mShown{}; // Where this last put or found the object
         float mFallSpeed = 0.0f;
+        float mPushedFor = 0.0f; // Seconds to go
         bool mIsIn = false; // The physics
     };
 }

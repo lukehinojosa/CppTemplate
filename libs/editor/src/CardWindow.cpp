@@ -1,7 +1,6 @@
 #include "CardWindow.h"
 
 #include <algorithm>
-#include <array>
 #include <filesystem>
 #include <utility>
 
@@ -12,7 +11,7 @@
 #include <core/Assert.h>
 #include <engine/Tools.h>
 #include <objects/Character.h>
-#include <objects/MoveNames.h>
+#include <objects/Cue.h>
 #include <objects/Walker.h>
 
 #include "AssetDrag.h"
@@ -50,36 +49,9 @@ namespace editor
                 ImGui::SameLine(0.0f, 5.0f);
             }
         }
-
-        // What a sound or an effect goes off with, as thing when has it
-        std::string readWhen(const ThingLine& line)
-        {
-            const std::array<std::pair<const char*, const char*>, 5> usual = { { { "All the time", ALWAYS }, { "Once, when it appears", AT_START }, { "When it's told to", WHEN_TOLD }, { "At each footstep", "footstep" }, { "On landing", "land" } } };
-            const auto it = std::find_if(usual.begin(), usual.end(), [&line](const std::pair<const char*, const char*>& each) { return line.about == each.first; });
-            CORE_ASSERT(line.part == Part::SOUNDS || line.part == Part::EFFECTS);
-            return it != usual.end() ? it->second : line.about;
-        }
-
-        // Those it can be given: the moves there are, and the moments that anyone has
-        std::vector<std::pair<std::string, std::string>> listMoments(const Thing& thing)
-        {
-            std::vector<std::pair<std::string, std::string>> moments = { { "All the time", ALWAYS }, { "Once, when it appears", AT_START }, { "When it's told to", WHEN_TOLD } };
-            const auto isWalker = [](const ThingLine& line) { return line.address == objects::Walker::TYPE || line.address == objects::Character::TYPE; };
-            if (std::any_of(thing.lines.begin(), thing.lines.end(), isWalker))
-            {
-                moments.emplace_back("At each footstep", "footstep");
-                moments.emplace_back("On landing", "land");
-                for (const std::string_view move : objects::getUsualMoves())
-                {
-                    moments.emplace_back(describeWhen(std::string(move)), move);
-                }
-            }
-            CORE_ASSERT(moments.size() >= 3);
-            return moments;
-        }
     }
 
-    CardWindow::CardWindow() : Window("Card", "Library")
+    CardWindow::CardWindow() : Window("Card", "Library"), mValues([this](std::string_view endings) { return getEditor().findFilesFor(endings); })
     {
         mBeside = "Inspector";
     }
@@ -314,6 +286,11 @@ namespace editor
         const bool isMoment = line.part == Part::SOUNDS || line.part == Part::EFFECTS;
         const bool canDrop = !line.component.isNone() && line.part != Part::CONTROLS && line.part != Part::LOOKS;
         CORE_ASSERT(!line.name.empty());
+        if (line.part == Part::BEHAVIOURS && !thing.isFile())
+        {
+            drawBehaviour(thing, line);
+            return;
+        }
         if (canHear)
         {
             if (ImGui::SmallButton(ICON_FA_VOLUME_HIGH))
@@ -385,7 +362,7 @@ namespace editor
         }
         for (const std::pair<std::string, std::string>& moment : listMoments(thing))
         {
-            if (ImGui::Selectable(moment.first.c_str(), readWhen(line) == moment.second || line.about == moment.first))
+            if (ImGui::Selectable(moment.first.c_str(), objects::isSameName(line.when, moment.second)))
             {
                 useLater("thing when", { { "name", thing.path }, { "what", objects::writeId(line.component) }, { "when", moment.second } });
             }
@@ -587,13 +564,37 @@ namespace editor
         }
         if (part == Part::BEHAVIOURS)
         {
-            for (const std::string& name : listBehaviours())
+            for (const Behaviour& behaviour : listBehaviours())
             {
-                options.push_back({ name, name == objects::Walker::TYPE ? "Walks and jumps" : makeLabel(name) });
+                options.push_back({ .what = behaviour.name, .label = behaviour.label, .help = behaviour.help, .heading = behaviour.isOwn ? "Your game's own" : "", .isHelpShown = true });
             }
         }
         CORE_ASSERT(options.size() < 100000);
         return options;
+    }
+
+    bool CardWindow::drawOption(const Option& option)
+    {
+        CORE_ASSERT(!option.label.empty());
+        ImGui::PushID(option.what.c_str());
+        if (mPicking.part == Part::SOUNDS)
+        {
+            ImGui::SmallButton(ICON_FA_VOLUME_HIGH) ? hear(option.what) : void();
+            ImGui::SameLine();
+        }
+        const bool isClicked = ImGui::Selectable(option.label.c_str());
+        if (option.isHelpShown && !option.help.empty())
+        {
+            ImGui::Indent();
+            ImGui::TextDisabled("%s", option.help.c_str());
+            ImGui::Unindent();
+        }
+        else if (!option.help.empty())
+        {
+            ImGui::SetItemTooltip("%s", option.help.c_str());
+        }
+        ImGui::PopID();
+        return isClicked;
     }
 
     void CardWindow::drawPicker()
@@ -603,7 +604,7 @@ namespace editor
         {
             ImGui::OpenPopup(PICKER);
         }
-        ImGui::SetNextWindowSizeConstraints({ 240.0f, 0.0f }, { 420.0f, 380.0f });
+        ImGui::SetNextWindowSizeConstraints({ 240.0f, 0.0f }, { 440.0f, 460.0f });
         if (!ImGui::BeginPopup(PICKER))
         {
             return;
@@ -613,24 +614,22 @@ namespace editor
         ImGui::SetNextItemWidth(230.0f);
         const bool isEntered = ImGui::InputTextWithHint("##search", ICON_FA_MAGNIFYING_GLASS "  Search", &mSearch, ImGuiInputTextFlags_EnterReturnsTrue);
         std::string chosen;
+        std::string heading;
         bool isAny = false;
         for (const Option& option : mOptions)
         {
-            if (!hasText(option.label, mSearch))
+            if (!hasText(option.label, mSearch) && !(option.isHelpShown && hasText(option.help, mSearch)))
             {
                 continue;
             }
-            ImGui::PushID(option.what.c_str());
-            if (mPicking.part == Part::SOUNDS)
+            if (option.heading != heading)
             {
-                ImGui::SmallButton(ICON_FA_VOLUME_HIGH) ? hear(option.what) : void();
-                ImGui::SameLine();
+                heading = option.heading;
+                ImGui::SeparatorText(heading.c_str());
             }
-            const bool isClicked = ImGui::Selectable(option.label.c_str());
-            option.help.empty() ? void() : ImGui::SetItemTooltip("%s", option.help.c_str());
+            const bool isClicked = drawOption(option);
             chosen = isClicked || (isEntered && !isAny) ? option.what : chosen;
             isAny = true;
-            ImGui::PopID();
         }
         if (isFile)
         {

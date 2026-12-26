@@ -62,7 +62,6 @@ namespace editor
         void drawFacts(objects::GameObject& object) const;
         // Whether they all have the same value there
         [[nodiscard]] static bool isSameForAll(const Edits& edits, const Address& address, const core::Data& value);
-        std::vector<std::string> findFilesFor(std::string_view endings) const;
 
         // What the chosen object is like in its prefab
         struct Original

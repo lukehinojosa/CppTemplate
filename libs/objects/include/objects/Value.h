@@ -12,6 +12,7 @@ namespace objects
     {
     public:
         static constexpr const char* TYPE = "Value";
+        static constexpr const char* HELP = "Something with a name that anything can show or change";
 
         enum class Kind
         {

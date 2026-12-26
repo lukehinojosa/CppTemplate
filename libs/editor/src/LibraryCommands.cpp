@@ -4,12 +4,14 @@
 
 #include <core/Assert.h>
 #include <engine/Storage.h>
+#include <objects/Component.h>
 
 #include "CardWindow.h"
 #include "Files.h"
 #include "editor/Editor.h"
 #include "editor/FileFacts.h"
 #include "editor/FileGuess.h"
+#include "editor/ReadyMades.h"
 
 // Commands for what the game is made of: things by category, their parts, and what people ask each other for
 namespace editor
@@ -38,6 +40,52 @@ namespace editor
             std::for_each(getRoles().begin(), getRoles().end(), [&names](const RoleLabel& label) { names.emplace_back(label.name); });
             CORE_ASSERT(!names.empty());
             return names;
+        }
+
+        std::vector<std::string> listStarts()
+        {
+            std::vector<std::string> names;
+            std::for_each(getReadyMades().begin(), getReadyMades().end(), [&names](const ReadyMade& made) { names.emplace_back(made.name); });
+            CORE_ASSERT(!names.empty());
+            return names;
+        }
+
+        // What there is to make things with
+        core::Data describeStarts()
+        {
+            core::Data list = core::Data::makeList();
+            for (const ReadyMade& made : getReadyMades())
+            {
+                core::Data shown = core::Data::makeGroup();
+                shown.set("name", std::string(made.name));
+                shown.set("help", made.pHelp);
+                shown.set("as", std::string(made.kind));
+                list.add(std::move(shown));
+            }
+            CORE_ASSERT(list.getCount() == getReadyMades().size());
+            return list;
+        }
+
+        core::Data describeBehaviours()
+        {
+            core::Data list = core::Data::makeList();
+            for (const Behaviour& behaviour : listBehaviours())
+            {
+                const objects::ComponentType* pType = objects::findComponentType(behaviour.name);
+                const std::unique_ptr<objects::Component> pOne = pType != nullptr ? pType->make() : nullptr;
+                core::Data values = core::Data::makeGroup();
+                objects::Properties properties;
+                pOne != nullptr ? pOne->visit(properties) : void();
+                std::for_each(properties.getAll().begin(), properties.getAll().end(), [&values](const objects::Property& property) { values.set(property.name, std::string(property.hints.help)); });
+                core::Data shown = core::Data::makeGroup();
+                shown.set("name", behaviour.name);
+                shown.set("help", behaviour.help);
+                shown.set("own", behaviour.isOwn);
+                shown.set("values", std::move(values));
+                list.add(std::move(shown));
+            }
+            CORE_ASSERT(list.getCount() > 0);
+            return list;
         }
 
         core::Data listNames(const std::vector<Part>& parts)
@@ -142,6 +190,7 @@ namespace editor
                 line.file.empty() ? void() : shown.set("file", line.file);
                 line.address.empty() ? void() : shown.set("component", line.address);
                 line.isStandIn ? shown.set("standsIn", true) : void();
+                line.values.getCount() > 0 ? shown.set("values", line.values) : void();
                 lines.add(std::move(shown));
             }
             parts.set(std::string(label.name), std::move(lines));
@@ -243,6 +292,8 @@ namespace editor
                         .arguments = { { "name", "such as Vehicles" }, { "parts", "with commas between them: " + listParts(), false }, { "help", "what goes in it", false }, { "remove", "whether to take it away again", false, Argument::Kind::FLAG } },
                         .canRun = hasProject });
         mCommands.add({ .name = "library undo", .help = "Takes back the last change that was made in the Library or on a card", .run = undo, .canRun = [this]() { return !mLibrary.getUndoName().empty(); } });
+        mCommands.add({ .name = "library starts", .help = "Lists what \"thing new --from\" can start from", .run = [](const core::Data&) -> Outcome { return describeStarts(); }, .canRun = hasProject });
+        mCommands.add({ .name = "library behaviours", .help = "Lists what things can do by themselves, with what each can be set to", .run = [](const core::Data&) -> Outcome { return describeBehaviours(); }, .canRun = hasProject });
         addThingCommands();
         addRequestCommands();
         CORE_ASSERT(mCommands.find("library list") != nullptr);
@@ -343,6 +394,25 @@ namespace editor
         return changed.isOk() ? Outcome(describeThing(*mLibrary.find(changed.getValue()))) : Outcome::failure(changed.getError());
     }
 
+    Outcome Editor::setInThing(const core::Data& given)
+    {
+        const core::Result<const Thing*> thing = mLibrary.findNamed(given.get("name").getText());
+        const std::string what = given.get("what").getText();
+        const std::size_t dot = what.rfind('.');
+        if (!thing.isOk() || dot == std::string::npos || dot == 0 || dot + 1 == what.size())
+        {
+            return Outcome::failure(thing.isOk() ? "say which value of what, such as Door.needs; \"thing show\" lists them" : thing.getError());
+        }
+        const core::Result<objects::Id> line = findLine(*thing.getValue(), what.substr(0, dot));
+        if (!line.isOk())
+        {
+            return Outcome::failure(line.getError());
+        }
+        const Library::Changed changed = mLibrary.set(std::string(thing.getValue()->path), { .component = line.getValue(), .value = what.substr(dot + 1), .to = given.get("to").getText(), .isTyped = true });
+        CORE_ASSERT(changed.isOk() || !changed.getError().empty());
+        return changed.isOk() ? Outcome(describeThing(*mLibrary.find(changed.getValue()))) : Outcome::failure(changed.getError());
+    }
+
     void Editor::addThingCommands()
     {
         const auto hasProject = [this]() { return mpProject != nullptr; };
@@ -364,7 +434,7 @@ namespace editor
         const auto make = [this](const core::Data& given) -> Outcome
         {
             const core::Result<std::vector<std::string>> kinds = readKinds(given.get("as").getText());
-            const Library::Changed made = kinds.isOk() ? mLibrary.make(given.get("name").getText(), kinds.getValue(), given.get("view").getText()) : Library::Changed::failure(kinds.getError());
+            const Library::Changed made = kinds.isOk() ? mLibrary.make(given.get("name").getText(), kinds.getValue(), given.get("view").getText(), given.get("from").getText()) : Library::Changed::failure(kinds.getError());
             if (made.isOk())
             {
                 showCard(made.getValue());
@@ -388,9 +458,9 @@ namespace editor
         mCommands.add({ .name = "thing show", .help = "Says all that something in the Library has, by part, and what it still needs", .run = [withThing](const core::Data& given) { return withThing(given, false); }, .arguments = { THING }, .finish = finishShow, .canRun = hasProject });
         mCommands.add({ .name = "thing open", .help = "Shows something's card", .run = [withThing](const core::Data& given) { return withThing(given, true); }, .arguments = { THING }, .canRun = hasProject });
         mCommands.add({ .name = "thing new",
-                        .help = "Makes something new, which looks like something grey until there's art of it",
+                        .help = "Makes something new, which looks like something plain until there's art of it",
                         .run = make,
-                        .arguments = { { "name", "such as Shopkeeper" }, { "as", "its category, or several with commas between them", false }, { .name = "view", .help = "where it's seen from", .isNeeded = false, .choices = views } },
+                        .arguments = { { "name", "such as Shopkeeper" }, { "as", "its category, or several with commas between them", false }, { .name = "view", .help = "where it's seen from", .isNeeded = false, .choices = views }, { .name = "from", .help = "something that works at once to start from", .isNeeded = false, .choices = listStarts() } },
                         .canRun = hasProject });
         mCommands.add({ .name = "thing sort", .help = "Puts something in another category", .run = sort, .arguments = { THING, { "as", "the category, or several with commas between them" } }, .canRun = hasProject });
         addPartCommands();
@@ -408,13 +478,18 @@ namespace editor
                                        { "part", "one of " + listParts() },
                                        { "what", "a drawing, a model or a sound, from the project or anywhere; the name of an effect such as dust, or of a behaviour; a body (none, still, moves or walks); or yes for controls" },
                                        { "at", "for a sound or an effect: where in a move, such as walk:2,6 for two of its frames", false },
-                                       { "when", "or with what: a move such as jump, a mark such as footstep, or always, start or told", false },
+                                       { "when", "or with what: a move such as jump, a mark such as footstep, an event such as Opened, or always, start or told", false },
                                        { "replaces", "what it takes the place of, such as Sound:2", false },
                                        { "request", "the one it's for", false } },
                         .finish = [this](const core::Data& started) { return finishAdding(started); },
                         .canRun = hasProject });
         mCommands.add({ .name = "thing drop", .help = "Takes a part away from something", .run = [this](const core::Data& given) { return changeLine(given, true); }, .arguments = { THING, { "what", "such as step, or Sound:2" } }, .canRun = hasProject });
-        mCommands.add({ .name = "thing when", .help = "Has a sound or an effect go off with something else", .run = [this](const core::Data& given) { return changeLine(given, false); }, .arguments = { THING, { "what", "such as step, or Sound:2" }, { "when", "a move, a mark, or always, start or told" } }, .canRun = hasProject });
+        mCommands.add({ .name = "thing when", .help = "Has a sound or an effect go off with something else", .run = [this](const core::Data& given) { return changeLine(given, false); }, .arguments = { THING, { "what", "such as step, or Sound:2" }, { "when", "a move, a mark, an event such as Opened, or always, start or told" } }, .canRun = hasProject });
+        mCommands.add({ .name = "thing set",
+                        .help = "Changes what a behaviour of something is set to, or any other part of it that has values",
+                        .run = [this](const core::Data& given) { return setInThing(given); },
+                        .arguments = { THING, { "what", "which value of what, such as Door.needs" }, { "to", "such as key, 1.5, yes, or [\"Hello!\", \"Bye!\"] for a list" } },
+                        .canRun = hasProject });
         CORE_ASSERT(mCommands.find("thing add") != nullptr);
     }
 

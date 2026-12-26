@@ -1,11 +1,15 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <engine/Audio.h>
+#include <objects/World.h>
 
+#include "ValueEditor.h"
 #include "editor/Library.h"
 #include "editor/Window.h"
 
@@ -48,6 +52,8 @@ namespace editor
             std::string what; // As commands have it
             std::string label;
             std::string help{};
+            std::string heading{}; // Of those from here on, if they have one
+            bool isHelpShown = false; // Under it, rather than once it's pointed at
         };
 
         void drawTop(const Thing& thing);
@@ -59,11 +65,22 @@ namespace editor
         static void drawAbout(const ThingLine& line, bool isBesideName);
         // When a sound or an effect goes off, to change
         void drawWhen(const Thing& thing, const ThingLine& line);
+        // Each of the moments there are for that, as it's shown and as commands have it
+        std::vector<std::pair<std::string, std::string>> listMoments(const Thing& thing);
+        // What it's set to, to change right there
+        void drawBehaviour(const Thing& thing, const ThingLine& line);
+        void drawSettings(const Thing& thing, const ThingLine& line, objects::Object& component);
+        void keepSetting(const std::string& path, const Library::Setting& setting);
+        static void write(const objects::Property& property, const ValueEditor::Answer& answer);
+        // All of it as it is now, to read and set its values, or null for a file that isn't part of anything yet
+        objects::GameObject* findShown(const Thing& thing);
         void drawRequests(const Thing& thing, const PartLabel& label);
         // What can be done about a part by whoever sees to it
         void drawButtons(const Thing& thing, const PartLabel& label);
         void drawBottom(const Thing& thing);
         void drawPicker();
+        // Whether it was clicked
+        [[nodiscard]] bool drawOption(const Option& option);
         std::vector<Option> listOptions(Part part);
         std::vector<Option> listFiles(bool isSound);
         // By the names that the project's settings have for them, such as "sounds"
@@ -83,5 +100,10 @@ namespace editor
         std::vector<std::function<void()>> mLater;
         engine::AudioManager mAudio; // To hear a sound right here
         std::string mHeard;
+        ValueEditor mValues;
+        std::unique_ptr<objects::World> mpShown;
+        std::string mShownPath;
+        int mShownVersion = -1; // Of the Library
+        bool mIsChanged = false; // Something is being dragged, and isn't in the file yet
     };
 }

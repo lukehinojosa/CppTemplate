@@ -11,7 +11,12 @@
 #include <objects/Actions.h>
 #include <objects/Body.h>
 #include <objects/Character.h>
+#include <objects/Checkpoint.h>
 #include <objects/Effect.h>
+#include <objects/Goal.h>
+#include <objects/HandChange.h>
+#include <objects/Health.h>
+#include <objects/Pickup.h>
 #include <objects/Link.h>
 #include <objects/Model.h>
 #include <objects/MoveNames.h>
@@ -146,6 +151,15 @@ namespace editor
             return text;
         }
 
+        core::Data readValues(Component& component)
+        {
+            const objects::Properties values = objects::listValues(component);
+            core::Data all = core::Data::makeGroup();
+            std::for_each(values.getAll().begin(), values.getAll().end(), [&all](const objects::Property& property) { property.name != "on" ? all.set(property.name, property.read()) : void(); });
+            CORE_ASSERT(all.isGroup());
+            return all;
+        }
+
         // What's on one object, with each line's names filled in
         class Lister
         {
@@ -211,13 +225,13 @@ namespace editor
                     const std::string to = pTarget != nullptr && pTarget != &object ? pTarget->getName() + ": " : std::string();
                     add(object, component, address, { .part = part, .name = pLink->event.empty() ? "An event" : makeLabel(pLink->event), .about = to + labelAction(pLink->does) });
                 }
-                else if (const objects::Walker* pWalker = component.as<objects::Walker>())
+                else if (objects::Walker* pWalker = component.as<objects::Walker>())
                 {
                     addWalker(object, *pWalker, address);
                 }
                 else if (type != objects::StandIn::TYPE)
                 {
-                    add(object, component, address, { .part = part, .name = makeLabel(type), .about = describeValues(component) });
+                    add(object, component, address, { .part = part, .name = makeLabel(type), .about = describeValues(component), .values = readValues(component) });
                 }
             }
 
@@ -242,21 +256,21 @@ namespace editor
                 if (const objects::Sound* pSound = component.as<objects::Sound>())
                 {
                     const bool isFile = pSound->file.find('.') != std::string::npos;
-                    const std::string about = !pSound->when.empty() ? describeWhen(pSound->when) : !pSound->playsAtStart ? "When it's told to" : pSound->loops ? "All the time" : "Once, when it appears";
-                    add(object, component, address, { .part = Part::SOUNDS, .name = pSound->file.empty() ? "No sound yet" : isFile ? getStem(pSound->file) : pSound->file, .about = about, .file = isFile ? pSound->file : std::string() });
+                    const std::string when = !pSound->when.empty() ? pSound->when : !pSound->playsAtStart ? WHEN_TOLD : pSound->loops ? ALWAYS : AT_START;
+                    add(object, component, address, { .part = Part::SOUNDS, .name = pSound->file.empty() ? "No sound yet" : isFile ? getStem(pSound->file) : pSound->file, .about = describeWhen(when), .file = isFile ? pSound->file : std::string(), .when = when });
                     return;
                 }
                 const objects::Effect* pEffect = component.as<objects::Effect>();
-                const std::string about = pEffect == nullptr ? std::string() : !pEffect->when.empty() ? describeWhen(pEffect->when) : pEffect->playsAtStart ? "All the time" : "When it's told to";
-                add(object, component, address, { .part = Part::EFFECTS, .name = pEffect != nullptr ? startLarge(pEffect->effect.empty() ? "effect" : pEffect->effect) : "Light", .about = about });
+                const std::string when = pEffect == nullptr ? std::string() : !pEffect->when.empty() ? pEffect->when : pEffect->playsAtStart ? ALWAYS : WHEN_TOLD;
+                add(object, component, address, { .part = Part::EFFECTS, .name = pEffect != nullptr ? startLarge(pEffect->effect.empty() ? "effect" : pEffect->effect) : "Light", .about = when.empty() ? "" : describeWhen(when), .when = when });
                 CORE_ASSERT(!mLines.empty());
             }
 
-            void addWalker(const GameObject& object, const objects::Walker& walker, const std::string& address)
+            void addWalker(const GameObject& object, objects::Walker& walker, const std::string& address)
             {
                 const objects::Character* pCharacter = object.get<objects::Character>();
                 const bool isAbove = pCharacter != nullptr && pCharacter->seenFrom == objects::SeenFrom::ABOVE;
-                add(object, walker, address, { .part = Part::BEHAVIOURS, .name = isAbove ? "Walks and runs" : "Walks, runs and jumps", .about = writeNumber(walker.walkSpeed) + " m a second" });
+                add(object, walker, address, { .part = Part::BEHAVIOURS, .name = isAbove ? "Walks and runs" : "Walks, runs and jumps", .about = writeNumber(walker.walkSpeed) + " m a second", .values = readValues(walker) });
                 if (!walker.isListening)
                 {
                     return;
@@ -515,27 +529,71 @@ namespace editor
         return lines;
     }
 
-    std::vector<std::string> listBehaviours()
+    std::vector<Behaviour> listBehaviours()
     {
-        constexpr std::array<std::string_view, 7> OTHERS = { "Camera", "StandIn", "InHand", "LookRound", "Theme", "Language", "Canvases" };
-        std::vector<std::string> names;
+        constexpr std::array<std::string_view, 8> OTHERS = { "Camera", "StandIn", "InHand", "LookRound", "Theme", "Language", "Canvases", "Level" };
+        std::vector<Behaviour> all;
         for (const objects::ComponentType& type : objects::getComponentTypes())
         {
             const bool isSorted = std::any_of(SORTED.begin(), SORTED.end(), [&type](const Sorted& each) { return each.type == type.name; });
             if (!isSorted && std::find(OTHERS.begin(), OTHERS.end(), type.name) == OTHERS.end())
             {
-                names.push_back(type.name);
+                all.push_back({ .name = type.name, .label = makeLabel(type.name), .help = type.help, .isOwn = !type.isUsual });
             }
         }
-        std::sort(names.begin(), names.end());
-        CORE_ASSERT(std::find(names.begin(), names.end(), objects::Walker::TYPE) != names.end());
-        return names;
+        const auto isBefore = [](const Behaviour& one, const Behaviour& other) { return one.isOwn != other.isOwn ? other.isOwn : one.name < other.name; };
+        std::sort(all.begin(), all.end(), isBefore);
+        CORE_ASSERT(std::any_of(all.begin(), all.end(), [](const Behaviour& each) { return each.name == objects::Walker::TYPE; }));
+        return all;
+    }
+
+    bool isWalkedInto(const std::vector<ThingLine>& lines)
+    {
+        constexpr std::array<std::string_view, 4> KINDS = { objects::Pickup::TYPE, objects::Checkpoint::TYPE, objects::Goal::TYPE, objects::Harm::TYPE };
+        CORE_ASSERT(lines.size() < 100000);
+        return std::any_of(lines.begin(), lines.end(), [&KINDS](const ThingLine& line) { return std::find(KINDS.begin(), KINDS.end(), line.address) != KINDS.end(); });
+    }
+
+    std::string describeBehaviour(const std::string& type)
+    {
+        const std::string name = type.substr(0, type.find(':'));
+        const objects::ComponentType* pType = objects::findComponentType(name);
+        CORE_ASSERT(name.size() <= type.size());
+        return pType != nullptr ? pType->help : std::string();
     }
 
     std::string describeWhen(const std::string& when)
     {
+        struct Moment
+        {
+            std::string_view name;
+            const char* pText;
+        };
+        constexpr std::array<Moment, 20> KNOWN = { {
+            { ALWAYS, "All the time" },
+            { AT_START, "Once, when it appears" },
+            { WHEN_TOLD, "When it's told to" },
+            { "footstep", "At each footstep" },
+            { "land", "On landing" },
+            { "PickedUp", "When it's picked up" },
+            { "Opened", "When it opens" },
+            { "Closed", "When it shuts" },
+            { "Refused", "When someone hasn't got what it needs" },
+            { "Hurt", "When it's hurt" },
+            { "Healed", "When it gets better" },
+            { "Died", "When it has no health left" },
+            { "Noticed", "When it goes after someone" },
+            { "LostSight", "When it loses sight of them" },
+            { "Said", "With each line they say" },
+            { "Agreed", "When they get what they wanted" },
+            { "Remembered", "When someone comes by" },
+            { "Won", "When the level is won" },
+            { "Knocked", "When something bumps into it" },
+            { "Clicked", "When it's clicked" },
+        } };
+        const auto it = std::find_if(KNOWN.begin(), KNOWN.end(), [&when](const Moment& moment) { return isSame(moment.name, when); });
         CORE_ASSERT(!when.empty());
-        return when == "footstep" ? "At each footstep" : when == "land" ? "On landing" : "With \"" + when + "\"";
+        return it != KNOWN.end() ? it->pText : "With \"" + when + "\"";
     }
 
     std::string startLarge(const std::string& text)

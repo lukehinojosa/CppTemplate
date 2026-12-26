@@ -92,8 +92,8 @@ namespace editor
         [[nodiscard]] core::Result<const Thing*> findNamed(const std::string& name) const;
         const Requests& getRequests() const { return mRequests; }
 
-        // One that looks like something grey, in the folder for its category
-        [[nodiscard]] Changed make(const std::string& name, const std::vector<std::string>& kinds, const std::string& view);
+        // One that looks like something grey, in the folder for its category. From one of the ready-mades it does something too.
+        [[nodiscard]] Changed make(const std::string& name, const std::vector<std::string>& kinds, const std::string& view, const std::string& from = {});
         [[nodiscard]] Outcome sort(const std::string& path, const std::vector<std::string>& kinds);
 
         struct Addition
@@ -109,6 +109,18 @@ namespace editor
         [[nodiscard]] Changed add(const std::string& path, const Addition& addition);
         [[nodiscard]] Changed setWhen(const std::string& path, objects::Id component, const std::string& when);
         [[nodiscard]] Changed drop(const std::string& path, objects::Id component);
+
+        // One of the values of one of its components
+        struct Setting
+        {
+            objects::Id component{};
+            std::string value{}; // Its name
+            core::Data to{};
+            bool isTyped = false; // Text that still has to be made sense of
+        };
+        [[nodiscard]] Changed set(const std::string& path, const Setting& setting);
+        // Puts all that it is in an empty world
+        [[nodiscard]] Outcome fill(objects::World& world, const Thing& thing) const;
 
         // Gives its Id
         [[nodiscard]] core::Result<std::string> ask(const Request& request) { return noteAsked(mRequests.add(request)); }

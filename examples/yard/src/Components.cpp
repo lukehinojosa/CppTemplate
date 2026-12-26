@@ -12,27 +12,6 @@
 
 namespace
 {
-    // Turns its object, and so everything inside it
-    class Spinner : public objects::Component
-    {
-    public:
-        static constexpr const char* TYPE = "Spinner";
-
-        void visit(objects::Properties& values) override
-        {
-            values("speed", mSpeed, { .help = "How far it turns each second, about x, y and z", .unit = "degrees" });
-        }
-
-        void onFixedUpdate(float dt) override
-        {
-            CORE_ASSERT(dt > 0.0f);
-            getObject().setAngles(getObject().getAngles() + mSpeed * dt);
-        }
-
-    private:
-        engine::Vector3 mSpeed = { 0.0f, 45.0f, 0.0f };
-    };
-
     // Drops one more of a prefab every so often, and whenever it's told to. The oldest go once there are too many.
     class Dropper : public objects::Component
     {
@@ -138,7 +117,6 @@ namespace
         int mTouching = 0;
     };
 
-    const objects::AddComponent<Spinner> SPINNER;
     const objects::AddComponent<Dropper> DROPPER;
     const objects::AddComponent<Pad> PAD;
 }

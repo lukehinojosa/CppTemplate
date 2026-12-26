@@ -63,7 +63,14 @@ namespace editor
             objects::Body& solid = ground.add<objects::Body>();
             solid.kind = objects::Body::Kind::STILL;
             solid.seenFrom = objects::SeenFrom::SIDE;
-            CORE_ASSERT(world.getCount() == 2);
+            objects::GameObject& sun = world.add("Sun");
+            sun.setPosition({ 0.0f, 6.0f, 8.0f }); // From where it's seen, so nothing is dark on that side
+            sun.setAngles({ -25.0f, -20.0f, 0.0f });
+            objects::Light& light = sun.add<objects::Light>();
+            light.kind = objects::Light::Kind::SUN;
+            light.intensity = 0.9f;
+            light.castsShadows = false;
+            CORE_ASSERT(world.getCount() == 3);
         }
     }
 

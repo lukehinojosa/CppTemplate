@@ -17,6 +17,7 @@
 #include "Text.h"
 #include "editor/Editor.h"
 #include "editor/FileGuess.h"
+#include "editor/ReadyMades.h"
 
 namespace editor
 {
@@ -332,17 +333,23 @@ namespace editor
         }
         ImGui::IsWindowAppearing() ? ImGui::SetKeyboardFocusHere() : void();
         ImGui::SetNextItemWidth(260.0f);
-        const bool isEntered = ImGui::InputTextWithHint("##name", "Its name, such as Shopkeeper", &mNewName, ImGuiInputTextFlags_EnterReturnsTrue);
-        ImGui::TextDisabled("What is it?");
-        const std::vector<Category> categories = getEditor().getLibrary().getCategories();
-        for (std::size_t i = 0; i < categories.size(); i++)
+        const ReadyMade* pFrom = findReadyMade(mNewFrom);
+        const std::string hint = pFrom != nullptr ? "Its name, or " + std::string(pFrom->pLabel) : "Its name, such as Shopkeeper";
+        const bool isEntered = ImGui::InputTextWithHint("##name", hint.c_str(), &mNewName, ImGuiInputTextFlags_EnterReturnsTrue);
+        drawStarts();
+        if (mNewFrom.empty())
         {
-            i % 3 != 0 ? ImGui::SameLine(0.0f, 5.0f) : void();
-            if (drawToggle(categories[i].label.c_str(), mNewKinds.front() == categories[i].name))
+            ImGui::TextDisabled("What is it?");
+            const std::vector<Category> categories = getEditor().getLibrary().getCategories();
+            for (std::size_t i = 0; i < categories.size(); i++)
             {
-                mNewKinds = { categories[i].name };
+                i % 3 != 0 ? ImGui::SameLine(0.0f, 5.0f) : void();
+                if (drawToggle(categories[i].label.c_str(), mNewKinds.front() == categories[i].name))
+                {
+                    mNewKinds = { categories[i].name };
+                }
+                ImGui::SetItemTooltip("%s", categories[i].help.c_str());
             }
-            ImGui::SetItemTooltip("%s", categories[i].help.c_str());
         }
         ImGui::TextDisabled("Where will it be seen?");
         for (std::size_t i = 0; i < getFileViews().size(); i++)
@@ -357,15 +364,44 @@ namespace editor
         }
         CORE_ASSERT(!mNewKinds.empty());
         ImGui::Spacing();
-        ImGui::BeginDisabled(!ProjectFiles::isNameFine(mNewName));
-        if (ImGui::Button("Make It") || (isEntered && ProjectFiles::isNameFine(mNewName)))
+        const std::string name = mNewName.empty() && pFrom != nullptr ? pFrom->pLabel : mNewName;
+        ImGui::BeginDisabled(!ProjectFiles::isNameFine(name));
+        if (ImGui::Button("Make It") || (isEntered && ProjectFiles::isNameFine(name)))
         {
-            useLater("thing new", { { "name", mNewName }, { "as", mNewKinds.front() }, { "view", mNewView } });
+            useLater("thing new", { { "name", name }, { "as", pFrom != nullptr ? "" : mNewKinds.front() }, { "view", mNewView }, { "from", mNewFrom } });
+            mNewFrom.clear();
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndDisabled();
         ImGui::EndPopup();
         CORE_ASSERT(!mNewView.empty());
+    }
+
+    void LibraryWindow::drawStarts()
+    {
+        constexpr std::size_t IN_A_ROW = 4;
+        const std::span<const ReadyMade> all = getReadyMades();
+        ImGui::TextDisabled("Start from something that works");
+        if (drawToggle("Nothing", mNewFrom.empty()))
+        {
+            mNewFrom.clear();
+        }
+        ImGui::SetItemTooltip("Something plain, to add to");
+        for (std::size_t i = 0; i < all.size(); i++)
+        {
+            (i + 1) % IN_A_ROW != 0 ? ImGui::SameLine(0.0f, 5.0f) : void();
+            if (drawToggle(all[i].pLabel, mNewFrom == all[i].name))
+            {
+                mNewFrom = std::string(all[i].name);
+            }
+            ImGui::SetItemTooltip("%s", all[i].pHelp);
+        }
+        const ReadyMade* pFrom = findReadyMade(mNewFrom);
+        CORE_ASSERT(mNewFrom.empty() || pFrom != nullptr);
+        if (pFrom != nullptr)
+        {
+            ImGui::TextDisabled("%s. It's plain until there's art of it.", pFrom->pHelp);
+        }
     }
 
     void LibraryWindow::drawCards()

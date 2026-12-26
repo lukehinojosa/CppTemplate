@@ -447,6 +447,10 @@ namespace objects
 
     std::vector<std::string> Link::suggestAgainst() const
     {
+        if ((event == ControlPressed::TYPE || event == ControlReleased::TYPE) && onlyIf == "control" && hasObject())
+        {
+            return getWorld().listControls();
+        }
         const std::vector<Property> carried = !event.empty() ? listCarried(event) : std::vector<Property>();
         const auto it = std::find_if(carried.begin(), carried.end(), [this](const Property& value) { return value.name == onlyIf; });
         CORE_ASSERT(it == carried.end() || !it->name.empty());

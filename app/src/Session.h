@@ -12,11 +12,11 @@ constexpr const char* MENU_MOTION = "menu_motion";
 // reference to each scene that needs it when adding the scene.
 struct Session
 {
-    Session(engine::AudioManager& audio, engine::Settings& playersSettings) : settings(playersSettings), sounds(audio) {}
+    Session(engine::AudioManager& audio, engine::Settings& playersSettings, engine::Bindings& controls) : settings(playersSettings), bindings(controls), sounds(audio) {}
 
     engine::Settings& settings; // What the player has chosen, which is saved by itself
+    engine::Bindings& bindings; // Which keys and buttons do what, from controls in config/game.yaml
     engine::SoundBank sounds; // Mixed by config/sounds.yaml
-    engine::Bindings bindings; // Changed by controls in config/game.yaml
 
     ui::Theme theme; // How menus look, from config/theme.yaml
 

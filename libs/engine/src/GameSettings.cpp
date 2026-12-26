@@ -130,6 +130,8 @@ namespace engine
         platform::setGameName(mConfig.maker, mConfig.title);
         mSettings.open(mConfig.keepsSettings ? makeFileName(mConfig.title) + "_settings.json" : std::string());
         mSavedValues.open(mConfig.keepsSettings ? mConfig.title : std::string());
+        mBindings = mConfig.controls;
+        mBindings.remember(mSettings);
         if (!mIsHosted)
         {
             platform::setBeforeHide([this]() { saveChanges(); });

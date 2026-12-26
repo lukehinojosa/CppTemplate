@@ -25,6 +25,7 @@ namespace engine
     class Game;
     class Gizmos;
     class Headset;
+    class Bindings;
     class InputSystem;
     class Loader;
     class SavedValues;
@@ -145,6 +146,7 @@ namespace engine
         View getWholeView() const;
         ViewList getDrawnViews() const;
         InputSystem& getInput() const;
+        Bindings& getBindings() const;
         Headset& getHeadset() const;
         AudioManager& getAudio() const;
         Gizmos& getGizmos() const;

@@ -4,7 +4,6 @@
 #include <string>
 
 #include <engine/Animator.h>
-#include <engine/Bindings.h>
 #include <engine/Camera.h>
 #include <engine/Feet.h>
 #include <engine/FollowCamera.h>
@@ -41,11 +40,9 @@ public:
     engine::Vector3 getFeet() const;
     engine::Vector3 getMiddle() const;
     engine::Vector3 getForward() const { return mFollow.getForward(); }
-    const engine::Bindings& getBindings() const { return mBindings; }
     [[nodiscard]] bool isUsingTouch() const { return mTouchControls.isVisible(); }
-    // This frame, by key, button or touch
-    [[nodiscard]] bool hasAskedForGizmos() const;
-    [[nodiscard]] bool hasAskedToStartAgain() const;
+    // One of the controls in config/playground.yaml, in this frame, by key, button or touch
+    [[nodiscard]] bool hasPressed(const char* pControl) const;
     // For what the physics is asked
     cyclone::QueryFilter getOthers() const { return { .pIgnore = getCharacter().getRigidBody() }; }
 
@@ -81,7 +78,6 @@ private:
     float mThrowSpeed = 16.0f;
     objects::Reference<objects::Camera> mCamera;
 
-    engine::Bindings mBindings;
     engine::TouchControls mTouchControls;
     int mJumpButton = 0;
     int mThrowButton = 0;
@@ -104,5 +100,4 @@ private:
     bool mIsSeen = true;
     bool mIsInHeadset = false;
     bool mHasTurned = false;
-    bool mWasTriggerDown = false;
 };

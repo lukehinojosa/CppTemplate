@@ -12,23 +12,21 @@
 using engine::Key;
 using engine::PadButton;
 
-Game::Game(engine::GameConfig config) : engine::Game(std::move(config)), mSession(getAudio(), getSettings())
+Game::Game(engine::GameConfig config) : engine::Game(std::move(config)), mSession(getAudio(), getSettings(), getBindings())
 {
 }
 
 void Game::onInit()
 {
-    engine::Bindings& bindings = mSession.bindings;
+    engine::Bindings& bindings = getBindings(); // For when game.yaml doesn't have them
     bindings.bind("drop", { Key::SPACE }, { PadButton::FACE_DOWN });
     bindings.bind("reset", { Key::R }, { PadButton::BACK });
     bindings.bind("pause", { Key::ESCAPE, Key::P }, { PadButton::START });
     core::Config settings;
     if (!settings.load(core::Config::findFile("game.yaml", "GAME_CONFIG")))
     {
-        engine::logWarning("No game.yaml, so every control is at its default");
+        engine::logWarning("No game.yaml, so everything is at its default");
     }
-    bindings.load(settings);
-    bindings.remember(getSettings());
     getSettings().addSwitch(MENU_MOTION, true);
 
     if (!mSession.theme.open(settings.get<std::string>("menus.theme", "theme.yaml")))

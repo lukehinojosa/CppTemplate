@@ -6,3 +6,11 @@ graphics:
 
 vr:
   enabled: true # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)
+
+# What the player can do, and the keys and controller buttons it's on, with commas between them. Links in the scene go by
+# these names.
+controls:
+  keyboard:
+    drop: "Space"
+  gamepad:
+    drop: "A"

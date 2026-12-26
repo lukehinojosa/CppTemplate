@@ -418,6 +418,7 @@ namespace objects
         CORE_ASSERT(!isMenuOpen || !engine::isMouseLocked());
         InputFrame pressed;
         pressed.presses = pInput->getPresses();
+        pressed.pBindings = mServices.pBindings;
         pressed.isHeld = [pInput](const engine::Press& press) { return pInput->isHeld(press); };
         pressed.isTaken = wasMenuOpen || isMenuOpen || isCovered() || engine::isTyping(); // Before as well, or the game would hear what closed it
         for (int pad = 0; pad < engine::InputSystem::NUM_PADS; pad++)

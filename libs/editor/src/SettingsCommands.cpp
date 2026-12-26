@@ -4,6 +4,7 @@
 #include <utility>
 
 #include <core/Assert.h>
+#include <engine/StartSettings.h>
 
 #include "Files.h"
 #include "Text.h"
@@ -144,7 +145,14 @@ namespace editor
             const std::string key = given.get("name").getText();
             const ProjectSettings::Outcome removed = mSettings.remove(mSettings.findFileWith(key), key);
             mShownVersion = -1;
-            return removed.isOk() ? Outcome(core::Data(key + " is at its default")) : Outcome::failure(removed.getError());
+            return removed.isOk() ? Outcome(core::Data(key + (engine::findStartSetting(key) != nullptr ? " is at its default" : " is gone"))) : Outcome::failure(removed.getError());
+        };
+        const auto addControl = [this](const core::Data& given) -> Outcome
+        {
+            const std::string control = given.get("name").getText();
+            const ProjectSettings::Outcome added = mSettings.addControl(control);
+            mShownVersion = -1;
+            return added.isOk() ? Outcome(core::Data(control)) : Outcome::failure(added.getError());
         };
         const Argument name = { "name", "with its section, such as window.width, or project.version" };
         const Argument file = { "file", "which one in the config folder, or the first that has it unless given", false };
@@ -162,6 +170,11 @@ namespace editor
                         .help = "Takes one out of the file, so it goes back to its default",
                         .run = remove,
                         .arguments = { name },
+                        .canRun = isOpen });
+        mCommands.add({ .name = "settings addControl",
+                        .help = "Adds something the player can do, such as open_door. Put it on keys and buttons with settings set controls.keyboard.open_door E and controls.gamepad.open_door X.",
+                        .run = addControl,
+                        .arguments = { { "name", "what links and the game's code call it" } },
                         .canRun = isOpen });
         CORE_ASSERT(mCommands.find("settings list") != nullptr);
         CORE_ASSERT(mCommands.find("settings set") != nullptr);

@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include <engine/Bindings.h>
 #include <objects/Property.h>
 
 #include "Projects.h"
@@ -26,6 +27,7 @@ namespace editor
             std::string help{};
             bool isKnown = false; // One of those every game understands
             bool canGo = false; // Back to its default, by taking it out of the file
+            bool isControl = false; // Which keys or buttons one of the game's controls is on
         };
         using Outcome = core::Result<bool>;
 
@@ -40,6 +42,11 @@ namespace editor
         std::vector<Value> getValues(const std::string& file) const;
         // Those that could be added to it
         std::vector<Value> getMissing(const std::string& file) const;
+
+        // The game's, as the first file has them
+        engine::Bindings& getControls() { return mControls; }
+        // Adds one that isn't on anything yet, called something such as "open_door"
+        Outcome addControl(const std::string& name);
 
         // Of one that's there, or one of those
         Outcome set(const std::string& file, const std::string& key, const core::Data& value);
@@ -64,11 +71,13 @@ namespace editor
         const File* find(const std::string& name) const;
         [[nodiscard]] bool isMain(const std::string& name) const { return !mFiles.empty() && name == mFiles.front().name; }
         Outcome save(File& file);
+        void readControls();
 
         std::string mFolder; // The project's config folder
         std::string mTarget;
         std::vector<File> mFiles;
         std::vector<std::string> mNames;
+        engine::Bindings mControls;
         float mSinceLooked = 0.0f;
     };
 }

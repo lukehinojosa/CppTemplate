@@ -107,6 +107,8 @@ namespace objects
     {
         const Link nobody; // As a list has to be somebody's
         Events events(nobody);
+        events.tells<ControlPressed>("One of the game's controls goes down, such as jump, whichever key or button the player has it on");
+        events.tells<ControlReleased>("One of the game's controls comes up");
         events.tells<KeyPressed>("A key goes down");
         events.tells<KeyReleased>("A key comes up");
         events.tells<MousePressed>("A button of the mouse goes down");
@@ -121,7 +123,7 @@ namespace objects
 
     bool isInputEvent(std::string_view name)
     {
-        constexpr std::array<std::string_view, 8> ALL = { KeyPressed::TYPE, KeyReleased::TYPE, MousePressed::TYPE, MouseReleased::TYPE, GamepadPressed::TYPE, GamepadReleased::TYPE, GamepadConnected::TYPE, GamepadDisconnected::TYPE };
+        constexpr std::array<std::string_view, 10> ALL = { ControlPressed::TYPE, ControlReleased::TYPE, KeyPressed::TYPE, KeyReleased::TYPE, MousePressed::TYPE, MouseReleased::TYPE, GamepadPressed::TYPE, GamepadReleased::TYPE, GamepadConnected::TYPE, GamepadDisconnected::TYPE };
         return std::find(ALL.begin(), ALL.end(), name) != ALL.end();
     }
 
@@ -157,6 +159,65 @@ namespace objects
             tell(GamepadReleased{ press.padButton, press.pad });
             break;
         }
+    }
+
+    void World::holdControl(const std::string& control, const engine::Press& press, bool isTaken)
+    {
+        CORE_ASSERT(!control.empty());
+        const auto isIt = [&control, &press](const HeldControl& held) { return held.control == control && held.press.pad == press.pad; };
+        const bool isTold = std::any_of(mHeldControls.begin(), mHeldControls.end(), [&isIt](const HeldControl& held) { return held.isTold && isIt(held); });
+        mHeldControls.push_back({ .control = control, .press = press, .isTold = !isTaken });
+        if (!isTold && !isTaken)
+        {
+            tell(ControlPressed{ control, press.pad });
+        }
+        CORE_ASSERT(mpGlobal == nullptr);
+    }
+
+    void World::releaseControls(const std::function<bool(const HeldControl&)>& isUp)
+    {
+        CORE_ASSERT(isUp != nullptr);
+        std::vector<HeldControl> up;
+        std::vector<HeldControl> down;
+        for (HeldControl& held : mHeldControls)
+        {
+            (isUp(held) ? up : down).push_back(std::move(held));
+        }
+        mHeldControls = down;
+        CORE_ASSERT(mpGlobal == nullptr);
+        for (std::size_t i = 0; i < up.size(); i++)
+        {
+            const HeldControl& gone = up[i];
+            const auto isSame = [&gone](const HeldControl& held) { return held.isTold && held.control == gone.control && held.press.pad == gone.press.pad; };
+            const bool isLast = std::none_of(down.begin(), down.end(), isSame) && std::none_of(up.begin() + (std::ptrdiff_t)i + 1, up.end(), isSame);
+            if (gone.isTold && isLast)
+            {
+                tell(ControlReleased{ gone.control, gone.press.pad });
+            }
+        }
+    }
+
+    void World::tellOtherControls(const InputFrame& input)
+    {
+        const std::vector<std::string> now = input.pBindings != nullptr ? input.pBindings->getHeld() : std::vector<std::string>();
+        const auto isOther = [](const HeldControl& held) { return held.press.kind == engine::Press::Kind::KEY && held.press.key == engine::Key::NONE; };
+        CORE_ASSERT(mpGlobal == nullptr);
+        releaseControls([&now, &isOther](const HeldControl& held) { return isOther(held) && std::find(now.begin(), now.end(), held.control) == now.end(); });
+        for (const std::string& control : now)
+        {
+            CORE_ASSERT(!control.empty());
+            if (std::none_of(mHeldControls.begin(), mHeldControls.end(), [&control, &isOther](const HeldControl& held) { return isOther(held) && held.control == control; }))
+            {
+                holdControl(control, engine::Press{}, input.isTaken);
+            }
+        }
+    }
+
+    std::vector<std::string> World::listControls() const
+    {
+        const engine::Bindings* pBindings = mServices.pBindings;
+        CORE_ASSERT(pBindings == nullptr || pBindings->getVersion() >= 0);
+        return pBindings != nullptr ? pBindings->getActions() : std::vector<std::string>();
     }
 
     void World::tellGamepads(const std::vector<int>& gamepads)
@@ -200,6 +261,7 @@ namespace objects
             else
             {
                 tellRelease(press);
+                releaseControls([&press](const HeldControl& held) { return isSame(held.press, press); });
             }
         }
         for (const engine::Press& press : input.presses)
@@ -208,7 +270,12 @@ namespace objects
             {
                 mHeld.push_back(press);
                 tellPress(press);
+                for (const std::string& control : input.pBindings != nullptr ? input.pBindings->findActions(press) : std::vector<std::string>())
+                {
+                    holdControl(control, press, false);
+                }
             }
         }
+        tellOtherControls(input);
     }
 }

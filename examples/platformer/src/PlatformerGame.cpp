@@ -16,7 +16,7 @@
 using engine::Key;
 using engine::PadButton;
 
-PlatformerGame::PlatformerGame(engine::GameConfig config) : engine::Game(std::move(config)), mSession(getAudio())
+PlatformerGame::PlatformerGame(engine::GameConfig config) : engine::Game(std::move(config)), mSession(getAudio(), getBindings())
 {
 }
 

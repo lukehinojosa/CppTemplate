@@ -186,6 +186,31 @@ TEST_CASE("Changed controls are remembered, and the rest can still change with t
     CHECK_FALSE(settings.getExtra("controls").get("keyboard").has("run"));
 }
 
+TEST_CASE("Controls bound after the player's changes were read still get them")
+{
+    Settings settings;
+    engine::Bindings before;
+    bindAll(before);
+    before.remember(settings);
+    before.change("run", Key::MOUSE_LEFT);
+
+    engine::Bindings bindings;
+    bindings.remember(settings);
+    bindings.bind("run", { Key::R });
+    CHECK(getKeys(bindings, "run") == std::vector<Key>{ Key::MOUSE_LEFT });
+    CHECK_FALSE(bindings.isUsual("run"));
+    bindings.reset("run");
+    CHECK(getKeys(bindings, "run") == std::vector<Key>{ Key::R });
+
+    const engine::InputSystem input;
+    bindings.setHeld("run", true);
+    CHECK(bindings.isPressed(input, "run"));
+    bindings.setHeld("run", true);
+    CHECK_FALSE(bindings.isPressed(input, "run"));
+    CHECK(bindings.isDown(input, "run"));
+    CHECK(bindings.getHeld() == std::vector<std::string>{ "run" });
+}
+
 TEST_CASE("Waiting for a control ends by itself, and nothing counts as pressed meanwhile")
 {
     engine::Bindings bindings;

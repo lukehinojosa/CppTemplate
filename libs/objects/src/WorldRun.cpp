@@ -38,6 +38,7 @@ namespace objects
         mStarts++;
         mPlayedSeconds = 0.0;
         mHeld.clear();
+        mHeldControls.clear();
         mGamepads.clear();
     }
 

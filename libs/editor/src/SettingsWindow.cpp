@@ -238,10 +238,10 @@ namespace editor
         const bool isChanging = mChanged == value.key;
         const Property property = { .name = value.key, .kind = value.kind, .hints = value.hints, .read = [this, &value, isChanging]() { return isChanging ? mPending : value.value; } };
         ImGui::PushID(value.key.c_str());
-        drawLabel(nameSetting(name), value.key + (value.help.empty() ? "" : "\n\n" + value.help) + (value.canGo ? "\n\nRight click to put it back to its default" : ""));
+        drawLabel(nameSetting(name), value.key + (value.help.empty() ? "" : "\n\n" + value.help) + (value.isControl && value.canGo ? "\n\nRight click to take it out" : value.canGo ? "\n\nRight click to put it back to its default" : ""));
         if (value.canGo && ImGui::BeginPopupContextItem("##menu"))
         {
-            if (ImGui::MenuItem("Back to its default"))
+            if (ImGui::MenuItem(value.isControl ? "Take it out" : "Back to its default"))
             {
                 core::Data given = core::Data::makeGroup();
                 given.set("name", value.key);
@@ -279,7 +279,7 @@ namespace editor
             ImGui::SetKeyboardFocusHere();
         }
         ImGui::SetNextItemWidth(width * 1.5f);
-        ImGui::InputTextWithHint("##search", ICON_FA_MAGNIFYING_GLASS "  Search", &mSearchToAdd);
+        ImGui::InputTextWithHint("##search", ICON_FA_MAGNIFYING_GLASS "  Search, or name a new control", &mSearchToAdd);
         for (const ProjectSettings::Value& value : missing)
         {
             const bool isWanted = hasText(value.key, mSearchToAdd) || hasText(value.help, mSearchToAdd);
@@ -294,6 +294,13 @@ namespace editor
             {
                 ImGui::SetItemTooltip("%s", value.help.c_str());
             }
+        }
+        const std::string control = "Add a control called \"" + mSearchToAdd + "\"";
+        if (!mSearchToAdd.empty() && mFile == getEditor().getSettings().getFiles().front() && ImGui::Selectable(control.c_str()))
+        {
+            core::Data given = core::Data::makeGroup();
+            given.set("name", mSearchToAdd);
+            getEditor().use("settings addControl", given);
         }
         ImGui::EndPopup();
         CORE_ASSERT(width > 0.0f);

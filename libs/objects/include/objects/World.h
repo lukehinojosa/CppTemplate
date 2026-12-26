@@ -27,6 +27,7 @@
 namespace engine
 {
     class AudioManager;
+    class Bindings;
     class Blockers;
     class Effects;
     class Gizmos;
@@ -65,6 +66,7 @@ namespace objects
         engine::Effects* pEffects = nullptr;
         engine::SoundBank* pSounds = nullptr; // Those in the game's settings, by name
         engine::SavedValues* pSaved = nullptr; // What's remembered between runs
+        engine::Bindings* pBindings = nullptr; // Which keys and buttons do what. In the editor it's there without the game, too.
     };
 
     // Every GameObject of a scene, with the physics they share. It's what a .scene file holds. WorldScene runs one as one of
@@ -242,6 +244,8 @@ namespace objects
         void useCanvases(const CanvasFrame& frame, float dt);
         // In InputEvents.cpp. update() calls it after that, for the same scenes.
         void tellInput(const InputFrame& input);
+        // Those that the game has, such as "jump"
+        std::vector<std::string> listControls() const;
         // The topmost that's open, in this scene or any that plays along with it, or null
         Canvas* findOpenMenu();
         // While a menu that asks for it is open, components aren't updated. Those in the Global scene still are.
@@ -361,6 +365,16 @@ namespace objects
         void tellPress(const engine::Press& press);
         void tellRelease(const engine::Press& press);
         void tellGamepads(const std::vector<int>& gamepads);
+        struct HeldControl
+        {
+            std::string control;
+            engine::Press press; // What it's down with, which is no key when it's something else
+            bool isTold = false; // Not when a menu had it
+        };
+        void holdControl(const std::string& control, const engine::Press& press, bool isTaken);
+        void releaseControls(const std::function<bool(const HeldControl&)>& isUp);
+        // Those of Bindings::setHeld()
+        void tellOtherControls(const InputFrame& input);
         // This one and those that play along with it, from what's drawn first
         std::vector<World*> listDrawn();
         // All of theirs, from the topmost
@@ -471,6 +485,7 @@ namespace objects
         std::optional<Laser> mLaser; // From a hand to the canvas it points at
         bool mHasFreedMouse = false; // For a menu, so it's locked again after
         std::vector<engine::Press> mHeld; // That were told of and haven't come up
+        std::vector<HeldControl> mHeldControls;
         std::vector<int> mGamepads; // The same for those that are connected
     };
 

@@ -56,6 +56,12 @@ namespace engine
         return mpGame->getGizmos();
     }
 
+    Bindings& Scene::getBindings() const
+    {
+        CORE_ASSERT(mpGame != nullptr);
+        return mpGame->getBindings();
+    }
+
     core::CallbackManager& Scene::getCallbacks() const
     {
         return mpGame->getCallbacks();

@@ -3,7 +3,6 @@
 #include <string>
 
 #include <core/Assert.h>
-#include <engine/Input.h>
 #include <engine/Math.h>
 #include <objects/Body.h>
 #include <objects/GameObject.h>
@@ -34,7 +33,7 @@ namespace
         engine::Vector3 mSpeed = { 0.0f, 45.0f, 0.0f };
     };
 
-    // Drops one more of a prefab every so often, and whenever Space is pressed. The oldest go once there are too many.
+    // Drops one more of a prefab every so often, and whenever it's told to. The oldest go once there are too many.
     class Dropper : public objects::Component
     {
     public:
@@ -50,12 +49,16 @@ namespace
 
         void onKeep(core::Snapshot& snapshot) override { snapshot(mWaited, mDropped, mAll); }
 
+        void connect(objects::Events& events) override
+        {
+            events.can("drop", [this]() { drop(); }, "One more right away");
+        }
+
         void onUpdate(float dt) override
         {
             mWaited += dt;
-            if (mWaited >= mSeconds || engine::isKeyPressed(engine::Key::SPACE))
+            if (mWaited >= mSeconds)
             {
-                mWaited = 0.0f;
                 drop();
             }
         }
@@ -64,6 +67,7 @@ namespace
         void drop()
         {
             CORE_ASSERT(mSpread >= 0.0f);
+            mWaited = 0.0f;
             objects::GameObject* pDropped = !mThing.empty() ? getWorld().addPrefab(mThing) : nullptr;
             if (pDropped == nullptr)
             {

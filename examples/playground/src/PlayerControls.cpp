@@ -1,6 +1,7 @@
 #include <cmath>
 
 #include <core/Assert.h>
+#include <engine/Bindings.h>
 #include <engine/Input.h>
 #include <engine/InputSystem.h>
 #include <engine/SoundBank.h>
@@ -34,16 +35,6 @@ namespace
 
 Player::Player()
 {
-    using engine::Key;
-    using engine::PadButton;
-    mBindings.bind("jump", { Key::SPACE }, { PadButton::FACE_DOWN });
-    mBindings.bind("throw", { Key::F }, { PadButton::RIGHT_BUMPER });
-    mBindings.bind("run", { Key::LEFT_SHIFT }, { PadButton::LEFT_STICK });
-    mBindings.bind("wave", { Key::E }, { PadButton::LEFT_BUMPER });
-    mBindings.bind("crouch", { Key::C }, { PadButton::FACE_RIGHT });
-    mBindings.bind("view", { Key::V }, { PadButton::FACE_LEFT });
-    mBindings.bind("gizmos", { Key::G }, { PadButton::FACE_UP });
-    mBindings.bind("again", { Key::R }, { PadButton::BACK });
     mJumpButton = mTouchControls.addButton({ .label = "Jump", .size = 1.3f });
     mThrowButton = mTouchControls.addButton({ .label = "Throw", .place = { 1.4f, 0.0f }, .color = engine::ORANGE });
     mGizmoButton = mTouchControls.addButton({ .label = "Gizmos", .corner = engine::TouchControls::Corner::TOP_RIGHT, .size = 0.8f });
@@ -51,16 +42,11 @@ Player::Player()
     CORE_ASSERT(mThrowButton != mGizmoButton);
 }
 
-bool Player::hasAskedForGizmos() const
+bool Player::hasPressed(const char* pControl) const
 {
-    const engine::InputSystem* pInput = getWorld().getServices().pInput;
-    return pInput != nullptr && (mBindings.isPressed(*pInput, "gizmos") || mTouchControls.isPressed(mGizmoButton));
-}
-
-bool Player::hasAskedToStartAgain() const
-{
-    const engine::InputSystem* pInput = getWorld().getServices().pInput;
-    return pInput != nullptr && mBindings.isPressed(*pInput, "again");
+    const objects::Services& services = getWorld().getServices();
+    CORE_ASSERT(pControl != nullptr);
+    return services.pInput != nullptr && services.pBindings != nullptr && services.pBindings->isPressed(*services.pInput, pControl);
 }
 
 Wishes Player::readControls(float dt)
@@ -77,7 +63,11 @@ Wishes Player::readControls(float dt)
         engine::lockMouse(false);
     }
     Wishes wishes;
+    engine::Bindings& bindings = *getWorld().getServices().pBindings;
     mTouchControls.update();
+    bindings.setHeld("jump", mTouchControls.isDown(mJumpButton));
+    bindings.setHeld("throw", mTouchControls.isDown(mThrowButton) || (engine::isMouseLocked() && engine::isMouseDown(engine::MouseButton::RIGHT)));
+    bindings.setHeld("gizmos", mTouchControls.isDown(mGizmoButton));
     wishes.walk = readKeys() + mTouchControls.getStick();
     if (engine::isMouseLocked())
     {
@@ -98,33 +88,28 @@ Wishes Player::readControls(float dt)
         wishes.walk = { walk.x * std::cos(turn) + walk.y * std::sin(turn), walk.y * std::cos(turn) - walk.x * std::sin(turn) };
         wishes.look = {};
     }
-    wishes.isRunning = mBindings.isDown(input, "run") || length(mTouchControls.getStick()) > 0.95f;
-    wishes.hasWaved = mBindings.isPressed(input, "wave");
-    wishes.isCrouching = mBindings.isDown(input, "crouch");
-    wishes.hasJumped = mBindings.isPressed(input, "jump") || mTouchControls.isPressed(mJumpButton);
+    wishes.isRunning = bindings.isDown(input, "run") || length(mTouchControls.getStick()) > 0.95f;
+    wishes.hasWaved = hasPressed("wave");
+    wishes.isCrouching = bindings.isDown(input, "crouch");
+    wishes.hasJumped = hasPressed("jump");
     CORE_ASSERT(std::isfinite(wishes.walk.x + wishes.walk.y));
     return wishes;
 }
 
 void Player::useButtons()
 {
-    const engine::InputSystem& input = *getWorld().getServices().pInput;
-    const engine::Headset& headset = *getWorld().getServices().pHeadset;
     engine::SoundBank* pSounds = getWorld().getServices().pSounds;
     CORE_ASSERT(mJumpButton != mThrowButton);
     CORE_ASSERT(mGizmoButton != mThrowButton);
-    const bool isTriggerDown = headset.isShown() && headset.getHand(engine::Hand::RIGHT).trigger > 0.6f;
-    const bool hasClicked = engine::isMouseLocked() && engine::isMousePressed(engine::MouseButton::RIGHT);
-    if (mBindings.isPressed(input, "throw") || mTouchControls.isPressed(mThrowButton) || hasClicked || (isTriggerDown && !mWasTriggerDown))
+    if (hasPressed("throw"))
     {
         throwOne();
     }
-    mWasTriggerDown = isTriggerDown;
-    if (mBindings.isPressed(input, "jump") && getCharacter().isOnGround() && CORE_ASSERT(pSounds != nullptr))
+    if (hasPressed("jump") && getCharacter().isOnGround() && CORE_ASSERT(pSounds != nullptr))
     {
         pSounds->playAt("jump", getFeet());
     }
-    if (mBindings.isPressed(input, "view"))
+    if (hasPressed("view"))
     {
         mFollow.distance = mFollow.distance > 0.0f ? 0.0f : THIRD_PERSON;
     }

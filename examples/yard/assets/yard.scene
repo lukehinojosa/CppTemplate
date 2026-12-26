@@ -226,6 +226,25 @@
             "most": 30,
             "spread": 0.5
           }
+        },
+        {
+          "type": "Link",
+          "id": "9f29b2f647bc",
+          "on": true,
+          "values": {
+            "event": "ControlPressed",
+            "from": "anyone",
+            "sender": "",
+            "to": "",
+            "does": "Dropper.drop",
+            "with": "",
+            "onlyIf": "control",
+            "check": "is",
+            "against": "drop",
+            "every": 1,
+            "once": false,
+            "wait": 0.0
+          }
         }
       ]
     },

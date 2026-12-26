@@ -20,6 +20,8 @@ namespace editor
 
         constexpr const char* CONFIG = "config/";
         constexpr float SECONDS_BETWEEN = 1.0f;
+        constexpr std::string_view KEYBOARD = "controls.keyboard.";
+        constexpr std::string_view GAMEPAD = "controls.gamepad.";
 
         Property::Kind findKind(const engine::StartSetting& setting)
         {
@@ -47,6 +49,42 @@ namespace editor
         {
             CORE_ASSERT(!value.isGroup());
             return value.getKind() == core::Data::Kind::FLAG ? Property::Kind::FLAG : value.getKind() != core::Data::Kind::TEXT ? Property::Kind::NUMBER : isColor(value.getText()) ? Property::Kind::COLOR : Property::Kind::TEXT;
+        }
+
+        [[nodiscard]] bool isControl(std::string_view key)
+        {
+            CORE_ASSERT(!key.empty());
+            return key.starts_with(KEYBOARD) || key.starts_with(GAMEPAD);
+        }
+
+        void describeControl(ProjectSettings::Value& value)
+        {
+            CORE_ASSERT(isControl(value.key));
+            value.isControl = true;
+            value.kind = Property::Kind::TEXT;
+            if (value.help.empty())
+            {
+                value.help = value.key.starts_with(KEYBOARD) ? "Keys, or LeftMouse, RightMouse and MiddleMouse, with commas between them, such as Space, W" : "Controller buttons, by the names Xbox or PlayStation has for them, with commas between, such as A, RB";
+            }
+        }
+
+        // What's wrong with the keys or buttons a control is on, or nothing
+        std::string findControlProblem(const std::string& key, const std::string& text)
+        {
+            const bool isKeyboard = key.starts_with(KEYBOARD);
+            CORE_ASSERT(isControl(key));
+            for (std::size_t start = 0; start < text.size();)
+            {
+                const std::size_t end = std::min(text.find(',', start), text.size());
+                const std::string name = text.substr(start, end - start);
+                const bool isKnown = isKeyboard ? engine::keyFromName(name) != engine::Key::NONE : engine::padButtonFromName(name) != engine::PadButton::NONE;
+                if (!isKnown)
+                {
+                    return std::string("there's no ") + (isKeyboard ? "key" : "controller button") + " called \"" + name + "\"";
+                }
+                start = end + 1;
+            }
+            return {};
         }
 
         void describe(ProjectSettings::Value& value, const engine::StartSetting& setting)
@@ -98,10 +136,28 @@ namespace editor
                 files.back().content.read(readWhole(mFolder + name));
             }
         }
+        const std::int64_t before = !mFiles.empty() ? mFiles.front().time : 0;
+        const bool isNew = files.empty() || mFiles.empty() || files.front().name != mFiles.front().name || files.front().time != before;
         mFiles = std::move(files);
         mNames = std::move(names);
+        if (isNew)
+        {
+            readControls();
+        }
         CORE_ASSERT(mFiles.size() == mNames.size());
         CORE_ASSERT(!mTarget.empty());
+    }
+
+    void ProjectSettings::readControls()
+    {
+        core::Config config;
+        const bool isRead = !mFiles.empty() && config.load(mFolder + mFiles.front().name);
+        mControls = {};
+        if (isRead)
+        {
+            mControls.load(config);
+        }
+        CORE_ASSERT(isRead || mControls.getActions().empty());
     }
 
     const ProjectSettings::File* ProjectSettings::find(const std::string& name) const
@@ -136,6 +192,12 @@ namespace editor
             {
                 describe(value, *pSetting);
                 value.value = value.kind == Property::Kind::TEXT ? core::Data(entry.text) : value.value;
+                value.canGo = !entry.isInline;
+            }
+            else if (isMain(file) && isControl(entry.key))
+            {
+                describeControl(value);
+                value.value = core::Data(entry.text);
                 value.canGo = !entry.isInline;
             }
             values.push_back(std::move(value));
@@ -188,21 +250,42 @@ namespace editor
         const Value& known = it != values.end() ? *it : *other;
         const Property property = { .name = known.key, .kind = known.kind, .hints = known.hints };
         const std::string problem = property.findProblem(value);
-        if (!problem.empty())
+        const std::string unknown = known.isControl && problem.empty() ? findControlProblem(key, value.getText()) : std::string();
+        if (!problem.empty() || !unknown.empty())
         {
-            return Outcome::failure(key + " " + problem);
+            return Outcome::failure(!problem.empty() ? key + " " + problem : unknown);
         }
         const SettingsFile::Outcome changed = pFile->content.set(key, value, known.help);
         CORE_ASSERT(changed.isOk() || !changed.getError().empty());
         return changed.isOk() ? save(*pFile) : changed;
     }
 
+    ProjectSettings::Outcome ProjectSettings::addControl(const std::string& name)
+    {
+        const bool isName = !name.empty() && std::all_of(name.begin(), name.end(), [](char letter) { return letter == '_' || std::isalnum((unsigned char)letter) != 0; });
+        const std::vector<std::string> known = mControls.getActions();
+        if (mFiles.empty() || !isName || std::find(known.begin(), known.end(), name) != known.end())
+        {
+            return Outcome::failure(mFiles.empty() ? "there's no settings file to add it to" : !isName ? "its name has to be letters, digits and _, such as open_door" : "there's already a control called " + name);
+        }
+        for (const std::string_view section : { KEYBOARD, GAMEPAD })
+        {
+            const SettingsFile::Outcome added = mFiles.front().content.set(std::string(section) + name, core::Data(std::string()), {});
+            if (!added.isOk())
+            {
+                return added;
+            }
+        }
+        CORE_ASSERT(mFiles.front().content.find(std::string(KEYBOARD) + name) != nullptr);
+        return save(mFiles.front());
+    }
+
     ProjectSettings::Outcome ProjectSettings::remove(const std::string& file, const std::string& key)
     {
         File* pFile = find(file);
-        if (pFile == nullptr || !isMain(file) || key.empty() || engine::findStartSetting(key) == nullptr)
+        if (pFile == nullptr || !isMain(file) || key.empty() || (engine::findStartSetting(key) == nullptr && !isControl(key)))
         {
-            return Outcome::failure("only settings that every game has can go back to a default");
+            return Outcome::failure("only controls, and settings that every game has, can be taken out");
         }
         const SettingsFile::Outcome removed = pFile->content.remove(key);
         CORE_ASSERT(removed.isOk() || !removed.getError().empty());
@@ -218,6 +301,10 @@ namespace editor
             return Outcome::failure("couldn't write " + path);
         }
         file.time = getFileTime(path);
+        if (isMain(file.name))
+        {
+            readControls();
+        }
         const std::string copy = CONFIG + file.name; // Of the built games, whose folder the editor runs in
         std::error_code error;
         if (!std::filesystem::equivalent(path, copy, error))

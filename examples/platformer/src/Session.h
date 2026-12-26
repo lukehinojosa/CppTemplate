@@ -14,10 +14,10 @@
 // What every scene shares, for as long as the game runs
 struct Session
 {
-    explicit Session(engine::AudioManager& audio) : sounds(audio) {}
+    Session(engine::AudioManager& audio, engine::Bindings& controls) : bindings(controls), sounds(audio) {}
 
+    engine::Bindings& bindings; // The game's own
     engine::SoundBank sounds;
-    engine::Bindings bindings;
     engine::Translations words; // From config/languages
     ui::Theme theme; // From config/platformer_theme.yaml
     engine::Saves saves = makeSaves();

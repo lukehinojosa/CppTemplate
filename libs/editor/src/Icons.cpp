@@ -38,7 +38,7 @@ namespace editor
 
     const char* getEventIcon(std::string_view event)
     {
-        constexpr std::array<std::pair<std::string_view, const char*>, 3> KINDS = { { { "Key", ICON_FA_KEYBOARD }, { "Mouse", ICON_FA_COMPUTER_MOUSE }, { "Gamepad", ICON_FA_GAMEPAD } } };
+        constexpr std::array<std::pair<std::string_view, const char*>, 4> KINDS = { { { "Control", ICON_FA_HAND_POINTER }, { "Key", ICON_FA_KEYBOARD }, { "Mouse", ICON_FA_COMPUTER_MOUSE }, { "Gamepad", ICON_FA_GAMEPAD } } };
         CORE_ASSERT(!event.empty());
         const auto it = std::find_if(KINDS.begin(), KINDS.end(), [event](const std::pair<std::string_view, const char*>& kind) { return event.starts_with(kind.first); });
         return it != KINDS.end() && objects::isInputEvent(event) ? it->second : ICON_FA_BULLHORN;

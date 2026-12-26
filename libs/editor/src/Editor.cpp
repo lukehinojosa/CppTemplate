@@ -63,6 +63,8 @@ namespace editor
         CORE_ASSERT(!mWorkplace.folder.empty());
         CORE_ASSERT(!mWorkplace.gamesFolder.empty());
         mScene.setGlobal(&mGlobal.getWorld());
+        mScene.getWorld().setServices({ .pBindings = &mSettings.getControls() }); // So that links can say which there are
+        mGlobal.getWorld().setServices({ .pBindings = &mSettings.getControls() });
         mScene.getEdits().setBeside(&mGlobal.getEdits());
         mGlobal.getEdits().setBeside(&mScene.getEdits());
         mPlayEdits.setBeside(&mPlayGlobalEdits);

@@ -231,10 +231,11 @@ TEST_CASE("changing a settings file leaves the rest as it was, and it reads back
     REQUIRE(file.set("sounds.words", Data("say \"hi\"")).isOk());
     REQUIRE(file.set("graphics.resolution", Data(0.5), "half").isOk());
     REQUIRE(file.set("window.title", Data("Boats: 2")).isOk());
-    CHECK_FALSE(file.set("far.too.deep", Data(1)).isOk());
+    REQUIRE(file.set("quite.deep.down", Data(1)).isOk()); // Sections inside sections, which weren't there
+    REQUIRE(file.set("quite.deep.up", Data(2)).isOk());
     CHECK(file.getText().find("  quality: low # low, medium or high\n  rays: false\n  resolution: 0.5 # half\n\nsounds:\n") != std::string::npos);
     CHECK(file.getText().find("  step: { volume: 0.25, vary: 0.15 } # quick\n") != std::string::npos);
-    CHECK(file.getText().ends_with("\nwindow:\n  title: \"Boats: 2\"\n"));
+    CHECK(file.getText().ends_with("\nwindow:\n  title: \"Boats: 2\"\n\nquite:\n  deep:\n    down: 1\n    up: 2\n"));
 
     const std::string path = std::string(FOLDER) + "/changed.yaml";
     writeFile(path, file.getText());
@@ -319,6 +320,17 @@ TEST_CASE("a project's settings are listed, changed, added and put back")
     CHECK(engine::readText(path).find("  width: 900 # ") != std::string::npos);
     REQUIRE(settings.remove("test.yaml", "window.width").isOk());
     CHECK(find(settings.getMissing("test.yaml"), "window.width").value.getWhole() == 1280);
+
+    // Controls, whose sections aren't there yet
+    REQUIRE(settings.addControl("open_door").isOk());
+    CHECK_FALSE(settings.addControl("open_door").isOk());
+    CHECK_FALSE(settings.addControl("open door").isOk());
+    CHECK(engine::readText(path).find("controls:\n  keyboard:\n    open_door: \"\"\n  gamepad:\n    open_door: \"\"\n") != std::string::npos);
+    CHECK_FALSE(settings.set("test.yaml", "controls.keyboard.open_door", Data("E, Spce")).isOk());
+    REQUIRE(settings.set("test.yaml", "controls.keyboard.open_door", Data("E, Space")).isOk());
+    CHECK(find(settings.getValues("test.yaml"), "controls.keyboard.open_door").isControl);
+    CHECK(settings.getControls().getKeys("open_door") == std::vector<engine::Key>{ engine::Key::E, engine::Key::SPACE });
+    REQUIRE(settings.remove("test.yaml", "controls.keyboard.open_door").isOk());
 
     writeFile(path, "volume: 0.25\n");
     std::filesystem::last_write_time(path, std::filesystem::file_time_type::clock::now() + std::chrono::seconds(2));

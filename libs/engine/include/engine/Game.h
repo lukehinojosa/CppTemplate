@@ -8,6 +8,7 @@
 #include <core/Trackable.h>
 
 #include "Audio.h"
+#include "Bindings.h"
 #include "Camera.h"
 #include "Color.h"
 #include "Display.h"
@@ -75,6 +76,7 @@ namespace engine
         bool vrFillsFrames = false; // See Headset::setFillsFrames()
         float vrFrameRate = 0.0f; // For Quest apps and browsers, which use the nearest they have; 0 for the highest
         Color clearColor = { 30, 30, 36, 255 };
+        Bindings controls{}; // Which keys and buttons do what, from the settings file; see Game::getBindings()
     };
 
     // Subclass and override the on* hooks, or add scenes to getScenes() and let it drive them; run() owns the window,
@@ -135,6 +137,9 @@ namespace engine
         // For what depends on where it's seen from, such as Lighting::apply(). Only while 3D is being drawn.
         const View& getView() const;
         InputSystem& getInput() { return mInput; }
+        // Which keys and buttons do what: those the settings file lists under "controls", any that bind() adds, and whatever
+        // the player has changed, which is saved by itself
+        Bindings& getBindings() { return mBindings; }
         Headset& getHeadset() { return mHeadset; }
         // The head in a headset, so turning it counts, and otherwise the camera. Either follows the camera at once.
         Ears getEars() const;
@@ -266,6 +271,7 @@ namespace engine
         View mView; // The one being drawn
         bool mIsDrawingView = false;
         InputSystem mInput;
+        Bindings mBindings;
         Headset mHeadset;
         HeadsetPanel mPanel;
         bool mIsHeadsetPacing = false;

@@ -13,7 +13,7 @@
 class MenusGame : public engine::Game
 {
 public:
-    explicit MenusGame(const engine::GameConfig& config) : engine::Game(config), mMenu(mTheme), mNotice(mTheme), mPage(mTheme, getSettings(), mBindings) {}
+    explicit MenusGame(const engine::GameConfig& config) : engine::Game(config), mMenu(mTheme), mNotice(mTheme), mPage(mTheme, getSettings(), getBindings()) {}
 
 private:
     void onInit() override;
@@ -53,6 +53,5 @@ private:
     ui::Id mNoticeText = ui::ROOT;
     float mNoticeTime = 0.0f;
 
-    engine::Bindings mBindings;
     SettingsPage mPage; // Instead of the rest while it's open
 };

@@ -409,29 +409,58 @@ namespace engine
         {
             return;
         }
-        mBindings[action] = { keys, padButtons, keys, padButtons, group };
+        Binding& binding = mBindings[action];
+        const bool hasKeys = binding.isFromFile && !binding.usualKeys.empty();
+        const bool hasPadButtons = binding.isFromFile && !binding.usualPadButtons.empty();
+        binding.usualKeys = hasKeys ? binding.usualKeys : keys;
+        binding.usualPadButtons = hasPadButtons ? binding.usualPadButtons : padButtons;
+        binding.keys = binding.usualKeys;
+        binding.padButtons = binding.usualPadButtons;
+        binding.group = group;
+        takeSaved(action, binding);
+        mVersion++;
+    }
+
+    void Bindings::takeSaved(const std::string& action, Binding& binding) const
+    {
+        CORE_ASSERT(!action.empty());
+        if (mpSettings != nullptr)
+        {
+            const core::Data& saved = mpSettings->getExtra(SAVED_AS);
+            readSaved(saved.get("keyboard"), action, keyFromName, binding.keys);
+            readSaved(saved.get("gamepad"), action, padButtonFromName, binding.padButtons);
+        }
     }
 
     void Bindings::load(const core::Config& config)
     {
+        for (const char* pSection : { "controls.keyboard", "controls.gamepad" })
+        {
+            for (const std::string& action : config.getKeys(pSection))
+            {
+                CORE_ASSERT(!action.empty());
+                mBindings[action].isFromFile = true;
+            }
+        }
         for (std::pair<const std::string, Binding>& entry : mBindings)
         {
-            readList(config, "controls.keyboard." + entry.first, keyFromName, entry.second.keys);
-            readList(config, "controls.gamepad." + entry.first, padButtonFromName, entry.second.padButtons);
-            entry.second.usualKeys = entry.second.keys;
-            entry.second.usualPadButtons = entry.second.padButtons;
+            Binding& binding = entry.second;
+            readList(config, "controls.keyboard." + entry.first, keyFromName, binding.usualKeys);
+            readList(config, "controls.gamepad." + entry.first, padButtonFromName, binding.usualPadButtons);
+            binding.keys = binding.usualKeys;
+            binding.padButtons = binding.usualPadButtons;
+            takeSaved(entry.first, binding);
         }
+        mVersion++;
+        CORE_ASSERT(mVersion > 0);
     }
 
     void Bindings::remember(Settings& settings)
     {
-        CORE_ASSERT(!mBindings.empty());
         mpSettings = &settings;
-        const core::Data& saved = settings.getExtra(SAVED_AS);
         for (std::pair<const std::string, Binding>& entry : mBindings)
         {
-            readSaved(saved.get("keyboard"), entry.first, keyFromName, entry.second.keys);
-            readSaved(saved.get("gamepad"), entry.first, padButtonFromName, entry.second.padButtons);
+            takeSaved(entry.first, entry.second);
         }
         CORE_ASSERT(mpSettings != nullptr);
     }
@@ -665,7 +694,7 @@ namespace engine
         {
             return false;
         }
-        if (anyKey(binding.keys, isKeyDown))
+        if (binding.isHeld || anyKey(binding.keys, isKeyDown))
         {
             return true;
         }
@@ -680,12 +709,53 @@ namespace engine
         {
             return false;
         }
-        if (anyKey(binding.keys, isKeyPressed))
+        if ((binding.isHeld && !binding.wasHeld) || anyKey(binding.keys, isKeyPressed))
         {
             return true;
         }
         return anyPadButton(input, gamepad, binding.padButtons,
                             [&input](int pad, PadButton button) { return input.isGamepadButtonPressed(pad, button); });
+    }
+
+    void Bindings::setHeld(const std::string& action, bool isHeld)
+    {
+        const auto it = mBindings.find(action);
+        if (CORE_ASSERT(it != mBindings.end()))
+        {
+            it->second.wasHeld = std::exchange(it->second.isHeld, isHeld);
+        }
+    }
+
+    std::vector<std::string> Bindings::getHeld() const
+    {
+        std::vector<std::string> held;
+        for (const std::pair<const std::string, Binding>& entry : mBindings)
+        {
+            CORE_ASSERT(!entry.first.empty());
+            if (entry.second.isHeld && !isListening())
+            {
+                held.push_back(entry.first);
+            }
+        }
+        return held;
+    }
+
+    std::vector<std::string> Bindings::findActions(const Press& press) const
+    {
+        const Key key = press.kind == Press::Kind::MOUSE ? (Key)((int)Key::MOUSE_LEFT + (int)press.mouseButton) : press.key;
+        std::vector<std::string> actions;
+        CORE_ASSERT(press.kind <= Press::Kind::PAD);
+        for (const std::pair<const std::string, Binding>& entry : mBindings)
+        {
+            const std::vector<Key>& keys = entry.second.keys;
+            const std::vector<PadButton>& buttons = entry.second.padButtons;
+            const bool isIt = press.kind == Press::Kind::PAD ? std::find(buttons.begin(), buttons.end(), press.padButton) != buttons.end() : std::find(keys.begin(), keys.end(), key) != keys.end();
+            if (isIt && !isListening())
+            {
+                actions.push_back(entry.first);
+            }
+        }
+        return actions;
     }
 
     std::string Bindings::getKeyLabel(const std::string& action, std::size_t place) const

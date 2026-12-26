@@ -48,6 +48,21 @@ namespace
     };
     const objects::AddComponent<Listener> LISTENER;
 
+    class ControlListener : public Component
+    {
+    public:
+        static constexpr const char* TYPE = "TestControlListener";
+
+        std::string heard;
+
+        void connect(objects::Events& events) override
+        {
+            events.on<objects::ControlPressed>([this](const objects::ControlPressed& pressed) { heard += "+" + pressed.control + std::to_string(pressed.gamepad) + " "; });
+            events.on<objects::ControlReleased>([this](const objects::ControlReleased& released) { heard += "-" + released.control + std::to_string(released.gamepad) + " "; });
+        }
+    };
+    const objects::AddComponent<ControlListener> CONTROL_LISTENER;
+
     class Door : public Component
     {
     public:
@@ -247,7 +262,7 @@ TEST_CASE("a link's values say what there is to press")
 TEST_CASE("every event of the player is known by its name, with what it carries as text")
 {
     const std::vector<objects::Connection> all = objects::listInputEvents();
-    CHECK(all.size() == 8);
+    CHECK(all.size() == 10);
     CHECK(objects::isInputEvent("KeyPressed"));
     CHECK_FALSE(objects::isInputEvent("Clicked"));
     CHECK(objects::isUsualEvent("KeyPressed"));
@@ -271,4 +286,101 @@ TEST_CASE("every event of the player is known by its name, with what it carries 
     values.getAll().front().write(core::Data("nothing like it"));
     CHECK(pressed.key == Key::F1);
     CHECK(values.getAll().front().read().getText() == "F1");
+}
+
+TEST_CASE("a control is heard of by its name, whatever it's on, and comes up with the last of that")
+{
+    core::resetFailedAsserts();
+    engine::Bindings bindings;
+    bindings.bind("jump", { Key::SPACE, Key::W, Key::MOUSE_RIGHT }, { engine::PadButton::FACE_DOWN });
+    bindings.bind("wave", { Key::E });
+    World world;
+    world.setServices({ .pBindings = &bindings });
+    ControlListener& listener = world.add("Listener").add<ControlListener>();
+    world.start();
+    world.fixedUpdate(STEP);
+    const auto frame = [&world, &bindings](const std::vector<Press>& presses, const std::vector<Key>& held, bool isTaken = false)
+    {
+        InputFrame input;
+        input.presses = presses;
+        input.isHeld = [&held](const Press& press) { return std::find(held.begin(), held.end(), press.key) != held.end(); };
+        input.isTaken = isTaken;
+        input.pBindings = &bindings;
+        world.tellInput(input);
+    };
+    frame({ key(Key::SPACE) }, {});
+    frame({ key(Key::W) }, { Key::SPACE });
+    CHECK(std::exchange(listener.heard, {}) == "+jump-1 ");
+    frame({}, { Key::W });
+    CHECK(listener.heard.empty());
+    bindings.change("jump", Key::UP, 1); // While it's down
+    frame({}, {});
+    CHECK(std::exchange(listener.heard, {}) == "-jump-1 ");
+    frame({ key(Key::W) }, {});
+    frame({ { .kind = Press::Kind::MOUSE, .mouseButton = engine::MouseButton::RIGHT } }, {});
+    frame({ { .kind = Press::Kind::PAD, .padButton = engine::PadButton::FACE_DOWN, .pad = 1 } }, {});
+    CHECK(std::exchange(listener.heard, {}) == "+jump-1 -jump-1 +jump1 ");
+    frame({}, {});
+    CHECK(std::exchange(listener.heard, {}) == "-jump1 ");
+
+    // On the screen, or while a menu has it
+    bindings.setHeld("wave", true);
+    frame({}, {});
+    frame({ key(Key::E) }, {});
+    frame({}, {});
+    CHECK(std::exchange(listener.heard, {}) == "+wave-1 ");
+    bindings.setHeld("wave", false);
+    frame({}, {});
+    CHECK(std::exchange(listener.heard, {}) == "-wave-1 ");
+    bindings.setHeld("wave", true);
+    frame({ key(Key::SPACE) }, {}, true);
+    frame({}, {}); // The menu closed with it still held
+    bindings.setHeld("wave", false);
+    frame({}, {});
+    CHECK(listener.heard.empty());
+    bindings.listen("wave", engine::ControlKind::KEY);
+    frame({ key(Key::SPACE) }, {});
+    CHECK(listener.heard.empty());
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("a link follows a control to another key, and knows which controls there are")
+{
+    core::resetFailedAsserts();
+    engine::Bindings bindings;
+    bindings.bind("open", { Key::E });
+    World world;
+    world.setServices({ .pBindings = &bindings });
+    GameObject& object = world.add("Door");
+    Door& door = object.add<Door>();
+    Link& link = object.add<Link>();
+    link.event = "ControlPressed";
+    link.onlyIf = "control";
+    link.against = "open";
+    link.does = "TestInputDoor.open";
+    CHECK(link.findProblem().empty());
+    CHECK(world.listControls() == std::vector<std::string>{ "open" });
+    CHECK(link.describe().find(" and control is open") != std::string::npos);
+    link.against = "opne";
+    CHECK(link.findProblem() == "The control of ControlPressed is never \"opne\"");
+    link.against = "open";
+    world.start();
+    world.fixedUpdate(STEP);
+    const auto pressKey = [&world, &bindings](Key which)
+    {
+        const std::vector<Press> presses = { key(which) };
+        InputFrame input;
+        input.presses = presses;
+        input.isHeld = [](const Press& /*press*/) { return false; };
+        input.pBindings = &bindings;
+        world.tellInput(input);
+    };
+    pressKey(Key::E);
+    CHECK(door.opened == 1);
+    bindings.change("open", Key::Q);
+    pressKey(Key::E);
+    CHECK(door.opened == 1);
+    pressKey(Key::Q);
+    CHECK(door.opened == 2);
+    CHECK(core::getNumFailedAsserts() == 0);
 }

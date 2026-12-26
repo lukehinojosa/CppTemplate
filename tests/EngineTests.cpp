@@ -258,6 +258,17 @@ TEST_CASE("A settings file changes bindings, and a name it gets wrong keeps the 
     CHECK(bindings.getPadLabel("jump", engine::PadBrand::PLAYSTATION) == "Circle");
     CHECK(bindings.getKeys("duck") == std::vector<engine::Key>{ engine::Key::S });
     CHECK(bindings.getPadLabel("duck", engine::PadBrand::XBOX).empty());
+
+    // Without any code, or with it coming later
+    engine::Bindings other;
+    SetTraceLogLevel(LOG_NONE);
+    other.load(config);
+    SetTraceLogLevel(LOG_INFO);
+    CHECK(other.getActions() == std::vector<std::string>{ "duck", "jump" });
+    other.bind("jump", { engine::Key::SPACE });
+    other.bind("duck", { engine::Key::S });
+    CHECK(other.getKeys("jump") == std::vector<engine::Key>{ engine::Key::W, engine::Key::UP });
+    CHECK(other.getKeys("duck") == std::vector<engine::Key>{ engine::Key::S });
 }
 
 TEST_CASE("Samples become a wave without wrapping round")

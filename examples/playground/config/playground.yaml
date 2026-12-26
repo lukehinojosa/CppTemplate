@@ -14,6 +14,27 @@ scenes:
 vr:
   enabled: true # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)
 
+# Which keys, mouse buttons and controller buttons do what, separated by commas. A headset's right trigger is RT.
+controls:
+  keyboard:
+    jump: "Space"
+    throw: "F"
+    run: "LeftShift"
+    wave: "E"
+    crouch: "C"
+    view: "V"
+    gizmos: "G"
+    again: "R"
+  gamepad:
+    jump: "A"
+    throw: "RB, RT"
+    run: "LeftStick"
+    wave: "LB"
+    crouch: "B"
+    view: "X"
+    gizmos: "Y"
+    again: "Back"
+
 volume: 1.0 # of every sound effect
 
 # full_within is how many metres away a sound is still at its loudest, and it's gone by silent_past.

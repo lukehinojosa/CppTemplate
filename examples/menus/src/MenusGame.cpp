@@ -41,9 +41,8 @@ void MenusGame::onInit()
     mNoticeText = mNotice.addText(notice, "");
     mNotice.hide();
 
-    mBindings.bind("jump", { engine::Key::SPACE, engine::Key::W }, { engine::PadButton::FACE_DOWN });
-    mBindings.bind("run", { engine::Key::LEFT_SHIFT }, { engine::PadButton::FACE_LEFT });
-    mBindings.remember(getSettings());
+    getBindings().bind("jump", { engine::Key::SPACE, engine::Key::W }, { engine::PadButton::FACE_DOWN });
+    getBindings().bind("run", { engine::Key::LEFT_SHIFT }, { engine::PadButton::FACE_LEFT });
     getSettings().addText("player_name", "", 16);
     getSettings().addSwitch("subtitles", true);
     mPage.load();

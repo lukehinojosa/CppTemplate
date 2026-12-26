@@ -210,6 +210,7 @@ namespace engine
         {
             setting.write(settings, readOne(config, setting, setting.read(settings)));
         }
+        settings.controls.load(config);
         CORE_ASSERT(settings.width > 0);
         CORE_ASSERT(settings.fixedHz > 0.0);
     }

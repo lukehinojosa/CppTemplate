@@ -66,6 +66,7 @@ namespace objects
         mLighting.softShadows = quality.softShadows;
         mLighting.lightsAtOnce = quality.lightsAtOnce;
         mLighting.rays = quality.rays;
+        mLighting.mist.detail = quality.mist;
 
         const std::uint64_t blocking = frame.pLeftOut == nullptr ? world.findBlocking() : 0; // What isn't drawn hides nothing
         if (blocking != mBlocking)

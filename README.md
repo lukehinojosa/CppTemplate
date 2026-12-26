@@ -474,7 +474,7 @@ void connect(objects::Events& events) override
 - `connect()` has to list the same things each time, whatever the component is like then. It's also asked in the editor, where nothing plays, so only what's inside the `{ }` of each may use the object or the world.
 - `getWorld().act(object, "Bell.ring")` has an object do what it can be told to, and `getWorld().act(object, "Lamp.dim", "0.5")` gives it a value. Every component can `turnOn`, `turnOff` and `toggle`, and so can every object, which can also be told to `remove` itself, to `goToScene` or to `announce` an event by its name. A `Sound`, an `Effect`, a `Canvas` and a `Value` have more.
 - Some events are there without any code: a `Button` tells of `Clicked`, a `Body` of `Entered` and `Left` when it's a trigger and of `Knocked` when it isn't, and a `Character` of `Knocked`. They're in `objects/UsualEvents.h`.
-- What the player does is there too: `KeyPressed`, `MousePressed`, `GamepadPressed` and `GamepadConnected`, each with one for the opposite, in `objects/InputEvents.h`. They come from no object, so hear them from anyone. While a menu is open or the player types nothing is pressed, but what was already down still comes up. For controls that players can change, ask [`Bindings`](#screen-sizes-phones-and-gamepads) in `onUpdate()`.
+- What the player does is there too, in `objects/InputEvents.h`. `ControlPressed` is one of the game's [controls](#controls), such as "jump", whichever key or button it's on. `KeyPressed`, `MousePressed`, `GamepadPressed` and `GamepadConnected` are for one in particular. Each has one for the opposite. They come from no object, so hear them from anyone. While a menu is open or the player types nothing is pressed, but what was already down still comes up.
 - For one object and one other that it always works with, a `Reference` and a plain function call are still simplest.
 
 #### Links
@@ -495,7 +495,8 @@ In the Inspector, **Events** lists what an object tells of. The **+** beside one
 - Under a link's title is all of it in words, such as "When CoinTaken anywhere, Menu does Canvas.show". When it can't do anything as it is, that's said there too, and in the log if that happens while the game plays.
 - Keep one for an event from anyone on the object that does something about it.
 - Links hear an event after everything in code has, so a named value that the event changes is already right for **Only If**.
-- For a key or a button, pick `KeyPressed`, and **Only If** its `key` is `E`. There's nothing to say under **From** then, as it's always the player.
+- For something the player does, pick `ControlPressed`, and **Only If** its `control` is `jump`, or another of the game's [controls](#controls). For one key whatever the player has chosen, pick `KeyPressed`, and **Only If** its `key` is `E`. There's nothing to say under **From** then, as it's always the player.
+- The yard's Space key, or A on a controller, drops a crate that way.
 - One that has its own object `turnOn` or `toggle` still works while that's off, so one key can turn a lamp off and on again. Nothing else on an object that's off hears anything.
 - They're for joining things up. What needs loops or sums is still a component.
 - A link can also have an object `announce` an event for anyone, such as `GateOpened`. That needs no struct, but when there is one by that name it's told of with its usual values.
@@ -503,7 +504,7 @@ In the Inspector, **Events** lists what an object tells of. The **+** beside one
 **The Event System window**, in the Windows menu, has the same links as a flow chart, for a whole scene and Global at once. What tells of events is on the left, and what does something about them on the right.
 
 - **Drag from an event** onto what another object can do, or onto the object to pick from all that it can. In empty space, it finds anything there is.
-- **An event for anyone** is a purple box, which says how many hear it or that nobody does. Drag an event onto it to have it announced, and from it to have something listen. **+** makes a new one or adds one of the player's, such as `KeyPressed`, and choosing one has the Inspector say who tells of it and who hears it.
+- **An event for anyone** is a purple box, which says how many hear it or that nobody does. Drag an event onto it to have it announced, and from it to have something listen. **+** makes a new one or adds one of the player's, such as `ControlPressed`, and choosing one has the Inspector say who tells of it and who hears it.
 - **Drag either end** of a link to put it somewhere else. Right click it to turn it off or have it wait, count or happen only once, and press Delete to take it away. That never takes an object out of the scene.
 - **Dashed lines** are written in C++ and can only be changed there. A double click opens the code.
 - **Red lines** can't work as they are, such as when an object they point at has gone or when events set each other off in a circle. Point at one to see why.
@@ -768,7 +769,7 @@ mLink.update();
 ```
 
 - Several elements can share a setting, and stay in step. One whose setting isn't there is hidden, or never added.
-- `ui::ControlsLink` does the same for the controls: each button shows the key or controller button an action is on, and clicking it waits for another. Two actions swap when one takes the other's, unless `bind()` put them in different groups. Call `bindings.remember(getSettings())` after `bindings.load()` to have the changes saved.
+- `ui::ControlsLink` does the same for the controls: each button shows the key or controller button an action is on, and clicking it waits for another. Two actions swap when one takes the other's, unless `bind()` put them in different groups. Give it `getBindings()`, which saves the changes by itself.
 - `app/src/scenes/SettingsMenu.cpp` is one to start from, in three pages. `examples/menus/src/SettingsPage.cpp` is the same settings as one screen of buttons and bars. Both are only layout: change or replace them freely.
 - `mark()` and `goBack()` are for menus with a Cancel button.
 - Alt and Enter fill the screen on a computer, unless `GameConfig::altEnter` is false.
@@ -872,10 +873,29 @@ On Windows, games run in any headset that works with OpenXR, through Virtual Des
 - Lay out menus and text in GUI units, not pixels: multiply by `engine::uiScale()`, as `TouchControls.cpp` does. `ui::Canvas` and Dear ImGui are scaled to match, so they need nothing extra.
 - `engine::touch()` gives taps, drags, pinches and on-screen zones. One finger also acts as the left mouse button, so menus work as they are, and `TouchGui.h` has helpers that make Dear ImGui easier with a finger: roomier widgets and scrolling by dragging.
 - `engine::TouchControls` draws a thumb stick and buttons over the game; `scenes/PlayScene.cpp` shows them once the screen is touched.
-- `engine::Bindings` names each action's keys and controller buttons, reads them from `game.yaml`, and gives the names to show players, matched to an Xbox, PlayStation or Nintendo controller.
-- Players can change their controls, with any menu: see "Settings".
 - `InputSystem` says what's down, which keys and buttons were just pressed (`getPresses()`), which gamepads there are and how their sticks are held. In a game made of objects, [events](#events) tell of the same. A Switch Pro Controller on USB is woken up by `SwitchProController` on Windows.
 - `debug.frame_log` in `game.yaml` makes a desktop build write a log of slow frames and what they spent their time on.
+
+### Controls
+
+A game's controls are what the player can do, by name, and the keys and buttons each is on. They're in its settings file:
+
+```yaml
+controls:
+  keyboard:
+    jump: "Space, W"
+    throw: "F, RightMouse"
+  gamepad:
+    jump: "A" # by Xbox's names or PlayStation's
+    throw: "RB, RT"
+```
+
+- That's all it takes: `getBindings().isPressed(getInput(), "jump")` asks for one in a scene or a game, and `getWorld().getServices().pBindings` has the same ones in a component. [Events](#events) and [links](#links) go by the name too, so they need no change when a key does.
+- In the editor's Project Settings, **Add Setting** makes a new one: type its name. A key that doesn't exist isn't taken. The command line has `settings addControl open_door` and `settings set controls.keyboard.open_door E`.
+- `getBindings().bind("jump", { Key::SPACE }, { PadButton::FACE_DOWN })` adds one in code, for a game without a settings file or with groups. What the file has for it comes first.
+- Players can change them with any menu: see "Settings". What they choose is saved, and used the next time.
+- For what isn't a key or a button, such as one of `TouchControls`, call `getBindings().setHeld("jump", mTouchControls.isDown(mJumpButton))` every frame. It then counts for everything above.
+- `getKeyLabel()` and `getPadLabel()` give the names to show players, matched to an Xbox, PlayStation or Nintendo controller.
 
 ## Sounds and music
 
@@ -1095,6 +1115,7 @@ The Hierarchy, Inspector and Scene window then have the game's own objects, as t
 - The game's picture stays on its own screen, and it can't [go back in time](#going-back). What it has saved by name stays with it.
 - Its objects need the same components as in the editor's build, so build and install it again after changing those. New code isn't swapped into it.
 - Meshes, pictures and other files are this computer's, so one that only the device has looks like a missing one.
+- If the connection keeps getting lost, close programs such as SideQuest: they can switch the headset to wireless debugging, which cuts it off each time.
 - Everything goes over the cable. The editor listens for this computer only, and a game obeys it only with a key that's made anew each time, which only someone with access to the device can read.
 - Games packaged for players have none of this, and neither have games on the web. `editor_link: false` under `debug` in its settings turns it off in any other.
 - It needs `TEMPLATE_NET_SOCKETS`, which is on unless it was turned off, and Python for headsets and phones.

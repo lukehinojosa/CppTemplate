@@ -71,11 +71,11 @@ void Rules::onUpdate(float /*dt*/)
     }
     CORE_ASSERT(mCoinsFound <= mCoinsInAll);
     CORE_ASSERT(mCoinsFound >= 0);
-    if (pPlayer->hasAskedToStartAgain() || pPlayer->getFeet().y < mBottom)
+    if (pPlayer->hasPressed("again") || pPlayer->getFeet().y < mBottom)
     {
         startAgain();
     }
-    if (pPlayer->hasAskedForGizmos())
+    if (pPlayer->hasPressed("gizmos"))
     {
         services.pGizmos->setShown(!services.pGizmos->isShown());
     }

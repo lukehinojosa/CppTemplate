@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -9,11 +10,16 @@
 
 #include "Events.h"
 
+namespace engine
+{
+    class Bindings;
+}
+
 namespace objects
 {
     // What the player does with the keyboard, the mouse and gamepads. No object tells of these, so they're heard from anyone:
     // events.on<KeyPressed>([this](const KeyPressed& pressed) { ... }). Nothing is pressed while a menu is open or the player
-    // is typing, but what already was still comes up. For controls that players can change, use engine::Bindings.
+    // is typing, but what already was still comes up. ControlPressed is best for most, as players can change what it's on.
     [[nodiscard]] bool isInputEvent(std::string_view name);
     // All of them, with what they carry
     std::vector<Connection> listInputEvents();
@@ -22,6 +28,36 @@ namespace objects
     void visitKey(Properties& values, engine::Key& key);
     void visitPadButton(Properties& values, engine::PadButton& button);
     void visitMouseButton(Properties& values, engine::MouseButton& button);
+
+    // One of the game's controls goes down, such as "jump", whichever key or button it's on. See engine::Bindings.
+    struct ControlPressed
+    {
+        static constexpr const char* TYPE = "ControlPressed";
+
+        std::string control;
+        int gamepad = 0; // The one it was on, or -1 for the keyboard, the mouse and the screen
+
+        void visit(Properties& values)
+        {
+            values("control", control);
+            values("gamepad", gamepad, { .isUsed = gamepad >= 0 });
+        }
+    };
+
+    // Once nothing that it's on is down any more
+    struct ControlReleased
+    {
+        static constexpr const char* TYPE = "ControlReleased";
+
+        std::string control;
+        int gamepad = 0;
+
+        void visit(Properties& values)
+        {
+            values("control", control);
+            values("gamepad", gamepad, { .isUsed = gamepad >= 0 });
+        }
+    };
 
     struct KeyPressed
     {
@@ -118,5 +154,6 @@ namespace objects
         std::function<bool(const engine::Press&)> isHeld{}; // Still down
         std::vector<int> gamepads{}; // Those that are connected
         bool isTaken = false; // By a menu or a text box
+        const engine::Bindings* pBindings = nullptr; // Which controls those are for
     };
 }

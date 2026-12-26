@@ -295,17 +295,31 @@ namespace editor
         const std::size_t dot = key.rfind('.');
         const std::string ending = text.find("\r\n") != std::string::npos ? "\r\n" : "\n";
         const std::string line = key.substr(dot != std::string::npos ? dot + 1 : 0) + ": " + writeValue(value, false) + (help.empty() ? "" : " # " + help) + ending;
-        const std::string section = dot != std::string::npos ? key.substr(0, dot) : std::string();
-        const auto it = std::find_if(mSections.begin(), mSections.end(), [&section](const Section& each) { return each.key == section; });
-        const std::size_t place = it != mSections.end() ? it->end : text.size();
-        if (it == mSections.end() && section.find('.') != std::string::npos)
+        std::string section = dot != std::string::npos ? key.substr(0, dot) : std::string();
+        std::vector<std::string> titles; // Of the sections that aren't there yet, from the outermost
+        const auto isIt = [&section](const Section& each) { return each.key == section; };
+        auto it = std::find_if(mSections.begin(), mSections.end(), isIt);
+        // Bounded: each round takes a name off
+        while (it == mSections.end() && !section.empty())
         {
-            return Outcome::failure("there's no section called " + section);
+            const std::size_t last = section.rfind('.');
+            titles.insert(titles.begin(), section.substr(last != std::string::npos ? last + 1 : 0));
+            section = last != std::string::npos ? section.substr(0, last) : std::string();
+            it = std::find_if(mSections.begin(), mSections.end(), isIt);
         }
-        const std::string before = place > 0 && text[place - 1] != '\n' ? ending : std::string();
-        const std::string indent(it != mSections.end() ? (it->inside > 0 ? it->inside : it->indent + 2) : section.empty() ? 0 : 2, ' ');
-        const std::string title = it == mSections.end() && !section.empty() ? (text.empty() ? "" : ending) + section + ":" + ending : std::string();
-        text.insert(place, before + title + indent + line);
+        const std::size_t place = it != mSections.end() ? it->end : text.size();
+        std::string added = place > 0 && text[place - 1] != '\n' ? ending : std::string();
+        added += it == mSections.end() && !titles.empty() && !text.empty() ? ending : std::string();
+        std::string indent(it != mSections.end() ? (it->inside > 0 ? it->inside : it->indent + 2) : 0, ' ');
+        for (const std::string& title : titles)
+        {
+            added += indent;
+            added += title;
+            added += ':';
+            added += ending;
+            indent += "  ";
+        }
+        text.insert(place, added + indent + line);
         read(std::move(text));
         CORE_ASSERT(find(key) != nullptr);
         return true;

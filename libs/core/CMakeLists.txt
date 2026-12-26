@@ -8,8 +8,6 @@ add_library(core STATIC
     src/Trackable.cpp
     src/MemoryPool.cpp
     src/MemoryManager.cpp
-    src/EventSystem.cpp
-    src/EventListener.cpp
     src/CallbackManager.cpp
     src/Config.cpp
     src/Data.cpp

@@ -17,6 +17,7 @@
 #include "objects/Canvas.h"
 #include "objects/Character.h"
 #include "objects/Control.h"
+#include "objects/InputEvents.h"
 #include "objects/Theme.h"
 #include "objects/UsualEvents.h"
 #include "objects/World.h"
@@ -325,11 +326,10 @@ namespace objects
     {
         CORE_ASSERT(mpGlobal == nullptr);
         CORE_ASSERT(dt >= 0.0f);
-        engine::Scene* pTop = mServices.pScenes != nullptr ? mServices.pScenes->getCurrent() : nullptr;
-        const bool isCovered = pTop != nullptr && pTop->isOverlay() && pTop->getWorld() == nullptr; // By a menu that isn't made of objects
+        const bool isUnder = isCovered();
         const Canvas* pBefore = findOpenMenu();
         const bool wasPausing = pBefore != nullptr && pBefore->pauses;
-        if (frame.isStarting && !isCovered)
+        if (frame.isStarting && !isUnder)
         {
             openWithStart();
         }
@@ -339,7 +339,7 @@ namespace objects
         const std::vector<Canvas*> canvases = listTopmost();
         std::for_each(drawn.begin(), drawn.end(), [](World* pWorld) { pWorld->mCalls++; }); // As a click can take anything away
         Turn turn = { .frame = frame, .pMenu = findOpenMenu(), .pointed = {} };
-        const std::vector<Canvas*> heard = isCovered ? std::vector<Canvas*>() : listHeard(canvases, turn.pMenu, &level, this);
+        const std::vector<Canvas*> heard = isUnder ? std::vector<Canvas*>() : listHeard(canvases, turn.pMenu, &level, this);
         turn.pointed = findPointed(heard, frame, level);
         for (const bool isOnScreen : { true, false }) // As the screen is in front of the world
         {
@@ -367,7 +367,14 @@ namespace objects
         }
     }
 
-    void World::readCanvasInput(float dt)
+    bool World::isCovered() const
+    {
+        CORE_ASSERT(mpGlobal == nullptr);
+        engine::Scene* pTop = mServices.pScenes != nullptr ? mServices.pScenes->getCurrent() : nullptr;
+        return pTop != nullptr && pTop->isOverlay() && pTop->getWorld() == nullptr;
+    }
+
+    void World::readInput(float dt)
     {
         const engine::InputSystem* pInput = mServices.pInput;
         if (mpGlobal != nullptr || pInput == nullptr || !engine::isWindowOpen())
@@ -392,6 +399,7 @@ namespace objects
             frame.eye = mServices.pCamera->position;
             addMouse(*mServices.pCamera, frame);
         }
+        const bool wasMenuOpen = findOpenMenu() != nullptr;
         useCanvases(frame, dt);
         const bool isMenuOpen = findOpenMenu() != nullptr;
         if (isMenuOpen)
@@ -408,6 +416,18 @@ namespace objects
             engine::lockMouse(true);
         }
         CORE_ASSERT(!isMenuOpen || !engine::isMouseLocked());
+        InputFrame pressed;
+        pressed.presses = pInput->getPresses();
+        pressed.isHeld = [pInput](const engine::Press& press) { return pInput->isHeld(press); };
+        pressed.isTaken = wasMenuOpen || isMenuOpen || isCovered() || engine::isTyping(); // Before as well, or the game would hear what closed it
+        for (int pad = 0; pad < engine::InputSystem::NUM_PADS; pad++)
+        {
+            if (pInput->isGamepadConnected(pad))
+            {
+                pressed.gamepads.push_back(pad);
+            }
+        }
+        tellInput(pressed);
     }
 
     const engine::Headset* World::findWornHeadset() const

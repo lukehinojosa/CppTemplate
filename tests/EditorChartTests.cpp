@@ -261,6 +261,35 @@ TEST_CASE("events that announce each other in a circle are pointed out")
     CHECK(core::getNumFailedAsserts() == 0);
 }
 
+TEST_CASE("what the player presses is linked to whatever does something about it")
+{
+    const SceneCleaner cleaner;
+    core::resetFailedAsserts();
+    {
+        editor::EditorTester tester;
+        makeYard(tester);
+        tester.ask("event link", { { "event", "KeyPressed" }, { "from", "Lamp" }, { "does", "toggle" }, { "onlyIf", "key" }, { "against", "E" } });
+        const Data chart = tester.ask("event chart");
+        const Data* pKey = findNamed(chart.get("boxes"), "Key pressed");
+        REQUIRE(pKey != nullptr);
+        CHECK(pKey->get("note").getText() == "The player. Heard by 1");
+        CHECK(findNamed(chart.get("boxes"), "Lamp") != nullptr);
+        for (std::size_t i = 0; i < chart.get("lines").getCount(); i++)
+        {
+            CHECK(chart.get("lines").at(i).get("problem").getText().empty());
+        }
+        const Data links = tester.ask("event links");
+        REQUIRE(links.getCount() == 1);
+        CHECK(links.at(0).get("problem").getText().empty());
+        const Data event = tester.ask("event get", { { "name", "KeyPressed" } });
+        REQUIRE(event.get("carries").getCount() == 1);
+        CHECK(event.get("carries").at(0).getText() == "key");
+        tester.ask("event show", { { "name", "GamepadPressed" } });
+        tester.frame();
+    }
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
 TEST_CASE("the event chart is laid out with nothing on top of anything else, and keeps places it had")
 {
     core::resetFailedAsserts();

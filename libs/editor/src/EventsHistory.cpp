@@ -7,6 +7,7 @@
 
 #include <core/Assert.h>
 #include <engine/Tools.h>
+#include <objects/InputEvents.h>
 
 #include "Look.h"
 
@@ -251,7 +252,8 @@ namespace editor
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(findColor(entry)));
         drawCell(event, false);
         ImGui::PopStyleColor();
-        drawCell(entry.who.empty() ? "Nobody in particular" : entry.who + (isTold ? "" : ", a link"), entry.who.empty());
+        const char* pNobody = objects::isInputEvent(entry.event) ? "The player" : "Nobody in particular";
+        drawCell(entry.who.empty() ? pNobody : entry.who + (isTold ? "" : ", a link"), entry.who.empty());
         drawCell(objects::describeCarried(entry.carried, [this](objects::Id id) { return getEditor().nameId(id); }), true);
         drawCell(describeOutcome(history, row), false);
         ImGui::PopStyleVar();

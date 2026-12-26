@@ -9,6 +9,7 @@
 
 #include <core/Assert.h>
 #include <objects/Actions.h>
+#include <objects/InputEvents.h>
 
 #include "Icons.h"
 #include "Text.h"
@@ -43,7 +44,10 @@ namespace editor
         }
         for (const Editor::ShownEvent& event : canAnnounce ? editor.listEvents() : std::vector<Editor::ShownEvent>())
         {
-            mRows.push_back({ .picked = { .event = event.name }, .pIcon = ICON_FA_BULLHORN, .name = event.name, .label = "Announce", .help = "Tells of that event, for anyone who hears it", .isUsual = true });
+            if (!objects::isInputEvent(event.name))
+            {
+                mRows.push_back({ .picked = { .event = event.name }, .pIcon = ICON_FA_BULLHORN, .name = event.name, .label = "Announce", .help = "Tells of that event, for anyone who hears it", .isUsual = true });
+            }
         }
         find();
         mIsNew = true;

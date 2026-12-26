@@ -37,6 +37,8 @@ namespace objects
         mHasNew = true;
         mStarts++;
         mPlayedSeconds = 0.0;
+        mHeld.clear();
+        mGamepads.clear();
     }
 
     void World::setGlobal(World* pGlobal)
@@ -218,7 +220,7 @@ namespace objects
         }
         mCalls++;
         startNew();
-        readCanvasInput(dt);
+        readInput(dt);
         if (!mIsPaused)
         {
             for (std::size_t i = 0; i < mSolids.size(); i++)

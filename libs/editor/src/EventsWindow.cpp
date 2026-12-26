@@ -10,6 +10,7 @@
 
 #include <core/Assert.h>
 #include <engine/Tools.h>
+#include <objects/InputEvents.h>
 
 #include "Icons.h"
 #include "Look.h"
@@ -363,7 +364,7 @@ namespace editor
     {
         refresh();
         const std::vector<Editor::ShownEvent> events = getEditor().listEvents();
-        const bool isEvent = mChart.findBox("event:" + name) != nullptr || std::any_of(events.begin(), events.end(), [&name](const Editor::ShownEvent& event) { return event.name == name; });
+        const bool isEvent = mChart.findBox("event:" + name) != nullptr || std::any_of(events.begin(), events.end(), [&name](const Editor::ShownEvent& event) { return event.name == name; }) || objects::isInputEvent(name);
         core::Data data = core::Data::makeGroup();
         const Vector2 middle = mSight.find({ mSight.corner.x + mSight.size.x * 0.5f, mSight.corner.y + mSight.size.y * 0.5f });
         if (isEvent)
@@ -663,6 +664,30 @@ namespace editor
         CORE_ASSERT(mSight.scale > 0.0f);
     }
 
+    std::string EventsWindow::pickInput(bool isFirstPicked) const
+    {
+        std::string picked;
+        for (const objects::Connection& input : objects::listInputEvents())
+        {
+            const std::string name(input.name);
+            CORE_ASSERT(!name.empty());
+            if (!hasText(name, mAdding))
+            {
+                continue;
+            }
+            std::string label = getEventIcon(name);
+            label += "  " + name;
+            const bool isPicked = ImGui::Selectable(label.c_str());
+            ImGui::SetItemTooltip("%s", std::string(input.help).c_str());
+            if (picked.empty() && (isPicked || isFirstPicked))
+            {
+                picked = name;
+            }
+        }
+        CORE_ASSERT(picked.empty() || objects::isInputEvent(picked));
+        return picked;
+    }
+
     void EventsWindow::drawAdding()
     {
         ImGui::SetNextWindowSize({ 300.0f, 0.0f });
@@ -699,7 +724,13 @@ namespace editor
                 }
             }
         }
-        const std::string event = makeEventName(mAdding);
+        const std::string input = !isDone ? pickInput(isEntered && count == 0) : std::string();
+        if (!input.empty())
+        {
+            addEvent(input, middle);
+            isDone = true;
+        }
+        const std::string event = !objects::isInputEvent(makeEventName(mAdding)) ? makeEventName(mAdding) : std::string();
         if (!event.empty() && !isDone)
         {
             ImGui::Separator();

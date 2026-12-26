@@ -19,6 +19,7 @@
 #include <engine/Camera.h>
 #include <engine/Mesh.h>
 #include <engine/Model.h>
+#include <engine/Press.h>
 
 #include "GameObject.h"
 #include "Moment.h"
@@ -44,6 +45,7 @@ namespace ui
 namespace objects
 {
     struct CanvasFrame;
+    struct InputFrame;
     struct KeptObject;
     struct KeptWorld;
     class SceneWriter;
@@ -238,6 +240,8 @@ namespace objects
         // In WorldCanvases.cpp. update() calls it, for this scene and for those that play along with it when it's the Global one.
         // The pointer is for the topmost canvas under it, and nothing under a menu that's open can be used.
         void useCanvases(const CanvasFrame& frame, float dt);
+        // In InputEvents.cpp. update() calls it after that, for the same scenes.
+        void tellInput(const InputFrame& input);
         // The topmost that's open, in this scene or any that plays along with it, or null
         Canvas* findOpenMenu();
         // While a menu that asks for it is open, components aren't updated. Those in the Global scene still are.
@@ -351,7 +355,12 @@ namespace objects
         void keepValues() const;
         void keepValues(Component& component) const;
         static std::string fillWith(std::string_view pattern, const std::function<std::optional<NamedValue>(std::string_view)>& find, bool& isWhole);
-        void readCanvasInput(float dt);
+        void readInput(float dt);
+        // The highest scene is a menu that isn't made of objects
+        [[nodiscard]] bool isCovered() const;
+        void tellPress(const engine::Press& press);
+        void tellRelease(const engine::Press& press);
+        void tellGamepads(const std::vector<int>& gamepads);
         // This one and those that play along with it, from what's drawn first
         std::vector<World*> listDrawn();
         // All of theirs, from the topmost
@@ -386,14 +395,15 @@ namespace objects
             for (std::size_t i = 0; i < mObjects.size(); i++) // By number, as they can add more
             {
                 GameObject& object = *mObjects[i];
-                if (object.mComponents.empty() || object.mIsGoing || !object.isInUse())
+                if (object.mComponents.empty() || object.mIsGoing)
                 {
                     continue;
                 }
+                const bool isUsed = object.isInUse();
                 for (std::size_t j = 0; j < object.mComponents.size(); j++)
                 {
                     Component& component = *object.mComponents[j];
-                    if (component.isOn() && !component.mIsGoing)
+                    if ((isUsed ? component.isOn() : component.isInUse()) && !component.mIsGoing)
                     {
                         act(component);
                     }
@@ -460,6 +470,8 @@ namespace objects
         };
         std::optional<Laser> mLaser; // From a hand to the canvas it points at
         bool mHasFreedMouse = false; // For a menu, so it's locked again after
+        std::vector<engine::Press> mHeld; // That were told of and haven't come up
+        std::vector<int> mGamepads; // The same for those that are connected
     };
 
     // The prefabs named in what a scene file has in it, each once

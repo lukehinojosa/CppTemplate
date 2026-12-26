@@ -2,7 +2,6 @@
 template_add_game(sandbox
     src/main.cpp
     src/SandboxGame.cpp
-    src/InputTranslator.cpp
     src/Features.cpp
     src/Walkers.cpp
 )

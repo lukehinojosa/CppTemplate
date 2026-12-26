@@ -11,16 +11,11 @@
 #include "HeadsetPad.h"
 #include "Keys.h"
 #include "Math.h"
+#include "Press.h"
 #include "SwitchProController.h"
-
-namespace core
-{
-    class EventSystem;
-}
 
 namespace engine
 {
-    // Polls raylib once per frame and fires keyboard, mouse and gamepad events through the EventSystem
     enum class Stick
     {
         LEFT,
@@ -35,6 +30,8 @@ namespace engine
         float seconds = 0.2f;
     };
 
+    // What the player presses, and the gamepads they have. Components can also hear of presses as events; see
+    // objects/InputEvents.h.
     class InputSystem : public core::Trackable
     {
     public:
@@ -50,7 +47,10 @@ namespace engine
         // This frame's state of a VR headset's controllers, which then count as a gamepad. Set before update().
         void setHeadsetPad(const HeadsetPad& pad);
 
-        // Input ImGui is using (typing in a text box, clicking a window) is not turned into events
+        // What was pressed since the last frame, in order. What ImGui is using, such as a text box, is left out.
+        const std::vector<Press>& getPresses() const { return mPresses; }
+        // Whether that's still down
+        [[nodiscard]] bool isHeld(const Press& press) const;
         void setRespectImGui(bool respect) { mRespectImGui = respect; }
 
         [[nodiscard]] bool isGamepadConnected(int gamepad) const;
@@ -101,11 +101,11 @@ namespace engine
 
     private:
         void updateGamepads();
-        void updateGamepad(int pad, core::EventSystem& events);
-        void updateKeys(core::EventSystem& events);
-        void updateMouse(core::EventSystem& events);
+        void readPad(int pad);
+        void readKeys();
+        void readMouse();
 
-        std::vector<Key> mHeldKeys;
+        std::vector<Press> mPresses;
         std::array<bool, NUM_PADS> mPadConnected{};
         HeadsetPad mHeadsetPad;
         HeadsetPad mHeadsetPadBefore; // Last frame's state, for presses

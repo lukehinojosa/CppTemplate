@@ -34,6 +34,8 @@ namespace engine
     // "Space", "A", "LeftShift" or "LeftMouse" for keys. Case doesn't matter. Unknown names give NONE, and unknown keys give "?".
     Key keyFromName(const std::string& name);
     std::string keyName(Key key);
+    // Every key with a name, and the mouse's buttons at the end
+    const std::vector<Key>& getNamedKeys();
 
     // "A", "RB" or "Start", or PlayStation's names for the same places, such as "Cross" and "R1"
     PadButton padButtonFromName(const std::string& name);

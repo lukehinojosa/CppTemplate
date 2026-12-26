@@ -10,8 +10,10 @@
 #include <core/Assert.h>
 #include <engine/Tools.h>
 #include <objects/Actions.h>
+#include <objects/InputEvents.h>
 #include <objects/Link.h>
 
+#include "Icons.h"
 #include "Look.h"
 #include "editor/Editor.h"
 
@@ -145,12 +147,13 @@ namespace editor
     {
         const std::vector<Editor::ShownEvent> all = getEditor().listEvents();
         const auto it = std::find_if(all.begin(), all.end(), [&event](const Editor::ShownEvent& each) { return each.name == event; });
-        const std::vector<Editor::ShownEvent::End> ends = it != all.end() ? it->ends : std::vector<Editor::ShownEvent::End>();
+        const Editor::ShownEvent shown = it != all.end() ? *it : Editor::ShownEvent{ .name = event };
+        const std::vector<Editor::ShownEvent::End>& ends = shown.ends;
         CORE_ASSERT(!event.empty());
         ImGui::AlignTextToFramePadding();
-        ImGui::Text(ICON_FA_BULLHORN "  %s", event.c_str());
+        ImGui::Text("%s  %s", getEventIcon(event), event.c_str());
         std::string carried;
-        for (const objects::Property& value : !ends.empty() ? ends.front().connection.values : std::vector<objects::Property>())
+        for (const objects::Property& value : shown.listCarried())
         {
             carried += (carried.empty() ? "" : ", ") + std::string(value.name);
         }
@@ -179,7 +182,7 @@ namespace editor
             }
             if (!isAny)
             {
-                ImGui::TextDisabled("%s", isTold ? "Nobody yet. Drag a line to it in the chart, or have a link announce it." : "Nobody yet");
+                ImGui::TextDisabled("%s", isTold && objects::isInputEvent(event) ? "The player" : isTold ? "Nobody yet. Drag a line to it in the chart, or have a link announce it." : "Nobody yet");
             }
         }
         ImGui::Spacing();

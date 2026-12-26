@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <core/Assert.h>
+#include <objects/InputEvents.h>
 #include <objects/Link.h>
 
 #include "Text.h"
@@ -20,10 +21,12 @@ namespace editor
         using Outcome = core::Result<core::Data>;
         using objects::Connection;
 
-        core::Data nameValues(const Connection& connection)
+        const std::string PLAYER = "The player";
+
+        core::Data nameValues(const std::vector<objects::Property>& values)
         {
             core::Data names = core::Data::makeList();
-            for (const objects::Property& value : connection.values)
+            for (const objects::Property& value : values)
             {
                 CORE_ASSERT(!value.name.empty());
                 names.add(std::string(value.name));
@@ -68,7 +71,8 @@ namespace editor
             core::Data data = core::Data::makeGroup();
             CORE_ASSERT(!event.ends.empty());
             data.set("name", event.name);
-            data.set("told_by", nameEnds(event, Connection::Kind::TELLS));
+            const std::string told = nameEnds(event, Connection::Kind::TELLS);
+            data.set("told_by", objects::isInputEvent(event.name) ? PLAYER + (told.empty() ? "" : ", " + told) : told);
             data.set("heard_by", nameEnds(event, Connection::Kind::HEARS));
             return data;
         }
@@ -108,6 +112,13 @@ namespace editor
         return all;
     }
 
+    std::vector<objects::Property> Editor::ShownEvent::listCarried() const
+    {
+        const auto it = std::find_if(ends.begin(), ends.end(), [](const End& end) { return !end.connection.values.empty(); });
+        CORE_ASSERT(!name.empty());
+        return it != ends.end() ? it->connection.values : objects::listCarried(name); // As a link doesn't know
+    }
+
     core::Data Editor::describeEvent(const ShownEvent& event)
     {
         core::Data told = core::Data::makeList();
@@ -133,9 +144,15 @@ namespace editor
             }
             (end.connection.kind == Connection::Kind::TELLS ? told : heard).add(std::move(data));
         }
+        if (objects::isInputEvent(event.name))
+        {
+            core::Data player = core::Data::makeGroup();
+            player.set("object", PLAYER);
+            told.add(std::move(player));
+        }
         core::Data data = core::Data::makeGroup();
         data.set("name", event.name);
-        data.set("carries", nameValues(event.ends.front().connection));
+        data.set("carries", nameValues(event.listCarried()));
         data.set("told_by", std::move(told));
         data.set("heard_by", std::move(heard));
         return data;

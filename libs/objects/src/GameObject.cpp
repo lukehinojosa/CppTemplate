@@ -10,6 +10,7 @@
 
 #include "MissingComponent.h"
 #include "objects/Actions.h"
+#include "objects/InputEvents.h"
 #include "objects/World.h"
 
 namespace objects
@@ -315,7 +316,7 @@ namespace objects
             std::vector<std::string> names = listAnnounced(getWorld());
             for (const Connection& told : listAllTold())
             {
-                if (std::find(names.begin(), names.end(), told.name) == names.end())
+                if (!isInputEvent(told.name) && std::find(names.begin(), names.end(), told.name) == names.end())
                 {
                     names.emplace_back(told.name);
                 }

@@ -122,6 +122,8 @@ namespace editor
 
             std::string name;
             std::vector<End> ends{};
+            // Whoever tells of it
+            std::vector<objects::Property> listCarried() const;
         };
         // By name. Those of the game while it plays, and otherwise of what's open.
         std::vector<ShownEvent> listEvents();
@@ -138,7 +140,7 @@ namespace editor
             std::vector<EventChart::Part> replaced{}; // Those they're instead of
         };
         // As one change, on the senders or else on the targets. Those that were made or changed.
-        [[nodiscard]] core::Result<std::vector<EventChart::Part>> makeLinks(const LinkWish& wish);
+        [[nodiscard]] core::Result<std::vector<EventChart::Part>> makeLinks(const LinkWish& wanted);
         // What one is given, and what it has on the way there, or empty when it's gone
         core::Data describeSteps(const EventChart::Part& link);
         // Both worlds, for an EventChart

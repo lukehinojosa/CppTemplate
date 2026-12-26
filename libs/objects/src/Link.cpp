@@ -10,6 +10,7 @@
 
 #include "objects/Actions.h"
 #include "objects/EventHistory.h"
+#include "objects/InputEvents.h"
 #include "objects/World.h"
 
 namespace objects
@@ -71,14 +72,14 @@ namespace objects
     {
         const bool isAsking = !onlyIf.empty();
         values("event", event, { .help = "What has to happen, such as Clicked", .suggest = [this]() { return suggestEvents(); } });
-        values("from", from, { .help = "Whose it has to be", .choices = { "this object", "another object", "anyone" } });
-        values("sender", sender, { .help = "The object it has to come from", .isUsed = from == From::ANOTHER });
+        values("from", from, { .help = "Whose it has to be", .choices = { "this object", "another object", "anyone" }, .isUsed = !isInputEvent(event) });
+        values("sender", sender, { .help = "The object it has to come from", .isUsed = findFrom() == From::ANOTHER });
         values("to", to, { .help = "What does something about it, which is this object unless it's another", .none = "This object" });
         values("does", does, { .help = "What that does, such as Sound.play", .suggest = [this]() { return suggestActions(); } });
         values("with", with, { .help = "What it's given for that, if it takes anything. It can have what the event carries or a named value in it, such as {worth}", .suggest = [this]() { return suggestGiven(); } });
         values("onlyIf", onlyIf, { .help = "A named value, or something the event carries, that has to be right then. None for always.", .suggest = [this]() { return suggestNames(); } });
         values("check", check, { .help = "How that has to compare", .choices = { CHECKS.begin(), CHECKS.end() }, .isUsed = isAsking });
-        values("against", against, { .help = "Such as 3, yes, or another one: {coins.full}", .isUsed = isAsking });
+        values("against", against, { .help = "Such as 3, yes, or another one: {coins.full}", .suggest = [this]() { return suggestAgainst(); }, .isUsed = isAsking });
         values("every", every, { .help = "Only each time it has happened this many times, such as every third", .unit = "times", .least = 1.0, .most = 1000000.0 });
         values("once", once, { .help = "Never again after the first" });
         values("wait", wait, { .help = "Before it's done", .unit = "s", .least = 0.0, .most = 86400.0 });
@@ -93,7 +94,8 @@ namespace objects
             return;
         }
         const Id own = hasObject() ? getObject().getId() : Id();
-        const std::optional<Id> whose = from == From::ANYONE ? std::nullopt : std::optional<Id>(from == From::THIS ? own : sender.id);
+        const From usedFrom = findFrom();
+        const std::optional<Id> whose = usedFrom == From::ANYONE ? std::nullopt : std::optional<Id>(usedFrom == From::THIS ? own : sender.id);
         events.onNamed(event, whose, [this](const Told& told) { hear(told); });
         if (does == ANNOUNCE && !with.empty() && to.id.isNone())
         {
@@ -106,6 +108,13 @@ namespace objects
         CORE_ASSERT(hasObject());
         mHasComplained = false;
         getWorld().noteConnected(*this); // As it may be another event
+    }
+
+    bool Link::isForWhileOff() const
+    {
+        CORE_ASSERT(hasObject());
+        const bool isOwn = to.id.isNone() || to.id == getObject().getId();
+        return isOwn && (does == "turnOn" || does == "toggle"); // Without a dot it's the object, not one of its components
     }
 
     void Link::hear(const Told& told)
@@ -273,6 +282,12 @@ namespace objects
         }
     }
 
+    Link::From Link::findFrom() const
+    {
+        CORE_ASSERT(from <= From::ANYONE);
+        return isInputEvent(event) ? From::ANYONE : from;
+    }
+
     GameObject* Link::findTarget() const
     {
         CORE_ASSERT(hasObject());
@@ -282,15 +297,17 @@ namespace objects
     GameObject* Link::findSender() const
     {
         CORE_ASSERT(hasObject());
-        return from == From::THIS ? &getObject() : from == From::ANOTHER ? sender.get(getWorld()) : nullptr;
+        const From usedFrom = findFrom();
+        return usedFrom == From::THIS ? &getObject() : usedFrom == From::ANOTHER ? sender.get(getWorld()) : nullptr;
     }
 
     std::string Link::describe() const
     {
-        const GameObject* pSender = from == From::ANOTHER ? findSender() : nullptr;
+        const From usedFrom = findFrom();
+        const GameObject* pSender = usedFrom == From::ANOTHER ? findSender() : nullptr;
         const GameObject* pTarget = findTarget();
         std::string text = "When " + (event.empty() ? "nothing yet" : event);
-        text += from == From::ANYONE ? " anywhere" : from == From::ANOTHER ? " at " + (pSender != nullptr ? pSender->getName() : "something that's gone") : "";
+        text += usedFrom == From::ANYONE ? (isInputEvent(event) ? "" : " anywhere") : usedFrom == From::ANOTHER ? " at " + (pSender != nullptr ? pSender->getName() : "something that's gone") : "";
         text += !onlyIf.empty() ? " and " + onlyIf + " " + std::string(CHECKS.at((std::size_t)check)) + " " + against : "";
         text += every > 1 ? ", every " + std::to_string(every) + " times" : "";
         text += once ? ", only once" : "";
@@ -313,7 +330,7 @@ namespace objects
         {
             return event.empty() ? "It has no event yet" : "It has nothing to do yet";
         }
-        if (pSender == nullptr && from == From::ANOTHER)
+        if (pSender == nullptr && findFrom() == From::ANOTHER)
         {
             return sender.id.isNone() ? "It has no object for the event to come from" : "The object the event comes from has gone";
         }
@@ -325,13 +342,18 @@ namespace objects
         {
             return "It has no event to announce yet";
         }
-        if (does == ANNOUNCE && with == event && wait <= 0.0f && !once && (from == From::ANYONE || pSender == pTarget))
+        if (does == ANNOUNCE && with == event && wait <= 0.0f && !once && (findFrom() == From::ANYONE || pSender == pTarget))
         {
             return "It announces the same event that sets it off, over and over";
         }
         if (pSender != nullptr && findNamed(listTold(*pSender), event) == nullptr && !isAnnounced(*pSender))
         {
             return "Nothing on " + pSender->getName() + " tells of " + event + ", so it has to be from another object or anyone";
+        }
+        std::string never = findNever();
+        if (!never.empty())
+        {
+            return never;
         }
         const std::vector<Action> actions = listActions(*pTarget);
         const auto it = std::find_if(actions.begin(), actions.end(), [this](const Action& each) { return each.name == does; });
@@ -343,6 +365,19 @@ namespace objects
         const bool isFixed = it->takes.has_value() && with.find('{') == std::string::npos; // The rest is only known once it happens
         const core::Result<core::Data> read = isFixed ? readTyped(*it->takes, with, getWorld()) : core::Result<core::Data>(core::Data());
         return read.isOk() ? std::string() : "What " + does + " is given " + read.getError();
+    }
+
+    std::string Link::findNever() const
+    {
+        CORE_ASSERT(!event.empty());
+        const bool isEqual = check == Check::IS || check == Check::IS_NOT;
+        if (onlyIf.empty() || !isEqual || against.find('{') != std::string::npos) // The rest is only known once it happens
+        {
+            return {};
+        }
+        const std::vector<std::string> choices = suggestAgainst();
+        CORE_ASSERT(check <= Check::LESS_THAN);
+        return choices.empty() || std::find(choices.begin(), choices.end(), against) != choices.end() ? std::string() : "The " + onlyIf + " of " + event + " is never \"" + against + "\"";
     }
 
     bool Link::isAnnounced(const GameObject& by) const
@@ -369,6 +404,13 @@ namespace objects
                 names.emplace_back(told.name);
             }
         }
+        for (const Connection& input : listInputEvents()) // Last, when it has some of its own
+        {
+            if (std::find(names.begin(), names.end(), input.name) == names.end())
+            {
+                names.emplace_back(input.name);
+            }
+        }
         return names;
     }
 
@@ -391,13 +433,9 @@ namespace objects
     std::vector<std::string> Link::suggestNames() const
     {
         std::vector<std::string> names;
-        const std::vector<Connection> all = listAllTold();
-        if (const Connection* pEvent = findNamed(all, event))
+        for (const Property& value : !event.empty() ? listCarried(event) : std::vector<Property>())
         {
-            for (const Property& value : pEvent->values)
-            {
-                names.emplace_back(value.name);
-            }
+            names.emplace_back(value.name);
         }
         for (const NamedValue& value : hasObject() ? getWorld().listValues() : std::vector<NamedValue>())
         {
@@ -405,6 +443,14 @@ namespace objects
             names.emplace_back(value.property.name);
         }
         return names;
+    }
+
+    std::vector<std::string> Link::suggestAgainst() const
+    {
+        const std::vector<Property> carried = !event.empty() ? listCarried(event) : std::vector<Property>();
+        const auto it = std::find_if(carried.begin(), carried.end(), [this](const Property& value) { return value.name == onlyIf; });
+        CORE_ASSERT(it == carried.end() || !it->name.empty());
+        return it != carried.end() ? std::vector<std::string>(it->hints.choices.begin(), it->hints.choices.end()) : std::vector<std::string>();
     }
 
     std::vector<std::string> Link::suggestGiven() const

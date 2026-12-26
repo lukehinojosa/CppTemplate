@@ -6,6 +6,7 @@
 
 #include <core/Assert.h>
 
+#include "objects/InputEvents.h"
 #include "objects/Link.h"
 #include "objects/UsualEvents.h"
 #include "objects/World.h"
@@ -77,7 +78,7 @@ namespace objects
 
     std::vector<Connection> listAllTold()
     {
-        std::vector<Connection> all;
+        std::vector<Connection> all = listInputEvents();
         for (const ComponentType& type : getComponentTypes())
         {
             CORE_ASSERT(type.make != nullptr);
@@ -85,6 +86,14 @@ namespace objects
         }
         std::sort(all.begin(), all.end(), [](const Connection& one, const Connection& other) { return one.name < other.name; });
         return all;
+    }
+
+    std::vector<Property> listCarried(std::string_view event)
+    {
+        const std::vector<Connection> all = listAllTold();
+        const auto it = std::find_if(all.begin(), all.end(), [event](const Connection& told) { return told.name == event; });
+        CORE_ASSERT(!event.empty());
+        return it != all.end() ? it->values : std::vector<Property>();
     }
 
     std::vector<std::string> listAnnounced(const World& world, Id object)
@@ -114,7 +123,7 @@ namespace objects
     {
         constexpr std::array<std::string_view, 4> USUAL = { Clicked::TYPE, Entered::TYPE, Left::TYPE, Knocked::TYPE };
         CORE_ASSERT(!name.empty());
-        return std::find(USUAL.begin(), USUAL.end(), name) != USUAL.end();
+        return std::find(USUAL.begin(), USUAL.end(), name) != USUAL.end() || isInputEvent(name);
     }
 
     Component* findComponent(const GameObject& object, std::string_view name)

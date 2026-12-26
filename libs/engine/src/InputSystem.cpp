@@ -1,6 +1,5 @@
 #include "engine/InputSystem.h"
 #include "engine/Input.h"
-#include "engine/InterfaceEvent.h"
 #include "Platform.h"
 
 #include <algorithm>
@@ -12,8 +11,6 @@
 #include <imgui.h>
 #include <raylib.h>
 
-#include <core/EventSystem.h>
-
 #include "core/Assert.h"
 
 namespace engine
@@ -21,7 +18,6 @@ namespace engine
     namespace
     {
         constexpr int NINTENDO = 0x057E;
-        constexpr std::size_t MAX_HELD_KEYS = 512; // Every key raylib knows
         constexpr int MAX_KEYS_PER_FRAME = 64; // More than raylib queues
 
         // raylib names buttons by position, so the bottom face button is the Switch's B and the right one its A
@@ -82,12 +78,7 @@ namespace engine
         }
         startInput();
 
-        core::EventSystem* pEventSystem = core::EventSystem::getInstance();
-        if (pEventSystem == nullptr)
-        {
-            return;
-        }
-
+        mPresses.clear();
         mNow = GetTime();
         mSwitchProBefore = mSwitchPro.getState();
         bool nintendoConnected = false;
@@ -100,118 +91,80 @@ namespace engine
         CORE_ASSERT(mSwitchProSeconds >= 0.0);
 
         updateGamepads();
-        updateKeys(*pEventSystem);
-        updateMouse(*pEventSystem);
+        readKeys();
+        readMouse();
     }
 
-    void InputSystem::updateKeys(core::EventSystem& events)
+    void InputSystem::readKeys()
     {
-        CORE_ASSERT(mHeldKeys.size() <= MAX_HELD_KEYS);
-        // Releases first, so a key tapped within one frame still reports both
-        for (auto it = mHeldKeys.begin(); it != mHeldKeys.end();)
-        {
-            if (isKeyReleased(*it) || !isKeyDown(*it))
-            {
-                events.fireEvent(KeyboardEvent(*it, InputAction::RELEASED));
-                it = mHeldKeys.erase(it);
-            }
-            else
-            {
-                ++it;
-            }
-        }
-
         const bool imguiOwnsKeyboard = mRespectImGui && ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantCaptureKeyboard;
         Key key = (Key)GetKeyPressed();
         for (int read = 0; read < MAX_KEYS_PER_FRAME && key != Key::NONE; read++, key = (Key)GetKeyPressed())
         {
-            if (imguiOwnsKeyboard)
+            if (!imguiOwnsKeyboard)
             {
-                continue;
+                mPresses.push_back({ .kind = Press::Kind::KEY, .key = key });
             }
-            if (std::find(mHeldKeys.begin(), mHeldKeys.end(), key) == mHeldKeys.end())
-            {
-                mHeldKeys.push_back(key);
-            }
-            events.fireEvent(KeyboardEvent(key, InputAction::PRESSED));
         }
         CORE_ASSERT(key == Key::NONE);
+        CORE_ASSERT(mPresses.empty() || !imguiOwnsKeyboard || mPresses.back().kind != Press::Kind::KEY);
     }
 
-    void InputSystem::updateMouse(core::EventSystem& events)
+    void InputSystem::readMouse()
     {
-        if (!CORE_ASSERT(IsWindowReady()))
-        {
-            return;
-        }
+        CORE_ASSERT(IsWindowReady());
         if (mRespectImGui && ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantCaptureMouse)
         {
             return;
         }
-        const MouseButton buttons[] = { MouseButton::LEFT, MouseButton::RIGHT, MouseButton::MIDDLE };
-        const Vector2 position = getMousePosition();
-        for (MouseButton button : buttons)
+        for (const MouseButton button : { MouseButton::LEFT, MouseButton::RIGHT, MouseButton::MIDDLE })
         {
             if (isMousePressed(button))
             {
-                events.fireEvent(MouseEvent(position, button, InputAction::PRESSED));
-            }
-            if (isMouseReleased(button))
-            {
-                events.fireEvent(MouseEvent(position, button, InputAction::RELEASED));
+                mPresses.push_back({ .kind = Press::Kind::MOUSE, .mouseButton = button, .position = getMousePosition() });
             }
         }
     }
 
     void InputSystem::updateGamepads()
     {
-        if (!CORE_ASSERT(IsWindowReady()))
-        {
-            return;
-        }
-
-        core::EventSystem* pEventSystem = core::EventSystem::getInstance();
-        if (!CORE_ASSERT(pEventSystem != nullptr))
-        {
-            return;
-        }
+        CORE_ASSERT(IsWindowReady());
         for (int pad = 0; pad < NUM_PADS; ++pad)
         {
-            const bool connected = pad == HEADSET_PAD ? mHeadsetPad.isConnected : IsGamepadAvailable(pad);
-            if (connected != mPadConnected[pad])
+            mPadConnected[pad] = pad == HEADSET_PAD ? mHeadsetPad.isConnected : IsGamepadAvailable(pad);
+            if (mPadConnected[pad])
             {
-                mPadConnected[pad] = connected;
-                pEventSystem->fireEvent(GamepadConnectionEvent(pad, connected));
-            }
-            if (connected)
-            {
-                updateGamepad(pad, *pEventSystem);
+                readPad(pad);
             }
         }
     }
 
-    void InputSystem::updateGamepad(int pad, core::EventSystem& events)
+    void InputSystem::readPad(int pad)
     {
-        if (!CORE_ASSERT(pad >= 0))
-        {
-            return;
-        }
-        if (!CORE_ASSERT(isGamepadConnected(pad)))
-        {
-            return;
-        }
+        CORE_ASSERT(isGamepadConnected(pad));
         for (int number = (int)PadButton::DPAD_UP; number < NUM_PAD_BUTTONS; ++number)
         {
             const PadButton button = (PadButton)number;
             if (isGamepadButtonPressed(pad, button))
             {
-                events.fireEvent(GamepadButtonEvent(pad, button, InputAction::PRESSED));
-            }
-            if (isGamepadButtonReleased(pad, button))
-            {
-                events.fireEvent(GamepadButtonEvent(pad, button, InputAction::RELEASED));
+                mPresses.push_back({ .kind = Press::Kind::PAD, .padButton = button, .pad = pad });
             }
         }
+    }
+
+    bool InputSystem::isHeld(const Press& press) const
+    {
+        switch (press.kind)
+        {
+        case Press::Kind::KEY:
+            return isKeyDown(press.key);
+        case Press::Kind::MOUSE:
+            return isMouseDown(press.mouseButton);
+        case Press::Kind::PAD:
+            break;
+        }
+        CORE_ASSERT(press.padButton != PadButton::NONE);
+        return isGamepadConnected(press.pad) && isGamepadButtonDown(press.pad, press.padButton);
     }
 
     void InputSystem::setHeadsetPad(const HeadsetPad& pad)

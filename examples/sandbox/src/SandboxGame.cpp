@@ -1,5 +1,4 @@
 #include "SandboxGame.h"
-#include "GameEvents.h"
 
 #include <algorithm>
 #include <cmath>
@@ -9,7 +8,6 @@
 
 #include <imgui.h>
 
-#include <core/EventSystem.h>
 #include <core/MemoryTracker.h>
 #include <core/Platform.h>
 #include <engine/Conversions.h>
@@ -65,20 +63,7 @@ SandboxGame::SandboxGame(const SandboxSettings& settings)
 
 void SandboxGame::onInit()
 {
-    CORE_ASSERT(mpTranslator == nullptr);
     CORE_ASSERT(mFeatures.empty());
-    mpTranslator = std::make_unique<InputTranslator>();
-
-    core::EventSystem* pEventSystem = core::EventSystem::getInstance();
-    CORE_ASSERT(pEventSystem != nullptr);
-    pEventSystem->addListener(QUIT_GAME, this);
-    pEventSystem->addListener(RESET_SCENE, this);
-    pEventSystem->addListener(TOGGLE_PAUSE, this);
-    for (core::EventType type : { ADD_UNIT, DELETE_UNIT_AT, DELETE_ALL_UNITS, TOGGLE_LAST_UNIT_ANIMATION, FREEZE_UNITS })
-    {
-        pEventSystem->addListener(type, this);
-    }
-
     if (!mLighting.init(getQuality().shadowMapSize))
     {
         engine::logWarning("Couldn't start the lighting");
@@ -134,7 +119,6 @@ void SandboxGame::makeMeshes()
 
 void SandboxGame::onShutdown()
 {
-    CORE_ASSERT(mpTranslator != nullptr);
     CORE_ASSERT(mConvexMeshes.size() == mConvexShapes.size());
     mFeatures.clear();
     mUnits.deleteAllUnits();
@@ -144,7 +128,6 @@ void SandboxGame::onShutdown()
     mTerrain.unload();
     mSky.unload();
     mLighting.unload();
-    mpTranslator.reset();
 }
 
 void SandboxGame::plantTrees()
@@ -253,49 +236,74 @@ void SandboxGame::createSounds()
     }
 }
 
-void SandboxGame::handleUnitEvent(const core::Event& theEvent)
+void SandboxGame::onBeginFrame(double /*frameDt*/)
 {
-    if (!CORE_ASSERT(theEvent.getType() >= ADD_UNIT && theEvent.getType() <= FREEZE_UNITS))
+    for (const engine::Press& press : getInput().getPresses())
     {
-        return;
-    }
-
-    switch (theEvent.getType())
-    {
-    case ADD_UNIT:
-    {
-        engine::Vector2 position = static_cast<const UnitPositionEvent&>(theEvent).getPosition();
-        engine::Unit* pUnit = mUnits.addUnit(position, mUnitSpin, mUnitPulse);
-        if (!CORE_ASSERT(pUnit != nullptr))
+        CORE_ASSERT(press.kind != engine::Press::Kind::KEY || press.key != engine::Key::NONE);
+        if (press.kind == engine::Press::Kind::KEY)
         {
-            break;
+            useKey(press.key);
         }
-        pUnit->setActive(!mUnitsFrozen);
-        getAudio().playSound("pop", 1.0f, 0.9f + 0.2f * (float)engine::randomInt(0, 100) / 100.0f);
-        break;
+        else if (press.kind == engine::Press::Kind::MOUSE)
+        {
+            useMouse(press.mouseButton, press.position);
+        }
     }
-    case DELETE_UNIT_AT:
+}
+
+void SandboxGame::useMouse(engine::MouseButton button, engine::Vector2 position)
+{
+    if (button == engine::MouseButton::LEFT)
     {
-        engine::Vector2 position = static_cast<const UnitPositionEvent&>(theEvent).getPosition();
+        engine::Unit* pUnit = mUnits.addUnit(position, mUnitSpin, mUnitPulse);
+        if (CORE_ASSERT(pUnit != nullptr))
+        {
+            pUnit->setActive(!mUnitsFrozen);
+            getAudio().playSound("pop", 1.0f, 0.9f + 0.2f * (float)engine::randomInt(0, 100) / 100.0f);
+        }
+    }
+    else if (button == engine::MouseButton::MIDDLE)
+    {
         if (engine::Unit* pUnit = mUnits.getUnitAt(position))
         {
             CORE_ASSERT(mUnits.deleteUnit(pUnit->getID()));
             getAudio().playSound("drop");
         }
-        break;
     }
-    case DELETE_ALL_UNITS:
-        mUnits.deleteAllUnits();
+}
+
+void SandboxGame::useKey(engine::Key key)
+{
+    switch (key)
+    {
+    case engine::Key::ESCAPE:
+        requestQuit();
         break;
-    case TOGGLE_LAST_UNIT_ANIMATION:
+    case engine::Key::R:
+        resetScene();
+        // The other players too, so every scene restarts together
+        for (const std::unique_ptr<Feature>& pFeature : mFeatures)
+        {
+            CORE_ASSERT(pFeature != nullptr);
+            pFeature->onPlayerReset();
+        }
+        break;
+    case engine::Key::SPACE:
+        mPaused = !mPaused;
+        break;
+    case engine::Key::ENTER:
         if (engine::Unit* pUnit = mUnits.getLastUnit())
         {
             pUnit->toggleAnimation();
         }
         break;
-    case FREEZE_UNITS:
+    case engine::Key::F:
         mUnitsFrozen = !mUnitsFrozen;
         mUnits.setAllActive(!mUnitsFrozen);
+        break;
+    case engine::Key::BACKSPACE:
+        mUnits.deleteAllUnits();
         break;
     default:
         break;
@@ -1265,37 +1273,4 @@ void SandboxGame::drawRoarGui()
     ImGui::SliderFloat("Throttle", &mThrottle, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("Air", &mAir, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
     mRoar.set(mThrottle, mThrottle, mAir);
-}
-
-void SandboxGame::handleEvent(const core::Event& theEvent)
-{
-    if (!CORE_ASSERT(theEvent.getType() >= QUIT_GAME && theEvent.getType() < NUM_GAME_EVENT_TYPES))
-    {
-        return;
-    }
-    if (theEvent.getType() >= ADD_UNIT && theEvent.getType() <= FREEZE_UNITS)
-    {
-        handleUnitEvent(theEvent);
-        return;
-    }
-
-    switch (theEvent.getType())
-    {
-    case QUIT_GAME:
-        requestQuit();
-        break;
-    case RESET_SCENE:
-        resetScene();
-        // The other players too, so every scene restarts together
-        for (const std::unique_ptr<Feature>& pFeature : mFeatures)
-        {
-            pFeature->onPlayerReset();
-        }
-        break;
-    case TOGGLE_PAUSE:
-        mPaused = !mPaused;
-        break;
-    default:
-        break;
-    }
 }

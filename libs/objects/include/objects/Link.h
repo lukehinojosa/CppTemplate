@@ -50,7 +50,11 @@ namespace objects
         void connect(Events& events) override;
         void onChanged() override;
         void onFixedUpdate(float dt) override;
+        // Only when that's what it does
+        [[nodiscard]] bool isForWhileOff() const override;
 
+        // The same as from, but for what the player presses, which is always from anyone
+        From findFrom() const;
         // The object it has do something, or null when that has gone
         GameObject* findTarget() const;
         // In words, such as "When Clicked, Door does open"
@@ -77,6 +81,9 @@ namespace objects
         std::vector<std::string> suggestActions() const;
         std::vector<std::string> suggestNames() const;
         std::vector<std::string> suggestGiven() const;
+        std::vector<std::string> suggestAgainst() const;
+        // Something the event carries that can never be what it's asked to, such as a key that isn't there
+        std::string findNever() const;
         // The one whose events it hears, or null for anyone's and for one that isn't there
         GameObject* findSender() const;
         // Whether a link has that object announce what this one hears

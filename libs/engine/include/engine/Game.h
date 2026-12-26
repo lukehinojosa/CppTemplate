@@ -5,7 +5,7 @@
 #include <string>
 
 #include <core/CallbackManager.h>
-#include <core/EventListener.h>
+#include <core/Trackable.h>
 
 #include "Audio.h"
 #include "Camera.h"
@@ -79,11 +79,13 @@ namespace engine
 
     // Subclass and override the on* hooks, or add scenes to getScenes() and let it drive them; run() owns the window,
     // ImGui, and the frame loop. Each frame the current scene runs first, then the game's own hook.
-    class Game : public core::EventListener
+    class Game : public core::Trackable
     {
     public:
         explicit Game(GameConfig config = {});
-        ~Game() override;
+        virtual ~Game();
+        Game(const Game&) = delete;
+        Game& operator=(const Game&) = delete;
 
         // Blocks until quit on desktop; on the web it hands the loop to the browser and returns
         void run();
@@ -124,8 +126,6 @@ namespace engine
         virtual objects::World* getWorld();
         // Those of the Global scene, or null when there's none
         virtual objects::World* getGlobalWorld();
-
-        void handleEvent(const core::Event& /*theEvent*/) override {}
 
         Camera3D& getCamera() { return mCamera; }
         // Where numbers start now, in the whole world. Add a Vector3 for its place there, or take this from one for where to draw it.
@@ -302,7 +302,6 @@ namespace engine
         double mAccumulator = 0.0;
         double mTime = 0.0;
         bool mShouldQuit = false;
-        bool mOwnsEventSystem = false;
         bool mIsHosted = false; // The window is something else's
     };
 }

@@ -8,7 +8,6 @@
 #include <rlImGui.h>
 #include <rlgl.h>
 
-#include <core/EventSystem.h>
 #include <core/Platform.h>
 #include <core/Threads.h>
 
@@ -106,12 +105,6 @@ namespace engine
         if (mConfig.crashReports && !mIsHosted)
         {
             startCrashReports({ mConfig.title, mConfig.version });
-        }
-        if (core::EventSystem::getInstance() == nullptr)
-        {
-            core::EventSystem::createInstance();
-            core::EventSystem::getInstance()->init();
-            mOwnsEventSystem = true;
         }
         if (!mIsHosted)
         {
@@ -1165,7 +1158,6 @@ namespace engine
     void Game::shutdown()
     {
         CORE_ASSERT(IsWindowReady());
-        CORE_ASSERT(!mOwnsEventSystem || core::EventSystem::getInstance() != nullptr);
         if (mpRunning != nullptr && getGameWatcher() != nullptr)
         {
             getGameWatcher()->onEnd();
@@ -1191,13 +1183,6 @@ namespace engine
         if (!mIsHosted)
         {
             CloseWindow();
-        }
-
-        if (mOwnsEventSystem)
-        {
-            core::EventSystem::getInstance()->removeListenerFromAllEvents(this);
-            core::EventSystem::destroyInstance();
-            mOwnsEventSystem = false;
         }
     }
 

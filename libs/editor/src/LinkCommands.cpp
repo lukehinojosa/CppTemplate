@@ -6,6 +6,7 @@
 #include <utility>
 
 #include <core/Assert.h>
+#include <objects/InputEvents.h>
 #include <objects/Link.h>
 
 #include "editor/Address.h"
@@ -119,8 +120,14 @@ namespace editor
         return steps;
     }
 
-    core::Result<std::vector<EventChart::Part>> Editor::makeLinks(const LinkWish& wish)
+    core::Result<std::vector<EventChart::Part>> Editor::makeLinks(const LinkWish& wanted)
     {
+        LinkWish wish = wanted;
+        if (objects::isInputEvent(wish.event)) // Which no object tells of, so it's kept with the one that does something
+        {
+            const Edits::Ids senders = std::exchange(wish.senders, {});
+            wish.targets = wish.targets.empty() ? senders : wish.targets;
+        }
         using Made = core::Result<std::vector<EventChart::Part>>;
         const bool isAnyone = wish.senders.empty();
         if (isAnyone && wish.targets.empty())

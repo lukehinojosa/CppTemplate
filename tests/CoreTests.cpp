@@ -1,8 +1,6 @@
 #include <doctest/doctest.h>
 
 #include <core/CallbackManager.h>
-#include <core/EventListener.h>
-#include <core/EventSystem.h>
 #include <core/MemoryManager.h>
 #include <core/MemoryTracker.h>
 
@@ -11,35 +9,6 @@ namespace
     struct TrackedThing : public core::Trackable
     {
         int value = 0;
-    };
-
-    enum TestEventType : core::EventType
-    {
-        PING_EVENT = core::NUM_BASE_EVENT_TYPES,
-        OTHER_EVENT
-    };
-
-    struct CountingListener : public core::EventListener
-    {
-        int count = 0;
-        void handleEvent(const core::Event&) override
-        {
-            count++;
-        }
-    };
-
-    struct EventSystemFixture
-    {
-        EventSystemFixture()
-        {
-            core::EventSystem::createInstance();
-            core::EventSystem::getInstance()->init();
-        }
-
-        ~EventSystemFixture()
-        {
-            core::EventSystem::destroyInstance();
-        }
     };
 }
 
@@ -106,32 +75,6 @@ TEST_CASE("MemoryManager create and destroy run constructors and destructors")
 
     manager.destroy(pThing);
     CHECK(manager.create<TrackedThing>() != nullptr);
-}
-
-TEST_CASE_FIXTURE(EventSystemFixture, "EventSystem delivers only to listeners of that type")
-{
-    CountingListener pingListener;
-    CountingListener otherListener;
-    auto* pEvents = core::EventSystem::getInstance();
-    pEvents->addListener(PING_EVENT, &pingListener);
-    pEvents->addListener(OTHER_EVENT, &otherListener);
-
-    pEvents->fireEvent(core::Event(PING_EVENT));
-    pEvents->fireEvent(core::Event(PING_EVENT));
-    CHECK(pingListener.count == 2);
-    CHECK(otherListener.count == 0);
-}
-
-TEST_CASE_FIXTURE(EventSystemFixture, "A destroyed listener unregisters itself")
-{
-    auto* pEvents = core::EventSystem::getInstance();
-    {
-        CountingListener listener;
-        pEvents->addListener(PING_EVENT, &listener);
-        CHECK(pEvents->getNumListeners() == 1);
-    }
-    CHECK(pEvents->getNumListeners() == 0);
-    pEvents->fireEvent(core::Event(PING_EVENT)); // Must not touch the dead listener
 }
 
 TEST_CASE("CallbackManager fires timed callbacks once, or repeatedly")

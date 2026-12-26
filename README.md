@@ -42,7 +42,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, tilemaps and sprites, saved games, translations, crash reports, fonts, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
 | `libs/editor/` | The editor: windows that dock, layouts, a console, and a view the game runs in, with a command line. See [The editor](#the-editor). |
 | `libs/renderer/` | Direct3D 12 and Vulkan drawing, through SDL3 or our own Vulkan code, unless `TEMPLATE_GRAPHICS` is `opengl` |
-| `libs/core/` | Events, memory pools, config, timers |
+| `libs/core/` | Memory pools, config, timers |
 | `libs/objects/` | Game objects made of components, and scenes of them that the editor opens. See [Objects](#objects). |
 | `libs/remote/` | Lets the editor show and change a game that runs by itself, such as in a headset. See [Connecting to a running game](#connecting-to-a-running-game). |
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
@@ -474,6 +474,7 @@ void connect(objects::Events& events) override
 - `connect()` has to list the same things each time, whatever the component is like then. It's also asked in the editor, where nothing plays, so only what's inside the `{ }` of each may use the object or the world.
 - `getWorld().act(object, "Bell.ring")` has an object do what it can be told to, and `getWorld().act(object, "Lamp.dim", "0.5")` gives it a value. Every component can `turnOn`, `turnOff` and `toggle`, and so can every object, which can also be told to `remove` itself, to `goToScene` or to `announce` an event by its name. A `Sound`, an `Effect`, a `Canvas` and a `Value` have more.
 - Some events are there without any code: a `Button` tells of `Clicked`, a `Body` of `Entered` and `Left` when it's a trigger and of `Knocked` when it isn't, and a `Character` of `Knocked`. They're in `objects/UsualEvents.h`.
+- What the player does is there too: `KeyPressed`, `MousePressed`, `GamepadPressed` and `GamepadConnected`, each with one for the opposite, in `objects/InputEvents.h`. They come from no object, so hear them from anyone. While a menu is open or the player types nothing is pressed, but what was already down still comes up. For controls that players can change, ask [`Bindings`](#screen-sizes-phones-and-gamepads) in `onUpdate()`.
 - For one object and one other that it always works with, a `Reference` and a plain function call are still simplest.
 
 #### Links
@@ -494,15 +495,21 @@ In the Inspector, **Events** lists what an object tells of. The **+** beside one
 - Under a link's title is all of it in words, such as "When CoinTaken anywhere, Menu does Canvas.show". When it can't do anything as it is, that's said there too, and in the log if that happens while the game plays.
 - Keep one for an event from anyone on the object that does something about it.
 - Links hear an event after everything in code has, so a named value that the event changes is already right for **Only If**.
+- For a key or a button, pick `KeyPressed`, and **Only If** its `key` is `E`. There's nothing to say under **From** then, as it's always the player.
+- One that has its own object `turnOn` or `toggle` still works while that's off, so one key can turn a lamp off and on again. Nothing else on an object that's off hears anything.
 - They're for joining things up. What needs loops or sums is still a component.
 - A link can also have an object `announce` an event for anyone, such as `GateOpened`. That needs no struct, but when there is one by that name it's told of with its usual values.
 
 **The Event System window**, in the Windows menu, has the same links as a flow chart, for a whole scene and Global at once. What tells of events is on the left, and what does something about them on the right.
 
 - **Drag from an event** onto what another object can do, or onto the object to pick from all that it can. In empty space, it finds anything there is.
-- **An event for anyone** is a purple box, which says how many hear it or that nobody does. Drag an event onto it to have it announced, and from it to have something listen. **+** makes a new one, and choosing one has the Inspector say who tells of it and who hears it.
+- **An event for anyone** is a purple box, which says how many hear it or that nobody does. Drag an event onto it to have it announced, and from it to have something listen. **+** makes a new one or adds one of the player's, such as `KeyPressed`, and choosing one has the Inspector say who tells of it and who hears it.
 - **Drag either end** of a link to put it somewhere else. Right click it to turn it off or have it wait, count or happen only once, and press Delete to take it away. That never takes an object out of the scene.
 - **Dashed lines** are written in C++ and can only be changed there. A double click opens the code.
+- **Red lines** can't work as they are, such as when an object they point at has gone or when events set each other off in a circle. Point at one to see why.
+- Things that are alike, such as every coin, are one box, and linking that links them all. Right click it for a box for each.
+- It shows **What's Linked** at first, and otherwise only what has to do with **What's Chosen**, or **Everything** that tells of events. Drag objects in from the Hierarchy to link something new.
+- F goes to what's chosen, A shows all of it, the wheel zooms, and the right or middle button moves it. Boxes stay where you put them until **Lay it all out anew**.
 
 While the game plays, the chart shows what happens in it:
 
@@ -513,10 +520,6 @@ While the game plays, the chart shows what happens in it:
 - **Try It** has a link do what it's for right away, whatever its event, **Only If** and the rest say. **Make It Happen** tells of an event with its usual values.
 
 The engine's own events, such as `Clicked`, are only in the history when something hears them. All of this also works on [a game that runs by itself](#connecting-to-a-running-game), but for going back.
-- **Red lines** can't work as they are, such as when an object they point at has gone or when events set each other off in a circle. Point at one to see why.
-- Things that are alike, such as every coin, are one box, and linking that links them all. Right click it for a box for each.
-- It shows **What's Linked** at first, and otherwise only what has to do with **What's Chosen**, or **Everything** that tells of events. Drag objects in from the Hierarchy to link something new.
-- F goes to what's chosen, A shows all of it, the wheel zooms, and the right or middle button moves it. Boxes stay where you put them until **Lay it all out anew**.
 
 ### Canvases
 
@@ -871,7 +874,7 @@ On Windows, games run in any headset that works with OpenXR, through Virtual Des
 - `engine::TouchControls` draws a thumb stick and buttons over the game; `scenes/PlayScene.cpp` shows them once the screen is touched.
 - `engine::Bindings` names each action's keys and controller buttons, reads them from `game.yaml`, and gives the names to show players, matched to an Xbox, PlayStation or Nintendo controller.
 - Players can change their controls, with any menu: see "Settings".
-- `InputSystem` sends events for gamepad buttons and for pads being plugged in or out, and reads their sticks. A Switch Pro Controller on USB is woken up by `SwitchProController` on Windows.
+- `InputSystem` says what's down, which keys and buttons were just pressed (`getPresses()`), which gamepads there are and how their sticks are held. In a game made of objects, [events](#events) tell of the same. A Switch Pro Controller on USB is woken up by `SwitchProController` on Windows.
 - `debug.frame_log` in `game.yaml` makes a desktop build write a log of slow frames and what they spent their time on.
 
 ## Sounds and music
@@ -1120,7 +1123,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `object add Score --parent Global` adds something that's there in every scene, `object move Lamp Global` makes something so, and `Global:Score` is its name wherever one is asked for. `scene global` says which file they're in.
 - `value list` has everything that's [published by name](#named-values), and what's saved. `value set coins 9` changes one in the game while it plays, or what's saved while it's stopped, and `value forget --all` has the game start as if it had never been played.
 - `event list` has every [event](#events), with what tells of it and what hears it, and `event get CoinTaken` says what one carries and which objects those are. `event actions Siren` says what an object can be told to do, and `event act Siren Sound.play` has it do so while the game plays.
-- `event link Clicked Play Canvas.hide --to Menu` adds a [link](#links), and `--wait 2`, `--once` and its other values go along by name. `event links` lists them all in words, with what's wrong with any that can't work.
+- `event link Clicked Play Canvas.hide --to Menu` adds a [link](#links), `event link KeyPressed Door turnOff --onlyIf key --against E` one for a key, and `--wait 2`, `--once` and its other values go along by name. `event links` lists them all in words, with what's wrong with any that can't work.
 - `event chart` gives the Event System window's boxes and lines, `event show CoinTaken` goes to one there, `event arrange` lays it out anew, and `event code Rules CoinTaken` says where that's written.
 - `event history` lists what has happened since the game started, what came of it and why a link did nothing, and `event rewind 12` goes back to right after number 12 there. `event pause CoinTaken --from Coin` holds the game whenever that happens, and `event pause` lists all that does.
 - `event tell CoinTaken --from Coin` has an event happen, and `event try Button Link:2` has a link do what it's for.

@@ -10,6 +10,7 @@
 
 #include <core/Assert.h>
 #include <objects/Actions.h>
+#include <objects/InputEvents.h>
 #include <objects/Link.h>
 #include <objects/UsualEvents.h>
 
@@ -216,7 +217,8 @@ namespace editor
     void ChartMaker::wireLink(Seen& seen, const Link& link)
     {
         const Id own = seen.pObject->getId();
-        const Id sender = link.from == Link::From::THIS ? own : link.from == Link::From::ANOTHER ? link.sender.id : Id();
+        const Link::From from = link.findFrom();
+        const Id sender = from == Link::From::THIS ? own : from == Link::From::ANOTHER ? link.sender.id : Id();
         const GameObject* pTarget = link.findTarget();
         const bool isAnnounced = link.does == objects::ANNOUNCE;
         Wire wire;
@@ -225,9 +227,9 @@ namespace editor
         wire.text = link.describe();
         CORE_ASSERT(!wire.text.empty());
         wire.from.port = { .name = link.event, .label = link.event.empty() ? "Nothing yet" : makeLabel(link.event) };
-        const bool isFromGone = link.from == Link::From::ANYONE ? link.event.empty() : !mByObject.contains(sender.value);
+        const bool isFromGone = from == Link::From::ANYONE ? link.event.empty() : !mByObject.contains(sender.value);
         wire.from.object = isFromGone ? Id() : sender;
-        wire.from.gone = !isFromGone ? "" : link.from == Link::From::ANYONE ? "No event yet" : sender.isNone() ? "No object yet" : "Something that's gone";
+        wire.from.gone = !isFromGone ? "" : from == Link::From::ANYONE ? "No event yet" : sender.isNone() ? "No object yet" : "Something that's gone";
         wire.to.port = { .name = link.does, .label = labelAction(link.does) };
         if (isAnnounced)
         {
@@ -484,8 +486,9 @@ namespace editor
             const auto tells = [&event](const Seen& seen) { return std::any_of(seen.told.begin(), seen.told.end(), [&event](const Port& port) { return port.name == event; }); };
             isTold = isTold || std::any_of(mSeen.begin(), mSeen.end(), tells);
             CORE_ASSERT(!event.empty());
-            Box box = { .kind = Box::Kind::EVENT, .key = "event:" + event, .title = makeLabel(event), .pIcon = ICON_FA_BULLHORN };
-            box.note = !isTold ? "Nobody tells of it" : listeners == 0 ? "Nobody listens" : "Heard by " + std::to_string(listeners);
+            Box box = { .kind = Box::Kind::EVENT, .key = "event:" + event, .title = makeLabel(event), .pIcon = getEventIcon(event) };
+            const std::string heardBy = listeners == 0 ? "Nobody listens" : "Heard by " + std::to_string(listeners);
+            box.note = isTold ? heardBy : objects::isInputEvent(event) ? "The player. " + heardBy : "Nobody tells of it";
             box.ins = { { .name = event, .label = {} } };
             box.outs = box.ins;
             mEventBoxes[event] = mChart->mBoxes.size();

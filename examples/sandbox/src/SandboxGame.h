@@ -20,7 +20,6 @@
 #include <synth/Roar.h>
 
 #include "Feature.h"
-#include "InputTranslator.h"
 #include "Walkers.h"
 
 // A body in the physics playground; the world keeps pointers, so these live on the heap
@@ -63,6 +62,7 @@ public:
 private:
     void onInit() override;
     void onShutdown() override;
+    void onBeginFrame(double frameDt) override;
     void onFixedUpdate(double dt) override;
     void onUpdate(double frameDt, double alpha) override;
     void onRenderOffscreen() override;
@@ -70,7 +70,6 @@ private:
     void onDraw3D() override;
     void onDraw2D() override;
     void onGui() override;
-    void handleEvent(const core::Event& theEvent) override;
 
     void resetScene();
     void spawnFlock();
@@ -80,7 +79,8 @@ private:
     void drawHeadsetGui();
     void drawRoarGui();
     void plantTrees();
-    void handleUnitEvent(const core::Event& theEvent);
+    void useKey(engine::Key key);
+    void useMouse(engine::MouseButton button, engine::Vector2 position);
     void drawScene();
     void buildPlayground();
     void clearPlayground();
@@ -117,7 +117,6 @@ private:
     engine::Vector3 getSunDirection() const;
 
     std::string mRelayUrl;
-    std::unique_ptr<InputTranslator> mpTranslator;
     engine::FlyCamera mFlyCamera;
 
     cyclone::RigidBody mBody;

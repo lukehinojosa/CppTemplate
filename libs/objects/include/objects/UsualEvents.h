@@ -8,7 +8,7 @@
 // the same.
 namespace objects
 {
-    // Whether it's one of these
+    // Whether it's one of these, or of those in InputEvents.h
     [[nodiscard]] bool isUsualEvent(std::string_view name);
 
     // By a Button

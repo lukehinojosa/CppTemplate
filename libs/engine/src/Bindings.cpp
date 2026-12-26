@@ -195,24 +195,6 @@ namespace engine
             return std::any_of(keys.begin(), keys.end(), [hasMouse, &test](Key key) { return (key < Key::MOUSE_LEFT || hasMouse) && test(key); });
         }
 
-        // Every key with a name, which are those a control can be on
-        const std::vector<Key>& getNamedKeys()
-        {
-            static std::vector<Key> keys;
-            if (keys.empty())
-            {
-                for (int number = 1; number <= (int)Key::MOUSE_MIDDLE; number++)
-                {
-                    if (keyName((Key)number) != "?")
-                    {
-                        keys.push_back((Key)number);
-                    }
-                }
-            }
-            CORE_ASSERT(!keys.empty());
-            return keys;
-        }
-
         std::string getName(Key key)
         {
             return keyName(key);
@@ -376,6 +358,23 @@ namespace engine
             }
         }
         return "?";
+    }
+
+    const std::vector<Key>& getNamedKeys()
+    {
+        static std::vector<Key> keys;
+        if (keys.empty())
+        {
+            for (int number = 1; number <= (int)Key::MOUSE_MIDDLE; number++)
+            {
+                if (keyName((Key)number) != "?")
+                {
+                    keys.push_back((Key)number);
+                }
+            }
+        }
+        CORE_ASSERT(!keys.empty());
+        return keys;
     }
 
     PadButton padButtonFromName(const std::string& name)

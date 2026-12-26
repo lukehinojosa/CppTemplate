@@ -25,8 +25,10 @@ namespace objects
     std::vector<Action> listActions(GameObject& object);
     // The events its components tell of
     std::vector<Connection> listTold(const GameObject& object);
-    // The same for all there are: those of every kind of component, whether there's one of it or not
+    // The same for all there are: those of every kind of component, whether there's one of it or not, and of the player
     std::vector<Connection> listAllTold();
+    // What an event by that name carries. Empty as well when nothing that's known tells of it.
+    std::vector<Property> listCarried(std::string_view event);
     // Events that a Link in there or in the Global scene has an object announce, by the object. None is for any of them.
     std::vector<std::string> listAnnounced(const World& world, Id object = {});
 

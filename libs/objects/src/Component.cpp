@@ -60,7 +60,14 @@ namespace objects
 
     bool Component::isInUse() const
     {
-        return mIsOn && !mIsGoing && getObject().isInUse();
+        if (!mIsOn || mIsGoing)
+        {
+            return false;
+        }
+        const GameObject& object = getObject();
+        const GameObject* pOutside = object.getParent();
+        CORE_ASSERT(pOutside != &object);
+        return object.isInUse() || (isForWhileOff() && (pOutside == nullptr || pOutside->isInUse()));
     }
 
     engine::RayHit Component::castRay(const engine::Ray& ray)

@@ -8,6 +8,7 @@
 
 #include <core/Assert.h>
 #include <objects/GameObject.h>
+#include <objects/InputEvents.h>
 
 #include "Files.h"
 
@@ -33,6 +34,14 @@ namespace editor
             { "", { ICON_FA_FILE, IM_COL32(150, 152, 158, 255) } },
         } };
         constexpr ImU32 FOLDER_COLOR = IM_COL32(205, 180, 120, 255);
+    }
+
+    const char* getEventIcon(std::string_view event)
+    {
+        constexpr std::array<std::pair<std::string_view, const char*>, 3> KINDS = { { { "Key", ICON_FA_KEYBOARD }, { "Mouse", ICON_FA_COMPUTER_MOUSE }, { "Gamepad", ICON_FA_GAMEPAD } } };
+        CORE_ASSERT(!event.empty());
+        const auto it = std::find_if(KINDS.begin(), KINDS.end(), [event](const std::pair<std::string_view, const char*>& kind) { return event.starts_with(kind.first); });
+        return it != KINDS.end() && objects::isInputEvent(event) ? it->second : ICON_FA_BULLHORN;
     }
 
     const char* getObjectIcon(const objects::GameObject& object)

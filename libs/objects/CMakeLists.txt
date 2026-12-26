@@ -33,6 +33,7 @@ add_library(objects STATIC
     src/UsualSounds.cpp
     src/World.cpp
     src/WorldCanvases.cpp
+    src/InputEvents.cpp
     src/WorldEvents.cpp
     src/WorldFile.cpp
     src/WorldMoments.cpp

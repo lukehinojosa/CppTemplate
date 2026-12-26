@@ -8,6 +8,7 @@
 #include "objects/Actions.h"
 #include "objects/EventHistory.h"
 #include "objects/Events.h"
+#include "objects/InputEvents.h"
 #include "objects/Link.h"
 #include "objects/World.h"
 
@@ -22,6 +23,13 @@ namespace objects
         Told makeNamed(std::string_view event)
         {
             CORE_ASSERT(!event.empty());
+            for (const Connection& connection : listInputEvents())
+            {
+                if (connection.name == event)
+                {
+                    return connection.make();
+                }
+            }
             for (const ComponentType& type : getComponentTypes())
             {
                 const std::unique_ptr<Component> pComponent = type.make();

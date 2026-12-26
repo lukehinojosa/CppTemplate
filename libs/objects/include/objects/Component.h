@@ -140,6 +140,8 @@ namespace objects
         [[nodiscard]] virtual bool isLaidOut() const { return false; }
         // Whether the code for it is missing, and this only keeps its values
         [[nodiscard]] virtual bool isMissing() const { return false; }
+        // Whether it goes on while its own object is off, as something has to be there to turn that on
+        [[nodiscard]] virtual bool isForWhileOff() const { return false; }
 
     protected:
         // Says that something happened, for whoever hears of it: tell(CoinTaken{ .worth = 1 }); See World::tell().

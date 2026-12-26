@@ -146,6 +146,8 @@ namespace editor
         std::string nameScene();
         void drawBar();
         void drawAdding();
+        // One of the player's events with that text in its name, once it's clicked or as the first of them
+        std::string pickInput(bool isFirstPicked) const;
         void drawView();
         void drawRightOfBar();
         [[nodiscard]] bool isFound(const EventChart::Box& box) const;

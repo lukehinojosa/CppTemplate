@@ -143,10 +143,19 @@ namespace editor
         core::Data describeSteps(const EventChart::Part& link);
         // Both worlds, for an EventChart
         std::vector<EventChart::Source> listSources();
+        // Those of the scenes that are open, whatever plays
+        std::vector<EventChart::Source> listEdited();
         // An event is chosen instead of any object, for the Inspector to say all about it
         void chooseEvent(const std::string& event);
         // Empty when there's none, or once an object is chosen
         std::string getChosenEvent();
+        // In HistoryCommands.cpp. What pauses the game when it happens, which is remembered between runs.
+        [[nodiscard]] bool hasStop(const objects::EventHistory::Stop& stop) const;
+        void setStop(const objects::EventHistory::Stop& stop, bool isOn);
+        // Has something done in the game that plays, for a menu or a button, saying why in the log if it fails
+        void act(const objects::HandAct& act);
+        // Or empty when it isn't there
+        std::string nameId(objects::Id id);
         // Has the Inspector go to a component of what's chosen
         void showComponent(objects::Id component) { mShownComponent = component; }
         // Whether that's the one, which is only said once
@@ -397,6 +406,16 @@ namespace editor
         core::Data describeEvent(const ShownEvent& event);
         core::Result<core::Data> listActions(const core::Data& given);
         core::Result<core::Data> actOn(const core::Data& given);
+        // In HistoryCommands.cpp
+        void addHistoryCommands();
+        core::Result<core::Data> listHistory(const core::Data& given);
+        core::Result<core::Data> changeStops(const core::Data& given);
+        core::Result<core::Data> makeHappen(const core::Data& given, objects::HandAct::Kind kind);
+        core::Result<core::Data> rewindToEvent(const core::Data& given);
+        // One of an object's, by what it's called there
+        core::Result<objects::Id> findLink(objects::Id object, const std::string& name);
+        void loadStops(const core::Data& data);
+        core::Data saveStops() const;
         // In LinkCommands.cpp
         void addLinkCommands();
         core::Result<core::Data> listLinks(const core::Data& given);
@@ -576,6 +595,7 @@ namespace editor
         std::string mShownTitle;
         int mShownVersion = -1; // Of the scene, in the Game window while nothing plays
         std::string mChosenEvent;
+        std::vector<objects::EventHistory::Stop> mStops; // That pause the game
         objects::Id mShownComponent{};
         LogKeeper mLog;
         Commands mCommands;

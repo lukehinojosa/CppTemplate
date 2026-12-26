@@ -66,6 +66,7 @@ add_executable(tests
     GlobalSceneTests.cpp
     NamedValueTests.cpp
     EventTests.cpp
+    EventHistoryTests.cpp
     LinkTests.cpp
     CanvasObjectTests.cpp
     ObjectTests.cpp

@@ -9,6 +9,7 @@
 #include <engine/Loader.h>
 #include <engine/Tools.h>
 
+#include "objects/EventHistory.h"
 #include "objects/Solid.h"
 #include "objects/World.h"
 
@@ -201,6 +202,10 @@ namespace objects
         mCalls--;
         sweep();
         mPlayedSeconds += (double)dt;
+        if (mpGlobal == nullptr && getEventHistory() != nullptr) // Or time would go twice as fast
+        {
+            getEventHistory()->step(dt);
+        }
         CORE_ASSERT(mCalls >= 0);
     }
 

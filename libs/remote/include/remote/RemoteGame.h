@@ -9,6 +9,8 @@
 #include <core/Data.h>
 #include <engine/FrameCosts.h>
 #include <engine/LogListener.h>
+#include <objects/EventHistory.h>
+#include <objects/HandAct.h>
 #include <objects/HandChange.h>
 
 #include "Messages.h"
@@ -72,12 +74,19 @@ namespace remote
         void change(bool isGlobal, const std::vector<objects::HandChange>& changes);
         // Those to hear of sooner than the others, as someone is looking at them
         void watch(const std::vector<objects::Id>& ids);
+        // What has happened in it since it was connected
+        const objects::EventHistory& getHistory() const { return mHistory; }
+        // It holds itself at any of those
+        void setStops(const std::vector<objects::EventHistory::Stop>& stops);
+        // It says in its log what couldn't be done
+        void act(const objects::HandAct& act);
 
     private:
         void send(core::Data message);
         void greet();
         void read(const core::Data& message);
         void readValues();
+        void readEvents(const core::Data& message);
         void fail(const std::string& trouble);
 
         State mState = State::CLOSED;
@@ -88,6 +97,7 @@ namespace remote
         WorldMirror mLevel;
         Status mStatus;
         engine::FrameCosts mCosts;
+        objects::EventHistory mHistory;
         std::string mTrouble;
         std::vector<Line> mLines;
         std::vector<objects::Id> mWatched;

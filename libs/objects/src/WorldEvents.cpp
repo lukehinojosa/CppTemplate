@@ -6,6 +6,7 @@
 #include <engine/Tools.h>
 
 #include "objects/Actions.h"
+#include "objects/EventHistory.h"
 #include "objects/Events.h"
 #include "objects/Link.h"
 #include "objects/World.h"
@@ -163,6 +164,11 @@ namespace objects
     void World::announce(GameObject& from, std::string_view event)
     {
         CORE_ASSERT(&from.getWorld() == this);
+        announce(from.getId(), event);
+    }
+
+    void World::announce(Id from, std::string_view event)
+    {
         if (!mIsPlaying || mIsGoingBack || !CORE_ASSERT(!event.empty()))
         {
             return;
@@ -174,8 +180,9 @@ namespace objects
         }
         Told told = it->second;
         told.name = it->first; // Which stays, as it may have to wait
-        told.object = from.getId();
+        told.object = from;
         tell(told, nullptr);
+        CORE_ASSERT(!it->first.empty());
     }
 
     void World::addWaiting(const Told& told, World& from)
@@ -219,6 +226,11 @@ namespace objects
     void World::tellNow(const Told& told)
     {
         CORE_ASSERT(getFirst().mIsTelling);
+        EventHistory* pHistory = getEventHistory();
+        if (pHistory != nullptr)
+        {
+            pHistory->begin(told);
+        }
         const std::array<World*, 2> hearing = { this, mpGlobal != nullptr ? mpGlobal : getLevel() };
         for (World* pWorld : hearing)
         {
@@ -236,6 +248,10 @@ namespace objects
                     pWorld->tellOwn(told, isToLinks);
                 }
             }
+        }
+        if (pHistory != nullptr)
+        {
+            pHistory->end();
         }
         for (World* pWorld : hearing)
         {
@@ -264,6 +280,10 @@ namespace objects
             {
                 Events events(*pComponent, told);
                 pComponent->connect(events);
+                if (!isToLinks && events.hasActed() && getEventHistory() != nullptr) // Links say so themselves
+                {
+                    getEventHistory()->noteHeard(*pComponent);
+                }
             }
         }
     }

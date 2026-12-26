@@ -10,7 +10,7 @@
 // What a running game and the editor tell each other, besides the objects
 namespace remote
 {
-    constexpr int VERSION = 1; // Another one whenever either side couldn't make sense of the other's older messages
+    constexpr int VERSION = 2; // Another one whenever either side couldn't make sense of the other's older messages
 
     // How a running game is doing
     struct Status

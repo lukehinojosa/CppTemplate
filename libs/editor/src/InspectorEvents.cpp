@@ -85,6 +85,34 @@ namespace editor
             ImGui::TextWrapped("%s", problem.c_str());
             ImGui::PopStyleColor();
         }
+        drawPlayRow({ .of = link.getId() });
+    }
+
+    void InspectorWindow::drawPlayRow(const objects::EventHistory::Stop& stop)
+    {
+        const bool isLink = stop.event.empty();
+        const bool isPlaying = getEditor().getPlayer().isPlaying();
+        bool isOn = getEditor().hasStop(stop);
+        CORE_ASSERT(!isLink || !stop.of.isNone());
+        ImGui::BeginDisabled(!isPlaying);
+        if (ImGui::Button(isLink ? ICON_FA_PLAY "  Try It" : ICON_FA_PLAY "  Make It Happen"))
+        {
+            getEditor().act({ .kind = isLink ? objects::HandAct::Kind::TRY : objects::HandAct::Kind::TELL, .of = stop.of, .name = stop.event });
+        }
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+        {
+            ImGui::SetTooltip("%s", !isPlaying ? "Once the game plays" : isLink ? "Does what it's for right now, whatever is on the way there" : "With what it usually carries, from nobody in particular");
+        }
+        if (isLink) // Or there may be no room beside it
+        {
+            ImGui::SameLine();
+        }
+        if (ImGui::Checkbox("Pause the game when it happens", &isOn))
+        {
+            getEditor().setStop(stop, isOn);
+        }
+        CORE_ASSERT(getEditor().hasStop(stop) == isOn);
     }
 
     void InspectorWindow::linkPicked()
@@ -127,6 +155,7 @@ namespace editor
             carried += (carried.empty() ? "" : ", ") + std::string(value.name);
         }
         ImGui::TextDisabled("%s", carried.empty() ? "An event, for whoever hears it" : ("An event that carries " + carried).c_str());
+        drawPlayRow({ .event = event });
         objects::Id chosen;
         for (const Connection::Kind kind : { Connection::Kind::TELLS, Connection::Kind::HEARS })
         {

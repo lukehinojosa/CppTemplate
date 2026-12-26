@@ -10,6 +10,8 @@
 #include <engine/Math.h>
 
 #include "ActionPicker.h"
+#include "HistoryRows.h"
+#include "editor/ChartCounts.h"
 #include "editor/Editor.h"
 #include "editor/EventChart.h"
 #include "editor/Window.h"
@@ -24,6 +26,7 @@ namespace editor
         EventsWindow();
 
         void onDraw() override;
+        void onUpdate(float dt) override;
         void onCommands(Commands& commands) override;
         void onCodeGoes() override;
         [[nodiscard]] bool hasKeys(int shortcut) const override;
@@ -115,6 +118,9 @@ namespace editor
 
         // In EventsWindow.cpp
         void refresh();
+        // How often each thing in the chart happened, while a game plays
+        void refreshCounts();
+        [[nodiscard]] bool isThere(objects::Id object) const;
         // Whether something else is chosen than what was chosen here
         void followChoice();
         Kept& getKept() { return mKept[mScene]; }
@@ -131,6 +137,7 @@ namespace editor
         void addEvent(const std::string& event, engine::Vector2 at);
         [[nodiscard]] core::Result<core::Data> showNamed(const std::string& name);
         core::Data describe(const std::string& show);
+        core::Data describeLines(const EventChart& chart);
         // Something else each time the chart may have to be made anew
         std::string describeWish();
         // What it's called in commands, and in what's saved
@@ -153,6 +160,8 @@ namespace editor
         void drawChart(ImDrawList& list) const;
         void drawGrid(ImDrawList& list) const;
         void drawLine(ImDrawList& list, const EventChart::Line& line) const;
+        // How wide all of them are together
+        static float measureSteps(const EventChart::Line& line);
         void drawSteps(ImDrawList& list, const EventChart::Line& line, ImVec2 middle, float alpha) const;
         void drawBox(ImDrawList& list, std::size_t which) const;
         void drawPorts(ImDrawList& list, std::size_t which, float alpha) const;
@@ -161,6 +170,13 @@ namespace editor
         void drawLegend(ImDrawList& list) const;
         void drawText(ImDrawList& list, ImVec2 at, float width, ImU32 color, const std::string& text, float size = 1.0f) const;
         void drawTip() const;
+        std::string describeHovered() const;
+        void drawHappened(ImDrawList& list, const EventChart::Line& line, const Path& path) const;
+        void drawCount(ImDrawList& list, ImVec2 middle, int times, float glow) const;
+        // Where something pauses the game
+        void drawStop(ImDrawList& list, ImVec2 at) const;
+        // Whether there's anything to show of what happened
+        [[nodiscard]] bool hasCounts() const { return mIsCounting && mCounts.isFor(mChart); }
 
         // In EventsMouse.cpp
         void useMouse(bool isHovered);
@@ -192,6 +208,25 @@ namespace editor
         void drawBoxMenu();
         void drawStartMenu();
         void takeDropped();
+        void drawLinkSteps(const Links& links, bool isOn);
+        // To pause the game when it happens, and to have it happen
+        void drawPlayItems(const std::vector<objects::EventHistory::Stop>& stops, const char* pAct);
+        // What pauses for a line, a port, or an event for anyone
+        std::vector<objects::EventHistory::Stop> listStops(const EventChart::Line& line) const;
+        static std::vector<objects::EventHistory::Stop> listStops(const EventChart::Box& box, std::optional<std::size_t> out);
+        [[nodiscard]] bool hasStop(const std::vector<objects::EventHistory::Stop>& stops) const;
+
+        // In EventsHistory.cpp
+        [[nodiscard]] bool isHistoryShown() const;
+        void drawHistory();
+        void drawTimeline(const objects::EventHistory& history);
+        void drawMarks(ImDrawList& list, const objects::EventHistory& history, ImVec2 low, ImVec2 high, double start) const;
+        void refreshRows(const objects::EventHistory& history);
+        void drawRows(const objects::EventHistory& history);
+        void drawRow(const objects::EventHistory& history, const HistoryRow& row);
+        void drawRowMenu(const objects::EventHistory& history, const HistoryRow& row);
+        // What it was about, in the chart
+        void chooseRow(const objects::EventHistory& history, const HistoryRow& row);
 
         EventChart mChart;
         EventChart::Wish mWish;
@@ -222,6 +257,19 @@ namespace editor
         Hit mPickedFrom; // Where the link starts that it's for
         std::optional<EventChart::Line> mMenuLine;
         std::optional<EventChart::Box> mMenuBox;
+        std::optional<std::size_t> mMenuOut; // Of its outs, when it's for one
         std::string mMenu; // To open
+
+        ChartCounts mCounts;
+        std::uint64_t mCountedVersion = 0; // Of the history
+        std::string mCountedFor; // The chart they are for
+        bool mIsCounting = false;
+        bool mHasHistory = true; // Shown below the chart while a game plays
+        float mHistoryHeight = 190.0f;
+        std::vector<HistoryRow> mRows;
+        std::uint64_t mRowsVersion = 0;
+        std::string mRowsSearch;
+        float mRowsAge = 0.0f;
+        bool mIsRowWanted = false; // The last one that has happened, in sight
     };
 }

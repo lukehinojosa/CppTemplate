@@ -1,6 +1,7 @@
 #include "EditorTester.h"
 
 #include <core/Data.h>
+#include <editor/ChartCounts.h>
 #include <editor/CodePlace.h>
 #include <editor/EventChart.h>
 #include <objects/Link.h>
@@ -157,6 +158,77 @@ TEST_CASE("the event chart has a box for what's alike, one for each event for an
         }
         CHECK(isSaid);
     }
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("a chart says how often each thing in it happened, with what has gone since")
+{
+    core::resetFailedAsserts();
+    objects::EventHistory history;
+    objects::World world;
+    std::vector<objects::GameObject*> crowds;
+    for (const char* pName : { "Crowd", "Crowd 2", "Crowd 3" })
+    {
+        crowds.push_back(&world.add(pName));
+        crowds.back()->add("TestCrowd");
+    }
+    world.add("Band").add("TestBand");
+    world.add("Lamp").add("Light");
+    objects::Link& link = world.find("Band")->add<objects::Link>();
+    link.from = objects::Link::From::ANYONE;
+    link.event = "TestCheered";
+    link.to = objects::Reference<objects::GameObject>(*world.find("Lamp"));
+    link.does = "turnOff";
+    link.every = 2;
+    objects::setEventHistory(&history);
+    world.start();
+    world.fixedUpdate(0.02f);
+
+    editor::ChartCounts counts;
+    const auto isThere = [&world](objects::Id id) { return world.find(id) != nullptr; };
+    EventChart chart({ { &world, false } }, {});
+    const auto countAll = [&chart, &counts, &world, &history, &isThere]()
+    {
+        chart = EventChart({ { &world, false } }, {});
+        counts.note(chart, isThere);
+        counts.count(chart, history);
+        REQUIRE(counts.isFor(chart));
+    };
+    const auto findLine = [&chart, &counts](bool isCode, const std::string& to) -> const editor::ChartCounts::Count&
+    {
+        const std::vector<EventChart::Line>& lines = chart.getLines();
+        const auto it = std::find_if(lines.begin(), lines.end(), [&chart, isCode, &to](const EventChart::Line& line) { return line.isCode() == isCode && chart.getBoxes()[line.to.box].title == to; });
+        REQUIRE(it != lines.end());
+        return counts.getLine((std::size_t)(it - lines.begin()));
+    };
+    countAll();
+    CHECK(findLine(false, "Lamp").times == 0);
+    for (int i = 0; i < 3; i++)
+    {
+        REQUIRE(world.act(*crowds[(std::size_t)i], "TestCrowd.cheer").isOk());
+        world.fixedUpdate(0.02f);
+    }
+    countAll();
+    CHECK(findLine(false, "Lamp").times == 1);
+    CHECK(findLine(false, "Lamp").held == 2);
+    CHECK(findLine(true, "Band").times == 3);
+    CHECK(findLine(true, "Test cheered").times == 3); // From the three, which are one box
+    const std::size_t event = (std::size_t)(chart.findBox("event:TestCheered") - chart.getBoxes().data());
+    CHECK(counts.getBox(event).times == 3);
+
+    world.remove(*crowds[1]);
+    countAll();
+    CHECK(findLine(true, "Test cheered").times == 3);
+    const editor::ChartCounts::Count& count = counts.getBox((std::size_t)(chart.findBox("event:TestCheered") - chart.getBoxes().data()));
+    CHECK(editor::ChartCounts::findGlow(count, count.last) == doctest::Approx(1.0f));
+    CHECK(editor::ChartCounts::findGlow(count, count.last + 60.0) == 0.0f);
+    CHECK(editor::ChartCounts::findGlow(count, count.last - 1.0) == 0.0f);
+    CHECK(editor::ChartCounts::findWay(count, count.last).has_value());
+    CHECK_FALSE(editor::ChartCounts::findWay(count, count.last + 1.0).has_value());
+    CHECK(editor::describeCount({ .times = 1, .held = 2 }, "Done") == "Done once, and held back 2 times");
+    CHECK(editor::describeCount({}, "Done").empty());
+    world.stop();
+    objects::setEventHistory(nullptr);
     CHECK(core::getNumFailedAsserts() == 0);
 }
 

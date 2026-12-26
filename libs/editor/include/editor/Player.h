@@ -7,6 +7,8 @@
 #include <engine/GameHost.h>
 #include <engine/Headset.h>
 #include <engine/HostedGame.h>
+#include <objects/EventHistory.h>
+#include <objects/HandAct.h>
 #include <objects/Rewinder.h>
 #include <remote/RemoteGame.h>
 
@@ -43,6 +45,12 @@ namespace editor
         const remote::RemoteGame& getRemote() const { return mRemote; }
         // What was done by hand to the game's objects, for one that runs by itself to do as well
         void tellChanges(bool isGlobal, const std::vector<objects::HandChange>& changes);
+        // Does it in the game that plays. For one that runs by itself it's only asked for, and its log says if it failed.
+        [[nodiscard]] core::Result<bool> act(const objects::HandAct& act);
+        // The events of the game that plays and what they led to, as far as it went back to
+        const objects::EventHistory& getHistory() const { return mIsRemote ? mRemote.getHistory() : mHistory; }
+        // Pauses the game after the frame in which one of those happened
+        void setStops(const std::vector<objects::EventHistory::Stop>& stops);
         void setPaused(bool isPaused);
         // So many fixed steps, one a frame, leaving it paused
         void step(int count = 1);
@@ -62,6 +70,8 @@ namespace editor
         // shown, such as -1 for the one before. Once it carries on, it does from there. Only when it can.
         void rewindTo(double secondsBack);
         void rewindBy(int moments);
+        // Or to right after something in its history
+        void rewindAfter(const objects::EventHistory::Entry& entry);
         const objects::Rewinder& getRewinder() const { return mRewinder; }
 
         // Whether to work out where each frame's time goes, for getCosts(). Only while the game plays.
@@ -97,12 +107,17 @@ namespace editor
         void stopPreview();
         void keepMoment(engine::GameFlow flow);
         void prepareRewind();
+        void rewindAt(std::size_t which);
+        // If something happened that it should
+        void stopAtEvent();
+        void letGoOfHistory();
 
         GameFinder mFindGame;
         engine::GameMaker mMakePreview;
         engine::HostedGame mGame;
         remote::RemoteGame mRemote;
         objects::Rewinder mRewinder;
+        objects::EventHistory mHistory; // Of the one that runs here
         State mState = State::STOPPED;
         int mFramesToStart = 0;
         int mStepsDue = 0;

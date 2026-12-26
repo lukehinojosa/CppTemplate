@@ -170,19 +170,10 @@ namespace editor
         {
             return Outcome::failure(ids.getError());
         }
-        if (mPlayer.isRemote())
-        {
-            return Outcome::failure("a game that runs by itself can't be told to do things from here yet");
-        }
-        const std::string name = pObject->getName(); // First, as it may go
-        const core::Data object = nameObject(*pObject);
-        const core::Result<bool> done = pObject->getWorld().act(*pObject, given.get("action").getText(), given.get("with").getText());
-        CORE_ASSERT(mPlayer.isPlaying());
-        if (!done.isOk())
-        {
-            return Outcome::failure(done.getError() + "; \"event actions\" says what it can do");
-        }
-        return done.getValue() ? Outcome(object) : Outcome::failure(name + " is off, or hasn't started yet");
+        const core::Data object = nameObject(*pObject); // First, as it may go
+        const core::Result<bool> done = mPlayer.act({ .of = pObject->getId(), .name = given.get("action").getText(), .with = given.get("with").getText() });
+        CORE_ASSERT(done.isOk() || !done.getError().empty());
+        return done.isOk() ? Outcome(object) : Outcome::failure(done.getError() + "; \"event actions\" says what it can do");
     }
 
     void Editor::addEventCommands()
@@ -216,6 +207,7 @@ namespace editor
         mCommands.add({ .name = "event actions", .help = "What an object can be told to do", .run = actions, .arguments = { object }, .canRun = isOpen });
         mCommands.add({ .name = "event act", .help = "Has an object in the game do something it can be told to", .run = act, .arguments = { object, { "action", "such as Sound.play" }, { "with", "what it takes, if it takes anything", false } }, .canRun = isPlaying });
         addLinkCommands();
+        addHistoryCommands();
         CORE_ASSERT(mCommands.find("event list") != nullptr);
         CORE_ASSERT(mCommands.find("event act") != nullptr);
     }

@@ -320,6 +320,7 @@ namespace editor
         }
         mBuild.isAutomatic = state.get("builds_when_saved").getFlag(true);
         mHasOfferedGit = state.get("offered_git").getFlag();
+        loadStops(state.get("event_pauses"));
         const core::Data& used = state.get("searched");
         for (std::size_t i = 0; i < used.getCount() && used.isList(); i++)
         {
@@ -361,7 +362,8 @@ namespace editor
             used.add(key);
         }
         state.set("searched", std::move(used));
-        CORE_ASSERT(state.getCount() == 8);
+        state.set("event_pauses", saveStops());
+        CORE_ASSERT(state.getCount() == 9);
         if (!engine::writeText(mFolder + "/state.json", state.write()))
         {
             engine::logWarning("EDITOR: couldn't write to %s, so the windows won't be where they are now next time", mFolder.c_str());

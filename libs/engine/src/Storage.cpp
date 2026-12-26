@@ -1,9 +1,11 @@
 #include "engine/Storage.h"
 
 #include <cctype>
+#include <chrono>
 #include <climits>
 #include <filesystem>
 #include <system_error>
+#include <thread>
 
 #include <raylib.h>
 
@@ -12,6 +14,12 @@
 
 namespace engine
 {
+    namespace
+    {
+        constexpr int MOST_TRIES = 20; // At replacing a file
+        constexpr std::chrono::milliseconds BETWEEN_TRIES(10);
+    }
+
     bool saveText(const std::string& name, const std::string& text)
     {
         return platform::saveText(name, text);
@@ -73,6 +81,11 @@ namespace engine
             return false;
         }
         std::filesystem::rename(unfinished, path, error);
+        for (int i = 0; error && i < MOST_TRIES; i++) // As a virus scanner can be reading what was just written
+        {
+            std::this_thread::sleep_for(BETWEEN_TRIES);
+            std::filesystem::rename(unfinished, path, error);
+        }
         if (error)
         {
             TraceLog(LOG_WARNING, "STORAGE: couldn't replace %s", path.c_str());

@@ -1,10 +1,12 @@
 #include "remote/Answerer.h"
 
+#include <algorithm>
 #include <utility>
 
 #include <core/Assert.h>
 #include <engine/Storage.h>
 #include <engine/Tools.h>
+#include <objects/HandAct.h>
 #include <objects/HandChange.h>
 
 #include "remote/Messages.h"
@@ -29,6 +31,8 @@ namespace remote
         constexpr std::size_t LINES_AT_ONCE = 100;
         constexpr std::size_t MOST_WATCHED = 32;
         constexpr int MOST_STEPS = 10000;
+        constexpr std::size_t MOST_STOPS = 100;
+        constexpr std::size_t EVENTS_AT_ONCE = 200;
     }
 
     std::string getDoorName(const std::string& target)
@@ -80,6 +84,12 @@ namespace remote
     {
         CORE_ASSERT(mpConnection != nullptr);
         engine::setLogListener(nullptr);
+        if (objects::getEventHistory() == &mHistory)
+        {
+            objects::setEventHistory(nullptr);
+        }
+        mHistory.setStops({});
+        mHistory.clear();
         mpConnection.reset();
         mIsTrusted = false;
         mLevel.clear();
@@ -116,6 +126,13 @@ namespace remote
             game.setMeasuring(false);
             engine::logInfo("REMOTE: the editor has gone");
             return;
+        }
+        if (const std::optional<objects::EventHistory::Entry> stop = mHistory.takeStop())
+        {
+            engine::logInfo("EVENT: held, as %s", describeEntry(*stop).c_str());
+            game.setHeld(true);
+            mNextStatus = Clock::now();
+            mNextTell = mNextStatus;
         }
         if (mIsTrusted)
         {
@@ -159,6 +176,11 @@ namespace remote
         mNextTell = now;
         mNextStatus = now;
         engine::setLogListener(this);
+        mToldEvents = 0;
+        if (objects::getEventHistory() == nullptr)
+        {
+            objects::setEventHistory(&mHistory);
+        }
         engine::logInfo("REMOTE: connected to the editor");
         CORE_ASSERT(!mIsTrusted);
     }
@@ -211,7 +233,54 @@ namespace remote
         {
             change(game, changes.at(i));
         }
+        takeEvents(game, data);
         CORE_ASSERT(mWatched.size() <= MOST_WATCHED);
+    }
+
+    void Answerer::takeEvents(engine::RunningGame& game, const Data& data)
+    {
+        if (data.has("stops"))
+        {
+            const Data& stops = data.get("stops");
+            std::vector<objects::EventHistory::Stop> all;
+            for (std::size_t i = 0; i < stops.getCount() && i < MOST_STOPS; i++)
+            {
+                const objects::EventHistory::Stop stop = { objects::readId(stops.at(i).get("of").getText()), stops.at(i).get("event").getText() };
+                if (!stop.of.isNone() || !stop.event.empty())
+                {
+                    all.push_back(stop);
+                }
+            }
+            mHistory.setStops(all);
+            CORE_ASSERT(all.size() <= MOST_STOPS);
+        }
+        const Data& acts = data.get("acts");
+        World* pWorld = game.getWorld() != nullptr ? game.getWorld() : game.getGlobalWorld();
+        for (std::size_t i = 0; i < acts.getCount() && pWorld != nullptr; i++)
+        {
+            const core::Result<bool> done = doByHand(*pWorld, objects::readAct(acts.at(i)));
+            CORE_ASSERT(done.isOk() || !done.getError().empty());
+            if (!done.isOk())
+            {
+                engine::logWarning("REMOTE: what was asked couldn't be done: %s", done.getError().c_str());
+            }
+        }
+    }
+
+    void Answerer::addEvents(Data& message)
+    {
+        const std::deque<objects::EventHistory::Entry>& all = mHistory.getEntries();
+        const auto isNew = [this](const objects::EventHistory::Entry& entry) { return entry.number > mToldEvents; };
+        std::size_t count = 0;
+        for (auto it = std::find_if(all.begin(), all.end(), isNew); it != all.end() && count < EVENTS_AT_ONCE; ++it)
+        {
+            CORE_ASSERT(it->number > mToldEvents);
+            message["events"].add(writeEntry(*it));
+            mToldEvents = it->number;
+            count++;
+        }
+        message.set("played", mHistory.getSeconds());
+        CORE_ASSERT(count <= EVENTS_AT_ONCE);
     }
 
     void Answerer::change(engine::RunningGame& game, const Data& entry)
@@ -311,6 +380,7 @@ namespace remote
         mFailed = Data();
         message.set("whole", !mLevel.isBehind() && !mGlobal.isBehind());
         addLog(message);
+        addEvents(message);
         if (now >= mNextStatus || hasStepped)
         {
             mNextStatus = now + BETWEEN_STATUSES;

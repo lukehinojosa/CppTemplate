@@ -202,6 +202,8 @@ namespace objects
         // Has an object tell of an event that's only known by its name. When something in code hears or tells of one by that
         // name it's that, with its usual values.
         void announce(GameObject& from, std::string_view event);
+        // The same from nobody
+        void announce(std::string_view event) { announce(Id(), event); }
 
         // Everything starts before the next step, and what's added later before its own first one
         void start();
@@ -338,6 +340,7 @@ namespace objects
         void forgetListening(const Component& component);
         void checkListed(Component& component, std::string_view name);
         void tell(const Told& told, Component* pFrom);
+        void announce(Id from, std::string_view event);
         // The Global scene, or this one when there's none. What's being told is kept there, as they share it.
         World& getFirst() { return mpGlobal != nullptr ? *mpGlobal : *this; }
         void addWaiting(const Told& told, World& from);

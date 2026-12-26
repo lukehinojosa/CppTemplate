@@ -29,6 +29,8 @@ namespace editor
         constexpr float LEAST_ZOOM = 0.25f;
         constexpr float MARGIN = 40.0f;
         constexpr std::size_t MOST_TO_ADD = 14; // Listed at once
+        constexpr float LEAST_HISTORY = 90.0f;
+        constexpr float LEAST_CHART = 120.0f;
 
         [[nodiscard]] bool drawSwitch(const char* pIcon, const char* pTip, bool isOn)
         {
@@ -193,6 +195,48 @@ namespace editor
         const auto isGone = [this](const EventChart::Part& part) { return getEditor().describeSteps(part).getCount() == 0; };
         std::erase_if(mChosenLinks, isGone);
         CORE_ASSERT(places.size() >= mChart.getBoxes().size());
+    }
+
+    bool EventsWindow::isThere(objects::Id id) const
+    {
+        const std::vector<Edits*> all = getEditor().listEdits();
+        CORE_ASSERT(!id.isNone());
+        return std::any_of(all.begin(), all.end(), [id](const Edits* pEdits) { return findIn(*pEdits->getWorld(), id) != nullptr; });
+    }
+
+    void EventsWindow::onUpdate(float dt)
+    {
+        const bool isPlaying = getEditor().getPlayer().isPlaying();
+        CORE_ASSERT(dt >= 0.0f);
+        if (isPlaying == mIsCounting)
+        {
+            return;
+        }
+        mIsCounting = isPlaying;
+        mCounts.forget();
+        mCountedFor.clear();
+        mRows.clear();
+        mRowsVersion = 0;
+        const EventChart before(getEditor().listEdited(), { .show = EventChart::Show::ALL }); // As some of it may be gone from the game soon
+        mCounts.note(before, [](objects::Id /*id*/) { return true; });
+        CORE_ASSERT(mRows.empty());
+    }
+
+    void EventsWindow::refreshCounts()
+    {
+        const objects::EventHistory& history = getEditor().getPlayer().getHistory();
+        if (!mIsCounting || (mCountedFor == mBuiltFor && mCountedVersion == history.getVersion() && mCounts.isFor(mChart)))
+        {
+            return;
+        }
+        if (mCountedFor != mBuiltFor || !mCounts.isFor(mChart))
+        {
+            mCounts.note(mChart, [this](objects::Id id) { return isThere(id); });
+        }
+        mCounts.count(mChart, history);
+        mCountedFor = mBuiltFor;
+        mCountedVersion = history.getVersion();
+        CORE_ASSERT(mCounts.isFor(mChart));
     }
 
     void EventsWindow::startOver()
@@ -368,9 +412,23 @@ namespace editor
             each.set("tells", listPorts(box.outs));
             boxes.add(std::move(each));
         }
+        core::Data data = core::Data::makeGroup();
+        data.set("boxes", std::move(boxes));
+        data.set("lines", describeLines(chart));
+        CORE_ASSERT(data.getCount() == 2);
+        return data;
+    }
+
+    core::Data EventsWindow::describeLines(const EventChart& chart)
+    {
+        const std::vector<EventChart::Box>& all = chart.getBoxes();
+        ChartCounts counts = mCounts;
+        counts.note(chart, [this](objects::Id id) { return isThere(id); });
+        counts.count(chart, getEditor().getPlayer().getHistory());
         core::Data lines = core::Data::makeList();
         for (const EventChart::Line& line : chart.getLines())
         {
+            const ChartCounts::Count& count = counts.getLine((std::size_t)(&line - chart.getLines().data()));
             core::Data each = core::Data::makeGroup();
             each.set("event", line.event);
             each.set("from", all[line.from.box].title);
@@ -380,13 +438,15 @@ namespace editor
             each.set("links", (std::int64_t)line.links.size());
             each.set("says", line.text);
             each.set("problem", line.problem);
+            if (mIsCounting)
+            {
+                each.set("times", count.times);
+                each.set("held_back", count.held);
+            }
             lines.add(std::move(each));
         }
-        core::Data data = core::Data::makeGroup();
-        data.set("boxes", std::move(boxes));
-        data.set("lines", std::move(lines));
-        CORE_ASSERT(data.getCount() == 2);
-        return data;
+        CORE_ASSERT(lines.getCount() == chart.getLines().size());
+        return lines;
     }
 
     void EventsWindow::onSave(core::Data& data) const
@@ -395,6 +455,8 @@ namespace editor
         data.set("global", mWish.hasGlobal);
         data.set("code", mWish.hasCode);
         data.set("anyone", mWish.hasAnyone);
+        data.set("history", mHasHistory);
+        data.set("history_height", (double)mHistoryHeight);
         core::Data scenes = core::Data::makeGroup();
         for (const std::pair<const std::string, Kept>& each : mKept)
         {
@@ -430,6 +492,8 @@ namespace editor
         const core::Data& scenes = data.get("scenes");
         const std::string show = data.get("show").getText();
         mWish = { .show = std::find(SHOWN.begin(), SHOWN.end(), show) != SHOWN.end() ? readShow(show) : EventChart::Show::LINKED, .hasGlobal = data.get("global").getFlag(true), .hasCode = data.get("code").getFlag(true), .hasAnyone = data.get("anyone").getFlag(true) };
+        mHasHistory = data.get("history").getFlag(true);
+        mHistoryHeight = std::max(LEAST_HISTORY, (float)data.get("history_height").getNumber(190.0));
         mKept.clear();
         for (std::size_t i = 0; i < scenes.getCount() && scenes.isGroup(); i++)
         {
@@ -548,6 +612,14 @@ namespace editor
                 isNew = true;
             }
         }
+        if (mIsCounting)
+        {
+            ImGui::SameLine();
+            if (drawSwitch(ICON_FA_CLOCK_ROTATE_LEFT, "What has happened, one after the other", mHasHistory))
+            {
+                mHasHistory = !mHasHistory;
+            }
+        }
         if (isNew)
         {
             const Edits::Ids& chosen = getEditor().getChosenEdits().getChosen();
@@ -648,8 +720,15 @@ namespace editor
     void EventsWindow::onDraw()
     {
         refresh();
+        refreshCounts();
         drawBar();
-        const ImVec2 size = ImGui::GetContentRegionAvail();
+        ImVec2 size = ImGui::GetContentRegionAvail();
+        const bool isHistoryDrawn = isHistoryShown() && size.y > LEAST_HISTORY + LEAST_CHART;
+        if (isHistoryDrawn)
+        {
+            mHistoryHeight = std::clamp(mHistoryHeight, LEAST_HISTORY, size.y - LEAST_CHART);
+            size.y -= mHistoryHeight;
+        }
         if (getEditor().listEdits().empty() || size.x < 1.0f || size.y < 1.0f)
         {
             ImGui::TextDisabled("  There's no scene open");
@@ -687,6 +766,11 @@ namespace editor
         if (isHovered && mDrag.kind == Drag::Kind::NONE && !mPicker.isOpen())
         {
             drawTip();
+        }
+        if (isHistoryDrawn)
+        {
+            ImGui::SetCursorScreenPos({ mSight.corner.x, mSight.corner.y + size.y });
+            drawHistory();
         }
         CORE_ASSERT(mSight.scale > 0.0f);
     }

@@ -14,6 +14,7 @@ add_library(editor_parts STATIC
     src/AssetCommands.cpp
     src/AssetDrag.cpp
     src/Builder.cpp
+    src/ChartCounts.cpp
     src/ChartPlaces.cpp
     src/CodePlace.cpp
     src/CodeSearch.cpp
@@ -63,6 +64,9 @@ add_library(editor_parts STATIC
     src/PlayChangesWindow.cpp
     src/Player.cpp
     src/EventChart.cpp
+    src/EventsHistory.cpp
+    src/HistoryCommands.cpp
+    src/HistoryRows.cpp
     src/EventCommands.cpp
     src/EventsDrawing.cpp
     src/EventsMouse.cpp

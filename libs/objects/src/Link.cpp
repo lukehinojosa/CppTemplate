@@ -9,6 +9,7 @@
 #include <engine/Tools.h>
 
 #include "objects/Actions.h"
+#include "objects/EventHistory.h"
 #include "objects/World.h"
 
 namespace objects
@@ -35,6 +36,27 @@ namespace objects
             const double one = kind == Kind::FLAG ? (value.getFlag() ? 1.0 : 0.0) : value.getNumber();
             const double two = kind == Kind::FLAG ? (read.getValue().getFlag() ? 1.0 : 0.0) : read.getValue().getNumber();
             return one < two ? -1 : one > two ? 1 : 0;
+        }
+
+        [[nodiscard]] bool isRight(Link::Check check, int order)
+        {
+            CORE_ASSERT((std::size_t)check < CHECKS.size());
+            switch (check)
+            {
+            case Link::Check::IS:
+                return order == 0;
+            case Link::Check::IS_NOT:
+                return order != 0;
+            case Link::Check::AT_LEAST:
+                return order >= 0;
+            case Link::Check::AT_MOST:
+                return order <= 0;
+            case Link::Check::MORE_THAN:
+                return order > 0;
+            case Link::Check::LESS_THAN:
+                break;
+            }
+            return order < 0;
         }
 
         const Connection* findNamed(const std::vector<Connection>& all, std::string_view name)
@@ -90,13 +112,11 @@ namespace objects
     {
         CORE_ASSERT(told.pEvent != nullptr);
         CORE_ASSERT(told.save != nullptr);
-        if (once && mIsDone)
-        {
-            return;
-        }
         const core::Data carried = told.save(told.pEvent);
-        if (!isMet(carried) || ++mCount < every)
+        const std::string hold = findHold(carried);
+        if (!hold.empty())
         {
+            noteHeld(hold);
             return;
         }
         mCount = 0;
@@ -104,7 +124,9 @@ namespace objects
         const std::optional<std::string> given = getWorld().fillText(with, carried);
         if (!given.has_value())
         {
-            complain("there's nothing by a name in " + with);
+            const std::string problem = "there's nothing by a name in " + with;
+            complain(problem);
+            noteHeld(problem);
             return;
         }
         if (wait > 0.0f)
@@ -112,16 +134,42 @@ namespace objects
             mWaits.push_back(wait);
             mWaiting.push_back(*given);
             CORE_ASSERT(mWaits.size() == mWaiting.size());
+            noteHeld("it waits " + showValue(writeValue((double)wait)) + " s");
             return;
         }
-        act(*given);
+        (void)act(*given);
     }
 
-    bool Link::isMet(const core::Data& carried)
+    void Link::noteHeld(const std::string& why) const
+    {
+        CORE_ASSERT(!why.empty());
+        if (EventHistory* pHistory = getEventHistory())
+        {
+            pHistory->noteLink(*this, EventHistory::Entry::Kind::HELD, why);
+        }
+    }
+
+    std::string Link::findHold(const core::Data& carried)
+    {
+        CORE_ASSERT(every >= 1);
+        if (once && mIsDone)
+        {
+            return "it's only for once, and it has";
+        }
+        std::string unmet = findUnmet(carried);
+        if (!unmet.empty())
+        {
+            return unmet;
+        }
+        mCount++;
+        return mCount < every ? "that was " + std::to_string(mCount) + " of " + std::to_string(every) + " times" : std::string();
+    }
+
+    std::string Link::findUnmet(const core::Data& carried)
     {
         if (onlyIf.empty())
         {
-            return true;
+            return {};
         }
         CORE_ASSERT(carried.isGroup());
         const World& world = getWorld();
@@ -129,32 +177,18 @@ namespace objects
         const std::optional<std::string> other = world.fillText(against, carried);
         if (now.isNothing() || !other.has_value())
         {
-            complain("nothing is called " + (now.isNothing() ? onlyIf : against));
-            return false;
+            const std::string problem = "nothing is called " + (now.isNothing() ? onlyIf : against);
+            complain(problem);
+            return problem;
         }
         const std::optional<int> order = compare(now, *other, world);
         if (!order.has_value())
         {
-            complain(onlyIf + " can't be compared with " + *other);
-            return false;
+            const std::string problem = onlyIf + " can't be compared with " + *other;
+            complain(problem);
+            return problem;
         }
-        CORE_ASSERT((std::size_t)check < CHECKS.size());
-        switch (check)
-        {
-        case Check::IS:
-            return *order == 0;
-        case Check::IS_NOT:
-            return *order != 0;
-        case Check::AT_LEAST:
-            return *order >= 0;
-        case Check::AT_MOST:
-            return *order <= 0;
-        case Check::MORE_THAN:
-            return *order > 0;
-        case Check::LESS_THAN:
-            break;
-        }
-        return *order < 0;
+        return isRight(check, *order) ? std::string() : onlyIf + " is " + showValue(now);
     }
 
     void Link::onFixedUpdate(float dt)
@@ -182,25 +216,52 @@ namespace objects
         mWaiting.resize(kept);
         for (const std::string& given : due)
         {
-            act(given);
+            (void)act(given);
         }
         CORE_ASSERT(mWaits.size() >= kept);
     }
 
-    void Link::act(const std::string& given)
+    std::string Link::act(const std::string& given)
     {
         GameObject* pTarget = findTarget();
+        EventHistory* pHistory = getEventHistory();
         if (pTarget == nullptr || does.empty())
         {
-            complain(does.empty() ? "it has nothing to do" : "what it's for has gone");
-            return;
+            const std::string problem = does.empty() ? "it has nothing to do" : "what it's for has gone";
+            complain(problem);
+            noteHeld(problem);
+            return problem;
         }
+        const std::string what = pTarget->getName() + (does == ANNOUNCE ? " announces " + given : " does " + does + (given.empty() ? "" : " with " + given));
+        const std::uint64_t number = pHistory != nullptr ? pHistory->noteLink(*this, EventHistory::Entry::Kind::DID, what) : 0; // Before what that leads to
         const core::Result<bool> done = pTarget->getWorld().act(*pTarget, does, given);
         CORE_ASSERT(done.isOk() || !done.getError().empty());
         if (!done.isOk())
         {
             complain(done.getError());
         }
+        const std::string problem = !done.isOk() ? done.getError() : done.getValue() ? std::string() : pTarget->getName() + " is off, or hasn't started yet";
+        if (pHistory != nullptr && !problem.empty())
+        {
+            pHistory->noteFailed(number, problem);
+        }
+        return problem;
+    }
+
+    core::Result<bool> Link::tryIt()
+    {
+        using Outcome = core::Result<bool>;
+        CORE_ASSERT(hasObject());
+        const std::vector<Connection> all = listAllTold();
+        const Connection* pEvent = findNamed(all, event);
+        const std::optional<Told> told = pEvent != nullptr && pEvent->make != nullptr ? std::optional<Told>(pEvent->make()) : std::nullopt;
+        const std::optional<std::string> given = getWorld().fillText(with, told.has_value() ? told->save(told->pEvent) : core::Data::makeGroup());
+        if (!getWorld().isPlaying() || !given.has_value())
+        {
+            return Outcome::failure(given.has_value() ? "the game has to be playing" : "there's nothing by a name in " + with);
+        }
+        const std::string problem = act(*given);
+        return problem.empty() ? Outcome(true) : Outcome::failure(problem);
     }
 
     void Link::complain(const std::string& problem)

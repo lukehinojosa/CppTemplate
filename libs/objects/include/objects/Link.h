@@ -55,13 +55,21 @@ namespace objects
         GameObject* findTarget() const;
         // In words, such as "When Clicked, Door does open"
         std::string describe() const;
+        // Does it right now, whatever is on the way there, with what the event usually carries. Fails with why it can't.
+        [[nodiscard]] core::Result<bool> tryIt();
         // Why it does nothing as it is, such as when nothing has what it's to do, or empty
         std::string findProblem() const;
 
     private:
         void hear(const Told& told);
-        [[nodiscard]] bool isMet(const core::Data& carried);
-        void act(const std::string& given);
+        // What's in the way right now, such as "coins is 3", or empty. It counts this time as one.
+        std::string findHold(const core::Data& carried);
+        // The same only for what's asked of a named value
+        std::string findUnmet(const core::Data& carried);
+        // Why it couldn't, or empty
+        std::string act(const std::string& given);
+        // For an EventHistory, if there's one
+        void noteHeld(const std::string& why) const;
         // Says it in the log, but only the first time
         void complain(const std::string& problem);
         // What there is to choose from in the editor

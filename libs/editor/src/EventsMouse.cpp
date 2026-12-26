@@ -17,6 +17,7 @@ namespace editor
 {
     using engine::Vector2;
     using objects::Link;
+    using Stop = objects::EventHistory::Stop;
 
     namespace
     {
@@ -126,11 +127,7 @@ namespace editor
         {
             const EventChart::Line& line = mChart.getLines()[i];
             const Path path = makePath(line);
-            float whole = 0.0f;
-            for (const std::string& step : line.steps)
-            {
-                whole += ChartShape::findStepWidth(step, measure) + 4.0f;
-            }
+            const float whole = measureSteps(line);
             const bool isOnSteps = whole > 0.0f && std::abs(spot.x - path.middle.x) < whole * mSight.scale * 0.5f && std::abs(spot.y - path.middle.y) < 11.0f * mSight.scale;
             float distance = isOnSteps ? 0.0f : nearest;
             for (std::size_t j = 1; j < path.points.size(); j++)
@@ -624,6 +621,7 @@ namespace editor
     {
         mMenuLine.reset();
         mMenuBox.reset();
+        mMenuOut.reset();
         const bool isOnLine = hit.kind == Hit::Kind::LINE || hit.kind == Hit::Kind::START || hit.kind == Hit::Kind::FINISH;
         if (isOnLine)
         {
@@ -636,6 +634,7 @@ namespace editor
         if (hit.kind != Hit::Kind::NONE)
         {
             mMenuBox = mChart.getBoxes()[hit.box];
+            mMenuOut = hit.kind == Hit::Kind::OUT && mMenuBox->kind == EventChart::Box::Kind::OBJECT ? std::optional<std::size_t>(hit.port) : std::nullopt;
             if (!isChosen(*mMenuBox))
             {
                 click({ .kind = Hit::Kind::BOX, .box = hit.box });
@@ -659,13 +658,33 @@ namespace editor
             {
                 openCode(*it);
             }
+            drawPlayItems(listStops(*mMenuLine), "Make It Happen");
             ImGui::EndPopup();
             return;
         }
         const Links links = mMenuLine->links;
+        drawLinkSteps(links, !mMenuLine->isOff);
+        ImGui::Separator();
+        drawPlayItems(listStops(*mMenuLine), "Try It");
+        ImGui::Separator();
+        if (ImGui::MenuItem("Show in the Inspector"))
+        {
+            getEditor().show(*getEditor().find("Inspector"));
+            getEditor().showComponent(links.back().component);
+        }
+        if (ImGui::MenuItem("Delete", "Del"))
+        {
+            mChosenLinks = links;
+            removeChosen();
+        }
+        ImGui::EndPopup();
+        CORE_ASSERT(!links.empty());
+    }
+
+    void EventsWindow::drawLinkSteps(const Links& links, bool isOn)
+    {
         const core::Data steps = getEditor().describeSteps(links.front());
         CORE_ASSERT(!links.front().object.isNone());
-        bool isOn = !mMenuLine->isOff;
         bool isOnce = steps.get("once").getFlag();
         float wait = (float)steps.get("wait").getNumber();
         int every = (int)steps.get("every").getWhole(1);
@@ -692,19 +711,62 @@ namespace editor
         {
             getEditor().getEditsWith(links.front().object).letGo();
         }
-        ImGui::Separator();
-        if (ImGui::MenuItem("Show in the Inspector"))
-        {
-            getEditor().show(*getEditor().find("Inspector"));
-            getEditor().showComponent(links.back().component);
-        }
-        if (ImGui::MenuItem("Delete", "Del"))
-        {
-            mChosenLinks = links;
-            removeChosen();
-        }
-        ImGui::EndPopup();
         CORE_ASSERT(!links.empty());
+    }
+
+    std::vector<Stop> EventsWindow::listStops(const EventChart::Line& line) const
+    {
+        std::vector<Stop> stops(line.links.size());
+        std::transform(line.links.begin(), line.links.end(), stops.begin(), [](const EventChart::Part& link) { return Stop{ .of = link.component }; });
+        CORE_ASSERT(line.from.box < mChart.getBoxes().size() || line.isCode());
+        const bool isShown = line.from.box < mChart.getBoxes().size();
+        return line.isCode() && isShown ? listStops(mChart.getBoxes()[line.from.box], line.from.port) : stops;
+    }
+
+    std::vector<Stop> EventsWindow::listStops(const EventChart::Box& box, std::optional<std::size_t> out)
+    {
+        std::vector<Stop> stops;
+        if (box.kind == EventChart::Box::Kind::EVENT)
+        {
+            CORE_ASSERT(!box.ins.empty());
+            stops.push_back({ .event = box.ins.front().name });
+        }
+        else if (box.kind == EventChart::Box::Kind::OBJECT && out.has_value() && *out < box.outs.size())
+        {
+            const std::string& event = box.outs[*out].name;
+            std::for_each(box.objects.begin(), box.objects.end(), [&stops, &event](objects::Id id) { stops.push_back({ .of = id, .event = event }); });
+        }
+        CORE_ASSERT(stops.size() <= box.objects.size() + 1);
+        return stops;
+    }
+
+    bool EventsWindow::hasStop(const std::vector<Stop>& stops) const
+    {
+        const auto isIt = [this](const Stop& stop) { return getEditor().hasStop(stop); };
+        CORE_ASSERT(std::none_of(stops.begin(), stops.end(), [](const Stop& stop) { return stop.of.isNone() && stop.event.empty(); }));
+        return std::any_of(stops.begin(), stops.end(), isIt);
+    }
+
+    void EventsWindow::drawPlayItems(const std::vector<Stop>& stops, const char* pAct)
+    {
+        CORE_ASSERT(pAct != nullptr);
+        if (stops.empty())
+        {
+            return;
+        }
+        const bool isOn = hasStop(stops);
+        if (ImGui::MenuItem("Pause the Game When It Happens", nullptr, isOn))
+        {
+            std::for_each(stops.begin(), stops.end(), [this, isOn](const Stop& stop) { getEditor().setStop(stop, !isOn); });
+        }
+        if (ImGui::MenuItem(pAct, nullptr, false, getEditor().getPlayer().isPlaying()))
+        {
+            for (const Stop& stop : stops)
+            {
+                CORE_ASSERT(!stop.of.isNone() || !stop.event.empty());
+                getEditor().act({ .kind = stop.event.empty() ? objects::HandAct::Kind::TRY : objects::HandAct::Kind::TELL, .of = stop.of, .name = stop.event });
+            }
+        }
     }
 
     void EventsWindow::drawBoxMenu()
@@ -728,6 +790,13 @@ namespace editor
             {
                 isApart ? (void)mWish.apart.erase(box.kin) : (void)mWish.apart.insert(box.kin);
             }
+        }
+        const std::vector<Stop> stops = listStops(box, mMenuOut);
+        if (!stops.empty())
+        {
+            ImGui::TextDisabled("%s", stops.front().event.c_str());
+            drawPlayItems(stops, "Make It Happen");
+            ImGui::Separator();
         }
         const std::string event = box.kind == EventChart::Box::Kind::EVENT ? box.ins.front().name : std::string();
         const bool isAdded = std::any_of(kept.added.begin(), kept.added.end(), [&box](objects::Id id) { return std::find(box.objects.begin(), box.objects.end(), id) != box.objects.end(); });

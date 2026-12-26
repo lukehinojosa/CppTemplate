@@ -11,6 +11,7 @@
 #include <engine/GameWatcher.h>
 #include <engine/LogListener.h>
 #include <net/TcpSocket.h>
+#include <objects/EventHistory.h>
 
 #include "WorldTeller.h"
 
@@ -50,7 +51,10 @@ namespace remote
         [[nodiscard]] bool isAnswer(const core::Data& data) const;
         void take(engine::RunningGame& game, const core::Data& data);
         void change(engine::RunningGame& game, const core::Data& entry);
+        // What someone at the editor asks for: where to stop, and things to do
+        void takeEvents(engine::RunningGame& game, const core::Data& data);
         void tell(engine::RunningGame& game);
+        void addEvents(core::Data& message);
         void addLog(core::Data& message);
         void addStatus(const engine::RunningGame& game, core::Data& message);
 
@@ -62,6 +66,8 @@ namespace remote
         WorldTeller mLevel;
         WorldTeller mGlobal;
         WorldTeller::Ids mWatched;
+        objects::EventHistory mHistory; // While it's connected
+        std::uint64_t mToldEvents = 0; // The number of the last one that was sent
         core::Data mFailed; // What couldn't be added, in each world
         std::int64_t mDone = 0; // The number of the last thing that was asked
         Clock::time_point mNextLook{};

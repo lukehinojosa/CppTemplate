@@ -68,6 +68,33 @@ namespace editor
         }
     }
 
+    void Player::setStops(const std::vector<objects::EventHistory::Stop>& stops)
+    {
+        mHistory.setStops(stops);
+        if (mIsRemote)
+        {
+            mRemote.setStops(stops); // At once, as something could be done by hand next
+        }
+        CORE_ASSERT(mHistory.getStops().size() == stops.size());
+    }
+
+    core::Result<bool> Player::act(const objects::HandAct& act)
+    {
+        using Outcome = core::Result<bool>;
+        objects::World* pWorld = getWorld() != nullptr ? getWorld() : getGlobalWorld();
+        if (!isPlaying() || pWorld == nullptr)
+        {
+            return Outcome::failure("the game has to be playing, with a scene that's made of objects");
+        }
+        if (mIsRemote)
+        {
+            mRemote.act(act);
+            return true;
+        }
+        CORE_ASSERT(mGame.isStarted());
+        return doByHand(*pWorld, act);
+    }
+
     void Player::setMeasuring(bool isMeasuring)
     {
         CORE_ASSERT(!mIsRemote || !mIsPreview);
@@ -82,6 +109,7 @@ namespace editor
     {
         using RemoteState = remote::RemoteGame::State;
         mRemote.update();
+        mRemote.setStops(mHistory.getStops());
         if (mRemote.getState() == RemoteState::CLOSED)
         {
             stop();
@@ -107,7 +135,30 @@ namespace editor
         mIsRemote = false;
         mState = State::STOPPED;
         mRewinder.clear();
+        letGoOfHistory();
         CORE_ASSERT(mGame.isStarted() == mIsPreview);
+    }
+
+    void Player::letGoOfHistory()
+    {
+        if (objects::getEventHistory() == &mHistory)
+        {
+            objects::setEventHistory(nullptr);
+        }
+        mHistory.clear();
+        CORE_ASSERT(mHistory.getEntries().empty());
+    }
+
+    void Player::stopAtEvent()
+    {
+        const std::optional<objects::EventHistory::Entry> stop = mHistory.takeStop();
+        if (stop.has_value() && mState != State::STOPPED)
+        {
+            CORE_ASSERT(!mIsRemote);
+            engine::logInfo("EVENT: paused, as %s", describeEntry(*stop).c_str());
+            setPaused(true);
+            mStepsDue = 0;
+        }
     }
 
     void Player::setPreview(engine::GameMaker makePreview)
@@ -218,6 +269,7 @@ namespace editor
         {
             using Pace = objects::Rewinder::Pace;
             mRewinder.keep(*pWorld, flow == engine::GameFlow::RUN ? Pace::LIGHT : Pace::ALL);
+            mHistory.noteMoment(mRewinder.getLastNumber());
         }
         CORE_ASSERT(pWorld != nullptr || mRewinder.getCount() == 0);
     }
@@ -230,8 +282,34 @@ namespace editor
         if (!mRewinder.isBack())
         {
             mRewinder.keepNow(*getWorld()); // To come back to
+            mHistory.noteMoment(mRewinder.getLastNumber());
         }
         CORE_ASSERT(mRewinder.getCount() > 0);
+    }
+
+    void Player::rewindAt(std::size_t which)
+    {
+        CORE_ASSERT(which < mRewinder.getCount());
+        CORE_ASSERT(isPaused());
+        mRewinder.goTo(*getWorld(), which);
+        mHistory.goTo(mRewinder.getNumber(which));
+    }
+
+    void Player::rewindAfter(const objects::EventHistory::Entry& entry)
+    {
+        CORE_ASSERT(entry.number > 0);
+        if (!CORE_ASSERT(canRewind()))
+        {
+            return;
+        }
+        prepareRewind();
+        std::size_t which = 0;
+        // Bounded: by the last one
+        while (which + 1 < mRewinder.getCount() && mRewinder.getNumber(which) <= entry.moment)
+        {
+            which++;
+        }
+        rewindAt(which);
     }
 
     void Player::rewindTo(double secondsBack)
@@ -240,7 +318,7 @@ namespace editor
         if (CORE_ASSERT(canRewind()))
         {
             prepareRewind();
-            mRewinder.goTo(*getWorld(), mRewinder.find(secondsBack));
+            rewindAt(mRewinder.find(secondsBack));
         }
     }
 
@@ -251,7 +329,7 @@ namespace editor
         {
             prepareRewind();
             const std::ptrdiff_t wanted = (std::ptrdiff_t)mRewinder.getShown() + moments;
-            mRewinder.goTo(*getWorld(), (std::size_t)std::clamp<std::ptrdiff_t>(wanted, 0, (std::ptrdiff_t)mRewinder.getCount() - 1));
+            rewindAt((std::size_t)std::clamp<std::ptrdiff_t>(wanted, 0, (std::ptrdiff_t)mRewinder.getCount() - 1));
         }
     }
 
@@ -291,9 +369,12 @@ namespace editor
             }
             const engine::GameMaker makeGame = mFindGame();
             mGame.setVr(mIsVrOn);
+            letGoOfHistory();
+            objects::setEventHistory(&mHistory); // First, as some of it happens while it starts
             if (makeGame == nullptr || !mGame.start(makeGame, area))
             {
                 engine::logWarning("EDITOR: the game couldn't start");
+                letGoOfHistory();
                 mState = State::STOPPED;
                 return;
             }
@@ -308,8 +389,13 @@ namespace editor
         const bool isStepping = mState == State::PAUSED && mStepsDue > 0;
         mStepsDue = isStepping ? mStepsDue - 1 : 0;
         const engine::GameFlow flow = mState == State::PLAYING ? engine::GameFlow::RUN : isStepping ? engine::GameFlow::STEP : engine::GameFlow::HOLD;
+        if (flow != engine::GameFlow::HOLD)
+        {
+            mHistory.playOn();
+        }
         mGame.frame(area, flow);
         keepMoment(flow);
+        stopAtEvent();
         if (mGame.hasQuit())
         {
             engine::logInfo("EDITOR: the game closed itself");

@@ -124,7 +124,8 @@ namespace objects
         const std::vector<Connection>& getAll() const& { return mList; }
         const std::vector<Connection>& getAll() && = delete; // As with Properties
         const Connection* find(Connection::Kind kind, std::string_view name) const;
-        // Whether there was something by the name it was given, and it was given what that takes
+        // Whether there was something by the name it was given, and it was given what that takes. Or whether the event that was
+        // passed on was heard.
         [[nodiscard]] bool hasActed() const { return mHasActed; }
 
     private:
@@ -168,6 +169,7 @@ namespace objects
             {
                 return;
             }
+            mHasActed = true;
             const T& event = *static_cast<const T*>(mpTold->pEvent);
             if constexpr (std::is_invocable_v<Do&, const T&, GameObject*>)
             {

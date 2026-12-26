@@ -50,6 +50,7 @@ namespace objects
         }
         else if (mpTold != nullptr && mpTold->name == name && (!from.has_value() || isFrom(*from)))
         {
+            mHasActed = true;
             act(*mpTold);
         }
     }

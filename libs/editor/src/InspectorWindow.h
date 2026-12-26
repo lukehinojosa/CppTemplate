@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include <objects/EventHistory.h>
 #include <objects/GameObject.h>
 #include <objects/Link.h>
 
@@ -53,7 +54,9 @@ namespace editor
         // Short enough for its title
         static std::string nameLink(const objects::Link& link);
         // Above a link's values: all that it does in words, and why it can't if it can't
-        static void drawLink(const objects::Link& link);
+        void drawLink(const objects::Link& link);
+        // To pause the game when that happens, and to have it happen
+        void drawPlayRow(const objects::EventHistory::Stop& stop);
         // Whether a value has any use there, besides what it says itself
         [[nodiscard]] static bool isShown(const objects::Object& listed, const objects::Property& property);
         void drawFacts(objects::GameObject& object) const;

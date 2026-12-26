@@ -87,6 +87,20 @@ namespace editor
         return sources;
     }
 
+    std::vector<EventChart::Source> Editor::listEdited()
+    {
+        std::vector<EventChart::Source> sources;
+        for (OpenScene* pScene : { &mScene, &mGlobal })
+        {
+            if (pScene->getEdits().getWorld() != nullptr)
+            {
+                sources.push_back({ pScene->getEdits().getWorld(), pScene == &mGlobal });
+            }
+        }
+        CORE_ASSERT(sources.size() <= 2);
+        return sources;
+    }
+
     core::Data Editor::describeSteps(const EventChart::Part& link)
     {
         core::Data steps = core::Data::makeGroup();

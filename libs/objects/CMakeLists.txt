@@ -14,9 +14,11 @@ add_library(objects STATIC
     src/Component.cpp
     src/Control.cpp
     src/Element.cpp
+    src/EventHistory.cpp
     src/Events.cpp
     src/GameObject.cpp
     src/GlobalScene.cpp
+    src/HandAct.cpp
     src/HandChange.cpp
     src/Language.cpp
     src/Level.cpp

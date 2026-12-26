@@ -263,6 +263,30 @@ namespace editor
             return window.makePath(window.mChart.getLines()[which]).middle;
         }
 
+        // As once a frame, and what it then shows of what happened
+        void updateChart()
+        {
+            openChart().onUpdate(1.0f / 60.0f);
+            frame(8);
+        }
+
+        const std::vector<HistoryRow>& getHistoryRows() { return openChart().mRows; }
+        const ChartCounts& getCounts() { return openChart().mCounts; }
+
+        // The middle of a row of what happened, counted from the first
+        ImVec2 findHistoryRow(std::size_t which)
+        {
+            const ImGuiWindow* pRows = nullptr;
+            openChart();
+            for (const ImGuiWindow* pEach : ImGui::GetCurrentContext()->Windows)
+            {
+                pRows = std::string(pEach->Name).find("##rows_") != std::string::npos && std::string(pEach->Name).find("Event System") != std::string::npos ? pEach : pRows;
+            }
+            REQUIRE(pRows != nullptr);
+            const float height = ImGui::GetTextLineHeight() + ImGui::GetStyle().CellPadding.y * 2.0f;
+            return { pRows->Pos.x + 20.0f, pRows->Pos.y + height * ((float)which + 1.5f) - pRows->Scroll.y };
+        }
+
         // Somewhere with nothing in it
         ImVec2 findEmpty()
         {

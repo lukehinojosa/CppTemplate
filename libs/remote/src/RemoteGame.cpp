@@ -44,6 +44,7 @@ namespace remote
         mLevel.clear();
         mGlobal.clear();
         mStatus = {};
+        mHistory = {};
         mCosts.forget();
         mWatched.clear();
         mChanged.clear();
@@ -147,6 +148,7 @@ namespace remote
                 mLines.push_back({ (engine::LogLevel)level, log.at(i).at(1).getText() });
             }
         }
+        readEvents(message);
         mIsWhole = mIsWhole || message.get("whole").getFlag();
         if (message.has("status"))
         {
@@ -158,6 +160,58 @@ namespace remote
             readCosts(message.get("costs"), mCosts);
         }
         CORE_ASSERT(mState == State::CONNECTED);
+    }
+
+    void RemoteGame::readEvents(const Data& message)
+    {
+        using Entry = objects::EventHistory::Entry;
+        const Data& events = message.get("events");
+        for (std::size_t i = 0; i < events.getCount(); i++)
+        {
+            Entry entry = objects::readEntry(events.at(i));
+            const bool isWhole = entry.kind == Entry::Kind::TOLD ? !entry.event.empty() : !entry.component.isNone() && !entry.what.empty();
+            if (isWhole && entry.seconds >= 0.0)
+            {
+                mHistory.add(std::move(entry));
+            }
+        }
+        const double played = message.get("played").getNumber();
+        if (played >= mHistory.getSeconds())
+        {
+            mHistory.setSeconds(played);
+        }
+        CORE_ASSERT(mState == State::CONNECTED);
+        CORE_ASSERT(mHistory.getEntries().size() <= objects::EventHistory::MOST);
+    }
+
+    void RemoteGame::setStops(const std::vector<objects::EventHistory::Stop>& stops)
+    {
+        if (stops == mHistory.getStops() || mState != State::CONNECTED)
+        {
+            return;
+        }
+        Data list = Data::makeList();
+        for (const objects::EventHistory::Stop& stop : stops)
+        {
+            Data one = Data::makeGroup();
+            one.set("of", writeId(stop.of));
+            one.set("event", stop.event);
+            list.add(std::move(one));
+        }
+        mHistory.setStops(stops);
+        Data message = Data::makeGroup();
+        message.set("stops", std::move(list));
+        send(std::move(message));
+        CORE_ASSERT(mHistory.getStops().size() == stops.size());
+    }
+
+    void RemoteGame::act(const objects::HandAct& act)
+    {
+        CORE_ASSERT(!act.name.empty() || act.kind == objects::HandAct::Kind::TRY);
+        Data message = Data::makeGroup();
+        message["acts"].add(writeAct(act));
+        CORE_ASSERT(message.get("acts").getCount() == 1);
+        send(std::move(message));
     }
 
     void RemoteGame::readValues()

@@ -9,8 +9,10 @@
 #include <engine/Game.h>
 #include <engine/GameWatcher.h>
 #include <engine/Storage.h>
+#include <objects/EventHistory.h>
 #include <objects/HandChange.h>
 #include <objects/Light.h>
+#include <objects/Link.h>
 #include <remote/Answerer.h>
 #include <remote/RemoteGame.h>
 #include <remote/WorldMirror.h>
@@ -393,6 +395,89 @@ TEST_CASE("The Editor changes the objects of a game that runs by itself")
     CHECK(player.getWorld() == nullptr);
     tester.frame(3);
     CHECK(tester.editor.listPlayChanges().size() >= 2); // Which can still be kept
+}
+
+TEST_CASE("The Event System window shows what happens in a game, pauses it and has things happen")
+{
+    core::resetFailedAsserts();
+    const SceneCleaner cleaner;
+    {
+        Ends ends;
+        ends.level.find("Box")->add("TestCrowd");
+        objects::Link& link = ends.level.find("Box")->add<objects::Link>();
+        link.event = "TestCheered";
+        link.to = objects::Reference<GameObject>(*ends.level.find("Lamp"));
+        link.does = "turnOff";
+        ends.level.fixedUpdate(0.02f); // Which starts them
+        editor::EditorTester tester;
+        editor::Player& player = tester.editor.getPlayer();
+        const auto update = [&player]() { player.update({}); };
+        const auto cheer = [&ends]() { REQUIRE(ends.level.act(*ends.level.find("Box"), "TestCrowd.cheer").isOk()); };
+        REQUIRE(player.connect());
+        REQUIRE(remote::writeDoorFile(ends.path, player.getRemote().getDoor()));
+        REQUIRE(ends.wait(update, [&player]() { return player.getState() == editor::Player::State::PLAYING; }));
+        const objects::EventHistory& history = player.getHistory();
+        const auto waitFor = [&ends, &update, &history](int times) { REQUIRE(ends.wait(update, [&history, times]() { return history.countTold("TestCheered").times == times; })); };
+
+        CHECK(ends.level.find("Lamp")->isActive());
+        cheer();
+        waitFor(1);
+        CHECK_FALSE(ends.level.find("Lamp")->isActive());
+        tester.updateChart();
+        CHECK(tester.getCounts().getLine(0).times == 1);
+        CHECK(tester.getHistoryRows().size() == 1);
+        const Data told = tester.ask("event history");
+        REQUIRE(told.getCount() == 1);
+        CHECK(told.at(0).get("from").getText() == "Box");
+        CHECK(told.at(0).get("carried").getText() == "loud 1");
+        CHECK(told.at(0).get("came_of_it").getText() == "Lamp does turnOff");
+        CHECK(tester.ask("event history", { { "search", "nowhere" } }).getCount() == 0);
+        CHECK(tester.ask("event chart").get("lines").at(0).get("times").getWhole() == 1);
+
+        cheer(); // The same again is the same row
+        waitFor(2);
+        tester.updateChart();
+        REQUIRE(tester.getHistoryRows().size() == 1);
+        CHECK(tester.getHistoryRows().front().times == 2);
+        tester.click(tester.findHistoryRow(0));
+        CHECK(tester.editor.getChosenEdits().getChosen() == editor::Edits::Ids{ ends.level.find("Box")->getId() });
+
+        tester.click(tester.findLine(0), 1);
+        tester.choose("Pause the Game When It Happens");
+        CHECK(tester.ask("event pause").getCount() == 1);
+        tester.click(tester.findLine(0), 1);
+        tester.choose("Try It");
+        REQUIRE(ends.wait(update, [&player]() { return player.isPaused(); }));
+        CHECK(ends.running.isHeld());
+        CHECK(history.countTold("TestCheered").times == 2); // Only what the link does was tried
+        CHECK(history.countDone(link.getId()).times == 3);
+        tester.click(tester.findLine(0), 1);
+        tester.choose("Pause the Game When It Happens");
+        CHECK(tester.ask("event pause").getCount() == 0);
+
+        tester.ask("play pause", { { "on", false } });
+        REQUIRE(ends.wait(update, [&player]() { return !player.isPaused(); }));
+        tester.ask("event pause", { { "event", "TestCheered" }, { "from", "Box" } });
+        tester.click(tester.findPort("Box", "TestCheered"), 1);
+        tester.choose("Make It Happen");
+        REQUIRE(ends.wait(update, [&player]() { return player.isPaused(); }));
+        waitFor(3);
+        CHECK_FALSE(tester.tryTo("event rewind", { { "number", 1 } }).isOk()); // Only for a game that's in the editor
+        CHECK(tester.ask("event pause", { { "event", "TestCheered" }, { "from", "Box" }, { "off", true } }).getCount() == 0);
+        tester.ask("event tell", { { "event", "TestCheered" } }); // By nobody, so the link isn't meant
+        tester.ask("event act", { { "object", "Box" }, { "action", "TestCrowd.cheer" } });
+        waitFor(5);
+        CHECK(history.countDone(link.getId()).times == 5);
+        CHECK_FALSE(tester.tryTo("event try", { { "object", "Lamp" } }).isOk());
+        tester.updateChart();
+        tester.ask("play stop");
+        tester.updateChart();
+        CHECK(tester.getHistoryRows().empty());
+        CHECK(player.getHistory().getEntries().empty());
+        CHECK_FALSE(tester.tryTo("event tell", { { "event", "TestCheered" } }).isOk());
+    }
+    CHECK(objects::getEventHistory() == nullptr);
+    CHECK(core::getNumFailedAsserts() == 0);
 }
 
 TEST_CASE("The Editor lets go when the game closes")

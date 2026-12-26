@@ -39,6 +39,25 @@ namespace editor
             return (color & ~IM_COL32_A_MASK) | ((ImU32)((float)opacity * alpha) << IM_COL32_A_SHIFT);
         }
 
+        ImU32 mix(ImU32 from, const ImVec4& to, float share)
+        {
+            const ImVec4 start = ImGui::ColorConvertU32ToFloat4(from);
+            const auto blend = [share](float a, float b) { return a + (b - a) * share; };
+            CORE_ASSERT(share >= 0.0f && share <= 1.0f);
+            return ImGui::ColorConvertFloat4ToU32({ blend(start.x, to.x), blend(start.y, to.y), blend(start.z, to.z), start.w });
+        }
+
+        // What's that far along it, from 0 to 1
+        ImVec2 findAlong(const std::vector<ImVec2>& points, float share)
+        {
+            const float at = share * (float)(points.size() - 1);
+            const std::size_t before = std::min((std::size_t)at, points.size() - 2);
+            const float rest = at - (float)before;
+            CORE_ASSERT(points.size() > 1);
+            CORE_ASSERT(share >= 0.0f && share <= 1.0f);
+            return { points[before].x + (points[before + 1].x - points[before].x) * rest, points[before].y + (points[before + 1].y - points[before].y) * rest };
+        }
+
         void addCurve(std::vector<ImVec2>& points, ImVec2 from, ImVec2 fromPull, ImVec2 toPull, ImVec2 to)
         {
             CORE_ASSERT(POINTS > 1);
@@ -223,9 +242,15 @@ namespace editor
         const bool isHovered = mHovered.kind == Hit::Kind::LINE && mHovered.line == which;
         const float alpha = isFound(from) || isFound(to) ? (line.isOff ? 0.45f : 1.0f) : FADED;
         const ImU32 usual = !line.problem.empty() ? ImGui::GetColorU32(FAILURE_COLOR) : line.isCode() ? CODE_COLOR : LINK_COLOR;
-        const ImU32 color = fade(isIt ? ImGui::GetColorU32(PLAYING_COLOR) : usual, alpha);
-        const float width = std::max(1.0f, (isIt || isHovered ? 2.6f : 1.6f) * std::min(1.0f, mSight.scale));
+        const ChartCounts::Count count = hasCounts() ? mCounts.getLine(which) : ChartCounts::Count();
+        const float glow = ChartCounts::findGlow(count, getEditor().getPlayer().getHistory().getSeconds());
+        const ImU32 color = fade(mix(isIt ? ImGui::GetColorU32(PLAYING_COLOR) : usual, HAPPENED_COLOR, glow), alpha);
+        const float width = std::max(1.0f, (isIt || isHovered ? 2.6f : 1.6f + glow) * std::min(1.0f, mSight.scale));
         CORE_ASSERT(path.points.size() > 1);
+        if (glow > 0.0f)
+        {
+            list.AddPolyline(path.points.data(), (int)path.points.size(), fade(ImGui::GetColorU32(HAPPENED_COLOR), glow * 0.25f * alpha), ImDrawFlags_None, width + 7.0f * mSight.scale);
+        }
         if (line.isCode() || !line.problem.empty() || line.isOff)
         {
             drawDashes(list, path.points, color, width, (line.isCode() ? 6.0f : 3.0f) * mSight.scale);
@@ -238,6 +263,7 @@ namespace editor
         list.AddCircleFilled(path.points.front(), size, color);
         drawArrow(list, path.points.back(), size, color, true);
         drawSteps(list, line, path.middle, alpha);
+        drawHappened(list, line, path);
         if (isIt && !line.isCode()) // To take hold of either end by
         {
             CORE_ASSERT(path.points.size() > 5);
@@ -246,15 +272,81 @@ namespace editor
         }
     }
 
-    void EventsWindow::drawSteps(ImDrawList& list, const EventChart::Line& line, ImVec2 middle, float alpha) const
+    void EventsWindow::drawHappened(ImDrawList& list, const EventChart::Line& line, const Path& path) const
+    {
+        const std::size_t which = (std::size_t)(&line - mChart.getLines().data());
+        CORE_ASSERT(path.points.size() > 5);
+        if (hasStop(listStops(line)))
+        {
+            drawStop(list, path.points[path.points.size() / 5]);
+        }
+        if (!hasCounts())
+        {
+            return;
+        }
+        const ChartCounts::Count& count = mCounts.getLine(which);
+        const double now = getEditor().getPlayer().getHistory().getSeconds();
+        const std::optional<float> way = ChartCounts::findWay(count, now);
+        if (way.has_value())
+        {
+            list.AddCircleFilled(findAlong(path.points, *way), PORT * mSight.scale * 1.5f, ImGui::GetColorU32(HAPPENED_COLOR));
+        }
+        const float held = ChartCounts::findHeldGlow(count, now);
+        if (held > 0.0f && line.steps.empty()) // Or its steps show it
+        {
+            list.AddCircleFilled(path.middle, PORT * mSight.scale * 1.5f, fade(ImGui::GetColorU32(WARNING_COLOR), held));
+        }
+        if (count.times > 0)
+        {
+            const float half = line.steps.empty() ? 0.0f : 0.5f * mSight.scale; // On the corner of the last of its steps
+            drawCount(list, { path.middle.x + (measureSteps(line) + 4.0f) * half, path.middle.y - PILL * half }, count.times, ChartCounts::findGlow(count, now));
+        }
+        CORE_ASSERT(count.times >= 0);
+    }
+
+    void EventsWindow::drawCount(ImDrawList& list, ImVec2 middle, int times, float glow) const
+    {
+        constexpr float SIZE = 0.82f; // Of the letters
+        const std::string text = "\xC3\x97 " + std::to_string(times);
+        const float scale = mSight.scale;
+        const float width = measure(text) * SIZE * scale;
+        const ImVec2 half = { width * 0.5f + 6.0f * scale, 8.0f * scale };
+        const ImU32 color = ImGui::GetColorU32(HAPPENED_COLOR);
+        CORE_ASSERT(times > 0);
+        CORE_ASSERT(glow >= 0.0f && glow <= 1.0f);
+        const ImVec2 low = { middle.x - half.x, middle.y - half.y };
+        const ImVec2 high = { middle.x + half.x, middle.y + half.y };
+        list.AddRectFilled(low, high, mix(IM_COL32(30, 40, 33, 255), HAPPENED_COLOR, glow * 0.6f), half.y);
+        list.AddRect(low, high, fade(color, 0.45f + 0.55f * glow), half.y);
+        drawText(list, { middle.x - width * 0.5f, middle.y }, width + 4.0f, glow > 0.4f ? IM_COL32_WHITE : color, text, SIZE);
+    }
+
+    void EventsWindow::drawStop(ImDrawList& list, ImVec2 at) const
+    {
+        const float size = std::max(3.0f, 5.5f * mSight.scale);
+        CORE_ASSERT(mSight.scale > 0.0f);
+        list.AddCircleFilled(at, size, ImGui::GetColorU32(FAILURE_COLOR));
+        list.AddCircle(at, size, IM_COL32(34, 34, 36, 255), 0, 1.5f);
+    }
+
+    float EventsWindow::measureSteps(const EventChart::Line& line)
     {
         float whole = 0.0f;
         for (const std::string& step : line.steps)
         {
             whole += ChartShape::findStepWidth(step, measure) + 4.0f;
         }
+        CORE_ASSERT(whole >= 0.0f);
+        return whole;
+    }
+
+    void EventsWindow::drawSteps(ImDrawList& list, const EventChart::Line& line, ImVec2 middle, float alpha) const
+    {
+        const float whole = measureSteps(line);
         const float scale = mSight.scale;
-        const ImU32 edge = isChosen(line) ? ImGui::GetColorU32(PLAYING_COLOR) : IM_COL32(104, 104, 110, 255);
+        const std::size_t which = (std::size_t)(&line - mChart.getLines().data());
+        const float held = hasCounts() ? ChartCounts::findHeldGlow(mCounts.getLine(which), getEditor().getPlayer().getHistory().getSeconds()) : 0.0f;
+        const ImU32 edge = mix(isChosen(line) ? ImGui::GetColorU32(PLAYING_COLOR) : IM_COL32(104, 104, 110, 255), WARNING_COLOR, held);
         float x = middle.x - (whole - 4.0f) * scale * 0.5f;
         CORE_ASSERT(whole >= 0.0f);
         for (const std::string& step : line.steps)
@@ -262,8 +354,8 @@ namespace editor
             const float width = ChartShape::findStepWidth(step, measure) * scale;
             const ImVec2 low = { x, middle.y - PILL * scale * 0.5f };
             const ImVec2 high = { x + width, middle.y + PILL * scale * 0.5f };
-            list.AddRectFilled(low, high, fade(PILL_FILL, std::max(alpha, 0.6f)), PILL * scale * 0.5f);
-            list.AddRect(low, high, fade(edge, alpha), PILL * scale * 0.5f);
+            list.AddRectFilled(low, high, fade(mix(PILL_FILL, WARNING_COLOR, held * 0.3f), std::max(alpha, 0.6f)), PILL * scale * 0.5f);
+            list.AddRect(low, high, fade(edge, alpha), PILL * scale * 0.5f, ImDrawFlags_None, 1.0f + held);
             drawText(list, { x + 10.0f * scale, middle.y }, width - 18.0f * scale, fade(ImGui::GetColorU32(ImGuiCol_Text), alpha), step);
             x += width + 4.0f * scale;
         }
@@ -280,7 +372,9 @@ namespace editor
         const bool isGone = box.kind == EventChart::Box::Kind::GONE;
         const bool isIt = isChosen(box);
         const ImU32 usual = isGone ? ImGui::GetColorU32(FAILURE_COLOR) : EVENT_COLOR;
-        const ImU32 color = fade(isIt ? ImGui::GetColorU32(PLAYING_COLOR) : usual, alpha);
+        const ChartCounts::Count count = hasCounts() ? mCounts.getBox(which) : ChartCounts::Count();
+        const float glow = ChartCounts::findGlow(count, getEditor().getPlayer().getHistory().getSeconds());
+        const ImU32 color = fade(mix(isIt ? ImGui::GetColorU32(PLAYING_COLOR) : usual, HAPPENED_COLOR, glow), alpha);
         CORE_ASSERT(box.pIcon != nullptr);
         list.AddRectFilled(low, high, fade(isGone ? BOX_FILL : EVENT_FILL, alpha), size.y * scale * 0.5f);
         list.AddRect(low, high, color, size.y * scale * 0.5f, ImDrawFlags_None, isIt || (mHovered.kind == Hit::Kind::BOX && mHovered.box == which) ? 2.4f : 1.5f);
@@ -293,6 +387,14 @@ namespace editor
         {
             drawArrow(list, { low.x, middle }, PORT * scale, color, true);
             list.AddCircleFilled({ high.x, middle }, PORT * scale, color);
+        }
+        if (count.times > 0)
+        {
+            drawCount(list, { high.x - 26.0f * scale, low.y }, count.times, glow);
+        }
+        if (hasStop(listStops(box, {})))
+        {
+            drawStop(list, { low.x + 14.0f * scale, low.y + 1.0f * scale });
         }
         CORE_ASSERT(high.x > low.x);
     }
@@ -340,6 +442,7 @@ namespace editor
         const float scale = mSight.scale;
         const float width = ChartShape::findSize(box, measure).x;
         const ImU32 text = fade(ImGui::GetColorU32(box.isOff ? ImGuiCol_TextDisabled : ImGuiCol_Text), alpha);
+        const double now = getEditor().getPlayer().getHistory().getSeconds();
         CORE_ASSERT(box.kind == EventChart::Box::Kind::OBJECT);
         for (const bool isOut : { false, true })
         {
@@ -351,7 +454,8 @@ namespace editor
                 const Hit::Kind kind = isOut ? Hit::Kind::OUT : Hit::Kind::IN;
                 const bool isHovered = mHovered.kind == kind && mHovered.box == which && mHovered.port == i;
                 const float size = PORT * scale * (isHovered ? 1.5f : 1.0f);
-                const ImU32 color = fade(isHovered ? ImGui::GetColorU32(PLAYING_COLOR) : port.isHearing ? CODE_COLOR : LINK_COLOR, alpha);
+                const float glow = isOut && hasCounts() ? ChartCounts::findGlow(mCounts.getOut(which, i), now) : 0.0f;
+                const ImU32 color = fade(mix(isHovered ? ImGui::GetColorU32(PLAYING_COLOR) : port.isHearing ? CODE_COLOR : LINK_COLOR, HAPPENED_COLOR, glow), alpha);
                 const std::vector<EventChart::Port>& others = isOut ? box.ins : box.outs;
                 const float label = measure(port.label);
                 const float other = i < others.size() ? measure(others[i].label) + 20.0f : 0.0f;
@@ -359,14 +463,18 @@ namespace editor
                 if (isOut)
                 {
                     list.AddCircleFilled(at, size, fade(BOX_FILL, alpha));
-                    port.isLinked || isHovered ? list.AddCircleFilled(at, size, color) : list.AddCircle(at, size, color, 0, 1.2f);
+                    port.isLinked || isHovered || glow > 0.0f ? list.AddCircleFilled(at, size, color) : list.AddCircle(at, size, color, 0, 1.2f);
                 }
                 else
                 {
                     drawArrow(list, at, size, color, port.isLinked || isHovered);
                 }
                 CORE_ASSERT(room > 0.0f || port.label.empty());
-                drawText(list, { isOut ? at.x - (room + 12.0f) * scale : at.x + 12.0f * scale, at.y }, room * scale, text, port.label);
+                drawText(list, { isOut ? at.x - (room + 12.0f) * scale : at.x + 12.0f * scale, at.y }, room * scale, mix(text, HAPPENED_COLOR, glow), port.label);
+                if (isOut && hasStop(listStops(box, i)))
+                {
+                    drawStop(list, { at.x + 11.0f * scale, at.y - 8.0f * scale });
+                }
             }
         }
     }
@@ -421,6 +529,13 @@ namespace editor
             list.AddText({ x, y }, text, pMade);
             list.AddLine({ x - 34.0f, y + height * 0.5f }, { x - 8.0f, y + height * 0.5f }, LINK_COLOR, 1.6f);
         }
+        const char* pJust = "Just happened";
+        x -= 54.0f + ImGui::CalcTextSize(pJust).x;
+        if (mIsCounting && x - 40.0f > mSight.corner.x)
+        {
+            list.AddText({ x, y }, text, pJust);
+            list.AddLine({ x - 34.0f, y + height * 0.5f }, { x - 8.0f, y + height * 0.5f }, ImGui::GetColorU32(HAPPENED_COLOR), 2.6f);
+        }
     }
 
     void EventsWindow::drawChart(ImDrawList& list) const
@@ -451,6 +566,22 @@ namespace editor
         }
     }
 
+    std::string EventsWindow::describeHovered() const
+    {
+        const bool isCounted = hasCounts();
+        CORE_ASSERT(mHovered.box < mChart.getBoxes().size() || mHovered.kind == Hit::Kind::NONE || mHovered.kind == Hit::Kind::LINE);
+        if (isCounted && mHovered.kind == Hit::Kind::LINE)
+        {
+            CORE_ASSERT(mHovered.line < mChart.getLines().size());
+            return describeCount(mCounts.getLine(mHovered.line), mChart.getLines()[mHovered.line].isCode() ? "Happened" : "Done");
+        }
+        if (isCounted && mHovered.kind == Hit::Kind::OUT && mChart.getBoxes()[mHovered.box].kind == EventChart::Box::Kind::OBJECT)
+        {
+            return describeCount(mCounts.getOut(mHovered.box, mHovered.port), "Happened");
+        }
+        return isCounted && mHovered.kind != Hit::Kind::NONE && mHovered.kind != Hit::Kind::LINE ? describeCount(mCounts.getBox(mHovered.box), "Happened") : std::string();
+    }
+
     void EventsWindow::drawTip() const
     {
         const std::vector<EventChart::Box>& boxes = mChart.getBoxes();
@@ -478,6 +609,8 @@ namespace editor
             const objects::GameObject* pObject = getEditor().getEditsWith(id).find(id);
             text = pObject != nullptr ? getEditor().namePath(*pObject) : std::string();
         }
+        const std::string happened = describeHovered();
+        text += (text.empty() || happened.empty() ? "" : "\n") + happened;
         CORE_ASSERT(mHovered.kind == Hit::Kind::NONE || !boxes.empty());
         if (!text.empty() && ImGui::BeginTooltip())
         {

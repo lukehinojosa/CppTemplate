@@ -503,6 +503,16 @@ In the Inspector, **Events** lists what an object tells of. The **+** beside one
 - **An event for anyone** is a purple box, which says how many hear it or that nobody does. Drag an event onto it to have it announced, and from it to have something listen. **+** makes a new one, and choosing one has the Inspector say who tells of it and who hears it.
 - **Drag either end** of a link to put it somewhere else. Right click it to turn it off or have it wait, count or happen only once, and press Delete to take it away. That never takes an object out of the scene.
 - **Dashed lines** are written in C++ and can only be changed there. A double click opens the code.
+
+While the game plays, the chart shows what happens in it:
+
+- **What just happened is green**, with a dot that goes along its line, and stays marked with how often it has. Hold the mouse over a link to see how often it held back, such as one that's only for once.
+- **The history** below has every event in order: when it was, who told of it, what it carried and what came of it, or why a link did nothing. The search at the top looks through it too. A click chooses what it was about in the chart.
+- **Go back** by dragging along the top of the history, or to right after something by double clicking it. The game is held [as it was then](#going-back), and the counts are those of that moment.
+- **Pause the Game When It Happens** is in the menu of a link, an event and the round end that a line starts from, and in the Inspector. Those have a red dot, and are remembered until you take it off.
+- **Try It** has a link do what it's for right away, whatever its event, **Only If** and the rest say. **Make It Happen** tells of an event with its usual values.
+
+The engine's own events, such as `Clicked`, are only in the history when something hears them. All of this also works on [a game that runs by itself](#connecting-to-a-running-game), but for going back.
 - **Red lines** can't work as they are, such as when an object they point at has gone or when events set each other off in a circle. Point at one to see why.
 - Things that are alike, such as every coin, are one box, and linking that links them all. Right click it for a box for each.
 - It shows **What's Linked** at first, and otherwise only what has to do with **What's Chosen**, or **Everything** that tells of events. Drag objects in from the Hierarchy to link something new.
@@ -937,7 +947,7 @@ On a computer, saving a file shows the change in the running game: models, level
 - The **Inspector** changes what's chosen, all of them at once when there are several. It leaves out what makes no difference, such as the angle of a light that isn't a spot. Typing a name that isn't there into **Add Component**, such as `DoorBell`, writes the code for a new one, builds it and adds it.
 - The **Scene** window shows the scene from a camera of your own, to choose things and move them. It keeps where it was for each scene, and is only drawn again when something in it changes. While the game plays it shows the game's objects as they go.
 - The **Project** window has the project's files. Double click a scene or a prefab to open it, and anything else opens in the computer's own program for it.
-- **Event System**, beside the Scene window, has [the links between events and actions](#links) as a flow chart, and they're made and changed there by dragging.
+- **Event System**, beside the Scene window, has [the links between events and actions](#links) as a flow chart, and they're made and changed there by dragging. While the game plays it shows what happens, and why something didn't.
 - **Values**, in the Windows menu, has everything that's [published by name](#named-values): what it is while the game plays, what's saved, and which object it's from. What's saved can be forgotten there once the game has stopped, so it starts as it would for a new player.
 - Ctrl+Z and Ctrl+Y undo and redo everything done to a scene, however it was done.
 - Play starts with the scene as it is, saved or not. The same windows then show the game's own objects, and what's changed there is gone when it stops, unless you keep it.
@@ -1112,6 +1122,8 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `event list` has every [event](#events), with what tells of it and what hears it, and `event get CoinTaken` says what one carries and which objects those are. `event actions Siren` says what an object can be told to do, and `event act Siren Sound.play` has it do so while the game plays.
 - `event link Clicked Play Canvas.hide --to Menu` adds a [link](#links), and `--wait 2`, `--once` and its other values go along by name. `event links` lists them all in words, with what's wrong with any that can't work.
 - `event chart` gives the Event System window's boxes and lines, `event show CoinTaken` goes to one there, `event arrange` lays it out anew, and `event code Rules CoinTaken` says where that's written.
+- `event history` lists what has happened since the game started, what came of it and why a link did nothing, and `event rewind 12` goes back to right after number 12 there. `event pause CoinTaken --from Coin` holds the game whenever that happens, and `event pause` lists all that does.
+- `event tell CoinTaken --from Coin` has an event happen, and `event try Button Link:2` has a link do what it's for.
 - `settings list` has everything the game starts with, and `settings set graphics.quality medium` changes one. `component new DoorBell` writes a new component, and `package make web` a package.
 - `search find lamp` lists the commands, objects and files that [fit](#searching), the best first. `--kind object` has only those, and `--count 50` more of them.
 - `window float Console` takes a window out, and `--left 2000 --top 100 --width 900 --height 600` says where to, in pixels from the editor's corner. `window list` says which are outside.

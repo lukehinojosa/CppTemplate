@@ -1,0 +1,115 @@
+#include "engine/FileChoices.h"
+
+#include <algorithm>
+#include <array>
+
+#include <raylib.h>
+
+#include "core/Assert.h"
+#include "engine/Storage.h"
+#include "engine/Tools.h"
+
+namespace engine
+{
+    FileChoices FileChoices::read(const std::string& path)
+    {
+        const std::string file = findFile(path);
+        CORE_ASSERT(!path.empty());
+        if (!FileExists(file.c_str()))
+        {
+            return {};
+        }
+        const core::Result<core::Data> data = readData(file);
+        if (!data.isOk())
+        {
+            logWarning("FILES: %s can't be read, so %s is as it usually would be: %s", file.c_str(), path.c_str(), data.getError().c_str());
+            return {};
+        }
+        return readFrom(data.getValue());
+    }
+
+    FileChoices FileChoices::readFrom(const core::Data& data)
+    {
+        constexpr double LARGEST = 1.0e6;
+        FileChoices choices;
+        const core::Data& kinds = data.get("kinds");
+        for (std::size_t i = 0; i < kinds.getCount(); i++)
+        {
+            choices.kinds.push_back(kinds.at(i).getText());
+        }
+        choices.view = data.get("view").getText();
+        if (data.has("smooth"))
+        {
+            choices.isSmooth = data.get("smooth").getFlag();
+        }
+        choices.frameWidth = (int)std::clamp(data.get("frame_width").getNumber(), 0.0, LARGEST);
+        choices.frameHeight = (int)std::clamp(data.get("frame_height").getNumber(), 0.0, LARGEST);
+        choices.framesPerSecond = (float)std::clamp(data.get("frames_per_second").getNumber(10.0), 0.01, 1000.0);
+        choices.scale = (float)std::clamp(data.get("scale").getNumber(1.0), 1.0 / LARGEST, LARGEST);
+        choices.loudness = (float)std::clamp(data.get("loudness").getNumber(1.0), 0.0, 100.0);
+        choices.body = data.get("body").getText();
+        choices.preparedFrom = data.get("prepared_from").getText();
+        CORE_ASSERT(choices.scale > 0.0f);
+        CORE_ASSERT(choices.framesPerSecond > 0.0f);
+        return choices;
+    }
+
+    core::Data FileChoices::write() const
+    {
+        const FileChoices usual;
+        core::Data data = core::Data::makeGroup();
+        core::Data list = core::Data::makeList();
+        for (const std::string& kind : kinds)
+        {
+            CORE_ASSERT(!kind.empty());
+            list.add(kind);
+        }
+        data.set("kinds", std::move(list));
+        data.set("view", view);
+        if (isSmooth.has_value())
+        {
+            data.set("smooth", *isSmooth);
+        }
+        if (isCut())
+        {
+            data.set("frame_width", frameWidth);
+            data.set("frame_height", frameHeight);
+            data.set("frames_per_second", framesPerSecond);
+        }
+        if (scale != usual.scale)
+        {
+            data.set("scale", scale);
+        }
+        if (loudness != usual.loudness)
+        {
+            data.set("loudness", loudness);
+        }
+        if (!body.empty())
+        {
+            data.set("body", body);
+        }
+        if (!preparedFrom.empty())
+        {
+            data.set("prepared_from", preparedFrom);
+        }
+        CORE_ASSERT(data.isGroup());
+        return data;
+    }
+
+    Smoothing FileChoices::getSmoothing(Smoothing usual) const
+    {
+        const bool isSame = !isSmooth.has_value() || *isSmooth == (usual != Smoothing::NONE);
+        return isSame ? usual : *isSmooth ? Smoothing::SMOOTH : Smoothing::NONE;
+    }
+
+    bool FileChoices::needsPreparing(std::string_view path)
+    {
+        constexpr std::array<std::string_view, 2> ENDINGS = { ".blend", ".fbx" };
+        return std::any_of(ENDINGS.begin(), ENDINGS.end(), [path](std::string_view ending) { return path.ends_with(ending); });
+    }
+
+    std::string FileChoices::findReadable(const std::string& path)
+    {
+        return needsPreparing(path) ? path + ".glb" : path;
+    }
+}

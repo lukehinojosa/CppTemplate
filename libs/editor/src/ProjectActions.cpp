@@ -279,6 +279,7 @@ namespace editor
     {
         const std::string folder = findTarget();
         std::vector<Editor::Planned> replacing;
+        std::vector<std::string> made;
         std::string names;
         CORE_ASSERT(ProjectFiles::isAsset(folder));
         for (const std::string& file : files)
@@ -290,6 +291,7 @@ namespace editor
             if (getEditor().getFiles().find(to) == nullptr)
             {
                 getEditor().use("asset import", given);
+                made.push_back(to);
                 mSearch.clear();
                 mChosen = { to };
                 mSought = to;
@@ -300,6 +302,7 @@ namespace editor
             names += "\n" + to;
         }
         CORE_ASSERT(files.size() >= replacing.size());
+        getEditor().reviewImports(made);
         if (!replacing.empty())
         {
             getEditor().askFirst("Replace", "These are there already:\n" + names, "Replace", std::move(replacing));
@@ -338,6 +341,11 @@ namespace editor
         if (isPlaceable && ImGui::MenuItem("Put in the scene"))
         {
             mLater.emplace_back([this, path]() { getEditor().placeInView(path); });
+        }
+        const bool hasChoices = pEntry != nullptr && (pEntry->isFolder || FileFacts::findSort(path) != FileFacts::Sort::OTHER);
+        if (hasChoices && ProjectFiles::isAsset(path) && ImGui::MenuItem("What it is..."))
+        {
+            mLater.emplace_back([this, path]() { getEditor().reviewImports({ path }); });
         }
         if (ImGui::MenuItem("Show in its folder"))
         {

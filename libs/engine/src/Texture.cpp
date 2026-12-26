@@ -3,12 +3,15 @@
 #include <algorithm>
 #include <map>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include <raylib.h>
 
+#include "AsepriteFile.h"
 #include "LiveReload.h"
 #include "core/Assert.h"
+#include "engine/FileChoices.h"
 
 namespace engine
 {
@@ -72,6 +75,11 @@ namespace engine
             {
                 GenTextureMipmaps(&handle);
             }
+            const std::optional<bool> isSmooth = FileChoices::read(it->second.path).isSmooth;
+            if (isSmooth.has_value())
+            {
+                SetTextureFilter(handle, *isSmooth ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT);
+            }
             TraceLog(LOG_INFO, "LIVE: loaded %s again", it->second.path.c_str());
         }
 
@@ -107,6 +115,17 @@ namespace engine
 
     Image::Image(const std::string& path)
     {
+        if (AsepriteFile::isOne(path)) // As its first frame looks
+        {
+            core::Result<AsepriteFile> file = AsepriteFile::read(path, 1);
+            if (file.isOk() && CORE_ASSERT(!file.getValue().frames.empty()))
+            {
+                *this = file.takeValue().frames.front().picture;
+                return;
+            }
+            TraceLog(LOG_WARNING, "IMAGE: couldn't read %s: %s", path.c_str(), file.getError().c_str());
+            return;
+        }
         const ::Image image = LoadImage(path.c_str());
         if (image.data == nullptr)
         {
@@ -241,7 +260,7 @@ namespace engine
         {
             return;
         }
-        if (!live::isOn())
+        if (!live::isOn() && !AsepriteFile::isOne(path))
         {
             mHandle = LoadTexture(path.c_str());
             return;

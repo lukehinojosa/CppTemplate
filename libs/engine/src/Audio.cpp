@@ -4,7 +4,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <random>
+#include <span>
 #include <unordered_map>
 #include <utility>
 
@@ -12,6 +14,7 @@
 
 #include "LiveReload.h"
 #include "core/Assert.h"
+#include "engine/FileChoices.h"
 
 namespace engine
 {
@@ -55,6 +58,26 @@ namespace engine
             wave.sampleSize = 16;
             wave.channels = (unsigned int)sound.channels;
             wave.data = const_cast<std::int16_t*>(sound.samples.data());
+            return wave;
+        }
+
+        // As loud as was chosen when it was brought into the project
+        Wave loadLoudEnough(const std::string& path)
+        {
+            constexpr int LOUDEST = std::numeric_limits<std::int16_t>::max();
+            Wave wave = LoadWave(path.c_str());
+            const float loudness = wave.data != nullptr ? FileChoices::read(path).loudness : 1.0f;
+            CORE_ASSERT(loudness >= 0.0f);
+            if (loudness == 1.0f)
+            {
+                return wave;
+            }
+            WaveFormat(&wave, (int)wave.sampleRate, 16, (int)wave.channels);
+            CORE_ASSERT(wave.data != nullptr);
+            for (std::int16_t& sample : std::span((std::int16_t*)wave.data, (std::size_t)wave.frameCount * wave.channels))
+            {
+                sample = (std::int16_t)std::clamp((int)std::lround((float)sample * loudness), -LOUDEST, LOUDEST);
+            }
             return wave;
         }
 
@@ -150,7 +173,7 @@ namespace engine
 
     SoundData readSound(const std::string& path)
     {
-        Wave wave = LoadWave(path.c_str());
+        Wave wave = loadLoudEnough(path);
         if (wave.data == nullptr || wave.channels == 0)
         {
             UnloadWave(wave);
@@ -256,7 +279,7 @@ namespace engine
         {
             return false;
         }
-        const Wave wave = LoadWave(path.c_str());
+        const Wave wave = loadLoudEnough(path);
         if (wave.data == nullptr)
         {
             return false;

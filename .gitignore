@@ -16,6 +16,10 @@ __pycache__/
 # Runtime files
 imgui.ini
 
+# Blender's own older copies
+*.blend[0-9]
+*.blend[0-9][0-9]
+
 # Where the editor keeps its layouts
 .editor/
 

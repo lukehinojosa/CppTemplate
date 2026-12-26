@@ -12,9 +12,13 @@ namespace engine::live
     // Does nothing in browsers and on Android, whose games are packed with their files
     void start();
     void stop();
+    // Goes on whatever stops, for an editor whose games come and go
+    void keepGoing(bool isKept);
     [[nodiscard]] bool isOn();
     // Every frame
     void update();
+    // Goes up whenever something was edited, and once it's been loaded again
+    int countReloads();
 
     // Something to do when a file is edited, for as long as this lasts
     class Watch

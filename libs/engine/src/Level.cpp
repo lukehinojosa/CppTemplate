@@ -14,6 +14,7 @@
 #include "core/Snapshot.h"
 #include "engine/Blockers.h"
 #include "engine/Conversions.h"
+#include "engine/FileChoices.h"
 #include "engine/Frustum.h"
 #include "engine/Model.h"
 
@@ -152,7 +153,8 @@ namespace engine
     bool Level::read(const std::string& path)
     {
         unload();
-        const GltfFile file(path);
+        const std::string readable = FileChoices::findReadable(path);
+        const GltfFile file(readable);
         if (!file.isLoaded() || file.get().nodes_count == 0)
         {
             return false;
@@ -169,7 +171,7 @@ namespace engine
         {
             mpModel = std::make_unique<Model>();
             mSeen.reserve(mParts.size());
-            const bool isRead = mpModel->read(path);
+            const bool isRead = mpModel->read(path, 1.0f); // A level is always as large as it was made
             if (isRead)
             {
                 mpModel->ignoreEdits();

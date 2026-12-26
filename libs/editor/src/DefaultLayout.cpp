@@ -27,6 +27,7 @@ namespace editor
         ImGui::DockBuilderDockWindow("Scene", scene);
         ImGui::DockBuilderDockWindow("Event System", scene);
         ImGui::DockBuilderDockWindow("Project Settings", scene);
+        ImGui::DockBuilderDockWindow("Import", scene);
         ImGui::DockBuilderDockWindow("Game", game);
         ImGui::DockBuilderDockWindow("Project", project);
         ImGui::DockBuilderDockWindow("Console", console);

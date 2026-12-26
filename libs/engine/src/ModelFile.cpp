@@ -9,6 +9,7 @@
 #include "RaylibResources.h"
 #include "core/Assert.h"
 #include "core/Threads.h"
+#include "engine/FileChoices.h"
 #include "engine/Graphics.h"
 
 // In raylib's rmodels.c, as one of our changes
@@ -182,6 +183,29 @@ namespace engine
             return surfaces;
         }
 
+        void resize(::Transform& place, float scale)
+        {
+            place.translation = place.translation * scale;
+        }
+
+        // As if it had been made at that size, so that nothing else has to know. Before its corners are on the graphics card.
+        void resizeModel(::Model& model, float scale)
+        {
+            CORE_ASSERT(scale > 0.0f);
+            for (const ::Mesh& mesh : std::span(model.meshes, (std::size_t)model.meshCount))
+            {
+                CORE_ASSERT(mesh.vboId == nullptr && mesh.vertices != nullptr);
+                for (float& number : std::span(mesh.vertices, (std::size_t)mesh.vertexCount * 3))
+                {
+                    number *= scale;
+                }
+            }
+            for (::Transform& place : std::span(model.skeleton.bindPose, model.skeleton.boneCount))
+            {
+                resize(place, scale);
+            }
+        }
+
         Skeleton readSkeleton(const ::Model& model)
         {
             Skeleton skeleton;
@@ -224,7 +248,7 @@ namespace engine
             CORE_ASSERT(at >= text.size());
         }
 
-        void readAnimations(const std::string& path, const GltfFile* pFile, Skeleton& skeleton)
+        void readAnimations(const std::string& path, const GltfFile* pFile, float scale, Skeleton& skeleton)
         {
             int count = 0;
             ModelAnimation* pAnimations = LoadModelAnimations(path.c_str(), &count);
@@ -236,7 +260,8 @@ namespace engine
                 std::vector<BonePlace> places;
                 for (int frame = 0; frame < animation.keyframeCount && animation.boneCount == bones; frame++)
                 {
-                    const std::span<const ::Transform> pose(animation.keyframePoses[frame], bones);
+                    const std::span<::Transform> pose(animation.keyframePoses[frame], bones);
+                    std::for_each(pose.begin(), pose.end(), [scale](::Transform& place) { resize(place, scale); });
                     std::transform(pose.begin(), pose.end(), std::back_inserter(places), fromRaylib);
                 }
                 const int added = skeleton.addAnimation(animation.name, FRAMES_PER_SECOND, places);
@@ -299,9 +324,15 @@ namespace engine
 
     bool Model::read(const std::string& path)
     {
+        return read(path, FileChoices::read(path).scale);
+    }
+
+    bool Model::read(const std::string& path, float scale)
+    {
         mpData.reset();
+        const std::string readable = FileChoices::findReadable(path);
         // raylib makes a cube in place of a missing file
-        if (!CORE_ASSERT(IsWindowReady()) || !FileExists(path.c_str()))
+        if (!CORE_ASSERT(IsWindowReady()) || !FileExists(readable.c_str()))
         {
             TraceLog(LOG_WARNING, "MODEL: couldn't find %s", path.c_str());
             return false;
@@ -309,18 +340,22 @@ namespace engine
         std::unique_ptr<Data> pData = std::make_unique<Data>();
         pData->path = path;
         ::Model& model = pData->model;
-        const bool isGlb = IsFileExtension(path.c_str(), ".glb");
+        const bool isGlb = IsFileExtension(readable.c_str(), ".glb");
         if (!isGlb && !CORE_ASSERT(core::isMainThread()))
         {
             return false; // raylib gives the others' pictures to the graphics card as it reads them
         }
-        model = LoadModelParts(path.c_str(), isGlb ? &pData->pPictures : nullptr);
+        model = LoadModelParts(readable.c_str(), isGlb ? &pData->pPictures : nullptr);
         if (model.meshCount == 0)
         {
             return false;
         }
+        if (scale != 1.0f)
+        {
+            resizeModel(model, scale);
+        }
         pData->surfaces.resize((std::size_t)model.materialCount);
-        const std::unique_ptr<GltfFile> pFile = isGlb ? std::make_unique<GltfFile>(path) : nullptr;
+        const std::unique_ptr<GltfFile> pFile = isGlb ? std::make_unique<GltfFile>(readable) : nullptr;
         if (pFile != nullptr)
         {
             pData->surfaces = readMaterials(*pFile, model);
@@ -328,7 +363,7 @@ namespace engine
         pData->skeleton = readSkeleton(model);
         if (pData->skeleton.getBoneCount() > 0)
         {
-            readAnimations(path, pFile.get(), pData->skeleton);
+            readAnimations(readable, pFile.get(), scale, pData->skeleton);
             pData->capsules = fitCapsules(model, pData->skeleton.getBoneCount());
             for (::Mesh& mesh : std::span(model.meshes, pData->getPartCount()))
             {
@@ -405,7 +440,7 @@ namespace engine
         CORE_ASSERT(token != 0);
         CORE_ASSERT(!path.empty());
         // Only a .glb can be read in the background
-        const bool isGlb = IsFileExtension(path.c_str(), ".glb");
+        const bool isGlb = IsFileExtension(FileChoices::findReadable(path).c_str(), ".glb");
         const auto work = [pNew, isGlb, file = path]
         {
             return !isGlb || pNew->read(file);
@@ -425,6 +460,7 @@ namespace engine
             std::swap(surfaces, pNew->mpData->surfaces);
             std::swap(skeleton, pNew->mpData->skeleton);
             std::swap(bones, pNew->mpData->bones);
+            std::swap(capsules, pNew->mpData->capsules);
             TraceLog(LOG_INFO, "LIVE: loaded %s again", path.c_str());
             return true;
         };

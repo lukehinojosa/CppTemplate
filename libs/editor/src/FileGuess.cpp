@@ -1,0 +1,268 @@
+#include "editor/FileGuess.h"
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <map>
+
+#include <core/Assert.h>
+
+namespace editor
+{
+    using engine::FileChoices;
+
+    namespace
+    {
+        constexpr std::array<FileLabel, 7> KINDS = { {
+            { "character", "Character", "Someone or something that lives in the game, such as a villager or an enemy" },
+            { "player", "Player", "Who the player plays as" },
+            { "interactable", "Interactable", "Something to use, open, push or pick up, such as a chest or a coin" },
+            { "environment", "Environment", "What the place is made of, such as a tree, a wall or a tile" },
+            { "ui", "UI", "Part of a menu or of what's over the game, such as a button or a health bar" },
+            { "effect", "Effect", "Something that comes and goes, such as smoke or a flash" },
+            { "other", "Something else", "None of these, which is fine" },
+        } };
+        constexpr std::array<FileLabel, 7> VIEWS = { {
+            { "side", "Side", "From the side, as in a platformer" },
+            { "top-down", "Top-down", "From above, as in many adventures" },
+            { "2.5d", "2.5D", "Flat, but in a place with depth" },
+            { "3d", "3D", "From anywhere" },
+            { "first-person", "First person", "Through someone's eyes, often in their hands" },
+            { "menu", "Menu", "On the screen itself" },
+            { "unsure", "Not sure yet", "It can be chosen at any time" },
+        } };
+        constexpr std::array<FileLabel, 4> BODIES = { {
+            { "none", "Nothing to bump into", "Others go right through it" },
+            { "still", "Solid, and stays put", "As a wall or a tree is" },
+            { "moves", "Solid, and can be knocked about", "As a crate is" },
+            { "walks", "Walks about on its feet", "Up steps and slopes and along walls, as people do" },
+        } };
+
+        struct Hint
+        {
+            std::string_view kind;
+            std::string_view words; // With a space around each
+        };
+        // The first that has a word in the file's name wins, and after that in the names of its folders
+        constexpr std::array<Hint, 6> HINTS = { {
+            { "ui", " ui hud gui menu button icon icons cursor panel logo font slider checkbox healthbar crosshair " },
+            { "effect", " effect effects fx vfx explosion smoke spark sparks fire flame flash dust splash muzzle beam magic slash " },
+            { "player", " player hero protagonist mc avatar " },
+            { "character", " character characters npc npcs enemy enemies monster monsters villager boss guard knight wizard person people man woman animal cat dog bird slime skeleton zombie robot footstep footsteps voice " },
+            { "interactable", " interactable interactables item items pickup pickups chest door coin gem key lever switch potion crate barrel weapon sword gun shield loot collectible " },
+            { "environment", " environment environments prop props tile tiles tileset tree trees rock rocks wall walls floor ground grass bush flower house building roof fence bridge terrain background bg sky cloud lamp table chair stairs ambience wind rain level map world " },
+        } };
+        constexpr std::string_view MOVING = " walk run idle jump attack fall climb crouch wave talk sleep swim roll dash hurt die death ";
+        constexpr std::string_view SIDEWAYS = " side jump fall climb ladder platformer ";
+        constexpr std::string_view FROM_ABOVE = " top topdown down up north south above ";
+
+        // In small letters, wherever a name changes: "HeroWalk_2" is hero, walk and 2
+        std::vector<std::string> split(std::string_view name)
+        {
+            std::vector<std::string> words(1);
+            bool wasSmall = false;
+            for (const char letter : name)
+            {
+                const bool isLetter = std::isalnum((unsigned char)letter) != 0;
+                const bool isLarge = std::isupper((unsigned char)letter) != 0;
+                if ((!isLetter || (isLarge && wasSmall)) && !words.back().empty())
+                {
+                    words.emplace_back();
+                }
+                if (isLetter)
+                {
+                    words.back() += (char)std::tolower((unsigned char)letter);
+                }
+                wasSmall = isLetter && !isLarge;
+            }
+            CORE_ASSERT(!words.empty());
+            return words;
+        }
+
+        [[nodiscard]] bool hasAny(std::span<const std::string> words, std::string_view wanted)
+        {
+            const auto isIn = [wanted](const std::string& word)
+            {
+                std::string spaced = " ";
+                spaced.append(word).append(" ");
+                return !word.empty() && wanted.find(spaced) != std::string_view::npos;
+            };
+            CORE_ASSERT(wanted.starts_with(' ') && wanted.ends_with(' '));
+            return std::any_of(words.begin(), words.end(), isIn);
+        }
+
+        std::string findHinted(std::span<const std::string> words)
+        {
+            const auto it = std::find_if(HINTS.begin(), HINTS.end(), [words](const Hint& hint) { return hasAny(words, hint.words); });
+            CORE_ASSERT(it == HINTS.end() || !it->kind.empty());
+            return it != HINTS.end() ? std::string(it->kind) : std::string();
+        }
+
+        std::vector<std::string> listMoves(const FileFacts& facts)
+        {
+            std::vector<std::string> words;
+            for (const FileFacts::Move& move : facts.moves)
+            {
+                const std::vector<std::string> own = split(move.name);
+                words.insert(words.end(), own.begin(), own.end());
+            }
+            CORE_ASSERT(words.size() >= facts.moves.size());
+            return words;
+        }
+
+        std::string guessKind(const FileFacts& facts, const std::string& path)
+        {
+            const std::size_t slash = path.rfind('/');
+            const std::string name = path.substr(slash == std::string::npos ? 0 : slash + 1);
+            const std::string folders = slash == std::string::npos ? std::string() : path.substr(0, slash);
+            std::string byName = findHinted(split(name.substr(0, name.rfind('.'))));
+            CORE_ASSERT(!name.empty());
+            if (!byName.empty())
+            {
+                return byName;
+            }
+            if (hasAny(listMoves(facts), MOVING) || (facts.sort == FileFacts::Sort::MODEL && facts.hasBones))
+            {
+                return "character";
+            }
+            const std::string byFolder = findHinted(split(folders));
+            const bool isPlace = facts.sort == FileFacts::Sort::MODEL || facts.sort == FileFacts::Sort::PICTURE;
+            return !byFolder.empty() ? byFolder : isPlace ? "environment" : "other";
+        }
+
+        // What most of the others of the same sort are seen from
+        std::string findUsualView(std::span<const FileChoices> others)
+        {
+            std::map<std::string, int> counts;
+            for (const FileChoices& other : others)
+            {
+                const bool isOwnKind = other.view.empty() || other.view == "menu" || other.view == "unsure" || other.view == "3d";
+                counts[isOwnKind ? std::string() : other.view]++;
+            }
+            counts.erase(std::string());
+            const auto it = std::max_element(counts.begin(), counts.end(), [](const std::pair<const std::string, int>& one, const std::pair<const std::string, int>& other) { return one.second < other.second; });
+            CORE_ASSERT(it == counts.end() || it->second > 0);
+            return it != counts.end() ? it->first : std::string();
+        }
+
+        std::string guessView(const FileFacts& facts, const std::string& path, const std::string& kind, std::span<const FileChoices> others)
+        {
+            if (facts.sort == FileFacts::Sort::SOUND || facts.sort == FileFacts::Sort::OTHER)
+            {
+                return {}; // Those aren't seen
+            }
+            if (kind == "ui" || facts.sort == FileFacts::Sort::MODEL)
+            {
+                return kind == "ui" ? "menu" : "3d";
+            }
+            const std::vector<std::string> moves = listMoves(facts);
+            const std::vector<std::string> names = split(path);
+            const std::string usual = findUsualView(others);
+            CORE_ASSERT(usual != "menu");
+            const bool isAbove = hasAny(moves, FROM_ABOVE) || hasAny(names, FROM_ABOVE);
+            const bool isSide = hasAny(moves, SIDEWAYS) || hasAny(names, SIDEWAYS);
+            return isAbove ? "top-down" : isSide ? "side" : !usual.empty() ? usual : hasAny(moves, MOVING) ? "side" : "unsure";
+        }
+
+        // Many are made in centimetres, or in no size at all
+        float guessScale(const FileFacts& facts)
+        {
+            constexpr float TALLEST = 50.0f; // Nothing but a place is taller
+            constexpr float SHORTEST = 0.02f;
+            const float longest = std::max({ facts.size.x, facts.size.y, facts.size.z });
+            const bool isPerson = facts.hasBones;
+            CORE_ASSERT(longest >= 0.0f);
+            if (longest > TALLEST && (isPerson || longest > TALLEST * 4.0f))
+            {
+                return 0.01f;
+            }
+            return longest > 0.0f && longest < SHORTEST ? 100.0f : 1.0f;
+        }
+    }
+
+    std::span<const FileLabel> getFileKinds()
+    {
+        return KINDS;
+    }
+
+    std::span<const FileLabel> getFileViews()
+    {
+        return VIEWS;
+    }
+
+    std::span<const FileLabel> getFileBodies()
+    {
+        return BODIES;
+    }
+
+    const FileLabel* findLabel(std::span<const FileLabel> labels, std::string_view name)
+    {
+        const auto isSame = [name](const FileLabel& label)
+        {
+            const std::string_view shown = label.pLabel;
+            const auto isLetter = [](char one, char other) { return std::tolower((unsigned char)one) == std::tolower((unsigned char)other); };
+            return label.name == name || std::equal(shown.begin(), shown.end(), name.begin(), name.end(), isLetter);
+        };
+        const auto it = std::find_if(labels.begin(), labels.end(), isSame);
+        CORE_ASSERT(it == labels.end() || it->pHelp != nullptr);
+        return it != labels.end() ? &*it : nullptr;
+    }
+
+    std::string guessBody(const FileFacts& facts, std::span<const std::string> kinds)
+    {
+        const auto isOne = [kinds](std::string_view kind) { return std::find(kinds.begin(), kinds.end(), kind) != kinds.end(); };
+        CORE_ASSERT(findLabel(BODIES, "walks") != nullptr);
+        if (facts.sort != FileFacts::Sort::MODEL)
+        {
+            return {};
+        }
+        return isOne("character") || isOne("player") ? "walks" : isOne("interactable") || isOne("environment") ? "still" : "none";
+    }
+
+    FileChoices guessChoices(const FileFacts& facts, const std::string& path, std::span<const FileChoices> others)
+    {
+        constexpr float QUIET = 0.35f; // Louder than this is left alone
+        constexpr float WANTED = 0.7f;
+        FileChoices choices;
+        CORE_ASSERT(!path.empty());
+        choices.kinds = { guessKind(facts, path) };
+        choices.view = guessView(facts, path, choices.kinds.front(), others);
+        choices.body = guessBody(facts, choices.kinds);
+        if (facts.sort == FileFacts::Sort::PICTURE)
+        {
+            choices.isSmooth = !facts.isPixelArt;
+            choices.frameWidth = facts.frameWidth;
+            choices.frameHeight = facts.frameHeight;
+        }
+        if (facts.sort == FileFacts::Sort::MODEL)
+        {
+            choices.scale = guessScale(facts);
+        }
+        if (facts.sort == FileFacts::Sort::SOUND && facts.loudest > 0.01f && facts.loudest < QUIET)
+        {
+            choices.loudness = std::round(WANTED / facts.loudest * 10.0f) / 10.0f;
+        }
+        CORE_ASSERT(findLabel(KINDS, choices.kinds.front()) != nullptr);
+        return choices;
+    }
+
+    std::string describeChoices(const FileChoices& choices)
+    {
+        std::string text;
+        for (const std::string& kind : choices.kinds)
+        {
+            const FileLabel* pLabel = findLabel(KINDS, kind);
+            text += (text.empty() ? "" : " and ") + (pLabel != nullptr ? std::string(pLabel->pLabel) : kind);
+        }
+        const FileLabel* pView = findLabel(VIEWS, choices.view);
+        if (pView == nullptr || pView->name == "unsure" || pView->name == "menu")
+        {
+            return text;
+        }
+        const std::string view = pView->pLabel;
+        const std::string shown = view.front() >= '0' && view.front() <= '9' ? view : (char)std::tolower((unsigned char)view.front()) + view.substr(1);
+        CORE_ASSERT(!shown.empty());
+        return text + (text.empty() ? "" : ", ") + shown + (pView->name == "side" || pView->name == "top-down" ? " view" : "");
+    }
+}

@@ -5,6 +5,8 @@ if(NOT EMSCRIPTEN)
     set(PLATFORM "SDL" CACHE STRING "raylib platform" FORCE)
 endif()
 add_subdirectory(raylib)
+# Kinds of picture that it leaves out unless it's asked for them
+target_compile_definitions(raylib PRIVATE SUPPORT_FILEFORMAT_JPG=1 SUPPORT_FILEFORMAT_PSD=1 SUPPORT_FILEFORMAT_TGA=1)
 
 # C++ code shares the engine's types with raylib, through a small change to its header; see CHANGES.md
 file(STRINGS raylib/src/raylib.h sharedTypes REGEX "RAYLIB_SHARED_TYPES")

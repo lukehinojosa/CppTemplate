@@ -15,6 +15,9 @@ namespace editor
     // All that's in a file, without a word in the log. Empty when it can't be read.
     std::string readWhole(const std::string& path);
 
+    // Something short that only changes when what's in a file does, whatever its time says. Empty when it can't be read.
+    std::string describeContents(const std::string& path);
+
     // The path of something in a project, once a file or folder that it is or is inside has moved
     std::string renamePath(const std::string& path, const std::string& from, const std::string& to);
     // The same for every path in what a scene or prefab has in it, or in the text of such a file

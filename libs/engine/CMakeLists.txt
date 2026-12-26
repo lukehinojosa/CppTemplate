@@ -1,4 +1,7 @@
 add_library(engine STATIC
+    src/AsepriteBytes.cpp
+    src/AsepriteFile.cpp
+    src/AsepriteMixing.cpp
     src/Audio.cpp
     src/BakedLight.cpp
     src/Blockers.cpp
@@ -7,6 +10,7 @@ add_library(engine STATIC
     src/CrashReports.cpp
     src/Display.cpp
     src/FieldOfView.cpp
+    src/FileChoices.cpp
     src/FileWatcher.cpp
     src/LiveReload.cpp
     src/DrawTarget.cpp

@@ -6,6 +6,7 @@
 #include <utility>
 
 #include <core/Assert.h>
+#include <engine/FileChoices.h>
 #include <engine/Tools.h>
 #include <objects/Camera.h>
 
@@ -20,8 +21,8 @@ namespace editor
 
     namespace
     {
-        constexpr const char* PICTURES = ".png .bmp .gif .qoi";
-        constexpr const char* MODELS = ".glb .obj";
+        constexpr std::string_view PICTURES = engine::PICTURE_ENDINGS;
+        constexpr std::string_view MODELS = engine::MODEL_ENDINGS;
         constexpr const char* OBJECTS = ".prefab .scene"; // Which may need the game's code
         constexpr std::size_t MOST_KEPT = 400;
         constexpr int FRAMES_TO_REST = 600; // Before what draws them is put away
@@ -137,7 +138,9 @@ namespace editor
         if (kept.version != files.getVersion())
         {
             const std::int64_t stamp = findStamp(files, path);
-            kept.isMade = kept.isMade && kept.stamp == stamp;
+            std::error_code error;
+            const bool isReady = !engine::FileChoices::needsPreparing(path) || std::filesystem::exists(engine::FileChoices::findReadable(path), error); // The copy beside the games
+            kept.isMade = (kept.isMade && kept.stamp == stamp) || !isReady; // There's another stamp once it is
             kept.stamp = stamp;
             kept.version = files.getVersion();
         }

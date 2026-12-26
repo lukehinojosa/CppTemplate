@@ -11,6 +11,7 @@
 #include "core/Platform.h"
 #include "core/Threads.h"
 #include "engine/Audio.h"
+#include "engine/FileChoices.h"
 #include "engine/Font.h"
 #include "engine/Level.h"
 #include "engine/Model.h"
@@ -54,7 +55,7 @@ namespace engine
     void Loader::load(Model& model, const std::string& path)
     {
         // raylib gives other kinds of model to the graphics card as it reads them
-        const Where where = IsFileExtension(path.c_str(), ".glb") ? Where::BACKGROUND : Where::MAIN_THREAD;
+        const Where where = IsFileExtension(FileChoices::findReadable(path).c_str(), ".glb") ? Where::BACKGROUND : Where::MAIN_THREAD;
         add({ path, [&model, path] { return model.read(path); }, [&model] { return model.finish(); }, measureFile(path), where });
     }
 
@@ -97,7 +98,7 @@ namespace engine
             if (texture.isLoaded())
             {
                 texture.reloadWhenEdited(path);
-                texture.setSmoothing(smoothing);
+                texture.setSmoothing(FileChoices::read(path).getSmoothing(smoothing));
             }
             return true;
         };

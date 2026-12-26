@@ -17,6 +17,7 @@
 #include "Look.h"
 #include "Text.h"
 #include "editor/Editor.h"
+#include "editor/FileGuess.h"
 
 namespace editor
 {
@@ -326,7 +327,9 @@ namespace editor
     void ProjectWindow::drawTiles()
     {
         const float across = std::max(1.0f, ImGui::GetContentRegionAvail().x);
-        const float high = mSize + ImGui::GetTextLineHeight() + GAP;
+        // A line for what they are, where any of them is something
+        const bool hasLabels = std::any_of(mEntries.begin(), mEntries.end(), [this](const Entry& entry) { return !entry.isFolder && getEditor().getImporter().hasChoices(entry.path); });
+        const float high = mSize + ImGui::GetTextLineHeight() * (hasLabels ? 2.0f : 1.0f) + GAP;
         mColumns = std::max(1, (int)((across + GAP) / (mSize + GAP)));
         const int rows = ((int)mEntries.size() + mColumns - 1) / mColumns;
         const auto sought = std::find_if(mEntries.begin(), mEntries.end(), [this](const Entry& entry) { return entry.path == mSought; });
@@ -348,7 +351,7 @@ namespace editor
                     {
                         ImGui::SameLine();
                     }
-                    drawTile(mEntries[(std::size_t)i]);
+                    drawTile(mEntries[(std::size_t)i], high);
                 }
             }
         }
@@ -357,11 +360,12 @@ namespace editor
         CORE_ASSERT(rows >= 0);
     }
 
-    void ProjectWindow::drawTile(const Entry& entry)
+    void ProjectWindow::drawTile(const Entry& entry, float high)
     {
         const std::string name = getName(entry.path);
-        const float high = mSize + ImGui::GetTextLineHeight() + GAP;
+        const std::string label = entry.isFolder ? std::string() : describeChoices(getEditor().getImporter().getChoices(entry.path));
         CORE_ASSERT(!name.empty());
+        CORE_ASSERT(high > mSize);
         ImGui::PushID(entry.path.c_str());
         const ImVec2 from = ImGui::GetCursorScreenPos();
         const ImVec2 to = { from.x + mSize, from.y + high };
@@ -383,9 +387,15 @@ namespace editor
         }
         drawPicture(entry, { from.x, from.y, mSize, mSize });
         drawShort({ from.x + 2.0f, from.y + mSize + GAP * 0.5f }, mSize - 4.0f, name);
-        if (ImGui::CalcTextSize(name.c_str()).x > mSize - 4.0f)
+        if (!label.empty())
         {
-            ImGui::SetItemTooltip("%s", name.c_str());
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            drawShort({ from.x + 2.0f, from.y + mSize + GAP * 0.5f + ImGui::GetTextLineHeight() }, mSize - 4.0f, label);
+            ImGui::PopStyleColor();
+        }
+        if (std::max(ImGui::CalcTextSize(name.c_str()).x, ImGui::CalcTextSize(label.c_str()).x) > mSize - 4.0f)
+        {
+            ImGui::SetItemTooltip("%s%s%s", name.c_str(), label.empty() ? "" : "\n", label.c_str());
         }
         useEntry(entry);
         ImGui::PopID();
@@ -449,7 +459,8 @@ namespace editor
         std::string text = std::to_string(mEntries.size()) + (mEntries.size() == 1 ? " file" : " files");
         if (pEntry != nullptr)
         {
-            text = pEntry->path + (pEntry->isFolder ? std::string() : "  (" + describeSize(pEntry->size) + ")");
+            const std::string choices = describeChoices(getEditor().getImporter().getChoices(pEntry->path));
+            text = pEntry->path + (pEntry->isFolder ? std::string() : "  (" + (choices.empty() ? "" : choices + ", ") + describeSize(pEntry->size) + ")");
         }
         else if (mChosen.size() > 1)
         {

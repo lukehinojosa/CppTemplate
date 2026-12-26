@@ -18,15 +18,15 @@ namespace editor
     {
         struct Sort
         {
-            const char* pEndings;
+            const char* pEndings = nullptr;
             FileIcon icon;
         };
 
         constexpr std::array<Sort, 9> SORTS = { {
             { ".prefab", { ICON_FA_CUBE, IM_COL32(120, 175, 245, 255) } },
             { ".scene", { ICON_FA_MOUNTAIN_SUN, IM_COL32(230, 230, 235, 255) } },
-            { ".glb .obj .gltf .fbx", { ICON_FA_CUBES, IM_COL32(200, 205, 212, 255) } },
-            { ".png .jpg .bmp .gif .qoi .dds .hdr .aseprite", { ICON_FA_IMAGE, IM_COL32(150, 205, 150, 255) } },
+            { ".glb .obj .gltf .fbx .blend", { ICON_FA_CUBES, IM_COL32(200, 205, 212, 255) } },
+            { ".png .jpg .jpeg .bmp .gif .qoi .tga .psd .dds .hdr .aseprite .ase", { ICON_FA_IMAGE, IM_COL32(150, 205, 150, 255) } },
             { ".wav .ogg .mp3 .qoa .mid .midi", { ICON_FA_MUSIC, IM_COL32(240, 185, 95, 255) } },
             { ".ttf .otf", { ICON_FA_FONT, IM_COL32(210, 170, 225, 255) } },
             { ".cpp .h .hlsl .hlsli .glsl .cmake .py", { ICON_FA_FILE_CODE, IM_COL32(140, 200, 215, 255) } },

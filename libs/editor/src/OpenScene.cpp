@@ -365,6 +365,10 @@ namespace editor
         }
         const std::vector<std::string> used = mWorld.listPrefabs();
         CORE_ASSERT(!mPath.empty());
+        for (const std::string& path : paths)
+        {
+            mWorld.retryModel(path);
+        }
         if (std::any_of(paths.begin(), paths.end(), [&used](const std::string& path) { return std::find(used.begin(), used.end(), path) != used.end(); }))
         {
             reloadPrefabs({});

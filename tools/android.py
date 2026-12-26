@@ -337,6 +337,8 @@ def make_package(args):
 
     assets = Path(args.assets)
     assets.mkdir(parents=True, exist_ok=True)
+    for original in [*assets.rglob("*.blend"), *assets.rglob("*.blend[0-9]*"), *assets.rglob("*.fbx")]:
+        original.unlink()  # From this copy only, as games read what was prepared from them
     configs = [assets / "game" / "config" / name for name in (f"{out.stem}.yaml", "game.yaml")]
     settings = read_settings(next((config for config in configs if config.exists()), configs[-1]))
     # SDL can't draw in a headset yet, so those games get a window there

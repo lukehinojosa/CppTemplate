@@ -3,6 +3,7 @@
 #include <string>
 
 #include <engine/Level.h>
+#include <engine/WatchedFiles.h>
 
 #include "Solid.h"
 
@@ -46,6 +47,7 @@ namespace objects
 
         engine::Level mLevel;
         std::string mRead; // The file that's in it
+        engine::WatchedFiles mMissing; // That file when it couldn't be read, to try again once it's there
         std::uint32_t mTimesRead = 0;
         bool mIsGood = false;
         bool mIsRunning = false;

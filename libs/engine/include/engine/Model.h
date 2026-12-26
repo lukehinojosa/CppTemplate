@@ -60,6 +60,7 @@ namespace engine
 
     private:
         struct Data;
+        [[nodiscard]] bool read(const std::string& path, float scale); // Whatever was chosen for it
         friend class Level; // Which has things of its own for each part, so only all of it can be loaded again
         void ignoreEdits();
         [[nodiscard]] bool isSolid(std::size_t part) const; // With nothing to see through

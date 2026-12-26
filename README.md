@@ -247,7 +247,7 @@ person.draw(animator, transform, lighting.getAnimatedShader()); // In onDraw3D()
 - `lookAt()` turns a head, `reach()` puts a hand or a foot somewhere, and `turnBone()` is for anything else.
 - **Shadows under characters:** each model is fitted with a rounded stick, or capsule, per bone when it loads, `Model::getCapsules()`. Each frame, `lighting.capsules.clear()`, then `lighting.capsules.add(model, animator, transform)` for each character before drawing. They darken the ground and walls close by, armpits and the gap between legs, and cast soft shadows from lamps that have no shadow map, and from the sun past its shadows' reach. `add()` also takes capsules of your own. In the sandbox they're "Capsule shadows" and "Show capsules" on the panel. They cost nothing to notice on a laptop, but about 2 ms a frame on a Quest 2 with three characters close by, and nothing there when there are none.
 - Characters can share one model, which has to outlive their animators. To draw something held in a hand, put `animator.getBone(person.getSkeleton().findBone("hand"))` before the model's own transform.
-- Use `.glb` files with one skeleton each. Any one mesh can use up to 72 bones; a mesh with more is drawn without moving, and the log says so.
+- Use `.glb` files with one skeleton each, or [`.blend` and `.fbx` files](#bringing-in-art-and-sound) that the editor has prepared. Any one mesh can use up to 72 bones; a mesh with more is drawn without moving, and the log says so.
 - The sandbox's `Walkers.cpp` is a whole example, and `tools/make_figure.py` makes the person in it.
 
 ## A 3D world to walk around
@@ -627,7 +627,7 @@ creatures2d::drawCreature(lizard, look);
 - **Levels:** `engine::Tilemap` loads maps from [Tiled](https://www.mapeditor.org) saved as JSON (`.tmj`), with their tilesets, animated tiles, pictures further back, and objects. Give tiles the properties `solid`, `platform` or `slope` (such as `0 1`, its height at the left and at the right) in Tiled, and `TileMover` walks and falls by them. `matchEdges()` picks edge and corner tiles for maps made in code.
 - **Physics:** `TileMover` needs no physics world. For one, `findSolidAreas()` joins the tiles into a few rectangles for `cyclone2d`.
 - **The view:** `FollowCamera2D` follows someone, looks ahead of them, stays inside the map and keeps to whole pixels. Draw into a `PixelCanvas` for pixel art, between `beginCamera2D(camera.getView())` and `endCamera2D()`.
-- **Characters:** `SpriteSheet` loads animations from [Aseprite](https://www.aseprite.org) (exported as JSON with tags) or cuts up a plain picture. Each character has a `SpritePlayer`, and `hasReached()` is for things like footsteps.
+- **Characters:** `SpriteSheet` loads [Aseprite](https://www.aseprite.org) files as they're saved, `assets/hero.aseprite`, with each tag as a move by that name. It also takes Aseprite's exports (JSON with tags), and cuts up a plain picture. Each character has a `SpritePlayer`, and `hasReached()` is for things like footsteps.
 - Seen from above works too: leave out gravity, and use `makeGridMap()` to find ways.
 - `python tools/make_platformer.py` draws the example's pictures and writes its maps. Once you edit them in Tiled, don't run it again, as it would write over them.
 
@@ -996,7 +996,7 @@ On a computer, saving a file shows the change in the running game: models, level
 **Files** are what's in a project's `assets/`, with small pictures of its models, pictures, scenes and prefabs.
 
 - Drag a model, a sound or a prefab into the Scene window to put it on the ground there, into the Hierarchy to put it inside something, or onto a value in the Inspector that takes such a file.
-- Drag files in from other programs to copy them into the folder that's shown.
+- Drag files in from other programs to [bring them into the project](#bringing-in-art-and-sound).
 - Files that are moved or renamed there are changed in the scenes and prefabs that name them. Code that names them isn't, so it says where that is. **Say what uses it**, with a right click, lists every place.
 - Deleted files go to `.editor/trash`. It asks first when something still uses them.
 
@@ -1120,6 +1120,28 @@ The Hierarchy, Inspector and Scene window then have the game's own objects, as t
 - Games packaged for players have none of this, and neither have games on the web. `editor_link: false` under `debug` in its settings turns it off in any other.
 - It needs `TEMPLATE_NET_SOCKETS`, which is on unless it was turned off, and Python for headsets and phones.
 
+### Bringing in art and sound
+
+Drop a file on the editor from wherever you work on it: Aseprite's `.aseprite`, Blender's `.blend`, `.psd`, `.png`, `.jpg`, `.glb`, `.fbx`, `.wav`, `.ogg`, `.mp3` and others. It's in the project right away. **There's nothing to export**, and saving it again changes it in the editor and in the game, whether or not that's playing.
+
+The **Import** window then shows it as it will look, with its moves playing or from any side, and a guess at the rest. Every guess can be changed there, at once or months later: right click the file in the Project window and choose **What it is**. With several files the arrows go through them, and **Same for All** has the others of its sort be the same thing.
+
+- **What it is**, such as a character, something to use, part of the surroundings or part of a menu. Hold Ctrl for several. It decides what a model gets when it's put in a scene: a character can walk, and surroundings are something to bump into.
+- **Where it will be seen**, such as from the side or from above. It's kept with the file, and doesn't change how it looks.
+- **Pictures** made of few colours keep their pixels crisp, and others are smoothed. Tags in Aseprite are moves. A plain picture with frames side by side is cut into them.
+- **Models** stand as tall as you say. One made in centimetres is noticed.
+- **Sounds** that are quiet are made louder.
+
+What's chosen goes in a small file beside it, `hero.aseprite.import`, which the Project window leaves out. Keep it in Git with the rest. It moves along when the file is moved or renamed in the editor.
+
+**Following your file.** The project gets a copy, and the editor remembers where it came from, on this computer only. Save the original and the copy changes too, also if the editor was closed at the time. If someone has changed the project's copy meanwhile, it stops following and says so, and nothing is lost. Double clicking the file opens your original.
+
+**Blender's files** are read by Blender, which has to be installed but not open; `BLENDER` can say where it is. The editor runs it in the background whenever one is saved, and keeps what games need beside the file, as `chest.blend.glb`. Keep that in Git too, so that people without Blender, phones and the web have it. What's hidden in Blender stays out. `.fbx` files go the same way, with their moves by plain names such as `walk`; those from Mixamo are called after the file, `person@walk.fbx` or just `walk.fbx`. A `.psd` has to be saved with "Maximize Compatibility".
+
+**Players** get `.aseprite` files as they are, with their hidden layers, but not `.blend` and `.fbx` files.
+
+In code all of these are used by their own names: `engine::Model chest("assets/chest.blend")`.
+
 ### The command line
 
 `engine` tells the open editor what to do, for scripts, tests and AI agents. Everything in its menus is there, and so is every command a window adds, such as `engine music play` above. In the project's folder:
@@ -1151,6 +1173,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `settings list` has everything the game starts with, and `settings set graphics.quality medium` changes one. `component new DoorBell` writes a new component, and `package make web` a package.
 - `search find lamp` lists the commands, objects and files that [fit](#searching), the best first. `--kind object` has only those, and `--count 50` more of them.
 - `window float Console` takes a window out, and `--left 2000 --top 100 --width 900 --height 600` says where to, in pixels from the editor's corner. `window list` says which are outside.
+- `asset import hero.aseprite --as character --view side` [brings a file in](#bringing-in-art-and-sound) and says what was made of it, once it's ready. `asset choose assets/hero.aseprite` tells what's chosen about it, and changes what's named, such as `--smooth no` or `--height 1.8`. `asset review` shows it in the Import window, `asset follow` and `asset unfollow` are about its original, and `asset prepare` has Blender do its part again.
 - `asset place assets/crate.prefab` puts a file in the scene, and `asset rename` and `asset move` keep what names it right. `prefab make Lamp assets` makes a prefab of an object, and `prefab changes Lamp` says what one has changed.
 - `scene diff` says what changed in each scene since the last commit, such as `Barn/Lamp Light.intensity: 2.0 to 4.0`, or in one: `scene diff examples/yard/assets/yard.scene`. A commit or another file after that is what to compare with. It needs no editor. `scene conflicts` and `scene settle 2 there` settle what [two people changed](#working-together).
 - `play changes` lists what was changed by hand while the game played, and once it has stopped `play keep 2`, `play keep 1,3` or `play keep all` puts that in the scene. `play forget` takes changes off the list.

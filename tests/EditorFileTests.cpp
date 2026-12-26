@@ -63,6 +63,7 @@ TEST_CASE("names and paths that lead elsewhere or don't work everywhere are refu
     CHECK(ProjectFiles::tidy("C:/Windows").empty());
     CHECK(ProjectFiles::tidy("/etc").empty());
     CHECK(ProjectFiles::isNameFine("cat.moves.json"));
+    CHECK(ProjectFiles::isNameFine("person@walk.fbx"));
     CHECK_FALSE(ProjectFiles::isNameFine(".."));
     CHECK_FALSE(ProjectFiles::isNameFine("what?.png"));
     CHECK_FALSE(ProjectFiles::isNameFine("a.png "));

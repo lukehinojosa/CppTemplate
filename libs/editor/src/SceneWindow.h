@@ -60,6 +60,7 @@ namespace editor
         {
             const objects::World* pWorld = nullptr;
             int version = 0;
+            int files = 0; // Goes up as those that it may show are saved
             int width = 0;
             int height = 0;
             bool hasGrid = false;

@@ -311,6 +311,9 @@ function(template_add_data_dir target sourceDir name)
     elseif(EMSCRIPTEN)
         # SHELL: stops CMake from merging repeated --preload-file flags into one
         target_link_options(${target} PRIVATE "SHELL:--preload-file \"${sourceDir}@/${name}\"")
+        foreach(original "*.blend" "*.blend[0-9]*" "*.fbx") # Games read what was prepared from these
+            target_link_options(${target} PRIVATE "SHELL:--exclude-file \"${original}\"")
+        endforeach()
         set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${sourceDir})
     else()
         set_property(GLOBAL APPEND PROPERTY TEMPLATE_LIVE_FILES "copied|${name}|${sourceDir}")

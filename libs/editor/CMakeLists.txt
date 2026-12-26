@@ -35,6 +35,8 @@ add_library(editor_parts STATIC
     src/EditorProjects.cpp
     src/EditorQuestions.cpp
     src/EditorRequests.cpp
+    src/FileFacts.cpp
+    src/FileGuess.cpp
     src/Files.cpp
     src/GameCode.cpp
     src/GameLink.cpp
@@ -43,6 +45,10 @@ add_library(editor_parts STATIC
     src/GlobalCommands.cpp
     src/HierarchyWindow.cpp
     src/History.cpp
+    src/ImportCommands.cpp
+    src/Importer.cpp
+    src/ImportWindow.cpp
+    src/ImportPreview.cpp
     src/Icons.cpp
     src/InspectorEvents.cpp
     src/InspectorWindow.cpp
@@ -54,10 +60,12 @@ add_library(editor_parts STATIC
     src/Menu.cpp
     src/NewComponent.cpp
     src/OpenScene.cpp
+    src/Originals.cpp
     src/Overlay.cpp
     src/PackageCommands.cpp
     src/PackageWindow.cpp
     src/Packager.cpp
+    src/Preparer.cpp
     src/Pictures.cpp
     src/PlayChangeCommands.cpp
     src/PlayChanges.cpp

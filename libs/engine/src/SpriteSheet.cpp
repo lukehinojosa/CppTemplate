@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <cmath>
 
+#include "AsepriteFile.h"
 #include "core/Assert.h"
 #include "engine/Draw2D.h"
+#include "engine/FileChoices.h"
 #include "engine/Storage.h"
 #include "engine/Tools.h"
 
@@ -54,14 +56,7 @@ namespace engine
             logWarning("SPRITES: can't read %s", picture.c_str());
             return false;
         }
-        mSize = { (float)frameWidth, (float)frameHeight };
-        for (int y = 0; y + frameHeight <= mPicture.getHeight(); y += frameHeight)
-        {
-            for (int x = 0; x + frameWidth <= mPicture.getWidth(); x += frameWidth)
-            {
-                mFrames.push_back({ { (float)x, (float)y, mSize.x, mSize.y }, {}, 0.1f });
-            }
-        }
+        cut(frameWidth, frameHeight);
         CORE_ASSERT(!mFrames.empty());
         if (!finish())
         {
@@ -71,9 +66,98 @@ namespace engine
         return true;
     }
 
+    void SpriteSheet::cut(int frameWidth, int frameHeight)
+    {
+        CORE_ASSERT(frameWidth > 0 && frameHeight > 0);
+        mSize = { (float)frameWidth, (float)frameHeight };
+        for (int y = 0; y + frameHeight <= mPicture.getHeight(); y += frameHeight)
+        {
+            for (int x = 0; x + frameWidth <= mPicture.getWidth(); x += frameWidth)
+            {
+                mFrames.push_back({ { (float)x, (float)y, mSize.x, mSize.y }, {}, 0.1f });
+            }
+        }
+        CORE_ASSERT(frameWidth > mPicture.getWidth() || frameHeight > mPicture.getHeight() || !mFrames.empty());
+    }
+
+    void SpriteSheet::addAll()
+    {
+        if (mMotions.empty() && !mFrames.empty())
+        {
+            mMotions.push_back({ "all", listFrames(0, getFrameCount() - 1, "forward") });
+        }
+        CORE_ASSERT(mFrames.empty() || !mMotions.empty());
+    }
+
     bool SpriteSheet::read(const std::string& path)
     {
         *this = SpriteSheet();
+        CORE_ASSERT(!path.empty());
+        const bool isRead = AsepriteFile::isOne(path) ? readDrawing(path) : path.ends_with(".json") ? readExport(path) : readCut(path);
+        mPath = path;
+        CORE_ASSERT(!isRead || !mFrames.empty());
+        return isRead;
+    }
+
+    bool SpriteSheet::readDrawing(const std::string& path)
+    {
+        core::Result<AsepriteFile> read = AsepriteFile::read(path);
+        mFiles.add(path);
+        if (!read.isOk() || !CORE_ASSERT(!read.getValue().frames.empty()))
+        {
+            logWarning("SPRITES: can't read %s: %s", path.c_str(), read.getError().c_str());
+            return false;
+        }
+        const AsepriteFile file = read.takeValue();
+        const Image& first = file.frames.front().picture;
+        const int width = first.getWidth() + 1; // With a gap between them, so that none shows beside another
+        const int height = first.getHeight() + 1;
+        const int count = (int)file.frames.size();
+        const int across = std::clamp((int)std::ceil(std::sqrt((double)count * height / width)), 1, count);
+        mPicture = Image(across * width, (count + across - 1) / across * height, BLANK);
+        mSize = { (float)first.getWidth(), (float)first.getHeight() };
+        for (int i = 0; i < count; i++)
+        {
+            const AsepriteFile::Frame& frame = file.frames[(std::size_t)i];
+            const int x = i % across * width;
+            const int y = i / across * height;
+            mPicture.paste(frame.picture, x, y);
+            mFrames.push_back({ { (float)x, (float)y, mSize.x, mSize.y }, {}, frame.seconds });
+        }
+        for (const AsepriteFile::Tag& tag : file.tags)
+        {
+            mMotions.push_back({ tag.name, listFrames(tag.from, tag.to, tag.direction) });
+        }
+        addAll();
+        mSmoothing = FileChoices::read(path).getSmoothing(Smoothing::NONE);
+        CORE_ASSERT(getFrameCount() == count);
+        return true;
+    }
+
+    bool SpriteSheet::readCut(const std::string& path)
+    {
+        const FileChoices choices = FileChoices::read(path);
+        mPicture = Image(path);
+        mFiles.add(path);
+        if (mPicture.isEmpty())
+        {
+            logWarning("SPRITES: can't read %s", path.c_str());
+            return false;
+        }
+        const bool isCut = choices.isCut() && choices.frameWidth <= mPicture.getWidth() && choices.frameHeight <= mPicture.getHeight();
+        cut(isCut ? choices.frameWidth : mPicture.getWidth(), isCut ? choices.frameHeight : mPicture.getHeight());
+        for (Frame& frame : mFrames)
+        {
+            frame.seconds = 1.0f / choices.framesPerSecond;
+        }
+        addAll();
+        mSmoothing = choices.getSmoothing(Smoothing::NONE);
+        CORE_ASSERT(!mFrames.empty());
+        return true;
+    }
+
+    bool SpriteSheet::readExport(const std::string& path)
+    {
         const core::Result<core::Data> file = readData(path);
         if (!file)
         {
@@ -103,7 +187,6 @@ namespace engine
         }
         const std::string picture = findBeside(path, about.get("image").getText());
         mPicture = Image(picture);
-        mPath = path;
         mFiles.add(path);
         mFiles.add(picture);
         CORE_ASSERT(mMotions.size() <= tags.getCount());
@@ -115,7 +198,7 @@ namespace engine
         if (!mPicture.isEmpty())
         {
             mTexture = Texture(mPicture);
-            mTexture.setSmoothing(Smoothing::NONE);
+            mTexture.setSmoothing(mSmoothing);
             mPicture = Image();
         }
         return true;

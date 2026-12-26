@@ -24,7 +24,7 @@ namespace objects
 
     void Level::visit(Properties& values)
     {
-        values("file", file, { .help = "Made in Blender. It stays where it was made, wherever its object is.", .files = ".glb" });
+        values("file", file, { .help = "Made in Blender. It stays where it was made, wherever its object is.", .files = ".glb .blend .fbx" });
         values("solid", isSolid, { .help = "Off, everything goes through it" });
         values("echoes", hasEchoes, { .help = "Sounds bounce off it and are held back by it" });
     }
@@ -43,7 +43,9 @@ namespace objects
             }
             if (!mIsGood && !file.empty())
             {
-                engine::logWarning("OBJECTS: there's no level at %s", file.c_str()); // Said once, as it isn't tried again
+                engine::logWarning("OBJECTS: there's no level at %s", file.c_str()); // Said once, as it's only tried again when it's saved
+                mMissing = {};
+                mMissing.add(file);
             }
         }
         CORE_ASSERT(!mIsGood || !mRead.empty());
@@ -168,7 +170,7 @@ namespace objects
 
     void Level::readAgainIfEdited()
     {
-        if (!mIsGood || !mLevel.hasBeenEdited())
+        if (mIsGood ? !mLevel.hasBeenEdited() : !mMissing.haveChanged())
         {
             return;
         }

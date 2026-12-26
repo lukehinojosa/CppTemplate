@@ -7,6 +7,9 @@
 #include <utility>
 
 #include <core/Assert.h>
+#include <engine/FileChoices.h>
+#include <objects/Body.h>
+#include <objects/Character.h>
 
 #include "Files.h"
 #include "editor/Address.h"
@@ -47,6 +50,32 @@ namespace editor
         {
             object.setWorldPlace(ground, object.getWorldTurn());
             object.setWorldPlace(ground - engine::Vector3{ 0.0f, findBottom(object), 0.0f }, object.getWorldTurn());
+        }
+
+        // What was chosen for a model to have to bump into, as large as it is
+        void addBody(GameObject& object, const std::string& body)
+        {
+            CORE_ASSERT(!object.getComponents().empty());
+            if (body == "still" || body == "moves")
+            {
+                objects::Body& added = object.add<objects::Body>();
+                added.kind = body == "still" ? objects::Body::Kind::STILL : objects::Body::Kind::MOVES;
+                return;
+            }
+            engine::Box box;
+            if (body != "walks")
+            {
+                return;
+            }
+            const bool isSeen = object.getComponents().front()->findBox(box);
+            objects::Character& walker = object.add<objects::Character>();
+            if (isSeen && box.highest.y > 0.1f)
+            {
+                walker.height = box.highest.y;
+                walker.radius = std::clamp(std::min(box.highest.x - box.lowest.x, box.highest.z - box.lowest.z) * 0.5f, walker.height * 0.1f, walker.height * 0.45f);
+                walker.stepHeight = std::min(walker.stepHeight, walker.height * 0.25f);
+            }
+            CORE_ASSERT(walker.radius * 2.0f <= walker.height);
         }
     }
 
@@ -347,6 +376,7 @@ namespace editor
             objects::Component* pComponent = added.add(start->components.front());
             CORE_ASSERT(pComponent != nullptr);
             setValues(*pComponent, start->values);
+            addBody(added, engine::FileChoices::read(path).body);
         }
         return added;
     }

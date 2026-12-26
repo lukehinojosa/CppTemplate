@@ -37,7 +37,7 @@ namespace editor
         void drawFolders();
         void drawFiles();
         void drawTiles();
-        void drawTile(const Entry& entry);
+        void drawTile(const Entry& entry, float high);
         void drawRow(const Entry& entry);
         void drawPicture(const Entry& entry, engine::Rectangle place);
         void drawDetails() const;

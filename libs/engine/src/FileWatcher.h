@@ -76,6 +76,8 @@ namespace engine
         // True once its editor is done with it
         [[nodiscard]] static bool isEdited(Seen& seen);
         static Time getTime(const std::filesystem::path& path);
+        // Of what games read of it, or of what was chosen about it if that's later
+        static Time getTimeWithChoices(const std::filesystem::path& path);
 
         std::filesystem::path mFolder;
         std::vector<CopiedFolder> mCopied;

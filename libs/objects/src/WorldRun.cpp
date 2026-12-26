@@ -406,11 +406,21 @@ namespace objects
         std::unique_ptr<engine::Model> pModel = std::make_unique<engine::Model>(path);
         if (!pModel->isLoaded())
         {
-            engine::logWarning("OBJECTS: there's no model at %s", path.c_str()); // Said once, as it isn't tried again
+            engine::logWarning("OBJECTS: there's no model at %s", path.c_str()); // Said once, as it isn't tried again until retryModel()
         }
         const std::unique_ptr<engine::Model>& pKept = mModels[path] = std::move(pModel);
         CORE_ASSERT(pKept != nullptr);
         return pKept->isLoaded() ? pKept.get() : nullptr;
+    }
+
+    void World::retryModel(const std::string& path)
+    {
+        const auto it = mModels.find(path);
+        if (it != mModels.end() && !it->second->isLoaded())
+        {
+            mModels.erase(it);
+        }
+        CORE_ASSERT(!mModels.contains(path) || mModels.find(path)->second->isLoaded());
     }
 
     const engine::Mesh& World::getMesh(std::string_view shape)

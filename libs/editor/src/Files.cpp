@@ -1,6 +1,7 @@
 #include "Files.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <filesystem>
 #include <memory>
@@ -50,6 +51,24 @@ namespace editor
         text.resize(std::fread(text.data(), 1, text.size(), pFile.get()));
         CORE_ASSERT(text.size() <= size);
         return text;
+    }
+
+    std::string describeContents(const std::string& path)
+    {
+        const std::string bytes = readWhole(path);
+        if (bytes.empty())
+        {
+            return {};
+        }
+        std::uint64_t mixed = 14695981039346656037ull;
+        for (const char byte : bytes)
+        {
+            mixed = (mixed ^ (unsigned char)byte) * 1099511628211ull;
+        }
+        std::array<char, 20> text{};
+        const int length = std::snprintf(text.data(), text.size(), "%016llx", (unsigned long long)mixed);
+        CORE_ASSERT(length == 16);
+        return std::string(text.data(), 16);
     }
 
     std::string renamePath(const std::string& path, const std::string& from, const std::string& to)

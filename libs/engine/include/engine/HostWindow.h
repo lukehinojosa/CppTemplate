@@ -61,6 +61,8 @@ namespace engine
 
         // Window pixels for each of ImGui's units, which goes by how large Windows has everything
         float getScale() const { return mScale; }
+        // Goes up whenever a file that's in use was saved, and once it's been loaded again
+        int countReloads() const;
         // Of its corner on the desktop, in ImGui's units, which count from there. Zero until it's open.
         Vector2 getCorner() const;
 

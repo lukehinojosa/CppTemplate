@@ -292,6 +292,8 @@ namespace objects
 
         // Read once, however many objects show it. Null when it couldn't be.
         const engine::Model* getModel(const std::string& path);
+        // Has one that couldn't be read be tried again, such as once its file is there
+        void retryModel(const std::string& path);
         void prepareModel(const std::string& path, engine::Loader& loader);
         // The same for simple shapes: each is a metre across, about its middle
         const engine::Mesh& getMesh(std::string_view shape);

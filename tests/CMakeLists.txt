@@ -16,7 +16,9 @@ add_executable(tests
     AdvancedPhysicsTests.cpp
     Physics2DTests.cpp
     AiTests.cpp
+    AsepriteTests.cpp
     EngineTests.cpp
+    FileChoicesTests.cpp
     ParallelTests.cpp
     TileTests.cpp
     TouchTests.cpp
@@ -93,6 +95,7 @@ if(TARGET editor_parts)
         EditorFileTests.cpp
         EditorConflictTests.cpp
         EditorGlobalTests.cpp
+        EditorImportTests.cpp
         EditorPlayTests.cpp
         EditorSceneTests.cpp
         EditorSearchTests.cpp

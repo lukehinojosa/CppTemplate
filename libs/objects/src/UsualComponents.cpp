@@ -4,6 +4,7 @@
 #include <memory>
 
 #include <core/Assert.h>
+#include <engine/FileChoices.h>
 #include <engine/Lighting.h>
 #include <engine/Loader.h>
 #include <engine/Tools.h>
@@ -113,7 +114,7 @@ namespace objects
 
     void Model::visit(Properties& values)
     {
-        values("file", file, { .files = ".glb .obj" });
+        values("file", file, { .files = engine::MODEL_ENDINGS });
         values("tint", tint, { .help = "Multiplies its own colours" });
         values("castsShadow", castsShadow);
     }

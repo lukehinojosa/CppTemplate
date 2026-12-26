@@ -172,7 +172,8 @@ namespace editor
         const bool isLive = player.getState() == Player::State::PLAYING || player.isStepping();
         const Edits& chosen = getEditor().getChosenEdits();
         const int globalVersion = pWorld->getGlobal() != nullptr ? pWorld->getGlobal()->getVersion() : 0;
-        Drawn wanted = { pWorld, pWorld->getVersion() + globalVersion, mArea.width, mArea.height, mHasGrid, mPart, chosen.getChosen() };
+        const int files = getEditor().getHost().countReloads() + getEditor().getFiles().getVersion();
+        Drawn wanted = { pWorld, pWorld->getVersion() + globalVersion, files, mArea.width, mArea.height, mHasGrid, mPart, chosen.getChosen() };
         const engine::Camera3D camera = mCamera.get();
         const bool hasMoved = distance(camera.position, mShown.position) + distance(camera.target, mShown.target) > 0.0f || camera.fovy != mShown.fovy || camera.projection != mShown.projection;
         if (isMoving || isLive || hasMoved || wanted != mDrawn)

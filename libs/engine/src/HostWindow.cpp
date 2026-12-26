@@ -11,6 +11,7 @@
 #include <core/Threads.h>
 
 #include "GuiWindows.h"
+#include "LiveReload.h"
 #include "Platform.h"
 #include "ToolLook.h"
 #include "WindowStandIn.h"
@@ -79,6 +80,8 @@ namespace engine
         mpWindows->start();
         mIsOpen = true;
         mIsWaiting = true;
+        live::start(); // So that saved files show without a game running too
+        live::keepGoing(true);
         return true;
     }
 
@@ -89,6 +92,8 @@ namespace engine
             return;
         }
         CORE_ASSERT(IsWindowReady());
+        live::keepGoing(false);
+        live::stop();
         rlImGuiUseGui(OWN_GUI);
         mpWindows->stop();
         rlImGuiShutdown();
@@ -183,7 +188,14 @@ namespace engine
         rlImGuiSetScale(mScale);
         mpWindows->beginFrame(mScale);
         rlImGuiBegin();
+        live::update();
         CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
+    }
+
+    int HostWindow::countReloads() const
+    {
+        CORE_ASSERT(!mIsOpen || IsWindowReady());
+        return live::countReloads();
     }
 
     Vector2 HostWindow::getCorner() const

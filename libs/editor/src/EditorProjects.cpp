@@ -96,6 +96,7 @@ namespace editor
         mGlobal.setProject(project.folder, project.target + ".global");
         mGlobalPath.clear();
         mFiles.setProject(project.folder);
+        mImporter.setProject(project.target);
         mSettings.setProject(project.folder, project.target);
         mCode.clear();
         mpProject = &project;

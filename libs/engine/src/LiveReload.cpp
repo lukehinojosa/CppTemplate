@@ -27,6 +27,8 @@ namespace engine::live
             Loader loader;
             int lastToken = 0;
             int seen = 0;
+            int reloads = 0;
+            bool isKept = false;
         };
 
         Live& getLive()
@@ -45,8 +47,24 @@ namespace engine::live
         }
     }
 
+    void keepGoing(bool isKept)
+    {
+        CORE_ASSERT(core::isMainThread());
+        getLive().isKept = isKept;
+    }
+
+    int countReloads()
+    {
+        CORE_ASSERT(getLive().reloads >= 0);
+        return getLive().reloads;
+    }
+
     void stop()
     {
+        if (getLive().isKept)
+        {
+            return;
+        }
         FileWatcher::getInstance().stop();
         getLive().loader.clear();
         CORE_ASSERT(!isOn());
@@ -66,6 +84,7 @@ namespace engine::live
             if (live.loader.isDone())
             {
                 live.loader.clear();
+                live.reloads++;
             }
         }
         FileWatcher& watcher = FileWatcher::getInstance();
@@ -74,6 +93,7 @@ namespace engine::live
             return;
         }
         live.seen = watcher.countAllEdits();
+        live.reloads++; // Levels see to it themselves, once they're drawn
         for (const FileWatcher::EditedShader& shader : watcher.takeShaders())
         {
             replaceShaders(shader.file, shader.made);

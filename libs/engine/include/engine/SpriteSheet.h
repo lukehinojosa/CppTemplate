@@ -13,8 +13,8 @@
 
 namespace engine
 {
-    // A picture with the frames of many animations, each with a name. From Aseprite (exported as JSON with its tags) or
-    // any other picture cut into equal frames. Several SpritePlayers can share one.
+    // A picture with the frames of many animations, each with a name. From Aseprite, whose tags name them, or any other
+    // picture cut into equal frames. Several SpritePlayers can share one.
     class SpriteSheet
     {
     public:
@@ -31,7 +31,8 @@ namespace engine
             std::vector<int> frames; // In the order they're shown
         };
 
-        // A .json from Aseprite, whose picture is beside it
+        // An .aseprite file, a .json exported from one with its picture beside it, or a picture that the editor was told how to
+        // cut. All of its frames are a motion called "all" when they have no names.
         [[nodiscard]] bool load(const std::string& path);
         // Frames this size, left to right then top to bottom. Add animations with addMotion().
         [[nodiscard]] bool load(const std::string& picture, int frameWidth, int frameHeight);
@@ -52,11 +53,18 @@ namespace engine
         const Texture& getTexture() const { return mTexture; }
 
     private:
+        [[nodiscard]] bool readDrawing(const std::string& path);
+        [[nodiscard]] bool readCut(const std::string& path);
+        [[nodiscard]] bool readExport(const std::string& path);
+        void cut(int frameWidth, int frameHeight);
+        void addAll(); // As one motion, unless they have names
+
         Vector2 mSize{};
         std::vector<Frame> mFrames;
         std::vector<Motion> mMotions;
         Image mPicture; // Until it's on the graphics card
         Texture mTexture;
+        Smoothing mSmoothing = Smoothing::NONE;
         std::string mPath;
         WatchedFiles mFiles;
     };

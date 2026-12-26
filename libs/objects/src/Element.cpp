@@ -4,6 +4,7 @@
 #include <utility>
 
 #include <core/Assert.h>
+#include <engine/FileChoices.h>
 #include <engine/Loader.h>
 #include <engine/Tools.h>
 
@@ -185,7 +186,7 @@ namespace objects
 
     void Picture::visit(Properties& values)
     {
-        values("file", file, { .files = ".png .jpg" });
+        values("file", file, { .files = engine::PICTURE_ENDINGS });
         Element::visit(values);
     }
 
@@ -211,7 +212,7 @@ namespace objects
         {
             mLoaded = file;
             mTexture = file.empty() ? engine::Texture() : engine::Texture(file);
-            mTexture.setSmoothing(engine::Smoothing::SMOOTH);
+            mTexture.setSmoothing(engine::FileChoices::read(file).getSmoothing(engine::Smoothing::SMOOTH));
         }
         CORE_ASSERT(kit.getKind(getNumber()) == ui::Element::Kind::IMAGE);
         kit.setPicture(getNumber(), mTexture);

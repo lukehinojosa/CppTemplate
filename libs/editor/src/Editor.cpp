@@ -22,6 +22,7 @@
 #include "DefaultLayout.h"
 #include "GameWindow.h"
 #include "HierarchyWindow.h"
+#include "ImportWindow.h"
 #include "InspectorWindow.h"
 #include "Look.h"
 #include "Menu.h"
@@ -58,7 +59,7 @@ namespace editor
         }
     }
 
-    Editor::Editor(Workplace workplace) : mWorkplace(std::move(workplace)), mFolder(mWorkplace.folder + "/.editor"), mGlobal(mFolder + "/unsaved"), mScene(mFolder + "/unsaved"), mFiles(mFolder + "/trash"), mLayouts(mFolder + "/layouts"), mKept(core::Data::makeGroup()), mLastScenes(core::Data::makeGroup())
+    Editor::Editor(Workplace workplace) : mWorkplace(std::move(workplace)), mFolder(mWorkplace.folder + "/.editor"), mGlobal(mFolder + "/unsaved"), mScene(mFolder + "/unsaved"), mFiles(mFolder + "/trash"), mImporter(mFiles, mWorkplace, mFolder + "/originals"), mLayouts(mFolder + "/layouts"), mKept(core::Data::makeGroup()), mLastScenes(core::Data::makeGroup())
     {
         CORE_ASSERT(!mWorkplace.folder.empty());
         CORE_ASSERT(!mWorkplace.gamesFolder.empty());
@@ -124,6 +125,7 @@ namespace editor
         mPlayer.close();
         mLink.stop();
         mAround.clear();
+        mImporter.stop();
         mpShotRenderer.reset();
         mScene.unload();
         mGlobal.unload();
@@ -173,6 +175,7 @@ namespace editor
         addWindow(std::make_unique<PlayChangesWindow>());
         addWindow(std::make_unique<CostsWindow>());
         addWindow(std::make_unique<EventsWindow>());
+        addWindow(std::make_unique<ImportWindow>());
         for (const WindowMaker& makeWindow : getWindowMakers()) // Those of libraries, rather than of a game
         {
             addWindow(makeWindow());
@@ -386,6 +389,8 @@ namespace editor
         updateScene();
         const std::vector<std::string> changed = mFiles.update(ImGui::GetIO().DeltaTime);
         mChangedFiles.insert(mChangedFiles.end(), changed.begin(), changed.end());
+        mImporter.noteChanged(changed);
+        mImporter.update(ImGui::GetIO().DeltaTime);
         if (!mPlayer.isPlaying()) // The game has the scene until then
         {
             const std::vector<std::string> files = std::exchange(mChangedFiles, {});

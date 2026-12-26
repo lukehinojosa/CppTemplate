@@ -9,6 +9,7 @@
 
 #include "core/Assert.h"
 #include "core/Platform.h"
+#include "engine/FileChoices.h"
 #include "engine/Tools.h"
 #include "engine/WatchedFiles.h"
 
@@ -149,12 +150,19 @@ namespace engine
         return error ? NEVER : time;
     }
 
+    FileWatcher::Time FileWatcher::getTimeWithChoices(const std::filesystem::path& path)
+    {
+        const Time own = getTime(FileChoices::findReadable(path.string()));
+        CORE_ASSERT(!path.empty());
+        return own != NEVER ? std::max(own, getTime(FileChoices::findFile(path.string()))) : own;
+    }
+
     std::vector<FileWatcher::Seen> FileWatcher::findSources(const std::filesystem::path& path) const
     {
         std::vector<Seen> sources;
         std::vector<Seen> same;
         const std::string inside = path.lexically_relative(mFolder).generic_string();
-        const std::string now = readWhole(path);
+        const std::string now = readWhole(FileChoices::findReadable(path.string()));
         for (const CopiedFolder& folder : mCopied)
         {
             if (inside.compare(0, folder.name.size() + 1, folder.name + "/") != 0)
@@ -162,13 +170,13 @@ namespace engine
                 continue;
             }
             const std::filesystem::path source = folder.source / inside.substr(folder.name.size() + 1);
-            const Time time = getTime(source);
+            const Time time = getTimeWithChoices(source);
             if (time == NEVER)
             {
                 continue;
             }
             sources.push_back({ source, time });
-            if (readWhole(source) == now)
+            if (readWhole(FileChoices::findReadable(source.string())) == now)
             {
                 same.push_back({ source, time });
             }
@@ -192,7 +200,7 @@ namespace engine
             }
         }
         File file;
-        file.own = { whole, getTime(whole) };
+        file.own = { whole, getTimeWithChoices(whole) };
         file.sources = findSources(whole);
         const std::lock_guard<std::mutex> lock(mMutex);
         mFiles.push_back(std::move(file));
@@ -214,7 +222,7 @@ namespace engine
 
     bool FileWatcher::isEdited(Seen& seen)
     {
-        const Time now = getTime(seen.path);
+        const Time now = getTimeWithChoices(seen.path);
         if (now == NEVER || now == seen.known)
         {
             return false;
@@ -262,13 +270,16 @@ namespace engine
                     continue;
                 }
                 std::error_code error;
-                std::filesystem::copy_file(source.path, file.own.path, std::filesystem::copy_options::overwrite_existing, error);
+                const std::string from = source.path.string();
+                const std::string to = file.own.path.string();
+                std::filesystem::copy_file(FileChoices::findReadable(from), FileChoices::findReadable(to), std::filesystem::copy_options::overwrite_existing, error);
                 if (error)
                 {
                     logWarning("LIVE: couldn't copy %s here", source.path.string().c_str());
                     continue;
                 }
-                file.own.known = getTime(file.own.path);
+                std::filesystem::copy_file(FileChoices::findFile(from), FileChoices::findFile(to), std::filesystem::copy_options::overwrite_existing, error); // Most have none
+                file.own.known = getTimeWithChoices(file.own.path);
                 isNew = true;
             }
             const std::lock_guard<std::mutex> lock(mMutex);

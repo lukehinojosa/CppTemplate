@@ -28,7 +28,9 @@ else()
     file(COPY_FILE "${PROGRAM}" "${stage}/${program}${extension}")
     foreach(entry ${DATA})
         string(REGEX MATCH "^([^=]+)=(.*)$" _ "${entry}")
-        file(COPY "${CMAKE_MATCH_2}/" DESTINATION "${stage}/${CMAKE_MATCH_1}" PATTERN "README.txt" EXCLUDE)
+        file(COPY "${CMAKE_MATCH_2}/" DESTINATION "${stage}/${CMAKE_MATCH_1}" PATTERN "README.txt" EXCLUDE
+            # An artist's own; games read what was prepared from them
+            PATTERN "*.blend" EXCLUDE PATTERN "*.blend[0-9]*" EXCLUDE PATTERN "*.fbx" EXCLUDE)
     endforeach()
 endif()
 foreach(extra ${EXTRA})

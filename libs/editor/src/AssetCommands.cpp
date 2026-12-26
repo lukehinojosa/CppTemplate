@@ -66,6 +66,7 @@ namespace editor
         {
             return Outcome::failure(moved.getError());
         }
+        mImporter.getOriginals().noteMoved(from, to);
         mScene.noteMoved(from, to);
         mGlobal.noteMoved(from, to);
         if (moveGlobal(from, to))
@@ -108,6 +109,10 @@ namespace editor
         }
         const core::Result<bool> removed = mFiles.remove(path);
         CORE_ASSERT(removed.isOk() || !removed.getError().empty());
+        if (removed.isOk())
+        {
+            mImporter.getOriginals().noteRemoved(path);
+        }
         return removed.isOk() ? Outcome(core::Data(path)) : Outcome::failure(removed.getError());
     }
 
@@ -137,7 +142,8 @@ namespace editor
             return core::Data(path);
         }
         const std::string opened = isProgram(path) ? ProjectFiles::findFolder(path) : path; // Never runs anything
-        const std::string whole = std::filesystem::absolute(mFiles.getFolder() + "/" + opened, error).lexically_normal().string();
+        // The original, if it follows one, as the project's own would be written over
+        const std::string whole = opened == path && !pEntry->isFolder ? mImporter.findFileToOpen(path) : std::filesystem::absolute(mFiles.getFolder() + "/" + opened, error).lexically_normal().string();
         CORE_ASSERT(!whole.empty());
         return engine::HostWindow::openOutside(whole) ? Outcome(core::Data(opened)) : Outcome::failure("nothing here can open " + path);
     }
@@ -247,6 +253,7 @@ namespace editor
                         .arguments = { PATH, { "parent", "the object to put it inside", false }, { "at", "what to stand it on, such as 0,0,3", false } },
                         .canRun = hasProject });
         addFileCommands();
+        addImportCommands();
         CORE_ASSERT(mCommands.find("asset list") != nullptr);
         CORE_ASSERT(mCommands.find("asset delete") != nullptr);
     }
@@ -284,11 +291,6 @@ namespace editor
             const core::Result<bool> made = mFiles.makeFolder(path);
             return made.isOk() ? Outcome(core::Data(path)) : Outcome::failure(made.getError());
         };
-        const auto import = [this](const core::Data& given) -> Outcome
-        {
-            const core::Result<std::string> made = mFiles.import(given.get("file").getText(), ProjectFiles::tidy(given.get("folder").getText(ProjectFiles::ASSETS)), given.get("replace").getFlag());
-            return made.isOk() ? Outcome(core::Data(made.getValue())) : Outcome::failure(made.getError());
-        };
         const auto hasProject = [this]() { return mpProject != nullptr; };
         mCommands.add({ .name = "asset move", .help = "Moves a file or folder, and changes the scenes and prefabs that name it", .run = move, .arguments = { PATH, { "to", "where to, or a folder to put it in" } }, .canRun = hasProject });
         mCommands.add({ .name = "asset rename", .help = "Gives a file or folder another name, and changes the scenes and prefabs that name it", .run = rename, .arguments = { PATH, { "name", "the new one; it keeps its ending" } }, .canRun = hasProject });
@@ -299,11 +301,6 @@ namespace editor
                         .arguments = { PATH, { "anyway", "whether to even if something uses it", false, Argument::Kind::FLAG } },
                         .canRun = hasProject });
         mCommands.add({ .name = "asset folder", .help = "Makes a folder", .run = folder, .arguments = { { PATH.name, "such as assets/props" } }, .canRun = hasProject });
-        mCommands.add({ .name = "asset import",
-                        .help = "Copies a file or folder from anywhere into the project",
-                        .run = import,
-                        .arguments = { { "file", "the one to copy", true, Argument::Kind::PATH }, { "folder", "where in the project, or assets unless given", false }, { "replace", "whether to write over one that's there", false, Argument::Kind::FLAG } },
-                        .canRun = hasProject });
-        CORE_ASSERT(mCommands.find("asset import") != nullptr);
+        CORE_ASSERT(mCommands.find("asset folder") != nullptr);
     }
 }

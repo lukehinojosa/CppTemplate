@@ -22,6 +22,7 @@
 #include "Edits.h"
 #include "EventChart.h"
 #include "GameLink.h"
+#include "Importer.h"
 #include "Listener.h"
 #include "LogKeeper.h"
 #include "OpenScene.h"
@@ -202,6 +203,9 @@ namespace editor
         std::vector<std::string> listScenes() const;
         // Those of the project that's open
         ProjectFiles& getFiles() { return mFiles; }
+        Importer& getImporter() { return mImporter; }
+        // In ImportCommands.cpp. Shows those, and what's inside those that are folders, in the Import window.
+        void reviewImports(const std::vector<std::string>& paths);
         const ProjectSettings& getSettings() const { return mSettings; }
         // The one a command names, or what's chosen when it doesn't
         core::Result<Edits::Ids> findNamed(const std::string& name);
@@ -478,6 +482,14 @@ namespace editor
         core::Result<core::Data> openAsset(const core::Data& given);
         core::Result<core::Data> placeAsset(const core::Data& given);
 
+        // In ImportCommands.cpp
+        void addImportCommands();
+        void addFollowCommands();
+        core::Result<core::Data> importAsset(const core::Data& given);
+        std::optional<core::Result<core::Data>> finishImport(const core::Data& started);
+        core::Result<core::Data> chooseAbout(const core::Data& given);
+        core::Data describeImport(const std::string& path);
+
         // In PackageCommands.cpp
         void addPackageCommands();
         core::Result<core::Data> startPackage(const std::string& name);
@@ -584,6 +596,7 @@ namespace editor
         OpenScene mScene;
         std::string mGlobalPath; // The file that the settings name for it, once it has been opened
         ProjectFiles mFiles;
+        Importer mImporter; // Of those
         ProjectSettings mSettings;
         engine::SavedValues mSaved; // What the game does, while it's stopped
         std::vector<std::string> mChangedFiles; // That the scene is still to be told of

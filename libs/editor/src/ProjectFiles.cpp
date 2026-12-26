@@ -7,6 +7,7 @@
 #include <utility>
 
 #include <core/Assert.h>
+#include <engine/FileChoices.h>
 #include <engine/Storage.h>
 #include <engine/Tools.h>
 
@@ -26,10 +27,46 @@ namespace editor
 
         using Outcome = core::Result<bool>;
 
+        // Blender's own older copies, and models that are still being prepared
+        [[nodiscard]] bool isUnfinished(const std::string& name)
+        {
+            const std::size_t backup = name.rfind(".blend");
+            const std::string rest = backup != std::string::npos ? name.substr(backup + 6) : std::string();
+            CORE_ASSERT(!name.empty());
+            return name.ends_with(".part.glb") || rest == "@" || (!rest.empty() && std::all_of(rest.begin(), rest.end(), [](char letter) { return std::isdigit((unsigned char)letter) != 0; }));
+        }
+
+        // Has each file be as new as what's kept beside it, which then goes from the list
+        void joinCompanions(std::vector<ProjectFiles::Entry>& entries)
+        {
+            std::map<std::string, std::int64_t> times;
+            for (const ProjectFiles::Entry& entry : entries)
+            {
+                CORE_ASSERT(!entry.path.empty());
+                times[entry.path] = entry.time;
+            }
+            std::vector<std::string> joined;
+            for (ProjectFiles::Entry& entry : entries)
+            {
+                for (const std::string& companion : entry.isFolder ? std::vector<std::string>() : ProjectFiles::listCompanions(entry.path))
+                {
+                    const auto it = times.find(companion);
+                    if (it != times.end())
+                    {
+                        entry.time = std::max(entry.time, it->second);
+                        joined.push_back(companion);
+                    }
+                }
+            }
+            std::sort(joined.begin(), joined.end());
+            std::erase_if(entries, [&joined](const ProjectFiles::Entry& entry) { return std::binary_search(joined.begin(), joined.end(), entry.path); });
+            CORE_ASSERT(entries.size() + joined.size() >= times.size());
+        }
+
         [[nodiscard]] bool isHidden(const std::string& name)
         {
             CORE_ASSERT(!name.empty());
-            return name.starts_with(".") || name == "build" || name.starts_with("cmake-build") || name == "__pycache__";
+            return name.starts_with(".") || name == "build" || name.starts_with("cmake-build") || name == "__pycache__" || isUnfinished(name);
         }
 
         [[nodiscard]] bool isInside(const std::string& path, const std::string& folder)
@@ -107,7 +144,7 @@ namespace editor
 
     bool ProjectFiles::isNameFine(const std::string& name)
     {
-        const auto isPlain = [](char letter) { return std::isalnum((unsigned char)letter) != 0 || std::string_view(" -_.()").find(letter) != std::string_view::npos; };
+        const auto isPlain = [](char letter) { return std::isalnum((unsigned char)letter) != 0 || std::string_view(" -_.()@").find(letter) != std::string_view::npos; };
         const bool hasFineEnds = !name.empty() && name.front() != ' ' && name.front() != '.' && name.back() != ' ' && name.back() != '.';
         return hasFineEnds && name.size() <= LONGEST_NAME && std::all_of(name.begin(), name.end(), isPlain);
     }
@@ -140,6 +177,7 @@ namespace editor
         mFolder = folder;
         mKnown.clear();
         mChanging.clear();
+        mPassed.clear();
         mEntries.clear();
         mCodeTime = NEVER;
         mSeenCodeTime = NEVER;
@@ -156,10 +194,7 @@ namespace editor
                 continue;
             }
             mKnown[entry.path] = entry.time;
-            if (!isSameFile(findSource(entry.path), entry.path)) // Missing, out of date, or another project's by the same name
-            {
-                copyToGames(entry.path);
-            }
+            copyToGames(entry.path); // When it's missing, out of date, or another project's by the same name
         }
         CORE_ASSERT(mKnown.size() <= mEntries.size());
     }
@@ -188,6 +223,7 @@ namespace editor
             }
             it.increment(error);
         }
+        joinCompanions(entries);
         const auto isBefore = [](const Entry& one, const Entry& other) { return std::make_tuple(!one.isFolder, flatten(one.path), one.path) < std::make_tuple(!other.isFolder, flatten(other.path), other.path); };
         std::sort(entries.begin(), entries.end(), isBefore);
         CORE_ASSERT(entries.size() <= MOST_FILES);
@@ -198,7 +234,13 @@ namespace editor
     {
         CORE_ASSERT(dt >= 0.0f);
         mSinceLook += dt;
-        return mSinceLook >= LOOK_SECONDS && !mFolder.empty() ? lookAgain() : std::vector<std::string>();
+        std::vector<std::string> changed = std::exchange(mPassed, {});
+        if (mSinceLook >= LOOK_SECONDS && !mFolder.empty())
+        {
+            const std::vector<std::string> seen = lookAgain();
+            changed.insert(changed.end(), seen.begin(), seen.end());
+        }
+        return changed;
     }
 
     void ProjectFiles::lookAtCode()
@@ -297,7 +339,7 @@ namespace editor
         const auto isWrong = [](const fs::path& part) { return !isNameFine(part.string()); };
         const auto wrong = std::find_if(parts.begin(), parts.end(), isWrong);
         CORE_ASSERT(!path.empty());
-        return wrong != parts.end() ? "nothing can be called \"" + wrong->string() + "\"; use letters, numbers, spaces and - _ . ( )" : std::string();
+        return wrong != parts.end() ? "nothing can be called \"" + wrong->string() + "\"; use letters, numbers, spaces and - _ . ( ) @" : std::string();
     }
 
     std::string ProjectFiles::findFree(const std::string& path) const
@@ -320,27 +362,80 @@ namespace editor
     void ProjectFiles::copyToGames(const std::string& path) const
     {
         CORE_ASSERT(isAsset(path));
-        if (isSameFile(findSource(path), path)) // Counted from the games' folder, which the editor runs in
+        std::vector<std::string> all = listCompanions(path); // First, as games look at the file's own time
+        all.push_back(path);
+        for (const std::string& each : all)
         {
-            return;
+            std::error_code error;
+            const bool isThere = fs::exists(findSource(each), error);
+            if (!isThere && each != path)
+            {
+                fs::remove(each, error); // Counted from the games' folder, which the editor runs in
+            }
+            if (!isThere || isSameFile(findSource(each), each))
+            {
+                continue;
+            }
+            fs::create_directories(fs::path(each).parent_path(), error);
+            fs::copy_file(findSource(each), each, fs::copy_options::overwrite_existing, error);
+            if (error)
+            {
+                engine::logWarning("EDITOR: couldn't copy %s to the built games, so they'll have it after the next build", each.c_str());
+            }
         }
-        std::error_code error;
-        fs::create_directories(fs::path(path).parent_path(), error);
-        fs::copy_file(findSource(path), path, fs::copy_options::overwrite_existing, error);
-        if (error)
+        CORE_ASSERT(!all.empty());
+    }
+
+    std::vector<std::string> ProjectFiles::listCompanions(const std::string& path)
+    {
+        CORE_ASSERT(!path.empty());
+        if (path.ends_with(".import"))
         {
-            engine::logWarning("EDITOR: couldn't copy %s to the built games, so they'll have it after the next build", path.c_str());
+            return {};
         }
+        std::vector<std::string> all = { engine::FileChoices::findFile(path) };
+        if (engine::FileChoices::needsPreparing(path))
+        {
+            all.push_back(engine::FileChoices::findReadable(path));
+        }
+        CORE_ASSERT(all.front() != path);
+        return all;
+    }
+
+    void ProjectFiles::takeAlong(const std::string& from, const std::string& to, bool isMoved)
+    {
+        const std::vector<std::string> all = listCompanions(from);
+        const std::vector<std::string> places = listCompanions(to);
+        CORE_ASSERT(from != to);
+        for (std::size_t i = 0; i < std::min(all.size(), places.size()); i++)
+        {
+            std::error_code error;
+            if (!fs::exists(all[i], error))
+            {
+                continue;
+            }
+            isMoved ? fs::rename(all[i], places[i], error) : (void)fs::copy_file(all[i], places[i], fs::copy_options::overwrite_existing, error);
+            if (error)
+            {
+                engine::logWarning("EDITOR: couldn't bring %s along", all[i].c_str());
+            }
+        }
+        CORE_ASSERT(!all.empty() || from.ends_with(".import"));
     }
 
     void ProjectFiles::dropFromGames(const std::string& path) const
     {
         CORE_ASSERT(isAsset(path));
         CORE_ASSERT(path != ASSETS);
-        std::error_code error; // It may not be there
-        if (isSameFile(findSource(path), path) && !fs::equivalent(findSource(path), path, error))
+        std::vector<std::string> all = listCompanions(path);
+        all.push_back(path);
+        for (const std::string& each : all)
         {
-            fs::remove(path, error);
+            std::error_code error; // It may not be there
+            if (isSameFile(findSource(each), each) && !fs::equivalent(findSource(each), each, error))
+            {
+                fs::remove(each, error);
+            }
         }
     }
 
@@ -391,6 +486,7 @@ namespace editor
             std::for_each(files.begin(), files.end(), [this](const std::string& file) { copyToGames(file); });
             return Moved::failure("couldn't move " + from + "; something else may have it open");
         }
+        takeAlong(findSource(from), findSource(to), true);
         mEntries = readFolder();
         std::vector<Use> left;
         for (const Use& use : findUses({ from }))
@@ -433,6 +529,7 @@ namespace editor
         {
             return Copied::failure("couldn't copy " + path);
         }
+        takeAlong(findSource(path), findSource(made), false);
         (void)lookAgain();
         for (const std::string& file : findFilesOf(made))
         {
@@ -467,16 +564,41 @@ namespace editor
             std::for_each(files.begin(), files.end(), [this](const std::string& file) { copyToGames(file); });
             return Outcome::failure("couldn't move " + path + " to " + mTrashFolder + "; something else may have it open");
         }
+        takeAlong(findSource(path), to, true);
         (void)lookAgain();
         CORE_ASSERT(find(path) == nullptr);
         CORE_ASSERT(fs::exists(to, error));
         return true;
     }
 
+    void ProjectFiles::hurry(const std::string& path)
+    {
+        CORE_ASSERT(isAsset(path));
+        const std::vector<std::string> seen = lookAgain();
+        mPassed.insert(mPassed.end(), seen.begin(), seen.end());
+        const Entry* pEntry = find(path);
+        if (!CORE_ASSERT(pEntry != nullptr))
+        {
+            return;
+        }
+        copyToGames(path);
+        mChanging.erase(path);
+        mKnown[path] = pEntry->time;
+        if (std::find(mPassed.begin(), mPassed.end(), path) == mPassed.end())
+        {
+            mPassed.push_back(path);
+        }
+    }
+
     std::string ProjectFiles::findPlace(const std::string& file, const std::string& folder)
     {
         std::string name = fs::path(file).lexically_normal().filename().string();
         std::replace_if(name.begin(), name.end(), [](char letter) { return !isNameFine("a" + std::string(1, letter) + "a"); }, '-');
+        const std::size_t dot = name.rfind('.');
+        if (dot != std::string::npos) // "HERO.PNG" is hero's name but everyone's ending
+        {
+            std::transform(name.begin() + (std::ptrdiff_t)dot, name.end(), name.begin() + (std::ptrdiff_t)dot, [](char letter) { return (char)std::tolower((unsigned char)letter); });
+        }
         CORE_ASSERT(!folder.ends_with('/'));
         return folder + "/" + name;
     }
@@ -507,6 +629,7 @@ namespace editor
         {
             return Imported::failure("couldn't copy " + file + " to " + to);
         }
+        takeAlong(from.string(), findSource(to), false); // Such as from another project
         (void)lookAgain();
         CORE_ASSERT(find(to) != nullptr);
         for (const std::string& each : findFilesOf(to))
@@ -514,6 +637,24 @@ namespace editor
             copyToGames(each);
         }
         return to;
+    }
+
+    Outcome ProjectFiles::fill(const std::string& path, const std::string& from)
+    {
+        const std::string problem = findProblem(path);
+        std::error_code error;
+        if (!problem.empty() || !fs::exists(findSource(path), error))
+        {
+            return Outcome::failure(!problem.empty() ? problem : "there's no " + path);
+        }
+        fs::copy_file(from, findSource(path), fs::copy_options::overwrite_existing, error);
+        if (error)
+        {
+            return Outcome::failure("couldn't copy " + from + " to " + path);
+        }
+        hurry(path);
+        CORE_ASSERT(find(path) != nullptr);
+        return true;
     }
 
     std::vector<ProjectFiles::Use> ProjectFiles::findUses(const std::vector<std::string>& paths, const std::vector<Open>& open) const

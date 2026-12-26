@@ -3,6 +3,7 @@
 #include <core/Assert.h>
 #include <core/Snapshot.h>
 #include <engine/Audio.h>
+#include <engine/FileChoices.h>
 #include <engine/Loader.h>
 #include <engine/Tools.h>
 
@@ -22,7 +23,7 @@ namespace objects
     void Sound::visit(Properties& values)
     {
         const bool isFile = file.find('.') != std::string::npos || file.empty();
-        values("file", file, { .help = "Or the name of a sound in the game's settings, which go for it then", .files = ".wav .ogg .mp3 .qoa" });
+        values("file", file, { .help = "Or the name of a sound in the game's settings, which go for it then", .files = engine::SOUND_ENDINGS });
         values("volume", volume, { .least = 0.0, .most = 4.0 });
         values("pitch", pitch, { .help = "Times as high, and as quick", .least = 0.05, .most = 8.0, .isUsed = isFile });
         values("playsAtStart", playsAtStart);

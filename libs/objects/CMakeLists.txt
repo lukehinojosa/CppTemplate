@@ -13,6 +13,7 @@ add_library(objects STATIC
     src/Canvas.cpp
     src/Character.cpp
     src/Checkpoint.cpp
+    src/Clouds.cpp
     src/Component.cpp
     src/Control.cpp
     src/Counts.cpp
@@ -24,6 +25,8 @@ add_library(objects STATIC
     src/GameObject.cpp
     src/GlobalScene.cpp
     src/Goal.cpp
+    src/Ground.cpp
+    src/GroundMoments.cpp
     src/HandAct.cpp
     src/HandChange.cpp
     src/Health.cpp
@@ -37,6 +40,7 @@ add_library(objects STATIC
     src/Patrol.cpp
     src/People.cpp
     src/Pickup.cpp
+    src/Plants.cpp
     src/Prefab.cpp
     src/Property.cpp
     src/Rewinder.cpp

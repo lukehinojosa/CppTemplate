@@ -1,4 +1,4 @@
-// Made from cloud_puff.vert.hlsl by tools/build_shaders.py; edit that file instead. ae771b2bb38eb33a
+// Made from cloud_puff.vert.hlsl by tools/build_shaders.py; edit that file instead. a996f66f47ed927f
 uniform mat4 puffToClip;
 uniform vec4 cloudSpans[4];
 uniform vec4 cloudMaps[4];
@@ -7,6 +7,8 @@ uniform vec4 cloudSuns[32];
 uniform vec4 cloudWays;
 uniform vec4 cloudMoreWays;
 uniform vec4 cloudWeather[6];
+uniform vec4 cloudPainted[32];
+uniform int cloudPaintedCount;
 uniform vec4 cloudTowers;
 uniform vec4 cloudTowersAt;
 uniform vec3 cloudAbove;

@@ -89,6 +89,7 @@ add_executable(tests
     SceneMergeTests.cpp
     PrefabTests.cpp
     TilePaintingTests.cpp
+    GroundTests.cpp
 )
 # raylib is only here to compare our maths and keys with its own
 target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai acoustics engine synth music ui creatures creatures2d objects raylib doctest::doctest)
@@ -125,6 +126,7 @@ if(TARGET editor_parts)
         EditorVrTests.cpp
         EditorPixelTests.cpp
         EditorTileTests.cpp
+        EditorWorldTests.cpp
         EditorWorkspaceTests.cpp
         SoundMixTests.cpp
     )

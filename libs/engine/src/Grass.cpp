@@ -16,6 +16,7 @@
 #include "engine/FrameCosts.h"
 #include "engine/Frustum.h"
 #include "engine/Lighting.h"
+#include "engine/Parallel.h"
 #include "engine/Wind.h"
 
 namespace engine
@@ -400,6 +401,8 @@ namespace engine
         mGround = Texture();
         mCards = Texture();
         mPatches.clear();
+        mCorners.clear();
+        mPlanted = {};
         mpLighting = nullptr;
         CORE_ASSERT(!mTufts.isLoaded());
     }
@@ -413,43 +416,101 @@ namespace engine
         }
         mPatches.clear();
         mLowest = lowest;
-        const int across = (int)std::ceil((highest.x - lowest.x) / PATCH);
-        const int down = (int)std::ceil((highest.y - lowest.y) / PATCH);
-        constexpr float STEP = PATCH / (float)SQUARES;
-        mPlanted = { across, down };
+        mPlanted = { (int)std::ceil((highest.x - lowest.x) / PATCH), (int)std::ceil((highest.y - lowest.y) / PATCH) };
         // At every square's corners, as patches side by side share theirs
-        const int width = across * SQUARES + 1;
-        const int length = down * SQUARES + 1;
-        std::vector<Vector4> ground((std::size_t)width * (std::size_t)length);
-        for (int i = 0; i < width * length; i++)
+        mCorners.assign((std::size_t)(mPlanted.column * SQUARES + 1) * (std::size_t)(mPlanted.row * SQUARES + 1), {});
+        plantAgain(lowest, highest, groundAt, lengthAt, shadeAt);
+        CORE_ASSERT(mPatches.size() <= (std::size_t)(mPlanted.column * mPlanted.row));
+    }
+
+    void Grass::plantAgain(Vector2 lowest, Vector2 highest, const std::function<float(float, float)>& groundAt,
+                           const std::function<float(float, float)>& lengthAt, const std::function<Color(float, float)>& shadeAt)
+    {
+        constexpr float STEP = PATCH / (float)SQUARES;
+        const int width = mPlanted.column * SQUARES + 1;
+        const int length = mPlanted.row * SQUARES + 1;
+        if (!CORE_ASSERT(mCorners.size() == (std::size_t)width * (std::size_t)length) || !CORE_ASSERT(groundAt && lengthAt))
         {
-            const Vector2 at = lowest + Vector2{ (float)(i % width), (float)std::div(i, width).quot } * STEP;
-            ground[(std::size_t)i] = { groundAt(at.x, at.y), std::max(lengthAt(at.x, at.y), 0.0f), 0.0f, 0.0f };
+            return;
         }
-        for (int i = 0; i < width * length; i++)
+        const Places places = findPlaces(lowest, highest);
+        const Place first = { places.first.column * SQUARES, places.first.row * SQUARES };
+        const Place last = { (places.last.column + 1) * SQUARES, (places.last.row + 1) * SQUARES };
+        parallelFor(std::max(last.row - first.row + 1, 0), [this, &groundAt, &lengthAt, &first, &last, width](int from, int end)
         {
-            const int column = i % width;
-            const int row = std::div(i, width).quot;
-            const auto heightAt = [&ground, width](int x, int z) { return ground[(std::size_t)z * (std::size_t)width + (std::size_t)x].x; };
-            const Vector2 low = { (float)std::max(column - 1, 0), (float)std::max(row - 1, 0) };
-            const Vector2 high = { (float)std::min(column + 1, width - 1), (float)std::min(row + 1, length - 1) };
-            ground[(std::size_t)i].z = (heightAt((int)high.x, row) - heightAt((int)low.x, row)) / ((high.x - low.x) * STEP);
-            ground[(std::size_t)i].w = (heightAt(column, (int)high.y) - heightAt(column, (int)low.y)) / ((high.y - low.y) * STEP);
-        }
-        for (int i = 0; i < across * down; i++)
-        {
-            addPatch(lowest, { i % across, std::div(i, across).quot }, ground, width);
-        }
-        for (Patch& patch : mPatches)
-        {
-            for (int i = 0; i < AIRS; i++)
+            for (int row = first.row + from; row < first.row + end; row++)
             {
-                const Vector2 at = getAirPlace(patch.corner, i);
-                const Color shade = shadeAt ? shadeAt(at.x, at.y) : WHITE;
-                patch.shades[(std::size_t)i] = ColorNormalize(shade);
+                for (int column = first.column; column <= last.column; column++)
+                {
+                    const Vector2 at = mLowest + Vector2{ (float)column, (float)row } * STEP;
+                    Vector4& corner = mCorners[(std::size_t)row * (std::size_t)width + (std::size_t)column];
+                    corner.x = groundAt(at.x, at.y);
+                    corner.y = std::max(lengthAt(at.x, at.y), 0.0f);
+                }
+            }
+        }, 16);
+        leanCorners({ first, last }, width, length);
+        const auto isAgain = [this, &places](const Patch& patch)
+        {
+            const Place place = findPlaces(patch.corner + Vector2{ PATCH, PATCH } * 0.5f, patch.corner + Vector2{ PATCH, PATCH } * 0.5f).first;
+            return place.column >= places.first.column && place.column <= places.last.column && place.row >= places.first.row && place.row <= places.last.row;
+        };
+        std::erase_if(mPatches, isAgain);
+        const std::size_t kept = mPatches.size();
+        for (int row = places.first.row; row <= places.last.row; row++)
+        {
+            for (int column = places.first.column; column <= places.last.column; column++)
+            {
+                addPatch(mLowest, { column, row }, mCorners, width);
             }
         }
-        CORE_ASSERT(mPatches.size() <= (std::size_t)(across * down));
+        shadePatches(kept, shadeAt);
+    }
+
+    // The patches between two corners, of those there are
+    Grass::Places Grass::findPlaces(Vector2 lowest, Vector2 highest) const
+    {
+        const auto find = [](float away, int count) { return std::clamp((int)std::floor(away / PATCH), 0, std::max(count - 1, 0)); };
+        CORE_ASSERT(highest.x >= lowest.x && highest.y >= lowest.y);
+        CORE_ASSERT(mPlanted.column >= 0 && mPlanted.row >= 0);
+        return { { find(lowest.x - mLowest.x, mPlanted.column), find(lowest.y - mLowest.y, mPlanted.row) }, { find(highest.x - mLowest.x, mPlanted.column), find(highest.y - mLowest.y, mPlanted.row) } };
+    }
+
+    // Works out how steep it is, up to one square further, as that depends on what's beside each corner
+    void Grass::leanCorners(const Places& corners, int width, int length)
+    {
+        constexpr float STEP = PATCH / (float)SQUARES;
+        const auto heightAt = [this, width](int x, int z) { return mCorners[(std::size_t)z * (std::size_t)width + (std::size_t)x].x; };
+        for (int row = std::max(corners.first.row - 1, 0); row <= std::min(corners.last.row + 1, length - 1); row++)
+        {
+            for (int column = std::max(corners.first.column - 1, 0); column <= std::min(corners.last.column + 1, width - 1); column++)
+            {
+                const Place low = { std::max(column - 1, 0), std::max(row - 1, 0) };
+                const Place high = { std::min(column + 1, width - 1), std::min(row + 1, length - 1) };
+                Vector4& corner = mCorners[(std::size_t)row * (std::size_t)width + (std::size_t)column];
+                corner.z = (heightAt(high.column, row) - heightAt(low.column, row)) / ((float)(high.column - low.column) * STEP);
+                corner.w = (heightAt(column, high.row) - heightAt(column, low.row)) / ((float)(high.row - low.row) * STEP);
+            }
+        }
+        CORE_ASSERT(width > 1 && length > 1);
+        CORE_ASSERT(corners.last.column < width && corners.last.row < length);
+    }
+
+    void Grass::shadePatches(std::size_t first, const std::function<Color(float, float)>& shadeAt)
+    {
+        CORE_ASSERT(first <= mPatches.size());
+        parallelFor((int)(mPatches.size() - first), [this, first, &shadeAt](int from, int end)
+        {
+            for (std::size_t i = first + (std::size_t)from; i < first + (std::size_t)end; i++)
+            {
+                for (int air = 0; air < AIRS; air++)
+                {
+                    const Vector2 at = getAirPlace(mPatches[i].corner, air);
+                    const Color shade = shadeAt ? shadeAt(at.x, at.y) : WHITE;
+                    mPatches[i].shades[(std::size_t)air] = ColorNormalize(shade);
+                }
+            }
+        }, 64);
     }
 
     void Grass::addPatch(Vector2 lowest, Place place, std::span<const Vector4> ground, int width)
@@ -689,27 +750,53 @@ namespace engine
     Image Grass::makeFarPicture() const
     {
         const Vector3 usual = getFieldColor(1.0f, 0.0f);
-        const int across = std::max(mPlanted.column, 1) * SQUARES;
-        const int down = std::max(mPlanted.row, 1) * SQUARES;
-        Image image(across, down, ColorFromNormalized({ usual.x, usual.y, usual.z, 1.0f }));
-        std::span<Color> pixels = image.getPixels();
-        const float dryness = std::clamp(settings.dryness, 0.0f, 1.0f);
-        for (const Patch& patch : mPatches)
-        {
-            const Vector2 first = (patch.corner - mLowest) * ((float)SQUARES / PATCH);
-            for (int square = 0; square < SQUARES * SQUARES; square++)
-            {
-                const Vector2 in = { (float)(square % SQUARES), (float)std::div(square, SQUARES).quot };
-                const std::size_t corner = (std::size_t)getFirstCorner(square);
-                const float grown = 0.25f * (patch.ground[corner].y + patch.ground[corner + 1].y + patch.ground[corner + SQUARES + 1].y + patch.ground[corner + SQUARES + 2].y);
-                const Vector2 middle = patch.corner + (in + Vector2{ 0.5f, 0.5f }) * (PATCH / (float)SQUARES);
-                const Vector3 color = getFieldColor(grown, getDryness({ middle.x, 0.0f, middle.y }, dryness));
-                const std::size_t pixel = (std::size_t)std::lround(first.y + in.y) * (std::size_t)across + (std::size_t)std::lround(first.x + in.x);
-                pixels[pixel] = ColorFromNormalized({ color.x, color.y, color.z, 1.0f });
-            }
-        }
-        CORE_ASSERT(pixels.size() == (std::size_t)across * (std::size_t)down);
+        Image image(std::max(mPlanted.column, 1) * SQUARES, std::max(mPlanted.row, 1) * SQUARES, ColorFromNormalized({ usual.x, usual.y, usual.z, 1.0f }));
+        const Vector2 size = { (float)mPlanted.column * PATCH, (float)mPlanted.row * PATCH };
+        repaintFarPicture(image, mLowest, mLowest + size);
+        CORE_ASSERT(!image.isEmpty());
         return image;
+    }
+
+    void Grass::repaintFarPicture(Image& picture, Vector2 lowest, Vector2 highest) const
+    {
+        const Vector3 usual = getFieldColor(1.0f, 0.0f);
+        const Color bare = ColorFromNormalized({ usual.x, usual.y, usual.z, 1.0f });
+        const int across = std::max(mPlanted.column, 1) * SQUARES;
+        const int width = mPlanted.column * SQUARES + 1;
+        const Places places = findPlaces(lowest, highest);
+        const float dryness = std::clamp(settings.dryness, 0.0f, 1.0f);
+        const std::span<Color> pixels = picture.getPixels();
+        if (!CORE_ASSERT(pixels.size() == (std::size_t)across * (std::size_t)std::max(mPlanted.row, 1) * SQUARES) || mCorners.empty())
+        {
+            return;
+        }
+        const int count = places.last.column - places.first.column + 1; // Of patches in a row
+        const auto isBare = [this, width](Place first)
+        {
+            bool isAll = true;
+            for (int i = 0; i < CORNERS; i++)
+            {
+                const std::div_t at = std::div(i, SQUARES + 1);
+                isAll = isAll && mCorners[(std::size_t)(first.row + at.quot) * (std::size_t)width + (std::size_t)(first.column + at.rem)].y <= 0.0f;
+            }
+            return isAll;
+        };
+        parallelFor(count * (places.last.row - places.first.row + 1), [this, &pixels, &places, &isBare, bare, count, across, width, dryness](int from, int end)
+        {
+            for (int i = from * SQUARES * SQUARES; i < end * SQUARES * SQUARES; i++)
+            {
+                const std::div_t patch = std::div(std::div(i, SQUARES * SQUARES).quot, count);
+                const std::div_t in = std::div(i % (SQUARES * SQUARES), SQUARES);
+                const Place first = { (places.first.column + patch.rem) * SQUARES, (places.first.row + patch.quot) * SQUARES };
+                const Place place = { first.column + in.rem, first.row + in.quot };
+                const std::size_t corner = (std::size_t)place.row * (std::size_t)width + (std::size_t)place.column;
+                const float grown = 0.25f * (mCorners[corner].y + mCorners[corner + 1].y + mCorners[corner + (std::size_t)width].y + mCorners[corner + (std::size_t)width + 1].y);
+                const Vector2 middle = mLowest + Vector2{ (float)place.column + 0.5f, (float)place.row + 0.5f } * (PATCH / (float)SQUARES);
+                const Vector3 color = getFieldColor(grown, getDryness({ middle.x, 0.0f, middle.y }, dryness));
+                pixels[(std::size_t)place.row * (std::size_t)across + (std::size_t)place.column] = isBare(first) ? bare : ColorFromNormalized({ color.x, color.y, color.z, 1.0f });
+            }
+        }, 64);
+        CORE_ASSERT(count > 0);
     }
 
     Surface Grass::getFarSurface() const

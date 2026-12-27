@@ -1,5 +1,5 @@
-// Made from grass.vert.hlsl by tools/build_shaders.py; edit that file instead. 87661da6ecd27198
-float _164;
+// Made from grass.vert.hlsl by tools/build_shaders.py; edit that file instead. bfb46713e0c85c03
+float _166;
 
 uniform mat4 mvp;
 uniform mat4 matModel;
@@ -32,583 +32,584 @@ out vec2 pass_TEXCOORD5;
 
 void main()
 {
-    vec3 _1784;
-    vec2 _1785;
-    vec4 _1786;
-    vec3 _1787;
-    vec4 _1788;
-    vec2 _1789;
-    vec4 _1790;
+    vec3 _1790;
+    vec2 _1791;
+    vec4 _1792;
+    vec3 _1793;
+    vec4 _1794;
+    vec2 _1795;
+    vec4 _1796;
     do
     {
         if (grassArea.y > 1.5)
         {
-            vec4 _191;
+            vec4 _193;
             if (vertexTexCoord.z < 1.5)
             {
-                bvec4 _186 = bvec4(vertexTexCoord.z < 0.5);
-                _191 = vec4(_186.x ? instanceTransform.x : inputInstance1.x, _186.y ? instanceTransform.y : inputInstance1.y, _186.z ? instanceTransform.z : inputInstance1.z, _186.w ? instanceTransform.w : inputInstance1.w);
+                bvec4 _188 = bvec4(vertexTexCoord.z < 0.5);
+                _193 = vec4(_188.x ? instanceTransform.x : inputInstance1.x, _188.y ? instanceTransform.y : inputInstance1.y, _188.z ? instanceTransform.z : inputInstance1.z, _188.w ? instanceTransform.w : inputInstance1.w);
             }
             else
             {
-                bvec4 _189 = bvec4(vertexTexCoord.z < 2.5);
-                _191 = vec4(_189.x ? inputInstance2.x : inputInstance3.x, _189.y ? inputInstance2.y : inputInstance3.y, _189.z ? inputInstance2.z : inputInstance3.z, _189.w ? inputInstance2.w : inputInstance3.w);
+                bvec4 _191 = bvec4(vertexTexCoord.z < 2.5);
+                _193 = vec4(_191.x ? inputInstance2.x : inputInstance3.x, _191.y ? inputInstance2.y : inputInstance3.y, _191.z ? inputInstance2.z : inputInstance3.z, _191.w ? inputInstance2.w : inputInstance3.w);
             }
-            vec2 _193 = floor(_191.xy);
-            uint _209;
+            vec2 _195 = floor(_193.xy);
+            uint _211;
             if (grassArea.z > 0.5)
             {
-                _209 = uint((_193.y * 4.0) + _193.x);
+                _211 = uint((_195.y * 4.0) + _195.x);
             }
             else
             {
-                _209 = uint(grassArea.x);
+                _211 = uint(grassArea.x);
             }
-            uint _216 = ((floatBitsToUint(grassPatch.z) + (_209 * 7919u)) * 747796405u) + 2891336453u;
-            uint _222 = ((_216 >> (((_216 >> 28u) + 4u) & 31u)) ^ _216) * 277803737u;
-            uint _226 = (((_222 >> 22u) ^ _222) * 747796405u) + 2891336453u;
-            uint _232 = ((_226 >> (((_226 >> 28u) + 4u) & 31u)) ^ _226) * 277803737u;
-            uint _234 = (_232 >> 22u) ^ _232;
-            uint _239 = (_234 * 747796405u) + 2891336453u;
-            uint _245 = ((_239 >> (((_239 >> 28u) + 4u) & 31u)) ^ _239) * 277803737u;
-            uint _247 = (_245 >> 22u) ^ _245;
-            uint _253 = (_247 * 747796405u) + 2891336453u;
-            uint _259 = ((_253 >> (((_253 >> 28u) + 4u) & 31u)) ^ _253) * 277803737u;
-            uint _261 = (_259 >> 22u) ^ _259;
-            vec2 _263 = fract((_191.xy - _193) + vec2(float(_234 >> 8u) * 5.9604644775390625e-08, float(_247 >> 8u) * 5.9604644775390625e-08));
-            vec2 _270;
-            if ((_261 & 1u) != 0u)
+            uint _218 = ((floatBitsToUint(grassPatch.z) + (_211 * 7919u)) * 747796405u) + 2891336453u;
+            uint _224 = ((_218 >> (((_218 >> 28u) + 4u) & 31u)) ^ _218) * 277803737u;
+            uint _228 = (((_224 >> 22u) ^ _224) * 747796405u) + 2891336453u;
+            uint _234 = ((_228 >> (((_228 >> 28u) + 4u) & 31u)) ^ _228) * 277803737u;
+            uint _236 = (_234 >> 22u) ^ _234;
+            uint _241 = (_236 * 747796405u) + 2891336453u;
+            uint _247 = ((_241 >> (((_241 >> 28u) + 4u) & 31u)) ^ _241) * 277803737u;
+            uint _249 = (_247 >> 22u) ^ _247;
+            uint _255 = (_249 * 747796405u) + 2891336453u;
+            uint _261 = ((_255 >> (((_255 >> 28u) + 4u) & 31u)) ^ _255) * 277803737u;
+            uint _263 = (_261 >> 22u) ^ _261;
+            vec2 _265 = fract((_193.xy - _195) + vec2(float(_236 >> 8u) * 5.9604644775390625e-08, float(_249 >> 8u) * 5.9604644775390625e-08));
+            vec2 _272;
+            if ((_263 & 1u) != 0u)
             {
-                _270 = vec2(1.0) - _263;
+                _272 = vec2(1.0) - _265;
             }
             else
             {
-                _270 = _263;
+                _272 = _265;
             }
-            vec2 _277;
-            if ((_261 & 2u) != 0u)
+            vec2 _279;
+            if ((_263 & 2u) != 0u)
             {
-                _277 = _270.yx;
+                _279 = _272.yx;
             }
             else
             {
-                _277 = _270;
+                _279 = _272;
             }
-            float _286;
-            if ((_261 & 4u) != 0u)
+            float _288;
+            if ((_263 & 4u) != 0u)
             {
-                _286 = 1.0 - _277.x;
+                _288 = 1.0 - _279.x;
             }
             else
             {
-                _286 = _277.x;
+                _288 = _279.x;
             }
-            vec2 _287 = _277;
-            _287.x = _286;
-            vec2 _293 = vec2(float(_209 % 4u), float(_209 / 4u)) + _287;
-            vec2 _294 = clamp(_293, vec2(0.0), vec2(3.999000072479248046875));
-            ivec2 _295 = ivec2(_294);
-            vec2 _297 = _294 - vec2(_295);
-            int _301 = (_295.y * 5) + _295.x;
-            vec4 _308 = vec4(_297.x);
-            vec4 _319 = mix(mix(grassGround[_301], grassGround[_301 + 1], _308), mix(grassGround[_301 + 5], grassGround[_301 + 6], _308), vec4(_297.y));
-            ivec2 _320 = _295 / ivec2(2);
-            vec2 _323 = (_294 * 0.5) - vec2(_320);
-            int _327 = (_320.y * 3) + _320.x;
-            vec3 _336 = vec3(_323.x);
-            float _350 = _319.x;
-            float _359 = floor(_191.z);
-            float _364 = grassPatch.x + _293.x;
-            float _368 = grassPatch.y + _293.y;
-            vec3 _369 = vec3(_364, _350, _368);
-            vec3 _373 = grassEye.xyz - _369;
-            float _376 = max(length(_373.xz), 0.001000000047497451305389404296875);
-            float _379 = max(_373.y, 0.0) / _376;
-            float _387 = clamp(_379 * grassShape.z, grassReach.y, grassReach.z);
-            float _401 = (clamp((_387 - _359) / ((0.4000000059604644775390625 * _387) + 1.0), 0.0, 1.0) * (1.0 - smoothstep(0.699999988079071044921875, 1.60000002384185791015625, _379))) * (1.0 - smoothstep(0.60000002384185791015625, 1.0, _376 / grassReach.x));
-            float _413 = (grassShape.x * (0.85000002384185791015625 + (0.3499999940395355224609375 * fract(_191.w * 5.30000019073486328125)))) * _401;
-            vec2 _432 = mix(mix(grassAir[_327].xyz, grassAir[_327 + 1].xyz, _336), mix(grassAir[_327 + 3].xyz, grassAir[_327 + 4].xyz, _336), vec3(_323.y)).xy * ((((1.0 + (0.300000011920928955078125 * sin((grassTip.w * (5.0 + (4.0 * fract(_191.w * 3.7000000476837158203125)))) + dot((matModel * vec4(_364, _350, _368, 1.0)).xz, vec2(3.099999904632568359375, 2.2999999523162841796875))))) * 0.0900000035762786865234375) * grassShape.w) * _413);
-            float _435 = _413 * _413;
-            vec2 _440 = _432 * inversesqrt(1.0 + ((1.2999999523162841796875 * dot(_432, _432)) / max(_435, 9.9999999392252902907785028219223e-09)));
-            float _451 = ((_191.z - _359) + (grassPatch.w * float(_209))) * 6.283185482025146484375;
-            float _452 = sin(_451);
-            float _453 = cos(_451);
-            vec3 _456 = _369;
-            _456.y = _350 - 0.0030000000260770320892333984375;
-            vec3 _476 = (_456 + (vec3(_452, 0.0, _453) * (((vertexTexCoord.x * 0.5) * grassShape.y) * min(4.0 * _401, 1.0)))) + vec3((_440.x * vertexTexCoord.y) * vertexTexCoord.y, sqrt(max(_435 - dot(_440, _440), 0.0)) * vertexTexCoord.y, (_440.y * vertexTexCoord.y) * vertexTexCoord.y);
-            vec3 _478 = vec3(_453, 0.0, -_452);
-            vec3 _485;
-            if (dot(_478, _373) < 0.0)
+            vec2 _289 = _279;
+            _289.x = _288;
+            vec2 _295 = vec2(float(_211 % 4u), float(_211 / 4u)) + _289;
+            vec2 _296 = clamp(_295, vec2(0.0), vec2(3.999000072479248046875));
+            ivec2 _297 = ivec2(_296);
+            vec2 _299 = _296 - vec2(_297);
+            int _303 = (_297.y * 5) + _297.x;
+            vec4 _310 = vec4(_299.x);
+            vec4 _321 = mix(mix(grassGround[_303], grassGround[_303 + 1], _310), mix(grassGround[_303 + 5], grassGround[_303 + 6], _310), vec4(_299.y));
+            ivec2 _322 = _297 / ivec2(2);
+            vec2 _325 = (_296 * 0.5) - vec2(_322);
+            int _329 = (_322.y * 3) + _322.x;
+            vec3 _338 = vec3(_325.x);
+            float _352 = _321.x;
+            float _361 = floor(_193.z);
+            float _366 = grassPatch.x + _295.x;
+            float _370 = grassPatch.y + _295.y;
+            vec3 _371 = vec3(_366, _352, _370);
+            vec3 _375 = grassEye.xyz - _371;
+            float _378 = max(length(_375.xz), 0.001000000047497451305389404296875);
+            float _381 = max(_375.y, 0.0) / _378;
+            float _389 = clamp(_381 * grassShape.z, grassReach.y, grassReach.z);
+            float _403 = (clamp((_389 - _361) / ((0.4000000059604644775390625 * _389) + 1.0), 0.0, 1.0) * (1.0 - smoothstep(0.699999988079071044921875, 1.60000002384185791015625, _381))) * (1.0 - smoothstep(0.60000002384185791015625, 1.0, _378 / grassReach.x));
+            float _415 = (grassShape.x * (0.85000002384185791015625 + (0.3499999940395355224609375 * fract(_193.w * 5.30000019073486328125)))) * _403;
+            vec2 _434 = mix(mix(grassAir[_329].xyz, grassAir[_329 + 1].xyz, _338), mix(grassAir[_329 + 3].xyz, grassAir[_329 + 4].xyz, _338), vec3(_325.y)).xy * ((((1.0 + (0.300000011920928955078125 * sin((grassTip.w * (5.0 + (4.0 * fract(_193.w * 3.7000000476837158203125)))) + dot((matModel * vec4(_366, _352, _370, 1.0)).xz, vec2(3.099999904632568359375, 2.2999999523162841796875))))) * 0.0900000035762786865234375) * grassShape.w) * _415);
+            float _437 = _415 * _415;
+            vec2 _442 = _434 * inversesqrt(1.0 + ((1.2999999523162841796875 * dot(_434, _434)) / max(_437, 9.9999999392252902907785028219223e-09)));
+            float _453 = ((_193.z - _361) + (grassPatch.w * float(_211))) * 6.283185482025146484375;
+            float _454 = sin(_453);
+            float _455 = cos(_453);
+            vec3 _458 = _371;
+            _458.y = _352 - 0.0030000000260770320892333984375;
+            vec3 _478 = (_458 + (vec3(_454, 0.0, _455) * (((vertexTexCoord.x * 0.5) * grassShape.y) * min(4.0 * _403, 1.0)))) + vec3((_442.x * vertexTexCoord.y) * vertexTexCoord.y, sqrt(max(_437 - dot(_442, _442), 0.0)) * vertexTexCoord.y, (_442.y * vertexTexCoord.y) * vertexTexCoord.y);
+            vec3 _480 = vec3(_455, 0.0, -_454);
+            vec3 _487;
+            if (dot(_480, _375) < 0.0)
             {
-                _485 = -_478;
+                _487 = -_480;
             }
             else
             {
-                _485 = _478;
+                _487 = _480;
             }
-            float _504;
-            if (fract(_191.w * 17.299999237060546875) > 0.5)
+            float _506;
+            if (fract(_193.w * 17.299999237060546875) > 0.5)
             {
-                _504 = vertexTexCoord.x;
+                _506 = vertexTexCoord.x;
             }
             else
             {
-                _504 = -vertexTexCoord.x;
+                _506 = -vertexTexCoord.x;
             }
-            vec4 _518 = vec4(_476, 1.0);
-            vec4 _519 = matModel * _518;
-            vec4 _538 = mvp * _518;
-            vec3 _539 = grassEye.xyz - _476;
-            vec4 _551 = mvp * vec4(_476 + (_539 * min((0.699999988079071044921875 * grassShape.x) / max(length(_539), 0.001000000047497451305389404296875), 0.5)), 1.0);
-            _538.z = (_551.z / max(_551.w, 0.001000000047497451305389404296875)) * _538.w;
-            _1784 = _519.xyz;
-            _1785 = vec2(((floor(_191.w * 4.0) + 0.5) + (0.5 * _504)) * 0.25, 1.0 - vertexTexCoord.y);
-            _1786 = vec4(mix(vec3(0.949999988079071044921875, 0.89999997615814208984375, 0.9700000286102294921875), vec3(0.86000001430511474609375, 0.7799999713897705078125, 0.939999997615814208984375), vec3(smoothstep(2.0, 8.0, _376))) * (grassReach.w * (0.89999997615814208984375 + (0.20000000298023223876953125 * fract(_191.w * 11.8999996185302734375)))), 1.0);
-            _1787 = mat3(matModel[0].xyz, matModel[1].xyz, matModel[2].xyz) * normalize(mix(_485, normalize(vec3(-_319.z, 1.0, -_319.w)), vec3(0.949999988079071044921875)));
-            _1788 = lightViewProj * _519;
-            _1789 = vec2(0.0);
-            _1790 = _538;
+            vec4 _520 = vec4(_478, 1.0);
+            vec4 _521 = matModel * _520;
+            vec4 _540 = mvp * _520;
+            vec3 _541 = grassEye.xyz - _478;
+            vec4 _553 = mvp * vec4(_478 + (_541 * min((0.699999988079071044921875 * grassShape.x) / max(length(_541), 0.001000000047497451305389404296875), 0.5)), 1.0);
+            _540.z = (_553.z / max(_553.w, 0.001000000047497451305389404296875)) * _540.w;
+            _1790 = _521.xyz;
+            _1791 = vec2(((floor(_193.w * 4.0) + 0.5) + (0.5 * _506)) * 0.25, 1.0 - vertexTexCoord.y);
+            _1792 = vec4(mix(vec3(0.949999988079071044921875, 0.89999997615814208984375, 0.9700000286102294921875), vec3(0.86000001430511474609375, 0.7799999713897705078125, 0.939999997615814208984375), vec3(smoothstep(2.0, 8.0, _378))) * (grassReach.w * (0.89999997615814208984375 + (0.20000000298023223876953125 * fract(_193.w * 11.8999996185302734375)))), 1.0);
+            _1793 = mat3(matModel[0].xyz, matModel[1].xyz, matModel[2].xyz) * normalize(mix(_487, normalize(vec3(-_321.z, 1.0, -_321.w)), vec3(0.949999988079071044921875)));
+            _1794 = lightViewProj * _521;
+            _1795 = vec2(0.0);
+            _1796 = _540;
             break;
         }
         if (grassArea.w > 0.5)
         {
-            vec2 _565 = clamp(vertexTexCoord.xy, vec2(0.0), vec2(3.999000072479248046875));
-            ivec2 _566 = ivec2(_565);
-            vec2 _568 = _565 - vec2(_566);
-            int _572 = (_566.y * 5) + _566.x;
-            vec4 _579 = vec4(_568.x);
-            vec4 _590 = mix(mix(grassGround[_572], grassGround[_572 + 1], _579), mix(grassGround[_572 + 5], grassGround[_572 + 6], _579), vec4(_568.y));
-            ivec2 _591 = _566 / ivec2(2);
-            vec2 _594 = (_565 * 0.5) - vec2(_591);
-            int _598 = (_591.y * 3) + _591.x;
-            vec3 _607 = vec3(_594.x);
-            float _621 = _590.x;
-            float _622 = _590.y;
-            float _633 = grassPatch.x + vertexTexCoord.x;
-            float _637 = grassPatch.y + vertexTexCoord.y;
-            float _644 = max(length(vec3(_633, _621, _637) - grassEye.xyz), 0.001000000047497451305389404296875);
-            float _647 = _621 + (0.006000000052154064178466796875 + (0.0003000000142492353916168212890625 * _644));
-            float _653 = clamp(0.100000001490116119384765625 / max(grassShape.x * _622, 9.9999997473787516355514526367188e-05), 0.5, 2.0);
-            float _666 = min(1.0, ((_653 * grassReach.x) * grassReach.x) / (_644 * _644)) * min(1.0, grassLook.x * max(_653, 1.0));
-            float _671 = _644 / grassReach.y;
-            float _685;
+            vec2 _567 = clamp(vertexTexCoord.xy, vec2(0.0), vec2(3.999000072479248046875));
+            ivec2 _568 = ivec2(_567);
+            vec2 _570 = _567 - vec2(_568);
+            int _574 = (_568.y * 5) + _568.x;
+            vec4 _581 = vec4(_570.x);
+            vec4 _592 = mix(mix(grassGround[_574], grassGround[_574 + 1], _581), mix(grassGround[_574 + 5], grassGround[_574 + 6], _581), vec4(_570.y));
+            ivec2 _593 = _568 / ivec2(2);
+            vec2 _596 = (_567 * 0.5) - vec2(_593);
+            int _600 = (_593.y * 3) + _593.x;
+            vec3 _609 = vec3(_596.x);
+            float _623 = _592.x;
+            float _624 = _592.y;
+            float _635 = grassPatch.x + vertexTexCoord.x;
+            float _639 = grassPatch.y + vertexTexCoord.y;
+            float _646 = max(length(vec3(_635, _623, _639) - grassEye.xyz), 0.001000000047497451305389404296875);
+            float _651 = grassShape.x * _624;
+            float _656 = _623 + ((0.006000000052154064178466796875 + (0.0003000000142492353916168212890625 * _646)) * mix(-2.0, 1.0, clamp(_651 * 50.0, 0.0, 1.0)));
+            float _659 = clamp(0.100000001490116119384765625 / max(_651, 9.9999997473787516355514526367188e-05), 0.5, 2.0);
+            float _672 = min(1.0, ((_659 * grassReach.x) * grassReach.x) / (_646 * _646)) * min(1.0, grassLook.x * max(_659, 1.0));
+            float _677 = _646 / grassReach.y;
+            float _691;
             if (grassLook.z > 0.0)
             {
-                _685 = grassLook.w;
+                _691 = grassLook.w;
             }
             else
             {
-                _685 = grassLook.y;
+                _691 = grassLook.y;
             }
-            vec4 _692 = vec4(_633, _647, _637, 1.0);
-            vec4 _695 = matModel * _692;
-            vec2 _696 = _695.xz;
-            float _697 = smoothstep(0.4000000059604644775390625, 1.0, _671);
-            vec2 _698 = _696 * vec2(2.857142925262451171875);
-            vec2 _699 = floor(_698);
-            vec2 _701 = smoothstep(vec2(0.0), vec2(1.0), _698 - _699);
-            ivec2 _702 = ivec2(_699);
-            int _703 = _702.x;
-            uint _705 = uint(_703) * 73856093u;
-            int _706 = _702.y;
-            uint _708 = uint(_706) * 19349663u;
-            uint _711 = ((_705 ^ _708) * 747796405u) + 2891336453u;
-            uint _717 = ((_711 >> (((_711 >> 28u) + 4u) & 31u)) ^ _711) * 277803737u;
-            uint _719 = (_717 >> 22u) ^ _717;
-            uint _722 = uint(_703 + 1) * 73856093u;
-            uint _725 = ((_722 ^ _708) * 747796405u) + 2891336453u;
-            uint _731 = ((_725 >> (((_725 >> 28u) + 4u) & 31u)) ^ _725) * 277803737u;
-            uint _733 = (_731 >> 22u) ^ _731;
-            uint _736 = uint(_706 + 1) * 19349663u;
-            uint _739 = ((_705 ^ _736) * 747796405u) + 2891336453u;
-            uint _745 = ((_739 >> (((_739 >> 28u) + 4u) & 31u)) ^ _739) * 277803737u;
-            uint _747 = (_745 >> 22u) ^ _745;
-            uint _750 = ((_722 ^ _736) * 747796405u) + 2891336453u;
-            uint _756 = ((_750 >> (((_750 >> 28u) + 4u) & 31u)) ^ _750) * 277803737u;
-            uint _758 = (_756 >> 22u) ^ _756;
-            vec3 _784 = vec3(_701.x);
-            vec3 _792 = mix(mix(mix(vec3(float(_719 & 1023u), float((_719 >> 10u) & 1023u), _164), vec3(float(_733 & 1023u), float((_733 >> 10u) & 1023u), _164), _784), mix(vec3(float(_747 & 1023u), float((_747 >> 10u) & 1023u), _164), vec3(float(_758 & 1023u), float((_758 >> 10u) & 1023u), _164), _784), vec3(_701.y)) * vec3(0.000977517105638980865478515625), vec3(0.5), vec3(_697));
-            float _804 = grassRoot.w * ((0.5 * _792.y) - 0.25);
-            float _825 = ((-0.5) * grassReach.w) * _622;
-            vec3 _846 = mix((mix((mix(grassRoot.xyz, grassTip.xyz, vec3(0.60000002384185791015625)) * (1.0 + (grassRoot.w * ((0.5 * _792.x) - 0.25)))) * vec3(1.0 + _804, 1.0, 1.0 - _804), grassDry.xyz * 0.87999999523162841796875, vec3(mix(mix(grassAir[_598].xyz, grassAir[_598 + 1].xyz, _607), mix(grassAir[_598 + 3].xyz, grassAir[_598 + 4].xyz, _607), vec3(_594.y)).z)) * exp(_825 * 0.39999997615814208984375)) * mix(mix(grassFar.x, grassFar.y, smoothstep(0.0, 0.7200000286102294921875, (grassEye.y - _647) / _644)), grassFar.w, _697), grassRoot.xyz * exp(_825), vec3(clamp((_666 * (1.0 - smoothstep(0.300000011920928955078125, 1.0, _671))) * min(1.0 / max(_666, 9.9999999747524270787835121154785e-07), _685), 0.0, 1.0) * grassFar.z));
-            vec2 _848 = clamp(vertexTexCoord.xy * 0.5, vec2(0.0), vec2(1.99899995326995849609375));
-            ivec2 _849 = ivec2(_848);
-            vec2 _851 = _848 - vec2(_849);
-            int _855 = (_849.y * 3) + _849.x;
-            vec3 _864 = vec3(_851.x);
-            vec3 _878 = _846 * mix(mix(grassShade[_855].xyz, grassShade[_855 + 1].xyz, _864), mix(grassShade[_855 + 3].xyz, grassShade[_855 + 4].xyz, _864), vec3(_851.y));
-            vec4 _883 = vec4(_878, 1.0);
-            _883.w = 1.0 - _697;
-            _1784 = _695.xyz;
-            _1785 = _696;
-            _1786 = _883;
-            _1787 = mat3(matModel[0].xyz, matModel[1].xyz, matModel[2].xyz) * normalize(vec3(-_590.z, 1.0, -_590.w));
-            _1788 = lightViewProj * _695;
-            _1789 = vec2(0.0);
-            _1790 = mvp * _692;
+            vec4 _698 = vec4(_635, _656, _639, 1.0);
+            vec4 _701 = matModel * _698;
+            vec2 _702 = _701.xz;
+            float _703 = smoothstep(0.4000000059604644775390625, 1.0, _677);
+            vec2 _704 = _702 * vec2(2.857142925262451171875);
+            vec2 _705 = floor(_704);
+            vec2 _707 = smoothstep(vec2(0.0), vec2(1.0), _704 - _705);
+            ivec2 _708 = ivec2(_705);
+            int _709 = _708.x;
+            uint _711 = uint(_709) * 73856093u;
+            int _712 = _708.y;
+            uint _714 = uint(_712) * 19349663u;
+            uint _717 = ((_711 ^ _714) * 747796405u) + 2891336453u;
+            uint _723 = ((_717 >> (((_717 >> 28u) + 4u) & 31u)) ^ _717) * 277803737u;
+            uint _725 = (_723 >> 22u) ^ _723;
+            uint _728 = uint(_709 + 1) * 73856093u;
+            uint _731 = ((_728 ^ _714) * 747796405u) + 2891336453u;
+            uint _737 = ((_731 >> (((_731 >> 28u) + 4u) & 31u)) ^ _731) * 277803737u;
+            uint _739 = (_737 >> 22u) ^ _737;
+            uint _742 = uint(_712 + 1) * 19349663u;
+            uint _745 = ((_711 ^ _742) * 747796405u) + 2891336453u;
+            uint _751 = ((_745 >> (((_745 >> 28u) + 4u) & 31u)) ^ _745) * 277803737u;
+            uint _753 = (_751 >> 22u) ^ _751;
+            uint _756 = ((_728 ^ _742) * 747796405u) + 2891336453u;
+            uint _762 = ((_756 >> (((_756 >> 28u) + 4u) & 31u)) ^ _756) * 277803737u;
+            uint _764 = (_762 >> 22u) ^ _762;
+            vec3 _790 = vec3(_707.x);
+            vec3 _798 = mix(mix(mix(vec3(float(_725 & 1023u), float((_725 >> 10u) & 1023u), _166), vec3(float(_739 & 1023u), float((_739 >> 10u) & 1023u), _166), _790), mix(vec3(float(_753 & 1023u), float((_753 >> 10u) & 1023u), _166), vec3(float(_764 & 1023u), float((_764 >> 10u) & 1023u), _166), _790), vec3(_707.y)) * vec3(0.000977517105638980865478515625), vec3(0.5), vec3(_703));
+            float _810 = grassRoot.w * ((0.5 * _798.y) - 0.25);
+            float _831 = ((-0.5) * grassReach.w) * _624;
+            vec3 _852 = mix((mix((mix(grassRoot.xyz, grassTip.xyz, vec3(0.60000002384185791015625)) * (1.0 + (grassRoot.w * ((0.5 * _798.x) - 0.25)))) * vec3(1.0 + _810, 1.0, 1.0 - _810), grassDry.xyz * 0.87999999523162841796875, vec3(mix(mix(grassAir[_600].xyz, grassAir[_600 + 1].xyz, _609), mix(grassAir[_600 + 3].xyz, grassAir[_600 + 4].xyz, _609), vec3(_596.y)).z)) * exp(_831 * 0.39999997615814208984375)) * mix(mix(grassFar.x, grassFar.y, smoothstep(0.0, 0.7200000286102294921875, (grassEye.y - _656) / _646)), grassFar.w, _703), grassRoot.xyz * exp(_831), vec3(clamp((_672 * (1.0 - smoothstep(0.300000011920928955078125, 1.0, _677))) * min(1.0 / max(_672, 9.9999999747524270787835121154785e-07), _691), 0.0, 1.0) * grassFar.z));
+            vec2 _854 = clamp(vertexTexCoord.xy * 0.5, vec2(0.0), vec2(1.99899995326995849609375));
+            ivec2 _855 = ivec2(_854);
+            vec2 _857 = _854 - vec2(_855);
+            int _861 = (_855.y * 3) + _855.x;
+            vec3 _870 = vec3(_857.x);
+            vec3 _884 = _852 * mix(mix(grassShade[_861].xyz, grassShade[_861 + 1].xyz, _870), mix(grassShade[_861 + 3].xyz, grassShade[_861 + 4].xyz, _870), vec3(_857.y));
+            vec4 _889 = vec4(_884, 1.0);
+            _889.w = 1.0 - _703;
+            _1790 = _701.xyz;
+            _1791 = _702;
+            _1792 = _889;
+            _1793 = mat3(matModel[0].xyz, matModel[1].xyz, matModel[2].xyz) * normalize(vec3(-_592.z, 1.0, -_592.w));
+            _1794 = lightViewProj * _701;
+            _1795 = vec2(0.0);
+            _1796 = mvp * _698;
             break;
         }
-        vec3 _1777;
-        vec2 _1778;
-        vec4 _1779;
-        vec3 _1780;
-        vec4 _1781;
-        vec2 _1782;
-        vec4 _1783;
+        vec3 _1783;
+        vec2 _1784;
+        vec4 _1785;
+        vec3 _1786;
+        vec4 _1787;
+        vec2 _1788;
+        vec4 _1789;
         do
         {
-            vec4 _913;
+            vec4 _919;
             if (vertexTexCoord.z < 1.5)
             {
-                bvec4 _908 = bvec4(vertexTexCoord.z < 0.5);
-                _913 = vec4(_908.x ? instanceTransform.x : inputInstance1.x, _908.y ? instanceTransform.y : inputInstance1.y, _908.z ? instanceTransform.z : inputInstance1.z, _908.w ? instanceTransform.w : inputInstance1.w);
+                bvec4 _914 = bvec4(vertexTexCoord.z < 0.5);
+                _919 = vec4(_914.x ? instanceTransform.x : inputInstance1.x, _914.y ? instanceTransform.y : inputInstance1.y, _914.z ? instanceTransform.z : inputInstance1.z, _914.w ? instanceTransform.w : inputInstance1.w);
             }
             else
             {
-                bvec4 _911 = bvec4(vertexTexCoord.z < 2.5);
-                _913 = vec4(_911.x ? inputInstance2.x : inputInstance3.x, _911.y ? inputInstance2.y : inputInstance3.y, _911.z ? inputInstance2.z : inputInstance3.z, _911.w ? inputInstance2.w : inputInstance3.w);
+                bvec4 _917 = bvec4(vertexTexCoord.z < 2.5);
+                _919 = vec4(_917.x ? inputInstance2.x : inputInstance3.x, _917.y ? inputInstance2.y : inputInstance3.y, _917.z ? inputInstance2.z : inputInstance3.z, _917.w ? inputInstance2.w : inputInstance3.w);
             }
-            vec2 _915 = floor(_913.xy);
-            uint _931;
+            vec2 _921 = floor(_919.xy);
+            uint _937;
             if (grassArea.z > 0.5)
             {
-                _931 = uint((_915.y * 4.0) + _915.x);
+                _937 = uint((_921.y * 4.0) + _921.x);
             }
             else
             {
-                _931 = uint(grassArea.x);
+                _937 = uint(grassArea.x);
             }
-            uint _938 = ((floatBitsToUint(grassPatch.z) + (_931 * 7919u)) * 747796405u) + 2891336453u;
-            uint _944 = ((_938 >> (((_938 >> 28u) + 4u) & 31u)) ^ _938) * 277803737u;
-            uint _948 = (((_944 >> 22u) ^ _944) * 747796405u) + 2891336453u;
-            uint _954 = ((_948 >> (((_948 >> 28u) + 4u) & 31u)) ^ _948) * 277803737u;
-            uint _956 = (_954 >> 22u) ^ _954;
-            uint _961 = (_956 * 747796405u) + 2891336453u;
-            uint _967 = ((_961 >> (((_961 >> 28u) + 4u) & 31u)) ^ _961) * 277803737u;
-            uint _969 = (_967 >> 22u) ^ _967;
-            uint _975 = (_969 * 747796405u) + 2891336453u;
-            uint _981 = ((_975 >> (((_975 >> 28u) + 4u) & 31u)) ^ _975) * 277803737u;
-            uint _983 = (_981 >> 22u) ^ _981;
-            vec2 _985 = fract((_913.xy - _915) + vec2(float(_956 >> 8u) * 5.9604644775390625e-08, float(_969 >> 8u) * 5.9604644775390625e-08));
-            vec2 _992;
-            if ((_983 & 1u) != 0u)
+            uint _944 = ((floatBitsToUint(grassPatch.z) + (_937 * 7919u)) * 747796405u) + 2891336453u;
+            uint _950 = ((_944 >> (((_944 >> 28u) + 4u) & 31u)) ^ _944) * 277803737u;
+            uint _954 = (((_950 >> 22u) ^ _950) * 747796405u) + 2891336453u;
+            uint _960 = ((_954 >> (((_954 >> 28u) + 4u) & 31u)) ^ _954) * 277803737u;
+            uint _962 = (_960 >> 22u) ^ _960;
+            uint _967 = (_962 * 747796405u) + 2891336453u;
+            uint _973 = ((_967 >> (((_967 >> 28u) + 4u) & 31u)) ^ _967) * 277803737u;
+            uint _975 = (_973 >> 22u) ^ _973;
+            uint _981 = (_975 * 747796405u) + 2891336453u;
+            uint _987 = ((_981 >> (((_981 >> 28u) + 4u) & 31u)) ^ _981) * 277803737u;
+            uint _989 = (_987 >> 22u) ^ _987;
+            vec2 _991 = fract((_919.xy - _921) + vec2(float(_962 >> 8u) * 5.9604644775390625e-08, float(_975 >> 8u) * 5.9604644775390625e-08));
+            vec2 _998;
+            if ((_989 & 1u) != 0u)
             {
-                _992 = vec2(1.0) - _985;
+                _998 = vec2(1.0) - _991;
             }
             else
             {
-                _992 = _985;
+                _998 = _991;
             }
-            vec2 _999;
-            if ((_983 & 2u) != 0u)
+            vec2 _1005;
+            if ((_989 & 2u) != 0u)
             {
-                _999 = _992.yx;
+                _1005 = _998.yx;
             }
             else
             {
-                _999 = _992;
+                _1005 = _998;
             }
-            float _1008;
-            if ((_983 & 4u) != 0u)
+            float _1014;
+            if ((_989 & 4u) != 0u)
             {
-                _1008 = 1.0 - _999.x;
+                _1014 = 1.0 - _1005.x;
             }
             else
             {
-                _1008 = _999.x;
+                _1014 = _1005.x;
             }
-            vec2 _1009 = _999;
-            _1009.x = _1008;
-            vec2 _1015 = vec2(float(_931 % 4u), float(_931 / 4u)) + _1009;
-            vec2 _1016 = clamp(_1015, vec2(0.0), vec2(3.999000072479248046875));
-            ivec2 _1017 = ivec2(_1016);
-            vec2 _1019 = _1016 - vec2(_1017);
-            int _1023 = (_1017.y * 5) + _1017.x;
-            vec4 _1030 = vec4(_1019.x);
-            vec4 _1041 = mix(mix(grassGround[_1023], grassGround[_1023 + 1], _1030), mix(grassGround[_1023 + 5], grassGround[_1023 + 6], _1030), vec4(_1019.y));
-            ivec2 _1042 = _1017 / ivec2(2);
-            vec2 _1045 = (_1016 * 0.5) - vec2(_1042);
-            int _1049 = (_1042.y * 3) + _1042.x;
-            vec3 _1058 = vec3(_1045.x);
-            vec3 _1071 = mix(mix(grassAir[_1049].xyz, grassAir[_1049 + 1].xyz, _1058), mix(grassAir[_1049 + 3].xyz, grassAir[_1049 + 4].xyz, _1058), vec3(_1045.y));
-            float _1072 = _1041.x;
-            float _1073 = _1041.y;
-            vec3 _1079 = normalize(vec3(-_1041.z, 1.0, -_1041.w));
-            float _1081 = _1071.z;
-            float _1083 = floor(_913.z);
-            float _1091 = grassPatch.x + _1015.x;
-            float _1095 = grassPatch.y + _1015.y;
-            vec3 _1096 = vec3(_1091, _1072, _1095);
-            float _1102 = max(length(_1096 - grassEye.xyz), 0.001000000047497451305389404296875);
-            float _1105 = _1072 + ((0.0003000000142492353916168212890625 * _1102) + 0.003999999724328517913818359375);
-            vec3 _1106 = _1096;
-            _1106.y = _1105;
-            float _1109 = grassShape.x * _1073;
-            float _1112 = clamp(0.100000001490116119384765625 / max(_1109, 9.9999997473787516355514526367188e-05), 0.5, 2.0);
-            float _1125 = min(1.0, ((_1112 * grassReach.x) * grassReach.x) / (_1102 * _1102)) * min(1.0, grassLook.x * max(_1112, 1.0));
-            float _1130 = _1102 / grassReach.y;
-            bool _1136 = grassLook.z > 0.0;
-            float _1144;
-            if (_1136)
+            vec2 _1015 = _1005;
+            _1015.x = _1014;
+            vec2 _1021 = vec2(float(_937 % 4u), float(_937 / 4u)) + _1015;
+            vec2 _1022 = clamp(_1021, vec2(0.0), vec2(3.999000072479248046875));
+            ivec2 _1023 = ivec2(_1022);
+            vec2 _1025 = _1022 - vec2(_1023);
+            int _1029 = (_1023.y * 5) + _1023.x;
+            vec4 _1036 = vec4(_1025.x);
+            vec4 _1047 = mix(mix(grassGround[_1029], grassGround[_1029 + 1], _1036), mix(grassGround[_1029 + 5], grassGround[_1029 + 6], _1036), vec4(_1025.y));
+            ivec2 _1048 = _1023 / ivec2(2);
+            vec2 _1051 = (_1022 * 0.5) - vec2(_1048);
+            int _1055 = (_1048.y * 3) + _1048.x;
+            vec3 _1064 = vec3(_1051.x);
+            vec3 _1077 = mix(mix(grassAir[_1055].xyz, grassAir[_1055 + 1].xyz, _1064), mix(grassAir[_1055 + 3].xyz, grassAir[_1055 + 4].xyz, _1064), vec3(_1051.y));
+            float _1078 = _1047.x;
+            float _1079 = _1047.y;
+            vec3 _1085 = normalize(vec3(-_1047.z, 1.0, -_1047.w));
+            float _1087 = _1077.z;
+            float _1089 = floor(_919.z);
+            float _1097 = grassPatch.x + _1021.x;
+            float _1101 = grassPatch.y + _1021.y;
+            vec3 _1102 = vec3(_1097, _1078, _1101);
+            float _1108 = max(length(_1102 - grassEye.xyz), 0.001000000047497451305389404296875);
+            float _1111 = _1078 + ((0.0003000000142492353916168212890625 * _1108) + 0.003999999724328517913818359375);
+            vec3 _1112 = _1102;
+            _1112.y = _1111;
+            float _1115 = grassShape.x * _1079;
+            float _1118 = clamp(0.100000001490116119384765625 / max(_1115, 9.9999997473787516355514526367188e-05), 0.5, 2.0);
+            float _1131 = min(1.0, ((_1118 * grassReach.x) * grassReach.x) / (_1108 * _1108)) * min(1.0, grassLook.x * max(_1118, 1.0));
+            float _1136 = _1108 / grassReach.y;
+            bool _1142 = grassLook.z > 0.0;
+            float _1150;
+            if (_1142)
             {
-                _1144 = grassLook.w;
+                _1150 = grassLook.w;
             }
             else
             {
-                _1144 = grassLook.y;
+                _1150 = grassLook.y;
             }
-            float _1145 = min(1.0 / max(_1125, 9.9999999747524270787835121154785e-07), _1144);
-            float _1148 = (_1125 * (1.0 - smoothstep(0.300000011920928955078125, 1.0, _1130))) * grassReach.z;
-            bool _1149 = grassArea.y > 0.5;
-            float _1157;
+            float _1151 = min(1.0 / max(_1131, 9.9999999747524270787835121154785e-07), _1150);
+            float _1154 = (_1131 * (1.0 - smoothstep(0.300000011920928955078125, 1.0, _1136))) * grassReach.z;
+            bool _1155 = grassArea.y > 0.5;
+            float _1163;
             if (grassArea.y < (-0.5))
             {
-                _1157 = 0.0;
+                _1163 = 0.0;
             }
             else
             {
-                _1157 = smoothstep(4.0 * grassReach.x, 6.0 * grassReach.x, _1102);
+                _1163 = smoothstep(4.0 * grassReach.x, 6.0 * grassReach.x, _1108);
             }
-            float _1162;
-            if (_1149)
+            float _1168;
+            if (_1155)
             {
-                _1162 = _1148 * 0.0625;
-            }
-            else
-            {
-                _1162 = _1148;
-            }
-            float _1172;
-            if (_1149)
-            {
-                _1172 = _1157;
+                _1168 = _1154 * 0.0625;
             }
             else
             {
-                _1172 = 1.0 - _1157;
+                _1168 = _1154;
             }
-            float _1173 = clamp((_1162 - _1083) / ((0.60000002384185791015625 * _1162) + 1.0), 0.0, 1.0) * _1172;
-            if (_1173 <= 0.0)
+            float _1178;
+            if (_1155)
             {
-                _1777 = vec3(0.0);
-                _1778 = vec2(0.0);
-                _1779 = vec4(0.0);
-                _1780 = vec3(0.0);
-                _1781 = vec4(0.0);
-                _1782 = vec2(0.0);
-                _1783 = vec4(0.0, 0.0, 0.0, 1.0);
+                _1178 = _1163;
+            }
+            else
+            {
+                _1178 = 1.0 - _1163;
+            }
+            float _1179 = clamp((_1168 - _1089) / ((0.60000002384185791015625 * _1168) + 1.0), 0.0, 1.0) * _1178;
+            if (_1179 <= 0.0)
+            {
+                _1783 = vec3(0.0);
+                _1784 = vec2(0.0);
+                _1785 = vec4(0.0);
+                _1786 = vec3(0.0);
+                _1787 = vec4(0.0);
+                _1788 = vec2(0.0);
+                _1789 = vec4(0.0, 0.0, 0.0, 1.0);
                 break;
             }
-            vec2 _1181 = (matModel * vec4(_1091, _1105, _1095, 1.0)).xz;
-            vec2 _1182 = _1181 * vec2(2.857142925262451171875);
-            vec2 _1183 = floor(_1182);
-            vec2 _1185 = smoothstep(vec2(0.0), vec2(1.0), _1182 - _1183);
-            ivec2 _1186 = ivec2(_1183);
-            int _1187 = _1186.x;
-            uint _1189 = uint(_1187) * 73856093u;
-            int _1190 = _1186.y;
-            uint _1192 = uint(_1190) * 19349663u;
-            uint _1195 = ((_1189 ^ _1192) * 747796405u) + 2891336453u;
-            uint _1201 = ((_1195 >> (((_1195 >> 28u) + 4u) & 31u)) ^ _1195) * 277803737u;
-            uint _1203 = (_1201 >> 22u) ^ _1201;
-            uint _1206 = uint(_1187 + 1) * 73856093u;
-            uint _1209 = ((_1206 ^ _1192) * 747796405u) + 2891336453u;
-            uint _1215 = ((_1209 >> (((_1209 >> 28u) + 4u) & 31u)) ^ _1209) * 277803737u;
-            uint _1217 = (_1215 >> 22u) ^ _1215;
-            uint _1220 = uint(_1190 + 1) * 19349663u;
-            uint _1223 = ((_1189 ^ _1220) * 747796405u) + 2891336453u;
-            uint _1229 = ((_1223 >> (((_1223 >> 28u) + 4u) & 31u)) ^ _1223) * 277803737u;
-            uint _1231 = (_1229 >> 22u) ^ _1229;
-            uint _1234 = ((_1206 ^ _1220) * 747796405u) + 2891336453u;
-            uint _1240 = ((_1234 >> (((_1234 >> 28u) + 4u) & 31u)) ^ _1234) * 277803737u;
-            uint _1242 = (_1240 >> 22u) ^ _1240;
-            vec3 _1276 = vec3(_1185.x);
-            vec3 _1282 = mix(mix(vec3(float(_1203 & 1023u), float((_1203 >> 10u) & 1023u), float(_1203 >> 22u)), vec3(float(_1217 & 1023u), float((_1217 >> 10u) & 1023u), float(_1217 >> 22u)), _1276), mix(vec3(float(_1231 & 1023u), float((_1231 >> 10u) & 1023u), float(_1231 >> 22u)), vec3(float(_1242 & 1023u), float((_1242 >> 10u) & 1023u), float(_1242 >> 22u)), _1276), vec3(_1185.y)) * vec3(0.000977517105638980865478515625);
-            float _1288;
-            if (_1149)
+            vec2 _1187 = (matModel * vec4(_1097, _1111, _1101, 1.0)).xz;
+            vec2 _1188 = _1187 * vec2(2.857142925262451171875);
+            vec2 _1189 = floor(_1188);
+            vec2 _1191 = smoothstep(vec2(0.0), vec2(1.0), _1188 - _1189);
+            ivec2 _1192 = ivec2(_1189);
+            int _1193 = _1192.x;
+            uint _1195 = uint(_1193) * 73856093u;
+            int _1196 = _1192.y;
+            uint _1198 = uint(_1196) * 19349663u;
+            uint _1201 = ((_1195 ^ _1198) * 747796405u) + 2891336453u;
+            uint _1207 = ((_1201 >> (((_1201 >> 28u) + 4u) & 31u)) ^ _1201) * 277803737u;
+            uint _1209 = (_1207 >> 22u) ^ _1207;
+            uint _1212 = uint(_1193 + 1) * 73856093u;
+            uint _1215 = ((_1212 ^ _1198) * 747796405u) + 2891336453u;
+            uint _1221 = ((_1215 >> (((_1215 >> 28u) + 4u) & 31u)) ^ _1215) * 277803737u;
+            uint _1223 = (_1221 >> 22u) ^ _1221;
+            uint _1226 = uint(_1196 + 1) * 19349663u;
+            uint _1229 = ((_1195 ^ _1226) * 747796405u) + 2891336453u;
+            uint _1235 = ((_1229 >> (((_1229 >> 28u) + 4u) & 31u)) ^ _1229) * 277803737u;
+            uint _1237 = (_1235 >> 22u) ^ _1235;
+            uint _1240 = ((_1212 ^ _1226) * 747796405u) + 2891336453u;
+            uint _1246 = ((_1240 >> (((_1240 >> 28u) + 4u) & 31u)) ^ _1240) * 277803737u;
+            uint _1248 = (_1246 >> 22u) ^ _1246;
+            vec3 _1282 = vec3(_1191.x);
+            vec3 _1288 = mix(mix(vec3(float(_1209 & 1023u), float((_1209 >> 10u) & 1023u), float(_1209 >> 22u)), vec3(float(_1223 & 1023u), float((_1223 >> 10u) & 1023u), float(_1223 >> 22u)), _1282), mix(vec3(float(_1237 & 1023u), float((_1237 >> 10u) & 1023u), float(_1237 >> 22u)), vec3(float(_1248 & 1023u), float((_1248 >> 10u) & 1023u), float(_1248 >> 22u)), _1282), vec3(_1191.y)) * vec3(0.000977517105638980865478515625);
+            float _1294;
+            if (_1155)
             {
-                _1288 = 1.39999997615814208984375;
+                _1294 = 1.39999997615814208984375;
             }
             else
             {
-                _1288 = 0.60000002384185791015625 + (0.800000011920928955078125 * _913.w);
+                _1294 = 0.60000002384185791015625 + (0.800000011920928955078125 * _919.w);
             }
-            float _1294 = ((_1109 * _1288) * _1173) * (0.699999988079071044921875 + (0.60000002384185791015625 * _1282.z));
-            float _1297 = grassShape.y * _1145;
-            float _1298 = _1297 * _1173;
-            float _1304 = ((_913.z - _1083) + (grassPatch.w * float(_931))) * 6.283185482025146484375;
-            float _1307 = _1282.y;
-            float _1308 = _1307 * 12.56637096405029296875;
-            vec3 _1317 = normalize(vec3((0.800000011920928955078125 * sin(_1308)) - sin(_1304), 0.0, cos(_1304) + (0.800000011920928955078125 * cos(_1308))) + vec3(9.9999997473787516355514526367188e-05, 0.0, 0.0));
-            vec3 _1321 = vec3(_1317.z, 0.0, -_1317.x);
-            vec2 _1335;
-            if (_1149)
+            float _1300 = ((_1115 * _1294) * _1179) * (0.699999988079071044921875 + (0.60000002384185791015625 * _1288.z));
+            float _1303 = grassShape.y * _1151;
+            float _1304 = _1303 * _1179;
+            float _1310 = ((_919.z - _1089) + (grassPatch.w * float(_937))) * 6.283185482025146484375;
+            float _1313 = _1288.y;
+            float _1314 = _1313 * 12.56637096405029296875;
+            vec3 _1323 = normalize(vec3((0.800000011920928955078125 * sin(_1314)) - sin(_1310), 0.0, cos(_1310) + (0.800000011920928955078125 * cos(_1314))) + vec3(9.9999997473787516355514526367188e-05, 0.0, 0.0));
+            vec3 _1327 = vec3(_1323.z, 0.0, -_1323.x);
+            vec2 _1341;
+            if (_1155)
             {
-                _1335 = vec2(0.0);
+                _1341 = vec2(0.0);
             }
             else
             {
-                _1335 = _1317.xz * ((grassShape.z * _1294) * (0.4000000059604644775390625 + (0.60000002384185791015625 * fract(_913.w * 7.30000019073486328125))));
+                _1341 = _1323.xz * ((grassShape.z * _1300) * (0.4000000059604644775390625 + (0.60000002384185791015625 * fract(_919.w * 7.30000019073486328125))));
             }
-            vec2 _1355 = _1335 + (_1071.xy * ((((1.0 + (0.300000011920928955078125 * sin((grassTip.w * (5.0 + (4.0 * fract(_913.w * 3.7000000476837158203125)))) + dot(_1181, vec2(3.099999904632568359375, 2.2999999523162841796875))))) * 0.0900000035762786865234375) * grassShape.w) * _1294));
-            float _1358 = _1294 * _1294;
-            vec2 _1363 = _1355 * inversesqrt(1.0 + ((1.2999999523162841796875 * dot(_1355, _1355)) / max(_1358, 9.9999999392252902907785028219223e-09)));
-            float _1367 = sqrt(max(_1358 - dot(_1363, _1363), 0.0));
-            vec3 _1368 = grassEye.xyz - _1106;
-            vec3 _1372 = _1368 / vec3(max(length(_1368), 9.9999997473787516355514526367188e-05));
-            vec3 _1373 = _1368;
-            _1373.y = 0.0;
-            vec3 _1375 = normalize(_1373 + vec3(9.9999997473787516355514526367188e-05, 0.0, 0.0));
-            float _1380 = smoothstep(10.0, 3.0, (_1294 * grassEye.w) / _1102);
-            if (_1149)
+            vec2 _1361 = _1341 + (_1077.xy * ((((1.0 + (0.300000011920928955078125 * sin((grassTip.w * (5.0 + (4.0 * fract(_919.w * 3.7000000476837158203125)))) + dot(_1187, vec2(3.099999904632568359375, 2.2999999523162841796875))))) * 0.0900000035762786865234375) * grassShape.w) * _1300));
+            float _1364 = _1300 * _1300;
+            vec2 _1369 = _1361 * inversesqrt(1.0 + ((1.2999999523162841796875 * dot(_1361, _1361)) / max(_1364, 9.9999999392252902907785028219223e-09)));
+            float _1373 = sqrt(max(_1364 - dot(_1369, _1369), 0.0));
+            vec3 _1374 = grassEye.xyz - _1112;
+            vec3 _1378 = _1374 / vec3(max(length(_1374), 9.9999997473787516355514526367188e-05));
+            vec3 _1379 = _1374;
+            _1379.y = 0.0;
+            vec3 _1381 = normalize(_1379 + vec3(9.9999997473787516355514526367188e-05, 0.0, 0.0));
+            float _1386 = smoothstep(10.0, 3.0, (_1300 * grassEye.w) / _1108);
+            if (_1155)
             {
-                float _1383 = mix(vertexTexCoord.y, 0.60000002384185791015625, _1380);
-                float _1394 = grassRoot.w * ((0.5 * _1307) - 0.25);
-                float _1399 = min(_1383, 1.5);
-                float _1425 = sqrt(16.0 / max(_1148, 0.001000000047497451305389404296875));
-                vec2 _1427 = clamp(_1015 * 0.5, vec2(0.0), vec2(1.99899995326995849609375));
-                ivec2 _1428 = ivec2(_1427);
-                vec2 _1430 = _1427 - vec2(_1428);
-                int _1434 = (_1428.y * 3) + _1428.x;
-                vec3 _1443 = vec3(_1430.x);
-                vec3 _1457 = (mix((mix(grassRoot.xyz, grassTip.xyz, vec3(_1399)) * (1.0 + (grassRoot.w * ((0.5 * _1282.x) - 0.25)))) * vec3(1.0 + _1394, 1.0, 1.0 - _1394), grassDry.xyz * mix(0.699999988079071044921875, 1.0, _1399), vec3(_1081)) * exp((((-0.5) * grassReach.w) * _1073) * (1.0 - clamp(_1383, 0.0, 1.0)))) * mix(mix(grassShade[_1434].xyz, grassShade[_1434 + 1].xyz, _1443), mix(grassShade[_1434 + 3].xyz, grassShade[_1434 + 4].xyz, _1443), vec3(_1430.y));
-                bool _1461 = fract(vertexTexCoord.z) > 0.100000001490116119384765625;
-                bvec3 _1462 = bvec3(_1461);
-                vec3 _1463 = vec3(_1462.x ? _1317.x : _1321.x, _1462.y ? _1317.y : _1321.y, _1462.z ? _1317.z : _1321.z);
-                vec3 _1479 = vec3(_1463.z, 0.0, -_1463.x);
-                vec3 _1486;
-                if (dot(_1479, _1375) < 0.0)
+                float _1389 = mix(vertexTexCoord.y, 0.60000002384185791015625, _1386);
+                float _1400 = grassRoot.w * ((0.5 * _1313) - 0.25);
+                float _1405 = min(_1389, 1.5);
+                float _1431 = sqrt(16.0 / max(_1154, 0.001000000047497451305389404296875));
+                vec2 _1433 = clamp(_1021 * 0.5, vec2(0.0), vec2(1.99899995326995849609375));
+                ivec2 _1434 = ivec2(_1433);
+                vec2 _1436 = _1433 - vec2(_1434);
+                int _1440 = (_1434.y * 3) + _1434.x;
+                vec3 _1449 = vec3(_1436.x);
+                vec3 _1463 = (mix((mix(grassRoot.xyz, grassTip.xyz, vec3(_1405)) * (1.0 + (grassRoot.w * ((0.5 * _1288.x) - 0.25)))) * vec3(1.0 + _1400, 1.0, 1.0 - _1400), grassDry.xyz * mix(0.699999988079071044921875, 1.0, _1405), vec3(_1087)) * exp((((-0.5) * grassReach.w) * _1079) * (1.0 - clamp(_1389, 0.0, 1.0)))) * mix(mix(grassShade[_1440].xyz, grassShade[_1440 + 1].xyz, _1449), mix(grassShade[_1440 + 3].xyz, grassShade[_1440 + 4].xyz, _1449), vec3(_1436.y));
+                bool _1467 = fract(vertexTexCoord.z) > 0.100000001490116119384765625;
+                bvec3 _1468 = bvec3(_1467);
+                vec3 _1469 = vec3(_1468.x ? _1323.x : _1327.x, _1468.y ? _1323.y : _1327.y, _1468.z ? _1323.z : _1327.z);
+                vec3 _1485 = vec3(_1469.z, 0.0, -_1469.x);
+                vec3 _1492;
+                if (dot(_1485, _1381) < 0.0)
                 {
-                    _1486 = -_1479;
+                    _1492 = -_1485;
                 }
                 else
                 {
-                    _1486 = _1479;
+                    _1492 = _1485;
                 }
-                float _1492;
-                if (_913.w > 0.5)
+                float _1498;
+                if (_919.w > 0.5)
                 {
-                    _1492 = vertexTexCoord.x;
+                    _1498 = vertexTexCoord.x;
                 }
                 else
                 {
-                    _1492 = -vertexTexCoord.x;
+                    _1498 = -vertexTexCoord.x;
                 }
-                vec4 _1511 = vec4((_1106 + (_1463 * (vertexTexCoord.x * ((0.5 * _1425) * _1173)))) + vec3((_1363.x * vertexTexCoord.y) * vertexTexCoord.y, _1367 * vertexTexCoord.y, (_1363.y * vertexTexCoord.y) * vertexTexCoord.y), 1.0);
-                vec4 _1512 = matModel * _1511;
-                _1777 = _1512.xyz;
-                _1778 = vec2(((((_1492 * 0.5) * _1425) / (9.6000003814697265625 * max(_1297, 9.9999997473787516355514526367188e-06))) + (_913.w * 7.0)) + (_1461 ? 0.5 : 0.0), 1.0 - vertexTexCoord.y);
-                _1779 = vec4(_1457, 1.0);
-                _1780 = mat3(matModel[0].xyz, matModel[1].xyz, matModel[2].xyz) * normalize(mix(_1486, _1079, vec3(mix(0.5, 0.89999997615814208984375, _1380))));
-                _1781 = lightViewProj * _1512;
-                _1782 = vec2(0.0);
-                _1783 = mvp * _1511;
+                vec4 _1517 = vec4((_1112 + (_1469 * (vertexTexCoord.x * ((0.5 * _1431) * _1179)))) + vec3((_1369.x * vertexTexCoord.y) * vertexTexCoord.y, _1373 * vertexTexCoord.y, (_1369.y * vertexTexCoord.y) * vertexTexCoord.y), 1.0);
+                vec4 _1518 = matModel * _1517;
+                _1783 = _1518.xyz;
+                _1784 = vec2(((((_1498 * 0.5) * _1431) / (9.6000003814697265625 * max(_1303, 9.9999997473787516355514526367188e-06))) + (_919.w * 7.0)) + (_1467 ? 0.5 : 0.0), 1.0 - vertexTexCoord.y);
+                _1785 = vec4(_1463, 1.0);
+                _1786 = mat3(matModel[0].xyz, matModel[1].xyz, matModel[2].xyz) * normalize(mix(_1492, _1085, vec3(mix(0.5, 0.89999997615814208984375, _1386))));
+                _1787 = lightViewProj * _1518;
+                _1788 = vec2(0.0);
+                _1789 = mvp * _1517;
                 break;
             }
-            float _1532 = _1363.x;
-            float _1533 = _1363.y;
-            vec3 _1535 = _1106 + vec3(_1532, _1367, _1533);
-            vec3 _1540 = _1106 + vec3(0.100000001490116119384765625 * _1532, 0.75 * _1367, 0.100000001490116119384765625 * _1533);
-            vec3 _1547 = vec3(vertexTexCoord.y);
-            vec3 _1552 = vec3(1.0 - smoothstep(0.25 * grassDry.w, grassDry.w, _1102));
-            vec3 _1554 = _1535 - _1106;
-            vec3 _1559 = mix(_1554 * 0.5, mix(_1540 - _1106, _1535 - _1540, _1547), _1552);
-            vec3 _1563 = normalize(cross(_1321, _1559) + (_1317 * 9.9999997473787516355514526367188e-05));
-            vec3 _1569;
-            if (dot(_1563, _1375) < 0.0)
+            float _1538 = _1369.x;
+            float _1539 = _1369.y;
+            vec3 _1541 = _1112 + vec3(_1538, _1373, _1539);
+            vec3 _1546 = _1112 + vec3(0.100000001490116119384765625 * _1538, 0.75 * _1373, 0.100000001490116119384765625 * _1539);
+            vec3 _1553 = vec3(vertexTexCoord.y);
+            vec3 _1558 = vec3(1.0 - smoothstep(0.25 * grassDry.w, grassDry.w, _1108));
+            vec3 _1560 = _1541 - _1112;
+            vec3 _1565 = mix(_1560 * 0.5, mix(_1546 - _1112, _1541 - _1546, _1553), _1558);
+            vec3 _1569 = normalize(cross(_1327, _1565) + (_1323 * 9.9999997473787516355514526367188e-05));
+            vec3 _1575;
+            if (dot(_1569, _1381) < 0.0)
             {
-                _1569 = -_1563;
+                _1575 = -_1569;
             }
             else
             {
-                _1569 = _1563;
+                _1575 = _1569;
             }
-            float _1575 = 1.0 - vertexTexCoord.y;
-            float _1576 = (0.5 * _1298) * _1575;
-            bool _1580;
-            if (_1136)
+            float _1581 = 1.0 - vertexTexCoord.y;
+            float _1582 = (0.5 * _1304) * _1581;
+            bool _1586;
+            if (_1142)
             {
-                _1580 = _1145 > 2.5;
+                _1586 = _1151 > 2.5;
             }
             else
             {
-                _1580 = false;
+                _1586 = false;
             }
-            vec2 _1602;
-            vec3 _1603;
-            float _1604;
-            if (_1580)
+            vec2 _1608;
+            vec3 _1609;
+            float _1610;
+            if (_1586)
             {
-                float _1588 = (vertexTexCoord.x * _1298) * _1575;
-                _1602 = vec2(_1588 / (6.0 * max(grassShape.y, (grassLook.z * _1102) / grassEye.w)), mix(0.0078125, 0.9700000286102294921875, vertexTexCoord.y));
-                _1603 = (_1106 + (_1321 * _1588)) + (_1554 * (2.0 * vertexTexCoord.y));
-                _1604 = _1298 * _1575;
+                float _1594 = (vertexTexCoord.x * _1304) * _1581;
+                _1608 = vec2(_1594 / (6.0 * max(grassShape.y, (grassLook.z * _1108) / grassEye.w)), mix(0.0078125, 0.9700000286102294921875, vertexTexCoord.y));
+                _1609 = (_1112 + (_1327 * _1594)) + (_1560 * (2.0 * vertexTexCoord.y));
+                _1610 = _1304 * _1581;
             }
             else
             {
-                _1602 = vec2(0.75, 0.0078125);
-                _1603 = mix(mix(_1106, _1535, _1547), mix(mix(_1106, _1540, _1547), mix(_1540, _1535, _1547), _1547), _1552) + (_1321 * (vertexTexCoord.x * _1576));
-                _1604 = _1576;
+                _1608 = vec2(0.75, 0.0078125);
+                _1609 = mix(mix(_1112, _1541, _1553), mix(mix(_1112, _1546, _1553), mix(_1546, _1541, _1553), _1553), _1558) + (_1327 * (vertexTexCoord.x * _1582));
+                _1610 = _1582;
             }
-            float _1608 = _1372.y;
-            vec3 _1613 = normalize(cross(_1559, _1372) + vec3(9.9999999747524270787835121154785e-07, 0.0, 0.0));
-            vec3 _1620;
-            if (dot(_1321, _1613) < 0.0)
+            float _1614 = _1378.y;
+            vec3 _1619 = normalize(cross(_1565, _1378) + vec3(9.9999999747524270787835121154785e-07, 0.0, 0.0));
+            vec3 _1626;
+            if (dot(_1327, _1619) < 0.0)
             {
-                _1620 = -_1613;
+                _1626 = -_1619;
             }
             else
             {
-                _1620 = _1613;
+                _1626 = _1619;
             }
-            vec3 _1640 = _1603 + (_1620 * (vertexTexCoord.x * max(((_1604 * 0.60000002384185791015625) * (1.0 - abs(dot(_1317, _1375)))) * (1.0 - smoothstep(0.5, 0.89999997615814208984375, abs(_1608))), ((0.5 * min(((1.2000000476837158203125 * _1102) / grassEye.w) * _1173, 0.800000011920928955078125 * _1298)) * min(4.0 * _1575, 1.0)) - (_1604 * dot(_1321, _1620)))));
-            float _1649;
-            if (_1580)
+            vec3 _1646 = _1609 + (_1626 * (vertexTexCoord.x * max(((_1610 * 0.60000002384185791015625) * (1.0 - abs(dot(_1323, _1381)))) * (1.0 - smoothstep(0.5, 0.89999997615814208984375, abs(_1614))), ((0.5 * min(((1.2000000476837158203125 * _1108) / grassEye.w) * _1179, 0.800000011920928955078125 * _1304)) * min(4.0 * _1581, 1.0)) - (_1610 * dot(_1327, _1626)))));
+            float _1655;
+            if (_1586)
             {
-                _1649 = 2.0 * vertexTexCoord.y;
+                _1655 = 2.0 * vertexTexCoord.y;
             }
             else
             {
-                _1649 = vertexTexCoord.y;
+                _1655 = vertexTexCoord.y;
             }
-            float _1650 = 1.0 - _1380;
-            float _1651 = mix(_1649, 0.60000002384185791015625, _1380);
-            float _1673 = grassRoot.w * ((((_1650 * 0.800000011920928955078125) * (fract(_913.w * 9.1000003814697265625) - 0.5)) + (0.5 * _1307)) - 0.25);
-            float _1678 = min(_1651, 1.5);
-            vec3 _1690 = vec3(_1081);
-            float _1696 = ((-0.5) * grassReach.w) * _1073;
-            float _1701 = smoothstep(0.4000000059604644775390625, 1.0, _1130);
-            vec2 _1722 = clamp(_1015 * 0.5, vec2(0.0), vec2(1.99899995326995849609375));
-            ivec2 _1723 = ivec2(_1722);
-            vec2 _1725 = _1722 - vec2(_1723);
-            int _1729 = (_1723.y * 3) + _1723.x;
-            vec3 _1738 = vec3(_1725.x);
-            vec3 _1752 = mix(mix((mix(grassRoot.xyz, grassTip.xyz, vec3(_1678)) * (1.0 + (grassRoot.w * (((_1650 * (fract(_913.w * 13.69999980926513671875) - 0.5)) + (0.5 * _1282.x)) - 0.25)))) * vec3(1.0 + _1673, 1.0, 1.0 - _1673), grassDry.xyz * mix(0.699999988079071044921875, 1.0, _1678), _1690) * exp(_1696 * (1.0 - clamp(_1651, 0.0, 1.0))), (mix(mix(grassRoot.xyz, grassTip.xyz, vec3(0.60000002384185791015625)) * 1.0, grassDry.xyz * 0.87999999523162841796875, _1690) * exp(_1696 * 0.39999997615814208984375)) * mix(mix(grassFar.x, grassFar.y, smoothstep(0.0, 0.7200000286102294921875, _1608)), grassFar.w, _1701), vec3(_1701)) * mix(mix(grassShade[_1729].xyz, grassShade[_1729 + 1].xyz, _1738), mix(grassShade[_1729 + 3].xyz, grassShade[_1729 + 4].xyz, _1738), vec3(_1725.y));
-            vec4 _1756 = vec4(_1640, 1.0);
-            vec4 _1757 = matModel * _1756;
-            _1777 = _1757.xyz;
-            _1778 = _1602;
-            _1779 = vec4(_1752, 1.0);
-            _1780 = mat3(matModel[0].xyz, matModel[1].xyz, matModel[2].xyz) * normalize(mix(normalize(_1569 + (_1321 * (0.3499999940395355224609375 * vertexTexCoord.x))), _1079, vec3(mix(0.64999997615814208984375, 0.89999997615814208984375, _1380))));
-            _1781 = lightViewProj * _1757;
-            _1782 = vec2(0.0);
-            _1783 = mvp * _1756;
+            float _1656 = 1.0 - _1386;
+            float _1657 = mix(_1655, 0.60000002384185791015625, _1386);
+            float _1679 = grassRoot.w * ((((_1656 * 0.800000011920928955078125) * (fract(_919.w * 9.1000003814697265625) - 0.5)) + (0.5 * _1313)) - 0.25);
+            float _1684 = min(_1657, 1.5);
+            vec3 _1696 = vec3(_1087);
+            float _1702 = ((-0.5) * grassReach.w) * _1079;
+            float _1707 = smoothstep(0.4000000059604644775390625, 1.0, _1136);
+            vec2 _1728 = clamp(_1021 * 0.5, vec2(0.0), vec2(1.99899995326995849609375));
+            ivec2 _1729 = ivec2(_1728);
+            vec2 _1731 = _1728 - vec2(_1729);
+            int _1735 = (_1729.y * 3) + _1729.x;
+            vec3 _1744 = vec3(_1731.x);
+            vec3 _1758 = mix(mix((mix(grassRoot.xyz, grassTip.xyz, vec3(_1684)) * (1.0 + (grassRoot.w * (((_1656 * (fract(_919.w * 13.69999980926513671875) - 0.5)) + (0.5 * _1288.x)) - 0.25)))) * vec3(1.0 + _1679, 1.0, 1.0 - _1679), grassDry.xyz * mix(0.699999988079071044921875, 1.0, _1684), _1696) * exp(_1702 * (1.0 - clamp(_1657, 0.0, 1.0))), (mix(mix(grassRoot.xyz, grassTip.xyz, vec3(0.60000002384185791015625)) * 1.0, grassDry.xyz * 0.87999999523162841796875, _1696) * exp(_1702 * 0.39999997615814208984375)) * mix(mix(grassFar.x, grassFar.y, smoothstep(0.0, 0.7200000286102294921875, _1614)), grassFar.w, _1707), vec3(_1707)) * mix(mix(grassShade[_1735].xyz, grassShade[_1735 + 1].xyz, _1744), mix(grassShade[_1735 + 3].xyz, grassShade[_1735 + 4].xyz, _1744), vec3(_1731.y));
+            vec4 _1762 = vec4(_1646, 1.0);
+            vec4 _1763 = matModel * _1762;
+            _1783 = _1763.xyz;
+            _1784 = _1608;
+            _1785 = vec4(_1758, 1.0);
+            _1786 = mat3(matModel[0].xyz, matModel[1].xyz, matModel[2].xyz) * normalize(mix(normalize(_1575 + (_1327 * (0.3499999940395355224609375 * vertexTexCoord.x))), _1085, vec3(mix(0.64999997615814208984375, 0.89999997615814208984375, _1386))));
+            _1787 = lightViewProj * _1763;
+            _1788 = vec2(0.0);
+            _1789 = mvp * _1762;
             break;
         } while(false);
-        _1784 = _1777;
-        _1785 = _1778;
-        _1786 = _1779;
-        _1787 = _1780;
-        _1788 = _1781;
-        _1789 = _1782;
         _1790 = _1783;
+        _1791 = _1784;
+        _1792 = _1785;
+        _1793 = _1786;
+        _1794 = _1787;
+        _1795 = _1788;
+        _1796 = _1789;
         break;
     } while(false);
-    pass_TEXCOORD0 = _1784;
-    pass_TEXCOORD1 = _1785;
-    pass_TEXCOORD2 = _1786;
-    pass_TEXCOORD3 = _1787;
-    pass_TEXCOORD4 = _1788;
-    pass_TEXCOORD5 = _1789;
-    gl_Position = _1790;
+    pass_TEXCOORD0 = _1790;
+    pass_TEXCOORD1 = _1791;
+    pass_TEXCOORD2 = _1792;
+    pass_TEXCOORD3 = _1793;
+    pass_TEXCOORD4 = _1794;
+    pass_TEXCOORD5 = _1795;
+    gl_Position = _1796;
 }

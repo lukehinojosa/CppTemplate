@@ -358,8 +358,20 @@ namespace engine
         }
     }
 
+    void useForPainted(const Shader& shader, const Shader& painted)
+    {
+        if (CORE_ASSERT(shader.isLoaded() && painted.isLoaded()))
+        {
+            shader.getData()->pForPainted = &painted;
+        }
+    }
+
     const Shader* pickShader(const Shader* pShader, const Surface& surface)
     {
+        if (surface.pPainted != nullptr && pShader != nullptr && pShader->isLoaded() && pShader->getData()->pForPainted != nullptr)
+        {
+            return pShader->getData()->pForPainted;
+        }
         const bool isRaised = surface.raised.height > 0.0f && surface.bumpMap.id != 0 && surface.raised.steps.id != 0 && pShader != nullptr && pShader->isLoaded();
         if (isRaised && pShader->getData()->pForRaised != nullptr)
         {

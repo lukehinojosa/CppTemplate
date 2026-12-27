@@ -201,6 +201,7 @@ namespace editor
         addEffectCommands();
         addSoundCommands();
         addTileCommands();
+        addWorldCommands();
         CORE_ASSERT(mCommands.find("effect new") != nullptr);
         CORE_ASSERT(mCommands.find("sound new") != nullptr);
     }

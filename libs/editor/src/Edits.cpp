@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <iterator>
 #include <unordered_map>
 #include <utility>
 
@@ -320,6 +321,47 @@ namespace editor
         CORE_ASSERT(!all.empty());
     }
 
+    Edits::Outcome Edits::make(const std::string& name, const Ids& gone, const Maker& act)
+    {
+        if (mpWorld == nullptr || !mPrefab.empty())
+        {
+            return Outcome::failure(mpWorld == nullptr ? "there's no scene open" : "that only goes in a scene");
+        }
+        History::Step step = { .name = name, .before = {}, .after = {}, .chosenBefore = mChosen, .chosenAfter = {} };
+        const Ids outermost = getOutermost(gone);
+        if (!outermost.empty())
+        {
+            step.before = History::capture(*mpWorld, listInside(outermost));
+        }
+        for (const Id id : outermost)
+        {
+            mpWorld->remove(*find(id));
+        }
+        const std::vector<GameObject*> made = act(*mpWorld);
+        std::transform(made.begin(), made.end(), std::back_inserter(step.chosenAfter), [](const GameObject* pObject) { return pObject->getId(); });
+        step.after = History::capture(*mpWorld, listInside(step.chosenAfter));
+        mChosen = step.chosenAfter;
+        takeChoice();
+        keep(std::move(step));
+        mpWorld->noteChange();
+        CORE_ASSERT(mChosen.size() == made.size());
+        return !made.empty();
+    }
+
+    void Edits::noteMade(const std::string& name, const Ids& made, bool isChosen)
+    {
+        const Ids chosenBefore = mChosen;
+        CORE_ASSERT(mpWorld != nullptr && !made.empty());
+        if (isChosen)
+        {
+            mChosen = made;
+            takeChoice();
+        }
+        keep({ .name = name, .before = {}, .after = History::capture(*mpWorld, listInside(made)), .chosenBefore = chosenBefore, .chosenAfter = mChosen });
+        mpWorld->noteChange();
+        CORE_ASSERT(find(made.front()) != nullptr);
+    }
+
     Id Edits::findOutside() const
     {
         const bool isPrefab = !mPrefab.empty() && mpWorld != nullptr && !mpWorld->getRoots().empty();
@@ -373,6 +415,19 @@ namespace editor
             CORE_ASSERT(false);
         }
         noteAdded(added);
+        return added.getId();
+    }
+
+    core::Result<Id> Edits::putOn(const std::string& path, Id parent, engine::Vector3 ground)
+    {
+        const std::string problem = findProblem(path);
+        if (!problem.empty())
+        {
+            return core::Result<Id>::failure(problem);
+        }
+        GameObject& added = putFile(path, find(parent));
+        standOn(added, ground);
+        CORE_ASSERT(find(added.getId()) == &added);
         return added.getId();
     }
 

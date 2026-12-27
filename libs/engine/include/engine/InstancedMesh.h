@@ -26,6 +26,8 @@ namespace engine
         // The lighting must be ready first, and stay for as long as this does
         void load(Mesh mesh, const Lighting& lighting);
         void unload();
+        // Draws it for another one from here on, such as for a second view of the same place
+        void follow(const Lighting& lighting) { mpLighting = &lighting; }
 
         void setSurface(const Surface& surface) { mSurface = surface; }
         // Replaces every copy. Sending them to the GPU is the slow part, so avoid doing it every frame.

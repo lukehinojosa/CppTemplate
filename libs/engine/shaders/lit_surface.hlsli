@@ -61,6 +61,9 @@ cbuffer Uniforms : register(b0, space3)
 #ifdef IS_RAISED
 #include "raised_values.hlsli"
 #endif
+#ifdef IS_PAINTED
+#include "painted_values.hlsli"
+#endif
 #ifdef HAS_CHOICES
     int grassShines;
     int grassHasNooks;
@@ -137,6 +140,12 @@ cbuffer Uniforms : register(b0, space3)
 #define READ(map, place) map.SampleLevel(map##Sampler, place, pictureLevel)
 #else
 #define READ(map, place) map.Sample(map##Sampler, place)
+#endif
+#ifdef IS_PAINTED
+#include "painted.hlsli"
+#define MORE_SKY (surfaceMoreSky + paintedGrown * paintLook.z)
+#else
+#define MORE_SKY surfaceMoreSky
 #endif
 
 // Works out which way the picture lies from how it runs across the screen, so meshes needn't say
@@ -216,12 +225,20 @@ Surface readSurface(LitVertex input, float3 color, out float nooks)
     {
         surface.normal = addBumps(surface.normal, input.position, input.texturePlace, surfaceNumbers.z * fine);
     }
+#ifdef IS_PAINTED
+    surface.normal = paintedNormal;
+    roughness = paintedRoughness;
+    nooks = paintedNooks;
+#endif
     surface.roughness = calmRoughness(clamp(roughness, 0.08, 1.0), surface.normal);
 #ifdef IS_SHOWN
     shownMetalness = metalness;
 #endif
     surface.diffuse = color * (1.0 - metalness);
     surface.mirror = lerp(0.04 * (1.0 - surfaceDullness), color, metalness);
+#ifdef IS_PAINTED
+    surface.mirror *= 1.0 - paintedGrown; // As blades hide it from each other
+#endif
     surface.facingEye = max(dot(surface.normal, surface.toEye), 1e-3);
     return surface;
 }

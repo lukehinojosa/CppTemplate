@@ -48,6 +48,7 @@
 #define HIDES_AT 0.01
 #endif
 #define WEATHER_APART 4.0 // Kilometres
+#define PAINTED_APART 0.5 // As what's painted can be small
 #define UNEVEN 0.1 // How much of its height its underside goes up and down
 #define TOWER_TORN 0.24 // How much the large lumps change towers
 #define SOFT 0.5 // How quickly clouds get solid where they fade, and where they grow
@@ -74,7 +75,14 @@ float getWeather(float2 from)
 {
     const float4 large = sin(cloudWeather[0] * from.x + cloudWeather[1] * from.y + cloudWeather[2]);
     const float4 small = sin(cloudWeather[3] * from.x + cloudWeather[4] * from.y + cloudWeather[5] + large.yzwx * WAVES_BENT);
-    return dot(large, WAVES_LARGE) + dot(small, WAVES_SMALL);
+    float painted = 0.0;
+    for (int i = 0; i < cloudPaintedCount; i++)
+    {
+        const float2 away = (from - cloudPainted[i].xy) * cloudPainted[i].z;
+        const float inside = saturate(1.0 - dot(away, away)); // The same as in Clouds.cpp
+        painted += cloudPainted[i].w * inside * inside;
+    }
+    return dot(large, WAVES_LARGE) + dot(small, WAVES_SMALL) + painted;
 }
 
 // What's left of a layer's clouds where they lie in long rolls along the wind, at a place in its map. The same as in Clouds.cpp.
@@ -459,7 +467,7 @@ float followWeather(inout Weathers known, float3 dir, float at, float pace)
     {
         known.first = at > known.end + pace ? getWeather(dir.xz * at) : known.last;
         known.start = at > known.end + pace ? at : known.end;
-        known.end = at + max(WEATHER_APART, pace * 2.0);
+        known.end = at + max(cloudPaintedCount > 0 ? PAINTED_APART : WEATHER_APART, pace * 2.0);
         known.last = getWeather(dir.xz * known.end);
     }
     return lerp(known.first, known.last, (at - known.start) / (known.end - known.start));

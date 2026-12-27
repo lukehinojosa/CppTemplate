@@ -18,7 +18,9 @@ namespace objects
             BALL,
             CYLINDER,
             CONE,
-            PLANE // Flat, facing up
+            PLANE, // Flat, facing up
+            RAMP, // Goes up the way its object faces
+            STAIRS // The same, with as many steps as that takes
         };
 
         Form form = Form::BOX;
@@ -35,6 +37,7 @@ namespace objects
         engine::RayHit castRay(const engine::Ray& ray) override;
 
     private:
+        const engine::Mesh& findMesh() const;
         engine::Matrix findDrawnPlace() const;
     };
 }

@@ -10,6 +10,7 @@
 #include <engine/Frustum.h>
 #include <engine/Tools.h>
 
+#include "objects/Wind.h"
 #include "objects/World.h"
 
 namespace objects
@@ -30,6 +31,21 @@ namespace objects
             const auto show = [](float amount) { return (unsigned char)std::lround(std::sqrt(std::clamp(amount, 0.0f, 1.0f)) * 255.0f); };
             CORE_ASSERT(std::isfinite(light.x + light.y + light.z));
             return { show(light.x), show(light.y), show(light.z), 255 };
+        }
+
+        void suit(engine::Lighting& lighting, const engine::Quality& quality)
+        {
+            CORE_ASSERT(quality.shadowMapSize > 0);
+            lighting.setPlain(quality.hasPlainLight);
+            lighting.setShadowMapSize(quality.shadowMapSize);
+            lighting.setLightShadowMapSize(quality.lightShadowMapSize);
+            lighting.setReflectionSize(std::min(quality.reflectionSize, MOST_REFLECTION));
+            lighting.shadowPages = quality.shadowPages;
+            lighting.shadowCascades = quality.shadowCascades;
+            lighting.softShadows = quality.softShadows;
+            lighting.lightsAtOnce = quality.lightsAtOnce;
+            lighting.rays = quality.rays;
+            lighting.mist.detail = quality.mist;
         }
     }
 
@@ -72,16 +88,7 @@ namespace objects
             return;
         }
         world.followSheets();
-        mLighting.setPlain(quality.hasPlainLight);
-        mLighting.setShadowMapSize(quality.shadowMapSize);
-        mLighting.setLightShadowMapSize(quality.lightShadowMapSize);
-        mLighting.setReflectionSize(std::min(quality.reflectionSize, MOST_REFLECTION));
-        mLighting.shadowPages = quality.shadowPages;
-        mLighting.shadowCascades = quality.shadowCascades;
-        mLighting.softShadows = quality.softShadows;
-        mLighting.lightsAtOnce = quality.lightsAtOnce;
-        mLighting.rays = quality.rays;
-        mLighting.mist.detail = quality.mist;
+        suit(mLighting, quality);
 
         const std::uint64_t blocking = frame.pLeftOut == nullptr ? world.findBlocking() : 0; // What isn't drawn hides nothing
         if (blocking != mBlocking)
@@ -102,6 +109,8 @@ namespace objects
         mLighting.surroundings = {};
         mLighting.ambient = 1.0f;
         mLighting.fog = {};
+        const Wind* pWind = world.findComponent<Wind>();
+        mLighting.pWind = pWind != nullptr && pWind->isInUse() ? &pWind->get() : nullptr;
         const engine::Vector3 eye = frame.whole.position;
         if (frame.pStudio != nullptr)
         {
@@ -113,6 +122,7 @@ namespace objects
         {
             frame.pEffects->addLights(mLighting.lights);
         }
+        world.drawSoon({ mLighting, quality, frame.main, frame.whole, frame.isAside }, frame.pLeftOut);
         const bool isFlat = engine::isFlat(frame.whole);
         mLighting.fog = isFlat ? engine::Fog{} : mLighting.fog; // As how far off things are says nothing then
 

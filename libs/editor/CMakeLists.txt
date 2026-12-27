@@ -86,6 +86,7 @@ add_library(editor_parts STATIC
     src/ImportModel.cpp
     src/ModelCommands.cpp
     src/Importer.cpp
+    src/GroundBrushes.cpp
     src/ImportWindow.cpp
     src/ImportPreview.cpp
     src/Icons.cpp
@@ -180,6 +181,10 @@ add_library(editor_parts STATIC
     src/ValuesWindow.cpp
     src/ViewCommands.cpp
     src/Window.cpp
+    src/WorldCommands.cpp
+    src/WorldMarks.cpp
+    src/WorldPainter.cpp
+    src/WorldWindow.cpp
     src/WorkspaceCommands.cpp
     ${CMAKE_SOURCE_DIR}/libs/vendor/imgui/misc/cpp/imgui_stdlib.cpp
 )

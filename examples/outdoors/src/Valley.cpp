@@ -7,9 +7,9 @@
 #include <random>
 #include <vector>
 
+#include <engine/PlantShapes.h>
 #include <engine/Transform.h>
 
-#include "Plants.h"
 #include "core/Assert.h"
 
 using engine::Matrix;
@@ -103,14 +103,14 @@ void Valley::plant(const engine::Lighting& lighting, bool isSmall)
             mWindThings.push_back(isPine ? engine::makeNeedleTree(foot, 7.4f * size) : engine::makeLeafyTree(foot, 7.0f * size));
         }
     }
-    mPines.load(engine::Mesh(makePine()), lighting);
-    mPines.setSurface({ .roughness = 0.85f, .sway = 0.09f });
+    mPines.load(engine::Mesh(makePlant(engine::PlantKind::PINE)), lighting);
+    mPines.setSurface(getPlantSurface(engine::PlantKind::PINE));
     mPines.setCopies(pines);
-    mBroadleaves.load(engine::Mesh(makeBroadleaf()), lighting);
-    mBroadleaves.setSurface({ .roughness = 0.8f, .sway = 0.12f });
+    mBroadleaves.load(engine::Mesh(makePlant(engine::PlantKind::BROADLEAF)), lighting);
+    mBroadleaves.setSurface(getPlantSurface(engine::PlantKind::BROADLEAF));
     mBroadleaves.setCopies(broadleaves);
-    mReeds.load(engine::Mesh(makeReeds()), lighting);
-    mReeds.setSurface({ .roughness = 0.75f, .sway = 5.0f });
+    mReeds.load(engine::Mesh(makePlant(engine::PlantKind::REEDS)), lighting);
+    mReeds.setSurface(getPlantSurface(engine::PlantKind::REEDS));
     mReeds.setCopies(reeds);
     CORE_ASSERT(mPines.getCount() > 0);
 }

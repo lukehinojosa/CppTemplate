@@ -1,0 +1,2 @@
+#define IS_PAINTED
+#include "lit.frag.hlsl"

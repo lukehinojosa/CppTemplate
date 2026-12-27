@@ -155,6 +155,19 @@ namespace editor
             }
         }
 
+        void drawRamp(Overlay& overlay, const engine::Box& box, const engine::Matrix& place, ImU32 color)
+        {
+            const auto find = [&box, &place](float x, float y, float z) { return engine::transform({ std::lerp(box.lowest.x, box.highest.x, x), std::lerp(box.lowest.y, box.highest.y, y), std::lerp(box.lowest.z, box.highest.z, z) }, place); };
+            const std::array<Vector3, 6> corners = { find(0, 0, 1), find(0, 0, 0), find(0, 1, 0), find(1, 0, 1), find(1, 0, 0), find(1, 1, 0) };
+            CORE_ASSERT(box.highest.x >= box.lowest.x);
+            for (std::size_t i = 0; i < 3; i++)
+            {
+                overlay.line(corners[i], corners[(i + 1) % 3], color);
+                overlay.line(corners[i + 3], corners[(i + 1) % 3 + 3], color);
+                overlay.line(corners[i], corners[i + 3], color);
+            }
+        }
+
         void drawBody(Overlay& overlay, const objects::Body& body)
         {
             using Form = objects::Body::Form;
@@ -177,6 +190,18 @@ namespace editor
             const Vector3 middle = engine::transform((box.lowest + box.highest) * 0.5f, object.getPlace());
             const float across = std::max(std::abs(half.x), std::abs(half.z));
             CORE_ASSERT(across >= 0.0f);
+            if (body.form == Form::RAMP || body.form == Form::STAIRS)
+            {
+                drawRamp(overlay, box, object.getPlace(), color);
+                return;
+            }
+            if (body.form == Form::CYLINDER)
+            {
+                const Vector3 axis = rotate({ 0.0f, 1.0f, 0.0f }, object.getWorldTurn());
+                overlay.circle(middle + axis * half.y, axis, across, color);
+                overlay.circle(middle - axis * half.y, axis, across, color);
+                return;
+            }
             CORE_ASSERT(body.form == Form::BALL || body.form == Form::CAPSULE);
             if (body.form == Form::BALL)
             {

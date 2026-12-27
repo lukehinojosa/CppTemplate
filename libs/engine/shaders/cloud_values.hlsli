@@ -8,6 +8,8 @@
     float4 cloudWays; // The way the first two are squeezed along, each as x and z
     float4 cloudMoreWays; // And the other two
     float4 cloudWeather[6]; // The waves larger weather is made of, as in CloudFronts.h
+    float4 cloudPainted[32]; // Places painted cloudier or clearer: where each is, one over how far it reaches, and how much it adds
+    int cloudPaintedCount;
     float4 cloudTowers; // How much of the lowest layer's height its own clouds have, how many squares for towers there are to a
                         // kilometre, how many have one, and the seed
     float4 cloudTowersAt; // Where the eye is in those

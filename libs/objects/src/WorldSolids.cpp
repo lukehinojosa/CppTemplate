@@ -56,6 +56,13 @@ namespace objects
         }
     }
 
+    void World::addCollider(Solid& solid, const cyclone::Collider& collider)
+    {
+        CORE_ASSERT(std::find(mSolids.begin(), mSolids.end(), &solid) != mSolids.end());
+        CORE_ASSERT(!mOwners.contains(&collider));
+        mOwners[&collider] = &solid;
+    }
+
     void World::removeSolid(const Solid& solid)
     {
         CORE_ASSERT(std::find(mSolids.begin(), mSolids.end(), &solid) != mSolids.end());

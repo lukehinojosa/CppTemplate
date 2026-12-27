@@ -9,6 +9,7 @@
 #include <objects/Body.h>
 #include <objects/Character.h>
 #include <objects/Model.h>
+#include <objects/Shape.h>
 #include <objects/Sprite.h>
 #include <objects/Walker.h>
 #include <objects/World.h>
@@ -60,6 +61,12 @@ namespace editor
     {
         const objects::Sprite* pSprite = object.get<objects::Sprite>();
         CORE_ASSERT(&added.getObject() == &object);
+        const objects::Shape* pShape = object.get<objects::Shape>();
+        objects::Body* pBody = pShape != nullptr ? added.as<objects::Body>() : nullptr;
+        if (pBody != nullptr && (pShape->form == objects::Shape::Form::RAMP || pShape->form == objects::Shape::Form::STAIRS)) // Or nobody could walk up it
+        {
+            pBody->form = pShape->form == objects::Shape::Form::RAMP ? objects::Body::Form::RAMP : objects::Body::Form::STAIRS;
+        }
         if (pSprite != nullptr)
         {
             suitPicture(object, added, pSprite->file.empty() ? std::string() : engine::FileChoices::read(pSprite->file).view);

@@ -145,7 +145,8 @@ namespace objects
             case Kind::REFERENCE:
                 return isText && (value.getText().empty() || !readId(value.getText()).isNone()) ? "" : "has to be an object's id";
             case Kind::CELLS:
-                return engine::PaintedTiles::findProblem(value);
+                CORE_ASSERT(property.check);
+                return property.check ? property.check(value) : "";
             case Kind::TEXT:
             case Kind::FILE:
                 break;

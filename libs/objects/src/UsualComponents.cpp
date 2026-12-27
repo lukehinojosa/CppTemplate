@@ -4,6 +4,7 @@
 #include <memory>
 
 #include <core/Assert.h>
+#include <engine/BlockShapes.h>
 #include <engine/FileChoices.h>
 #include <engine/Lighting.h>
 #include <engine/Loader.h>
@@ -15,11 +16,13 @@
 #include "objects/Canvas.h"
 #include "objects/Character.h"
 #include "objects/Checkpoint.h"
+#include "objects/Clouds.h"
 #include "objects/Control.h"
 #include "objects/Door.h"
 #include "objects/Effect.h"
 #include "objects/Element.h"
 #include "objects/Goal.h"
+#include "objects/Ground.h"
 #include "objects/Health.h"
 #include "objects/Language.h"
 #include "objects/Level.h"
@@ -30,9 +33,9 @@
 #include "objects/Music.h"
 #include "objects/Patrol.h"
 #include "objects/Pickup.h"
+#include "objects/Plants.h"
 #include "objects/Shape.h"
 #include "objects/Sky.h"
-#include "objects/Music.h"
 #include "objects/Sound.h"
 #include "objects/Sprite.h"
 #include "objects/StandIn.h"
@@ -48,7 +51,7 @@ namespace objects
 {
     namespace
     {
-        constexpr std::array<std::string_view, 5> FORMS = { "box", "ball", "cylinder", "cone", "plane" };
+        constexpr std::array<std::string_view, 7> FORMS = { "box", "ball", "cylinder", "cone", "plane", "ramp", "stairs" };
 
         template<typename T> ComponentType makeType()
         {
@@ -65,7 +68,7 @@ namespace objects
 
     std::vector<ComponentType> makeUsualTypes()
     {
-        return { makeType<Shape>(), makeType<Model>(), makeType<Sprite>(), makeType<Tiles>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Wind>(), makeType<Camera>(), makeType<Body>(), makeType<Character>(), makeType<Walker>(), makeType<Sound>(), makeType<Music>(), makeType<Effect>(), makeType<Value>(), makeType<Link>(),
+        return { makeType<Shape>(), makeType<Model>(), makeType<Sprite>(), makeType<Tiles>(), makeType<Ground>(), makeType<Plants>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Clouds>(), makeType<Wind>(), makeType<Camera>(), makeType<Body>(), makeType<Character>(), makeType<Walker>(), makeType<Sound>(), makeType<Music>(), makeType<Effect>(), makeType<Value>(), makeType<Link>(),
                  makeType<Canvas>(), makeType<Panel>(), makeType<Text>(), makeType<Picture>(), makeType<Bar>(), makeType<Space>(), makeType<Button>(), makeType<Slider>(), makeType<Switch>(), makeType<Picker>(), makeType<TextBox>(),
                  makeType<Theme>(), makeType<Language>(), makeType<Canvases>(), makeType<StandIn>(), makeType<InHand>(), makeType<LookRound>(),
                  makeType<Door>(), makeType<Pickup>(), makeType<Health>(), makeType<Harm>(), makeType<Patrol>(), makeType<Talker>(), makeType<Goal>(), makeType<Checkpoint>(), makeType<Mover>(), makeType<Spinner>() };
@@ -94,6 +97,13 @@ namespace objects
         return true;
     }
 
+    const engine::Mesh& Shape::findMesh() const
+    {
+        const std::string name(FORMS[(std::size_t)form]);
+        CORE_ASSERT((std::size_t)form < FORMS.size());
+        return getWorld().getMesh(form == Form::STAIRS ? name + std::to_string(engine::countStairs(getObject().getWorldScale().y)) : name);
+    }
+
     engine::Matrix Shape::findDrawnPlace() const
     {
         const bool isStanding = form == Form::CYLINDER || form == Form::CONE; // Those stand on where they're drawn
@@ -108,7 +118,7 @@ namespace objects
             return Component::castRay(ray);
         }
         CORE_ASSERT((std::size_t)form < FORMS.size());
-        return castMesh(ray, getWorld().getMesh(FORMS[(std::size_t)form]), findDrawnPlace());
+        return castMesh(ray, findMesh(), findDrawnPlace());
     }
 
     void Shape::onDraw(const Drawing& drawing)
@@ -127,7 +137,7 @@ namespace objects
         material.surface.metalness = metalness;
         material.surface.glow = glow;
         material.surface.glowStrength = glowStrength;
-        drawMesh(getWorld().getMesh(FORMS[(std::size_t)form]), place, material);
+        drawMesh(findMesh(), place, material);
     }
 
     void Light::visit(Properties& values)
@@ -194,6 +204,9 @@ namespace objects
         {
             return;
         }
+        Clouds* pClouds = getObject().getWorld().findComponent<Clouds>();
+        mpClouds = pClouds != nullptr && pClouds->isInUse() ? &pClouds->prepare() : nullptr;
+        mSky.setClouds(mpClouds);
         mSky.setAtmosphere(look == Look::AIR ? &mAir : nullptr);
         mSky.stars = stars;
         mSky.ground = ground;
@@ -210,6 +223,16 @@ namespace objects
         }
         mSky.light(lighting, eye);
         CORE_ASSERT(std::isfinite(lighting.sun.intensity));
+    }
+
+    void Sky::onDrawSoon(const Showing& showing)
+    {
+        CORE_ASSERT(!showing.lighting.isCasting());
+        if (mIsReady && mpClouds != nullptr && !showing.isAside) // Others get flat ones, as the rest are kept from frame to frame for one view
+        {
+            mpClouds->detail = showing.quality.clouds;
+            mSky.renderClouds(showing.whole);
+        }
     }
 
     void Sky::onDrawLast(const Drawing& drawing)

@@ -54,9 +54,17 @@ namespace editor
         };
         // Chooses it. Null when there's no world, or no such parent or component.
         objects::GameObject* add(const Start& start);
+        // Has something make objects in any way it likes, and take others away, as one change. Chooses what it gives back,
+        // which is all that it made, but for what's inside those.
+        using Maker = std::function<std::vector<objects::GameObject*>(objects::World&)>;
+        [[nodiscard]] Outcome make(const std::string& name, const Ids& gone, const Maker& act);
+        // Keeps that some that were just made are there, as one change, whether or not they're to be chosen
+        void noteMade(const std::string& name, const Ids& made, bool isChosen);
         // Adds an instance of a prefab, or an object with the component that shows or plays the file, and chooses it. Before
         // the child with that number, and standing on something if it's given that.
         [[nodiscard]] core::Result<objects::Id> addFile(const std::string& path, objects::Id parent = {}, std::size_t place = objects::World::AT_END, std::optional<engine::Vector3> ground = {});
+        // The same without keeping it as a change, choosing it or asking whether it can be: noteMade() is for that
+        core::Result<objects::Id> putOn(const std::string& path, objects::Id parent, engine::Vector3 ground);
         // Has files added from now on be seen from there, such as "side", with a body such as "walks", whatever was chosen for
         // them. Empty for as chosen.
         void setView(const std::string& view, const std::string& body = {})

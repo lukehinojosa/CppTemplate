@@ -17,6 +17,7 @@
 #include <core/Result.h>
 #include <cyclone/cyclone.h>
 #include <engine/Camera.h>
+#include <engine/GroundPictures.h>
 #include <engine/Mesh.h>
 #include <engine/Model.h>
 #include <engine/ModelChoices.h>
@@ -241,6 +242,8 @@ namespace objects
         // Only one of them, without what's inside it
         static void draw(const GameObject& object, const Drawing& drawing);
         void drawLast(const Drawing& drawing) const;
+        // Before those, with the lighting ready but for its shadows
+        void drawSoon(const Showing& showing, const LeftOut* pLeftOut = nullptr) const;
         void draw2D() const;
         // The same number until what hides things behind it has changed; see Component::findBlocking()
         std::uint64_t findBlocking() const;
@@ -289,6 +292,8 @@ namespace objects
         void addSolid(Solid& solid, const cyclone::Collider* pCollider = nullptr, const cyclone::RigidBody* pBody = nullptr);
         // The same for one with several
         void addSolid(Solid& solid, std::span<const std::unique_ptr<cyclone::Collider>> colliders, const cyclone::RigidBody* pBody);
+        // One more of a solid that was added
+        void addCollider(Solid& solid, const cyclone::Collider& collider);
         void removeSolid(const Solid& solid);
         // The Id of the component something in the physics belongs to, and back again. None, or null, when there isn't one.
         Id findSolid(const cyclone::Collider* pCollider) const;
@@ -316,6 +321,10 @@ namespace objects
         const engine::TileSheet* getTiles(const std::string& path);
         void retryTiles(const std::string& path);
         void prepareTiles(const std::string& path, engine::Loader& loader);
+        // What painted ground looks like from up close. The first time takes a moment, unless a Loader does it. Null until
+        // that's done.
+        const engine::GroundPictures* getGroundPictures();
+        void prepareGroundPictures(engine::Loader& loader);
         // Reads those that were edited again. Once a frame, by whoever draws it.
         void followSheets() const;
         // The same for simple shapes: each is a metre across, about its middle
@@ -476,6 +485,7 @@ namespace objects
         std::map<std::string, engine::Mesh, std::less<>> mMeshes;
         std::map<std::string, std::unique_ptr<engine::SpriteSheet>, std::less<>> mSheets;
         std::map<std::string, std::unique_ptr<engine::TileSheet>, std::less<>> mTileSheets;
+        std::unique_ptr<engine::GroundPictures> mpGroundPictures;
         std::unique_ptr<engine::SpritePainter> mpPainter;
         std::shared_ptr<PrefabStore> mpPrefabs;
         std::unique_ptr<ui::Theme> mpPlainTheme; // Only once one is needed

@@ -38,6 +38,7 @@ namespace engine
         std::unique_ptr<ShaderProgram> pBothEyes; // Null unless both of a headset's eyes are drawn at once
         const Shader* pForHoles = nullptr; // Used instead for what its picture leaves holes in
         const Shader* pForRaised = nullptr; // And for what's raised out of its face
+        const Shader* pForPainted = nullptr; // And for ground painted with several surfaces
 
         // For when its files are edited while the game runs: what it was made from, and everything it has been told
         struct Kept
@@ -72,6 +73,7 @@ namespace engine
     // has to outlive the other.
     void useForHoles(const Shader& shader, const Shader& holed);
     void useForRaised(const Shader& shader, const Shader& raised);
+    void useForPainted(const Shader& shader, const Shader& painted);
     [[nodiscard]] const Shader* pickShader(const Shader* pShader, const Surface& surface);
 
     // In the program toRaylib gives for it, or -1 without one

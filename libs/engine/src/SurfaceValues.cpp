@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <tuple>
 
 #include "RaylibResources.h"
 #include "core/Assert.h"
@@ -18,6 +19,26 @@ namespace engine
         constexpr int HAS_NOOKS = 8;
         constexpr int HAS_GLOW = 16;
         constexpr int HAS_BAKED = 32;
+
+        void sendPainted(const Shader& shader, const PaintedSurfaces& painted)
+        {
+            const int layers = findUniformInUse(shader, "paintLayers");
+            if (layers < 0)
+            {
+                return;
+            }
+            std::array<Vector4, std::tuple_size_v<decltype(painted.layers)>> values{};
+            for (std::size_t i = 0; i < values.size(); i++)
+            {
+                const Vector3 light = toLight(painted.layers[i].color, 1.0f);
+                values[i] = { light.x, light.y, light.z, painted.layers[i].roughness };
+            }
+            CORE_ASSERT(painted.tile > 0.0f);
+            CORE_ASSERT(painted.grassShade >= 0.0f);
+            SetShaderValueV(toRaylib(&shader), layers, values.data(), SHADER_UNIFORM_VEC4, (int)values.size());
+            const Vector4 look = { 1.0f / painted.tile, painted.grassShade, painted.grassSkyLight - 1.0f, painted.grassThrough };
+            SetShaderValue(toRaylib(&shader), findUniformInUse(shader, "paintLook"), &look, SHADER_UNIFORM_VEC4);
+        }
     }
 
     void sendSurface(const Shader* pShader, const Surface& surface)
@@ -58,5 +79,9 @@ namespace engine
                          (surface.roughnessMap.id != 0 ? HAS_ROUGHNESS : 0) | (surface.nooksMap.id != 0 ? HAS_NOOKS : 0) |
                          (surface.glowMap.id != 0 ? HAS_GLOW : 0) | (surface.hasBakedLight ? HAS_BAKED : 0);
         SetShaderValue(shader, findUniformInUse(*pShader, "surfaceMaps"), &maps, SHADER_UNIFORM_INT);
+        if (surface.pPainted != nullptr)
+        {
+            sendPainted(*pShader, *surface.pPainted);
+        }
     }
 }

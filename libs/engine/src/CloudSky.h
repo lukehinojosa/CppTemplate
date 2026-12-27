@@ -103,6 +103,8 @@ namespace engine
             Vector4 ways{};
             Vector4 moreWays{};
             CloudFronts::Values weather{};
+            std::array<Vector4, Clouds::MOST_PAINTED> painted{};
+            int paintedCount = 0;
             Vector4 towers{};
             Vector4 towersAt{};
             Vector3 eye{};
@@ -113,6 +115,7 @@ namespace engine
             std::array<double, 2> past{}; // Where the eye is as the clouds see it, so without their drifting
         };
         [[nodiscard]] Values describe(const Clouds& clouds, Vector3 eye, float ahead = 0.0f) const; // In so many seconds
+        static void addPainted(const Clouds& clouds, Values& values);
         void addTowers(const Clouds& clouds, Values& values) const;
         void upload(Shader& shader, const Values& values) const;
         static Vector3 getMoved(const Values& from, const Values& to);
@@ -236,6 +239,7 @@ namespace engine
         bool mHasKept = false;
         bool mIsFirst = false; // Until there are two
         bool mIsLight = false; // Whether they're the ones with less detail
+        bool mIsSharp = false; // Whether the kept ones have more
         bool mIsFollowing = false; // The view has its own instead
         bool mHasGivenUp = false; // On cards since the last that were finished
         Shader mFaceShader;

@@ -12,6 +12,8 @@ namespace engine
         unsigned char g;
         unsigned char b;
         unsigned char a;
+
+        friend bool operator==(const Color&, const Color&) = default;
     };
 
     inline namespace colors

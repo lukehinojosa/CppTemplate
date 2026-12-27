@@ -1,4 +1,4 @@
-// Made from lit_plain_holes.frag.hlsl by tools/build_shaders.py; edit that file instead. 5d0ee5cc40e255e5
+// Made from lit_plain_holes.frag.hlsl by tools/build_shaders.py; edit that file instead. bacba202eb9dad7b
 uniform vec4 colDiffuse;
 uniform vec4 surfaceNumbers;
 uniform vec4 surfaceGlow;

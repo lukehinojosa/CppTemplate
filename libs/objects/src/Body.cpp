@@ -7,6 +7,8 @@
 #include <vector>
 
 #include <core/Assert.h>
+#include <cyclone/meshCollider.h>
+#include <engine/BlockShapes.h>
 #include <engine/Conversions.h>
 
 #include "objects/UsualEvents.h"
@@ -57,6 +59,29 @@ namespace objects
             return pCylinder;
         }
 
+        std::unique_ptr<cyclone::ConvexCollider> makeRampCollider(Vector3 half)
+        {
+            const std::vector<cyclone::Vector3> corners = { toCyclone(Vector3{ -half.x, -half.y, half.z }), toCyclone(Vector3{ half.x, -half.y, half.z }), toCyclone(Vector3{ half.x, -half.y, -half.z }),
+                                                            toCyclone(Vector3{ -half.x, -half.y, -half.z }), toCyclone(Vector3{ half.x, half.y, -half.z }), toCyclone(Vector3{ -half.x, half.y, -half.z }) };
+            std::unique_ptr<cyclone::ConvexCollider> pRamp = std::make_unique<cyclone::ConvexCollider>();
+            pRamp->setShape(corners, { { 0, 1, 4, 5 }, { 2, 3, 5, 4 }, { 3, 2, 1, 0 }, { 1, 2, 4 }, { 3, 0, 5 } });
+            CORE_ASSERT(half.x > 0.0f && half.y > 0.0f && half.z > 0.0f);
+            CORE_ASSERT(pRamp->getVolume() > 0);
+            return pRamp;
+        }
+
+        std::unique_ptr<cyclone::MeshCollider> makeStairsCollider(Vector3 half)
+        {
+            const engine::MeshData data = engine::makeStairs(engine::countStairs(half.y * 2.0f));
+            std::vector<cyclone::Vector3> corners(data.positions.size());
+            std::transform(data.positions.begin(), data.positions.end(), corners.begin(), [half](Vector3 corner) { return toCyclone(multiply(corner, half * 2.0f)); });
+            std::unique_ptr<cyclone::MeshCollider> pStairs = std::make_unique<cyclone::MeshCollider>();
+            pStairs->setTriangles(corners, { data.indices.begin(), data.indices.end() });
+            CORE_ASSERT(half.x > 0.0f && half.y > 0.0f && half.z > 0.0f);
+            CORE_ASSERT(!pStairs->getTriangles().empty());
+            return pStairs;
+        }
+
         // A capsule as it's seen, and just as deep all over
         std::unique_ptr<cyclone::ConvexCollider> makePill(Vector3 half)
         {
@@ -89,7 +114,7 @@ namespace objects
     void Body::visit(Properties& values)
     {
         values("kind", kind, { .help = "What moves it: physics, nothing, or whatever else moves its object", .choices = { "moves", "still", "carried" } });
-        values("form", form, { .help = "What shape it is to bump into", .choices = { "box", "ball", "capsule", "cylinder" } });
+        values("form", form, { .help = "What shape it is to bump into", .choices = { "box", "ball", "capsule", "cylinder", "ramp", "stairs" } });
         values("seenFrom", seenFrom, { .help = "Flat things only move across and up, and those seen from above don't fall", .choices = getSeenFromNames() });
         values("depth", depth, { .help = "From front to back. Flat things bump into each other wherever these overlap.", .unit = "m", .least = 0.1, .most = 10000.0, .isUsed = isFlat() });
         values("fits", fits, { .help = "As large as what's seen of the object, rather than size" });
@@ -231,6 +256,16 @@ namespace objects
             std::unique_ptr<cyclone::ConvexCollider> pCylinder = makeCylinder(half);
             inertia = pCylinder->computeInertiaTensor((cyclone::real)mass);
             mpCollider = std::move(pCylinder);
+        }
+        else if (form == Form::STAIRS && kind == Kind::STILL)
+        {
+            mpCollider = makeStairsCollider(half);
+        }
+        else if (form == Form::RAMP || form == Form::STAIRS)
+        {
+            std::unique_ptr<cyclone::ConvexCollider> pRamp = makeRampCollider(half);
+            inertia = pRamp->computeInertiaTensor((cyclone::real)mass);
+            mpCollider = std::move(pRamp);
         }
         else
         {

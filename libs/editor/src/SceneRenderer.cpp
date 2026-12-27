@@ -25,6 +25,7 @@ namespace editor
             quality.upscaler = engine::Upscaler::NONE;
             quality.rays = {};
             quality.reflectionSize = 0;
+            quality.clouds = isSmall ? engine::CloudDetail::FLAT : engine::CloudDetail::SHARP;
             quality.shadowPages = isSmall ? 0 : quality.shadowPages; // They take a while to fill
             CORE_ASSERT(quality.resolution == 1.0f);
             return quality;
@@ -51,6 +52,7 @@ namespace editor
         }
         aimStudio(shot);
         mView.getLighting().shown = shot.part;
+        mView.getLighting().viewer = 1; // The Game window is the first
         const objects::World* pStudio = shot.isInStudio ? &mStudio : nullptr;
         engine::ScenePicture::Steps steps;
         steps.prepare = [this, &world, &quality, &shot, pStudio, pLeftOut](const engine::View& view)
@@ -58,7 +60,7 @@ namespace editor
             engine::ViewList views;
             const bool isKept = views.push(view);
             CORE_ASSERT(isKept);
-            mView.prepare(world, { quality, view, view, views, pStudio, pLeftOut, shot.pEffects, shot.isAlone });
+            mView.prepare(world, { quality, view, view, views, pStudio, pLeftOut, shot.pEffects, shot.isAlone, world.isPlaying() });
         };
         steps.draw = [this, &world, &shot, pLeftOut](const engine::View& view)
         {

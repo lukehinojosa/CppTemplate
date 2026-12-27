@@ -4,19 +4,27 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 ## Next
 
-The plan for making the editor usable by every role. Steps 1 to 12 are built: importing, materials and animations, sprites, stages, the Library, ready-made behaviours, workspaces, the Pixel Editor, tile painting, the Effect Editor, the Sound Editor and the Music Maker.
+The plan for making the editor usable by every role is built, all 13 steps of it: importing, materials and animations, sprites, stages, the Library, ready-made behaviours, workspaces, the Pixel Editor, tile painting, the Effect Editor, the Sound Editor, the Music Maker and the World Painter. One thing in it was for later:
 
-- [ ] **13. Painting the world:** ground, grass, clouds, and blocking out levels
-- [ ] Later, a package manager that also takes packages from others
+- [ ] A package manager that also takes packages from others
 
 ## Left for later
 
 **Tiles**
 - [ ] Maps from Tiled in scenes. They only work in code now.
 - [ ] Tiles that vary at random, so large areas don't repeat
-- [ ] Painting with prefabs, such as coins and trees
+- [ ] Painting with prefabs, such as coins, in 2D. The World Painter does so in 3D.
 - [ ] Painted walls that hold back and echo sounds
 - [ ] Adding layers of tiles in the Pixel Editor. It only draws on ones that Aseprite made.
+
+**The world**
+- [ ] Ground and plants far away are as detailed as those nearby
+- [ ] Hills don't save drawing what's behind them
+- [ ] Hills don't hold back or echo sounds
+- [ ] Paths and rivers along a curve that can be moved afterwards
+- [ ] Holes in the ground, such as for a cave
+- [ ] Surfaces with pictures of your own. Only their colours can be changed.
+- [ ] Blocks inside a prefab. The World Painter only works in scenes.
 
 **Drawing**
 - [ ] Aseprite's slices should move along when a drawing's size or frames change
@@ -73,6 +81,7 @@ These are built, and pass whatever tests they have, but nobody has used them thi
 
 **On other devices**
 - [ ] Painted levels on a phone, on the Quest and in a browser
+- [ ] Painted ground, plants and skies on a phone, on the Quest and in a browser. They're built for all of those.
 - [ ] Effects from the Effect Editor on a phone, on the Quest and in a browser, and how much of them those can take
 - [ ] Sprites, ready-made behaviours and the Library's sounds on the Quest and in a browser
 - [ ] Songs from the Music Maker on a phone, on the Quest and in a browser
@@ -97,6 +106,8 @@ These are built, and pass whatever tests they have, but nobody has used them thi
 - [ ] Tapping a beat by hand. Presses were sent to it by a program, a little off as people are.
 - [ ] A real MIDI keyboard in the Music Maker, and its MIDI files in other music programs
 - [ ] Playing a painted level that's seen from above
+- [ ] Holding Shift with the World Painter by hand. Tests do so, but a program can't hold it for the mouse.
+- [ ] The World Painter with a drawing tablet
 
 ## Ideas
 

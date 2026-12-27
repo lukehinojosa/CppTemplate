@@ -58,6 +58,7 @@ namespace editor
             PRESSING, // On something to choose, or the start of a box
             BOXING, // Everything in it is chosen
             PAINTING, // With tiles
+            SHAPING, // The world
             DRAGGING // One of the handles
         };
 
@@ -100,6 +101,11 @@ namespace editor
         // What's painted, where and how, while the mouse does that
         void drawPainting(Overlay& overlay);
         void drawHint(const std::string& text) const;
+        void drawWorldPainting(Overlay& overlay);
+        // The one that was turned on last turns the other off
+        void settlePainters();
+        // Where the World Painter points, and all it does while the button is down
+        void pointAtWorld(const SceneSight& sight, bool isPointedAt);
         // Each scene has a place of its own that it was last seen from
         void followScene();
         // Where a line meets what's across and up from the middle of the world, which flat games are on
@@ -168,6 +174,7 @@ namespace editor
         std::vector<Held> mHeld;
         const objects::World* mpHeldWorld = nullptr;
         bool mHasDragged = false;
+        bool mWasTiling = false; // Whether the Tile Painter was on
         std::optional<engine::TileCell> mCell; // That the mouse is over, while it paints
         bool mIsShowingFile = false;
         std::vector<objects::Id> mLastUnder; // To choose what's behind with another click

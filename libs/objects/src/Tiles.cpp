@@ -41,7 +41,9 @@ namespace objects
             mIsKeptOld = false;
         }
         const auto write = [this](const core::Data& data) { setCells(PaintedTiles::read(data)); };
-        values.add({ .name = "cells", .kind = Property::Kind::CELLS, .hints = { .help = "What's painted where", .isUsed = false }, .read = [this]() { return mCells.write(); }, .write = write }, mKept);
+        Property painted = { .name = "cells", .kind = Property::Kind::CELLS, .hints = { .help = "What's painted where", .isUsed = false }, .read = [this]() { return mCells.write(); }, .write = write };
+        painted.check = [](const core::Data& data) { return PaintedTiles::findProblem(data); };
+        values.add(std::move(painted), mKept);
         CORE_ASSERT(values.holds("cells"));
     }
 

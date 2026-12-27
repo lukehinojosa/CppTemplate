@@ -70,6 +70,25 @@ namespace engine
         std::unique_ptr<Data> mpData;
     };
 
+    // For ground with several surfaces that run into each other, such as grass, soil and rock. How much there is of all but the
+    // first is in the mesh's texturePlaces and bakedPlaces, in order. Its colors say what a field of tall grass there is like
+    // from far off, with how much of that there is as how solid they are. See GroundPictures for the pictures.
+    struct PaintedSurfaces
+    {
+        struct Layer
+        {
+            TextureHandle picture{}; // How steep it is along x and z, how light, and how high
+            Color color = WHITE;
+            float roughness = 0.9f;
+        };
+
+        std::array<Layer, 5> layers{}; // The same number as in painted.hlsli
+        float tile = 2.5f; // Metres that each picture covers
+        float grassShade = 1.0f; // For the fields of grass, from Grass::getFarShade() and getFarSurface()
+        float grassSkyLight = 1.0f;
+        float grassThrough = 0.0f; // Its Surface::translucency
+    };
+
     // What Lighting's shaders need to know about a surface besides its colour. The pictures are optional, belong to
     // someone else, and multiply the number beside them.
     struct Surface
@@ -111,6 +130,8 @@ namespace engine
             bool picksRepeats = false;
         };
         Raised raised{};
+        // In place of a colour and all the pictures. Only for drawMesh(), and after Lighting::allowPainted(). It has to outlive this.
+        const PaintedSurfaces* pPainted = nullptr;
     };
 
     // How to draw a mesh. It owns nothing, so the shader and textures have to outlive it.

@@ -66,6 +66,8 @@ float4 main(LitVertex input) : SV_Target0
     // Kept in range, as at the edges of far trees' tiny triangles the colour can be wildly out of it
 #ifdef IS_RAISED
     const float4 base = keepApart(READ(texture0, input.texturePlace), input.texturePlace) * colDiffuse * saturate(input.color);
+#elif defined(IS_PAINTED)
+    const float4 base = 1.0;
 #else
     const float4 base = READ(texture0, input.texturePlace) * colDiffuse * saturate(input.color);
 #endif
@@ -76,7 +78,11 @@ float4 main(LitVertex input) : SV_Target0
     }
 #endif
     float nooks;
+#ifdef IS_PAINTED
+    const Surface surface = readSurface(input, paintGround(input), nooks);
+#else
     const Surface surface = readSurface(input, toLight(base.rgb), nooks);
+#endif
     const float3 sunDir = normalize(sunDirection);
     const float3 flatNormal = normalize(input.normal);
 
@@ -95,7 +101,10 @@ float4 main(LitVertex input) : SV_Target0
         around = baked * baked * bakedRange * clamp(cubeLight / max(getAround(flatNormal), 1e-4), 0.4, 1.6);
         openness = saturate(dot(around, 0.333) / max(dot(cubeLight, 0.333), 1e-4));
     }
-    around *= 1.0 + surfaceMoreSky;
+    around *= 1.0 + MORE_SKY;
+#ifdef IS_PAINTED
+    around += paintedGrown * paintLook.w * getAround(-surface.normal); // Which comes through blades from below
+#endif
     const float3 bounced = reflect(-surface.toEye, surface.normal);
     const float3 mirrored = reflectAround(surface.mirror, surface.roughness, surface.facingEye);
 #ifdef HAS_CAPSULES

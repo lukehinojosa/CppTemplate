@@ -35,8 +35,8 @@ ONLY_ON = {
     "android": ("libs/engine/src/AndroidStart.cpp", "libs/engine/src/BothEyesEs.cpp", "libs/engine/src/BothEyesVulkan.cpp",
                 "libs/engine/src/CrashPosix.cpp", "libs/engine/src/GuiWindowsNone.cpp", "libs/engine/src/SwitchProNone.cpp",
                 "libs/engine/src/openxr/OpenXrAndroid.cpp", "libs/engine/src/openxr/OpenXrBindingOpenGlesAndroid.cpp",
-                "libs/renderer/src/vulkan/upscalers/None.cpp"),
-    "linux": ("libs/editor/src/LaunchSdl.cpp", "libs/engine/src/ProgramJob.cpp"),
+                "libs/music/src/MidiInputNone.cpp", "libs/renderer/src/vulkan/upscalers/None.cpp"),
+    "linux": ("libs/editor/src/LaunchSdl.cpp", "libs/engine/src/ProgramJob.cpp", "libs/music/src/MidiInputLinux.cpp"),
     "web": ("libs/engine/src/CrashWeb.cpp", "libs/engine/src/PlatformWeb.cpp", "libs/engine/src/webxr/HeadsetWebXr.cpp",
             "libs/net/src/PeerLinkWeb.cpp", "libs/net/src/PlatformWeb.cpp", "libs/net/src/WebSocketWeb.cpp"),
 }

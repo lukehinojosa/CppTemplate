@@ -86,6 +86,7 @@ namespace engine
         std::vector<Light> lights;
         Surroundings surroundings;
         float ambient = 1.0f; // Multiplies the light from the surroundings, or the baked light
+        int viewer = 0; // Which of the windows that take turns showing one world this is for, below Clouds::MOST_VIEWERS
         // Used in place of the surroundings when there is some. Level::setUpLights() sets it, and the level has to outlive it.
         const BakedLight* pBakedLight = nullptr;
         CloudShade cloudShade;
@@ -167,6 +168,8 @@ namespace engine
         void allowGrass() { mAllowsGrass = true; }
         // Before drawing any Surface::raised, as its shaders take a moment to load. Without it they're drawn flat.
         void allowRaised() { mAllowsRaised = true; }
+        // The same before drawing any Surface::pPainted. Without it, only the mesh's own colors are seen.
+        void allowPainted() { mAllowsPainted = true; }
 
         // Inside renderShadows(), where only what can cast a shadow needs drawing
         [[nodiscard]] bool isCasting() const { return mIsCasting; }
@@ -392,6 +395,7 @@ namespace engine
             Shader raised; // As grass, once something needs it
             Shader choiceGrass; // In place of grass, for what grassLight has on
             Shader rayedGrass; // In place of grass while rays are followed
+            Shader painted; // As raised
 
             [[nodiscard]] bool areLoaded() const { return plain.isLoaded() && instanced.isLoaded() && animated.isLoaded(); }
         };
@@ -425,6 +429,7 @@ namespace engine
         static void setSlots(Shaders& shaders);
         void choosePlain(const View& view);
         void loadRaised(Shaders& shaders, const char* pFragment) const;
+        void loadPainted(Shaders& shaders, const char* pFragment) const;
         void loadGrass(Shaders& shaders, const char* pSolid, const char* pCut) const;
         void loadRayedGrass();
         [[nodiscard]] static bool loadPlain(PlainShaders& made, const char* pSolid, const char* pHoled);
@@ -468,6 +473,7 @@ namespace engine
         Shader mHoledMark;
         Shader mLampMark;
         bool mAllowsRaised = false;
+        bool mAllowsPainted = false;
         bool mAllowsGrass = false;
         mutable bool mWantsCutGrass = false;
         Shader mHoledCaster; // For what has holes in its picture

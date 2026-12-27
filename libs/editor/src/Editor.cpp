@@ -34,6 +34,7 @@
 #include "PackageWindow.h"
 #include "PixelWindow.h"
 #include "TileWindow.h"
+#include "WorldWindow.h"
 #include "PlayChangesWindow.h"
 #include "LibraryWindow.h"
 #include "ProjectWindow.h"
@@ -201,6 +202,7 @@ namespace editor
         addWindow(std::make_unique<SoundWindow>());
         addWindow(std::make_unique<MusicWindow>());
         addWindow(std::make_unique<TileWindow>());
+        addWindow(std::make_unique<WorldWindow>());
         addWindow(std::make_unique<StartWindow>());
         for (const WindowMaker& makeWindow : getWindowMakers()) // Those of libraries, rather than of a game
         {

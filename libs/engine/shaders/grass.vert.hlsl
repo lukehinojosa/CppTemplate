@@ -180,7 +180,8 @@ LitVertex makeFloor(float2 place)
     const Ground ground = readGround(place);
     float3 position = float3(grassPatch.x + place.x, ground.height, grassPatch.y + place.y);
     const float away = max(length(position - grassEye.xyz), 1e-3);
-    position.y += getLift(away);
+    // Under the ground where none grows, so that bare ground beside it shows
+    position.y += getLift(away) * lerp(-2.0, 1.0, saturate(grassShape.x * ground.grown / 0.02));
     const float2 thinning = getThinning(away, ground.grown);
     const float covered = saturate(thinning.x * thinning.y) * grassFar.z;
     const float2 at = mul(float4(position, 1.0), matModel).xz;

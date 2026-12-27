@@ -8,6 +8,7 @@ add_library(engine STATIC
     src/Audio.cpp
     src/BakedLight.cpp
     src/Blockers.cpp
+    src/BlockShapes.cpp
     src/Bindings.cpp
     src/CrashNotes.cpp
     src/CrashReports.cpp
@@ -137,7 +138,13 @@ add_library(engine STATIC
     src/Tools.cpp
     src/TouchGui.cpp
     src/Plurals.cpp
+    src/PaintedGround.cpp
+    src/PaintedSpots.cpp
     src/PaintedTiles.cpp
+    src/PlantShapes.cpp
+    src/PackedText.cpp
+    src/GroundMesh.cpp
+    src/GroundPictures.cpp
     src/TileChoices.cpp
     src/TileLayer.cpp
     src/TileSheet.cpp

@@ -29,11 +29,13 @@ namespace objects
 
         void visit(Properties& values) override;
         void onLightAround(engine::Lighting& lighting, engine::Vector3 eye) override;
+        void onDrawSoon(const Showing& showing) override;
         void onDrawLast(const Drawing& drawing) override;
 
     private:
         engine::Sky mSky;
         engine::Atmosphere mAir;
+        engine::Clouds* mpClouds = nullptr; // Those it was lit with last
         bool mIsReady = false;
     };
 }

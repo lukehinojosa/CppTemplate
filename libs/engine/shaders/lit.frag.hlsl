@@ -149,6 +149,8 @@ float4 main(LitVertex input) : SV_Target0
     // Kept in range, as at the edges of far trees' tiny triangles the colour can be wildly out of it
 #ifdef IS_RAISED
     const float4 base = keepApart(READ(texture0, input.texturePlace), input.texturePlace) * colDiffuse * saturate(input.color);
+#elif defined(IS_PAINTED)
+    const float4 base = 1.0;
 #elif defined(IS_SOLID)
     // Nothing shows through, so the corners say instead how much of the picture shows
     const float3 pictured = lerp(1.0, (READ(texture0, input.texturePlace) * colDiffuse).rgb, saturate(input.color.a));
@@ -156,16 +158,23 @@ float4 main(LitVertex input) : SV_Target0
 #else
     const float4 base = READ(texture0, input.texturePlace) * colDiffuse * saturate(input.color);
 #endif
-#ifndef IS_SOLID // Cards that could leave a pixel out have to light it before they know whether it's hidden
+#if !defined(IS_SOLID) && !defined(IS_PAINTED) // Cards that could leave a pixel out have to light it before they know whether it's hidden
     if (base.a < surfaceNumbers.w)
     {
         discard;
     }
 #endif
     float nooks;
+#ifdef IS_PAINTED
+    const float3 painted = paintGround(input);
+    const Surface surface = readSurface(input, painted, nooks);
+    const float3 shownColor = toScreen(painted);
+#else
     const Surface surface = readSurface(input, toLight(base.rgb), nooks);
+    const float3 shownColor = base.rgb;
+#endif
 #ifdef IS_SHOWN
-    return float4(showPart(surface, input.seenFromSun, base.rgb), 1.0);
+    return float4(showPart(surface, input.seenFromSun, shownColor), 1.0);
 #else
     const float depth = dot(input.position - viewPos, viewForward);
     const float seenNooks = getNooks(input.clipPosition.xy, depth);
@@ -183,7 +192,10 @@ float4 main(LitVertex input) : SV_Target0
         const float3 bumped = cubeLight / max(getAround(flatNormal), 1e-4);
         around = baked * baked * bakedRange * clamp(bumped, 0.4, 1.6);
     }
-    around *= 1.0 + surfaceMoreSky;
+    around *= 1.0 + MORE_SKY;
+#ifdef IS_PAINTED
+    around += paintedGrown * paintLook.w * getAround(-surface.normal); // Which comes through blades from below
+#endif
     bool hasBounces = false; // In place of the baked light
 #ifdef HAS_RAYS
     const float eyeDistance = length(input.position - viewPos);

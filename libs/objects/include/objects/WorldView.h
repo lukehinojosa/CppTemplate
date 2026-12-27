@@ -32,6 +32,7 @@ namespace objects
             const LeftOut* pLeftOut = nullptr; // As draw() will get
             const engine::Effects* pEffects = nullptr; // For what they shine on
             bool isGone = false; // What's left out gives no light or shadows either, as if it weren't there
+            bool isAside = false; // As in Showing
         };
 
         // After the window opens

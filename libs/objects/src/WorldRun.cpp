@@ -1,9 +1,11 @@
 #include <algorithm>
+#include <charconv>
 #include <functional>
 #include <utility>
 
 #include <core/Assert.h>
 #include <ui/Theme.h>
+#include <engine/BlockShapes.h>
 #include <engine/Frustum.h>
 #include <engine/Lighting.h>
 #include <engine/Loader.h>
@@ -276,6 +278,49 @@ namespace objects
         forAll(shineAround);
     }
 
+    void World::drawSoon(const Showing& showing, const LeftOut* pLeftOut) const
+    {
+        CORE_ASSERT(!showing.lighting.isCasting());
+        const auto prepare = [&showing, pLeftOut](Component& component)
+        {
+            if (!isLeftOut(pLeftOut, component))
+            {
+                component.onDrawSoon(showing);
+            }
+        };
+        forAll(prepare);
+    }
+
+    const engine::GroundPictures* World::getGroundPictures()
+    {
+        CORE_ASSERT(engine::isWindowOpen());
+        if (mpGroundPictures == nullptr)
+        {
+            mpGroundPictures = std::make_unique<engine::GroundPictures>();
+            mpGroundPictures->prepare();
+            const bool isMade = mpGroundPictures->finish();
+            CORE_ASSERT(isMade);
+        }
+        return mpGroundPictures->isLoaded() ? mpGroundPictures.get() : nullptr;
+    }
+
+    void World::prepareGroundPictures(engine::Loader& loader)
+    {
+        if (mpGroundPictures != nullptr)
+        {
+            return;
+        }
+        mpGroundPictures = std::make_unique<engine::GroundPictures>();
+        engine::GroundPictures* pPictures = mpGroundPictures.get();
+        const auto work = [pPictures]()
+        {
+            pPictures->prepare();
+            return true;
+        };
+        loader.run("Ground", work, [pPictures]() { return pPictures->finish(); });
+        CORE_ASSERT(mpGroundPictures != nullptr);
+    }
+
     void World::draw(const Drawing& drawing) const
     {
         const auto show = [&drawing](Component& component)
@@ -383,6 +428,7 @@ namespace objects
         mMeshes.clear();
         mSheets.clear();
         mTileSheets.clear();
+        mpGroundPictures.reset();
         mpPainter->unload();
         CORE_ASSERT(mObjects.empty());
     }
@@ -472,6 +518,16 @@ namespace objects
         else if (shape == "plane")
         {
             mesh = engine::Mesh::makePlane({ 1.0f, 1.0f }, 1, 1);
+        }
+        else if (shape == "ramp")
+        {
+            mesh = engine::Mesh(engine::makeRamp());
+        }
+        else if (shape.starts_with("stairs")) // With how many steps after that
+        {
+            int steps = 1;
+            const bool isRead = std::from_chars(shape.data() + 6, shape.data() + shape.size(), steps).ec == std::errc();
+            mesh = engine::Mesh(engine::makeStairs(isRead ? std::max(steps, 1) : 1));
         }
         else
         {

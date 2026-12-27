@@ -102,9 +102,9 @@ namespace engine
         {
             mpAir->unload();
         }
-        if (mpClouds != nullptr && mpClouds->mpSky != nullptr)
+        for (std::size_t i = 0; mpClouds != nullptr && i < mpClouds->mSkies.size(); i++)
         {
-            mpClouds->mpSky->unload();
+            mpClouds->mSkies[i] != nullptr ? mpClouds->mSkies[i]->unload() : void();
         }
         mCube = Mesh();
         mShader = Shader();
@@ -316,7 +316,7 @@ namespace engine
             drawPart(Part::LIGHT, sun, view.position, {}, true);
             if (mpClouds != nullptr)
             {
-                mpClouds->mpSky->draw(*mpClouds, mCube, view, CloudSky::Use::REFLECTED, SkyFront{});
+                mpClouds->getSky()->draw(*mpClouds, mCube, view, CloudSky::Use::REFLECTED, SkyFront{});
             }
         });
     }
@@ -349,9 +349,11 @@ namespace engine
         {
             return;
         }
-        if (mpClouds->mpSky == nullptr)
+        CORE_ASSERT(lighting.viewer >= 0);
+        mpClouds->mViewer = std::min((std::size_t)lighting.viewer, Clouds::MOST_VIEWERS - 1);
+        if (mpClouds->getSky() == nullptr)
         {
-            mpClouds->mpSky = std::make_unique<CloudSky>();
+            mpClouds->mSkies[mpClouds->mViewer] = std::make_unique<CloudSky>();
         }
         CORE_ASSERT(mpClouds->layers.size() <= Clouds::MOST_LAYERS);
         const float above = std::clamp((eye.y - mpClouds->floor) / ABOVE_ALL, 0.0f, 1.0f);
@@ -377,21 +379,21 @@ namespace engine
             left *= 1.0f - 0.8f * layer.cover * (1.0f - std::exp(-0.4f * layer.density * layer.thickness));
         }
         CORE_ASSERT(left >= 0.0f);
-        lighting.cloudShade = mpClouds->mpSky->light(*mpClouds, light, eye);
+        lighting.cloudShade = mpClouds->getSky()->light(*mpClouds, light, eye);
     }
 
     void Sky::renderClouds(const View& view)
     {
         const CostPart part("Clouds");
-        if (mpClouds != nullptr && mpClouds->mpSky != nullptr)
+        if (mpClouds != nullptr && mpClouds->getSky() != nullptr)
         {
-            mpClouds->mpSky->render(*mpClouds, view);
+            mpClouds->getSky()->render(*mpClouds, view);
         }
     }
 
     TextureHandle Sky::getCloudDistances() const
     {
-        return mpClouds != nullptr && mpClouds->mpSky != nullptr ? mpClouds->mpSky->getDistances() : TextureHandle{};
+        return mpClouds != nullptr && mpClouds->getSky() != nullptr ? mpClouds->getSky()->getDistances() : TextureHandle{};
     }
 
     void Sky::draw(Vector3 sunDirection)
@@ -423,9 +425,9 @@ namespace engine
         }
         drawPart(Part::ALL, sunDirection, view.position, fog, view.isUnbounded);
         Mist::uploadNone(shader); // As it draws the sky for other things too
-        if (mpClouds != nullptr && mpClouds->mpSky != nullptr)
+        if (mpClouds != nullptr && mpClouds->getSky() != nullptr)
         {
-            mpClouds->mpSky->draw(*mpClouds, mCube, view, CloudSky::Use::SEEN, front);
+            mpClouds->getSky()->draw(*mpClouds, mCube, view, CloudSky::Use::SEEN, front);
         }
     }
 

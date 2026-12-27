@@ -178,6 +178,12 @@ namespace engine
         {
             blow(i, dt, wind);
         }
+        CORE_ASSERT(painted.size() <= MOST_PAINTED);
+        if (painted != mPaintedBefore)
+        {
+            mPaintedBefore = painted;
+            mCoverChanges++;
+        }
     }
 
     float Clouds::getAmount(std::size_t layer, Vector3 place) const
@@ -192,12 +198,61 @@ namespace engine
         CORE_ASSERT(look.size > 0.0f);
         CORE_ASSERT(std::isfinite(places.map.x + places.map.y));
         // The same weather for every layer, which goes along with the lowest
-        const float larger = mpFronts->getAt((double)place.x - mWeather[0].x, (double)place.z - mWeather[0].z);
+        const float larger = findLarger((double)place.x, (double)place.z);
         return std::clamp(mMaps[layer].getAt(places.map.x, places.map.y, weather.part) + larger * mMaps[layer].getPush(), 0.0f, 1.0f) * getRolled(look.rolls, places.map);
+    }
+
+    float Clouds::getPaintedPush() const
+    {
+        const float push = !mMaps.empty() && mMaps[0].isMade() ? mMaps[0].getPush() : 0.0f;
+        CORE_ASSERT(push >= 0.0f);
+        return push > 0.0001f ? 1.0f / push : 0.0f;
+    }
+
+    float Clouds::findLarger(double x, double z) const
+    {
+        CORE_ASSERT(mpFronts != nullptr);
+        const float usual = mpFronts->getAt(x - mWeather[0].x, z - mWeather[0].z);
+        float added = 0.0f;
+        for (const CloudPatch& patch : painted)
+        {
+            const float far = (float)std::hypot(x - (double)patch.at.x, z - (double)patch.at.y) / std::max(patch.radius, 1.0f);
+            const float inside = std::max(1.0f - far * far, 0.0f);
+            added += patch.amount * inside * inside; // The same as in clouds.hlsli
+        }
+        CORE_ASSERT(std::isfinite(added));
+        return usual + added * getPaintedPush();
+    }
+
+    Clouds::Drift Clouds::getDrift() const
+    {
+        Drift drift{};
+        for (std::size_t i = 0; i < mWeather.size(); i++)
+        {
+            drift[i * 2] = mWeather[i].x;
+            drift[i * 2 + 1] = mWeather[i].z;
+        }
+        CORE_ASSERT(std::isfinite(drift[0]));
+        return drift;
+    }
+
+    void Clouds::setDrift(const Drift& drift)
+    {
+        for (std::size_t i = 0; i < mWeather.size(); i++)
+        {
+            CORE_ASSERT(std::isfinite(drift[i * 2] + drift[i * 2 + 1]));
+            mWeather[i].x = drift[i * 2];
+            mWeather[i].z = drift[i * 2 + 1];
+        }
     }
 
     void Clouds::moveOrigin(Vector3 by)
     {
+        for (CloudPatch& patch : painted)
+        {
+            patch.at = patch.at - Vector2{ by.x, by.z };
+        }
+        mPaintedBefore = painted;
         CORE_ASSERT(std::isfinite(by.x + by.y + by.z));
         floor -= by.y;
         for (Weather& weather : mWeather)
@@ -205,9 +260,9 @@ namespace engine
             weather.x -= (double)by.x;
             weather.z -= (double)by.z;
         }
-        if (mpSky != nullptr)
+        for (const std::unique_ptr<CloudSky>& pSky : mSkies)
         {
-            mpSky->moveOrigin(by);
+            pSky != nullptr ? pSky->moveOrigin(by) : void();
         }
         CORE_ASSERT(std::isfinite(mWeather[0].x));
     }

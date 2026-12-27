@@ -1,4 +1,4 @@
-// Made from lit_raised.frag.hlsl by tools/build_shaders.py; edit that file instead. 8a421c7c552f5ba2
+// Made from lit_raised.frag.hlsl by tools/build_shaders.py; edit that file instead. 13b60070f3ed800c
 gpu-shader frag
 block 7600
 uniform colDiffuse 0 16 1 16

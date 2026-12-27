@@ -92,7 +92,7 @@ namespace editor
     void SceneWindow::putHandles(const SceneSight& sight)
     {
         const Edits& edits = getEditor().getChosenEdits();
-        const Edits::Ids ids = getEditor().getPainter().isOn() ? Edits::Ids() : edits.getOutermost(edits.getChosen());
+        const Edits::Ids ids = getEditor().getPainter().isOn() || getEditor().getWorldPainter().isOn() ? Edits::Ids() : edits.getOutermost(edits.getChosen());
         const GameObject* pLast = !ids.empty() ? edits.find(ids.back()) : nullptr;
         if (pLast == nullptr)
         {
@@ -147,12 +147,38 @@ namespace editor
         ImGui::EndDragDropTarget();
     }
 
+    void SceneWindow::settlePainters()
+    {
+        TilePainter& tiles = getEditor().getPainter();
+        WorldPainter& world = getEditor().getWorldPainter();
+        if (tiles.isOn() && world.isOn())
+        {
+            mWasTiling ? tiles.setOn(false) : world.setOn(false);
+        }
+        mWasTiling = tiles.isOn();
+        world.isOn() && getEditor().getScene().isPrefab() ? world.setOn(false) : void();
+        CORE_ASSERT(!tiles.isOn() || !world.isOn());
+    }
+
+    void SceneWindow::pointAtWorld(const SceneSight& sight, bool isPointedAt)
+    {
+        WorldPainter& painter = getEditor().getWorldPainter();
+        const bool isFree = isPointedAt && mCompass < 0 && mDoing == Doing::NOTHING;
+        CORE_ASSERT(mSpots.width > 0.0f);
+        if (painter.isOn())
+        {
+            isFree || mDoing == Doing::SHAPING ? painter.point(getEditor().getEdits(), sight.makeRay(getMouse())) : painter.leave();
+        }
+        CORE_ASSERT(painter.isOn() || !painter.isPainting());
+    }
+
     void SceneWindow::useMouse(Edits& edits, const SceneSight& sight)
     {
         const bool isPointedAt = ImGui::IsItemHovered();
         const ImGuiIO& io = ImGui::GetIO();
         CORE_ASSERT(edits.getWorld() != nullptr);
         mCell = (isPointedAt && mCompass < 0) || mDoing == Doing::PAINTING ? findCell(sight) : std::nullopt;
+        pointAtWorld(sight, isPointedAt);
         if (mDoing == Doing::NOTHING)
         {
             mPointed = isPointedAt && !io.KeyAlt && mCompass < 0 ? mHandles.find(getMouse(), sight) : Handles::Grip::NONE;
@@ -165,7 +191,7 @@ namespace editor
         {
             finish(edits, sight);
         }
-        else if (mDoing == Doing::PAINTING && !getEditor().getPainter().isPainting()) // It was given up
+        else if ((mDoing == Doing::PAINTING && !getEditor().getPainter().isPainting()) || (mDoing == Doing::SHAPING && !getEditor().getWorldPainter().isPainting())) // It was given up
         {
             mDoing = Doing::NOTHING;
         }
@@ -177,7 +203,12 @@ namespace editor
         {
             dragOn(sight);
         }
-        if ((isPointedAt || mDoing == Doing::LOOKING) && io.MouseWheel != 0.0f)
+        const bool isForBrush = getEditor().getWorldPainter().isOn() && io.KeyCtrl && mDoing != Doing::LOOKING;
+        if (isPointedAt && isForBrush && io.MouseWheel != 0.0f)
+        {
+            getEditor().getWorldPainter().brush.grow(io.MouseWheel);
+        }
+        else if ((isPointedAt || mDoing == Doing::LOOKING) && io.MouseWheel != 0.0f)
         {
             mDoing == Doing::LOOKING ? mCamera.changeSpeed(io.MouseWheel) : mCamera.zoom(io.MouseWheel, mCamera.is2D() ? std::optional(findGround(sight.makeRay(getMouse()))) : std::nullopt);
         }
@@ -212,6 +243,12 @@ namespace editor
         {
             mDoing = mCell.has_value() ? Doing::PAINTING : Doing::NOTHING;
             mCell.has_value() ? getEditor().getPainter().press(*pPainted, *mCell, io.KeyShift) : void();
+        }
+        else if (getEditor().getWorldPainter().isOn())
+        {
+            WorldPainter& painter = getEditor().getWorldPainter();
+            painter.press(getEditor().getEdits(), io.KeyShift);
+            mDoing = painter.isPainting() ? Doing::SHAPING : Doing::NOTHING;
         }
         else if (mPointed != Handles::Grip::NONE)
         {
@@ -287,6 +324,11 @@ namespace editor
         {
             mCell.has_value() ? getEditor().getPainter().drag(*mCell) : void();
         }
+        else if (mDoing == Doing::SHAPING)
+        {
+            constexpr float LONGEST = 0.1f; // Seconds, for after a hiccup
+            getEditor().getWorldPainter().drag(std::min(ImGui::GetIO().DeltaTime, LONGEST));
+        }
         else if (mDoing < Doing::PRESSING)
         {
             mHasDragged = mHasDragged || distance(mouse, mPressed) > START_OF_DRAG;
@@ -301,6 +343,11 @@ namespace editor
         CORE_ASSERT(done != Doing::NOTHING);
         TilePainter& painter = getEditor().getPainter();
         done == Doing::PAINTING ? painter.letGo() : void();
+        if (done == Doing::SHAPING)
+        {
+            const Edits::Outcome kept = getEditor().getWorldPainter().letGo();
+            kept.isOk() ? void() : engine::logWarning("EDITOR: %s", kept.getError().c_str());
+        }
         const bool isRight = done == Doing::SLIDING || done == Doing::LOOKING;
         const objects::Tiles* pPainted = isRight && !mHasDragged && ImGui::IsMouseReleased(ImGuiMouseButton_Right) ? findPainted() : nullptr;
         if (pPainted != nullptr && mCell.has_value() && !pPainted->getTile(*mCell).empty())
@@ -330,6 +377,7 @@ namespace editor
         Edits& edits = getEditor().getChosenEdits();
         const bool isDragging = mDoing == Doing::DRAGGING;
         getEditor().getPainter().giveUp();
+        getEditor().getWorldPainter().giveUp();
         mDoing = Doing::NOTHING;
         mHandles.letGo();
         mHeld.clear();

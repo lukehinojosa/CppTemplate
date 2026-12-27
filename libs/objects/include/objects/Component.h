@@ -21,6 +21,7 @@ namespace engine
     class Frustum;
     class Lighting;
     class Loader;
+    struct Quality;
     struct View;
 }
 
@@ -48,6 +49,16 @@ namespace objects
 
         // Whether any of a box might be, once the matrix has placed it in the world
         [[nodiscard]] bool canSee(const engine::Box& box, const engine::Matrix& place) const;
+    };
+
+    // For getting ready to be drawn
+    struct Showing
+    {
+        engine::Lighting& lighting;
+        const engine::Quality& quality;
+        const engine::View& main; // As Game::getMainView() and getWholeView()
+        const engine::View& whole;
+        bool isAside = false; // Another window shows the same world, and is the one that matters
     };
 
     enum class Touch
@@ -120,6 +131,8 @@ namespace objects
         // Each frame, to put lights in, and then for what goes by all of them, such as a sky
         virtual void onLight(engine::Lighting& /*lighting*/) {}
         virtual void onLightAround(engine::Lighting& /*lighting*/, engine::Vector3 /*eye*/) {}
+        // After those, for what takes some work before any picture is drawn, such as making meshes again
+        virtual void onDrawSoon(const Showing& /*showing*/) {}
         // For each picture that's needed, shadows too. Solid things first, then what goes behind or over them.
         virtual void onDraw(const Drawing& /*drawing*/) {}
         virtual void onDrawLast(const Drawing& /*drawing*/) {}

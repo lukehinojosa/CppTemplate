@@ -69,6 +69,18 @@ namespace engine
             return maps;
         }
 
+        // The slots of texture0 to texture4, as painted.hlsli reads them
+        void addPaintedMaps(const PaintedSurfaces& painted, MaterialMaps& maps)
+        {
+            constexpr std::array<MaterialMapIndex, 5> SLOTS = { MATERIAL_MAP_DIFFUSE, MATERIAL_MAP_METALNESS, MATERIAL_MAP_NORMAL, MATERIAL_MAP_ROUGHNESS, MATERIAL_MAP_OCCLUSION };
+            static_assert(SLOTS.size() == std::tuple_size_v<decltype(painted.layers)>);
+            for (std::size_t i = 0; i < SLOTS.size(); i++)
+            {
+                CORE_ASSERT(painted.layers[i].picture.id != 0);
+                maps[SLOTS[i]].texture = painted.layers[i].picture;
+            }
+        }
+
         // Points at the maps, so use it before they go
         ::Material toRaylib(const Material& material, MaterialMaps& maps)
         {
@@ -202,6 +214,10 @@ namespace engine
             ::Material converted = toRaylib(material, maps);
             const Shader* pShader = pickShader(material.pShader, material.surface);
             converted.shader = toRaylib(pShader);
+            if (material.surface.pPainted != nullptr && pShader != material.pShader)
+            {
+                addPaintedMaps(*material.surface.pPainted, maps);
+            }
             sendSurface(pShader, material.surface);
             DrawMesh(mesh, converted, transform);
         }

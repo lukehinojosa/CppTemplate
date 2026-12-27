@@ -2,7 +2,6 @@
 template_add_game(outdoors
     src/main.cpp
     src/OutdoorsGame.cpp
-    src/Plants.cpp
     src/Valley.cpp
 )
 target_link_libraries(outdoors PRIVATE engine ui)

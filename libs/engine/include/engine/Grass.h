@@ -61,11 +61,17 @@ namespace engine
         // The lighting must be ready first, and stay for as long as this does
         [[nodiscard]] bool load(Lighting& lighting);
         void unload();
+        // Draws it for another one from here on, which allowGrass() was called on, such as for a second view of the same place
+        void follow(const Lighting& lighting) { mpLighting = &lighting; }
+        [[nodiscard]] bool isLoaded() const { return mBlades != 0; }
         // Grows grass between the two corners, on ground as high as groundAt says, and as tall as lengthAt says as a share
-        // of settings.height, which can be 0 for none. It asks about every metre, once, so plant before the game starts.
+        // of settings.height, which can be 0 for none. It asks about every metre, once and from several threads, so plant before the game starts.
         // If the ground's corners have colors of their own, shadeAt says which, and the grass takes them on too.
         void plant(Vector2 lowest, Vector2 highest, const std::function<float(float, float)>& groundAt,
                    const std::function<float(float, float)>& lengthAt, const std::function<Color(float, float)>& shadeAt = {});
+        // The same for only what's between two corners, once the ground there has changed. All of it was planted before.
+        void plantAgain(Vector2 lowest, Vector2 highest, const std::function<float(float, float)>& groundAt,
+                        const std::function<float(float, float)>& lengthAt, const std::function<Color(float, float)>& shadeAt = {});
         // In onDraw3D(), after Lighting::apply(). Nothing is drawn inside renderShadows().
         void draw() const;
         // Upright pictures of tufts over the planted ground, for flat grass on it, in place of draw(). Draw them after the
@@ -77,6 +83,8 @@ namespace engine
         // The same with its dry and shorter parts in their places, for ground whose texture places go from 0 to 1 across
         // what was planted. Draw it in getFarShade(). Changing colors or dryness means making it again.
         [[nodiscard]] Image makeFarPicture() const;
+        // Brings one that was made before up to date, between two corners
+        void repaintFarPicture(Image& picture, Vector2 lowest, Vector2 highest) const;
         [[nodiscard]] Color getFarShade() const;
         [[nodiscard]] Surface getFarSurface() const;
         // Metres out to which any are drawn, the nearer of reach and farthest
@@ -104,6 +112,11 @@ namespace engine
             int column = 0;
             int row = 0;
         };
+        struct Places
+        {
+            Place first;
+            Place last;
+        };
         struct Ball
         {
             Vector3 center{};
@@ -129,6 +142,9 @@ namespace engine
         };
 
         // One of plant()'s patches, given the ground at every square's corners and how many of those are in each row
+        [[nodiscard]] Places findPlaces(Vector2 lowest, Vector2 highest) const;
+        void leanCorners(const Places& corners, int width, int length);
+        void shadePatches(std::size_t first, const std::function<Color(float, float)>& shadeAt);
         void addPatch(Vector2 lowest, Place place, std::span<const Vector4> ground, int width);
         // As they're drawn, for settings.size
         [[nodiscard]] float getWidth() const;
@@ -181,6 +197,7 @@ namespace engine
         Texture mCards; // Blades side by side, on cards in the middle distance
         float mCardLight = 1.0f; // The average of its blades
         std::vector<Patch> mPatches;
+        std::vector<Vector4> mCorners; // Of every square that was planted, as each patch has them
         Vector2 mLowest{}; // The corner of what was planted
         Place mPlanted; // How many patches across and down it is
         const Lighting* mpLighting = nullptr;

@@ -40,6 +40,7 @@
 #include "SoundFiles.h"
 #include "Stage.h"
 #include "TilePainter.h"
+#include "WorldPainter.h"
 #include "Window.h"
 
 namespace editor
@@ -233,6 +234,8 @@ namespace editor
         void startDrawing(const std::string& name = {}, const std::string& thing = {});
         // In TileCommands.cpp. What levels are painted with in the Scene window.
         TilePainter& getPainter() { return mPainter; }
+        // In WorldCommands.cpp. What shapes the ground, plants it and paints the sky there.
+        WorldPainter& getWorldPainter() { return mWorldPainter; }
         // Those with one of these endings, such as ".prefab": what the project has itself, and what's beside the built games
         std::vector<std::string> findFilesFor(std::string_view endings) const;
         // Shows one of those as a card with all its parts
@@ -661,6 +664,10 @@ namespace editor
         void addPaintCommands();
         core::Result<core::Data> changePalette(const core::Data& given);
 
+        // In WorldCommands.cpp
+        void addWorldCommands();
+        void addSurfaceCommands();
+
         // In TileCommands.cpp
         void addTileCommands();
         void addPainterCommands();
@@ -806,6 +813,7 @@ namespace editor
         SongFiles mSongs{ mFiles };
         std::string mBrushFile; // The drawing that what's painted with is from
         TilePainter mPainter{ mFiles, [this](objects::Id id) -> Edits& { return getEditsWith(id); } };
+        WorldPainter mWorldPainter;
         Stage mStage{ mPlayer, mImporter, mFiles };
         ProjectSettings mSettings;
         Library mLibrary{ mFiles, mImporter, { .onChanged = [this](const std::vector<std::string>& paths) { noteWritten(paths); }, .findProblem = [this](const std::string& path) { return findThingProblem(path); }, .pControls = &mSettings.getControls() } };

@@ -58,6 +58,7 @@ namespace engine
 
         constexpr double WIDE_MAPS = 8.0; // That the widest patterns go over before they repeat
         constexpr int KEPT_SIZE = 1024;
+        constexpr int SHARP_SIZE = 2048;
 
         // For the cards for every way
         constexpr float DOME_FADES = 0.4f; // Seconds from each to the next, at least
@@ -139,7 +140,7 @@ namespace engine
     {
         CORE_ASSERT(clouds.mpFronts != nullptr);
         CORE_ASSERT(layer < clouds.mMaps.size());
-        return clouds.mpFronts->getAt(x - clouds.mWeather[0].x, z - clouds.mWeather[0].z) * clouds.mMaps[layer].getPush();
+        return clouds.findLarger(x, z) * clouds.mMaps[layer].getPush();
     }
 
     CloudSky::Places CloudSky::findPlaces(const CloudLayer& layer, Vector2 way, double x, double z)
@@ -280,9 +281,27 @@ namespace engine
         if (clouds.mpFronts != nullptr)
         {
             values.weather = clouds.mpFronts->describe(x, z);
+            addPainted(clouds, values);
         }
         CORE_ASSERT(values.radius > 0.0f);
         return values;
+    }
+
+    // Each in kilometres from the eye, with one over how far it reaches and how much it adds
+    void CloudSky::addPainted(const Clouds& clouds, Values& values)
+    {
+        const float push = clouds.getPaintedPush();
+        CORE_ASSERT(std::isfinite(push));
+        for (const CloudPatch& patch : clouds.painted)
+        {
+            if (values.paintedCount < (int)values.painted.size() && patch.radius > 0.0f)
+            {
+                const float each = (float)KILOMETRE;
+                values.painted[(std::size_t)values.paintedCount] = { (patch.at.x - values.eye.x) / each, (patch.at.y - values.eye.z) / each, each / patch.radius, patch.amount * push };
+                values.paintedCount++;
+            }
+        }
+        CORE_ASSERT(values.paintedCount <= (int)values.painted.size());
     }
 
     void CloudSky::addTowers(const Clouds& clouds, Values& values) const
@@ -317,6 +336,11 @@ namespace engine
         shader.set("cloudWays", values.ways);
         shader.set("cloudMoreWays", values.moreWays);
         shader.set("cloudWeather", std::span<const Vector4>(values.weather));
+        if (values.paintedCount > 0)
+        {
+            shader.set("cloudPainted", std::span<const Vector4>(values.painted));
+        }
+        shader.set("cloudPaintedCount", values.paintedCount);
         shader.set("cloudTowers", values.towers);
         shader.set("cloudTowersAt", values.towersAt);
         shader.set("cloudAbove", values.light.above);
@@ -729,8 +753,8 @@ namespace engine
 
     bool CloudSky::makeKept()
     {
-        const int width = mIsLight ? CloudDome::SIZE * CloudDome::FACES_ACROSS : KEPT_SIZE;
-        const int height = mIsLight ? CloudDome::SIZE * CloudDome::FACES_DOWN : KEPT_SIZE;
+        const int width = mIsLight ? CloudDome::SIZE * CloudDome::FACES_ACROSS : mIsSharp ? SHARP_SIZE : KEPT_SIZE;
+        const int height = mIsLight ? CloudDome::SIZE * CloudDome::FACES_DOWN : width;
         if (mKept[0].picture.id == 0 || mKept[0].picture.texture.width != width)
         {
             for (KeptSky& kept : mKept)
@@ -792,7 +816,7 @@ namespace engine
     void CloudSky::drawKeptPiece(int piece)
     {
         CORE_ASSERT(piece >= 0 && piece < PIECES_ACROSS * PIECES_ACROSS);
-        const float size = (float)KEPT_SIZE / (float)PIECES_ACROSS;
+        const float size = (float)mKept[2].picture.texture.width / (float)PIECES_ACROSS;
         upload(mKeptShader, mKept[2].values);
         const int row = piece / PIECES_ACROSS;
         fill(mKeptShader, mKept[2].picture, { (float)(piece % PIECES_ACROSS) * size, (float)row * size, size, size });
@@ -1084,6 +1108,7 @@ namespace engine
         }
         follow();
         mIsLight = clouds.detail == CloudDetail::LIGHT;
+        mIsSharp = clouds.detail == CloudDetail::SHARP;
         const bool isFull = clouds.detail == CloudDetail::FULL;
         const bool isQuick = !mIsLight && isTooQuick();
         mIsFollowing = (isFull || isQuick || (mIsFollowing && !mHasKept)) && renderFor(clouds, view);

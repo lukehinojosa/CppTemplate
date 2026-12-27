@@ -14,6 +14,8 @@
 #include "Look.h"
 #include "TileMarks.h"
 #include "TileWindow.h"
+#include "WorldMarks.h"
+#include "WorldWindow.h"
 #include "editor/Editor.h"
 
 namespace editor
@@ -136,7 +138,8 @@ namespace editor
     bool SceneWindow::hasKeys(int shortcut) const
     {
         CORE_ASSERT(shortcut != 0);
-        return getEditor().getPainter().isOn() && mDoing != Doing::LOOKING && TileWindow::isPaintingKey(shortcut);
+        const bool isTiling = getEditor().getPainter().isOn() && TileWindow::isPaintingKey(shortcut);
+        return mDoing != Doing::LOOKING && (isTiling || (getEditor().getWorldPainter().isOn() && WorldWindow::isPaintingKey(shortcut)));
     }
 
     void SceneWindow::followScene()
@@ -191,8 +194,10 @@ namespace editor
         const Edits& chosen = getEditor().getChosenEdits();
         const int globalVersion = pWorld->getGlobal() != nullptr ? pWorld->getGlobal()->getVersion() : 0;
         const int files = getEditor().getHost().countReloads() + getEditor().getFiles().getVersion();
-        const bool isPainting = getEditor().getPainter().isOn(); // An outline would be in the way of it
-        Drawn wanted = { pWorld, pWorld->getVersion() + globalVersion, files, mArea.width, mArea.height, mHasGrid, mPart, isPainting ? Edits::Ids() : chosen.getChosen() };
+        const bool isPainting = getEditor().getPainter().isOn() || getEditor().getWorldPainter().isOn(); // An outline would be in the way of it
+        const WorldPainter& painter = getEditor().getWorldPainter();
+        const bool hidesGrid = painter.isOn() && painter.brush.page != WorldPainter::Page::BLOCKS;
+        Drawn wanted = { pWorld, pWorld->getVersion() + globalVersion, files, mArea.width, mArea.height, mHasGrid && !hidesGrid, mPart, isPainting ? Edits::Ids() : chosen.getChosen() };
         playEffects(*pWorld, edits, std::min(dt, 0.1f));
         const engine::Camera3D camera = mCamera.get();
         const bool hasMoved = distance(camera.position, mShown.position) + distance(camera.target, mShown.target) > 0.0f || camera.fovy != mShown.fovy || camera.projection != mShown.projection;
@@ -234,7 +239,7 @@ namespace editor
         shot.camera = mCamera.get();
         shot.width = mArea.width;
         shot.height = mArea.height;
-        shot.hasGrid = mHasGrid;
+        shot.hasGrid = mDrawn.hasGrid;
         shot.is2D = mCamera.is2D();
         shot.part = mPart;
         shot.isInStudio = getEditor().getScene().isPrefab() && &world == &getEditor().getScene().getWorld();
@@ -303,12 +308,15 @@ namespace editor
 
     void SceneWindow::drawToolButtons()
     {
-        const bool isPainting = getEditor().getPainter().isOn();
+        const bool isTiling = getEditor().getPainter().isOn();
+        const bool isShaping = getEditor().getWorldPainter().isOn();
+        const bool isPainting = isTiling || isShaping;
         (void)drawButton(ICON_FA_ARROW_POINTER, "Only choose things (Q)", mTool == Tool::NONE && !isPainting, "tool none");
         (void)drawButton(ICON_FA_UP_DOWN_LEFT_RIGHT, "Move what's chosen (W)", mTool == Tool::MOVE && !isPainting, "tool move");
         (void)drawButton(ICON_FA_ROTATE, "Turn what's chosen (E)", mTool == Tool::TURN && !isPainting, "tool turn");
         (void)drawButton(ICON_FA_UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER, "Stretch what's chosen (R)", mTool == Tool::SCALE && !isPainting, "tool scale");
-        (void)drawButton(ICON_FA_PAINTBRUSH, "Paint with tiles (T)", isPainting, "tool paint");
+        (void)drawButton(ICON_FA_PAINTBRUSH, "Paint with tiles (T)", isTiling, "tool paint");
+        (void)drawButton(ICON_FA_MOUNTAIN_SUN, "Shape and paint the world (G)", isShaping, "tool world");
         ImGui::Dummy({ 6.0f, 1.0f });
         ImGui::SameLine(0.0f, 2.0f);
         (void)drawButton(mIsLocal ? ICON_FA_CUBE : ICON_FA_GLOBE, mIsLocal ? "Handles lie the way the object does (X)" : "Handles lie the way the world does (X)", false, "tool local");
@@ -476,9 +484,11 @@ namespace editor
         const ImGuiButtonFlags anyButton = ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle;
         ImGui::InvisibleButton("##scene", { mSpots.width, mSpots.height }, anyButton);
         dragFiles(edits, sight);
+        settlePainters();
         putHandles(sight);
         useMouse(edits, sight);
         mDoing != Doing::LOOKING ? TileWindow::readKeys(getEditor().getPainter()) : void();
+        mDoing != Doing::LOOKING ? WorldWindow::readKeys(getEditor().getWorldPainter()) : void();
         CORE_ASSERT(edits.getWorld() != nullptr);
         Overlay overlay(*pDrawList, sight);
         drawMarks(overlay);
@@ -495,7 +505,7 @@ namespace editor
         const ImVec2 mouse = ImGui::GetIO().MousePos;
         CORE_ASSERT(getEditor().getEdits().getWorld() != nullptr);
         const Edits& chosen = getEditor().getChosenEdits();
-        for (const objects::Id id : chosen.getChosen())
+        for (const objects::Id id : getEditor().getWorldPainter().isOn() ? Edits::Ids() : chosen.getChosen())
         {
             if (GameObject* pObject = chosen.find(id))
             {
@@ -519,6 +529,7 @@ namespace editor
             drawEye(overlay, seen, ImGui::GetColorU32(PLAYING_COLOR));
         }
         drawPainting(overlay);
+        drawWorldPainting(overlay);
         drawHandles(overlay, mHandles, mPointed);
         const bool canPoint = ImGui::IsItemHovered() && mDoing == Doing::NOTHING;
         mCompass = drawCompass(overlay, { mSpots.x + mSpots.width - COMPASS_EDGE, mSpots.y + COMPASS_EDGE }, canPoint ? engine::Vector2{ mouse.x, mouse.y } : engine::Vector2{ -1.0e6f, -1.0e6f });
@@ -550,6 +561,19 @@ namespace editor
         }
         drawHint(text + "      " + pFirst + "    Right click: take what's there    Shift: a line    X and Y: flip it    Esc: done");
         CORE_ASSERT(pFirst != nullptr);
+    }
+
+    void SceneWindow::drawWorldPainting(Overlay& overlay)
+    {
+        const WorldPainter& painter = getEditor().getWorldPainter();
+        const Edits& edits = getEditor().getEdits();
+        CORE_ASSERT(edits.getWorld() != nullptr);
+        if (painter.isOn())
+        {
+            drawWorldMarks(overlay, edits, painter, ImGui::GetIO().KeyShift);
+            drawHint(describeMouse(edits, painter));
+        }
+        CORE_ASSERT(mSpots.width > 0.0f);
     }
 
     void SceneWindow::drawHint(const std::string& text) const

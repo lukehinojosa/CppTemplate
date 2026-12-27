@@ -13,8 +13,8 @@ namespace editor
     namespace
     {
         constexpr std::array<std::string_view, 9> TO_MAKE = { "Start", "Project", "Library", "Sound Editor", "Music Maker", "Scene", "Game", "Card", "Inspector" };
-        constexpr std::array<std::string_view, 10> TO_DRAW = { "Start", "Project", "Library", "Pixel Editor", "Effect Editor", "Scene", "Game", "Card", "Inspector", "Tile Painter" };
-        constexpr std::array<std::string_view, 8> TO_DESIGN = { "Start", "Hierarchy", "Scene", "Library", "Game", "Inspector", "Card", "Tile Painter" };
+        constexpr std::array<std::string_view, 11> TO_DRAW = { "Start", "Project", "Library", "Pixel Editor", "Effect Editor", "Scene", "Game", "Card", "Inspector", "Tile Painter", "World Painter" };
+        constexpr std::array<std::string_view, 9> TO_DESIGN = { "Start", "Hierarchy", "Scene", "Library", "Game", "Inspector", "Card", "Tile Painter", "World Painter" };
         constexpr std::array<std::string_view, 7> TO_CODE = { "Hierarchy", "Scene", "Start", "Game", "Project", "Console", "Inspector" };
 
         constexpr std::array<std::string_view, 2> MAKING = { "Card", "Start" };
@@ -49,7 +49,7 @@ namespace editor
             fill(start, { "Start", "Project", "Hierarchy" });
             fill(library, { "Library", "Pixel Editor", "Effect Editor", "Sound Editor", "Music Maker", "Import", "Scene", "Event System", "Project Settings" });
             fill(game, { "Game", "Console", "Values" });
-            fill(card, { "Card", "Stage", "Inspector", "Tile Painter", "Inspector (Debug)" });
+            fill(card, { "Card", "Stage", "Inspector", "Tile Painter", "World Painter", "Inspector (Debug)" });
         }
 
         // The level above, and below it what goes in it beside how it plays
@@ -68,7 +68,7 @@ namespace editor
             fill(scene, { "Scene", "Pixel Editor", "Effect Editor", "Sound Editor", "Music Maker", "Event System", "Import", "Project Settings" });
             fill(library, { "Library", "Project" });
             fill(game, { "Game", "Console", "Values" });
-            fill(card, { "Inspector", "Card", "Tile Painter", "Inspector (Debug)", "Stage" });
+            fill(card, { "Inspector", "Card", "Tile Painter", "World Painter", "Inspector (Debug)", "Stage" });
         }
 
         // Every window at hand
@@ -87,7 +87,7 @@ namespace editor
             fill(game, { "Game" });
             fill(project, { "Project" });
             fill(console, { "Console", "Values" });
-            fill(inspector, { "Inspector", "Tile Painter", "Inspector (Debug)", "Stage", "Card" });
+            fill(inspector, { "Inspector", "Tile Painter", "World Painter", "Inspector (Debug)", "Stage", "Card" });
         }
     }
 

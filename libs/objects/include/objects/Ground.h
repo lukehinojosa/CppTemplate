@@ -1,0 +1,126 @@
+#pragma once
+
+#include <array>
+#include <memory>
+#include <optional>
+#include <span>
+#include <vector>
+
+#include <cyclone/collision.h>
+#include <engine/Color.h>
+#include <engine/Grass.h>
+#include <engine/GroundMesh.h>
+#include <engine/GroundPictures.h>
+#include <engine/PaintedGround.h>
+
+#include "GroundMoments.h"
+#include "Solid.h"
+
+namespace objects
+{
+    // Land that's shaped and painted by hand, with grass that grows on it. Its middle is where its object is. That can't be
+    // turned or stretched. The World Painter is for making it. See "Painting the world" in the README.
+    class Ground : public Solid
+    {
+    public:
+        static constexpr const char* TYPE = "Ground";
+        static constexpr const char* HELP = "Land that's shaped and painted by hand, with grass on it";
+        static constexpr float SMALLEST = 8.0f; // Metres across
+        static constexpr float LARGEST = 1024.0f;
+
+        float size = 128.0f; // Metres across
+        float detail = 1.0f; // Metres between the places it's shaped at
+        std::array<engine::Color, engine::GROUND_SURFACES> colors{}; // Of each surface
+        engine::Color blades = { 112, 146, 36, 255 }; // The tips of the grass on it
+        float dryness = 0.1f; // How much of that has dried
+        bool canStand = true;
+        bool castsShadow = true;
+
+        Ground();
+
+        // The first one that's over or under a place in the world, or null
+        static const Ground* findUnder(std::span<const Ground* const> grounds, engine::Vector3 place);
+        // All that are in use there
+        static std::vector<const Ground*> listAll(const World& world);
+
+        const engine::PaintedGround& getPainted() const { return mPainted; }
+        void setPainted(engine::PaintedGround painted);
+        // For changing some of it in place, which has to stay inside that area
+        engine::PaintedGround& edit(const engine::GroundArea& area);
+
+        // From a place in the world to squares from its middle, and back to on top of it
+        engine::Vector2 toSquares(engine::Vector3 place) const;
+        engine::Vector3 findPlace(engine::GroundPoint point) const;
+        // Whether that's over it or under it, rather than beside it
+        [[nodiscard]] bool isBeneath(engine::Vector3 place) const;
+        // In the world, on the very triangles that are seen
+        float getHeight(engine::Vector3 place) const;
+        // What there's most of there
+        engine::GroundSurface getSurface(engine::Vector3 place) const;
+        // Another number whenever its shape or paint is another
+        int getVersion() const { return mVersion; }
+
+        void visit(Properties& values) override;
+        void onChanged() override;
+        void onPrepare(engine::Loader& loader) override;
+        void onStart() override;
+        void onStop() override;
+        void onDrawSoon(const Showing& showing) override;
+        void onDraw(const Drawing& drawing) override;
+        [[nodiscard]] bool findBox(engine::Box& box) override;
+        engine::RayHit castRay(const engine::Ray& ray) override;
+
+    private:
+        // One of the squares it's drawn and stood on in
+        struct Part
+        {
+            engine::GroundArea area{};
+            engine::Mesh mesh{};
+            engine::Box box{};
+            std::unique_ptr<cyclone::Collider> pCollider{};
+            bool isMeshOld = true;
+            bool isColliderOld = true;
+        };
+
+        void beforeStep(float dt) override;
+
+        // As many squares as its size and detail say
+        int countSquares() const;
+        void noteChanged(const engine::GroundArea& area);
+        void keepNow();
+        void makeParts();
+        void makeMeshes();
+        void suitGrass(const engine::Quality& quality);
+        void growGrass();
+        // In the physics
+        void putIn();
+        void takeOut();
+        void makeColliders();
+        void placeColliders();
+        [[nodiscard]] bool isStoodOn() const { return canStand && isInUse(); }
+
+        engine::PaintedGround mPainted;
+        std::vector<Part> mParts;
+        int mVersion = 0;
+        GroundMoments mMoments; // While playing
+        engine::GroundArea mUnkept = engine::GroundArea::nothing(); // Where it changed since the last of those
+        float mPartsDetail = 0.0f; // That those were made for
+        std::array<engine::Color, engine::GROUND_SURFACES> mPartsColors{};
+
+        engine::Grass mGrass;
+        engine::PaintedSurfaces mSurfaces; // As it's drawn right now
+        engine::Image mField; // What that grass is like from far off, a pixel for each metre
+        engine::Vector2 mFieldCorner{}; // In the world
+        engine::Vector3 mGrassPlace{}; // Where the ground was when it was planted
+        std::optional<engine::GroundArea> mGrassOld; // Where it has to be planted again
+        engine::Color mGrassBlades{};
+        float mGrassDryness = -1.0f;
+        double mPlantedAt = 0.0; // Seconds
+        bool mIsGrown = false;
+        bool mHasPictures = false;
+
+        engine::Vector3 mPlace{}; // Where the physics has it
+        bool mIsIn = false;
+        bool mIsStoodOn = false;
+    };
+}

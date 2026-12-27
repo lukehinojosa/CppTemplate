@@ -35,6 +35,16 @@ namespace engine
         float towerHeight = 6000.0f; // Of the tallest, in metres
     };
 
+    // A place that's cloudier than the weather has it, or clearer
+    struct CloudPatch
+    {
+        Vector2 at{}; // Metres, along x and z
+        float radius = 1500.0f; // It fades out by here
+        float amount = 1.0f; // From -1 for clear to 1 for covered
+
+        friend bool operator==(const CloudPatch& one, const CloudPatch& other) { return one.at.x == other.at.x && one.at.y == other.at.y && one.radius == other.radius && one.amount == other.amount; }
+    };
+
     // Layers that games tend to want
     CloudLayer makeHeapClouds(float cover = 0.35f);
     CloudLayer makeTowerClouds(float cover = 0.35f, float towers = 0.4f); // Heaps, with great towers among them
@@ -50,6 +60,7 @@ namespace engine
     {
     public:
         static constexpr std::size_t MOST_LAYERS = 4; // The same number as in cloud_values.hlsli
+        static constexpr std::size_t MOST_VIEWERS = 2; // Windows that can show them at once, by Lighting::viewer
 
         Clouds();
         ~Clouds();
@@ -57,6 +68,9 @@ namespace engine
         Clouds& operator=(Clouds&& other) noexcept;
 
         std::vector<CloudLayer> layers; // From the lowest to the highest, with none inside another
+        static constexpr std::size_t MOST_PAINTED = 32; // The same number as in cloud_values.hlsli
+        // These stay where they are while clouds drift through them. A layer needs some patches of its own to take them on.
+        std::vector<CloudPatch> painted;
         // How many seconds of flight ahead they thin out over, so that going into one isn't a flash. 0 leaves them alone, and it
         // makes no difference to anyone who isn't moving. Only for CloudDetail::FULL.
         float easing = 0.1f;
@@ -73,6 +87,11 @@ namespace engine
         // See Game::onOriginMoved()
         void moveOrigin(Vector3 by);
 
+        // How far each layer has drifted, for putting it back later
+        using Drift = std::array<double, MOST_LAYERS * 2>;
+        Drift getDrift() const;
+        void setDrift(const Drift& drift);
+
         // About how much sunlight gets through them to a place, from 0 to 1
         float getSunlight(Vector3 place, Vector3 sunDirection) const;
         // How much of the sky they hide, from 0 to 1
@@ -83,6 +102,9 @@ namespace engine
     private:
         friend class CloudSky;
         friend class Sky;
+
+        // Null until something lit them
+        CloudSky* getSky() const { return mSkies[mViewer].get(); }
 
         // How one layer has got on
         struct Weather
@@ -96,12 +118,19 @@ namespace engine
             float patches = 0.0f;
         };
         void blow(std::size_t layer, float dt, const Wind& wind);
+        // How much more cloud there is at a place than its layers' own maps have, for each getPush()
+        float findLarger(double x, double z) const;
+        // Of those that are painted, which make the lowest layer go all the way
+        float getPaintedPush() const;
 
         std::vector<CloudMap> mMaps;
         std::unique_ptr<CloudFronts> mpFronts;
         std::array<Weather, MOST_LAYERS> mWeather{};
-        std::unique_ptr<CloudSky> mpSky; // What it takes to draw them
+        // What it takes to draw them. Each window has its own, as what's kept from frame to frame is only right for one eye.
+        std::array<std::unique_ptr<CloudSky>, MOST_VIEWERS> mSkies;
+        std::size_t mViewer = 0; // Whose turn it is
         std::uint32_t mSeed = 1;
+        std::vector<CloudPatch> mPaintedBefore;
         int mCoverChanges = 0; // Counts them, so that pictures of the maps know they're old
     };
 }

@@ -49,7 +49,7 @@ namespace objects
             VECTOR3,
             COLOR, // Text such as "#ffd9a0", with two more letters when it isn't solid
             REFERENCE, // The Id as text, or empty text for none
-            CELLS // What a layer of tiles is painted with, as engine::PaintedTiles writes it
+            CELLS // What's painted somewhere, in small squares by name, such as engine::PaintedTiles writes. It has a check of its own.
         };
 
         std::string_view name;
@@ -59,6 +59,7 @@ namespace objects
         Hints hints{};
         std::function<core::Data()> read{};
         std::function<void(const core::Data&)> write{};
+        std::function<std::string(const core::Data&)> check{}; // For cells: what's wrong with some, or nothing
 
         // What's wrong with a value for it, such as "has to be a number", or nothing
         std::string findProblem(const core::Data& value) const;

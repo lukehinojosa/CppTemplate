@@ -47,7 +47,7 @@ namespace editor
             CORE_ASSERT(game != 0);
             CORE_ASSERT(library != start);
             fill(start, { "Start", "Project", "Hierarchy" });
-            fill(library, { "Library", "Pixel Editor", "Effect Editor", "Sound Editor", "Music Maker", "Import", "Scene", "Event System", "Project Settings" });
+            fill(library, { "Library", "Packages", "Pixel Editor", "Effect Editor", "Sound Editor", "Music Maker", "Import", "Scene", "Event System", "Project Settings" });
             fill(game, { "Game", "Console", "Values" });
             fill(card, { "Card", "Stage", "Inspector", "Tile Painter", "World Painter", "Inspector (Debug)" });
         }
@@ -66,7 +66,7 @@ namespace editor
             fill(start, { "Start" });
             fill(hierarchy, { "Hierarchy" });
             fill(scene, { "Scene", "Pixel Editor", "Effect Editor", "Sound Editor", "Music Maker", "Event System", "Import", "Project Settings" });
-            fill(library, { "Library", "Project" });
+            fill(library, { "Library", "Project", "Packages" });
             fill(game, { "Game", "Console", "Values" });
             fill(card, { "Inspector", "Card", "Tile Painter", "World Painter", "Inspector (Debug)", "Stage" });
         }
@@ -83,7 +83,7 @@ namespace editor
             CORE_ASSERT(game != 0);
             CORE_ASSERT(scene != project);
             fill(hierarchy, { "Hierarchy" });
-            fill(scene, { "Scene", "Event System", "Project Settings", "Import", "Library", "Pixel Editor", "Effect Editor", "Sound Editor", "Music Maker", "Start" });
+            fill(scene, { "Scene", "Event System", "Project Settings", "Import", "Library", "Packages", "Pixel Editor", "Effect Editor", "Sound Editor", "Music Maker", "Start" });
             fill(game, { "Game" });
             fill(project, { "Project" });
             fill(console, { "Console", "Values" });

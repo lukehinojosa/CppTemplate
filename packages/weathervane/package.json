@@ -1,0 +1,16 @@
+{
+  "id": "weathervane",
+  "name": "Weathervane",
+  "version": "1.0",
+  "maker": "CppTemplate",
+  "about": "Turns with the wind of the scene, and swings about in gusts. The Weathervane component does the same for anything of yours.",
+  "license": "zlib",
+  "picture": "picture.png",
+  "engine": "0.1.0",
+  "tags": [
+    "wind",
+    "outdoors",
+    "roof",
+    "weather"
+  ]
+}

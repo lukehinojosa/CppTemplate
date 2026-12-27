@@ -48,6 +48,13 @@ namespace editor
                 case Argument::Kind::NUMBER: value = readNumber<double>(word); break;
                 case Argument::Kind::FLAG: value = readFlag(word); break;
                 case Argument::Kind::PATH: value = word.empty() ? word : (std::filesystem::path(folder) / word).lexically_normal().generic_string(); break;
+                case Argument::Kind::PLACE:
+                {
+                    std::error_code error;
+                    const std::filesystem::path whole = std::filesystem::path(folder) / word;
+                    value = !word.empty() && std::filesystem::exists(whole, error) ? whole.lexically_normal().generic_string() : word;
+                    break;
+                }
                 case Argument::Kind::TEXT: break;
             }
             return value.isNothing() ? core::Data(word) : value;
@@ -67,7 +74,7 @@ namespace editor
 
         core::Data listArguments(const Command& command)
         {
-            constexpr std::array<const char*, 5> KINDS = { "text", "whole", "number", "flag", "path" };
+            constexpr std::array<const char*, 6> KINDS = { "text", "whole", "number", "flag", "path", "place" };
             core::Data list = core::Data::makeList();
             for (const Argument& argument : command.arguments)
             {

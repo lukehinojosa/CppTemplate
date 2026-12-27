@@ -28,7 +28,9 @@
 #include "Listener.h"
 #include "LogKeeper.h"
 #include "OpenScene.h"
-#include "Packager.h"
+#include "PackageFetcher.h"
+#include "Packages.h"
+#include "ReleaseMaker.h"
 #include "FileGuess.h"
 #include "Library.h"
 #include "Player.h"
@@ -82,7 +84,18 @@ namespace editor
         // Writes one, builds it, and then adds it to what's chosen now
         [[nodiscard]] core::Result<std::string> addNewComponent(const std::string& name);
         const Builder& getBuilder() const { return mBuilder; }
-        const Packager& getPackager() const { return mPackager; }
+        const ReleaseMaker& getReleaseMaker() const { return mReleaseMaker; }
+        const Packages& getPackages() const { return mPackages; }
+        // The package that's being made, or was the last time
+        struct MadePackage
+        {
+            PackageFetcher packer; // For a .zip
+            std::string place; // Of the .zip or the folder, once it's there
+            std::string problem;
+        };
+        const MadePackage& getMadePackage() const { return mMadePackage; }
+        // Files that use something from a package in the project, going by the scenes as they are now
+        std::vector<std::string> findPackageUsers(const AddedPackage& added);
         const Workplace& getWorkplace() const { return mWorkplace; }
 
         // The scene file that's being worked on, if one is
@@ -310,6 +323,7 @@ namespace editor
     private:
         friend struct EditorTester; // Which draws it without a window, in tests/EditorTester.h
         friend struct BuildTester; // The same for building, in tests/EditorBuildTests.cpp
+        friend struct PackageTester; // And for packages, in tests/EditorPackageTests.cpp
 
         // A command that was started, whose end is still to come
         struct Unfinished
@@ -691,9 +705,34 @@ namespace editor
 
         // In PackageCommands.cpp
         void addPackageCommands();
-        core::Result<core::Data> startPackage(const std::string& name);
-        void updatePackage();
-        std::optional<core::Result<core::Data>> finishPackage() const;
+        void addPackageListing();
+        void addPackageSources();
+        // Once a frame
+        void followPackages();
+        core::Result<core::Data> startPackages(const core::Data& given, bool isUpdate);
+        std::optional<core::Result<core::Data>> finishPackages(const core::Data& started) const;
+        core::Result<core::Data> removePackage(const core::Data& given);
+        core::Data describePackage(const AddedPackage& added) const;
+        core::Data describeOffer(const PackageOffer& offer) const;
+        core::Result<core::Data> findPackages(const std::string& text) const;
+        core::Result<core::Data> describePackageNamed(const std::string& name) const;
+        // Why the files in there can't be replaced or taken away right now, or empty
+        std::string findOpenProblem(const std::string& path);
+        void closeInside(const std::string& path);
+        // In PackageMaking.cpp
+        void addPackageMaking();
+        // Paths or names, with commas between them
+        core::Result<std::vector<std::string>> readChosen(const std::string& text) const;
+        core::Result<core::Data> gatherPackage(const std::string& text) const;
+        core::Result<core::Data> makePackage(const core::Data& given);
+        core::Result<core::Data> putMade(const std::string& staged, const std::string& to, const std::string& before);
+        std::optional<core::Result<core::Data>> finishPacking() const;
+
+        // In ReleaseCommands.cpp
+        void addReleaseCommands();
+        core::Result<core::Data> startRelease(const std::string& name);
+        void updateRelease();
+        std::optional<core::Result<core::Data>> finishRelease() const;
 
         // In SettingsCommands.cpp
         void addSettingsCommands();
@@ -797,7 +836,7 @@ namespace editor
         engine::HostWindow mHost;
         GameCode mCode;
         Builder mBuilder;
-        Packager mPackager;
+        ReleaseMaker mReleaseMaker;
         Build mBuild;
         Player mPlayer;
         GameLink mLink; // To a game that runs by itself
@@ -806,6 +845,8 @@ namespace editor
         OpenScene mScene;
         std::string mGlobalPath; // The file that the settings name for it, once it has been opened
         ProjectFiles mFiles;
+        Packages mPackages{ mFiles, mWorkplace, mFolder + "/packages" };
+        MadePackage mMadePackage;
         Importer mImporter; // Of those
         Drawings mDrawings{ mFiles, mImporter };
         EffectFiles mEffects{ mFiles };

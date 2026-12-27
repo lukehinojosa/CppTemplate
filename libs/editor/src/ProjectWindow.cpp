@@ -430,6 +430,12 @@ namespace editor
         ImGui::PopID();
     }
 
+    std::string ProjectWindow::findPictureFile(const std::string& path) const
+    {
+        CORE_ASSERT(!path.empty());
+        return mThumbnails.findFile(getEditor().getFiles(), path);
+    }
+
     void ProjectWindow::drawPicture(const Entry& entry, engine::Rectangle place)
     {
         ImDrawList& list = *ImGui::GetWindowDrawList();

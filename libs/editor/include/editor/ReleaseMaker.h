@@ -11,7 +11,7 @@ namespace editor
 {
     // Makes the one file to give to players, for each kind of computer that a game can be built for here. Each has a build
     // folder of its own, so the first takes as long as building everything does, and the editor carries on meanwhile.
-    class Packager
+    class ReleaseMaker
     {
     public:
         struct Platform

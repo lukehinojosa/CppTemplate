@@ -71,12 +71,47 @@ function(template_describe_game target)
     endforeach()
 endfunction()
 
+# Builds the code of the packages that the editor put in a game's packages folder along with it. Art and sound need nothing.
+function(template_use_packages target)
+    set(folder "${CMAKE_CURRENT_SOURCE_DIR}/packages")
+    file(GLOB sources CONFIGURE_DEPENDS "${folder}/*/src/*.cpp")
+    file(GLOB windows CONFIGURE_DEPENDS "${folder}/*/editor/*.cpp")
+    file(GLOB includes CONFIGURE_DEPENDS LIST_DIRECTORIES ON "${folder}/*/include")
+    file(GLOB infos CONFIGURE_DEPENDS "${folder}/*/package.json")
+    if(sources)
+        target_sources(${target} PRIVATE ${sources})
+        target_link_libraries(${target} PRIVATE objects)
+        # What others wrote may have warnings that this project's own code can't
+        set_source_files_properties(${sources} PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/WX-,-Wno-error>")
+    endif()
+    target_include_directories(${target} PRIVATE ${includes})
+    set_property(TARGET ${target} APPEND PROPERTY TEMPLATE_EDITOR_WINDOWS ${windows})
+    foreach(info ${infos})
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${info}")
+        file(READ "${info}" json)
+        string(JSON count ERROR_VARIABLE missing LENGTH "${json}" libraries)
+        if(missing OR count EQUAL 0)
+            continue()
+        endif()
+        math(EXPR last "${count} - 1")
+        foreach(i RANGE ${last})
+            string(JSON library GET "${json}" libraries ${i})
+            if(NOT TARGET ${library})
+                message(WARNING "${info} asks for ${library}, which isn't one of the engine's libraries")
+            else()
+                target_link_libraries(${target} PRIVATE ${library})
+            endif()
+        endforeach()
+    endforeach()
+endfunction()
+
 # Called by itself for each game
 function(template_finish_game target)
     foreach(what NAME VERSION MAKER)
         get_target_property(GAME_${what} ${target} TEMPLATE_${what})
         target_compile_definitions(${target} PRIVATE "GAME_${what}=\"${GAME_${what}}\"")
     endforeach()
+    template_use_packages(${target})
     set(GAME_TARGET ${target})
     set(icon "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon.png")
     if(NOT EXISTS "${icon}")
@@ -232,7 +267,7 @@ function(template_package_game target)
     endif()
     add_custom_target(${target}_package
         COMMAND ${CMAKE_COMMAND} "-DNAME=${NAME}" "-DVERSION=${VERSION}" "-DPROGRAM=$<TARGET_FILE:${target}>" "-DDATA=${DATA}"
-            "-DEXTRA=${EXTRA}" "-DLICENSES=${CMAKE_BINARY_DIR}/licenses.txt" "-DSYMBOLS=${symbols}" "-DPLATFORM=${platform}"
+            "-DEXTRA=${EXTRA}" "-DLICENSES=${CMAKE_BINARY_DIR}/licenses.txt" "-DPACKAGES=${CMAKE_CURRENT_SOURCE_DIR}/packages" "-DSYMBOLS=${symbols}" "-DPLATFORM=${platform}"
             "-DOUT=${CMAKE_BINARY_DIR}/packages" -P "${TEMPLATE_CMAKE_DIR}/PackageGame.cmake"
         COMMENT "Packaging ${NAME}"
         VERBATIM

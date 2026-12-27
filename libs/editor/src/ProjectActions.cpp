@@ -374,7 +374,6 @@ namespace editor
     void ProjectWindow::drawMenu(const Entry* pEntry)
     {
         const std::string path = pEntry != nullptr ? pEntry->path : mFolder;
-        const bool canChange = ProjectFiles::isAsset(path) && path != ProjectFiles::ASSETS;
         if (pEntry != nullptr && ImGui::MenuItem("Open", "Enter"))
         {
             mLater.emplace_back([this, path]() { open(path); });
@@ -397,39 +396,50 @@ namespace editor
         {
             mLater.emplace_back([this, path]() { getEditor().reviewImports({ path }); });
         }
+        if (pEntry != nullptr && ProjectFiles::isAsset(path) && !path.starts_with("assets/packages") && ImGui::MenuItem("Make a Package of It..."))
+        {
+            core::Data given = core::Data::makeGroup();
+            given.set("things", path);
+            mLater.emplace_back([this, given]() { getEditor().use("package choose", given); });
+        }
         if (ImGui::MenuItem("Show in its folder"))
         {
             const std::string folder = pEntry != nullptr ? ProjectFiles::findFolder(path) : path;
             mLater.emplace_back([this, folder]() { getEditor().openFolder(folder); });
         }
-        if (pEntry != nullptr)
-        {
-            ImGui::Separator();
-            if (ImGui::MenuItem("Rename", "F2", false, canChange))
-            {
-                mLater.emplace_back([this, path]() { startRenaming(path); });
-            }
-            if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, canChange))
-            {
-                mLater.emplace_back([this]() { copyChosen(); });
-            }
-            if (ImGui::MenuItem("Delete", "Delete", false, canChange))
-            {
-                mLater.emplace_back([this]() { removeChosen(); });
-            }
-            ImGui::Separator();
-            if (ImGui::MenuItem("Copy its path"))
-            {
-                ImGui::SetClipboardText(path.c_str());
-            }
-            if (ImGui::MenuItem("Say what uses it"))
-            {
-                mLater.emplace_back([this, path]() { getEditor().logUses(path); });
-            }
-        }
+        pEntry != nullptr ? drawChangeItems(path) : void();
         ImGui::Separator();
         drawNewMenu();
         CORE_ASSERT(pEntry == nullptr || !path.empty());
+    }
+
+    void ProjectWindow::drawChangeItems(const std::string& path)
+    {
+        const bool canChange = ProjectFiles::isAsset(path) && path != ProjectFiles::ASSETS;
+        CORE_ASSERT(!path.empty());
+        ImGui::Separator();
+        if (ImGui::MenuItem("Rename", "F2", false, canChange))
+        {
+            mLater.emplace_back([this, path]() { startRenaming(path); });
+        }
+        if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, canChange))
+        {
+            mLater.emplace_back([this]() { copyChosen(); });
+        }
+        if (ImGui::MenuItem("Delete", "Delete", false, canChange))
+        {
+            mLater.emplace_back([this]() { removeChosen(); });
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem("Copy its path"))
+        {
+            ImGui::SetClipboardText(path.c_str());
+        }
+        if (ImGui::MenuItem("Say what uses it"))
+        {
+            mLater.emplace_back([this, path]() { getEditor().logUses(path); });
+        }
+        CORE_ASSERT(!canChange || path.size() > std::string_view(ProjectFiles::ASSETS).size());
     }
 
     void ProjectWindow::stepBy(int by)

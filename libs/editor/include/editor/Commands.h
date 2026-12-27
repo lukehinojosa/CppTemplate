@@ -19,7 +19,8 @@ namespace editor
             WHOLE, // A whole number
             NUMBER,
             FLAG, // Yes or no
-            PATH // Of a file, counted from the folder of whoever asks
+            PATH, // Of a file, counted from the folder of whoever asks
+            PLACE // The same when there is such a file or folder, and anything else as it is
         };
 
         std::string name;

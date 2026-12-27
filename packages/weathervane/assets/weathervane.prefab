@@ -1,0 +1,233 @@
+{
+  "format": 1,
+  "objects": [
+    {
+      "id": "c591a95624fb",
+      "name": "Weathervane",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": []
+    },
+    {
+      "id": "e47a3cef01ae",
+      "parent": "c591a95624fb",
+      "name": "Pole",
+      "active": true,
+      "position": [0.0, 0.9, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.05, 1.8, 0.05],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "0bda0a968a32",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#2e3238",
+            "roughness": 0.45,
+            "metalness": 0.8,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "b66e706a7e4c",
+      "parent": "c591a95624fb",
+      "name": "North and south",
+      "active": true,
+      "position": [0.0, 1.35, 0.0],
+      "turn": [90.0, 0.0, 0.0],
+      "scale": [0.025, 0.7, 0.025],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "b04008a73e80",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#2e3238",
+            "roughness": 0.45,
+            "metalness": 0.8,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "83c828876496",
+      "parent": "c591a95624fb",
+      "name": "East and west",
+      "active": true,
+      "position": [0.0, 1.35, 0.0],
+      "turn": [0.0, 0.0, 90.0],
+      "scale": [0.025, 0.7, 0.025],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "efa44294d046",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#2e3238",
+            "roughness": 0.45,
+            "metalness": 0.8,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "5caa34cbb387",
+      "parent": "c591a95624fb",
+      "name": "North",
+      "active": true,
+      "position": [0.0, 1.35, -0.38],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.09, 0.09, 0.09],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "60973ffc569e",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#a33a2e",
+            "roughness": 0.5,
+            "metalness": 0.2,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "ab089df6b74d",
+      "parent": "c591a95624fb",
+      "name": "Knob",
+      "active": true,
+      "position": [0.0, 1.84, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.11, 0.11, 0.11],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "c7f9a77b1e8c",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#b08a3e",
+            "roughness": 0.35,
+            "metalness": 0.9,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "31fd7d0d08bb",
+      "parent": "c591a95624fb",
+      "name": "Arrow",
+      "active": true,
+      "position": [0.0, 1.72, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Weathervane",
+          "id": "e68030aa32e0",
+          "on": true,
+          "values": {
+            "swing": 0.4
+          }
+        }
+      ]
+    },
+    {
+      "id": "00eb6f2d64d8",
+      "parent": "31fd7d0d08bb",
+      "name": "Shaft",
+      "active": true,
+      "position": [0.0, 0.0, 0.05],
+      "turn": [90.0, 0.0, 0.0],
+      "scale": [0.035, 0.9, 0.035],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "d4e91aa839b2",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#b08a3e",
+            "roughness": 0.35,
+            "metalness": 0.9,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "ea287bee9094",
+      "parent": "31fd7d0d08bb",
+      "name": "Point",
+      "active": true,
+      "position": [0.0, 0.0, -0.5],
+      "turn": [-90.0, 0.0, 0.0],
+      "scale": [0.16, 0.24, 0.16],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "7a55d78ac6f0",
+          "on": true,
+          "values": {
+            "form": "cone",
+            "color": "#b08a3e",
+            "roughness": 0.35,
+            "metalness": 0.9,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "aae53822f1e4",
+      "parent": "31fd7d0d08bb",
+      "name": "Tail",
+      "active": true,
+      "position": [0.0, 0.0, 0.42],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.015, 0.26, 0.28],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "b800328974ee",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#b08a3e",
+            "roughness": 0.35,
+            "metalness": 0.9,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    }
+  ]
+}

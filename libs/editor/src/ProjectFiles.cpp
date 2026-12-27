@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <set>
 #include <tuple>
 #include <utility>
 
@@ -543,6 +544,13 @@ namespace editor
     Outcome ProjectFiles::remove(const std::string& path)
     {
         const std::string problem = findProblem(path);
+        CORE_ASSERT(problem.empty() || !path.empty() || !mFolder.empty());
+        return problem.empty() ? discard(path) : Outcome::failure(problem);
+    }
+
+    Outcome ProjectFiles::discard(const std::string& path)
+    {
+        const std::string problem = mFolder.empty() || path.empty() || tidy(path) != path ? "there's nothing to delete at \"" + path + "\"" : std::string();
         std::error_code error;
         if (!problem.empty() || !fs::exists(findSource(path), error))
         {
@@ -555,13 +563,14 @@ namespace editor
             number++;
         }
         const std::vector<std::string> files = findFilesOf(path);
-        std::for_each(files.begin(), files.end(), [this](const std::string& file) { dropFromGames(file); });
+        const bool isInGames = isAsset(path);
+        std::for_each(files.begin(), files.end(), [this, isInGames](const std::string& file) { isInGames ? dropFromGames(file) : void(); });
         const std::string to = mTrashFolder + "/" + std::to_string(number) + "/" + path;
         fs::create_directories(fs::path(to).parent_path(), error);
         fs::rename(findSource(path), to, error);
         if (error)
         {
-            std::for_each(files.begin(), files.end(), [this](const std::string& file) { copyToGames(file); });
+            std::for_each(files.begin(), files.end(), [this, isInGames](const std::string& file) { isInGames ? copyToGames(file) : void(); });
             return Outcome::failure("couldn't move " + path + " to " + mTrashFolder + "; something else may have it open");
         }
         takeAlong(findSource(path), to, true);
@@ -574,20 +583,28 @@ namespace editor
     void ProjectFiles::hurry(const std::string& path)
     {
         CORE_ASSERT(isAsset(path));
+        hurry(std::vector<std::string>{ path });
+    }
+
+    void ProjectFiles::hurry(const std::vector<std::string>& paths)
+    {
         const std::vector<std::string> seen = lookAgain();
         mPassed.insert(mPassed.end(), seen.begin(), seen.end());
-        const Entry* pEntry = find(path);
-        if (pEntry == nullptr)
+        const std::set<std::string> wanted(paths.begin(), paths.end());
+        const std::set<std::string> passed(mPassed.begin(), mPassed.end());
+        for (const Entry& entry : mEntries) // Without those that another program deleted just now
         {
-            return; // Another program deleted it just now
+            if (entry.isFolder || !wanted.contains(entry.path))
+            {
+                continue;
+            }
+            CORE_ASSERT(isAsset(entry.path));
+            copyToGames(entry.path);
+            mChanging.erase(entry.path);
+            mKnown[entry.path] = entry.time;
+            passed.contains(entry.path) ? void() : mPassed.push_back(entry.path);
         }
-        copyToGames(path);
-        mChanging.erase(path);
-        mKnown[path] = pEntry->time;
-        if (std::find(mPassed.begin(), mPassed.end(), path) == mPassed.end())
-        {
-            mPassed.push_back(path);
-        }
+        CORE_ASSERT(wanted.size() <= paths.size());
     }
 
     std::string ProjectFiles::findPlace(const std::string& file, const std::string& folder)

@@ -1,4 +1,4 @@
-#include "PackageWindow.h"
+#include "ReleaseWindow.h"
 
 #include <filesystem>
 
@@ -13,24 +13,24 @@
 
 namespace editor
 {
-    PackageWindow::PackageWindow() : Window("Package", "Package", "Makes the game into one file to give to players."), mPlatform(Packager::getPlatforms().front().name)
+    ReleaseWindow::ReleaseWindow() : Window("Build for Players", "Build for Players", "Makes the game into one file to give to players."), mPlatform(ReleaseMaker::getPlatforms().front().name)
     {
         CORE_ASSERT(!mPlatform.empty());
     }
 
-    void PackageWindow::onSave(core::Data& data) const
+    void ReleaseWindow::onSave(core::Data& data) const
     {
         data.set("platform", mPlatform);
     }
 
-    void PackageWindow::onLoad(const core::Data& data)
+    void ReleaseWindow::onLoad(const core::Data& data)
     {
         const std::string platform = data.get("platform").getText();
-        mPlatform = Packager::find(platform) != nullptr ? platform : mPlatform;
-        CORE_ASSERT(Packager::find(mPlatform) != nullptr);
+        mPlatform = ReleaseMaker::find(platform) != nullptr ? platform : mPlatform;
+        CORE_ASSERT(ReleaseMaker::find(mPlatform) != nullptr);
     }
 
-    void PackageWindow::onDraw()
+    void ReleaseWindow::onDraw()
     {
         const Project* pProject = getEditor().getProject();
         if (pProject == nullptr)
@@ -49,13 +49,13 @@ namespace editor
         drawPlatforms();
         drawButtons();
         drawOutcome();
-        CORE_ASSERT(Packager::find(mPlatform) != nullptr);
+        CORE_ASSERT(ReleaseMaker::find(mPlatform) != nullptr);
     }
 
-    void PackageWindow::drawPlatforms()
+    void ReleaseWindow::drawPlatforms()
     {
-        ImGui::BeginDisabled(getEditor().getPackager().isBusy());
-        for (const Packager::Platform& platform : Packager::getPlatforms())
+        ImGui::BeginDisabled(getEditor().getReleaseMaker().isBusy());
+        for (const ReleaseMaker::Platform& platform : ReleaseMaker::getPlatforms())
         {
             const std::string label(platform.label);
             CORE_ASSERT(!label.empty());
@@ -66,8 +66,8 @@ namespace editor
             ImGui::SetItemTooltip("%s", std::string(platform.help).c_str());
         }
         ImGui::EndDisabled();
-        const Packager::Platform* pChosen = Packager::find(mPlatform);
-        if (CORE_ASSERT(pChosen != nullptr) && !Packager::isReady(getEditor().getWorkplace(), *pChosen))
+        const ReleaseMaker::Platform* pChosen = ReleaseMaker::find(mPlatform);
+        if (CORE_ASSERT(pChosen != nullptr) && !ReleaseMaker::isReady(getEditor().getWorkplace(), *pChosen))
         {
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
             ImGui::TextWrapped("The first for this takes several minutes, as the whole engine is built for it. After that it's quick.");
@@ -75,56 +75,56 @@ namespace editor
         }
     }
 
-    void PackageWindow::drawButtons()
+    void ReleaseWindow::drawButtons()
     {
-        const Packager& packager = getEditor().getPackager();
+        const ReleaseMaker& maker = getEditor().getReleaseMaker();
         ImGui::Spacing();
-        if (!packager.isBusy())
+        if (!maker.isBusy())
         {
-            if (ImGui::Button(ICON_FA_BOX "  Make Package"))
+            if (ImGui::Button(ICON_FA_BOX "  Make It"))
             {
                 core::Data given = core::Data::makeGroup();
                 given.set("platform", mPlatform);
-                getEditor().use("package make", given);
+                getEditor().use("release make", given);
             }
             return;
         }
-        CORE_ASSERT(packager.getPlatform() != nullptr);
+        CORE_ASSERT(maker.getPlatform() != nullptr);
         if (ImGui::Button("Stop"))
         {
-            getEditor().use("package stop");
+            getEditor().use("release stop");
         }
-        const std::string progress = packager.getProgress();
+        const std::string progress = maker.getProgress();
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
-        ImGui::Text("%s  %s", std::string(packager.getPlatform()->label).c_str(), progress.empty() ? "is getting ready" : progress.c_str());
+        ImGui::Text("%s  %s", std::string(maker.getPlatform()->label).c_str(), progress.empty() ? "is getting ready" : progress.c_str());
         CORE_ASSERT(!mPlatform.empty());
     }
 
-    void PackageWindow::drawOutcome()
+    void ReleaseWindow::drawOutcome()
     {
-        const Packager& packager = getEditor().getPackager();
-        if (packager.isBusy() || packager.getPlatform() == nullptr)
+        const ReleaseMaker& maker = getEditor().getReleaseMaker();
+        if (maker.isBusy() || maker.getPlatform() == nullptr)
         {
             return;
         }
         ImGui::Spacing();
-        for (const std::string& mistake : packager.getMistakes())
+        for (const std::string& mistake : maker.getMistakes())
         {
             ImGui::PushStyleColor(ImGuiCol_Text, FAILURE_COLOR);
             ImGui::TextWrapped("%s", mistake.c_str());
             ImGui::PopStyleColor();
         }
-        if (packager.getMade().empty())
+        if (maker.getMade().empty())
         {
             return;
         }
-        const std::filesystem::path made(packager.getMade());
+        const std::filesystem::path made(maker.getMade());
         CORE_ASSERT(made.has_filename());
         ImGui::TextWrapped("Made %s", made.filename().string().c_str());
         if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Show in Folder"))
         {
-            getEditor().use("package show");
+            getEditor().use("release show");
         }
         CORE_ASSERT(made.has_parent_path());
     }

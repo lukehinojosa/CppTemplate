@@ -67,7 +67,7 @@ namespace editor
     void Editor::updateProject()
     {
         updateBuild();
-        updatePackage();
+        updateRelease();
         readDetails(ImGui::GetIO().DeltaTime);
         mSettings.update(ImGui::GetIO().DeltaTime);
         if (mNextProject.empty() || mBuilder.isBuilding()) // One thing at a time

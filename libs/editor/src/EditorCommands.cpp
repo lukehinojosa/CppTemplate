@@ -40,7 +40,11 @@ namespace editor
         addSettingsCommands();
         addValueCommands();
         addEventCommands();
+        addReleaseCommands();
         addPackageCommands();
+        addPackageListing();
+        addPackageSources();
+        addPackageMaking();
         addPlayCommands();
         addMakingCommands();
         addPlayChangeCommands();

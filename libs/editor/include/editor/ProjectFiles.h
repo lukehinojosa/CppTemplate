@@ -68,6 +68,8 @@ namespace editor
         [[nodiscard]] core::Result<std::string> copy(const std::string& path);
         // Into the trash folder
         [[nodiscard]] core::Result<bool> remove(const std::string& path);
+        // The same for anything in the project that isn't an asset as well, such as a package's code
+        [[nodiscard]] core::Result<bool> discard(const std::string& path);
         // A file or folder from anywhere, into one of the project's. Gives its path there.
         [[nodiscard]] core::Result<std::string> import(const std::string& file, const std::string& folder, bool isReplacing);
 
@@ -76,6 +78,7 @@ namespace editor
 
         // Has the built games have one as it is now, for when something is to use it at once
         void hurry(const std::string& path);
+        void hurry(const std::vector<std::string>& paths);
 
         // Where that puts it. Letters that don't work everywhere become a line.
         static std::string findPlace(const std::string& file, const std::string& folder);

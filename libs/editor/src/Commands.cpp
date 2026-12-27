@@ -18,7 +18,8 @@ namespace editor
                 case Argument::Kind::WHOLE: return value.getKind() == Kind::WHOLE;
                 case Argument::Kind::NUMBER: return value.getKind() == Kind::WHOLE || value.getKind() == Kind::NUMBER;
                 case Argument::Kind::TEXT:
-                case Argument::Kind::PATH: break;
+                case Argument::Kind::PATH:
+                case Argument::Kind::PLACE: break;
             }
             return value.getKind() == Kind::TEXT;
         }

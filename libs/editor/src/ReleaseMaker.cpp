@@ -1,4 +1,4 @@
-#include "editor/Packager.h"
+#include "editor/ReleaseMaker.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -16,7 +16,7 @@ namespace editor
     {
         namespace fs = std::filesystem;
 
-        std::string findBuildFolder(const Workplace& workplace, const Packager::Platform& platform)
+        std::string findBuildFolder(const Workplace& workplace, const ReleaseMaker::Platform& platform)
         {
             CORE_ASSERT(!workplace.folder.empty());
             CORE_ASSERT(!platform.preset.empty());
@@ -42,7 +42,7 @@ namespace editor
         }
     }
 
-    const std::vector<Packager::Platform>& Packager::getPlatforms()
+    const std::vector<ReleaseMaker::Platform>& ReleaseMaker::getPlatforms()
     {
         constexpr std::string_view PRESET = core::IS_WINDOWS ? "windows-package-vulkan" : "package-vulkan";
         constexpr std::string_view LABEL = core::IS_WINDOWS ? "Windows" : "Linux";
@@ -55,7 +55,7 @@ namespace editor
         return PLATFORMS;
     }
 
-    const Packager::Platform* Packager::find(std::string_view name)
+    const ReleaseMaker::Platform* ReleaseMaker::find(std::string_view name)
     {
         const std::vector<Platform>& platforms = getPlatforms();
         const auto it = std::find_if(platforms.begin(), platforms.end(), [name](const Platform& platform) { return platform.name == name; });
@@ -63,13 +63,13 @@ namespace editor
         return it != platforms.end() ? &*it : nullptr;
     }
 
-    bool Packager::isReady(const Workplace& workplace, const Platform& platform)
+    bool ReleaseMaker::isReady(const Workplace& workplace, const Platform& platform)
     {
         std::error_code error;
         return fs::exists(findBuildFolder(workplace, platform) + "/build.ninja", error);
     }
 
-    std::vector<Builder::Step> Packager::plan(const Workplace& workplace, const Project& project, const Platform& platform)
+    std::vector<Builder::Step> ReleaseMaker::plan(const Workplace& workplace, const Project& project, const Platform& platform)
     {
         CORE_ASSERT(!workplace.cmake.empty());
         CORE_ASSERT(!project.target.empty());
@@ -89,7 +89,7 @@ namespace editor
         return steps;
     }
 
-    bool Packager::start(const Workplace& workplace, const Project& project, const Platform& platform)
+    bool ReleaseMaker::start(const Workplace& workplace, const Project& project, const Platform& platform)
     {
         if (isBusy() || workplace.cmake.empty())
         {
@@ -106,13 +106,13 @@ namespace editor
         return isStarted;
     }
 
-    void Packager::stop()
+    void ReleaseMaker::stop()
     {
         mBuilder.stop();
         CORE_ASSERT(!isBusy());
     }
 
-    Builder::State Packager::update(LogKeeper& log)
+    Builder::State ReleaseMaker::update(LogKeeper& log)
     {
         const Builder::State state = mBuilder.update(log);
         if (state == Builder::State::BUILT)

@@ -558,6 +558,10 @@ namespace editor
             mLater.emplace_back([this, path]() { getEditor().startAsking(path, std::nullopt); });
         }
         ImGui::Separator();
+        if (ImGui::MenuItem("Make a Package of It...", nullptr, false, !path.starts_with("assets/packages/")))
+        {
+            useLater("package choose", { { "things", path } });
+        }
         if (ImGui::MenuItem("Show it in the Project window"))
         {
             useLater("asset show", { { "path", path } });

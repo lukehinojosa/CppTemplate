@@ -4,6 +4,7 @@
 #   DATA            its folders, as "name=folder" with | between them
 #   EXTRA           other files to go beside it, with | between them
 #   LICENSES        the text of the licences to send along
+#   PACKAGES        the folder with what's known about the packages in it, whose licences go along too
 #   SYMBOLS         kept beside the package for reading crash reports, if there is one
 #   PLATFORM        windows, linux or web
 #   OUT             the folder to put it in
@@ -37,6 +38,8 @@ foreach(extra ${EXTRA})
     file(COPY "${extra}" DESTINATION "${stage}")
 endforeach()
 file(COPY_FILE "${LICENSES}" "${stage}/licenses.txt")
+include("${CMAKE_CURRENT_LIST_DIR}/PackageLicenses.cmake")
+template_append_licenses("${PACKAGES}" "${stage}/licenses.txt")
 
 # A folder of its own, so it doesn't spill out where it's unpacked; sites want the page at the top
 if(PLATFORM STREQUAL "linux")

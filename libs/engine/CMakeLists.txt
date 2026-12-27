@@ -136,6 +136,7 @@ add_library(engine STATIC
     src/TouchControls.cpp
     src/ToolLook.cpp
     src/Tools.cpp
+    src/Version.cpp
     src/TouchGui.cpp
     src/Plurals.cpp
     src/PaintedGround.cpp
@@ -171,6 +172,7 @@ add_library(engine STATIC
     src/NoiseMaker.cpp
     src/WindNoise.cpp
 )
+set_source_files_properties(src/Version.cpp PROPERTIES COMPILE_DEFINITIONS "ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 target_include_directories(engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # raylib stays private, so nothing outside the engine can come to depend on it
 target_link_libraries(engine PUBLIC acoustics core music ai cyclone cyclone2d imgui PRIVATE raylib rlImGui FastNoiseLite)

@@ -31,7 +31,8 @@
 #include "InspectorWindow.h"
 #include "Look.h"
 #include "Menu.h"
-#include "PackageWindow.h"
+#include "PackagesWindow.h"
+#include "ReleaseWindow.h"
 #include "PixelWindow.h"
 #include "TileWindow.h"
 #include "WorldWindow.h"
@@ -143,6 +144,8 @@ namespace editor
         mLink.stop();
         mAround.clear();
         mImporter.stop();
+        mPackages.stop();
+        mMadePackage.packer.stop();
         mpShotRenderer.reset();
         mScene.unload();
         mGlobal.unload();
@@ -187,7 +190,8 @@ namespace editor
         addWindow(std::make_unique<ProjectWindow>());
         addWindow(std::make_unique<ConsoleWindow>());
         addWindow(std::make_unique<SettingsWindow>());
-        addWindow(std::make_unique<PackageWindow>());
+        addWindow(std::make_unique<ReleaseWindow>());
+        addWindow(std::make_unique<PackagesWindow>());
         addWindow(std::make_unique<ValuesWindow>());
         addWindow(std::make_unique<ConflictsWindow>());
         addWindow(std::make_unique<PlayChangesWindow>());
@@ -439,6 +443,7 @@ namespace editor
             mScene.noteChanged(files);
             mGlobal.noteChanged(files);
         }
+        followPackages();
         takeFiles(mHost.takeDropped(), true);
         takeFiles(mHost.takeChosen(), false);
         CORE_ASSERT(mpProject != nullptr || mFiles.getFolder().empty());
@@ -448,6 +453,15 @@ namespace editor
     {
         if (files.empty() || mpProject == nullptr)
         {
+            return;
+        }
+        if (files.front().ends_with(".zip") || files.front().ends_with(".ZIP")) // Which can only be a package
+        {
+            core::Data given = core::Data::makeGroup();
+            given.set("what", files.front());
+            given.set("ask", true);
+            show(*find("Packages"));
+            use("package add", given);
             return;
         }
         Window& window = *find("Project");

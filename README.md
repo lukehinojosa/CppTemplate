@@ -37,6 +37,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `examples/wind/` | Grass, a leafy wood, pines, reeds round a pond, wires on poles and a shed with gaps between its boards, to hear wind made up from the air |
 | `examples/grass/` | A field of grass with a path, a meadow and a fence, and sliders for how tall, dense, curved and dry it is, the wind and the time of day |
 | `examples/yard/` | A scene made of objects in the editor, with a few components of its own: crates drop onto a turntable, and pads light lamps |
+| `packages/` | Things that any project can add in the editor. See [Packages](#packages). |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
 | `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, tilemaps and sprites, saved games, translations, crash reports, fonts, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
@@ -223,8 +224,8 @@ These draw the 3D scene smaller than it's shown and make the rest out of the fra
 - Things that move are followed when they're drawn with `drawMesh` or as models. What only moves in a shader, such as leaves and grass in the wind, particles and text in the world, can look softer while it moves. Split screen is drawn without upscaling.
 - A shader that looks something up by `SV_Position` in a picture made for the screen has to take `View::shift` off first, as each frame is drawn a different part of a pixel aside. `CloudSky.cpp` does.
 - `TEMPLATE_GRAPHICS_CARD=Radeon` in the environment picks the graphics card with that in its name, for trying another in the same computer.
-- `TEMPLATE_UPSCALERS=OFF` when configuring leaves them out. Otherwise CMake downloads them once, and a packaged game is about 220 MB larger, 48 of them for Ray Reconstruction.
-- **Before giving a game to players,** read the three licences, which packages include. NVIDIA's asks for its logo on the splash screen and in the credits, and to be told before a commercial game comes out. Its Ray Reconstruction guide says the `nvngx_dlssd.dll` in its closed developer package may not be handed out. Ours is the public one from its GitHub page, but ask NVIDIA if you're unsure. Without that file in the package, rays are smoothed our own way. DLSS also sends NVIDIA some facts about how it's used, such as the program's name, the graphics card and the picture's size.
+- `TEMPLATE_UPSCALERS=OFF` when configuring leaves them out. Otherwise CMake downloads them once, and a game built for players is about 220 MB larger, 48 of them for Ray Reconstruction.
+- **Before giving a game to players,** read the three licences, which go along in its `.zip`. NVIDIA's asks for its logo on the splash screen and in the credits, and to be told before a commercial game comes out. Its Ray Reconstruction guide says the `nvngx_dlssd.dll` in its closed developer package may not be handed out. Ours is the public one from its GitHub page, but ask NVIDIA if you're unsure. Without that file, rays are smoothed our own way. DLSS also sends NVIDIA some facts about how it's used, such as the program's name, the graphics card and the picture's size.
 
 ## Animated models
 
@@ -1005,7 +1006,7 @@ On a computer, saving a file shows the change in the running game: models, level
 
 - Shaders are converted with the same tools as when building, which have to be there already.
 - A scene that made things out of a level or a map has to make them again: ask `mLevel.hasBeenEdited()` or `mMap.reloadIfEdited()` each frame, as the playground and the platformer do.
-- The build lists where those files are in `live_reload.txt` beside the game. Packages don't have it. `GameConfig::liveReload = false` turns it all off.
+- The build lists where those files are in `live_reload.txt` beside the game. Games built for players don't have it. `GameConfig::liveReload = false` turns it all off.
 
 ## The editor
 
@@ -1202,7 +1203,7 @@ The Hierarchy, Inspector and Scene window then have the game's own objects, as t
 - Meshes, pictures and other files are this computer's, so one that only the device has looks like a missing one.
 - If the connection keeps getting lost, close programs such as SideQuest: they can switch the headset to wireless debugging, which cuts it off each time.
 - Everything goes over the cable. The editor listens for this computer only, and a game obeys it only with a key that's made anew each time, which only someone with access to the device can read.
-- Games packaged for players have none of this, and neither have games on the web. `editor_link: false` under `debug` in its settings turns it off in any other.
+- Games built for players have none of this, and neither have games on the web. `editor_link: false` under `debug` in its settings turns it off in any other.
 - It needs `TEMPLATE_NET_SOCKETS`, which is on unless it was turned off, and Python for headsets and phones.
 
 ### Bringing in art and sound
@@ -1386,6 +1387,59 @@ Sounds and effects go by the names of moves and never by files, so nothing has t
 
 `.\engine thing add hero sounds step.wav --at walk:2,6` adds a sound on two frames of the walk, `library list --needs art` says what there's still to draw, and `request add "a splash" --name fish --part effects --by design` asks for something.
 
+### Packages
+
+A **package** is something others can add to their own games: trees, footsteps, a whole camp, or a behaviour with its code. The **Packages** window, beside the Library, finds them, adds them and makes them. Whatever the engine itself can do is built in, and never a package.
+
+- **Find** shows what there is, with a picture, who made it, its licence and what's inside. **Add to Project** brings it in along with whatever it needs, and its things are in the Library right after. `packages/` in this repository is where it looks at first, with a camp and a weathervane.
+- **Add From...** takes a `.zip`, a folder such as one on a shared drive, or a web address of a `.zip` or of something kept in Git. A `.zip` can also be dropped anywhere on the editor. Packs of art and sound that nobody made for this engine work as well.
+- **Sources** are more places for Find to look in: a folder full of packages, one kept in Git, or a list of them. The project remembers them for everyone who works on it.
+- **In This Project** lists those you have, removes them, and says when a newer version is out. Nothing changes until you press **Update**. When you've changed a package's files yourself, it first asks whether to keep yours.
+- **Make One** turns things from the Library into a package: tick them, give it a name and choose a licence. Whatever they use comes along by itself, down to a model's pictures and the code of a behaviour. **Make a Package of It...** in the menu of a card or of a file starts it with that. Send the `.zip` to anyone, or put it in this engine's own folder.
+
+Art and sound go straight in. A package **with code** asks first, as code can do anything on your computer that you can. Only add it if you trust whoever made it, and look at it before if you like.
+
+A package's files are kept with the project, in `assets/packages/<id>` and `packages/<id>`, so they're in Git, and a game doesn't depend on somebody's page still being there. Their licences go in the `licenses.txt` of a computer's or a web page's build by themselves. Android apps have no such file yet.
+
+By command it's `package find tree`, `package add weathervane`, `package add https://github.com/ada/oak-trees`, `package update`, `package remove camp` and `package make "Oak Trees" "Oak, Stump" --maker Ada --license CC0`. `--trust yes` agrees to code, and `--changed keep` or `--changed replace` settles files that were changed. `help package` lists the rest.
+
+<details>
+<summary><b>What a package is made of</b></summary>
+
+A folder, whether by itself, in a `.zip` or in Git:
+
+| | |
+| --- | --- |
+| `package.json` | What it is. Only its name and version have to be there. |
+| `assets/` | Its art, sounds, prefabs and scenes. They name each other as they'll be in a project, such as `assets/packages/oak-trees/oak.prefab`. |
+| `src/`, `include/` | Code that's built with the game. Everyone's warnings are their own: they don't stop a game's build. |
+| `editor/` | Code for the project's [own windows](#the-editor) |
+| `LICENSE` | Goes along with every game that uses it |
+
+```json
+{
+  "id": "oak-trees",
+  "name": "Oak Trees",
+  "version": "1.2",
+  "maker": "Ada",
+  "about": "Four oaks for a windy hill",
+  "license": "CC0",
+  "picture": "picture.png",
+  "engine": "0.1.0",
+  "tags": ["forest", "plants"],
+  "needs": { "weathervane": "1.0" }
+}
+```
+
+- **Versions** have up to three numbers. With the same first number a newer one is taken to work wherever the older one did, and before 1.0 the second number has to be the same too. `engine` is the oldest version of the engine it works with.
+- **`needs`** are other packages. When one isn't in any source, `{ "version": "1.0", "from": "https://..." }` says where it is.
+- **`libraries`** are parts of the engine that its code uses beyond the usual, such as `["paths"]`.
+- **Git:** a version is a tag such as `v1.2`, and the newest is taken unless the address ends in `#v1.1`. `?path=oaks` before that says which folder in it to take.
+- **A source** is a folder with a folder for each package, or a `list.json` that says where each one is: `{ "packages": [ ... ] }`. `package entry <folder> <address>` writes a package's part of it.
+- **To share one with everyone who has this engine,** choose **This engine** under **Put it in** when you make it, and open a pull request with the folder that's then in `packages/`.
+
+</details>
+
 ### The command line
 
 `engine` tells the open editor what to do, for scripts, tests and AI agents. Everything in its menus is there, and so is every command a window adds, such as `engine jukebox play` above. In the project's folder:
@@ -1414,7 +1468,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `event chart` gives the Event System window's boxes and lines, `event show CoinTaken` goes to one there, `event arrange` lays it out anew, and `event code Rules CoinTaken` says where that's written.
 - `event history` lists what has happened since the game started, what came of it and why a link did nothing, and `event rewind 12` goes back to right after number 12 there. `event pause CoinTaken --from Coin` holds the game whenever that happens, and `event pause` lists all that does.
 - `event tell CoinTaken --from Coin` has an event happen, and `event try Button Link:2` has a link do what it's for.
-- `settings list` has everything the game starts with, and `settings set graphics.quality medium` changes one. `component new DoorBell` writes a new component, and `package make web` a package.
+- `settings list` has everything the game starts with, and `settings set graphics.quality medium` changes one. `component new DoorBell` writes a new component, and `release make web` a file for players.
 - `search find lamp` lists the commands, objects and files that [fit](#searching), the best first. `--kind object` has only those, and `--count 50` more of them.
 - `window float Console` takes a window out, and `--left 2000 --top 100 --width 900 --height 600` says where to, in pixels from the editor's corner. `window list` says which are outside.
 - `asset import hero.aseprite --as character --view side` [brings a file in](#bringing-in-art-and-sound) and says what was made of it, once it's ready. `asset choose assets/hero.aseprite` tells what's chosen about it, and changes what's named, such as `--smooth no`, `--height 1.8`, or `--frames 16x24 --rows` to cut a picture. `asset review` shows it in the Import window, `asset follow` and `asset unfollow` are about its original, and `asset prepare` has Blender do its part again.
@@ -1452,13 +1506,13 @@ A command gets its values in a group, already checked against its `.arguments`, 
 
 ## Giving a game to players
 
-In the editor, **File > Package** makes one file to give to players, for Windows or Linux (whichever it's on), the web, or Quest and Android. The first of each kind takes several minutes, as the whole engine is built for it, and the editor carries on meanwhile. It uses the scenes as they were last saved.
+In the editor, **File > Build for Players** makes one file to give to players, for Windows or Linux (whichever it's on), the web, or Quest and Android. The first of each kind takes several minutes, as the whole engine is built for it, and the editor carries on meanwhile. It uses the scenes as they were last saved.
 
 Without the editor, `.\build.ps1 -Package` makes one zip in `build\windows-package-vulkan\packages`, with the program, its files and the licences of what it's made with. It runs on computers with nothing else installed, without a console window. On Linux, `cmake --preset package-vulkan` and then `cmake --build --preset package-vulkan --target app_package` make a `.tar.gz`. `.\build.ps1 -Web -Package` makes a zip with an `index.html`, as sites such as itch.io ask for.
 
 - The game's `<target>.project` says what it's called, which version it is, and who made it, which Project Settings change. Code has them as `GAME_NAME`, `GAME_VERSION` and `GAME_MAKER`.
 - The icon is `assets/icon.png`, a square picture 256 pixels across or more. The build makes the Windows program's, the Android app's and the web page's from it. `tools/make_icon.py` drew the one that's there.
-- A packaged game keeps saves, settings and crash reports in the player's own folder (`%APPDATA%\<maker>\<title>`, or `~/.local/share` on Linux), as it can't write beside itself in Program Files. While you're making the game they stay beside it.
+- A game built for players keeps saves, settings and crash reports in the player's own folder (`%APPDATA%\<maker>\<title>`, or `~/.local/share` on Linux), as it can't write beside itself in Program Files. While you're making the game they stay beside it.
 - The `.pdb` next to the zip is for reading crash reports. Keep the one from each version, and don't give it out.
 - Every game has a `<target>_package`, such as `platformer_package`.
 - Windows warns about programs that aren't signed, which takes a certificate you buy. Android apps are signed with a key for testing, and stores want one of your own.
@@ -1469,7 +1523,7 @@ The game writes a report to a `crashes` folder, in the same place as its saves: 
 
 - `engine::noteForCrash("level", name)` adds something worth knowing.
 - `findCrashReports()` finds them the next time the game starts, to ask the player whether to send one. Nothing is sent by itself.
-- On Windows, functions have names and line numbers when the game's `.pdb` file is beside it. Without it there's an offset for each, and a `.dmp` file that Visual Studio opens along with the `.pdb`, so keep the one that's made with each package.
+- On Windows, functions have names and line numbers when the game's `.pdb` file is beside it. Without it there's an offset for each, and a `.dmp` file that Visual Studio opens along with the `.pdb`, so keep the one of each version you give out.
 - On Linux and Android functions are named as the compiler writes them, which `c++filt` makes readable, and `addr2line` turns offsets into lines. On the web there are fewer details.
 - `engine::crashOnPurpose()` is for trying it.
 
@@ -1532,7 +1586,7 @@ From PowerShell in the repo root:
 
 Open the folder and enable the `windows-debug-vulkan`, `windows-release-vulkan` or `web` profile when CLion offers the presets. They use CLion's bundled Ninja and its default "Visual Studio" toolchain, and share build folders with `build.ps1`, so the libraries are only compiled once. `build.ps1` uses the same Visual Studio version as the profiles CLion has enabled, even when a newer one is installed.
 
-CLion's list of configurations begins with the programs. Everything else that's built is in folders in it, such as Android Apps and Packages. `template_group_targets()` in `cmake/Targets.cmake` sorts them.
+CLion's list of configurations begins with the programs. Everything else that's built is in folders in it, such as Android Apps and Packages, which are the builds for players. `template_group_targets()` in `cmake/Targets.cmake` sorts them.
 
 </details>
 
@@ -1554,6 +1608,8 @@ cmake --preset release-vulkan && cmake --build --preset release-vulkan && ctest 
 
 The cat's gallops were compared with the cheetah recordings of [AcinoSet](https://github.com/African-Robotics-Unit/AcinoSet) (Joska et al., "AcinoSet: A 3D Pose Estimation Dataset and Baseline Models for Cheetahs in the Wild", ICRA 2021). None of that data is in this repository.
 
-Vendored and downloaded libraries keep their own licenses: raylib and SDL (zlib), Dear ImGui and rlImGui (MIT), FastNoiseLite (MIT), pl_mpeg (MIT), CPM.cmake (MIT), Asio (Boost), nlohmann_json (MIT), yaml-cpp (MIT), doctest (MIT), MbedTLS (Apache-2.0), the Roboto font in VR menus and the sandbox (Apache-2.0), libdatachannel (MPL-2.0). Choose a license for your own code before publishing.
+The engine, its tools and its examples are under the [zlib license](LICENSE). You can make anything with them, sell it, and keep your own code to yourself. Only don't say you wrote the engine, and mark copies of it that you've changed.
+
+Cyclone, in `libs/cyclone`, is Ian Millington's and under the [MIT license](libs/cyclone/LICENSE), with changes of ours. Vendored and downloaded libraries keep their own licenses as well: raylib and SDL (zlib), Dear ImGui and rlImGui (MIT), FastNoiseLite (MIT), pl_mpeg (MIT), CPM.cmake (MIT), Asio (Boost), nlohmann_json (MIT), yaml-cpp (MIT), doctest (MIT), MbedTLS (Apache-2.0), the Roboto font in VR menus and the sandbox (Apache-2.0), libdatachannel (MPL-2.0).
 
 </details>

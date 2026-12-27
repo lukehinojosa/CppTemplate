@@ -7,10 +7,10 @@
 namespace editor
 {
     // Makes the open project into something to give to players
-    class PackageWindow : public Window
+    class ReleaseWindow : public Window
     {
     public:
-        PackageWindow();
+        ReleaseWindow();
 
         void onDraw() override;
         void onSave(core::Data& data) const override;

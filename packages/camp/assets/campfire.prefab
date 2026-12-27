@@ -1,0 +1,353 @@
+{
+  "format": 1,
+  "objects": [
+    {
+      "id": "b22110f10782",
+      "name": "Campfire",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": []
+    },
+    {
+      "id": "17da64efcef6",
+      "parent": "b22110f10782",
+      "name": "Stone 1",
+      "active": true,
+      "position": [0.52, 0.08, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.24, 0.18, 0.2],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "b8e59b6947a9",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#6d6f73",
+            "roughness": 0.9,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "94d071b0ad14",
+      "parent": "b22110f10782",
+      "name": "Stone 2",
+      "active": true,
+      "position": [0.368, 0.08, 0.368],
+      "turn": [0.0, 37.0, 0.0],
+      "scale": [0.24, 0.21, 0.2],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "783b239f483e",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#6d6f73",
+            "roughness": 0.9,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "26090a27eeb4",
+      "parent": "b22110f10782",
+      "name": "Stone 3",
+      "active": true,
+      "position": [0.0, 0.08, 0.52],
+      "turn": [0.0, 74.0, 0.0],
+      "scale": [0.24, 0.24, 0.2],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "efde334d061a",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#6d6f73",
+            "roughness": 0.9,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "3c524510eb84",
+      "parent": "b22110f10782",
+      "name": "Stone 4",
+      "active": true,
+      "position": [-0.368, 0.08, 0.368],
+      "turn": [0.0, 21.0, 0.0],
+      "scale": [0.24, 0.18, 0.2],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "24e8176d73cb",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#6d6f73",
+            "roughness": 0.9,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "caabbfb0ad71",
+      "parent": "b22110f10782",
+      "name": "Stone 5",
+      "active": true,
+      "position": [-0.52, 0.08, 0.0],
+      "turn": [0.0, 58.0, 0.0],
+      "scale": [0.24, 0.21, 0.2],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "cb96a9c80e33",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#6d6f73",
+            "roughness": 0.9,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "ffb1bb687c6c",
+      "parent": "b22110f10782",
+      "name": "Stone 6",
+      "active": true,
+      "position": [-0.368, 0.08, -0.368],
+      "turn": [0.0, 5.0, 0.0],
+      "scale": [0.24, 0.24, 0.2],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "ea69c3e1f3db",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#6d6f73",
+            "roughness": 0.9,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "9e3186f07347",
+      "parent": "b22110f10782",
+      "name": "Stone 7",
+      "active": true,
+      "position": [-0.0, 0.08, -0.52],
+      "turn": [0.0, 42.0, 0.0],
+      "scale": [0.24, 0.18, 0.2],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "042997d5a48a",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#6d6f73",
+            "roughness": 0.9,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "5fd0aac286ec",
+      "parent": "b22110f10782",
+      "name": "Stone 8",
+      "active": true,
+      "position": [0.368, 0.08, -0.368],
+      "turn": [0.0, 79.0, 0.0],
+      "scale": [0.24, 0.21, 0.2],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "650d914a589a",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#6d6f73",
+            "roughness": 0.9,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "e72c6c12e969",
+      "parent": "b22110f10782",
+      "name": "Log 1",
+      "active": true,
+      "position": [0.0, 0.11, 0.0],
+      "turn": [90.0, 20.0, 0.0],
+      "scale": [0.12, 0.72, 0.12],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "26aa9648cb8d",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#4a3323",
+            "roughness": 0.95,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "bc0f0d2fbb85",
+      "parent": "b22110f10782",
+      "name": "Log 2",
+      "active": true,
+      "position": [0.0, 0.2, 0.0],
+      "turn": [90.0, 95.0, 0.0],
+      "scale": [0.11, 0.68, 0.11],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "d11796ceeef3",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#4a3323",
+            "roughness": 0.95,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "358b9bce9e81",
+      "parent": "b22110f10782",
+      "name": "Embers",
+      "active": true,
+      "position": [0.0, 0.03, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.7, 0.1, 0.7],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "c4b4bd0496c9",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "color": "#1c1412",
+            "roughness": 1.0,
+            "metalness": 0.0,
+            "glow": "#7a1c06",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "73eeab4e0cf8",
+      "parent": "b22110f10782",
+      "name": "Flames",
+      "active": true,
+      "position": [0.0, 0.25, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Effect",
+          "id": "fc2479ba0281",
+          "on": true,
+          "values": {
+            "effect": "fire",
+            "scale": 0.7,
+            "playsAtStart": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a01837d7e3ff",
+      "parent": "b22110f10782",
+      "name": "Glow",
+      "active": true,
+      "position": [0.0, 0.6, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Light",
+          "id": "96fcb1048992",
+          "on": true,
+          "values": {
+            "kind": "point",
+            "color": "#ff9a4a",
+            "intensity": 2.5,
+            "range": 7.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "b50daea260b0",
+      "parent": "b22110f10782",
+      "name": "Smoke",
+      "active": true,
+      "position": [0.0, 0.8, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Effect",
+          "id": "941d3c075aa2",
+          "on": true,
+          "values": {
+            "effect": "smoke",
+            "scale": 0.6,
+            "playsAtStart": true
+          }
+        }
+      ]
+    }
+  ]
+}

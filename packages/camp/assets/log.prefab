@@ -1,0 +1,107 @@
+{
+  "format": 1,
+  "objects": [
+    {
+      "id": "9ee1d7de5d17",
+      "name": "Log seat",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Body",
+          "id": "359a7a00704a",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box",
+            "fits": false,
+            "size": [1.5, 0.42, 0.42],
+            "middle": [0.0, 0.21, 0.0],
+            "mass": 1.0,
+            "drag": 0.01,
+            "spinDrag": 0.01,
+            "trigger": false,
+            "echo": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ad93611f6f9f",
+      "parent": "9ee1d7de5d17",
+      "name": "Trunk",
+      "active": true,
+      "position": [0.0, 0.22, 0.0],
+      "turn": [0.0, 0.0, 90.0],
+      "scale": [0.42, 1.5, 0.42],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "957f11580274",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#4a3323",
+            "roughness": 0.95,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "04c3aaff1cbf",
+      "parent": "9ee1d7de5d17",
+      "name": "End 1",
+      "active": true,
+      "position": [0.752, 0.22, 0.0],
+      "turn": [0.0, 0.0, 90.0],
+      "scale": [0.36, 0.01, 0.36],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "ae395f3fc817",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#b98f5e",
+            "roughness": 0.9,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "ac6ea449af5c",
+      "parent": "9ee1d7de5d17",
+      "name": "End 2",
+      "active": true,
+      "position": [-0.752, 0.22, 0.0],
+      "turn": [0.0, 0.0, 90.0],
+      "scale": [0.36, 0.01, 0.36],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "919ac8c2d474",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#b98f5e",
+            "roughness": 0.9,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    }
+  ]
+}

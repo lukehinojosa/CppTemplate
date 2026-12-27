@@ -4,9 +4,7 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 ## Next
 
-The plan for making the editor usable by every role is built, all 13 steps of it: importing, materials and animations, sprites, stages, the Library, ready-made behaviours, workspaces, the Pixel Editor, tile painting, the Effect Editor, the Sound Editor, the Music Maker and the World Painter. One thing in it was for later:
-
-- [ ] A package manager that also takes packages from others
+Everything that was planned in steps is built: the editor, events, the tools for every role and the package manager. What comes next is to be chosen from the lists below.
 
 ## Left for later
 
@@ -62,6 +60,11 @@ The plan for making the editor usable by every role is built, all 13 steps of it
 - [ ] Shops, and an inventory beyond counting things
 - [ ] Dropping files from other programs on a picture in the Library. Only cards take them.
 
+**Packages**
+- [ ] The licences of packages, and of all else, in Android apps
+- [ ] Pictures of packages in a list on the web. Only those in folders have theirs before they're added.
+- [ ] Packages for just one person's editor. They're always for the project.
+
 **The editor**
 - [ ] Commands that press keys and move the mouse in a game that's playing
 - [ ] Connecting again by itself when the headset's cable slips
@@ -99,6 +102,11 @@ These are built, and pass whatever tests they have, but nobody has used them thi
 **With other programs**
 - [ ] Opening drawings and tiles saved here in Aseprite
 - [ ] The Pixel Editor with a drawing tablet
+
+**Packages**
+- [ ] A package from a real page on the web. Folders, `.zip` files and Git on the same computer were used.
+- [ ] A package that somebody else made, and one with windows for the editor
+- [ ] Dropping a `.zip` on the editor by hand
 
 **In the editor**
 - [ ] Recording with a real microphone in the Sound Editor

@@ -28,6 +28,8 @@ namespace editor
         void setFolder(const std::string& folder);
         // Null for as long as there's none, which is always for a kind of file that has none. Ask each frame it's seen.
         const engine::Texture* find(const ProjectFiles& files, const std::string& path);
+        // The file one is kept in, or empty when none was made yet
+        std::string findFile(const ProjectFiles& files, const std::string& path) const;
         // Once a frame, outside of any drawing. Without the game's code, only of what doesn't need it.
         void update(const ProjectFiles& files, bool hasCode);
         // Lets go of any objects

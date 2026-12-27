@@ -1,0 +1,16 @@
+{
+  "id": "camp",
+  "name": "Camp",
+  "version": "1.0",
+  "maker": "CppTemplate",
+  "about": "A tent, a campfire that burns, and a log to sit on, of plain shapes.",
+  "license": "CC0",
+  "picture": "picture.png",
+  "engine": "0.1.0",
+  "tags": [
+    "outdoors",
+    "fire",
+    "tent",
+    "props"
+  ]
+}

@@ -92,14 +92,13 @@ namespace editor
         return answer;
     }
 
-    core::Result<core::Data> Editor::removeAsset(const core::Data& given)
+    std::string Editor::findOpenProblem(const std::string& path)
     {
-        const std::string path = ProjectFiles::tidy(given.get("path").getText());
         const bool isGlobal = mGlobal.isOpen() && (mGlobal.getPath() == path || mGlobal.getPath().starts_with(path + "/"));
         const bool isOpen = isGlobal || mScene.getPath() == path || mScene.getPath().starts_with(path + "/");
         if (mPlayer.isPlaying() || (isOpen && !path.empty()))
         {
-            return Outcome::failure(!isOpen ? "the game has to stop first" : isGlobal ? mGlobal.getPath() + " is the Global scene, so take it out of the project's settings first" : mScene.getPath() + " is open, so open another scene first");
+            return std::string(!isOpen ? "the game has to stop first" : isGlobal ? mGlobal.getPath() + " is the Global scene, so take it out of the project's settings first" : mScene.getPath() + " is open, so open another scene first");
         }
         std::vector<std::string> unsaved = mDrawings.listUnsaved();
         const std::vector<std::string> effects = mEffects.listUnsaved();
@@ -110,7 +109,30 @@ namespace editor
         unsaved.insert(unsaved.end(), songs.begin(), songs.end());
         if (std::any_of(unsaved.begin(), unsaved.end(), [&path](const std::string& open) { return open == path || open.starts_with(path + "/"); }))
         {
-            return Outcome::failure(path + " is open in an editor with changes that aren't saved, so save it or close it first");
+            return path + " is open in an editor with changes that aren't saved, so save it or close it first";
+        }
+        CORE_ASSERT(path.empty() || !path.ends_with('/'));
+        CORE_ASSERT(!isOpen || path.empty());
+        return {};
+    }
+
+    void Editor::closeInside(const std::string& path)
+    {
+        CORE_ASSERT(!path.empty());
+        mImporter.getOriginals().noteRemoved(path);
+        mDrawings.closeInside(path);
+        mEffects.closeInside(path);
+        mSounds.closeInside(path);
+        mSongs.closeInside(path);
+    }
+
+    core::Result<core::Data> Editor::removeAsset(const core::Data& given)
+    {
+        const std::string path = ProjectFiles::tidy(given.get("path").getText());
+        const std::string problem = findOpenProblem(path);
+        if (!problem.empty())
+        {
+            return Outcome::failure(problem);
         }
         const std::vector<ProjectFiles::Use> uses = path.empty() ? std::vector<ProjectFiles::Use>() : mFiles.findUses({ path }, describeOpen());
         if (!uses.empty() && !given.get("anyway").getFlag())
@@ -126,11 +148,7 @@ namespace editor
         CORE_ASSERT(removed.isOk() || !removed.getError().empty());
         if (removed.isOk())
         {
-            mImporter.getOriginals().noteRemoved(path);
-            mDrawings.closeInside(path);
-            mEffects.closeInside(path);
-            mSounds.closeInside(path);
-            mSongs.closeInside(path);
+            closeInside(path);
         }
         return removed.isOk() ? Outcome(core::Data(path)) : Outcome::failure(removed.getError());
     }

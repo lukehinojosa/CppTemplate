@@ -13,7 +13,7 @@
 #include <editor/Builder.h>
 #include <editor/CodePlace.h>
 #include <editor/NewComponent.h>
-#include <editor/Packager.h>
+#include <editor/ReleaseMaker.h>
 #include <editor/ProjectSettings.h>
 #include <editor/SettingsFile.h>
 #include <engine/StartSettings.h>
@@ -372,7 +372,7 @@ TEST_CASE("settings are changed with commands and in their window")
     CHECK(core::getNumFailedAsserts() == 0);
 }
 
-TEST_CASE("packages are made in a build folder of their own, set up the first time")
+TEST_CASE("builds for players are made in a build folder of their own, set up the first time")
 {
     const SceneCleaner cleaner;
     editor::Workplace workplace;
@@ -380,25 +380,25 @@ TEST_CASE("packages are made in a build folder of their own, set up the first ti
     workplace.cmake = "cmake";
     workplace.ninja = "ninja";
     const editor::Project project = { .name = "Test", .target = "test", .folder = FOLDER };
-    const editor::Packager::Platform* pWeb = editor::Packager::find("web");
-    const editor::Packager::Platform* pQuest = editor::Packager::find("quest");
+    const editor::ReleaseMaker::Platform* pWeb = editor::ReleaseMaker::find("web");
+    const editor::ReleaseMaker::Platform* pQuest = editor::ReleaseMaker::find("quest");
     REQUIRE(pWeb != nullptr);
     REQUIRE(pQuest != nullptr);
-    CHECK(editor::Packager::find("toaster") == nullptr);
-    const std::vector<Builder::Step> first = editor::Packager::plan(workplace, project, *pWeb);
+    CHECK(editor::ReleaseMaker::find("toaster") == nullptr);
+    const std::vector<Builder::Step> first = editor::ReleaseMaker::plan(workplace, project, *pWeb);
     REQUIRE(first.size() == 2);
     CHECK(first[0] == Builder::Step{ "cmake", "-S", FOLDER, "--preset", "web", "-DCMAKE_MAKE_PROGRAM=ninja" });
     writeFile(std::string(FOLDER) + "/build/web/build.ninja", "");
     writeFile(std::string(FOLDER) + "/build/android-opengl/build.ninja", "");
-    const std::vector<Builder::Step> next = editor::Packager::plan(workplace, project, *pWeb);
+    const std::vector<Builder::Step> next = editor::ReleaseMaker::plan(workplace, project, *pWeb);
     REQUIRE(next.size() == 1);
     REQUIRE(next[0].size() > 4);
     CHECK(next[0][2] == std::string(FOLDER) + "/build/web");
     CHECK(next[0][4] == "test_package");
-    CHECK(editor::Packager::plan(workplace, project, *pQuest).front()[4] == "test_apk");
+    CHECK(editor::ReleaseMaker::plan(workplace, project, *pQuest).front()[4] == "test_apk");
 
-    editor::Packager packager;
-    CHECK(packager.getMade().empty());
+    editor::ReleaseMaker maker;
+    CHECK(maker.getMade().empty());
     workplace.cmake.clear();
-    CHECK_FALSE(packager.start(workplace, project, *pWeb));
+    CHECK_FALSE(maker.start(workplace, project, *pWeb));
 }

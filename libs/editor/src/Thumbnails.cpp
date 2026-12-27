@@ -127,6 +127,14 @@ namespace editor
         return mFolder + "/" + name + "@" + std::to_string(stamp) + ".png";
     }
 
+    std::string Thumbnails::findFile(const ProjectFiles& files, const std::string& path) const
+    {
+        CORE_ASSERT(!path.empty());
+        const std::string kept = mFolder.empty() ? std::string() : findKept(path, findStamp(files, path));
+        CORE_ASSERT(kept.empty() || kept.ends_with(".png"));
+        return getFileTime(kept) != 0 ? kept : std::string();
+    }
+
     const engine::Texture* Thumbnails::find(const ProjectFiles& files, const std::string& path)
     {
         CORE_ASSERT(!path.empty());

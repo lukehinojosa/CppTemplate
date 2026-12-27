@@ -102,9 +102,21 @@ add_library(editor_parts STATIC
     src/OpenScene.cpp
     src/Originals.cpp
     src/Overlay.cpp
+    src/AddedPackages.cpp
+    src/PackageAddress.cpp
     src/PackageCommands.cpp
-    src/PackageWindow.cpp
-    src/Packager.cpp
+    src/PackageFetcher.cpp
+    src/PackageInfo.cpp
+    src/PackageMaker.cpp
+    src/PackageMaking.cpp
+    src/PackagesMaking.cpp
+    src/PackagesMine.cpp
+    src/PackagesWindow.cpp
+    src/PackageShelf.cpp
+    src/Packages.cpp
+    src/ReleaseCommands.cpp
+    src/ReleaseWindow.cpp
+    src/ReleaseMaker.cpp
     src/Preparer.cpp
     src/Pictures.cpp
     src/PixelCanvas.cpp

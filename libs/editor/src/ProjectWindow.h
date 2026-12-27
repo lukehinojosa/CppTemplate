@@ -32,6 +32,9 @@ namespace editor
         // The one in that file, or else an icon, for other windows as well
         void drawPicture(const std::string& path, engine::Rectangle place) { drawPicture(Entry{ .path = path }, place); }
 
+        // Where the picture that was made of it is kept, or empty when there's none yet
+        std::string findPictureFile(const std::string& path) const;
+
     private:
         friend struct EditorTester;
         // In ProjectWindow.cpp
@@ -59,6 +62,7 @@ namespace editor
         void drawName(const Entry& entry, float width);
         void startRenaming(const std::string& path);
         void drawDrawingItems(const std::string& path);
+        void drawChangeItems(const std::string& path);
         void drawMenu(const Entry* pEntry);
         void drawNewMenu();
         void useKeys();

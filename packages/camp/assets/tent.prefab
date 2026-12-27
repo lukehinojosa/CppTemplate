@@ -1,0 +1,182 @@
+{
+  "format": 1,
+  "objects": [
+    {
+      "id": "8b310c325735",
+      "name": "Tent",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Body",
+          "id": "886ed13acd7d",
+          "on": true,
+          "values": {
+            "kind": "still",
+            "form": "box",
+            "fits": false,
+            "size": [2.2, 1.4, 2.4],
+            "middle": [0.0, 0.7, 0.0],
+            "mass": 1.0,
+            "drag": 0.01,
+            "spinDrag": 0.01,
+            "trigger": false,
+            "echo": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "1e1e6c9c5073",
+      "parent": "8b310c325735",
+      "name": "Left side",
+      "active": true,
+      "position": [-0.55, 0.7, 0.0],
+      "turn": [0.0, 0.0, 51.84277341263094],
+      "scale": [1.8404493814764855, 0.04, 2.4],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "7fb87dafb757",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#b9a27a",
+            "roughness": 0.95,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "43d6fff31008",
+      "parent": "8b310c325735",
+      "name": "Right side",
+      "active": true,
+      "position": [0.55, 0.7, 0.0],
+      "turn": [0.0, 0.0, -51.84277341263094],
+      "scale": [1.8404493814764855, 0.04, 2.4],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "cf5eccc6257d",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#b9a27a",
+            "roughness": 0.95,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "38d6ae8bceee",
+      "parent": "8b310c325735",
+      "name": "Floor",
+      "active": true,
+      "position": [0.0, 0.02, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [2.1, 0.04, 2.3],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "5db861c55e21",
+          "on": true,
+          "values": {
+            "form": "box",
+            "color": "#8f7a55",
+            "roughness": 0.95,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "ddac11d4bb9a",
+      "parent": "8b310c325735",
+      "name": "Front pole",
+      "active": true,
+      "position": [0.0, 0.72, -1.16],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.05, 1.44, 0.05],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "ee4cfe620602",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#6b4a2f",
+            "roughness": 0.8,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "87e19e1912c5",
+      "parent": "8b310c325735",
+      "name": "Back pole",
+      "active": true,
+      "position": [0.0, 0.72, 1.16],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.05, 1.44, 0.05],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "58940d2474b6",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#6b4a2f",
+            "roughness": 0.8,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "0ce38219b072",
+      "parent": "8b310c325735",
+      "name": "Bedroll",
+      "active": true,
+      "position": [0.45, 0.16, 0.7],
+      "turn": [0.0, 0.0, 90.0],
+      "scale": [0.26, 0.75, 0.26],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "5b253a787d5f",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "color": "#7a3b34",
+            "roughness": 0.95,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    }
+  ]
+}

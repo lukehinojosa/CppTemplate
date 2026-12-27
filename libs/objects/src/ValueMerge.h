@@ -41,6 +41,7 @@ namespace objects
         void note(const Way& way, const Sides& sides);
         core::Data mergeValue(const Sides& sides, const Way& way);
         core::Data mergeValues(const Sides& sides, const Way& way);
+        core::Data mergeRows(const Sides& sides, const Way& way);
         // Things that can be added and deleted, such as components
         core::Data mergeItems(const Sides& sides, const Way& way, const MergeItem& merge);
         core::Data mergeComponent(const Sides& sides, const Way& way);

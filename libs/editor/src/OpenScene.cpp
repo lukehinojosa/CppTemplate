@@ -48,7 +48,7 @@ namespace editor
         }
 
         // The same for a flat one, with its floor along the bottom
-        void fillFlat(objects::World& world)
+        void fillFlat(objects::World& world, bool hasFloor)
         {
             constexpr float HEIGHT = 9.0f; // Of what the camera sees
             CORE_ASSERT(world.getCount() == 0);
@@ -57,13 +57,16 @@ namespace editor
             objects::Camera& seen = camera.add<objects::Camera>();
             seen.isFlat = true;
             seen.height = HEIGHT;
-            objects::GameObject& ground = world.add("Ground");
-            ground.setPosition({ 0.0f, -0.5f, 0.0f });
-            ground.setScale({ 20.0f, 1.0f, 1.0f });
-            ground.add<objects::Shape>().color = { 94, 128, 84, 255 };
-            objects::Body& solid = ground.add<objects::Body>();
-            solid.kind = objects::Body::Kind::STILL;
-            solid.seenFrom = objects::SeenFrom::SIDE;
+            if (hasFloor)
+            {
+                objects::GameObject& ground = world.add("Ground");
+                ground.setPosition({ 0.0f, -0.5f, 0.0f });
+                ground.setScale({ 20.0f, 1.0f, 1.0f });
+                ground.add<objects::Shape>().color = { 94, 128, 84, 255 };
+                objects::Body& solid = ground.add<objects::Body>();
+                solid.kind = objects::Body::Kind::STILL;
+                solid.seenFrom = objects::SeenFrom::SIDE;
+            }
             objects::GameObject& sun = world.add("Sun");
             sun.setPosition({ 0.0f, 6.0f, 8.0f }); // From where it's seen, so nothing is dark on that side
             sun.setAngles({ -25.0f, -20.0f, 0.0f });
@@ -71,7 +74,7 @@ namespace editor
             light.kind = objects::Light::Kind::SUN;
             light.intensity = 0.9f;
             light.castsShadows = false;
-            CORE_ASSERT(world.getCount() == 3);
+            CORE_ASSERT(world.getCount() == (hasFloor ? 3u : 2u));
         }
     }
 
@@ -250,7 +253,7 @@ namespace editor
         mWorld.clear();
         if (start != Start::EMPTY)
         {
-            start == Start::FLAT ? fillFlat(mWorld) : fill(mWorld);
+            start == Start::USUAL ? fill(mWorld) : fillFlat(mWorld, start == Start::FLAT);
         }
         mSettling.clear();
         use(path);
@@ -399,6 +402,7 @@ namespace editor
         {
             mWorld.retryModel(path);
             mWorld.retrySheet(path);
+            mWorld.retryTiles(path);
         }
         if (std::any_of(paths.begin(), paths.end(), [&used](const std::string& path) { return std::find(used.begin(), used.end(), path) != used.end(); }))
         {

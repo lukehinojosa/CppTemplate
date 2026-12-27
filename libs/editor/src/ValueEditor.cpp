@@ -86,7 +86,8 @@ namespace editor
                 case Kind::COLOR: return objects::writeValue(engine::WHITE);
                 case Kind::TEXT:
                 case Kind::FILE:
-                case Kind::REFERENCE: break;
+                case Kind::REFERENCE:
+                case Kind::CELLS: break;
             }
             CORE_ASSERT(property.isList);
             return core::Data(std::string());
@@ -126,6 +127,7 @@ namespace editor
             case Kind::FILE: return drawFile(property, now);
             case Kind::COLOR: return drawColor(now);
             case Kind::REFERENCE: return drawReference(property, now, world);
+            case Kind::CELLS: return {}; // The Tile Painter is for those
         }
         CORE_ASSERT(false);
         return {};

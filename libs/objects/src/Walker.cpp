@@ -159,8 +159,10 @@ namespace objects
         }
         if (mWantsJump)
         {
-            mHasJumped = pCharacter->isOnGround();
-            pCharacter->jump();
+            constexpr float DOWN = 0.5f;
+            const bool isDrop = pCharacter->seenFrom != SeenFrom::ABOVE && (mWay + mPlayerWay).y > DOWN && pCharacter->dropDown();
+            mHasJumped = pCharacter->isOnGround() && !isDrop;
+            isDrop ? void() : pCharacter->jump();
             mWantsJump = false;
         }
         const bool isFast = mIsRunning || mPlayerRuns;

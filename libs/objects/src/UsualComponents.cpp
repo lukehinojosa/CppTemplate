@@ -36,6 +36,7 @@
 #include "objects/StandIn.h"
 #include "objects/Talker.h"
 #include "objects/Theme.h"
+#include "objects/Tiles.h"
 #include "objects/Value.h"
 #include "objects/Walker.h"
 #include "objects/World.h"
@@ -61,7 +62,7 @@ namespace objects
 
     std::vector<ComponentType> makeUsualTypes()
     {
-        return { makeType<Shape>(), makeType<Model>(), makeType<Sprite>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Camera>(), makeType<Body>(), makeType<Character>(), makeType<Walker>(), makeType<Sound>(), makeType<Effect>(), makeType<Value>(), makeType<Link>(),
+        return { makeType<Shape>(), makeType<Model>(), makeType<Sprite>(), makeType<Tiles>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Camera>(), makeType<Body>(), makeType<Character>(), makeType<Walker>(), makeType<Sound>(), makeType<Effect>(), makeType<Value>(), makeType<Link>(),
                  makeType<Canvas>(), makeType<Panel>(), makeType<Text>(), makeType<Picture>(), makeType<Bar>(), makeType<Space>(), makeType<Button>(), makeType<Slider>(), makeType<Switch>(), makeType<Picker>(), makeType<TextBox>(),
                  makeType<Theme>(), makeType<Language>(), makeType<Canvases>(), makeType<StandIn>(), makeType<InHand>(), makeType<LookRound>(),
                  makeType<Door>(), makeType<Pickup>(), makeType<Health>(), makeType<Harm>(), makeType<Patrol>(), makeType<Talker>(), makeType<Goal>(), makeType<Checkpoint>(), makeType<Mover>(), makeType<Spinner>() };

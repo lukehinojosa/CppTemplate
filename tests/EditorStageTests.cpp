@@ -116,7 +116,11 @@ TEST_CASE("somebody takes the player's place on a stage, and walks as it's seen 
 {
     core::resetFailedAsserts();
     const std::string path = makePicture("stage_hero.png");
-    const FileChoices choices = { .kinds = { "player" }, .view = "side", .body = "walks", .feel = { .walkSpeed = 4.5f } };
+    FileChoices choices;
+    choices.kinds = { "player" };
+    choices.view = "side";
+    choices.body = "walks";
+    choices.feel.walkSpeed = 4.5f;
     REQUIRE(engine::writeText(FileChoices::findFile(path), choices.write().write()));
     for (const std::pair<std::string, objects::SeenFrom>& each : { std::pair<std::string, objects::SeenFrom>("side", objects::SeenFrom::SIDE), { "top-down", objects::SeenFrom::ABOVE }, { "2.5d", objects::SeenFrom::ANYWHERE }, { "3d", objects::SeenFrom::ANYWHERE } })
     {
@@ -158,7 +162,10 @@ TEST_CASE("a thing stands beside whoever plays, is held when it's small, and is 
 {
     core::resetFailedAsserts();
     const std::string path = makePicture("stage_chest.png");
-    const FileChoices thing = { .kinds = { "interactable" }, .view = "side", .body = "still" };
+    FileChoices thing;
+    thing.kinds = { "interactable" };
+    thing.view = "side";
+    thing.body = "still";
     World beside;
     fill(beside, "side", path, thing);
     CHECK(findPlace(beside, StandIn::Role::PLAYER) != nullptr);

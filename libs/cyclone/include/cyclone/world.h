@@ -22,6 +22,7 @@ namespace cyclone
         std::uint32_t layers = ALL_LAYERS; // Only colliders in one of these
         const RigidBody* pIgnore = nullptr; // Such as whoever is asking
         bool includesTriggers = false;
+        real platformsBelow = REAL_MAX; // Platforms only count with their tops at most this high
     };
 
     // The first thing in the way
@@ -126,6 +127,8 @@ namespace cyclone
     private:
         // Notes a pair when one is a trigger and the other is inside it. True when either is a trigger.
         [[nodiscard]] bool noteTrigger(Collider& a, Collider& b);
+        // Whether one is a platform that the other isn't above, as they don't touch then
+        [[nodiscard]] bool isThroughPlatform(const Collider& a, const Collider& b) const;
         void compareTriggers();
         void measureContacts();
         // Touching bodies only sleep together, or an awake one would keep waking its sleeping neighbour
@@ -161,6 +164,7 @@ namespace cyclone
         unsigned contactCount = 0;
         unsigned pairsTested = 0;
         unsigned coherenceHits = 0;
+        real stepTime = 0; // How long the last step was
 
         struct SatEntry
         {

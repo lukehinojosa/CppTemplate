@@ -9,6 +9,7 @@
 #include <engine/Loader.h>
 #include <engine/SpritePainter.h>
 #include <engine/SpriteSheet.h>
+#include <engine/TileSheet.h>
 #include <engine/Tools.h>
 
 #include "objects/EventHistory.h"
@@ -381,6 +382,7 @@ namespace objects
         mModels.clear();
         mMeshes.clear();
         mSheets.clear();
+        mTileSheets.clear();
         mpPainter->unload();
         CORE_ASSERT(mObjects.empty());
     }

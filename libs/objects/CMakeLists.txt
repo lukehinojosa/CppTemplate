@@ -1,4 +1,4 @@
-# Scene files as text, without any engine, so that Git can have them merged by a small program. See "Working together" in the README
+# Scene files as text, without any engine, so that Git can have them merged by a small program.
 add_library(scene_files STATIC src/Id.cpp src/SceneChanges.cpp src/SceneConflicts.cpp src/SceneData.cpp src/SceneMerge.cpp src/SceneNames.cpp src/SceneOrder.cpp src/SceneValues.cpp src/ValueMerge.cpp)
 target_include_directories(scene_files PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(scene_files PUBLIC core)
@@ -50,6 +50,7 @@ add_library(objects STATIC
     src/UsualSounds.cpp
     src/Walker.cpp
     src/WalkerControls.cpp
+    src/Tiles.cpp
     src/World.cpp
     src/WorldCanvases.cpp
     src/InputEvents.cpp

@@ -40,6 +40,7 @@ namespace editor
         {
             USUAL, // A sun, a sky and some ground
             FLAT, // A floor to stand on, for a 2D game
+            BARE, // The same without that, for a level that's painted
             EMPTY // Not even the camera
         };
         [[nodiscard]] core::Result<bool> make(const std::string& path, Start start = Start::USUAL);

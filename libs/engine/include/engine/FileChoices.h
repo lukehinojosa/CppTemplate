@@ -9,6 +9,7 @@
 
 #include "ModelChoices.h"
 #include "Texture.h"
+#include "TileChoices.h"
 
 namespace engine
 {
@@ -40,6 +41,7 @@ namespace engine
         int frameHeight = 0;
         float framesPerSecond = 10.0f;
         bool isByRow = false; // Each row of those is a move, rather than all of them being one
+        TileChoices tiles{}; // Of a picture that levels are painted with
         float pixelsPerMetre = 0.0f; // Of a picture that stands in a world, or 0 for the usual
         float scale = 1.0f; // A model's, on top of the size it was made at
         float loudness = 1.0f; // A sound's

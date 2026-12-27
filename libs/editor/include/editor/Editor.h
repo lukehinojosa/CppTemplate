@@ -36,6 +36,7 @@
 #include "Projects.h"
 #include "SearchBox.h"
 #include "Stage.h"
+#include "TilePainter.h"
 #include "Window.h"
 
 namespace editor
@@ -214,6 +215,8 @@ namespace editor
         Drawings& getDrawings() { return mDrawings; }
         // Lets someone say what a new one is to be, and what in the Library it's for
         void startDrawing(const std::string& name = {}, const std::string& thing = {});
+        // In TileCommands.cpp. What levels are painted with in the Scene window.
+        TilePainter& getPainter() { return mPainter; }
         // Those with one of these endings, such as ".prefab": what the project has itself, and what's beside the built games
         std::vector<std::string> findFilesFor(std::string_view endings) const;
         // Shows one of those as a card with all its parts
@@ -237,12 +240,14 @@ namespace editor
         [[nodiscard]] bool hasCode() const { return mCode.isLoaded(); }
         // Adds what's in a file where the Scene view looks
         void placeInView(const std::string& path);
+        // Something was put in the scene, which may still have to be painted
+        void noteAdded(objects::Id id);
         // One of the project's, with the computer's own program for them
         void openFolder(const std::string& path);
         // Says in the log where a file is named
         void logUses(const std::string& path);
         // Asks for a name, and then runs a command with it, after what it's to start with, such as a folder
-        void askName(const std::string& title, const std::string& command, const std::string& start = {});
+        void askName(const std::string& title, const std::string& command, const std::string& start = {}, const core::Data& given = {});
         // Asks whether to go on, and then runs some commands
         struct Planned
         {
@@ -611,6 +616,27 @@ namespace editor
         void addPaintCommands();
         core::Result<core::Data> changePalette(const core::Data& given);
 
+        // In TileCommands.cpp
+        void addTileCommands();
+        void addPainterCommands();
+        // By its object's name, or the one that's painted now
+        core::Result<objects::Tiles*> findTileLayer(const std::string& name);
+        // The drawing that a command names, or that of a layer
+        core::Result<std::string> findTileFile(const core::Data& given);
+        core::Result<core::Data> changeTileChoices(const std::string& path, const std::function<core::Result<bool>(engine::TileChoices& tiles)>& change);
+        core::Result<core::Data> cutTiles(const core::Data& given);
+        core::Result<core::Data> makeTiles(const core::Data& given);
+        core::Result<core::Data> useTiles(const core::Data& given);
+        // Paints some ground in a level that has just been made, and saves it
+        core::Result<core::Data> startLevel();
+        // Has the mouse paint on it from now on, with something that it has
+        void startPainting(const objects::Tiles& layer);
+        core::Data describeTileLayer(const objects::Tiles& layer);
+        core::Result<core::Data> readTiles(const core::Data& given);
+        core::Result<core::Data> paintTiles(const core::Data& given, bool isErased);
+        core::Result<core::Data> shapeTile(const core::Data& given);
+        core::Result<core::Data> joinTiles(const core::Data& given);
+
         // In PackageCommands.cpp
         void addPackageCommands();
         core::Result<core::Data> startPackage(const std::string& name);
@@ -730,6 +756,8 @@ namespace editor
         ProjectFiles mFiles;
         Importer mImporter; // Of those
         Drawings mDrawings{ mFiles, mImporter };
+        std::string mBrushFile; // The drawing that what's painted with is from
+        TilePainter mPainter{ mFiles, [this](objects::Id id) -> Edits& { return getEditsWith(id); } };
         Stage mStage{ mPlayer, mImporter, mFiles };
         ProjectSettings mSettings;
         Library mLibrary{ mFiles, mImporter, { .onChanged = [this](const std::vector<std::string>& paths) { noteWritten(paths); }, .findProblem = [this](const std::string& path) { return findThingProblem(path); }, .pControls = &mSettings.getControls() } };

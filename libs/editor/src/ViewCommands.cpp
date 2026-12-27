@@ -73,9 +73,10 @@ namespace editor
             const auto use = [this, tool](const core::Data&) -> Outcome
             {
                 mTool = tool;
+                getEditor().getPainter().setOn(false);
                 return core::Data(TOOLS[(std::size_t)mTool]);
             };
-            commands.add({ .name = std::string("tool ") + TOOLS[i], .help = KINDS[i].pHelp, .run = use, .menu = KINDS[i].pMenu, .shortcut = KINDS[i].key, .canRun = isFree, .isOn = [this, tool]() { return mTool == tool; } });
+            commands.add({ .name = std::string("tool ") + TOOLS[i], .help = KINDS[i].pHelp, .run = use, .menu = KINDS[i].pMenu, .shortcut = KINDS[i].key, .canRun = isFree, .isOn = [this, tool]() { return mTool == tool && !getEditor().getPainter().isOn(); } });
         }
         const auto addSwitch = [&commands, &isFree](const char* pName, const char* pHelp, const char* pMenu, int key, bool& isOn)
         {

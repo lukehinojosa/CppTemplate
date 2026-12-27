@@ -9,6 +9,7 @@
 
 #include "AsepriteBytes.h"
 #include "AsepriteParts.h"
+#include "AsepriteTiles.h"
 #include "core/Assert.h"
 
 namespace engine
@@ -62,8 +63,10 @@ namespace engine
             CORE_ASSERT(parts.empty() || parts.front().kind > 0);
             for (const KeptPart& part : parts)
             {
+                const std::uint32_t number = part.kind == aseprite::TILE_SET ? ByteReader(part.bytes).readLong() : 0;
+                const std::map<std::uint32_t, LayeredPicture::TileSet>::const_iterator set = part.kind == aseprite::TILE_SET ? mPicture.tileSets.find(number) : mPicture.tileSets.end();
                 ByteWriter chunk;
-                chunk.write(part.bytes);
+                chunk.write(set != mPicture.tileSets.end() && set->second.isChanged ? aseprite::writeTileSet(part.bytes, set->second, mPicture.kind) : part.bytes);
                 add(part.kind, chunk);
             }
         }

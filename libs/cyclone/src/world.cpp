@@ -81,7 +81,7 @@ void World::testPair(Collider& a, Collider& b, CollisionData& data)
     {
         return;
     }
-    if (!canTouch(a, b) || noteTrigger(a, b) || !worthTesting(a, b) || joined(a.pBody, b.pBody))
+    if (!canTouch(a, b) || noteTrigger(a, b) || !worthTesting(a, b) || joined(a.pBody, b.pBody) || isThroughPlatform(a, b))
     {
         return;
     }
@@ -354,6 +354,7 @@ void World::runPhysics(real duration)
         return;
     }
 
+    stepTime = duration;
     reserveSpace();
     forces.updateForces(duration);
     integrate(duration);

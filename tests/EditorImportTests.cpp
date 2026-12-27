@@ -156,6 +156,22 @@ TEST_CASE("what a file is gets guessed from its name, its moves and its folder")
     CHECK(editor::describeChoices({}).empty());
 }
 
+TEST_CASE("a drawing with tiles in its name is cut into them")
+{
+    FileFacts facts;
+    facts.sort = FileFacts::Sort::PICTURE;
+    facts.width = 128;
+    facts.height = 96;
+    facts.frameWidth = 64;
+    CHECK(editor::guessChoices(facts, "assets/cave_tiles.png").tiles.width == 16);
+    CHECK(editor::guessChoices(facts, "assets/cave_tiles.png").pixelsPerMetre == 16.0f);
+    CHECK(editor::guessChoices(facts, "assets/cave_tiles.png").frameWidth == 0);
+    CHECK(editor::guessChoices(facts, "assets/tileset 32x32.png").tiles.height == 32);
+    CHECK_FALSE(editor::guessChoices(facts, "assets/cave.png").tiles.isAny());
+    facts.width = 130;
+    CHECK_FALSE(editor::guessChoices(facts, "assets/cave_tiles.png").tiles.isAny());
+}
+
 TEST_CASE("a person that was made in centimetres is as tall as a person")
 {
     FileFacts facts;

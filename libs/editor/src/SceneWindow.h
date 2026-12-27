@@ -6,6 +6,8 @@
 #include <vector>
 
 #include <engine/HostedGame.h>
+#include <engine/PaintedTiles.h>
+#include <objects/Tiles.h>
 
 #include "SceneMarks.h"
 #include "SceneRenderer.h"
@@ -31,6 +33,7 @@ namespace editor
         void onCommands(Commands& commands) override;
         void onSave(core::Data& data) const override;
         void onLoad(const core::Data& data) override;
+        [[nodiscard]] bool hasKeys(int shortcut) const override;
 
         // The one a command asks for with "from", "at" and "side", or as it is now
         core::Result<SceneCamera> findCamera(const core::Data& given) const;
@@ -53,6 +56,7 @@ namespace editor
             ZOOMING,
             PRESSING, // On something to choose, or the start of a box
             BOXING, // Everything in it is chosen
+            PAINTING, // With tiles
             DRAGGING // One of the handles
         };
 
@@ -92,6 +96,9 @@ namespace editor
         void fitPicture();
         void drawPicture(Edits& edits);
         void drawMarks(Overlay& overlay);
+        // What's painted, where and how, while the mouse does that
+        void drawPainting(Overlay& overlay);
+        void drawHint(const std::string& text) const;
         // Each scene has a place of its own that it was last seen from
         void followScene();
         // Where a line meets what's across and up from the middle of the world, which flat games are on
@@ -111,6 +118,9 @@ namespace editor
         void holdChosen();
         void placeHeld(const Handles::Change& change);
         void giveUp();
+        // The layer that the mouse paints on, or null while it doesn't paint
+        objects::Tiles* findPainted() const;
+        std::optional<engine::TileCell> findCell(const SceneSight& sight) const;
         std::vector<objects::Id> findUnder(engine::Vector2 spot, const SceneSight& sight) const;
         void chooseUnder(engine::Vector2 spot, const SceneSight& sight);
         void chooseInBox(Edits& edits, const SceneSight& sight);
@@ -153,6 +163,7 @@ namespace editor
         std::vector<Held> mHeld;
         const objects::World* mpHeldWorld = nullptr;
         bool mHasDragged = false;
+        std::optional<engine::TileCell> mCell; // That the mouse is over, while it paints
         bool mIsShowingFile = false;
         std::vector<objects::Id> mLastUnder; // To choose what's behind with another click
         engine::Vector2 mLastSpot{};

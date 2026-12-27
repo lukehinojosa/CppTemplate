@@ -37,6 +37,8 @@ namespace editor
 
         // Reads it, unless it's open already, and shows it
         [[nodiscard]] core::Result<Drawing*> open(const std::string& path);
+        // A new file with something drawn in it, which isn't opened
+        [[nodiscard]] core::Result<bool> add(const std::string& path, const Artwork::Picture& picture, const engine::FileChoices& choices);
         // A new file with nothing drawn in it
         [[nodiscard]] core::Result<Drawing*> make(const std::string& path, int width, int height, const engine::FileChoices& choices);
         [[nodiscard]] core::Result<bool> save(Drawing& drawing);

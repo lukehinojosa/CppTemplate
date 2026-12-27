@@ -200,6 +200,11 @@ namespace objects
         }
     }
 
+    bool Character::dropDown()
+    {
+        return mpCharacter != nullptr && mpCharacter->dropDown();
+    }
+
     void Character::launch(Vector3 velocityChange)
     {
         if (mpCharacter != nullptr)

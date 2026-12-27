@@ -19,7 +19,8 @@ namespace
     bool isWanted(const Collider& collider, const QueryFilter& filter)
     {
         const bool isIgnored = filter.pIgnore != nullptr && collider.pBody == filter.pIgnore;
-        return (collider.layers & filter.layers) != 0 && !isIgnored && (filter.includesTriggers || !collider.isTrigger);
+        const bool isTooHigh = collider.isPlatform && filter.platformsBelow < REAL_MAX && ShapeQueries::findTop(collider) > filter.platformsBelow;
+        return (collider.layers & filter.layers) != 0 && !isIgnored && !isTooHigh && (filter.includesTriggers || !collider.isTrigger);
     }
 
     // Whether a line this wide passes near enough to bother testing the shape itself
@@ -48,6 +49,24 @@ namespace
     {
         return touch.pTrigger == &collider || touch.pOther == &collider;
     }
+}
+
+bool World::isThroughPlatform(const Collider& a, const Collider& b) const
+{
+    constexpr real SUNK = (real)0.05; // That what rests on one can be in it
+    constexpr real RISES = (real)0.5; // Metres a second, faster than it's pushed out of one
+    CORE_ASSERT(&a != &b);
+    if (a.isPlatform == b.isPlatform)
+    {
+        return a.isPlatform;
+    }
+    const Collider& platform = a.isPlatform ? a : b;
+    const Collider& other = a.isPlatform ? b : a;
+    const real risen = platform.pBody != nullptr ? platform.pBody->getLinearVelocity().y : 0;
+    const real speed = (other.pBody != nullptr ? other.pBody->getLinearVelocity().y : 0) - risen;
+    CORE_ASSERT(stepTime >= 0);
+    const real fallen = std::max(-speed, (real)0) * stepTime;
+    return speed > RISES || ShapeQueries::findBottom(other) + fallen < ShapeQueries::findTop(platform) - SUNK;
 }
 
 void World::updateColliders()

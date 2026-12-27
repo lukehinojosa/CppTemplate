@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "core/Assert.h"
+#include "shapeQueries.h"
 
 using namespace cyclone;
 
@@ -68,10 +69,37 @@ void Character::placeBody()
     collider.updateInternals();
 }
 
+QueryFilter Character::makeFilter() const
+{
+    QueryFilter filter;
+    filter.layers = collider.touches;
+    filter.pIgnore = &body;
+    const real room = onGround ? settings.stepHeight : SKIN;
+    filter.platformsBelow = std::min(std::max(lastFeet, feet.y) + room, droppedFrom - GAP);
+    CORE_ASSERT(std::isfinite(filter.platformsBelow));
+    return filter;
+}
+
+bool Character::dropDown()
+{
+    if (!onGround || pGround == nullptr || !pGround->isPlatform)
+    {
+        return false;
+    }
+    droppedFrom = ShapeQueries::findTop(*pGround);
+    onGround = false;
+    pGround = nullptr;
+    sinceGround = settings.jumpGrace;
+    CORE_ASSERT(droppedFrom < feet.y + settings.stepHeight + settings.radius);
+    return true;
+}
+
 void Character::setFeet(const Vector3& place)
 {
     CORE_ASSERT(isFinite(place));
     feet = place;
+    lastFeet = place.y;
+    droppedFrom = REAL_MAX;
     velocity = Vector3();
     onGround = false;
     pGround = nullptr;
@@ -106,6 +134,8 @@ void Character::setState(const State& state, Collider* pStoodOn)
     sinceGround = state.sinceGround;
     onGround = state.onGround;
     landed = state.landed;
+    droppedFrom = state.droppedFrom;
+    lastFeet = feet.y;
     pGround = pStoodOn;
     placeBody();
 }
@@ -119,9 +149,7 @@ bool Character::setHeight(const World& world, real height)
     if (height > settings.height && !isFromAbove())
     {
         const Vector3 top = feet + Vector3(0, settings.height - settings.radius, 0);
-        QueryFilter filter;
-        filter.layers = collider.touches;
-        filter.pIgnore = &body;
+        const QueryFilter filter = makeFilter();
         if (world.castSphere(top, Vector3(0, 1, 0), settings.radius - SKIN, height - settings.height + SKIN, filter).isHit())
         {
             return false;
@@ -196,6 +224,7 @@ void Character::move(World& world, const Vector3& wanted, real duration)
     }
     const Vector3 before = feet;
     const bool wasOnGround = onGround;
+    lastFeet = feet.y;
     const Vector3 carried = getGroundVelocity() * duration;
     steer(wanted, duration);
     pressGround();
@@ -209,6 +238,9 @@ void Character::move(World& world, const Vector3& wanted, real duration)
         moveOut(world, duration / (real)pieces);
     }
     findGround(world);
+    const bool isPast = onGround || feet.y < droppedFrom - 2 * SKIN || velocity.y > 0;
+    droppedFrom = isPast ? REAL_MAX : droppedFrom;
+    lastFeet = feet.y;
     landed = onGround && !wasOnGround;
     placeBody();
     body.setLinearVelocity((feet - before) * (1 / duration));
@@ -235,9 +267,7 @@ bool Character::isFooting(const World& world, const Vector3& point, const Vector
         return false;
     }
     constexpr real LOOK = (real)0.05;
-    QueryFilter filter;
-    filter.layers = collider.touches;
-    filter.pIgnore = &body;
+    const QueryFilter filter = makeFilter();
     const Vector3 ahead = past * (SKIN / length);
     const Vector3 aside(-ahead.z, 0, ahead.x);
     // To either side too, for someone walking right along where the steps end
@@ -306,9 +336,7 @@ void Character::pushLoose(const Contact& contact, const Vector3& normal, real du
 
 void Character::moveOut(const World& world, real duration)
 {
-    QueryFilter filter;
-    filter.layers = collider.touches;
-    filter.pIgnore = &body;
+    const QueryFilter filter = makeFilter();
     for (int i = 0; i < MOST_PUSHES; i++)
     {
         placeBody();
@@ -366,9 +394,7 @@ void Character::findGround(const World& world)
         return;
     }
     // Feels further down when already walking, to stay on slopes and steps going down
-    QueryFilter filter;
-    filter.layers = collider.touches;
-    filter.pIgnore = &body;
+    const QueryFilter filter = makeFilter();
     const Vector3 centre = feet + Vector3(0, settings.radius, 0);
     const real furthest = wasOnGround ? settings.stepHeight + SKIN : SKIN * 2;
     const WorldHit hit = world.castSphere(centre, Vector3(0, -1, 0), settings.radius - SKIN, furthest, filter);

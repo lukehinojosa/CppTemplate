@@ -307,7 +307,7 @@ namespace objects
         }
     }
 
-    Sprite::Order Sprite::findOrder(Vector3 forward) const
+    FlatOrder Sprite::findOrder(Vector3 forward) const
     {
         constexpr float STEPS = 1000.0f; // In each metre, so that tiny differences don't have them swap places
         const Vector3 position = getObject().getWorldPosition();
@@ -315,7 +315,7 @@ namespace objects
         return { .layer = layer, .away = std::round(dot(position, forward) * STEPS), .foot = isByFoot ? std::round(position.y * STEPS) : std::numeric_limits<float>::max() };
     }
 
-    bool Sprite::Order::isBefore(const Order& other) const
+    bool FlatOrder::isBefore(const FlatOrder& other) const
     {
         CORE_ASSERT(std::isfinite(away) && std::isfinite(other.away));
         return std::tuple(layer, -away, -foot) < std::tuple(other.layer, -other.away, -other.foot);

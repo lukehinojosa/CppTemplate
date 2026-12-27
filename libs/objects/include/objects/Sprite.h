@@ -8,12 +8,13 @@
 #include <engine/SpriteSheet.h>
 
 #include "Component.h"
+#include "Flat.h"
 
 namespace objects
 {
     // Shows a picture or a drawing from a file, which stands in the world. However many objects show the same one, it's only
     // read once.
-    class Sprite : public Component
+    class Sprite : public Component, public Flat
     {
     public:
         static constexpr const char* TYPE = "Sprite";
@@ -48,19 +49,9 @@ namespace objects
         // while there's nothing to show.
         engine::Vector2 getSize();
 
-        // In the order they're drawn, so what's in front comes last
-        struct Order
-        {
-            int layer = 0;
-            float away = 0.0f; // The other way round, as is the next
-            float foot = 0.0f;
-
-            [[nodiscard]] bool isBefore(const Order& other) const;
-        };
-        // For someone who looks that way
-        Order findOrder(engine::Vector3 forward) const;
-        // World does this after everything solid
-        void paint(const Drawing& drawing, engine::SpritePainter& painter);
+        Flat* getFlat() override { return this; }
+        FlatOrder findOrder(engine::Vector3 forward) const override;
+        void paint(const Drawing& drawing, engine::SpritePainter& painter) override;
 
         void visit(Properties& values) override;
         void connect(Events& events) override;

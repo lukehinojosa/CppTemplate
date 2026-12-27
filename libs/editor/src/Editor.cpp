@@ -30,6 +30,7 @@
 #include "Menu.h"
 #include "PackageWindow.h"
 #include "PixelWindow.h"
+#include "TileWindow.h"
 #include "PlayChangesWindow.h"
 #include "LibraryWindow.h"
 #include "ProjectWindow.h"
@@ -144,6 +145,7 @@ namespace editor
         CORE_ASSERT(!mPlayer.isPlaying());
         engine::setLogListener(nullptr);
         mWindows.clear();
+        mPainter.unload();
         mHost.close();
         stopListening();
         return true;
@@ -192,6 +194,7 @@ namespace editor
         addWindow(std::make_unique<LibraryWindow>());
         addWindow(std::make_unique<CardWindow>());
         addWindow(std::make_unique<PixelWindow>());
+        addWindow(std::make_unique<TileWindow>());
         addWindow(std::make_unique<StartWindow>());
         for (const WindowMaker& makeWindow : getWindowMakers()) // Those of libraries, rather than of a game
         {
@@ -416,6 +419,7 @@ namespace editor
         mImporter.update(ImGui::GetIO().DeltaTime);
         mStage.noteChanged(changed);
         mDrawings.noteChanged(changed);
+        mPainter.noteChanged(changed);
         mLibrary.setReady(hasCode() || (!mBuilder.isBuilding() && !mBuild.isWaiting));
         mLibrary.update();
         if (!mPlayer.isPlaying()) // The game has the scene until then

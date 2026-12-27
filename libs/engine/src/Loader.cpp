@@ -17,6 +17,7 @@
 #include "engine/Model.h"
 #include "engine/Parallel.h"
 #include "engine/SpriteSheet.h"
+#include "engine/TileSheet.h"
 #include "engine/Tilemap.h"
 
 namespace engine
@@ -76,6 +77,11 @@ namespace engine
     }
 
     void Loader::load(SpriteSheet& sheet, const std::string& path)
+    {
+        run(path, [&sheet, path] { return sheet.read(path); }, [&sheet] { return sheet.finish(); }, measureFile(path));
+    }
+
+    void Loader::load(TileSheet& sheet, const std::string& path)
     {
         run(path, [&sheet, path] { return sheet.read(path); }, [&sheet] { return sheet.finish(); }, measureFile(path));
     }

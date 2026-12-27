@@ -67,6 +67,12 @@ namespace objects
             return names;
         }
 
+        // Whether a value has parts with names of their own, as painted tiles do, on both sides
+        [[nodiscard]] bool isInRows(const Sides& sides)
+        {
+            return sides.here.isGroup() && sides.there.isGroup() && (sides.base.isGroup() || sides.base.isNothing());
+        }
+
         // As scene files are written: these first, then the values an object lists itself, and then the rest
         std::size_t findRank(const std::string& name)
         {
@@ -160,7 +166,8 @@ namespace objects
         core::Data values = core::Data::makeGroup();
         for (const std::string& name : listNames(sides))
         {
-            const core::Data value = mergeValue(sides.get(name), extend(way, name));
+            const Sides part = sides.get(name);
+            const core::Data value = isInRows(part) ? mergeRows(part, extend(way, name)) : mergeValue(part, extend(way, name));
             if (!value.isNothing())
             {
                 values.set(name, value);
@@ -169,6 +176,23 @@ namespace objects
         CORE_ASSERT(values.isGroup());
         CORE_ASSERT(values.getCount() <= sides.here.getCount() + sides.there.getCount());
         return values;
+    }
+
+    // Different rows of the same painted tiles can be changed on both sides
+    core::Data ValueMerge::mergeRows(const Sides& sides, const Way& way)
+    {
+        core::Data rows = core::Data::makeGroup();
+        CORE_ASSERT(isInRows(sides));
+        for (const std::string& name : listNames(sides))
+        {
+            const core::Data row = mergeValue(sides.get(name), extend(way, name));
+            if (!row.isNothing())
+            {
+                rows.set(name, row);
+            }
+        }
+        CORE_ASSERT(rows.getCount() <= sides.here.getCount() + sides.there.getCount());
+        return rows;
     }
 
     core::Data ValueMerge::mergeItems(const Sides& sides, const Way& way, const MergeItem& merge)

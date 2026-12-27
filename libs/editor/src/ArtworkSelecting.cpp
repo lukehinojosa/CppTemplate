@@ -93,7 +93,8 @@ namespace editor
 
     Done Artwork::lift()
     {
-        const std::string problem = findProblem();
+        const bool isTiled = getChosenLayer().sort == Picture::Layer::Sort::TILES; // Taking it out would do so everywhere those tiles are
+        const std::string problem = isTiled ? getChosenLayer().name + " is made of tiles. They can be drawn on, but for this copy it to a layer that isn't." : findProblem();
         Dot corner;
         const engine::Image pixels = copySelected(corner);
         if (!problem.empty() || pixels.isEmpty())

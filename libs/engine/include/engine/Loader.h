@@ -18,6 +18,7 @@ namespace engine
     class Level;
     class Model;
     class SpriteSheet;
+    class TileSheet;
     class Tilemap;
     struct FileChoices;
 
@@ -37,6 +38,7 @@ namespace engine
         void load(Level& level, const std::string& path);
         void load(Tilemap& map, const std::string& path);
         void load(SpriteSheet& sheet, const std::string& path); // From Aseprite
+        void load(TileSheet& sheet, const std::string& path);
         void load(Image& image, const std::string& path);
         void load(Texture& texture, const std::string& path, Smoothing smoothing = Smoothing::SMOOTH);
         void load(Font3D& font, const std::string& path, const std::string& extraLetters = {});

@@ -305,3 +305,71 @@ TEST_CASE("A damaged Aseprite file is turned down rather than crashing")
     }
     std::remove(PATH);
 }
+
+TEST_CASE("Drawing on one of Aseprite's tiles changes it everywhere it is")
+{
+    AsepriteWriter writer(6, 2, 32);
+    writer.startFrame(100);
+    writer.addTileSet(2, 2, 2, [] {
+        Bytes pixels = fill({ 0, 0, 0, 0 }, 4);
+        for (const Bytes& pixel : { RED, BLUE, BLUE, BLUE })
+        {
+            pixels.insert(pixels.end(), pixel.begin(), pixel.end());
+        }
+        return pixels;
+    }());
+    writer.addLayer("tiles", SEEN, 2);
+    writer.addTileCel(0, 2, 1, { 1, 1 | 0x80000000u });
+    core::Result<engine::LayeredPicture> read = engine::LayeredPicture::read(writer.write());
+    REQUIRE(read.isOk());
+    engine::LayeredPicture picture = std::move(read).getValue();
+    REQUIRE(picture.canChangeTiles(0));
+
+    const engine::LayeredPicture before = picture;
+    const auto draw = [&picture](int x, int y, engine::Color color)
+    {
+        picture.changeTiles(0, 0, { .width = 1, .height = 1, .values = { picture.findPixel(color, 0) } }, x, y);
+    };
+    draw(1, 1, engine::Color{ 0, 200, 0, 255 });
+    CHECK(isColor(picture.mix(0).getPixel(1, 1), 0, 200, 0, 255));
+    CHECK(isColor(picture.mix(0).getPixel(2, 1), 0, 200, 0, 255)); // The other way round there
+    CHECK(isColor(picture.mix(0).getPixel(3, 0), 255, 0, 0, 255));
+    CHECK(picture.tileSets.at(0).getCount() == 2);
+    draw(5, 0, engine::Color{ 9, 8, 7, 255 }); // Where there was nothing
+    CHECK(picture.tileSets.at(0).getCount() == 3);
+    CHECK(isColor(picture.mix(0).getPixel(5, 0), 9, 8, 7, 255));
+    CHECK(isColor(before.mix(0).getPixel(1, 1), 0, 0, 255, 255)); // A copy from before stays as it was
+
+    const core::Result<engine::LayeredPicture> again = engine::LayeredPicture::read(picture.write());
+    REQUIRE(again.isOk());
+    CHECK(again.getValue().tileSets.at(0).getCount() == 3);
+    for (int i = 0; i < 12; i++)
+    {
+        const engine::Color was = picture.mix(0).getPixel(i % 6, i / 6);
+        CHECK(isColor(again.getValue().mix(0).getPixel(i % 6, i / 6), was.r, was.g, was.b, was.a));
+    }
+    draw(5, 0, engine::BLANK); // With nothing left the place is empty, rather than the tile
+    CHECK(picture.mix(0).getPixel(5, 0).a == 0);
+    CHECK(picture.tileSets.at(0).getCount() == 3);
+}
+
+TEST_CASE("A frame without any of a layer's tiles can be drawn on, and linked frames change together")
+{
+    AsepriteWriter writer(4, 4, 32);
+    writer.startFrame(100);
+    writer.addTileSet(2, 2, 2, fill(RED, 8));
+    writer.addLayer("tiles", SEEN, 2);
+    writer.startFrame(100);
+    writer.addTileCel(0, 1, 1, { 1 });
+    writer.startFrame(100);
+    writer.addLinkedCel(0, 1);
+    core::Result<engine::LayeredPicture> read = engine::LayeredPicture::read(writer.write());
+    REQUIRE(read.isOk());
+    engine::LayeredPicture picture = std::move(read).getValue();
+    picture.changeTiles(0, 0, { .width = 1, .height = 1, .values = { picture.findPixel(engine::BLACK, 0) } }, 3, 3);
+    CHECK(isColor(picture.mix(0).getPixel(3, 3), 0, 0, 0, 255));
+    CHECK(picture.mix(1).getPixel(3, 3).a == 0);
+    picture.changeTiles(1, 0, { .width = 1, .height = 1, .values = { picture.findPixel(engine::BLACK, 0) } }, 2, 0);
+    CHECK(isColor(picture.mix(2).getPixel(2, 0), 0, 0, 0, 255));
+    CHECK(picture.findCel(1, 0)->pPixels == picture.findCel(2, 0)->pPixels);
+}

@@ -7,6 +7,8 @@
 #include <cstdlib>
 #include <optional>
 
+#include <engine/PaintedTiles.h>
+
 #include "objects/World.h"
 
 namespace objects
@@ -142,6 +144,8 @@ namespace objects
                 return isText && std::find(choices.begin(), choices.end(), value.getText()) != choices.end() ? "" : listChoices(choices);
             case Kind::REFERENCE:
                 return isText && (value.getText().empty() || !readId(value.getText()).isNone()) ? "" : "has to be an object's id";
+            case Kind::CELLS:
+                return engine::PaintedTiles::findProblem(value);
             case Kind::TEXT:
             case Kind::FILE:
                 break;
@@ -167,6 +171,12 @@ namespace objects
                 return readNumbers(text, 3);
             case Kind::REFERENCE:
                 return readReference(property, text, world);
+            case Kind::CELLS:
+            {
+                const Typed read = core::Data::read(text);
+                const std::string wrong = read.isOk() ? findProblemIn(property, read.getValue()) : read.getError();
+                return wrong.empty() ? read : Typed::failure(wrong);
+            }
             case Kind::TEXT:
             case Kind::CHOICE:
             case Kind::FILE:

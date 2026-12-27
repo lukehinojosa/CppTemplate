@@ -37,6 +37,7 @@ namespace cyclone
         int part = 0; // Which of the family this is, from 0 to 63
         std::uint64_t touchesParts = 0; // One bit for each part of its family it can touch; both sides have to agree
         bool isTrigger = false; // Solid to nothing. World::getEntered() and getLeft() tell what comes and goes instead.
+        bool isPlatform = false; // Solid only from above, so that it can be jumped up through
         int id = 0; // For the game to use, such as to find which object this belongs to
 
         virtual ~Collider() = default;

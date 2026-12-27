@@ -15,6 +15,7 @@
 #include <objects/Element.h>
 #include <objects/Model.h>
 #include <objects/Sprite.h>
+#include <objects/Tiles.h>
 #include <objects/Walker.h>
 
 #include "Files.h"
@@ -77,13 +78,21 @@ namespace editor
     std::optional<Edits::Start> makeStart(const std::string& path, bool isInMenu)
     {
         const std::filesystem::path file(path);
-        const std::vector<std::string> kinds = engine::FileChoices::read(path).kinds;
+        const engine::FileChoices choices = engine::FileChoices::read(path);
+        const std::vector<std::string>& kinds = choices.kinds;
         const bool isForMenu = isInMenu || std::find(kinds.begin(), kinds.end(), "ui") != kinds.end();
         CORE_ASSERT(!path.empty());
+        if (choices.tiles.isAny() && !isForMenu && hasEnding(path, engine::PICTURE_ENDINGS))
+        {
+            Edits::Start start = { .name = file.stem().string(), .components = { objects::Tiles::TYPE } };
+            start.values.set("file", path);
+            start.values.set("seenFrom", std::string(objects::getSeenFromNames()[(std::size_t)(choices.view == "top-down" ? objects::SeenFrom::ABOVE : objects::SeenFrom::SIDE)]));
+            return start;
+        }
         for (const objects::ComponentType& type : objects::getComponentTypes())
         {
             const std::unique_ptr<objects::Component> pComponent = type.make();
-            if (isForMenu && type.name == objects::Sprite::TYPE)
+            if ((isForMenu && type.name == objects::Sprite::TYPE) || type.name == objects::Tiles::TYPE)
             {
                 continue;
             }
@@ -385,7 +394,7 @@ namespace editor
             {
                 setUp(*pSprite, choices);
             }
-            if (pComponent != nullptr && pComponent->as<objects::Picture>() == nullptr)
+            if (pComponent != nullptr && pComponent->as<objects::Picture>() == nullptr && pComponent->as<objects::Tiles>() == nullptr)
             {
                 addBody(added, choices);
                 addPlayer(added, choices);

@@ -191,6 +191,7 @@ namespace editor
         }
         const objects::GameObject* pAdded = getEditsWith(added.getValue()).find(added.getValue());
         CORE_ASSERT(pAdded != nullptr);
+        noteAdded(added.getValue());
         return nameObject(*pAdded);
     }
 
@@ -203,7 +204,9 @@ namespace editor
         if (!added.isOk())
         {
             engine::logWarning("EDITOR: %s", added.getError().c_str());
+            return;
         }
+        noteAdded(added.getValue());
     }
 
     void Editor::openFolder(const std::string& path)

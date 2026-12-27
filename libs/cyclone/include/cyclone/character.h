@@ -59,8 +59,9 @@ namespace cyclone
             real sinceGround = 0;
             bool onGround = false;
             bool landed = false;
+            real droppedFrom = REAL_MAX;
         };
-        State getState() const { return { body, feet, velocity, groundNormal, settings.height, jumpWanted, sinceGround, onGround, landed }; }
+        State getState() const { return { body, feet, velocity, groundNormal, settings.height, jumpWanted, sinceGround, onGround, landed, droppedFrom }; }
         // With what they stood on then, or null
         void setState(const State& state, Collider* pStoodOn);
 
@@ -72,6 +73,8 @@ namespace cyclone
         // Walks at this velocity as far as the ground and walls allow. Only its sideways part counts.
         void move(World& world, const Vector3& wanted, real duration);
         void jump() { jumpWanted = settings.jumpGrace; }
+        // Down through the platform they're standing on. False when that isn't one.
+        [[nodiscard]] bool dropDown();
         // Such as from an explosion or a jump pad
         void launch(const Vector3& velocityChange);
 
@@ -106,6 +109,8 @@ namespace cyclone
         // Without what would take them out of a flat game
         Vector3 keepFlat(const Vector3& v) const;
         void placeBody();
+        // What they can bump into, with only those platforms that they're above
+        QueryFilter makeFilter() const;
         void steer(const Vector3& wanted, real duration);
         Vector3 getGroundVelocity() const;
         // Along the ground rather than into it
@@ -129,6 +134,8 @@ namespace cyclone
         bool landed = false;
         real jumpWanted = 0; // Seconds left in which a jump still counts
         real sinceGround = 0;
+        real droppedFrom = REAL_MAX; // How high the platform is that they're on their way down through
+        real lastFeet = 0; // How high they were when this move began
         real lowestFooting = 1; // How upright a surface's normal has to be
         std::array<Contact, MOST_CONTACTS> contacts;
     };

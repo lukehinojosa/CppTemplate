@@ -688,10 +688,7 @@ namespace editor
         for (const std::string& path : wish.files)
         {
             const core::Result<objects::Id> added = edits.addFile(path, wish.moveTo, wish.moveBefore);
-            if (!added.isOk())
-            {
-                engine::logWarning("EDITOR: %s", added.getError().c_str());
-            }
+            added.isOk() ? getEditor().noteAdded(added.getValue()) : engine::logWarning("EDITOR: %s", added.getError().c_str());
         }
         if (wish.adds < 0)
         {

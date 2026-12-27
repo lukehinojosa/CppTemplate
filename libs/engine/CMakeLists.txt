@@ -2,6 +2,7 @@ add_library(engine STATIC
     src/AsepriteBytes.cpp
     src/AsepriteMixing.cpp
     src/AsepriteReader.cpp
+    src/AsepriteTiles.cpp
     src/AsepriteWriting.cpp
     src/LayeredPicture.cpp
     src/Audio.cpp
@@ -132,6 +133,10 @@ add_library(engine STATIC
     src/Tools.cpp
     src/TouchGui.cpp
     src/Plurals.cpp
+    src/PaintedTiles.cpp
+    src/TileChoices.cpp
+    src/TileLayer.cpp
+    src/TileSheet.cpp
     src/Tilemap.cpp
     src/TilemapReader.cpp
     src/Translations.cpp

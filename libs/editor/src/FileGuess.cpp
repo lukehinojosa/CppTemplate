@@ -62,6 +62,8 @@ namespace editor
         constexpr std::string_view PASSED_THROUGH = " background bg backdrop parallax sky cloud clouds flower flowers grass bush sun moon star stars "; // When it's drawn
         constexpr std::string_view FROM_ABOVE = " top topdown down up north south above ";
 
+        constexpr std::string_view TILED = " tile tiles tileset tilesets tilemap tilesheet ";
+
         [[nodiscard]] bool hasAny(std::span<const std::string> words, std::string_view wanted)
         {
             const auto isIn = [wanted](const std::string& word)
@@ -147,6 +149,24 @@ namespace editor
             return isAbove ? "top-down" : isSide ? "side" : !usual.empty() ? usual : hasAny(moves, MOVING) ? "side" : "unsure";
         }
 
+        // How large the tiles in it are, in pixels, or 0 when it doesn't seem to have any
+        int guessTile(const FileFacts& facts, const std::string& path)
+        {
+            constexpr std::array<int, 5> SIDES = { 16, 32, 8, 24, 64 }; // The most usual first
+            const std::string name = path.substr(path.rfind('/') + 1);
+            CORE_ASSERT(!name.empty());
+            if (!hasAny(splitName(name.substr(0, name.rfind('.'))), TILED))
+            {
+                return 0;
+            }
+            const auto isNamed = [&name](int side) { return name.find(std::to_string(side) + "x" + std::to_string(side)) != std::string::npos; };
+            const auto isFitting = [&facts](int side) { return facts.width % side == 0 && facts.height % side == 0 && facts.width + facts.height > side * 2; };
+            const auto named = std::find_if(SIDES.begin(), SIDES.end(), isNamed);
+            const auto fitting = std::find_if(SIDES.begin(), SIDES.end(), isFitting);
+            CORE_ASSERT(facts.width >= 0 && facts.height >= 0);
+            return named != SIDES.end() ? *named : fitting != SIDES.end() ? *fitting : 0;
+        }
+
         // Many are made in centimetres, or in no size at all
         float guessScale(const FileFacts& facts)
         {
@@ -224,6 +244,15 @@ namespace editor
             const auto isAlike = [&choices](const FileChoices& other) { return other.pixelsPerMetre > 0.0f && other.isSmooth == choices.isSmooth; };
             const auto it = std::find_if(others.begin(), others.end(), isAlike);
             choices.pixelsPerMetre = it != others.end() ? it->pixelsPerMetre : 0.0f; // So that they go together
+            const int tile = choices.kinds.front() == "environment" ? guessTile(facts, path) : 0;
+            if (tile > 0)
+            {
+                choices.tiles.width = tile;
+                choices.tiles.height = tile;
+                choices.frameWidth = 0;
+                choices.frameHeight = 0;
+                choices.pixelsPerMetre = choices.pixelsPerMetre > 0.0f ? choices.pixelsPerMetre : (float)tile;
+            }
         }
         if (facts.sort == FileFacts::Sort::MODEL)
         {

@@ -9,10 +9,11 @@
 #include <engine/Loader.h>
 #include <engine/SpritePainter.h>
 #include <engine/SpriteSheet.h>
+#include <engine/TileSheet.h>
 #include <engine/Tools.h>
 #include <engine/View.h>
 
-#include "objects/Sprite.h"
+#include "objects/Flat.h"
 #include "objects/World.h"
 
 // The pictures and drawings that stand in a world
@@ -22,9 +23,23 @@ namespace objects
     {
         struct Seen
         {
-            Sprite* pSprite = nullptr;
-            Sprite::Order order;
+            Flat* pFlat = nullptr;
+            FlatOrder order;
         };
+
+        // The first of an object, or null
+        Flat* findFlat(const GameObject& object)
+        {
+            for (const std::unique_ptr<Component>& pComponent : object.getComponents())
+            {
+                CORE_ASSERT(pComponent != nullptr);
+                if (Flat* pFlat = pComponent->getFlat())
+                {
+                    return pFlat;
+                }
+            }
+            return nullptr;
+        }
     }
 
     void World::prepareSheet(const std::string& path, engine::Loader& loader)
@@ -76,6 +91,44 @@ namespace objects
         CORE_ASSERT(!mSheets.contains(path) || findSheet(path) != nullptr);
     }
 
+    void World::prepareTiles(const std::string& path, engine::Loader& loader)
+    {
+        if (path.empty() || mTileSheets.contains(path))
+        {
+            return;
+        }
+        std::unique_ptr<engine::TileSheet>& pSheet = mTileSheets[path];
+        pSheet = std::make_unique<engine::TileSheet>();
+        loader.load(*pSheet, path);
+        CORE_ASSERT(mTileSheets.contains(path));
+    }
+
+    const engine::TileSheet* World::getTiles(const std::string& path)
+    {
+        if (path.empty())
+        {
+            return nullptr;
+        }
+        std::unique_ptr<engine::TileSheet>& pSheet = mTileSheets[path];
+        if (pSheet == nullptr)
+        {
+            pSheet = std::make_unique<engine::TileSheet>();
+            const bool isRead = engine::isWindowOpen() ? pSheet->load(path) : pSheet->read(path);
+            CORE_ASSERT(isRead == pSheet->isRead());
+        }
+        return pSheet->isRead() ? pSheet.get() : nullptr;
+    }
+
+    void World::retryTiles(const std::string& path)
+    {
+        const auto it = mTileSheets.find(path);
+        if (it != mTileSheets.end())
+        {
+            CORE_ASSERT(it->second != nullptr);
+            it->second->readAgain();
+        }
+    }
+
     void World::followSheets() const
     {
         CORE_ASSERT(engine::isWindowOpen());
@@ -93,6 +146,14 @@ namespace objects
                     engine::logInfo("OBJECTS: %s was edited, so it's been read again", each.first.c_str());
                 }
             }
+            for (const std::pair<const std::string, std::unique_ptr<engine::TileSheet>>& each : pWorld->mTileSheets)
+            {
+                CORE_ASSERT(each.second != nullptr);
+                if (each.second->reloadIfEdited())
+                {
+                    engine::logInfo("OBJECTS: %s was edited, so its tiles have been read again", each.first.c_str());
+                }
+            }
         }
     }
 
@@ -107,10 +168,10 @@ namespace objects
         std::vector<Seen> seen;
         const auto find = [&seen, &drawing, forward](Component& component)
         {
-            Sprite* pSprite = component.as<Sprite>();
-            if (pSprite != nullptr && (drawing.pLeftOut == nullptr || !std::invoke(*drawing.pLeftOut, component.getObject())))
+            Flat* pFlat = component.getFlat();
+            if (pFlat != nullptr && (drawing.pLeftOut == nullptr || !std::invoke(*drawing.pLeftOut, component.getObject())))
             {
-                seen.push_back({ pSprite, pSprite->findOrder(forward) });
+                seen.push_back({ pFlat, pFlat->findOrder(forward) });
             }
         };
         forAll(find);
@@ -118,8 +179,8 @@ namespace objects
         engine::setDepthWrite(false);
         for (const Seen& each : seen)
         {
-            CORE_ASSERT(each.pSprite != nullptr);
-            each.pSprite->paint(drawing, *mpPainter);
+            CORE_ASSERT(each.pFlat != nullptr);
+            each.pFlat->paint(drawing, *mpPainter);
         }
         engine::setDepthWrite(true);
         CORE_ASSERT(!drawing.lighting.isCasting());
@@ -130,9 +191,9 @@ namespace objects
     {
         std::vector<Met> sprites;
         CORE_ASSERT(length(forward) > 0.0f);
-        const auto isSprite = [](const Met& each) { return each.pObject->get<Sprite>() != nullptr; };
+        const auto isSprite = [](const Met& each) { return findFlat(*each.pObject) != nullptr; };
         std::copy_if(met.rbegin(), met.rend(), std::back_inserter(sprites), isSprite); // As the last of those that are the same is over the others
-        std::stable_sort(sprites.begin(), sprites.end(), [forward](const Met& one, const Met& other) { return other.pObject->get<Sprite>()->findOrder(forward).isBefore(one.pObject->get<Sprite>()->findOrder(forward)); });
+        std::stable_sort(sprites.begin(), sprites.end(), [forward](const Met& one, const Met& other) { return findFlat(*other.pObject)->findOrder(forward).isBefore(findFlat(*one.pObject)->findOrder(forward)); });
         std::size_t next = 0;
         for (Met& each : met)
         {

@@ -77,6 +77,7 @@ add_library(editor_parts STATIC
     src/Pictures.cpp
     src/PixelCanvas.cpp
     src/PixelColors.cpp
+    src/PixelTiles.cpp
     src/PixelTimeline.cpp
     src/PixelWindow.cpp
     src/PlayChangeCommands.cpp
@@ -133,7 +134,12 @@ add_library(editor_parts STATIC
     src/Suit.cpp
     src/SurfaceParts.cpp
     src/ThingEdits.cpp
+    src/TileCommands.cpp
+    src/TileMarks.cpp
+    src/TilePainter.cpp
+    src/TileWindow.cpp
     src/Things.cpp
+    src/StarterTiles.cpp
     src/Tasks.cpp
     src/Text.cpp
     src/Thumbnails.cpp

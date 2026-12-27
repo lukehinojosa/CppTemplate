@@ -61,11 +61,15 @@ namespace editor
         }
     }
 
-    void Editor::askName(const std::string& title, const std::string& command, const std::string& start)
+    void Editor::askName(const std::string& title, const std::string& command, const std::string& start, const core::Data& given)
     {
         CORE_ASSERT(!title.empty());
         CORE_ASSERT(mCommands.find(command) != nullptr);
         mNaming = { .title = title, .command = command, .name = {}, .isNew = true, .start = start };
+        if (given.isGroup())
+        {
+            mNaming.given = given;
+        }
     }
 
     void Editor::drawQuestions()
@@ -195,6 +199,12 @@ namespace editor
                 mNaming.given.set("flat", isFlat);
             }
             ImGui::SetItemTooltip("It starts with a floor, seen straight from the front. The same scene can still have things with depth.");
+            bool isPainted = mNaming.given.get("tiles").getFlag();
+            if (ImGui::Checkbox("Painted with tiles", &isPainted))
+            {
+                mNaming.given.set("tiles", isPainted);
+            }
+            ImGui::SetItemTooltip("A 2D game's level whose ground is drawn with the mouse. There are simple tiles to begin with.");
         }
         const bool isFine = Layouts::isNameFine(mNaming.name);
         ImGui::BeginDisabled(!isFine);

@@ -105,18 +105,21 @@ namespace editor
         {
             return Opened::failure("it can be from 1 to " + std::to_string(MOST) + " pixels across and down");
         }
+        const Done added = add(path, Artwork::Picture(width, height), choices);
+        CORE_ASSERT(added.isOk() || !added.getError().empty());
+        return added.isOk() ? open(path) : Opened::failure(added.getError());
+    }
+
+    Done Drawings::add(const std::string& path, const Artwork::Picture& picture, const engine::FileChoices& choices)
+    {
         if (!ProjectFiles::isAsset(path) || !isLayered(path) || !ProjectFiles::isNameFine(getName(path)) || mFiles.find(path) != nullptr)
         {
-            return Opened::failure(mFiles.find(path) != nullptr ? "there's a file at " + path + " already" : path + " has to be an .aseprite file inside the assets folder, with a name made of letters, numbers, spaces and - _ . ( )");
+            return Done::failure(mFiles.find(path) != nullptr ? "there's a file at " + path + " already" : path + " has to be an .aseprite file inside the assets folder, with a name made of letters, numbers, spaces and - _ . ( )");
         }
-        const Done written = write(path, Artwork::Picture(width, height));
-        if (!written.isOk())
-        {
-            return Opened::failure(written.getError());
-        }
-        const Done chosen = mImporter.choose(path, choices);
-        CORE_ASSERT(chosen.isOk());
-        return open(path);
+        const Done written = write(path, picture);
+        const Done chosen = written.isOk() ? mImporter.choose(path, choices) : written;
+        CORE_ASSERT(chosen.isOk() || !chosen.getError().empty());
+        return chosen;
     }
 
     Done Drawings::save(Drawing& drawing)

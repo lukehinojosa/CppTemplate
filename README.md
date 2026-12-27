@@ -669,7 +669,24 @@ Scenes and the editor do all of this too, and 2D and 3D share one kind of scene.
 - `seenFrom` on a `Body` or a `Character` makes it flat. From the `side` it falls, tips over and never leaves the picture. From `above` it doesn't fall, and drag slows what's pushed. It's still solid from front to back, by `depth`, so it can bump into 3D things as well.
 - Colours are just as they were painted while the camera is flat, with `background` behind everything.
 
-In code it's a component like any other: `getObject().get<objects::Sprite>()->play("jump")`. Tilemaps aren't in scenes yet, and neither are 2D lights.
+In code it's a component like any other: `getObject().get<objects::Sprite>()->play("jump")`. 2D lights aren't in scenes yet.
+
+### Painting with tiles
+
+Levels are painted in the Scene window with **tiles**, small parts of a drawing that fit together. **Painted with tiles**, when making a scene, starts one with some ground and simple tiles to paint more with. Any drawing can be cut into tiles as well: choose it in the **Tile Painter** window and say how large they are, or give it a name with `tiles` in it before [bringing it in](#bringing-in-art-and-sound). Dropping such a drawing in a scene starts a layer of it.
+
+Choose something in the Tile Painter and drag in the Scene window. What's about to be painted shows under the mouse.
+
+- **Joins itself** has things like ground, brick and water, whose corners, edges and middle find their own places. To make one, draw 3 by 3 tiles that are its corners and edges round its middle, drag over them under **Single tiles**, give them a name and press **Join Them**. A row of 3, such as planks, or a column of 3 works too. 2 by 2 tiles drawn round a hole are its **inner corners**.
+- **Single tiles** are painted as they are. Dragging over several makes a stamp of them all. X and Y flip it and Z turns it.
+- The **tools** are B brush, U box, G fill, E eraser and I to take what's there, which a click with the right mouse button does with any of them. Holding Shift draws a line from where you were. Each stroke is one step for Ctrl+Z. Escape, or any of the handles, goes back to choosing things, and T paints again.
+- **What it is to stand on** is guessed from the drawing: a full tile is a wall, a slanted one a slope, and a thin one along the top a platform, which can be jumped up through and dropped down from with down and jump. Choose another if that's wrong, or **Only looks** for flowers.
+- **Layers** go from the front to the back. **Only looks** has nothing bump into a whole layer, such as for hills far behind.
+- **Draw on It** opens the tiles in the [Pixel Editor](#drawing-with-pixels), with lines round each and a small picture of how the one under the mouse fits with others. The level changes when you save, also while you play.
+
+Painting while you play works too, and **Play Changes** keeps it for the scene. Two people can paint different places of one level, and Git puts both together.
+
+In code, `getObject().get<objects::Tiles>()->setTile({ 12, 4 }, "ground")` changes a level as it's played, such as for a wall that breaks. Everything here has a command: `engine tiles paint ground 0,0 --to 9,1`, and `engine tiles read` shows a level as text.
 
 ## Fonts
 
@@ -1227,7 +1244,7 @@ The **Pixel Editor** draws characters, how they move, things and backgrounds. **
 
 **Layers** are sheets over each other, such as for a hat. The eye hides one, here and in the game, the lock keeps it from being drawn on, and a right click has the rest. A body that stays still while the arms move can be **the same as the one before**, and then changes in all of those frames at once.
 
-**Aseprite.** Drawings are `.aseprite` files, and those made in Aseprite open here as they are. Whatever this editor has no buttons for, such as slices, notes and tiles, stays in the file when it's saved here. Layers of tiles are shown, but not drawn on. If Aseprite saves a file that's open here it's shown at once, and if you had changes here as well, you're asked which to keep. A drawing that [follows a file of yours](#bringing-in-art-and-sound) opens your original in its own program, and once it's saved here it no longer follows it. A `.png` is saved as one, until it gets layers or frames: then it becomes an `.aseprite` file, and whatever used it uses that.
+**Aseprite.** Drawings are `.aseprite` files, and those made in Aseprite open here as they are. Whatever this editor has no buttons for, such as slices and notes, stays in the file when it's saved here. Drawing on a layer that's made of tiles changes each tile everywhere it is, and makes a new one where there was none. If Aseprite saves a file that's open here it's shown at once, and if you had changes here as well, you're asked which to keep. A drawing that [follows a file of yours](#bringing-in-art-and-sound) opens your original in its own program, and once it's saved here it no longer follows it. A `.png` is saved as one, until it gets layers or frames: then it becomes an `.aseprite` file, and whatever used it uses that.
 
 Each step can be undone with Ctrl+Z, and closing the editor asks about drawings that aren't saved.
 
@@ -1315,7 +1332,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `asset surface assets/chest.glb wood --color #a06030 --rough 0.8` changes [a surface of a model](#bringing-in-art-and-sound), and `asset animation assets/person.glb "Take 001" --name walk --marks "footstep 0.2, footstep 0.7"` one of its moves, or of a drawing's. With only the file they list them. `asset animation assets/person.glb --from assets/dance.fbx` has it do another's moves as well, and `--without` no longer.
 - `scene new cave --flat` makes a scene for [a 2D game](#in-scenes), and `view 2d` has the Scene window look straight from the front, or no longer.
 - `asset place assets/crate.prefab` puts a file in the scene, and `asset rename` and `asset move` keep what names it right. `prefab make Lamp assets` makes a prefab of an object, and `prefab changes Lamp` says what one has changed.
-- `scene diff` says what changed in each scene since the last commit, such as `Barn/Lamp Light.intensity: 2.0 to 4.0`, or in one: `scene diff examples/yard/assets/yard.scene`. A commit or another file after that is what to compare with. It needs no editor. `scene conflicts` and `scene settle 2 there` settle what [two people changed](#working-together).
+- `scene diff` says what changed in each scene since the last commit, such as `Barn/Lamp Light.intensity: 2.0 to 4.0`, or in one: `scene diff examples/yard/assets/yard.scene`. A commit or another file after that is what to compare with. It needs no editor. `scene conflicts` and `scene settle 2 there` settle what two people changed.
 - `play changes` lists what was changed by hand while the game played, and once it has stopped `play keep 2`, `play keep 1,3` or `play keep all` puts that in the scene. `play forget` takes changes off the list.
 - `play rewind 2` holds the game as it was two seconds earlier, `play rewind --to 5` five seconds before the newest moment, `play forward 1` goes forward again, and `play step_back` goes back by one moment. Each says how far back that is and how much is kept, as `editor status` does. `capture game` then shows what happened there.
 - `play connect` [connects to a game](#connecting-to-a-running-game) that runs by itself on this computer, and `play connect --headset` to one in the headset. Everything below then works on it, but for `capture game` and going back. `editor status` says how fast it runs there and where the player's eyes are.
@@ -1364,27 +1381,6 @@ The game writes a report to a `crashes` folder, in the same place as its saves: 
 - On Windows, functions have names and line numbers when the game's `.pdb` file is beside it. Without it there's an offset for each, and a `.dmp` file that Visual Studio opens along with the `.pdb`, so keep the one that's made with each package.
 - On Linux and Android functions are named as the compiler writes them, which `c++filt` makes readable, and `addr2line` turns offsets into lines. On the web there are fewer details.
 - `engine::crashOnPurpose()` is for trying it.
-
-## Working together
-
-- Code follows [CODING_STANDARD.md](CODING_STANDARD.md), ten rules based on NASA's Power of 10. `python tools/check_rules.py` checks them, and CI does too.
-- Pull before starting work, so the partner's latest changes are included.
-- Commit small, self-contained changes with a message saying what changed.
-- Push once the project builds and runs.
-- A conflict means both people changed the same lines; resolve it together rather than discarding either side. Agreeing on who edits which file avoids most of them.
-- **Scenes and prefabs** can be changed by both at once. Git merges them object by object and value by value, so one person moving a lamp and the other making it brighter is no conflict, nor is both adding things. The editor offers to set this up when it opens, and `.\engine git setup` does it too. It's needed once in each copy of the project, as Git has nobody else's settings.
-- `build/` and `.cpm-cache/` are build output and are ignored by git.
-
-What both changed in two ways is settled in the editor. A scene with conflicts still opens, as it is in the branch being merged into, and the **Conflicts** window lists each by name with both values.
-
-- Pick one of the two, or change the object to something else and pick **As it is now**. **Take all from** settles the rest in one go, and Ctrl+Z undoes any of it.
-- Something one person deleted and the other changed, or put something in, is one conflict about the whole object.
-- Saving keeps those that aren't settled in the file, so they can wait. Once none are left, `git add` the file and carry on with the merge.
-- While rebasing, Git counts the branch you're rebasing onto as the one that's merged into, so your own changes are the other side.
-- `.\engine scene check` lists what points at something that's gone, which can happen without a conflict. Opening a scene says so too.
-- If Git merged a scene before it was set up, it left marks such as `<<<<<<<` that keep it from opening. Set it up, and `git checkout -m <file>` merges it again properly.
-- GitHub's own merge button doesn't use any of this. When it says there are conflicts, merge on your computer and push.
-- Models (`.glb`), pictures and sounds can't be merged, so only one person should change each at a time. Many small models placed in a scene get in each other's way less than one big level.
 
 <details>
 <summary><b>Troubleshooting</b></summary>

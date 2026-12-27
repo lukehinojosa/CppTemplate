@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <memory>
 #include <span>
 #include <string>
@@ -72,6 +73,17 @@ namespace engine
             static constexpr unsigned int BACKGROUND = 8; // Nothing in it is see-through
             static constexpr unsigned int GUIDE = 64; // Only to draw over, so it's never in the game
             [[nodiscard]] bool has(unsigned int flag) const { return (flags & flag) != 0; }
+        };
+
+        // What some layers are made of. Each tile looks the same wherever it is, and the first is always empty.
+        struct TileSet
+        {
+            int width = 0; // Of each, in pixels
+            int height = 0;
+            std::shared_ptr<const std::vector<Pixel>> pValues{}; // One tile after another
+            bool isChanged = false; // Since the file was read
+
+            int getCount() const { return pValues != nullptr && width > 0 && height > 0 ? (int)(pValues->size() / ((std::size_t)width * (std::size_t)height)) : 0; }
         };
 
         // One layer's part of one frame. Several frames of a layer with the same pixels, in memory, are linked.
@@ -156,6 +168,11 @@ namespace engine
         const Cel* findCel(std::size_t frame, int layer) const;
         Cel* findCel(std::size_t frame, int layer);
 
+        // Has a layer that's made of tiles look like this in a frame, with that corner of it there. That changes the tiles, and so
+        // everywhere they are. Where there were none it makes new ones.
+        void changeTiles(std::size_t frame, int layer, const Pixels& wanted, int x, int y);
+        [[nodiscard]] bool canChangeTiles(int layer) const; // Their pixels may be in another file
+
         // The one a frame goes by
         const std::vector<PaletteColor>& getPalette(std::size_t frame) const;
         Color getColor(Pixel value, std::size_t frame, bool isBackground = false) const;
@@ -171,8 +188,15 @@ namespace engine
         std::vector<Layer> layers; // From the back
         std::vector<Frame> frames;
         std::vector<Tag> tags;
+        std::map<std::uint32_t, TileSet> tileSets; // By number
         std::vector<KeptPart> kept; // About all of it
         static constexpr std::size_t START_SIZE = 128;
         std::array<unsigned char, START_SIZE> start{}; // Of the file, for what else is in it
+
+    private:
+        // In every frame that's linked to it
+        void replaceCel(std::size_t frame, const Cel& cel, const std::shared_ptr<const Pixels>& pOld);
+        // Everything that's made of a set, as it is now
+        void drawTiles(std::uint32_t number);
     };
 }

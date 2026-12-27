@@ -252,7 +252,9 @@ namespace editor
         }
         if (button.isNamed)
         {
-            mLater.emplace_back([this, title = std::string(task.pTitle), command = std::string(button.pCommand)]() { getEditor().askName(title, command); });
+            core::Data given = core::Data::makeGroup();
+            button.pValue != nullptr ? given.set(button.pValue, core::Data(std::string(button.pTo) == "yes")) : void();
+            mLater.emplace_back([this, title = std::string(task.pTitle), command = std::string(button.pCommand), given]() { getEditor().askName(title, command, {}, given); });
         }
         else
         {

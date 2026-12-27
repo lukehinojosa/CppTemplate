@@ -343,6 +343,46 @@ real ShapeQueries::getReach(const Collider& collider)
     return -1;
 }
 
+namespace
+{
+    // How far it goes up or down from its middle, the way that sign says
+    real findUpright(const Collider& collider, real sign)
+    {
+        CORE_ASSERT(sign == 1 || sign == -1);
+        if (collider.type == ColliderType::Box)
+        {
+            const Vector3& half = static_cast<const BoxCollider&>(collider).halfSize;
+            return real_abs(collider.getAxis(0).y) * half.x + real_abs(collider.getAxis(1).y) * half.y + real_abs(collider.getAxis(2).y) * half.z;
+        }
+        if (collider.type == ColliderType::Capsule)
+        {
+            const CapsuleCollider& capsule = static_cast<const CapsuleCollider&>(collider);
+            return real_abs(capsule.getTop().y - capsule.getBottom().y) / 2 + capsule.radius;
+        }
+        if (collider.type == ColliderType::Convex)
+        {
+            real furthest = -REAL_MAX;
+            for (const Vector3& corner : static_cast<const ConvexCollider&>(collider).getVertices())
+            {
+                furthest = std::max(furthest, (collider.transform.transform(corner).y - collider.getAxis(3).y) * sign);
+            }
+            CORE_ASSERT(furthest > -REAL_MAX);
+            return furthest;
+        }
+        return std::max(ShapeQueries::getReach(collider), (real)0);
+    }
+}
+
+real ShapeQueries::findTop(const Collider& collider)
+{
+    return collider.getAxis(3).y + findUpright(collider, 1);
+}
+
+real ShapeQueries::findBottom(const Collider& collider)
+{
+    return collider.getAxis(3).y - findUpright(collider, -1);
+}
+
 SurfacePoint ShapeQueries::findNearest(const Collider& collider, const Vector3& point, real furthest)
 {
     if (!CORE_ASSERT(isFinite(point)) || !CORE_ASSERT(furthest >= 0))

@@ -12,6 +12,8 @@
 
 #include "AssetDrag.h"
 #include "Look.h"
+#include "TileMarks.h"
+#include "TileWindow.h"
 #include "editor/Editor.h"
 
 namespace editor
@@ -130,6 +132,12 @@ namespace editor
         CORE_ASSERT(mSnap.move > 0.0f && mSnap.turn > 0.0f && mSnap.scale > 0.0f);
     }
 
+    bool SceneWindow::hasKeys(int shortcut) const
+    {
+        CORE_ASSERT(shortcut != 0);
+        return getEditor().getPainter().isOn() && mDoing != Doing::LOOKING && TileWindow::isPaintingKey(shortcut);
+    }
+
     void SceneWindow::followScene()
     {
         const Project* pProject = getEditor().getProject();
@@ -181,7 +189,8 @@ namespace editor
         const Edits& chosen = getEditor().getChosenEdits();
         const int globalVersion = pWorld->getGlobal() != nullptr ? pWorld->getGlobal()->getVersion() : 0;
         const int files = getEditor().getHost().countReloads() + getEditor().getFiles().getVersion();
-        Drawn wanted = { pWorld, pWorld->getVersion() + globalVersion, files, mArea.width, mArea.height, mHasGrid, mPart, chosen.getChosen() };
+        const bool isPainting = getEditor().getPainter().isOn(); // An outline would be in the way of it
+        Drawn wanted = { pWorld, pWorld->getVersion() + globalVersion, files, mArea.width, mArea.height, mHasGrid, mPart, isPainting ? Edits::Ids() : chosen.getChosen() };
         const engine::Camera3D camera = mCamera.get();
         const bool hasMoved = distance(camera.position, mShown.position) + distance(camera.target, mShown.target) > 0.0f || camera.fovy != mShown.fovy || camera.projection != mShown.projection;
         if (isMoving || isLive || hasMoved || wanted != mDrawn)
@@ -211,7 +220,7 @@ namespace editor
         shot.isInStudio = getEditor().getScene().isPrefab() && &world == &getEditor().getScene().getWorld();
         shot.lineWidth = std::max(2.0f, 2.0f * (float)mArea.height / std::max(mSpots.height, 1.0f));
         CORE_ASSERT(shot.width > 0 && shot.height > 0);
-        for (const objects::Id id : edits.getOutermost(edits.getChosen()))
+        for (const objects::Id id : edits.getOutermost(mDrawn.chosen))
         {
             for (const GameObject* pObject : objects::World::list(*edits.find(id)))
             {
@@ -273,10 +282,12 @@ namespace editor
 
     void SceneWindow::drawToolButtons()
     {
-        (void)drawButton(ICON_FA_ARROW_POINTER, "Only choose things (Q)", mTool == Tool::NONE, "tool none");
-        (void)drawButton(ICON_FA_UP_DOWN_LEFT_RIGHT, "Move what's chosen (W)", mTool == Tool::MOVE, "tool move");
-        (void)drawButton(ICON_FA_ROTATE, "Turn what's chosen (E)", mTool == Tool::TURN, "tool turn");
-        (void)drawButton(ICON_FA_UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER, "Stretch what's chosen (R)", mTool == Tool::SCALE, "tool scale");
+        const bool isPainting = getEditor().getPainter().isOn();
+        (void)drawButton(ICON_FA_ARROW_POINTER, "Only choose things (Q)", mTool == Tool::NONE && !isPainting, "tool none");
+        (void)drawButton(ICON_FA_UP_DOWN_LEFT_RIGHT, "Move what's chosen (W)", mTool == Tool::MOVE && !isPainting, "tool move");
+        (void)drawButton(ICON_FA_ROTATE, "Turn what's chosen (E)", mTool == Tool::TURN && !isPainting, "tool turn");
+        (void)drawButton(ICON_FA_UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER, "Stretch what's chosen (R)", mTool == Tool::SCALE && !isPainting, "tool scale");
+        (void)drawButton(ICON_FA_PAINTBRUSH, "Paint with tiles (T)", isPainting, "tool paint");
         ImGui::Dummy({ 6.0f, 1.0f });
         ImGui::SameLine(0.0f, 2.0f);
         (void)drawButton(mIsLocal ? ICON_FA_CUBE : ICON_FA_GLOBE, mIsLocal ? "Handles lie the way the object does (X)" : "Handles lie the way the world does (X)", false, "tool local");
@@ -446,6 +457,7 @@ namespace editor
         dragFiles(edits, sight);
         putHandles(sight);
         useMouse(edits, sight);
+        mDoing != Doing::LOOKING ? TileWindow::readKeys(getEditor().getPainter()) : void();
         CORE_ASSERT(edits.getWorld() != nullptr);
         Overlay overlay(*pDrawList, sight);
         drawMarks(overlay);
@@ -485,6 +497,7 @@ namespace editor
             seen.fovy = std::max(eye.fieldOfView, 1.0f);
             drawEye(overlay, seen, ImGui::GetColorU32(PLAYING_COLOR));
         }
+        drawPainting(overlay);
         drawHandles(overlay, mHandles, mPointed);
         const bool canPoint = ImGui::IsItemHovered() && mDoing == Doing::NOTHING;
         mCompass = drawCompass(overlay, { mSpots.x + mSpots.width - COMPASS_EDGE, mSpots.y + COMPASS_EDGE }, canPoint ? engine::Vector2{ mouse.x, mouse.y } : engine::Vector2{ -1.0e6f, -1.0e6f });
@@ -496,6 +509,38 @@ namespace editor
             overlay.getList().AddRect(low, high, IM_COL32(140, 185, 255, 220));
         }
         CORE_ASSERT(mCompass >= -1);
+    }
+
+    void SceneWindow::drawPainting(Overlay& overlay)
+    {
+        const objects::Tiles* pLayer = findPainted();
+        TilePainter& painter = getEditor().getPainter();
+        CORE_ASSERT(mSpots.width > 0.0f);
+        if (pLayer == nullptr)
+        {
+            return;
+        }
+        const char* pFirst = painter.getTool() == TilePainter::Tool::ERASER ? "Drag: rub out" : painter.getTool() == TilePainter::Tool::TAKE ? "Drag: take what's there" : painter.getTool() == TilePainter::Tool::FILL ? "Click: fill" : "Drag: paint";
+        std::string text = "On " + pLayer->getObject().getName();
+        if (mCell.has_value())
+        {
+            drawTileMarks(overlay, *pLayer, painter.findSheet(pLayer->file), painter, *mCell);
+            text += ", at " + std::to_string(mCell->x) + ", " + std::to_string(mCell->y);
+        }
+        drawHint(text + "      " + pFirst + "    Right click: take what's there    Shift: a line    X and Y: flip it    Esc: done");
+        CORE_ASSERT(pFirst != nullptr);
+    }
+
+    void SceneWindow::drawHint(const std::string& text) const
+    {
+        constexpr float PAD = 8.0f;
+        const ImVec2 words = ImGui::CalcTextSize(text.c_str());
+        const ImVec2 low = { mSpots.x + std::max(6.0f, (mSpots.width - words.x) * 0.5f - PAD), mSpots.y + mSpots.height - words.y - PAD * 2.5f };
+        ImDrawList& list = *ImGui::GetWindowDrawList();
+        CORE_ASSERT(!text.empty());
+        CORE_ASSERT(mSpots.height > 0.0f);
+        list.AddRectFilled(low, { low.x + words.x + PAD * 2.0f, low.y + words.y + PAD }, IM_COL32(18, 19, 22, 215), 5.0f);
+        list.AddText({ low.x + PAD, low.y + PAD * 0.5f }, IM_COL32(225, 228, 234, 255), text.c_str());
     }
 
     Vector3 SceneWindow::findGround() const

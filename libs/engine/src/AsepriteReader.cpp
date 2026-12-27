@@ -9,6 +9,7 @@
 
 #include "AsepriteBytes.h"
 #include "AsepriteParts.h"
+#include "AsepriteTiles.h"
 #include "core/Assert.h"
 
 namespace engine
@@ -20,27 +21,9 @@ namespace engine
         using Layer = LayeredPicture::Layer;
         using Cel = LayeredPicture::Cel;
         using Tag = LayeredPicture::Tag;
+        using TileSet = LayeredPicture::TileSet;
 
         constexpr int MOST_ACROSS = 16384;
-
-        struct TileSet
-        {
-            int width = 0;
-            int height = 0;
-            int count = 0;
-            std::vector<unsigned char> bytes;
-        };
-
-        // One of a set's, somewhere in a layer
-        struct PlacedTile
-        {
-            int tile = 0;
-            int x = 0; // In pixels
-            int y = 0;
-            bool isTurned = false;
-            bool isFlippedX = false;
-            bool isFlippedY = false;
-        };
 
         class Reader
         {
@@ -73,7 +56,6 @@ namespace engine
             Pixel readPixel(const unsigned char* pPixel) const;
             std::shared_ptr<const Pixels> readPixels(std::span<const unsigned char> bytes, int width, int height) const;
             std::shared_ptr<const Pixels> readTiles(ByteReader& chunk, std::uint32_t number) const;
-            void drawTile(Pixels& pixels, const TileSet& tiles, const PlacedTile& placed) const;
 
             ByteReader mBytes;
             LayeredPicture mPicture;
@@ -82,7 +64,6 @@ namespace engine
             bool mHasStrengths = false; // For whole layers
             bool mHasIds = false;
             bool mHasNewPalette = false;
-            std::map<std::uint32_t, TileSet> mTileSets;
             About mAbout = About::FRAME;
             std::vector<std::optional<std::size_t>> mNoted; // The tags that the next notes are about
         };
@@ -268,62 +249,15 @@ namespace engine
             return pPixels;
         }
 
-        void Reader::drawTile(Pixels& pixels, const TileSet& tiles, const PlacedTile& placed) const
-        {
-            const std::size_t start = (std::size_t)placed.tile * (std::size_t)tiles.width * (std::size_t)tiles.height;
-            CORE_ASSERT(placed.tile > 0 && placed.tile < tiles.count);
-            for (int y = 0; y < tiles.height; y++)
-            {
-                for (int x = 0; x < tiles.width; x++)
-                {
-                    int fromX = placed.isTurned ? y : x;
-                    int fromY = placed.isTurned ? x : y;
-                    fromX = placed.isFlippedX ? tiles.width - 1 - fromX : fromX;
-                    fromY = placed.isFlippedY ? tiles.height - 1 - fromY : fromY;
-                    const std::size_t at = (start + (std::size_t)fromY * (std::size_t)tiles.width + (std::size_t)fromX) * mPixelBytes;
-                    pixels.values[(std::size_t)(placed.y + y) * (std::size_t)pixels.width + (std::size_t)(placed.x + x)] = readPixel(&tiles.bytes[at]);
-                }
-            }
-        }
-
         std::shared_ptr<const Pixels> Reader::readTiles(ByteReader& chunk, std::uint32_t number) const
         {
             const std::span<const unsigned char> whole = chunk.takeRest();
-            ByteReader about(whole);
-            const std::shared_ptr<Pixels> pPixels = std::make_shared<Pixels>();
+            const std::map<std::uint32_t, TileSet>::const_iterator set = mPicture.tileSets.find(number);
+            const std::optional<aseprite::PlacedTiles> placed = aseprite::readPlaces(whole);
+            const bool isFine = placed.has_value() && set != mPicture.tileSets.end() && placed->across * set->second.width <= MOST_ACROSS && placed->down * set->second.height <= MOST_ACROSS;
+            const std::shared_ptr<Pixels> pPixels = std::make_shared<Pixels>(isFine ? aseprite::drawPlaces(*placed, set->second, mPicture.getClear()) : Pixels{});
             pPixels->tiles.assign(whole.begin(), whole.end()); // However they look, they're kept
-            const int across = about.readWord();
-            const int down = about.readWord();
-            const int bits = about.readWord();
-            const std::uint32_t tileBits = about.readLong();
-            const std::uint32_t flipX = about.readLong();
-            const std::uint32_t flipY = about.readLong();
-            const std::uint32_t turned = about.readLong();
-            about.skip(10);
-            const std::map<std::uint32_t, TileSet>::const_iterator set = mTileSets.find(number);
-            const std::size_t count = (std::size_t)across * (std::size_t)down;
-            const std::vector<unsigned char> bytes = bits == 32 ? inflate(about.takeRest(), count * 4) : std::vector<unsigned char>();
-            if (bytes.empty() || set == mTileSets.end() || across * set->second.width > MOST_ACROSS || down * set->second.height > MOST_ACROSS)
-            {
-                return pPixels;
-            }
-            const TileSet& tiles = set->second;
-            ByteReader places(bytes);
-            pPixels->width = across * tiles.width;
-            pPixels->height = down * tiles.height;
-            pPixels->values.assign((std::size_t)pPixels->width * (std::size_t)pPixels->height, mPicture.getClear());
-            for (int i = 0; i < across * down; i++)
-            {
-                const std::uint32_t place = places.readLong();
-                const int tile = (int)(place & tileBits);
-                if (tile <= 0 || tile >= tiles.count) // The first is always empty
-                {
-                    continue;
-                }
-                const bool isTurned = (place & turned) != 0 && tiles.width == tiles.height;
-                drawTile(*pPixels, tiles, { tile, i % across * tiles.width, i / across * tiles.height, isTurned, (place & flipX) != 0, (place & flipY) != 0 });
-            }
-            CORE_ASSERT(!pPixels->values.empty());
+            CORE_ASSERT(isFine || pPixels->values.empty());
             return pPixels;
         }
 
@@ -468,7 +402,7 @@ namespace engine
             const std::uint32_t number = chunk.readLong();
             const std::uint32_t flags = chunk.readLong();
             TileSet set;
-            set.count = (int)std::min(chunk.readLong(), 1u << 20);
+            const std::size_t count = std::min(chunk.readLong(), 1u << 20);
             set.width = chunk.readWord();
             set.height = chunk.readWord();
             chunk.skip(16);
@@ -480,12 +414,20 @@ namespace engine
                 return;
             }
             const std::span<const unsigned char> packed = chunk.take(chunk.readLong());
-            set.bytes = inflate(packed, (std::size_t)set.width * (std::size_t)set.height * (std::size_t)set.count * mPixelBytes);
-            CORE_ASSERT(set.count >= 0);
-            if (!set.bytes.empty())
+            const std::size_t pixels = (std::size_t)set.width * (std::size_t)set.height * count;
+            const std::vector<unsigned char> bytes = inflate(packed, pixels * mPixelBytes);
+            if (bytes.empty())
             {
-                mTileSets[number] = std::move(set);
+                return;
             }
+            std::vector<Pixel> values(pixels);
+            for (std::size_t i = 0; i < pixels; i++)
+            {
+                values[i] = readPixel(&bytes[i * mPixelBytes]);
+            }
+            set.pValues = std::make_shared<const std::vector<Pixel>>(std::move(values));
+            CORE_ASSERT(set.getCount() == (int)count);
+            mPicture.tileSets[number] = std::move(set);
         }
 
         core::Result<LayeredPicture> Reader::read(std::size_t most)

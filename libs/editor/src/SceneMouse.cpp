@@ -92,7 +92,7 @@ namespace editor
     void SceneWindow::putHandles(const SceneSight& sight)
     {
         const Edits& edits = getEditor().getChosenEdits();
-        const Edits::Ids ids = edits.getOutermost(edits.getChosen());
+        const Edits::Ids ids = getEditor().getPainter().isOn() ? Edits::Ids() : edits.getOutermost(edits.getChosen());
         const GameObject* pLast = !ids.empty() ? edits.find(ids.back()) : nullptr;
         if (pLast == nullptr)
         {
@@ -140,10 +140,7 @@ namespace editor
             for (const std::string& path : paths)
             {
                 const core::Result<objects::Id> added = edits.addFile(path, {}, objects::World::AT_END, ground);
-                if (!added.isOk())
-                {
-                    engine::logWarning("EDITOR: %s", added.getError().c_str());
-                }
+                added.isOk() ? getEditor().noteAdded(added.getValue()) : engine::logWarning("EDITOR: %s", added.getError().c_str());
             }
             ImGui::SetWindowFocus();
         }
@@ -155,6 +152,7 @@ namespace editor
         const bool isPointedAt = ImGui::IsItemHovered();
         const ImGuiIO& io = ImGui::GetIO();
         CORE_ASSERT(edits.getWorld() != nullptr);
+        mCell = (isPointedAt && mCompass < 0) || mDoing == Doing::PAINTING ? findCell(sight) : std::nullopt;
         if (mDoing == Doing::NOTHING)
         {
             mPointed = isPointedAt && !io.KeyAlt && mCompass < 0 ? mHandles.find(getMouse(), sight) : Handles::Grip::NONE;
@@ -166,6 +164,10 @@ namespace editor
         else if (!ImGui::IsItemActive())
         {
             finish(edits, sight);
+        }
+        else if (mDoing == Doing::PAINTING && !getEditor().getPainter().isPainting()) // It was given up
+        {
+            mDoing = Doing::NOTHING;
         }
         else if (mDoing == Doing::DRAGGING && (ImGui::IsKeyPressed(ImGuiKey_Escape) || mpHeldWorld != getEditor().getChosenEdits().getWorld()))
         {
@@ -188,6 +190,7 @@ namespace editor
     {
         const ImGuiIO& io = ImGui::GetIO();
         mPressed = getMouse();
+        mHasDragged = false;
         CORE_ASSERT(mDoing == Doing::NOTHING);
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Right))
         {
@@ -204,6 +207,11 @@ namespace editor
         else if (mCompass >= 0)
         {
             mCompass < (int)SIDES.size() ? mCamera.face(SIDES[(std::size_t)mCompass]) : mCamera.setFlat(!mCamera.isFlat());
+        }
+        else if (objects::Tiles* pPainted = findPainted())
+        {
+            mDoing = mCell.has_value() ? Doing::PAINTING : Doing::NOTHING;
+            mCell.has_value() ? getEditor().getPainter().press(*pPainted, *mCell, io.KeyShift) : void();
         }
         else if (mPointed != Handles::Grip::NONE)
         {
@@ -275,8 +283,13 @@ namespace editor
             }
             CORE_ASSERT(!mHeld.empty());
         }
+        else if (mDoing == Doing::PAINTING)
+        {
+            mCell.has_value() ? getEditor().getPainter().drag(*mCell) : void();
+        }
         else if (mDoing < Doing::PRESSING)
         {
+            mHasDragged = mHasDragged || distance(mouse, mPressed) > START_OF_DRAG;
             moveCamera();
         }
     }
@@ -286,6 +299,14 @@ namespace editor
         const Doing done = mDoing;
         mDoing = Doing::NOTHING;
         CORE_ASSERT(done != Doing::NOTHING);
+        TilePainter& painter = getEditor().getPainter();
+        done == Doing::PAINTING ? painter.letGo() : void();
+        const bool isRight = done == Doing::SLIDING || done == Doing::LOOKING;
+        const objects::Tiles* pPainted = isRight && !mHasDragged && ImGui::IsMouseReleased(ImGuiMouseButton_Right) ? findPainted() : nullptr;
+        if (pPainted != nullptr && mCell.has_value() && !pPainted->getTile(*mCell).empty())
+        {
+            painter.setStamp(TileStamp::make(pPainted->getTile(*mCell)));
+        }
         const bool isClick = done == Doing::PRESSING || (done == Doing::DRAGGING && !mHasDragged);
         if (done == Doing::DRAGGING)
         {
@@ -308,6 +329,7 @@ namespace editor
     {
         Edits& edits = getEditor().getChosenEdits();
         const bool isDragging = mDoing == Doing::DRAGGING;
+        getEditor().getPainter().giveUp();
         mDoing = Doing::NOTHING;
         mHandles.letGo();
         mHeld.clear();
@@ -375,6 +397,20 @@ namespace editor
             giveUp();
         }
         CORE_ASSERT(placings.size() >= mHeld.size());
+    }
+
+    objects::Tiles* SceneWindow::findPainted() const
+    {
+        TilePainter& painter = getEditor().getPainter();
+        CORE_ASSERT(painter.isOn() || !painter.isPainting());
+        return painter.isOn() ? painter.findLayer(getEditor().listEdits()) : nullptr;
+    }
+
+    std::optional<engine::TileCell> SceneWindow::findCell(const SceneSight& sight) const
+    {
+        const objects::Tiles* pPainted = findPainted();
+        CORE_ASSERT(mSpots.width > 0.0f);
+        return pPainted != nullptr ? pPainted->findCell(sight.makeRay(getMouse())) : std::nullopt;
     }
 
     std::vector<objects::Id> SceneWindow::findUnder(Vector2 spot, const SceneSight& sight) const

@@ -28,6 +28,7 @@ namespace objects
 {
     class Canvas;
     class Element;
+    class Flat;
     class GameObject;
     class Usable;
     class World;
@@ -137,6 +138,8 @@ namespace objects
         // Itself, for a Canvas and for what's on one
         virtual Canvas* getCanvas() { return nullptr; }
         virtual Element* getElement() { return nullptr; }
+        // For what's drawn in order with sprites
+        virtual Flat* getFlat() { return nullptr; }
         // And for what the player can go up to and use
         virtual Usable* getUsable() { return nullptr; }
         // Whether something else says where it's seen, so where its object is decides nothing

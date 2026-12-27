@@ -1,0 +1,88 @@
+# To do
+
+What's planned, what was left for later, and what nobody has tried yet. When something is done, take it out: Git remembers it. When a step leaves something behind, add it here.
+
+## Next
+
+The plan for making the editor usable by every role. Steps 1 to 9 are built: importing, materials and animations, sprites, stages, the Library, ready-made behaviours, workspaces, the Pixel Editor and tile painting.
+
+- [ ] **10. Effects editor**
+- [ ] **11. Sound editor**, like Audacity
+- [ ] **12. Music maker**, like FL Studio, with tunes that follow the game
+- [ ] **13. Painting the world:** ground, grass, clouds, and blocking out levels
+- [ ] Later, a package manager that also takes packages from others
+
+## Left for later
+
+**Tiles**
+- [ ] Maps from Tiled in scenes. They only work in code now.
+- [ ] Tiles that vary at random, so large areas don't repeat
+- [ ] Painting with prefabs, such as coins and trees
+- [ ] Painted walls that hold back and echo sounds
+- [ ] Adding layers of tiles in the Pixel Editor. It only draws on ones that Aseprite made.
+
+**Drawing**
+- [ ] Aseprite's slices should move along when a drawing's size or frames change
+- [ ] The strength of a group of layers is kept in the file, but not shown
+
+**Scenes and stages**
+- [ ] 2D lights
+- [ ] A stage for menus
+- [ ] Ghosts of the last try, and the path of a jump, on a stage
+- [ ] Sharing one material between several models
+- [ ] Clicking an animated model in the Scene window goes by its resting pose, not by how it stands
+
+**The Library and behaviours**
+- [ ] A ready-made hero that can attack
+- [ ] Shops, and an inventory beyond counting things
+- [ ] Dropping files from other programs on a picture in the Library. Only cards take them.
+
+**The editor**
+- [ ] Commands that press keys and move the mouse in a game that's playing
+- [ ] Connecting again by itself when the headset's cable slips
+- [ ] On a computer, games built into one folder share one `assets` folder there
+
+**Graphics**
+- [ ] Water, above and below, with waves that things float on
+- [ ] Rain and snow
+- [ ] Shapes from `Draw3D.h` don't cast shadows with virtual shadow maps
+- [ ] Drawing both eyes at once in PC VR
+
+**Text**
+- [ ] Arabic, Hindi and other scripts that join up or go from right to left
+
+## Not tried yet
+
+These are built, and pass whatever tests they have, but nobody has used them this way.
+
+**On other devices**
+- [ ] Painted levels on a phone, on the Quest and in a browser
+- [ ] Sprites, ready-made behaviours and the Library's sounds on the Quest and in a browser
+- [ ] Ready-made behaviours with a gamepad and by touch
+- [ ] Stages with a gamepad, by touch, and in a headset
+- [ ] Speech bubbles in VR
+- [ ] Rumble on a real controller
+- [ ] PC VR through SteamVR and through Meta's own software. Only Virtual Desktop was used.
+- [ ] Ray Reconstruction for each eye in a real headset
+- [ ] XeSS in VR
+- [ ] Upscalers, ray tracing and virtual shadow maps on a faster card, such as an RTX 5070 Ti
+- [ ] FSR 4, and DLSS's preset M, which are only picked on newer cards
+- [ ] A Linux computer with its own graphics card. Only Linux inside Windows was used.
+
+**With other programs**
+- [ ] Opening drawings and tiles saved here in Aseprite
+- [ ] The Pixel Editor with a drawing tablet
+
+**In the editor**
+- [ ] Playing a painted level that's seen from above
+
+## Ideas
+
+Offered at some point, and not decided on.
+
+- **World:** simpler models further away, loading large worlds bit by bit, decals, trails
+- **Animation:** face shapes, movement that comes from the animation, rules for going from one move to another
+- **Physics:** joints and springs in scenes (they work in code), sliding joints, vehicles
+- **Story:** cutscenes, timed sequences, dialogue that branches, enemies that hear (they can already see the player), a console in the game
+- **Picture:** depth of field, colour-blind modes
+- **Games for others:** online play run by a server, Steam, Mac and iPhone

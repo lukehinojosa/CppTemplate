@@ -36,5 +36,9 @@ namespace cyclone
 
         // How far the collider reaches from its middle, or -1 for a plane, which has no end
         static real getReach(const Collider& collider);
+
+        // How high its highest point is and its lowest. A plane is as high as its middle, and a mesh as far as it reaches.
+        static real findTop(const Collider& collider);
+        static real findBottom(const Collider& collider);
     };
 }

@@ -13,6 +13,7 @@
 #include <imgui.h>
 
 #include <engine/Texture.h>
+#include <engine/TileSheet.h>
 
 #include "editor/Artwork.h"
 #include "editor/Drawings.h"
@@ -88,6 +89,7 @@ namespace editor
             engine::Texture before{};
             engine::Texture after{};
             engine::Texture small{};
+            engine::TileSheet tiles{}; // Of the frame that's in sight, when it's cut into some
         };
 
         // What the mouse is doing until it's let go of
@@ -110,6 +112,17 @@ namespace editor
 
             ImVec2 show(Dot dot) const { return { corner.x + (float)dot.x * zoom, corner.y + (float)dot.y * zoom }; }
             Dot find(ImVec2 place) const;
+        };
+
+        // How a drawing is cut into tiles, for the lines round them
+        struct TileGrid
+        {
+            Dot first{}; // The corner of the first one
+            int width = 0;
+            int height = 0;
+            int spacing = 0;
+            int columns = 0;
+            int rows = 0;
         };
 
         Drawings& getDrawings() const;
@@ -150,6 +163,15 @@ namespace editor
         Brush getBrush(bool isOther, bool isErased) const;
         void updatePictures(const Drawings::Drawing& drawing, float dt);
 
+        // In PixelTiles.cpp. Nothing when it isn't cut into any, and neither is the layer that's drawn on.
+        std::optional<TileGrid> findTiles(const Drawings::Drawing& drawing) const;
+        static std::optional<engine::TilePlace> findTile(const TileGrid& grid, Dot dot);
+        void drawTileLines(const TileGrid& grid, const Spread& spread) const;
+        // The one under the mouse beside others, as they'd be painted
+        void drawFitting(const Drawings::Drawing& drawing, const Sight& sight);
+        // As the drawing is now, once a stroke is done
+        void updateTiles(const Drawings::Drawing& drawing, Sight& sight, bool isOld) const;
+
         // In PixelColors.cpp
         void drawColors(Artwork& artwork);
         void drawSwatches();
@@ -180,6 +202,7 @@ namespace editor
         Tool mTool = Tool::PENCIL;
         std::optional<Stroke> mStroke;
         std::optional<Dot> mPointed; // What the mouse is over
+        engine::TilePlace mTile; // The one that was last pointed at
         std::optional<Dot> mLast; // Where the last stroke ended
         engine::Color mFront = engine::BLACK;
         engine::Color mBack = engine::BLANK;

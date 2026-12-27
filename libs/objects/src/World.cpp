@@ -7,6 +7,7 @@
 #include <core/Assert.h>
 #include <engine/SpritePainter.h>
 #include <engine/SpriteSheet.h>
+#include <engine/TileSheet.h>
 #include <engine/Tools.h>
 #include <ui/Theme.h>
 

@@ -48,7 +48,8 @@ namespace objects
             VECTOR2, // A list of numbers
             VECTOR3,
             COLOR, // Text such as "#ffd9a0", with two more letters when it isn't solid
-            REFERENCE // The Id as text, or empty text for none
+            REFERENCE, // The Id as text, or empty text for none
+            CELLS // What a layer of tiles is painted with, as engine::PaintedTiles writes it
         };
 
         std::string_view name;
@@ -129,6 +130,16 @@ namespace objects
 
         // One that isn't simply kept in a member
         void add(Property property);
+        // The same, with something that's quicker to keep than all of what it's written as
+        template<typename T> void add(Property property, T& kept)
+        {
+            if (mpSnapshot != nullptr)
+            {
+                mpSnapshot->add(kept);
+                return;
+            }
+            add(std::move(property));
+        }
 
         const std::vector<Property>& getAll() const& { return mList; }
         const std::vector<Property>& getAll() && = delete; // As they'd be gone at once, so keep the Properties first

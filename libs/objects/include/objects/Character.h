@@ -30,6 +30,8 @@ namespace objects
         // Metres a second along the ground, until it's changed
         void walk(engine::Vector3 velocity) { mWanted = velocity; }
         void jump();
+        // Down through the platform they stand on, such as one painted with tiles. False when that isn't one.
+        [[nodiscard]] bool dropDown();
         // Such as from an explosion or a jump pad
         void launch(engine::Vector3 velocityChange);
         // That fast whatever they were doing, and for a moment they can't walk against it

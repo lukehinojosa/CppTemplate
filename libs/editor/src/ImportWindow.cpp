@@ -404,7 +404,9 @@ namespace editor
             mChoices.isSmooth = !isSmooth;
             mIsChanged = true;
         }
-        if (!facts.hasFrames)
+        const bool isPlace = std::find(mChoices.kinds.begin(), mChoices.kinds.end(), "environment") != mChoices.kinds.end();
+        isPlace || mChoices.tiles.isAny() ? drawTiles() : void();
+        if (!facts.hasFrames && !mChoices.tiles.isAny())
         {
             drawFrames();
         }
@@ -416,9 +418,43 @@ namespace editor
         }
         if (std::find(mChoices.kinds.begin(), mChoices.kinds.end(), "ui") == mChoices.kinds.end()) // Menus have sizes of their own
         {
-            drawTall(facts);
-            drawBody();
+            mChoices.tiles.isAny() ? void() : drawTall(facts);
+            mChoices.tiles.isAny() ? void() : drawBody(); // Each tile has its own
         }
+    }
+
+    void ImportWindow::drawTiles()
+    {
+        engine::TileChoices& tiles = mChoices.tiles;
+        const std::string text = tiles.isAny() ? "Tiles to paint levels with, " + std::to_string(tiles.width) + " x " + std::to_string(tiles.height) : "Isn't tiles to paint levels with";
+        if (!drawOpening(text, tiles.isAny() ? "Change" : "Cut It", "Put it in a level, and drag to paint with what's in it. The Tile Painter has the rest, such as what's to stand on."))
+        {
+            return;
+        }
+        std::array<int, 2> size = { tiles.width, tiles.height };
+        bool isChanged = false;
+        ImGui::Indent();
+        for (const int side : { 0, 8, 16, 32 })
+        {
+            if (ImGui::RadioButton(side == 0 ? "No" : std::to_string(side).c_str(), size[0] == side && size[1] == side))
+            {
+                size = { side, side };
+                isChanged = true;
+            }
+            ImGui::SameLine();
+        }
+        ImGui::NewLine();
+        ImGui::SetNextItemWidth(150.0f);
+        isChanged = ImGui::DragInt2("Pixels each", size.data(), 1.0f, 0, 1024) || isChanged;
+        ImGui::Unindent();
+        if (isChanged)
+        {
+            tiles.width = std::clamp(size[0], 0, 1024);
+            tiles.height = std::clamp(size[1], 0, 1024);
+            mChoices.pixelsPerMetre = tiles.isAny() ? (float)tiles.width : mChoices.pixelsPerMetre;
+            mIsChanged = true;
+        }
+        CORE_ASSERT(tiles.width >= 0 && tiles.height >= 0);
     }
 
     void ImportWindow::drawFrames()

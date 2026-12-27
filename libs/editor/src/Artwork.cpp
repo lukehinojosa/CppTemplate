@@ -128,7 +128,7 @@ namespace editor
         CORE_ASSERT(!mPicture.layers.empty() && !mPicture.frames.empty());
         mLayer = (int)mPicture.layers.size() - 1;
         // Bounded: by the number of layers
-        while (mLayer > 0 && mPicture.layers[(std::size_t)mLayer].sort != Layer::Sort::PICTURE)
+        while (mLayer > 0 && mPicture.layers[(std::size_t)mLayer].sort == Layer::Sort::GROUP)
         {
             mLayer--;
         }
@@ -160,9 +160,9 @@ namespace editor
         const Layer& layer = getChosenLayer();
         const std::vector<bool> shown = mPicture.listShown(true);
         CORE_ASSERT(shown.size() == mPicture.layers.size());
-        if (layer.sort != Layer::Sort::PICTURE)
+        if (layer.sort == Layer::Sort::GROUP || (layer.sort == Layer::Sort::TILES && !mPicture.canChangeTiles(mLayer)))
         {
-            return layer.name + (layer.sort == Layer::Sort::GROUP ? " is a group. Choose one of the layers in it to draw on." : " is made of tiles, which can't be drawn on here yet. Choose another layer.");
+            return layer.name + (layer.sort == Layer::Sort::GROUP ? " is a group. Choose one of the layers in it to draw on." : " is made of tiles from another file, which can't be drawn on here. Choose another layer.");
         }
         if (!shown[(std::size_t)mLayer])
         {
@@ -312,7 +312,7 @@ namespace editor
 
     void Artwork::change(const std::function<void(Pixels&, Dot)>& act)
     {
-        CORE_ASSERT(getChosenLayer().sort == Layer::Sort::PICTURE);
+        CORE_ASSERT(getChosenLayer().sort != Layer::Sort::GROUP);
         const Cel* pBefore = std::as_const(mPicture).findCel((std::size_t)mFrame, mLayer);
         Cel cel = pBefore != nullptr ? *pBefore : Cel{ .layer = mLayer };
         const std::shared_ptr<const Pixels> pOld = cel.pPixels;
@@ -322,6 +322,12 @@ namespace editor
         const Dot high = { std::max(cel.x + pNew->width, mPicture.width), std::max(cel.y + pNew->height, mPicture.height) };
         fit(*pNew, cel, low, high, mPicture.getClear());
         act(*pNew, low);
+        if (getChosenLayer().sort == Layer::Sort::TILES)
+        {
+            mPicture.changeTiles((std::size_t)mFrame, mLayer, *pNew, low.x, low.y);
+            look();
+            return;
+        }
         if (!getChosenLayer().has(Layer::BACKGROUND))
         {
             trim(*pNew, cel, mPicture.getClear());
@@ -424,7 +430,7 @@ namespace editor
             return Done::failure(problem);
         }
         const int from = mVersion;
-        const bool isPart = !mLifted.has_value(); // What was picked up goes back
+        const bool isPart = !mLifted.has_value() && getChosenLayer().sort == Layer::Sort::PICTURE; // What was picked up goes back, and tiles are in many places
         mLifted.reset();
         startOver();
         paint(where, part, color);

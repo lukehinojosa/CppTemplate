@@ -10,6 +10,7 @@
 #include <core/Assert.h>
 #include <engine/Conversions.h>
 #include <engine/Storage.h>
+#include <engine/TileSheet.h>
 #include <objects/Body.h>
 #include <objects/Camera.h>
 #include <objects/Canvas.h>
@@ -20,6 +21,7 @@
 #include <objects/Sprite.h>
 #include <objects/StandIn.h>
 #include <objects/Talker.h>
+#include <objects/Tiles.h>
 #include <objects/Walker.h>
 #include <objects/World.h>
 
@@ -270,6 +272,27 @@ namespace editor
             return added.isOk() ? core::Result<bool>(true) : core::Result<bool>::failure(added.getError());
         }
 
+        // Some of a layer that hasn't been painted, to see its tiles by: something that joins, or else all there are
+        void paintSample(objects::Tiles& layer)
+        {
+            constexpr std::array<std::string_view, 3> SHAPE = { "...##...", "..####..", "########" };
+            engine::TileSheet sheet;
+            if (!layer.getCells().isEmpty() || !sheet.read(layer.file))
+            {
+                return;
+            }
+            const std::vector<engine::TileJoin>& joins = sheet.getChoices().joins;
+            const int across = joins.empty() ? sheet.getColumns() : (int)SHAPE.front().size();
+            const int down = joins.empty() ? sheet.getRows() : (int)SHAPE.size();
+            for (int i = 0; i < across * down; i++)
+            {
+                const engine::TilePlace place = { i % across, i / across };
+                const bool isIn = joins.empty() ? sheet.isDrawn(place) : SHAPE[(std::size_t)place.row][(std::size_t)place.column] == '#';
+                isIn ? layer.setTile({ place.column - across / 2, down - 1 - place.row }, joins.empty() ? place.write() : joins.front().name) : void();
+            }
+            CORE_ASSERT(across > 0 && down > 0);
+        }
+
         core::Result<bool> replace(World& world, Edits& edits, GameObject& place, const std::string& path, const engine::FileChoices& choices)
         {
             using Done = core::Result<bool>;
@@ -389,6 +412,11 @@ namespace editor
         const bool isForScreen = start.has_value() && start->components.front() == "Picture";
         const bool isHeld = pPlace->get<StandIn>()->role == Role::HAND;
         const core::Result<bool> done = isForScreen ? showOnScreen(world, edits, path) : isHeld ? holdIn(world, edits, *pPlace, path) : replace(world, edits, *pPlace, path, choices);
+        for (const GameObject* pObject : world.list())
+        {
+            objects::Tiles* pTiles = pObject->get<objects::Tiles>();
+            pTiles != nullptr && pTiles->file == path ? paintSample(*pTiles) : void();
+        }
         CORE_ASSERT(done.isOk() || !done.getError().empty());
         return done.isOk() ? Set(world.save()) : Set::failure(done.getError());
     }

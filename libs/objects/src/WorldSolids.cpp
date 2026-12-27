@@ -45,13 +45,24 @@ namespace objects
         }
     }
 
+    void World::addSolid(Solid& solid, std::span<const std::unique_ptr<cyclone::Collider>> colliders, const cyclone::RigidBody* pBody)
+    {
+        addSolid(solid, nullptr, pBody);
+        for (const std::unique_ptr<cyclone::Collider>& pCollider : colliders)
+        {
+            CORE_ASSERT(pCollider != nullptr);
+            CORE_ASSERT(!mOwners.contains(pCollider.get()));
+            mOwners[pCollider.get()] = &solid;
+        }
+    }
+
     void World::removeSolid(const Solid& solid)
     {
         CORE_ASSERT(std::find(mSolids.begin(), mSolids.end(), &solid) != mSolids.end());
         std::erase(mSolids, &solid);
         std::erase_if(mOwners, [&solid](const std::pair<const cyclone::Collider* const, Solid*>& each) { return each.second == &solid; });
         std::erase_if(mBodies, [&solid](const std::pair<const cyclone::RigidBody* const, Solid*>& each) { return each.second == &solid; });
-        CORE_ASSERT(mOwners.size() <= mSolids.size());
+        CORE_ASSERT(mBodies.size() <= mSolids.size());
     }
 
     Id World::findSolid(const cyclone::Collider* pCollider) const

@@ -184,6 +184,7 @@ namespace editor
             if (ImGui::BeginChild("##colors", { SIDE, -below }))
             {
                 drawMoving(pDrawing->artwork, getSight(*pDrawing));
+                drawFitting(*pDrawing, getSight(*pDrawing));
                 drawColors(pDrawing->artwork);
             }
             ImGui::EndChild();

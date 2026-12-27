@@ -108,6 +108,7 @@ namespace editor
         {
             show(sight.small, picture.mix((std::size_t)moving));
         }
+        updateTiles(drawing, sight, isAroundOld || sight.frame != frame);
         sight.around = isAroundOld ? version : sight.around;
         sight.version = version;
         sight.frame = frame;
@@ -326,6 +327,8 @@ namespace editor
         ImGui::PushClipRect(spread.low, spread.high, true);
         drawPictures(artwork, getSight(drawing), spread);
         drawGuides(artwork, spread);
+        const std::optional<TileGrid> tiles = findTiles(drawing);
+        tiles.has_value() ? drawTileLines(*tiles, spread) : void();
         drawSelected(artwork, spread);
         drawBrush(artwork, spread);
         if (mToldFor > 0.0f)

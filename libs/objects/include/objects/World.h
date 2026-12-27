@@ -39,6 +39,7 @@ namespace engine
     class SoundBank;
     class SpritePainter;
     class SpriteSheet;
+    class TileSheet;
 }
 
 namespace ui
@@ -286,6 +287,8 @@ namespace objects
         GameObject* findOwner(const cyclone::RigidBody& body) const;
         // For what makes something solid: has it called every step from onStart() to onStop(), and says what in the physics is its
         void addSolid(Solid& solid, const cyclone::Collider* pCollider = nullptr, const cyclone::RigidBody* pBody = nullptr);
+        // The same for one with several
+        void addSolid(Solid& solid, std::span<const std::unique_ptr<cyclone::Collider>> colliders, const cyclone::RigidBody* pBody);
         void removeSolid(const Solid& solid);
         // The Id of the component something in the physics belongs to, and back again. None, or null, when there isn't one.
         Id findSolid(const cyclone::Collider* pCollider) const;
@@ -309,6 +312,10 @@ namespace objects
         const engine::SpriteSheet* findSheet(const std::string& path) const;
         void retrySheet(const std::string& path);
         void prepareSheet(const std::string& path, engine::Loader& loader);
+        // And for the pictures that levels are painted with. Null while it isn't cut into tiles.
+        const engine::TileSheet* getTiles(const std::string& path);
+        void retryTiles(const std::string& path);
+        void prepareTiles(const std::string& path, engine::Loader& loader);
         // Reads those that were edited again. Once a frame, by whoever draws it.
         void followSheets() const;
         // The same for simple shapes: each is a metre across, about its middle
@@ -468,6 +475,7 @@ namespace objects
         std::map<std::string, std::unique_ptr<engine::Model>, std::less<>> mModels;
         std::map<std::string, engine::Mesh, std::less<>> mMeshes;
         std::map<std::string, std::unique_ptr<engine::SpriteSheet>, std::less<>> mSheets;
+        std::map<std::string, std::unique_ptr<engine::TileSheet>, std::less<>> mTileSheets;
         std::unique_ptr<engine::SpritePainter> mpPainter;
         std::shared_ptr<PrefabStore> mpPrefabs;
         std::unique_ptr<ui::Theme> mpPlainTheme; // Only once one is needed

@@ -24,6 +24,12 @@ namespace engine
         mpGame->setBackground(background);
     }
 
+    void Scene::showLook(const ScreenLook& look) const
+    {
+        CORE_ASSERT(mpGame != nullptr);
+        mpGame->getLook() = look;
+    }
+
     const View& Scene::getView() const
     {
         return mpGame->getView();

@@ -8,6 +8,7 @@
 
 #include "Camera.h"
 #include "Color.h"
+#include "ScreenLook.h"
 #include "View.h"
 
 namespace core
@@ -147,6 +148,8 @@ namespace engine
         Camera3D& getCamera() const;
         // Colours just as they were painted, over this one, as flat games want. Or as they usually are, when it's given none.
         void showFlat(std::optional<Color> background) const;
+        // How the picture looks from now on, as Game::getLook()
+        void showLook(const ScreenLook& look) const;
         const View& getView() const;
         // See those in Game
         View getMainView() const;

@@ -23,10 +23,18 @@ namespace editor
 
     bool hasEnding(const std::string& path, std::string_view endings)
     {
-        const std::string ending = std::filesystem::path(path).extension().string();
-        const std::string spaced = " " + std::string(endings) + " "; // So that ".obj" doesn't have ".ob"
-        CORE_ASSERT(ending.empty() || ending.front() == '.');
-        return !ending.empty() && spaced.find(" " + ending + " ") != std::string::npos;
+        CORE_ASSERT(endings.empty() || endings.front() == '.');
+        // Bounded: each time takes another ending
+        while (!endings.empty())
+        {
+            const std::size_t space = std::min(endings.find(' '), endings.size());
+            if (space > 0 && path.ends_with(endings.substr(0, space)))
+            {
+                return true;
+            }
+            endings.remove_prefix(std::min(space + 1, endings.size()));
+        }
+        return false;
     }
 
     std::int64_t getFileTime(const std::string& path)

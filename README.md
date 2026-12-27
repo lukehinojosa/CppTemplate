@@ -129,7 +129,7 @@ if (!saves.save(slot, progress, "The caves", secondsPlayed))
 - **Baked light:** `blender --background level.blend --python tools/bake_light.py -- assets/level.glb` exports the level along with its light, worked out by Blender with everything it bounces off. `Level` then uses it by itself, also for what moves through it. Bake again after moving things. It's slow to make but the quickest to draw, so it's the best way to light a room on phones and the Quest.
 - **Reflections:** `Lighting::renderReflections()` pictures each of `level.getRooms()` once, so shiny things show the room they're in.
 - **Dark corners:** `Lighting::renderNooks()` darkens places where little light gets in.
-- **Screen effects:** `Game::getLook()` has exposure, bloom, contrast, colour, vignette, sharpening and grain. With them, light can be brighter than white. A headset never uses them, as they cost too much there.
+- **Screen effects:** `Game::getLook()` has everything a [camera in a scene](#how-the-picture-looks) can do to the picture. With them, light can be brighter than white. A headset never uses them, as they cost too much there.
 - **Field of view:** `getFieldOfView()` in a game. The player picks one in the settings, `GameConfig::fieldOfView` is the usual one, and `multiplier` changes it at any moment: 0.5 zooms in twice, for aiming. Give it a `speed` each frame and it widens up to `topSpeed`. It eases there over `seconds`. Turn `isOn` off to set the camera's yourself.
 - **Motion blur** is `getLook().blur`, and off unless a game gives it an `amount`, up to 1 for what a film camera smears at 24 frames a second. It only knows how the camera moves, so something flying alongside is smeared too, unless it's closer than `nearest`.
 - `Quality` sets how much of this there is at each level, and a game passes its numbers on to its own `Lighting`, as `GalleryGame::onRenderOffscreen()` does.
@@ -343,7 +343,8 @@ getScenes().switchTo("yard");
 | `Sprite` | A picture or a drawing that stands in the scene, with its moves; see [2D games](#in-scenes) |
 | `Light` | A bulb, spot, panel, tube or the sun |
 | `Sky` | Light from all around, the sky itself, and haze |
-| `Camera` | What the game sees from, being the first one that's on. `flat` is for 2D games, where `height` is how much of the world it sees. |
+| `Camera` | What the game sees from, being the first one that's on. `flat` is for 2D games, where `height` is how much of the world it sees. It also has [effects for the whole picture](#how-the-picture-looks). |
+| `CameraShader` | Changes the whole picture with [a shader of your own](#shaders-for-a-camera) or a ready-made one. It goes on a camera, which can have several. |
 | `Body` | Something physics moves, that stays still, or that's carried by its object. As a trigger it's solid to nothing. Its `echo` says what it's made of to sound. |
 | `Character` | Someone who walks, jumps, climbs steps and rides lifts, as a script beside it asks with `walk()` and `jump()` |
 | `Level` | A place [made in Blender](#levels), with its solid walls, lights and echoes |
@@ -851,6 +852,31 @@ mLink.update();
 - `template_embed_shaders` builds a folder's shaders into a target as `shaders::NAME_VERT` and `shaders::NAME_FRAG`, for `engine::Shader`.
 - Copy an existing shader to start a new one: its numbered inputs and registers are the ones the engine uses. `Shader::set` finds a value by its name in the HLSL. A texture's sampler is named after it, as in `texture0` and `texture0Sampler`. In a fragment shader, don't count on which way up `SV_Position` and `ddy` are: with Vulkan on Android the window is the other way up from everything else.
 
+### Shaders for a camera
+
+A shader can change the whole picture a camera gives, after its effects. **New > Camera Shader** in the Project window makes one that works already: waves, an old monitor, night vision, a comic, mist by distance, or a blank one. Drop it on a camera, or on the Scene window for the scene's own. **Begin With...** on a `CameraShader` does both at once.
+
+```hlsl
+cbuffer Settings : register(b0, space3)
+{
+#include "camera_values.hlsli"
+    float height; // 0.01 from 0 to 0.1: How far it sways
+    float3 tint; // #d8f0ff: Multiplies every colour
+};
+#include "camera.hlsli"
+
+float3 change(float2 place)
+{
+    return readPicture(place + float2(sin(time + place.y * 30.0) * height, 0.0)) * tint;
+}
+```
+
+- Each value becomes a slider or a colour in the Inspector, from the comment beside it: what it starts as, its limits, and what it's for. `int` can be `yes` or `no`, and `float2` is `0.5,1`.
+- `readPicture` gives the colour at a place, from 0,0 at the bottom left to 1,1. `readDistance` says how many metres away it is. `getBrightness`, `scatter`, `time`, `pixel` and `size` are there too.
+- Save the file while the editor is open, and the picture changes a moment later. A mistake is explained in the Console with its line, and the shader from before stays meanwhile. This needs the shader tools above.
+- The file goes in `assets/`, and what's made of it in `generated/` beside it. Commit both.
+- In code, put an `engine::ScreenShader` in `getLook().shaders`, or change a value of a `CameraShader` with `set("height", ...)`.
+
 ## Direct3D 12 and Vulkan
 
 Games on Windows and Linux draw with our own Vulkan code, and Android ones with OpenGL ES. `TEMPLATE_GRAPHICS` picks something else, and games need no changes. Vulkan is the one to use on a computer, with or without a headset: it's the only one that follows rays. If something looks wrong, try OpenGL to see whether it's the cause.
@@ -1271,6 +1297,21 @@ It plays in the middle all the while, beside a person to see how large it is. Dr
 **Save** changes it in the game at once, also while you play. **Try It** plays it by itself [on a stage](#trying-things-out-on-a-stage), and **Put It in the Scene** puts it where the Scene window looks. An effect that's chosen there plays, though the game doesn't. A **Wind** in the scene carries whatever is light.
 
 `.\engine effect new "Dragon Fire" --from torch --for dragon` makes one and gives it to the dragon. `effect set colors "#50c8ff #2850ff" --layer Flames` changes a layer, `effect resize --size 2` all of it, `effect starters` lists the ready-made ones and `effect values` everything that can be set.
+
+### How the picture looks
+
+Choose the scene's **Camera**, and the Inspector has effects for the whole picture, each with a tick to turn it on. The Game window shows them at once, also while nothing plays.
+
+- **Light:** exposure, automatic exposure, what becomes of light that's too bright, bloom, and dark corners where little light gets in. Bloom and dark corners start turned on.
+- **Colors:** contrast, saturation, warmth, a tint, and a table that says what every colour turns into, also called a LUT. That's a `.cube` file from Photoshop or Resolve. Or make one with **New > Color Table...** in the Project window, and change that picture in a painting program as you'd change a screenshot.
+- **Lens:** depth of field, which can keep an object sharp wherever it goes, motion blur, vignette, colour fringes, and a bend like a fisheye.
+- **Finish:** sharpening, film grain, outlines, large pixels, and few colours.
+
+A camera can be told to `startEffect` and `stopEffect` in the [Event System window](#events), such as black and white when the player is hurt. For a look of its own, add a [Camera Shader](#shaders-for-a-camera).
+
+A flat camera has all but those that need distances. None are shown in a headset, and the `low` quality turns them off. Depth of field costs the most: 1 ms more at 1920x1080 on a laptop's RTX 3060, where the others took up to 0.2 ms each.
+
+`camera choose` shows it all, `object set Camera Camera.bloom no` changes one, `shader new Sea --like waves --use` makes a shader and puts it on the camera, and `colors new Evening` makes a table.
 
 ### Making sounds
 

@@ -10,6 +10,7 @@
 #include "core/Assert.h"
 #include "core/Platform.h"
 #include "engine/FileChoices.h"
+#include "engine/ScreenShader.h"
 #include "engine/Tools.h"
 #include "engine/WatchedFiles.h"
 
@@ -279,6 +280,10 @@ namespace engine
                     continue;
                 }
                 std::filesystem::copy_file(FileChoices::findFile(from), FileChoices::findFile(to), std::filesystem::copy_options::overwrite_existing, error); // Most have none
+                if (ScreenShader::isOne(from))
+                {
+                    convertAsset(source.path, file.own.path);
+                }
                 file.own.known = getTimeWithChoices(file.own.path);
                 isNew = true;
             }
@@ -322,20 +327,52 @@ namespace engine
         CORE_ASSERT(edited.size() <= mShaders.size() * mShaders.size());
     }
 
-    void FileWatcher::convert(const std::filesystem::path& shader)
+    bool FileWatcher::runScript(const std::filesystem::path& shader) const
     {
-        const std::filesystem::path made = shader.parent_path() / "generated" / (shader.stem().string() + (mGraphics == "opengl" ? "" : ".gpu"));
-        const Time before = getTime(made);
         const std::string script = (mProject / "tools" / "build_shaders.py").string();
-        const std::string command = "\"" + mPython + "\" \"" + script + "\" --in-build \"" + shader.string() + "\"";
+        const std::filesystem::path said = mFolder / "shader_script.txt";
+        const std::string command = "\"" + mPython + "\" \"" + script + "\" --in-build \"" + shader.string() + "\" > \"" + said.string() + "\" 2>&1";
+        CORE_ASSERT(!shader.empty());
         // Windows takes off the first and last quotes
         const int result = mPython.empty() ? 1 : std::system((core::IS_WINDOWS ? "\"" + command + "\"" : command).c_str());
         if (result != 0)
         {
-            logWarning("LIVE: %s has a mistake in it, or needs tools that aren't here, so the old one stays", shader.filename().string().c_str());
+            const std::string why = mPython.empty() ? "Python isn't here to convert it" : readWhole(said);
+            logWarning("LIVE: %s couldn't be converted, so the old one stays: %s", shader.filename().string().c_str(), why.c_str());
+        }
+        std::error_code error;
+        std::filesystem::remove(said, error);
+        CORE_ASSERT(!error);
+        return result == 0;
+    }
+
+    void FileWatcher::convertAsset(const std::filesystem::path& source, const std::filesystem::path& own) const
+    {
+        CORE_ASSERT(source != own);
+        if (!runScript(source))
+        {
             return;
         }
-        if (getTime(made) == before)
+        const std::vector<std::string> made = ScreenShader::listMade(source.string());
+        const std::vector<std::string> places = ScreenShader::listMade(own.string());
+        CORE_ASSERT(made.size() == places.size());
+        for (std::size_t i = 0; i < made.size(); i++)
+        {
+            std::error_code error;
+            std::filesystem::create_directories(std::filesystem::path(places[i]).parent_path(), error);
+            std::filesystem::copy_file(made[i], places[i], std::filesystem::copy_options::overwrite_existing, error);
+            if (error)
+            {
+                logWarning("LIVE: couldn't copy %s here", made[i].c_str());
+            }
+        }
+    }
+
+    void FileWatcher::convert(const std::filesystem::path& shader)
+    {
+        const std::filesystem::path made = shader.parent_path() / "generated" / (shader.stem().string() + (mGraphics == "opengl" ? "" : ".gpu"));
+        const Time before = getTime(made);
+        if (!runScript(shader) || getTime(made) == before)
         {
             return;
         }
@@ -362,6 +399,13 @@ namespace engine
         }
         const std::size_t number = watcher.watch(path);
         mFiles.push_back({ number, watcher.countEdits(number) });
+    }
+
+    int WatchedFiles::countEdits()
+    {
+        const int edits = FileWatcher::getInstance().countAllEdits();
+        CORE_ASSERT(edits >= 0);
+        return edits;
     }
 
     bool WatchedFiles::haveChanged()

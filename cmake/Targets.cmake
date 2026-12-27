@@ -353,8 +353,16 @@ function(template_add_data_dir target sourceDir name)
     else()
         set_property(GLOBAL APPEND PROPERTY TEMPLATE_LIVE_FILES "copied|${name}|${sourceDir}")
         set_property(TARGET ${target} APPEND PROPERTY TEMPLATE_DATA "${name}=${sourceDir}")
+        # Shaders for a camera, converted before they're copied if they've been edited
+        file(GLOB_RECURSE shaders CONFIGURE_DEPENDS "${sourceDir}/*.frag.hlsl")
+        find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+        set(convert)
+        if(shaders AND Python3_Interpreter_FOUND)
+            set(convert COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/build_shaders.py" --in-build ${shaders})
+        endif()
         # Its own target, so edited data is copied even when no code changed
         add_custom_target(${target}_${name}_data
+            ${convert}
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${sourceDir}" "$<TARGET_FILE_DIR:${target}>/${name}"
             COMMENT "Copying ${name} for ${target}"
             JOB_POOL data_copies

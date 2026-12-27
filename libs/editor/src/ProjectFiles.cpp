@@ -9,6 +9,7 @@
 
 #include <core/Assert.h>
 #include <engine/FileChoices.h>
+#include <engine/ScreenShader.h>
 #include <engine/Storage.h>
 #include <engine/Tools.h>
 
@@ -57,6 +58,15 @@ namespace editor
                         entry.time = std::max(entry.time, it->second);
                         joined.push_back(companion);
                     }
+                }
+            }
+            std::sort(joined.begin(), joined.end());
+            for (const ProjectFiles::Entry& entry : entries)
+            {
+                const auto isLeft = [&entry, &joined](const ProjectFiles::Entry& each) { return each.path.starts_with(entry.path + "/") && !std::binary_search(joined.begin(), joined.end(), each.path); };
+                if (entry.isFolder && entry.path.ends_with("/generated") && std::none_of(entries.begin(), entries.end(), isLeft))
+                {
+                    joined.push_back(entry.path);
                 }
             }
             std::sort(joined.begin(), joined.end());
@@ -399,6 +409,11 @@ namespace editor
         {
             all.push_back(engine::FileChoices::findReadable(path));
         }
+        if (engine::ScreenShader::isOne(path))
+        {
+            const std::vector<std::string> made = engine::ScreenShader::listMade(path);
+            all.insert(all.end(), made.begin(), made.end());
+        }
         CORE_ASSERT(all.front() != path);
         return all;
     }
@@ -415,6 +430,7 @@ namespace editor
             {
                 continue;
             }
+            fs::create_directories(fs::path(places[i]).parent_path(), error);
             isMoved ? fs::rename(all[i], places[i], error) : (void)fs::copy_file(all[i], places[i], fs::copy_options::overwrite_existing, error);
             if (error)
             {

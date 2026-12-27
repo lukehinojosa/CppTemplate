@@ -82,6 +82,7 @@ add_executable(tests
     EventHistoryTests.cpp
     InputEventTests.cpp
     LinkTests.cpp
+    CameraLookTests.cpp
     CanvasObjectTests.cpp
     ObjectTests.cpp
     ObjectWorldTests.cpp
@@ -116,6 +117,7 @@ if(TARGET editor_parts)
         EditorPackageTests.cpp
         EditorPlayTests.cpp
         EditorSceneTests.cpp
+        EditorShaderTests.cpp
         EditorSoundTests.cpp
         EditorSearchTests.cpp
         EditorStageTests.cpp

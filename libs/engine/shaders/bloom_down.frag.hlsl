@@ -9,6 +9,7 @@ cbuffer Uniforms : register(b0, space3)
     float2 texel; // Of the picture being read
     float2 furthest; // The last place in it that was drawn
     int isFirst; // It's the scene, which holds colours rather than light
+    float brightest; // Without spilling
 };
 
 float3 read(float2 place)
@@ -21,7 +22,7 @@ float3 read(float2 place)
     // Only what's brighter than paper in the sun spills, or the whole picture would turn hazy
     const float3 light = toLightUnbounded(min(found, 24.0));
     const float peak = max(light.r, max(light.g, light.b));
-    const float above = max(peak - 0.9, 0.0);
+    const float above = max(peak - brightest, 0.0);
     return light * above / max(peak, 1e-4) * saturate(above * 2.0);
 }
 

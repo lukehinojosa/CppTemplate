@@ -16,6 +16,9 @@ namespace engine
         // Since the last time it was asked. Quick enough for every frame.
         [[nodiscard]] bool haveChanged();
 
+        // Goes up when any file that's watched by anyone is edited
+        static int countEdits();
+
     private:
         struct File
         {

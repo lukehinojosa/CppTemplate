@@ -73,6 +73,10 @@ namespace engine
         void lookAtFiles();
         void lookAtShaders();
         void convert(const std::filesystem::path& shader);
+        // Has the script make what games load of it. False when it can't, and the log says why.
+        [[nodiscard]] bool runScript(const std::filesystem::path& shader) const;
+        // For one that's among a game's assets, whose files go beside the program too
+        void convertAsset(const std::filesystem::path& source, const std::filesystem::path& own) const;
         // True once its editor is done with it
         [[nodiscard]] static bool isEdited(Seen& seen);
         static Time getTime(const std::filesystem::path& path);

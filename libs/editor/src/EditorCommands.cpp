@@ -203,6 +203,7 @@ namespace editor
         addLibraryCommands();
         addDrawingCommands();
         addEffectCommands();
+        addShaderCommands();
         addSoundCommands();
         addTileCommands();
         addWorldCommands();

@@ -38,14 +38,15 @@ namespace editor
 
     void ScenePreview::onRenderOffscreen()
     {
-        if (const objects::Camera* pCamera = mWorld.findComponent<objects::Camera>())
+        objects::Camera* pCamera = mWorld.findComponent<objects::Camera>();
+        if (pCamera != nullptr)
         {
             pCamera->aim(getCamera());
-            getLook().isExact = pCamera->isFlat;
             setBackground(pCamera->isFlat ? std::optional(pCamera->background) : std::nullopt);
         }
         CORE_ASSERT(!mWorld.isPlaying());
-        mView.prepare(mWorld, { getQuality(), getMainView(), getWholeView(), getDrawnViews() });
+        mView.prepare(mWorld, { .quality = getQuality(), .main = getMainView(), .whole = getWholeView(), .drawn = getDrawnViews(), .pCamera = pCamera });
+        getLook() = pCamera != nullptr ? pCamera->makeLook(&mView.getLighting().getNooks()) : engine::ScreenLook();
     }
 
     void ScenePreview::onDraw3D()

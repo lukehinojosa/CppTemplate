@@ -8,6 +8,7 @@
 #include <engine/Game.h>
 #include <engine/Storage.h>
 #include <engine/Tools.h>
+#include <engine/WatchedFiles.h>
 #include <objects/Camera.h>
 #include <objects/Canvas.h>
 #include <objects/Theme.h>
@@ -187,7 +188,8 @@ namespace editor
         }
         showTitle();
         const bool isOther = lookIntoCanvases();
-        const bool canShow = mScene.isOpen() && mCode.isLoaded() && mScene.getWorld().findComponent<objects::Camera>() != nullptr;
+        const objects::Camera* pCamera = mScene.getWorld().findComponent<objects::Camera>();
+        const bool canShow = mScene.isOpen() && mCode.isLoaded() && pCamera != nullptr;
         if (mPlayer.isPlaying() || !canShow)
         {
             mPlayer.setPreview(nullptr);
@@ -195,7 +197,7 @@ namespace editor
             return;
         }
         const int style = findStyleVersion(mScene.getWorld()) + findStyleVersion(mGlobal.getWorld()); // As a theme's file can be edited meanwhile
-        const int version = mScene.getWorld().getVersion() + mGlobal.getWorld().getVersion() + style; // Each only goes up
+        const int version = mScene.getWorld().getVersion() + mGlobal.getWorld().getVersion() + style + engine::WatchedFiles::countEdits(); // Each only goes up
         if (mShownVersion < 0)
         {
             const auto makePreview = [this]() -> std::unique_ptr<engine::Game>
@@ -206,7 +208,7 @@ namespace editor
             };
             mPlayer.setPreview(makePreview);
         }
-        if (isOther || version != mShownVersion)
+        if (isOther || version != mShownVersion || pCamera->isMoving())
         {
             mPlayer.refreshPreview();
         }

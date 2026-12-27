@@ -21,7 +21,7 @@ namespace engine
         freeDepthTarget(mDepth);
         freePictureTarget(mFound);
         freePictureTarget(mSmooth);
-        mIsReady = false;
+        forget();
     }
 
     void Nooks::unload()
@@ -46,8 +46,9 @@ namespace engine
             mBlur = Shader(shaders::PICTURE_VERT, shaders::NOOKS_BLUR_FRAG);
         }
         mDepth = makeDepthTarget(width, height);
-        mFound = makePictureTarget(width, height);
-        mSmooth = makePictureTarget(width, height);
+        const int part = isFine ? 2 : 1; // They're no finer for it
+        mFound = makePictureTarget(std::max(width / part, 1), std::max(height / part, 1));
+        mSmooth = makePictureTarget(mFound.texture.width, mFound.texture.height);
         const bool isWhole = mDepth.id != 0 && mFound.id != 0 && mSmooth.id != 0 && mFind.isLoaded() && mBlur.isLoaded();
         if (!isWhole)
         {
@@ -58,9 +59,10 @@ namespace engine
 
     bool Nooks::begin(const View& view)
     {
-        mIsReady = false;
-        const int width = std::max((int)view.area.width / 2, 1);
-        const int height = std::max((int)view.area.height / 2, 1);
+        forget();
+        const int part = isFine ? 1 : 2;
+        const int width = std::max((int)view.area.width / part, 1);
+        const int height = std::max((int)view.area.height / part, 1);
         if (mHasFailed || view.area.width < 2.0f || view.area.height < 2.0f)
         {
             return false;
@@ -96,11 +98,13 @@ namespace engine
         CORE_ASSERT(mDepth.id != 0);
         endView(mView);
         const Matrix& lens = mView.projection;
-        if (!CORE_ASSERT(lens.m0 != 0.0f && lens.m5 != 0.0f))
+        mHasDistances = true;
+        if (!isLookingFor || !CORE_ASSERT(lens.m0 != 0.0f && lens.m5 != 0.0f))
         {
             return;
         }
-        const Vector2 size = { mView.area.width, mView.area.height };
+        const Vector2 whole = { mView.area.width, mView.area.height };
+        const Vector2 size = { (float)mFound.texture.width, (float)mFound.texture.height };
         const Vector2 texel = { 1.0f / size.x, 1.0f / size.y };
         mFind.set("toDepth", Vector4{ -0.5f * lens.m14, 0.5f - 0.5f * lens.m10, 0.0f, 0.0f });
         mFind.set("toPlace", Vector4{ 2.0f / lens.m0, 2.0f / lens.m5, (lens.m8 - 1.0f) / lens.m0, (lens.m9 - 1.0f) / lens.m5 });
@@ -111,7 +115,7 @@ namespace engine
         rlDisableColorBlend();
         BeginTextureMode(mFound);
         beginShader(mFind);
-        fillWithPicture(mDepth.depth, { 0.0f, 0.0f, size.x, size.y }, size);
+        fillWithPicture(mDepth.depth, { 0.0f, 0.0f, whole.x, whole.y }, size);
         endShader();
         EndTextureMode();
         blur(mFound, mSmooth, { texel.x, 0.0f });
@@ -122,11 +126,17 @@ namespace engine
 
     bool Nooks::areFor(const View& view) const
     {
-        if (!mIsReady || view.isBothEyes)
+        CORE_ASSERT(!mIsReady || mFound.id != 0);
+        return mIsReady && haveDistancesFor(view);
+    }
+
+    bool Nooks::haveDistancesFor(const View& view) const
+    {
+        if (!mHasDistances || view.isBothEyes)
         {
             return false;
         }
-        CORE_ASSERT(mFound.id != 0);
+        CORE_ASSERT(mDepth.id != 0);
         const bool isSamePlace = distance(view.position, mView.position) < 1e-4f && std::abs(view.view.m2 - mView.view.m2) < 1e-4f &&
                                  std::abs(view.view.m6 - mView.view.m6) < 1e-4f;
         return isSamePlace && std::abs(view.projection.m5 - mView.projection.m5) < 1e-3f && view.area.x == 0.0f && view.area.y == 0.0f;
@@ -141,8 +151,9 @@ namespace engine
             return;
         }
         CORE_ASSERT(view.area.width > 0.0f);
-        shader.set("nookPlace", Vector4{ view.shift.x, view.shift.y, mView.area.width / view.area.width, mView.area.height / view.area.height });
-        shader.set("nookTexel", Vector2{ 1.0f / mView.area.width, 1.0f / mView.area.height });
+        const Vector2 size = { (float)mFound.texture.width, (float)mFound.texture.height };
+        shader.set("nookPlace", Vector4{ view.shift.x, view.shift.y, size.x / view.area.width, size.y / view.area.height });
+        shader.set("nookTexel", Vector2{ 1.0f / size.x, 1.0f / size.y });
     }
 
     void Nooks::bind(int slot) const

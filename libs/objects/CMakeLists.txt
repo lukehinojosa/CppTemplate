@@ -10,6 +10,8 @@ add_library(objects STATIC
     src/Body.cpp
     src/BodySound.cpp
     src/Bubble.cpp
+    src/Camera.cpp
+    src/CameraShader.cpp
     src/Canvas.cpp
     src/Character.cpp
     src/Checkpoint.cpp

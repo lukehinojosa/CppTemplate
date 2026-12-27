@@ -45,6 +45,11 @@
 #include "WorldPainter.h"
 #include "Window.h"
 
+namespace objects
+{
+    class CameraShader;
+}
+
 namespace editor
 {
     class SceneRenderer;
@@ -112,6 +117,10 @@ namespace editor
         std::vector<Edits*> listEdits();
         // Those with something chosen, or else the scene's
         Edits& getChosenEdits();
+        // A menu of ready-made shaders for a camera, which go into that folder
+        void drawNewShaders(const std::string& folder);
+        // The same for one of what's chosen that has no file yet, by its component's name
+        void drawShaderStart(const objects::CameraShader& shader, const std::string& component);
         // Those with that object, or else the scene's
         Edits& getEditsWith(objects::Id id);
         // Chooses them in whichever has the last one, or nothing in either
@@ -658,6 +667,13 @@ namespace editor
         core::Result<core::Data> saveEffects(const core::Data& given);
         core::Result<core::Data> changeEffect(const core::Data& given, const EffectChange& change);
         core::Result<core::Data> showEffect(const core::Data& given);
+        // In ShaderCommands.cpp
+        void addShaderCommands();
+        core::Result<core::Data> makeShader(const core::Data& given);
+        core::Result<core::Data> makeColorTable(const core::Data& given);
+        core::Result<core::Data> chooseCamera();
+        // Gives what's chosen a ready-made one, which is made if it isn't there yet
+        void startShader(const std::string& like, const std::string& component);
         // In DrawingCommands.cpp
         void addDrawingCommands();
         // The one that a command names, opening it if it has to, or the one in front

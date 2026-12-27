@@ -10,6 +10,7 @@
 #include <engine/Frustum.h>
 #include <engine/Tools.h>
 
+#include "objects/Camera.h"
 #include "objects/Wind.h"
 #include "objects/World.h"
 
@@ -80,6 +81,17 @@ namespace objects
         world.draw({ .lighting = mLighting, .pSeen = &mLighting.getCasterFrustum(), .pLeftOut = pLeftOut });
     }
 
+    void WorldView::lookAround(const Frame& frame, bool isFlat)
+    {
+        engine::Nooks& nooks = mLighting.getNooks();
+        const Camera* pCamera = frame.pCamera;
+        CORE_ASSERT(!mLighting.isCasting());
+        nooks.isLookingFor = frame.quality.hasNooks && !isFlat && (pCamera == nullptr || pCamera->hasDarkCorners);
+        nooks.isFine = frame.quality.hasScreenEffects && !isFlat && pCamera != nullptr && pCamera->needsDistances();
+        nooks.radius = pCamera != nullptr ? pCamera->darkCornersReach : engine::Nooks().radius;
+        CORE_ASSERT(nooks.radius > 0.0f);
+    }
+
     void WorldView::prepare(const World& world, const Frame& frame)
     {
         const engine::Quality& quality = frame.quality;
@@ -130,7 +142,8 @@ namespace objects
         const auto drawSeen = [this, &world, &frame]() { drawSolids(world, frame.pLeftOut); };
         mLighting.renderShadows(frame.whole, eye, drawCasters);
         mLighting.renderMist(frame.whole);
-        mLighting.renderNooks(quality.hasNooks && !isFlat ? frame.main : engine::View{}, drawSeen);
+        lookAround(frame, isFlat);
+        mLighting.renderNooks(mLighting.getNooks().isLookingFor || mLighting.getNooks().isFine ? frame.main : engine::View{}, drawSeen);
         mLighting.renderRays(frame.drawn, drawSeen);
     }
 

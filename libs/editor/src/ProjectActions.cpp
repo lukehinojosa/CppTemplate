@@ -8,6 +8,7 @@
 #include <misc/cpp/imgui_stdlib.h>
 
 #include <core/Assert.h>
+#include <engine/ScreenShader.h>
 #include <engine/Tools.h>
 
 #include "AssetDrag.h"
@@ -342,6 +343,12 @@ namespace editor
         {
             mLater.emplace_back([this]() { getEditor().use("music start"); });
         }
+        getEditor().drawNewShaders(findTarget());
+        if (ImGui::MenuItem("Color Table..."))
+        {
+            getEditor().askName("New color table", "colors new", findTarget() + "/");
+        }
+        ImGui::SetItemTooltip("A picture of every colour, to change in a painting program and give to a Camera");
         const bool canMake = !edits.getChosen().empty() && !getEditor().getPlayer().isPlaying();
         if (ImGui::MenuItem("Prefab of what's chosen", nullptr, false, canMake))
         {
@@ -379,7 +386,7 @@ namespace editor
             mLater.emplace_back([this, path]() { open(path); });
         }
         pEntry != nullptr && !pEntry->isFolder ? drawDrawingItems(path) : void();
-        const bool isPlaceable = pEntry != nullptr && !pEntry->isFolder && getEditor().getEdits().getWorld() != nullptr && (path.ends_with(OpenScene::PREFAB) || makeStart(path).has_value());
+        const bool isPlaceable = pEntry != nullptr && !pEntry->isFolder && getEditor().getEdits().getWorld() != nullptr && (path.ends_with(OpenScene::PREFAB) || engine::ScreenShader::isOne(path) || makeStart(path).has_value());
         if (isPlaceable && ImGui::MenuItem("Put in the scene"))
         {
             mLater.emplace_back([this, path]() { getEditor().placeInView(path); });

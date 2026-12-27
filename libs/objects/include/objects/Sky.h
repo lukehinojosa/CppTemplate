@@ -32,6 +32,8 @@ namespace objects
         void onDrawSoon(const Showing& showing) override;
         void onDrawLast(const Drawing& drawing) override;
 
+        const engine::Sky& get() const { return mSky; }
+
     private:
         engine::Sky mSky;
         engine::Atmosphere mAir;

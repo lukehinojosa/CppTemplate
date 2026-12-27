@@ -1241,7 +1241,7 @@ namespace engine
             }
             show(clouds, cube, view, Shown::KEPT, use, front, share);
         }
-        if (hasView && front.pSolids != nullptr && front.pSolids->areFor(view))
+        if (hasView && front.pSolids != nullptr && front.pSolids->haveDistancesFor(view))
         {
             show(clouds, cube, view, Shown::VIEW_BEHIND, use, front);
             show(clouds, cube, view, Shown::VIEW_BEFORE, use, front);

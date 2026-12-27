@@ -101,6 +101,7 @@ namespace objects
         mWorld.stop();
         mEffects.clear();
         showFlat({});
+        showLook({});
         CORE_ASSERT(!mWorld.isPlaying());
     }
 
@@ -157,11 +158,16 @@ namespace objects
 
     void WorldScene::onRenderOffscreen()
     {
-        if (const Camera* pCamera = mWorld.findComponent<Camera>())
+        Camera* pCamera = mWorld.findComponent<Camera>();
+        if (pCamera != nullptr)
         {
             pCamera->aim(getCamera()); // Again, as the game has set how wide it sees since
         }
-        mView.prepare(mWorld, { .quality = getQuality(), .main = getMainView(), .whole = getWholeView(), .drawn = getDrawnViews(), .pEffects = &mEffects });
+        mView.prepare(mWorld, { .quality = getQuality(), .main = getMainView(), .whole = getWholeView(), .drawn = getDrawnViews(), .pEffects = &mEffects, .pCamera = pCamera });
+        if (pCamera != nullptr)
+        {
+            showLook(pCamera->makeLook(&mView.getLighting().getNooks()));
+        }
     }
 
     void WorldScene::onDraw3D()

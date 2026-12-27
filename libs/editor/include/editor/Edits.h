@@ -150,6 +150,8 @@ namespace editor
         std::string redo();
 
     private:
+        // A shader changes the picture of the camera that's chosen, or else of the scene's
+        [[nodiscard]] core::Result<objects::Id> putOnCamera(const std::string& path, objects::Id chosen);
         // Does something to them, and keeps what they were like before and after
         [[nodiscard]] Outcome change(const std::string& name, const Ids& ids, const std::string& key, const std::function<Outcome(objects::GameObject&)>& act);
         // The same for an object and all that's inside it, which can be replaced meanwhile

@@ -103,6 +103,9 @@ add_library(engine STATIC
     src/PictureTarget.cpp
     src/ScenePicture.cpp
     src/ScreenEffects.cpp
+    src/ScreenShader.cpp
+    src/LensBlur.cpp
+    src/ColorTable.cpp
     src/SurfaceValues.cpp
     src/LiveSound.cpp
     src/SongMusic.cpp

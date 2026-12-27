@@ -12,6 +12,7 @@
 
 #include <core/Assert.h>
 #include <engine/Tools.h>
+#include <objects/CameraShader.h>
 
 #include "Files.h"
 #include "Look.h"
@@ -221,11 +222,17 @@ namespace editor
             return;
         }
         const objects::Properties values = listValues(*pListed);
+        std::string heading;
         for (const objects::Property& property : values.getAll())
         {
             const bool isInHeader = component.empty() ? property.name == "name" || property.name == "active" : property.name == "on";
             if (!isInHeader && (isShown(*pListed, property) || mDetail == Detail::ALL))
             {
+                if (heading != property.hints.heading)
+                {
+                    heading = property.hints.heading;
+                    ImGui::SeparatorText(heading.c_str());
+                }
                 drawValue(edits, property, { component, std::string(property.name), -1 }, object);
             }
         }
@@ -332,6 +339,10 @@ namespace editor
         if (isOpen)
         {
             drawValues(edits, object, name);
+            if (const objects::CameraShader* pShader = component.as<objects::CameraShader>())
+            {
+                getEditor().drawShaderStart(*pShader, name);
+            }
         }
         ImGui::PopID();
     }

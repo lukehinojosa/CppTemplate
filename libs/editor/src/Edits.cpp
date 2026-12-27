@@ -9,8 +9,11 @@
 
 #include <core/Assert.h>
 #include <engine/FileChoices.h>
+#include <engine/ScreenShader.h>
 #include <engine/Tools.h>
 #include <objects/Body.h>
+#include <objects/Camera.h>
+#include <objects/CameraShader.h>
 #include <objects/Canvas.h>
 #include <objects/Character.h>
 #include <objects/Element.h>
@@ -93,7 +96,7 @@ namespace editor
         for (const objects::ComponentType& type : objects::getComponentTypes())
         {
             const std::unique_ptr<objects::Component> pComponent = type.make();
-            if ((isForMenu && type.name == objects::Sprite::TYPE) || type.name == objects::Tiles::TYPE)
+            if ((isForMenu && type.name == objects::Sprite::TYPE) || type.name == objects::Tiles::TYPE || type.name == objects::CameraShader::TYPE)
             {
                 continue;
             }
@@ -376,6 +379,10 @@ namespace editor
         {
             return "there's no scene open";
         }
+        if (engine::ScreenShader::isOne(path))
+        {
+            return mpWorld->findComponent<objects::Camera>() != nullptr ? std::string() : "a shader needs a camera in the scene to go on";
+        }
         if (!path.ends_with(".prefab"))
         {
             return makeStart(path).has_value() ? std::string() : "no component shows or plays " + path;
@@ -391,6 +398,24 @@ namespace editor
         return isInside ? "a prefab can't have itself inside it" : std::string();
     }
 
+    core::Result<Id> Edits::putOnCamera(const std::string& path, Id chosen)
+    {
+        using Added = core::Result<Id>;
+        const GameObject* pChosen = find(chosen);
+        const bool isOnOne = pChosen != nullptr && pChosen->get<objects::Camera>() != nullptr;
+        const objects::Camera* pCamera = isOnOne ? pChosen->get<objects::Camera>() : mpWorld->findComponent<objects::Camera>();
+        if (!CORE_ASSERT(pCamera != nullptr))
+        {
+            return Added::failure("there's no camera");
+        }
+        const Id id = pCamera->getObject().getId();
+        core::Data values = core::Data::makeGroup();
+        values.set("file", path);
+        const Outcome added = addComponent({ id }, objects::CameraShader::TYPE, values);
+        CORE_ASSERT(added.isOk() || !added.getError().empty());
+        return added.isOk() ? Added(id) : Added::failure(added.getError());
+    }
+
     core::Result<Id> Edits::addFile(const std::string& path, Id parent, std::size_t place, std::optional<engine::Vector3> ground)
     {
         using Added = core::Result<Id>;
@@ -398,6 +423,10 @@ namespace editor
         if (!problem.empty())
         {
             return Added::failure(problem);
+        }
+        if (engine::ScreenShader::isOne(path))
+        {
+            return putOnCamera(path, parent);
         }
         GameObject* pParent = find(parent.isNone() ? findOutside() : parent);
         if (pParent == nullptr && !parent.isNone())
@@ -465,6 +494,12 @@ namespace editor
     Edits::Outcome Edits::showFile(const std::string& path, engine::Vector3 ground)
     {
         CORE_ASSERT(!path.empty());
+        if (engine::ScreenShader::isOne(path))
+        {
+            hideFile(); // It goes on a camera, so there's nothing to see at a place
+            const std::string problem = findProblem(path);
+            return problem.empty() ? Outcome(true) : Outcome::failure(problem);
+        }
         if (path != mShownFile || (mShownProblem.empty() && find(mShown) == nullptr))
         {
             hideFile();

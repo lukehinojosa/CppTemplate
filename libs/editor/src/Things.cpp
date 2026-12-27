@@ -539,7 +539,7 @@ namespace editor
 
     std::vector<Behaviour> listBehaviours()
     {
-        constexpr std::array<std::string_view, 8> OTHERS = { "Camera", "StandIn", "InHand", "LookRound", "Theme", "Language", "Canvases", "Level" };
+        constexpr std::array<std::string_view, 9> OTHERS = { "Camera", "CameraShader", "StandIn", "InHand", "LookRound", "Theme", "Language", "Canvases", "Level" };
         std::vector<Behaviour> all;
         for (const objects::ComponentType& type : objects::getComponentTypes())
         {

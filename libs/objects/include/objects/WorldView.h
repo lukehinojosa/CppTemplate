@@ -15,6 +15,7 @@ namespace engine
 
 namespace objects
 {
+    class Camera;
     class World;
 
     // Draws a World with light and shadows. WorldScene has one, and so does anything else that shows one.
@@ -33,6 +34,7 @@ namespace objects
             const engine::Effects* pEffects = nullptr; // For what they shine on
             bool isGone = false; // What's left out gives no light or shadows either, as if it weren't there
             bool isAside = false; // As in Showing
+            const Camera* pCamera = nullptr; // Whose effects go over it, so that what they need is there
         };
 
         // After the window opens
@@ -50,6 +52,8 @@ namespace objects
         engine::Lighting& getLighting() { return mLighting; }
 
     private:
+        // Chooses what's found out about the view besides what's drawn
+        void lookAround(const Frame& frame, bool isFlat);
         void drawSolids(const World& world, const LeftOut* pLeftOut) const;
 
         engine::Lighting mLighting;

@@ -57,6 +57,7 @@ add_library(editor_parts STATIC
     src/SoundDraft.cpp
     src/SoundFile.cpp
     src/SoundFiles.cpp
+    src/ShaderCommands.cpp
     src/SoundGallery.cpp
     src/SoundMix.cpp
     src/SoundPanel.cpp
@@ -64,6 +65,7 @@ add_library(editor_parts STATIC
     src/SoundTracks.cpp
     src/SoundWindow.cpp
     src/StarterEffects.cpp
+    src/StarterShaders.cpp
     src/StarterSounds.cpp
     src/Editor.cpp
     src/EditorBuilds.cpp
@@ -204,6 +206,13 @@ target_include_directories(editor_parts PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/inclu
 target_include_directories(editor_parts SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/libs/vendor/rlImGui/extras) # The names of icons
 target_include_directories(editor_parts SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/libs/vendor/raylib/src/external) # miniaudio, for the microphone
 target_link_libraries(editor_parts PUBLIC engine objects remote music synth editor_connection)
+# Shaders to begin new ones with, as written and as converted
+foreach(shader blank comic mist monitor night_vision waves)
+    set(shaders ${CMAKE_CURRENT_SOURCE_DIR}/shaders)
+    template_embed_file(editor_parts ${shaders}/${shader}.frag.hlsl ${shader}_source)
+    template_embed_file(editor_parts ${shaders}/generated/${shader}.frag ${shader}_opengl)
+    template_embed_file(editor_parts ${shaders}/generated/${shader}.frag.gpu ${shader}_gpu)
+endforeach()
 template_set_warnings(editor_parts)
 template_precompile(editor_parts)
 

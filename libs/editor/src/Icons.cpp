@@ -22,7 +22,7 @@ namespace editor
             FileIcon icon;
         };
 
-        constexpr std::array<Sort, 10> SORTS = { {
+        constexpr std::array<Sort, 11> SORTS = { {
             { ".prefab", { ICON_FA_CUBE, IM_COL32(120, 175, 245, 255) } },
             { ".scene", { ICON_FA_MOUNTAIN_SUN, IM_COL32(230, 230, 235, 255) } },
             { ".glb .obj .gltf .fbx .blend", { ICON_FA_CUBES, IM_COL32(200, 205, 212, 255) } },
@@ -30,6 +30,7 @@ namespace editor
             { ".wav .ogg .mp3 .qoa .mid .midi", { ICON_FA_MUSIC, IM_COL32(240, 185, 95, 255) } },
             { ".effect", { ICON_FA_FIRE, IM_COL32(245, 140, 80, 255) } },
             { ".ttf .otf", { ICON_FA_FONT, IM_COL32(210, 170, 225, 255) } },
+            { ".frag.hlsl .cube", { ICON_FA_WAND_MAGIC_SPARKLES, IM_COL32(215, 160, 240, 255) } },
             { ".cpp .h .hlsl .hlsli .glsl .cmake .py", { ICON_FA_FILE_CODE, IM_COL32(140, 200, 215, 255) } },
             { ".txt .md .json .yaml .yml .csv .project", { ICON_FA_FILE_LINES, IM_COL32(190, 192, 196, 255) } },
             { "", { ICON_FA_FILE, IM_COL32(150, 152, 158, 255) } },

@@ -31,6 +31,7 @@ namespace objects
         std::string_view files{}; // Endings such as ".glb .obj", for text that's the path of a file
         std::function<std::vector<std::string>()> suggest{}; // Some that make sense, for text that can also be something else
         std::string_view none = "None"; // What it means when a reference has nothing to point at
+        std::string_view heading{}; // Those with the same one are listed under it
         bool isUsed = true; // Off, it decides nothing as things are, such as the angle of a light that isn't a spot, so it isn't shown
     };
 

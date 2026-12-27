@@ -8,7 +8,8 @@ and the same with .gpu added, which holds compiled code for SDL3 and Vulkan. Bot
 needs the tools. Those in a folder inside one named "headset" draw both eyes at once with nothing changed about them, and only
 become what headsets use: GLSL for OpenGL ES and code for Vulkan, or just the latter inside one named "vulkan". Run by hand, it converts whatever was edited and offers
 to download the tools if they're missing. --all converts every shader again, for after changing this script. --check
-only reports what's out of date, and --get-tools only offers the tools. The build uses --in-build <file>, which never asks.
+only reports what's out of date, and --get-tools only offers the tools. The build uses --in-build <files>, which never asks.
+Shaders for a camera are among a game's assets instead, and get their two files the same way.
 """
 import base64
 import hashlib
@@ -25,6 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / ".cpm-cache" / "shader-tools"  # Ignored by git
+SHARED = ROOT / "libs" / "engine" / "shaders"  # Where games' own shaders find what they include
 IS_WINDOWS = sys.platform == "win32"
 EXE = ".exe" if IS_WINDOWS else ""
 
@@ -60,7 +62,8 @@ INPUT_NAMES = {
 
 
 def find_shaders():
-    return sorted(p for folder in ("app", "examples", "libs") for p in (ROOT / folder).glob("**/shaders/*.hlsl") if re.search(r"\.(vert|frag)\.hlsl$", p.name))
+    found = {p for folder in ("app", "examples", "libs", "packages") for where in ("**/shaders/*.hlsl", "**/assets/**/*.hlsl") for p in (ROOT / folder).glob(where)}
+    return sorted(p for p in found if re.search(r"\.(vert|frag)\.hlsl$", p.name))
 
 
 def is_for_headsets(source):
@@ -78,10 +81,15 @@ def get_outputs(source):
     return (compiled,) if is_only_vulkan(source) else (glsl, compiled)
 
 
+def find_included(path, name):
+    beside = path.parent / name
+    return beside if beside.exists() else SHARED / name
+
+
 def read_whole(path):
     """A shader's text with every file it includes."""
     text = path.read_text(encoding="utf8")
-    return text + "".join(read_whole(path.parent / name) for name in re.findall(r'^\s*#include\s+"([^"]+)"', text, re.M))
+    return text + "".join(read_whole(find_included(path, name)) for name in re.findall(r'^\s*#include\s+"([^"]+)"', text, re.M))
 
 
 def make_stamp(source, made):
@@ -310,7 +318,7 @@ def compile_rays(source, stage, temp):
 def compile_for_sdl(source, stage, profile, temp, for_mobile=False):
     spirv, dxil, text = (temp / name for name in ("sdl.spv", "sdl.dxil", "sdl.hlsl"))
     hlsl = suit_sdl(source, stage)
-    shared = ["-T", profile, "-E", "main", "-Zpr", "-WX", "-I", source.parent, text]
+    shared = ["-T", profile, "-E", "main", "-Zpr", "-WX", "-I", source.parent, "-I", SHARED, text]
     if for_mobile:
         shared += ["-D", "centroid="]
     else:
@@ -364,8 +372,9 @@ def convert_for_all(source, stage, temp):
     """The GLSL, and the file for SDL3 and Vulkan."""
     profile = "vs_6_0" if stage == "vert" else "ps_6_0"
     middle = temp / "shader.spv"
-    # Matrices are read a row at a time, which is how the engine's own are laid out
-    run(DXC, "-spirv", "-T", profile, "-E", "main", "-Zpr", "-WX", "-fspv-target-env=vulkan1.0", source, "-Fo", middle)
+    # Matrices are read a row at a time, which is how the engine's own are laid out. Values are spaced as OpenGL has them,
+    # or SPIRV-Cross refuses a float3 right after a float.
+    run(DXC, "-spirv", "-T", profile, "-E", "main", "-Zpr", "-WX", "-fspv-target-env=vulkan1.0", "-fvk-use-gl-layout", "-I", SHARED, source, "-Fo", middle)
     compiled = compile_for_sdl(source, stage, profile, temp)
     glsl = run(CROSS, middle, "--version", "330", "--no-es", "--no-420pack-extension", "--relax-nan-checks")
     return [tidy(glsl, stage), compiled]
@@ -412,8 +421,8 @@ def convert_by_hand(everything):
 
 def main():
     arguments = sys.argv[1:]
-    if len(arguments) == 2 and arguments[0] == "--in-build":
-        return convert_in_build(Path(arguments[1]).resolve())
+    if len(arguments) > 1 and arguments[0] == "--in-build":
+        return max(convert_in_build(Path(file).resolve()) for file in arguments[1:])
     if arguments == ["--check"]:
         problems = find_outdated()
         print("\n".join(f"{path}: {what}" for path, what in problems) or "Every shader is up to date")

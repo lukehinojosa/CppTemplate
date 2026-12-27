@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "core/Assert.h"
+#include "core/Numbers.h"
 
 namespace engine
 {
@@ -17,12 +18,9 @@ namespace engine
 
         std::optional<float> readHeight(std::string_view text)
         {
-            const std::string copy(text);
-            float height = 0.0f;
-            int used = 0;
-            const bool isRead = std::sscanf(copy.c_str(), "%f%n", &height, &used) == 1 && used == (int)copy.size();
-            CORE_ASSERT(!isRead || used > 0);
-            return isRead && height >= 0.0f && height <= 1.0f ? std::optional<float>(height) : std::nullopt;
+            const std::optional<float> height = core::readFraction(text);
+            CORE_ASSERT(!height.has_value() || !text.empty());
+            return height.has_value() && *height >= 0.0f && *height <= 1.0f ? height : std::nullopt;
         }
 
         std::string writeHeight(float height)

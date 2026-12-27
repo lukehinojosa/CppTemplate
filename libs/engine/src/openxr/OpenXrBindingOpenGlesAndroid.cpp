@@ -46,12 +46,13 @@ namespace engine::openxr
 
         // OpenXR insists on this being asked before it will make a session
         PFN_xrGetOpenGLESGraphicsRequirementsKHR getRequirements = nullptr;
-        XrResult result = findFunction(instance, "xrGetOpenGLESGraphicsRequirementsKHR", getRequirements);
+        const XrResult found = findFunction(instance, "xrGetOpenGLESGraphicsRequirementsKHR", getRequirements);
         XrGraphicsRequirementsOpenGLESKHR requirements{};
         requirements.type = XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_ES_KHR;
-        if (XR_FAILED(result) || XR_FAILED(result = getRequirements(instance, system, &requirements)))
+        const XrResult asked = XR_FAILED(found) ? found : getRequirements(instance, system, &requirements);
+        if (XR_FAILED(asked))
         {
-            return result;
+            return asked;
         }
 
         // Colours come out ready for the screen already, and OpenGL ES would make them so a second time

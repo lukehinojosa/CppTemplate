@@ -24,6 +24,7 @@ EXE = ".exe" if os.name == "nt" else ""
 PASSED_FILE = "tests_passed.json"  # In the build folder: what each file of tests was like when it last passed
 SHARED_FOLDERS = ("tests/assets", "examples/playground/assets", "examples/gallery/assets", "examples/creatures/assets", "cmake")
 LIMIT_SECONDS = 1800
+SHARED_PROJECT = "EditorTester.h"  # Tests that use this all work in one project folder, so they take turns
 
 
 def find_test_files():
@@ -115,6 +116,12 @@ def run_file(program, file):
     return file, is_good and counts is not None, cases, time.monotonic() - started, output
 
 
+def share_out(files):
+    """Gives the groups that can run at once. The files in a group run one after another."""
+    turns = [file for file in files if SHARED_PROJECT in (ROOT / "tests" / file).read_text(encoding="utf-8")]
+    return ([turns] if turns else []) + [[file] for file in files if file not in turns]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("build", help="the build folder, such as build/windows-release-vulkan")
@@ -143,7 +150,8 @@ def main():
     started = time.monotonic()
     failed, cases, times = [], 0, []
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
-        for file, is_good, count, seconds, output in pool.map(lambda file: run_file(program, file), wanted):
+        jobs = [pool.submit(lambda group: [run_file(program, file) for file in group], group) for group in share_out(wanted)]
+        for file, is_good, count, seconds, output in (result for job in concurrent.futures.as_completed(jobs) for result in job.result()):
             cases += count
             times.append((seconds, file))
             passed[file] = prints[file] if is_good else None

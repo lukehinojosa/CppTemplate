@@ -466,7 +466,6 @@ TEST_CASE("the Inspector says what differs from a prefab, and takes a file that'
         tester.ask("object set", { { "object", "Post" }, { "value", "Shape.roughness" }, { "to", "0.25" } });
         tester.frame(3);
         const std::string id = objects::writeId(scene.getWorld().find("Post")->getId());
-        const std::string shape = objects::writeId(scene.getWorld().find("Post")->get<objects::Shape>()->getId());
         tester.click(tester.find("Inspector", { id, "Revert" }));
         tester.frame(2);
         CHECK(scene.getWorld().find("Post")->get<objects::Shape>()->roughness != 0.25f);

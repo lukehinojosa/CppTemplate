@@ -109,8 +109,9 @@ TEST_CASE("Leaving out ground that can't cast shadows never changes a shadow")
         const engine::Vector3 toSun = engine::normalize(engine::Vector3{ std::cos(turn), up * 2.0f, std::sin(turn) });
         const std::vector<bool> casters = patches.findCasters(toSun);
         leftOut += std::count(casters.begin(), casters.end(), false);
-        for (unsigned short index = 45; index < PER_SIDE * (PER_SIDE - 1); index = (unsigned short)(index + 37))
+        for (int corner = 45; corner < PER_SIDE * (PER_SIDE - 1); corner += 37)
         {
+            const unsigned short index = (unsigned short)corner;
             // Just above the ground, between its corners
             const engine::Vector3 start = (cornerAt(heights, index) + cornerAt(heights, (unsigned short)(index + PER_SIDE))) * 0.5f +
                                           engine::Vector3{ 0.0f, 0.01f, 0.0f };

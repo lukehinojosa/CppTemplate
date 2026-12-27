@@ -251,6 +251,22 @@ TEST_CASE("what's kept beside a file goes where it goes, and isn't listed")
     CHECK(core::getNumFailedAsserts() == 0);
 }
 
+TEST_CASE("a file that's deleted while its choices are saved is no trouble")
+{
+    const OutsideCleaner cleaner;
+    core::resetFailedAsserts();
+    editor::EditorTester tester;
+    drawHero(findOutside("hero.aseprite"), 200);
+    const std::string made = tester.ask("asset import", { { "file", findOutside("hero.aseprite") }, { "folder", TEST_ASSETS } }).getText();
+    settle(tester.editor, made);
+    editor::Importer& importer = tester.editor.getImporter();
+    const FileChoices choices = importer.getChoices(made);
+    std::filesystem::remove(findSource(made)); // The editor only finds out as it writes them
+    CHECK_FALSE(importer.choose(made, choices).isOk());
+    CHECK_FALSE(importer.choose(made, choices).isOk());
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
 TEST_CASE("a file follows its original until it's changed in both places")
 {
     const OutsideCleaner cleaner;

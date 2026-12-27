@@ -366,23 +366,23 @@ namespace editor
         const bool isOther = ImGui::IsMouseDown(ImGuiMouseButton_Right);
         const bool isOn = artwork.getSelected().has(dot.x, dot.y);
         const bool isChanged = ImGui::GetIO().KeyShift || ImGui::GetIO().KeyAlt;
-        mStroke = Stroke{ .tool = isPicking() ? Tool::PICK : mTool, .path = { dot }, .isOther = isOther };
-        mStroke->isMovingSelected = mTool == Tool::MOVE || (mTool == Tool::SELECT && isOn && !isChanged);
+        Stroke& stroke = mStroke.emplace(Stroke{ .tool = isPicking() ? Tool::PICK : mTool, .path = { dot }, .isOther = isOther });
+        stroke.isMovingSelected = mTool == Tool::MOVE || (mTool == Tool::SELECT && isOn && !isChanged);
         if (mTool == Tool::PENCIL && ImGui::GetIO().KeyShift && mLast.has_value())
         {
-            mStroke->path = { *mLast, dot };
+            stroke.path = { *mLast, dot };
         }
-        if (mStroke->tool == Tool::FILL)
+        if (stroke.tool == Tool::FILL)
         {
             const Artwork::Done filled = artwork.showFill(artwork.findAlike(dot, mIsJoined), isOther ? mBack : mFront);
             filled.isOk() ? artwork.keep("Fill") : tell(filled);
         }
-        if (mStroke->tool == Tool::WAND)
+        if (stroke.tool == Tool::WAND)
         {
             const Artwork::Selecting how = ImGui::GetIO().KeyShift ? Artwork::Selecting::MORE : ImGui::GetIO().KeyAlt ? Artwork::Selecting::LESS : Artwork::Selecting::ONLY;
             artwork.select(artwork.findAlike(dot, mIsJoined), how);
         }
-        CORE_ASSERT(!mStroke->path.empty());
+        CORE_ASSERT(!stroke.path.empty());
         continueStroke(artwork, dot);
     }
 

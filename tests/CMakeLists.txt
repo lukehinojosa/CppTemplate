@@ -17,7 +17,6 @@ add_executable(tests
     AdvancedPhysicsTests.cpp
     Physics2DTests.cpp
     AiTests.cpp
-    ArtworkTests.cpp
     AsepriteTests.cpp
     EngineTests.cpp
     FileChoicesTests.cpp
@@ -26,12 +25,12 @@ add_executable(tests
     TileTests.cpp
     TouchTests.cpp
     SpriteTests.cpp
-    EditorStageTests.cpp
     WalkerTests.cpp
     BehaviourTests.cpp
     SynthTests.cpp
     SceneTests.cpp
     DataTests.cpp
+    NumbersTests.cpp
     LoaderTests.cpp
     NavMapTests.cpp
     SavesTests.cpp
@@ -95,6 +94,7 @@ target_include_directories(tests PRIVATE ${CMAKE_SOURCE_DIR}/libs/creatures/src 
 
 if(TARGET editor_parts)
     target_sources(tests PRIVATE
+        ArtworkTests.cpp
         CommandLineTests.cpp
         EditorBuildTests.cpp
         EditorCaptureTests.cpp
@@ -109,6 +109,7 @@ if(TARGET editor_parts)
         EditorPlayTests.cpp
         EditorSceneTests.cpp
         EditorSearchTests.cpp
+        EditorStageTests.cpp
         EditorViewTests.cpp
         EditorTests.cpp
         EditorValueTests.cpp

@@ -21,7 +21,7 @@ jobs:
       - name: Install raylib dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libx11-dev libxext-dev libxfixes-dev libxrandr-dev libxcursor-dev libxi-dev libgl1-mesa-dev
+          sudo apt-get install -y ninja-build libx11-dev libxext-dev libxfixes-dev libxrandr-dev libxcursor-dev libxi-dev libgl1-mesa-dev clang-tidy
 
       - name: Cache downloaded packages
         uses: actions/cache@v6
@@ -47,6 +47,9 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build/release-vulkan --output-on-failure
+
+      - name: Run clang-tidy on what only Linux has
+        run: python3 tools/run_clang_tidy.py build/release-vulkan --only linux
 
       - name: Build with SDL3's graphics
         run: |
@@ -117,9 +120,6 @@ jobs:
           }
           cmake --build --preset windows-release-opengl --target app sandbox physics2d menus mist wind grass playground yard gallery platformer paths creature_garden creature_caves creature_studio echoes outdoors
 
-      - name: Run clang-tidy
-        run: python tools/run_clang_tidy.py build/windows-release-vulkan --clang-tidy "C:/Program Files/LLVM/bin/clang-tidy.exe"
-
       # The game, the examples and the relay server, with the assets and config they load from beside them
       - uses: actions/upload-artifact@v7
         with:
@@ -134,6 +134,83 @@ jobs:
         with:
           name: windows-package
           path: build/windows-release-vulkan/packages/*.zip
+
+  # All of our code, with the editor and the tests, shared between machines as it takes long. The builds are only set up,
+  # so that it's known how each file is built. The other jobs check the few files that only they have.
+  clang-tidy:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [ 1, 2, 3 ]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install Ninja
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue))
+          {
+              choco install ninja -y --no-progress
+          }
+
+      - name: Cache downloaded packages
+        uses: actions/cache@v6
+        with:
+          path: .cpm-cache
+          key: cpm-clang-tidy-${{ hashFiles('**/CMakeLists.txt', 'cmake/*.cmake') }}
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          $builds = @(
+              @("windows-release-vulkan", "-DTEMPLATE_GPU_COMPUTE=ON"),
+              @("windows-release-opengl", "-DTEMPLATE_YAML_CONFIG=OFF"),
+              @("windows-release-sdl3", "-DTEMPLATE_GRAPHICS=sdl3")
+          )
+          foreach ($build in $builds)
+          {
+              $preset = $build[0] -replace "sdl3", "vulkan"
+              foreach ($attempt in 1..3)
+              {
+                  cmake --preset $preset -B "build/$($build[0])" $build[1]
+                  if ($LASTEXITCODE -eq 0)
+                  {
+                      break
+                  }
+                  Get-ChildItem .cpm-cache -Directory -ErrorAction SilentlyContinue | Get-ChildItem -Directory |
+                      Where-Object { -not (Get-ChildItem $_.FullName -Force) } | Remove-Item -Force
+                  Start-Sleep -Seconds 15
+              }
+              if ($LASTEXITCODE -ne 0)
+              {
+                  exit 1
+              }
+          }
+
+      - name: Run clang-tidy
+        run: >
+          python tools/run_clang_tidy.py build/windows-release-vulkan build/windows-release-opengl build/windows-release-sdl3
+          --all --part ${{ matrix.part }}/3 --clang-tidy "C:/Program Files/LLVM/bin/clang-tidy.exe"
+
+      - if: matrix.part == 1
+        uses: mymindstorm/setup-emsdk@v16
+        with:
+          version: 5.0.4
+
+      # Here rather than with the web build, as the web's headers need a newer clang-tidy than Ubuntu has
+      - name: Run clang-tidy on what only the web has
+        if: matrix.part == 1
+        shell: pwsh
+        run: |
+          cmake --preset web
+          if ($LASTEXITCODE -ne 0)
+          {
+              exit 1
+          }
+          python tools/run_clang_tidy.py build/web --only web --clang-tidy "C:/Program Files/LLVM/bin/clang-tidy.exe"
 
   web:
     runs-on: ubuntu-latest
@@ -207,6 +284,9 @@ jobs:
           cmake --preset android-vulkan
           cmake --build --preset android-vulkan
 
+      - name: Run clang-tidy on what only Android has
+        run: python3 tools/run_clang_tidy.py build/android-opengl build/android-vulkan --only android
+
       - uses: actions/upload-artifact@v7
         with:
           name: android-apps
@@ -217,7 +297,7 @@ jobs:
   # Publishes the web build to GitHub Pages, only from main and only once every build passes
   pages:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [ desktop, windows, web, android ]
+    needs: [ desktop, windows, clang-tidy, web, android ]
     runs-on: ubuntu-latest
     permissions:
       pages: write

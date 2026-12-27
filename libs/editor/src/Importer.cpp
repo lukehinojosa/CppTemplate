@@ -241,7 +241,12 @@ namespace editor
             return Outcome::failure("couldn't write beside " + path);
         }
         mFiles.hurry(path);
-        mKept[path] = { written, mFiles.find(path)->time };
+        const ProjectFiles::Entry* pEntry = mFiles.find(path);
+        if (pEntry == nullptr)
+        {
+            return Outcome::failure(path + " was deleted meanwhile");
+        }
+        mKept[path] = { written, pEntry->time };
         CORE_ASSERT(getChoices(path).kinds == choices.kinds);
         return true;
     }

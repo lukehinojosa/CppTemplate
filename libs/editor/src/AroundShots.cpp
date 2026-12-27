@@ -124,7 +124,10 @@ namespace editor
             std::vector<objects::World::Met> met;
             for (const objects::World* pWorld : worlds)
             {
-                CORE_ASSERT(pWorld != nullptr);
+                if (!CORE_ASSERT(pWorld != nullptr))
+                {
+                    continue;
+                }
                 const std::vector<objects::World::Met> its = pWorld->castRay(ray);
                 met.insert(met.end(), its.begin(), its.end());
             }

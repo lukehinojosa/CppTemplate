@@ -1,9 +1,11 @@
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
+#include <optional>
 #include <string>
+#include <utility>
 
 #include <core/Assert.h>
+#include <core/Numbers.h>
 #include <engine/Tools.h>
 
 #include "ImportWindow.h"
@@ -66,13 +68,11 @@ namespace editor
         // Such as "16x20", or "none" for all in one
         [[nodiscard]] bool readFrames(const std::string& text, FileChoices& choices)
         {
-            int width = 0;
-            int height = 0;
             CORE_ASSERT(!text.empty());
-            // NOLINTNEXTLINE(bugprone-unchecked-string-to-number-conversion): how many it found says whether they're there
-            const bool isSize = std::sscanf(text.c_str(), "%dx%d", &width, &height) == 2 && width > 0 && height > 0;
-            choices.frameWidth = isSize ? width : 0;
-            choices.frameHeight = isSize ? height : 0;
+            const std::optional<std::pair<int, int>> size = core::readPair(text, 'x');
+            const bool isSize = size.has_value() && size->first > 0 && size->second > 0;
+            choices.frameWidth = isSize ? size->first : 0;
+            choices.frameHeight = isSize ? size->second : 0;
             CORE_ASSERT(choices.isCut() == isSize);
             return isSize || text == "none";
         }

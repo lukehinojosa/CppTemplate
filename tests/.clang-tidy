@@ -1,0 +1,11 @@
+# Tests get the same analysis, without what clashes with how tests are written: they count on what REQUIRE has just
+# checked, work out places from whole numbers, and don't have to be quick.
+InheritParentConfig: true
+Checks: >
+  -bugprone-incorrect-roundings,
+  -bugprone-integer-division,
+  -bugprone-misplaced-widening-cast,
+  -bugprone-unchecked-optional-access,
+  -clang-analyzer-security.FloatLoopCounter,
+  -performance-inefficient-vector-operation
+HeaderFilterRegex: '[\\/](libs[\\/][a-z0-9]+[\\/](include|src)|app|examples|server|tools|tests)[\\/]'

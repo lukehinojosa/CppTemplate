@@ -577,9 +577,9 @@ namespace editor
         const std::vector<std::string> seen = lookAgain();
         mPassed.insert(mPassed.end(), seen.begin(), seen.end());
         const Entry* pEntry = find(path);
-        if (!CORE_ASSERT(pEntry != nullptr))
+        if (pEntry == nullptr)
         {
-            return;
+            return; // Another program deleted it just now
         }
         copyToGames(path);
         mChanging.erase(path);

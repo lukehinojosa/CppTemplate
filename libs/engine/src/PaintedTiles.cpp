@@ -1,11 +1,14 @@
 #include "engine/PaintedTiles.h"
 
 #include <algorithm>
-#include <cstdio>
+#include <cstdlib>
 #include <iterator>
+#include <optional>
+#include <string_view>
 #include <utility>
 
 #include "core/Assert.h"
+#include "core/Numbers.h"
 #include "core/Snapshot.h"
 #include "engine/TileChoices.h"
 
@@ -140,9 +143,8 @@ namespace engine
         {
             const std::size_t star = part.find('*');
             const std::string tile = part.substr(0, star);
-            int count = 1;
-            const bool isCounted = star == std::string::npos || std::sscanf(part.c_str() + star + 1, "%d", &count) == 1;
-            if (!isCounted || count < 1 || next + (std::size_t)count > row.size() || (tile != NOTHING && !TileName::read(tile).has_value()))
+            const int count = star == std::string::npos ? 1 : core::readWhole(std::string_view(part).substr(star + 1)).value_or(0);
+            if (count < 1 || next + (std::size_t)count > row.size() || (tile != NOTHING && !TileName::read(tile).has_value()))
             {
                 return std::nullopt;
             }
@@ -155,11 +157,10 @@ namespace engine
 
     std::optional<PaintedTiles::Start> PaintedTiles::readStart(const std::string& text)
     {
-        Start start;
-        int used = 0;
-        const bool isRead = std::sscanf(text.c_str(), "%d,%d%n", &start.x, &start.y, &used) == 2 && used == (int)text.size();
-        const bool isNear = isRead && std::abs(start.x) <= FURTHEST && std::abs(start.y) <= FURTHEST;
-        CORE_ASSERT(!isRead || used > 2);
+        const std::optional<std::pair<int, int>> read = core::readPair(text, ',');
+        const Start start = read.has_value() ? Start{ .y = read->second, .x = read->first } : Start{};
+        const bool isNear = read.has_value() && std::min(start.x, start.y) >= -FURTHEST && std::max(start.x, start.y) <= FURTHEST;
+        CORE_ASSERT(!read.has_value() || text.size() > 2);
         return isNear && findStart({ start.x, start.y }).x == start.x ? std::optional<Start>(start) : std::nullopt;
     }
 

@@ -64,7 +64,7 @@ namespace engine
             // It's where a call comes back to, which can be past the end of the function that made it
             address -= isExact != 0 ? 0 : 1;
             Dl_info found{};
-            const bool isFound = dladdr(reinterpret_cast<void*>(address), &found) != 0;
+            const bool isFound = dladdr(reinterpret_cast<void*>(address), &found) != 0; // NOLINT(performance-no-int-to-ptr): the system gives it as a number
             CrashText& line = writer.line;
             line.clear();
             line.add(isFound && found.dli_sname != nullptr ? found.dli_sname : "?");

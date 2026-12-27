@@ -30,6 +30,9 @@ namespace engine
 
         std::size_t getPartCount() const { return (std::size_t)model.meshCount; }
 
+        // What one file has by itself, without what it borrows from others. Nothing when it can't be read.
+        static std::unique_ptr<Data> readAlone(const std::string& path, const FileChoices& choices);
+
         // In ModelLooks.cpp. First how the file has its surfaces, once they're read. Pictures come before they're given to the
         // graphics card, and the rest can be changed at any time.
         void noteLooks(const GltfFile* pFile);
@@ -43,7 +46,7 @@ namespace engine
         std::vector<Surface> surfaces; // For each material
         std::vector<SurfaceLook> looks; // How the file has each of those
         std::vector<bool> areCrisp;
-        std::vector<std::unique_ptr<Model>> lenders;
+        std::vector<std::unique_ptr<Data>> lenders;
         Box box{};
         Skeleton skeleton;
         std::vector<BoneNumbers> bones; // For each mesh, when there's a skeleton

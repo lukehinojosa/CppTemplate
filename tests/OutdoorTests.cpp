@@ -300,6 +300,10 @@ TEST_CASE("Sky pictures are read whichever way they're packed")
         CHECK(picture.look({ 0.3f, 0.5f, -0.2f }).y == doctest::Approx(0.5f));
         CHECK(!picture.hasSun());
     }
+    std::string spaced = makePacked({});
+    spaced.replace(0, makeHeader().size(), "#?RADIANCE\n\n-Y  " + std::to_string(HEIGHT) + "   +X " + std::to_string(WIDTH) + " \n");
+    const TemporaryFile file(spaced);
+    CHECK(engine::SkyPicture().read(file.getPath()));
 }
 
 TEST_CASE("Broken sky pictures are turned down")
@@ -309,8 +313,10 @@ TEST_CASE("Broken sky pictures are turned down")
     tooLong[makeHeader().size() + 4] = '\xFF'; // A run that goes past the end of its row
     std::string empty = whole;
     empty[makeHeader().size() + 4] = 0; // One that goes nowhere
+    std::string tooWide = whole; // By so much that it could pass for the right width
+    tooWide.replace(0, makeHeader().size(), "#?RADIANCE\n\n-Y " + std::to_string(HEIGHT) + " +X " + std::to_string(4294967296LL + WIDTH) + "\n");
     for (const std::string& bytes : { whole.substr(0, whole.size() / 2), whole.substr(0, 20), std::string("#?RADIANCE\n\n-Y 0 +X 5\n"),
-                                      std::string("#?RADIANCE\n\n-Y 99999999 +X 99999999\n"), tooLong, empty })
+                                      std::string("#?RADIANCE\n\n-Y 99999999 +X 99999999\n"), std::string("#?RADIANCE\n\n+X 5 -Y 5\n"), tooLong, empty, tooWide })
     {
         const TemporaryFile file(bytes);
         engine::SkyPicture picture;

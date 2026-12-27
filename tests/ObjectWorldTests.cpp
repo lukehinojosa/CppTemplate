@@ -266,7 +266,7 @@ TEST_CASE("a camera object goes where a camera is")
 {
     World world;
     const objects::Camera& camera = world.add("Camera").add<objects::Camera>();
-    engine::Camera3D wanted;
+    engine::Camera3D wanted{};
     wanted.position = { 1.0f, 2.0f, 3.0f };
     wanted.target = wanted.position + normalize(Vector3{ 0.6f, -0.5f, 0.8f });
     wanted.up = normalize(Vector3{ 0.1f, 1.0f, 0.05f });

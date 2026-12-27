@@ -318,11 +318,14 @@ namespace engine
             others.push_back(lender);
             const bool isGlb = IsFileExtension(FileChoices::findReadable(lender).c_str(), ".glb");
             FileChoices choices = FileChoices::read(lender);
-            choices.movesFrom.clear(); // Or two could go on borrowing from each other
             choices.surfaces.clear();
-            std::unique_ptr<Model> pLender = std::make_unique<Model>();
-            const bool isRead = isGlb && lender != path && pLender->read(lender, choices);
-            if (!isRead || !borrowMoves(pLender->getSkeleton(), lender, skeleton))
+            std::unique_ptr<Data> pLender = isGlb && lender != path ? readAlone(lender, choices) : nullptr;
+            const bool isRead = pLender != nullptr;
+            if (isRead && pLender->skeleton.getBoneCount() > 0)
+            {
+                changeMoves(choices.moves, pLender->skeleton);
+            }
+            if (!isRead || !borrowMoves(pLender->skeleton, lender, skeleton))
             {
                 TraceLog(LOG_WARNING, "MODEL: %s has no use for what %s does, as %s", path.c_str(), lender.c_str(), isRead ? "too few of their bones have the same names" : "that can't be read");
             }
@@ -331,16 +334,15 @@ namespace engine
         CORE_ASSERT(lenders.size() == paths.size());
     }
 
-    bool Model::read(const std::string& path, const FileChoices& choices)
+    std::unique_ptr<Model::Data> Model::Data::readAlone(const std::string& path, const FileChoices& choices)
     {
         const float scale = choices.scale;
-        mpData.reset();
         const std::string readable = FileChoices::findReadable(path);
         // raylib makes a cube in place of a missing file
         if (!CORE_ASSERT(IsWindowReady()) || !FileExists(readable.c_str()))
         {
             TraceLog(LOG_WARNING, "MODEL: couldn't find %s", path.c_str());
-            return false;
+            return nullptr;
         }
         std::unique_ptr<Data> pData = std::make_unique<Data>();
         pData->path = path;
@@ -348,12 +350,12 @@ namespace engine
         const bool isGlb = IsFileExtension(readable.c_str(), ".glb");
         if (!isGlb && !CORE_ASSERT(core::isMainThread()))
         {
-            return false; // raylib gives the others' pictures to the graphics card as it reads them
+            return nullptr; // raylib gives the others' pictures to the graphics card as it reads them
         }
         model = LoadModelParts(readable.c_str(), isGlb ? &pData->pPictures : nullptr);
         if (model.meshCount == 0)
         {
-            return false;
+            return nullptr;
         }
         if (scale != 1.0f)
         {
@@ -379,10 +381,25 @@ namespace engine
         if (pData->skeleton.getBoneCount() > 0)
         {
             readAnimations(readable, pFile.get(), scale, pData->skeleton);
+        }
+        return pData;
+    }
+
+    bool Model::read(const std::string& path, const FileChoices& choices)
+    {
+        mpData.reset();
+        std::unique_ptr<Data> pData = Data::readAlone(path, choices);
+        if (pData == nullptr)
+        {
+            return false;
+        }
+        CORE_ASSERT(pData->path == path);
+        if (pData->skeleton.getBoneCount() > 0)
+        {
             pData->borrow(choices.movesFrom);
             changeMoves(choices.moves, pData->skeleton);
-            pData->capsules = fitCapsules(model, pData->skeleton.getBoneCount());
-            for (::Mesh& mesh : std::span(model.meshes, pData->getPartCount()))
+            pData->capsules = fitCapsules(pData->model, pData->skeleton.getBoneCount());
+            for (::Mesh& mesh : std::span(pData->model.meshes, pData->getPartCount()))
             {
                 pData->bones.push_back(renumberBones(mesh, (std::size_t)pData->skeleton.getBoneCount()));
             }

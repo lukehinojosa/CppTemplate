@@ -116,35 +116,36 @@ namespace editor
         const std::vector<ShownValue> all = listNamedValues();
         const auto it = std::find_if(all.begin(), all.end(), [&name](const ShownValue& value) { return value.name == name; });
         const bool isPlaying = mPlayer.isPlaying();
-        if (it == all.end() || (isPlaying && !it->published.has_value()))
+        const objects::NamedValue* pPublished = it != all.end() && it->published.has_value() ? &*it->published : nullptr;
+        if (it == all.end() || (isPlaying && pPublished == nullptr))
         {
             return Outcome::failure("nothing publishes " + name + (isPlaying ? " now" : "") + "; \"value list\" says what there is");
         }
-        const bool isKept = !it->saved.isNothing() || (it->published.has_value() && it->published->isSaved);
+        const bool isKept = !it->saved.isNothing() || (pPublished != nullptr && pPublished->isSaved);
         if (!isPlaying && !isKept)
         {
             return Outcome::failure(name + " isn't one that's saved, so it starts as the scene has it");
         }
-        const std::optional<Kind> kind = it->published.has_value() ? it->published->property.kind : guessKind(it->saved);
+        const std::optional<Kind> kind = pPublished != nullptr ? pPublished->property.kind : guessKind(it->saved);
         if (!kind.has_value())
         {
             return Outcome::failure("nothing here publishes " + name + ", so there's no telling what it can be");
         }
-        const objects::Property property = it->published.has_value() ? it->published->property : objects::Property{ .name = it->name, .kind = *kind };
-        Outcome read = objects::readTyped(property, text, it->published.has_value() ? it->published->pOwner->getWorld() : mScene.getWorld());
+        const objects::Property property = pPublished != nullptr ? pPublished->property : objects::Property{ .name = it->name, .kind = *kind };
+        Outcome read = objects::readTyped(property, text, pPublished != nullptr ? pPublished->pOwner->getWorld() : mScene.getWorld());
         if (!read.isOk())
         {
             return Outcome::failure(name + " " + read.getError());
         }
-        if (mPlayer.isRemote() && it->published.has_value())
+        if (mPlayer.isRemote() && pPublished != nullptr)
         {
             mPlayer.getRemote().setValue(name, read.getValue());
-            it->published->property.write(read.getValue());
+            pPublished->property.write(read.getValue());
             return read;
         }
-        if (isPlaying && it->published.has_value())
+        if (isPlaying && pPublished != nullptr)
         {
-            const bool isSet = it->published->pOwner->getWorld().setValue(name, read.getValue());
+            const bool isSet = pPublished->pOwner->getWorld().setValue(name, read.getValue());
             return isSet ? read : Outcome::failure(name + " can't be changed now, as what publishes it is off");
         }
         mSaved.set(name, read.getValue());

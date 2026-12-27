@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
+#include <optional>
 #include <string>
+#include <string_view>
 
 #include "core/Assert.h"
+#include "core/Numbers.h"
 
 namespace engine
 {
@@ -32,6 +34,21 @@ namespace engine
             return line;
         }
 
+        // How long one side is, as in "-Y 512"
+        std::optional<int> readSide(std::string_view text, std::string_view name)
+        {
+            CORE_ASSERT(!name.empty());
+            if (!text.starts_with(name))
+            {
+                return std::nullopt;
+            }
+            text.remove_prefix(name.size());
+            const std::size_t first = text.find_first_not_of(" \t\r");
+            const std::size_t last = text.find_last_not_of(" \t\r");
+            const std::optional<int> side = first != std::string_view::npos ? core::readWhole(text.substr(first, last + 1 - first)) : std::nullopt;
+            return side.has_value() && *side > 0 && *side <= MOST_PIXELS ? side : std::nullopt;
+        }
+
         [[nodiscard]] bool readSize(std::span<const unsigned char> bytes, std::size_t& at, HdrPicture& picture)
         {
             CORE_ASSERT(at == 0);
@@ -51,9 +68,13 @@ namespace engine
                 return false;
             }
             const std::string size = readLine(bytes, at);
-            const bool isRead = std::sscanf(size.c_str(), "-Y %d +X %d", &picture.height, &picture.width) == 2;
+            const std::size_t across = std::min(size.find("+X"), size.size());
+            const std::optional<int> height = readSide(std::string_view(size).substr(0, across), "-Y");
+            const std::optional<int> width = readSide(std::string_view(size).substr(across), "+X");
             CORE_ASSERT(at > 0);
-            return isRead && picture.width > 0 && picture.height > 0 && picture.width <= MOST_PIXELS && picture.height <= MOST_PIXELS;
+            picture.width = width.value_or(0);
+            picture.height = height.value_or(0);
+            return width.has_value() && height.has_value();
         }
 
         // One part of a row, as runs of the same number and stretches of different ones

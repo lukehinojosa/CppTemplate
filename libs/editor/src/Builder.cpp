@@ -2,11 +2,13 @@
 
 #include <algorithm>
 #include <array>
-#include <cstdio>
 #include <filesystem>
+#include <optional>
+#include <string_view>
 #include <utility>
 
 #include <core/Assert.h>
+#include <core/Numbers.h>
 
 namespace editor
 {
@@ -14,13 +16,13 @@ namespace editor
     {
         constexpr std::array<const char*, 6> ERRORS = { ": error", ": fatal error", "CMake Error", "undefined reference", "ninja: error", "Error:" };
         Line result;
-        int step = 0;
-        int steps = 0;
-        // NOLINTNEXTLINE(bugprone-unchecked-string-to-number-conversion): how many it found says whether they're there
-        if (std::sscanf(line.c_str(), "[%d/%d]", &step, &steps) == 2 && step > 0 && steps >= step)
+        // How far it is comes first, as in "[12/340] Building"
+        const std::size_t end = line.starts_with('[') ? line.find(']') : std::string::npos;
+        const std::optional<std::pair<int, int>> steps = end != std::string::npos ? core::readPair(std::string_view(line).substr(1, end - 1), '/') : std::nullopt;
+        if (steps.has_value() && steps->first > 0 && steps->second >= steps->first)
         {
-            result.step = step;
-            result.steps = steps;
+            result.step = steps->first;
+            result.steps = steps->second;
             return result;
         }
         for (const char* pError : ERRORS)

@@ -9,6 +9,7 @@ namespace
 {
     volatile int* pNothing = nullptr;
 
+    // NOLINTNEXTLINE(misc-no-recursion): running out of stack is one of the crashes to report
     int fillStack(int depth)
     {
         volatile char room[4096];

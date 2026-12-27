@@ -1,13 +1,13 @@
 # Coding standard
 
-Ten rules for all of our own code, based on NASA's [The Power of 10](https://en.wikipedia.org/wiki/The_Power_of_10:_Rules_for_Developing_Safety-Critical_Code), with parts from EA's EASTL, Orthodox C++ and the Unreal Engine coding standard where the original, written for C, doesn't fit a C++ game. `libs/vendor/` is other people's code and is exempt. `tests/` only has to build without warnings.
+Ten rules for all of our own code, based on NASA's [The Power of 10](https://en.wikipedia.org/wiki/The_Power_of_10:_Rules_for_Developing_Safety-Critical_Code), with parts from EA's EASTL, Orthodox C++ and the Unreal Engine coding standard where the original, written for C, doesn't fit a C++ game. `libs/vendor/` is other people's code and is exempt. `tests/` only has to build without warnings and pass clang-tidy, with a few checks off in `tests/.clang-tidy`.
 
 | Run this | To check |
 | --- | --- |
 | `python tools/check_rules.py` | The rules below, in seconds |
-| `python tools/run_clang_tidy.py build/windows-release-vulkan` | Deeper analysis, in minutes. Configure that build first; `--clang-tidy` gives the program's path if it isn't found. |
+| `python tools/run_clang_tidy.py build/windows-release-vulkan` | Deeper analysis, in minutes, of all that build is made of. Add folders, such as `libs/net`, for only those. Configure the build first; `--clang-tidy` gives the program's path if it isn't found. |
 
-CI runs both, and a broken rule fails it. When a rule can't be followed in a file, add a line with the reason to `tools/rule_exceptions.txt`.
+CI runs both, and a broken rule fails it. Its clang-tidy covers the editor, the tests and every platform's own files, and fails when a new file isn't in any build it looks at. When a rule can't be followed in a file, add a line with the reason to `tools/rule_exceptions.txt`.
 
 ## The rules
 

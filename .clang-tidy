@@ -8,6 +8,7 @@ Checks: >
   -bugprone-narrowing-conversions,
   -bugprone-throwing-static-initialization,
   -bugprone-implicit-widening-of-multiplication-result,
+  cert-err34-c,
   clang-analyzer-*,
   -clang-analyzer-optin.core.EnumCastOutOfRange,
   cppcoreguidelines-init-variables,

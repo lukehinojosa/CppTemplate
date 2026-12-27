@@ -431,12 +431,15 @@ TEST_CASE("Between two cliffs an echo comes back again and again, each from the 
     for (const auto& [x, bounces] : wanted)
     {
         CAPTURE(x);
-        const auto it = std::find_if(pHeard->mirrors.begin(), pHeard->mirrors.end(),
-                                     [x](const acoustics::Mirror& mirror) { return mirror.id != 0 && std::abs(mirror.from.x - x) < 0.1f; });
-        REQUIRE(it != pHeard->mirrors.end());
-        const float path = it->from.length();
+        const acoustics::Mirror* pFound = nullptr;
+        for (const acoustics::Mirror& mirror : pHeard->mirrors)
+        {
+            pFound = pFound == nullptr && mirror.id != 0 && std::abs(mirror.from.x - x) < 0.1f ? &mirror : pFound;
+        }
+        REQUIRE(pFound != nullptr);
+        const float path = pFound->from.length();
         const float kept = std::pow(stone.kept[1] * (1.0f - stone.roughness), (float)bounces) / (path * path);
-        CHECK(it->energy[1] == doctest::Approx(kept * std::exp(-acoustics::AIR_TAKES[1] * path)).epsilon(0.02));
+        CHECK(pFound->energy[1] == doctest::Approx(kept * std::exp(-acoustics::AIR_TAKES[1] * path)).epsilon(0.02));
     }
     CHECK(std::count_if(pHeard->mirrors.begin(), pHeard->mirrors.end(), [](const acoustics::Mirror& mirror) { return mirror.id != 0; }) == 6);
 }

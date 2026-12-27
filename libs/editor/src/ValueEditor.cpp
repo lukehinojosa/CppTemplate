@@ -335,7 +335,13 @@ namespace editor
     ValueEditor::Answer ValueEditor::drawFile(const Property& property, const core::Data& now)
     {
         CORE_ASSERT(!property.hints.files.empty());
-        Answer answer = drawChoosable(now, ICON_FA_FOLDER_OPEN, [this, &property]() { return mFindFiles(property.hints.files); });
+        Answer answer = drawChoosable(now, ICON_FA_FOLDER_OPEN, [this, &property]()
+        {
+            std::vector<std::string> all = mFindFiles(property.hints.files);
+            const std::vector<std::string> others = property.hints.suggest ? property.hints.suggest() : std::vector<std::string>();
+            all.insert(all.end(), others.begin(), others.end());
+            return all;
+        });
         const std::vector<std::string> dragged = getDraggedAssets();
         if (dragged.size() == 1 && hasEnding(dragged.front(), property.hints.files) && ImGui::BeginDragDropTarget())
         {

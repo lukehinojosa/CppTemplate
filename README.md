@@ -305,7 +305,11 @@ Whatever has no custom properties is scenery: solid, drawn and never moving. Giv
 
 ### Effects
 
-`engine::Effects` draws particles: `effects.play("explosion", place)` for something that happens once, and `start()`, `move()` and `stop()` for something that goes on, like a torch. Dust, sparks, smoke, fire, explosion and pickup are built in. Add your own or change those in a settings file, as `examples/playground/config/playground.yaml` does. Draw them last in `onDraw3D()`.
+`engine::Effects` draws particles: `effects.play("explosion", place)` for something that happens once, and `start()`, `move()` and `stop()` for something that goes on, like a torch. Dust, sparks, smoke, fire, explosion and pickup are built in. Draw them last in `onDraw3D()`.
+
+Make your own in the [Effect Editor](#making-effects), without code. It saves `.effect` files, which are played by their path: `effects.play("assets/effects/Dragon Fire.effect", place)`. One that's edited changes at once in a game that's running. `prepare()` reads one beforehand, so playing it the first time doesn't hold anything up, and `addLights()` gives your `Lighting` what they shine. `playTurned()` and `startTurned()` are for those that have a front, such as a portal.
+
+A settings file can have small ones too, as `examples/playground/config/playground.yaml` does.
 
 ### Debug gizmos
 
@@ -342,7 +346,8 @@ getScenes().switchTo("yard");
 | `Character` | Someone who walks, jumps, climbs steps and rides lifts, as a script beside it asks with `walk()` and `jump()` |
 | `Level` | A place [made in Blender](#levels), with its solid walls, lights and echoes |
 | `Sound` | A file, or one of the game's own from its settings, heard from where it is |
-| `Effect` | Fire, smoke, sparks or any of the game's own [effects](#effects) |
+| `Effect` | Fire, smoke, sparks or any of the game's own [effects](#effects), such as a file from the [Effect Editor](#making-effects) |
+| `Wind` | Blows the way its object faces, and carries smoke, snow, leaves and whatever else is light in effects |
 | `Value` | A number, some text, or a yes or no that anything finds by its name, and that can be saved; see [Named values](#named-values) |
 | `Canvas` | A menu or an on-screen display, made of the objects inside it; see [Canvases](#canvases) |
 | `Panel`, `Text`, `Picture`, `Bar`, `Space` | What a canvas shows. A panel places what's in it in a column, in a row, or each by itself. |
@@ -1044,7 +1049,7 @@ Ctrl+K finds the same by what other programs call it: `sfx`, `texture`, `rig` or
 - **Global**, at the top of it, has what's there [in every scene](#the-global-scene). Its **+** adds something, and dragging an object onto it makes that Global, with whatever points at it still doing so. It stays open while you go from scene to scene, and saving, undo and everything else works on both.
 - The **Inspector** changes what's chosen, all of them at once when there are several. It leaves out what makes no difference, such as the angle of a light that isn't a spot. Typing a name that isn't there into **Add Component**, such as `DoorBell`, writes the code for a new one, builds it and adds it.
 - The **Scene** window shows the scene from a camera of your own, to choose things and move them. It keeps where it was for each scene, and is only drawn again when something in it changes. While the game plays it shows the game's objects as they go.
-- The **Project** window has the project's files. Double click a scene or a prefab to open it, and anything else opens in the computer's own program for it. Drawings open in the [Pixel Editor](#drawing-with-pixels).
+- The **Project** window has the project's files. Double click a scene or a prefab to open it, and anything else opens in the computer's own program for it. Drawings open in the [Pixel Editor](#drawing-with-pixels), and effects in the [Effect Editor](#making-effects).
 - **Event System**, beside the Scene window, has [the links between events and actions](#links) as a flow chart, and they're made and changed there by dragging. While the game plays it shows what happens, and why something didn't.
 - **Stage**, beside the Inspector, is for [trying a drawing or a model out](#trying-things-out-on-a-stage) before it's in any scene.
 - **Library**, beside the Scene window, has [everything the game is made of](#the-library) by what it is, such as its characters, and **Card**, beside the Inspector, all the parts of one of them.
@@ -1248,6 +1253,22 @@ The **Pixel Editor** draws characters, how they move, things and backgrounds. **
 
 Each step can be undone with Ctrl+Z, and closing the editor asks about drawings that aren't saved.
 
+### Making effects
+
+The **Effect Editor** makes fire, smoke, magic, sparks and weather. **New Effect...** in the File menu shows 27 that are ready-made, all playing: a campfire, an explosion, a portal, healing, snow, confetti and more. Click the one that's nearest to what you have in mind, name it, and change it from there. **Make a new one...** under **Effects** on [a card in the Library](#the-library) does the same, and gives it to whoever's card it is.
+
+It plays in the middle all the while, beside a person to see how large it is. Drag to look round it and use the wheel to go closer. The buttons above only change how you see it: once or going on, slowly, on something that moves, in the wind, at night or by day, on the ground or in the air, and in 2D.
+
+- **Layers** are what it's made of, such as the flames, smoke and embers of a fire. **Add...** has more of them, and **Light on what's around it**. The eye leaves one out, a double click renames it, Ctrl+D makes another like it and Delete takes it away.
+- **All of it** makes everything larger, quicker, fuller or another colour together, so a campfire turns into a blue bonfire with two drags.
+- **When** has a bar for each layer. Drag one for it to begin later, such as smoke after a flash, and its end for it to go on longer.
+- **How it looks** has the pictures it's drawn with, or any drawing of yours, whose frames play as well. Click the strip of colours to add one, and drag it to when it should be that colour. The line below it is how large it is from its start to its end. What **Shines** adds light, like fire, and what **Covers** hides what's behind it, like smoke.
+- The rest is how many there are, where they come from and how they move: up, outwards, round the middle, drawn in, swirling, falling, bouncing off the ground or carried by the wind. Point at anything to see what it does.
+
+**Save** changes it in the game at once, also while you play. **Try It** plays it by itself [on a stage](#trying-things-out-on-a-stage), and **Put It in the Scene** puts it where the Scene window looks. An effect that's chosen there plays, though the game doesn't. A **Wind** in the scene carries whatever is light.
+
+`.\engine effect new "Dragon Fire" --from torch --for dragon` makes one and gives it to the dragon. `effect set colors "#50c8ff #2850ff" --layer Flames` changes a layer, `effect resize --size 2` all of it, `effect starters` lists the ready-made ones and `effect values` everything that can be set.
+
 ### Trying things out on a stage
 
 **Try It**, in the Import window or with a right click in the Project window, puts a drawing or a model somewhere to try it out before it's in any scene. Somebody can be played there at once, with no code: W, A, S and D or the arrows walk, Shift runs, Space jumps, and a gamepad or a headset's controllers work as well. Something to use stands beside them to bump into, and anything else can be looked at from every side. It plays in the Game window, and nothing in it changes your game. Escape goes back.
@@ -1277,7 +1298,7 @@ Click something and its **Card** opens beside the Inspector, with all of its par
 | **Body** | How it's bumped into, which is worked out from how it looks |
 | **Behaviours** | What it does by itself, with everything the project's own code adds |
 | **Controls** | Whether the player moves it, and with which keys |
-| **Effects** | Dust, smoke, sparks and the game's own, at the same moments as sounds |
+| **Effects** | Dust, smoke, sparks and the game's own, at the same moments as sounds. **Add** can [make a new one](#making-effects) for it, and the pencil changes the one that's there. |
 | **Events** | What others hear of from it, and what's [done about it](#events) |
 
 - **Dropping a file** on a card, from the Project window or any other program, puts it where it fits. From the Project window it can be dropped on a picture in the Library as well. A sound called `jump.wav` goes off with the jump, and one called `step` with each footstep, until you say otherwise.

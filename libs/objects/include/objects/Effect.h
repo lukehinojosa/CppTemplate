@@ -14,7 +14,7 @@ namespace objects
     public:
         static constexpr const char* TYPE = "Effect";
 
-        std::string effect = "smoke"; // One of the game's settings or of the engine's own; see engine::Effects
+        std::string effect = "smoke"; // A file from the Effect Editor, one of the game's settings or of the engine's own; see engine::Effects
         float scale = 1.0f;
         std::string when; // A move or a mark it goes off with, once each time, as with a Sound
         bool playsAtStart = true;
@@ -24,6 +24,7 @@ namespace objects
         void stop();
         // Once
         void play();
+        [[nodiscard]] bool isGoing() const { return mGoing.id != 0; }
 
         void visit(Properties& values) override;
         void connect(Events& events) override;
@@ -34,8 +35,7 @@ namespace objects
         void onUpdate(float dt) override;
 
     private:
-        engine::Vector3 findUp() const;
-
         engine::EffectHandle mGoing;
+        engine::EffectHandle mPlayed; // Until it's over, as it can go along with its object
     };
 }

@@ -1,9 +1,11 @@
 #include "objects/WorldView.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include <core/Assert.h>
 #include <engine/DrawSettings.h>
+#include <engine/Effects.h>
 #include <engine/FrameCosts.h>
 #include <engine/Frustum.h>
 #include <engine/Tools.h>
@@ -17,6 +19,18 @@ namespace objects
         constexpr float SHADOWS_NEAR = 22.0f; // Metres, for shadows that aren't cut into pages
         constexpr float SHADOWS_FAR = 150.0f;
         constexpr int MOST_REFLECTION = 512;
+
+        // What white smoke looks like in it
+        engine::Color findAround(const engine::Lighting& lighting)
+        {
+            const engine::SunLight& sun = lighting.sun;
+            const float height = std::clamp(normalize(sun.direction).y * 4.0f, 0.0f, 1.0f);
+            const engine::Vector3 shine = { (float)sun.color.r / 255.0f, (float)sun.color.g / 255.0f, (float)sun.color.b / 255.0f };
+            const engine::Vector3 light = lighting.surroundings.level * lighting.ambient + shine * (sun.intensity * height * 0.4f);
+            const auto show = [](float amount) { return (unsigned char)std::lround(std::sqrt(std::clamp(amount, 0.0f, 1.0f)) * 255.0f); };
+            CORE_ASSERT(std::isfinite(light.x + light.y + light.z));
+            return { show(light.x), show(light.y), show(light.z), 255 };
+        }
     }
 
     void WorldView::load(const engine::Quality& quality)
@@ -95,6 +109,10 @@ namespace objects
         }
         const LeftOut* pGone = frame.isGone ? frame.pLeftOut : nullptr;
         world.light(mLighting, eye, pGone);
+        if (frame.pEffects != nullptr)
+        {
+            frame.pEffects->addLights(mLighting.lights);
+        }
         const bool isFlat = engine::isFlat(frame.whole);
         mLighting.fog = isFlat ? engine::Fog{} : mLighting.fog; // As how far off things are says nothing then
 
@@ -123,6 +141,18 @@ namespace objects
         engine::setBlend(engine::Blend::NORMAL);
         const engine::CostPart part("See-through things");
         world.drawLast(drawing);
+        CORE_ASSERT(!mLighting.isCasting());
+    }
+
+    void WorldView::draw(engine::Effects& effects, const engine::View& view) const
+    {
+        if (!CORE_ASSERT(mIsLoaded) || mLighting.isShowingPart())
+        {
+            return;
+        }
+        effects.setSurroundings(engine::isFlat(view) ? engine::WHITE : findAround(mLighting)); // As colours are just as they were painted then
+        effects.setFog(mLighting.fog, mLighting.sun.direction);
+        effects.draw(view);
         CORE_ASSERT(!mLighting.isCasting());
     }
 }

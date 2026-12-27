@@ -68,6 +68,7 @@ namespace editor
         }
         mImporter.getOriginals().noteMoved(from, to);
         mDrawings.noteMoved(from, to);
+        mEffects.noteMoved(from, to);
         mScene.noteMoved(from, to);
         mGlobal.noteMoved(from, to);
         if (moveGlobal(from, to))
@@ -98,10 +99,12 @@ namespace editor
         {
             return Outcome::failure(!isOpen ? "the game has to stop first" : isGlobal ? mGlobal.getPath() + " is the Global scene, so take it out of the project's settings first" : mScene.getPath() + " is open, so open another scene first");
         }
-        const std::vector<std::string> unsaved = mDrawings.listUnsaved();
-        if (std::any_of(unsaved.begin(), unsaved.end(), [&path](const std::string& drawing) { return drawing == path || drawing.starts_with(path + "/"); }))
+        std::vector<std::string> unsaved = mDrawings.listUnsaved();
+        const std::vector<std::string> effects = mEffects.listUnsaved();
+        unsaved.insert(unsaved.end(), effects.begin(), effects.end());
+        if (std::any_of(unsaved.begin(), unsaved.end(), [&path](const std::string& open) { return open == path || open.starts_with(path + "/"); }))
         {
-            return Outcome::failure(path + " is open in the Pixel Editor with changes that aren't saved, so save it or close it first");
+            return Outcome::failure(path + " is open in an editor with changes that aren't saved, so save it or close it first");
         }
         const std::vector<ProjectFiles::Use> uses = path.empty() ? std::vector<ProjectFiles::Use>() : mFiles.findUses({ path }, describeOpen());
         if (!uses.empty() && !given.get("anyway").getFlag())
@@ -119,6 +122,7 @@ namespace editor
         {
             mImporter.getOriginals().noteRemoved(path);
             mDrawings.closeInside(path);
+            mEffects.closeInside(path);
         }
         return removed.isOk() ? Outcome(core::Data(path)) : Outcome::failure(removed.getError());
     }
@@ -146,6 +150,10 @@ namespace editor
         if (Drawings::isLayered(path) && mImporter.getOriginals().find(path) == nullptr && !given.get("outside").getFlag())
         {
             return openDrawing(path);
+        }
+        if (engine::EffectDesign::isOne(path) && !given.get("outside").getFlag())
+        {
+            return openEffect(path);
         }
         std::error_code error;
         if (hasEnding(path, ".cpp .h .hpp .c .inl .hlsl .hlsli .cmake"))

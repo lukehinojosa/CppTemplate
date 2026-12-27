@@ -56,9 +56,12 @@ add_library(engine STATIC
     src/SceneManager.cpp
     src/InputSystem.cpp
     src/SwitchProController.cpp
+    src/EffectDrawing.cpp
     src/EffectPictures.cpp
     src/EffectSettings.cpp
+    src/EffectValues.cpp
     src/Effects.cpp
+    src/UsualEffects.cpp
     src/Feet.cpp
     src/FlyCamera.cpp
     src/FollowCamera.cpp

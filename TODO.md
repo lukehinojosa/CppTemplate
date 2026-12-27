@@ -4,9 +4,8 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 ## Next
 
-The plan for making the editor usable by every role. Steps 1 to 9 are built: importing, materials and animations, sprites, stages, the Library, ready-made behaviours, workspaces, the Pixel Editor and tile painting.
+The plan for making the editor usable by every role. Steps 1 to 10 are built: importing, materials and animations, sprites, stages, the Library, ready-made behaviours, workspaces, the Pixel Editor, tile painting and the Effect Editor.
 
-- [ ] **10. Effects editor**
 - [ ] **11. Sound editor**, like Audacity
 - [ ] **12. Music maker**, like FL Studio, with tunes that follow the game
 - [ ] **13. Painting the world:** ground, grass, clouds, and blocking out levels
@@ -24,6 +23,13 @@ The plan for making the editor usable by every role. Steps 1 to 9 are built: imp
 **Drawing**
 - [ ] Aseprite's slices should move along when a drawing's size or frames change
 - [ ] The strength of a group of layers is kept in the file, but not shown
+
+**Effects**
+- [ ] Trails that are one ribbon, such as behind a sword. They're made of many small pictures now.
+- [ ] Particles that bounce off walls. They only know the ground below them.
+- [ ] The Scene window doesn't show effects while the game plays. Only the Game window does.
+- [ ] Models as particles, such as bits of a broken crate
+- [ ] Weather that stays round the player by itself, and wets the ground
 
 **Scenes and stages**
 - [ ] 2D lights
@@ -44,7 +50,6 @@ The plan for making the editor usable by every role. Steps 1 to 9 are built: imp
 
 **Graphics**
 - [ ] Water, above and below, with waves that things float on
-- [ ] Rain and snow
 - [ ] Shapes from `Draw3D.h` don't cast shadows with virtual shadow maps
 - [ ] Drawing both eyes at once in PC VR
 
@@ -57,6 +62,7 @@ These are built, and pass whatever tests they have, but nobody has used them thi
 
 **On other devices**
 - [ ] Painted levels on a phone, on the Quest and in a browser
+- [ ] Effects from the Effect Editor on a phone, on the Quest and in a browser, and how much of them those can take
 - [ ] Sprites, ready-made behaviours and the Library's sounds on the Quest and in a browser
 - [ ] Ready-made behaviours with a gamepad and by touch
 - [ ] Stages with a gamepad, by touch, and in a headset

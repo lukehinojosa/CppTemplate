@@ -330,6 +330,10 @@ namespace editor
         {
             mLater.emplace_back([this]() { getEditor().startDrawing(findTarget() + "/"); });
         }
+        if (ImGui::MenuItem("Effect..."))
+        {
+            mLater.emplace_back([this]() { getEditor().use("effect start"); });
+        }
         const bool canMake = !edits.getChosen().empty() && !getEditor().getPlayer().isPlaying();
         if (ImGui::MenuItem("Prefab of what's chosen", nullptr, false, canMake))
         {

@@ -20,6 +20,7 @@
 #include "GameCode.h"
 #include "Layouts.h"
 #include "Drawings.h"
+#include "EffectFiles.h"
 #include "Edits.h"
 #include "EventChart.h"
 #include "GameLink.h"
@@ -213,6 +214,10 @@ namespace editor
         Library& getLibrary() { return mLibrary; }
         // In DrawingCommands.cpp. Those that are open in the Pixel Editor.
         Drawings& getDrawings() { return mDrawings; }
+        // In EffectCommands.cpp. Those that are open in the Effect Editor.
+        EffectFiles& getEffects() { return mEffects; }
+        // Shows what a new one can begin with, for something in the Library if that's given
+        void startEffect(const std::string& name = {}, const std::string& thing = {});
         // Lets someone say what a new one is to be, and what in the Library it's for
         void startDrawing(const std::string& name = {}, const std::string& thing = {});
         // In TileCommands.cpp. What levels are painted with in the Scene window.
@@ -596,6 +601,17 @@ namespace editor
         core::Result<core::Data> addRequest(const core::Data& given);
         core::Result<const Request*> findRequest(const std::string& text) const;
 
+        // In EffectCommands.cpp
+        using EffectChange = std::function<EffectDraft::Done(EffectDraft& draft, int layer, const core::Data& given)>;
+        void addEffectCommands();
+        void addEffectEdits();
+        core::Result<EffectFiles::Open*> findEffect(const core::Data& given);
+        core::Data describeEffect(const EffectFiles::Open& effect) const;
+        core::Result<core::Data> openEffect(const std::string& path);
+        core::Result<core::Data> makeEffect(const core::Data& given);
+        core::Result<core::Data> saveEffects(const core::Data& given);
+        core::Result<core::Data> changeEffect(const core::Data& given, const EffectChange& change);
+        core::Result<core::Data> showEffect(const core::Data& given);
         // In DrawingCommands.cpp
         void addDrawingCommands();
         // The one that a command names, opening it if it has to, or the one in front
@@ -756,6 +772,7 @@ namespace editor
         ProjectFiles mFiles;
         Importer mImporter; // Of those
         Drawings mDrawings{ mFiles, mImporter };
+        EffectFiles mEffects{ mFiles };
         std::string mBrushFile; // The drawing that what's painted with is from
         TilePainter mPainter{ mFiles, [this](objects::Id id) -> Edits& { return getEditsWith(id); } };
         Stage mStage{ mPlayer, mImporter, mFiles };

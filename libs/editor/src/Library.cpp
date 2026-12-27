@@ -5,6 +5,7 @@
 #include <limits>
 
 #include <core/Assert.h>
+#include <engine/EffectDesign.h>
 #include <engine/Storage.h>
 #include <objects/Component.h>
 #include <objects/World.h>
@@ -118,7 +119,7 @@ namespace editor
             }
             const FileFacts::Sort sort = FileFacts::findSort(entry.path);
             const bool isArt = sort == FileFacts::Sort::PICTURE || sort == FileFacts::Sort::MODEL;
-            if (entry.path.ends_with(PREFAB) || (isArt && mImporter.hasChoices(entry.path)))
+            if (entry.path.ends_with(PREFAB) || engine::EffectDesign::isOne(entry.path) || (isArt && mImporter.hasChoices(entry.path)))
             {
                 const auto known = mKnown.find(entry.path);
                 found.emplace(entry.path, known != mKnown.end() ? std::move(known->second) : Known());
@@ -205,6 +206,10 @@ namespace editor
 
     std::string Library::guessKind(const Thing& thing)
     {
+        if (engine::EffectDesign::isOne(thing.path))
+        {
+            return "effect";
+        }
         std::string byName = mImporter.guess(thing.path).kinds.front();
         const auto has = [&thing](Part part) { return thing.states[(std::size_t)part] != Thing::State::NONE; };
         CORE_ASSERT(!byName.empty());

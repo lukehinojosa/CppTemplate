@@ -12,6 +12,7 @@ add_executable(tests
     LevelTests.cpp
     LightTests.cpp
     WorldQueryTests.cpp
+    EffectDesignTests.cpp
     WorldEffectsTests.cpp
     AdvancedPhysicsTests.cpp
     Physics2DTests.cpp
@@ -98,6 +99,7 @@ if(TARGET editor_parts)
         EditorBuildTests.cpp
         EditorCaptureTests.cpp
         EditorChartTests.cpp
+        EditorEffectTests.cpp
         EditorEventTests.cpp
         EditorFileTests.cpp
         EditorConflictTests.cpp

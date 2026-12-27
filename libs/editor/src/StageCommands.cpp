@@ -30,7 +30,7 @@ namespace editor
         for (const ProjectFiles::Entry& entry : mFiles.getAll())
         {
             const std::filesystem::path file(entry.path);
-            const bool isShown = entry.path.ends_with(".prefab") || FileFacts::findSort(entry.path) != FileFacts::Sort::OTHER;
+            const bool isShown = entry.path.ends_with(".prefab") || engine::EffectDesign::isOne(entry.path) || FileFacts::findSort(entry.path) != FileFacts::Sort::OTHER;
             if (!entry.isFolder && isShown && (file.stem().string() == name || file.filename().string() == name))
             {
                 fits.push_back(entry.path);

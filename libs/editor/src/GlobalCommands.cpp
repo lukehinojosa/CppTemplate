@@ -403,20 +403,22 @@ namespace editor
         const bool isGivenUp = given.get("discard").getFlag();
         const bool hasScene = command.losesChanges && !mScene.isSaved() && !isGivenUp;
         const bool hasGlobal = command.losesGlobal && !mGlobal.isSaved() && !isGivenUp;
-        const std::vector<std::string> drawings = command.losesGlobal && !isGivenUp ? mDrawings.listUnsaved() : std::vector<std::string>();
+        const bool hasFiles = command.losesGlobal && !isGivenUp;
+        const std::vector<std::string> drawings = hasFiles ? mDrawings.listUnsaved() : std::vector<std::string>();
+        const std::vector<std::string> effects = hasFiles ? mEffects.listUnsaved() : std::vector<std::string>();
         CORE_ASSERT(!hasScene || mScene.isOpen());
-        if (!hasScene && !hasGlobal && drawings.empty())
+        std::vector<std::string> lost;
+        hasScene ? lost.push_back(mScene.getName()) : void();
+        hasGlobal ? lost.push_back(lost.empty() ? "The Global scene" : "the Global scene") : void();
+        !drawings.empty() ? lost.push_back(drawings.size() == 1 ? Drawings::getName(drawings.front()) : std::to_string(drawings.size()) + " drawings") : void();
+        !effects.empty() ? lost.push_back(effects.size() == 1 ? EffectFiles::getName(effects.front()) : std::to_string(effects.size()) + " effects") : void();
+        std::string text;
+        for (std::size_t i = 0; i < lost.size(); i++)
         {
-            return {};
+            text += (i == 0 ? "" : i + 1 == lost.size() ? " and " : ", ") + lost[i];
         }
-        if (!drawings.empty())
-        {
-            const std::string many = drawings.size() == 1 ? Drawings::getName(drawings.front()) : std::to_string(drawings.size()) + " drawings";
-            const std::string others = (hasScene ? mScene.getName() + ", " : std::string()) + (hasGlobal ? "the Global scene, " : "");
-            return others.empty() ? many + (drawings.size() == 1 ? " has" : " have") + " changes that aren't saved" : others.substr(0, others.size() - 2) + " and " + many + " have changes that aren't saved";
-        }
-        const std::string scene = mScene.getName();
-        return (hasScene && hasGlobal ? scene + " and the Global scene have" : hasScene ? scene + " has" : std::string("The Global scene has")) + " changes that aren't saved";
+        const bool isMany = lost.size() > 1 || (!hasScene && !hasGlobal && drawings.size() + effects.size() > 1);
+        return lost.empty() ? text : text + (isMany ? " have" : " has") + " changes that aren't saved";
     }
 
     void Editor::addGlobalCommands()

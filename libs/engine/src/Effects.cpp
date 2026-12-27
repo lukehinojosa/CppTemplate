@@ -6,14 +6,12 @@
 #include <utility>
 
 #include <raylib.h>
-#include <rlgl.h>
+
+#include <core/Config.h>
 
 #include "EffectPictures.h"
 #include "core/Assert.h"
 #include "core/Snapshot.h"
-#include "engine/DrawSettings.h"
-#include "engine/FrameCosts.h"
-#include "engine/View.h"
 #include "engine/Wind.h"
 
 namespace engine
@@ -21,15 +19,9 @@ namespace engine
     namespace
     {
         constexpr float NO_FLOOR = -1.0e9f;
-        constexpr float TOO_NEAR = 0.15f; // Closer to the eye than this, a particle would fill the view, so it's gone
-        constexpr float NEAR = 0.8f; // And from here in it fades
         constexpr float TURN = 2.0f * std::numbers::pi_v<float>;
-
-        Color mixColors(Color a, Color b, float amount)
-        {
-            const auto part = [amount](unsigned char from, unsigned char to) { return (unsigned char)lerp((float)from, (float)to, amount); };
-            return { part(a.r, b.r), part(a.g, b.g), part(a.b, b.b), part(a.a, b.a) };
-        }
+        constexpr float DARKENING = 0.4f; // Seconds a light takes to go out once its effect is stopped
+        constexpr Vector3 UP = { 0.0f, 1.0f, 0.0f };
 
         // Any way within an angle of a direction, all as likely
         Vector3 pickDirection(Vector3 direction, float spread, float one, float two)
@@ -38,7 +30,7 @@ namespace engine
             const float height = lerp(1.0f, std::cos(toRadians(spread)), one);
             const float aside = std::sqrt(std::max(1.0f - height * height, 0.0f));
             const Vector3 way = { aside * std::cos(two * TURN), height, aside * std::sin(two * TURN) };
-            return rotate(way, fromTo({ 0.0f, 1.0f, 0.0f }, direction));
+            return rotate(way, fromTo(UP, direction));
         }
     }
 
@@ -47,14 +39,35 @@ namespace engine
         return range.low < range.high ? std::uniform_real_distribution<float>(range.low, range.high)(mRandom) : range.low;
     }
 
-    void Effects::addEffect(const std::string& name, const std::vector<ParticleSettings>& layers)
+    Effects::Effects(std::size_t mostParticles) : mFolder("assets"), mMost(mostParticles)
     {
-        if (!CORE_ASSERT(!name.empty()) || !CORE_ASSERT(layers.size() <= MOST_LAYERS))
+        CORE_ASSERT(mostParticles > 0);
+        mParticles.reserve(mostParticles);
+        mOrder.reserve(mostParticles);
+        mSources.reserve(MOST_SOURCES);
+        for (const std::string& name : listUsualEffects())
+        {
+            addEffect(name, makeUsualEffect(name));
+        }
+    }
+
+    void Effects::readSettings(const core::Config& config)
+    {
+        for (const std::pair<std::string, EffectDesign>& read : readEffects(config))
+        {
+            CORE_ASSERT(!read.first.empty());
+            addEffect(read.first, read.second);
+        }
+    }
+
+    void Effects::addEffect(const std::string& name, const EffectDesign& design)
+    {
+        if (!CORE_ASSERT(!name.empty()) || !CORE_ASSERT(design.layers.size() <= MOST_LAYERS))
         {
             return;
         }
-        std::vector<ParticleSettings>& ours = mEffects[name].layers;
-        if (ours.size() != layers.size())
+        std::vector<ParticleSettings>& ours = mEffects[name].design.layers;
+        if (ours.size() != design.layers.size())
         {
             mLooks++;
             // Particles point at their settings, which are about to move
@@ -63,48 +76,102 @@ namespace engine
             std::erase_if(mParticles, [&before, &ours, pFirst](const Particle& particle)
                           { return !before(particle.pSettings, pFirst) && before(particle.pSettings, pFirst + ours.size()); });
         }
-        ours = layers;
+        mEffects[name].design = design;
+        loadPictures(design);
+    }
+
+    const Effects::Effect* Effects::findEffect(const std::string& name)
+    {
+        const auto it = mEffects.find(name);
+        if (it != mEffects.end() || !EffectDesign::isOne(name))
+        {
+            return it != mEffects.end() ? &it->second : nullptr;
+        }
+        const core::Result<EffectDesign> read = EffectDesign::load(name);
+        if (!read.isOk())
+        {
+            TraceLog(LOG_WARNING, "EFFECTS: couldn't read %s: %s", name.c_str(), read.getError().c_str());
+        }
+        addEffect(name, read.isOk() ? read.getValue() : EffectDesign{}); // Nothing, until there's something in the file
+        Effect& added = mEffects[name];
+        added.file = name;
+        added.watched.add(name);
+        CORE_ASSERT(mEffects.contains(name));
+        return &added;
+    }
+
+    bool Effects::prepare(const std::string& name)
+    {
+        const Effect* pEffect = findEffect(name);
+        CORE_ASSERT(pEffect != nullptr || !EffectDesign::isOne(name));
+        return pEffect != nullptr && !pEffect->design.layers.empty();
+    }
+
+    void Effects::readEdited()
+    {
+        for (std::pair<const std::string, Effect>& each : mEffects)
+        {
+            if (each.second.file.empty() || !each.second.watched.haveChanged())
+            {
+                continue;
+            }
+            const core::Result<EffectDesign> read = EffectDesign::load(each.second.file);
+            read.isOk() ? addEffect(each.first, read.getValue()) : TraceLog(LOG_WARNING, "EFFECTS: couldn't read %s again: %s", each.first.c_str(), read.getError().c_str());
+        }
+        if (mUsual.isLoaded())
+        {
+            CORE_ASSERT(IsWindowReady());
+            for (std::pair<const std::string, SpriteSheet>& each : mPictures)
+            {
+                (void)each.second.reloadIfEdited();
+            }
+        }
     }
 
     void Effects::load()
     {
-        loadPictures({});
+        load(core::Config{}, "assets");
     }
 
     void Effects::load(const core::Config& config, const std::string& assets)
     {
+        CORE_ASSERT(!assets.empty());
         readSettings(config);
-        loadPictures(assets);
-    }
-
-    void Effects::loadPictures(const std::string& assets)
-    {
+        mFolder = assets;
         if (!CORE_ASSERT(IsWindowReady()))
         {
             return;
         }
-        mUsual = Texture(makeParticlePictures());
+        Image pictures = drawUsualPictures();
+        multiplyBySolidity(pictures);
+        mUsual = Texture(pictures);
         mUsual.setSmoothing(Smoothing::MIPMAPS);
         for (const std::pair<const std::string, Effect>& entry : mEffects)
         {
-            CORE_ASSERT(!entry.second.layers.empty());
-            for (const ParticleSettings& layer : entry.second.layers)
+            loadPictures(entry.second.design);
+        }
+    }
+
+    void Effects::loadPictures(const EffectDesign& design)
+    {
+        if (!mUsual.isLoaded()) // They are once the rest is
+        {
+            return;
+        }
+        CORE_ASSERT(IsWindowReady());
+        for (const ParticleSettings& layer : design.layers)
+        {
+            if (isUsualPicture(layer.picture) || layer.picture.empty() || mPictures.contains(layer.picture))
             {
-                if (isUsualPicture(layer.picture) || mPictures.contains(layer.picture))
-                {
-                    continue;
-                }
-                Image image(assets + "/" + layer.picture);
-                if (image.isEmpty())
-                {
-                    TraceLog(LOG_WARNING, "EFFECTS: couldn't load the picture %s", layer.picture.c_str());
-                    continue;
-                }
-                multiplyBySolidity(image);
-                Texture texture(image);
-                texture.setSmoothing(Smoothing::MIPMAPS);
-                mPictures[layer.picture] = std::move(texture);
+                continue;
             }
+            SpriteSheet& sheet = mPictures[layer.picture];
+            if (sheet.read(layer.picture.starts_with("assets/") ? layer.picture : mFolder + "/" + layer.picture, Smoothing::MIPMAPS))
+            {
+                sheet.multiplyBySolidity();
+                (void)sheet.finish();
+            }
+            CORE_ASSERT(mPictures.contains(layer.picture));
         }
     }
 
@@ -135,10 +202,16 @@ namespace engine
         CORE_ASSERT(mParticles.size() <= mMost);
     }
 
-    unsigned int Effects::begin(const std::string& name, Vector3 place, Vector3 direction, float scale, bool isLasting)
+    Quaternion Effects::turnTo(Vector3 direction)
     {
-        const auto it = mEffects.find(name);
-        if (it == mEffects.end())
+        CORE_ASSERT(std::isfinite(direction.x + direction.y + direction.z));
+        return length(direction) > 0.0f ? fromTo(UP, normalize(direction)) : identity();
+    }
+
+    unsigned int Effects::begin(const std::string& name, Vector3 place, Quaternion turn, float scale, bool isLasting)
+    {
+        const Effect* pEffect = findEffect(name);
+        if (pEffect == nullptr)
         {
             TraceLog(LOG_WARNING, "EFFECTS: there's no effect called %s", name.c_str());
             return 0;
@@ -149,26 +222,58 @@ namespace engine
         }
         Source source;
         source.id = mNextId;
-        source.pEffect = &it->second;
+        source.pEffect = pEffect;
         source.place = place;
         source.last = place;
-        source.direction = length(direction) > 0.0f ? normalize(direction) : Vector3{ 0.0f, 1.0f, 0.0f };
+        source.turn = normalize(turn);
         source.scale = scale;
         source.isLasting = isLasting;
         source.floor = mFindFloor ? mFindFloor(place) : NO_FLOOR;
+        source.seed = pick({ 0.0f, 1.0f });
         mSources.push_back(source);
         mNextId++;
+        if (isLasting && pEffect->design.startsFull)
+        {
+            fill(mSources.back());
+        }
         return source.id;
     }
 
-    void Effects::play(const std::string& name, Vector3 place, Vector3 direction, float scale)
+    void Effects::fill(Source& source)
     {
-        begin(name, place, direction, scale, false);
+        constexpr float STEP = 0.1f; // Seconds
+        constexpr float LONGEST = 12.0f;
+        const std::size_t first = mParticles.size();
+        if (!CORE_ASSERT(source.isLasting && source.pEffect != nullptr))
+        {
+            return;
+        }
+        const int steps = (int)std::ceil(std::min(source.pEffect->design.getSeconds(), LONGEST) / STEP);
+        for (int step = 0; step < steps; step++)
+        {
+            for (std::size_t i = first; i < mParticles.size();)
+            {
+                if (moveParticle(mParticles[i], STEP))
+                {
+                    i++;
+                    continue;
+                }
+                mParticles[i] = mParticles.back();
+                mParticles.pop_back();
+            }
+            (void)feed(source, STEP);
+        }
+        CORE_ASSERT(mParticles.size() <= mMost);
+    }
+
+    EffectHandle Effects::play(const std::string& name, Vector3 place, Vector3 direction, float scale)
+    {
+        return { begin(name, place, turnTo(direction), scale, false) };
     }
 
     EffectHandle Effects::start(const std::string& name, Vector3 place, Vector3 direction, float scale)
     {
-        return { begin(name, place, direction, scale, true) };
+        return { begin(name, place, turnTo(direction), scale, true) };
     }
 
     void Effects::move(EffectHandle handle, Vector3 place)
@@ -184,9 +289,44 @@ namespace engine
         }
     }
 
+    void Effects::move(EffectHandle handle, Vector3 place, Vector3 direction)
+    {
+        CORE_ASSERT(std::isfinite(direction.x));
+        length(direction) > 0.0f ? moveTurned(handle, place, turnTo(direction)) : move(handle, place);
+    }
+
+    void Effects::moveTurned(EffectHandle handle, Vector3 place, Quaternion turn)
+    {
+        move(handle, place);
+        const auto it = std::find_if(mSources.begin(), mSources.end(), [handle](const Source& source) { return source.id == handle.id; });
+        if (it != mSources.end())
+        {
+            it->turn = normalize(turn);
+            CORE_ASSERT(std::isfinite(it->turn.x));
+        }
+    }
+
     void Effects::stop(EffectHandle handle)
     {
-        std::erase_if(mSources, [handle](const Source& source) { return source.id == handle.id; });
+        const auto it = std::find_if(mSources.begin(), mSources.end(), [handle](const Source& source) { return source.id == handle.id; });
+        if (it == mSources.end())
+        {
+            return;
+        }
+        CORE_ASSERT(it->pEffect != nullptr);
+        if (it->pEffect->design.light.strength <= 0.0f)
+        {
+            mSources.erase(it);
+            return;
+        }
+        it->stopped = std::max(it->stopped, 0.0f);
+    }
+
+    bool Effects::isOver(EffectHandle handle) const
+    {
+        const auto it = std::find_if(mSources.begin(), mSources.end(), [handle](const Source& source) { return source.id == handle.id; });
+        CORE_ASSERT(mSources.size() <= MOST_SOURCES);
+        return it == mSources.end() || it->stopped >= 0.0f;
     }
 
     void Effects::emit(const Source& source, const ParticleSettings& settings, float share)
@@ -197,22 +337,68 @@ namespace engine
         }
         CORE_ASSERT(source.scale > 0.0f);
         constexpr ParticleRange UNIT = { 0.0f, 1.0f };
+        const Quaternion turn = source.turn;
+        const Vector3 up = rotate(UP, turn);
+        const bool isUpright = settings.isUpright && (settings.place == ParticlePlace::RING || settings.place == ParticlePlace::DISC);
+        Vector3 from{};
+        const float around = pick(UNIT) * TURN;
+        switch (settings.place)
+        {
+        case ParticlePlace::BALL:
+            from = pickDirection(UP, 180.0f, pick(UNIT), pick(UNIT)) * (settings.radius * std::cbrt(pick(UNIT)));
+            break;
+        case ParticlePlace::RING:
+            from = Vector3{ std::cos(around), 0.0f, std::sin(around) } * settings.radius;
+            break;
+        case ParticlePlace::DISC:
+            from = Vector3{ std::cos(around), 0.0f, std::sin(around) } * (settings.radius * std::sqrt(pick(UNIT)));
+            break;
+        case ParticlePlace::BOX:
+            from = { settings.box.x * (pick(UNIT) - 0.5f), settings.box.y * (pick(UNIT) - 0.5f), settings.box.z * (pick(UNIT) - 0.5f) };
+            break;
+        }
+        const Vector3 away = rotate(isUpright ? Vector3{ from.x, from.z, 0.0f } : from, turn);
+        Vector3 way = up * (settings.way == ParticleWay::DOWN ? -1.0f : 1.0f);
+        if (settings.way == ParticleWay::OUT)
+        {
+            way = length(away) > 0.0001f ? normalize(away) : pickDirection(UP, 180.0f, pick(UNIT), pick(UNIT));
+        }
         Particle particle;
-        const float one = pick(UNIT);
-        const float two = pick(UNIT);
-        const Vector3 within = pickDirection({ 0.0f, 1.0f, 0.0f }, 180.0f, pick(UNIT), pick(UNIT));
-        const float out = settings.radius * source.scale * std::cbrt(pick(UNIT));
-        particle.place = lerp(source.last, source.place, share) + within * out;
-        particle.velocity = pickDirection(source.direction, settings.spread, one, two) * (pick(settings.speed) * source.scale);
+        particle.middle = lerp(source.last, source.place, settings.isCarried ? 1.0f : share) + rotate(settings.offset, turn) * source.scale;
+        particle.place = particle.middle + away * source.scale;
+        particle.axis = isUpright ? rotate(Vector3{ 0.0f, 0.0f, 1.0f }, turn) : up;
+        particle.velocity = pickDirection(way, settings.spread, pick(UNIT), pick(UNIT)) * (pick(settings.speed) * source.scale);
         particle.life = pick(settings.life);
         particle.size = pick(settings.size) * source.scale;
         particle.angle = settings.spin != 0.0f ? pick({ 0.0f, 360.0f }) : 0.0f;
         particle.spin = pick({ -std::abs(settings.spin), std::abs(settings.spin) });
         particle.seed = pick(UNIT);
         particle.floor = source.floor;
+        particle.source = source.id;
         particle.pSettings = &settings;
         CORE_ASSERT(particle.life > 0.0f);
         mParticles.push_back(particle);
+    }
+
+    void Effects::carry(const Source& source)
+    {
+        const std::vector<ParticleSettings>& layers = source.pEffect->design.layers;
+        const bool isAny = std::any_of(layers.begin(), layers.end(), [](const ParticleSettings& layer) { return layer.isCarried; });
+        const Vector3 by = source.place - source.last;
+        if (!isAny || !source.hasMoved)
+        {
+            return;
+        }
+        CORE_ASSERT(std::isfinite(by.x + by.y + by.z));
+        for (Particle& particle : mParticles)
+        {
+            if (particle.source == source.id && particle.pSettings->isCarried)
+            {
+                particle.place += by;
+                particle.middle += by;
+                particle.floor = source.floor;
+            }
+        }
     }
 
     bool Effects::feed(Source& source, float dt)
@@ -222,12 +408,19 @@ namespace engine
         {
             source.floor = mFindFloor(source.place);
         }
+        carry(source);
+        const EffectDesign& design = source.pEffect->design;
         const float before = source.age;
         source.age += dt;
-        bool isGoing = source.isLasting;
-        for (std::size_t i = 0; i < source.pEffect->layers.size(); i++)
+        source.stopped += source.stopped >= 0.0f ? dt : 0.0f;
+        bool isGoing = source.isLasting || (design.light.strength > 0.0f && source.age <= design.light.delay + design.light.seconds);
+        for (std::size_t i = 0; i < design.layers.size() && source.stopped < 0.0f; i++)
         {
-            const ParticleSettings& layer = source.pEffect->layers[i];
+            const ParticleSettings& layer = design.layers[i];
+            if (!layer.isShown)
+            {
+                continue;
+            }
             const bool isStarting = before <= layer.delay && source.age > layer.delay;
             for (int n = 0; n < layer.burst && isStarting; n++)
             {
@@ -242,11 +435,40 @@ namespace engine
                 emit(source, layer, ((float)n + 1.0f) / (float)count);
             }
             owed -= (float)count;
-            isGoing = isGoing || source.age <= layer.delay + (layer.rate > 0.0f ? layer.seconds : 0.0f);
+            const float rest = (layer.rate > 0.0f ? layer.seconds : 0.0f) + (layer.isCarried ? layer.life.high : 0.0f);
+            isGoing = isGoing || source.age <= layer.delay + rest;
         }
         source.last = source.place;
         source.hasMoved = false;
-        return isGoing;
+        return isGoing && source.stopped < DARKENING;
+    }
+
+    void Effects::addLights(std::vector<Light>& lights) const
+    {
+        constexpr float KINDLING = 0.25f; // Seconds one that goes on takes to be at its brightest
+        for (const Source& source : mSources)
+        {
+            const EffectLight& light = source.pEffect->design.light;
+            const float t = source.age - light.delay;
+            if (light.strength <= 0.0f || t <= 0.0f)
+            {
+                continue;
+            }
+            const float left = std::clamp(1.0f - t / light.seconds, 0.0f, 1.0f);
+            float shine = source.isLasting ? std::min(t / KINDLING, 1.0f) : left * left;
+            shine *= source.stopped >= 0.0f ? std::max(1.0f - source.stopped / DARKENING, 0.0f) : 1.0f;
+            const float at = mTime + source.seed * 100.0f;
+            const float wave = (std::sin(at * 11.0f) + std::sin(at * 17.3f + 1.0f) + std::sin(at * 29.1f + 2.0f)) / 6.0f + 0.5f;
+            shine *= 1.0f - light.flicker * wave * 0.6f;
+            CORE_ASSERT(shine >= 0.0f && shine <= 1.0f);
+            Light added;
+            added.position = source.place + rotate(UP, source.turn) * (light.height * source.scale);
+            added.color = light.color;
+            added.intensity = light.strength * shine * source.scale * source.scale;
+            added.range = light.reach * source.scale;
+            lights.push_back(added);
+        }
+        CORE_ASSERT(mSources.size() <= MOST_SOURCES);
     }
 
     bool Effects::moveParticle(Particle& particle, float dt) const
@@ -258,6 +480,12 @@ namespace engine
             return false;
         }
         particle.velocity.y += settings.lift * dt;
+        const Vector3 inwards = particle.middle - particle.place;
+        const float away = length(inwards);
+        if (settings.pull != 0.0f && away > 0.02f)
+        {
+            particle.velocity += inwards * (settings.pull * dt / away);
+        }
         particle.velocity *= std::exp(-settings.drag * dt);
         particle.angle += particle.spin * dt;
         Vector3 travel = particle.velocity * dt;
@@ -266,6 +494,10 @@ namespace engine
             const float t = mTime * 2.0f + particle.seed * 50.0f;
             travel += Vector3{ std::sin(t * 1.3f + particle.place.y * 2.0f), std::sin(t * 0.9f) * 0.4f, std::cos(t + particle.place.y * 2.3f) } *
                       (settings.swirl * dt);
+        }
+        if (settings.orbit != 0.0f)
+        {
+            travel += rotate(inwards * -1.0f, fromAxisAngle(particle.axis, toRadians(settings.orbit * dt))) + inwards;
         }
         if (mpWind != nullptr && settings.wind > 0.0f)
         {
@@ -291,6 +523,7 @@ namespace engine
         for (Particle& particle : mParticles)
         {
             particle.place -= by;
+            particle.middle -= by;
             particle.floor -= by.y;
         }
         for (Source& source : mSources)
@@ -309,6 +542,7 @@ namespace engine
             return;
         }
         mTime += dt;
+        readEdited();
         // The last one takes the place of any that's over
         for (std::size_t i = 0; i < mParticles.size();)
         {
@@ -322,121 +556,5 @@ namespace engine
         }
         std::erase_if(mSources, [this, dt](Source& source) { return !feed(source, dt); });
         CORE_ASSERT(mParticles.size() <= mMost);
-    }
-
-    Color Effects::findColor(const Particle& particle, float nearness) const
-    {
-        const ParticleSettings& settings = *particle.pSettings;
-        const float t = std::clamp(particle.age / particle.life, 0.0f, 1.0f);
-        const Color color = t < 0.5f ? mixColors(settings.colors[0], settings.colors[1], t * 2.0f)
-                                     : mixColors(settings.colors[1], settings.colors[2], t * 2.0f - 1.0f);
-        float solid = (float)color.a / 255.0f * nearness;
-        solid *= settings.fadeIn > 0.0f ? std::min(t / settings.fadeIn, 1.0f) : 1.0f;
-        solid *= settings.fadeOut > 0.0f ? std::min((1.0f - t) / settings.fadeOut, 1.0f) : 1.0f;
-        CORE_ASSERT(solid >= 0.0f && solid <= 1.0f);
-        const auto part = [&settings, solid](unsigned char value, unsigned char light)
-        { return (unsigned char)((float)value * lerp(1.0f, (float)light / 255.0f, settings.shade) * solid); };
-        // With nothing of its own to hide what's behind, a colour is added to it like light
-        const unsigned char cover = settings.isGlowing ? (unsigned char)0 : (unsigned char)(solid * 255.0f);
-        return { part(color.r, mSurroundings.r), part(color.g, mSurroundings.g), part(color.b, mSurroundings.b), cover };
-    }
-
-    Color Effects::fadeColor(Color color, Vector3 place, Vector3 eye) const
-    {
-        const float clearness = mFog.getClearness(eye, place);
-        const Vector3 ahead = mFog.getColor(eye, place, mSunDirection);
-        const float solid = (float)color.a / 255.0f;
-        CORE_ASSERT(clearness >= 0.0f && clearness <= 1.0f);
-        CORE_ASSERT(ahead.x >= 0.0f && ahead.y >= 0.0f && ahead.z >= 0.0f);
-        // Colours are dimmed by how solid they are already, so that comes off first and goes back on after
-        const auto part = [clearness, solid](unsigned char shown, float fog)
-        {
-            const float whole = solid > 0.0f ? solid : 1.0f;
-            const float light = std::pow((float)shown / 255.0f / whole, 2.2f) * clearness + (solid > 0.0f ? fog * (1.0f - clearness) : 0.0f);
-            return (unsigned char)(std::pow(std::clamp(light, 0.0f, 1.0f), 1.0f / 2.2f) * whole * 255.0f);
-        };
-        return { part(color.r, ahead.x), part(color.g, ahead.y), part(color.b, ahead.z), color.a };
-    }
-
-    void Effects::drawParticle(const View& view, const Particle& particle, float distance) const
-    {
-        const ParticleSettings& settings = *particle.pSettings;
-        CORE_ASSERT(distance > 0.0f);
-        const Vector3 forward = (view.head - particle.place) / length(view.head - particle.place);
-        const bool isOverhead = std::abs(forward.y) > 0.99f;
-        const Vector3 level = isOverhead ? Vector3{ view.view.m0, view.view.m4, view.view.m8 } : Vector3{ forward.z, 0.0f, -forward.x };
-        Vector3 up = normalize(cross(forward, level));
-        Vector3 right = cross(up, forward);
-
-        const float half = particle.size * lerp(1.0f, settings.grow, particle.age / particle.life) / 2.0f;
-        float halfLong = half;
-        if (settings.stretch > 0.0f)
-        {
-            // Along the way it's going, as far as that can be seen from here
-            const Vector3 seen = particle.velocity - forward * dot(particle.velocity, forward);
-            const float speed = length(seen);
-            if (speed > 0.01f)
-            {
-                right = seen / speed;
-                up = cross(forward, right);
-                halfLong += speed * settings.stretch / 2.0f;
-            }
-        }
-        else if (particle.angle != 0.0f)
-        {
-            const float angle = toRadians(particle.angle);
-            const Vector3 turned = right * std::cos(angle) + up * std::sin(angle);
-            up = up * std::cos(angle) - right * std::sin(angle);
-            right = turned;
-        }
-
-        const auto own = mPictures.find(settings.picture);
-        const bool isOwn = own != mPictures.end();
-        const Rectangle part = isOwn ? Rectangle{ 0.0f, 0.0f, 1.0f, 1.0f } : findUsualPicture(settings.picture, particle.seed);
-        rlSetTexture(isOwn ? own->second.getHandle().id : mUsual.getHandle().id);
-        const Color clear = findColor(particle, std::clamp((distance - TOO_NEAR) / (NEAR - TOO_NEAR), 0.0f, 1.0f));
-        const Color color = mFog.visibility > 0.0f ? fadeColor(clear, particle.place, view.head) : clear;
-        rlColor4ub(color.r, color.g, color.b, color.a);
-        for (const Vector2 corner : { Vector2{ -1.0f, 1.0f }, Vector2{ -1.0f, -1.0f }, Vector2{ 1.0f, -1.0f }, Vector2{ 1.0f, 1.0f } })
-        {
-            const Vector3 place = particle.place + right * (corner.x * halfLong) + up * (corner.y * half);
-            rlTexCoord2f(part.x + part.width * (corner.x + 1.0f) / 2.0f, part.y + part.height * (1.0f - corner.y) / 2.0f);
-            rlVertex3f(place.x, place.y, place.z);
-        }
-    }
-
-    void Effects::draw(const View& view)
-    {
-        const CostPart part("Effects");
-        if (mParticles.empty() || !CORE_ASSERT(mUsual.isLoaded()))
-        {
-            return;
-        }
-        // Furthest first, so nearer ones cover them
-        mOrder.clear();
-        for (std::size_t i = 0; i < mParticles.size(); i++)
-        {
-            const float away = distance(view.head, mParticles[i].place);
-            if (away > TOO_NEAR)
-            {
-                mOrder.push_back({ away, i });
-            }
-        }
-        std::sort(mOrder.begin(), mOrder.end(), [](const Place& a, const Place& b) { return a.distance > b.distance; });
-        CORE_ASSERT(mOrder.size() <= mParticles.size());
-
-        setBlend(Blend::PREMULTIPLIED);
-        setDepthWrite(false);
-        setBothSides(true);
-        rlBegin(RL_QUADS);
-        for (const Place& place : mOrder)
-        {
-            drawParticle(view, mParticles[place.particle], place.distance);
-        }
-        rlEnd();
-        rlSetTexture(0);
-        setBothSides(false);
-        setDepthWrite(true);
-        setBlend(Blend::NORMAL);
     }
 }

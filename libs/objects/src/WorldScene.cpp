@@ -14,6 +14,7 @@
 #include "objects/Camera.h"
 #include "objects/Character.h"
 #include "objects/GlobalScene.h"
+#include "objects/Wind.h"
 
 namespace objects
 {
@@ -22,18 +23,6 @@ namespace objects
         constexpr float ABOVE = 0.2f; // Metres over a place that its ground is looked for from
         constexpr float DEEPEST = 30.0f;
         constexpr float NOWHERE = -1.0e9f;
-
-        // What white smoke looks like in it
-        engine::Color findAround(const engine::Lighting& lighting)
-        {
-            const engine::SunLight& sun = lighting.sun;
-            const float height = std::clamp(normalize(sun.direction).y * 4.0f, 0.0f, 1.0f);
-            const engine::Vector3 shine = { (float)sun.color.r / 255.0f, (float)sun.color.g / 255.0f, (float)sun.color.b / 255.0f };
-            const engine::Vector3 light = lighting.surroundings.level * lighting.ambient + shine * (sun.intensity * height * 0.4f);
-            const auto show = [](float amount) { return (unsigned char)std::lround(std::sqrt(std::clamp(amount, 0.0f, 1.0f)) * 255.0f); };
-            CORE_ASSERT(std::isfinite(light.x + light.y + light.z));
-            return { show(light.x), show(light.y), show(light.z), 255 };
-        }
     }
 
     WorldScene::WorldScene(std::string file, const core::Config& settings) : mFile(std::move(file)), mSettings(settings)
@@ -102,6 +91,7 @@ namespace objects
         mIsFresh = false;
         const engine::Scene* pGlobal = getScenes().getGlobal();
         mWorld.setGlobal(pGlobal != nullptr ? getScenes().getGlobal()->getWorld() : nullptr);
+        followWind();
         mWorld.start();
         CORE_ASSERT(mWorld.isPlaying());
     }
@@ -131,12 +121,25 @@ namespace objects
         }
         if (!mWorld.isPaused())
         {
+            followWind();
             mEffects.update((float)frameDt);
         }
         if (mpSounds != nullptr)
         {
             mpSounds->update((float)frameDt);
         }
+    }
+
+    void WorldScene::followWind()
+    {
+        const Wind* pWind = mWorld.findComponent<Wind>();
+        const bool isBlowing = pWind != nullptr && pWind->getObject().isActive();
+        if (isBlowing)
+        {
+            mWind = pWind->get();
+        }
+        mEffects.setWind(isBlowing ? &mWind : nullptr);
+        CORE_ASSERT(mWind.speed >= 0.0f);
     }
 
     float WorldScene::findFloor(engine::Vector3 place) const
@@ -152,28 +155,19 @@ namespace objects
         return hit.isHit() ? (float)hit.point.y : NOWHERE;
     }
 
-    void WorldScene::drawEffects()
-    {
-        const engine::Lighting& lighting = mView.getLighting();
-        CORE_ASSERT(!lighting.isCasting());
-        mEffects.setSurroundings(findAround(lighting));
-        mEffects.setFog(lighting.fog, lighting.sun.direction);
-        mEffects.draw(getView());
-    }
-
     void WorldScene::onRenderOffscreen()
     {
         if (const Camera* pCamera = mWorld.findComponent<Camera>())
         {
             pCamera->aim(getCamera()); // Again, as the game has set how wide it sees since
         }
-        mView.prepare(mWorld, { getQuality(), getMainView(), getWholeView(), getDrawnViews() });
+        mView.prepare(mWorld, { .quality = getQuality(), .main = getMainView(), .whole = getWholeView(), .drawn = getDrawnViews(), .pEffects = &mEffects });
     }
 
     void WorldScene::onDraw3D()
     {
         mView.draw(mWorld, getView());
-        drawEffects();
+        mView.draw(mEffects, getView());
     }
 
     void WorldScene::onDraw2D()

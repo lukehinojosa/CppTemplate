@@ -22,12 +22,13 @@ namespace editor
             FileIcon icon;
         };
 
-        constexpr std::array<Sort, 9> SORTS = { {
+        constexpr std::array<Sort, 10> SORTS = { {
             { ".prefab", { ICON_FA_CUBE, IM_COL32(120, 175, 245, 255) } },
             { ".scene", { ICON_FA_MOUNTAIN_SUN, IM_COL32(230, 230, 235, 255) } },
             { ".glb .obj .gltf .fbx .blend", { ICON_FA_CUBES, IM_COL32(200, 205, 212, 255) } },
             { ".png .jpg .jpeg .bmp .gif .qoi .tga .psd .dds .hdr .aseprite .ase", { ICON_FA_IMAGE, IM_COL32(150, 205, 150, 255) } },
             { ".wav .ogg .mp3 .qoa .mid .midi", { ICON_FA_MUSIC, IM_COL32(240, 185, 95, 255) } },
+            { ".effect", { ICON_FA_FIRE, IM_COL32(245, 140, 80, 255) } },
             { ".ttf .otf", { ICON_FA_FONT, IM_COL32(210, 170, 225, 255) } },
             { ".cpp .h .hlsl .hlsli .glsl .cmake .py", { ICON_FA_FILE_CODE, IM_COL32(140, 200, 215, 255) } },
             { ".txt .md .json .yaml .yml .csv .project", { ICON_FA_FILE_LINES, IM_COL32(190, 192, 196, 255) } },
@@ -46,7 +47,7 @@ namespace editor
 
     const char* getObjectIcon(const objects::GameObject& object)
     {
-        constexpr std::array<std::pair<const char*, const char*>, 21> ICONS = { { { "Canvas", ICON_FA_DISPLAY }, { "Panel", ICON_FA_TABLE_COLUMNS }, { "Text", ICON_FA_FONT }, { "Picture", ICON_FA_IMAGE }, { "Bar", ICON_FA_BATTERY_HALF }, { "Space", ICON_FA_ARROWS_LEFT_RIGHT }, { "Button", ICON_FA_ARROW_POINTER }, { "Slider", ICON_FA_SLIDERS }, { "Switch", ICON_FA_TOGGLE_ON }, { "Picker", ICON_FA_LIST }, { "TextBox", ICON_FA_KEYBOARD }, { "Theme", ICON_FA_PALETTE }, { "Language", ICON_FA_LANGUAGE }, { "Canvases", ICON_FA_DISPLAY }, { "Camera", ICON_FA_VIDEO }, { "Light", ICON_FA_LIGHTBULB }, { "Sky", ICON_FA_CLOUD }, { "Sound", ICON_FA_VOLUME_HIGH }, { "Model", ICON_FA_CUBES }, { "Shape", ICON_FA_CUBE }, { "Sprite", ICON_FA_IMAGE } } };
+        constexpr std::array<std::pair<const char*, const char*>, 23> ICONS = { { { "Canvas", ICON_FA_DISPLAY }, { "Panel", ICON_FA_TABLE_COLUMNS }, { "Text", ICON_FA_FONT }, { "Picture", ICON_FA_IMAGE }, { "Bar", ICON_FA_BATTERY_HALF }, { "Space", ICON_FA_ARROWS_LEFT_RIGHT }, { "Button", ICON_FA_ARROW_POINTER }, { "Slider", ICON_FA_SLIDERS }, { "Switch", ICON_FA_TOGGLE_ON }, { "Picker", ICON_FA_LIST }, { "TextBox", ICON_FA_KEYBOARD }, { "Theme", ICON_FA_PALETTE }, { "Language", ICON_FA_LANGUAGE }, { "Canvases", ICON_FA_DISPLAY }, { "Camera", ICON_FA_VIDEO }, { "Light", ICON_FA_LIGHTBULB }, { "Sky", ICON_FA_CLOUD }, { "Sound", ICON_FA_VOLUME_HIGH }, { "Effect", ICON_FA_FIRE }, { "Wind", ICON_FA_WIND }, { "Model", ICON_FA_CUBES }, { "Shape", ICON_FA_CUBE }, { "Sprite", ICON_FA_IMAGE } } };
         for (const std::pair<const char*, const char*>& icon : ICONS)
         {
             CORE_ASSERT(icon.second != nullptr);

@@ -31,6 +31,13 @@ namespace editor
         constexpr float NAMES = 60.0f; // How wide the short ones are, so that what's said of them lines up
         constexpr ImVec4 CHOSEN = { 0.20f, 0.42f, 0.74f, 1.0f };
 
+        // What a file that's dropped on a card is for
+        Part findPartOf(const std::string& file)
+        {
+            CORE_ASSERT(!file.empty());
+            return engine::EffectDesign::isOne(file) ? Part::EFFECTS : FileFacts::findSort(file) == FileFacts::Sort::SOUND ? Part::SOUNDS : Part::LOOKS;
+        }
+
         // Whether a button with that on it still fits on this line, which it's put on then
         void goOn(const char* pNext)
         {
@@ -86,8 +93,7 @@ namespace editor
         CORE_ASSERT(!files.empty());
         for (const std::string& file : pThing != nullptr ? files : std::vector<std::string>())
         {
-            const bool isSound = FileFacts::findSort(file) == FileFacts::Sort::SOUND;
-            add({ .part = isSound ? Part::SOUNDS : Part::LOOKS }, file);
+            add({ .part = findPartOf(file) }, file);
         }
         return pThing != nullptr;
     }
@@ -272,19 +278,10 @@ namespace editor
         CORE_ASSERT(isAny == (state != Thing::State::NONE));
     }
 
-    void CardWindow::drawLine(const Thing& thing, const ThingLine& line)
+    void CardWindow::drawFileButton(const ThingLine& line)
     {
-        CORE_ASSERT(!thing.path.empty());
-        const bool canHear = line.part == Part::SOUNDS && !line.file.empty();
-        const bool isMoment = line.part == Part::SOUNDS || line.part == Part::EFFECTS;
-        const bool canDrop = !line.component.isNone() && line.part != Part::CONTROLS && line.part != Part::LOOKS;
         CORE_ASSERT(!line.name.empty());
-        if (line.part == Part::BEHAVIOURS && !thing.isFile())
-        {
-            drawBehaviour(thing, line);
-            return;
-        }
-        if (canHear)
+        if (line.part == Part::SOUNDS && !line.file.empty())
         {
             if (ImGui::SmallButton(ICON_FA_VOLUME_HIGH))
             {
@@ -293,6 +290,30 @@ namespace editor
             ImGui::SetItemTooltip("Hear it");
             ImGui::SameLine();
         }
+        if (line.part == Part::EFFECTS && !line.file.empty())
+        {
+            if (ImGui::SmallButton(ICON_FA_PENCIL))
+            {
+                useLater("effect open", { { "path", line.file } });
+            }
+            ImGui::SetItemTooltip("Change it in the Effect Editor");
+            ImGui::SameLine();
+        }
+        CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
+    }
+
+    void CardWindow::drawLine(const Thing& thing, const ThingLine& line)
+    {
+        CORE_ASSERT(!thing.path.empty());
+        const bool isMoment = line.part == Part::SOUNDS || line.part == Part::EFFECTS;
+        const bool canDrop = !line.component.isNone() && line.part != Part::CONTROLS && line.part != Part::LOOKS;
+        CORE_ASSERT(!line.name.empty());
+        if (line.part == Part::BEHAVIOURS && !thing.isFile())
+        {
+            drawBehaviour(thing, line);
+            return;
+        }
+        drawFileButton(line);
         ImGui::AlignTextToFramePadding();
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextUnformatted(line.name.c_str());
@@ -515,7 +536,7 @@ namespace editor
         for (const std::string& path : pPayload != nullptr ? readDraggedAssets(*pPayload) : std::vector<std::string>())
         {
             Picking fitting = picking;
-            const Part part = FileFacts::findSort(path) == FileFacts::Sort::SOUND ? Part::SOUNDS : Part::LOOKS;
+            const Part part = findPartOf(path);
             fitting = part == picking.part || (part == Part::LOOKS && picking.part == Part::MOVES) ? fitting : Picking{ .part = part };
             add(fitting, path);
         }
@@ -582,10 +603,16 @@ namespace editor
         }
         if (part == Part::EFFECTS)
         {
-            options = listFromSettings("effects");
-            for (const char* pName : { "dust", "smoke", "sparks", "fire", "explosion", "pickup" })
+            for (const ProjectFiles::Entry& entry : getEditor().getFiles().getAll())
             {
-                options.push_back({ pName, startLarge(pName) });
+                const bool isOne = !entry.isFolder && ProjectFiles::isAsset(entry.path) && engine::EffectDesign::isOne(entry.path);
+                isOne ? options.push_back({ entry.path, EffectFiles::getName(entry.path), entry.path }) : void();
+            }
+            const std::vector<Option> others = listFromSettings("effects");
+            options.insert(options.end(), others.begin(), others.end());
+            for (const std::string& name : engine::listUsualEffects())
+            {
+                options.push_back({ .what = name, .label = startLarge(name), .heading = "Always there" });
             }
         }
         if (part == Part::BODY)
@@ -646,6 +673,11 @@ namespace editor
         std::string chosen;
         std::string heading;
         bool isAny = false;
+        if (mPicking.part == Part::EFFECTS && ImGui::Selectable(ICON_FA_FIRE "  Make a new one..."))
+        {
+            const Thing* pThing = getEditor().getLibrary().find(mPath);
+            useLater("effect start", { { "name", pThing != nullptr ? pThing->name + " Effect" : std::string() }, { "for", mPath } });
+        }
         for (const Option& option : mOptions)
         {
             if (!hasText(option.label, mSearch) && !(option.isHelpShown && hasText(option.help, mSearch)))

@@ -36,7 +36,7 @@ namespace editor
             const char* pStyle = nullptr; // For what's on a canvas, when it isn't the usual
         };
 
-        constexpr std::array<Kind, 26> KINDS = { {
+        constexpr std::array<Kind, 28> KINDS = { {
             { "Empty" },
             { "Box", "Shape" },
             { "Ball", "Shape", "form", "ball" },
@@ -49,6 +49,8 @@ namespace editor
             { "Sky", "Sky" },
             { "Camera", "Camera" },
             { "Sound", "Sound" },
+            { "Effect", "Effect" },
+            { "Wind", "Wind" },
             { "Canvas", "Canvas" },
             { "Panel", "Panel" },
             { "Row", "Panel", "flow", "row", "plain" },
@@ -64,9 +66,9 @@ namespace editor
             { "Theme", "Theme" },
             { "Language", "Language" },
         } };
-        constexpr std::size_t FIRST_UI = 12; // These have a menu of their own
-        constexpr std::size_t FIRST_ELEMENT = 13;
-        constexpr std::size_t LAST_ELEMENT = 23;
+        constexpr std::size_t FIRST_UI = 14; // These have a menu of their own
+        constexpr std::size_t FIRST_ELEMENT = 15;
+        constexpr std::size_t LAST_ELEMENT = 25;
     }
 
     HierarchyWindow::HierarchyWindow() : Window("Hierarchy", "Hierarchy", "Everything in the scene that's open, by name.")

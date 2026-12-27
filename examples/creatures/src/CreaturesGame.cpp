@@ -1,6 +1,7 @@
 #include "CreaturesGame.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 
@@ -108,7 +109,7 @@ void CreaturesGame::addDust()
     puff.life = { 0.35f, 0.9f };
     puff.speed = { 0.3f, 1.4f };
     puff.size = { 0.1f, 0.22f };
-    puff.grow = 3.0f;
+    puff.sizes = engine::growTo(3.0f);
     puff.spread = 35.0f;
     puff.radius = 0.04f;
     puff.lift = 0.3f;
@@ -116,7 +117,7 @@ void CreaturesGame::addDust()
     puff.spin = 60.0f;
     puff.shade = 0.5f;
     puff.fadeOut = 0.8f;
-    puff.colors = { engine::Color{ 190, 174, 140, 90 }, engine::Color{ 190, 176, 146, 60 }, engine::Color{ 190, 178, 152, 0 } };
+    puff.colors = engine::spreadColors(std::array{ engine::Color{ 190, 174, 140, 90 }, engine::Color{ 190, 176, 146, 60 }, engine::Color{ 190, 178, 152, 0 } });
     mEffects.load();
     mEffects.addEffect("scrape", { puff });
     CORE_ASSERT(mEffects.hasEffect("scrape"));

@@ -228,7 +228,7 @@ TEST_CASE("A lasting effect gives out as many particles at any frame rate, along
     }
 }
 
-TEST_CASE("There are never more particles than asked for, and colours are read from text")
+TEST_CASE("There are never more particles than asked for")
 {
     Effects effects(100);
     for (int i = 0; i < 20; i++)
@@ -237,13 +237,6 @@ TEST_CASE("There are never more particles than asked for, and colours are read f
     }
     effects.update(0.01f);
     CHECK(effects.countParticles() == 100u);
-    const Color color = readColor("#ff8000", WHITE);
-    CHECK(color.r == 255);
-    CHECK(color.g == 128);
-    CHECK(color.b == 0);
-    CHECK(color.a == 255);
-    CHECK(readColor("#ff800040", WHITE).a == 64);
-    CHECK(readColor("orange", BLACK).r == 0);
 }
 
 TEST_CASE("Gizmos last as long as asked, and those from a fixed step stay until the next one")

@@ -82,6 +82,7 @@ namespace editor
     SceneWindow::~SceneWindow()
     {
         mRenderer.unload();
+        mEffects.unload();
     }
 
     void SceneWindow::onSave(core::Data& data) const
@@ -163,6 +164,7 @@ namespace editor
             mCamera.show2D({ middle.x, middle.y, 0.0f }, pCamera->height * 1.25f);
         }
         mDrawn = {};
+        mEffects.clear();
     }
 
     void SceneWindow::onUpdate(float dt)
@@ -191,9 +193,10 @@ namespace editor
         const int files = getEditor().getHost().countReloads() + getEditor().getFiles().getVersion();
         const bool isPainting = getEditor().getPainter().isOn(); // An outline would be in the way of it
         Drawn wanted = { pWorld, pWorld->getVersion() + globalVersion, files, mArea.width, mArea.height, mHasGrid, mPart, isPainting ? Edits::Ids() : chosen.getChosen() };
+        playEffects(*pWorld, edits, std::min(dt, 0.1f));
         const engine::Camera3D camera = mCamera.get();
         const bool hasMoved = distance(camera.position, mShown.position) + distance(camera.target, mShown.target) > 0.0f || camera.fovy != mShown.fovy || camera.projection != mShown.projection;
-        if (isMoving || isLive || hasMoved || wanted != mDrawn)
+        if (isMoving || isLive || hasMoved || mHasEffects || wanted != mDrawn)
         {
             mFramesDue = SceneRenderer::FRAMES_TO_SETTLE;
         }
@@ -206,6 +209,23 @@ namespace editor
             mDrawn = std::move(wanted);
             render(*pWorld, chosen);
         }
+    }
+
+    void SceneWindow::playEffects(const objects::World& world, const Edits& edits, float dt)
+    {
+        const std::vector<std::string>& files = getEditor().getSettings().getFiles();
+        const bool isPlaying = getEditor().getPlayer().isPlaying(); // The game shows its own
+        CORE_ASSERT(dt >= 0.0f);
+        if (isPlaying)
+        {
+            mHasEffects ? mEffects.clear() : void();
+            mHasEffects = false;
+            return;
+        }
+        files.empty() ? void() : mEffects.setSettings(getEditor().getFiles().getFolder() + "/config/" + files.front(), getEditor().getFiles().getVersion());
+        const bool hadSome = mHasEffects;
+        mHasEffects = mEffects.update(world, edits, edits.getChosen(), dt);
+        mFramesDue = hadSome && !mHasEffects ? SceneRenderer::FRAMES_TO_SETTLE : mFramesDue; // Without them again
     }
 
     void SceneWindow::render(const objects::World& world, const Edits& edits)
@@ -227,6 +247,7 @@ namespace editor
                 shot.outlined.push_back(pObject);
             }
         }
+        shot.pEffects = mHasEffects ? &mEffects.get() : nullptr;
         mShown = shot.camera;
         if (!engine::isWindowOpen()) // In a test
         {

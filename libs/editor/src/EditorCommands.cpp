@@ -190,6 +190,7 @@ namespace editor
         addStageCommands();
         addLibraryCommands();
         addDrawingCommands();
+        addEffectCommands();
         addTileCommands();
         CORE_ASSERT(mCommands.find("play start") != nullptr);
         CORE_ASSERT(mCommands.find("play step") != nullptr);

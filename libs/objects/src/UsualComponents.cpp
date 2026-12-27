@@ -39,6 +39,7 @@
 #include "objects/Tiles.h"
 #include "objects/Value.h"
 #include "objects/Walker.h"
+#include "objects/Wind.h"
 #include "objects/World.h"
 
 namespace objects
@@ -62,7 +63,7 @@ namespace objects
 
     std::vector<ComponentType> makeUsualTypes()
     {
-        return { makeType<Shape>(), makeType<Model>(), makeType<Sprite>(), makeType<Tiles>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Camera>(), makeType<Body>(), makeType<Character>(), makeType<Walker>(), makeType<Sound>(), makeType<Effect>(), makeType<Value>(), makeType<Link>(),
+        return { makeType<Shape>(), makeType<Model>(), makeType<Sprite>(), makeType<Tiles>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Wind>(), makeType<Camera>(), makeType<Body>(), makeType<Character>(), makeType<Walker>(), makeType<Sound>(), makeType<Effect>(), makeType<Value>(), makeType<Link>(),
                  makeType<Canvas>(), makeType<Panel>(), makeType<Text>(), makeType<Picture>(), makeType<Bar>(), makeType<Space>(), makeType<Button>(), makeType<Slider>(), makeType<Switch>(), makeType<Picker>(), makeType<TextBox>(),
                  makeType<Theme>(), makeType<Language>(), makeType<Canvases>(), makeType<StandIn>(), makeType<InHand>(), makeType<LookRound>(),
                  makeType<Door>(), makeType<Pickup>(), makeType<Health>(), makeType<Harm>(), makeType<Patrol>(), makeType<Talker>(), makeType<Goal>(), makeType<Checkpoint>(), makeType<Mover>(), makeType<Spinner>() };
@@ -215,6 +216,27 @@ namespace objects
         {
             mSky.draw(*drawing.pView, drawing.lighting);
         }
+    }
+
+    void Wind::visit(Properties& values)
+    {
+        values("speed", speed, { .help = "It blows the way its object faces. 2 stirs leaves, 6 moves branches, 12 whole trees and 20 is a gale.", .unit = "m/s", .least = 0.0, .most = 80.0 });
+        values("gusts", gusts, { .help = "How much it comes and goes, where 0 is steady", .least = 0.0, .most = 1.0 });
+    }
+
+    void Wind::follow()
+    {
+        mWind.direction = getObject().getForward();
+        mWind.speed = speed;
+        mWind.gusts = gusts;
+        CORE_ASSERT(std::isfinite(mWind.direction.x + mWind.direction.y + mWind.direction.z));
+    }
+
+    void Wind::onUpdate(float dt)
+    {
+        CORE_ASSERT(dt >= 0.0f);
+        follow();
+        mWind.update(dt);
     }
 
     void Value::visit(Properties& values)

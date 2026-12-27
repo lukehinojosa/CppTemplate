@@ -54,6 +54,7 @@ namespace editor
             std::int64_t stamp = 0;
             engine::Image image;
             std::unique_ptr<objects::World> pWorld; // While it's drawn
+            std::unique_ptr<engine::Effects> pEffects; // When it's one of those, with nothing else in the world
             engine::Camera3D camera{};
             int framesLeft = 0;
             bool isRead = false; // From the folder
@@ -64,6 +65,8 @@ namespace editor
         std::string findKept(const std::string& path, std::int64_t stamp) const;
         void start(const ProjectFiles& files, const std::string& path, std::int64_t stamp);
         [[nodiscard]] bool fillWorld(const std::string& path);
+        // An effect as it is when there's the most of it
+        [[nodiscard]] bool playEffect(const std::string& path);
         void drawOn();
         // In the background, along with any for the same file from before
         void save();

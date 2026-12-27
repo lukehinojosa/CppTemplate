@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <utility>
 
 #include <core/Assert.h>
@@ -69,7 +70,9 @@ namespace editor
         const std::string lost = pCommand != nullptr ? findLosses(*pCommand, order.given) : std::string();
         if (!lost.empty())
         {
-            mListener.answer(request.id, Listener::FAILED, lost + ". Save them with " + (mDrawings.listUnsaved().empty() ? "\"scene save\"" : isAllSaved() ? "\"drawing save --all\"" : "\"scene save\" and \"drawing save --all\"") + ", or give them up with --discard");
+            const std::string commands = std::string(isAllSaved() ? "" : " and \"scene save\"") + (mDrawings.listUnsaved().empty() ? "" : " and \"drawing save --all\"") + (mEffects.listUnsaved().empty() ? "" : " and \"effect save --all\"");
+            constexpr std::size_t FIRST = 5; // Past the first "and"
+            mListener.answer(request.id, Listener::FAILED, lost + ". Save them with " + commands.substr(std::min(FIRST, commands.size())) + ", or give them up with --discard");
             return;
         }
         const core::Result<core::Data> result = mCommands.run(order.command, order.given);

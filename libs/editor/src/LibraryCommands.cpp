@@ -355,7 +355,7 @@ namespace editor
         {
             return Outcome::failure(path + " is no longer there");
         }
-        const bool isArt = mFiles.find(what) != nullptr && FileFacts::findSort(what) != FileFacts::Sort::SOUND;
+        const bool isArt = mFiles.find(what) != nullptr && FileFacts::findSort(what) != FileFacts::Sort::SOUND && !engine::EffectDesign::isOne(what);
         const bool isReady = !isArt || (mImporter.isKnown(what) && !mImporter.isBusy(what));
         if (!isReady || (started.has("at") && !pThing->isWhole)) // Marks need its moves
         {

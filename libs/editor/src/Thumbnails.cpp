@@ -10,6 +10,7 @@
 #include <engine/Tools.h>
 #include <objects/Camera.h>
 
+#include "EffectPreview.h"
 #include "Files.h"
 #include "SceneWindow.h"
 #include "editor/Edits.h"
@@ -100,7 +101,7 @@ namespace editor
             {
                 stamp = stamp != 0 ? std::max(stamp, pEntry->time) : pEntry->time;
             }
-            const std::string text = pEntry != nullptr && hasEnding(needed[i], OBJECTS) ? readWhole(files.getFolder() + "/" + needed[i]) : std::string();
+            const std::string text = pEntry != nullptr && (hasEnding(needed[i], OBJECTS) || engine::EffectDesign::isOne(needed[i])) ? readWhole(files.getFolder() + "/" + needed[i]) : std::string();
             std::size_t at = text.find(START);
             // Bounded: by how long the text is
             while (at != std::string::npos)
@@ -129,7 +130,7 @@ namespace editor
     const engine::Texture* Thumbnails::find(const ProjectFiles& files, const std::string& path)
     {
         CORE_ASSERT(!path.empty());
-        if (!hasEnding(path, PICTURES) && !hasEnding(path, MODELS) && !hasEnding(path, OBJECTS))
+        if (!hasEnding(path, PICTURES) && !hasEnding(path, MODELS) && !hasEnding(path, OBJECTS) && !engine::EffectDesign::isOne(path))
         {
             return nullptr;
         }
@@ -212,12 +213,13 @@ namespace editor
             return;
         }
         mpMaking->pWorld = std::make_unique<objects::World>();
-        if (!fillWorld(path))
+        const bool isEffect = engine::EffectDesign::isOne(path);
+        if (isEffect ? !playEffect(source) : !fillWorld(path))
         {
             mpMaking->pWorld.reset();
             return;
         }
-        mpMaking->camera = findCamera(*mpMaking->pWorld, path.ends_with(".scene"));
+        mpMaking->camera = isEffect ? mpMaking->camera : findCamera(*mpMaking->pWorld, path.ends_with(".scene"));
         mpMaking->framesLeft = SceneRenderer::SMALL_FRAMES;
     }
 
@@ -237,6 +239,38 @@ namespace editor
         return isAdded;
     }
 
+    bool Thumbnails::playEffect(const std::string& path)
+    {
+        constexpr float STEP = 1.0f / 60.0f;
+        constexpr const char* NAME = "shown";
+        const core::Result<engine::EffectDesign> read = engine::EffectDesign::load(path);
+        CORE_ASSERT(mpMaking != nullptr);
+        if (!read.isOk() || read.getValue().layers.empty())
+        {
+            return false;
+        }
+        const engine::EffectDesign design = makeSample(read.getValue());
+        const bool isLasting = design.isForLasting();
+        const EffectReach reach = measureEffect(design, !isLasting);
+        mpMaking->pEffects = std::make_unique<engine::Effects>();
+        engine::Effects& effects = *mpMaking->pEffects;
+        effects.load();
+        effects.addEffect(NAME, design);
+        isLasting ? effects.start(NAME, {}) : effects.play(NAME, {});
+        for (int i = 0; (float)i * STEP < reach.best; i++)
+        {
+            effects.update(STEP);
+        }
+        engine::Camera3D& camera = mpMaking->camera;
+        camera.up = { 0.0f, 1.0f, 0.0f };
+        camera.fovy = LENS;
+        camera.projection = engine::Projection::PERSPECTIVE;
+        camera.target = reach.middle;
+        camera.position = reach.middle + normalize(engine::Vector3{ 0.3f, 0.2f, 0.9f }) * (reach.radius * 1.1f / std::sin(engine::toRadians(LENS) * 0.5f));
+        CORE_ASSERT(reach.radius > 0.0f);
+        return true;
+    }
+
     void Thumbnails::drawOn()
     {
         constexpr int FINER = 2; // Times as large as it's kept, for smooth edges
@@ -246,7 +280,10 @@ namespace editor
             mpRenderer = std::make_unique<SceneRenderer>();
         }
         mRested = 0;
-        const SceneRenderer::Shot shot = { .camera = making.camera, .width = SIZE * FINER, .height = SIZE * FINER, .isInStudio = !making.path.ends_with(".scene"), .isSmall = true };
+        const bool isEffect = making.pEffects != nullptr;
+        SceneRenderer::Shot shot = { .camera = making.camera, .width = SIZE * FINER, .height = SIZE * FINER, .isInStudio = !isEffect && !making.path.ends_with(".scene"), .isSmall = true };
+        shot.background = isEffect ? engine::Color{ 27, 30, 36, 255 } : shot.background; // Most of them shine
+        shot.pEffects = making.pEffects.get();
         const bool isDrawn = mpRenderer->draw(*making.pWorld, shot);
         making.framesLeft--;
         CORE_ASSERT(making.framesLeft >= 0);
@@ -257,6 +294,7 @@ namespace editor
         making.image = isDrawn ? mpRenderer->getPicture().read() : engine::Image();
         making.pWorld->unload();
         making.pWorld.reset();
+        making.pEffects.reset();
         const auto finer = [&making]()
         {
             shrink(making.image, SIZE);

@@ -134,7 +134,7 @@ namespace objects
 
     void Effect::visit(Properties& values)
     {
-        values("effect", effect, { .help = "Smoke, fire, dust, sparks, explosion, pickup, or one from the game's settings" });
+        values("effect", effect, { .help = "From the Effect Editor. Or dust, smoke, fire, sparks, explosion, pickup, or the name of one in the game's settings.", .files = engine::EffectDesign::ENDING, .suggest = []() { return engine::listUsualEffects(); } });
         values("scale", scale, { .help = "Of its size and speed", .least = 0.01, .most = 100.0 });
         values("when", when, { .help = "A move or a mark in one that it goes off with, such as land or footstep", .suggest = [this]() { return hasObject() ? listCues(getObject()) : std::vector<std::string>(); } });
         values("playsAtStart", playsAtStart, { .help = "And goes on until it's stopped. Off, a script has to start it.", .isUsed = when.empty() });
@@ -151,13 +151,11 @@ namespace objects
         }
     }
 
-    engine::Vector3 Effect::findUp() const
-    {
-        return rotate({ 0.0f, 1.0f, 0.0f }, getObject().getWorldTurn());
-    }
-
     void Effect::onStart()
     {
+        engine::Effects* pEffects = getWorld().getServices().pEffects;
+        CORE_ASSERT(scale > 0.0f);
+        pEffects != nullptr && !effect.empty() ? (void)pEffects->prepare(effect) : void(); // So that it's there the moment it's needed
         if (playsAtStart && when.empty())
         {
             start();
@@ -178,7 +176,7 @@ namespace objects
         stop();
         if (engine::Effects* pEffects = getWorld().getServices().pEffects)
         {
-            mGoing = pEffects->start(effect, getObject().getWorldPosition(), findUp(), scale);
+            mGoing = pEffects->startTurned(effect, getObject().getWorldPosition(), getObject().getWorldTurn(), scale);
         }
     }
 
@@ -197,21 +195,27 @@ namespace objects
         if (engine::Effects* pEffects = getWorld().getServices().pEffects)
         {
             CORE_ASSERT(scale > 0.0f);
-            pEffects->play(effect, getObject().getWorldPosition(), findUp(), scale);
+            mPlayed = pEffects->playTurned(effect, getObject().getWorldPosition(), getObject().getWorldTurn(), scale);
         }
     }
 
     void Effect::onKeep(core::Snapshot& snapshot)
     {
-        snapshot(mGoing);
+        snapshot(mGoing, mPlayed);
     }
 
     void Effect::onUpdate(float /*dt*/)
     {
         engine::Effects* pEffects = getWorld().getServices().pEffects;
-        if (pEffects != nullptr && mGoing.id != 0)
+        if (pEffects == nullptr)
         {
-            pEffects->move(mGoing, getObject().getWorldPosition());
+            return;
         }
+        for (const engine::EffectHandle handle : { mGoing, mPlayed })
+        {
+            handle.id != 0 ? pEffects->moveTurned(handle, getObject().getWorldPosition(), getObject().getWorldTurn()) : void();
+        }
+        mPlayed = mPlayed.id != 0 && pEffects->isOver(mPlayed) ? engine::EffectHandle{} : mPlayed;
+        CORE_ASSERT(mGoing.id == 0 || mGoing.id != mPlayed.id);
     }
 }

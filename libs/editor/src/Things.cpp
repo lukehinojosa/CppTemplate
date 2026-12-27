@@ -63,11 +63,12 @@ namespace editor
             std::string_view type;
             Part part;
         };
-        constexpr std::array<Sorted, 21> SORTED = { {
+        constexpr std::array<Sorted, 22> SORTED = { {
             { "Model", Part::LOOKS },
             { "Sprite", Part::LOOKS },
             { "Shape", Part::LOOKS },
             { "Sky", Part::LOOKS },
+            { "Wind", Part::LOOKS },
             { "Canvas", Part::LOOKS },
             { "Panel", Part::LOOKS },
             { "Text", Part::LOOKS },
@@ -261,8 +262,10 @@ namespace editor
                     return;
                 }
                 const objects::Effect* pEffect = component.as<objects::Effect>();
+                const std::string file = pEffect != nullptr && engine::EffectDesign::isOne(pEffect->effect) ? pEffect->effect : std::string();
+                const std::string name = pEffect == nullptr ? "Light" : !file.empty() ? getStem(file) : startLarge(pEffect->effect.empty() ? "effect" : pEffect->effect);
                 const std::string when = pEffect == nullptr ? std::string() : !pEffect->when.empty() ? pEffect->when : pEffect->playsAtStart ? ALWAYS : WHEN_TOLD;
-                add(object, component, address, { .part = Part::EFFECTS, .name = pEffect != nullptr ? startLarge(pEffect->effect.empty() ? "effect" : pEffect->effect) : "Light", .about = when.empty() ? "" : describeWhen(when), .when = when });
+                add(object, component, address, { .part = Part::EFFECTS, .name = name, .about = when.empty() ? "" : describeWhen(when), .file = file, .when = when });
                 CORE_ASSERT(!mLines.empty());
             }
 
@@ -505,6 +508,10 @@ namespace editor
 
     std::vector<ThingLine> listLines(const std::string& path, const ThingHelp& help, bool& isWhole)
     {
+        if (engine::EffectDesign::isOne(path))
+        {
+            return { { .part = Part::EFFECTS, .name = getStem(path), .file = path } };
+        }
         std::vector<ThingLine> lines = { { .part = Part::LOOKS, .name = std::filesystem::path(path).filename().string(), .file = path } };
         CORE_ASSERT(help.pImporter != nullptr);
         const FileFacts* pFacts = help.pImporter->findFacts(path);

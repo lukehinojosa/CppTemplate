@@ -34,6 +34,14 @@ add_library(editor_parts STATIC
     src/DrawingEdits.cpp
     src/Drawings.cpp
     src/Edits.cpp
+    src/EffectCommands.cpp
+    src/EffectDraft.cpp
+    src/EffectFiles.cpp
+    src/EffectLayers.cpp
+    src/EffectPanel.cpp
+    src/EffectPreview.cpp
+    src/EffectWindow.cpp
+    src/StarterEffects.cpp
     src/Editor.cpp
     src/EditorBuilds.cpp
     src/EditorCaptures.cpp
@@ -117,6 +125,7 @@ add_library(editor_parts STATIC
     src/SceneMarks.cpp
     src/SceneMouse.cpp
     src/ScenePreview.cpp
+    src/SceneEffects.cpp
     src/SceneRenderer.cpp
     src/SceneSight.cpp
     src/SceneWindow.cpp

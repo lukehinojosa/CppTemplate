@@ -5,6 +5,7 @@
 #include <filesystem>
 
 #include <core/Assert.h>
+#include <engine/EffectDesign.h>
 #include <engine/Storage.h>
 #include <objects/Cue.h>
 #include <objects/HandChange.h>
@@ -132,7 +133,10 @@ namespace editor
 
     Outcome Library::addPart(GameObject& root, const Thing& thing, const Addition& addition, const std::string& when) const
     {
-        const std::string moment = !when.empty() ? when : guessWhen(root, addition.what, thing.kinds);
+        const std::string guess = !when.empty() ? when : guessWhen(root, addition.what, thing.kinds);
+        const bool isFile = addition.part == Part::EFFECTS && engine::EffectDesign::isOne(addition.what);
+        const core::Result<engine::EffectDesign> design = isFile ? engine::EffectDesign::load(mFolder + "/" + addition.what) : engine::EffectDesign{};
+        const std::string moment = guess == WHEN_TOLD && design.isOk() && design.getValue().isForLasting() ? ALWAYS : guess; // Such as a flame
         CORE_ASSERT(!addition.what.empty());
         switch (addition.part)
         {
@@ -167,10 +171,11 @@ namespace editor
         }
         const Thing thing = *pFound;
         const FileFacts::Sort sort = FileFacts::findSort(addition.what);
-        const bool isFile = addition.part == Part::LOOKS || (addition.part == Part::SOUNDS && addition.what.find('.') != std::string::npos);
-        if (isFile && (mFiles.find(addition.what) == nullptr || (addition.part == Part::SOUNDS && sort != FileFacts::Sort::SOUND)))
+        const bool isFile = addition.part == Part::LOOKS || ((addition.part == Part::SOUNDS || addition.part == Part::EFFECTS) && addition.what.find('.') != std::string::npos);
+        const bool isOther = (addition.part == Part::SOUNDS && sort != FileFacts::Sort::SOUND) || (addition.part == Part::EFFECTS && !engine::EffectDesign::isOne(addition.what));
+        if (isFile && (mFiles.find(addition.what) == nullptr || isOther))
         {
-            return Changed::failure(mFiles.find(addition.what) == nullptr ? "there's no " + addition.what + " in the project" : addition.what + " isn't a sound");
+            return Changed::failure(mFiles.find(addition.what) == nullptr ? "there's no " + addition.what + " in the project" : addition.what + (addition.part == Part::SOUNDS ? " isn't a sound" : " isn't an effect"));
         }
         if (addition.part == Part::LOOKS && thing.path == addition.what)
         {

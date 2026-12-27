@@ -20,6 +20,7 @@
 #include "ConflictsWindow.h"
 #include "ConsoleWindow.h"
 #include "CostsWindow.h"
+#include "EffectWindow.h"
 #include "EventsWindow.h"
 #include "DefaultLayout.h"
 #include "GameWindow.h"
@@ -194,6 +195,7 @@ namespace editor
         addWindow(std::make_unique<LibraryWindow>());
         addWindow(std::make_unique<CardWindow>());
         addWindow(std::make_unique<PixelWindow>());
+        addWindow(std::make_unique<EffectWindow>());
         addWindow(std::make_unique<TileWindow>());
         addWindow(std::make_unique<StartWindow>());
         for (const WindowMaker& makeWindow : getWindowMakers()) // Those of libraries, rather than of a game
@@ -419,6 +421,7 @@ namespace editor
         mImporter.update(ImGui::GetIO().DeltaTime);
         mStage.noteChanged(changed);
         mDrawings.noteChanged(changed);
+        mEffects.noteChanged(changed);
         mPainter.noteChanged(changed);
         mLibrary.setReady(hasCode() || (!mBuilder.isBuilding() && !mBuild.isWaiting));
         mLibrary.update();

@@ -8,6 +8,11 @@
 
 #include "Component.h"
 
+namespace engine
+{
+    class Effects;
+}
+
 namespace objects
 {
     class World;
@@ -25,6 +30,7 @@ namespace objects
             engine::ViewList drawn;
             const World* pStudio = nullptr; // Its lights shine on the World as well, though the rest of it isn't seen
             const LeftOut* pLeftOut = nullptr; // As draw() will get
+            const engine::Effects* pEffects = nullptr; // For what they shine on
             bool isGone = false; // What's left out gives no light or shadows either, as if it weren't there
         };
 
@@ -36,6 +42,8 @@ namespace objects
         void prepare(const World& world, const Frame& frame);
         // In onDraw3D()
         void draw(const World& world, const engine::View& view, const LeftOut* pLeftOut = nullptr);
+        // After that, in the same light
+        void draw(engine::Effects& effects, const engine::View& view) const;
 
         // For what World doesn't cover. Its sun, lights and fog are filled in again each frame.
         engine::Lighting& getLighting() { return mLighting; }

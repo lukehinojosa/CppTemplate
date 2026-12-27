@@ -124,7 +124,7 @@ void OutdoorsGame::addEffects()
     leaves.spin = 240.0f;
     leaves.bounce = 0.0f;
     leaves.shade = 0.8f;
-    leaves.colors = { engine::Color{ 190, 140, 50, 255 }, engine::Color{ 170, 96, 40, 255 }, engine::Color{ 130, 80, 40, 255 } };
+    leaves.colors = engine::spreadColors(std::array{ engine::Color{ 190, 140, 50, 255 }, engine::Color{ 170, 96, 40, 255 }, engine::Color{ 130, 80, 40, 255 } });
     mEffects.addEffect("leaves", { leaves });
     // Thick enough that a gale doesn't pull it apart
     engine::ParticleSettings smoke;
@@ -135,7 +135,7 @@ void OutdoorsGame::addEffects()
     smoke.life = { 3.5f, 5.5f };
     smoke.speed = { 0.5f, 1.0f };
     smoke.size = { 0.5f, 0.8f };
-    smoke.grow = 5.0f;
+    smoke.sizes = engine::growTo(5.0f);
     smoke.spread = 12.0f;
     smoke.lift = 0.25f;
     smoke.swirl = 0.5f;
@@ -144,7 +144,7 @@ void OutdoorsGame::addEffects()
     smoke.fadeIn = 0.1f;
     smoke.fadeOut = 0.85f;
     smoke.shade = 0.85f;
-    smoke.colors = { engine::Color{ 95, 92, 90, 90 }, engine::Color{ 130, 128, 126, 60 }, engine::Color{ 155, 153, 151, 35 } };
+    smoke.colors = engine::spreadColors(std::array{ engine::Color{ 95, 92, 90, 90 }, engine::Color{ 130, 128, 126, 60 }, engine::Color{ 155, 153, 151, 35 } });
     mEffects.addEffect("campfire smoke", { smoke });
     mEffects.load(core::Config{}, "assets");
     mEffects.setWind(&mWind);

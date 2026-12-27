@@ -10,6 +10,7 @@
 #include <objects/Tiles.h>
 
 #include "SceneMarks.h"
+#include "SceneEffects.h"
 #include "SceneRenderer.h"
 #include "SurfaceParts.h"
 #include "editor/Edits.h"
@@ -104,6 +105,8 @@ namespace editor
         // Where a line meets what's across and up from the middle of the world, which flat games are on
         static engine::Vector3 findOnFlat(const engine::Ray& ray);
         void render(const objects::World& world, const Edits& edits);
+        // Of what's chosen, while the game isn't played
+        void playEffects(const objects::World& world, const Edits& edits, float dt);
 
         // In SceneMouse.cpp
         void useMouse(Edits& edits, const SceneSight& sight);
@@ -137,6 +140,8 @@ namespace editor
         std::optional<engine::Vector3> readPlace(const std::string& text) const;
 
         SceneRenderer mRenderer;
+        SceneEffects mEffects;
+        bool mHasEffects = false; // Some to see now
         SceneCamera mCamera;
         engine::Camera3D mShown{}; // That the picture was drawn with
         Drawn mDrawn;

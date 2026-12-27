@@ -7,6 +7,7 @@
 #include <engine/Effects.h>
 #include <engine/Scene.h>
 #include <engine/SoundBank.h>
+#include <engine/Wind.h>
 
 #include "World.h"
 #include "WorldView.h"
@@ -43,12 +44,13 @@ namespace objects
         void read();
         // How high the ground is under a place, for what falls onto it
         float findFloor(engine::Vector3 place) const;
-        void drawEffects();
+        void followWind();
 
         std::string mFile;
         core::Config mSettings;
         std::unique_ptr<engine::SoundBank> mpSounds; // Null without any settings
         engine::Effects mEffects;
+        engine::Wind mWind; // As the scene has it, for those
         World mWorld;
         WorldView mView;
         bool mIsFresh = false; // As the file has it

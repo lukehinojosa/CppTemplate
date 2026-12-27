@@ -6,6 +6,7 @@
 #include <span>
 #include <utility>
 
+#include "EffectPictures.h"
 #include "ModelMoves.h"
 #include "core/Assert.h"
 #include "core/Snapshot.h"
@@ -197,7 +198,7 @@ namespace engine
 
     void SpriteSheet::choose(const FileChoices& choices)
     {
-        mSmoothing = choices.getSmoothing(Smoothing::NONE);
+        mSmoothing = choices.getSmoothing(mUsual);
         mPixelsPerMetre = choices.pixelsPerMetre > 0.0f ? choices.pixelsPerMetre : guessPixelsPerMetre(isCrisp());
         for (Motion& motion : mMotions)
         {
@@ -220,9 +221,17 @@ namespace engine
         CORE_ASSERT(mPixelsPerMetre > 0.0f);
     }
 
-    bool SpriteSheet::read(const std::string& path)
+    void SpriteSheet::multiplyBySolidity()
+    {
+        CORE_ASSERT(!mPicture.isEmpty() && !mIsMultiplied);
+        engine::multiplyBySolidity(mPicture);
+        mIsMultiplied = true;
+    }
+
+    bool SpriteSheet::read(const std::string& path, Smoothing usual)
     {
         *this = SpriteSheet();
+        mUsual = usual;
         CORE_ASSERT(!path.empty());
         const bool isRead = LayeredPicture::isOne(path) ? readDrawing(path) : path.ends_with(".json") ? readExport(path) : readCut(path);
         mPath = path;
@@ -347,7 +356,12 @@ namespace engine
         }
         CORE_ASSERT(!mPath.empty());
         SpriteSheet edited;
-        if (!edited.load(std::string(mPath)))
+        if (!edited.read(std::string(mPath), mUsual))
+        {
+            return false;
+        }
+        mIsMultiplied ? edited.multiplyBySolidity() : void();
+        if (!edited.finish())
         {
             return false;
         }

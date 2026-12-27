@@ -60,6 +60,8 @@ namespace editor
         void drawKinds(const Thing& thing);
         void drawKindMenu(const Thing& thing);
         void drawPart(const Thing& thing, const PartLabel& label);
+        // To hear a sound, or to change an effect
+        void drawFileButton(const ThingLine& line);
         void drawLine(const Thing& thing, const ThingLine& line);
         // What's said of a line, next to its name if it fits there
         static void drawAbout(const ThingLine& line, bool isBesideName);

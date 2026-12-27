@@ -51,8 +51,11 @@ namespace engine
         [[nodiscard]] bool load(const std::string& path);
         // Frames this size, left to right then top to bottom. Add animations with addMotion().
         [[nodiscard]] bool load(const std::string& picture, int frameWidth, int frameHeight);
-        // The first of those in two parts, for a Loader: any thread can read it, then the main one finishes it
-        [[nodiscard]] bool read(const std::string& path);
+        // The first of those in two parts, for a Loader: any thread can read it, then the main one finishes it. The smoothing is
+        // for one nobody chose any for.
+        [[nodiscard]] bool read(const std::string& path, Smoothing usual = Smoothing::NONE);
+        // Between those two, for one drawn with Blend::PREMULTIPLIED
+        void multiplyBySolidity();
         [[nodiscard]] bool finish();
         // Loads it again if its files have been edited. One cut into equal frames does that by itself.
         [[nodiscard]] bool reloadIfEdited();
@@ -100,6 +103,8 @@ namespace engine
         mutable std::vector<Mesh> mMeshes; // Made as they're asked for
         float mPixelsPerMetre = 16.0f;
         Smoothing mSmoothing = Smoothing::NONE;
+        Smoothing mUsual = Smoothing::NONE;
+        bool mIsMultiplied = false;
         std::string mPath;
         WatchedFiles mFiles;
     };

@@ -53,12 +53,13 @@ sounds:
 
 # Each effect is one or more layers of particles. These are added to the engine's own, which are dust, sparks, smoke,
 # fire, explosion and pickup, and one by the same name takes its place. Two numbers are picked between.
-#   picture: glow, dot, spark, ring or smoke, or a picture file in assets
+# The Effect Editor makes larger ones without any typing, and "engine effect values" lists all there is to set.
+#   picture: glow, dot, spark, ring, smoke, star, leaf, heart, flake, drop, square, bubble or flame, or a picture file in assets
 #   glowing: false for what covers things, like smoke, rather than shining over them
 #   burst, rate, seconds, delay: how many at once, how many a second, for how long and how late
 #   life, speed, size, grow: in seconds and metres; grow is how many times its size it ends at
 #   spread, radius: degrees away from the effect's direction, and how far from its middle they start
-#   lift, drag, swirl, spin, stretch, bounce: how they move; see ParticleSettings in engine/Effects.h
+#   lift, drag, swirl, spin, stretch, bounce: how they move; see ParticleSettings in engine/EffectDesign.h
 #   color, color_middle, color_end: as #rrggbb, or #rrggbbaa for see-through
 effects:
   ring:

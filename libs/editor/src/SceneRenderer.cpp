@@ -58,7 +58,7 @@ namespace editor
             engine::ViewList views;
             const bool isKept = views.push(view);
             CORE_ASSERT(isKept);
-            mView.prepare(world, { quality, view, view, views, pStudio, pLeftOut, shot.isAlone });
+            mView.prepare(world, { quality, view, view, views, pStudio, pLeftOut, shot.pEffects, shot.isAlone });
         };
         steps.draw = [this, &world, &shot, pLeftOut](const engine::View& view)
         {
@@ -72,6 +72,7 @@ namespace editor
             {
                 mGrid.draw(view);
             }
+            shot.pEffects != nullptr ? mView.draw(*shot.pEffects, view) : void();
         };
         steps.finish = [this, &shot](const engine::View& view) { drawOutline(view, shot); };
         const objects::Camera* pCamera = shot.is2D ? world.findComponent<objects::Camera>() : nullptr;
@@ -107,7 +108,7 @@ namespace editor
         {
             return;
         }
-        engine::Vector3 angles = { -42.0f, -35.0f, 0.0f };
+        engine::Vector3 angles = { shot.isDark ? -6.0f : -42.0f, -35.0f, 0.0f }; // Low in the sky and faint at night
         if (shot.isAlone)
         {
             const engine::Vector3 forward = normalize(shot.camera.target - shot.camera.position);
@@ -118,6 +119,7 @@ namespace editor
         }
         CORE_ASSERT(std::isfinite(angles.x) && std::isfinite(angles.y));
         pSun->setAngles(angles);
+        pSun->get<objects::Light>()->intensity = shot.isDark ? 0.12f : 3.0f;
         CORE_ASSERT(mStudio.getCount() == 2);
     }
 

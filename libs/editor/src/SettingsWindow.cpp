@@ -46,7 +46,7 @@ namespace editor
         }
     }
 
-    SettingsWindow::SettingsWindow() : Window("Project Settings", "Project Settings"), mValues([](std::string_view /*endings*/) { return std::vector<std::string>(); }) {}
+    SettingsWindow::SettingsWindow() : Window("Project Settings", "Project Settings", "The keys, the sounds, the first scene and the rest that goes for the whole game."), mValues([](std::string_view /*endings*/) { return std::vector<std::string>(); }) {}
 
     void SettingsWindow::onDraw()
     {

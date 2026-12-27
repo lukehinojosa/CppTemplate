@@ -317,11 +317,11 @@ TEST_CASE("the Inspector changes values, and adds and takes away components")
 
         tester.click(tester.find("Inspector", { id, "Add Component" }));
         tester.frame(3);
-        tester.type("bod");
+        tester.type("spinn");
         tester.key(ImGuiKey_Enter);
-        CHECK(ground.find("Body") != nullptr);
+        CHECK(ground.find("Spinner") != nullptr);
         tester.key(ImGuiKey_Z, ImGuiMod_Ctrl);
-        CHECK(ground.find("Body") == nullptr);
+        CHECK(ground.find("Spinner") == nullptr);
     }
     CHECK(core::getNumFailedAsserts() == 0);
 }

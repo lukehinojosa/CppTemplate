@@ -44,6 +44,7 @@ namespace editor
             objects::GameObject& ground = world.add("Ground");
             ground.setScale({ 20.0f, 1.0f, 20.0f });
             ground.add<objects::Shape>().form = objects::Shape::Form::PLANE;
+            ground.add<objects::Body>().kind = objects::Body::Kind::STILL; // So that a hero can stand on it
         }
 
         // The same for a flat one, with its floor along the bottom

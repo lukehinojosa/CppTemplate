@@ -238,6 +238,21 @@ namespace editor
         return core::Data(path);
     }
 
+    bool Editor::bringForward()
+    {
+        if (mShownNext.empty())
+        {
+            return false;
+        }
+        Window* pWindow = find(mShownNext.front());
+        if (CORE_ASSERT(pWindow != nullptr))
+        {
+            show(*pWindow);
+        }
+        mShownNext.erase(mShownNext.begin());
+        return true;
+    }
+
     bool Editor::updateCaptures()
     {
         mSaver.update();
@@ -245,13 +260,8 @@ namespace editor
         {
             mSaver.clear();
         }
-        if (!mShownNext.empty())
+        if (bringForward())
         {
-            if (Window* pWindow = find(mShownNext.front()))
-            {
-                show(*pWindow);
-            }
-            mShownNext.erase(mShownNext.begin());
             return false;
         }
         const auto it = std::find_if(mCaptures.begin(), mCaptures.end(), [](const Capture& capture) { return !capture.isTaken && !capture.isShot; });

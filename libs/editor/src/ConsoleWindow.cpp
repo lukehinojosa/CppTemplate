@@ -36,7 +36,7 @@ namespace editor
         }
     }
 
-    ConsoleWindow::ConsoleWindow() : Window("Console", "Console")
+    ConsoleWindow::ConsoleWindow() : Window("Console", "Console", "What the game and the editor have to say, and what went wrong.")
     {
         mIsEdgeless = true;
     }

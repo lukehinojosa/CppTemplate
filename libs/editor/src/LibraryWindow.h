@@ -24,6 +24,11 @@ namespace editor
         void onSave(core::Data& data) const override;
         void onLoad(const core::Data& data) override;
 
+        // Only what still needs something from them, or everything
+        void showNeeds(std::optional<Role> role);
+        // As the New button does, from one of the ready-made ones or from nothing
+        void startNew(const std::string& from);
+
     private:
         friend struct EditorTester;
 
@@ -53,6 +58,7 @@ namespace editor
         std::vector<std::string> mNewKinds;
         std::string mNewView = "side";
         std::string mNewFrom; // The ready-made one, or empty
+        bool mIsNewWanted = false; // To be asked about, from the next frame
         Category mNewCategory;
         bool mIsCategoryWanted = false; // To be changed, from the next frame
         std::vector<std::function<void()>> mLater; // What was asked for while drawing, for after it

@@ -50,7 +50,7 @@ namespace editor
         }
     }
 
-    ProjectWindow::ProjectWindow() : Window("Project", "Project"), mSize(USUAL)
+    ProjectWindow::ProjectWindow() : Window("Project", "Project", "The files of the project. New ones can be dropped here."), mSize(USUAL)
     {
     }
 

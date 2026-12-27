@@ -35,6 +35,7 @@
 #include "SceneWindow.h"
 #include "SettingsWindow.h"
 #include "StageWindow.h"
+#include "StartWindow.h"
 #include "ValuesWindow.h"
 
 namespace editor
@@ -43,7 +44,6 @@ namespace editor
     {
         constexpr const char* GAME_TITLE = "Game";
         constexpr const char* DOCKS = "Docks";
-        constexpr std::array<std::string_view, 6> OPEN_AT_FIRST = { "Hierarchy", "Scene", GAME_TITLE, "Project", "Console", "Inspector" };
         constexpr float BUTTON_WIDTH = 34.0f;
 
         bool drawIcon(const char* pIcon, const char* pTip, bool isOn, bool isEnabled)
@@ -190,6 +190,7 @@ namespace editor
         addWindow(std::make_unique<StageWindow>());
         addWindow(std::make_unique<LibraryWindow>());
         addWindow(std::make_unique<CardWindow>());
+        addWindow(std::make_unique<StartWindow>());
         for (const WindowMaker& makeWindow : getWindowMakers()) // Those of libraries, rather than of a game
         {
             addWindow(makeWindow());
@@ -305,9 +306,11 @@ namespace editor
         const std::string places = moveOutside(layout.get("places").getText(), right, down); // So they stay where they were on the desk
         mNeedsFirstLayout = places.empty() || open.getCount() == 0;
         mNextPlaces = mNeedsFirstLayout ? std::string() : places;
+        mShownNext.clear(); // Those were for the one before
+        const std::span<const std::string_view> usual = listFirstWindows(mWorkspace.value_or(Role::CODE));
         for (const std::unique_ptr<Window>& pWindow : mWindows)
         {
-            const bool isUsual = std::find(OPEN_AT_FIRST.begin(), OPEN_AT_FIRST.end(), pWindow->getTitle()) != OPEN_AT_FIRST.end();
+            const bool isUsual = std::find(usual.begin(), usual.end(), pWindow->getTitle()) != usual.end();
             pWindow->mIsOpen = mNeedsFirstLayout && isUsual;
         }
         for (std::size_t i = 0; i < open.getCount(); i++)
@@ -324,7 +327,12 @@ namespace editor
     {
         const core::Result<core::Data> read = engine::readData(mFolder + "/state.json");
         const core::Data state = read.isOk() ? read.getValue() : core::Data::makeGroup();
+        // Whoever used it before there were any has their windows set out as for code
+        mWorkspace = state.has("layout") && !state.has("workspace") ? std::optional(Role::CODE) : findRole(state.get("workspace").getText());
+        mWorkspaces = state.get("workspaces").isGroup() ? state.get("workspaces") : core::Data::makeGroup();
+        mAskedBy = mWorkspace;
         useLayout(state.get("layout"));
+        mWorkspace.has_value() ? void() : show(*find("Start"));
         for (const std::unique_ptr<Window>& pWindow : mWindows)
         {
             pWindow->onLoad(state.get("windows").get(pWindow->getTitle()));
@@ -364,7 +372,9 @@ namespace editor
             }
         }
         core::Data state = core::Data::makeGroup();
-        state.set("layout", describeLayout());
+        state.set("layout", mNextLayout.has_value() ? *mNextLayout : describeLayout());
+        state.set("workspace", mWorkspace.has_value() ? std::string(getLabel(*mWorkspace).name) : std::string());
+        state.set("workspaces", mWorkspaces);
         state.set("windows", std::move(windows));
         state.set("project", mpProject != nullptr ? mpProject->target : std::string());
         state.set("projects", mKept);
@@ -382,7 +392,7 @@ namespace editor
         }
         state.set("searched", std::move(used));
         state.set("event_pauses", saveStops());
-        CORE_ASSERT(state.getCount() == 9);
+        CORE_ASSERT(state.getCount() == 11);
         if (!engine::writeText(mFolder + "/state.json", state.write()))
         {
             engine::logWarning("EDITOR: couldn't write to %s, so the windows won't be where they are now next time", mFolder.c_str());
@@ -411,21 +421,29 @@ namespace editor
             mScene.noteChanged(files);
             mGlobal.noteChanged(files);
         }
-        const std::vector<std::string> dropped = mHost.takeDropped();
-        if (!dropped.empty() && mpProject != nullptr)
+        takeFiles(mHost.takeDropped(), true);
+        takeFiles(mHost.takeChosen(), false);
+        CORE_ASSERT(mpProject != nullptr || mFiles.getFolder().empty());
+    }
+
+    void Editor::takeFiles(const std::vector<std::string>& files, bool isDropped)
+    {
+        if (files.empty() || mpProject == nullptr)
         {
-            Window& window = *find("Project");
-            const Window& card = *find("Card");
-            const ImVec2 mouse = ImGui::GetMousePos();
-            const std::array<float, 4>& place = card.mWhole;
-            const bool isOnCard = card.mIsSeen && mouse.x >= place[0] && mouse.y >= place[1] && mouse.x < place[0] + place[2] && mouse.y < place[1] + place[3];
-            if (!isOnCard || !static_cast<CardWindow&>(*find("Card")).take(dropped))
-            {
-                show(window);
-                static_cast<ProjectWindow&>(window).take(dropped);
-            }
+            return;
         }
-        CORE_ASSERT(mpProject != nullptr || dropped.empty() || mFiles.getFolder().empty());
+        Window& window = *find("Project");
+        CardWindow& card = static_cast<CardWindow&>(*find("Card"));
+        const ImVec2 mouse = ImGui::GetMousePos();
+        const std::array<float, 4>& place = card.mWhole;
+        const bool isOnCard = isDropped && card.mIsSeen && mouse.x >= place[0] && mouse.y >= place[1] && mouse.x < place[0] + place[2] && mouse.y < place[1] + place[3];
+        CORE_ASSERT(window.mpEditor == this);
+        CORE_ASSERT(card.mpEditor == this);
+        if (!isOnCard || !card.take(files))
+        {
+            find("Start")->mIsSeen ? void() : show(window); // Whoever follows its steps would lose them
+            static_cast<ProjectWindow&>(window).take(files);
+        }
     }
 
     void Editor::updateFrame()
@@ -464,11 +482,7 @@ namespace editor
         {
             pWindow->onUpdate(ImGui::GetIO().DeltaTime);
         }
-        if (!mNextPlaces.empty())
-        {
-            ImGui::LoadIniSettingsFromMemory(mNextPlaces.c_str(), mNextPlaces.size());
-            mNextPlaces.clear();
-        }
+        settleLayout();
         // The editor would show the cursor again while the game has the mouse locked
         ImGuiIO& io = ImGui::GetIO();
         const bool isLocked = mPlayer.getState() == Player::State::PLAYING && pGame->getArea().hasKeys && engine::isMouseLocked();
@@ -491,6 +505,7 @@ namespace editor
         {
             drawWindow(*pWindow);
         }
+        drawPointed();
         mSearch.draw(*this);
         drawQuestions();
     }
@@ -503,10 +518,30 @@ namespace editor
         CORE_ASSERT(mNextPlaces.empty());
         if (mNeedsFirstLayout && size.x > 0.0f && size.y > 0.0f)
         {
-            arrangeWindows(docks, size);
+            arrangeWindows(mWorkspace.value_or(Role::CODE), docks, size);
             mNeedsFirstLayout = false;
+            chooseFront();
         }
         ImGui::DockSpaceOverViewport(docks);
+    }
+
+    void Editor::chooseFront()
+    {
+        const std::span<const std::string_view> front = listFrontWindows(mWorkspace.value_or(Role::CODE));
+        CORE_ASSERT(!front.empty());
+        mShownNext.assign(front.begin(), front.end());
+        if (!mWorkspace.has_value())
+        {
+            mShownNext.emplace_back("Start"); // Which asks whose it is
+        }
+        for (const std::unique_ptr<Window>& pWindow : mWindows)
+        {
+            if (pWindow->mIsOpen && pWindow->mIsWanted)
+            {
+                mShownNext.push_back(pWindow->getTitle());
+            }
+        }
+        CORE_ASSERT(mShownNext.size() >= front.size());
     }
 
     void Editor::drawWindow(Window& window)
@@ -560,6 +595,7 @@ namespace editor
     void Editor::drawTabMenu(const Window& window)
     {
         CORE_ASSERT(window.mpEditor == this);
+        window.getHelp().empty() ? void() : ImGui::SetItemTooltip("%s", window.getHelp().c_str());
         if (!ImGui::BeginPopupContextItem(("##tab" + window.getTitle()).c_str()))
         {
             return;
@@ -634,10 +670,17 @@ namespace editor
             drawLayoutMenu();
             ImGui::EndMenu();
         }
+        const std::string workspace = drawWorkspaces();
         ImGui::EndMainMenuBar();
         if (!chosen.empty())
         {
             use(chosen);
+        }
+        if (!workspace.empty())
+        {
+            core::Data given = core::Data::makeGroup();
+            given.set("name", workspace);
+            use("workspace open", given);
         }
         CORE_ASSERT(!mWindows.empty());
     }

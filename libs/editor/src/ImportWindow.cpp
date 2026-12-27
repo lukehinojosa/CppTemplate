@@ -32,7 +32,7 @@ namespace editor
         }
     }
 
-    ImportWindow::ImportWindow() : Window("Import", "Import")
+    ImportWindow::ImportWindow() : Window("Import", "Import", "What each file is, and all that can be changed about it without changing the file.")
     {
         mBeside = "Scene";
     }

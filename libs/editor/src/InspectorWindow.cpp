@@ -40,7 +40,7 @@ namespace editor
     }
 
     InspectorWindow::InspectorWindow(const std::string& title, Detail detail) :
-        Window(title, title), mDetail(detail), mValues([this](std::string_view endings) { return getEditor().findFilesFor(endings); })
+        Window(title, title, detail == Detail::ALL ? "The same as the Inspector, with what's usually hidden." : "What's chosen in the scene, with all that it can be set to."), mDetail(detail), mValues([this](std::string_view endings) { return getEditor().findFilesFor(endings); })
     {
     }
 

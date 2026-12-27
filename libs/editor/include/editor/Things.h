@@ -51,6 +51,7 @@ namespace editor
         Role role = Role::ART;
         std::string_view name; // As it's kept and typed
         const char* pLabel = "";
+        const char* pHelp = ""; // What they make
     };
     std::span<const RoleLabel> getRoles();
     const RoleLabel& getLabel(Role role);

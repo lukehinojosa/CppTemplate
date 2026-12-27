@@ -7,6 +7,7 @@
 #include <cstring>
 #include <filesystem>
 #include <memory>
+#include <mutex>
 #include <system_error>
 #include <utility>
 
@@ -37,6 +38,36 @@ namespace engine::platform
                 SDL_free(pMemory);
             }
         };
+
+        // What was chosen in the computer's window for files, which can answer on another thread
+        struct ChosenFiles
+        {
+            std::mutex mutex;
+            std::vector<std::string> paths;
+            std::string problem;
+            std::string label; // What it shows, which it reads until it's closed
+            std::string endings;
+            SDL_DialogFileFilter filters[2]{};
+            bool isOpen = false;
+        };
+
+        ChosenFiles& getChosenFiles()
+        {
+            static ChosenFiles files;
+            return files;
+        }
+
+        void SDLCALL noteChosen(void* /*pData*/, const char* const* pPaths, int /*filter*/)
+        {
+            ChosenFiles& files = getChosenFiles();
+            const std::lock_guard<std::mutex> lock(files.mutex);
+            files.isOpen = false;
+            files.problem = pPaths == nullptr ? SDL_GetError() : "";
+            for (int i = 0; pPaths != nullptr && pPaths[i] != nullptr; i++)
+            {
+                files.paths.emplace_back(pPaths[i]);
+            }
+        }
 
         std::string& getMaker()
         {
@@ -628,6 +659,38 @@ namespace engine::platform
             TraceLog(LOG_WARNING, "SYSTEM: %s can't be opened: %s", path.c_str(), SDL_GetError());
         }
         return isOpened;
+    }
+
+    void askForFiles(const std::string& label, const std::string& endings)
+    {
+        ChosenFiles& files = getChosenFiles();
+        CORE_ASSERT(!label.empty());
+        CORE_ASSERT(!endings.empty());
+        {
+            const std::lock_guard<std::mutex> lock(files.mutex);
+            if (files.isOpen)
+            {
+                return; // One at a time
+            }
+            files.isOpen = true;
+            files.label = label;
+            files.endings = endings;
+            files.filters[0] = { files.label.c_str(), files.endings.c_str() };
+            files.filters[1] = { "All files", "*" };
+        }
+        SDL_ShowOpenFileDialog(noteChosen, nullptr, GetMainSdlWindow(), files.filters, 2, nullptr, true); // Which can answer before it returns
+    }
+
+    std::vector<std::string> takeChosenFiles()
+    {
+        ChosenFiles& files = getChosenFiles();
+        const std::lock_guard<std::mutex> lock(files.mutex);
+        const std::string problem = std::exchange(files.problem, {});
+        if (!problem.empty())
+        {
+            TraceLog(LOG_WARNING, "SYSTEM: files can't be chosen here: %s", problem.c_str());
+        }
+        return std::exchange(files.paths, {});
     }
 
     void holdMouse(bool isHeld)

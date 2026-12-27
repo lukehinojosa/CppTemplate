@@ -67,6 +67,8 @@ namespace editor
         void drawWhen(const Thing& thing, const ThingLine& line);
         // Each of the moments there are for that, as it's shown and as commands have it
         std::vector<std::pair<std::string, std::string>> listMoments(const Thing& thing);
+        // How loud a sound is and the like, folded away
+        void drawMore(const Thing& thing, const ThingLine& line);
         // What it's set to, to change right there
         void drawBehaviour(const Thing& thing, const ThingLine& line);
         void drawSettings(const Thing& thing, const ThingLine& line, objects::Object& component);
@@ -77,6 +79,8 @@ namespace editor
         void drawRequests(const Thing& thing, const PartLabel& label);
         // What can be done about a part by whoever sees to it
         void drawButtons(const Thing& thing, const PartLabel& label);
+        // The file of that part, if it's from one, in the Import window
+        void drawOpen(const Thing& thing, Part part);
         void drawBottom(const Thing& thing);
         void drawPicker();
         // Whether it was clicked

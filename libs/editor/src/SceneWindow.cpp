@@ -71,7 +71,7 @@ namespace editor
         return isStarted ? std::optional<Surround>({ (around.lowest + around.highest) * 0.5f, std::max(distance(around.lowest, around.highest) * 0.5f, NOTHING_SEEN) }) : std::nullopt;
     }
 
-    SceneWindow::SceneWindow() : Window("Scene", "Scene")
+    SceneWindow::SceneWindow() : Window("Scene", "Scene", "The level or the prefab being built, to put things in and move them.")
     {
         mIsEdgeless = true;
         mShown = mCamera.get();

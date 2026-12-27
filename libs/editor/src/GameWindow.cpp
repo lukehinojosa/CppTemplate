@@ -67,7 +67,7 @@ namespace editor
         }
     }
 
-    GameWindow::GameWindow() : Window("Game", "Game")
+    GameWindow::GameWindow() : Window("Game", "Game", "The game itself, once Play is pressed.")
     {
         mIsEdgeless = true;
     }

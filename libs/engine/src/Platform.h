@@ -91,6 +91,10 @@ namespace engine::platform
 
     // With whatever program the computer has for it, or its browser
     [[nodiscard]] bool openOutside(const std::string& path);
+    // Shows the computer's own window for choosing files, those with one of these endings, such as "png;wav", or any others
+    void askForFiles(const std::string& label, const std::string& endings);
+    // Those that were chosen there since this was last asked
+    std::vector<std::string> takeChosenFiles();
 
     // Hides the mouse and keeps it where it is, while how far it's moved still counts
     void holdMouse(bool isHeld);

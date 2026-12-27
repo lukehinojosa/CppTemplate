@@ -41,10 +41,10 @@ namespace editor
     namespace
     {
         constexpr std::array<RoleLabel, 4> ROLES = { {
-            { Role::ART, "art", "Art" },
-            { Role::SOUND, "sound", "Sound" },
-            { Role::DESIGN, "design", "Design" },
-            { Role::CODE, "code", "Code" },
+            { Role::ART, "art", "Art", "Drawings, models, and how they move" },
+            { Role::SOUND, "sound", "Sound", "What the game sounds like, and when" },
+            { Role::DESIGN, "design", "Design", "Levels, and what everything in them does" },
+            { Role::CODE, "code", "Code", "What it all runs on, with every window at hand" },
         } };
         constexpr std::array<PartLabel, PART_COUNT> PARTS = { {
             { Part::LOOKS, Role::ART, "looks", "look", "Looks", "A drawing, a picture or a model", "Nothing to see yet" },

@@ -59,7 +59,7 @@ namespace editor
         }
     }
 
-    CostsWindow::CostsWindow() : Window("Costs", "Costs")
+    CostsWindow::CostsWindow() : Window("Costs", "Costs", "Where the time of each frame goes while the game plays.")
     {
         mBeside = "Console";
     }

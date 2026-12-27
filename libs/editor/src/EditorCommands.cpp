@@ -45,6 +45,7 @@ namespace editor
         addPlayChangeCommands();
         addWindowCommands();
         addLayoutCommands();
+        addWorkspaceCommands();
         addCaptureCommands();
         CORE_ASSERT(mCommands.find("editor status") != nullptr);
     }
@@ -278,6 +279,7 @@ namespace editor
             {
                 core::Data window = core::Data::makeGroup();
                 window.set("title", pWindow->getTitle());
+                window.set("help", pWindow->getHelp());
                 window.set("open", pWindow->isOpen());
                 window.set("outside", pWindow->isOpen() && pWindow->mViewport != 0);
                 windows.add(std::move(window));
@@ -332,7 +334,7 @@ namespace editor
         mCommands.add({ .name = "layout save", .help = "Keeps where every window is under a name", .run = save, .arguments = { name } });
         mCommands.add({ .name = "layout load", .help = "Puts every window back where it was in a saved layout", .run = load, .arguments = { name } });
         mCommands.add({ .name = "layout delete", .help = "Deletes a saved layout", .run = remove, .arguments = { name } });
-        mCommands.add({ .name = "layout reset", .help = "Puts every window where it is at first", .run = reset });
+        mCommands.add({ .name = "layout reset", .help = "Puts every window where it is at first in this workspace", .run = reset });
         mCommands.add({ .name = "layout list", .help = "Lists the saved layouts", .run = list });
         CORE_ASSERT(mCommands.find("layout list") != nullptr);
     }

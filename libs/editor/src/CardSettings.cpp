@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <array>
+#include <string_view>
 #include <utility>
 
 #include <IconsFontAwesome6.h>
@@ -22,6 +24,11 @@
 // What a thing's behaviours are set to, changed right on its card
 namespace editor
 {
+    namespace
+    {
+        constexpr std::array<std::string_view, 4> ON_ITS_LINE = { "file", "effect", "when", "playsAtStart" }; // Of a sound or an effect
+    }
+
     objects::GameObject* CardWindow::findShown(const Thing& thing)
     {
         const Library& library = getEditor().getLibrary();
@@ -73,6 +80,18 @@ namespace editor
         }
     }
 
+    void CardWindow::drawMore(const Thing& thing, const ThingLine& line)
+    {
+        objects::Object* pFound = !thing.isFile() && findShown(thing) != nullptr ? mpShown->find(line.component) : nullptr;
+        CORE_ASSERT(line.part == Part::SOUNDS || line.part == Part::EFFECTS);
+        if (pFound != nullptr && ImGui::TreeNode("##more", "%s", line.part == Part::SOUNDS ? "Volume and Distance" : "Size"))
+        {
+            CORE_ASSERT(!line.component.isNone());
+            drawSettings(thing, line, *pFound);
+            ImGui::TreePop();
+        }
+    }
+
     void CardWindow::drawSettings(const Thing& thing, const ThingLine& line, objects::Object& component)
     {
         constexpr float LABELS = 0.4f;
@@ -80,7 +99,8 @@ namespace editor
         CORE_ASSERT(mpShown != nullptr);
         for (const objects::Property& property : values.getAll())
         {
-            if (property.name == "on" || !property.hints.isUsed)
+            const bool isElsewhere = line.part != Part::BEHAVIOURS && std::find(ON_ITS_LINE.begin(), ON_ITS_LINE.end(), property.name) != ON_ITS_LINE.end();
+            if (property.name == "on" || !property.hints.isUsed || isElsewhere)
             {
                 continue;
             }

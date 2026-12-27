@@ -11,6 +11,7 @@
 #include "Icons.h"
 #include "editor/Editor.h"
 #include "editor/PlainText.h"
+#include "editor/Tasks.h"
 
 // One search for all that the editor can do and has open
 namespace editor
@@ -106,9 +107,9 @@ namespace editor
         }
         for (const std::unique_ptr<Window>& pWindow : mWindows)
         {
-            Found each = { .target = "window open", .given = give("title", pWindow->getTitle()), .help = "Shows the window", .pIcon = ICON_FA_WINDOW_MAXIMIZE };
+            Found each = { .target = "window open", .given = give("title", pWindow->getTitle()), .help = pWindow->getHelp().empty() ? "Shows the window" : pWindow->getHelp(), .pIcon = ICON_FA_WINDOW_MAXIMIZE };
             placeInMenu(each, "Windows/" + pWindow->getPlace());
-            each.score = rateMatch(each.name, each.where, "", words);
+            each.score = rateMatch(each.name, each.where, pWindow->getHelp(), words);
             found.push_back(std::move(each));
         }
         for (const std::string& name : mLayouts.getNames())
@@ -117,7 +118,26 @@ namespace editor
             each.score = rateMatch(each.name, each.where, "", words);
             found.push_back(std::move(each));
         }
+        findTasks(words, found);
         CORE_ASSERT(found.size() >= mCommands.getAll().size());
+    }
+
+    void Editor::findTasks(const std::vector<std::string>& words, std::vector<Found>& found)
+    {
+        for (const RoleLabel& role : getRoles())
+        {
+            Found each = { .name = role.pLabel, .where = "Workspace", .target = "workspace open", .given = give("name", std::string(role.name)), .help = role.pHelp, .pIcon = ICON_FA_TABLE_COLUMNS };
+            each.score = rateMatch(each.name, each.where, each.help, words);
+            found.push_back(std::move(each));
+        }
+        for (const Task& task : getTasks())
+        {
+            CORE_ASSERT(task.steps[0] != nullptr);
+            Found each = { .name = task.pTitle, .where = std::string("How to") + (task.role.has_value() ? std::string(", ") + getLabel(*task.role).pLabel : ""), .target = "workspace show", .given = give("task", std::string(task.name)), .help = task.steps[0], .pIcon = ICON_FA_CIRCLE_QUESTION };
+            each.score = rateMatch(each.name, each.where + " " + task.pWords, "", words);
+            found.push_back(std::move(each));
+        }
+        CORE_ASSERT(!getTasks().empty());
     }
 
     void Editor::findObjects(const std::vector<std::string>& words, std::vector<Found>& found)

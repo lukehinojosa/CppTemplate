@@ -313,6 +313,11 @@ namespace editor
     {
         const Edits& edits = getEditor().getChosenEdits();
         CORE_ASSERT(getEditor().getProject() != nullptr);
+        if (ImGui::MenuItem("Files from This Computer..."))
+        {
+            getEditor().use("asset browse");
+        }
+        ImGui::Separator();
         if (ImGui::MenuItem("Folder"))
         {
             mLater.emplace_back([this]() { makeFolder(); });

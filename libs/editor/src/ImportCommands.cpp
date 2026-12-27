@@ -284,6 +284,17 @@ namespace editor
         return editor::readKinds(text, listKinds());
     }
 
+    Outcome Editor::browseFiles()
+    {
+        std::string endings = std::string(engine::PICTURE_ENDINGS) + " " + std::string(engine::MODEL_ENDINGS) + " " + std::string(engine::SOUND_ENDINGS);
+        std::erase(endings, '.');
+        std::replace(endings.begin(), endings.end(), ' ', ';');
+        CORE_ASSERT(mpProject != nullptr);
+        CORE_ASSERT(endings.find(";;") == std::string::npos);
+        mHost.chooseFiles("Pictures, models and sounds", endings);
+        return core::Data();
+    }
+
     void Editor::addImportCommands()
     {
         const auto hasProject = [this]() { return mpProject != nullptr; };
@@ -310,6 +321,7 @@ namespace editor
                                        { "alone", "whether to leave it be when the original is saved", false, Argument::Kind::FLAG } },
                         .finish = [this](const core::Data& started) { return finishImport(started); },
                         .canRun = hasProject });
+        mCommands.add({ .name = "asset browse", .help = "Asks which files to bring in, with the computer's own window for that", .run = [this](const core::Data&) { return browseFiles(); }, .menu = "File/Bring In Files...", .canRun = hasProject });
         mCommands.add({ .name = "asset choose",
                         .help = "Tells what was chosen about a picture, a model or a sound, or changes that",
                         .run = [this](const core::Data& given) { return chooseAbout(given); },

@@ -144,6 +144,20 @@ namespace engine
         return paths;
     }
 
+    void HostWindow::chooseFiles(const std::string& label, const std::string& endings)
+    {
+        if (mIsOpen)
+        {
+            CORE_ASSERT(core::isMainThread());
+            platform::askForFiles(label, endings);
+        }
+    }
+
+    std::vector<std::string> HostWindow::takeChosen()
+    {
+        return mIsOpen ? platform::takeChosenFiles() : std::vector<std::string>();
+    }
+
     bool HostWindow::openOutside(const std::string& path)
     {
         CORE_ASSERT(!path.empty());

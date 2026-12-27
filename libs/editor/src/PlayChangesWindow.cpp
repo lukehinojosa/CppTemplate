@@ -28,7 +28,7 @@ namespace editor
         }
     }
 
-    PlayChangesWindow::PlayChangesWindow() : Window("Play Changes", "Play Changes")
+    PlayChangesWindow::PlayChangesWindow() : Window("Play Changes", "Play Changes", "What was changed while the game played, to keep or forget.")
     {
         mBeside = "Inspector";
     }

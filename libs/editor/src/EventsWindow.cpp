@@ -56,7 +56,7 @@ namespace editor
         }
     }
 
-    EventsWindow::EventsWindow() : Window("Event System", "Event System")
+    EventsWindow::EventsWindow() : Window("Event System", "Event System", "What happens in the game, and what it sets off.")
     {
         mIsEdgeless = true;
         mBeside = "Scene";

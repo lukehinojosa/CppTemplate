@@ -19,14 +19,16 @@ namespace editor
     class Window
     {
     public:
-        // Its title, which no other window can have, and where it is in the Windows menu, such as "Audio/Music"
-        Window(std::string title, std::string place);
+        // Its title, which no other window can have, where it is in the Windows menu, such as "Audio/Music", and what it's for
+        // in a few words, for whoever sees it the first time
+        Window(std::string title, std::string place, std::string help = {});
         virtual ~Window() = default;
         Window(const Window&) = delete;
         Window& operator=(const Window&) = delete;
 
         const std::string& getTitle() const { return mTitle; }
         const std::string& getPlace() const { return mPlace; }
+        const std::string& getHelp() const { return mHelp; }
 
         // Each frame that it can be seen
         virtual void onDraw() = 0;
@@ -61,6 +63,7 @@ namespace editor
 
         std::string mTitle;
         std::string mPlace;
+        std::string mHelp;
         Editor* mpEditor = nullptr;
         bool mIsOpen = false;
         bool mIsWanted = false; // In front, and with the keyboard

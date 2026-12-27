@@ -388,6 +388,13 @@ namespace engine::platform
         return false; // Only for tools as well
     }
 
+    void askForFiles(const std::string&, const std::string&) {} // The same
+
+    std::vector<std::string> takeChosenFiles()
+    {
+        return {};
+    }
+
     void holdMouse(bool) {} // Only for tools, which don't run in browsers
 
     Vector2 readHeldMouse()

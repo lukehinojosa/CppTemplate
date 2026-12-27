@@ -13,7 +13,7 @@
 
 namespace editor
 {
-    ConflictsWindow::ConflictsWindow() : Window("Conflicts", "Conflicts") {}
+    ConflictsWindow::ConflictsWindow() : Window("Conflicts", "Conflicts", "What two people changed at once in a scene, to choose which stays.") {}
 
     void ConflictsWindow::look()
     {

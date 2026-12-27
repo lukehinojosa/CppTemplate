@@ -13,7 +13,7 @@
 
 namespace editor
 {
-    PackageWindow::PackageWindow() : Window("Package", "Package"), mPlatform(Packager::getPlatforms().front().name)
+    PackageWindow::PackageWindow() : Window("Package", "Package", "Makes the game into one file to give to players."), mPlatform(Packager::getPlatforms().front().name)
     {
         CORE_ASSERT(!mPlatform.empty());
     }

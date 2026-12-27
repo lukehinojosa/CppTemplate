@@ -27,7 +27,7 @@ namespace editor
         }
     }
 
-    ValuesWindow::ValuesWindow() : Window("Values", "Values"), mValues([](std::string_view) { return std::vector<std::string>(); })
+    ValuesWindow::ValuesWindow() : Window("Values", "Values", "What the game keeps by name, such as a score, and what it saves."), mValues([](std::string_view) { return std::vector<std::string>(); })
     {
         mBeside = "Console";
     }

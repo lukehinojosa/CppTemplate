@@ -21,6 +21,7 @@
 
 #include "../libs/editor/src/EventsWindow.h"
 #include "../libs/editor/src/HierarchyWindow.h"
+#include "../libs/editor/src/LibraryWindow.h"
 #include "../libs/editor/src/ProjectWindow.h"
 #include "../libs/editor/src/SceneWindow.h"
 
@@ -62,7 +63,8 @@ namespace editor
     // The editor's windows, drawn to nowhere, with a mouse and keys that a test moves
     struct EditorTester
     {
-        EditorTester() : editor(makeWorkplace())
+        // Somebody new hasn't said yet what they do, so Start is in front to ask. Everyone else has the Scene window there.
+        explicit EditorTester(bool isNew = false) : editor(makeWorkplace())
         {
             ImGui::CreateContext();
             ImGuiIO& io = ImGui::GetIO();
@@ -74,6 +76,10 @@ namespace editor
             editor.addCommands();
             editor.makeWindows();
             editor.useLayout({});
+            if (!isNew)
+            {
+                editor.openWorkspace(Role::CODE);
+            }
             editor.mProjects = { { "Test", "test", FOLDER } };
             editor.mpProject = &editor.mProjects.front();
             editor.mScene.setProject(FOLDER, "test");
@@ -112,6 +118,8 @@ namespace editor
                 {
                     editor.find("Scene")->onUpdate(1.0f / 60.0f);
                 }
+                editor.settleLayout();
+                (void)editor.bringForward();
                 ImGui::NewFrame();
                 editor.drawFrame();
                 ImGui::Render();
@@ -305,6 +313,16 @@ namespace editor
         {
             const EventsWindow& window = openChart();
             return { window.mSight.corner.x + window.mSight.size.x - 40.0f, window.mSight.corner.y + 40.0f };
+        }
+
+        // What it keeps when it's closed, and finds when it's opened again
+        void keep() { editor.saveState(); }
+        void reopen() { editor.loadState(); }
+
+        [[nodiscard]] bool isLibraryFor(Role role) const
+        {
+            const LibraryWindow& window = static_cast<const LibraryWindow&>(*editor.find("Library"));
+            return window.mIsOnlyNeeding && window.mRole == role;
         }
 
         const SearchBox& getSearch() const { return editor.mSearch; }

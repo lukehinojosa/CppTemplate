@@ -31,13 +31,6 @@ namespace editor
         constexpr float NAMES = 60.0f; // How wide the short ones are, so that what's said of them lines up
         constexpr ImVec4 CHOSEN = { 0.20f, 0.42f, 0.74f, 1.0f };
 
-        // So that names with spaces can be typed as well
-        std::string quote(const std::string& text)
-        {
-            CORE_ASSERT(text.size() < 10000);
-            return text.find(' ') != std::string::npos ? "\"" + text + "\"" : text;
-        }
-
         // Whether a button with that on it still fits on this line, which it's put on then
         void goOn(const char* pNext)
         {
@@ -51,7 +44,7 @@ namespace editor
         }
     }
 
-    CardWindow::CardWindow() : Window("Card", "Library"), mValues([this](std::string_view endings) { return getEditor().findFilesFor(endings); })
+    CardWindow::CardWindow() : Window("Card", "Library", "All that one thing is made of: how it looks, moves and sounds, and what it does."), mValues([this](std::string_view endings) { return getEditor().findFilesFor(endings); })
     {
         mBeside = "Inspector";
     }
@@ -322,6 +315,7 @@ namespace editor
         if (isMoment && !line.about.empty())
         {
             drawWhen(thing, line);
+            drawMore(thing, line);
         }
         else if (!line.about.empty())
         {
@@ -410,18 +404,16 @@ namespace editor
     {
         CORE_ASSERT(!thing.path.empty());
         const Thing::State state = thing.states[(std::size_t)label.part];
-        const auto moves = std::find_if(thing.lines.begin(), thing.lines.end(), [](const ThingLine& line) { return line.part == Part::MOVES && !line.file.empty(); });
+        const bool hasMoves = std::any_of(thing.lines.begin(), thing.lines.end(), [](const ThingLine& line) { return line.part == Part::MOVES && !line.file.empty(); });
         const bool isMoved = state != Thing::State::NONE;
         switch (label.part)
         {
             case Part::LOOKS:
                 ImGui::SmallButton(state == Thing::State::THERE ? "Swap" : "Add") ? pick({ .part = Part::LOOKS }) : void();
+                drawOpen(thing, Part::LOOKS);
                 break;
             case Part::MOVES:
-                if (moves != thing.lines.end() && ImGui::SmallButton("Open"))
-                {
-                    mLater.emplace_back([this, file = moves->file]() { getEditor().reviewImports({ file }); });
-                }
+                drawOpen(thing, Part::MOVES);
                 break;
             case Part::BODY: ImGui::SmallButton("Change") ? pick({ .part = Part::BODY }) : void(); break;
             case Part::SOUNDS:
@@ -446,7 +438,7 @@ namespace editor
                 }
                 break;
         }
-        const bool isFirst = (label.part == Part::MOVES && moves == thing.lines.end()) || (label.part == Part::EVENTS && thing.isFile());
+        const bool isFirst = (label.part == Part::MOVES && !hasMoves) || (label.part == Part::EVENTS && thing.isFile());
         isFirst ? void() : goOn("Ask for It");
         if (ImGui::SmallButton("Ask for It"))
         {
@@ -454,6 +446,25 @@ namespace editor
         }
         ImGui::SetItemTooltip("Lets whoever sees to that know what's needed");
         CORE_ASSERT((std::size_t)label.part < PART_COUNT);
+    }
+
+    void CardWindow::drawOpen(const Thing& thing, Part part)
+    {
+        CORE_ASSERT(part == Part::LOOKS || part == Part::MOVES);
+        const auto it = std::find_if(thing.lines.begin(), thing.lines.end(), [part](const ThingLine& line) { return line.part == part && !line.file.empty(); });
+        if (it == thing.lines.end())
+        {
+            return;
+        }
+        part == Part::LOOKS ? goOn("Open") : void();
+        ImGui::PushID((int)part);
+        if (ImGui::SmallButton("Open"))
+        {
+            CORE_ASSERT(!it->file.empty());
+            mLater.emplace_back([this, file = it->file]() { getEditor().reviewImports({ file }); });
+        }
+        ImGui::PopID();
+        ImGui::SetItemTooltip("%s", part == Part::LOOKS ? "Its size, its surfaces and the like" : "What each move is called, and how fast it goes");
     }
 
     void CardWindow::drawBottom(const Thing& thing)

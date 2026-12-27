@@ -13,6 +13,12 @@ namespace editor
         return std::search(text.begin(), text.end(), wanted.begin(), wanted.end(), isSame) != text.end();
     }
 
+    std::string quote(const std::string& text)
+    {
+        CORE_ASSERT(text.size() < 10000);
+        return text.find(' ') != std::string::npos ? "\"" + text + "\"" : text;
+    }
+
     std::string makeLabel(std::string_view name)
     {
         CORE_ASSERT(!name.empty());

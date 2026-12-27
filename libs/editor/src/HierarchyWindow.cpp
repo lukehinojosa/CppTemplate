@@ -69,7 +69,7 @@ namespace editor
         constexpr std::size_t LAST_ELEMENT = 23;
     }
 
-    HierarchyWindow::HierarchyWindow() : Window("Hierarchy", "Hierarchy")
+    HierarchyWindow::HierarchyWindow() : Window("Hierarchy", "Hierarchy", "Everything in the scene that's open, by name.")
     {
     }
 

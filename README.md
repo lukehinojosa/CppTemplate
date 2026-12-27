@@ -40,7 +40,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
 | `libs/engine/` | The game loop and scenes, rendering, lighting, audio, animation, tilemaps and sprites, saved games, translations, crash reports, fonts, loops split across CPU cores (`parallelFor`), and input from keyboard, mouse, gamepads and touch |
-| `libs/editor/` | The editor: windows that dock, layouts, a console, and a view the game runs in, with a command line. See [The editor](#the-editor). |
+| `libs/editor/` | The editor: windows that dock, [workspaces](#workspaces) for each role, layouts, a console, and a view the game runs in, with a command line. See [The editor](#the-editor). |
 | `libs/renderer/` | Direct3D 12 and Vulkan drawing, through SDL3 or our own Vulkan code, unless `TEMPLATE_GRAPHICS` is `opengl` |
 | `libs/core/` | Memory pools, config, timers |
 | `libs/objects/` | Game objects made of components, and scenes of them that the editor opens. See [Objects](#objects). |
@@ -1003,6 +1003,24 @@ On a computer, saving a file shows the change in the running game: models, level
 - A game built before the engine was is built again before it opens, as it may no longer fit.
 - It needs `TEMPLATE_GRAPHICS` to be `vulkan` or `sdl3`, and `TEMPLATE_NET_SOCKETS`. `-DTEMPLATE_BUILD_EDITOR=OFF` leaves it out.
 
+### Workspaces
+
+The first time, the **Start** window asks what you do: **Art**, **Sound**, **Design** or **Code**. The windows are then set out for that. The four are at the top right, to go to another at any time, and each stays as you leave it. Code has every window at hand.
+
+**Start** is where to begin, in the words of whoever works there:
+
+- **Waiting for you** has what others have [asked for](#the-library), and what still needs something that you make. Click one for its card.
+- **What would you like to do?** opens to a few steps and a button for each thing, such as bringing in a model, having a sound heard with each footstep, or locking a door with a key.
+- **What the windows are for** says so for each that's open. Point at one to see where it is.
+
+Ctrl+K finds the same by what other programs call it: `sfx`, `texture`, `rig` or `blueprint` lead to how it's done here. Pointing at a window's tab says what it's for as well.
+
+**Layout > Default** puts the windows of the workspace you're in back where they were at first, and a saved layout only arranges that one.
+
+`.\engine workspace open sound` goes to one, `workspace waiting --for art` lists what waits for them, `workspace tasks` says how everything is done, with its command, and `workspace show give-sound` shows one in the window. A window of your own says what it's for with a third value to `Window`.
+
+### Scenes and files
+
 **Scenes** are the `.scene` files in a project's `assets/`, made of [objects](#objects). File has New, Open and Save (Ctrl+S). While nothing plays, the Game window shows the open scene through its camera, with its [canvases](#canvases).
 
 - The **Hierarchy** lists the objects. Click to choose one, with Ctrl or Shift for several, and drag them onto another to put them inside it, or between two. F2 renames, Ctrl+D copies, Delete deletes, and **+** adds more, with everything for menus under UI. Its search finds names and components.
@@ -1039,7 +1057,7 @@ On a computer, saving a file shows the change in the running game: models, level
 **Files** are what's in a project's `assets/`, with small pictures of its models, pictures, scenes and prefabs.
 
 - Drag a model, a picture, a sound or a prefab into the Scene window to put it on the ground there, into the Hierarchy to put it inside something, or onto a value in the Inspector that takes such a file.
-- Drag files in from other programs to [bring them into the project](#bringing-in-art-and-sound).
+- Drag files in from other programs, or choose them with **File > Bring In Files**, to [bring them into the project](#bringing-in-art-and-sound).
 - Files that are moved or renamed there are changed in the scenes and prefabs that name them. Code that names them isn't, so it says where that is. **Say what uses it**, with a right click, lists every place.
 - Deleted files go to `.editor/trash`. It asks first when something still uses them.
 
@@ -1218,8 +1236,8 @@ Click something and its **Card** opens beside the Inspector, with all of its par
 
 | | |
 | --- | --- |
-| **Looks** and **Moves** | A drawing or a model, with the animations in it. **Swap** has it look like something else, and all the rest stays. |
-| **Sounds** | What it's heard doing, and when: at each footstep, on landing, with any of its moves, all the time, or when a [link](#links) tells it to. The speaker plays one right there. |
+| **Looks** and **Moves** | A drawing or a model, with the animations in it. **Swap** has it look like something else, and all the rest stays. **Open** has its surfaces, its size and the names of its moves. |
+| **Sounds** | What it's heard doing, and when: at each footstep, on landing, with any of its moves, all the time, or when a [link](#links) tells it to. The speaker plays one right there, and **Volume and Distance** has how loud it is and from how far off. |
 | **Body** | How it's bumped into, which is worked out from how it looks |
 | **Behaviours** | What it does by itself, with everything the project's own code adds |
 | **Controls** | Whether the player moves it, and with which keys |

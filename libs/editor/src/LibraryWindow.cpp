@@ -81,7 +81,7 @@ namespace editor
         }
     }
 
-    LibraryWindow::LibraryWindow() : Window("Library", "Library")
+    LibraryWindow::LibraryWindow() : Window("Library", "Library", "What the game is made of, by kind, and what each still needs.")
     {
         mBeside = "Scene";
     }
@@ -106,6 +106,22 @@ namespace editor
         mIsOnlyNeeding = data.get("needing").getFlag();
         mRole = findRole(data.get("role").getText());
         CORE_ASSERT(mSearch.empty() || !mCategory.empty() || !mRole.has_value() || mIsOnlyNeeding);
+    }
+
+    void LibraryWindow::showNeeds(std::optional<Role> role)
+    {
+        mRole = role;
+        mIsOnlyNeeding = role.has_value();
+        mCategory.clear();
+        mSearch.clear();
+        CORE_ASSERT(mIsOnlyNeeding == mRole.has_value());
+    }
+
+    void LibraryWindow::startNew(const std::string& from)
+    {
+        CORE_ASSERT(from.empty() || findReadyMade(from) != nullptr);
+        mNewFrom = from;
+        mIsNewWanted = true;
     }
 
     void LibraryWindow::useLater(const std::string& command, const std::vector<std::pair<std::string, std::string>>& values)
@@ -292,7 +308,8 @@ namespace editor
     void LibraryWindow::drawBar()
     {
         CORE_ASSERT(getEditor().find("Card") != nullptr);
-        if (ImGui::Button(ICON_FA_PLUS "  New"))
+        const bool isPressed = ImGui::Button(ICON_FA_PLUS "  New");
+        if (std::exchange(mIsNewWanted, false) || isPressed)
         {
             mNewName.clear();
             mNewKinds = { mCategory.empty() ? "character" : mCategory };
@@ -327,6 +344,9 @@ namespace editor
 
     void LibraryWindow::drawNewThing()
     {
+        const ImVec2 above = ImGui::GetItemRectMin(); // Of the button, wherever else it was asked for
+        const bool isLow = above.y > ImGui::GetMainViewport()->GetCenter().y;
+        ImGui::SetNextWindowPos({ above.x, isLow ? above.y - 4.0f : ImGui::GetItemRectMax().y + 4.0f }, ImGuiCond_Appearing, { 0.0f, isLow ? 1.0f : 0.0f });
         if (!ImGui::BeginPopup("##new"))
         {
             return;
@@ -411,7 +431,7 @@ namespace editor
         if (mShown.empty())
         {
             const bool isAll = getEditor().getLibrary().getThings().empty();
-            ImGui::TextWrapped("%s", isAll ? "Nothing yet. Drop a drawing or a model on the Project window, or choose New for something that has no art yet." : mIsOnlyNeeding ? "Nothing here waits for that." : "Nothing here.");
+            ImGui::TextWrapped("%s", isAll ? "Nothing yet. Drop a drawing or a model anywhere on the editor, or choose New for something that has no art yet." : mIsOnlyNeeding ? "Nothing here waits for that." : "Nothing here.");
             return;
         }
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { GAP, GAP });

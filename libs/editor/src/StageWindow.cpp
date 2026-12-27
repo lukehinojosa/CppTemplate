@@ -13,6 +13,7 @@
 #include <objects/Walker.h>
 
 #include "Look.h"
+#include "Text.h"
 #include "editor/Editor.h"
 #include "editor/FileGuess.h"
 #include "editor/Things.h"
@@ -23,13 +24,6 @@ namespace editor
 
     namespace
     {
-        // So that a path with spaces can be typed as well
-        std::string quote(const std::string& text)
-        {
-            CORE_ASSERT(!text.empty());
-            return text.find(' ') != std::string::npos ? "\"" + text + "\"" : text;
-        }
-
         core::Data give(const char* pName, const std::string& value)
         {
             core::Data given = core::Data::makeGroup();
@@ -51,7 +45,7 @@ namespace editor
         }
     }
 
-    StageWindow::StageWindow() : Window("Stage", "Stage")
+    StageWindow::StageWindow() : Window("Stage", "Stage", "For trying something out by itself: how it walks and jumps, and which moves it has.")
     {
         mBeside = "Inspector";
     }

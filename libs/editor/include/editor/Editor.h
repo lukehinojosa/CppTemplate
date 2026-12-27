@@ -258,6 +258,22 @@ namespace editor
         // The same, as a tab beside another one unless it has had a place of its own before
         void showBeside(const std::string& title, const std::string& other);
 
+        // In WorkspaceCommands.cpp. Whose work the windows are set out for, or nothing until someone has said what they do.
+        std::optional<Role> getWorkspace() const { return mWorkspace; }
+        // As they were left there, from the next frame
+        void openWorkspace(Role role);
+        // Something that somebody has to see to
+        struct Waiting
+        {
+            std::string path; // Of the thing, or empty when it isn't there yet
+            std::string name;
+            std::string what; // Such as "needs moves", or what was asked for
+            bool isAsked = false;
+        };
+        std::vector<Waiting> listWaiting(Role role) const;
+        // Draws a line around that window, for this frame or as long as that
+        void pointOut(const std::string& title, float seconds = 0.0f);
+
         // Where every window is, to go back to with useLayout()
         core::Data describeLayout() const;
         void useLayout(const core::Data& layout);
@@ -350,6 +366,16 @@ namespace editor
         void addWindow(std::unique_ptr<Window> pWindow);
         void loadState();
         void saveState();
+
+        // In WorkspaceCommands.cpp
+        void addWorkspaceCommands();
+        void addTaskCommands();
+        void addAskingCommands();
+        // Before a frame: puts the windows where they're to be from then on
+        void settleLayout();
+        void drawPointed();
+        // A tab for each. The name of one that was pressed, or empty.
+        std::string drawWorkspaces() const;
 
         // In EditorCommands.cpp
         void addCommands();
@@ -500,6 +526,7 @@ namespace editor
         // In SearchCommands.cpp
         void addSearchCommands();
         void findCommands(const std::vector<std::string>& words, std::vector<Found>& found) const;
+        static void findTasks(const std::vector<std::string>& words, std::vector<Found>& found);
         void findObjects(const std::vector<std::string>& words, std::vector<Found>& found);
         void findFiles(const std::vector<std::string>& words, std::vector<Found>& found) const;
         // Puts a command that's typed out with what it's given before the others
@@ -533,6 +560,7 @@ namespace editor
         core::Result<core::Data> chooseSurface(const core::Data& given);
         core::Result<core::Data> chooseMove(const core::Data& given);
         core::Result<core::Data> chooseLender(const std::string& path, const std::string& from, const std::string& without);
+        core::Result<core::Data> browseFiles();
         core::Result<core::Data> importAsset(const core::Data& given);
         std::optional<core::Result<core::Data>> finishImport(const core::Data& started);
         core::Result<core::Data> chooseAbout(const core::Data& given);
@@ -586,6 +614,8 @@ namespace editor
         core::Result<core::Data> captureScene(const core::Data& given);
         // One after another
         void drawShots();
+        // The next of the windows that wait to be in front. Says whether there was one.
+        [[nodiscard]] bool bringForward();
         // Brings what's wanted to the front. Whether this frame's picture is needed.
         [[nodiscard]] bool updateCaptures();
         void takeCapture(const engine::Image& picture);
@@ -627,6 +657,8 @@ namespace editor
         void updateFrame();
         // Follows what changes in the project, and takes what's dropped on the window
         void updateFiles();
+        // From other programs. Those let go of over the card are for what it shows.
+        void takeFiles(const std::vector<std::string>& files, bool isDropped);
         // Files that the editor itself wrote to
         void noteWritten(const std::vector<std::string>& paths);
         void drawFrame();
@@ -636,6 +668,8 @@ namespace editor
         void drawPlayButtons();
         void drawStatus();
         void drawDocks();
+        // Has the windows in front that a workspace begins with, and then what somebody has asked for already
+        void chooseFront();
         void drawWindow(Window& window);
         void drawTabMenu(const Window& window);
         core::Result<core::Data> takeOut(const core::Data& given); // A window, from among the others
@@ -697,13 +731,22 @@ namespace editor
         std::unique_ptr<SceneRenderer> mpShotRenderer; // While there are any, and for a moment after
         int mShotsRested = 0; // Frames since the last one
         engine::Loader mSaver; // Of those
-        std::vector<std::string> mShownNext; // Windows to bring back in front, one a frame
+        std::vector<std::string> mShownNext; // Windows to bring in front, one a frame
         Layouts mLayouts;
         std::vector<std::unique_ptr<Window>> mWindows; // The editor's own, then the game's
         std::size_t mOwnWindows = 0;
         std::size_t mOwnCommands = 0;
         core::Data mKept; // What the windows of each project should still know, by its target
         std::string mNextPlaces; // Of the windows, for before the next frame
+        std::optional<Role> mWorkspace{};
+        core::Data mWorkspaces = core::Data::makeGroup(); // The layouts that the others were left with
+        std::optional<core::Data> mNextLayout; // Of the one to go to
+        struct Pointed
+        {
+            std::string title;
+            float seconds = 0.0f;
+        };
+        Pointed mPointed;
         core::Data mLastScenes; // Which one each project had open, by its target
         Asked mNaming;
         Asked mUnsaved; // For what would lose changes

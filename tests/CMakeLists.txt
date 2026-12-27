@@ -111,6 +111,7 @@ if(TARGET editor_parts)
         EditorCanvasTests.cpp
         EditorRemoteTests.cpp
         EditorVrTests.cpp
+        EditorWorkspaceTests.cpp
     )
     target_link_libraries(tests PRIVATE editor_parts)
     target_compile_definitions(tests PRIVATE "TEST_CMAKE=\"${CMAKE_COMMAND}\"") # A program that's sure to be there

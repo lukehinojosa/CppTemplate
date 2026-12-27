@@ -10,9 +10,14 @@ endif()
 if(NOT TEMPLATE_GRAPHICS STREQUAL "opengl")
     set(sdlVulkan ON)
 endif()
+# The computer's own window for choosing files, which the editor uses
+set(sdlDialog ON)
+if(ANDROID)
+    set(sdlDialog OFF)
+endif()
 set(sdlOptions
     "SDL_STATIC ON" "SDL_SHARED OFF" "SDL_TEST_LIBRARY OFF" "SDL_INSTALL OFF"
-    "SDL_AUDIO OFF" "SDL_CAMERA OFF" "SDL_DIALOG OFF" "SDL_GPU ${sdlDrawing}" "SDL_HAPTIC OFF" "SDL_POWER OFF" "SDL_RENDER OFF"
+    "SDL_AUDIO OFF" "SDL_CAMERA OFF" "SDL_DIALOG ${sdlDialog}" "SDL_GPU ${sdlDrawing}" "SDL_HAPTIC OFF" "SDL_POWER OFF" "SDL_RENDER OFF"
     "SDL_SENSOR OFF" "SDL_TRAY OFF" "SDL_VULKAN ${sdlVulkan}"
     # Each needs another package on Linux, and we use neither
     "SDL_X11_XSCRNSAVER OFF" "SDL_X11_XTEST OFF"

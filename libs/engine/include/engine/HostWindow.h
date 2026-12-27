@@ -49,6 +49,10 @@ namespace engine
 
         // Files and folders that were dropped on it from other programs since this was last asked
         std::vector<std::string> takeDropped();
+        // Shows the computer's own window for choosing files. It goes on meanwhile, and takeChosen() has them afterwards.
+        // They're those with one of the endings, such as "png;wav", but it can be told to show all the others too.
+        void chooseFiles(const std::string& label, const std::string& endings);
+        std::vector<std::string> takeChosen();
         // Opens a file or folder with whatever program the computer has for it
         [[nodiscard]] static bool openOutside(const std::string& path);
 

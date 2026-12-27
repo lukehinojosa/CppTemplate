@@ -117,11 +117,13 @@ add_library(editor_parts STATIC
     src/StageCommands.cpp
     src/StageGame.cpp
     src/StageWindow.cpp
+    src/StartWindow.cpp
     src/Stages.cpp
     src/Suit.cpp
     src/SurfaceParts.cpp
     src/ThingEdits.cpp
     src/Things.cpp
+    src/Tasks.cpp
     src/Text.cpp
     src/Thumbnails.cpp
     src/ValueCommands.cpp
@@ -129,6 +131,7 @@ add_library(editor_parts STATIC
     src/ValuesWindow.cpp
     src/ViewCommands.cpp
     src/Window.cpp
+    src/WorkspaceCommands.cpp
     ${CMAKE_SOURCE_DIR}/libs/vendor/imgui/misc/cpp/imgui_stdlib.cpp
 )
 target_include_directories(editor_parts PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

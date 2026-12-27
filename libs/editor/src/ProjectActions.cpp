@@ -326,12 +326,37 @@ namespace editor
         {
             getEditor().askName("New scene", "scene new", findTarget() + "/");
         }
+        if (ImGui::MenuItem("Drawing..."))
+        {
+            mLater.emplace_back([this]() { getEditor().startDrawing(findTarget() + "/"); });
+        }
         const bool canMake = !edits.getChosen().empty() && !getEditor().getPlayer().isPlaying();
         if (ImGui::MenuItem("Prefab of what's chosen", nullptr, false, canMake))
         {
             mLater.emplace_back([this]() { makePrefabIn(findTarget()); });
         }
         CORE_ASSERT(ProjectFiles::isAsset(findTarget()));
+    }
+
+    void ProjectWindow::drawDrawingItems(const std::string& path)
+    {
+        core::Data given = core::Data::makeGroup();
+        given.set("path", path);
+        CORE_ASSERT(!path.empty());
+        if (!ProjectFiles::isAsset(path) || !Drawings::canOpen(path))
+        {
+            return;
+        }
+        if (ImGui::MenuItem("Draw on It"))
+        {
+            mLater.emplace_back([this, given]() { getEditor().use("drawing open", given); });
+        }
+        given.set("outside", true);
+        if (Drawings::isLayered(path) && ImGui::MenuItem("Open in Your Own Program"))
+        {
+            mLater.emplace_back([this, given]() { getEditor().use("asset open", given); });
+        }
+        CORE_ASSERT(getEditor().getCommands().find("drawing open") != nullptr);
     }
 
     void ProjectWindow::drawMenu(const Entry* pEntry)
@@ -342,6 +367,7 @@ namespace editor
         {
             mLater.emplace_back([this, path]() { open(path); });
         }
+        pEntry != nullptr && !pEntry->isFolder ? drawDrawingItems(path) : void();
         const bool isPlaceable = pEntry != nullptr && !pEntry->isFolder && getEditor().getEdits().getWorld() != nullptr && (path.ends_with(OpenScene::PREFAB) || makeStart(path).has_value());
         if (isPlaceable && ImGui::MenuItem("Put in the scene"))
         {

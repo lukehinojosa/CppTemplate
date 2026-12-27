@@ -128,6 +128,11 @@ namespace editor
                     mProblem = "it has nothing called " + name;
                     return 1;
                 }
+                if (mGiven.has(name))
+                {
+                    mProblem = name + " is given twice. What has spaces goes in quotes";
+                    return 1;
+                }
                 if (equals != std::string::npos)
                 {
                     mGiven.set(name, readValue(word.substr(equals + 1), pArgument->kind, mFolder));

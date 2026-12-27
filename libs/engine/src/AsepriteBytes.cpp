@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <limits>
+#include <memory>
 
+#include <external/sdefl.h>
 #include <external/stb_image.h>
 
 #include "core/Assert.h"
@@ -58,6 +60,41 @@ namespace engine
         mAt += taken.size();
         CORE_ASSERT(mAt <= mBytes.size());
         return taken;
+    }
+
+    void ByteWriter::writeWord(int value)
+    {
+        writeByte(value & 255);
+        writeByte((value >> 8) & 255);
+    }
+
+    void ByteWriter::writeLong(std::uint32_t value)
+    {
+        writeWord((int)(value & 0xffffu));
+        writeWord((int)(value >> 16u));
+    }
+
+    void ByteWriter::writeText(const std::string& text)
+    {
+        const std::string fits = text.substr(0, std::numeric_limits<std::uint16_t>::max());
+        writeWord((int)fits.size());
+        mBytes.insert(mBytes.end(), fits.begin(), fits.end());
+        CORE_ASSERT(mBytes.size() >= fits.size() + 2);
+    }
+
+    std::vector<unsigned char> deflate(std::span<const unsigned char> bytes)
+    {
+        constexpr std::size_t MOST = std::numeric_limits<int>::max() / 2;
+        if (!CORE_ASSERT(!bytes.empty()) || !CORE_ASSERT(bytes.size() <= MOST))
+        {
+            return {};
+        }
+        const std::unique_ptr<sdefl> pState = std::make_unique<sdefl>(); // Too large for the stack
+        std::vector<unsigned char> packed((std::size_t)sdefl_bound((int)bytes.size()));
+        const int size = zsdeflate(pState.get(), packed.data(), bytes.data(), (int)bytes.size(), SDEFL_LVL_DEF);
+        CORE_ASSERT(size > 0 && (std::size_t)size <= packed.size());
+        packed.resize((std::size_t)size);
+        return packed;
     }
 
     std::vector<unsigned char> inflate(std::span<const unsigned char> packed, std::size_t bytes)

@@ -94,14 +94,18 @@ public:
         addChunk(0x2019, chunk);
     }
 
-    void addTag(const std::string& name, int from, int to, int direction)
+    // Any part there is, such as a note about the one before it
+    void addPart(int kind, const Bytes& bytes) { addChunk(kind, bytes); }
+
+    void addTag(const std::string& name, int from, int to, int direction, int repeats = 0)
     {
         Bytes chunk;
         addWords(chunk, { 1 });
         chunk.insert(chunk.end(), 8, 0);
         addWords(chunk, { from, to });
         chunk.push_back((unsigned char)direction);
-        chunk.insert(chunk.end(), 12, 0);
+        addWords(chunk, { repeats });
+        chunk.insert(chunk.end(), 10, 0);
         addText(chunk, name);
         addChunk(0x2018, chunk);
     }

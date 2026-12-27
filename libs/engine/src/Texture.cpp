@@ -8,10 +8,10 @@
 
 #include <raylib.h>
 
-#include "AsepriteFile.h"
 #include "LiveReload.h"
 #include "core/Assert.h"
 #include "engine/FileChoices.h"
+#include "engine/LayeredPicture.h"
 
 namespace engine
 {
@@ -115,12 +115,12 @@ namespace engine
 
     Image::Image(const std::string& path)
     {
-        if (AsepriteFile::isOne(path)) // As its first frame looks
+        if (LayeredPicture::isOne(path)) // As its first frame looks
         {
-            core::Result<AsepriteFile> file = AsepriteFile::read(path, 1);
+            const core::Result<LayeredPicture> file = LayeredPicture::read(path, 1);
             if (file.isOk() && CORE_ASSERT(!file.getValue().frames.empty()))
             {
-                *this = file.takeValue().frames.front().picture;
+                *this = file.getValue().mix(0);
                 return;
             }
             TraceLog(LOG_WARNING, "IMAGE: couldn't read %s: %s", path.c_str(), file.getError().c_str());
@@ -260,7 +260,7 @@ namespace engine
         {
             return;
         }
-        if (!live::isOn() && !AsepriteFile::isOne(path))
+        if (!live::isOn() && !LayeredPicture::isOne(path))
         {
             mHandle = LoadTexture(path.c_str());
             return;

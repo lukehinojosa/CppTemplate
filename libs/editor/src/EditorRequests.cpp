@@ -69,7 +69,7 @@ namespace editor
         const std::string lost = pCommand != nullptr ? findLosses(*pCommand, order.given) : std::string();
         if (!lost.empty())
         {
-            mListener.answer(request.id, Listener::FAILED, lost + ". Save them with \"scene save\", or give them up with --discard");
+            mListener.answer(request.id, Listener::FAILED, lost + ". Save them with " + (mDrawings.listUnsaved().empty() ? "\"scene save\"" : isAllSaved() ? "\"drawing save --all\"" : "\"scene save\" and \"drawing save --all\"") + ", or give them up with --discard");
             return;
         }
         const core::Result<core::Data> result = mCommands.run(order.command, order.given);

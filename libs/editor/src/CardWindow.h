@@ -80,6 +80,7 @@ namespace editor
         // What can be done about a part by whoever sees to it
         void drawButtons(const Thing& thing, const PartLabel& label);
         // The file of that part, if it's from one, in the Import window
+        void drawDrawing(const Thing& thing);
         void drawOpen(const Thing& thing, Part part);
         void drawBottom(const Thing& thing);
         void drawPicker();

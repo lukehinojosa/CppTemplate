@@ -33,6 +33,27 @@ namespace engine
         bool mIsShort = false;
     };
 
+    // Puts a file's bytes together in order
+    class ByteWriter
+    {
+    public:
+        void writeByte(int value) { mBytes.push_back((unsigned char)value); }
+        void writeWord(int value);
+        void writeLong(std::uint32_t value);
+        void writeText(const std::string& text);
+        void writeZeros(std::size_t count) { mBytes.insert(mBytes.end(), count, 0); }
+        void write(std::span<const unsigned char> bytes) { mBytes.insert(mBytes.end(), bytes.begin(), bytes.end()); }
+
+        std::size_t getSize() const { return mBytes.size(); }
+        const std::vector<unsigned char>& getBytes() const { return mBytes; }
+
+    private:
+        std::vector<unsigned char> mBytes;
+    };
+
+    // Smaller, for a file
+    std::vector<unsigned char> deflate(std::span<const unsigned char> bytes);
+
     // What was made smaller for a file, back as it was. Empty unless it comes to exactly that many bytes.
     std::vector<unsigned char> inflate(std::span<const unsigned char> packed, std::size_t bytes);
 }

@@ -116,46 +116,32 @@ namespace engine
                 return { mixPart(way, below.r, above.r), mixPart(way, below.g, above.g), mixPart(way, below.b, above.b) };
             }
         }
-
-        Color mixPixel(Color below, Color above, const Mixing& mixing)
-        {
-            const float over = (float)above.a / 255.0f * (float)mixing.strength / 255.0f;
-            if (over <= 0.0f)
-            {
-                return below;
-            }
-            const float under = (float)below.a / 255.0f;
-            const float solid = over + under - over * under;
-            const Parts from = { (float)below.r / 255.0f, (float)below.g / 255.0f, (float)below.b / 255.0f };
-            const Parts to = { (float)above.r / 255.0f, (float)above.g / 255.0f, (float)above.b / 255.0f };
-            const Parts mixed = mixColor(mixing.way, from, to);
-            CORE_ASSERT(solid > 0.0f);
-            const auto join = [over, under, solid](float low, float high, float both)
-            {
-                const float wanted = high + (both - high) * under; // Where nothing is below, it's as it was drawn
-                const float part = (low * under * (1.0f - over) + wanted * over) / solid;
-                return (unsigned char)std::lround(std::clamp(part, 0.0f, 1.0f) * 255.0f);
-            };
-            return { join(from.r, to.r, mixed.r), join(from.g, to.g, mixed.g), join(from.b, to.b, mixed.b), (unsigned char)std::lround(solid * 255.0f) };
-        }
     }
 
-    void mixOver(Image& below, const Image& above, const Mixing& mixing)
+    Color mixOver(Color below, Color above, int way, int strength)
     {
-        CORE_ASSERT(&below != &above);
-        CORE_ASSERT(mixing.strength >= 0 && mixing.strength <= 255);
-        const int left = std::max(mixing.x, 0);
-        const int right = std::min(mixing.x + above.getWidth(), below.getWidth());
-        const int top = std::max(mixing.y, 0);
-        const int bottom = std::min(mixing.y + above.getHeight(), below.getHeight());
-        const std::span<Color> places = below.getPixels();
-        for (int y = top; y < bottom; y++)
+        CORE_ASSERT(strength >= 0 && strength <= 255);
+        if (above.a == 0 || strength == 0)
         {
-            for (int x = left; x < right; x++)
-            {
-                Color& place = places[(std::size_t)y * (std::size_t)below.getWidth() + (std::size_t)x];
-                place = mixPixel(place, above.getPixel(x - mixing.x, y - mixing.y), mixing);
-            }
+            return below;
         }
+        if (way == 0 && ((above.a == 255 && strength == 255) || below.a == 0))
+        {
+            return { above.r, above.g, above.b, (unsigned char)((above.a * strength + 127) / 255) };
+        }
+        const float over = (float)above.a / 255.0f * (float)strength / 255.0f;
+        const float under = (float)below.a / 255.0f;
+        const float solid = over + under - over * under;
+        const Parts from = { (float)below.r / 255.0f, (float)below.g / 255.0f, (float)below.b / 255.0f };
+        const Parts to = { (float)above.r / 255.0f, (float)above.g / 255.0f, (float)above.b / 255.0f };
+        const Parts mixed = mixColor(way, from, to);
+        CORE_ASSERT(solid > 0.0f);
+        const auto join = [over, under, solid](float low, float high, float both)
+        {
+            const float wanted = high + (both - high) * under; // Where nothing is below, it's as it was drawn
+            const float part = (low * under * (1.0f - over) + wanted * over) / solid;
+            return (unsigned char)std::lround(std::clamp(part, 0.0f, 1.0f) * 255.0f);
+        };
+        return { join(from.r, to.r, mixed.r), join(from.g, to.g, mixed.g), join(from.b, to.b, mixed.b), (unsigned char)std::lround(solid * 255.0f) };
     }
 }

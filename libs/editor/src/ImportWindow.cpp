@@ -412,7 +412,7 @@ namespace editor
         if (facts.hasFrames)
         {
             const std::string text = hasTags ? "Cut into " + describeCount(facts.moves.size(), "move") + ", from your tags" : describeCount((std::size_t)facts.moves.front().frames, "frame") + ", played as one move";
-            (void)drawLine(text, nullptr, "Each tag in Aseprite is a move with that name. Change them there and save.");
+            (void)drawLine(text, nullptr, "Each tag of the drawing is a move with that name. Change them where you draw it, and save.");
         }
         if (std::find(mChoices.kinds.begin(), mChoices.kinds.end(), "ui") == mChoices.kinds.end()) // Menus have sizes of their own
         {

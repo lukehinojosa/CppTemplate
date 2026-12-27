@@ -1,7 +1,9 @@
 add_library(engine STATIC
     src/AsepriteBytes.cpp
-    src/AsepriteFile.cpp
     src/AsepriteMixing.cpp
+    src/AsepriteReader.cpp
+    src/AsepriteWriting.cpp
+    src/LayeredPicture.cpp
     src/Audio.cpp
     src/BakedLight.cpp
     src/Blockers.cpp

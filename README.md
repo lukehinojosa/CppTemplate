@@ -1027,7 +1027,7 @@ Ctrl+K finds the same by what other programs call it: `sfx`, `texture`, `rig` or
 - **Global**, at the top of it, has what's there [in every scene](#the-global-scene). Its **+** adds something, and dragging an object onto it makes that Global, with whatever points at it still doing so. It stays open while you go from scene to scene, and saving, undo and everything else works on both.
 - The **Inspector** changes what's chosen, all of them at once when there are several. It leaves out what makes no difference, such as the angle of a light that isn't a spot. Typing a name that isn't there into **Add Component**, such as `DoorBell`, writes the code for a new one, builds it and adds it.
 - The **Scene** window shows the scene from a camera of your own, to choose things and move them. It keeps where it was for each scene, and is only drawn again when something in it changes. While the game plays it shows the game's objects as they go.
-- The **Project** window has the project's files. Double click a scene or a prefab to open it, and anything else opens in the computer's own program for it.
+- The **Project** window has the project's files. Double click a scene or a prefab to open it, and anything else opens in the computer's own program for it. Drawings open in the [Pixel Editor](#drawing-with-pixels).
 - **Event System**, beside the Scene window, has [the links between events and actions](#links) as a flow chart, and they're made and changed there by dragging. While the game plays it shows what happens, and why something didn't.
 - **Stage**, beside the Inspector, is for [trying a drawing or a model out](#trying-things-out-on-a-stage) before it's in any scene.
 - **Library**, beside the Scene window, has [everything the game is made of](#the-library) by what it is, such as its characters, and **Card**, beside the Inspector, all the parts of one of them.
@@ -1112,7 +1112,7 @@ It docks and goes in layouts like the others, and comes and goes with its game. 
 
 - Words go in any order, and capitals don't matter. The start of a word fits best, and the first letters of a name's words do too, so `sb` finds Step Back.
 - An object is found by its name, its components and what it's inside, in the scene and the Global scene, or in the game while it plays. Enter chooses it and goes to it in the Scene window. Ctrl+Enter only chooses it.
-- A scene or a prefab opens in the editor, and any other file in the computer's own program for it. Ctrl+Enter shows it in the Project window instead.
+- A scene, a prefab or a drawing opens in the editor, and any other file in the computer's own program for it. Ctrl+Enter shows it in the Project window instead.
 - Commands include the menus with their shortcuts, windows, layouts, and whatever a game's own windows add. Grey ones can't be used at the moment.
 - What's on the command line can be typed out here too, such as `object set Lamp Light.intensity 4`, and it answers below. Names with spaces go in quotes.
 - Tab shows only commands, objects or files. With nothing typed, what you used last is there.
@@ -1212,6 +1212,25 @@ In a scene, `move` on a **Model** or a **Sprite** says what it does at first: it
 
 In code all of these are used by their own names: `engine::Model chest("assets/chest.blend")`.
 
+### Drawing with pixels
+
+The **Pixel Editor** draws characters, how they move, things and backgrounds. **New Drawing...** in the File menu asks for a name, what it is and how many pixels it has. **Draw It** on [a card in the Library](#the-library) makes the art of whatever has none yet, and **Draw on It** with a right click in the Project window goes on with a picture you have. Each time you save, it changes in the game, also while you play, and **Try It** walks about with it [on a stage](#trying-things-out-on-a-stage).
+
+- The left mouse button draws with the front colour and the right one with the other, which rubs out until you choose one. Alt takes a colour from the drawing. The wheel goes closer, Space and dragging moves the view, and F shows all of it. Below the drawing it says what the tool does.
+- The **tools** have the letters they have in Aseprite: B pencil, E eraser, G fill, I take a colour, L line, U box, O oval, M select, W select what's alike, V move. Shift keeps lines straight and boxes square, and draws on from where the last line ended. `[` and `]` change the size.
+- **Mirror** draws the other half too. **Clean corners** leaves out the extra pixel where a line drawn by hand bends.
+- What's **selected** is all that anything is drawn on. It can be moved with the mouse or the arrows, copied, turned and flipped. Holding Shift selects more, and Alt less.
+- **Change It Everywhere** changes one colour for another in every layer and frame.
+- The size of the drawing, at the top right, can be changed with everything staying where it is or stretching along.
+
+**Making it move.** **Copy** adds a frame like this one, to change what moves. The frame before shows faintly in red and the one after in blue. Drag over the numbers of some frames, press **Name a Move...** and call it `walk`: that's all a game needs to play it whenever they walk. The small picture plays the move that you're in.
+
+**Layers** are sheets over each other, such as for a hat. The eye hides one, here and in the game, the lock keeps it from being drawn on, and a right click has the rest. A body that stays still while the arms move can be **the same as the one before**, and then changes in all of those frames at once.
+
+**Aseprite.** Drawings are `.aseprite` files, and those made in Aseprite open here as they are. Whatever this editor has no buttons for, such as slices, notes and tiles, stays in the file when it's saved here. Layers of tiles are shown, but not drawn on. If Aseprite saves a file that's open here it's shown at once, and if you had changes here as well, you're asked which to keep. A drawing that [follows a file of yours](#bringing-in-art-and-sound) opens your original in its own program, and once it's saved here it no longer follows it. A `.png` is saved as one, until it gets layers or frames: then it becomes an `.aseprite` file, and whatever used it uses that.
+
+Each step can be undone with Ctrl+Z, and closing the editor asks about drawings that aren't saved.
+
 ### Trying things out on a stage
 
 **Try It**, in the Import window or with a right click in the Project window, puts a drawing or a model somewhere to try it out before it's in any scene. Somebody can be played there at once, with no code: W, A, S and D or the arrows walk, Shift runs, Space jumps, and a gamepad or a headset's controllers work as well. Something to use stands beside them to bump into, and anything else can be looked at from every side. It plays in the Game window, and nothing in it changes your game. Escape goes back.
@@ -1292,6 +1311,7 @@ On Linux it's `build/release-vulkan/bin/engine`.
 - `window float Console` takes a window out, and `--left 2000 --top 100 --width 900 --height 600` says where to, in pixels from the editor's corner. `window list` says which are outside.
 - `asset import hero.aseprite --as character --view side` [brings a file in](#bringing-in-art-and-sound) and says what was made of it, once it's ready. `asset choose assets/hero.aseprite` tells what's chosen about it, and changes what's named, such as `--smooth no`, `--height 1.8`, or `--frames 16x24 --rows` to cut a picture. `asset review` shows it in the Import window, `asset follow` and `asset unfollow` are about its original, and `asset prepare` has Blender do its part again.
 - `library list` has [what the game is made of](#the-library), `--needs sound` only what waits for someone, and `library category Vehicles --parts "looks, controls"` adds a category. `thing show hero` says all about one, `thing new Shopkeeper --as character` makes one, and `thing add`, `drop`, `when` and `sort` change it. `thing new Gate --from door --view side` starts from [something that works](#behaviours), which `library starts` lists. `thing set Gate Door.needs key` changes what a behaviour is set to, and `library behaviours` says what each can be. `request list --for art` has what was asked for, with `request add`, `answer` and `done`. `library undo` takes back the last of these.
+- `drawing new Fox --size 32x32 --as character --view side` makes [a drawing](#drawing-with-pixels) and opens it. `drawing paint line "3,4 9,4" #ff8800` draws on it, `drawing write ".aa./abba" "a=#ff8800,b=#202020"` paints rows of letters, and `drawing show` gives the frame back as those. `drawing frame copy`, `drawing layer add Hat` and `drawing move add walk --from 1 --to 4` do the rest, and `drawing save` has it in the game. `drawing export sheet.png --all --scale 4` writes all its frames as one picture.
 - `asset surface assets/chest.glb wood --color #a06030 --rough 0.8` changes [a surface of a model](#bringing-in-art-and-sound), and `asset animation assets/person.glb "Take 001" --name walk --marks "footstep 0.2, footstep 0.7"` one of its moves, or of a drawing's. With only the file they list them. `asset animation assets/person.glb --from assets/dance.fbx` has it do another's moves as well, and `--without` no longer.
 - `scene new cave --flat` makes a scene for [a 2D game](#in-scenes), and `view 2d` has the Scene window look straight from the front, or no longer.
 - `asset place assets/crate.prefab` puts a file in the scene, and `asset rename` and `asset move` keep what names it right. `prefab make Lamp assets` makes a prefab of an object, and `prefab changes Lamp` says what one has changed.

@@ -237,11 +237,17 @@ namespace editor
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
-        if (isSaved)
+        if (isSaved && !isAllSaved())
         {
             use("scene save");
         }
-        if (isGivenUp || (isSaved && isAllSaved()))
+        if (isSaved && !mDrawings.listUnsaved().empty())
+        {
+            core::Data all = core::Data::makeGroup();
+            all.set("all", true);
+            use("drawing save", all);
+        }
+        if (isGivenUp || (isSaved && isAllSaved() && mDrawings.listUnsaved().empty()))
         {
             CORE_ASSERT(!mUnsaved.command.empty());
             mUnsaved.given.set("discard", true);

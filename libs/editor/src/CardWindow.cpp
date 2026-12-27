@@ -411,6 +411,7 @@ namespace editor
             case Part::LOOKS:
                 ImGui::SmallButton(state == Thing::State::THERE ? "Swap" : "Add") ? pick({ .part = Part::LOOKS }) : void();
                 drawOpen(thing, Part::LOOKS);
+                drawDrawing(thing);
                 break;
             case Part::MOVES:
                 drawOpen(thing, Part::MOVES);
@@ -465,6 +466,24 @@ namespace editor
         }
         ImGui::PopID();
         ImGui::SetItemTooltip("%s", part == Part::LOOKS ? "Its size, its surfaces and the like" : "What each move is called, and how fast it goes");
+    }
+
+    void CardWindow::drawDrawing(const Thing& thing)
+    {
+        const auto it = std::find_if(thing.lines.begin(), thing.lines.end(), [](const ThingLine& line) { return line.part == Part::LOOKS && !line.file.empty(); });
+        const std::string file = it != thing.lines.end() ? it->file : std::string();
+        CORE_ASSERT(!thing.path.empty());
+        if (!file.empty() && !Drawings::canOpen(file))
+        {
+            return; // Such as a model
+        }
+        goOn("Draw It");
+        if (ImGui::SmallButton("Draw It"))
+        {
+            file.empty() ? useLater("drawing start", { { "name", thing.name }, { "for", thing.path } }) : useLater("drawing open", { { "path", file } });
+        }
+        ImGui::SetItemTooltip("%s", file.empty() ? "Makes its art here, with pixels" : "Goes on drawing it here");
+        CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
     }
 
     void CardWindow::drawBottom(const Thing& thing)

@@ -326,6 +326,9 @@ namespace editor
         }
 
         const SearchBox& getSearch() const { return editor.mSearch; }
+        std::string findLosses(const Command& command, const core::Data& given) const { return editor.findLosses(command, given); }
+        // Whether something that was started goes on
+        [[nodiscard]] bool isBusy() const { return !editor.mUnfinished.empty(); }
 
         [[nodiscard]] bool lookIntoCanvases() { return editor.lookIntoCanvases(); }
 

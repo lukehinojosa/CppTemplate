@@ -6,12 +6,12 @@
 #include <span>
 #include <utility>
 
-#include "AsepriteFile.h"
 #include "ModelMoves.h"
 #include "core/Assert.h"
 #include "core/Snapshot.h"
 #include "engine/Draw2D.h"
 #include "engine/FileChoices.h"
+#include "engine/LayeredPicture.h"
 #include "engine/Storage.h"
 #include "engine/Tools.h"
 
@@ -202,7 +202,7 @@ namespace engine
         for (Motion& motion : mMotions)
         {
             motion.from = motion.name;
-            motion.goesRound = seemsToGoRound(motion.name);
+            motion.goesRound = !motion.isOnce && seemsToGoRound(motion.name);
             const MoveChoices* pChosen = choices.findMove(motion.name);
             if (pChosen != nullptr)
             {
@@ -224,7 +224,7 @@ namespace engine
     {
         *this = SpriteSheet();
         CORE_ASSERT(!path.empty());
-        const bool isRead = AsepriteFile::isOne(path) ? readDrawing(path) : path.ends_with(".json") ? readExport(path) : readCut(path);
+        const bool isRead = LayeredPicture::isOne(path) ? readDrawing(path) : path.ends_with(".json") ? readExport(path) : readCut(path);
         mPath = path;
         CORE_ASSERT(!isRead || !mFrames.empty());
         if (isRead)
@@ -240,32 +240,31 @@ namespace engine
 
     bool SpriteSheet::readDrawing(const std::string& path)
     {
-        core::Result<AsepriteFile> read = AsepriteFile::read(path);
+        const core::Result<LayeredPicture> read = LayeredPicture::read(path);
         mFiles.add(path);
         if (!read.isOk() || !CORE_ASSERT(!read.getValue().frames.empty()))
         {
             logWarning("SPRITES: can't read %s: %s", path.c_str(), read.getError().c_str());
             return false;
         }
-        const AsepriteFile file = read.takeValue();
-        const Image& first = file.frames.front().picture;
-        const int width = first.getWidth() + 1; // With a gap between them, so that none shows beside another
-        const int height = first.getHeight() + 1;
+        const LayeredPicture& file = read.getValue();
+        const int width = file.width + 1; // With a gap between them, so that none shows beside another
+        const int height = file.height + 1;
         const int count = (int)file.frames.size();
         const int across = std::clamp((int)std::ceil(std::sqrt((double)count * height / width)), 1, count);
         mPicture = Image(across * width, (count + across - 1) / across * height, BLANK);
-        mSize = { (float)first.getWidth(), (float)first.getHeight() };
+        mSize = { (float)file.width, (float)file.height };
         for (int i = 0; i < count; i++)
         {
-            const AsepriteFile::Frame& frame = file.frames[(std::size_t)i];
             const int x = i % across * width;
             const int y = i / across * height;
-            mPicture.paste(frame.picture, x, y);
-            mFrames.push_back({ { (float)x, (float)y, mSize.x, mSize.y }, {}, frame.seconds });
+            mPicture.paste(file.mix((std::size_t)i), x, y);
+            mFrames.push_back({ { (float)x, (float)y, mSize.x, mSize.y }, {}, (float)file.frames[(std::size_t)i].milliseconds / 1000.0f });
         }
-        for (const AsepriteFile::Tag& tag : file.tags)
+        constexpr std::array<const char*, 4> DIRECTIONS = { "forward", "reverse", "pingpong", "pingpong_reverse" }; // As its .json files have them
+        for (const LayeredPicture::Tag& tag : file.tags)
         {
-            mMotions.push_back({ tag.name, listFrames(tag.from, tag.to, tag.direction) });
+            mMotions.push_back({ .name = tag.name, .frames = listFrames(tag.from, tag.to, DIRECTIONS[(std::size_t)tag.direction]), .isOnce = tag.repeats == 1 });
         }
         CORE_ASSERT(getFrameCount() == count);
         return true;

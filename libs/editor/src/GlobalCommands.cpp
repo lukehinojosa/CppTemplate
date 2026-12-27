@@ -403,10 +403,17 @@ namespace editor
         const bool isGivenUp = given.get("discard").getFlag();
         const bool hasScene = command.losesChanges && !mScene.isSaved() && !isGivenUp;
         const bool hasGlobal = command.losesGlobal && !mGlobal.isSaved() && !isGivenUp;
+        const std::vector<std::string> drawings = command.losesGlobal && !isGivenUp ? mDrawings.listUnsaved() : std::vector<std::string>();
         CORE_ASSERT(!hasScene || mScene.isOpen());
-        if (!hasScene && !hasGlobal)
+        if (!hasScene && !hasGlobal && drawings.empty())
         {
             return {};
+        }
+        if (!drawings.empty())
+        {
+            const std::string many = drawings.size() == 1 ? Drawings::getName(drawings.front()) : std::to_string(drawings.size()) + " drawings";
+            const std::string others = (hasScene ? mScene.getName() + ", " : std::string()) + (hasGlobal ? "the Global scene, " : "");
+            return others.empty() ? many + (drawings.size() == 1 ? " has" : " have") + " changes that aren't saved" : others.substr(0, others.size() - 2) + " and " + many + " have changes that aren't saved";
         }
         const std::string scene = mScene.getName();
         return (hasScene && hasGlobal ? scene + " and the Global scene have" : hasScene ? scene + " has" : std::string("The Global scene has")) + " changes that aren't saved";

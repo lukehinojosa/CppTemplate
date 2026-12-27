@@ -42,6 +42,7 @@ namespace engine
             std::string from{}; // Its name in the file, when it goes by another
             float speed = 1.0f;
             bool goesRound = true; // Rather than once, as a jump does
+            bool isOnce = false; // As whoever drew it said
             std::vector<AnimationEvent> marks{}; // At the speed it was drawn at
         };
 

@@ -189,6 +189,7 @@ namespace editor
         addVrCommands();
         addStageCommands();
         addLibraryCommands();
+        addDrawingCommands();
         CORE_ASSERT(mCommands.find("play start") != nullptr);
         CORE_ASSERT(mCommands.find("play step") != nullptr);
     }

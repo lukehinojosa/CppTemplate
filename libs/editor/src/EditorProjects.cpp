@@ -94,6 +94,7 @@ namespace editor
         }
         removeGameWindows();
         mPlayer.setPreview(nullptr);
+        mDrawings.closeAll(); // Whoever asked for this was asked about them
         mScene.setProject(project.folder, project.target);
         mGlobal.setProject(project.folder, project.target + ".global");
         mGlobalPath.clear();

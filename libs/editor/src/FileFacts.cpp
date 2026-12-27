@@ -131,7 +131,7 @@ namespace editor
                 {
                     seconds += sheet.getFrame(frame).seconds;
                 }
-                facts.moves.push_back({ .name = motion.from, .frames = (int)motion.frames.size(), .seconds = seconds, .from = motion.from, .goesRound = engine::seemsToGoRound(motion.from) });
+                facts.moves.push_back({ .name = motion.from, .frames = (int)motion.frames.size(), .seconds = seconds, .from = motion.from, .goesRound = !motion.isOnce && engine::seemsToGoRound(motion.from) });
             }
             CORE_ASSERT(!facts.moves.empty());
         }

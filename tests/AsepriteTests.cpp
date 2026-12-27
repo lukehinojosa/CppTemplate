@@ -1,8 +1,10 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 
+#include <engine/LayeredPicture.h>
 #include <engine/SpriteSheet.h>
 #include <engine/Texture.h>
 
@@ -158,6 +160,118 @@ TEST_CASE("Sprite sheets come straight from Aseprite's files")
     REQUIRE(sheet.getMotionCount() == 1);
     CHECK(sheet.getMotion(0).name == "walk");
     CHECK(sheet.getMotion(0).frames == std::vector<int>{ 0, 1, 2, 1 });
+    std::remove(PATH);
+}
+
+TEST_CASE("Aseprite's files are written again with all that was in them")
+{
+    AsepriteWriter writer(3, 2, 32);
+    writer.startFrame(100);
+    writer.addPart(0x2007, { 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+    writer.addPalette({ { 1, 2, 3, 255 }, { 4, 5, 6, 255 } });
+    writer.addPart(0x2020, { 1, 0, 0, 0, 2, 0, 'u', 's' });
+    writer.addTileSet(2, 2, 2, fill(RED, 8));
+    writer.addPart(0x2020, { 1, 0, 0, 0, 1, 0, 't' });
+    writer.addPart(0x2022, { 9, 9, 9, 9 });
+    writer.addLayer("group", SEEN, 1);
+    writer.addLayer("inside", SEEN | 2, 0, 1, 2, 90);
+    writer.addPart(0x2020, { 1, 0, 0, 0, 1, 0, 'l' });
+    writer.addLayer("tiles", SEEN, 2);
+    writer.addTag("walk", 0, 1, 2, 1);
+    writer.addPart(0x2020, { 1, 0, 0, 0, 1, 0, 'w' });
+    writer.addCel(1, -1, 1, 3, 2, fill(BLUE, 6), true, 77);
+    writer.addPart(0x2006, Bytes(36, 7));
+    writer.addTileCel(2, 1, 1, { 1 });
+    writer.startFrame(250);
+    writer.addLinkedCel(1, 0);
+    const core::Result<engine::LayeredPicture> first = engine::LayeredPicture::read(writer.write());
+    REQUIRE(first.isOk());
+    const Bytes bytes = first.getValue().write();
+    const core::Result<engine::LayeredPicture> again = engine::LayeredPicture::read(bytes);
+    REQUIRE(again.isOk());
+    CHECK(again.getValue().write() == bytes);
+    const engine::LayeredPicture& picture = again.getValue();
+    REQUIRE(picture.frames.size() == 2);
+    CHECK(picture.frames[1].milliseconds == 250);
+    REQUIRE(picture.frames[0].kept.size() == 4); // The colour profile, the tiles with their note, and the slice
+    CHECK(picture.frames[0].kept[0].kind == 0x2007);
+    CHECK(picture.frames[0].kept[2].bytes.back() == 't');
+    CHECK(picture.frames[0].kept[3].bytes == Bytes{ 9, 9, 9, 9 });
+    REQUIRE(picture.kept.size() == 1);
+    CHECK(picture.kept[0].bytes.back() == 's');
+    REQUIRE(picture.layers.size() == 3);
+    CHECK(picture.layers[1].name == "inside");
+    CHECK(picture.layers[1].mixing == 2);
+    CHECK(picture.layers[1].strength == 90);
+    REQUIRE(picture.layers[1].kept.size() == 1);
+    REQUIRE(picture.tags.size() == 1);
+    CHECK(picture.tags[0].repeats == 1);
+    REQUIRE(picture.tags[0].kept.size() == 1);
+    CHECK(picture.tags[0].kept[0].bytes.back() == 'w');
+    REQUIRE(picture.findCel(0, 1) != nullptr);
+    CHECK(picture.findCel(0, 1)->x == -1);
+    CHECK(picture.findCel(0, 1)->kept.size() == 1);
+    REQUIRE(picture.findCel(1, 1) != nullptr);
+    CHECK(picture.findCel(1, 1)->strength == 77);
+    CHECK(picture.findCel(1, 1)->pPixels == picture.findCel(0, 1)->pPixels); // Still linked
+    REQUIRE(picture.findCel(0, 2) != nullptr);
+    CHECK_FALSE(picture.findCel(0, 2)->pPixels->tiles.empty());
+    const engine::Image before = first.getValue().mix(0);
+    const engine::Image after = picture.mix(0);
+    CHECK(std::equal(before.getPixels().begin(), before.getPixels().end(), after.getPixels().begin(), [](const engine::Color& one, const engine::Color& other) { return one.r == other.r && one.g == other.g && one.b == other.b && one.a == other.a; }));
+}
+
+TEST_CASE("Greys and palettes are written as they were")
+{
+    for (const int bits : { 8, 16 })
+    {
+        AsepriteWriter writer(2, 1, bits, 1);
+        writer.startFrame(100);
+        writer.addPalette({ { 10, 20, 30, 255 }, { 40, 50, 60, 255 }, { 70, 80, 90, 255 } });
+        writer.addLayer("one", SEEN);
+        writer.addCel(0, 0, 0, 2, 1, bits == 8 ? Bytes{ 2, 1 } : Bytes{ 70, 255, 3, 0 });
+        const core::Result<engine::LayeredPicture> read = engine::LayeredPicture::read(writer.write());
+        REQUIRE(read.isOk());
+        const core::Result<engine::LayeredPicture> again = engine::LayeredPicture::read(read.getValue().write());
+        REQUIRE(again.isOk());
+        CHECK((int)again.getValue().kind == bits);
+        CHECK(again.getValue().clear == 1);
+        CHECK(again.getValue().getPalette(0).size() == 3);
+        CHECK(again.getValue().findCel(0, 0)->pPixels->values == read.getValue().findCel(0, 0)->pPixels->values);
+        CHECK(again.getValue().findPixel({ 69, 81, 90, 255 }, 0) == (bits == 8 ? 2u : 0xff4eu));
+    }
+}
+
+TEST_CASE("A picture becomes a drawing, whatever is in it")
+{
+    engine::Image noise(97, 61, engine::BLANK);
+    unsigned int seed = 7;
+    for (engine::Color& pixel : noise.getPixels()) // As that's hardest to make smaller
+    {
+        seed = seed * 1664525u + 1013904223u;
+        pixel = { (unsigned char)(seed >> 24u), (unsigned char)(seed >> 16u), (unsigned char)(seed >> 9u), (unsigned char)((seed & 0x100u) != 0 ? 255 : seed >> 12u) };
+    }
+    const core::Result<engine::LayeredPicture> read = engine::LayeredPicture::read(engine::LayeredPicture(noise).write());
+    REQUIRE(read.isOk());
+    const engine::Image back = read.getValue().mix(0);
+    REQUIRE(back.getPixels().size() == noise.getPixels().size());
+    CHECK(std::equal(back.getPixels().begin(), back.getPixels().end(), noise.getPixels().begin(), [](const engine::Color& one, const engine::Color& other) { return one.a == other.a && (one.a == 0 || (one.r == other.r && one.g == other.g && one.b == other.b)); }));
+}
+
+TEST_CASE("Moves that are said to play once do")
+{
+    AsepriteWriter writer(1, 1, 32);
+    writer.startFrame(100);
+    writer.addLayer("one", SEEN);
+    writer.addCel(0, 0, 0, 1, 1, RED);
+    writer.addTag("wave", 0, 0, 0, 1);
+    writer.addTag("walk", 0, 0, 0);
+    save(writer.write());
+    engine::SpriteSheet sheet;
+    REQUIRE(sheet.read(PATH));
+    REQUIRE(sheet.getMotionCount() == 2);
+    CHECK_FALSE(sheet.getMotion(0).goesRound);
+    CHECK(sheet.getMotion(1).goesRound);
     std::remove(PATH);
 }
 

@@ -13,6 +13,7 @@ namespace editor
     namespace
     {
         constexpr std::array<std::string_view, 7> TO_MAKE = { "Start", "Project", "Library", "Scene", "Game", "Card", "Inspector" };
+        constexpr std::array<std::string_view, 8> TO_DRAW = { "Start", "Project", "Library", "Pixel Editor", "Scene", "Game", "Card", "Inspector" };
         constexpr std::array<std::string_view, 7> TO_DESIGN = { "Start", "Hierarchy", "Scene", "Library", "Game", "Inspector", "Card" };
         constexpr std::array<std::string_view, 7> TO_CODE = { "Hierarchy", "Scene", "Start", "Game", "Project", "Console", "Inspector" };
 
@@ -42,11 +43,11 @@ namespace editor
             const ImGuiID start = ImGui::DockBuilderSplitNode(middle, ImGuiDir_Left, 0.18f, nullptr, &middle);
             const ImGuiID card = ImGui::DockBuilderSplitNode(middle, ImGuiDir_Right, 0.24f, nullptr, &middle);
             ImGuiID game = 0;
-            const ImGuiID library = ImGui::DockBuilderSplitNode(middle, ImGuiDir_Up, 0.48f, nullptr, &game);
+            const ImGuiID library = ImGui::DockBuilderSplitNode(middle, ImGuiDir_Up, 0.6f, nullptr, &game);
             CORE_ASSERT(game != 0);
             CORE_ASSERT(library != start);
             fill(start, { "Start", "Project", "Hierarchy" });
-            fill(library, { "Library", "Import", "Scene", "Event System", "Project Settings" });
+            fill(library, { "Library", "Pixel Editor", "Import", "Scene", "Event System", "Project Settings" });
             fill(game, { "Game", "Console", "Values" });
             fill(card, { "Card", "Stage", "Inspector", "Inspector (Debug)" });
         }
@@ -64,7 +65,7 @@ namespace editor
             CORE_ASSERT(hierarchy != start);
             fill(start, { "Start" });
             fill(hierarchy, { "Hierarchy" });
-            fill(scene, { "Scene", "Event System", "Import", "Project Settings" });
+            fill(scene, { "Scene", "Pixel Editor", "Event System", "Import", "Project Settings" });
             fill(library, { "Library", "Project" });
             fill(game, { "Game", "Console", "Values" });
             fill(card, { "Inspector", "Card", "Inspector (Debug)", "Stage" });
@@ -82,7 +83,7 @@ namespace editor
             CORE_ASSERT(game != 0);
             CORE_ASSERT(scene != project);
             fill(hierarchy, { "Hierarchy" });
-            fill(scene, { "Scene", "Event System", "Project Settings", "Import", "Library", "Start" });
+            fill(scene, { "Scene", "Event System", "Project Settings", "Import", "Library", "Pixel Editor", "Start" });
             fill(game, { "Game" });
             fill(project, { "Project" });
             fill(console, { "Console", "Values" });
@@ -110,7 +111,7 @@ namespace editor
     std::span<const std::string_view> listFirstWindows(Role role)
     {
         CORE_ASSERT(!getRoles().empty());
-        return role == Role::CODE ? std::span<const std::string_view>(TO_CODE) : role == Role::DESIGN ? std::span<const std::string_view>(TO_DESIGN) : std::span<const std::string_view>(TO_MAKE);
+        return role == Role::CODE ? std::span<const std::string_view>(TO_CODE) : role == Role::DESIGN ? std::span<const std::string_view>(TO_DESIGN) : role == Role::ART ? std::span<const std::string_view>(TO_DRAW) : std::span<const std::string_view>(TO_MAKE);
     }
 
     std::span<const std::string_view> listFrontWindows(Role role)

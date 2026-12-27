@@ -16,6 +16,7 @@ add_executable(tests
     AdvancedPhysicsTests.cpp
     Physics2DTests.cpp
     AiTests.cpp
+    ArtworkTests.cpp
     AsepriteTests.cpp
     EngineTests.cpp
     FileChoicesTests.cpp
@@ -111,6 +112,7 @@ if(TARGET editor_parts)
         EditorCanvasTests.cpp
         EditorRemoteTests.cpp
         EditorVrTests.cpp
+        EditorPixelTests.cpp
         EditorWorkspaceTests.cpp
     )
     target_link_libraries(tests PRIVATE editor_parts)

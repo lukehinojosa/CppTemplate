@@ -58,6 +58,7 @@ namespace editor
         void dropOn(const std::string& folder);
         void drawName(const Entry& entry, float width);
         void startRenaming(const std::string& path);
+        void drawDrawingItems(const std::string& path);
         void drawMenu(const Entry* pEntry);
         void drawNewMenu();
         void useKeys();

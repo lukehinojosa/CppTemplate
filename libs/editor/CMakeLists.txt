@@ -11,6 +11,9 @@ add_library(editor_parts STATIC
     src/Address.cpp
     src/AroundCaptures.cpp
     src/AroundShots.cpp
+    src/Artwork.cpp
+    src/ArtworkLayers.cpp
+    src/ArtworkSelecting.cpp
     src/AssetCommands.cpp
     src/AssetDrag.cpp
     src/Builder.cpp
@@ -27,6 +30,9 @@ add_library(editor_parts STATIC
     src/ConsoleWindow.cpp
     src/CostsWindow.cpp
     src/DefaultLayout.cpp
+    src/DrawingCommands.cpp
+    src/DrawingEdits.cpp
+    src/Drawings.cpp
     src/Edits.cpp
     src/Editor.cpp
     src/EditorBuilds.cpp
@@ -69,6 +75,10 @@ add_library(editor_parts STATIC
     src/Packager.cpp
     src/Preparer.cpp
     src/Pictures.cpp
+    src/PixelCanvas.cpp
+    src/PixelColors.cpp
+    src/PixelTimeline.cpp
+    src/PixelWindow.cpp
     src/PlayChangeCommands.cpp
     src/PlayChanges.cpp
     src/PlayChangesWindow.cpp
@@ -119,6 +129,7 @@ add_library(editor_parts STATIC
     src/StageWindow.cpp
     src/StartWindow.cpp
     src/Stages.cpp
+    src/Strokes.cpp
     src/Suit.cpp
     src/SurfaceParts.cpp
     src/ThingEdits.cpp

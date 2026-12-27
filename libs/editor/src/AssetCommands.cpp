@@ -67,6 +67,7 @@ namespace editor
             return Outcome::failure(moved.getError());
         }
         mImporter.getOriginals().noteMoved(from, to);
+        mDrawings.noteMoved(from, to);
         mScene.noteMoved(from, to);
         mGlobal.noteMoved(from, to);
         if (moveGlobal(from, to))
@@ -97,6 +98,11 @@ namespace editor
         {
             return Outcome::failure(!isOpen ? "the game has to stop first" : isGlobal ? mGlobal.getPath() + " is the Global scene, so take it out of the project's settings first" : mScene.getPath() + " is open, so open another scene first");
         }
+        const std::vector<std::string> unsaved = mDrawings.listUnsaved();
+        if (std::any_of(unsaved.begin(), unsaved.end(), [&path](const std::string& drawing) { return drawing == path || drawing.starts_with(path + "/"); }))
+        {
+            return Outcome::failure(path + " is open in the Pixel Editor with changes that aren't saved, so save it or close it first");
+        }
         const std::vector<ProjectFiles::Use> uses = path.empty() ? std::vector<ProjectFiles::Use>() : mFiles.findUses({ path }, describeOpen());
         if (!uses.empty() && !given.get("anyway").getFlag())
         {
@@ -112,6 +118,7 @@ namespace editor
         if (removed.isOk())
         {
             mImporter.getOriginals().noteRemoved(path);
+            mDrawings.closeInside(path);
         }
         return removed.isOk() ? Outcome(core::Data(path)) : Outcome::failure(removed.getError());
     }
@@ -134,6 +141,11 @@ namespace editor
             next.set("name", path);
             next.set("discard", true);
             return mCommands.run("scene open", next);
+        }
+        // Those that follow a file of someone's own program are worked on there
+        if (Drawings::isLayered(path) && mImporter.getOriginals().find(path) == nullptr && !given.get("outside").getFlag())
+        {
+            return openDrawing(path);
         }
         std::error_code error;
         if (hasEnding(path, ".cpp .h .hpp .c .inl .hlsl .hlsli .cmake"))
@@ -243,9 +255,9 @@ namespace editor
         mCommands.add({ .name = "asset list", .help = "Lists the project's files", .run = list, .arguments = { { "folder", "the one to look in, or assets unless given", false } }, .canRun = hasProject });
         mCommands.add({ .name = "asset uses", .help = "Lists where a file is named, in scenes, prefabs, settings and code", .run = uses, .arguments = { PATH }, .canRun = hasProject });
         mCommands.add({ .name = "asset open",
-                        .help = "Opens a scene or prefab to work on, or any other file with the computer's own program for it",
+                        .help = "Opens a scene, a prefab or a drawing to work on, or any other file with the computer's own program for it",
                         .run = [this](const core::Data& given) { return openAsset(given); },
-                        .arguments = { PATH, { "discard", "whether to give up changes that aren't saved", false, Argument::Kind::FLAG } },
+                        .arguments = { PATH, { "discard", "whether to give up changes that aren't saved", false, Argument::Kind::FLAG }, { "outside", "a drawing: whether to use the computer's own program for it instead", false, Argument::Kind::FLAG } },
                         .canRun = hasProject });
         mCommands.add({ .name = "asset place",
                         .help = "Adds a prefab, a model, a picture or a sound to the scene, and chooses it",

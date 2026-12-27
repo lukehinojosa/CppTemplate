@@ -19,6 +19,7 @@
 #include "Commands.h"
 #include "GameCode.h"
 #include "Layouts.h"
+#include "Drawings.h"
 #include "Edits.h"
 #include "EventChart.h"
 #include "GameLink.h"
@@ -209,6 +210,10 @@ namespace editor
         Importer& getImporter() { return mImporter; }
         // In LibraryCommands.cpp. What the game is made of, by category, and what's still needed.
         Library& getLibrary() { return mLibrary; }
+        // In DrawingCommands.cpp. Those that are open in the Pixel Editor.
+        Drawings& getDrawings() { return mDrawings; }
+        // Lets someone say what a new one is to be, and what in the Library it's for
+        void startDrawing(const std::string& name = {}, const std::string& thing = {});
         // Those with one of these endings, such as ".prefab": what the project has itself, and what's beside the built games
         std::vector<std::string> findFilesFor(std::string_view endings) const;
         // Shows one of those as a card with all its parts
@@ -586,6 +591,26 @@ namespace editor
         core::Result<core::Data> addRequest(const core::Data& given);
         core::Result<const Request*> findRequest(const std::string& text) const;
 
+        // In DrawingCommands.cpp
+        void addDrawingCommands();
+        // The one that a command names, opening it if it has to, or the one in front
+        core::Result<Drawings::Drawing*> findDrawing(const core::Data& given);
+        core::Result<core::Data> changeDrawing(const core::Data& given, const std::function<Artwork::Done(Artwork&)>& act);
+        core::Data describeDrawing(const Drawings::Drawing& drawing) const;
+        core::Result<core::Data> openDrawing(const std::string& path);
+        core::Result<core::Data> makeDrawing(const core::Data& given);
+        core::Result<core::Data> saveDrawings(const core::Data& given);
+        core::Result<core::Data> convertDrawing(const core::Data& given);
+        core::Result<core::Data> showDrawing(const core::Data& given);
+        core::Result<core::Data> exportDrawing(const core::Data& given);
+        // In DrawingEdits.cpp
+        using DrawingChange = std::function<Artwork::Done(Artwork& artwork, const core::Data& given)>;
+        // For a command that goes to the layer and frame it names, and then does that
+        std::function<core::Result<core::Data>(const core::Data&)> runOnDrawing(const DrawingChange& change);
+        void addLayerCommands();
+        void addPaintCommands();
+        core::Result<core::Data> changePalette(const core::Data& given);
+
         // In PackageCommands.cpp
         void addPackageCommands();
         core::Result<core::Data> startPackage(const std::string& name);
@@ -704,6 +729,7 @@ namespace editor
         std::string mGlobalPath; // The file that the settings name for it, once it has been opened
         ProjectFiles mFiles;
         Importer mImporter; // Of those
+        Drawings mDrawings{ mFiles, mImporter };
         Stage mStage{ mPlayer, mImporter, mFiles };
         ProjectSettings mSettings;
         Library mLibrary{ mFiles, mImporter, { .onChanged = [this](const std::vector<std::string>& paths) { noteWritten(paths); }, .findProblem = [this](const std::string& path) { return findThingProblem(path); }, .pControls = &mSettings.getControls() } };

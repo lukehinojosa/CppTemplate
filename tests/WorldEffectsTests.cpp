@@ -500,8 +500,10 @@ namespace
             all += (double)value * (double)value;
         }
         const double size = (double)heard.size();
-        for (double at = hertz - within; at <= hertz + within + 0.001; at += (double)RATE / size)
+        const double step = (double)RATE / size;
+        for (int k = 0; (double)k * step <= within * 2.0 + 0.001; k++)
         {
+            const double at = hertz - within + (double)k * step;
             double across = 0.0;
             double up = 0.0;
             for (std::size_t i = 0; i < heard.size(); i++)

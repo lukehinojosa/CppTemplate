@@ -63,7 +63,7 @@ namespace editor
             std::string_view type;
             Part part;
         };
-        constexpr std::array<Sorted, 22> SORTED = { {
+        constexpr std::array<Sorted, 23> SORTED = { {
             { "Model", Part::LOOKS },
             { "Sprite", Part::LOOKS },
             { "Shape", Part::LOOKS },
@@ -81,6 +81,7 @@ namespace editor
             { "Picker", Part::LOOKS },
             { "TextBox", Part::LOOKS },
             { "Sound", Part::SOUNDS },
+            { "Music", Part::SOUNDS },
             { "Body", Part::BODY },
             { "Character", Part::BODY },
             { "Effect", Part::EFFECTS },

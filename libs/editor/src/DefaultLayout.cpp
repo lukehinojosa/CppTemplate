@@ -12,7 +12,7 @@ namespace editor
 {
     namespace
     {
-        constexpr std::array<std::string_view, 8> TO_MAKE = { "Start", "Project", "Library", "Sound Editor", "Scene", "Game", "Card", "Inspector" };
+        constexpr std::array<std::string_view, 9> TO_MAKE = { "Start", "Project", "Library", "Sound Editor", "Music Maker", "Scene", "Game", "Card", "Inspector" };
         constexpr std::array<std::string_view, 10> TO_DRAW = { "Start", "Project", "Library", "Pixel Editor", "Effect Editor", "Scene", "Game", "Card", "Inspector", "Tile Painter" };
         constexpr std::array<std::string_view, 8> TO_DESIGN = { "Start", "Hierarchy", "Scene", "Library", "Game", "Inspector", "Card", "Tile Painter" };
         constexpr std::array<std::string_view, 7> TO_CODE = { "Hierarchy", "Scene", "Start", "Game", "Project", "Console", "Inspector" };
@@ -47,7 +47,7 @@ namespace editor
             CORE_ASSERT(game != 0);
             CORE_ASSERT(library != start);
             fill(start, { "Start", "Project", "Hierarchy" });
-            fill(library, { "Library", "Pixel Editor", "Effect Editor", "Sound Editor", "Import", "Scene", "Event System", "Project Settings" });
+            fill(library, { "Library", "Pixel Editor", "Effect Editor", "Sound Editor", "Music Maker", "Import", "Scene", "Event System", "Project Settings" });
             fill(game, { "Game", "Console", "Values" });
             fill(card, { "Card", "Stage", "Inspector", "Tile Painter", "Inspector (Debug)" });
         }
@@ -65,7 +65,7 @@ namespace editor
             CORE_ASSERT(hierarchy != start);
             fill(start, { "Start" });
             fill(hierarchy, { "Hierarchy" });
-            fill(scene, { "Scene", "Pixel Editor", "Effect Editor", "Sound Editor", "Event System", "Import", "Project Settings" });
+            fill(scene, { "Scene", "Pixel Editor", "Effect Editor", "Sound Editor", "Music Maker", "Event System", "Import", "Project Settings" });
             fill(library, { "Library", "Project" });
             fill(game, { "Game", "Console", "Values" });
             fill(card, { "Inspector", "Card", "Tile Painter", "Inspector (Debug)", "Stage" });
@@ -83,7 +83,7 @@ namespace editor
             CORE_ASSERT(game != 0);
             CORE_ASSERT(scene != project);
             fill(hierarchy, { "Hierarchy" });
-            fill(scene, { "Scene", "Event System", "Project Settings", "Import", "Library", "Pixel Editor", "Effect Editor", "Sound Editor", "Start" });
+            fill(scene, { "Scene", "Event System", "Project Settings", "Import", "Library", "Pixel Editor", "Effect Editor", "Sound Editor", "Music Maker", "Start" });
             fill(game, { "Game" });
             fill(project, { "Project" });
             fill(console, { "Console", "Values" });

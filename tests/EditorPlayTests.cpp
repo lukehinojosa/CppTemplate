@@ -92,8 +92,9 @@ namespace
         REQUIRE(pWindow != nullptr);
         const ImGuiID wanted = ImHashStr(pName, 0, pWindow->ID);
         const float y = pWindow->Pos.y + pWindow->Size.y - ImGui::GetStyle().WindowPadding.y - ImGui::GetFrameHeight();
-        for (float x = pWindow->Pos.x + 4.0f; x < pWindow->Pos.x + pWindow->Size.x; x += 4.0f)
+        for (int across = 4; across < (int)pWindow->Size.x; across += 4)
         {
+            const float x = pWindow->Pos.x + (float)across;
             tester.moveMouse({ x, y });
             if (ImGui::GetCurrentContext()->HoveredId == wanted)
             {

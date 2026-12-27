@@ -42,9 +42,10 @@ namespace editor
         // As some time goes by
         void pass(float seconds)
         {
-            for (float t = 0.0f; t < seconds; t += 0.05f)
+            constexpr float FRAME = 0.05f;
+            for (int i = 0; (float)i * FRAME < seconds; i++)
             {
-                window.onUpdate(0.05f);
+                window.onUpdate(FRAME);
                 tester.frame();
             }
         }
@@ -71,10 +72,12 @@ namespace editor
                 id = ImHashStr(name.c_str(), 0, id);
             }
             const ImRect room = in.InnerRect;
-            for (float y = room.Min.y + 2.0f; y < room.Max.y; y += 6.0f)
+            for (int down = 2; down < (int)room.GetHeight(); down += 6)
             {
-                for (float x = room.Min.x + 2.0f; x < room.Max.x; x += 10.0f)
+                for (int across = 2; across < (int)room.GetWidth(); across += 10)
                 {
+                    const float x = room.Min.x + (float)across;
+                    const float y = room.Min.y + (float)down;
                     tester.moveMouse({ x, y });
                     if (ImGui::GetCurrentContext()->HoveredId == id)
                     {

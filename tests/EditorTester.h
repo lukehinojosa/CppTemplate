@@ -210,9 +210,9 @@ namespace editor
             }
             for (const float part : { 0.5f, 0.4f, 0.415f, 0.03f, 0.05f, 0.08f, 0.11f, 0.95f, 0.2f, 0.3f, 0.6f, 0.7f, 0.8f })
             {
-                for (float y = pWindow->Pos.y + 30.0f; y < pWindow->Pos.y + pWindow->Size.y; y += 6.0f)
+                for (int down = 30; down < (int)pWindow->Size.y; down += 6)
                 {
-                    const ImVec2 place = { pWindow->Pos.x + pWindow->Size.x * part, y };
+                    const ImVec2 place = { pWindow->Pos.x + pWindow->Size.x * part, pWindow->Pos.y + (float)down };
                     moveMouse(place);
                     if (ImGui::GetCurrentContext()->HoveredId == id)
                     {
@@ -342,8 +342,9 @@ namespace editor
                 const ImGuiID id = pMenu != nullptr ? ImHashStr(name.c_str(), 0, pMenu->ID) : 0;
                 const ImVec2 corner = pMenu != nullptr ? pMenu->Pos : ImVec2();
                 const float height = pMenu != nullptr ? pMenu->Size.y : 0.0f;
-                for (float y = 6.0f; y < height; y += 6.0f)
+                for (int down = 6; down < (int)height; down += 6)
                 {
+                    const float y = (float)down;
                     moveMouse({ corner.x + 20.0f, corner.y + y });
                     if (context.HoveredId == id)
                     {

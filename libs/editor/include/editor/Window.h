@@ -34,7 +34,7 @@ namespace editor
         virtual void onDraw() = 0;
         // Each frame, seen or not
         virtual void onUpdate(float /*dt*/) {}
-        // Once, as the editor starts, to add what it can be told to do, such as "music play"
+        // Once, as the editor starts, to add what it can be told to do, such as "jukebox play"
         virtual void onCommands(Commands& /*commands*/) {}
         // Before the game's code is let go of, to let go of any objects made with it
         virtual void onCodeGoes() {}

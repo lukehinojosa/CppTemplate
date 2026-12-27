@@ -8,6 +8,7 @@
 
 #include "objects/InputEvents.h"
 #include "objects/Link.h"
+#include "objects/Music.h"
 #include "objects/UsualEvents.h"
 #include "objects/World.h"
 
@@ -121,7 +122,7 @@ namespace objects
 
     bool isUsualEvent(std::string_view name)
     {
-        constexpr std::array<std::string_view, 7> USUAL = { Clicked::TYPE, Entered::TYPE, Left::TYPE, Knocked::TYPE, Began::TYPE, Finished::TYPE, Reached::TYPE };
+        constexpr std::array<std::string_view, 9> USUAL = { Beat::TYPE, PartBegan::TYPE, Clicked::TYPE, Entered::TYPE, Left::TYPE, Knocked::TYPE, Began::TYPE, Finished::TYPE, Reached::TYPE };
         CORE_ASSERT(!name.empty());
         return std::find(USUAL.begin(), USUAL.end(), name) != USUAL.end() || isInputEvent(name) || isBehaviourEvent(name);
     }

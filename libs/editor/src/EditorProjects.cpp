@@ -97,6 +97,7 @@ namespace editor
         mDrawings.closeAll(); // Whoever asked for this was asked about them
         mEffects.closeAll();
         mSounds.closeAll();
+        mSongs.closeAll();
         mScene.setProject(project.folder, project.target);
         mGlobal.setProject(project.folder, project.target + ".global");
         mGlobalPath.clear();

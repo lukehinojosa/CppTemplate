@@ -1,3 +1,4 @@
+#include <cmath>
 #include <initializer_list>
 
 #include <doctest/doctest.h>
@@ -19,7 +20,8 @@ namespace
     bool wait(engine::FillingWait& filling, double frame, double seconds)
     {
         bool isWaiting = false;
-        for (double time = 0.0; time < seconds; time += frame)
+        const int frames = (int)std::ceil(seconds / frame);
+        for (int i = 0; i < frames; i++)
         {
             isWaiting = filling.update(true, false, frame, SCREEN);
         }

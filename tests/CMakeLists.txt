@@ -29,6 +29,10 @@ add_executable(tests
     BehaviourTests.cpp
     SynthChangeTests.cpp
     SynthTests.cpp
+    MusicObjectTests.cpp
+    MusicTests.cpp
+    MusicTimingTests.cpp
+    MidiTests.cpp
     SceneTests.cpp
     DataTests.cpp
     NumbersTests.cpp
@@ -87,7 +91,7 @@ add_executable(tests
     TilePaintingTests.cpp
 )
 # raylib is only here to compare our maths and keys with its own
-target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai acoustics engine synth ui creatures creatures2d objects raylib doctest::doctest)
+target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai acoustics engine synth music ui creatures creatures2d objects raylib doctest::doctest)
 template_set_warnings(tests)
 template_precompile(tests)
 # To check the smooth skin as it's made, before its limbs are folded back, and animations as they go from one model to another
@@ -107,6 +111,7 @@ if(TARGET editor_parts)
         EditorGlobalTests.cpp
         EditorImportTests.cpp
         EditorLibraryTests.cpp
+        EditorMusicTests.cpp
         EditorPlayTests.cpp
         EditorSceneTests.cpp
         EditorSoundTests.cpp
@@ -156,6 +161,7 @@ target_compile_definitions(tests PRIVATE TEST_LEVEL="${CMAKE_SOURCE_DIR}/tests/a
 
 # CrashTests.cpp runs this, which crashes, to read the report it leaves
 add_executable(crash_dummy crash_dummy.cpp)
+set_target_properties(crash_dummy PROPERTIES FOLDER "Other Parts") # Only the tests run it
 target_link_libraries(crash_dummy PRIVATE engine)
 template_set_warnings(crash_dummy)
 template_name_functions(crash_dummy)

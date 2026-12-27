@@ -36,7 +36,7 @@ namespace editor
             const char* pStyle = nullptr; // For what's on a canvas, when it isn't the usual
         };
 
-        constexpr std::array<Kind, 28> KINDS = { {
+        constexpr std::array<Kind, 29> KINDS = { {
             { "Empty" },
             { "Box", "Shape" },
             { "Ball", "Shape", "form", "ball" },
@@ -49,6 +49,7 @@ namespace editor
             { "Sky", "Sky" },
             { "Camera", "Camera" },
             { "Sound", "Sound" },
+            { "Music", "Music" },
             { "Effect", "Effect" },
             { "Wind", "Wind" },
             { "Canvas", "Canvas" },

@@ -1,0 +1,40 @@
+{
+  "tempo": 110.0,
+  "beats": 4,
+  "scale": "",
+  "instruments": [
+    {
+      "name": "Drums",
+      "sound": "drums",
+      "volume": 0.8,
+      "room": 0.08
+    },
+    {
+      "name": "Bass",
+      "sound": "bass",
+      "volume": 0.8,
+      "room": 0.0
+    },
+    {
+      "name": "Piano",
+      "sound": "piano",
+      "volume": 0.8
+    }
+  ],
+  "patterns": [
+    {
+      "name": "Pattern 1",
+      "bars": 2,
+      "notes": {}
+    }
+  ],
+  "blocks": [
+    {
+      "pattern": "Pattern 1",
+      "bar": 1,
+      "bars": 4,
+      "row": 1
+    }
+  ],
+  "parts": []
+}

@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include <music/Player.h>
+
 #include "LiveSound.h"
 #include "Playback.h"
 #include "SoundField.h"
@@ -55,6 +57,14 @@ namespace engine
     // With a loopStart past the end it plays once, leaving whatever is left of out alone.
     unsigned int readLooped(const short* pSamples, unsigned int frames, unsigned int channels, unsigned int loopStart, unsigned int next, std::vector<short>& out);
 
+    // The same as samples that a song's instrument can play
+    music::Recordings makeRecordings(const SoundData& sound);
+
+    // From a .song, with the sounds its instruments play, on any thread. Null when it can't be read, which is logged.
+    std::shared_ptr<const music::Score> readSong(const std::string& path);
+    // The names of its parts, which a game can ask for. None when it isn't a song.
+    std::vector<std::string> listSongParts(const std::string& path);
+
     // Owns sounds and music by name. Every call is a safe no-op when no audio device could be opened.
     class AudioManager
     {
@@ -88,6 +98,9 @@ namespace engine
         // With loopFrom, in seconds, everything before it plays only once. Music is decoded here, so load it up front.
         [[nodiscard]] bool loadMusic(const std::string& name, const std::string& path, float loopFrom = 0.0f);
         [[nodiscard]] bool addMusic(const std::string& name, SoundData music, float loopFrom = 0.0f);
+        // A song that's played note by note, such as one from readSong(). It goes on from where it is when it's added again.
+        [[nodiscard]] bool addSong(const std::string& name, std::shared_ptr<const music::Score> song);
+        [[nodiscard]] bool hasMusic(const std::string& name) const;
         void playMusic(const std::string& name, Playback playback = Playback::LOOP);
         void stopMusic();
         void setMusicVolume(float volume);
@@ -95,6 +108,16 @@ namespace engine
         void reloadSoundWhenEdited(const std::string& name, const std::string& path, int voices = 4);
         void reloadMusicWhenEdited(const std::string& name, const std::string& path, float loopFrom = 0.0f);
         const std::string& getCurrentMusic() const { return mCurrentMusic; }
+
+        // How exciting it is, from 0 to 1, which decides the instruments that are heard. It's for any song from now on.
+        void setMusicIntensity(float intensity);
+        float getMusicIntensity() const { return mMusicIntensity; }
+        // Takes a song on to one of its parts, such as "Fight". False when it has none by that name, or isn't a song.
+        [[nodiscard]] bool goToPart(const std::string& part, music::When when = music::When::BAR);
+        // The name of the one it's in, or empty
+        std::string getMusicPart() const;
+        // Where a song has come to, to move things to its beat. Nothing for other music.
+        music::Place getMusicPlace() const;
 
         // Seconds into the current music, or below 0 when there is none or it has an intro
         float getMusicSeconds() const;
@@ -120,6 +143,10 @@ namespace engine
         void unloadSound(const std::string& name);
         [[nodiscard]] bool addSoundSet(const std::string& name, SoundSet& set, int voices);
         void unloadMusic(const std::string& name);
+        LoadedMusic* findMusic(const std::string& name) const;
+        void startSong(LoadedMusic& music, Playback playback);
+        // Whether the last note of a song that has ended has rung out
+        [[nodiscard]] bool isSongOver(LoadedMusic& music, float dt) const;
         [[nodiscard]] bool fillStream(LoadedMusic& music); // False once a track that doesn't loop has played out
 
         std::unique_ptr<Library> mpLibrary;
@@ -128,6 +155,7 @@ namespace engine
         std::vector<short> mMusicSamples; // What's next for the stream, kept so queueing it doesn't allocate
         std::string mCurrentMusic;
         float mMusicVolume = 1.0f;
+        float mMusicIntensity = 0.0f;
         float mMasterVolume = 1.0f;
         float mMusicLevel = 1.0f;
         std::array<float, SOUND_GROUPS> mLevels = { 1.0f, 1.0f, 1.0f, 1.0f };

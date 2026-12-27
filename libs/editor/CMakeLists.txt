@@ -26,6 +26,17 @@ add_library(editor_parts STATIC
     src/ConflictCommands.cpp
     src/ConflictsWindow.cpp
     src/ConnectCommands.cpp
+    src/MusicCommands.cpp
+    src/MusicPanel.cpp
+    src/MusicPattern.cpp
+    src/MusicStart.cpp
+    src/MusicTapping.cpp
+    src/MusicTimeline.cpp
+    src/MusicWindow.cpp
+    src/SongDraft.cpp
+    src/SongFiles.cpp
+    src/SongPlayer.cpp
+    src/StarterSongs.cpp
     src/VrCommands.cpp
     src/ConsoleWindow.cpp
     src/CostsWindow.cpp
@@ -175,13 +186,13 @@ add_library(editor_parts STATIC
 target_include_directories(editor_parts PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_include_directories(editor_parts SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/libs/vendor/rlImGui/extras) # The names of icons
 target_include_directories(editor_parts SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/libs/vendor/raylib/src/external) # miniaudio, for the microphone
-target_link_libraries(editor_parts PUBLIC engine objects remote synth editor_connection)
+target_link_libraries(editor_parts PUBLIC engine objects remote music synth editor_connection)
 template_set_warnings(editor_parts)
 template_precompile(editor_parts)
 
 # Every library in one that's loaded once, so the editor and the game it has open share the same engine, window and log.
 # It's put together from what was compiled for the games' own programs, so nothing is compiled twice.
-set(shared core_assert core ai acoustics cyclone cyclone2d synth ui creatures creatures2d renderer raylib imgui rlImGui engine scene_files objects remote_wire remote editor_connection editor_parts)
+set(shared core_assert core ai acoustics cyclone cyclone2d synth music ui creatures creatures2d renderer raylib imgui rlImGui engine scene_files objects remote_wire remote editor_connection editor_parts)
 foreach(library net_sockets net_relay gpu video)
     if(TARGET ${library})
         list(APPEND shared ${library})

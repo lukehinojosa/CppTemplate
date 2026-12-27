@@ -30,6 +30,7 @@ add_library(objects STATIC
     src/Language.cpp
     src/Level.cpp
     src/Link.cpp
+    src/Music.cpp
     src/MoveNames.cpp
     src/Movers.cpp
     src/Object.cpp

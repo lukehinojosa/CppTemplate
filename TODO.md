@@ -4,9 +4,8 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 ## Next
 
-The plan for making the editor usable by every role. Steps 1 to 11 are built: importing, materials and animations, sprites, stages, the Library, ready-made behaviours, workspaces, the Pixel Editor, tile painting, the Effect Editor and the Sound Editor.
+The plan for making the editor usable by every role. Steps 1 to 12 are built: importing, materials and animations, sprites, stages, the Library, ready-made behaviours, workspaces, the Pixel Editor, tile painting, the Effect Editor, the Sound Editor and the Music Maker.
 
-- [ ] **12. Music maker**, like FL Studio, with tunes that follow the game
 - [ ] **13. Painting the world:** ground, grass, clouds, and blocking out levels
 - [ ] Later, a package manager that also takes packages from others
 
@@ -35,6 +34,13 @@ The plan for making the editor usable by every role. Steps 1 to 11 are built: im
 - [ ] Changes that stay adjustable after they're done. Only the last one's sliders are there now, and undoing goes back further.
 - [ ] Volume and side that change along a track
 - [ ] Leaving a sound's tracks out of the game's package. They're kept in the `.wav`, which makes it larger.
+
+**Music**
+- [ ] Changing the speed or the beats to a bar within a song. A MIDI file that does keeps only the first.
+- [ ] Bending notes, and volume that changes along a song
+- [ ] Recording a voice or an instrument into a song. A recording can only be played as an instrument.
+- [ ] Short tunes that play over a song at the right beat, such as when something is found
+- [ ] The pedal of a MIDI keyboard while playing in. It's only read from files.
 
 **Scenes and stages**
 - [ ] 2D lights
@@ -69,6 +75,7 @@ These are built, and pass whatever tests they have, but nobody has used them thi
 - [ ] Painted levels on a phone, on the Quest and in a browser
 - [ ] Effects from the Effect Editor on a phone, on the Quest and in a browser, and how much of them those can take
 - [ ] Sprites, ready-made behaviours and the Library's sounds on the Quest and in a browser
+- [ ] Songs from the Music Maker on a phone, on the Quest and in a browser
 - [ ] Ready-made behaviours with a gamepad and by touch
 - [ ] Stages with a gamepad, by touch, and in a headset
 - [ ] Speech bubbles in VR
@@ -86,7 +93,9 @@ These are built, and pass whatever tests they have, but nobody has used them thi
 
 **In the editor**
 - [ ] Recording with a real microphone in the Sound Editor
-- [ ] Listening to the ready-made sounds. They were only checked by numbers and pictures.
+- [ ] Listening to the ready-made sounds and songs, and to the instruments. They were only checked by numbers and pictures.
+- [ ] Tapping a beat by hand. Presses were sent to it by a program, a little off as people are.
+- [ ] A real MIDI keyboard in the Music Maker, and its MIDI files in other music programs
 - [ ] Playing a painted level that's seen from above
 
 ## Ideas

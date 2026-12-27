@@ -12,6 +12,7 @@
 
 #include <raylib.h>
 
+#include "AudioLibrary.h"
 #include "LiveReload.h"
 #include "core/Assert.h"
 #include "engine/FileChoices.h"
@@ -105,33 +106,6 @@ namespace engine
             return pSamples;
         }
     }
-
-    struct AudioManager::SoundSet
-    {
-        Sound source{};
-        std::vector<Sound> aliases;
-        std::shared_ptr<const SoundField::Samples> pSamples;
-        std::size_t next = 0;
-    };
-
-    // Decoded up front, since raylib's own streaming decodes while the mixer waits, which crackles
-    struct AudioManager::LoadedMusic
-    {
-        SoundData data;
-        AudioStream stream{};
-        unsigned int loopStart = 0; // In frames
-        unsigned int next = 0;
-        bool looping = true;
-        int buffersPastEnd = 0; // Queued since a track that doesn't loop ran out
-    };
-
-    struct AudioManager::Library
-    {
-        std::unordered_map<std::string, SoundSet> sounds;
-        std::unordered_map<std::string, LoadedMusic> music;
-        std::unordered_map<std::string, live::Watch> soundFiles;
-        std::unordered_map<std::string, live::Watch> musicFiles;
-    };
 
     SoundData makeTone(const ToneSettings& settings)
     {
@@ -319,6 +293,11 @@ namespace engine
         }
         mpLibrary->musicFiles[name] = live::Watch(path, [this, name, path, loopFrom]
         {
+            if (path.ends_with(music::Song::ENDING))
+            {
+                (void)addSong(name, readSong(path)); // It plays on, with what has changed
+                return;
+            }
             const bool wasPlaying = mCurrentMusic == name;
             const Playback playback = wasPlaying && !mpLibrary->music[name].looping ? Playback::ONCE : Playback::LOOP;
             if (!loadMusic(name, path, loopFrom))
@@ -438,7 +417,8 @@ namespace engine
 
     bool AudioManager::loadMusic(const std::string& name, const std::string& path, float loopFrom)
     {
-        const bool isAdded = mReady && addMusic(name, readSound(path), loopFrom);
+        const bool isSong = path.ends_with(music::Song::ENDING);
+        const bool isAdded = mReady && (isSong ? addSong(name, readSong(path)) : addMusic(name, readSound(path), loopFrom));
         reloadMusicWhenEdited(name, path, loopFrom);
         return isAdded;
     }
@@ -479,13 +459,17 @@ namespace engine
         auto it = mpLibrary->music.find(name);
         if (it != mpLibrary->music.end())
         {
-            UnloadAudioStream(it->second.stream);
+            it->second.player == nullptr ? UnloadAudioStream(it->second.stream) : it->second.live->stop();
             mpLibrary->music.erase(it);
         }
     }
 
     bool AudioManager::fillStream(LoadedMusic& music)
     {
+        if (music.player != nullptr)
+        {
+            return true; // It makes its own
+        }
         if (!CORE_ASSERT(!music.data.isEmpty()) || !CORE_ASSERT(music.data.channels > 0))
         {
             return false;
@@ -523,6 +507,11 @@ namespace engine
         it->second.next = 0;
         it->second.looping = playback == Playback::LOOP;
         it->second.buffersPastEnd = 0;
+        if (it->second.player != nullptr)
+        {
+            startSong(it->second, playback);
+            return;
+        }
         if (!fillStream(it->second))
         {
             stopMusic();
@@ -537,7 +526,7 @@ namespace engine
         auto it = mpLibrary->music.find(mCurrentMusic);
         if (mReady && it != mpLibrary->music.end())
         {
-            StopAudioStream(it->second.stream);
+            it->second.player == nullptr ? StopAudioStream(it->second.stream) : it->second.live->stop();
         }
         mCurrentMusic.clear();
     }
@@ -552,7 +541,7 @@ namespace engine
         auto it = mpLibrary->music.find(mCurrentMusic);
         if (mReady && it != mpLibrary->music.end())
         {
-            SetAudioStreamVolume(it->second.stream, volume);
+            it->second.player == nullptr ? SetAudioStreamVolume(it->second.stream, volume) : it->second.live->setVolume(volume);
         }
     }
 
@@ -562,6 +551,10 @@ namespace engine
         if (!mReady || it == mpLibrary->music.end() || it->second.loopStart > 0)
         {
             return -1.0f;
+        }
+        if (it->second.player != nullptr)
+        {
+            return (float)std::max(it->second.player->getPlace().tick / it->second.score->ticksPerSample / music::RATE, 0.0);
         }
         // raylib's timing works on any stream once it knows the song's length
         Music timing{};
@@ -610,7 +603,7 @@ namespace engine
         }
         mField.update(dt);
         auto it = mpLibrary->music.find(mCurrentMusic);
-        if (mReady && it != mpLibrary->music.end() && !fillStream(it->second))
+        if (mReady && it != mpLibrary->music.end() && (!fillStream(it->second) || isSongOver(it->second, dt)))
         {
             stopMusic();
         }
@@ -635,7 +628,7 @@ namespace engine
         mpLibrary->sounds.clear();
         for (std::pair<const std::string, LoadedMusic>& music : mpLibrary->music)
         {
-            UnloadAudioStream(music.second.stream);
+            music.second.player == nullptr ? UnloadAudioStream(music.second.stream) : music.second.live->stop();
         }
         mpLibrary->music.clear();
         mpLibrary->soundFiles.clear();

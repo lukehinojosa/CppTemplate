@@ -66,7 +66,7 @@ namespace engine
         std::string path = assets;
         path += "/music/";
         path += name;
-        for (const char* pType : { ".qoa", ".ogg", ".mp3", ".wav" })
+        for (const char* pType : { ".song", ".qoa", ".ogg", ".mp3", ".wav" })
         {
             if (FileExists((path + pType).c_str()))
             {

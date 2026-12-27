@@ -286,12 +286,12 @@ namespace editor
 
     Outcome Editor::browseFiles()
     {
-        std::string endings = std::string(engine::PICTURE_ENDINGS) + " " + std::string(engine::MODEL_ENDINGS) + " " + std::string(engine::SOUND_ENDINGS);
+        std::string endings = std::string(engine::PICTURE_ENDINGS) + " " + std::string(engine::MODEL_ENDINGS) + " " + std::string(engine::SOUND_ENDINGS) + " .song .mid .midi";
         std::erase(endings, '.');
         std::replace(endings.begin(), endings.end(), ' ', ';');
         CORE_ASSERT(mpProject != nullptr);
         CORE_ASSERT(endings.find(";;") == std::string::npos);
-        mHost.chooseFiles("Pictures, models and sounds", endings);
+        mHost.chooseFiles("Pictures, models, sounds and songs", endings);
         return core::Data();
     }
 

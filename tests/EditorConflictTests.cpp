@@ -157,9 +157,9 @@ TEST_CASE("the Conflicts window settles with the mouse")
         {
             const ImGuiWindow* pWindow = ImGui::FindWindowByName(name.c_str());
             const ImGuiID id = ImHashStr(pLabel, 0, ImHashData(&row, sizeof(row), pWindow->ID));
-            for (float y = pWindow->Pos.y; y < pWindow->Pos.y + pWindow->Size.y; y += 5.0f)
+            for (int down = 0; down < (int)pWindow->Size.y; down += 5)
             {
-                const ImVec2 place = { pWindow->Pos.x + 34.0f, y };
+                const ImVec2 place = { pWindow->Pos.x + 34.0f, pWindow->Pos.y + (float)down };
                 tester.moveMouse(place);
                 if (ImGui::GetCurrentContext()->HoveredId == id)
                 {

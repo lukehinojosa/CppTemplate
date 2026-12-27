@@ -60,7 +60,7 @@ namespace editor
         // The middle of something in a part of the window. The first of what it's in can be a number.
         ImRect find(const std::string& part, const std::vector<std::string>& names, int number = -10)
         {
-            constexpr float STEP = 5.0f;
+            constexpr int STEP = 5;
             const ImGuiWindow& in = findPart(part);
             ImGuiID id = in.ID;
             id = number != -10 ? ImHashData(&number, sizeof(number), id) : id;
@@ -70,12 +70,14 @@ namespace editor
             }
             ImRect found = { 1e9f, 1e9f, -1e9f, -1e9f };
             const ImRect room = in.InnerRect;
-            for (float y = room.Min.y + 2.0f; y < room.Max.y && found.Min.y > 1e8f; y += STEP)
+            for (int down = 2; down < (int)room.GetHeight() && found.Min.y > 1e8f; down += STEP)
             {
-                for (float x = room.Min.x + 2.0f; x < room.Max.x; x += STEP * 2.0f)
+                for (int across = 2; across < (int)room.GetWidth(); across += STEP * 2)
                 {
+                    const float x = room.Min.x + (float)across;
+                    const float y = room.Min.y + (float)down;
                     tester.moveMouse({ x, y });
-                    ImGui::GetCurrentContext()->HoveredId == id ? found.Add(ImVec2{ x, y + STEP }) : void();
+                    ImGui::GetCurrentContext()->HoveredId == id ? found.Add(ImVec2{ x, y + (float)STEP }) : void();
                 }
             }
             INFO(part << " " << names.back());

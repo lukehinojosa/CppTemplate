@@ -338,6 +338,10 @@ namespace editor
         {
             mLater.emplace_back([this]() { getEditor().use("sound start"); });
         }
+        if (ImGui::MenuItem("Song..."))
+        {
+            mLater.emplace_back([this]() { getEditor().use("music start"); });
+        }
         const bool canMake = !edits.getChosen().empty() && !getEditor().getPlayer().isPlaying();
         if (ImGui::MenuItem("Prefab of what's chosen", nullptr, false, canMake))
         {

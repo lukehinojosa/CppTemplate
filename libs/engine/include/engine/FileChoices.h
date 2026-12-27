@@ -17,6 +17,7 @@ namespace engine
     constexpr std::string_view PICTURE_ENDINGS = ".png .jpg .jpeg .aseprite .ase .psd .tga .bmp .gif .qoi";
     constexpr std::string_view MODEL_ENDINGS = ".glb .blend .fbx .obj";
     constexpr std::string_view SOUND_ENDINGS = ".wav .ogg .mp3 .qoa";
+    constexpr std::string_view MUSIC_ENDINGS = ".song .wav .ogg .mp3 .qoa"; // The first is from the Music Maker
 
     // How someone who walks about feels to play. What isn't chosen is as usual.
     struct FeelChoices

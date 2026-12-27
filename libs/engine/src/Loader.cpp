@@ -144,6 +144,23 @@ namespace engine
 
     void Loader::loadMusic(AudioManager& audio, const std::string& name, const std::string& path, float loopFrom)
     {
+        if (path.ends_with(music::Song::ENDING))
+        {
+            const std::shared_ptr<std::shared_ptr<const music::Score>> pSong = std::make_shared<std::shared_ptr<const music::Score>>();
+            const auto readNotes = [pSong, path]
+            {
+                *pSong = readSong(path);
+                return *pSong != nullptr;
+            };
+            const auto addNotes = [pSong, &audio, name, path]
+            {
+                (void)audio.addSong(name, *pSong);
+                audio.reloadMusicWhenEdited(name, path);
+                return true;
+            };
+            run(path, readNotes, addNotes, measureFile(path));
+            return;
+        }
         const std::shared_ptr<SoundData> pMusic = std::make_shared<SoundData>();
         const auto read = [pMusic, path]
         {

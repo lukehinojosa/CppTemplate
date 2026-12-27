@@ -407,6 +407,7 @@ namespace editor
         const std::vector<std::string> drawings = hasFiles ? mDrawings.listUnsaved() : std::vector<std::string>();
         const std::vector<std::string> effects = hasFiles ? mEffects.listUnsaved() : std::vector<std::string>();
         const std::vector<std::string> sounds = hasFiles ? mSounds.listUnsaved() : std::vector<std::string>();
+        const std::vector<std::string> songs = hasFiles ? mSongs.listUnsaved() : std::vector<std::string>();
         CORE_ASSERT(!hasScene || mScene.isOpen());
         std::vector<std::string> lost;
         hasScene ? lost.push_back(mScene.getName()) : void();
@@ -414,12 +415,13 @@ namespace editor
         !drawings.empty() ? lost.push_back(drawings.size() == 1 ? Drawings::getName(drawings.front()) : std::to_string(drawings.size()) + " drawings") : void();
         !effects.empty() ? lost.push_back(effects.size() == 1 ? EffectFiles::getName(effects.front()) : std::to_string(effects.size()) + " effects") : void();
         !sounds.empty() ? lost.push_back(sounds.size() == 1 ? SoundFiles::getName(sounds.front()) : std::to_string(sounds.size()) + " sounds") : void();
+        !songs.empty() ? lost.push_back(songs.size() == 1 ? SongFiles::getName(songs.front()) : std::to_string(songs.size()) + " songs") : void();
         std::string text;
         for (std::size_t i = 0; i < lost.size(); i++)
         {
             text += (i == 0 ? "" : i + 1 == lost.size() ? " and " : ", ") + lost[i];
         }
-        const bool isMany = lost.size() > 1 || (!hasScene && !hasGlobal && drawings.size() + effects.size() + sounds.size() > 1);
+        const bool isMany = lost.size() > 1 || (!hasScene && !hasGlobal && drawings.size() + effects.size() + sounds.size() + songs.size() > 1);
         return lost.empty() ? text : text + (isMany ? " have" : " has") + " changes that aren't saved";
     }
 

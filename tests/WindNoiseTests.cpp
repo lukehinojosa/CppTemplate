@@ -85,8 +85,9 @@ TEST_CASE("Needles hiss higher than twigs, leaves rustle only once the wind can 
     float loudest = 0.0f;
     float quietestOff = 0.0f;
     float quietest = 1e9f;
-    for (float speed = 6.0f; speed < 16.0f; speed += 0.1f)
+    for (int i = 60; i < 160; i++)
     {
+        const float speed = (float)i * 0.1f;
         const engine::AirTone howl = engine::hearGap(gap, engine::makeMovingAir(speed, SEA_LEVEL));
         const float relative = howl.pascals / (speed * speed * speed);
         const float off = std::abs(howl.hertz / lowest - std::round(howl.hertz / lowest));

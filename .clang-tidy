@@ -1,14 +1,18 @@
-# The analysis half of rule 10 in CODING_STANDARD.md. Checks that clash with the repo's own style are off.
+# The analysis half of rule 10 in CODING_STANDARD.md. Checks that clash with the repo's own style are off: worlds are made
+# from fixed random numbers on purpose, so that they come out the same each time, and tools are run by their command lines.
 Checks: >
   -*,
   bugprone-*,
+  -bugprone-command-processor,
   -bugprone-easily-swappable-parameters,
   -bugprone-exception-escape,
   -bugprone-invalid-enum-default-initialization,
   -bugprone-narrowing-conversions,
+  -bugprone-random-generator-seed,
   -bugprone-throwing-static-initialization,
   -bugprone-implicit-widening-of-multiplication-result,
   cert-err34-c,
+  cert-flp30-c,
   clang-analyzer-*,
   -clang-analyzer-optin.core.EnumCastOutOfRange,
   cppcoreguidelines-init-variables,

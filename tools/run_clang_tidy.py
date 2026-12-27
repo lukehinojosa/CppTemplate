@@ -24,6 +24,8 @@ from pathlib import Path
 import android
 
 ROOT = Path(__file__).resolve().parent.parent
+# The second is for Microsoft's library of early 2026, whose faster searches don't compile with clang for some of our types
+FLAGS = ["--extra-arg=-Wno-unknown-warning-option", "--extra-arg=-D_USE_STD_VECTOR_ALGORITHMS=0"]
 OURS = re.compile(r"(libs/(?!vendor/)|app/|examples/|server/|tools/|tests/)")
 # What makes a compiler use precompiled headers, which clang-tidy can't read when another compiler made them
 PRECOMPILED = re.compile(r'\s(?:[/-](?:Yu|Fp|FI)|-include\s+|-include-pch\s+|-Xclang\s+-include-pch\s+-Xclang\s+)"?[^\s"]*cmake_pch[^\s"]*"?|\s-Winvalid-pch')
@@ -167,7 +169,7 @@ def main():
 
     with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(os.cpu_count()) as pool:
         (Path(folder) / "compile_commands.json").write_text(json.dumps([each for path in files for each in commands[path]]), encoding="utf8")
-        for found in pool.map(lambda path: check(tool, path, folder, ["--extra-arg=-Wno-unknown-warning-option"]), files):
+        for found in pool.map(lambda path: check(tool, path, folder, FLAGS), files):
             problems |= found
     for path, line, what in sorted(problems):
         print(f"{path}:{line}: {what}")

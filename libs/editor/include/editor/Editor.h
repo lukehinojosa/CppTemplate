@@ -36,6 +36,7 @@
 #include "ProjectSettings.h"
 #include "Projects.h"
 #include "SearchBox.h"
+#include "SongFiles.h"
 #include "SoundFiles.h"
 #include "Stage.h"
 #include "TilePainter.h"
@@ -222,6 +223,8 @@ namespace editor
         void startEffect(const std::string& name = {}, const std::string& thing = {});
         // In SoundCommands.cpp. Those that are open in the Sound Editor.
         SoundFiles& getSounds() { return mSounds; }
+        // Those that are open in the Music Maker, whose commands are in MusicCommands.cpp
+        SongFiles& getSongs() { return mSongs; }
         // Shows what a new one can begin with, for something in the Library if that's given
         void startSound(const std::string& name = {}, const std::string& thing = {});
         // A new one in the project, which is opened then
@@ -800,6 +803,7 @@ namespace editor
         Drawings mDrawings{ mFiles, mImporter };
         EffectFiles mEffects{ mFiles };
         SoundFiles mSounds{ mFiles };
+        SongFiles mSongs{ mFiles };
         std::string mBrushFile; // The drawing that what's painted with is from
         TilePainter mPainter{ mFiles, [this](objects::Id id) -> Edits& { return getEditsWith(id); } };
         Stage mStage{ mPlayer, mImporter, mFiles };

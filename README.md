@@ -49,6 +49,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/acoustics/` | How walls hold sounds back and what echoes off them, worked out by following rays. See [Walls and echoes](#walls-and-echoes). |
 | `libs/creatures/` | Creatures with any number of legs that work out how to walk, climb, jump and grab. See [Creatures](#creatures). |
 | `libs/creatures2d/` | The same animals as soft bodies of points on a 2D tile map, with limbs that find their own holds. See [Creatures in 2D](#creatures-in-2d). |
+| `libs/music/` | Songs from the Music Maker: playing them, lining up what was tapped, and MIDI |
 | `libs/synth/` | Builds sound effects and whole songs from code, with nothing to download or record |
 | `libs/ui/` | Menus and on-screen displays: elements, animations and themes |
 | `libs/video/` | Looping MPEG-1 video drawn as a texture; `-DTEMPLATE_VIDEO=OFF` leaves it out |
@@ -962,7 +963,8 @@ controls:
 ## Sounds and music
 
 - Sound effects are short recipes in `tools/make_audio/src/Sounds.cpp`, built from waves, noise and ready-made impacts, whooshes, bells and jingles. Each names a texture (clean, or like an old chip or sampler) and a loudness, so the whole set sits well together.
-- Songs are in `Music.cpp`: a tune and a chord for each bar, and a style saying what the band does with them. They loop without a gap, with an intro that plays only once if wanted.
+- Songs can be made in the editor's [Music Maker](#making-music), and `getAudio().loadMusic("cave", "assets/music/cave.song")` loads one like any other music. `goToPart()` and `setMusicIntensity()` have it follow the game.
+- Songs made in code are in `Music.cpp`: a tune and a chord for each bar, and a style saying what the band does with them. They loop without a gap, with an intro that plays only once if wanted.
 - `.\build.ps1 -Audio` makes the files and reports how loud and harsh each one is, and whether it clicks or clips. Run `make_audio` with `--check` to only get the report.
 - `engine::SoundBank` plays them by name, mixed by `sounds.yaml`: volumes, varied pitch, fades between songs, and music that drops under jingles.
 - `playAt()` and `startAt()` play a sound from a place in the 3D world: louder up close and on the side it comes from. `full_within` and `silent_past` in the settings say how far it carries. The ears are wherever the camera or the headset is. `getAudio().getField()` can move, muffle or stop one that's playing.
@@ -1049,7 +1051,7 @@ Ctrl+K finds the same by what other programs call it: `sfx`, `texture`, `rig` or
 - **Global**, at the top of it, has what's there [in every scene](#the-global-scene). Its **+** adds something, and dragging an object onto it makes that Global, with whatever points at it still doing so. It stays open while you go from scene to scene, and saving, undo and everything else works on both.
 - The **Inspector** changes what's chosen, all of them at once when there are several. It leaves out what makes no difference, such as the angle of a light that isn't a spot. Typing a name that isn't there into **Add Component**, such as `DoorBell`, writes the code for a new one, builds it and adds it.
 - The **Scene** window shows the scene from a camera of your own, to choose things and move them. It keeps where it was for each scene, and is only drawn again when something in it changes. While the game plays it shows the game's objects as they go.
-- The **Project** window has the project's files. Double click a scene or a prefab to open it, and anything else opens in the computer's own program for it. Drawings open in the [Pixel Editor](#drawing-with-pixels), sounds in the [Sound Editor](#making-sounds), and effects in the [Effect Editor](#making-effects).
+- The **Project** window has the project's files. Double click a scene or a prefab to open it, and anything else opens in the computer's own program for it. Drawings open in the [Pixel Editor](#drawing-with-pixels), sounds in the [Sound Editor](#making-sounds), songs and MIDI files in the [Music Maker](#making-music), and effects in the [Effect Editor](#making-effects).
 - **Event System**, beside the Scene window, has [the links between events and actions](#links) as a flow chart, and they're made and changed there by dragging. While the game plays it shows what happens, and why something didn't.
 - **Stage**, beside the Inspector, is for [trying a drawing or a model out](#trying-things-out-on-a-stage) before it's in any scene.
 - **Library**, beside the Scene window, has [everything the game is made of](#the-library) by what it is, such as its characters, and **Card**, beside the Inspector, all the parts of one of them.
@@ -1090,22 +1092,22 @@ Ctrl+K finds the same by what other programs call it: `sfx`, `texture`, `rig` or
 - **Open** shows a prefab by itself to work on, and the arrow at the top of the Hierarchy goes back to the scene.
 - A prefab can have others inside it.
 
-**A window of your own** is a class that draws with ImGui. Add its file in the game's `CMakeLists.txt` with `template_add_editor_windows(mygame editor/MusicWindow.cpp)`, which its own program leaves out:
+**A window of your own** is a class that draws with ImGui. Add its file in the game's `CMakeLists.txt` with `template_add_editor_windows(mygame editor/JukeboxWindow.cpp)`, which its own program leaves out:
 
 ```cpp
 #include <editor/Editor.h>
 #include <imgui.h>
 
-class MusicWindow : public editor::Window
+class JukeboxWindow : public editor::Window
 {
 public:
-    MusicWindow() : Window("Music", "Audio/Music") {} // Its title, and where it is in the Windows menu
+    JukeboxWindow() : Window("Jukebox", "Audio/Jukebox") {} // Its title, and where it is in the Windows menu
 
     void onDraw() override
     {
         if (ImGui::Button("Play"))
         {
-            getEditor().use("music play");
+            getEditor().use("jukebox play");
         }
     }
 
@@ -1116,14 +1118,14 @@ public:
             mIsPlaying = true;
             return core::Data();
         };
-        commands.add({ .name = "music play", .help = "Plays the song", .run = play, .menu = "Audio/Play" });
+        commands.add({ .name = "jukebox play", .help = "Plays a song", .run = play, .menu = "Audio/Play" });
     }
 
 private:
     bool mIsPlaying = false;
 };
 
-const editor::AddWindow<MusicWindow> ADDED;
+const editor::AddWindow<JukeboxWindow> ADDED;
 ```
 
 It docks and goes in layouts like the others, and comes and goes with its game. `onUpdate()` runs each frame even while it can't be seen, and `onSave()` and `onLoad()` keep what it should still know next time. Whatever the editor can do is a command, run by name from menus, shortcuts and buttons, so give a window's actions names the same way.
@@ -1287,6 +1289,38 @@ Drag over a part of a sound to choose it. The buttons cut it out, copy it, keep 
 
 `.\engine sound new "Big Jump" --from jump --pitch -3 --for hero` makes one and gives it to the hero. `sound open step.wav`, `sound keep --from 0.1 --to 0.4`, `sound change echo --with "late=0.2 loud=0.6"` and `sound save` change one, `sound add rain.wav --at 1.5` puts another with it, and `sound show` says all about it, with the parts that are silent. `sound starters` lists the ready-made ones and `sound changes` everything it can be put through.
 
+### Making music
+
+The **Music Maker** makes songs by tapping, playing or drawing notes, and songs can follow what happens in the game. **New Song...** in the File menu starts one from 9 ready-made ones, a MIDI file, a beat you tap, or nothing.
+
+**Tap or Play It In** takes a beat from the space bar, the letters or a MIDI keyboard:
+
+1. Choose **With a Click** to play along with the song's speed, or **My Own Speed** to tap what's in your head and have the speed found from that.
+2. Press Space to start, tap away, and press Enter when you're done.
+3. It's lined up with the beat as you meant it: eighths, sixteenths, threes or a swing, going by how many beats there are to a bar, what repeats, and whether you're late as a rule. The picture shows where each press went.
+
+**Simpler / Busier** changes what hurried presses are taken for, and **As Played / On the Beat** how much of your own timing is left. How you really played is kept with the song, so both can be changed later too, under **Line It Up**.
+
+- **Instruments** are on the left: drums, pianos, guitars, strings, horns, old computers and more, all made by the engine. A sound of your own can be one as well, and is played higher and lower. The panel on the right has how each sounds.
+- **Notes** are drawn with the mouse: click to put one, drag to move it, drag its end to make it longer, right-click to take it out. The letters play the instrument. **Notes That Fit** picks a key and a mood, and marks the notes that go with it. One click can put a whole chord.
+- **Patterns** are a few bars each, and are put in order along the bottom, on several rows to be heard together.
+- **Save** keeps it as a `.song`, which is text, so Git can put the work of two people together. **...** makes a MIDI file for other music programs, or a sound file.
+
+**Put It in the Scene** adds a **Music**, which plays the song while its scene is there. In the Global Scene it goes on from scene to scene. It follows the game in two ways, and both can be tried in the Music Maker first:
+
+- **Parts** are named bars, such as Calm and Fight. Drag along the top of the timeline to make one, and click it to say what comes after it. A part can go round until the game asks for another, which then comes in on the next beat, on the next bar, or when the part ends.
+- **How exciting it is**, from 0 to 1, brings instruments in and out. Each has how exciting the game must be before it's heard, such as big drums only in a fight.
+
+[Links](#links) can do both without code, with the Music's `go` and `setIntensity`. It also tells of each `Beat` and of `PartBegan`, so lights and doors can move to the music. In code:
+
+```cpp
+objects::Music& music = *getWorld().findComponent<objects::Music>();
+music.go("Fight");
+music.intensity = 0.8f;
+```
+
+`.\engine music new cave --from adventure` makes a song. `music tap "0 0.52 0.98 1.51"` lines up a beat from when each press was, `music put "1 C4, 2 E4, 3 G4 2"` puts notes, and `music place`, `music part` and `music set-instrument` do the rest. `music show` says all that's in it, `music export cave.mid` is for other programs, and `music sounds`, `music scales` and `music starters` list what there is.
+
 ### Trying things out on a stage
 
 **Try It**, in the Import window or with a right click in the Project window, puts a drawing or a model somewhere to try it out before it's in any scene. Somebody can be played there at once, with no code: W, A, S and D or the arrows walk, Shift runs, Space jumps, and a gamepad or a headset's controllers work as well. Something to use stands beside them to bump into, and anything else can be looked at from every side. It plays in the Game window, and nothing in it changes your game. Escape goes back.
@@ -1336,7 +1370,7 @@ Sounds and effects go by the names of moves and never by files, so nothing has t
 
 ### The command line
 
-`engine` tells the open editor what to do, for scripts, tests and AI agents. Everything in its menus is there, and so is every command a window adds, such as `engine music play` above. In the project's folder:
+`engine` tells the open editor what to do, for scripts, tests and AI agents. Everything in its menus is there, and so is every command a window adds, such as `engine jukebox play` above. In the project's folder:
 
 ```powershell
 .\engine open sandbox
@@ -1479,6 +1513,8 @@ From PowerShell in the repo root:
 <summary><b>CLion</b></summary>
 
 Open the folder and enable the `windows-debug-vulkan`, `windows-release-vulkan` or `web` profile when CLion offers the presets. They use CLion's bundled Ninja and its default "Visual Studio" toolchain, and share build folders with `build.ps1`, so the libraries are only compiled once. `build.ps1` uses the same Visual Studio version as the profiles CLion has enabled, even when a newer one is installed.
+
+CLion's list of configurations begins with the programs. Everything else that's built is in folders in it, such as Android Apps and Packages. `template_group_targets()` in `cmake/Targets.cmake` sorts them.
 
 </details>
 

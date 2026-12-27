@@ -134,8 +134,10 @@ namespace editor
         }
         ImGui::SetItemTooltip("Seconds. Click to begin playing there.");
         pList->PushClipRect(corner, { corner.x + mView.across, corner.y + RULER }, true);
-        for (double at = std::ceil(mView.start / step) * step; mView.findX(at) < corner.x + mView.across; at += step)
+        const int first = (int)std::ceil(mView.start / step);
+        for (int i = first; mView.findX(i * step) < corner.x + mView.across; i++)
         {
+            const double at = i * step;
             const float x = mView.findX(at);
             std::array<char, 24> text{};
             ImFormatString(text.data(), text.size(), "%.*f", digits, at);

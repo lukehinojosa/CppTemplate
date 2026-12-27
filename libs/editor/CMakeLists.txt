@@ -41,7 +41,19 @@ add_library(editor_parts STATIC
     src/EffectPanel.cpp
     src/EffectPreview.cpp
     src/EffectWindow.cpp
+    src/Microphone.cpp
+    src/SoundCommands.cpp
+    src/SoundDraft.cpp
+    src/SoundFile.cpp
+    src/SoundFiles.cpp
+    src/SoundGallery.cpp
+    src/SoundMix.cpp
+    src/SoundPanel.cpp
+    src/SoundPlayer.cpp
+    src/SoundTracks.cpp
+    src/SoundWindow.cpp
     src/StarterEffects.cpp
+    src/StarterSounds.cpp
     src/Editor.cpp
     src/EditorBuilds.cpp
     src/EditorCaptures.cpp
@@ -162,7 +174,8 @@ add_library(editor_parts STATIC
 )
 target_include_directories(editor_parts PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_include_directories(editor_parts SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/libs/vendor/rlImGui/extras) # The names of icons
-target_link_libraries(editor_parts PUBLIC engine objects remote editor_connection)
+target_include_directories(editor_parts SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/libs/vendor/raylib/src/external) # miniaudio, for the microphone
+target_link_libraries(editor_parts PUBLIC engine objects remote synth editor_connection)
 template_set_warnings(editor_parts)
 template_precompile(editor_parts)
 

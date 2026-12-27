@@ -42,6 +42,7 @@ namespace editor
         addEventCommands();
         addPackageCommands();
         addPlayCommands();
+        addMakingCommands();
         addPlayChangeCommands();
         addWindowCommands();
         addLayoutCommands();
@@ -187,13 +188,21 @@ namespace editor
         addRewindCommands();
         addConnectCommands();
         addVrCommands();
+        CORE_ASSERT(mCommands.find("play start") != nullptr);
+        CORE_ASSERT(mCommands.find("play step") != nullptr);
+    }
+
+    void Editor::addMakingCommands()
+    {
+        CORE_ASSERT(mCommands.find("effect new") == nullptr);
         addStageCommands();
         addLibraryCommands();
         addDrawingCommands();
         addEffectCommands();
+        addSoundCommands();
         addTileCommands();
-        CORE_ASSERT(mCommands.find("play start") != nullptr);
-        CORE_ASSERT(mCommands.find("play step") != nullptr);
+        CORE_ASSERT(mCommands.find("effect new") != nullptr);
+        CORE_ASSERT(mCommands.find("sound new") != nullptr);
     }
 
     void Editor::addPauseCommands()

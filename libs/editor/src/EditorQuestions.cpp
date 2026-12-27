@@ -263,7 +263,13 @@ namespace editor
             all.set("all", true);
             use("effect save", all);
         }
-        if (isGivenUp || (isSaved && isAllSaved() && mDrawings.listUnsaved().empty() && mEffects.listUnsaved().empty()))
+        if (isSaved && !mSounds.listUnsaved().empty())
+        {
+            core::Data all = core::Data::makeGroup();
+            all.set("all", true);
+            use("sound save", all);
+        }
+        if (isGivenUp || (isSaved && isAllSaved() && mDrawings.listUnsaved().empty() && mEffects.listUnsaved().empty() && mSounds.listUnsaved().empty()))
         {
             CORE_ASSERT(!mUnsaved.command.empty());
             mUnsaved.given.set("discard", true);

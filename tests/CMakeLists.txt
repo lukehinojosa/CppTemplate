@@ -27,6 +27,7 @@ add_executable(tests
     SpriteTests.cpp
     WalkerTests.cpp
     BehaviourTests.cpp
+    SynthChangeTests.cpp
     SynthTests.cpp
     SceneTests.cpp
     DataTests.cpp
@@ -108,6 +109,7 @@ if(TARGET editor_parts)
         EditorLibraryTests.cpp
         EditorPlayTests.cpp
         EditorSceneTests.cpp
+        EditorSoundTests.cpp
         EditorSearchTests.cpp
         EditorStageTests.cpp
         EditorViewTests.cpp
@@ -119,6 +121,7 @@ if(TARGET editor_parts)
         EditorPixelTests.cpp
         EditorTileTests.cpp
         EditorWorkspaceTests.cpp
+        SoundMixTests.cpp
     )
     target_link_libraries(tests PRIVATE editor_parts)
     target_compile_definitions(tests PRIVATE "TEST_CMAKE=\"${CMAKE_COMMAND}\"") # A program that's sure to be there

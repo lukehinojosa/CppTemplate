@@ -27,7 +27,8 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cpm-cache
-          key: cpm-${{ hashFiles('**/CMakeLists.txt', 'cmake/*.cmake') }}
+          key: cpm-linux-${{ hashFiles('**/CMakeLists.txt', 'cmake/*.cmake') }}
+          restore-keys: cpm-linux-
 
       # Configuring downloads packages from GitHub, which now and then answers with an error, so it gets three tries.
       # A failed download can leave an empty package folder that CPM would mistake for a finished one.
@@ -83,6 +84,7 @@ jobs:
         with:
           path: .cpm-cache
           key: cpm-windows-${{ hashFiles('**/CMakeLists.txt', 'cmake/*.cmake') }}
+          restore-keys: cpm-windows-
 
       # The static C runtime lets the downloaded game run on PCs without the Visual C++ Redistributable
       - name: Configure
@@ -161,6 +163,7 @@ jobs:
         with:
           path: .cpm-cache
           key: cpm-clang-tidy-${{ hashFiles('**/CMakeLists.txt', 'cmake/*.cmake') }}
+          restore-keys: cpm-clang-tidy-
 
       - name: Configure
         shell: pwsh
@@ -190,10 +193,11 @@ jobs:
               }
           }
 
+      # Visual Studio's own, as its standard library refuses one that's older than it expects
       - name: Run clang-tidy
         run: >
           python tools/run_clang_tidy.py build/windows-release-vulkan build/windows-release-opengl build/windows-release-sdl3
-          --all --part ${{ matrix.part }}/3 --clang-tidy "C:/Program Files/LLVM/bin/clang-tidy.exe"
+          --all --part ${{ matrix.part }}/3 --clang-tidy "${{ env.VCINSTALLDIR }}Tools/Llvm/x64/bin/clang-tidy.exe"
 
       - if: matrix.part == 1
         uses: mymindstorm/setup-emsdk@v16

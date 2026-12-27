@@ -1049,7 +1049,7 @@ Ctrl+K finds the same by what other programs call it: `sfx`, `texture`, `rig` or
 - **Global**, at the top of it, has what's there [in every scene](#the-global-scene). Its **+** adds something, and dragging an object onto it makes that Global, with whatever points at it still doing so. It stays open while you go from scene to scene, and saving, undo and everything else works on both.
 - The **Inspector** changes what's chosen, all of them at once when there are several. It leaves out what makes no difference, such as the angle of a light that isn't a spot. Typing a name that isn't there into **Add Component**, such as `DoorBell`, writes the code for a new one, builds it and adds it.
 - The **Scene** window shows the scene from a camera of your own, to choose things and move them. It keeps where it was for each scene, and is only drawn again when something in it changes. While the game plays it shows the game's objects as they go.
-- The **Project** window has the project's files. Double click a scene or a prefab to open it, and anything else opens in the computer's own program for it. Drawings open in the [Pixel Editor](#drawing-with-pixels), and effects in the [Effect Editor](#making-effects).
+- The **Project** window has the project's files. Double click a scene or a prefab to open it, and anything else opens in the computer's own program for it. Drawings open in the [Pixel Editor](#drawing-with-pixels), sounds in the [Sound Editor](#making-sounds), and effects in the [Effect Editor](#making-effects).
 - **Event System**, beside the Scene window, has [the links between events and actions](#links) as a flow chart, and they're made and changed there by dragging. While the game plays it shows what happens, and why something didn't.
 - **Stage**, beside the Inspector, is for [trying a drawing or a model out](#trying-things-out-on-a-stage) before it's in any scene.
 - **Library**, beside the Scene window, has [everything the game is made of](#the-library) by what it is, such as its characters, and **Card**, beside the Inspector, all the parts of one of them.
@@ -1268,6 +1268,24 @@ It plays in the middle all the while, beside a person to see how large it is. Dr
 **Save** changes it in the game at once, also while you play. **Try It** plays it by itself [on a stage](#trying-things-out-on-a-stage), and **Put It in the Scene** puts it where the Scene window looks. An effect that's chosen there plays, though the game doesn't. A **Wind** in the scene carries whatever is light.
 
 `.\engine effect new "Dragon Fire" --from torch --for dragon` makes one and gives it to the dragon. `effect set colors "#50c8ff #2850ff" --layer Flames` changes a layer, `effect resize --size 2` all of it, `effect starters` lists the ready-made ones and `effect values` everything that can be set.
+
+### Making sounds
+
+The **Sound Editor** records, makes, cuts and changes sounds. Double click a sound in the Project window to open it, or press the pencil beside one on [a card in the Library](#the-library). **New Sound...** in the File menu starts a new one:
+
+- **Record One** takes what the microphone hears.
+- The rest are 27 ready-made ones: a jump, a laser, a coin, a door, rain and more. Click one to hear it, then have it higher, longer, brighter or rougher with the sliders. **Another Like It** makes one that's a little different, such as for each footstep.
+- **Open a File...** brings one in, and **Start With Nothing** has room to put others together.
+
+Drag over a part of a sound to choose it. The buttons cut it out, copy it, keep only it or make it silent, with the keys any other program has for that. Space plays what's chosen, or from where you clicked, and **Over and Over** keeps on.
+
+- **Tracks** are heard together. **Add a Sound...** puts another below, or drag one in from the Project window. Drag the bar on top of a sound to move it, also to another track, and the ends of the bar to trim it. The dots fade it in and out. Each track has how loud it is and on which side.
+- **How Loud** says how it compares with other sounds, and **As Loud as Others** makes it so.
+- **Change It** has fades, pitch, speed, echo, room, deep and bright, muffle, rougher, even out, remove noise, backwards, make it loop and old radio. Each is there at once with its sliders, and plays on while you move them. **Take It Away** has it as it was.
+
+**Save** keeps it as a `.wav` with its tracks inside, which any other program plays as well, and it's heard in the game at once. Sounds of other kinds become a `.wav` when they're saved, everywhere they're used. **Give It to...** has something in the Library make it, and **Put It in the Scene** puts it where the Scene window looks.
+
+`.\engine sound new "Big Jump" --from jump --pitch -3 --for hero` makes one and gives it to the hero. `sound open step.wav`, `sound keep --from 0.1 --to 0.4`, `sound change echo --with "late=0.2 loud=0.6"` and `sound save` change one, `sound add rain.wav --at 1.5` puts another with it, and `sound show` says all about it, with the parts that are silent. `sound starters` lists the ready-made ones and `sound changes` everything it can be put through.
 
 ### Trying things out on a stage
 

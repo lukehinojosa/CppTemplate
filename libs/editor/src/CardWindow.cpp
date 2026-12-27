@@ -289,6 +289,12 @@ namespace editor
             }
             ImGui::SetItemTooltip("Hear it");
             ImGui::SameLine();
+            if (ImGui::SmallButton(ICON_FA_PENCIL))
+            {
+                useLater("asset open", { { "path", line.file } });
+            }
+            ImGui::SetItemTooltip("Change it in the Sound Editor, or in your own program if it follows a file of that");
+            ImGui::SameLine();
         }
         if (line.part == Part::EFFECTS && !line.file.empty())
         {
@@ -677,6 +683,10 @@ namespace editor
         {
             const Thing* pThing = getEditor().getLibrary().find(mPath);
             useLater("effect start", { { "name", pThing != nullptr ? pThing->name + " Effect" : std::string() }, { "for", mPath } });
+        }
+        if (mPicking.part == Part::SOUNDS && ImGui::Selectable(ICON_FA_MICROPHONE "  Record or make a new one..."))
+        {
+            useLater("sound start", { { "for", mPath } });
         }
         for (const Option& option : mOptions)
         {

@@ -4,9 +4,8 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 ## Next
 
-The plan for making the editor usable by every role. Steps 1 to 10 are built: importing, materials and animations, sprites, stages, the Library, ready-made behaviours, workspaces, the Pixel Editor, tile painting and the Effect Editor.
+The plan for making the editor usable by every role. Steps 1 to 11 are built: importing, materials and animations, sprites, stages, the Library, ready-made behaviours, workspaces, the Pixel Editor, tile painting, the Effect Editor and the Sound Editor.
 
-- [ ] **11. Sound editor**, like Audacity
 - [ ] **12. Music maker**, like FL Studio, with tunes that follow the game
 - [ ] **13. Painting the world:** ground, grass, clouds, and blocking out levels
 - [ ] Later, a package manager that also takes packages from others
@@ -30,6 +29,12 @@ The plan for making the editor usable by every role. Steps 1 to 10 are built: im
 - [ ] The Scene window doesn't show effects while the game plays. Only the Game window does.
 - [ ] Models as particles, such as bits of a broken crate
 - [ ] Weather that stays round the player by itself, and wets the ground
+
+**Sounds**
+- [ ] Recording while the other tracks play
+- [ ] Changes that stay adjustable after they're done. Only the last one's sliders are there now, and undoing goes back further.
+- [ ] Volume and side that change along a track
+- [ ] Leaving a sound's tracks out of the game's package. They're kept in the `.wav`, which makes it larger.
 
 **Scenes and stages**
 - [ ] 2D lights
@@ -80,6 +85,8 @@ These are built, and pass whatever tests they have, but nobody has used them thi
 - [ ] The Pixel Editor with a drawing tablet
 
 **In the editor**
+- [ ] Recording with a real microphone in the Sound Editor
+- [ ] Listening to the ready-made sounds. They were only checked by numbers and pictures.
 - [ ] Playing a painted level that's seen from above
 
 ## Ideas

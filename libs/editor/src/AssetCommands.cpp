@@ -69,6 +69,7 @@ namespace editor
         mImporter.getOriginals().noteMoved(from, to);
         mDrawings.noteMoved(from, to);
         mEffects.noteMoved(from, to);
+        mSounds.noteMoved(from, to);
         mScene.noteMoved(from, to);
         mGlobal.noteMoved(from, to);
         if (moveGlobal(from, to))
@@ -102,6 +103,8 @@ namespace editor
         std::vector<std::string> unsaved = mDrawings.listUnsaved();
         const std::vector<std::string> effects = mEffects.listUnsaved();
         unsaved.insert(unsaved.end(), effects.begin(), effects.end());
+        const std::vector<std::string> sounds = mSounds.listUnsaved();
+        unsaved.insert(unsaved.end(), sounds.begin(), sounds.end());
         if (std::any_of(unsaved.begin(), unsaved.end(), [&path](const std::string& open) { return open == path || open.starts_with(path + "/"); }))
         {
             return Outcome::failure(path + " is open in an editor with changes that aren't saved, so save it or close it first");
@@ -123,6 +126,7 @@ namespace editor
             mImporter.getOriginals().noteRemoved(path);
             mDrawings.closeInside(path);
             mEffects.closeInside(path);
+            mSounds.closeInside(path);
         }
         return removed.isOk() ? Outcome(core::Data(path)) : Outcome::failure(removed.getError());
     }
@@ -154,6 +158,10 @@ namespace editor
         if (engine::EffectDesign::isOne(path) && !given.get("outside").getFlag())
         {
             return openEffect(path);
+        }
+        if (SoundFiles::isOne(path) && mImporter.getOriginals().find(path) == nullptr && !given.get("outside").getFlag())
+        {
+            return openSound(path);
         }
         std::error_code error;
         if (hasEnding(path, ".cpp .h .hpp .c .inl .hlsl .hlsli .cmake"))

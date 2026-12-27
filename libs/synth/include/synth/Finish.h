@@ -20,8 +20,8 @@ namespace synth
     };
 
     // Gives a sound its style and brings it to a loudness, so every sound in a set sits well with the rest. Returns
-    // samples at SOUND_RATE. Around -16 is a heavy hit, -20 a normal sound, and -28 a light one.
-    std::vector<float> finish(Sound sound, Style style, float loudness);
+    // samples at that rate. Around -16 is a heavy hit, -20 a normal sound, and -28 a light one.
+    std::vector<float> finish(Sound sound, Style style, float loudness, int rate = SOUND_RATE);
 
     std::vector<float> resample(const std::vector<float>& samples, int from, int to);
 

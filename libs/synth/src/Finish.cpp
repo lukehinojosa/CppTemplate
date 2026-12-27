@@ -206,9 +206,9 @@ namespace synth
         return toLoudness(total);
     }
 
-    std::vector<float> finish(Sound sound, Style style, float wantedLoudness)
+    std::vector<float> finish(Sound sound, Style style, float wantedLoudness, int rate)
     {
-        if (!CORE_ASSERT(!sound.samples.empty()) || !CORE_ASSERT(std::isfinite(wantedLoudness)))
+        if (!CORE_ASSERT(!sound.samples.empty()) || !CORE_ASSERT(std::isfinite(wantedLoudness)) || !CORE_ASSERT(rate > 0))
         {
             return {};
         }
@@ -244,10 +244,10 @@ namespace synth
         fadeEnd(samples, tail);
 
         // Rounding off peaks makes it quieter, so it takes a few goes to settle
-        std::vector<float> out = resample(samples, RATE, SOUND_RATE);
+        std::vector<float> out = resample(samples, RATE, rate);
         for (int pass = 0; pass < 4; pass++)
         {
-            const float gain = std::pow(10.0f, (wantedLoudness - loudness(out, SOUND_RATE)) / 20.0f);
+            const float gain = std::pow(10.0f, (wantedLoudness - loudness(out, rate)) / 20.0f);
             for (float& sample : out)
             {
                 sample *= gain;

@@ -70,7 +70,7 @@ namespace editor
         const std::string lost = pCommand != nullptr ? findLosses(*pCommand, order.given) : std::string();
         if (!lost.empty())
         {
-            const std::string commands = std::string(isAllSaved() ? "" : " and \"scene save\"") + (mDrawings.listUnsaved().empty() ? "" : " and \"drawing save --all\"") + (mEffects.listUnsaved().empty() ? "" : " and \"effect save --all\"");
+            const std::string commands = std::string(isAllSaved() ? "" : " and \"scene save\"") + (mDrawings.listUnsaved().empty() ? "" : " and \"drawing save --all\"") + (mEffects.listUnsaved().empty() ? "" : " and \"effect save --all\"") + (mSounds.listUnsaved().empty() ? "" : " and \"sound save --all\"");
             constexpr std::size_t FIRST = 5; // Past the first "and"
             mListener.answer(request.id, Listener::FAILED, lost + ". Save them with " + commands.substr(std::min(FIRST, commands.size())) + ", or give them up with --discard");
             return;

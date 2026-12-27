@@ -36,6 +36,7 @@
 #include "ProjectSettings.h"
 #include "Projects.h"
 #include "SearchBox.h"
+#include "SoundFiles.h"
 #include "Stage.h"
 #include "TilePainter.h"
 #include "Window.h"
@@ -43,6 +44,7 @@
 namespace editor
 {
     class SceneRenderer;
+    class SoundWindow;
     struct AroundCapture;
 
     // The editor itself: one window with everything docked in it, and the game of the project that's open running inside.
@@ -218,6 +220,12 @@ namespace editor
         EffectFiles& getEffects() { return mEffects; }
         // Shows what a new one can begin with, for something in the Library if that's given
         void startEffect(const std::string& name = {}, const std::string& thing = {});
+        // In SoundCommands.cpp. Those that are open in the Sound Editor.
+        SoundFiles& getSounds() { return mSounds; }
+        // Shows what a new one can begin with, for something in the Library if that's given
+        void startSound(const std::string& name = {}, const std::string& thing = {});
+        // A new one in the project, which is opened then
+        core::Result<core::Data> addSound(const std::string& name, const SoundMix& mix, const std::string& thing = {});
         // Lets someone say what a new one is to be, and what in the Library it's for
         void startDrawing(const std::string& name = {}, const std::string& thing = {});
         // In TileCommands.cpp. What levels are painted with in the Scene window.
@@ -395,6 +403,7 @@ namespace editor
         // In EditorCommands.cpp
         void addCommands();
         void addPlayCommands();
+        void addMakingCommands();
         void addPauseCommands();
         void addProjectCommands();
         void addWindowCommands();
@@ -601,6 +610,23 @@ namespace editor
         core::Result<core::Data> addRequest(const core::Data& given);
         core::Result<const Request*> findRequest(const std::string& text) const;
 
+        // In SoundCommands.cpp
+        using SoundChange = std::function<SoundDraft::Done(SoundDraft& draft, const core::Data& given)>;
+        void addSoundCommands();
+        void addSoundEdits();
+        void addSoundTracks();
+        void addSoundPlaying();
+        void addSoundEdit(const char* pName, const char* pHelp, std::vector<Argument> arguments, const SoundChange& act);
+        core::Result<SoundFiles::Open*> findSound(const core::Data& given);
+        core::Data describeSound(const SoundFiles::Open& sound) const;
+        core::Result<core::Data> openSound(const std::string& path);
+        core::Result<core::Data> makeSound(const core::Data& given);
+        core::Result<core::Data> saveSound(SoundFiles::Open& sound);
+        core::Result<core::Data> saveSounds(const core::Data& given);
+        core::Result<core::Data> changeSound(const core::Data& given, const SoundChange& change);
+        core::Result<core::Data> showSound(const core::Data& given);
+        SoundWindow& getSoundWindow();
+
         // In EffectCommands.cpp
         using EffectChange = std::function<EffectDraft::Done(EffectDraft& draft, int layer, const core::Data& given)>;
         void addEffectCommands();
@@ -773,6 +799,7 @@ namespace editor
         Importer mImporter; // Of those
         Drawings mDrawings{ mFiles, mImporter };
         EffectFiles mEffects{ mFiles };
+        SoundFiles mSounds{ mFiles };
         std::string mBrushFile; // The drawing that what's painted with is from
         TilePainter mPainter{ mFiles, [this](objects::Id id) -> Edits& { return getEditsWith(id); } };
         Stage mStage{ mPlayer, mImporter, mFiles };

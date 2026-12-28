@@ -1,4 +1,4 @@
-// Made from card_rays.comp.hlsl by tools/build_shaders.py; edit that file instead. ce7bab1eb5364277
+// Made from card_rays.comp.hlsl by tools/build_shaders.py; edit that file instead. b2d2e485c073236f
 layout(local_size_x = 8, local_size_y = 1, local_size_z = 1) in;
 
 layout(binding = 0, std430) buffer dropsBlock

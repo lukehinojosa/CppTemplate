@@ -137,7 +137,7 @@ namespace engine
     void LightPatches::run(const Sight& sight, const TextureHandle& baked, const Changes& changes)
     {
         CORE_ASSERT(mLight.isLoaded());
-        CORE_ASSERT(changes.get().size() <= Changes::MOST);
+        CORE_ASSERT(changes.getMoved().size() <= Changes::MOST && changes.getLit().size() <= Changes::MOST);
         mFrame = mFrame == 0 ? FIRST_FRAME : mFrame + 1;
         if (distance(mCentre, sight.view.head) > CENTRE_REACH)
         {
@@ -155,8 +155,10 @@ namespace engine
         mLight.set("bakedMap", baked);
         mLight.set("rayCount", RAYS);
         mLight.set("mostBlend", changes.isCalm() ? CALM_FRAMES : USUAL_FRAMES);
-        mLight.set("changeCount", (int)changes.get().size());
-        mLight.set("changes", changes.get());
+        mLight.set("movedCount", (int)changes.getMoved().size());
+        mLight.set("moved", changes.getMoved());
+        mLight.set("litCount", (int)changes.getLit().size());
+        mLight.set("lit", changes.getLit());
 
         mClear.run((int)PLACES);
         mFill.run((int)MOST);
@@ -179,6 +181,16 @@ namespace engine
         CORE_ASSERT(shader.isLoaded());
         shader.set("patchCentre", mCentre);
         shader.set("patchCell", areReady() ? FINEST : 0.0f);
+    }
+
+    void LightPatches::upload(ComputeShader& shader) const
+    {
+        CORE_ASSERT(shader.isLoaded());
+        CORE_ASSERT(areReady());
+        shader.set("patchTable", mTable);
+        shader.set("patches", mPatches);
+        shader.set("patchCentre", mCentre);
+        shader.set("patchCell", FINEST);
     }
 
     void LightPatches::bind() const

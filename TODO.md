@@ -6,8 +6,7 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 Bounced light that's quick enough to leave on, kept in small patches on everything solid. Then sand and water that move, whose looks depend on it.
 
-- [ ] Their light on the screen, as a quick way to have bounced light
-- [ ] A finer way that follows a ray for each pixel to them, and their light from lamps and in reflections
+- [ ] A finer way that follows a ray for each pixel to them, for the small shadows the quick one misses and the soft steps it leaves on narrow ledges. Their light from lamps and in reflections too.
 - [ ] The same in VR, with settings and in the editor
 - [ ] A trial of it on cards that can't follow rays
 

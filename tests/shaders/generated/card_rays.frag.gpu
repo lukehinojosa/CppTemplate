@@ -1,4 +1,4 @@
-// Made from card_rays.frag.hlsl by tools/build_shaders.py; edit that file instead. 16f914dd4f028bb8
+// Made from card_rays.frag.hlsl by tools/build_shaders.py; edit that file instead. d5aa0dbce5c8dd51
 gpu-shader frag
 spirv 336
 AwIjBwAAAQAAAA4ADAAAAAAAAAARAAIAAQAAAA4AAwAAAAAAAQAAAA8ABgAEAAAAAQAAAG1haW4AAAAAAgAAABAAAwABAAAABwAAAAMAAwAFAAAAWAIAAAUA

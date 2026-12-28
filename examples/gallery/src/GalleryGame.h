@@ -33,6 +33,7 @@ private:
         EFFECTS,
         RAYS,
         PATHS,
+        QUICK_BOUNCES, // Light thrown between things, kept in small patches
         COUNT
     };
     static constexpr std::size_t PARTS = (std::size_t)Part::COUNT;

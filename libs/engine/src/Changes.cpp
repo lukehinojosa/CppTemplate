@@ -66,21 +66,21 @@ namespace engine
         }
     }
 
-    void Changes::add(Vector3 place, float reach)
+    void Changes::add(Places& places, Vector3 place, float reach)
     {
         CORE_ASSERT(reach > 0.0f);
         const auto isInside = [place, reach](const Vector4& other) { return distance(place, { other.x, other.y, other.z }) + reach <= other.w * 1.2f; };
-        if (std::any_of(mFound.begin(), mFound.end(), isInside))
+        if (std::any_of(places.begin(), places.end(), isInside))
         {
             return;
         }
-        if (!mFound.isFull())
+        if (!places.isFull())
         {
-            (void)mFound.push({ place.x, place.y, place.z, reach }); // There's room
+            (void)places.push({ place.x, place.y, place.z, reach }); // There's room
             return;
         }
         // One around both, as anything is better than leaving it out
-        Vector4& last = mFound[mFound.size() - 1];
+        Vector4& last = places[places.size() - 1];
         const Vector3 other = { last.x, last.y, last.z };
         const float across = std::max(distance(place, other) + reach + last.w, 0.0f) * 0.5f;
         const Vector3 middle = (place + other) * 0.5f;
@@ -105,9 +105,9 @@ namespace engine
         CORE_ASSERT(same + after <= shorter);
         for (std::size_t i = same; i < mSolids.size() - after; i++)
         {
-            add(getPlace(mSolids[i]), REACH);
+            add(mMoved, getPlace(mSolids[i]), REACH);
         }
-        std::for_each(solids.begin() + (std::ptrdiff_t)same, solids.end() - (std::ptrdiff_t)after, [this](const graphics::RaySolid& solid) { add(getPlace(solid), REACH); });
+        std::for_each(solids.begin() + (std::ptrdiff_t)same, solids.end() - (std::ptrdiff_t)after, [this](const graphics::RaySolid& solid) { add(mMoved, getPlace(solid), REACH); });
         std::vector<graphics::RaySolid> now(solids.begin(), solids.end());
         for (std::size_t i = 0; i < now.size(); i++)
         {
@@ -119,8 +119,8 @@ namespace engine
             const graphics::RaySolid& before = mSolids[isBefore ? i : mSolids.size() - (now.size() - i)];
             if (!isSameKind(before, now[i]) || hasChanged(before, now[i]))
             {
-                add(getPlace(before), REACH);
-                add(getPlace(now[i]), REACH);
+                add(mMoved, getPlace(before), REACH);
+                add(mMoved, getPlace(now[i]), REACH);
                 continue;
             }
             now[i] = before; // So that small steps add up
@@ -131,7 +131,7 @@ namespace engine
 
     void Changes::lookAtLights(std::span<const Light> lights)
     {
-        const auto tell = [this](const Light& light) { light.intensity > 0.0f ? add(light.position, std::max(light.range, 0.1f)) : void(); };
+        const auto tell = [this](const Light& light) { light.intensity > 0.0f ? add(mLit, light.position, std::max(light.range, 0.1f)) : void(); };
         const std::size_t shorter = std::min(mLights.size(), lights.size());
         for (std::size_t i = 0; i < shorter; i++)
         {
@@ -151,14 +151,15 @@ namespace engine
 
     void Changes::look(std::span<const graphics::RaySolid> solids, std::span<const Light> lights, const Around& around)
     {
-        mFound.clear();
+        mMoved.clear();
+        mLit.clear();
         const bool isAroundStill = isStill(mAround, around);
         const bool hasSun = std::max({ around.sun.x, around.sun.y, around.sun.z, mAround.sun.x, mAround.sun.y, mAround.sun.z }) > FAINT;
         const bool hasTurned = hasSun && dot(around.sunDirection, mAround.sunDirection) < SUN_TURN;
         if (!mHasBefore || hasTurned || isOtherLight(mAround.sun, around.sun) || isOtherLight(mAround.above, around.above) ||
             isOtherLight(mAround.level, around.level) || isOtherLight(mAround.below, around.below))
         {
-            add({}, EVERYWHERE);
+            add(mLit, {}, EVERYWHERE);
         }
         mAround = around;
         if (!mHasBefore)
@@ -171,8 +172,8 @@ namespace engine
         }
         lookAtSolids(solids);
         lookAtLights(lights);
-        mIsCalm = isAroundStill && mFound.empty();
-        CORE_ASSERT(mFound.size() <= MOST);
+        mIsCalm = isAroundStill && mMoved.empty() && mLit.empty();
+        CORE_ASSERT(mMoved.size() <= MOST && mLit.size() <= MOST);
         CORE_ASSERT(mSolids.size() == solids.size());
     }
 
@@ -193,8 +194,9 @@ namespace engine
     {
         mSolids.clear();
         mLights.clear();
-        mFound.clear();
+        mMoved.clear();
+        mLit.clear();
         mHasBefore = false;
-        CORE_ASSERT(get().empty());
+        CORE_ASSERT(getMoved().empty() && getLit().empty());
     }
 }

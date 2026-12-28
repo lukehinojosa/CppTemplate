@@ -92,6 +92,7 @@ TEST_CASE("No rays are followed unless they're asked for, and no paths without a
 {
     CHECK_FALSE(RayParts{}.isAny());
     CHECK(RayParts{ .hasReflections = true }.isAny());
+    CHECK(RayParts{ .bounces = engine::Bounces::QUICK }.isAny());
     const Paths paths;
     CHECK(paths.getFrames() == 0);
     CHECK_FALSE(paths.areFor(View{}));

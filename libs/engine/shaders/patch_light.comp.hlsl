@@ -9,7 +9,7 @@
 #define MOST_CHANGES 16 // The same number as in Changes.h
 #define RESTS_AFTER 60 // Frames that nobody has looked at it
 #define HURRY_RAYS 3 // Times as many
-#define FRAMES_IN_HURRY 16.0 // How much of what it had counts where something has just changed
+#define FRAMES_IF_LIT 5.0 // How much of what it had counts where a lamp has just changed
 #define BRIGHTEST 64.0 // Of one ray, as a few very bright ones would leave spots
 
 #ifdef HAS_RAYS
@@ -32,10 +32,11 @@ cbuffer Settings : register(b0, space2)
 #include "patch_sight_values.hlsli"
 #include "patch_pass_values.hlsli"
     int rayCount;
-    int changeCount;
     float mostBlend; // How many frames go into the light of one that has settled
-    float lightPad;
-    float4 changes[MOST_CHANGES]; // Where, and how far around that
+    int movedCount;
+    int litCount;
+    float4 moved[MOST_CHANGES]; // Where, and how far around that
+    float4 lit[MOST_CHANGES];
 #include "light_values.hlsli"
 };
 #include "lamps.hlsli"
@@ -113,16 +114,16 @@ void begin(inout Patch one, float3 normal)
     }
 }
 
-bool isInHurry(float3 home)
+// How many frames may count there, as few as it takes to keep up with what has just changed
+float getMostFrames(float3 home)
 {
-    for (int i = 0; i < changeCount && i < MOST_CHANGES; i++)
+    float most = 1e6;
+    for (int i = 0; i < MOST_CHANGES; i++)
     {
-        if (distance(home, changes[i].xyz) < changes[i].w)
-        {
-            return true;
-        }
+        most = i < movedCount && distance(home, moved[i].xyz) < moved[i].w ? min(most, FRAMES_IF_MOVED) : most;
+        most = i < litCount && distance(home, lit[i].xyz) < lit[i].w ? min(most, FRAMES_IF_LIT) : most;
     }
-    return false;
+    return most;
 }
 
 void lightPatch(uint number)
@@ -145,13 +146,9 @@ void lightPatch(uint number)
     {
         begin(one, normal);
     }
-    const uint lit = mark.state >> 2;
-    const bool isHurrying = isInHurry(one.home);
-    const bool wasResting = one.frames > 0.0 && (((uint)patchFrame - lit) & 0x3fffffff) > RESTS_AFTER;
-    if (wasResting || isHurrying)
-    {
-        one.frames = min(one.frames, FRAMES_IN_HURRY);
-    }
+    const uint before = mark.state >> 2;
+    const bool wasResting = one.frames > 0.0 && (((uint)patchFrame - before) & 0x3fffffff) > RESTS_AFTER;
+    one.frames = min(one.frames, wasResting ? FRAMES_IF_LIT : getMostFrames(one.home));
     uint chance = startChance(uint2(number, 5), (uint)patchFrame);
     const float3 from = leave(one.from, normal, distance(one.from, eye));
     float3 across;
@@ -160,7 +157,7 @@ void lightPatch(uint number)
     float3 own = 0.0;
     float4 shape = 0.0;
     // More where few frames count, as it would be grainier there
-    const int rays = isHurrying || one.frames < FRAMES_IN_HURRY ? rayCount * HURRY_RAYS : rayCount;
+    const int rays = one.frames <= FRAMES_IF_MOVED ? rayCount * HURRY_RAYS : rayCount;
     for (int i = 0; i < rays; i++)
     {
         const float2 chances = getSpread(uint2(number, i), 97, (float)(patchFrame % 1024));

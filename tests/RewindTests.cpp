@@ -326,7 +326,7 @@ TEST_CASE("a rewinder has the last while, and forgets what came after when it's 
 
     rewinder.goTo(world, second);
     step(world);
-    rewinder.keep(world);
+    rewinder.keep(world, Rewinder::Pace::ALL);
     CHECK_FALSE(rewinder.isBack());
     CHECK(rewinder.getCount() == second + 2);
     CHECK(rewinder.isOf(world));

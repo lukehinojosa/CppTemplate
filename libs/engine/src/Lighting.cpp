@@ -79,6 +79,7 @@
 
 #include "Changes.h"
 #include "LightPatches.h"
+#include "PatchScreen.h"
 #include "RayGuides.h"
 #include "RayScene.h"
 #include "RaylibResources.h"
@@ -407,6 +408,7 @@ namespace engine
         {
             mpPatches->unload();
         }
+        mpPatchScreen.reset();
         mpPatches.reset();
         mpChanges.reset();
         mPaths.unload();
@@ -751,6 +753,7 @@ namespace engine
         mRays.getScene().end();
         mIsCasting = false;
         mHasRays = !mRays.getScene().isEmpty();
+        mHasPatches = false; // Until they've been worked out
     }
 
     void Lighting::pickSources(Vector3 eye)
@@ -786,7 +789,7 @@ namespace engine
         }
         rlActiveTextureSlot(0);
         const bool isCleaned = view.pGuides != nullptr && view.pGuides->isReady;
-        if (!rays.hasShadows && !rays.hasBounces && !isCleaned && !wantsPatches())
+        if (!rays.hasShadows && rays.bounces == Bounces::NONE && !isCleaned && !wantsPatches())
         {
             mRays.forget();
             return false; // Reflections are followed while drawing
@@ -835,7 +838,7 @@ namespace engine
             }
             mRays.traceShadows(places);
         }
-        if (rays.hasBounces)
+        if (rays.bounces == Bounces::FINE)
         {
             uploadTo(mRays.getBounceShader(), view);
             mRays.traceBounces(hasBakedLight() ? pBakedLight->getPicture() : TextureHandle{});
@@ -846,6 +849,7 @@ namespace engine
     void Lighting::renderPatches(const View& view)
     {
         CORE_ASSERT(!mIsCasting);
+        mHasPatches = false;
         if (!wantsPatches())
         {
             return;
@@ -854,17 +858,29 @@ namespace engine
         {
             mpPatches = std::make_unique<LightPatches>();
             mpChanges = std::make_unique<Changes>();
+            mpPatchScreen = std::make_unique<PatchScreen>();
         }
         const CostPart part("Bounced light");
         if (!mpPatches->begin())
         {
             return;
         }
-        mpChanges->look(mRays.getScene().getSolids(), lights,
-                        { normalize(sun.direction), toLight(sun.color, sun.intensity), surroundings.above * ambient, surroundings.level * ambient, surroundings.below * ambient });
-        uploadTo(mpPatches->getLightShader(), view);
-        const TextureHandle none{ rlGetTextureIdDefault(), 1, 1, 1, RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
-        mpPatches->run({ mRays.getView(), mRays.getDepth(), mRays.getFacing() }, hasBakedLight() ? pBakedLight->getPicture() : none, *mpChanges);
+        const LightPatches::Sight sight = { mRays.getView(), mRays.getDepth(), mRays.getFacing() };
+        const std::size_t eye = mRays.getEye();
+        if (eye == 0) // The right eye sees nearly the same
+        {
+            mpChanges->look(mRays.getScene().getSolids(), lights,
+                            { normalize(sun.direction), toLight(sun.color, sun.intensity), surroundings.above * ambient, surroundings.level * ambient, surroundings.below * ambient });
+            uploadTo(mpPatches->getLightShader(), view);
+            const TextureHandle none{ rlGetTextureIdDefault(), 1, 1, 1, RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
+            mpPatches->run(sight, hasBakedLight() ? pBakedLight->getPicture() : none, *mpChanges);
+        }
+        const CostPart screen("On the screen");
+        if (rays.bounces == Bounces::QUICK && mpPatchScreen->run(*mpPatches, sight, eye))
+        {
+            mRays.showBounces(mpPatchScreen->get(eye));
+            mHasPatches = true;
+        }
         CORE_ASSERT(mpPatches->areReady());
     }
 
@@ -929,7 +945,7 @@ namespace engine
     {
         CORE_ASSERT(shader.isLoaded());
         CORE_ASSERT(sun.size >= 0.0f);
-        const int parts = mHasRays ? (hasRayShadows() ? 1 : 0) + (rays.hasReflections ? 2 : 0) + (rays.hasBounces ? 4 : 0) + (areRaw ? 8 : 0) : 0;
+        const int parts = mHasRays ? (hasRayShadows() ? 1 : 0) + (rays.hasReflections ? 2 : 0) + (rays.bounces == Bounces::FINE ? 4 : 0) + (areRaw ? 8 : 0) + (mHasPatches ? 4 + 16 : 0) : 0;
         shader.set("rayParts", parts);
         shader.set("raySeed", mRays.getSeed());
         shader.set("sunSize", toRadians(sun.size * 0.5f));

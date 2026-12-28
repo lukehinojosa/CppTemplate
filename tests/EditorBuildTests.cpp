@@ -272,7 +272,7 @@ TEST_CASE("a game starts with what its settings file has, and otherwise with its
     engine::readStartSettings(config, settings);
     CHECK(settings.quality.level == engine::QualityLevel::LOW);
     CHECK(settings.quality.shadowPages == engine::makeQuality(engine::QualityLevel::LOW).shadowPages);
-    CHECK(settings.quality.rays.hasBounces);
+    CHECK(settings.quality.rays.bounces == engine::Bounces::FINE);
     CHECK(settings.quality.upscaler == engine::Upscaler::FSR);
     CHECK(settings.quality.foveation == engine::Foveation::HIGH);
     CHECK(settings.vrOrigin == engine::HeadsetOrigin::STANDING);
@@ -282,6 +282,32 @@ TEST_CASE("a game starts with what its settings file has, and otherwise with its
     CHECK(settings.width == 900);
     CHECK(engine::findStartSetting("graphics.quality") != nullptr);
     CHECK(engine::findStartSetting("graphics.nonsense") == nullptr);
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("bounced light can be had without other rays, or in another way than with them")
+{
+    const SceneCleaner cleaner;
+    core::resetFailedAsserts();
+    const std::string path = std::string(FOLDER) + "/start.yaml";
+    const auto readRays = [&path](const std::string& text)
+    {
+        writeFile(path, "graphics:\n" + text);
+        core::Config config;
+        CHECK(config.load(path));
+        engine::GameConfig settings;
+        engine::readStartSettings(config, settings);
+        return settings.quality.rays;
+    };
+    CHECK(readRays("  bounced_light: quick\n") == engine::RayParts{ .bounces = engine::Bounces::QUICK });
+    CHECK(readRays("  bounced_light: quick\n  rays: true\n") == engine::RayParts{ .hasShadows = true, .hasReflections = true, .bounces = engine::Bounces::QUICK });
+    CHECK(readRays("  bounced_light: none\n  rays: true\n").bounces == engine::Bounces::NONE);
+    CHECK(readRays("  rays: false\n") == engine::RayParts{});
+    for (const engine::Bounces each : { engine::Bounces::NONE, engine::Bounces::QUICK, engine::Bounces::FINE })
+    {
+        CHECK(engine::findBounces(engine::getName(each), engine::Bounces::NONE) == each);
+    }
+    CHECK(engine::findBounces("nonsense", engine::Bounces::FINE) == engine::Bounces::FINE);
     CHECK(core::getNumFailedAsserts() == 0);
 }
 

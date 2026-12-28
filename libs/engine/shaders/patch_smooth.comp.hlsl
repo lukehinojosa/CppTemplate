@@ -54,6 +54,9 @@ void smoothen(uint number)
     float4 shape = patches[number].shape * OWN_SHARE;
     float share = OWN_SHARE;
     uint seen = WAS_CHECKED;
+    // Around things that keep moving it takes what those have from their own neighbours, and so from further around. That
+    // comes late, so it isn't for where a lamp has just changed.
+    const float further = saturate(1.0 - abs(frames - FRAMES_IF_MOVED - 1.0) / FRAMES_IF_MOVED);
     for (uint i = 0; i < 8; i++)
     {
         const uint cell = i < 4 ? i : i + 1; // Of nine, without the one in the middle
@@ -63,12 +66,12 @@ void smoothen(uint number)
         seen |= found;
         if ((found & (1u << i)) != 0 && beside != NO_PATCH && beside != number && patches[beside].frames > 0.0)
         {
-            own += patches[beside].own;
-            shape += patches[beside].shape;
+            own += lerp(patches[beside].own, patches[beside].smoothOwn, further);
+            shape += lerp(patches[beside].shape, patches[beside].smoothShape, further);
             share += 1.0;
         }
     }
-    const float blend = clamp(8.0 / max(frames, 1.0), 0.25, 1.0);
+    const float blend = lerp(clamp(8.0 / max(frames, 1.0), 0.125, 1.0), 0.15, further);
     patches[number].smoothOwn = lerp(patches[number].smoothOwn, own / share, blend);
     patches[number].smoothShape = lerp(patches[number].smoothShape, shape / share, blend);
     patches[number].nearSeen = seen;

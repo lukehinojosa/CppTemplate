@@ -1,5 +1,7 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <span>
 #include <vector>
 
 #include "Changes.h"
@@ -41,14 +43,14 @@ namespace
         std::size_t look()
         {
             changes.look(solids, lights, around);
-            return changes.get().size();
+            return changes.getMoved().size() + changes.getLit().size();
         }
         bool covers(Vector3 place) const
         {
             bool isCovered = false;
-            for (const engine::Vector4& spot : changes.get())
+            for (const std::span<const engine::Vector4> spots : { changes.getMoved(), changes.getLit() })
             {
-                isCovered = isCovered || distance(place, { spot.x, spot.y, spot.z }) <= spot.w;
+                isCovered = isCovered || std::any_of(spots.begin(), spots.end(), [place](const engine::Vector4& spot) { return distance(place, { spot.x, spot.y, spot.z }) <= spot.w; });
             }
             return isCovered;
         }
@@ -58,7 +60,8 @@ namespace
 TEST_CASE("everything is new at first, and nothing is while all stays as it was")
 {
     Watched watched;
-    CHECK(watched.changes.get().empty());
+    CHECK(watched.changes.getMoved().empty());
+    CHECK(watched.changes.getLit().empty());
     CHECK(watched.changes.isCalm());
     watched.changes.forget();
     CHECK(watched.look() == 1);
@@ -71,6 +74,7 @@ TEST_CASE("things that move count both where they were and where they are")
     Watched watched;
     watched.solids[1].place[3] = 100.0f;
     CHECK(watched.look() == 2);
+    CHECK(watched.changes.getLit().empty()); // So what was there may take its time
     CHECK(watched.covers({ 10.0f, 1.0f, 0.0f }));
     CHECK(watched.covers({ 100.0f, 1.0f, 0.0f }));
     CHECK(!watched.covers({ 20.0f, 0.0f, 0.0f }));
@@ -116,6 +120,7 @@ TEST_CASE("lamps count as far as they reach, but not when they only flicker")
     CHECK(watched.look() == 0);
     watched.lights[1].intensity = 0.0f;
     CHECK(watched.look() == 1);
+    CHECK(watched.changes.getMoved().empty());
     CHECK(watched.covers({ 56.0f, 3.0f, 0.0f }));
     CHECK(!watched.covers({ 60.0f, 3.0f, 0.0f }));
     watched.lights.pop_back();

@@ -27,6 +27,7 @@ namespace engine
         constexpr int SHADOW_SMOOTHINGS = 3; // Odd numbers of times, as they go back and forth between two pictures
         constexpr int BOUNCE_SMOOTHINGS = 5;
         constexpr std::size_t SOURCES_AT_ONCE = 4;
+        constexpr std::array<std::string_view, 3> BOUNCES_NAMES = { "none", "quick", "fine" };
 
         // Where everything is, and which way it faces
         RenderTexture2D makeSolidTarget(int width, int height)
@@ -100,6 +101,20 @@ namespace engine
             shader.set("depthScale", toDepth.x);
             shader.set("depthEnd", toDepth.y);
         }
+    }
+
+    const char* getName(Bounces bounces)
+    {
+        const std::size_t which = (std::size_t)bounces;
+        CORE_ASSERT(which < BOUNCES_NAMES.size());
+        return BOUNCES_NAMES[std::min(which, BOUNCES_NAMES.size() - 1)].data();
+    }
+
+    Bounces findBounces(std::string_view name, Bounces other)
+    {
+        const auto it = std::find(BOUNCES_NAMES.begin(), BOUNCES_NAMES.end(), name);
+        CORE_ASSERT(!BOUNCES_NAMES.empty());
+        return it != BOUNCES_NAMES.end() ? (Bounces)(it - BOUNCES_NAMES.begin()) : other;
     }
 
     void uploadEye(Shader& shader, const View& view)
@@ -263,6 +278,7 @@ namespace engine
         }
         Eye& own = mEyes[mEye];
         own.now = 1 - own.now;
+        own.bounces = {};
         own.view = view;
         own.view.target = own.solids[own.now];
         own.view.area = { 0.0f, 0.0f, (float)width, (float)height };
@@ -532,7 +548,8 @@ namespace engine
         {
             return;
         }
-        const std::array<unsigned int, 4> pictures = { pEye->findings[0].smooth.texture.id, pEye->findings[1].smooth.texture.id, pEye->findings[BOUNCES].smooth.texture.id,
+        const unsigned int bounces = pEye->bounces.id != 0 ? pEye->bounces.id : pEye->findings[BOUNCES].smooth.texture.id;
+        const std::array<unsigned int, 4> pictures = { pEye->findings[0].smooth.texture.id, pEye->findings[1].smooth.texture.id, bounces,
                                                        pEye->solids[pEye->now].texture.id };
         for (std::size_t i = 0; i < pictures.size(); i++)
         {

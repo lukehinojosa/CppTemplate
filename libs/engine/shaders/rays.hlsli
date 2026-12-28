@@ -4,6 +4,7 @@
 #define RAYS_FOR_REFLECTIONS 2
 #define RAYS_FOR_BOUNCES 4
 #define RAYS_ARE_RAW 8 // An upscaler cleans them up, so chance can pick anything it likes
+#define RAYS_ARE_QUICK 16 // Bounced light is from patches
 
 #define SOLID_IS_BAKED 1 // The same numbers as in RayScene.h
 #define SOLID_IS_LAMP 2

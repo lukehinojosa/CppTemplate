@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <memory>
 #include <span>
+#include <string_view>
 
 #include "Math.h"
 #include "Shader.h"
@@ -16,15 +17,26 @@ namespace engine
     class RayScene;
     struct RayGuides;
 
+    // Light thrown from one thing onto another as it happens, in place of baked light
+    enum class Bounces
+    {
+        NONE,
+        QUICK, // Kept in small patches on everything, so shadows smaller than those are missing
+        FINE // Followed for every pixel, which takes several times as long
+    };
+    const char* getName(Bounces bounces);
+    // What has that name, or the other one if nothing does
+    Bounces findBounces(std::string_view name, Bounces other);
+
     // What rays of light are followed for, in place of simpler ways. That takes a newer graphics card and our own Vulkan
     // renderer, and everywhere else these change nothing; see Lighting::canFollowRays().
     struct RayParts
     {
         bool hasShadows = false; // Sharp up close and soft further away, from any number of lights
         bool hasReflections = false; // Of everything, wherever it is. Rough surfaces keep the pictures of rooms.
-        bool hasBounces = false; // Light thrown from one thing onto another as it happens, in place of baked light
+        Bounces bounces = Bounces::NONE;
 
-        [[nodiscard]] bool isAny() const { return hasShadows || hasReflections || hasBounces; }
+        [[nodiscard]] bool isAny() const { return hasShadows || hasReflections || bounces != Bounces::NONE; }
         bool operator==(const RayParts&) const = default;
     };
 
@@ -65,6 +77,9 @@ namespace engine
         [[nodiscard]] Shader& getBounceShader() { return mBounces; }
         // With the picture of the baked light, or none
         void traceBounces(const TextureHandle& baked);
+        // Has this picture shown for the same eye in place of those, until its next beginSolids()
+        void showBounces(const TextureHandle& picture) { mEyes[mEye].bounces = picture; }
+        [[nodiscard]] std::size_t getEye() const { return mEye; }
 
         // Between endSolids() and the next frame, when the view has guides that are ready
         void fillGuides();
@@ -98,6 +113,7 @@ namespace engine
             std::array<TargetHandle, 2> solids{}; // Which way things face, for this frame and the last
             std::array<Finding, FINDINGS> findings;
             View view;
+            TextureHandle bounces{}; // Made by something else
             Matrix before{}; // From the world to the last frame's picture
             std::size_t now = 0; // Which of each two is for this frame
             unsigned int solidFrames = 0; // Since the pictures were made

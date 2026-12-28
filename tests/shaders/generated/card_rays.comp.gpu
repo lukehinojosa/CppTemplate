@@ -1,4 +1,4 @@
-// Made from card_rays.comp.hlsl by tools/build_shaders.py; edit that file instead. 9a95f2a266dba3ee
+// Made from card_rays.comp.hlsl by tools/build_shaders.py; edit that file instead. 1a3235d6834c614e
 gpu-shader comp
 block 8
 uniform count 0 4 1 4

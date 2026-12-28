@@ -16,6 +16,7 @@
 [[vk::binding(5, RAY_SPACE)]] StructuredBuffer<Patch> patches;
 #include "patch_key.hlsli"
 #include "patches.hlsli"
+#include "patch_gather.hlsli"
 #endif
 
 // From blue for the finest to red for the coarsest, as far apart as they can be next to each other
@@ -114,39 +115,14 @@ float3 showPatch(float3 position, float3 flatNormal)
     return number == NO_PATCH ? NOTHING_THERE : getLevelColor(getPatchLevel(position)) * shadeCell(int2(number, 0));
 }
 
-// Evenly from all around each spot, so that the edges between patches don't show
 float3 showBouncedLight(float3 position, float3 normal, float3 flatNormal)
 {
     if (patchCell <= 0.0)
     {
         return NOTHING_THERE;
     }
-    float3 across;
-    float3 along;
-    findSides(flatNormal, across, along);
-    const float size = getPatchSize(position);
-    const uint own = findPatch(position, flatNormal);
-    const bool isNearWall = own == NO_PATCH || isByWall(own);
-    float3 light = 0.0;
-    float found = 0.0;
-    for (int i = 0; i < 16; i++)
-    {
-        const float2 away = (float2(i % 4, i / 4) + 0.5) * 0.5 - 1.0;
-        const float3 place = position + (across * away.x + along * away.y) * size;
-        const float3 facing = normalize(flatNormal + (across * away.x + along * away.y) * 0.4); // Curved things have steps otherwise
-        const uint number = findPatch(place, facing);
-        if (number != NO_PATCH && ((!isNearWall && !isByWall(number)) || isInSight(position, flatNormal, place, flatNormal, size)))
-        {
-            light += readPatch(number, normal);
-            found += 1.0;
-        }
-    }
-    if (found == 0.0 && own != NO_PATCH) // Right in a corner
-    {
-        light = readPatch(own, normal);
-        found = 1.0;
-    }
-    return found > 0.0 ? toScreen(fitBrightness(light / found * exposure)) : NOTHING_THERE;
+    const Gathered gathered = gatherAll(position, flatNormal, normal);
+    return gathered.found > 0.0 ? toScreen(fitBrightness(gathered.light / gathered.found * exposure)) : NOTHING_THERE;
 }
 #endif
 

@@ -1,4 +1,4 @@
-// Made from patch_table.comp.hlsl by tools/build_shaders.py; edit that file instead. 950afdd559739798
+// Made from patch_table.comp.hlsl by tools/build_shaders.py; edit that file instead. a6b5b015c3a81339
 gpu-shader comp
 block 32
 uniform patchCentre 0 12 1 12

@@ -33,16 +33,17 @@ namespace
     constexpr float TURN_AT = 0.7f;
     constexpr float TURN_AGAIN_AT = 0.4f;
 
-    constexpr std::array<const char*, 9> LABELS = { "1  Sun",          "2  Lamps",       "3  Shadows",       "4  Baked light",
-                                                    "5  Dark corners", "6  Reflections", "7  Screen effects",
-                                                    "8  Ray tracing",  "9  Path tracing" };
+    constexpr std::array<const char*, 10> LABELS = { "1  Sun",          "2  Lamps",       "3  Shadows",       "4  Baked light",
+                                                     "5  Dark corners", "6  Reflections", "7  Screen effects",
+                                                     "8  Ray tracing",  "9  Path tracing", "0  Quick bounced light" };
 }
 
 GalleryGame::GalleryGame(const engine::GameConfig& config, const core::Config& settings) : engine::Game(config), mSettings(settings)
 {
     static_assert(LABELS.size() == PARTS);
     mIsOn.fill(true);
-    mIsOn[(std::size_t)Part::RAYS] = config.quality.rays.isAny();
+    mIsOn[(std::size_t)Part::RAYS] = config.quality.rays.hasShadows;
+    mIsOn[(std::size_t)Part::QUICK_BOUNCES] = config.quality.rays.bounces == engine::Bounces::QUICK;
     mIsOn[(std::size_t)Part::PATHS] = false;
     mLook.exposure = settings.get("look.exposure", mLook.exposure);
     mLook.bloom = settings.get("look.bloom", mLook.bloom);
@@ -95,7 +96,7 @@ void GalleryGame::onShutdown()
 bool GalleryGame::canUse(std::size_t part)
 {
     CORE_ASSERT(part < PARTS);
-    return (part != (std::size_t)Part::RAYS && part != (std::size_t)Part::PATHS) || engine::Lighting::canFollowRays();
+    return (part != (std::size_t)Part::RAYS && part != (std::size_t)Part::PATHS && part != (std::size_t)Part::QUICK_BOUNCES) || engine::Lighting::canFollowRays();
 }
 
 void GalleryGame::addHud()
@@ -155,7 +156,7 @@ void GalleryGame::readSwitches()
 {
     for (std::size_t i = 0; i < PARTS; i++)
     {
-        if (engine::isKeyPressed((Key)((int)Key::ONE + (int)i)) && canUse(i))
+        if (engine::isKeyPressed((Key)((int)Key::ZERO + ((int)i + 1) % 10)) && canUse(i))
         {
             mHud.setOn(mSwitches[i], !mHud.isOn(mSwitches[i]));
         }
@@ -278,7 +279,11 @@ void GalleryGame::setUpGraphics()
     }
     mLighting.shadowsEnabled = isOn(Part::SHADOWS);
     const bool hasRays = isOn(Part::RAYS);
-    mLighting.rays = { .hasShadows = hasRays, .hasReflections = hasRays && isOn(Part::REFLECTIONS), .hasBounces = hasRays };
+    // The finer way comes along with the other rays, unless the settings file says otherwise
+    const engine::RayParts& asked = getQuality().rays;
+    const bool isFine = hasRays ? !asked.hasShadows || asked.bounces != engine::Bounces::NONE : !asked.hasShadows && asked.bounces == engine::Bounces::FINE;
+    const engine::Bounces bounces = isOn(Part::QUICK_BOUNCES) ? engine::Bounces::QUICK : isFine ? engine::Bounces::FINE : engine::Bounces::NONE;
+    mLighting.rays = { .hasShadows = hasRays, .hasReflections = hasRays && isOn(Part::REFLECTIONS), .bounces = bounces };
     getLook() = isOn(Part::EFFECTS) ? mLook : engine::ScreenLook{ .exposure = mLook.exposure, .bloom = 0.0f };
     mLighting.exposure = getQuality().hasScreenEffects ? 1.0f : mLook.exposure;
     CORE_ASSERT(mLighting.exposure > 0.0f);

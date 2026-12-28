@@ -73,6 +73,7 @@ namespace engine
         [[nodiscard]] bool areReady() const { return mFrame > 0; }
         // For shaders that read them with patches.hlsli, which find none before there are any
         void upload(Shader& shader) const;
+        void upload(ComputeShader& shader) const;
         void bind() const;
         // For tests and tools, which can read them
         ComputeBuffer& getPatches() { return mPatches; }

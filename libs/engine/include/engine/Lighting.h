@@ -42,6 +42,7 @@ namespace engine
     class Changes;
     class ComputeShader;
     class LightPatches;
+    class PatchScreen;
     class Wind;
 
     // How clouds shade the ground, which Sky::light() works out when it has some
@@ -449,8 +450,8 @@ namespace engine
         void applyTo(Shaders& shaders, const View& view) const;
         void createShadowMap(int size, int count);
         void unloadShadowMap();
-        // Only for showing them so far
-        [[nodiscard]] bool wantsPatches() const { return !mIsPlain && (shown == SurfaceView::PATCHES || shown == SurfaceView::BOUNCED_LIGHT); }
+        [[nodiscard]] bool isShowingPatches() const { return shown == SurfaceView::PATCHES || shown == SurfaceView::BOUNCED_LIGHT; }
+        [[nodiscard]] bool wantsPatches() const { return !mIsPlain && (rays.bounces == Bounces::QUICK || isShowingPatches()); }
         void renderPatches(const View& view);
         [[nodiscard]] bool hasRayShadows() const { return rays.hasShadows && shadowsEnabled && mHasRays; }
         // Mist needs the maps even so
@@ -511,6 +512,7 @@ namespace engine
         Rays mRays;
         std::unique_ptr<LightPatches> mpPatches; // Once they're wanted
         std::unique_ptr<Changes> mpChanges; // For those
+        std::unique_ptr<PatchScreen> mpPatchScreen;
         Paths mPaths;
         std::array<int, Rays::MOST_SOURCES> mSources{}; // Numbers in lights, with -1 for the sun and -2 for none
         float mKeptExposure = 1.0f; // While reflections are drawn
@@ -525,5 +527,6 @@ namespace engine
         bool mIsMarking = false; // The same for the marks
         bool mHasPages = false; // The sun's shadows are in pages rather than cascades
         bool mHasRays = false; // There's something to follow them through
+        bool mHasPatches = false; // On the screen, this frame
     };
 }

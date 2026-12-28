@@ -16,6 +16,9 @@ struct Rayed
 {
     float lit[8]; // By the sun, then by lamps
     float3 bounced;
+    float share; // How much of the light from all around that is, as there's none far away
+    float3 lean; // Which way most of that comes from, as seen from what faces that way
+    float3 facing;
     bool isFound; // Or it's for another view, or something in front of this
 };
 
@@ -65,8 +68,26 @@ Rayed readRayed(float2 pixel, float depth, float slope, float3 normal)
         rayed.lit[j] = first[j];
         rayed.lit[j + 4] = rest[j];
     }
-    rayed.bounced = bounceMap.SampleLevel(bounceMapSampler, place, 0.0).rgb;
+    if ((rayParts & RAYS_ARE_QUICK) == 0)
+    {
+        rayed.bounced = bounceMap.SampleLevel(bounceMapSampler, place, 0.0).rgb;
+        rayed.share = rayed.isFound ? 1.0 : 0.0;
+        return rayed;
+    }
+    // Its picture is twice as high, and the halves mustn't mix
+    const float up = clamp(place.y, 0.5 / raySize.y, 1.0 - 0.5 / raySize.y) * 0.5;
+    const float4 quick = bounceMap.SampleLevel(bounceMapSampler, float2(place.x, up), 0.0);
+    rayed.bounced = quick.rgb;
+    rayed.share = rayed.isFound ? quick.a : 0.0;
+    rayed.lean = bounceMap.SampleLevel(bounceMapSampler, float2(place.x, up + 0.5), 0.0).rgb;
+    rayed.facing = raySolidMap.SampleLevel(raySolidMapSampler, place, 0.0).xyz;
     return rayed;
+}
+
+// How much more light there is for what faces another way
+float bendLight(float3 lean, float3 from, float3 to)
+{
+    return clamp((0.886227 + 1.023328 * dot(lean, to)) / max(0.886227 + 1.023328 * dot(lean, from), 0.1), 0.2, 2.5);
 }
 
 // What's in the mirror, where the room's picture doesn't have it: up close, in the way, or moving
@@ -97,7 +118,7 @@ float4 followMirrored(Surface surface, float3 flatNormal, float3 bounced, float 
         const float3 baked = bakedMap.SampleLevel(bakedMapSampler, met.bakedPlace, 0.0).rgb;
         around = baked * baked * bakedRange;
     }
-    else if (bakedRange <= 0.0 && (rayParts & RAYS_FOR_BOUNCES) != 0 && rayed.isFound &&
+    else if (bakedRange <= 0.0 && (rayParts & RAYS_FOR_BOUNCES) != 0 && rayed.share > 0.5 &&
              isBlocked(leave(met.position, met.flatNormal, away + met.distance), met.normal, 30.0))
     {
         around = rayed.bounced; // With a roof over it, it's about as bright there as here
@@ -202,11 +223,19 @@ float4 main(LitVertex input) : SV_Target0
     const Rayed rayed = readRayed(input.clipPosition.xy, depth, fwidth(depth), flatNormal);
     const float3 leaving = leave(input.position, flatNormal, eyeDistance);
     const bool hasRayShadows = (rayParts & RAYS_FOR_SHADOWS) != 0;
-    if ((rayParts & RAYS_FOR_BOUNCES) != 0 && rayed.isFound)
+    if ((rayParts & RAYS_FOR_BOUNCES) != 0 && rayed.share > 0.0)
     {
-        hasBounces = true;
-        around = rayed.bounced * clamp(cubeLight / max(getAround(flatNormal), 1e-4), 0.4, 1.6);
-        nooks = 1.0;
+        hasBounces = rayed.share > 0.5;
+        if ((rayParts & RAYS_ARE_QUICK) != 0)
+        {
+            around = lerp(around, rayed.bounced * bendLight(rayed.lean, rayed.facing, surface.normal), rayed.share);
+            nooks = lerp(nooks, 1.0, 0.5 * rayed.share); // Patches are too large for the smallest corners
+        }
+        else
+        {
+            around = rayed.bounced * clamp(cubeLight / max(getAround(flatNormal), 1e-4), 0.4, 1.6);
+            nooks = 1.0;
+        }
     }
 #endif
     if (!hasBounces && capsuleCount > 0)

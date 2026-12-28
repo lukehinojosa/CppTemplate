@@ -1,4 +1,4 @@
-// Made from ray_guides.frag.hlsl by tools/build_shaders.py; edit that file instead. d442dd2a482c0d99
+// Made from ray_guides.frag.hlsl by tools/build_shaders.py; edit that file instead. b0c3267f53a3cbfd
 layout(location = 0) out vec4 finalColor;
 
 void main()

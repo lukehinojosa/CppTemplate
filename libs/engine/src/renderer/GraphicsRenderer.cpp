@@ -185,6 +185,11 @@ namespace engine::graphics
         renderer::setRayScene(scene);
     }
 
+    void setRayBuffers(std::span<const unsigned int> buffers)
+    {
+        renderer::setRayBuffers(buffers);
+    }
+
     void followRays(bool areFollowed)
     {
         CORE_ASSERT(renderer::isOpen());

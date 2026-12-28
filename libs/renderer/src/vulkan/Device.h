@@ -91,12 +91,18 @@ namespace renderer
         std::uint32_t eyesOffset = 0;
     };
 
-    struct ComputeShader : ShaderText
+    struct ComputeWay : ShaderText
     {
         VkShaderModule code = VK_NULL_HANDLE;
         std::array<VkDescriptorSetLayout, 2> layouts{}; // What it reads, and what it writes
         VkPipelineLayout layout = VK_NULL_HANDLE;
         VkPipeline pipeline = VK_NULL_HANDLE;
+    };
+
+    struct ComputeShader
+    {
+        ComputeWay plain;
+        ComputeWay rays; // In its place for following rays, if it has one that does
     };
 
     // Memory that's written by us and read by the card, reused once the card is done with it
@@ -306,6 +312,7 @@ namespace renderer
         std::uint64_t sortedBatch = 0; // Which it was last sorted in
         std::uint64_t batch = 0; // Which the set is for
         VkDescriptorSet set = VK_NULL_HANDLE;
+        std::array<unsigned int, MOST_RAY_BUFFERS> buffers{};
         bool isNew = false;
     };
 

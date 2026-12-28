@@ -1,4 +1,4 @@
-// Made from ray_bounces.frag.hlsl by tools/build_shaders.py; edit that file instead. 53d99c7be2f3da37
+// Made from ray_bounces.frag.hlsl by tools/build_shaders.py; edit that file instead. dc9dcabc78817917
 layout(location = 0) out vec4 finalColor;
 
 void main()

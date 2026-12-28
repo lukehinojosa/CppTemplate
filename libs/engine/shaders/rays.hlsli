@@ -27,10 +27,15 @@ struct Solid
     float4 glow;
 };
 
-[[vk::binding(0, 0)]] RaytracingAccelerationStructure scene;
-[[vk::binding(1, 0)]] StructuredBuffer<Solid> solids;
-[[vk::binding(2, 0)]] SamplerState pictureSampler;
-[[vk::binding(3, 0)]] Texture2D pictures[512];
+#ifndef RAY_SPACE
+#define RAY_SPACE 0 // Compute shaders have it elsewhere, as tools/build_shaders.py says
+#endif
+
+// Bindings 4 and 5 are for the buffers that graphics::setRayBuffers() gives, which whoever reads them describes
+[[vk::binding(0, RAY_SPACE)]] RaytracingAccelerationStructure scene;
+[[vk::binding(1, RAY_SPACE)]] StructuredBuffer<Solid> solids;
+[[vk::binding(2, RAY_SPACE)]] SamplerState pictureSampler;
+[[vk::binding(3, RAY_SPACE)]] Texture2D pictures[512];
 
 // What a ray met
 struct Met

@@ -60,10 +60,11 @@ INPUT_NAMES = {
     "BLENDWEIGHT": "vertexBoneWeights",
     "INSTANCE0": "instanceTransform",  # Its other three rows follow it
 }
+RAY_SPACE = 3  # Where compute shaders find the scene that rays go through, as rays.hlsli has it in 0 for all others
 
 
 def find_shaders():
-    found = {p for folder in ("app", "examples", "libs", "packages") for where in ("**/shaders/*.hlsl", "**/assets/**/*.hlsl") for p in (ROOT / folder).glob(where)}
+    found = {p for folder in ("app", "examples", "libs", "packages", "tests") for where in ("**/shaders/*.hlsl", "**/assets/**/*.hlsl") for p in (ROOT / folder).glob(where)}
     return sorted(p for p in found if re.search(r"\.(vert|frag|comp)\.hlsl$", p.name))
 
 
@@ -310,8 +311,11 @@ def keeps_inside(source):
 def compile_rays(source, stage, temp):
     """A second part of the file, with its own description, as following rays can take more than doing without."""
     rays = temp / "rays.spv"
-    run(DXC, "-spirv", "-fspv-target-env=vulkan1.1spirv1.4", "-fvk-use-dx-layout", "-T", "ps_6_5", "-E", "main", "-Zpr", "-WX", "-D", "HAS_RAYS", "-D", "HAS_PAGES", source, "-Fo", rays)
+    profile, more = ("cs_6_5", f"RAY_SPACE={RAY_SPACE}") if stage == "comp" else ("ps_6_5", "HAS_PAGES")
+    run(DXC, "-spirv", "-fspv-target-env=vulkan1.1spirv1.4", "-fvk-use-dx-layout", "-T", profile, "-E", "main", "-Zpr", "-WX", "-D", "HAS_RAYS", "-D", more, "-I", SHARED, source, "-Fo", rays)
     reflected = json.loads(run(CROSS, rays, "--reflect"))
+    if stage == "comp":
+        return describe_compute(source, reflected, "rays-shader") + pack("spirv", rays.read_bytes())
     compared = re.findall(r"SamplerComparisonState (\w+)Sampler", read_whole(source))
     return describe(reflected, stage, compared, "rays-shader") + pack("spirv", rays.read_bytes())
 
@@ -384,7 +388,8 @@ def convert_for_all(source, stage, temp):
 def find_places(source, reflected):
     """What a compute shader is given, in the order SDL3 wants it: textures before buffers in space0, which it reads, and
     pictures before buffers in space1, which it writes."""
-    textures, pictures, buffers = (sorted(reflected.get(kind, []), key=lambda given: given["binding"]) for kind in ("separate_images", "images", "ssbos"))
+    textures, pictures, buffers = (sorted((given for given in reflected.get(kind, []) if given["set"] != RAY_SPACE), key=lambda given: given["binding"])
+                                   for kind in ("separate_images", "images", "ssbos"))
     read = [b for b in buffers if b["set"] == 0]
     written = [b for b in buffers if b["set"] == 1]
     for space, given in ((0, textures + read), (1, pictures + written)):
@@ -397,9 +402,9 @@ def find_places(source, reflected):
     return textures, pictures, read, written
 
 
-def describe_compute(source, reflected):
+def describe_compute(source, reflected, beginning="gpu-shader"):
     textures, pictures, read, written = find_places(source, reflected)
-    lines = describe({**reflected, "separate_images": []}, "comp", []).splitlines()
+    lines = describe({**reflected, "separate_images": []}, "comp", [], beginning).splitlines()
     lines.append("threads " + " ".join(str(size) for size in reflected["entryPoints"][0]["workgroup_size"]))
     lines += [f"texture {given['name']} {given['binding']} plain" for given in textures]
     lines += [f"picture {given['name']} {given['binding']}" for given in pictures]
@@ -439,8 +444,10 @@ def convert_for_compute(source, stage, temp):
     renamed = [value["name"] for block in for_gl.get("ubos", []) for value in for_gl["types"][block["type"]]["members"] if not re.search(rf"^\s*(?:highp )?\w+ {value['name']}(\[\d+\])?;$", glsl, re.M)]
     if renamed:
         sys.exit(f"{source.name}: OpenGL has a use of its own for the name {renamed[0]}, so call it something else")
-    made = describe_compute(source, reflected) + pack("spirv", spirv.read_bytes()) + pack("dxil", dxil.read_bytes()) + "end\n"
-    return [tidy_compute(glsl, for_gl), made]
+    made = describe_compute(source, reflected) + pack("spirv", spirv.read_bytes()) + pack("dxil", dxil.read_bytes())
+    if follows_rays(source):
+        made += compile_rays(source, stage, temp)
+    return [tidy_compute(glsl, for_gl), made + "end\n"]
 
 
 def convert(source):

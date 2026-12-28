@@ -1,4 +1,4 @@
-// Made from ray_guides.frag.hlsl by tools/build_shaders.py; edit that file instead. 501afaad581b2c35
+// Made from ray_guides.frag.hlsl by tools/build_shaders.py; edit that file instead. 9c87ca7b5694b28d
 gpu-shader frag
 spirv 320
 AwIjBwAAAQAAAA4ACwAAAAAAAAARAAIAAQAAAA4AAwAAAAAAAQAAAA8ABgAEAAAAAQAAAG1haW4AAAAAAgAAABAAAwABAAAABwAAAAMAAwAFAAAAWAIAAAUA

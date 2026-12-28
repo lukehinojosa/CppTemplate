@@ -14,7 +14,7 @@ namespace renderer
         void waitForReaders(VkCommandBuffer commands)
         {
             constexpr VkPipelineStageFlags DRAWS = VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT;
-            constexpr VkPipelineStageFlags RAYS = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
+            constexpr VkPipelineStageFlags RAYS = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
             const VkPipelineStageFlags earlier = device().hasRays ? DRAWS | RAYS : DRAWS;
             const VkMemoryBarrier barrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT };
             CORE_ASSERT(commands != VK_NULL_HANDLE);

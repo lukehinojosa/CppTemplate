@@ -214,9 +214,10 @@ namespace renderer
     bool readCompute(const char* pText, Code wanted, ShaderText& shader, std::vector<unsigned char>& code)
     {
         const std::string_view text = pText != nullptr ? pText : "";
-        const std::size_t start = text.find(BEGINNING);
-        Reader reader{ start != std::string_view::npos ? text.substr(start + BEGINNING.size()) : "" };
-        CORE_ASSERT(wanted == Code::SPIRV || wanted == Code::DXIL);
+        const std::string_view beginning = wanted == Code::SPIRV_RAYS ? RAYS_BEGINNING : BEGINNING;
+        const std::size_t start = text.find(beginning);
+        Reader reader{ start != std::string_view::npos ? text.substr(start + beginning.size()) : "" };
+        CORE_ASSERT(wanted != Code::SPIRV_BOTH_EYES);
         CORE_ASSERT(code.empty());
         if (reader.word() != "comp")
         {

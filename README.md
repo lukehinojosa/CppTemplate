@@ -970,7 +970,7 @@ cmake --build --preset android-vulkan
 - `vulkan` breaks one of Vulkan's rules on the Quest on purpose, as keeping it costs a quarter more graphics time: see `getPictureRules` in `OpenXrBindingVulkan.cpp`. If a headset ever shows wrong colours, look there first.
 - `cmake/SdlDeps.cmake` corrects a mistake in SDL 3.4.22 that crashed Android games using `sdl3` when the player came back to them.
 - Shaders have to go through `template_embed_shaders`, as GLSL text doesn't work here.
-- A shader can use rays inside `#ifdef HAS_RAYS`. It then gets a second version, which is used while `Lighting` follows rays. `rays.hlsli` has what it takes.
+- A shader can use rays inside `#ifdef HAS_RAYS`, and so can a compute shader. It then gets a second version, which is used while `Lighting` follows rays. `rays.hlsli` has what it takes.
 - `TEMPLATE_GRAPHICS_CHECKS=1` in the environment logs mistakes in how the graphics card is used, and is slow. For Vulkan it needs the Vulkan SDK. With `sdl3`, `SDL_GPU_DRIVER` picks `direct3d12` or `vulkan`.
 - `libs/renderer` has its own version of the functions raylib draws through. Its `Graphics.h` knows nothing of raylib; only the `rlgl` folder does. `src/sdl` and `src/vulkan` each carry it out in their own way.
 

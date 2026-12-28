@@ -83,6 +83,7 @@ add_executable(tests
     InputEventTests.cpp
     LinkTests.cpp
     CameraLookTests.cpp
+    CardTests.cpp
     ComputeShaderTests.cpp
     CanvasObjectTests.cpp
     ObjectTests.cpp
@@ -173,3 +174,12 @@ template_set_warnings(crash_dummy)
 template_name_functions(crash_dummy)
 add_dependencies(tests crash_dummy)
 target_compile_definitions(tests PRIVATE CRASH_DUMMY="$<TARGET_FILE:crash_dummy>")
+
+# CardTests.cpp runs this, as only a program with a window gets to use the graphics card
+add_executable(card_checks card_checks.cpp)
+set_target_properties(card_checks PROPERTIES FOLDER "Other Parts")
+target_link_libraries(card_checks PRIVATE engine raylib)
+template_embed_shaders(card_checks ${CMAKE_CURRENT_SOURCE_DIR}/shaders)
+template_set_warnings(card_checks)
+add_dependencies(tests card_checks)
+target_compile_definitions(tests PRIVATE CARD_CHECKS="$<TARGET_FILE:card_checks>")

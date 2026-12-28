@@ -1,4 +1,4 @@
-// Made from paths.frag.hlsl by tools/build_shaders.py; edit that file instead. 059cc7b1d6a7ac92
+// Made from paths.frag.hlsl by tools/build_shaders.py; edit that file instead. 01dd6f1136684f10
 layout(location = 0) out vec4 finalColor;
 
 void main()

@@ -39,7 +39,7 @@ namespace renderer
                    worked(gpu.vk.createDescriptorSetLayout(gpu.device, &info, nullptr, &layout), "Couldn't describe what a compute shader is given");
         }
 
-        bool makePipeline(ComputeShader& shader)
+        bool makePipeline(ComputeWay& shader, bool followsRays)
         {
             const Device& gpu = device();
             const ComputeParts& parts = shader.compute;
@@ -48,8 +48,8 @@ namespace renderer
             {
                 return false;
             }
-            const std::array<VkDescriptorSetLayout, 3> sets = { shader.layouts[0], shader.layouts[1], gpu.setLayouts[3] };
-            const VkPipelineLayoutCreateInfo layout{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, nullptr, 0, (std::uint32_t)sets.size(), sets.data(), 0, nullptr };
+            const std::array<VkDescriptorSetLayout, 4> sets = { shader.layouts[0], shader.layouts[1], gpu.setLayouts[3], gpu.setLayouts[0] };
+            const VkPipelineLayoutCreateInfo layout{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, nullptr, 0, followsRays ? 4u : 3u, sets.data(), 0, nullptr };
             if (!worked(gpu.vk.createPipelineLayout(gpu.device, &layout, nullptr, &shader.layout), "Couldn't describe what a compute shader is given"))
             {
                 return false;
@@ -66,15 +66,48 @@ namespace renderer
             return worked(gpu.vk.createComputePipelines(gpu.device, gpu.pipelineCache, 1, &info, nullptr, &shader.pipeline), "The graphics card can't run a compute shader");
         }
 
+        bool makeWay(const char* pText, Code wanted, ComputeWay& way)
+        {
+            std::vector<unsigned char> code;
+            CORE_ASSERT(way.pipeline == VK_NULL_HANDLE);
+            return readCompute(pText, wanted, way, code) && makeModule(code, way.code) && makePipeline(way, wanted == Code::SPIRV_RAYS);
+        }
+
         void release(const ComputeShader& shader)
         {
             Garbage& garbage = getGarbage();
             CORE_ASSERT(isOpen());
-            // Freeing none does nothing
-            garbage.shaders.push_back(shader.code);
-            garbage.pipelines.push_back(shader.pipeline);
-            garbage.pipelineLayouts.push_back(shader.layout);
-            garbage.setLayouts.insert(garbage.setLayouts.end(), shader.layouts.begin(), shader.layouts.end());
+            for (const ComputeWay* pWay : { &shader.plain, &shader.rays })
+            {
+                // Freeing none does nothing
+                garbage.shaders.push_back(pWay->code);
+                garbage.pipelines.push_back(pWay->pipeline);
+                garbage.pipelineLayouts.push_back(pWay->layout);
+                garbage.setLayouts.insert(garbage.setLayouts.end(), pWay->layouts.begin(), pWay->layouts.end());
+            }
+        }
+
+        bool setValue(ComputeWay& way, const char* pName, const void* pItems, std::size_t itemSize, int count)
+        {
+            const int uniform = findUniform(way, pName);
+            CORE_ASSERT(itemSize > 0);
+            if (uniform >= 0)
+            {
+                setUniform(way, uniform, pItems, itemSize, count);
+            }
+            return uniform >= 0;
+        }
+
+        // Both of its ways have places of their own, and either can lack one that the other has
+        bool giveBoth(ComputeShader* pShader, std::vector<Given> ComputeParts::*pKind, const char* pName, unsigned int id)
+        {
+            CORE_ASSERT(pName != nullptr);
+            if (pShader == nullptr)
+            {
+                return false;
+            }
+            const bool isInPlain = give(pShader->plain.compute.*pKind, pName, id);
+            return give(pShader->rays.compute.*pKind, pName, id) || isInPlain;
         }
 
         VkDescriptorSet allocateSet(VkDescriptorSetLayout layout)
@@ -152,7 +185,7 @@ namespace renderer
         }
 
         // Its values, in memory the card reads them from
-        bool writeValues(const ComputeShader& shader, Room& room)
+        bool writeValues(const ComputeWay& shader, Room& room)
         {
             const std::vector<unsigned char>& values = shader.values[COMPUTE];
             const std::size_t alignment = (std::size_t)device().properties.limits.minUniformBufferOffsetAlignment;
@@ -198,13 +231,15 @@ namespace renderer
     unsigned int makeComputeShader(const char* pText)
     {
         Device& gpu = device();
-        std::vector<unsigned char> code;
         ComputeShader shader;
         if (!CORE_ASSERT(isOpen()))
         {
             return 0;
         }
-        if (!readCompute(pText, Code::SPIRV, shader, code) || !makeModule(code, shader.code) || !makePipeline(shader))
+        const bool isMade = makeWay(pText, Code::SPIRV, shader.plain);
+        // Few follow rays, so having no way that does is no mistake
+        const bool hasBroken = isMade && gpu.hasRays && !makeWay(pText, Code::SPIRV_RAYS, shader.rays) && shader.rays.code != VK_NULL_HANDLE;
+        if (!isMade || hasBroken)
         {
             warn("Couldn't make a compute shader. It has to be a .gpu file from tools/build_shaders.py, not GLSL");
             release(shader);
@@ -221,7 +256,7 @@ namespace renderer
         const ComputeShader* pShader = findComputeShader(id);
         if (pShader != nullptr)
         {
-            CORE_ASSERT(pShader->pipeline != VK_NULL_HANDLE);
+            CORE_ASSERT(pShader->plain.pipeline != VK_NULL_HANDLE);
             release(*pShader);
             device().computeShaders.erase(id);
         }
@@ -230,35 +265,35 @@ namespace renderer
     bool setComputeValue(unsigned int id, const char* pName, const void* pItems, std::size_t itemSize, int count)
     {
         ComputeShader* pShader = findComputeShader(id);
-        const int uniform = pShader != nullptr ? findUniform(*pShader, pName) : -1;
-        if (uniform < 0)
+        if (pShader == nullptr)
         {
             return false;
         }
-        CORE_ASSERT(itemSize > 0);
-        setUniform(*pShader, uniform, pItems, itemSize, count);
-        return true;
+        CORE_ASSERT(pItems != nullptr);
+        const bool isInPlain = setValue(pShader->plain, pName, pItems, itemSize, count);
+        return setValue(pShader->rays, pName, pItems, itemSize, count) || isInPlain;
     }
 
     bool giveBuffer(unsigned int id, const char* pName, unsigned int buffer)
     {
         ComputeShader* pShader = findComputeShader(id);
         CORE_ASSERT(buffer == 0 || findBuffer(buffer) != nullptr);
-        return pShader != nullptr && (give(pShader->compute.read, pName, buffer) || give(pShader->compute.written, pName, buffer));
+        const bool isRead = giveBoth(pShader, &ComputeParts::read, pName, buffer);
+        return giveBoth(pShader, &ComputeParts::written, pName, buffer) || isRead;
     }
 
     bool giveTexture(unsigned int id, const char* pName, unsigned int texture)
     {
         ComputeShader* pShader = findComputeShader(id);
         CORE_ASSERT(texture == 0 || findTexture(texture) != nullptr);
-        return pShader != nullptr && give(pShader->compute.textures, pName, texture);
+        return giveBoth(pShader, &ComputeParts::textures, pName, texture);
     }
 
     bool givePicture(unsigned int id, const char* pName, unsigned int texture)
     {
         ComputeShader* pShader = findComputeShader(id);
         CORE_ASSERT(texture == 0 || findTexture(texture) != nullptr);
-        return pShader != nullptr && give(pShader->compute.pictures, pName, texture);
+        return giveBoth(pShader, &ComputeParts::pictures, pName, texture);
     }
 
     void compute(unsigned int id, const std::array<std::uint32_t, 3>& threads)
@@ -266,19 +301,25 @@ namespace renderer
         const Device& gpu = device();
         const ComputeShader* pShader = findComputeShader(id);
         Room room;
-        if (!CORE_ASSERT(pShader != nullptr) || !isComplete(pShader->compute) || threads[0] * threads[1] * threads[2] == 0)
+        if (!CORE_ASSERT(pShader != nullptr) || threads[0] * threads[1] * threads[2] == 0)
+        {
+            return;
+        }
+        const VkDescriptorSet scene = gpu.state.followsRays && pShader->rays.pipeline != VK_NULL_HANDLE ? findRayScene() : VK_NULL_HANDLE;
+        const ComputeWay& way = scene != VK_NULL_HANDLE ? pShader->rays : pShader->plain;
+        const ComputeParts& parts = way.compute;
+        if (!isComplete(parts))
         {
             return;
         }
         endPass();
         VkCommandBuffer commands = draws();
-        const ComputeParts& parts = pShader->compute;
-        if (commands == VK_NULL_HANDLE || !writeValues(*pShader, room))
+        if (commands == VK_NULL_HANDLE || !writeValues(way, room))
         {
             return;
         }
-        const std::array<VkDescriptorSet, 3> sets = { describeGiven(pShader->layouts[0], parts.textures, TEXTURE, parts.read),
-                                                      describeGiven(pShader->layouts[1], parts.pictures, PICTURE, parts.written), room.sets[FRAGMENT] };
+        const std::array<VkDescriptorSet, 4> sets = { describeGiven(way.layouts[0], parts.textures, TEXTURE, parts.read),
+                                                      describeGiven(way.layouts[1], parts.pictures, PICTURE, parts.written), room.sets[FRAGMENT], scene };
         if (sets[0] == VK_NULL_HANDLE || sets[1] == VK_NULL_HANDLE)
         {
             return;
@@ -288,8 +329,8 @@ namespace renderer
         std::transform(threads.begin(), threads.end(), parts.threads.begin(), groups.begin(), [](std::uint32_t all, std::uint32_t each) { return (all + each - 1) / each; });
         waitForAll(commands);
         movePictures(commands, parts.pictures, true);
-        gpu.vk.cmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pShader->pipeline);
-        gpu.vk.cmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pShader->layout, 0, (std::uint32_t)sets.size(), sets.data(), 1, &offset);
+        gpu.vk.cmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, way.pipeline);
+        gpu.vk.cmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_COMPUTE, way.layout, 0, scene != VK_NULL_HANDLE ? 4 : 3, sets.data(), 1, &offset);
         gpu.vk.cmdDispatch(commands, groups[0], groups[1], groups[2]);
         movePictures(commands, parts.pictures, false);
         waitForAll(commands);

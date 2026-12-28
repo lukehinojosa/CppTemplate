@@ -177,6 +177,10 @@ namespace engine::graphics
     {
     }
 
+    void setRayBuffers(std::span<const unsigned int>)
+    {
+    }
+
     void followRays(bool)
     {
     }

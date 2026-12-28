@@ -41,4 +41,7 @@ namespace renderer
     };
     // Everything rays can meet in what's drawn from now on
     void setRayScene(std::span<const RaySolid> solids);
+    // Shared buffers for shaders that follow rays, even those that draw, which can't be given any otherwise. See rays.hlsli.
+    inline constexpr std::size_t MOST_RAY_BUFFERS = 2;
+    void setRayBuffers(std::span<const unsigned int> buffers);
 }

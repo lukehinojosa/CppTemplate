@@ -1,0 +1,18 @@
+// Made from card_rays.comp.hlsl by tools/build_shaders.py; edit that file instead. ce7bab1eb5364277
+layout(local_size_x = 8, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) buffer dropsBlock
+{
+    vec4 _m0[];
+} drops;
+
+uniform uint count;
+uniform float added;
+
+void main()
+{
+    if (gl_GlobalInvocationID.x < count)
+    {
+        drops._m0[gl_GlobalInvocationID.x] = vec4((-2.0) + added, 0.0, 0.0, 0.0);
+    }
+}

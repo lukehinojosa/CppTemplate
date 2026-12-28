@@ -24,4 +24,8 @@ namespace renderer
     void setRayScene(std::span<const RaySolid>)
     {
     }
+
+    void setRayBuffers(std::span<const unsigned int>)
+    {
+    }
 }

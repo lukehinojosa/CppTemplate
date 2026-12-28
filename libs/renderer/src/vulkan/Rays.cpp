@@ -22,6 +22,9 @@ namespace renderer
         constexpr VkAccessFlags READING = VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR;
         constexpr VkAccessFlags WRITING = VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
         constexpr VkPipelineStageFlags SORTING = VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
+        constexpr VkPipelineStageFlags FOLLOWING = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+        constexpr VkShaderStageFlags FOLLOWERS = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT;
+        constexpr std::uint32_t FIRST_BUFFER = 4; // Where shaders find what setRayBuffers() gave
 
         // Where a solid's corners are and what it's like, laid out as in shaders/rays.hlsli
         struct SolidValues
@@ -140,12 +143,12 @@ namespace renderer
             }
             info.scratchData.deviceAddress = getAddress(device().rayScratch.buffer);
             CORE_ASSERT(info.scratchData.deviceAddress % ADDRESS_ALIGNMENT == 0);
-            wait(commands, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | SORTING, VK_ACCESS_TRANSFER_WRITE_BIT | WRITING, SORTING,
+            wait(commands, VK_PIPELINE_STAGE_TRANSFER_BIT | FOLLOWING | SORTING, VK_ACCESS_TRANSFER_WRITE_BIT | WRITING, SORTING,
                  VK_ACCESS_SHADER_READ_BIT | READING | WRITING);
             const VkAccelerationStructureBuildRangeInfoKHR range{ count, 0, 0, 0 };
             const VkAccelerationStructureBuildRangeInfoKHR* pRange = &range;
             device().vk.cmdBuildAccelerationStructuresKHR(commands, 1, &info, &pRange);
-            wait(commands, SORTING, WRITING, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | SORTING, READING);
+            wait(commands, SORTING, WRITING, FOLLOWING | SORTING, READING);
             return true;
         }
 
@@ -335,7 +338,7 @@ namespace renderer
             if (pool == batch.scenePools.size())
             {
                 const std::array<VkDescriptorPoolSize, 4> sizes = { { { VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, SCENES_PER_POOL },
-                                                                      { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, SCENES_PER_POOL },
+                                                                      { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, SCENES_PER_POOL * (1 + (std::uint32_t)MOST_RAY_BUFFERS) },
                                                                       { VK_DESCRIPTOR_TYPE_SAMPLER, SCENES_PER_POOL },
                                                                       { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, SCENES_PER_POOL * (std::uint32_t)MOST_RAY_PICTURES } } };
                 const VkDescriptorPoolCreateInfo info{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, SCENES_PER_POOL, (std::uint32_t)sizes.size(),
@@ -387,15 +390,29 @@ namespace renderer
                     pictures[i] = { VK_NULL_HANDLE, pTexture->whole, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
                 }
             }
-            std::array<VkWriteDescriptorSet, 4> writes = { describeWrite(set, 0, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1),
-                                                           describeWrite(set, 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1),
-                                                           describeWrite(set, 2, VK_DESCRIPTOR_TYPE_SAMPLER, 1),
-                                                           describeWrite(set, 3, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, scene.textures.size()) };
+            std::array<VkWriteDescriptorSet, 4 + MOST_RAY_BUFFERS> writes = { describeWrite(set, 0, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1),
+                                                                              describeWrite(set, 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1),
+                                                                              describeWrite(set, 2, VK_DESCRIPTOR_TYPE_SAMPLER, 1),
+                                                                              describeWrite(set, 3, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, scene.textures.size()) };
             writes[0].pNext = &structure;
             writes[1].pBufferInfo = &solids;
             writes[2].pImageInfo = &sampler;
             writes[3].pImageInfo = pictures.data();
-            gpu.vk.updateDescriptorSets(gpu.device, scene.textures.empty() ? 3 : 4, writes.data(), 0, nullptr);
+            std::uint32_t count = scene.textures.empty() ? 3 : 4;
+            std::array<VkDescriptorBufferInfo, MOST_RAY_BUFFERS> shared{};
+            for (std::size_t i = 0; i < shared.size(); i++)
+            {
+                Buffer* pBuffer = findBuffer(scene.buffers[i]);
+                if (pBuffer != nullptr)
+                {
+                    pBuffer->lastUse = gpu.batch;
+                    shared[i] = { pBuffer->buffer, 0, VK_WHOLE_SIZE };
+                    writes[count] = describeWrite(set, FIRST_BUFFER + (std::uint32_t)i, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1);
+                    writes[count].pBufferInfo = &shared[i];
+                    count++;
+                }
+            }
+            gpu.vk.updateDescriptorSets(gpu.device, count, writes.data(), 0, nullptr);
         }
 
         // What shaders are told about each solid, for this batch
@@ -485,6 +502,23 @@ namespace renderer
         CORE_ASSERT(scene.solids.size() == solids.size());
     }
 
+    void setRayBuffers(std::span<const unsigned int> buffers)
+    {
+        RayScene& scene = device().rayScene;
+        std::array<unsigned int, MOST_RAY_BUFFERS> given{};
+        if (!device().hasRays || !CORE_ASSERT(buffers.size() <= given.size()))
+        {
+            return;
+        }
+        std::copy(buffers.begin(), buffers.end(), given.begin());
+        CORE_ASSERT(std::all_of(buffers.begin(), buffers.end(), [](unsigned int id) { return findBuffer(id) != nullptr && findBuffer(id)->isShared; }));
+        if (given != scene.buffers)
+        {
+            scene.buffers = given;
+            scene.batch = 0; // What was drawn already keeps the ones it had
+        }
+    }
+
     VkDescriptorSet findRayScene()
     {
         Device& gpu = device();
@@ -515,13 +549,18 @@ namespace renderer
         Device& gpu = device();
         CORE_ASSERT(gpu.hasRays);
         CORE_ASSERT(layout == VK_NULL_HANDLE);
-        const std::array<VkDescriptorSetLayoutBinding, 4> parts = { { { 0, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr },
-                                                                      { 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr },
-                                                                      { 2, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr },
-                                                                      { 3, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, (std::uint32_t)MOST_RAY_PICTURES,
-                                                                        VK_SHADER_STAGE_FRAGMENT_BIT, nullptr } } };
-        // Scenes seldom have as many pictures as there's room for
-        const std::array<VkDescriptorBindingFlags, 4> flags = { 0, 0, 0, VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT };
+        std::array<VkDescriptorSetLayoutBinding, 4 + MOST_RAY_BUFFERS> parts = { { { 0, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1, FOLLOWERS, nullptr },
+                                                                                   { 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, FOLLOWERS, nullptr },
+                                                                                   { 2, VK_DESCRIPTOR_TYPE_SAMPLER, 1, FOLLOWERS, nullptr },
+                                                                                   { 3, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, (std::uint32_t)MOST_RAY_PICTURES, FOLLOWERS,
+                                                                                     nullptr } } };
+        // Scenes seldom have as many pictures as there's room for, and most shaders have no use for the buffers
+        std::array<VkDescriptorBindingFlags, 4 + MOST_RAY_BUFFERS> flags = { 0, 0, 0, VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT };
+        for (std::uint32_t i = FIRST_BUFFER; i < parts.size(); i++)
+        {
+            parts[i] = { i, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, FOLLOWERS, nullptr };
+            flags[i] = VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT;
+        }
         VkDescriptorSetLayoutBindingFlagsCreateInfo extra{};
         extra.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO;
         extra.bindingCount = (std::uint32_t)flags.size();

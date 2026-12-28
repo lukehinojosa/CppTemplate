@@ -86,7 +86,9 @@ namespace engine::graphics
     [[nodiscard]] unsigned int findRayShape(unsigned int vertexArray, int vertices, int indices, bool isMoving);
     void updateRayShape(unsigned int shape);
     void setRayScene(std::span<const RaySolid> solids);
-    // Shaders that can follow rays do so in what's drawn from now on
+    // Up to two shared buffers that shaders following rays can read, even those that draw. rays.hlsli says where they are.
+    void setRayBuffers(std::span<const unsigned int> buffers);
+    // Shaders that can follow rays do so in what's drawn and computed from now on
     void followRays(bool areFollowed);
 
     // A part of one depth texture that goes somewhere in another, both in pixels

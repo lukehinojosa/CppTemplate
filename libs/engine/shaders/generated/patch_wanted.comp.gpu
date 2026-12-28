@@ -1,4 +1,4 @@
-// Made from patch_wanted.comp.hlsl by tools/build_shaders.py; edit that file instead. 827637aa655d7892
+// Made from patch_wanted.comp.hlsl by tools/build_shaders.py; edit that file instead. 512f147dedc49e6b
 gpu-shader comp
 threads 64 1 1
 spirv 168

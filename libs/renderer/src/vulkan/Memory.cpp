@@ -116,17 +116,19 @@ namespace renderer
             const bool isAlone = use == MemoryUse::PASSING || size > BLOCK_SIZE / 2;
             CORE_ASSERT(type < gpu.memoryTypes.memoryTypeCount);
             CORE_ASSERT(size > 0);
+            const bool isShared = use == MemoryUse::SENDING || use == MemoryUse::READING_BACK;
             std::size_t place = 0;
             for (std::size_t i = 0; i < gpu.memory.size() && !isAlone; i++)
             {
                 const MemoryBlock& block = gpu.memory[i];
-                if (block.memory != VK_NULL_HANDLE && !block.isAlone && block.type == type && block.kind == kind && findGap(block, size, alignment, place))
+                // Some cards have one type for everything, but the processor can only reach blocks that were made for it
+                const bool canReach = !isShared || block.pData != nullptr;
+                if (block.memory != VK_NULL_HANDLE && !block.isAlone && block.type == type && block.kind == kind && canReach && findGap(block, size, alignment, place))
                 {
                     given = takeGap(i, place, size, alignment);
                     return true;
                 }
             }
-            const bool isShared = use == MemoryUse::SENDING || use == MemoryUse::READING_BACK;
             const std::size_t block = makeBlock(type, kind, isAlone ? size : BLOCK_SIZE, isShared);
             if (block == 0)
             {
@@ -146,7 +148,7 @@ namespace renderer
         bool isSpare(const MemoryBlock& block)
         {
             const std::vector<MemoryBlock>& blocks = device().memory;
-            const auto isLikeIt = [&block](const MemoryBlock& other) { return &other != &block && other.type == block.type && other.kind == block.kind && !other.isAlone && isEmpty(other); };
+            const auto isLikeIt = [&block](const MemoryBlock& other) { return &other != &block && other.type == block.type && other.kind == block.kind && (other.pData != nullptr) == (block.pData != nullptr) && !other.isAlone && isEmpty(other); };
             CORE_ASSERT(!blocks.empty());
             return std::any_of(blocks.begin(), blocks.end(), isLikeIt);
         }

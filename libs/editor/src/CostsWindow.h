@@ -24,6 +24,8 @@ namespace editor
     private:
         // What's known so far, or nothing yet
         [[nodiscard]] std::optional<core::Result<core::Data>> finishCosts(const core::Data& started);
+        [[nodiscard]] core::Result<core::Data> startMeasuring(core::Data started);
+        void drawTallies() const;
         void drawTop() const;
         void drawHistory() const;
         void drawParts() const;

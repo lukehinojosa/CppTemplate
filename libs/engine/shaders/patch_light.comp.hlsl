@@ -9,7 +9,6 @@
 #define MOST_CHANGES 16 // The same number as in Changes.h
 #define RESTS_AFTER 60 // Frames that nobody has looked at it
 #define HURRY_RAYS 3 // Times as many
-#define FRAMES_IF_LIT 5.0 // How much of what it had counts where a lamp has just changed
 #define BRIGHTEST 64.0 // Of one ray, as a few very bright ones would leave spots
 
 #ifdef HAS_RAYS

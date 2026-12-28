@@ -394,7 +394,7 @@ namespace engine
         rlEnableColorBlend();
     }
 
-    void Rays::settle(Finding& finding, bool isBounced)
+    void Rays::settle(Finding& finding, bool isBounced, std::span<const Vector4> lit)
     {
         const Eye& own = mEyes[mEye];
         const std::size_t before = 1 - own.now;
@@ -402,6 +402,8 @@ namespace engine
         CORE_ASSERT(own.isReady);
         mBlend.set("hasBefore", hasBefore ? 1.0f : 0.0f);
         mBlend.set("isBounced", isBounced ? 1.0f : 0.0f);
+        mBlend.set("litCount", (int)lit.size());
+        mBlend.set("lit", lit);
         BeginTextureMode(finding.settled[own.now]);
         beginShader(mBlend);
         mBlend.set("beforeMap", finding.settled[before].texture);
@@ -482,7 +484,7 @@ namespace engine
         rlEnableColorBlend();
     }
 
-    void Rays::traceBounces(const Texture2D& baked)
+    void Rays::traceBounces(const Texture2D& baked, std::span<const Vector4> lit)
     {
         Eye& own = mEyes[mEye];
         CORE_ASSERT(own.isReady);
@@ -501,7 +503,7 @@ namespace engine
         run(mBounces, own.solids[own.now], raw);
         if (mpGuides == nullptr)
         {
-            settle(own.findings[BOUNCES], true);
+            settle(own.findings[BOUNCES], true, lit);
             smoothen(own.findings[BOUNCES], BOUNCE_SMOOTHINGS, true);
         }
         rlEnableColorBlend();

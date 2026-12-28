@@ -32,6 +32,7 @@ namespace engine
         CORE_ASSERT(mDepth == 0);
         CORE_ASSERT(pMeasuring != this);
         mParts.clear();
+        mCounted.clear();
         mSlots = 1;
         mFrames = 0;
         mGraphicsFrames = 0;
@@ -86,6 +87,20 @@ namespace engine
         {
             summarize(now);
         }
+    }
+
+    void FrameCosts::count(std::string_view name, double count)
+    {
+        CORE_ASSERT(pMeasuring == this);
+        CORE_ASSERT(!name.empty() && count >= 0.0);
+        std::vector<Counted>::iterator it = std::find_if(mCounted.begin(), mCounted.end(), [name](const Counted& each) { return each.all.name == name; });
+        if (it == mCounted.end())
+        {
+            mCounted.push_back({ .all = { std::string(name), 0.0 } });
+            it = mCounted.end() - 1;
+        }
+        it->all.count += count;
+        it->frames++;
     }
 
     void FrameCosts::keep(History& history, double seconds)
@@ -234,6 +249,12 @@ namespace engine
             depths[(std::size_t)which] = part.inside == NONE ? 0 : depths[(std::size_t)part.inside] + 1;
             mSummary.costs.push_back({ part.name, depths[(std::size_t)which], part.processor / mFrames, part.graphics / std::max(mGraphicsFrames, 1) });
         }
+        mSummary.tallies.clear();
+        for (const Counted& counted : mCounted)
+        {
+            mSummary.tallies.push_back({ counted.all.name, counted.all.count / counted.frames });
+        }
+        mCounted.clear();
         mSummary.hasGraphics = mGraphicsFrames > 0;
         mSummary.hasGraphicsParts = mSummary.hasGraphics && graphics::canSplitTimers();
         mSummary.number++;

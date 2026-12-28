@@ -9,6 +9,7 @@
 #define MOST_TRIES 8 // Before a full part of the table is given up on
 #define MOST_WANTED 4096
 #define NO_PATCH 0xffffffff
+#define FRAMES_IF_LIT 5.0 // How much of what one had counts where a lamp has just changed
 #define FRAMES_IF_MOVED 24.0 // How much counts around things that move, which can go on forever, so it mustn't be grainy
 
 struct Patch

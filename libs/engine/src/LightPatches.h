@@ -60,6 +60,7 @@ namespace engine
             const View& view;
             const TextureHandle& depth;
             const TextureHandle& solids;
+            Vector3 centre; // What patches are finest around, the same for every view of a frame
         };
 
         void unload();
@@ -72,6 +73,8 @@ namespace engine
         void moveOrigin(Vector3 by);
 
         [[nodiscard]] bool areReady() const { return mFrame > 0; }
+        // Whether they can be read before this frame's run() too
+        [[nodiscard]] bool areCurrent() const { return areReady() && length(mMoved) == 0.0f; }
         // For shaders that read them with patches.hlsli, which find none before there are any
         void upload(Shader& shader) const;
         void upload(ComputeShader& shader) const;
@@ -83,6 +86,7 @@ namespace engine
     private:
         [[nodiscard]] bool load();
         void giveLists();
+        void tellCosts();
         void giveSight(ComputeShader& shader, const Sight& sight) const;
 
         ComputeShader mClear;

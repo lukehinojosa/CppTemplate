@@ -72,6 +72,7 @@ TEST_CASE("only a game that's playing has costs")
     EditorTester tester;
     tester.giveSettings();
     CHECK(!tester.tryTo("play costs").isOk());
+    CHECK(!tester.tryTo("play light").isOk());
     tester.ask("window open", { { "title", "Costs" } });
     tester.frame(3);
     CHECK(!tester.editor.getPlayer().getGame().isMeasuring());

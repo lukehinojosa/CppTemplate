@@ -1,4 +1,4 @@
-// Made from patch_smooth.comp.hlsl by tools/build_shaders.py; edit that file instead. 429bb2320fb8ff94
+// Made from patch_smooth.comp.hlsl by tools/build_shaders.py; edit that file instead. c7f88fac5e2ff858
 gpu-shader comp
 threads 64 1 1
 spirv 168

@@ -6,8 +6,6 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 Bounced light that's quick enough to leave on, kept in small patches on everything solid. Then sand and water that move, whose looks depend on it.
 
-- [ ] Both ways of having it in VR, with settings and in the editor
-- [ ] The fine way taking less than 100 frames to follow a lamp that goes on or off
 - [ ] A trial of it on cards that can't follow rays
 
 ## Left for later
@@ -30,6 +28,7 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 - [ ] Shapes from `Draw3D.h` don't cast shadows with virtual shadow maps
 
 **3. Walls that everything knows about**
+- [ ] Where a wall 10 cm thick meets a floor or ceiling, a pixel or so takes up to a sixth of the bounced light from the other side, while both sides are kept. The patches are right, so it's in how `patch_gather.hlsli` mixes them.
 - [ ] Hills don't hold back or echo sounds
 - [ ] Walls painted with tiles that hold back and echo sounds
 - [ ] Particles that bounce off walls. They only know the ground below them.
@@ -97,6 +96,7 @@ These are built, and pass whatever tests they have, but nobody has used them thi
 - [ ] Rumble on a real controller
 - [ ] PC VR through SteamVR and through Meta's own software. Only Virtual Desktop was used.
 - [ ] Ray Reconstruction for each eye in a real headset
+- [ ] Bounced light in patches in a real headset. It was only tried with two eyes drawn to pictures.
 - [ ] XeSS in VR
 - [ ] Upscalers, ray tracing and virtual shadow maps on a faster card, such as an RTX 5070 Ti
 - [ ] FSR 4, and DLSS's preset M, which are only picked on newer cards

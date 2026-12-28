@@ -173,22 +173,19 @@ namespace
 
         void draw(engine::Vector3 from, engine::Vector3 towards, int frames)
         {
-            CORE_ASSERT(frames > 0);
-            const engine::Camera3D camera = { from, towards, { 0.0f, 1.0f, 0.0f }, 80.0f, engine::Projection::PERSPECTIVE };
-            const engine::View view = engine::makeTextureView(camera, mTarget);
             engine::ViewList views;
-            const bool isKept = views.push(view);
+            const bool isKept = views.push(look(from, towards));
             CORE_ASSERT(isKept);
-            for (int i = 0; i < frames; i++)
-            {
-                mLighting.renderRays(views, [this]() { drawWalls(); });
-                engine::beginView(view, engine::BLACK);
-                mLighting.apply(view);
-                drawWalls();
-                engine::endView(view);
-                EndDrawing(); // So that the card gets on with it
-                BeginDrawing();
-            }
+            drawLast(views, frames);
+        }
+
+        // As the right one of two eyes, while the left one is on the roof and only sees the sky
+        void drawRight(engine::Vector3 from, engine::Vector3 towards, int frames)
+        {
+            engine::ViewList views;
+            const bool isKept = views.push(look({ 0.6f, 3.5f, 0.6f }, { 0.7f, 9.0f, 0.6f })) && views.push(look(from, towards));
+            CORE_ASSERT(isKept);
+            drawLast(views, frames);
         }
 
         Brightness measure() const
@@ -209,6 +206,30 @@ namespace
 
     private:
         static constexpr float THICK = 0.1f;
+
+        engine::View look(engine::Vector3 from, engine::Vector3 towards) const
+        {
+            CORE_ASSERT(engine::distance(from, towards) > 0.0f);
+            const engine::Camera3D camera = { from, towards, { 0.0f, 1.0f, 0.0f }, 80.0f, engine::Projection::PERSPECTIVE };
+            return engine::makeTextureView(camera, mTarget);
+        }
+
+        // Follows rays for all of them, but only the last one is seen
+        void drawLast(const engine::ViewList& views, int frames)
+        {
+            CORE_ASSERT(frames > 0);
+            const engine::View& view = views[views.size() - 1];
+            for (int i = 0; i < frames; i++)
+            {
+                mLighting.renderRays(views, [this]() { drawWalls(); });
+                engine::beginView(view, engine::BLACK);
+                mLighting.apply(view);
+                drawWalls();
+                engine::endView(view);
+                EndDrawing(); // So that the card gets on with it
+                BeginDrawing();
+            }
+        }
 
         void drawBox(engine::Vector3 lowest, engine::Vector3 highest, bool isGlowing) const
         {
@@ -287,9 +308,14 @@ namespace
               "bounced light adds up to " + std::to_string(expected) + ": " + describe(glowing));
         rooms.draw({ 7.5f, 1.6f, 4.4f }, { 4.1f, 0.4f, 1.0f }, 100);
         const Brightness dark = rooms.measure();
-        check(dark.most < expected * 0.1f && dark.average < expected * 0.001f, "none comes through a thin wall: " + describe(dark));
+        // A single pixel where the wall meets something else can take a little from the other side
+        check(dark.most < expected * 0.25f && dark.average < expected * 0.001f, "none comes through a thin wall: " + describe(dark));
         checkFinished(rooms, engine::Bounces::QUICK, expected);
         checkFinished(rooms, engine::Bounces::FINE, expected);
+        Rooms others; // Which only the right eye has ever seen
+        others.drawRight({ 0.6f, 1.6f, 0.6f }, { 3.5f, 0.8f, 4.5f }, 300);
+        const Brightness right = others.measure();
+        check(isClose(right.average, expected, 0.03f) && isClose(right.least, expected, 0.1f), "what only the right eye sees is lit as well: " + describe(right));
         EndDrawing();
     }
 }

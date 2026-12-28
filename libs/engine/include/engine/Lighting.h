@@ -329,6 +329,7 @@ namespace engine
             drawSolids();
             endGathering();
             mRays.forget();
+            beginPatches(views);
             for (std::size_t i = 0; i < views.size() && i < Rays::MOST_EYES; i++)
             {
                 if (beginRays(views[i], i))
@@ -452,6 +453,7 @@ namespace engine
         void unloadShadowMap();
         [[nodiscard]] bool isShowingPatches() const { return shown == SurfaceView::PATCHES || shown == SurfaceView::BOUNCED_LIGHT; }
         [[nodiscard]] bool wantsPatches() const { return !mIsPlain && (rays.bounces != Bounces::NONE || isShowingPatches()); }
+        void beginPatches(const ViewList& views); // Once a frame, before any eye
         void renderPatches(const View& view);
         void uploadPatches(Shader& shader) const;
         [[nodiscard]] bool hasRayShadows() const { return rays.hasShadows && shadowsEnabled && mHasRays; }
@@ -514,6 +516,8 @@ namespace engine
         std::unique_ptr<LightPatches> mpPatches; // Once they're wanted
         std::unique_ptr<Changes> mpChanges; // For those
         std::unique_ptr<PatchScreen> mpPatchScreen;
+        std::size_t mPatchEye = 0; // The one whose turn it is to find patches
+        Vector3 mPatchCentre{}; // Between both
         Paths mPaths;
         std::array<int, Rays::MOST_SOURCES> mSources{}; // Numbers in lights, with -1 for the sun and -2 for none
         float mKeptExposure = 1.0f; // While reflections are drawn

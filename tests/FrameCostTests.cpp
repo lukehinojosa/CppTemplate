@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <core/Assert.h>
 #include <engine/FrameCosts.h>
@@ -136,6 +137,33 @@ TEST_CASE("more parts than there's room for still count for what they're inside"
     CHECK(costs.getSummary().costs.size() == 128);
     CHECK(costs.getSummary().costs[0].processor >= 0.001);
     CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("how many there were is averaged over the frames that said")
+{
+    FrameCosts costs;
+    for (int i = 0; i < 1000 && costs.getSummary().number == 0; i++)
+    {
+        costs.beginFrame();
+        costs.count("Birds", 4.0);
+        if (i % 2 == 0)
+        {
+            FrameCosts::getCurrent()->count("Eggs", i % 4 == 0 ? 1.0 : 3.0);
+        }
+        pass(5);
+        costs.endFrame();
+    }
+    const std::vector<FrameCosts::Tally>& tallies = costs.getSummary().tallies;
+    REQUIRE(tallies.size() == 2);
+    CHECK(tallies[0].name == "Birds");
+    CHECK(tallies[0].count == doctest::Approx(4.0));
+    CHECK(tallies[1].count == doctest::Approx(2.0).epsilon(0.05));
+    const int before = costs.getSummary().number;
+    for (int i = 0; i < 1000 && costs.getSummary().number == before; i++)
+    {
+        useFrame(costs);
+    }
+    CHECK(costs.getSummary().tallies.empty()); // Nothing said how many any more
 }
 
 TEST_CASE("nothing is counted while nothing measures")

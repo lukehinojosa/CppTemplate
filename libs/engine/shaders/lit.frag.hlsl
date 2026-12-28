@@ -129,7 +129,7 @@ float4 readSeenPatches(Met met)
         return 0.0;
     }
     // New ones know little of the light yet
-    return float4(readPatchAt(number, met.position, met.flatNormal, met.normal), saturate(patches[number].frames / 12.0));
+    return float4(readPatchAt(number, met.position, met.flatNormal, met.normal), saturate(patches[number].frames / FRAMES_IF_LIT));
 }
 
 // What's in the mirror, where the room's picture doesn't have it: up close, in the way, or moving

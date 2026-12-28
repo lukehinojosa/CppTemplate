@@ -118,6 +118,12 @@ namespace remote
             list.add(std::move(one));
         }
         data.set("costs", std::move(list));
+        Data tallies = Data::makeGroup();
+        for (const FrameCosts::Tally& tally : summary.tallies)
+        {
+            tallies.set(tally.name, tally.count);
+        }
+        data.set("tallies", std::move(tallies));
         data.set("processor_history", writeHistory(costs.getProcessorHistory()));
         data.set("graphics_history", writeHistory(costs.getGraphicsHistory()));
         CORE_ASSERT(data.get("costs").getCount() == summary.costs.size());
@@ -140,6 +146,11 @@ namespace remote
             }
         }
         CORE_ASSERT(summary.costs.size() <= list.getCount());
+        const Data& tallies = data.get("tallies");
+        for (std::size_t i = 0; i < tallies.getCount(); i++)
+        {
+            summary.tallies.push_back({ tallies.getName(i), tallies.at(i).getNumber() });
+        }
         if (summary.number > 0 && !summary.costs.empty())
         {
             costs.show(std::move(summary), readHistory(data.get("processor_history")), readHistory(data.get("graphics_history")));

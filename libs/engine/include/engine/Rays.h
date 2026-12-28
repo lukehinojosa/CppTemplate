@@ -75,8 +75,8 @@ namespace engine
         [[nodiscard]] Shader& getShadowShader() { return mShadows; }
         void traceShadows(const std::array<int, MOST_SOURCES>& sources);
         [[nodiscard]] Shader& getBounceShader() { return mBounces; }
-        // With the picture of the baked light, or none
-        void traceBounces(const TextureHandle& baked);
+        // With the picture of the baked light, or none, and where light has just changed, with how far around each place
+        void traceBounces(const TextureHandle& baked, std::span<const Vector4> lit);
         // Has this picture shown for the same eye in place of those, until its next beginSolids()
         void showBounces(const TextureHandle& picture) { mEyes[mEye].bounces = picture; }
         [[nodiscard]] std::size_t getEye() const { return mEye; }
@@ -130,7 +130,7 @@ namespace engine
         void bindShared(Shader& shader, const Finding& other) const;
         void freeTargets();
         void run(const Shader& shader, const TargetHandle& picture, const TargetHandle& to) const;
-        void settle(Finding& finding, bool isBounced);
+        void settle(Finding& finding, bool isBounced, std::span<const Vector4> lit = {});
         void smoothen(Finding& finding, int times, bool isBounced);
 
         std::unique_ptr<RayScene> mpScene;

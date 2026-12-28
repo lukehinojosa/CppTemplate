@@ -1,5 +1,8 @@
 #include "picture.hlsli"
 
+#define MOST_CHANGES 16 // The same number as in Changes.h
+#define COUNT_IF_LIT 4.0
+
 // Adds what this frame's rays found to what earlier ones did, wherever the same spot could be seen then
 #ifdef HAS_RAYS
 Texture2D texture0 : register(t0, space2); // This frame's
@@ -23,11 +26,26 @@ cbuffer Uniforms : register(b0, space3)
     float isBounced; // Light rather than shadows, with how many frames it's from in the last part
     float hasBefore;
     float isSharing; // With the other eye, whose light has already settled
-    float3 blendPad;
+    int litCount;
+    float2 blendPad;
+    float4 lit[MOST_CHANGES]; // Where light has just changed, with how far around each place
 };
 
 #include "ray_screen.hlsli"
 #include "ray_seen.hlsli"
+
+// How many frames of bounced light still count at a spot
+float getMostFrames(float3 position)
+{
+    for (int i = 0; i < litCount; i++)
+    {
+        if (distance(position, lit[i].xyz) < lit[i].w)
+        {
+            return COUNT_IF_LIT;
+        }
+    }
+    return 47.0;
+}
 
 #endif
 
@@ -46,13 +64,18 @@ float4 main(PictureVertex input) : SV_Target0
     {
         return fresh;
     }
-    const float4 moved = mul(float4(getPlace(input.place), 1.0), toBefore);
+    const float3 position = getPlace(input.place);
+    const float4 moved = mul(float4(position, 1.0), toBefore);
     const float2 place = moved.xy / moved.w * 0.5 + 0.5;
     float trust;
     float4 before = readSeen(beforeMap, beforeMapSampler, solidBeforeMap, solidBeforeMapSampler, place, moved.w, solid.xyz, 1.0 / texel, 0.02 * moved.w + 0.01, trust);
     if (moved.w <= 0.0 || trust < 0.05)
     {
         return isShared ? now : fresh;
+    }
+    if (isBounced > 0.0)
+    {
+        before.a = min(before.a, getMostFrames(position));
     }
     if (isShared)
     {
@@ -63,7 +86,7 @@ float4 main(PictureVertex input) : SV_Target0
     }
     if (isBounced > 0.0)
     {
-        const float frames = min(before.a, 47.0) + 1.0;
+        const float frames = before.a + 1.0;
         return float4(lerp(before.rgb, now.rgb, 1.0 / frames), frames);
     }
     // Where everything near is now lit or now dark, a shadow has just come or gone

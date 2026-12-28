@@ -14,6 +14,7 @@
 
 #include "Changes.h"
 #include "core/Assert.h"
+#include "engine/FrameCosts.h"
 #include "engine/Graphics.h"
 #include "engine/Rays.h"
 #include "engine/Shader.h"
@@ -139,9 +140,9 @@ namespace engine
         CORE_ASSERT(mLight.isLoaded());
         CORE_ASSERT(changes.getMoved().size() <= Changes::MOST && changes.getLit().size() <= Changes::MOST);
         mFrame = mFrame == 0 ? FIRST_FRAME : mFrame + 1;
-        if (distance(mCentre, sight.view.head) > CENTRE_REACH)
+        if (distance(mCentre, sight.centre) > CENTRE_REACH)
         {
-            mCentre = sight.view.head;
+            mCentre = sight.centre;
         }
         for (ComputeShader* pShader : { &mFill, &mFind, &mWant, &mLight, &mSmoothen })
         {
@@ -166,7 +167,27 @@ namespace engine
         mWant.run((int)MOST_WANTED);
         mLight.run((int)MOST);
         mSmoothen.run((int)MOST);
+        tellCosts();
         CORE_ASSERT(areReady());
+    }
+
+    // The card is a few frames behind, so these are for an earlier one
+    void LightPatches::tellCosts()
+    {
+        CORE_ASSERT(mCounts.isLoaded());
+        FrameCosts* pCosts = FrameCosts::getCurrent();
+        if (pCosts == nullptr)
+        {
+            return;
+        }
+        std::array<std::uint32_t, (std::size_t)Count::COUNTS> counts{};
+        if (mCounts.take(std::span<std::uint32_t>(counts)))
+        {
+            pCosts->count("Light patches", counts[(std::size_t)Count::LIVE]);
+            pCosts->count("New light patches", counts[(std::size_t)Count::NEW]);
+        }
+        mCounts.ask(0, counts.size());
+        CORE_ASSERT(counts[(std::size_t)Count::LIVE] <= MOST);
     }
 
     void LightPatches::moveOrigin(Vector3 by)

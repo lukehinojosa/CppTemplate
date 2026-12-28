@@ -840,18 +840,19 @@ namespace engine
         }
         if (rays.bounces == Bounces::FINE)
         {
+            const CostPart part("Bounced light");
+            const CostPart screen("On the screen");
             uploadTo(mRays.getBounceShader(), view);
             uploadPatches(mRays.getBounceShader());
             mpPatches->bind();
-            mRays.traceBounces(hasBakedLight() ? pBakedLight->getPicture() : TextureHandle{});
+            mRays.traceBounces(hasBakedLight() ? pBakedLight->getPicture() : TextureHandle{}, mpChanges->getLit());
         }
         graphics::followRays(false);
     }
 
-    void Lighting::renderPatches(const View& view)
+    void Lighting::beginPatches(const ViewList& views)
     {
         CORE_ASSERT(!mIsCasting);
-        mHasPatches = false;
         if (!wantsPatches())
         {
             return;
@@ -862,17 +863,32 @@ namespace engine
             mpChanges = std::make_unique<Changes>();
             mpPatchScreen = std::make_unique<PatchScreen>();
         }
+        mpChanges->look(mRays.getScene().getSolids(), lights,
+                        { normalize(sun.direction), toLight(sun.color, sun.intensity), surroundings.above * ambient, surroundings.level * ambient, surroundings.below * ambient });
+        // Two eyes take turns, as patches outlast many frames. The first one can't wait for its turn when they aren't up to date.
+        const bool areTwo = views.size() > 1 && views[0].area.width == views[1].area.width && views[0].area.height == views[1].area.height;
+        mPatchEye = areTwo && mpPatches->areCurrent() ? 1 - mPatchEye : 0;
+        mPatchCentre = areTwo ? (views[0].head + views[1].head) * 0.5f : views.empty() ? Vector3{} : views[0].head; // Two players' heads aren't in one place
+        CORE_ASSERT(mPatchEye < Rays::MOST_EYES);
+    }
+
+    void Lighting::renderPatches(const View& view)
+    {
+        CORE_ASSERT(!mIsCasting);
+        mHasPatches = false;
+        if (!wantsPatches() || !CORE_ASSERT(mpPatches != nullptr))
+        {
+            return;
+        }
         const CostPart part("Bounced light");
         if (!mpPatches->begin())
         {
             return;
         }
-        const LightPatches::Sight sight = { mRays.getView(), mRays.getDepth(), mRays.getFacing() };
+        const LightPatches::Sight sight = { mRays.getView(), mRays.getDepth(), mRays.getFacing(), mPatchCentre };
         const std::size_t eye = mRays.getEye();
-        if (eye == 0) // The right eye sees nearly the same
+        if (eye == mPatchEye)
         {
-            mpChanges->look(mRays.getScene().getSolids(), lights,
-                            { normalize(sun.direction), toLight(sun.color, sun.intensity), surroundings.above * ambient, surroundings.level * ambient, surroundings.below * ambient });
             uploadTo(mpPatches->getLightShader(), view);
             const TextureHandle none{ rlGetTextureIdDefault(), 1, 1, 1, RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
             mpPatches->run(sight, hasBakedLight() ? pBakedLight->getPicture() : none, *mpChanges);

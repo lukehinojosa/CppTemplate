@@ -1,4 +1,4 @@
-// Made from patch_show.comp.hlsl by tools/build_shaders.py; edit that file instead. 5cbf5f343f6f860d
+// Made from patch_show.comp.hlsl by tools/build_shaders.py; edit that file instead. 717e3feaaa27f79a
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 void main()

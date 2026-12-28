@@ -24,10 +24,17 @@ namespace engine
             double processor = 0.0;
             double graphics = 0.0;
         };
+        // How many of something there were, such as patches of light
+        struct Tally
+        {
+            std::string name;
+            double count = 0.0;
+        };
         // As it was over the last half a second or so. The first is the whole frame, and each comes before what's inside it.
         struct Summary
         {
             std::vector<Cost> costs{};
+            std::vector<Tally> tallies{};
             bool hasGraphics = false; // Whether the card said how long the whole took
             bool hasGraphicsParts = false; // And how long each part did
             int number = 0; // Of summaries so far
@@ -45,6 +52,8 @@ namespace engine
         void endFrame();
         // The card is a few frames behind, so its times come by themselves. The parts are numbered as they were split.
         void addGraphics(double seconds, std::span<const double> parts);
+        // How many there were in a frame, which is averaged like the times. Only between beginFrame() and endFrame().
+        void count(std::string_view name, double count);
         void forget();
         // What another program measured, in place of what's here
         void show(Summary summary, History processor, History graphics);
@@ -73,6 +82,11 @@ namespace engine
             double processor = 0.0; // All of that time together
             double graphics = 0.0; // The same, without what's inside
         };
+        struct Counted
+        {
+            Tally all; // Of the frames that said
+            int frames = 0;
+        };
         struct Open
         {
             int part = NONE;
@@ -90,6 +104,7 @@ namespace engine
         static void keep(History& history, double seconds);
 
         std::vector<Part> mParts;
+        std::vector<Counted> mCounted; // Since the last summary
         std::array<Open, MOST_DEEP> mOpen{};
         std::size_t mDepth = 0;
         std::size_t mTooDeep = 0; // How many more are open than there's room for

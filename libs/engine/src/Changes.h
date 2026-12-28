@@ -18,7 +18,7 @@ namespace engine
     class Changes
     {
     public:
-        static constexpr std::size_t MOST = 16; // Places of each kind at once, the same number as in patch_light.comp.hlsl
+        static constexpr std::size_t MOST = 16; // Places of each kind at once, the same number as in patch_light.comp.hlsl and ray_blend.frag.hlsl
         static constexpr float REACH = 3.0f; // Metres around something that moved
         static constexpr float EVERYWHERE = 1e6f;
 

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <imgui.h>
@@ -26,6 +27,8 @@ namespace editor
         constexpr double LEAST_MILLISECONDS = 0.01;
         constexpr float HISTORY_HEIGHT = 90.0f;
         constexpr double MILLISECONDS = 1000.0;
+        constexpr std::string_view PATCHES = "Light patches"; // As the engine counts them
+        constexpr std::string_view NEW_PATCHES = "New light patches";
 
         [[nodiscard]] bool isWorthShowing(const FrameCosts::Cost& cost, double leastMilliseconds)
         {
@@ -57,6 +60,33 @@ namespace editor
             CORE_ASSERT(!list.isNothing());
             return list;
         }
+
+        // How much light in patches there is to work out, and how long that takes
+        Outcome writeLight(const FrameCosts::Summary& summary)
+        {
+            core::Data light = core::Data::makeGroup();
+            const auto round = [](double value) { return std::round(value * 1000.0) / 1000.0; };
+            for (const FrameCosts::Tally& tally : summary.tallies)
+            {
+                if (tally.name == PATCHES || tally.name == NEW_PATCHES)
+                {
+                    light.set(tally.name == PATCHES ? "patches" : "new", std::round(tally.count));
+                }
+            }
+            if (!light.has("patches"))
+            {
+                return Outcome::failure("the game keeps no bounced light in patches. That takes graphics.bounced_light: quick or fine, and a graphics card that can trace rays.");
+            }
+            for (const FrameCosts::Cost& cost : summary.costs)
+            {
+                if (summary.hasGraphicsParts && cost.name == "Bounced light")
+                {
+                    light.set("milliseconds", round(cost.graphics * MILLISECONDS));
+                }
+            }
+            CORE_ASSERT(light.getCount() > 0);
+            return light;
+        }
     }
 
     CostsWindow::CostsWindow() : Window("Costs", "Costs", "Where the time of each frame goes while the game plays.")
@@ -66,17 +96,17 @@ namespace editor
 
     void CostsWindow::onCommands(Commands& commands)
     {
-        const auto ask = [this](const core::Data& given) -> Outcome
+        const auto ask = [this](const core::Data& given)
         {
-            Player& player = getEditor().getPlayer();
-            if (!player.isPlaying())
-            {
-                return Outcome::failure("only a game that's playing has costs");
-            }
-            mAskedFor = ASKED_SECONDS;
             core::Data started = core::Data::makeGroup();
             started.set("least", given.get("least").getNumber(LEAST_MILLISECONDS));
-            return started;
+            return startMeasuring(std::move(started));
+        };
+        const auto askLight = [this](const core::Data& /*given*/)
+        {
+            core::Data started = core::Data::makeGroup();
+            started.set("light", true);
+            return startMeasuring(std::move(started));
         };
         commands.add({ .name = "play costs",
                        .help = "Says where the time of each of the game's frames goes: each part, then milliseconds for the processor, then for the graphics card. What's inside a part counts for it too.",
@@ -84,8 +114,25 @@ namespace editor
                        .arguments = { { "least", "leave out parts that take fewer milliseconds than this, 0.01 unless given", false, Argument::Kind::NUMBER } },
                        .finish = [this](const core::Data& started) { return finishCosts(started); },
                        .canRun = [this]() { return getEditor().getPlayer().isPlaying(); } });
+        commands.add({ .name = "play light",
+                       .help = "Says how many small patches the game's bounced light is kept in, how many of them are new each frame, and the milliseconds that light takes the graphics card.",
+                       .run = askLight,
+                       .finish = [this](const core::Data& started) { return finishCosts(started); },
+                       .canRun = [this]() { return getEditor().getPlayer().isPlaying(); } });
         CORE_ASSERT(commands.find("play costs") != nullptr);
         CORE_ASSERT(mAskedFor == 0.0f);
+    }
+
+    Outcome CostsWindow::startMeasuring(core::Data started)
+    {
+        CORE_ASSERT(started.isGroup());
+        if (!getEditor().getPlayer().isPlaying())
+        {
+            return Outcome::failure("only a game that's playing has costs");
+        }
+        mAskedFor = ASKED_SECONDS;
+        CORE_ASSERT(mAskedFor > 0.0f);
+        return started;
     }
 
     std::optional<Outcome> CostsWindow::finishCosts(const core::Data& started)
@@ -105,6 +152,10 @@ namespace editor
             return Outcome::failure("the game drew too few frames to tell");
         }
         CORE_ASSERT(!player.getCosts().getSummary().costs.empty());
+        if (started.get("light").getFlag())
+        {
+            return writeLight(player.getCosts().getSummary());
+        }
         return writeCosts(player.getCosts().getSummary(), started.get("least").getNumber());
     }
 
@@ -137,6 +188,7 @@ namespace editor
         }
         drawTop();
         drawHistory();
+        drawTallies();
         drawParts();
         CORE_ASSERT(mShown.costs.front().depth == 0);
         CORE_ASSERT(mShown.number > 0);
@@ -161,6 +213,21 @@ namespace editor
         if (!mShown.hasGraphicsParts && mShown.hasGraphics)
         {
             ImGui::TextDisabled("This build can only time the graphics card for whole frames");
+        }
+    }
+
+    void CostsWindow::drawTallies() const
+    {
+        CORE_ASSERT(!mShown.costs.empty());
+        for (std::size_t i = 0; i < mShown.tallies.size(); i++)
+        {
+            const FrameCosts::Tally& tally = mShown.tallies[i];
+            CORE_ASSERT(tally.count >= 0.0);
+            if (i % 2 == 1)
+            {
+                ImGui::SameLine(0.0f, 16.0f);
+            }
+            ImGui::TextDisabled("%s: %.0f", tally.name.c_str(), tally.count);
         }
     }
 

@@ -11,7 +11,10 @@
 #include <engine/ComputeBuffer.h>
 #include <engine/ComputeShader.h>
 #include <engine/Graphics.h>
+#include <engine/Lighting.h>
+#include <engine/Mesh.h>
 #include <engine/Storage.h>
+#include <engine/View.h>
 
 #include "shaders/card_rays.comp.h"
 #include "shaders/card_rays.frag.h"
@@ -125,6 +128,141 @@ namespace
     }
 }
 
+namespace
+{
+    // How bright a picture of the bounced light alone is
+    struct Brightness
+    {
+        float least = 1000.0f;
+        float most = 0.0f;
+        float average = 0.0f;
+    };
+
+    // Two rooms beside each other with nothing between them but a thin wall. Everything in the first one glows.
+    class Rooms
+    {
+    public:
+        static constexpr int WIDTH = 160;
+        static constexpr int HEIGHT = 90;
+        static constexpr engine::Color PAINT = { 188, 188, 188, 255 };
+        static constexpr engine::Color GLOW = { 100, 100, 100, 255 };
+
+        Rooms() : mTarget(LoadRenderTexture(WIDTH, HEIGHT))
+        {
+            const bool isReady = mLighting.init(0);
+            CORE_ASSERT(isReady && IsRenderTextureValid(mTarget));
+            mLighting.sun.intensity = 0.0f;
+            mLighting.surroundings = { {}, {}, {} };
+            mLighting.shown = engine::SurfaceView::BOUNCED_LIGHT;
+        }
+        ~Rooms()
+        {
+            mLighting.unload();
+            UnloadRenderTexture(mTarget);
+        }
+        Rooms(const Rooms&) = delete;
+        Rooms& operator=(const Rooms&) = delete;
+
+        void draw(engine::Vector3 from, engine::Vector3 towards, int frames)
+        {
+            CORE_ASSERT(frames > 0);
+            const engine::Camera3D camera = { from, towards, { 0.0f, 1.0f, 0.0f }, 80.0f, engine::Projection::PERSPECTIVE };
+            const engine::View view = engine::makeTextureView(camera, mTarget);
+            engine::ViewList views;
+            const bool isKept = views.push(view);
+            CORE_ASSERT(isKept);
+            for (int i = 0; i < frames; i++)
+            {
+                mLighting.renderRays(views, [this]() { drawWalls(); });
+                engine::beginView(view, engine::BLACK);
+                mLighting.apply(view);
+                drawWalls();
+                engine::endView(view);
+                EndDrawing(); // So that the card gets on with it
+                BeginDrawing();
+            }
+        }
+
+        Brightness measure() const
+        {
+            const Image seen = LoadImageFromTexture(mTarget.texture);
+            Brightness found;
+            for (int i = 0; i < WIDTH * HEIGHT; i++)
+            {
+                const float light = engine::toLight(GetImageColor(seen, i % WIDTH, i / WIDTH)).y;
+                found.least = std::min(found.least, light);
+                found.most = std::max(found.most, light);
+                found.average += light / (float)(WIDTH * HEIGHT);
+            }
+            UnloadImage(seen);
+            CORE_ASSERT(found.least <= found.most);
+            return found;
+        }
+
+    private:
+        static constexpr float THICK = 0.1f;
+
+        void drawBox(engine::Vector3 lowest, engine::Vector3 highest, bool isGlowing) const
+        {
+            CORE_ASSERT(lowest.x < highest.x && lowest.y < highest.y && lowest.z < highest.z);
+            const engine::Vector3 size = highest - lowest;
+            engine::Material material;
+            material.pShader = &mLighting.getShader();
+            material.color = PAINT;
+            material.surface.glow = GLOW;
+            material.surface.glowStrength = isGlowing ? 1.0f : 0.0f;
+            engine::drawMesh(mCube, engine::makeScale(size) * engine::makeTranslation(lowest + size * 0.5f), material);
+        }
+
+        // From one corner of the inside to the other
+        void drawRoom(engine::Vector3 low, engine::Vector3 high, bool isGlowing) const
+        {
+            CORE_ASSERT(low.y < high.y);
+            constexpr float T = THICK * 0.5f; // Each room has half of the wall between them
+            drawBox({ low.x - T, low.y - T, low.z - T }, { high.x + T, low.y, high.z + T }, isGlowing);
+            drawBox({ low.x - T, high.y, low.z - T }, { high.x + T, high.y + T, high.z + T }, isGlowing);
+            drawBox({ low.x - T, low.y, low.z - T }, { low.x, high.y, high.z + T }, isGlowing);
+            drawBox({ high.x, low.y, low.z - T }, { high.x + T, high.y, high.z + T }, isGlowing);
+            drawBox({ low.x, low.y, low.z - T }, { high.x, high.y, low.z }, isGlowing);
+            drawBox({ low.x, low.y, high.z }, { high.x, high.y, high.z + T }, isGlowing);
+        }
+
+        void drawWalls() const
+        {
+            CORE_ASSERT(mCube.isLoaded());
+            drawRoom({ 0.0f, 0.0f, 0.0f }, { 4.0f, 3.0f, 5.0f }, true);
+            drawRoom({ 4.0f + THICK, 0.0f, 0.0f }, { 8.0f, 3.0f, 5.0f }, false);
+        }
+
+        engine::Lighting mLighting;
+        engine::Mesh mCube = engine::Mesh::makeCube({ 1.0f, 1.0f, 1.0f });
+        RenderTexture2D mTarget;
+    };
+
+    std::string describe(const Brightness& found)
+    {
+        return std::to_string(found.average) + " on average, from " + std::to_string(found.least) + " to " + std::to_string(found.most);
+    }
+
+    void checkPatches()
+    {
+        Rooms rooms;
+        BeginDrawing();
+        rooms.draw({ 0.6f, 1.6f, 0.6f }, { 3.5f, 0.8f, 4.5f }, 200);
+        const Brightness glowing = rooms.measure();
+        // Light that goes on for ever between walls that all send on the same part of it adds up to this
+        const float expected = engine::toLight(Rooms::GLOW).y / (1.0f - engine::toLight(Rooms::PAINT).y);
+        const auto isClose = [expected](float found, float most) { return std::abs(found - expected) < expected * most; };
+        CORE_ASSERT(expected > 0.0f);
+        check(isClose(glowing.average, 0.03f) && isClose(glowing.least, 0.1f) && isClose(glowing.most, 0.1f),
+              "bounced light adds up to " + std::to_string(expected) + ": " + describe(glowing));
+        rooms.draw({ 7.5f, 1.6f, 4.4f }, { 4.1f, 0.4f, 1.0f }, 100);
+        const Brightness dark = rooms.measure();
+        check(dark.most < expected * 0.1f && dark.average < expected * 0.001f, "none comes through a thin wall: " + describe(dark));
+        EndDrawing();
+    }
+}
+
 int main(int count, char** ppArguments)
 {
     if (count < 2)
@@ -144,6 +282,7 @@ int main(int count, char** ppArguments)
         return 1;
     }
     checkRays();
+    checkPatches();
     check(core::getNumFailedAsserts() == 0, "nothing went wrong on the way");
     CloseWindow();
     getReport() += "finished\n";

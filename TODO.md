@@ -6,7 +6,6 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 Bounced light that's quick enough to leave on, kept in small patches on everything solid. Then sand and water that move, whose looks depend on it.
 
-- [ ] The patches, and a view in the editor that shows them
 - [ ] Their light on the screen, as a quick way to have bounced light
 - [ ] A finer way that follows a ray for each pixel to them, and their light from lamps and in reflections
 - [ ] The same in VR, with settings and in the editor

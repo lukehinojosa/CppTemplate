@@ -17,7 +17,7 @@ namespace editor
         engine::SurfaceView view = engine::SurfaceView::LIT;
     };
 
-    constexpr std::size_t SURFACE_PARTS = 7;
+    constexpr std::size_t SURFACE_PARTS = 9;
     const std::array<SurfacePart, SURFACE_PARTS>& getSurfaceParts();
     const SurfacePart& describe(engine::SurfaceView view);
     std::vector<std::string> nameSurfaceParts();

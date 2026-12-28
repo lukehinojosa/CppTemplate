@@ -1,0 +1,6 @@
+// Made from patch_wanted.comp.hlsl by tools/build_shaders.py; edit that file instead. 4fd072957597f71a
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+void main()
+{
+}

@@ -18,6 +18,7 @@
 #include "RayGuides.h"
 #include "RayScene.h"
 #include "core/Assert.h"
+#include "engine/ComputeShader.h"
 
 namespace engine
 {
@@ -79,26 +80,36 @@ namespace engine
         {
             return { -0.5f * lens.m14, 0.5f - 0.5f * lens.m10 };
         }
+
+        template<typename AnyShader> void tellEye(AnyShader& shader, const View& view)
+        {
+            const Matrix& seen = view.view;
+            const Matrix& lens = view.projection;
+            if (!CORE_ASSERT(shader.isLoaded()) || !CORE_ASSERT(lens.m0 != 0.0f && lens.m5 != 0.0f))
+            {
+                return;
+            }
+            const Vector3 right = { seen.m0, seen.m4, seen.m8 };
+            const Vector3 up = { seen.m1, seen.m5, seen.m9 };
+            const Vector3 ahead = { -seen.m2, -seen.m6, -seen.m10 };
+            shader.set("rayCorner", ahead + right * ((lens.m8 - 1.0f) / lens.m0) + up * ((lens.m9 - 1.0f) / lens.m5));
+            shader.set("rayAcross", right * (2.0f / lens.m0));
+            shader.set("rayAlong", up * (2.0f / lens.m5));
+            shader.set("eye", view.position);
+            const Vector2 toDepth = getToDepth(lens);
+            shader.set("depthScale", toDepth.x);
+            shader.set("depthEnd", toDepth.y);
+        }
     }
 
     void uploadEye(Shader& shader, const View& view)
     {
-        const Matrix& seen = view.view;
-        const Matrix& lens = view.projection;
-        if (!CORE_ASSERT(shader.isLoaded()) || !CORE_ASSERT(lens.m0 != 0.0f && lens.m5 != 0.0f))
-        {
-            return;
-        }
-        const Vector3 right = { seen.m0, seen.m4, seen.m8 };
-        const Vector3 up = { seen.m1, seen.m5, seen.m9 };
-        const Vector3 ahead = { -seen.m2, -seen.m6, -seen.m10 };
-        shader.set("rayCorner", ahead + right * ((lens.m8 - 1.0f) / lens.m0) + up * ((lens.m9 - 1.0f) / lens.m5));
-        shader.set("rayAcross", right * (2.0f / lens.m0));
-        shader.set("rayAlong", up * (2.0f / lens.m5));
-        shader.set("eye", view.position);
-        const Vector2 toDepth = getToDepth(lens);
-        shader.set("depthScale", toDepth.x);
-        shader.set("depthEnd", toDepth.y);
+        tellEye(shader, view);
+    }
+
+    void uploadEye(ComputeShader& shader, const View& view)
+    {
+        tellEye(shader, view);
     }
 
     Rays::Rays() : mpScene(std::make_unique<RayScene>())

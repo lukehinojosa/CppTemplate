@@ -1,0 +1,60 @@
+// Light thrown onto things by everything around them, kept in small patches on all that's solid, as LightPatches.h says.
+// This is what the lists of them hold. Needs octahedron.hlsli before it.
+
+#include "patch_counts.hlsli"
+
+#define MOST_PATCHES 65536 // The same numbers as in LightPatches.h
+#define PATCH_SIZES 6
+#define FURTHEST_PATCH 300.0
+#define MOST_TRIES 8 // Before a full part of the table is given up on
+#define MOST_WANTED 4096
+#define NO_PATCH 0xffffffff
+
+struct Patch
+{
+    float3 home; // Where it was found, which decides its place in the table
+    uint facing;
+    float3 from; // Where its rays start, which moves about on it
+    uint turned; // How it faces there on average
+    float3 own; // The light on it, as much as white would send on
+    float frames;
+    float4 shape; // How bright it is from all around, then along x, y and z
+    float3 smoothOwn; // The same two shared with its neighbours
+    uint nearSeen; // Which of its eight neighbours are in plain sight, whether that was ever checked, and which ways are clear
+    float4 smoothShape;
+};
+
+#define WAS_CHECKED 0x100
+#define FIRST_CLEAR 9 // The bit that ways start at
+#define ALL_CLEAR (0xffu << FIRST_CLEAR)
+#define PATCH_LIVES 1
+#define PATCH_IS_BEHIND 2 // Its side, see getPatchKey()
+#define NO_PICK 0xffffffff
+#define PICK_BITS 17 // For which spot on the screen it is
+
+// What's going on with one
+struct PatchMark
+{
+    uint state;
+    uint seen; // The last frame it was on the screen
+    uint asked; // The last frame that rays from one on the screen wanted it
+    uint pick; // Where on the screen its rays start this frame, and how that was picked
+};
+
+// Somewhere that a ray found none
+struct WantedPatch
+{
+    float3 position;
+    uint facing;
+};
+
+uint packWay(float3 way)
+{
+    const uint2 parts = (uint2)(saturate(toSquare(way)) * 65535.0 + 0.5);
+    return parts.x | (parts.y << 16);
+}
+
+float3 unpackWay(uint packed)
+{
+    return fromSquare(float2(packed & 0xffff, packed >> 16) / 65535.0);
+}

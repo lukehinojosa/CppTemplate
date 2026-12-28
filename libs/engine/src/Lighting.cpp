@@ -71,15 +71,19 @@
 #include <cstdint>
 #include <numeric>
 #include <span>
+#include <type_traits>
 
 #include <raylib.h>
 #include <raymath.h>
 #include <rlgl.h>
 
+#include "Changes.h"
+#include "LightPatches.h"
 #include "RayGuides.h"
 #include "RayScene.h"
 #include "RaylibResources.h"
 #include "core/Assert.h"
+#include "engine/ComputeShader.h"
 #include "engine/View.h"
 #include "engine/Wind.h"
 
@@ -236,6 +240,9 @@ namespace engine
             }
         }
     }
+
+    Lighting::Lighting() = default;
+    Lighting::~Lighting() = default;
 
     bool Lighting::init(int shadowMapSize)
     {
@@ -396,6 +403,12 @@ namespace engine
         mNooks.unload();
         mReflections.unload();
         mRays.unload();
+        if (mpPatches != nullptr)
+        {
+            mpPatches->unload();
+        }
+        mpPatches.reset();
+        mpChanges.reset();
         mPaths.unload();
         mHasRays = false;
         mLitShaders = {};
@@ -773,7 +786,7 @@ namespace engine
         }
         rlActiveTextureSlot(0);
         const bool isCleaned = view.pGuides != nullptr && view.pGuides->isReady;
-        if (!rays.hasShadows && !rays.hasBounces && !isCleaned)
+        if (!rays.hasShadows && !rays.hasBounces && !isCleaned && !wantsPatches())
         {
             mRays.forget();
             return false; // Reflections are followed while drawing
@@ -807,6 +820,7 @@ namespace engine
         graphics::followRays(true);
         mRays.findShared();
         mRays.fillGuides();
+        renderPatches(view);
         if (hasRayShadows())
         {
             pickSources(view.head); // The same for both of a headset's eyes, which share them
@@ -827,6 +841,31 @@ namespace engine
             mRays.traceBounces(hasBakedLight() ? pBakedLight->getPicture() : TextureHandle{});
         }
         graphics::followRays(false);
+    }
+
+    void Lighting::renderPatches(const View& view)
+    {
+        CORE_ASSERT(!mIsCasting);
+        if (!wantsPatches())
+        {
+            return;
+        }
+        if (mpPatches == nullptr)
+        {
+            mpPatches = std::make_unique<LightPatches>();
+            mpChanges = std::make_unique<Changes>();
+        }
+        const CostPart part("Bounced light");
+        if (!mpPatches->begin())
+        {
+            return;
+        }
+        mpChanges->look(mRays.getScene().getSolids(), lights,
+                        { normalize(sun.direction), toLight(sun.color, sun.intensity), surroundings.above * ambient, surroundings.level * ambient, surroundings.below * ambient });
+        uploadTo(mpPatches->getLightShader(), view);
+        const TextureHandle none{ rlGetTextureIdDefault(), 1, 1, 1, RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
+        mpPatches->run({ mRays.getView(), mRays.getDepth(), mRays.getFacing() }, hasBakedLight() ? pBakedLight->getPicture() : none, *mpChanges);
+        CORE_ASSERT(mpPatches->areReady());
     }
 
     void Lighting::addPaths(const View& view)
@@ -886,7 +925,7 @@ namespace engine
         }
     }
 
-    void Lighting::uploadRays(Shader& shader, bool areRaw) const
+    template<typename AnyShader> void Lighting::uploadRays(AnyShader& shader, bool areRaw) const
     {
         CORE_ASSERT(shader.isLoaded());
         CORE_ASSERT(sun.size >= 0.0f);
@@ -900,7 +939,7 @@ namespace engine
         shader.set("openAmount", ambient);
     }
 
-    void Lighting::uploadLights(Shader& shader, Vector3 eye, ShadowsFrom from) const
+    template<typename AnyShader> void Lighting::uploadLights(AnyShader& shader, Vector3 eye, ShadowsFrom from) const
     {
         const Candidates picked = pickLights(lights, eye, std::clamp(lightsAtOnce, 0, MOST_LIGHTS));
         LightValues values;
@@ -926,10 +965,13 @@ namespace engine
         shader.set("lightColor", std::span<const Vector4>(values.colors.data(), picked.size()));
         shader.set("lightAim", std::span<const Vector4>(values.aims.data(), picked.size()));
         shader.set("lightSide", std::span<const Vector4>(values.sides.data(), picked.size()));
-        mLightShadows.upload(shader);
+        if constexpr (std::is_same_v<AnyShader, Shader>)
+        {
+            mLightShadows.upload(shader);
+        }
     }
 
-    void Lighting::uploadSurroundings(Shader& shader) const
+    template<typename AnyShader> void Lighting::uploadSurroundings(AnyShader& shader) const
     {
         CORE_ASSERT(ambient >= 0.0f);
         CORE_ASSERT(shader.isLoaded());
@@ -962,6 +1004,11 @@ namespace engine
         blockers.move(by * -1.0f);
         mist.moveOrigin(by);
         mRays.moveOrigin(by);
+        if (mpPatches != nullptr)
+        {
+            mpPatches->moveOrigin(by);
+            mpChanges->moveOrigin(by);
+        }
         mVirtual.moveOrigin(by);
         mReflections.moveOrigin(by);
     }
@@ -995,6 +1042,16 @@ namespace engine
     }
 
     void Lighting::uploadTo(Shader& shader, const View& view) const
+    {
+        tell(shader, view);
+    }
+
+    void Lighting::uploadTo(ComputeShader& shader, const View& view) const
+    {
+        tell(shader, view);
+    }
+
+    template<typename AnyShader> void Lighting::tell(AnyShader& shader, const View& view) const
     {
         if (!CORE_ASSERT(shader.isLoaded()) || !CORE_ASSERT(length(sun.direction) > 0.0f))
         {
@@ -1052,6 +1109,10 @@ namespace engine
                 continue;
             }
             pShader->set("shownPart", (int)shown);
+            if (isShowingPart() && mpPatches != nullptr)
+            {
+                mpPatches->upload(*pShader);
+            }
             uploadTo(*pShader, view);
             uploadShadows(*pShader);
             mRays.upload(*pShader, view);
@@ -1259,7 +1320,11 @@ namespace engine
             applyTo(mLitShaders, view);
         }
         bindShadows();
-        graphics::followRays(mHasRays && rays.isAny());
+        graphics::followRays(mHasRays && (rays.isAny() || wantsPatches()));
+        if (wantsPatches() && mpPatches != nullptr)
+        {
+            mpPatches->bind();
+        }
         mRays.bind(RAY_MAP_SLOT, view);
         mNooks.bind(NOOK_MAP_SLOT);
         mReflections.bind(REFLECTION_MAP_SLOT);

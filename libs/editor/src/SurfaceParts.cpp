@@ -19,6 +19,8 @@ namespace editor
             { "metalness", "Metalness", "White is metal", SurfaceView::METALNESS },
             { "sun_shadows", "Sun's Shadow Pages", "A shade for each page. Grey is in its own shade, or has none.", SurfaceView::SUN_SHADOWS },
             { "lamp_shadows", "Lamps' Shadow Pages", "Of the brightest lamp there. Grey has none.", SurfaceView::LAMP_SHADOWS },
+            { "patches", "Light Patches", "Bounced light is kept in these. Grey has none, as does everything without ray tracing.", SurfaceView::PATCHES },
+            { "bounced_light", "Bounced Light", "What patches know of it, as if everything were white", SurfaceView::BOUNCED_LIGHT },
         } };
         return PARTS;
     }

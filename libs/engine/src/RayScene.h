@@ -19,6 +19,7 @@ namespace engine
         // The same numbers as in rays.hlsli
         static constexpr std::uint32_t IS_BAKED = 1;
         static constexpr std::uint32_t IS_LAMP = 2;
+        static constexpr std::uint32_t IS_RESTLESS = 4; // It sways or bends all the time. Only Changes makes something of it.
         static constexpr std::uint8_t CASTS_SHADOWS = 1; // Lamps don't, as their light would never get out of them
         static constexpr std::uint8_t CASTS_NONE = 2;
 
@@ -34,6 +35,7 @@ namespace engine
         void addGround(Terrain& terrain, const ::Mesh& mesh, const Lighting& lighting, Color color) override;
 
         [[nodiscard]] bool isEmpty() const { return mSolids.empty(); }
+        std::span<const graphics::RaySolid> getSolids() const { return mSolids; }
         // Differs once anything in it has changed
         [[nodiscard]] std::uint64_t getHash() const { return mHash; }
 
@@ -52,7 +54,7 @@ namespace engine
         [[nodiscard]] Bent& findBent(const ::Mesh& mesh);
         void makeBent(const ::Mesh& mesh, Bent& bent);
         static void freeBent(const Bent& bent);
-        void addShape(unsigned int shape, const Matrix& local, Color color, const TextureHandle& picture, const Surface& surface);
+        void addShape(unsigned int shape, const Matrix& local, Color color, const TextureHandle& picture, const Surface& surface, bool isRestless = false);
         void mixIn(std::span<const float> values);
 
         std::vector<graphics::RaySolid> mSolids;

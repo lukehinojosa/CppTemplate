@@ -1,4 +1,4 @@
-// Made from lit_plain_mist_rooms_painted.frag.hlsl by tools/build_shaders.py; edit that file instead. ae9126d0b3adb49a
+// Made from lit_plain_mist_rooms_painted.frag.hlsl by tools/build_shaders.py; edit that file instead. 02871d120eae9ff8
 vec3 _233;
 
 uniform vec4 colDiffuse;

@@ -1250,6 +1250,7 @@ The layers button in the Scene window's bar shows one thing alone in place of li
 - **Normals** colours each surface by the way it faces, so one that's inside out or a normal map that's upside down stands out.
 - **Colors**, **Roughness** and **Metalness** show just that, without any light.
 - **Sun's Shadow Pages** and **Lamps' Shadow Pages** colour how sharp the shadow maps are at each place, with a shade for each page. They need our own Vulkan renderer. Only lamps that cast shadows have pages.
+- **Light Patches** and **Bounced Light** show the light that things throw onto each other, which is kept in small patches on everything solid. The first has a shade for each patch and a colour for each size, and the second is their light alone, as if everything were white. They need a graphics card that can trace rays. Only these two views use the patches so far, and nothing works them out while neither is shown.
 
 Sky, particles and mist are left out meanwhile. It goes back to light when the editor opens again.
 

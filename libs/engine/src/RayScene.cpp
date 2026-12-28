@@ -80,7 +80,7 @@ namespace engine
         }
     }
 
-    void RayScene::addShape(unsigned int shape, const Matrix& local, Color color, const TextureHandle& picture, const Surface& surface)
+    void RayScene::addShape(unsigned int shape, const Matrix& local, Color color, const TextureHandle& picture, const Surface& surface, bool isRestless)
     {
         if (shape == 0)
         {
@@ -90,7 +90,7 @@ namespace engine
         graphics::RaySolid solid;
         solid.shape = shape;
         solid.place = { place.m0, place.m4, place.m8, place.m12, place.m1, place.m5, place.m9, place.m13, place.m2, place.m6, place.m10, place.m14 };
-        solid.marks = (surface.hasBakedLight ? IS_BAKED : 0) | (surface.isLamp ? IS_LAMP : 0);
+        solid.marks = (surface.hasBakedLight ? IS_BAKED : 0) | (surface.isLamp ? IS_LAMP : 0) | (isRestless ? IS_RESTLESS : 0);
         solid.groups = surface.isLamp ? CASTS_NONE : CASTS_SHADOWS;
         solid.hasHoles = surface.cutout > 0.0f;
         const unsigned int plain = rlGetTextureIdDefault();
@@ -142,7 +142,7 @@ namespace engine
         const Vector3 moved = { toWorld.m12, toWorld.m13, toWorld.m14 };
         for (const InstancedMesh::Copy& copy : copies)
         {
-            addShape(shape, isSwaying ? pWind->lean(copy.transform, top, surface.sway, moved) : copy.transform, copy.color, {}, surface);
+            addShape(shape, isSwaying ? pWind->lean(copy.transform, top, surface.sway, moved) : copy.transform, copy.color, {}, surface, isSwaying);
         }
     }
 
@@ -236,6 +236,6 @@ namespace engine
         }
         bent.isUsed = true;
         mixIn(std::span<const float>(&mPlaces[0].x, 3));
-        addShape(bent.shape, place, color, picture, surface);
+        addShape(bent.shape, place, color, picture, surface, true);
     }
 }

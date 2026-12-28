@@ -13,7 +13,7 @@ TEST_CASE("the Scene window shows one part of what surfaces are like")
     tester.giveSettings();
     REQUIRE(tester.editor.getScene().make("assets/editor_test_yard.scene").isOk());
     CHECK(tester.ask("view show").get("what").getText() == "light");
-    for (const char* pWhat : { "normals", "colors", "roughness", "metalness", "sun_shadows", "lamp_shadows" })
+    for (const char* pWhat : { "normals", "colors", "roughness", "metalness", "sun_shadows", "lamp_shadows", "patches", "bounced_light" })
     {
         const Data shown = tester.ask("view show", { { "what", pWhat } });
         CHECK(shown.get("what").getText() == pWhat);
@@ -22,7 +22,7 @@ TEST_CASE("the Scene window shows one part of what surfaces are like")
         tester.frame(2);
     }
     CHECK(!tester.tryTo("view show", { { "what", "smells" } }).isOk());
-    CHECK(tester.ask("view get").get("show").getText() == "lamp_shadows");
+    CHECK(tester.ask("view get").get("show").getText() == "bounced_light");
     CHECK(tester.ask("view show", { { "what", "light" } }).get("what").getText() == "light");
 }
 

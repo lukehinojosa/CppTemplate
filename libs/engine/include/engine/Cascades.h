@@ -16,7 +16,7 @@ namespace engine
 
         struct Area
         {
-            Camera3D camera; // Looking along the sunlight at its middle
+            Camera3D camera{}; // Looking along the sunlight at its middle
             float extent = 0.0f; // Half its width
             Vector4 fromFirst{}; // How much narrower things look in it than in the first one, then how far over they are
         };

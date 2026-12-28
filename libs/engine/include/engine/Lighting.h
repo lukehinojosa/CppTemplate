@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -38,6 +39,9 @@ namespace engine
         std::optional<LightCube> sides = std::nullopt; // How much arrives from each side, where it isn't the same all the way round
     };
 
+    class Changes;
+    class ComputeShader;
+    class LightPatches;
     class Wind;
 
     // How clouds shade the ground, which Sky::light() works out when it has some
@@ -71,7 +75,9 @@ namespace engine
         ROUGHNESS,
         METALNESS,
         SUN_SHADOWS,
-        LAMP_SHADOWS // Of the lamp that shines on it the most
+        LAMP_SHADOWS, // Of the lamp that shines on it the most
+        PATCHES, // That light thrown from one thing onto another is kept in, see renderRays(). Smaller ones are bluer.
+        BOUNCED_LIGHT // That light alone, as if everything were white
     };
 
     // Lights surfaces the way real ones behave, from a sun with a shadow map, the surroundings, and up to MOST_LIGHTS
@@ -81,6 +87,11 @@ namespace engine
     {
     public:
         static constexpr int MOST_LIGHTS = 32; // At once. With more, the ones that matter least from where the eye is are left out.
+
+        Lighting();
+        ~Lighting();
+        Lighting(const Lighting&) = delete;
+        Lighting& operator=(const Lighting&) = delete;
 
         SunLight sun;
         std::vector<Light> lights;
@@ -304,7 +315,7 @@ namespace engine
         void renderRays(const ViewList& views, DrawFn drawSolids)
         {
             std::for_each(views.begin(), views.end(), [this](const View& view) { askForGuides(view); });
-            if (!rays.isAny())
+            if (!rays.isAny() && !wantsPatches())
             {
                 mRays.rest();
                 return;
@@ -363,6 +374,8 @@ namespace engine
         // Uploads the same lights and eye position to another shader that names its uniforms as lit.frag does,
         // for materials of its own; shadows stay with the built-in shader
         void uploadTo(Shader& shader, const View& view) const;
+        // The same for a compute shader with light_values.hlsli in it
+        void uploadTo(ComputeShader& shader, const View& view) const;
 
     private:
         template<class DrawFn>
@@ -436,6 +449,9 @@ namespace engine
         void applyTo(Shaders& shaders, const View& view) const;
         void createShadowMap(int size, int count);
         void unloadShadowMap();
+        // Only for showing them so far
+        [[nodiscard]] bool wantsPatches() const { return !mIsPlain && (shown == SurfaceView::PATCHES || shown == SurfaceView::BOUNCED_LIGHT); }
+        void renderPatches(const View& view);
         [[nodiscard]] bool hasRayShadows() const { return rays.hasShadows && shadowsEnabled && mHasRays; }
         // Mist needs the maps even so
         [[nodiscard]] bool hasShadowMaps() const { return shadowsEnabled && (!hasRayShadows() || mist.isWanted(fog)); }
@@ -449,14 +465,15 @@ namespace engine
         // Which of the lights that are picked get their shadows from rays that are smoothed, by what's most important
         void pickSources(Vector3 eye);
         void askForGuides(const View& view) const;
-        void uploadRays(Shader& shader, bool areRaw) const;
+        template<typename AnyShader> void tell(AnyShader& shader, const View& view) const;
+        template<typename AnyShader> void uploadRays(AnyShader& shader, bool areRaw) const;
         enum class ShadowsFrom
         {
             RAYS, // Where they're followed
             MAPS
         };
-        void uploadLights(Shader& shader, Vector3 eye, ShadowsFrom from = ShadowsFrom::RAYS) const;
-        void uploadSurroundings(Shader& shader) const;
+        template<typename AnyShader> void uploadLights(AnyShader& shader, Vector3 eye, ShadowsFrom from = ShadowsFrom::RAYS) const;
+        template<typename AnyShader> void uploadSurroundings(AnyShader& shader) const;
         void uploadWind(Shader& shader) const;
         [[nodiscard]] bool hasBakedLight() const { return pBakedLight != nullptr && pBakedLight->isLoaded(); }
         // The shadows, which only our own shaders have
@@ -492,6 +509,8 @@ namespace engine
         Nooks mNooks;
         Reflections mReflections;
         Rays mRays;
+        std::unique_ptr<LightPatches> mpPatches; // Once they're wanted
+        std::unique_ptr<Changes> mpChanges; // For those
         Paths mPaths;
         std::array<int, Rays::MOST_SOURCES> mSources{}; // Numbers in lights, with -1 for the sun and -2 for none
         float mKeptExposure = 1.0f; // While reflections are drawn

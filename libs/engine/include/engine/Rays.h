@@ -12,6 +12,7 @@
 
 namespace engine
 {
+    class ComputeShader;
     class RayScene;
     struct RayGuides;
 
@@ -51,6 +52,10 @@ namespace engine
         // The left eye, or the only one, is 0 and comes first. What's traced after that is for the same eye.
         [[nodiscard]] bool beginSolids(const View& view, std::span<Shader* const> shaders, std::size_t eye = 0);
         void endSolids();
+        // What's on the screen for that eye, with how far off it all is and which way it faces
+        const View& getView() const { return mEyes[mEye].view; }
+        const TextureHandle& getDepth() const { return mEyes[mEye].solids[mEyes[mEye].now].depth; }
+        const TextureHandle& getFacing() const { return mEyes[mEye].solids[mEyes[mEye].now].texture; }
         // Finds what a right eye can take from the left one. Comes next, once rays can be followed.
         void findShared();
 
@@ -132,4 +137,5 @@ namespace engine
 
     // Tells a shader with eye_values.hlsli in it where the picture is seen from
     void uploadEye(Shader& shader, const View& view);
+    void uploadEye(ComputeShader& shader, const View& view);
 }

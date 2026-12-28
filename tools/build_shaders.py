@@ -423,7 +423,8 @@ def tidy_compute(glsl, reflected):
     """Buffers are found by their names, and each gets a number of its own, as OpenGL has one row of them."""
     glsl = tidy(re.sub(r"^precision .*\n", "", glsl, flags=re.M), "comp")
     for place, given in enumerate(sorted(reflected.get("ssbos", []), key=lambda given: (given["set"], given["binding"]))):
-        found = re.compile(r"layout\(binding = \d+, std430\)([ \w]*) buffer \w+(\n\{[^}]*\} " + given["name"] + ";)")
+        # The second of two alike gets a number after its name
+        found = re.compile(r"layout\(binding = \d+, std430\)([ \w]*) buffer \w+(\n\{[^}]*\} " + given["name"] + r"(?:_\d+)?;)")
         glsl, count = found.subn(rf"layout(binding = {place}, std430)\1 buffer {given['name']}Block\2", glsl)
         if count != 1:
             sys.exit(f"The buffer {given['name']} got lost")

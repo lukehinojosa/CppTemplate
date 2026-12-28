@@ -107,6 +107,8 @@ cbuffer Uniforms : register(b0, space3)
     int capsuleCount; // Of bodies
 #ifdef IS_SHOWN
     int shownPart; // See shown.hlsli
+    float3 shownPad;
+#include "patch_values.hlsli"
 #endif
 #ifdef READS_PAGES
 #include "page_values.hlsli"

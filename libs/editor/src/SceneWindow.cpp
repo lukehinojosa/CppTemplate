@@ -402,7 +402,7 @@ namespace editor
         }
         const SurfacePart& part = describe(mPart);
         const std::string text = std::string(part.pLabel) + "\n" + part.pHelp;
-        const bool hasLevels = mPart == engine::SurfaceView::SUN_SHADOWS || mPart == engine::SurfaceView::LAMP_SHADOWS;
+        const bool hasLevels = mPart == engine::SurfaceView::SUN_SHADOWS || mPart == engine::SurfaceView::LAMP_SHADOWS || mPart == engine::SurfaceView::PATCHES;
         const float line = ImGui::GetTextLineHeight();
         const ImVec2 words = ImGui::CalcTextSize(text.c_str());
         const float height = words.y + (hasLevels ? line + 4.0f : 0.0f) + PAD * 2.0f;

@@ -1,0 +1,230 @@
+// Made from patch_table.comp.hlsl by tools/build_shaders.py; edit that file instead. 5384386c88bf24ff
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct Patch
+{
+    vec3 home;
+    uint facing;
+    vec3 from;
+    uint turned;
+    vec3 own;
+    float frames;
+    vec4 shape;
+    vec3 smoothOwn;
+    uint nearSeen;
+    vec4 smoothShape;
+};
+
+struct PatchMark
+{
+    uint state;
+    uint seen;
+    uint asked;
+    uint pick;
+};
+
+struct WantedPatch
+{
+    vec3 position;
+    uint facing;
+};
+
+bool _95;
+
+layout(binding = 0, std430) buffer patchTableBlock
+{
+    uvec2 _m0[];
+} patchTable;
+
+layout(binding = 1, std430) buffer patchesBlock
+{
+    Patch _m0[];
+} patches;
+
+layout(binding = 2, std430) buffer marksBlock
+{
+    PatchMark _m0[];
+} marks;
+
+layout(binding = 3, std430) buffer numbersBlock
+{
+    uvec2 _m0[];
+} numbers_1;
+
+layout(binding = 4, std430) buffer countsBlock
+{
+    uint _m0[];
+} counts;
+
+layout(binding = 5, std430) buffer wantedBlock
+{
+    WantedPatch _m0[];
+} wanted;
+
+uniform vec3 patchCentre;
+uniform float patchCell;
+uniform vec3 patchMoved;
+uniform int patchFrame;
+
+void main()
+{
+    do
+    {
+        if (gl_GlobalInvocationID.x >= 65536u)
+        {
+            break;
+        }
+        if (gl_GlobalInvocationID.x < 4096u)
+        {
+            wanted._m0[gl_GlobalInvocationID.x].position -= patchMoved;
+        }
+        if ((marks._m0[gl_GlobalInvocationID.x].state & 1u) != 0u)
+        {
+            vec3 _129 = patches._m0[gl_GlobalInvocationID.x].home;
+            vec3 _132 = _129 - patchMoved;
+            uint _135 = uint(patchFrame);
+            bool _147;
+            if ((_135 - marks._m0[gl_GlobalInvocationID.x].seen) > uint((counts._m0[4u] > 49152u) ? 60 : 1800))
+            {
+                _147 = (_135 - marks._m0[gl_GlobalInvocationID.x].asked) <= 120u;
+            }
+            else
+            {
+                _147 = true;
+            }
+            bool _154;
+            if (_147)
+            {
+                _154 = distance(_132, patchCentre) < 300.0;
+            }
+            else
+            {
+                _154 = false;
+            }
+            bool _375;
+            if (_154)
+            {
+                bool _374;
+                do
+                {
+                    vec2 _172 = ((vec2(float(patches._m0[gl_GlobalInvocationID.x].facing & 65535u), float(patches._m0[gl_GlobalInvocationID.x].facing >> 16u)) * vec2(1.525902189314365386962890625e-05)) * 2.0) - vec2(1.0);
+                    float _173 = _172.x;
+                    vec2 _184;
+                    if (abs(_173) > 1.0)
+                    {
+                        _184 = vec2(((_173 < 0.0) ? (-2.0) : 2.0) - _173, -_172.y);
+                    }
+                    else
+                    {
+                        _184 = _172;
+                    }
+                    vec2 _196;
+                    if (abs(_184.y) > 1.0)
+                    {
+                        _196 = vec2(-_184.x, ((_184.y < 0.0) ? (-2.0) : 2.0) - _184.y);
+                    }
+                    else
+                    {
+                        _196 = _184;
+                    }
+                    float _202 = (1.0 - abs(_196.x)) - abs(_196.y);
+                    vec3 _203 = vec3(_196.x, _202, _196.y);
+                    vec3 _217;
+                    if (_202 < 0.0)
+                    {
+                        vec2 _215 = (vec2(1.0) - abs(_196.yx)) * vec2((_196.x < 0.0) ? (-1.0) : 1.0, (_196.y < 0.0) ? (-1.0) : 1.0);
+                        _217 = vec3(_215.x, _203.y, _215.y);
+                    }
+                    else
+                    {
+                        _217 = _203;
+                    }
+                    vec3 _218 = normalize(_217);
+                    uint _228 = uint(clamp(int(floor(log2(max(distance(_132, patchCentre) * 0.125, 1.0)))), 0, 5));
+                    float _233 = patchCell * exp2(float(_228));
+                    uvec3 _242 = uvec3(ivec3(floor(((_132 + vec3(0.013700000010430812835693359375)) + (_218 * (0.300000011920928955078125 * _233))) / vec3(_233))));
+                    uvec3 _246 = uvec3(roundEven(_218 * 1.309999942779541015625) + vec3(1.0));
+                    uint _257 = (((_228 | (_246.x << 3u)) | (_246.y << 5u)) | (_246.z << 7u)) | (uint(int((marks._m0[gl_GlobalInvocationID.x].state & 2u) != 0u)) << 9u);
+                    uint _258 = _242.x;
+                    uint _259 = _242.y;
+                    uint _260 = _242.z;
+                    uint _262 = (_257 * 747796405u) + 2891336453u;
+                    uint _268 = ((_262 >> (((_262 >> 28u) + 4u) & 31u)) ^ _262) * 277803737u;
+                    uint _273 = ((_260 + ((_268 >> 22u) ^ _268)) * 747796405u) + 2891336453u;
+                    uint _279 = ((_273 >> (((_273 >> 28u) + 4u) & 31u)) ^ _273) * 277803737u;
+                    uint _284 = ((_259 + ((_279 >> 22u) ^ _279)) * 747796405u) + 2891336453u;
+                    uint _290 = ((_284 >> (((_284 >> 28u) + 4u) & 31u)) ^ _284) * 277803737u;
+                    uint _295 = ((_258 + ((_290 >> 22u) ^ _290)) * 747796405u) + 2891336453u;
+                    uint _301 = ((_295 >> (((_295 >> 28u) + 4u) & 31u)) ^ _295) * 277803737u;
+                    uint _303 = (_301 >> 22u) ^ _301;
+                    uint _307 = ((_260 ^ 1540483477u) * 747796405u) + 2891336453u;
+                    uint _313 = ((_307 >> (((_307 >> 28u) + 4u) & 31u)) ^ _307) * 277803737u;
+                    uint _320 = ((_259 ^ 374761393u) * 747796405u) + 2891336453u;
+                    uint _326 = ((_320 >> (((_320 >> 28u) + 4u) & 31u)) ^ _320) * 277803737u;
+                    uint _331 = (((_258 * 668265263u) + ((_326 >> 22u) ^ _326)) * 747796405u) + 2891336453u;
+                    uint _337 = ((_331 >> (((_331 >> 28u) + 4u) & 31u)) ^ _331) * 277803737u;
+                    uint _342 = ((((_257 + 2654435769u) + ((_313 >> 22u) ^ _313)) + ((_337 >> 22u) ^ _337)) * 747796405u) + 2891336453u;
+                    uint _348 = ((_342 >> (((_342 >> 28u) + 4u) & 31u)) ^ _342) * 277803737u;
+                    uint _351 = max(((_348 >> 22u) ^ _348), 1u);
+                    bool _371;
+                    bool _372;
+                    uint _353 = 0u;
+                    for (;;)
+                    {
+                        if (_353 < 8u)
+                        {
+                            uint _360 = (_303 + _353) % 262144u;
+                            uint _362 = atomicCompSwap(patchTable._m0[_360].x, 0u, _351);
+                            if (_362 == 0u)
+                            {
+                                patchTable._m0[_360].y = gl_GlobalInvocationID.x + 1u;
+                                _371 = true;
+                                _372 = true;
+                                break;
+                            }
+                            if (_362 == _351)
+                            {
+                                _371 = false;
+                                _372 = true;
+                                break;
+                            }
+                            _353++;
+                            continue;
+                        }
+                        else
+                        {
+                            _371 = _95;
+                            _372 = false;
+                            break;
+                        }
+                    }
+                    if (_372)
+                    {
+                        _374 = _371;
+                        break;
+                    }
+                    _374 = false;
+                    break;
+                } while(false);
+                _375 = _374;
+            }
+            else
+            {
+                _375 = false;
+            }
+            if (_375)
+            {
+                patches._m0[gl_GlobalInvocationID.x].home = _132;
+                patches._m0[gl_GlobalInvocationID.x].from -= patchMoved;
+                marks._m0[gl_GlobalInvocationID.x].pick = 4294967295u;
+                uint _383 = atomicAdd(counts._m0[2u], 1u);
+                numbers_1._m0[_383].y = gl_GlobalInvocationID.x;
+                break;
+            }
+            marks._m0[gl_GlobalInvocationID.x].state = 0u;
+        }
+        uint _387 = atomicAdd(counts._m0[0u], 1u);
+        numbers_1._m0[_387].x = gl_GlobalInvocationID.x;
+        break;
+    } while(false);
+}

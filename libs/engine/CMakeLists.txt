@@ -139,6 +139,8 @@ add_library(engine STATIC
     src/Paths.cpp
     src/Rays.cpp
     src/RayScene.cpp
+    src/Changes.cpp
+    src/LightPatches.cpp
     src/TerrainPatches.cpp
     src/Texture.cpp
     src/Touch.cpp

@@ -82,16 +82,31 @@ namespace engine
             std::vector<GroundCorner> mCorners;
         };
 
+        // Between a point and those around it, as crests would zigzag from one point to the next and so would their shadows
+        float findSmooth(const LooseSand::Heights& heights, const LooseSand::Heights& ground, GroundPoint in)
+        {
+            float over = 0.0f;
+            CORE_ASSERT(in.x >= 0 && in.z >= 0);
+            for (int i = 0; i < 9; i++)
+            {
+                const std::size_t at = findPlace(in.x + i % 3 - 1, in.z + i / 3 - 1);
+                over += (heights[at] - ground[at]) * (i % 3 == 1 ? 2.0f : 1.0f) * (i / 3 == 1 ? 2.0f : 1.0f) / 16.0f;
+            }
+            return ground[findPlace(in.x, in.z)] + over;
+        }
+
         // The ground's own, tilted by as much as the sand differs from it
         Vector3 tilt(Vector3 normal, const LooseSand::Heights& heights, const LooseSand::Heights& ground, GroundPoint in, int every, float cell)
         {
             const auto findOver = [&heights, &ground](int x, int z) { return heights[findPlace(x, z)] - ground[findPlace(x, z)]; };
+            const auto findAcross = [&findOver, in](int x) { return (findOver(x, in.z - 1) + findOver(x, in.z) * 2.0f + findOver(x, in.z + 1)) * 0.25f; };
+            const auto findDown = [&findOver, in](int z) { return (findOver(in.x - 1, z) + findOver(in.x, z) * 2.0f + findOver(in.x + 1, z)) * 0.25f; };
             const int left = std::max(in.x - every, -1);
             const int right = std::min(in.x + every, LooseSand::AROUND - 2);
             const int up = std::max(in.z - every, -1);
             const int down = std::min(in.z + every, LooseSand::AROUND - 2);
-            const float alongX = (findOver(right, in.z) - findOver(left, in.z)) / ((float)(right - left) * cell);
-            const float alongZ = (findOver(in.x, down) - findOver(in.x, up)) / ((float)(down - up) * cell);
+            const float alongX = (findAcross(right) - findAcross(left)) / ((float)(right - left) * cell);
+            const float alongZ = (findDown(down) - findDown(up)) / ((float)(down - up) * cell);
             const Vector3 tilted = { normal.x - alongX * normal.y, normal.y, normal.z - alongZ * normal.y };
             CORE_ASSERT(length(tilted) > 0.0f);
             return tilted * (length(normal) / length(tilted));
@@ -159,7 +174,7 @@ namespace engine
             const GroundPoint in = { i % across * every, i / across * every };
             GroundCorner corner = corners.find(in.x, in.z);
             corner.normal = tilt(corner.normal, heights, bed, in, every, cell);
-            const Vector3 position = { (float)(first.x + in.x) * cell, heights[findPlace(in.x, in.z)], (float)(first.z + in.z) * cell };
+            const Vector3 position = { (float)(first.x + in.x) * cell, findSmooth(heights, bed, in), (float)(first.z + in.z) * cell };
             addCorner(data, corner, position, sand.getDamp({ first.x + in.x, first.z + in.z }));
         }
         for (int i = 0; i < (across - 1) * (across - 1); i++)

@@ -17,6 +17,8 @@ namespace engine
         constexpr std::int32_t ROOM = 6000; // Units that have to be free under something for sand to be pushed there
         constexpr std::int32_t NOTICED = 200; // Units that what's over it moves before sand beside it may slide again
         constexpr std::int32_t UNNOTICED = 100; // Units that something may be too deep without pushing, or a heap of things never rests
+        constexpr std::int32_t PART = 1200; // Units of pushed sand that come down in one place
+        constexpr int MOST_PARTS = 8;
         constexpr int FURTHEST_PUSH = 160; // Points
 
         int divideDown(int number, int by)
@@ -230,7 +232,11 @@ namespace engine
         {
             return 0.0f;
         }
-        const Grain& grain = mTiles[(std::size_t)slot].pTile->grains[findIn(point)];
+        return findDamp(mTiles[(std::size_t)slot].pTile->grains[findIn(point)]);
+    }
+
+    float LooseSand::findDamp(const Grain& grain)
+    {
         CORE_ASSERT(grain.damp <= ALL_DAMP);
         return grain.loose > THIN_LAYER ? (float)grain.damp / (float)ALL_DAMP : 1.0f;
     }
@@ -457,8 +463,7 @@ namespace engine
 
     float LooseSand::pushOut(GroundPoint point, Vector2 way, float thrown)
     {
-        constexpr int PARTS = 6; // That thrown sand comes down in
-        constexpr float SPREADS = 0.7f; // Radians to each side
+        constexpr float SPREADS = 0.9f; // Radians to each side
         const std::int32_t over = readHeight(point) - readCover(point);
         if (over <= UNNOTICED || !isLoose(point))
         {
@@ -466,13 +471,12 @@ namespace engine
         }
         const float length = std::hypot(way.x, way.y);
         const Vector2 along = length > 0.001f ? way / length : Vector2{ 1.0f, 0.0f };
-        const auto findTo = [point](Vector2 to, float far) { return GroundPoint{ point.x + (int)std::lround(to.x * far), point.z + (int)std::lround(to.y * far) }; };
         int far = 1;
-        while (far < FURTHEST_PUSH && !hasRoom(findTo(along, (float)far))) // Bounded: goes on by one each time
+        while (far < FURTHEST_PUSH && !hasRoom(goTo(point, along, (float)far))) // Bounded: goes on by one each time
         {
             far++;
         }
-        const GroundPoint nearest = findTo(along, (float)far);
+        const GroundPoint nearest = goTo(point, along, (float)far);
         if (!hasRoom(nearest))
         {
             return 0.0f;
@@ -481,22 +485,51 @@ namespace engine
         load.damp = load.damp * BROKEN_UP / 100;
         loosenAround(point);
         const float flies = std::max(thrown, 0.0f) / mCell;
-        const int parts = flies >= 1.0f ? PARTS : 1;
+        const int parts = std::clamp(load.amount / PART, flies >= 1.0f ? 4 : 1, MOST_PARTS);
         for (int i = 0; i < parts; i++)
         {
-            const std::uint32_t mixed = (((std::uint32_t)point.x * 73856093u) ^ ((std::uint32_t)point.z * 19349663u) ^ (std::uint32_t)(over * PARTS + i)) * 2654435761u;
+            const std::uint32_t mixed = (((std::uint32_t)point.x * 73856093u) ^ ((std::uint32_t)point.z * 19349663u) ^ (std::uint32_t)(over * MOST_PARTS + i)) * 2654435761u;
             const float turn = ((float)(mixed >> 24u) / 128.0f - 1.0f) * SPREADS;
             const Vector2 to = { along.x * std::cos(turn) - along.y * std::sin(turn), along.x * std::sin(turn) + along.y * std::cos(turn) };
             const float share = (float)((mixed >> 8u) & 65535u) / 65536.0f;
-            const GroundPoint further = findTo(to, (float)far + flies * share * share); // Most of it comes down close by
+            const GroundPoint lands = findLowest(goTo(nearest, to, flies * share * share), to); // Most of it comes down close by
             const std::int32_t amount = i + 1 < parts ? load.amount / parts : load.amount - load.amount / parts * (parts - 1);
-            spread(parts > 1 && hasRoom(further) ? further : nearest, { amount, load.damp });
+            spread(hasRoom(lands) ? lands : nearest, { amount, load.damp });
         }
         mVersion++;
         const double went = (double)load.amount * UNIT * (double)mCell * (double)mCell;
         mMoved += went;
         CORE_ASSERT(went >= 0.0);
         return (float)went;
+    }
+
+    GroundPoint LooseSand::goTo(GroundPoint from, Vector2 way, float far)
+    {
+        CORE_ASSERT(std::isfinite(far));
+        return { from.x + (int)std::lround(way.x * far), from.z + (int)std::lround(way.y * far) };
+    }
+
+    // Where the next of a heap would come to rest, rather than on top of it
+    GroundPoint LooseSand::findLowest(GroundPoint from, Vector2 way) const
+    {
+        constexpr float SLOPE = 0.5f; // Of a heap that's still being pushed
+        constexpr float FURTHEST = 0.9f; // Metres
+        const float rises = SLOPE * mCell / (float)UNIT;
+        GroundPoint lowest = from;
+        float least = hasRoom(from) ? (float)readHeight(from) : (float)OPEN;
+        CORE_ASSERT(rises > 0.0f);
+        for (int away = 1; (float)away * mCell < FURTHEST; away += (away + 6) / 4)
+        {
+            const float far = (float)away;
+            const GroundPoint point = goTo(from, way, far);
+            const float height = (float)readHeight(point) + far * rises;
+            if (height < least && hasRoom(point))
+            {
+                least = height;
+                lowest = point;
+            }
+        }
+        return lowest;
     }
 
     float LooseSand::dig(GroundPoint point, float depth)

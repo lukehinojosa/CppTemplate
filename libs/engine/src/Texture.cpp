@@ -342,6 +342,16 @@ namespace engine
         UpdateTexture(mHandle, pixels.data());
     }
 
+    void Texture::updatePart(int x, int y, int width, int height, std::span<const Color> pixels)
+    {
+        const bool isIn = x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= mHandle.width && y + height <= mHandle.height;
+        if (!CORE_ASSERT(isIn) || !CORE_ASSERT(mHandle.format == PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 && pixels.size() == (std::size_t)width * (std::size_t)height))
+        {
+            return;
+        }
+        UpdateTextureRec(mHandle, { (float)x, (float)y, (float)width, (float)height }, pixels.data());
+    }
+
     void Texture::setSmoothing(Smoothing smoothing)
     {
         if (!CORE_ASSERT(isLoaded()))

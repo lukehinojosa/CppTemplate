@@ -11,6 +11,7 @@
 #include <engine/LooseSand.h>
 #include <engine/Mesh.h>
 #include <engine/SandBodies.h>
+#include <engine/SandMap.h>
 
 #include "SandTreads.h"
 
@@ -45,6 +46,8 @@ namespace objects
 
         // Before it's drawn, with whoever looks at it from where, in the ground's own space
         void makeMeshes(const engine::PaintedGround& ground, const engine::GroundLook& look, std::span<const engine::Vector3> eyes);
+        // What the shader of the ground's surfaces needs, once that's done
+        const engine::SandMap& getMap() const { return mMap; }
         void draw(const Drawing& drawing, const engine::Matrix& place, const engine::Material& material) const;
 
         // For rewinding: a number for how it is now, and back to how it was at one, if that's still kept
@@ -100,6 +103,7 @@ namespace objects
         engine::SandSettings mSettings;
         engine::LooseSand mSand;
         engine::SandBodies mBodies;
+        engine::SandMap mMap;
         SandTreads mTreads;
         std::vector<Shape> mShapes;
         std::vector<Smooth> mSmooth;

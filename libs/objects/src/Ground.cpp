@@ -16,6 +16,7 @@
 #include <engine/Tools.h>
 
 #include "GroundSand.h"
+#include "objects/Wind.h"
 #include "objects/World.h"
 
 namespace objects
@@ -446,6 +447,18 @@ namespace objects
             mSurfaces.layers[i] = { .picture = pPictures->get((GroundSurface)i).getHandle(), .color = colors[i], .roughness = GroundPictures::getRoughness((GroundSurface)i) };
         }
         mSurfaces.tile = GroundPictures::TILE;
+        mSurfaces.sand = { .middle = { place.x, place.z } };
+        const Wind* pWind = getObject().getWorld().findComponent<Wind>();
+        const Vector3 blows = pWind != nullptr ? pWind->getObject().getForward() : Vector3{};
+        const float strength = std::hypot(blows.x, blows.z);
+        if (strength > 0.1f)
+        {
+            mSurfaces.sand.windWay = { blows.x / strength, blows.z / strength };
+        }
+        if (mpSand != nullptr)
+        {
+            mpSand->getMap().addTo(mSurfaces.sand);
+        }
         CORE_ASSERT(!mParts.empty());
     }
 

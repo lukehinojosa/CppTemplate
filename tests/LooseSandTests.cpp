@@ -19,6 +19,7 @@
 #include <engine/RockShapes.h>
 #include <engine/SandBodies.h>
 #include <engine/SandFeet.h>
+#include <engine/SandMesh.h>
 #include <engine/Skeleton.h>
 #include <objects/Body.h>
 #include <objects/Character.h>
@@ -914,4 +915,56 @@ TEST_CASE("many rocks that land on top of each other come to rest, and no sand i
     CHECK(std::abs(measure(*ground.getSand())) < SMALLEST * 10.0);
     world.stop();
     CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("a rock that's dragged deep through sand piles it up gently, never as a wall")
+{
+    core::resetFailedAsserts();
+    World world;
+    Ground& ground = addGround(world, makeBeach(32));
+    GameObject& rock = world.add("Rock");
+    rock.setPosition({ -1.0f, 0.1f, 0.0f });
+    rock.add<objects::Shape>().form = objects::Shape::Form::ROCK;
+    Body& body = rock.add<Body>();
+    body.form = Body::Form::ROCK;
+    body.mass = 900.0f;
+    world.start();
+    for (int i = 0; i < 60; i++)
+    {
+        body.setVelocity({ 1.5f, (0.1f - rock.getPosition().y) * 10.0f, 0.0f });
+        world.fixedUpdate(1.0f / 60.0f);
+    }
+    const LooseSand& sand = *ground.getSand();
+    float highest = 0.0f;
+    for (int z = -60; z <= 60; z++)
+    {
+        for (int x = -90; x <= 60; x++)
+        {
+            highest = std::max(highest, sand.getHeight({ x, z }));
+        }
+    }
+    CHECK(rock.getPosition().x > -0.5f);
+    CHECK(highest > 0.1f);
+    CHECK(highest < 0.45f);
+    CHECK(std::abs(measure(sand)) < SMALLEST * 10.0);
+    world.stop();
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("sand that nobody touched is drawn just as high as the ground, however it's smoothed")
+{
+    const PaintedGround ground = makeBeach(16, 0.1f);
+    LooseSand sand;
+    sand.lieOn(ground, {});
+    (void)sand.dig({ 5, 5 }, 0.0001f);
+    REQUIRE(sand.getTileCount() > 0);
+    const engine::GroundLook look{};
+    const engine::MeshData mesh = engine::makeSandMesh(sand, 0, ground, look, 1);
+    LooseSand::Heights heights{};
+    sand.readGround(0, heights);
+    for (int i = 0; i < (LooseSand::TILE + 1) * (LooseSand::TILE + 1); i++)
+    {
+        const std::size_t at = LooseSand::findPlace(i % (LooseSand::TILE + 1) + 1, i / (LooseSand::TILE + 1) + 1, LooseSand::AROUND);
+        REQUIRE(std::abs(mesh.positions[(std::size_t)i].y - heights[at]) < 0.0002f);
+    }
 }

@@ -38,6 +38,11 @@ namespace engine
             SetShaderValueV(toRaylib(&shader), layers, values.data(), SHADER_UNIFORM_VEC4, (int)values.size());
             const Vector4 look = { 1.0f / painted.tile, painted.grassShade, painted.grassSkyLight - 1.0f, painted.grassThrough };
             SetShaderValue(toRaylib(&shader), findUniformInUse(shader, "paintLook"), &look, SHADER_UNIFORM_VEC4);
+            const PaintedSurfaces::Sand& sand = painted.sand;
+            const bool hasMap = sand.map.id != 0 && CORE_ASSERT(sand.size > 0.0f);
+            const std::array<Vector4, 2> places = { { { sand.middle.x, sand.middle.y, sand.covers.x, sand.covers.y },
+                                                      { hasMap ? 1.0f / sand.size : 0.0f, sand.size * 0.5f, sand.windWay.x, sand.windWay.y } } };
+            SetShaderValueV(toRaylib(&shader), findUniformInUse(shader, "paintSand"), places.data(), SHADER_UNIFORM_VEC4, (int)places.size());
         }
     }
 

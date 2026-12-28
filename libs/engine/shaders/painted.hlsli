@@ -2,10 +2,13 @@
 // whichever stands highest shows where they run into each other, so stones stick out of the soil around them.
 #define PAINT_STEEPEST 2.0 // The same as in GroundPictures.cpp
 #define PAINT_LAYERS 5
+#define PAINT_SAND 3
+#include "sand.hlsli"
 
 static float3 paintedNormal;
 static float paintedRoughness;
 static float paintedNooks;
+static float3 paintedFacet; // Which way its triangle faces, without any smoothing
 static float paintedGrown; // How much of it is a field of grass from far off
 
 // Where in the pictures a spot is, and how that changes across the screen
@@ -43,6 +46,8 @@ float3 paintGround(LitVertex input)
     const float3 flatNormal = normalize(input.normal);
     const float3 across = ddx(input.position);
     const float3 down = ddy(input.position);
+    const float3 facet = cross(across, down);
+    paintedFacet = normalize(dot(facet, flatNormal) < 0.0 ? -facet : facet);
     PaintPlace top;
     top.at = input.position.xz * paintLook.x;
     top.across = across.xz * paintLook.x;
@@ -68,12 +73,15 @@ float3 paintGround(LitVertex input)
     shares[0] = saturate(1.0 - shares[1] - shares[2] - shares[3] - shares[4]);
     float4 looks[PAINT_LAYERS];
     float3 slopes[PAINT_LAYERS];
+    float3 tints[PAINT_LAYERS]; // How rough each is comes from its layer, but for sand
+    float sandRoughness = paintLayers[PAINT_SAND].a;
     float highest = 0.0;
     int i;
     for (i = 0; i < PAINT_LAYERS; i++)
     {
         looks[i] = 0.0;
         slopes[i] = 0.0;
+        tints[i] = 1.0;
         if (shares[i] > 0.004)
         {
             const float4 above = steep < 1.0 ? readPaint(i, top) : 0.0;
@@ -83,6 +91,13 @@ float3 paintGround(LitVertex input)
             const float2 up = (above.xy * 2.0 - 1.0) * ((1.0 - steep) * PAINT_STEEPEST);
             const float2 aside = (beside.xy * 2.0 - 1.0) * (steep * PAINT_STEEPEST);
             slopes[i] = float3(up.x, 0.0, up.y) + (isAlongZ ? float3(0.0, aside.y, aside.x) : float3(aside.x, aside.y, 0.0));
+            if (i == PAINT_SAND)
+            {
+                const SandLook sand = findSandLook(input.position, across, down, flatNormal, 1.0 - steep);
+                tints[i] = sand.color;
+                slopes[i] += sand.slope;
+                sandRoughness = sand.roughness;
+            }
             highest = max(highest, looks[i].a + shares[i] * 1.6);
         }
     }
@@ -93,9 +108,9 @@ float3 paintGround(LitVertex input)
     for (i = 0; i < PAINT_LAYERS; i++)
     {
         const float share = shares[i] > 0.004 ? max(looks[i].a + shares[i] * 1.6 - highest + 0.22, 0.0) : 0.0;
-        color += paintLayers[i].rgb * (looks[i].b * 2.0 * share);
+        color += paintLayers[i].rgb * tints[i] * (looks[i].b * 2.0 * share);
         slope += slopes[i] * share;
-        rest += float2(paintLayers[i].a, looks[i].a) * share;
+        rest += float2(i == PAINT_SAND ? sandRoughness : paintLayers[i].a, looks[i].a) * share;
         total += share;
     }
     total = max(total, 1e-4);
@@ -113,4 +128,11 @@ float3 paintGround(LitVertex input)
     }
     const float3 field = saturate((input.color.rgb - bare * (1.0 - paintedGrown)) / max(paintedGrown, 0.05));
     return lerp(color / total, toLight(field * paintLook.y) * turf, paintedGrown);
+}
+
+// Sunlight that only skims the ground can't reach into its bumps, and shadow maps are least sure there
+float getSkimmed(float3 flatNormal, float3 toSun)
+{
+    const float most = max(min(0.2, toSun.y * 0.8), 0.005);
+    return smoothstep(0.0, most, dot(flatNormal, toSun)) * smoothstep(0.0, most * 0.5, dot(paintedFacet, toSun));
 }

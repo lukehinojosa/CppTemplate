@@ -179,6 +179,8 @@ namespace objects
         constexpr float PULLS = 9.0f; // How quickly it's where it should be
         constexpr float FASTEST = 12.0f; // Metres a second
         constexpr float MOST = 90.0f; // Metres a second, each second
+        constexpr float LEANS = 15.0f; // The same, for pressing it down on something
+        constexpr float SHOVES = 30.0f; // And aside
         constexpr float LOST = 3.0f; // Metres from where it should be, as when something holds it back
         constexpr float SPIN_LEFT = 0.88f;
         GameObject* pObject = getLifted();
@@ -200,7 +202,9 @@ namespace objects
         Vector3 wanted = off * PULLS;
         wanted = length(wanted) > FASTEST ? normalize(wanted) * FASTEST : wanted;
         Vector3 change = (wanted - toEngine(pRigid->getLinearVelocity())) / dt;
-        change = length(change) > MOST ? normalize(change) * MOST : change;
+        const float aside = std::hypot(change.x, change.z);
+        const float share = aside > SHOVES ? SHOVES / aside : 1.0f;
+        change = { change.x * share, std::clamp(change.y, -LEANS, MOST), change.z * share };
         pRigid->setAwake();
         pRigid->addForce((toCyclone(change) - pRigid->getAcceleration()) * pRigid->getMass());
         pRigid->setAngularVelocity(pRigid->getAngularVelocity() * (cyclone::real)SPIN_LEFT);

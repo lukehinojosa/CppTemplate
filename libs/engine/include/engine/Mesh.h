@@ -87,6 +87,17 @@ namespace engine
         float grassShade = 1.0f; // For the fields of grass, from Grass::getFarShade() and getFarSurface()
         float grassSkyLight = 1.0f;
         float grassThrough = 0.0f; // Its Surface::translucency
+
+        // How sand looks where it was moved or is damp, from SandMap
+        struct Sand
+        {
+            TextureHandle map{}; // Or none, when all of it is as the wind left it
+            Vector2 covers{}; // The middle of what the map shows, from the ground's own
+            float size = 0.0f; // Metres that the map shows each way
+            Vector2 middle{}; // The ground's, in the world
+            Vector2 windWay{ 0.6f, 0.8f }; // Which way it has blown the ripples, one long
+        };
+        Sand sand;
     };
 
     // What Lighting's shaders need to know about a surface besides its colour. The pictures are optional, belong to

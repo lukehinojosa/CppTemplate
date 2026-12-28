@@ -119,6 +119,9 @@ float4 main(LitVertex input) : SV_Target0
     if (any(sunColor > 0.0)) // Not at night
     {
         float sunLit = 1.0 - sunShadow(input.seenFromSun, flatNormal, sunDir, input.clipPosition.xy);
+#ifdef IS_PAINTED
+        sunLit *= getSkimmed(flatNormal, sunDir);
+#endif
 #ifdef HAS_CAPSULES
         if (isPastSunMap(input.seenFromSun, input.position))
         {

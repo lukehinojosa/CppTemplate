@@ -22,6 +22,21 @@ float getSlope(float3 across, float3 down)
     return length(falls) / max(abs(spread), 1e-12) * shadowTexel / shadowTexelDepth;
 }
 
+// Smooth normals hide how steep flat triangles really are, so this takes whichever is steeper
+float findSlope(float facing, float3 across, float3 down)
+{
+    const float smoothed = sqrt(1.0 - min(facing * facing, 1.0)) / facing;
+    float flat = getSlope(across, down);
+#ifdef IS_PAINTED
+    flat = min(flat, smoothed * 1.5 + 1.0); // Its triangles are small, and light would leak in behind those that are edge-on
+#endif
+#if defined(IS_PAINTED) && defined(IS_PLAIN)
+    return min(max(smoothed, flat), 5.0); // Its map is coarser, so more would let light through whole banks of sand
+#else
+    return min(max(smoothed, flat), MOST_SLOPE);
+#endif
+}
+
 // How lit a spot is by the sun, from one cascade. The place in it and the step to the next pixels are as the first one has them.
 float readCascade(int which, float3 first, float3 firstAcross, float3 firstDown, float slope, float2 aside)
 {
@@ -236,7 +251,7 @@ float sunShadow(float4 seenFromSun, float3 normal, float3 lightDir, float2 pixel
     {
         return 0.0;
     }
-    const float slope = min(max(sqrt(1.0 - min(facing * facing, 1.0)) / facing, getSlope(across, down)), MOST_SLOPE);
+    const float slope = findSlope(facing, across, down);
     const float lit = readCascade(which, place, across, down, slope, 0.0);
     return which + 1 < shadowCount ? 1.0 - lit : (1.0 - lit) * saturate((usable - far) / CASCADE_BLEND);
 #else
@@ -263,9 +278,7 @@ float sunShadow(float4 seenFromSun, float3 normal, float3 lightDir, float2 pixel
     {
         return 0.0;
     }
-    // Smooth normals hide how steep flat triangles really are, so this takes whichever is steeper
-    const float smoothSlope = sqrt(1.0 - min(facing * facing, 1.0)) / facing;
-    const float slope = min(max(smoothSlope, getSlope(across, down)), MOST_SLOPE);
+    const float slope = findSlope(facing, across, down);
     // Away from the surface where sunlight only grazes it, as the foot of a steep part would shade what's just past it
     const float3 upright = abs(lightDir.y) > 0.99 ? float3(0.0, 0.0, 1.0) : float3(0.0, 1.0, 0.0);
     const float3 right = normalize(cross(upright, lightDir));

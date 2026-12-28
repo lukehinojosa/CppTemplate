@@ -4,7 +4,7 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 ## Next
 
-How moving sand looks close up: grains, glints and damp. Then water that moves, on the same beach.
+Water that moves, on the beach with the moving sand.
 
 ## Left for later
 
@@ -15,8 +15,8 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 - [ ] Water, above and below, with waves that things float on
 - [ ] Holes in the ground, such as for a cave
 - [ ] Moving sand can't hang over or be tunnelled through, and someone standing in it doesn't sink in
-- [ ] The edge of the sun's shadow on a steep rim of sand is jagged up close, and with OpenGL there are specks of light in it
-- [ ] A dozen boulders in one heap in the sand take about 10 ms a step until they rest
+- [ ] How moving sand looks has not been tried in a headset or on a phone
+- [ ] A dozen boulders in one heap in the sand take 6 to 12 ms a step until they rest, and up to 23 ms as they land
 - [ ] Surfaces with pictures of your own. Only their colours can be changed.
 - [ ] Weather that stays round the player by itself, and wets the ground
 

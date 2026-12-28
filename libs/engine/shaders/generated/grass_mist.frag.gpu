@@ -1,4 +1,4 @@
-// Made from grass_mist.frag.hlsl by tools/build_shaders.py; edit that file instead. dc0c15244cfe3a5f
+// Made from grass_mist.frag.hlsl by tools/build_shaders.py; edit that file instead. a64ee047987264d3
 gpu-shader frag
 block 6688
 uniform colDiffuse 0 16 1 16

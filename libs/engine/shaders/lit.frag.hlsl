@@ -368,6 +368,9 @@ float4 main(LitVertex input) : SV_Target0
             sunLit = rayed.isFound ? rayed.lit[0] : (isBlocked(leaving, sunDir, FURTHEST_RAY) ? 0.0 : 1.0);
         }
 #endif
+#ifdef IS_PAINTED
+        sunLit *= getSkimmed(flatNormal, sunDir);
+#endif
         sunLit *= getCloudShade(input.position);
 #ifdef IS_RAISED
         sunLit *= raisedLit;

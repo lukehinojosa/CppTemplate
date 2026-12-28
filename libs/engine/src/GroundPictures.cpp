@@ -140,14 +140,10 @@ namespace engine
 
         Look findSand(Vector2 place)
         {
-            constexpr float TURN = 6.2831853f;
-            constexpr float RIPPLES = 17.0f;
-            const float bent = findRough(place, 4, 3, 61u);
-            const float wave = 0.5f + 0.5f * std::sin(TURN * (RIPPLES * place.y + 2.0f * place.x + bent * 2.6f));
-            const float ripple = std::pow(wave, 1.6f) * (0.35f + 0.65f * findLumps(place, 5, 63u));
-            const float grain = findLumps(place, 256, 65u);
-            CORE_ASSERT(ripple >= 0.0f);
-            return { std::clamp(0.25f + 0.4f * ripple + 0.2f * bent + 0.06f * grain, 0.0f, 1.0f), std::clamp(0.36f + 0.1f * ripple + 0.12f * bent + 0.16f * (grain - 0.3f), 0.0f, 1.0f) };
+            const float bent = findRough(place, 4, 3, 61u); // Its ripples and grains are drawn by the shader, so they stay sharp up close
+            const float patchy = findRough(place, 14, 3, 63u);
+            CORE_ASSERT(bent >= 0.0f && patchy >= 0.0f);
+            return { std::clamp(0.25f + 0.3f * bent + 0.05f * patchy, 0.0f, 1.0f), std::clamp(0.36f + 0.1f * bent + 0.06f * patchy, 0.0f, 1.0f) };
         }
 
         Look findSnow(Vector2 place)

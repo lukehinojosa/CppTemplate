@@ -89,6 +89,8 @@ namespace engine
 
         // Replaces every pixel, row by row from the top left
         void update(std::span<const std::byte> pixels);
+        // Only some of them, from there on
+        void updatePart(int x, int y, int width, int height, std::span<const Color> pixels);
         void setSmoothing(Smoothing smoothing);
         // Past its edges, start again instead of stretching the last pixels
         void setRepeating(bool isRepeating);

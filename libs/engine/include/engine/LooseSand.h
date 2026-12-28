@@ -84,7 +84,11 @@ namespace engine
             const Grains* pGrains = nullptr;
         };
         int getSteps() const { return mSteps; }
+        // Which one is there, or -1
+        int findSlot(GroundPoint tile) const;
         std::size_t getTileCount() const { return mTiles.size(); }
+        // From 0 to 1, on its surface
+        static float findDamp(const Grain& grain);
         TileView getTile(std::size_t which) const;
         // In metres, with its neighbours' or the ground's own around it
         void readAround(std::size_t which, Heights& heights) const;
@@ -171,7 +175,6 @@ namespace engine
         static GroundPoint findTile(GroundPoint point);
         static std::size_t findIn(GroundPoint point); // Its place in a tile
         std::size_t findInPlaces(GroundPoint tile) const;
-        int findSlot(GroundPoint tile) const;
         // Whether there may be a tile there, as those at the ground's edge can be too small
         [[nodiscard]] bool isInside(GroundPoint tile) const;
         [[nodiscard]] bool isFirm(GroundPoint point) const;
@@ -201,6 +204,8 @@ namespace engine
         void loosenAround(GroundPoint point);
         // On that and those beside it
         void spread(GroundPoint point, Load load);
+        static GroundPoint goTo(GroundPoint from, Vector2 way, float far);
+        GroundPoint findLowest(GroundPoint from, Vector2 way) const;
         // Those beside its first row and column are drawn with it
         void openBeside(GroundPoint point);
 

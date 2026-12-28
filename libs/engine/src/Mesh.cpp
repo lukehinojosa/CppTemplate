@@ -79,6 +79,10 @@ namespace engine
                 CORE_ASSERT(painted.layers[i].picture.id != 0);
                 maps[SLOTS[i]].texture = painted.layers[i].picture;
             }
+            if (painted.sand.map.id != 0)
+            {
+                maps[MATERIAL_MAP_EMISSION].texture = painted.sand.map; // Painted ground doesn't glow
+            }
         }
 
         // Points at the maps, so use it before they go

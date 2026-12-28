@@ -1461,7 +1461,8 @@ Where a ground is painted with sand and has `looseSand` on, as a **Beach** has f
 - Whatever has a `Body` that moves presses into it, with nothing to set up. Someone with a `Character` leaves prints where their model's feet come down, or a step at a time without one.
 - Landing in it is a knock like any other, so a **Sound** or an **Effect** can go off with `Knocked`.
 - `dig` and `heap` are things a Ground can be told to do, at a place, by a [link](#links) or in code: `ground.dig(place)`.
-- It starts smooth each time the scene is played, and rewinding puts it back as it was. Only sand that's moving takes time: on a laptop about 1.5 ms of each step with 49 square metres sliding at once, 6 to 9 ms for a moment when a dozen boulders land together, and 0.1 ms once the beach example has settled.
+- Up close it's made of single grains, a few of which glint or are darker. Where nothing has moved it, it has the ripples wind leaves, which lie across the way the scene's **Wind** blows. What's dug up from below is damp and darker. There's nothing to set up for any of it, and at `low` quality it has no grains or glints.
+- It starts smooth each time the scene is played, and rewinding puts it back as it was. Only sand that's moving takes time: on a laptop about 1.5 ms of each step with 49 square metres sliding at once, 6 to 12 ms for a few seconds when a dozen boulders land in a heap, with single steps of up to 23 ms, and 0.1 ms once the beach example has settled. Its ripples and grains take the graphics card 0.1 ms more than plain sand.
 
 ### Trying things out on a stage
 

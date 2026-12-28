@@ -369,6 +369,10 @@ namespace objects
             shape.seen = mSand.getDrawn(wanted[i].which);
             shape.every = wanted[i].every;
         }
+        if (!eyes.empty())
+        {
+            mMap.follow(mSand, eyes.front());
+        }
     }
 
     void GroundSand::draw(const Drawing& drawing, const engine::Matrix& place, const engine::Material& material) const

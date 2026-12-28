@@ -162,6 +162,7 @@ add_library(engine STATIC
     src/RockShapes.cpp
     src/SandBodies.cpp
     src/SandFeet.cpp
+    src/SandMap.cpp
     src/SandMesh.cpp
     src/GroundPictures.cpp
     src/TileChoices.cpp

@@ -13,6 +13,7 @@
 #include <engine/Graphics.h>
 #include <engine/Lighting.h>
 #include <engine/Mesh.h>
+#include <engine/SandMap.h>
 #include <engine/Storage.h>
 #include <engine/View.h>
 
@@ -318,6 +319,41 @@ namespace
         check(isClose(right.average, expected, 0.03f) && isClose(right.least, expected, 0.1f), "what only the right eye sees is lit as well: " + describe(right));
         EndDrawing();
     }
+
+    // Two spots far enough apart to be in tiles of their own
+    void checkSandMap()
+    {
+        engine::PaintedGround ground(32);
+        engine::PaintedGround::Shares shares{};
+        shares[(std::size_t)engine::GroundSurface::SAND] = 1.0f;
+        const engine::GroundArea area = ground.getArea();
+        for (int z = area.lowest.z; z <= area.highest.z; z++)
+        {
+            for (int x = area.lowest.x; x <= area.highest.x; x++)
+            {
+                ground.setShares({ x, z }, shares);
+            }
+        }
+        engine::LooseSand sand;
+        sand.lieOn(ground, {});
+        engine::SandMap map;
+        map.follow(sand, {});
+        check(map.countSent() == 0, "sand that nobody touched sends nothing");
+        const float dug = sand.dig({ 16, 16 }, 0.1f) + sand.dig({ 116, 16 }, 0.1f);
+        CORE_ASSERT(dug > 0.0f);
+        map.follow(sand, {});
+        const int first = map.countSent();
+        check(first == (int)sand.getTileCount() && first > 0, "each tile that was dug is sent once: " + std::to_string(first));
+        map.follow(sand, {});
+        check(map.countSent() == first, "and not again while it lies still");
+        const float more = sand.dig({ 16, 16 }, 0.1f);
+        CORE_ASSERT(more > 0.0f);
+        map.follow(sand, {});
+        check(map.countSent() == first + 1, "only the one that changed is sent again: " + std::to_string(map.countSent()));
+        map.follow(sand, { 1000.0f, 0.0f, 0.0f });
+        check(map.countSent() == first * 2 + 1, "all are taken out once they're far away: " + std::to_string(map.countSent()));
+        CORE_ASSERT(sand.getTileCount() > 0);
+    }
 }
 
 int main(int count, char** ppArguments)
@@ -339,6 +375,7 @@ int main(int count, char** ppArguments)
         return 1;
     }
     checkRays();
+    checkSandMap();
     checkPatches();
     check(core::getNumFailedAsserts() == 0, "nothing went wrong on the way");
     CloseWindow();

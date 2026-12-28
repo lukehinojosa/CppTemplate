@@ -23,6 +23,7 @@
 #include "constraintRope.h"
 #include "collision.h"
 #include "meshCollider.h"
+#include "shapeColumns.h"
 #include "shapeQueries.h"
 #include "rigidContactResolver.h"
 #include "simultaneousResolver.h"

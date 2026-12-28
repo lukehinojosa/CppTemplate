@@ -77,8 +77,9 @@ namespace editor
         HILLS,
         VALLEY,
         ISLAND,
-        MOUNTAINS
+        MOUNTAINS,
+        BEACH
     };
-    constexpr std::array<std::string_view, 5> GROUND_STARTS = { "flat", "hills", "valley", "island", "mountains" };
+    constexpr std::array<std::string_view, 6> GROUND_STARTS = { "flat", "hills", "valley", "island", "mountains", "beach" };
     engine::PaintedGround makeGround(GroundStart start, int across, float apart, std::uint32_t seed = 1);
 }

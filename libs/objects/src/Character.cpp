@@ -141,6 +141,12 @@ namespace objects
         }
         CORE_ASSERT(dt > 0.0f);
         mFallSpeed = std::max(-(float)mpCharacter->getVelocity().y, 0.0f);
+        const std::vector<cyclone::Collider*>& colliders = getWorld().getPhysics().colliders;
+        const cyclone::Collider* pGround = mpCharacter->getGround();
+        if (getWorld().findSolid(pGround).isNone() && std::find(colliders.begin(), colliders.end(), pGround) == colliders.end())
+        {
+            mpCharacter->forgetGround(); // It may have been taken away since
+        }
         mpCharacter->move(getWorld().getPhysics(), toCyclone(mPushedFor > 0.0f ? mPush : mWanted), (real)dt);
         mPushedFor = std::max(mPushedFor - dt, 0.0f);
         makeShift();

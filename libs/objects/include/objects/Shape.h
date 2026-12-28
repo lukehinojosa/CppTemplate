@@ -20,10 +20,12 @@ namespace objects
             CONE,
             PLANE, // Flat, facing up
             RAMP, // Goes up the way its object faces
-            STAIRS // The same, with as many steps as that takes
+            STAIRS, // The same, with as many steps as that takes
+            ROCK // One of many, by its seed
         };
 
         Form form = Form::BOX;
+        int seed = 1; // Another is another rock
         engine::Color color = { 200, 200, 200, 255 };
         float roughness = 0.6f;
         float metalness = 0.0f;

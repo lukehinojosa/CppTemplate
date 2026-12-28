@@ -15,6 +15,7 @@
 #include <engine/Quality.h>
 #include <engine/Tools.h>
 
+#include "GroundSand.h"
 #include "objects/World.h"
 
 namespace objects
@@ -103,15 +104,15 @@ namespace objects
             return here + over * sign;
         }
 
-        std::unique_ptr<cyclone::Collider> makeCollider(const PaintedGround& painted, const GroundArea& area, float apart)
+        std::unique_ptr<cyclone::MeshCollider> makeCollider(const PaintedGround& painted, const GroundArea& area, const engine::GroundLook& look)
         {
-            const engine::MeshData data = makeGroundMesh(painted, area, { .apart = apart });
+            const engine::MeshData data = makeGroundMesh(painted, area, look);
             std::vector<cyclone::Vector3> corners(data.positions.size());
             std::transform(data.positions.begin(), data.positions.end(), corners.begin(), [](Vector3 place) { return engine::toCyclone(place); });
             std::unique_ptr<cyclone::MeshCollider> pCollider = std::make_unique<cyclone::MeshCollider>();
             pCollider->thickness = (cyclone::real)THICKNESS;
             pCollider->setTriangles(corners, { data.indices.begin(), data.indices.end() });
-            CORE_ASSERT(!pCollider->getTriangles().empty());
+            CORE_ASSERT(pCollider->getTriangles().size() * 3 == data.indices.size());
             return pCollider;
         }
     }
@@ -125,6 +126,8 @@ namespace objects
         noteChanged(mPainted.getArea());
         CORE_ASSERT(mPainted.getAcross() == countSquares());
     }
+
+    Ground::~Ground() = default;
 
     const Ground* Ground::findUnder(std::span<const Ground* const> grounds, Vector3 place)
     {
@@ -158,6 +161,11 @@ namespace objects
         values("blades", blades, { .help = "The tips of the grass that grows on it" });
         values("dryness", dryness, { .help = "How much of the grass has dried", .least = 0.0, .most = 1.0 });
         values("canStand", canStand, { .help = "Off, everything falls through it" });
+        const bool hasSand = looseSand && canStand;
+        values("looseSand", looseSand, { .help = "Where it's painted with sand, that can be dug, pushed aside and sunk into while playing", .isUsed = canStand });
+        values("sandDepth", sandDepth, { .help = "How far down that goes. It's as fine as 3 cm, or coarser where detail is over 2 m.", .unit = "m", .least = 0.05, .most = 5.0, .isUsed = hasSand });
+        values("dampFrom", dampFrom, { .help = "How far down the sand is damp. That holds steep walls, and dry sand on top of it slides down.", .unit = "m", .least = 0.0, .most = 5.0, .isUsed = hasSand });
+        values("firmness", firmness, { .help = "How well it holds things up. They sink in less when it's more.", .least = 0.1, .most = 10.0, .isUsed = hasSand });
         values("castsShadow", castsShadow, { .help = "Hills shade what's behind them" });
         keepNow();
         const auto write = [this](const core::Data& data) { setPainted(PaintedGround::read(data, countSquares())); };
@@ -186,6 +194,7 @@ namespace objects
         }
         mGrassOld = mGrassOld.value_or(GroundArea::nothing()).join(near);
         mUnkept = mUnkept.join(area);
+        mSandOld = mSandOld.join(area);
         mVersion = ++sLast;
         CORE_ASSERT(mGrassOld.has_value());
     }
@@ -267,7 +276,8 @@ namespace objects
     {
         const Vector2 at = toSquares(place);
         CORE_ASSERT(std::isfinite(at.x + at.y));
-        return getObject().getWorldPosition().y + mPainted.getHeightAt(at.x, at.y);
+        const float height = mpSand != nullptr ? mpSand->getSand().getHeightAt(at.x * detail, at.y * detail) : mPainted.getHeightAt(at.x, at.y);
+        return getObject().getWorldPosition().y + height;
     }
 
     GroundSurface Ground::getSurface(Vector3 place) const
@@ -309,7 +319,7 @@ namespace objects
         CORE_ASSERT(!mParts.empty());
     }
 
-    void Ground::makeMeshes()
+    void Ground::makeMeshes(std::span<const Vector3> eyes)
     {
         CORE_ASSERT(engine::isWindowOpen());
         const bool isRecolored = mPartsColors != colors;
@@ -322,6 +332,12 @@ namespace objects
                 const Vector2 at = Vector2{ mGrassPlace.x + (float)point.x * detail, mGrassPlace.z + (float)point.z * detail };
                 return multiply(readBetween(mField, at.x - mFieldCorner.x, at.y - mFieldCorner.y), shadeGrass(at.x, at.y));
             };
+        }
+        if (mpSand != nullptr)
+        {
+            noteTiles();
+            mpSand->makeMeshes(mPainted, look, eyes);
+            look.isCovered = [this](GroundPoint square) { return mpSand->getSand().isTiled(square); };
         }
         std::vector<Part*> old;
         for (Part& part : mParts)
@@ -341,8 +357,8 @@ namespace objects
         });
         for (std::size_t i = 0; i < old.size(); i++)
         {
-            old[i]->mesh = engine::Mesh(made[i]);
-            old[i]->box = old[i]->mesh.getBox();
+            old[i]->mesh = !made[i].indices.empty() ? engine::Mesh(made[i]) : engine::Mesh(); // Sand may cover all of it
+            old[i]->box = old[i]->mesh.isLoaded() ? old[i]->mesh.getBox() : engine::Box();
             old[i]->isMeshOld = false;
         }
         CORE_ASSERT(std::none_of(mParts.begin(), mParts.end(), [](const Part& part) { return part.isMeshOld; }));
@@ -420,7 +436,9 @@ namespace objects
             }
             growGrass();
         }
-        makeMeshes();
+        const Vector3 place = getObject().getWorldPosition();
+        const std::array<Vector3, 2> eyes = { showing.main.position - place, showing.whole.position - place };
+        makeMeshes(eyes);
         const GroundPictures* pPictures = getObject().getWorld().getGroundPictures();
         mHasPictures = pPictures != nullptr;
         for (std::size_t i = 0; mHasPictures && i < mSurfaces.layers.size(); i++)
@@ -461,6 +479,10 @@ namespace objects
                 drawMesh(part.mesh, place, material);
             }
         }
+        if (mpSand != nullptr)
+        {
+            mpSand->draw(drawing, place, material);
+        }
         CORE_ASSERT(mSurfaces.tile > 0.0f);
     }
 
@@ -485,6 +507,7 @@ namespace objects
     {
         CORE_ASSERT(!mIsIn);
         makeParts();
+        suitSand();
         putIn();
         CORE_ASSERT(mIsIn);
     }
@@ -494,6 +517,15 @@ namespace objects
         CORE_ASSERT(mIsIn);
         takeOut();
         mMoments.clear();
+        if (mpSand != nullptr)
+        {
+            mpSand.reset();
+            for (Part& part : mParts)
+            {
+                part.isMeshOld = true;
+                part.isColliderOld = true;
+            }
+        }
         CORE_ASSERT(!mIsIn);
     }
 
@@ -507,11 +539,16 @@ namespace objects
                 old.push_back(&part);
             }
         }
-        engine::parallelFor((int)old.size(), [this, &old](int first, int end)
+        engine::GroundLook look = { .apart = detail };
+        if (mpSand != nullptr)
+        {
+            look.isCovered = [this](GroundPoint square) { return mpSand->getSand().isLooseSquare(square); };
+        }
+        engine::parallelFor((int)old.size(), [this, &old, &look](int first, int end)
         {
             for (int i = first; i < end; i++)
             {
-                old[(std::size_t)i]->pCollider = makeCollider(mPainted, old[(std::size_t)i]->area, detail);
+                old[(std::size_t)i]->pCollider = makeCollider(mPainted, old[(std::size_t)i]->area, look);
                 old[(std::size_t)i]->isColliderOld = false;
             }
         });
@@ -532,10 +569,14 @@ namespace objects
             placeColliders();
             for (const Part& part : mParts)
             {
-                getWorld().addCollider(*this, *part.pCollider);
-                physics.colliders.push_back(part.pCollider.get());
+                if (!part.pCollider->getTriangles().empty()) // As all of it may be loose
+                {
+                    getWorld().addCollider(*this, *part.pCollider);
+                    physics.colliders.push_back(part.pCollider.get());
+                }
             }
         }
+        mIsStoodOn && mpSand != nullptr ? mpSand->putIn(mPlace) : void();
         mIsIn = true;
         CORE_ASSERT(!mIsStoodOn || !mParts.empty());
     }
@@ -544,9 +585,10 @@ namespace objects
     {
         CORE_ASSERT(mIsIn);
         cyclone::World& physics = getWorld().getPhysics();
+        mIsStoodOn && mpSand != nullptr ? mpSand->takeOut() : void();
         for (const Part& part : mParts)
         {
-            if (mIsStoodOn && part.pCollider != nullptr)
+            if (mIsStoodOn && part.pCollider != nullptr && !part.pCollider->getTriangles().empty())
             {
                 getWorld().tellGone(*part.pCollider);
                 physics.removeCollider(*part.pCollider);
@@ -569,17 +611,142 @@ namespace objects
         }
     }
 
+    void Ground::connect(Events& events)
+    {
+        CORE_ASSERT(detail > 0.0f);
+        events.can<Vector3>("dig", [this](const Vector3& place) { dig(place); }, { .help = "A bucket of loose sand out at a place in the world" });
+        events.can<Vector3>("heap", [this](const Vector3& place) { heap(place); }, { .help = "A bucket of loose sand on top there" });
+    }
+
+    void Ground::dig(Vector3 place, float cubicMetres)
+    {
+        spread(place, cubicMetres, false);
+    }
+
+    void Ground::heap(Vector3 place, float cubicMetres)
+    {
+        spread(place, cubicMetres, true);
+    }
+
+    void Ground::spread(Vector3 place, float cubicMetres, bool isHeap)
+    {
+        const Vector3 at = place - getObject().getWorldPosition();
+        CORE_ASSERT(std::isfinite(at.x + at.z + cubicMetres));
+        if (mpSand == nullptr || cubicMetres <= 0.0f)
+        {
+            return;
+        }
+        engine::LooseSand& sand = mpSand->getSand();
+        const float radius = std::cbrt(cubicMetres) * 0.8f; // As round as a bucket's
+        const GroundPoint low = sand.findPoint(at.x - radius, at.z - radius);
+        const GroundPoint high = sand.findPoint(at.x + radius, at.z + radius);
+        std::vector<GroundPoint> points;
+        for (int z = low.z; z <= high.z; z++)
+        {
+            for (int x = low.x; x <= high.x; x++)
+            {
+                const Vector2 out = Vector2{ (float)x, (float)z } * sand.getCell() - Vector2{ at.x, at.z };
+                if (length(out) <= radius && sand.isLoose({ x, z }))
+                {
+                    points.push_back({ x, z });
+                }
+            }
+        }
+        const float each = !points.empty() ? cubicMetres / (float)points.size() : 0.0f;
+        for (const GroundPoint point : points)
+        {
+            isHeap ? sand.pour(point, each) : (void)sand.dig(point, each / (sand.getCell() * sand.getCell()));
+        }
+    }
+
+    engine::LooseSand* Ground::getSand()
+    {
+        return mpSand != nullptr ? &mpSand->getSand() : nullptr;
+    }
+
+    bool Ground::wantsSand() const
+    {
+        CORE_ASSERT(hasObject());
+        return looseSand && isStoodOn() && getObject().getWorld().isPlaying();
+    }
+
+    void Ground::suitSand()
+    {
+        CORE_ASSERT(!mIsIn);
+        const engine::SandSettings wanted = { .apart = detail, .depth = sandDepth, .dampFrom = dampFrom };
+        const bool isOther = wantsSand() != (mpSand != nullptr) || !(wanted == mSandSettings);
+        if (wantsSand() && (isOther || mpSand == nullptr))
+        {
+            mpSand = mpSand != nullptr ? std::move(mpSand) : std::make_unique<GroundSand>(getWorld(), *this);
+            mpSand->lieOn(mPainted, wanted);
+        }
+        else if (!wantsSand())
+        {
+            mpSand.reset();
+        }
+        else if (!mSandOld.isEmpty())
+        {
+            mpSand->smoothen(mSandOld);
+        }
+        mSandSettings = wanted;
+        mSandOld = GroundArea::nothing();
+        for (Part& part : mParts)
+        {
+            part.isMeshOld = part.isMeshOld || isOther;
+            part.isColliderOld = part.isColliderOld || isOther;
+        }
+        CORE_ASSERT((mpSand != nullptr) == wantsSand());
+    }
+
+    // Those squares are drawn with the sand, and the others again without it
+    void Ground::noteTiles()
+    {
+        const GroundArea changed = mpSand->takeChanged();
+        for (Part& part : mParts)
+        {
+            part.isMeshOld = part.isMeshOld || (!changed.isEmpty() && part.area.touches(changed));
+        }
+        CORE_ASSERT(mpSand != nullptr);
+    }
+
+    void Ground::onKeep(core::Snapshot& snapshot)
+    {
+        int moment = mpSand != nullptr ? mpSand->keep() : 0;
+        SandTreads none;
+        snapshot(moment);
+        (mpSand != nullptr ? mpSand->getTreads() : none).keep(snapshot);
+        if (!snapshot.isPuttingBack() || mpSand == nullptr)
+        {
+            return;
+        }
+        mpSand->goTo(moment);
+        mSandOld = GroundArea::nothing(); // The ground went back as well, and its sand is as it lay on that
+        CORE_ASSERT(moment >= 0);
+    }
+
     void Ground::beforeStep(float dt)
     {
         CORE_ASSERT(dt > 0.0f);
         const bool hasMoved = distance(getObject().getWorldPosition(), mPlace) > 0.0f;
         const bool isOld = isStoodOn() && (mPartsDetail != detail || std::any_of(mParts.begin(), mParts.end(), [](const Part& part) { return part.isColliderOld; }));
-        if (hasMoved || isOld || isStoodOn() != mIsStoodOn)
+        const engine::SandSettings wanted = { .apart = detail, .depth = sandDepth, .dampFrom = dampFrom };
+        const bool isSandOld = wantsSand() != (mpSand != nullptr) || (mpSand != nullptr && (!(wanted == mSandSettings) || !mSandOld.isEmpty()));
+        if (hasMoved || isOld || isSandOld || isStoodOn() != mIsStoodOn)
         {
             takeOut();
             makeParts();
+            suitSand();
             putIn();
         }
         CORE_ASSERT(mIsIn);
+    }
+
+    void Ground::stepLast(float dt)
+    {
+        CORE_ASSERT(dt > 0.0f);
+        if (mIsStoodOn && mpSand != nullptr)
+        {
+            mpSand->step(firmness, dt);
+        }
     }
 }

@@ -63,6 +63,15 @@ namespace objects
         mOwners[&collider] = &solid;
     }
 
+    void World::removeCollider(const cyclone::Collider& collider)
+    {
+        CORE_ASSERT(mOwners.contains(&collider));
+        tellGone(collider);
+        mPhysics.removeCollider(collider);
+        mOwners.erase(&collider);
+        CORE_ASSERT(!mOwners.contains(&collider));
+    }
+
     void World::removeSolid(const Solid& solid)
     {
         CORE_ASSERT(std::find(mSolids.begin(), mSolids.end(), &solid) != mSolids.end());
@@ -183,21 +192,40 @@ namespace objects
             knock.point = engine::toEngine(contact.point);
             knock.normal = engine::toEngine(contact.normal) * (side == 0 ? 1.0f : -1.0f);
             knock.speed = (float)contact.speed;
-            CORE_ASSERT(knock.pOther != pObject);
-            for (std::size_t i = 0; i < pObject->mComponents.size(); i++)
+            tellKnock(*contact.body[side], knock);
+        }
+    }
+
+    void World::tellKnock(const cyclone::RigidBody& body, const Knock& knock) const
+    {
+        GameObject* pObject = findOwner(body);
+        CORE_ASSERT(pObject != nullptr && knock.pOther != pObject);
+        for (std::size_t i = 0; i < pObject->mComponents.size(); i++)
+        {
+            Component& component = *pObject->mComponents[i];
+            if (component.mHasStarted && component.isInUse())
             {
-                Component& component = *pObject->mComponents[i];
-                if (component.mHasStarted && component.isInUse())
-                {
-                    component.onKnock(knock);
-                }
-            }
-            Solid& solid = *mBodies.at(contact.body[side]);
-            if (solid.mHasStarted && solid.isInUse())
-            {
-                solid.tell(Knocked{ .other = knock.pOther != nullptr ? Reference<GameObject>(*knock.pOther) : Reference<GameObject>(), .speed = knock.speed });
+                component.onKnock(knock);
             }
         }
+        Solid& solid = *mBodies.at(&body);
+        if (solid.mHasStarted && solid.isInUse())
+        {
+            solid.tell(Knocked{ .other = knock.pOther != nullptr ? Reference<GameObject>(*knock.pOther) : Reference<GameObject>(), .speed = knock.speed });
+        }
+    }
+
+    void World::tellLanding(const cyclone::RigidBody& body, GameObject& on, engine::Vector3 point, float speed)
+    {
+        const bool isKnown = findOwner(body) != nullptr;
+        CORE_ASSERT(std::isfinite(speed));
+        if (!isKnown || speed < (float)LEAST_KNOCK)
+        {
+            return;
+        }
+        mCalls++; // So nothing goes before they've all been told
+        tellKnock(body, { .pOther = &on, .point = point, .normal = { 0.0f, 1.0f, 0.0f }, .speed = speed });
+        mCalls--;
     }
 
     void World::tellTouches()

@@ -577,7 +577,7 @@ namespace editor
             std::string_view name;
             const char* pText;
         };
-        constexpr std::array<Moment, 20> KNOWN = { {
+        constexpr std::array<Moment, 22> KNOWN = { {
             { ALWAYS, "All the time" },
             { AT_START, "Once, when it appears" },
             { WHEN_TOLD, "When it's told to" },
@@ -596,6 +596,8 @@ namespace editor
             { "Agreed", "When they get what they wanted" },
             { "Remembered", "When someone comes by" },
             { "Won", "When the level is won" },
+            { "Lifted", "When they pick something up" },
+            { "LetGo", "When they let go of it" },
             { "Knocked", "When something bumps into it" },
             { "Clicked", "When it's clicked" },
         } };

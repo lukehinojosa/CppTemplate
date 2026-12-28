@@ -258,7 +258,7 @@ namespace editor
 
     void WorldWindow::drawStarts(bool isAgain)
     {
-        constexpr std::array<Square, 5> STARTS = { { { "Flat", ICON_FA_GRIP_LINES, "Level grass, to shape yourself" }, { "Hills", ICON_FA_WATER, "Soft hills all around" }, { "Valley", ICON_FA_ROAD, "A winding path between high sides" }, { "Island", ICON_FA_UMBRELLA_BEACH, "Land that goes down to sand on every side" }, { "Mountains", ICON_FA_MOUNTAIN, "Steep ridges with snow, around a place to stand" } } };
+        constexpr std::array<Square, 6> STARTS = { { { "Flat", ICON_FA_GRIP_LINES, "Level grass, to shape yourself" }, { "Hills", ICON_FA_WATER, "Soft hills all around" }, { "Valley", ICON_FA_ROAD, "A winding path between high sides" }, { "Island", ICON_FA_EARTH_AMERICAS, "Land that goes down to sand on every side" }, { "Mountains", ICON_FA_MOUNTAIN, "Steep ridges with snow, around a place to stand" }, { "Beach", ICON_FA_UMBRELLA_BEACH, "Sand that can be dug and sunk into, from the water's edge up to dunes" } } };
         constexpr std::array<int, 4> SIZES = { 50, 100, 200, 500 };
         if (!isAgain)
         {
@@ -330,6 +330,12 @@ namespace editor
             useLater("ground paint", { { "surface", "rock" }, { "steep", 35.0 } });
         }
         ImGui::SetItemTooltip("Everywhere at once. Undo takes it back.");
+        bool isLoose = pGround->looseSand;
+        if (ImGui::Checkbox("Sand can be dug and pushed", &isLoose))
+        {
+            useLater("ground loose", { { "on", isLoose } });
+        }
+        ImGui::SetItemTooltip("While the game plays, things sink into it, and feet leave prints. How deep it goes is in the Inspector.");
         drawHelp("Grass thins out where anything else is painted. The colours are in the Inspector, with the ground chosen.");
         CORE_ASSERT((std::size_t)brush.surface < NAMES.size());
     }

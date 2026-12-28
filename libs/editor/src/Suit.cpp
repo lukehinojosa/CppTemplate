@@ -68,6 +68,10 @@ namespace editor
         {
             pBody->form = pShape->form == objects::Shape::Form::RAMP ? objects::Body::Form::RAMP : objects::Body::Form::STAIRS;
         }
+        if (pBody != nullptr && pShape->form == objects::Shape::Form::ROCK)
+        {
+            pBody->form = objects::Body::Form::ROCK;
+        }
         if (pSprite != nullptr)
         {
             suitPicture(object, added, pSprite->file.empty() ? std::string() : engine::FileChoices::read(pSprite->file).view);

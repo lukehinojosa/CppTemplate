@@ -31,11 +31,13 @@ add_library(objects STATIC
     src/Goal.cpp
     src/Ground.cpp
     src/GroundMoments.cpp
+    src/GroundSand.cpp
     src/HandAct.cpp
     src/HandChange.cpp
     src/Health.cpp
     src/Language.cpp
     src/Level.cpp
+    src/Lifter.cpp
     src/Link.cpp
     src/Music.cpp
     src/MoveNames.cpp
@@ -52,6 +54,7 @@ add_library(objects STATIC
     src/Theme.cpp
     src/Model.cpp
     src/Sprite.cpp
+    src/SandTreads.cpp
     src/StandIn.cpp
     src/Talker.cpp
     src/Usable.cpp

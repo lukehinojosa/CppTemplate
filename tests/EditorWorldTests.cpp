@@ -177,6 +177,27 @@ TEST_CASE("ground takes the place of a new scene's floor, and everything is one 
     CHECK(core::getNumFailedAsserts() == 0);
 }
 
+TEST_CASE("a beach begins with sand that can be dug, down to the sea and up to dunes")
+{
+    core::resetFailedAsserts();
+    const SceneCleaner cleaner;
+    EditorTester tester;
+    begin(tester, "beach");
+    CHECK(getGround(tester).looseSand);
+    CHECK(tester.ask("ground read", {}).get("looseSand").getFlag());
+    CHECK(tester.ask("ground read", { { "at", "0,0" } }).get("at").get("surface").getText() == "sand");
+    CHECK(getGround(tester).getHeight({ 0.0f, 0.0f, 0.0f }) == doctest::Approx(0.0f).epsilon(0.01));
+    CHECK(getGround(tester).getHeight({ 0.0f, 0.0f, -15.0f }) < -0.5f);
+    CHECK(getGround(tester).getHeight({ 0.0f, 0.0f, 15.0f }) > 1.0f);
+    tester.ask("ground loose", { { "on", false } });
+    CHECK_FALSE(getGround(tester).looseSand);
+    CHECK_FALSE(tester.editor.getEdits().undo().empty());
+    CHECK(getGround(tester).looseSand);
+    tester.ask("ground new", { { "start", "hills" }, { "replace", true } });
+    CHECK_FALSE(getGround(tester).looseSand);
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
 TEST_CASE("the ground is shaped, painted and planted by commands")
 {
     core::resetFailedAsserts();

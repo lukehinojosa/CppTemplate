@@ -129,7 +129,7 @@ namespace objects
 
     std::span<const std::string_view> getBehaviourEvents()
     {
-        static constexpr std::array<std::string_view, 15> ALL = { PickedUp::TYPE, Opened::TYPE, Closed::TYPE, Refused::TYPE, Hurt::TYPE, Healed::TYPE, Died::TYPE, Noticed::TYPE, LostSight::TYPE, Said::TYPE, Agreed::TYPE, Remembered::TYPE, Won::TYPE, Knocked::TYPE, Clicked::TYPE };
+        static constexpr std::array<std::string_view, 17> ALL = { PickedUp::TYPE, Opened::TYPE, Closed::TYPE, Refused::TYPE, Hurt::TYPE, Healed::TYPE, Died::TYPE, Noticed::TYPE, LostSight::TYPE, Said::TYPE, Agreed::TYPE, Remembered::TYPE, Won::TYPE, Lifted::TYPE, LetGo::TYPE, Knocked::TYPE, Clicked::TYPE };
         CORE_ASSERT(!ALL.empty());
         return ALL;
     }

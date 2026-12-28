@@ -132,6 +132,7 @@ namespace editor
             shown.set("object", ground.getObject().getName());
             shown.set("size", (double)ground.size);
             shown.set("detail", (double)ground.detail);
+            shown.set("looseSand", ground.looseSand);
             shown.set("lowest", round(lowest));
             shown.set("highest", round(highest));
             core::Data surfaces = core::Data::makeGroup();
@@ -170,7 +171,7 @@ namespace editor
             const Ground* pThere = WorldPainter::findGround(edits);
             if (!start.has_value() || size < Ground::SMALLEST || size > Ground::LARGEST || across < PaintedGround::LEAST_ACROSS || across > PaintedGround::MOST_ACROSS)
             {
-                return Outcome::failure(!start.has_value() ? "ground starts flat, or as hills, valley, island or mountains" : "ground is 8 to 1024 metres wide, with at most 512 times its detail across");
+                return Outcome::failure(!start.has_value() ? "ground starts flat, or as hills, valley, island, mountains or beach" : "ground is 8 to 1024 metres wide, with at most 512 times its detail across");
             }
             if (pThere != nullptr && !given.get("replace").getFlag())
             {
@@ -183,14 +184,16 @@ namespace editor
                 isPlainFloor(*pRoot) ? gone.push_back(pRoot->getId()) : void();
             }
             const Vector3 place = pThere != nullptr ? pThere->getObject().getWorldPosition() : Vector3{};
+            const bool isBeach = (GroundStart)*start == GroundStart::BEACH;
             const PaintedGround painted = makeGround((GroundStart)*start, across, detail, (std::uint32_t)given.get("seed").getWhole(1));
-            const Edits::Outcome made = edits.make("Make Ground", gone, [&painted, size, detail, place](objects::World& world)
+            const Edits::Outcome made = edits.make("Make Ground", gone, [&painted, size, detail, place, isBeach](objects::World& world)
             {
                 GameObject& object = world.add("Ground");
                 object.setPosition(place);
                 Ground& ground = object.add<Ground>();
                 ground.size = size;
                 ground.detail = detail;
+                ground.looseSand = isBeach;
                 ground.onChanged();
                 ground.setPainted(painted);
                 std::vector<GameObject*> all = { &object };
@@ -285,6 +288,18 @@ namespace editor
             }
             const Edits::Outcome done = WorldPainter::keepGround(edits, *pGround, "Paint Ground", painted);
             CORE_ASSERT(*surface < SURFACES.size());
+            return answer(done, describeGround(*WorldPainter::findGround(edits)));
+        }
+
+        Outcome loosenSand(Edits& edits, const core::Data& given)
+        {
+            const Ground* pGround = WorldPainter::findGround(edits);
+            if (pGround == nullptr)
+            {
+                return Outcome::failure(NO_GROUND);
+            }
+            const Edits::Outcome done = edits.set({ pGround->getObject().getId() }, "Ground.looseSand", core::Data(given.get("on").getFlag(true)));
+            CORE_ASSERT(WorldPainter::findGround(edits) != nullptr);
             return answer(done, describeGround(*WorldPainter::findGround(edits)));
         }
 
@@ -501,6 +516,7 @@ namespace editor
         const Argument what = { "what", "pines, trees, bushes, stones, flowers, reeds, or a prefab such as assets/coin.prefab" };
         const std::vector<Argument> clouds = { { "what", "the weather", true, Kind::TEXT, { Clouds::getWeatherNames().begin(), Clouds::getWeatherNames().end() } }, { "high", "what there is above those", false, Kind::TEXT, { "none", "wisps", "veil", "rolls" } }, { "amount", "next to how many that weather has, or 1", false, Kind::NUMBER } };
         mCommands.add({ .name = "ground paint", .help = "Paints the ground with something, at a place, along a line, or wherever it's steep", .run = on(paintGround), .arguments = { { "surface", "what with", true, Kind::TEXT, listNames(SURFACES) }, maybeAt, TO, SIZE, SOFT, strength, { "steep", "paints everything steeper than that many degrees instead", false, Kind::NUMBER } }, .canRun = hasScene });
+        mCommands.add({ .name = "ground loose", .help = "Lets what's painted with sand be dug, pushed aside and sunk into while the game plays, or not", .run = on(loosenSand), .arguments = { { "on", "yes unless given", false, Argument::Kind::FLAG } }, .canRun = hasScene });
         mCommands.add({ .name = "ground grass", .help = "Grows grass on the ground, or cuts it with a length of 0", .run = on(growGrass), .arguments = { AT, TO, SIZE, SOFT, { "length", "in centimetres, up to 150, or 25", false, Kind::WHOLE } }, .canRun = hasScene });
         mCommands.add({ .name = "plants add", .help = "Plants as many of something as there's room for, at a place or along a line", .run = plant(false), .arguments = { what, AT, TO, SIZE, { "thickness", "how close together, from 0 to 1, or 0.4", false, Kind::NUMBER }, { "tallness", "next to how tall they usually are, or 1", false, Kind::NUMBER } }, .canRun = hasScene });
         mCommands.add({ .name = "plants remove", .help = "Takes away what's planted at a place or along a line", .run = plant(true), .arguments = { what, AT, TO, SIZE }, .canRun = hasScene });

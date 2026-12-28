@@ -10,7 +10,9 @@
 #include <cyclone/meshCollider.h>
 #include <engine/BlockShapes.h>
 #include <engine/Conversions.h>
+#include <engine/SandBodies.h>
 
+#include "objects/Shape.h"
 #include "objects/UsualEvents.h"
 #include "objects/World.h"
 
@@ -82,6 +84,16 @@ namespace objects
             return pStairs;
         }
 
+        std::unique_ptr<cyclone::ConvexCollider> makeRockCollider(const engine::RockSides& rock, Vector3 scale)
+        {
+            std::vector<cyclone::Vector3> corners(rock.corners.size());
+            std::transform(rock.corners.begin(), rock.corners.end(), corners.begin(), [scale](Vector3 corner) { return toCyclone(multiply(corner, scale)); });
+            std::unique_ptr<cyclone::ConvexCollider> pRock = std::make_unique<cyclone::ConvexCollider>();
+            pRock->setShape(corners, rock.sides);
+            CORE_ASSERT(pRock->getVolume() > 0);
+            return pRock;
+        }
+
         // A capsule as it's seen, and just as deep all over
         std::unique_ptr<cyclone::ConvexCollider> makePill(Vector3 half)
         {
@@ -114,7 +126,7 @@ namespace objects
     void Body::visit(Properties& values)
     {
         values("kind", kind, { .help = "What moves it: physics, nothing, or whatever else moves its object", .choices = { "moves", "still", "carried" } });
-        values("form", form, { .help = "What shape it is to bump into", .choices = { "box", "ball", "capsule", "cylinder", "ramp", "stairs" } });
+        values("form", form, { .help = "What shape it is to bump into", .choices = { "box", "ball", "capsule", "cylinder", "ramp", "stairs", "rock" } });
         values("seenFrom", seenFrom, { .help = "Flat things only move across and up, and those seen from above don't fall", .choices = getSeenFromNames() });
         values("depth", depth, { .help = "From front to back. Flat things bump into each other wherever these overlap.", .unit = "m", .least = 0.1, .most = 10000.0, .isUsed = isFlat() });
         values("fits", fits, { .help = "As large as what's seen of the object, rather than size" });
@@ -209,6 +221,11 @@ namespace objects
         half = { std::abs(half.x), std::abs(half.y), std::abs(half.z) };
         mOffset.y -= std::max(0.0f, THINNEST - half.y); // So the top of a flat floor stays where it's seen
         half = { std::max(half.x, THINNEST), std::max(half.y, THINNEST), std::max(isFlat() ? depth * 0.5f : half.z, THINNEST) };
+        if (form == Form::ROCK && !isFlat())
+        {
+            mOffset = fits ? Vector3{} : multiply(middle, scale); // A rock is made around the middle of its weight
+            half = fits ? Vector3{ std::abs(scale.x), std::abs(scale.y), std::abs(scale.z) } * 0.5f : half;
+        }
         mHalf = half;
         mPosition = object.getWorldPosition();
         mTurn = object.getWorldTurn();
@@ -229,6 +246,7 @@ namespace objects
         {
             makeBody(inertia);
             mpCollider->pBody = mpBody.get();
+            mpCollider->touches &= ~engine::SAND_LAYER; // It sinks into sand instead, which Ground sees to
         }
     }
 
@@ -256,6 +274,14 @@ namespace objects
             std::unique_ptr<cyclone::ConvexCollider> pCylinder = makeCylinder(half);
             inertia = pCylinder->computeInertiaTensor((cyclone::real)mass);
             mpCollider = std::move(pCylinder);
+        }
+        else if (form == Form::ROCK)
+        {
+            const Shape* pShape = getObject().get<Shape>();
+            const std::uint32_t seed = pShape != nullptr && pShape->form == Shape::Form::ROCK ? (std::uint32_t)pShape->seed : 1u;
+            std::unique_ptr<cyclone::ConvexCollider> pRock = makeRockCollider(getWorld().getRockSides(seed).sides, half * 2.0f);
+            inertia = pRock->computeInertiaTensor((cyclone::real)mass);
+            mpCollider = std::move(pRock);
         }
         else if (form == Form::STAIRS && kind == Kind::STILL)
         {

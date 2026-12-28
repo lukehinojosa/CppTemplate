@@ -28,6 +28,7 @@
 #include "objects/Health.h"
 #include "objects/Language.h"
 #include "objects/Level.h"
+#include "objects/Lifter.h"
 #include "objects/Light.h"
 #include "objects/Link.h"
 #include "objects/Model.h"
@@ -53,7 +54,7 @@ namespace objects
 {
     namespace
     {
-        constexpr std::array<std::string_view, 7> FORMS = { "box", "ball", "cylinder", "cone", "plane", "ramp", "stairs" };
+        constexpr std::array<std::string_view, 8> FORMS = { "box", "ball", "cylinder", "cone", "plane", "ramp", "stairs", "rock" };
 
         template<typename T> ComponentType makeType()
         {
@@ -73,12 +74,13 @@ namespace objects
         return { makeType<Shape>(), makeType<Model>(), makeType<Sprite>(), makeType<Tiles>(), makeType<Ground>(), makeType<Plants>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Clouds>(), makeType<Wind>(), makeType<Camera>(), makeType<CameraShader>(), makeType<ComputeShader>(), makeType<Body>(), makeType<Character>(), makeType<Walker>(), makeType<Sound>(), makeType<Music>(), makeType<Effect>(), makeType<Value>(), makeType<Link>(),
                  makeType<Canvas>(), makeType<Panel>(), makeType<Text>(), makeType<Picture>(), makeType<Bar>(), makeType<Space>(), makeType<Button>(), makeType<Slider>(), makeType<Switch>(), makeType<Picker>(), makeType<TextBox>(),
                  makeType<Theme>(), makeType<Language>(), makeType<Canvases>(), makeType<StandIn>(), makeType<InHand>(), makeType<LookRound>(),
-                 makeType<Door>(), makeType<Pickup>(), makeType<Health>(), makeType<Harm>(), makeType<Patrol>(), makeType<Talker>(), makeType<Goal>(), makeType<Checkpoint>(), makeType<Mover>(), makeType<Spinner>() };
+                 makeType<Door>(), makeType<Pickup>(), makeType<Health>(), makeType<Harm>(), makeType<Patrol>(), makeType<Talker>(), makeType<Goal>(), makeType<Checkpoint>(), makeType<Mover>(), makeType<Spinner>(), makeType<Lifter>() };
     }
 
     void Shape::visit(Properties& values)
     {
         values("form", form, { .choices = { FORMS.begin(), FORMS.end() } });
+        values("seed", seed, { .help = "Another number is another rock", .least = 0, .most = 1000000, .isUsed = form == Form::ROCK });
         values("color", color);
         values("roughness", roughness, { .help = "From a mirror to chalk", .least = 0.0, .most = 1.0 });
         values("metalness", metalness, { .help = "None for nearly everything, and all for bare metal", .least = 0.0, .most = 1.0 });
@@ -96,6 +98,10 @@ namespace objects
             box.lowest.y = 0.0f;
             box.highest.y = 0.0f;
         }
+        if (form == Form::ROCK)
+        {
+            box = getWorld().getRockSides((std::uint32_t)seed).box;
+        }
         return true;
     }
 
@@ -103,7 +109,8 @@ namespace objects
     {
         const std::string name(FORMS[(std::size_t)form]);
         CORE_ASSERT((std::size_t)form < FORMS.size());
-        return getWorld().getMesh(form == Form::STAIRS ? name + std::to_string(engine::countStairs(getObject().getWorldScale().y)) : name);
+        const int which = form == Form::ROCK ? seed : engine::countStairs(getObject().getWorldScale().y);
+        return getWorld().getMesh(form == Form::STAIRS || form == Form::ROCK ? name + std::to_string(which) : name);
     }
 
     engine::Matrix Shape::findDrawnPlace() const
@@ -139,6 +146,10 @@ namespace objects
         material.surface.metalness = metalness;
         material.surface.glow = glow;
         material.surface.glowStrength = glowStrength;
+        if (form == Form::ROCK)
+        {
+            getWorld().getRockPictures().dress(material);
+        }
         const ComputeShader* pPainter = getObject().get<ComputeShader>();
         if (pPainter != nullptr && pPainter->isInUse())
         {

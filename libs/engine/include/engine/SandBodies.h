@@ -1,0 +1,104 @@
+#pragma once
+
+#include <array>
+#include <vector>
+
+#include <cyclone/cyclone.h>
+#include <cyclone/shapeColumns.h>
+
+#include "LooseSand.h"
+#include "Math.h"
+
+namespace engine
+{
+    // Colliders in this group are sand, which moving bodies sink into rather than bump against. Leave it out of those bodies'
+    // touches and SandBodies sees to them; everything else, such as characters and lines, meets it as solid ground.
+    constexpr std::uint32_t SAND_LAYER = 1u << 31u;
+
+    // What moves through LooseSand: it pushes the sand aside, and the sand holds it up more the deeper it is in it
+    class SandBodies
+    {
+    public:
+        // Right before World::runPhysics(), with where the ground's middle is in the world and how firm its sand is, 1 for a
+        // beach. Only for bodies whose touches lack SAND_LAYER.
+        void step(LooseSand& sand, const cyclone::World& physics, Vector3 middle, float firmness, float dt);
+        void clear();
+
+        // What fell into the sand in the last step
+        struct Landing
+        {
+            const cyclone::Collider* pCollider = nullptr;
+            Vector3 place{}; // In the world
+            float speed = 0.0f; // Metres a second
+        };
+        const std::vector<Landing>& getLandings() const { return mLandings; }
+
+        // How many are in the sand now
+        int count() const;
+
+    private:
+        struct Spot
+        {
+            GroundPoint point{};
+            float underside = 0.0f; // From the ground's middle
+            bool isFirm = false; // The sand under it can't go anywhere
+        };
+        // A ninth of what a body stands on, so that it can tip over
+        struct Patch
+        {
+            Vector3 at{}; // In the world, the middle of where it touches
+            float touching = 0.0f; // Square metres
+            float depth = 0.0f; // The sum for each of them
+            float level = 0.0f; // Of the sand around it
+            int around = 0;
+            float strength = 0.0f; // The most it can hold, in newtons
+            float stuck = 0.0f; // How far it's in what can't give way
+        };
+        using Patches = std::array<Patch, 9>;
+        // A body as it will be once the sand has pushed back
+        struct Moving
+        {
+            cyclone::Vector3 velocity;
+            cyclone::Vector3 spin;
+            cyclone::Matrix3 inertia; // Turned upside down, as is its weight
+            cyclone::real lightness = 0;
+
+            cyclone::Vector3 findVelocity(const cyclone::Vector3& arm) const { return velocity + spin % arm; }
+            cyclone::real findLightness(const cyclone::Vector3& way, const cyclone::Vector3& arm) const;
+            void give(const cyclone::Vector3& push, const cyclone::Vector3& arm);
+        };
+        struct Lying
+        {
+            const cyclone::Collider* pCollider = nullptr;
+            std::vector<Spot> spots;
+            int touching = 0; // Of the spots, when it was last awake
+            bool isSeen = false;
+            bool isInside = false; // The sand, after the last step
+        };
+
+        [[nodiscard]] static bool isIn(const cyclone::Collider& collider);
+        [[nodiscard]] bool isStill(const LooseSand& sand, const cyclone::World& physics) const;
+        Lying& findLying(const cyclone::Collider& collider);
+        // Where it's over the sand, if it's low enough
+        void findSpots(Lying& lying, const LooseSand& sand, Vector3 middle);
+        void pushAside(Lying& lying, LooseSand& sand, Vector3 middle);
+        void hold(Lying& lying, const LooseSand& sand, Vector3 middle, float firmness, float dt);
+        void measure(Lying& lying, const LooseSand& sand, Vector3 middle, Patches& patches) const;
+        // How high the sand is beside it
+        void measureAround(const GroundArea& area, const LooseSand& sand, Vector3 middle, Patches& patches) const;
+        static std::size_t findPatch(const GroundArea& area, GroundPoint point);
+        static void findStrength(Patches& patches, const cyclone::RigidBody& body, float firmness);
+        static void resist(const Patches& patches, cyclone::RigidBody& body, float dt);
+        static void resistAt(const Patch& patch, const cyclone::Vector3& arm, Moving& moving, cyclone::Vector3& push, float dt);
+        // Awake once what held it has gone
+        static void wake(const Lying& lying, const LooseSand& sand);
+
+        void noteLanding(Lying& lying, const Patches& patches);
+
+        std::vector<Lying> mBodies;
+        std::vector<Landing> mLandings;
+        cyclone::ShapeColumns mColumns;
+        int mPushes = 0; // In this step
+        int mVersion = -1; // The sand's, after the last step
+    };
+}

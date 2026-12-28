@@ -304,6 +304,32 @@ namespace objects
         return mpGroundPictures->isLoaded() ? mpGroundPictures.get() : nullptr;
     }
 
+    const engine::RockPictures& World::getRockPictures()
+    {
+        CORE_ASSERT(engine::isWindowOpen());
+        mpRockPictures = mpRockPictures != nullptr ? std::move(mpRockPictures) : std::make_unique<engine::RockPictures>();
+        CORE_ASSERT(mpRockPictures->isLoaded());
+        return *mpRockPictures;
+    }
+
+    const World::Rock& World::getRockSides(std::uint32_t seed)
+    {
+        const std::map<std::uint32_t, Rock>::iterator it = mRocks.find(seed);
+        if (it != mRocks.end())
+        {
+            return it->second;
+        }
+        Rock rock = { .sides = engine::makeRockSides(seed), .box = {} };
+        CORE_ASSERT(!rock.sides.corners.empty());
+        rock.box = { rock.sides.corners.front(), rock.sides.corners.front() };
+        for (const engine::Vector3 corner : rock.sides.corners)
+        {
+            rock.box.lowest = { std::min(rock.box.lowest.x, corner.x), std::min(rock.box.lowest.y, corner.y), std::min(rock.box.lowest.z, corner.z) };
+            rock.box.highest = { std::max(rock.box.highest.x, corner.x), std::max(rock.box.highest.y, corner.y), std::max(rock.box.highest.z, corner.z) };
+        }
+        return mRocks.emplace(seed, std::move(rock)).first->second;
+    }
+
     void World::prepareGroundPictures(engine::Loader& loader)
     {
         if (mpGroundPictures != nullptr)
@@ -528,6 +554,13 @@ namespace objects
             int steps = 1;
             const bool isRead = std::from_chars(shape.data() + 6, shape.data() + shape.size(), steps).ec == std::errc();
             mesh = engine::Mesh(engine::makeStairs(isRead ? std::max(steps, 1) : 1));
+        }
+        else if (shape.starts_with("rock")) // With its seed after that
+        {
+            std::uint32_t seed = 0;
+            const bool isRead = std::from_chars(shape.data() + 4, shape.data() + shape.size(), seed).ec == std::errc();
+            CORE_ASSERT(isRead);
+            mesh = engine::Mesh(engine::makeRock(seed));
         }
         else
         {

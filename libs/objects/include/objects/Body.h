@@ -29,7 +29,8 @@ namespace objects
             CAPSULE, // Upright, with round ends
             CYLINDER, // Upright, with twelve sides
             RAMP, // Goes up the way its object faces
-            STAIRS // The same with steps while it's still, and otherwise a ramp
+            STAIRS, // The same with steps while it's still, and otherwise a ramp
+            ROCK // As its Shape is
         };
         // What it's made of, as far as sounds go, which bounce off it and are held back by it
         enum class Echo

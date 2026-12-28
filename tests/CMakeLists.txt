@@ -94,6 +94,7 @@ add_executable(tests
     PrefabTests.cpp
     TilePaintingTests.cpp
     GroundTests.cpp
+    LooseSandTests.cpp
 )
 # raylib is only here to compare our maths and keys with its own
 target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai acoustics engine synth music ui creatures creatures2d objects raylib doctest::doctest)

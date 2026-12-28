@@ -2,7 +2,7 @@
 
 A starting point for C++20 games and simulations that runs on Windows, Linux, Android (phones and the Quest), and in the browser, phones included. It comes with raylib rendering (realistic materials, lights and shadows, baked light, reflections, ray tracing, sky, terrain) and audio, background loading, saved games, translations, 2D tilemaps and sprites, animated menus with themes, Dear ImGui tools, Cyclone physics in 3D and 2D, game AI that finds its way over any surface, an event-driven game architecture, and netcode: TCP, UDP with LAN discovery, a WebSocket relay, and online lobbies that need no server, the last two working the same on desktop and web.
 
-**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; the playground example is a level to walk around; the gallery example shows off the graphics; the platformer example is a small 2D game; the paths example has characters finding their way about odd places; the creatures example has animals with any number of legs that work out their own steps; the caves example has the same animals in 2D, climbing about a cave; the echoes example has places to hear walls and echoes in; the outdoors example is a valley with wind, clouds, fog and skies to light it; the mist example has fog that sunlight and lamps fall through; the wind example has places to hear the wind in; the yard example is a scene made in the editor; and the unit tests cover acoustics, core, net, ai, engine, synth, ui, and both physics engines.
+**Status:** builds on Windows (MSVC), for Android (OpenGL ES 3) and for the web (Emscripten, WebGL2). The game in `app/` is a short starting point; the sandbox example shows every library working together; the physics2d example shows the 2D engine; the menus example shows everything menus can do; the playground example is a level to walk around; the gallery example shows off the graphics; the platformer example is a small 2D game; the paths example has characters finding their way about odd places; the creatures example has animals with any number of legs that work out their own steps; the caves example has the same animals in 2D, climbing about a cave; the echoes example has places to hear walls and echoes in; the outdoors example is a valley with wind, clouds, fog and skies to light it; the mist example has fog that sunlight and lamps fall through; the beach example has sand to walk through and drop rocks in; the wind example has places to hear the wind in; the yard example is a scene made in the editor; and the unit tests cover acoustics, core, net, ai, engine, synth, ui, and both physics engines.
 
 ## Getting started
 
@@ -37,6 +37,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `examples/wind/` | Grass, a leafy wood, pines, reeds round a pond, wires on poles and a shed with gaps between its boards, to hear wind made up from the air |
 | `examples/grass/` | A field of grass with a path, a meadow and a fence, and sliders for how tall, dense, curved and dry it is, the wind and the time of day |
 | `examples/yard/` | A scene made of objects in the editor, with a few components of its own: crates drop onto a turntable, and pads light lamps |
+| `examples/beach/` | [Sand](#sand-that-moves) to walk through, and rocks to pick up and drop in it |
 | `packages/` | Things that any project can add in the editor. See [Packages](#packages). |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
@@ -346,7 +347,7 @@ getScenes().switchTo("yard");
 
 | Component | What it's for |
 | --- | --- |
-| `Shape` | A box, ball, cylinder, cone or plane, with a colour, roughness and glow |
+| `Shape` | A box, ball, cylinder, cone, plane or rock, with a colour, roughness and glow. Each `seed` is another rock. |
 | `Model` | A `.glb` or `.obj` file, read once however many show it, and [which of its moves](#bringing-in-art-and-sound) it does |
 | `Sprite` | A picture or a drawing that stands in the scene, with its moves; see [2D games](#in-scenes) |
 | `Light` | A bulb, spot, panel, tube or the sun |
@@ -366,7 +367,7 @@ getScenes().switchTo("yard");
 | `Button`, `Slider`, `Switch`, `Picker`, `TextBox` | What the player uses on one |
 | `Theme`, `Language` | How canvases look, and the words on them |
 | `Canvases` | Which of the Global scene's canvases a level shows or hides |
-| `Door`, `Pickup`, `Health`, `Harm`, `Patrol`, `Talker`, `Checkpoint`, `Goal`, `Mover`, `Spinner` | What things do in most games, with nothing to write; see [Behaviours](#behaviours) |
+| `Door`, `Pickup`, `Health`, `Harm`, `Patrol`, `Talker`, `Checkpoint`, `Goal`, `Mover`, `Spinner`, `Lifter` | What things do in most games, with nothing to write; see [Behaviours](#behaviours) |
 
 **A component of your own** is a class in the game. What `visit()` lists is in the Inspector, scene files, undo and the command line, with nothing more to write:
 
@@ -424,6 +425,7 @@ What most games need is there already, and works seen from the side, from above 
 | `Talker` | Says something a line at a time, over its head. It can want something, and give something for it. |
 | `Checkpoint`, `Goal` | Where the player goes back to, and where the level is won |
 | `Mover`, `Spinner` | Goes there and back, such as a lift, or round and round |
+| `Lifter` | Lets the player pick up loose things, carry them and throw them. It's as long as they hold the control called `lift`, which is E, the left face button or the left mouse button. In a headset it's squeezing either hand. |
 
 - **The player** is whoever has a [`Walker`](#characters-and-the-camera) that listens to the controls. Nothing has to be told who that is.
 - **Names join them up.** A `Pickup` that counts `key`, a `Door` that needs `key` and a `Talker` that gives `key` are all about the same keys. It's a [named value](#named-values), so a canvas can show it and code can change it. A `Value` with that name in the [Global scene](#the-global-scene) keeps it from one level to the next.
@@ -1437,8 +1439,8 @@ music.intensity = 0.8f;
 
 The **World Painter** is for making the ground of a 3D level, what grows on it, its sky, and blocks to try things out with. Choose something in it and drag in the Scene window. A ring shows how large the brush is, which Ctrl and the wheel or `[` and `]` change, and holding Shift does the opposite, such as digging in place of raising. Each stroke is one step for Ctrl+Z, and Escape goes back to choosing things.
 
-- **Shape:** ground begins **Flat**, or as **Hills**, a **Valley**, an **Island** or **Mountains**, from 50 to 500 metres wide. Then raise it, dig, smooth, flatten, roughen it, or drag a ramp from one place to another. It can be walked on at once.
-- **Surfaces:** grass, soil, rock, sand and snow blend into each other, and grass thins out where anything else is painted. **Paint Steep Places With Rock** does all cliffs at once. Their colours are in the Inspector, with the ground chosen.
+- **Shape:** ground begins **Flat**, or as **Hills**, a **Valley**, an **Island**, **Mountains** or a **Beach**, from 50 to 500 metres wide. Then raise it, dig, smooth, flatten, roughen it, or drag a ramp from one place to another. It can be walked on at once.
+- **Surfaces:** grass, soil, rock, sand and snow blend into each other, and grass thins out where anything else is painted. **Paint Steep Places With Rock** does all cliffs at once. Their colours are in the Inspector, with the ground chosen. **Sand can be dug and pushed** makes [sand that moves](#sand-that-moves).
 - **Plants:** grass of any length, pines, trees, bushes, flowers and reeds, which bend in the wind, and stones. They stand on the ground and move along when it's shaped again. **Yours...** plants anything from the Library, such as trees you made, coins or crates.
 - **Sky:** choose a weather, then add clouds to some of the sky or clear it up there. What's painted stays where it is, while the wind changes the clouds in it. The time of day is that of the Sun, which can be turned.
 - **Blocks:** drag a floor plan for a box, a ramp, stairs, a wall or a pillar, to find out whether a level is fun before anything is drawn for it. They fit together by half a metre unless **Snap** is changed, reach down to the ground under them, and are solid. Each is an object of its own. **Show a person for size** stands somebody by the mouse.
@@ -1449,7 +1451,17 @@ Ground can have up to 512 places across to shape, which its **Detail** sets. It'
 
 In code, `Ground` knows its `getHeight(place)` and `getSurface(place)`, such as for the sound of a footstep, and `edit(area)` changes it as the game is played, such as for a crater. Rewinding puts it back.
 
-`.\engine ground new --start hills --size 200` makes ground. `ground raise 10,10 --size 20 --by 3`, `ground ramp 0,0 --to 20,5`, `ground paint soil 0,0 --to 30,10` and `ground grass 5,5 --length 60` change it, `plants add pines 20,20 --size 30` plants, `sky weather cloudy` sets the weather, `block add stairs 0,0 --to 2,6` puts up a block, and `player add` adds somebody. `ground read` says what there is.
+`.\engine ground new --start hills --size 200` makes ground. `ground raise 10,10 --size 20 --by 3`, `ground ramp 0,0 --to 20,5`, `ground paint soil 0,0 --to 30,10` and `ground grass 5,5 --length 60` change it, `ground loose` has its sand move, `plants add pines 20,20 --size 30` plants, `sky weather cloudy` sets the weather, `block add stairs 0,0 --to 2,6` puts up a block, and `player add` adds somebody. `ground read` says what there is.
+
+### Sand that moves
+
+Where a ground is painted with sand and has `looseSand` on, as a **Beach** has from the start, things sink into the sand as it's played. What lands throws up a rim, what's dragged leaves a furrow, feet leave prints, and a slope that's too steep slides until it holds. No sand is ever lost or added on the way.
+
+- Heavy things sink further, and wide ones less. `firmness` has everything sink less, `sandDepth` says how far down there's sand, and `dampFrom` how far down it's damp and holds steeper sides.
+- Whatever has a `Body` that moves presses into it, with nothing to set up. Someone with a `Character` leaves prints where their model's feet come down, or a step at a time without one.
+- Landing in it is a knock like any other, so a **Sound** or an **Effect** can go off with `Knocked`.
+- `dig` and `heap` are things a Ground can be told to do, at a place, by a [link](#links) or in code: `ground.dig(place)`.
+- It starts smooth each time the scene is played, and rewinding puts it back as it was. Only sand that's moving takes time: on a laptop about 1.5 ms of each step with 49 square metres sliding at once, 6 to 9 ms for a moment when a dozen boulders land together, and 0.1 ms once the beach example has settled.
 
 ### Trying things out on a stage
 

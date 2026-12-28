@@ -6,6 +6,8 @@
 
 #include <core/Assert.h>
 
+#include "GroundCorners.h"
+
 namespace engine
 {
     namespace
@@ -31,6 +33,15 @@ namespace engine
         }
     }
 
+    GroundCorner findCorner(const PaintedGround& ground, GroundPoint point, const GroundLook& look)
+    {
+        const PaintedGround::Shares shares = ground.getShares(point);
+        const float grown = look.fieldAt ? std::min((float)ground.getGrass(point) / FULL_FIELD, 1.0f) : 0.0f;
+        const Color bare = mixColors(shares, look.colors);
+        CORE_ASSERT(look.apart > 0.0f);
+        return { ground.getNormal(point, look.apart), shares, grown > 0.0f ? mix(bare, look.fieldAt(point), grown) : bare };
+    }
+
     MeshData makeGroundMesh(const PaintedGround& ground, const GroundArea& area, const GroundLook& look)
     {
         MeshData data;
@@ -43,19 +54,21 @@ namespace engine
         for (int i = 0; i < across * down; i++)
         {
             const GroundPoint point = { area.lowest.x + i % across, area.lowest.z + i / across };
-            const PaintedGround::Shares shares = ground.getShares(point);
-            const float grown = look.fieldAt ? std::min((float)ground.getGrass(point) / FULL_FIELD, 1.0f) : 0.0f;
-            const Color bare = mixColors(shares, look.colors);
+            const GroundCorner corner = findCorner(ground, point, look);
             data.positions.push_back({ (float)point.x * look.apart, ground.getHeight(point), (float)point.z * look.apart });
-            data.normals.push_back(ground.getNormal(point, look.apart));
-            data.texturePlaces.push_back({ shares[1], shares[2] });
-            data.bakedPlaces.push_back({ shares[3], shares[4] });
-            data.colors.push_back(grown > 0.0f ? mix(bare, look.fieldAt(point), grown) : bare);
+            data.normals.push_back(corner.normal);
+            data.texturePlaces.push_back({ corner.shares[1], corner.shares[2] });
+            data.bakedPlaces.push_back({ corner.shares[3], corner.shares[4] });
+            data.colors.push_back(corner.color);
         }
         for (int row = 0; row + 1 < down; row++)
         {
             for (int column = 0; column + 1 < across; column++)
             {
+                if (look.isCovered && look.isCovered({ area.lowest.x + column, area.lowest.z + row }))
+                {
+                    continue;
+                }
                 // Split the same way as PaintedGround::getHeightAt() goes by
                 const unsigned short corner = (unsigned short)(row * across + column);
                 const unsigned short below = (unsigned short)(corner + across);
@@ -64,6 +77,10 @@ namespace engine
                     data.indices.push_back(index);
                 }
             }
+        }
+        if (data.indices.empty())
+        {
+            return {};
         }
         CORE_ASSERT(data.positions.size() <= 65535);
         CORE_ASSERT(data.positions.size() == data.colors.size());

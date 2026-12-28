@@ -22,6 +22,7 @@ add_library(cyclone STATIC
     src/rigidBody.cpp
     src/rigidBodyForces.cpp
     src/rigidContactResolver.cpp
+    src/shapeColumns.cpp
     src/shapeQueries.cpp
     src/simultaneousResolver.cpp
     src/threadPool.cpp

@@ -469,6 +469,47 @@ namespace
         return false;
     }
 
+    // How far it reaches at least, every way from its centre
+    real findInnerRadius(const WorldHull& hull)
+    {
+        CORE_ASSERT(!hull.vertices.empty());
+        real radius = REAL_MAX;
+        for (const Vector3& faceNormal : hull.faceNormals)
+        {
+            real low = 0;
+            real high = 0;
+            project(hull.vertices, faceNormal, low, high);
+            const real middle = hull.centre * faceNormal;
+            radius = std::min(radius, std::min(high - middle, middle - low));
+        }
+        return std::max(radius, (real)0);
+    }
+
+    // Rules out most crossed edges of shapes with many, without measuring them
+    struct Reach
+    {
+        Vector3 between;
+        real both = 0;
+        real least = 0;
+
+        // Whether the overlap along an axis is surely that much or more
+        bool isAtLeast(const Vector3& axis, real overlap) const
+        {
+            const real room = both - overlap;
+            const real along = between * axis;
+            CORE_ASSERT(overlap >= 0);
+            return overlap <= least && room > 0 && along * along <= room * room * axis.squareMagnitude();
+        }
+    };
+
+    Reach findReach(const HullPair& pair)
+    {
+        const real a = findInnerRadius(pair.a);
+        const real b = findInnerRadius(pair.b);
+        CORE_ASSERT(a >= 0 && b >= 0);
+        return { pair.a.centre - pair.b.centre, a + b, std::min(a, b) * 2 };
+    }
+
     // The axis they overlap least on, or -1 when one separates them
     int findBestAxis(const HullPair& pair, SatCache* cache, real& smallest)
     {
@@ -476,10 +517,17 @@ namespace
         int best = -1;
         const int axisCount = pair.getAxisCount();
         const int faceAxes = pair.getFaceAxes();
+        constexpr int MANY = 200;
+        const bool isWorthIt = axisCount > MANY;
+        const Reach reach = isWorthIt ? findReach(pair) : Reach();
         CORE_ASSERT(axisCount > 0);
         for (int index = 0; index < axisCount; index++)
         {
             const Vector3 axis = pair.getAxis(index);
+            if (isWorthIt && index >= faceAxes && reach.isAtLeast(axis, smallest))
+            {
+                continue;
+            }
             const real overlap = overlapOn(pair, axis);
             if (overlap == REAL_MAX)
             {

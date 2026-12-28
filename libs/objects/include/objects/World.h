@@ -18,6 +18,7 @@
 #include <cyclone/cyclone.h>
 #include <engine/Camera.h>
 #include <engine/GroundPictures.h>
+#include <engine/RockShapes.h>
 #include <engine/Mesh.h>
 #include <engine/Model.h>
 #include <engine/ModelChoices.h>
@@ -294,6 +295,10 @@ namespace objects
         void addSolid(Solid& solid, std::span<const std::unique_ptr<cyclone::Collider>> colliders, const cyclone::RigidBody* pBody);
         // One more of a solid that was added
         void addCollider(Solid& solid, const cyclone::Collider& collider);
+        // What something met that the physics knows nothing of, such as sand. Not while it's too slow to count.
+        void tellLanding(const cyclone::RigidBody& body, GameObject& on, engine::Vector3 point, float speed);
+        // Out of the physics too
+        void removeCollider(const cyclone::Collider& collider);
         void removeSolid(const Solid& solid);
         // The Id of the component something in the physics belongs to, and back again. None, or null, when there isn't one.
         Id findSolid(const cyclone::Collider* pCollider) const;
@@ -329,6 +334,14 @@ namespace objects
         void followSheets() const;
         // The same for simple shapes: each is a metre across, about its middle
         const engine::Mesh& getMesh(std::string_view shape);
+        struct Rock
+        {
+            engine::RockSides sides;
+            engine::Box box;
+        };
+        // One without a window, as solid things have it
+        const Rock& getRockSides(std::uint32_t seed);
+        const engine::RockPictures& getRockPictures();
 
         // Goes up when anything in it is changed from outside, or by a file
         int getVersion() const { return mVersion; }
@@ -435,6 +448,7 @@ namespace objects
         Component* findKept(Id id) const;
         void tellTouches();
         void tellKnocks();
+        void tellKnock(const cyclone::RigidBody& body, const Knock& knock) const;
         void tellKnock(const cyclone::Contact& contact) const;
         // What's still at a place, which a contact doesn't say
         GameObject* findStillAt(const cyclone::Vector3& point) const;
@@ -486,6 +500,8 @@ namespace objects
         std::map<std::string, std::unique_ptr<engine::SpriteSheet>, std::less<>> mSheets;
         std::map<std::string, std::unique_ptr<engine::TileSheet>, std::less<>> mTileSheets;
         std::unique_ptr<engine::GroundPictures> mpGroundPictures;
+        std::unique_ptr<engine::RockPictures> mpRockPictures;
+        std::map<std::uint32_t, Rock> mRocks;
         std::unique_ptr<engine::SpritePainter> mpPainter;
         std::shared_ptr<PrefabStore> mpPrefabs;
         std::unique_ptr<ui::Theme> mpPlainTheme; // Only once one is needed

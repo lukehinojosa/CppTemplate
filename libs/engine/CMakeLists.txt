@@ -157,6 +157,12 @@ add_library(engine STATIC
     src/PlantShapes.cpp
     src/PackedText.cpp
     src/GroundMesh.cpp
+    src/LooseSand.cpp
+    src/LooseSandSlides.cpp
+    src/RockShapes.cpp
+    src/SandBodies.cpp
+    src/SandFeet.cpp
+    src/SandMesh.cpp
     src/GroundPictures.cpp
     src/TileChoices.cpp
     src/TileLayer.cpp

@@ -1,0 +1,544 @@
+{
+  "format": 1,
+  "objects": [
+    {
+      "id": "a858beb39810",
+      "name": "Camera",
+      "active": true,
+      "position": [0.0, 1.9, 7.5],
+      "turn": [-8.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Camera",
+          "id": "f8d78406bb44",
+          "on": true,
+          "values": {
+            "flat": false,
+            "height": 10.0,
+            "background": "#3a445c",
+            "fieldOfView": 0.0,
+            "exposure": 1.0,
+            "autoExposure": false,
+            "autoExposureTime": 1.0,
+            "autoExposureLeast": 0.5,
+            "autoExposureMost": 4.0,
+            "toneMapping": "neutral",
+            "bloom": true,
+            "bloomAmount": 0.35,
+            "bloomFrom": 0.9,
+            "darkCorners": true,
+            "darkCornersReach": 1.2,
+            "adjustColors": false,
+            "contrast": 1.0,
+            "saturation": 1.0,
+            "warmth": 0.0,
+            "tint": "#ffffff",
+            "colorTable": "",
+            "colorTableAmount": 1.0,
+            "depthOfField": false,
+            "focusOn": "",
+            "focusDistance": 5.0,
+            "focusRange": 2.0,
+            "focusBlur": 0.4,
+            "motionBlur": false,
+            "motionBlurAmount": 0.5,
+            "motionBlurFrom": 3.0,
+            "vignette": false,
+            "vignetteAmount": 0.5,
+            "colorFringes": false,
+            "colorFringesAmount": 0.4,
+            "bend": false,
+            "bendAmount": 0.3,
+            "sharpening": false,
+            "sharpeningAmount": 0.5,
+            "grain": false,
+            "grainAmount": 0.3,
+            "outlines": false,
+            "outlineColor": "#14121a",
+            "outlineWidth": 2.0,
+            "pixels": false,
+            "pixelSize": 4.0,
+            "fewColors": false,
+            "colorSteps": 8
+          }
+        }
+      ]
+    },
+    {
+      "id": "926155568cda",
+      "name": "Sun",
+      "active": true,
+      "position": [0.0, 10.0, 0.0],
+      "turn": [-14.0, 140.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Light",
+          "id": "700fa86d8193",
+          "on": true,
+          "values": {
+            "kind": "sun",
+            "color": "#ffecce",
+            "intensity": 1.0,
+            "range": 15.0,
+            "angle": 30.0,
+            "softEdge": 10.0,
+            "area": [1.0, 1.0],
+            "size": 0.05,
+            "sunSize": 0.5,
+            "castsShadows": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a6269eb6f4a6",
+      "name": "Sky",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Sky",
+          "id": "632d68a8e7f3",
+          "on": true,
+          "values": {
+            "look": "air",
+            "brightness": 1.0,
+            "ground": "#2d2d32",
+            "stars": 1.0,
+            "haze": 0.0,
+            "hazeHeight": 50.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "93c7d292a25f",
+      "name": "Ground",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Ground",
+          "id": "96dcf24b8980",
+          "on": true,
+          "values": {
+            "size": 48.0,
+            "detail": 0.5,
+            "grass": "#3e561e",
+            "soil": "#58422e",
+            "rock": "#706d68",
+            "sand": "#b29c74",
+            "snow": "#aab2be",
+            "blades": "#709224",
+            "dryness": 0.1,
+            "canStand": true,
+            "looseSand": true,
+            "sandDepth": 0.8,
+            "dampFrom": 0.05,
+            "firmness": 1.0,
+            "castsShadow": true,
+            "painted": {
+              "-3,-3": "99BDBACCCBBBDBDACCqBCAABABCACCACBAAsBBCACBCB.EBCAAsBCBCBCBAABABC.DuBBCBC.DBBB.ECsB.HBABBAACAqBCBCB.EBAABCAAoB.EBACACAACABCoBACBAABACCCEABABmBEAABDCBECECCABDoBCABBABCCEECAABBmBC.DBBAECCEAABBmB.GCAACACAACkBAC.DCABCBACAEAmBBAACCCBABABACCCmBAACAC.DDBAACCC AA+P",
+              "-2,-3": "n+BCCCECCCBBBBBDDBuBAABBAABABACACCAsBABCBAAB.ECACAqBAABABACACACACBEqBABABABCCCC.DEBqBBABABCACE.DCAAoBCAB.ECAC.FsBBACAABC.FBAAqBCACACABABABACBCsBBCCCCAADBBACBCAqBACCCCABBBABACAAsBACAC.DBADC.DBsBCBACBCBCBCBB.DuBBAABCBCACBCBABBsB.DBBCAACCBCDBAsBAABABAAEACABAB AA+P",
+              "-1,-3": "t+BBBBACGGIGEEECCBuB.FBABABACACCsBCACBAABABABBCAAwBAABCBBABBBCB.DwBBAABAABBAABAABCuBAABAABABB.FBsBABCBAABCAAB.EqBAABCBCABAACABACqB.ECB.DCBAABAqBAC.HBAABABsBABC.DB.EBABAqB.ECBCBAACBBAAoB.FCBCACBCAABoB.DCBACACAC.DBqBBACAACAC.GCoBACAACBCAACAACAB AA+P",
+              "0,-3": "t9BHHDBCGECBDHHFDCsBAABCCB.DBBBBABoBCACAAC.DBBABBAoBAEACAACBBACBABBoBCACACABC.GDmBCCC.DCB.DCABAoBAC.EBCAACAACBqBABAAB.ECAACCAoBACAABBBBCACCCACmBECABBDBAACACAECoBCACADDBBACCCCCEoBACABBBBAACCCCAEqBBABBAABACACCCCCqBADBABACCACCCCAAuBDDBACACACACCACBsBBBBBCCACACACCAB AA+P",
+              "1,-3": "x+BGEABDDB.DCAADBkBACABAB.GBCAmBABCABCBAC.ECBmBBABCCCCABCBCABCmBBDCCCCCAC.DCBAoBDABCECC.DCABCBsBD.DCCAC.HsBCBAC.HBCABuBCCABAB.EBCAACwBCCAABBAAB.DBCCwBECABBABAABCBCACwBCACBAB.EB.DCwBBAACBCABC.GsBAABACCAC.GBsBBDCCCACAAC.EBsBDBAACCC.DCCBB AA+P",
+              "2,-3": "7+BBBABAACACCCEGIGkBBCACACACCCCAACCmBC.GCCACAEABqBABC.DCAACBEBCCqBACBC.GCBCAAsB.EC.DBBAC.DuBBACB.EBAABCBCsBCABCBCB.DBABCBwB.FB.GBDA0B.DBAB.EBABBDyBCAAB.DBABCBBDByBCBAABABAACBBBBBwBBCB.GBABAABsB.EC.DBABCBBAsBBAAC.HBABAqBABCAACABCBCABAB AA+P",
+              "3,-3": "99B+9B.OyBxB.OyBxB.OwBvB.OwBvB.OsBrB.OqBpB.OoBnB.OmBlB.OkBjB.OkBjB.OmBlB.OoBnB.OoBnB.OmBlB.OoBnB AA+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P",
+              "-3,-2": "1pBECAABACACCECGGEqB.KBCBAAsBB.DCBACBAABCAAsB.HBCB.FsB.FCBAB.GqBC.DBACABABCBACqB.GBACAABCBAqBBACB.HCBABqBAABAABAACACB.DoBCABABAACBC.FqB.DB.ECABCBABsBBAC.EBABCDCBAqBAACCCABABBBADAAoBACACCCABBBBBABAqBAACCCCABDBBABBBqBAACCCABABBBBBAB AA+P",
+              "-2,-2": "zoBACACACACCABBBDBoBCBCBCBCABAC.EqBAABABAABCBAACCAqBABABAABABAACAECqBBCBABAABBAACCACqBABABCBAB.ECCCoB.EBCBC.DC.DoBAABC.DCCCABAABmB.GECCCAADBAoBABCBAACECCCDADBmBACBCBCACCCAADABmB.ECBC.DBCABCkBAACC.DB.DBCABiBACCACCBABBCABAAiBCACACAB.DB.DCkBBCACAACBAB.DCB AA+P",
+              "-1,-2": "5oBDBAACCCCCECAABDqBC.EB.EBC.DqBAABAAC.DBCD.DqBB.DBACCAABADAAoBCABBCACACBBBABAsBB.DBC.EBBABCqBEBCAABBAAB.FsBAC.EBBBAACBEBqBACCCABBBBACBEBCoBCCC.DBBABACACAoBACCAABAABCAC.DmBCABC.FCABCAAmBABCAACAC.EBAAkBAC.ECCCABABAAkB.DCACCBCACBADAkBAACBCAAEACBABCB AA+P",
+              "0,-2": "5oBFFHFDBACCEEGGEAoBAAC.HCABAAoBAC.ECBCABACAAmBCACACABCBACABACkBCCCCBC.FBCAAoBACAACBAACABC.DoBCBC.DCABAC.EqBBCBAACBBCC.DCAqBAB.DB.ECCCAAsBBBBCBABCBCCCAACqBAABAABCBCBAC.DqBABCBCAB.IoBCCAABAABAABBABCoBACACBABAABADAABqBAACBCBBABABADACoBCCAABBCABABBB AA+P",
+              "1,-2": "/oBDDCEEGECCCCCBBDqBACBBAAB.IsBAABABDBB.DBCCCsBABCDBDBBBAACACEsBAABBDBBBAB.DCEsB.DBBDBBB.DCACsBCABBBABABB.DCAuB.FBBABBB.EuB.GCDABBBAABsBCAACBCBCBBBBAABqBACABEACBABAABBCmBACBEBCACBCBACABkBCACBCAACCACABAAkBAAC.DCACCAACBCiBCAACCAACACACBCAiBCC.DCCACACBCAB AA+P",
+              "2,-2": "1oBD.DCACACACABDFmBC.ICBCBAAoB.EB.FCBCAAmBCCBABABC.DCBACmBEBCDABAAC.DCBAkBCCBCBBCABCCBACAmBAACBACBAC.GiBCAAC.DC.DC.DkBBCACAC.DCABCAAmBBACACBCACBC.DCmBCBAACCBAACACBCBqBBCAABAC.DBACAAuBABBBAB.ECAACCuBAABBBB.GCCCuBABBBB.FBCCCEsBAABABB.ECAAC AA+P",
+              "3,-2": "hpBipB.OqBpB.OmBlB.OoBnB.OmBlB.OoBnB.OoBnB.OqBpB.OsBrB.OqBpB.OsBrB.OqBpB.OuBtB.OuBtB.OsBrB.OuBtB AA+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P",
+              "-3,-1": "vUCGEGECDFHJHFFBBsBAACAAB.FBADAqBCBAC.FCABBBBqBBC.GCCACBBDqB.DBCAACAACABAAoBCBC.FC.DCAAoBAC.ECABCAACCCoBCAACBCABABACEEEoBC.DC.EBACCECoBAC.FC.ECECqB.DCBC.DCACAACqBCAABCBAACACACBAsB.EBAACAACABAAsB.DB.FCB.DBsB.DBABCBAACAABBqBABBCBAAC.GC AA+P",
+              "-2,-1": "rVCCCECCCEECCDBDBkB.ECBCBBABEACAmBBC.DCDABBCACCEoBABC.EBBBACCCCqBACBCBAAD.ECEBuBABCBAABCBCBCABC0BABBDABC.I2BABDBBBAAE.G4BABDBD.EC.EB2BBABDBAACABCBAACwBCBABABABC.ECBuBBAACBABCBAACAACqB.ECABB.DCCACoB.DCBACAB.DCCAmBACAACAB.GCAoBAACBAC.HB AA+P",
+              "-1,-1": "5UCGECCECEECBFFDBmBAD.ECCACAECBAoBBADBACCACACCCEAqBADBBAACACACCEAAsBBBB.ECBACCACAsB.FBAB.DBCAAsBACC.DDBBBAABCAsBECCAADBBDAD.EuBACCCBADDBBABAACuBCACAADBBBBAABAAuBBCAABAABBABBAACuB.GBAADABABAsBC.EB.EBADAAuBB.DBCC.DBDABCqBCBAACABCACBABABoB.GCACBCACB AA+P",
+              "0,-1": "vUABBDFFFBCCCECEEsBBAABCACCBBABBAAuBBBDCAEC.DBDABBuBDBAACAEACBDABAAqBCBBACCAEBBABABAoBAAE.DCB.EBCAoBAEBCACBAACBAABAmBCCCCAACAABABAACmBEAEACAB.GBAmBCCCACACBAAB.EoBACACACBCBACBAABmBCCCCABABAACCBAAoBCCCAABBBCAACCAAoBCCCABBBABCCCCABqBACAABABBACCCACBqBAABAB.DCAACCB AA+P",
+              "1,-1": "xUGCADBDDBBDBAAEEkBBCBEBCCACCCBABAkBABCBEAACACAEBAAmBABACBACACCCBCABqBDCABC.FCCABBqB.DCB.KsBC.IBBBABCuBC.ECBABBDABABsBCC.ECBBBBDACBuB.ECBACBBBAADAqBAACBAC.FB.DqBBAAC.ECBACBCAqBBBACACCABCAB.DqBBABAEACAAB.DCAsBBB.DC.ICqBCBC.DBAACBACB AA+P",
+              "2,-1": "1UEAFHJDCEGIGEGEGqBB.DC.DC.FBqBAB.ECCACACBBDqBBAACACBACCCBBABoBAACBCAAC.FBAqBAABCABCAABCAABAmBBACCCEBBABB.EkBAACCECABDBBAACAkBBACEECABBBB.EkBCBCCCCAABD.FqBBCBCABCB.HsBABCD.FCBAACCsBCABADAACBAACACAsB.DBAABACAABEBEsBAAB.KCAqB.FBCABAC AA+P",
+              "3,-1": "9T+T.OqBpB.OoBnB.OoBnB.OoBnB.OoBnB.OmBlB.OmBlB.OmBlB.OmBlB.OqBpB.OqBpB.OuBtB.OuBtB.OsBrB.OqBpB AA+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P",
+              "-3,0": "QGGEE.DBABBABAAsBBDBBBAACCCCACBAsBDADDABCCAEC.EsBBDABBABCCCC.DBsBBBBB.ECAAC.DsBBABAB.DC.DCACsBCABDABCAAC.DCAsBCBAADAACAACAACAqBCAABCB.ICoBACACBCB.IoBCAACCAABBBBAABAoBACCCCAABBDBBAABoBACCCCCADDBBCBAA8BAACCCCACABACCACkDB.DCACCBECACECgEBACAACCBEACCCCE AA+P",
+              "-2,0": "cBDFFDDDBBACEIIGoBAACC.DB.EBBBmBACACAC.DBABABAmBCAC.HBCBABqBB.DC.DBACB.DqB.FBAACABCAACuBAABBBCAAB.DCEAuBAABB.DB.DCCACsBCBAAB.EBCACAAqBBAAC.FCB.EkBACAACACC.EBABgBCAEACAACEACBBBCoBAECECECCCCAC.DsCCAEEEACAAEAB.D0DACCCE.DB.GyECACECCBAADBBDAE AA+P",
+              "-1,0": "YECEABDDDDDDFDBAmBBCBACAABACAEACAkB.HCAACCCAAmBABAC.ECAEACABoB.FCAACCAC.DsBBBBBCCCEACCACBAsBABDBACEECC.DCAwBDDABACCCEBCC.DsBABBBACCC.ECABqBBCBCAB.EB.DCoBCACCBABBB.DBAAqBEEGCCAADBBDFDBBmCEGGEECAABBFDHHFgDEGGIEECADDDFFFF8DEEEEECCABDBDDDF4ECACCCABDABDBBBD AA+P",
+              "0,0": "AGIECABBBACCACABqBBDBAACCE.DCACAqBBDBBAECCCACACACsBDBBBCACAACAEACAsBABBBBAACACAACACyBDBBBABAACBCAACAwBBBBABAABAC.FyBDBB.GBABAACsB.FB.EBCABAoBCBCAC.GBACBmBCEAC.FBAABAAkBECEC.DBAABAABA2BFABACAB.EBAAB4CDHHHHBBABBAABAC2DFFFJJJJHFAB.DBoEBDFHHJJJHJFDBD AA+P",
+              "1,0": "QBAACCCCABFFFBBBuB.DBBABAACCCBAAwBADAABBABCCCCABBuB.DBABBCBCCACBAsBACB.JBCBsBBACAC.HCBAoBCABCCCC.GCAoBABCCAECBC.EBAoB.ECAC.ECBCAqBBC.EBAABAACACqBAABABBAAB.FCqB.DBBBDABAABCCAqBABABBBABABBCACCqB.DBBBBAAB.DCCqBAABCABABBCABECEqB.FCACECEIEEE AA+P",
+              "2,0": "FBDBBCCCECEEEEECqBBABCB.DEAACABAqBBAABAACAACCABABqBAB.EBCCCAB.DqBACAAB.KuBAABBABCB.ECAAwBABABBB.HCCwBAABBBBBC.ECAAuB.DBB.DB.ECCqBACAACAB.EBABCmBCACCACABAB.EBkBCCCCCACBABBABAAiBCCEECABCBBABABAmBCCCCACABACBCACCyBCEAEEACCACCCAECwCEAECCCCACBCAEAE AA+P",
+              "3,0": "UT.OoBnB.OoBnB.OoBnB.OqBpB.OsBrB.OsBrB.OuBtB.OqBpB.OqBpB.OoBnB.OoBnB.OoBnB.O2B1B.O0CzC.OsDrD AA+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P",
+              "-3,1": "oeB.ECECCEEIKKI0FB.FBACAEACCCqGBACBBBDAACBECCA8G.DBDHFDACCAECCiGCABAFHFDB.DEEC8FBCAADDFDDDBACCC8FABE.DBFHJHADCA4FDCEACCADNLFDDDAwFD.FCFFJDDDDBkFHDBBBBDACCAFFFD2EHHDDDDBAIKEJRPDmEBHHBDDDCIKCHTPD8DBBDBAACAECBHHHD8DBHLBKOKCFHHAACA4DBPRDOWSEHNHAIEC+CALNDMUQGDLHAEE AA+P",
+              "-2,1": "ggBCGMMMGAABADDAGO8FAAEECCCACDDDBAAqGAECEEECBBABDDBAyGGCCECEC.DBDDBB4FECCCEEACCCBDBBDoFCCBACEGEEECABBB4EBBADBCMQOGCAADJsEDBDFDAMWSIAECDPkEBDBDFBKOMEEECBJ4DACAECAHFBEIGIBB6CCCIQUCNVPEQSGADsCEAKYUGPVNEOOGDH8CCEEKIEBFFAECADB6DIGDRNDGGGBFJFGMkEMKJdbFIKGALJJGUsDMGHTVAGKGDHLHEQ AA+P.vUB.HC.zBD.DD.DB.HC.DE.DC.DC.fB.DH.DH.DF.DD.HC.DE.DG.DC.DE.DE.DE.DC.LD.DJ.DL.DL.DJ.DF.DD.DC.DE.DE.DG.DI.DK.DK.DO.HF.DL.DP.DR.DP.DN.DJ.DB.HC.DI.DK.DO.DO.DuB.DB.DH.DN.DR.DV.DX.DV.DP.DH.DD.HI.DM.DQ.DS",
+              "-1,1": "qiBOOQQOGCDJLRRVXXiGBBDDFDHDABACCAAuGDFFFFHFBBCECCEC2GDFHHHJHFEEGCIEE+FFJHJHJJBAGEEEIE6FHJJJHHDHBBBCGGGoFJDFDHCCBJJFACEG2EHBAFBGGDJNHDCCGqEFBBBBCCBLJJBAGEgEBCCBFHFHBDBBFDC6DBIIEFPPFCGEHPRDuDCIMIHNPBGIGDTRFsDAEGAAFBBEGCAFHB4DAHJDAEEE.DCIKE2DELNHCGGEBBAGQOGkDEFJBCEGCCAAGMMC AA+P./ZH.DG.DC.3Bf.DM.DI.DG.DE.DC.rBhC.DQ.DO.DK.DI.DE.DE.DC.PB.LC",
+              "0,1": "ggBVXbfffdZVNLFFDFkFECBBFHHJHFDDDFB0FCCCBDDFFFHBDDDH+FACCCAADDDDDDDFF+EAAGECCCABBDBDFFoEEGEGGEECAACBDFHgEACGKKIGGGCBDBDD0DAAIKMKKIGEABDBBoDCCGKKKKMIICBBBA8CMMGECEKMKGEADCEuCcaGHHBIOOIDFDCI6CcYGJNFIKMGBHDEGuDOKEBFBAEECBBAGEiEJDCOQGFLHBEGGAAmEPNEUYKLPPFCIKEH+DLLAQQELRPHCGKCB AA+P.3bB.HC.rBB.DD.DF.DF.DF.DQ.DB.TC.DC.HD.DD.DH.DJ.DL.DJ.DF",
+              "1,1": "yWFFDAB.DCEGKMMOgDD.DEECECEECEEA8DABBACCEAEAECCAC4EFBCABBAACEEEBABsEFBAABDFAAIECADB0EDBDBDFBDCCEEABBkFDFADFFDBBDBCCECsFBBDFDDFBFHFBGIGyFABBDFDDFFJFAGGIwFCABADFFDDBBECEGoFCCBDBBDFBGIAEGC+EGABBBBBBAIICACE2ECCACAC.DC.DBBqEAABDEIKGAFHDBAD6DABDDEOQKAJJJAABiDCCDAGOQMCFLFFBD AA+P.vZB.DB.DB.DD.DG.TB.LB.DB.DD.DD.DF.DD.DF.DF.DQ.DB.DB.HB.HB.DB.DD.DD.DF.DF.DH.DF.DF.DF.DQ.DB.HB.HB.DB.DD.DD.DD.DH.DH.DH.DF.DF.DF",
+              "2,1": "mYKIIIGEGEGGEGIMMgEACCCCCCCCB.DCAwEAACCCECC.DBABC4ECCACECCCCCDDBACgEACEEAEAEAABDDBEgEECECE.DCBBABACqEEGEC.DFFDEEIEBwEIKEAADDHJFEOMED4EKIGBFDDHHDEKKEDoFCABBDDDCECDBBBByFHLDBDDBMOIDPPFBsFLLHBBDCMSMHRTHB4EFHBDBBBIGEDJHFDmEDBD.EBADBCBDB0DBBBAAEAFFBACEDFoDFDDBCABBAFACBDF AA+P.7LD.DE.zBF.DF.DF.DS.rBF.DJ.DL.DJ.DF.DsB.jBD.DJ.DP.DR.DN.DL.DF.DwC.bD.DH.DN.DT.DX.DV.DP.DN.DF.DgE.TF.DH.DN.DP.DV.DZ.Db.DX.DR.DL.DF.D0F.DB.DB.DH.DH.DN.DP.DT.DX.DZ.Dd.Db.DX.DR.DJ.DD.D8G.DH.DH.DN.DN.DT.DT.DZ.DZ.Dd.Dd.Db.DV.DN.DH.DD.DwH.DL.DL.DR.DR.DX.DX.Db.Db.Db.Db.DZ.DR.DL.DF.DB.DwH.DL.DP.DR.DV.DX.Db.DZ.Db.DZ.DZ.DT.DN.DF.DD.DB.DkH.DN.DP.DT.DX.DZ.DZ.DZ.DX.DV.DT.DN.DH.DD.DB .sGECAAF.JEECACAL.HECECCACAP.FECCECCAAC",
+              "3,1": "+b9b.OyExE.O8E7E.OoFnF.OwEvE.OwEvE.O6E5E.O+E9E.O+E9E.O0EzE.OkEjE.O2D1D.OsDrD.OsDrD.O+C9C.OiChC AA+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B+P.D9P.7B6P.D5P.7BqP.DpP.7ByO.DxO.7BuN.DtN.7B+L.D9L.7BqK.DpK.7B0I.DzI.7BiH.DhH.7B4F.D3F.7B2E.D1E.7BkE.DjE .gGGF.OML.OQP.OSR",
+              "-3,2": "msDhBzB3BXQgBUFTlBjBhBhBXBaIMICFJBEIGAHNJFEGKMAJLJAEGAJLJDFCEEAHJJHBABFFDDRDBADBBHJTPFGMKCjBDBCBABFPZXLMaUEdBBBBBDFPXTHOUSEDFDADHFJJHDAAGCAIFJHF.DDCECEACAFFJJAEIKGEKGEGCBnBBDBAKMMKOKKGEECxCEMOKADEQWSOGECCtDKegBQNVJWiBkBUECAAtDKccQJTFUmBkBSI.D7CCIMMIIKWWSQIGCEtCDJFGWaaUSQMGEEB AA6P.DE.7BR.DO.DE.vBB.DB.DpB.Da.DO.DG.fB.DB.DD.DF.DH.D/B.DiB.DY.DO.DI.DE.DC.HB.DD.DD.DH.DH.DH.DL.DN.DrC.DmB.De.DY.DO.DK.DE.HD.DF.DJ.DL.DN.DP.DR.DV.DrC.DoB.DiB.Dc.DW.DO.DG.DC.DD.DJ.DN.DR.DR.DV.DZ.DZ.DhC.DmB.DiB.DgB.DY.DS.DK.DC.DD.DJ.DR.DT.DX.Db.Db.Dd.DvB.DgB.DgB.De.Da.DW.DM.DE.DD.DL.DR.DX.DZ.Dd.Dd.Db.Db.DY.Dc.Da.Da.DU.DO.DG.DD.DJ.DR.DX.Db.Db.DZ.DV.DJ.DO.DU.DW.DW.DS.DO.DG.DB.DJ.DP.DV.DZ.DV.DR.DJ.HE.DM.DO.DQ.DQ.DM.DG.DB.DH.DN.DR.DT.DL.DF.PC.DI.DI.DM.DI.DE.DB.DF.DL.DJ.DJ.DB.bE.DE.DE.HB.DD.DD.DB .gDCB.NCEBD.KCCCEBBDB.GCCCCEABBBBAB.DCCCCCCBABBAB.FCCCACBAABAB.ECACAACBAB.JCAACBB.JC.DCD.KC.DCD.JC.EC",
+              "-2,2": "8jDsBmBQCGcgBcgBcMBRNAERJIQOIGIEGWSIJPrBVHIQUIEIEIYcKJL9BHBEKIGGEGGQOICF3BKEADDAEIGEFBCGI1BSKDNJBIEICJLCIGzBMIDJJACIEEFHCKI3BACCAACABCGGIKIEXPHCMIAHNJCMOKIGMRNEIIDNRPDGMGEIkBNHBECDNRPHDAACAqBBBBDDDFFHRRTNDA2BCBDFDFCCFThBjBRHA8BCBFFFDCCFTjBhBXFBgCDHDDFDDFJPXVPHB2BNHFCCFHJLNNLHDE AA8P.DD.DL.DP.DX.Db.Dd.DZ.DV.DN.DF.HI.DM.DS.DS.D2D.DJ.DN.DV.Dd.Df.DhB.Df.DX.DP.DH.HI.DM.DS.DW.DqE.DP.DT.Db.DhB.DjB.DhB.Df.DX.DN.DH.HI.DO.DS.DU.DuE.DV.DZ.Df.DhB.DjB.DhB.Db.DT.DL.DF.DC.DG.DM.DQ.DU.DkE.DZ.Dd.Df.DhB.Df.DZ.DV.DN.DF.DD.DC.DE.DI.DO.DQ.DsD.Db.Db.Db.Db.DV.DR.DJ.DD.DB.PE.DG.DK.DuC.Db.DX.DR.DP.DJ.DB.nBoB.DT.DN.DF.zBG.DF .oBCC.DBAB.GECCACABABBD.DCECCCC.DBBBHAECCEACC.EBABHECAEAAC.GBADCACAAC.IBBC.DC.KB.DC.LB.DC.LB.DC.LB.DC.LB.DC.LB.EC.KB.EC",
+              "-1,2": "grDZbfjBtB1BtBlBbXNHDBK+BCACEABBEACAGMKCgBCACCEAAEEBAEMMCKCCAEECCIEGAECCDRCGIGEIMIMGGCBDHjBAMOGCKOMIKICCDFfCGIECIGKKKGGCBDFBBDDBAEEGGGGEADBBNPJCKMEBDCECBBPBLRJGQOEFHFCABApBEBDAIKKAFHFBDAChCGKQMKEBBBABHFBCvCKQQUKEDDGGAJLHAvCIOUSOEABCGALNHCnCIMOOQKEBBFFJHBEtBGBDEMOECFJJHBGE AA0M.DS.DS.DO.DM.DG.DG.DE.DC.LB.DB.DC.DC.H7D.DW.DU.DS.DM.DK.DI.DE.DE.LB.LC.HvE.DW.DY.DU.DO.DM.DK.DG.DE.DC.HB.LC.DB.DjF.DY.DW.DW.DS.DO.DM.DI.DI.DE.DC.PC.DF.D3F.DY.DW.DY.DS.DO.DQ.DM.DK.DK.DE.DC.DC.DC.DB.DF.DjG.DS.DW.DU.DS.DQ.DS.DQ.DO.DO.DI.DG.DE.DC.DB.DL.D/F.DM.DQ.DQ.DQ.DQ.DS.DS.DU.DQ.DO.DI.DG.DC.DB.DP.DlF.HG.DM.DM.DM.DQ.DU.DU.DW.DQ.DM.DI.DC.DD.DR.DnE.LC.DE.DI.DO.DQ.DW.DW.DS.DQ.DI.DC.DF.DT.DpD.TC.DG.DM.DS.DW.DU.DO.DK.DC.DH.DT.DtC.bG.DO.DQ.DS.DO.DK.DC.DH.DT.DzB.fG.DM.DO.DK.DI.HH.DP.DZ.jBC.DG.DG.DE.HF.DH.DD .wBCB.OGBBB.MKBBBABB.JOBBBABBBAB.GOABABABBBBAB.DCMAABAABBBABB.DCK.EBABBBAB.DCI.FBABBB.ECG.EBAABAB.ECE.EBAAB.HE.EBAAB.HE.EBAAB.GCC.EB.DBAAC",
+              "0,2": "+/CcgBckBWFdhBfTTTLNXgDFJFRVRHBADGMOIGmCLHJVZRBAGCIQMIGoBHLHPNJDCACEKKKIoBJJLJLFJLLBKMOKMuBJHLNHHJXTFKSQIMiBFJJHHDJRPHKQKEIKFFDHDBBADBBABEEPEEBABAGKMCLTLAEfMICACCISOEPXNDEhBIKEEEEGMKAJNJBBZGEGIIGCBBBFFJCIZIIIKMICHHBLTLESTGKGMMKAFHDLPNCUTIIIIIIEACBFJDAEdIGIGEEIQKCCCAFR AAiP.DD.DB.DD.DB.HC.DE.DB.DD.DJ.DL.DN.DN.DL.DH.D2B.DF.DF.DF.DD.DB.DC.DE.DB.DH.DL.DN.DR.DP.DN.DH.DsC.DH.DJ.DH.DF.DD.HE.DD.DH.DN.DR.DR.DP.DN.DH.DgD.DL.DN.DL.DJ.DH.HC.DF.DJ.DN.DR.DP.DP.DL.DH.D0D.DP.DR.DR.DP.DJ.DD.HF.DJ.DN.DN.DN.DL.DJ.DF.DiE.DV.DV.DV.DR.DN.DF.DB.DF.DH.DJ.DL.DH.DH.DF.DB.DiE.DZ.DZ.DZ.DR.DN.DF.DB.DD.DF.DF.DD.DD.DB.LuD.Dd.Db.DV.DP.DH.DD.DB.jBuC.Dd.DX.DR.DF.vByB.DZ.DR.DF.zBc.DV.DF.3BI.DH .8BCACAD.EC.ECCACACJACCACAACACAC.DLCCEC.DCAC.FJCCCCAC.HCAJCCCC.HC.DHCCC.GC.FHEAC.FC.GFCAC.FC.GFCAC.FC.GDAAC.GC.FDAAC.HC.ED.DC.HC",
+              "1,2": "k9CNNVXHOWQAHHEWcS0BIKMKIADCECAFDADmBIMMOEDFFCEBFAABWIKKIGBDDBDBDAECOKEBACCBABEECFJDEMBJLAECDCMMGNPFFGBLHBBBDCKMGDJBREACADDDFFACGIKKRCGGEBFJFDFAEOQOPCCIEAHFDBDDEMQMHBCCCBDFD.EIIECE.DBDDDFHBCABAMKAECFBDFJPNADFDUIECADHDFNRLDBBAWCACBHHHHHHFCCEGAHGKGFFHFDCGCIMM AAsM.DB.DB.HB.HB.DD.DD.DF.DH.DH.DH.DF.DF.DD.DG.DB.DB.LB.DB.DD.DD.DF.DH.DF.DH.DF.DF.DB.DC.DB.HB.LB.DD.DD.DF.DF.DH.DF.DF.DF.DD.HB.LC.LB.DD.DF.DF.DH.DF.DF.DF.DD.DD.HC.DC.DC.DC.LB.DF.DF.DF.DF.DF.DD.DD.DD.HC.DC.DC.DE.DC.HB.DB.DF.DD.DD.DD.DB.bC.DC.LB.DB .pBCAAC.ECAB.DC.DC.DC.GBAC.DCACAB.KCAACAB.LC.GB.IC.HB.GC.JB.FC.KB.DC.MBAAC",
+              "2,2": "89CJHAEBBDSWGPRRRPsCRRJBAACBABAIGAD6BTRJBCCCBDAGMKCEuBHLHHDBDBACIMKEEWIEDFFHHLHAIEGKCASODFDFLTTDGEGKGDSMAHDHLVRBGIGKGKIEDHNLLHBCKIMMKWBFDNRRHGKKECEIMOFHDFPNBISIAFDEIAFBCBBBEMIGFFFDEVIGGMOQKAHHACCBFjBOQMSaYMJRPCMMFJfQOMSaaMFPNAKGHNHKGIMQQOGBFDDHLNgBAACCBAKSOGHNTNN AAmK.DN.DP.DT.DV.DX.DV.DX.DT.DP.DL.DF.DB.PyE.DL.DP.DP.DT.DR.DT.DP.DN.DJ.DD.X+C.DJ.DL.DL.DN.DN.DL.DJ.DF.DD.bwB.DH.DH.DF.DH.DF.DF.DD.DB.fM.DB.DD.DB.DB.HB.vIC.HB.3BC.DC.DB.HB.vBC.LB .ECCECCEAC.ERCCCACECACC.FLACCACCCAAC.FHCAACAAC.EC.DD.EC.iBBAAC.KB.JC.FB.DBAACAAC.FB.DB.DCAC.EB.DB.GE.EB.DB.GE.EB.DB.GE.EB.DB.EBAG.EB.DB.EBAG.EB.EB.DB",
+              "3,2": "27C17C.OmBlB.OsBrB.OqBpB.OML.OPQ.OLM.OUT.OSR.OGF.OCB.OYX.OqBpB.OoBnB.OUT AAgE.D/D.7BgE.D/D.7BgE.D/D.7BgE.D/D.7BgE.D/D.7BgE.D/D.7BgE.D/D.7BgE.D/D.7BgE.D/D.7BgE.D/D.7BgE.D/D.7BgE.D/D.7BgE.D/D.7BgE.D/D.7BgE.D/D.7BgE.D/D SR.OSR.OSR.OSR.OQP.OQP.OQP.OON.OON.OON.OON.OML.OML.OKJ.OKJ.OKJ",
+              "-3,3": "q4ChBFQYWaqBgC0CqCsBcYSBp4CiBGPXVZpB/BzCpCrBbXRC AAgE./B/D K.IC.ECAN",
+              "-2,3": "0kDrBXKYYMALdtB9B7BtBLSzkDsBYJXXLAMeuB+B8BuBMR AAgE./B/D O.EC.KP",
+              "-1,3": "69CWGIe0B0BkBODRXXLBI59CVFHdzBzBjBNESYYMCH AAgE./B/D O.EB.KL",
+              "0,3": "+iDkBiBMHVbbbfhBpBlBLamB9iDjBhBLIWcccgBiBqBmBMZlB AAgE./B/D M.EC.ICAP",
+              "1,3": "ugDuBuBoBOXrBzBzBvBdFYuBiCiCtgDtBtBnBNYsB0B0BwBeGXtBhChC AAgE./B/D Q.PP",
+              "2,3": "ilDcBDBDCICBDGSIPhBhlDbCECEBHBCEFRHQiB AAgE./B/D Q.EB.FBAABAJ",
+              "3,3": "gkD/jD.O/jDgkD AAgE.D/D KJ"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "98edb4b13db7",
+      "name": "Wind",
+      "active": true,
+      "position": [0.0, 0.0, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Wind",
+          "id": "48b945d7c009",
+          "on": true,
+          "values": {
+            "speed": 4.0,
+            "gusts": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "id": "ef34c0788d3a",
+      "name": "Player",
+      "active": true,
+      "position": [0.0, 0.35, 4.2],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "components": [
+        {
+          "type": "Character",
+          "id": "5cf0a5e81bf2",
+          "on": true,
+          "values": {
+            "seenFrom": "anywhere",
+            "height": 1.8,
+            "radius": 0.3,
+            "stepHeight": 0.3,
+            "steepest": 50.0,
+            "jumpHeight": 1.2,
+            "gravity": 20.0,
+            "mass": 80.0,
+            "strength": 400.0
+          }
+        },
+        {
+          "type": "Walker",
+          "id": "1917fbf5b161",
+          "on": true,
+          "values": {
+            "walkSpeed": 3.0,
+            "runSpeed": 6.0,
+            "view": "eyes",
+            "distance": 4.5,
+            "listens": true,
+            "rocks": true,
+            "deepest": 30.0
+          }
+        },
+        {
+          "type": "Lifter",
+          "id": "599e4145e666",
+          "on": true,
+          "values": {
+            "reach": 3.0,
+            "holdsAt": 2.2,
+            "strongest": 2000.0,
+            "throws": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "022465f0e1c9",
+      "parent": "ef34c0788d3a",
+      "name": "Body",
+      "active": true,
+      "position": [0.0, 0.62, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.5, 1.24, 0.3],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "e8fde17189b0",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "seed": 1,
+            "color": "#5884b2",
+            "roughness": 0.6,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "b485f3fbf291",
+      "parent": "ef34c0788d3a",
+      "name": "Head",
+      "active": true,
+      "position": [0.0, 1.5, 0.0],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.46, 0.5, 0.46],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "44784a37a347",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "seed": 1,
+            "color": "#d6b08c",
+            "roughness": 0.6,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "424918359d18",
+      "name": "Boulder",
+      "active": true,
+      "position": [-1.6, 0.9, -0.5],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [1.2, 1.2, 1.2],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "3b685f4e27b8",
+          "on": true,
+          "values": {
+            "form": "rock",
+            "seed": 7,
+            "color": "#c9b697",
+            "roughness": 0.85,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "d15cee70bfe9",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "rock",
+            "seenFrom": "anywhere",
+            "depth": 4.0,
+            "fits": true,
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 1550.0,
+            "drag": 0.01,
+            "spinDrag": 0.01,
+            "trigger": false,
+            "echo": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "0329a6bd701f",
+      "name": "Rock",
+      "active": true,
+      "position": [1.7, 0.9, 0.2],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.9, 0.9, 0.9],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "700d423726ae",
+          "on": true,
+          "values": {
+            "form": "rock",
+            "seed": 21,
+            "color": "#c9b697",
+            "roughness": 0.85,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "b4bbb90fac85",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "rock",
+            "seenFrom": "anywhere",
+            "depth": 4.0,
+            "fits": true,
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 650.0,
+            "drag": 0.01,
+            "spinDrag": 0.01,
+            "trigger": false,
+            "echo": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "6a797e90c6c4",
+      "name": "Stone",
+      "active": true,
+      "position": [0.2, 0.9, 1.4],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.6, 0.6, 0.6],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "7f99ec03ab54",
+          "on": true,
+          "values": {
+            "form": "rock",
+            "seed": 33,
+            "color": "#c9b697",
+            "roughness": 0.85,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "d28dad901251",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "rock",
+            "seenFrom": "anywhere",
+            "depth": 4.0,
+            "fits": true,
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 195.0,
+            "drag": 0.01,
+            "spinDrag": 0.01,
+            "trigger": false,
+            "echo": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "393e330f2030",
+      "name": "Cobble",
+      "active": true,
+      "position": [-0.7, 0.9, 2.2],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.45, 0.45, 0.45],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "c77d0a45ef1b",
+          "on": true,
+          "values": {
+            "form": "rock",
+            "seed": 48,
+            "color": "#c9b697",
+            "roughness": 0.85,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "221d7ccfc965",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "rock",
+            "seenFrom": "anywhere",
+            "depth": 4.0,
+            "fits": true,
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 82.0,
+            "drag": 0.01,
+            "spinDrag": 0.01,
+            "trigger": false,
+            "echo": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "8b4a24dc3bf6",
+      "name": "Pebble",
+      "active": true,
+      "position": [1.2, 0.9, 2.6],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.3, 0.3, 0.3],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "2058bf7ef23e",
+          "on": true,
+          "values": {
+            "form": "rock",
+            "seed": 95,
+            "color": "#c9b697",
+            "roughness": 0.85,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "58ecadda088b",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "rock",
+            "seenFrom": "anywhere",
+            "depth": 4.0,
+            "fits": true,
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 24.0,
+            "drag": 0.01,
+            "spinDrag": 0.01,
+            "trigger": false,
+            "echo": "none"
+          }
+        }
+      ]
+    }
+  ]
+}

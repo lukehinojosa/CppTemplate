@@ -269,6 +269,13 @@ namespace editor
                 const float around = ease(0.12f, 0.6f, out) * (1.0f - ease(0.72f, 1.05f, out) * 0.85f);
                 return std::pow(std::max(ridge, 0.0f), 1.5f) * tall * 2.2f * around;
             }
+            if (start == GroundStart::BEACH)
+            {
+                // Down to the sea at the front, and up to dunes at the back
+                const float back = at.y / (wide * 0.5f) + findHills(at, wide * 0.4f, 2, seed + 60u) * 0.12f;
+                const float dunes = ease(0.25f, 0.75f, back) * wide * 0.055f * (1.0f + hills * 0.6f);
+                return std::min(at.y, wide * 0.2f) / 12.0f + dunes + findHills(at, 5.0f, 2, seed + 61u) * 0.05f;
+            }
             return 0.0f;
         }
     }
@@ -288,7 +295,8 @@ namespace editor
             ground.setGrass(point, std::max((int)std::lround((float)GRASS * (1.0f + varies * 0.5f)), 3));
             const float tall = std::clamp(wide * 0.09f, 3.0f, 60.0f);
             const float side = std::abs(at.x - std::sin(at.y / wide * 7.0f) * wide * 0.06f) / (wide * 0.5f);
-            const float sand = start == GroundStart::ISLAND ? 1.0f - ease(0.06f, 0.16f, height / tall + varies * 0.03f) : 0.0f;
+            const float dune = start == GroundStart::BEACH ? ease(0.6f, 0.85f, at.y / (wide * 0.5f) + varies * 0.25f) : 0.0f;
+            const float sand = start == GroundStart::BEACH ? 1.0f - dune * 0.75f : start == GroundStart::ISLAND ? 1.0f - ease(0.06f, 0.16f, height / tall + varies * 0.03f) : 0.0f;
             const float soil = start == GroundStart::VALLEY ? 1.0f - ease(0.025f, 0.06f, side + varies * 0.012f) : 0.0f;
             const float snow = start == GroundStart::MOUNTAINS ? ease(1.0f, 1.35f, height / tall + varies * 0.15f) : 0.0f;
             CORE_ASSERT(tall > 0.0f);

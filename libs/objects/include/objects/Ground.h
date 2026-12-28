@@ -6,11 +6,12 @@
 #include <span>
 #include <vector>
 
-#include <cyclone/collision.h>
+#include <cyclone/meshCollider.h>
 #include <engine/Color.h>
 #include <engine/Grass.h>
 #include <engine/GroundMesh.h>
 #include <engine/GroundPictures.h>
+#include <engine/LooseSand.h>
 #include <engine/PaintedGround.h>
 
 #include "GroundMoments.h"
@@ -18,6 +19,8 @@
 
 namespace objects
 {
+    class GroundSand;
+
     // Land that's shaped and painted by hand, with grass that grows on it. Its middle is where its object is. That can't be
     // turned or stretched. The World Painter is for making it. See "Painting the world" in the README.
     class Ground : public Solid
@@ -34,9 +37,15 @@ namespace objects
         engine::Color blades = { 112, 146, 36, 255 }; // The tips of the grass on it
         float dryness = 0.1f; // How much of that has dried
         bool canStand = true;
+        // Where it's painted with sand, that can be dug, pushed and sunk into while playing
+        bool looseSand = false;
+        float sandDepth = 0.8f; // Metres
+        float dampFrom = 0.05f; // How far down the sand is damp, which holds steep walls
+        float firmness = 1.0f; // How well it holds things up
         bool castsShadow = true;
 
         Ground();
+        ~Ground() override;
 
         // The first one that's over or under a place in the world, or null
         static const Ground* findUnder(std::span<const Ground* const> grounds, engine::Vector3 place);
@@ -59,10 +68,17 @@ namespace objects
         engine::GroundSurface getSurface(engine::Vector3 place) const;
         // Another number whenever its shape or paint is another
         int getVersion() const { return mVersion; }
+        // Null unless it's loose and being played. Its places are in metres from the ground's middle.
+        engine::LooseSand* getSand();
+        // Loose sand out of a place in the world, or onto it, about a bucket at a time
+        void dig(engine::Vector3 place, float cubicMetres = 0.012f);
+        void heap(engine::Vector3 place, float cubicMetres = 0.012f);
 
         void visit(Properties& values) override;
         void onChanged() override;
         void onPrepare(engine::Loader& loader) override;
+        void connect(Events& events) override;
+        void onKeep(core::Snapshot& snapshot) override;
         void onStart() override;
         void onStop() override;
         void onDrawSoon(const Showing& showing) override;
@@ -77,19 +93,20 @@ namespace objects
             engine::GroundArea area{};
             engine::Mesh mesh{};
             engine::Box box{};
-            std::unique_ptr<cyclone::Collider> pCollider{};
+            std::unique_ptr<cyclone::MeshCollider> pCollider{};
             bool isMeshOld = true;
             bool isColliderOld = true;
         };
 
         void beforeStep(float dt) override;
+        void stepLast(float dt) override;
 
         // As many squares as its size and detail say
         int countSquares() const;
         void noteChanged(const engine::GroundArea& area);
         void keepNow();
         void makeParts();
-        void makeMeshes();
+        void makeMeshes(std::span<const engine::Vector3> eyes);
         void suitGrass(const engine::Quality& quality);
         void growGrass();
         // In the physics
@@ -97,6 +114,11 @@ namespace objects
         void takeOut();
         void makeColliders();
         void placeColliders();
+        [[nodiscard]] bool wantsSand() const;
+        // Has it loose or not, as it's set now. While it isn't in the physics.
+        void suitSand();
+        void noteTiles();
+        void spread(engine::Vector3 place, float cubicMetres, bool isHeap);
         [[nodiscard]] bool isStoodOn() const { return canStand && isInUse(); }
 
         engine::PaintedGround mPainted;
@@ -118,6 +140,10 @@ namespace objects
         double mPlantedAt = 0.0; // Seconds
         bool mIsGrown = false;
         bool mHasPictures = false;
+
+        std::unique_ptr<GroundSand> mpSand;
+        engine::SandSettings mSandSettings; // As it's now
+        engine::GroundArea mSandOld = engine::GroundArea::nothing(); // Where the ground under it was changed
 
         engine::Vector3 mPlace{}; // Where the physics has it
         bool mIsIn = false;

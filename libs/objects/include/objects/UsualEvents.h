@@ -210,4 +210,23 @@ namespace objects
     {
         static constexpr const char* TYPE = "Won";
     };
+
+    // By a Lifter
+    struct Lifted
+    {
+        static constexpr const char* TYPE = "Lifted";
+
+        Reference<GameObject> what;
+
+        void visit(Properties& values) { values("what", what); }
+    };
+
+    struct LetGo
+    {
+        static constexpr const char* TYPE = "LetGo";
+
+        Reference<GameObject> what;
+
+        void visit(Properties& values) { values("what", what); }
+    };
 }

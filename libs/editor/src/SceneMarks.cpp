@@ -104,6 +104,28 @@ namespace editor
             drawEye(overlay, seen, CAMERA_COLOR);
         }
 
+        void drawRock(Overlay& overlay, const objects::Body& body, ImU32 color)
+        {
+            const GameObject& object = body.getObject();
+            const objects::Shape* pShape = object.get<objects::Shape>();
+            const bool isRock = pShape != nullptr && pShape->form == objects::Shape::Form::ROCK;
+            const engine::RockSides& rock = object.getWorld().getRockSides(isRock ? (std::uint32_t)pShape->seed : 1u).sides;
+            CORE_ASSERT(!rock.corners.empty());
+            const auto findPlace = [&body, &object, &rock](int corner)
+            {
+                const Vector3 own = rock.corners[(std::size_t)corner];
+                return engine::transform(body.fits ? own : body.middle + multiply(own, body.size), object.getPlace());
+            };
+            for (const std::vector<int>& side : rock.sides)
+            {
+                for (std::size_t i = 0; i < side.size(); i++)
+                {
+                    const int next = side[(i + 1) % side.size()];
+                    side[i] < next ? overlay.line(findPlace(side[i]), findPlace(next), color) : void(); // Each edge has two sides
+                }
+            }
+        }
+
         // As it's seen from the front
         void drawFlatBody(Overlay& overlay, const objects::Body& body, const engine::Box& box, ImU32 color)
         {
@@ -196,6 +218,11 @@ namespace editor
             if (body.form == Form::RAMP || body.form == Form::STAIRS)
             {
                 drawRamp(overlay, box, object.getPlace(), color);
+                return;
+            }
+            if (body.form == Form::ROCK)
+            {
+                drawRock(overlay, body, color);
                 return;
             }
             if (body.form == Form::CYLINDER)

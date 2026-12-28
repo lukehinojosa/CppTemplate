@@ -86,6 +86,8 @@ namespace cyclone
         Vector3 getGroundNormal() const { return groundNormal; }
         // What they're standing on, or null
         const Collider* getGround() const { return pGround; }
+        // Before that one is freed, or it was
+        void forgetGround() { pGround = nullptr; }
         // Their own, without that of a lift they're on
         Vector3 getVelocity() const { return velocity; }
 

@@ -479,7 +479,7 @@ namespace engine::graphics
         }
         glBindVertexArray(vertexArray);
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, counts);
-        glDrawArraysIndirect(GL_TRIANGLES, reinterpret_cast<const void*>(offset)); // Not a real address, but how far into the buffer
+        glDrawArraysIndirect(GL_TRIANGLES, reinterpret_cast<const void*>(offset)); // NOLINT(performance-no-int-to-ptr): not an address, but how far into the buffer
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
         glBindVertexArray(0);
     }

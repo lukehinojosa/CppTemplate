@@ -197,7 +197,7 @@ namespace editor
         const bool isPainting = getEditor().getPainter().isOn() || getEditor().getWorldPainter().isOn(); // An outline would be in the way of it
         const WorldPainter& painter = getEditor().getWorldPainter();
         const bool hidesGrid = painter.isOn() && painter.brush.page != WorldPainter::Page::BLOCKS;
-        Drawn wanted = { pWorld, pWorld->getVersion() + globalVersion, files, mArea.width, mArea.height, mHasGrid && !hidesGrid, mPart, isPainting ? Edits::Ids() : chosen.getChosen() };
+        Drawn wanted = { pWorld, pWorld->getVersion() + globalVersion, files, mArea.width, mArea.height, mHasGrid && !hidesGrid, mPart, isPainting ? Edits::Ids() : chosen.getChosen(), getEditor().getSettings().getBounces() };
         playEffects(*pWorld, edits, std::min(dt, 0.1f));
         const engine::Camera3D camera = mCamera.get();
         const bool hasMoved = distance(camera.position, mShown.position) + distance(camera.target, mShown.target) > 0.0f || camera.fovy != mShown.fovy || camera.projection != mShown.projection;
@@ -242,6 +242,7 @@ namespace editor
         shot.hasGrid = mDrawn.hasGrid;
         shot.is2D = mCamera.is2D();
         shot.part = mPart;
+        shot.bounces = mDrawn.bounces;
         shot.isInStudio = getEditor().getScene().isPrefab() && &world == &getEditor().getScene().getWorld();
         shot.lineWidth = std::max(2.0f, 2.0f * (float)mArea.height / std::max(mSpots.height, 1.0f));
         CORE_ASSERT(shot.width > 0 && shot.height > 0);

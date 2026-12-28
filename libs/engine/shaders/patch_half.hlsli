@@ -22,5 +22,5 @@ float compareSurface(float3 place, float4 solid, float2 near)
         return 0.0;
     }
     const float offPlane = abs(dot(getPlaceAt(near, nearSolid.w) - place, solid.xyz)) / (0.002 * solid.w + 0.002);
-    return exp(-offPlane) * pow(saturate(dot(nearSolid.xyz, solid.xyz)), 8.0);
+    return exp(-offPlane) * pow(saturate(dot(nearSolid.xyz, solid.xyz)), 16.0); // Narrow slanted edges take the light beside them with less
 }

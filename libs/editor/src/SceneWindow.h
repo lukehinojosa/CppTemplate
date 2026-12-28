@@ -73,6 +73,7 @@ namespace editor
             bool hasGrid = false;
             engine::SurfaceView part = engine::SurfaceView::LIT;
             Edits::Ids chosen;
+            engine::Bounces bounces = engine::Bounces::NONE;
 
             friend bool operator==(const Drawn&, const Drawn&) = default;
         };

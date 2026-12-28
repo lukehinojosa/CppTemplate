@@ -1,6 +1,8 @@
 // Blends four by four spots of the same surface, which evens out the patterns of patch_show.comp.hlsl
 #include "colors.hlsli"
 
+#define LEAST_ALIKE 4.0 // Of sixteen
+
 [[vk::image_format("rgba16f")]] RWTexture2D<float4> evenLight : register(u0, space1);
 [[vk::image_format("rgba16f")]] RWTexture2D<float4> evenShape : register(u1, space1);
 
@@ -35,6 +37,7 @@ void main(uint3 id : SV_DispatchThreadID)
     const float4 solid = readSolid(middle);
     float4 light = 0.0;
     float4 shape = 0.0;
+    float alike = 0.0;
     if (solid.w > 0.0)
     {
         const float3 place = getPlace(middle);
@@ -46,11 +49,13 @@ void main(uint3 id : SV_DispatchThreadID)
                 continue;
             }
             const float same = compareSurface(place, solid, getHalfPlace(near));
+            alike += same;
             light += halfLight.Load(int3(near, 0)) * same;
             shape += halfShape.Load(int3(near, 0)) * same;
         }
     }
-    evenLight[id.xy] = light / max(light.a, 1e-5);
+    // Too few have looked all around on narrow things, such as slanted edges, so patch_fill.comp.hlsl does that for each pixel
+    evenLight[id.xy] = alike < LEAST_ALIKE ? 0.0 : light / max(light.a, 1e-5);
     evenShape[id.xy] = shape / max(light.a, 1e-5);
 #endif
 }

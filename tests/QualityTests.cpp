@@ -57,6 +57,21 @@ TEST_CASE("Quality presets get cheaper as they go down, and have names that read
     CHECK(engine::findQualityLevel("", engine::QualityLevel::MEDIUM) == engine::QualityLevel::MEDIUM);
 }
 
+TEST_CASE("Bounced light comes by itself at high quality only, and what was asked for stays at every level")
+{
+    using engine::Bounces;
+    using engine::QualityLevel;
+    CHECK(engine::makeQuality(QualityLevel::HIGH).getRays() == engine::RayParts{ .bounces = Bounces::AUTOMATIC });
+    CHECK(engine::makeQuality(QualityLevel::MEDIUM).getRays() == engine::RayParts{});
+    CHECK(engine::makeQuality(QualityLevel::LOW).getRays() == engine::RayParts{});
+    for (const Bounces asked : { Bounces::NONE, Bounces::QUICK, Bounces::FINE })
+    {
+        engine::Quality medium = engine::makeQuality(QualityLevel::MEDIUM);
+        medium.rays = { .hasShadows = true, .bounces = asked };
+        CHECK(medium.getRays() == medium.rays);
+    }
+}
+
 TEST_CASE("Foveation is found by its name in settings files")
 {
     using engine::Foveation;

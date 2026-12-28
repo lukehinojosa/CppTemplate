@@ -27,7 +27,7 @@ namespace engine
         constexpr int SHADOW_SMOOTHINGS = 3; // Odd numbers of times, as they go back and forth between two pictures
         constexpr int BOUNCE_SMOOTHINGS = 5;
         constexpr std::size_t SOURCES_AT_ONCE = 4;
-        constexpr std::array<std::string_view, 3> BOUNCES_NAMES = { "none", "quick", "fine" };
+        constexpr std::array<std::string_view, 4> BOUNCES_NAMES = { "none", "automatic", "quick", "fine" };
 
         // Where everything is, and which way it faces
         RenderTexture2D makeSolidTarget(int width, int height)
@@ -115,6 +115,15 @@ namespace engine
         const auto it = std::find(BOUNCES_NAMES.begin(), BOUNCES_NAMES.end(), name);
         CORE_ASSERT(!BOUNCES_NAMES.empty());
         return it != BOUNCES_NAMES.end() ? (Bounces)(it - BOUNCES_NAMES.begin()) : other;
+    }
+
+    Bounces RayParts::pickBounces(bool hasBakedLight) const
+    {
+        if (bounces != Bounces::AUTOMATIC)
+        {
+            return bounces;
+        }
+        return hasBakedLight ? Bounces::NONE : Bounces::QUICK;
     }
 
     void uploadEye(Shader& shader, const View& view)

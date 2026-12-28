@@ -42,6 +42,7 @@ namespace editor
             engine::SurfaceView part = engine::SurfaceView::LIT; // What's shown of surfaces
             engine::Effects* pEffects = nullptr; // Drawn as they are now, with what they shine on
             bool isDark = false; // The studio's light is that of a night
+            engine::Bounces bounces = engine::Bounces::NONE; // How things light each other, never in the studio, where they have little to light
             bool isAlone = false; // As if what's left out weren't there at all, with the studio's light from over the shoulder
         };
 

@@ -441,7 +441,7 @@ void SandboxGame::onRenderOffscreen()
         mWalkers.addTo(mLighting.capsules);
     }
     mLighting.renderShadows(getWholeView(), { 0.0f, 0.0f, 0.0f }, [this]() { drawScene(); });
-    mLighting.rays = getQuality().rays;
+    mLighting.rays = getQuality().getRays();
     mLighting.renderRays(getDrawnViews(), [this]() { drawScene(); });
 }
 
@@ -1132,7 +1132,7 @@ void SandboxGame::drawUpscalerGui()
         }
         engine::Quality quality = getQuality();
         const bool isDlss = std::string_view(getUpscaler()).substr(0, 4) == "DLSS";
-        if (isDlss && quality.rays.isAny() && ImGui::Checkbox("Ray Reconstruction", &quality.rayReconstruction))
+        if (isDlss && quality.rays.hasGrain() && ImGui::Checkbox("Ray Reconstruction", &quality.rayReconstruction))
         {
             setQuality(quality);
         }

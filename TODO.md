@@ -4,9 +4,7 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 ## Next
 
-Bounced light that's quick enough to leave on, kept in small patches on everything solid. Then sand and water that move, whose looks depend on it.
-
-- [ ] A trial of it on cards that can't follow rays
+Sand and water that move, beginning with sand.
 
 ## Left for later
 
@@ -25,9 +23,11 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 - [ ] Drawing both eyes at once in PC VR
 - [ ] Having compute shaders choose which blades of grass to draw
 - [ ] Compute shaders in browsers, which would need WebGPU
+- [ ] Bounced light on cards that can't follow rays. Going by a trial with our own search through the triangles, it would be quick enough for separate graphics cards, but not for ones built into the processor.
 - [ ] Shapes from `Draw3D.h` don't cast shadows with virtual shadow maps
 
 **3. Walls that everything knows about**
+- [ ] A slanted edge a few centimetres wide, right under a ledge, gets bounced light in uneven pieces, a pixel or two high from afar. Looking along the edge itself and reading further along it didn't help enough.
 - [ ] Where a wall 10 cm thick meets a floor or ceiling, a pixel or so takes up to a sixth of the bounced light from the other side, while both sides are kept. The patches are right, so it's in how `patch_gather.hlsli` mixes them.
 - [ ] Hills don't hold back or echo sounds
 - [ ] Walls painted with tiles that hold back and echo sounds

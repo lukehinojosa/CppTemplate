@@ -232,6 +232,7 @@ namespace editor
         shot.isInStudio = around.isAlone || (mScene.isPrefab() && !mPlayer.isPlaying());
         shot.isAlone = around.isAlone;
         shot.part = around.part;
+        shot.bounces = mSettings.getBounces();
         if (around.isAlone)
         {
             shot.leftOut = [kept = ObjectSet(wanted.begin(), wanted.end())](const GameObject& object) { return !kept.contains(&object); };

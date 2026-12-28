@@ -45,7 +45,7 @@ namespace objects
             lighting.shadowCascades = quality.shadowCascades;
             lighting.softShadows = quality.softShadows;
             lighting.lightsAtOnce = quality.lightsAtOnce;
-            lighting.rays = quality.rays;
+            lighting.rays = quality.getRays();
             lighting.mist.detail = quality.mist;
         }
     }

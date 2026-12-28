@@ -789,7 +789,7 @@ namespace engine
         }
         rlActiveTextureSlot(0);
         const bool isCleaned = view.pGuides != nullptr && view.pGuides->isReady;
-        if (!rays.hasShadows && rays.bounces == Bounces::NONE && !isCleaned && !wantsPatches())
+        if (!rays.hasShadows && !isCleaned && !wantsPatches())
         {
             mRays.forget();
             return false; // Reflections are followed while drawing
@@ -838,7 +838,7 @@ namespace engine
             }
             mRays.traceShadows(places);
         }
-        if (rays.bounces == Bounces::FINE)
+        if (getBounces() == Bounces::FINE)
         {
             const CostPart part("Bounced light");
             const CostPart screen("On the screen");
@@ -894,7 +894,7 @@ namespace engine
             mpPatches->run(sight, hasBakedLight() ? pBakedLight->getPicture() : none, *mpChanges);
         }
         const CostPart screen("On the screen");
-        if (rays.bounces == Bounces::QUICK && mpPatchScreen->run(*mpPatches, sight, eye))
+        if (getBounces() == Bounces::QUICK && mpPatchScreen->run(*mpPatches, sight, eye))
         {
             mRays.showBounces(mpPatchScreen->get(eye));
             mHasPatches = true;
@@ -966,7 +966,7 @@ namespace engine
         if (view.pGuides != nullptr)
         {
             CORE_ASSERT(!view.isBothEyes);
-            view.pGuides->isAsked = rays.isAny() && canFollowRays() && !mIsPlain;
+            view.pGuides->isAsked = rays.hasGrain() && canFollowRays() && !mIsPlain;
         }
     }
 
@@ -974,7 +974,7 @@ namespace engine
     {
         CORE_ASSERT(shader.isLoaded());
         CORE_ASSERT(sun.size >= 0.0f);
-        const int parts = mHasRays ? (hasRayShadows() ? 1 : 0) + (rays.hasReflections ? 2 : 0) + (rays.bounces == Bounces::FINE ? 4 : 0) + (areRaw ? 8 : 0) + (mHasPatches ? 4 + 16 : 0) : 0;
+        const int parts = mHasRays ? (hasRayShadows() ? 1 : 0) + (rays.hasReflections ? 2 : 0) + (getBounces() == Bounces::FINE ? 4 : 0) + (areRaw ? 8 : 0) + (mHasPatches ? 4 + 16 : 0) : 0;
         shader.set("rayParts", parts);
         shader.set("raySeed", mRays.getSeed());
         shader.set("sunSize", toRadians(sun.size * 0.5f));
@@ -1362,7 +1362,7 @@ namespace engine
             applyTo(mLitShaders, view);
         }
         bindShadows();
-        graphics::followRays(mHasRays && (rays.isAny() || wantsPatches()));
+        graphics::followRays(mHasRays && wantsRays());
         if (wantsPatches() && mpPatches != nullptr)
         {
             mpPatches->bind();

@@ -62,9 +62,9 @@ namespace engine
             switch (level)
             {
             case QualityLevel::LOW:
-                return { QualityLevel::LOW, 0.7f, true, 2, Foveation::LOW, true, 1024, 2, 0, 0, 8, 256, false, false, true, 300.0f, CloudDetail::FLAT, MistDetail::NONE, {} };
+                return { QualityLevel::LOW, 0.7f, true, 2, Foveation::LOW, true, 1024, 2, 0, 0, 8, 256, false, false, true, 300.0f, CloudDetail::FLAT, MistDetail::NONE };
             case QualityLevel::MEDIUM:
-                return { QualityLevel::MEDIUM, 0.85f, true, 4, Foveation::LOW, true, 1024, 3, 1024, 2048, 16, 512, true, true, false, 1000.0f, CloudDetail::KEPT, MistDetail::FULL, {} };
+                return { QualityLevel::MEDIUM, 0.85f, true, 4, Foveation::LOW, true, 1024, 3, 1024, 2048, 16, 512, true, true, false, 1000.0f, CloudDetail::KEPT, MistDetail::FULL };
             case QualityLevel::HIGH:
                 break;
             }
@@ -103,6 +103,16 @@ namespace engine
         CORE_ASSERT(quality.level == level);
         CORE_ASSERT(quality.lightsAtOnce > 0);
         return quality;
+    }
+
+    RayParts Quality::getRays() const
+    {
+        RayParts chosen = rays;
+        if (chosen.bounces == Bounces::AUTOMATIC && level != QualityLevel::HIGH)
+        {
+            chosen.bounces = Bounces::NONE;
+        }
+        return chosen;
     }
 
     const char* getName(QualityLevel level)

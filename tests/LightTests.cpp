@@ -90,9 +90,16 @@ TEST_CASE("What stays still in a level is in exactly the same place at any time 
 
 TEST_CASE("No rays are followed unless they're asked for, and no paths without a picture")
 {
-    CHECK_FALSE(RayParts{}.isAny());
-    CHECK(RayParts{ .hasReflections = true }.isAny());
-    CHECK(RayParts{ .bounces = engine::Bounces::QUICK }.isAny());
+    using engine::Bounces;
+    CHECK(RayParts{}.pickBounces(false) == Bounces::NONE);
+    CHECK(RayParts{ .bounces = Bounces::AUTOMATIC }.pickBounces(false) == Bounces::QUICK);
+    CHECK(RayParts{ .bounces = Bounces::AUTOMATIC }.pickBounces(true) == Bounces::NONE);
+    CHECK(RayParts{ .bounces = Bounces::QUICK }.pickBounces(true) == Bounces::QUICK);
+    CHECK(RayParts{ .bounces = Bounces::FINE }.pickBounces(true) == Bounces::FINE);
+    CHECK_FALSE(RayParts{}.hasGrain());
+    CHECK_FALSE(RayParts{ .bounces = Bounces::QUICK }.hasGrain());
+    CHECK(RayParts{ .bounces = Bounces::FINE }.hasGrain());
+    CHECK(RayParts{ .hasReflections = true }.hasGrain());
     const Paths paths;
     CHECK(paths.getFrames() == 0);
     CHECK_FALSE(paths.areFor(View{}));

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <engine/Bindings.h>
+#include <engine/Rays.h>
 #include <objects/Property.h>
 
 #include "Projects.h"
@@ -45,6 +46,8 @@ namespace editor
 
         // The game's, as the first file has them
         engine::Bindings& getControls() { return mControls; }
+        // How things light each other in the game, as the first file and its quality say
+        engine::Bounces getBounces() const { return mBounces; }
         // Adds one that isn't on anything yet, called something such as "open_door"
         Outcome addControl(const std::string& name);
 
@@ -71,13 +74,14 @@ namespace editor
         const File* find(const std::string& name) const;
         [[nodiscard]] bool isMain(const std::string& name) const { return !mFiles.empty() && name == mFiles.front().name; }
         Outcome save(File& file);
-        void readControls();
+        void readGame();
 
         std::string mFolder; // The project's config folder
         std::string mTarget;
         std::vector<File> mFiles;
         std::vector<std::string> mNames;
         engine::Bindings mControls;
+        engine::Bounces mBounces = engine::Bounces::NONE;
         float mSinceLooked = 0.0f;
     };
 }

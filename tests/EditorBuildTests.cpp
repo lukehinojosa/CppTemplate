@@ -302,8 +302,10 @@ TEST_CASE("bounced light can be had without other rays, or in another way than w
     CHECK(readRays("  bounced_light: quick\n") == engine::RayParts{ .bounces = engine::Bounces::QUICK });
     CHECK(readRays("  bounced_light: quick\n  rays: true\n") == engine::RayParts{ .hasShadows = true, .hasReflections = true, .bounces = engine::Bounces::QUICK });
     CHECK(readRays("  bounced_light: none\n  rays: true\n").bounces == engine::Bounces::NONE);
-    CHECK(readRays("  rays: false\n") == engine::RayParts{});
-    for (const engine::Bounces each : { engine::Bounces::NONE, engine::Bounces::QUICK, engine::Bounces::FINE })
+    CHECK(readRays("  bounced_light: none\n") == engine::RayParts{});
+    CHECK(readRays("  rays: false\n") == engine::RayParts{ .bounces = engine::Bounces::AUTOMATIC });
+    CHECK(readRays("  quality: low\n").bounces == engine::Bounces::AUTOMATIC);
+    for (const engine::Bounces each : { engine::Bounces::NONE, engine::Bounces::AUTOMATIC, engine::Bounces::QUICK, engine::Bounces::FINE })
     {
         CHECK(engine::findBounces(engine::getName(each), engine::Bounces::NONE) == each);
     }
@@ -346,6 +348,15 @@ TEST_CASE("a project's settings are listed, changed, added and put back")
     CHECK(engine::readText(path).find("  width: 900 # ") != std::string::npos);
     REQUIRE(settings.remove("test.yaml", "window.width").isOk());
     CHECK(find(settings.getMissing("test.yaml"), "window.width").value.getWhole() == 1280);
+
+    // What the Scene window has from them
+    REQUIRE(settings.set("test.yaml", "graphics.quality", Data("medium")).isOk());
+    CHECK(settings.getBounces() == engine::Bounces::NONE);
+    REQUIRE(settings.set("test.yaml", "graphics.quality", Data("high")).isOk());
+    CHECK(settings.getBounces() == engine::Bounces::AUTOMATIC);
+    REQUIRE(settings.set("test.yaml", "graphics.bounced_light", Data("quick")).isOk());
+    CHECK(settings.getBounces() == engine::Bounces::QUICK);
+    REQUIRE(settings.remove("test.yaml", "graphics.bounced_light").isOk());
 
     // Controls, whose sections aren't there yet
     REQUIRE(settings.addControl("open_door").isOk());

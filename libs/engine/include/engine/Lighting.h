@@ -316,7 +316,7 @@ namespace engine
         void renderRays(const ViewList& views, DrawFn drawSolids)
         {
             std::for_each(views.begin(), views.end(), [this](const View& view) { askForGuides(view); });
-            if (!rays.isAny() && !wantsPatches())
+            if (!wantsRays())
             {
                 mRays.rest();
                 return;
@@ -452,7 +452,9 @@ namespace engine
         void createShadowMap(int size, int count);
         void unloadShadowMap();
         [[nodiscard]] bool isShowingPatches() const { return shown == SurfaceView::PATCHES || shown == SurfaceView::BOUNCED_LIGHT; }
-        [[nodiscard]] bool wantsPatches() const { return !mIsPlain && (rays.bounces != Bounces::NONE || isShowingPatches()); }
+        [[nodiscard]] bool wantsPatches() const { return !mIsPlain && (getBounces() != Bounces::NONE || isShowingPatches()); }
+        [[nodiscard]] Bounces getBounces() const { return rays.pickBounces(hasBakedLight()); }
+        [[nodiscard]] bool wantsRays() const { return rays.hasShadows || rays.hasReflections || wantsPatches(); }
         void beginPatches(const ViewList& views); // Once a frame, before any eye
         void renderPatches(const View& view);
         void uploadPatches(Shader& shader) const;

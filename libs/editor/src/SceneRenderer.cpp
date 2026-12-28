@@ -17,13 +17,18 @@ namespace editor
         constexpr const char* STUDIO_SUN = "Sun";
 
         // As good as games start with, but without what only makes up for a slow graphics card, or expects one view
-        engine::Quality makeSceneQuality(bool isSmall)
+        engine::Quality makeSceneQuality(const SceneRenderer::Shot& shot)
         {
+            const bool isSmall = shot.isSmall;
             engine::Quality quality = engine::makeQuality(isSmall ? engine::QualityLevel::MEDIUM : engine::QualityLevel::HIGH);
             quality.resolution = 1.0f;
             quality.autoResolution = false;
             quality.upscaler = engine::Upscaler::NONE;
             quality.rays = {};
+            if (!shot.isInStudio && !isSmall)
+            {
+                quality.rays.bounces = shot.bounces == engine::Bounces::FINE ? engine::Bounces::QUICK : shot.bounces; // Which looks nearly the same
+            }
             quality.reflectionSize = 0;
             quality.clouds = isSmall ? engine::CloudDetail::FLAT : engine::CloudDetail::SHARP;
             quality.shadowPages = isSmall ? 0 : quality.shadowPages; // They take a while to fill
@@ -38,7 +43,7 @@ namespace editor
         {
             return false;
         }
-        engine::Quality quality = makeSceneQuality(shot.isSmall);
+        engine::Quality quality = makeSceneQuality(shot);
         const objects::LeftOut* pLeftOut = shot.leftOut != nullptr ? &shot.leftOut : nullptr;
         quality.shadowPages = pLeftOut == nullptr || shot.isAlone ? quality.shadowPages : 0; // They'd be put where what's left out is
         if (!mIsLoaded)

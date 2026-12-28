@@ -1,4 +1,4 @@
-// Made from patch_even.comp.hlsl by tools/build_shaders.py; edit that file instead. 3101924dbdc3792a
+// Made from patch_even.comp.hlsl by tools/build_shaders.py; edit that file instead. 4e689f1b61eba8f4
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 void main()

@@ -75,7 +75,7 @@ namespace editor
             }
             if (!light.has("patches"))
             {
-                return Outcome::failure("the game keeps no bounced light in patches. That takes graphics.bounced_light: quick or fine, and a graphics card that can trace rays.");
+                return Outcome::failure("the game keeps no bounced light in patches. That takes a graphics card that can trace rays, and graphics.bounced_light as quick or fine. Left as automatic, it also takes high quality and no baked light.");
             }
             for (const FrameCosts::Cost& cost : summary.costs)
             {

@@ -76,7 +76,7 @@ namespace engine
         float drawDistance = 4000.0f; // Nothing further is drawn. Games can skip things beyond it to save more.
         CloudDetail clouds = CloudDetail::FULL; // For Clouds::detail
         MistDetail mist = MistDetail::FULL; // For Lighting::mist
-        RayParts rays; // For Lighting::rays. Off at every level, as few graphics cards do them quickly.
+        RayParts rays = { .bounces = Bounces::AUTOMATIC }; // Give Lighting::rays what getRays() says. The rest takes too long for most graphics cards.
         float eyeRays = 0.5f; // How finely they're followed for a headset's eyes, each way, of what those are drawn at
         bool softShadows = true; // For Lighting::softShadows
         float grass = 1.0f; // For GrassSettings::share
@@ -94,6 +94,9 @@ namespace engine
         // Has DLSS turn the grain of rays into smooth light too, where there are any. The scene then stays at the resolution
         // above, whatever autoResolution would do. In a headset it runs for each eye, which takes a very fast card.
         bool rayReconstruction = true;
+
+        // Without the automatic bounced light where the level is below high
+        [[nodiscard]] RayParts getRays() const;
     };
 
     constexpr float LOWEST_RESOLUTION = 0.5f;

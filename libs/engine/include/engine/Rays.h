@@ -21,6 +21,7 @@ namespace engine
     enum class Bounces
     {
         NONE,
+        AUTOMATIC, // The quick way, but none where there's baked light
         QUICK, // Kept in small patches on everything, so shadows smaller than those are missing
         FINE // Followed for every pixel, which takes several times as long
     };
@@ -36,7 +37,10 @@ namespace engine
         bool hasReflections = false; // Of everything, wherever it is. Rough surfaces keep the pictures of rooms.
         Bounces bounces = Bounces::NONE;
 
-        [[nodiscard]] bool isAny() const { return hasShadows || hasReflections || bounces != Bounces::NONE; }
+        // Whether what they show has grain, which upscalers can clean up
+        [[nodiscard]] bool hasGrain() const { return hasShadows || hasReflections || bounces == Bounces::FINE; }
+        // Which way it is once that's known, so never the automatic one
+        [[nodiscard]] Bounces pickBounces(bool hasBakedLight) const;
         bool operator==(const RayParts&) const = default;
     };
 

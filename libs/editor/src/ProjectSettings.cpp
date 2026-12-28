@@ -142,13 +142,13 @@ namespace editor
         mNames = std::move(names);
         if (isNew)
         {
-            readControls();
+            readGame();
         }
         CORE_ASSERT(mFiles.size() == mNames.size());
         CORE_ASSERT(!mTarget.empty());
     }
 
-    void ProjectSettings::readControls()
+    void ProjectSettings::readGame()
     {
         core::Config config;
         const bool isRead = !mFiles.empty() && config.load(mFolder + mFiles.front().name);
@@ -157,6 +157,9 @@ namespace editor
         {
             mControls.load(config);
         }
+        engine::GameConfig game;
+        engine::readStartSettings(config, game);
+        mBounces = game.quality.getRays().bounces;
         CORE_ASSERT(isRead || mControls.getActions().empty());
     }
 
@@ -303,7 +306,7 @@ namespace editor
         file.time = getFileTime(path);
         if (isMain(file.name))
         {
-            readControls();
+            readGame();
         }
         const std::string copy = CONFIG + file.name; // Of the built games, whose folder the editor runs in
         std::error_code error;

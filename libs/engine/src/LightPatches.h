@@ -40,6 +40,7 @@ namespace engine
             Vector3 smoothOwn;
             std::uint32_t nearSeen;
             Vector4 smoothShape;
+            std::array<std::uint32_t, 4> slopes;
         };
         enum class Count
         {

@@ -1,4 +1,4 @@
-// Made from lit_plain_mist_rooms.frag.hlsl by tools/build_shaders.py; edit that file instead. 3d59340e962ca20e
+// Made from lit_plain_mist_rooms.frag.hlsl by tools/build_shaders.py; edit that file instead. 60bf0444b5bb0da4
 vec3 _213;
 
 uniform vec4 colDiffuse;
@@ -39,6 +39,8 @@ uniform vec4 capsuleTo[96];
 uniform vec4 capsuleBodies[16];
 uniform vec4 capsuleParts[16];
 uniform int capsuleCount;
+uniform vec3 patchCentre;
+uniform float patchCell;
 uniform vec4 mistAcross;
 uniform vec4 mistUpward;
 uniform vec4 mistAhead;

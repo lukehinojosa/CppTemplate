@@ -1,4 +1,4 @@
-// Made from lit_plain_rooms_capsules_holes.frag.hlsl by tools/build_shaders.py; edit that file instead. 479337eed9564877
+// Made from lit_plain_rooms_capsules_holes.frag.hlsl by tools/build_shaders.py; edit that file instead. cc6f612e62311f43
 vec3 _217;
 
 uniform vec4 colDiffuse;
@@ -39,6 +39,8 @@ uniform vec4 capsuleTo[96];
 uniform vec4 capsuleBodies[16];
 uniform vec4 capsuleParts[16];
 uniform int capsuleCount;
+uniform vec3 patchCentre;
+uniform float patchCell;
 uniform vec4 mistAcross;
 uniform vec4 mistUpward;
 uniform vec4 mistAhead;

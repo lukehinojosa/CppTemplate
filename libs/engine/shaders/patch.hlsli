@@ -23,6 +23,7 @@ struct Patch
     float3 smoothOwn; // The same two shared with its neighbours
     uint nearSeen; // Which of its eight neighbours are in plain sight, whether that was ever checked, and which ways are clear
     float4 smoothShape;
+    uint4 slopes; // How its light changes from one side to the other, see packSlopes()
 };
 
 #define WAS_CHECKED 0x100
@@ -58,4 +59,16 @@ uint packWay(float3 way)
 float3 unpackWay(uint packed)
 {
     return fromSquare(float2(packed & 0xffff, packed >> 16) / 65535.0);
+}
+
+// Both are how much more light there is one patch further, along the two sides that findSides() gives
+uint4 packSlopes(float3 across, float3 along)
+{
+    const uint3 parts = f32tof16(clamp(across, -1000.0, 1000.0)) | (f32tof16(clamp(along, -1000.0, 1000.0)) << 16);
+    return uint4(parts, 0);
+}
+
+float3 unpackSlopes(uint4 slopes, float2 away)
+{
+    return f16tof32(slopes.xyz & 0xffff) * away.x + f16tof32(slopes.xyz >> 16) * away.y;
 }

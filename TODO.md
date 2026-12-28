@@ -6,8 +6,8 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 Bounced light that's quick enough to leave on, kept in small patches on everything solid. Then sand and water that move, whose looks depend on it.
 
-- [ ] A finer way that follows a ray for each pixel to them, for the small shadows the quick one misses and the soft steps it leaves on narrow ledges. Their light from lamps and in reflections too.
-- [ ] The same in VR, with settings and in the editor
+- [ ] Both ways of having it in VR, with settings and in the editor
+- [ ] The fine way taking less than 100 frames to follow a lamp that goes on or off
 - [ ] A trial of it on cards that can't follow rays
 
 ## Left for later

@@ -451,8 +451,9 @@ namespace engine
         void createShadowMap(int size, int count);
         void unloadShadowMap();
         [[nodiscard]] bool isShowingPatches() const { return shown == SurfaceView::PATCHES || shown == SurfaceView::BOUNCED_LIGHT; }
-        [[nodiscard]] bool wantsPatches() const { return !mIsPlain && (rays.bounces == Bounces::QUICK || isShowingPatches()); }
+        [[nodiscard]] bool wantsPatches() const { return !mIsPlain && (rays.bounces != Bounces::NONE || isShowingPatches()); }
         void renderPatches(const View& view);
+        void uploadPatches(Shader& shader) const;
         [[nodiscard]] bool hasRayShadows() const { return rays.hasShadows && shadowsEnabled && mHasRays; }
         // Mist needs the maps even so
         [[nodiscard]] bool hasShadowMaps() const { return shadowsEnabled && (!hasRayShadows() || mist.isWanted(fog)); }

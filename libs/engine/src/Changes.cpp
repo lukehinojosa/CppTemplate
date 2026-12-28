@@ -10,6 +10,7 @@ namespace engine
 {
     namespace
     {
+        constexpr float JUMP_TURN = 0.9f; // About 25 degrees
         constexpr float FAR_ENOUGH = 0.05f; // Metres, or how much something has turned
         constexpr float DIFFERENT = 0.15f; // Of the brighter one. A flickering flame shouldn't keep everything in a hurry.
         constexpr float FAINT = 0.02f; // Differences that nobody would see
@@ -55,14 +56,21 @@ namespace engine
             return isElsewhere || isColored || isOtherLight({ before.glow[0], before.glow[1], before.glow[2] }, { now.glow[0], now.glow[1], now.glow[2] });
         }
 
-        bool hasChanged(const Light& before, const Light& now)
+        // Such as a torch in a hand
+        bool hasMoved(const Light& before, const Light& now)
+        {
+            const float far = std::max(now.range * 0.02f, FAR_ENOUGH);
+            CORE_ASSERT(std::isfinite(far) && far > 0.0f);
+            return distance(before.position, now.position) > far || (now.kind != LightKind::POINT && distance(before.direction, now.direction) > FAR_ENOUGH);
+        }
+
+        // Whether it lights other places all at once, or with another light
+        bool isAnother(const Light& before, const Light& now)
         {
             CORE_ASSERT(before.intensity >= 0.0f && now.intensity >= 0.0f);
-            const float far = std::max(now.range * 0.02f, FAR_ENOUGH);
-            const bool isTurned = now.kind != LightKind::POINT && distance(before.direction, now.direction) > FAR_ENOUGH;
-            CORE_ASSERT(far > 0.0f);
-            return before.kind != now.kind || distance(before.position, now.position) > far || isTurned ||
-                   isOtherLight(toLight(before.color, before.intensity), toLight(now.color, now.intensity));
+            const bool hasJumped = distance(before.position, now.position) > now.range * 0.25f ||
+                                   (now.kind != LightKind::POINT && dot(normalize(before.direction), normalize(now.direction)) < JUMP_TURN);
+            return before.kind != now.kind || hasJumped || isOtherLight(toLight(before.color, before.intensity), toLight(now.color, now.intensity));
         }
     }
 
@@ -131,14 +139,16 @@ namespace engine
 
     void Changes::lookAtLights(std::span<const Light> lights)
     {
-        const auto tell = [this](const Light& light) { light.intensity > 0.0f ? add(mLit, light.position, std::max(light.range, 0.1f)) : void(); };
+        const auto tellOf = [](Places& places, const Light& light) { light.intensity > 0.0f ? add(places, light.position, std::max(light.range, 0.1f)) : void(); };
+        const auto tell = [this, tellOf](const Light& light) { tellOf(mLit, light); };
         const std::size_t shorter = std::min(mLights.size(), lights.size());
         for (std::size_t i = 0; i < shorter; i++)
         {
-            if (hasChanged(mLights[i], lights[i]))
+            const bool isLit = isAnother(mLights[i], lights[i]);
+            if (isLit || hasMoved(mLights[i], lights[i]))
             {
-                tell(mLights[i]);
-                tell(lights[i]);
+                tellOf(isLit ? mLit : mMoved, mLights[i]);
+                tellOf(isLit ? mLit : mMoved, lights[i]);
                 mLights[i] = lights[i];
             }
         }

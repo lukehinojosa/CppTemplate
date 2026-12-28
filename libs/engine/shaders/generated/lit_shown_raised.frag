@@ -1,4 +1,4 @@
-// Made from lit_shown_raised.frag.hlsl by tools/build_shaders.py; edit that file instead. 735886efd11e858a
+// Made from lit_shown_raised.frag.hlsl by tools/build_shaders.py; edit that file instead. 783849f6c83628a0
 #if defined(GL_EXT_control_flow_attributes)
 #extension GL_EXT_control_flow_attributes : require
 #define SPIRV_CROSS_FLATTEN [[flatten]]
@@ -55,10 +55,10 @@ uniform vec4 capsuleTo[96];
 uniform vec4 capsuleBodies[16];
 uniform vec4 capsuleParts[16];
 uniform int capsuleCount;
-uniform int shownPart;
-uniform vec3 shownPad;
 uniform vec3 patchCentre;
 uniform float patchCell;
+uniform int shownPart;
+uniform vec3 shownPad;
 uniform vec4 mistAcross;
 uniform vec4 mistUpward;
 uniform vec4 mistAhead;

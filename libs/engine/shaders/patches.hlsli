@@ -61,3 +61,11 @@ float3 readPatch(uint number, float3 normal)
     const float usual = getBrightness(found.smoothShape, unpackWay(found.turned));
     return found.smoothOwn * (usual > 1e-6 ? clamp(getBrightness(found.smoothShape, normal) / usual, 0.0, 4.0) : 1.0);
 }
+
+// The same at one spot of it, so that the edges between them hardly show
+float3 readPatchAt(uint number, float3 position, float3 flatNormal, float3 normal)
+{
+    const float3 middle = max(patches[number].smoothOwn, 1e-5);
+    const float3 there = middle + unpackSlopes(patches[number].slopes, getPlaceInPatch(position, flatNormal));
+    return readPatch(number, normal) * clamp(there / middle, 0.3, 3.0);
+}

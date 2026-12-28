@@ -105,10 +105,10 @@ cbuffer Uniforms : register(b0, space3)
     float4 capsuleBodies[MOST_BODIES]; // Each one's middle, and how far off it darkens what's around
     float4 capsuleParts[MOST_BODIES]; // Its first capsule and how many there are, then its size
     int capsuleCount; // Of bodies
+#include "patch_values.hlsli"
 #ifdef IS_SHOWN
     int shownPart; // See shown.hlsli
     float3 shownPad;
-#include "patch_values.hlsli"
 #endif
 #ifdef READS_PAGES
 #include "page_values.hlsli"

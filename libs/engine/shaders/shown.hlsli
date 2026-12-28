@@ -10,15 +10,6 @@
 
 #define NOTHING_THERE float3(0.16, 0.16, 0.17)
 
-#ifdef HAS_RAYS
-#include "patch.hlsli"
-[[vk::binding(4, RAY_SPACE)]] StructuredBuffer<uint2> patchTable;
-[[vk::binding(5, RAY_SPACE)]] StructuredBuffer<Patch> patches;
-#include "patch_key.hlsli"
-#include "patches.hlsli"
-#include "patch_gather.hlsli"
-#endif
-
 // From blue for the finest to red for the coarsest, as far apart as they can be next to each other
 float3 getLevelColor(int level)
 {

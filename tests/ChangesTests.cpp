@@ -127,6 +127,24 @@ TEST_CASE("lamps count as far as they reach, but not when they only flicker")
     CHECK(watched.look() == 0);
 }
 
+TEST_CASE("a torch that sways in a hand moves, and one that's thrown elsewhere is another light")
+{
+    Watched watched;
+    watched.lights[1].kind = engine::LightKind::SPOT;
+    watched.lights[1].direction = { 0.0f, 0.0f, -1.0f };
+    CHECK(watched.look() == 1);
+    CHECK(watched.changes.getLit().size() == 1);
+    watched.lights[1].direction = normalize(Vector3{ 0.1f, 0.0f, -1.0f });
+    watched.lights[1].position.y += 0.2f;
+    CHECK(watched.look() > 0);
+    CHECK(watched.changes.getLit().empty());
+    CHECK(watched.covers({ 56.0f, 3.0f, 0.0f }));
+    CHECK(watched.look() == 0);
+    watched.lights[1].direction = { 1.0f, 0.0f, 0.0f };
+    CHECK(watched.look() > 0);
+    CHECK(watched.changes.getMoved().empty());
+}
+
 TEST_CASE("a sun that moves on slowly keeps it from being calm, and one that's switched off counts everywhere")
 {
     Watched watched;

@@ -52,7 +52,7 @@ namespace engine
 
     bool LightPatches::load()
     {
-        static_assert(sizeof(Patch) == 96);
+        static_assert(sizeof(Patch) == 112);
         CORE_ASSERT(!mHasFailed);
         if (mLight.isLoaded())
         {

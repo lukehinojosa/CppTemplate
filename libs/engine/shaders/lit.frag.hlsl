@@ -5,6 +5,12 @@
 #include "chance.hlsli"
 #include "rays.hlsli"
 #include "ray_light.hlsli"
+#include "patch.hlsli"
+[[vk::binding(4, RAY_SPACE)]] StructuredBuffer<uint2> patchTable;
+[[vk::binding(5, RAY_SPACE)]] StructuredBuffer<Patch> patches;
+#include "patch_key.hlsli"
+#include "patches.hlsli"
+#include "patch_gather.hlsli"
 #endif
 #ifdef IS_SHOWN
 #include "shown.hlsli"
@@ -90,6 +96,42 @@ float bendLight(float3 lean, float3 from, float3 to)
     return clamp((0.886227 + 1.023328 * dot(lean, to)) / max(0.886227 + 1.023328 * dot(lean, from), 0.1), 0.2, 2.5);
 }
 
+// How much of what's reflected is just the light from all around
+float getEvenness(float roughness)
+{
+    return smoothstep(0.3, 0.7, roughness);
+}
+
+// Where less light gets in than under open sky, there's less of it to reflect
+float dim(float3 around, float3 normal)
+{
+    return saturate(dot(around, 0.333) / max(dot(getAround(normal), 0.333), 1e-4));
+}
+
+// Pictures of rooms know nothing of bounced light, so they're as bright as under open sky. That part of theirs is put right,
+// and what's brighter by itself stays, such as sunlight.
+float3 relight(float3 pictured, float3 around, float3 normal)
+{
+    const float3 usual = max(getAround(normal), 1e-4);
+    return bakedRange > 0.0 ? pictured : pictured - min(pictured, usual) * (1.0 - saturate(around / usual));
+}
+
+// The light from all around on something in a mirror, then how much of that patches know
+float4 readSeenPatches(Met met)
+{
+    if (patchCell <= 0.0 || (rayParts & RAYS_FOR_BOUNCES) == 0)
+    {
+        return 0.0;
+    }
+    const uint number = findPatch(met.position, met.flatNormal);
+    if (number == NO_PATCH)
+    {
+        return 0.0;
+    }
+    // New ones know little of the light yet
+    return float4(readPatchAt(number, met.position, met.flatNormal, met.normal), saturate(patches[number].frames / 12.0));
+}
+
 // What's in the mirror, where the room's picture doesn't have it: up close, in the way, or moving
 float4 followMirrored(Surface surface, float3 flatNormal, float3 bounced, float away, Rayed rayed)
 {
@@ -112,21 +154,33 @@ float4 followMirrored(Surface surface, float3 flatNormal, float3 bounced, float 
     }
     const Surface seen = toSurface(met, direction);
     float3 light = met.glow;
-    float3 around = getAround(met.normal);
-    if ((met.marks & SOLID_IS_BAKED) != 0)
+    const float4 known = readSeenPatches(met);
+    float3 around = known.rgb;
+    if (known.a < 1.0)
     {
-        const float3 baked = bakedMap.SampleLevel(bakedMapSampler, met.bakedPlace, 0.0).rgb;
-        around = baked * baked * bakedRange;
-    }
-    else if (bakedRange <= 0.0 && (rayParts & RAYS_FOR_BOUNCES) != 0 && rayed.share > 0.5 &&
-             isBlocked(leave(met.position, met.flatNormal, away + met.distance), met.normal, 30.0))
-    {
-        around = rayed.bounced; // With a roof over it, it's about as bright there as here
+        float3 guess = getAround(met.normal);
+        if ((met.marks & SOLID_IS_BAKED) != 0)
+        {
+            const float3 baked = bakedMap.SampleLevel(bakedMapSampler, met.bakedPlace, 0.0).rgb;
+            guess = baked * baked * bakedRange;
+        }
+        else if (bakedRange <= 0.0 && (rayParts & RAYS_FOR_BOUNCES) != 0 && rayed.share > 0.5 &&
+                 isBlocked(leave(met.position, met.flatNormal, away + met.distance), met.normal, 30.0))
+        {
+            guess = rayed.bounced; // With a roof over it, it's about as bright there as here
+        }
+        around = lerp(guess, around, known.a);
     }
     light += around * seen.diffuse;
     const float3 again = reflect(direction, met.normal);
     const float4 room = getRoom(met.position, again, seen.roughness);
-    light += lerp(getOutside(again, seen.roughness), room.rgb, room.a) * reflectAround(seen.mirror, seen.roughness, seen.facingEye);
+    float3 mirrored = lerp(getOutside(again, seen.roughness), room.rgb, room.a);
+    if ((rayParts & RAYS_FOR_BOUNCES) != 0 && patchCell > 0.0)
+    {
+        mirrored = lerp(getOutside(again, seen.roughness) * dim(around, met.normal), relight(room.rgb, around, met.normal), room.a);
+        mirrored = lerp(mirrored, around, getEvenness(seen.roughness));
+    }
+    light += mirrored * reflectAround(seen.mirror, seen.roughness, seen.facingEye);
     light += lightFromAll(seen, leave(met.position, met.flatNormal, away + met.distance), (met.marks & SOLID_IS_BAKED) != 0);
     return float4(addFog(light, surface.position, met.position), share);
 }
@@ -233,7 +287,7 @@ float4 main(LitVertex input) : SV_Target0
         }
         else
         {
-            around = rayed.bounced * clamp(cubeLight / max(getAround(flatNormal), 1e-4), 0.4, 1.6);
+            around = rayed.bounced * clamp((cubeLight + 1e-3) / (getAround(flatNormal) + 1e-3), 0.4, 1.6);
             nooks = 1.0;
         }
     }
@@ -253,12 +307,17 @@ float4 main(LitVertex input) : SV_Target0
 #ifdef HAS_RAYS
     if (hasBounces && bakedRange <= 0.0)
     {
-        // Where less light gets in than under open sky, there's less of it to reflect
-        outside *= saturate(dot(rayed.bounced, 0.333) / max(dot(getAround(flatNormal), 0.333), 1e-4));
+        outside *= dim(rayed.bounced, flatNormal);
     }
 #endif
     float3 reflected = lerp(outside, room.rgb * lerp(1.0, openness, saturate(surface.roughness * 2.0)), room.a);
 #ifdef HAS_RAYS
+    if (hasBounces)
+    {
+        const float towards = (rayParts & RAYS_ARE_QUICK) != 0 ? bendLight(rayed.lean, rayed.facing, bounced) : 1.0;
+        reflected = lerp(outside, relight(room.rgb, rayed.bounced, flatNormal), room.a);
+        reflected = lerp(reflected, rayed.bounced * towards, getEvenness(surface.roughness));
+    }
     const bool hasMirrored = (rayParts & RAYS_FOR_REFLECTIONS) != 0 && dot(mirrored, 0.333) > 0.004;
     if (hasMirrored && (rayParts & RAYS_ARE_RAW) != 0)
     {

@@ -841,6 +841,8 @@ namespace engine
         if (rays.bounces == Bounces::FINE)
         {
             uploadTo(mRays.getBounceShader(), view);
+            uploadPatches(mRays.getBounceShader());
+            mpPatches->bind();
             mRays.traceBounces(hasBakedLight() ? pBakedLight->getPicture() : TextureHandle{});
         }
         graphics::followRays(false);
@@ -882,6 +884,17 @@ namespace engine
             mHasPatches = true;
         }
         CORE_ASSERT(mpPatches->areReady());
+    }
+
+    void Lighting::uploadPatches(Shader& shader) const
+    {
+        CORE_ASSERT(shader.isLoaded());
+        if (wantsPatches() && mpPatches != nullptr)
+        {
+            mpPatches->upload(shader);
+            return;
+        }
+        shader.set("patchCell", 0.0f); // It has none
     }
 
     void Lighting::addPaths(const View& view)
@@ -1125,10 +1138,7 @@ namespace engine
                 continue;
             }
             pShader->set("shownPart", (int)shown);
-            if (isShowingPart() && mpPatches != nullptr)
-            {
-                mpPatches->upload(*pShader);
-            }
+            uploadPatches(*pShader);
             uploadTo(*pShader, view);
             uploadShadows(*pShader);
             mRays.upload(*pShader, view);

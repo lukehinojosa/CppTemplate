@@ -48,15 +48,32 @@ cbuffer Settings : register(b0, space2)
 #include "patch_spot.hlsli"
 
 // Has the next frame make one there
-void ask(Met met)
+void ask(float3 position, float3 flatNormal)
 {
     uint place;
     InterlockedAdd(counts[WANTED_COUNT], 1, place);
     if (place < MOST_WANTED)
     {
-        wanted[place].position = met.position;
-        wanted[place].facing = packWay(met.flatNormal);
+        wanted[place].position = position;
+        wanted[place].facing = packWay(flatNormal);
     }
+}
+
+// Mirrors show places that nothing on the screen may get light from, and those need patches too
+void askForMirrored(float3 position, float3 from, float3 normal)
+{
+    const Flat seen = findFlat(from, reflect(normalize(position - eye), normal), FURTHEST_PATCH);
+    if (!seen.isSolid)
+    {
+        return;
+    }
+    const uint found = findPatch(seen.position, seen.normal);
+    if (found == NO_PATCH)
+    {
+        ask(seen.position, seen.normal);
+        return;
+    }
+    marks[found].asked = (uint)patchFrame;
 }
 
 // What comes back along a ray, with the asker's own light for places that nothing is known about yet
@@ -86,7 +103,7 @@ float3 follow(float3 from, float3 direction, float3 standIn, bool isAsking, bool
     }
     else if (found == NO_PATCH && isAsking && isFirst)
     {
-        ask(met);
+        ask(met.position, met.flatNormal);
     }
     const bool isKnown = found != NO_PATCH && patches[found].frames > 0.0;
     return light + surface.diffuse * (isKnown ? readPatch(found, met.normal) : standIn);
@@ -151,6 +168,10 @@ void lightPatch(uint number)
     one.frames = min(one.frames, wasResting ? FRAMES_IF_LIT : getMostFrames(one.home));
     uint chance = startChance(uint2(number, 5), (uint)patchFrame);
     const float3 from = leave(one.from, normal, distance(one.from, eye));
+    if (mark.pick != NO_PICK)
+    {
+        askForMirrored(one.from, from, normal);
+    }
     float3 across;
     float3 along;
     findSides(normal, across, along);

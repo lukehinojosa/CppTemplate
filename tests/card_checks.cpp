@@ -164,11 +164,11 @@ namespace
         Rooms& operator=(const Rooms&) = delete;
 
         // As games show it, in place of that light alone
-        void showAll()
+        void showAll(engine::Bounces bounces)
         {
-            CORE_ASSERT(mLighting.shown == engine::SurfaceView::BOUNCED_LIGHT);
+            CORE_ASSERT(bounces != engine::Bounces::NONE);
             mLighting.shown = engine::SurfaceView::LIT;
-            mLighting.rays.bounces = engine::Bounces::QUICK;
+            mLighting.rays.bounces = bounces;
         }
 
         void draw(engine::Vector3 from, engine::Vector3 towards, int frames)
@@ -252,6 +252,28 @@ namespace
         return std::to_string(found.average) + " on average, from " + std::to_string(found.least) + " to " + std::to_string(found.most);
     }
 
+    bool isClose(float found, float expected, float most)
+    {
+        return std::abs(found - expected) < expected * most;
+    }
+
+    // As games show it, after the light alone in the same rooms
+    void checkFinished(Rooms& rooms, engine::Bounces bounces, float expected)
+    {
+        CORE_ASSERT(expected > 0.0f);
+        const std::string name = bounces == engine::Bounces::FINE ? "fine" : "quick";
+        rooms.showAll(bounces);
+        rooms.draw({ 7.5f, 1.6f, 4.4f }, { 4.1f, 0.4f, 1.0f }, 20);
+        const Brightness unlit = rooms.measure();
+        check(unlit.most < expected * 0.1f && unlit.average < expected * 0.001f, "nor in the finished picture, " + name + ": " + describe(unlit));
+        rooms.draw({ 0.6f, 1.6f, 0.6f }, { 3.5f, 0.8f, 4.5f }, 200);
+        const Brightness lit = rooms.measure();
+        // The walls' own glow and what they send on come to just as much, and paint shines a little on top
+        const float shining = expected * 1.04f;
+        check(isClose(lit.average, shining, 0.03f) && isClose(lit.least, shining, 0.1f) && isClose(lit.most, shining, 0.1f),
+              "where a glowing room adds up to the same, " + name + ": " + describe(lit));
+    }
+
     void checkPatches()
     {
         Rooms rooms;
@@ -260,21 +282,14 @@ namespace
         const Brightness glowing = rooms.measure();
         // Light that goes on for ever between walls that all send on the same part of it adds up to this
         const float expected = engine::toLight(Rooms::GLOW).y / (1.0f - engine::toLight(Rooms::PAINT).y);
-        const auto isClose = [expected](float found, float most) { return std::abs(found - expected) < expected * most; };
         CORE_ASSERT(expected > 0.0f);
-        check(isClose(glowing.average, 0.03f) && isClose(glowing.least, 0.1f) && isClose(glowing.most, 0.1f),
+        check(isClose(glowing.average, expected, 0.03f) && isClose(glowing.least, expected, 0.1f) && isClose(glowing.most, expected, 0.1f),
               "bounced light adds up to " + std::to_string(expected) + ": " + describe(glowing));
         rooms.draw({ 7.5f, 1.6f, 4.4f }, { 4.1f, 0.4f, 1.0f }, 100);
         const Brightness dark = rooms.measure();
         check(dark.most < expected * 0.1f && dark.average < expected * 0.001f, "none comes through a thin wall: " + describe(dark));
-        rooms.showAll();
-        rooms.draw({ 7.5f, 1.6f, 4.4f }, { 4.1f, 0.4f, 1.0f }, 20);
-        const Brightness unlit = rooms.measure();
-        check(unlit.most < expected * 0.1f && unlit.average < expected * 0.001f, "nor in the finished picture: " + describe(unlit));
-        rooms.draw({ 0.6f, 1.6f, 0.6f }, { 3.5f, 0.8f, 4.5f }, 200);
-        const Brightness lit = rooms.measure();
-        // The walls' own glow and what they send on come to just as much
-        check(isClose(lit.average, 0.03f) && isClose(lit.least, 0.1f) && isClose(lit.most, 0.1f), "where a glowing room adds up to the same: " + describe(lit));
+        checkFinished(rooms, engine::Bounces::QUICK, expected);
+        checkFinished(rooms, engine::Bounces::FINE, expected);
         EndDrawing();
     }
 }

@@ -2,8 +2,12 @@
 #include "colors.hlsli"
 #include "surface.hlsli"
 #include "lights.hlsli"
+#ifdef HAS_RAYS
+#include "octahedron.hlsli"
+#include "patch.hlsli"
+#endif
 
-#define MOST_STEPS 2
+#define MOST_STEPS 2 // Where patches of light don't end it sooner
 
 // The light thrown onto each spot by everything around it, from one ray, so it's grainy until it's smoothed
 #ifdef HAS_RAYS
@@ -28,6 +32,7 @@ cbuffer Uniforms : register(b0, space3)
     float isRaw;
     float4x4 toOther;
 #include "light_values.hlsli"
+#include "patch_values.hlsli"
 };
 
 #include "lamps.hlsli"
@@ -37,6 +42,22 @@ cbuffer Uniforms : register(b0, space3)
 #include "ray_screen.hlsli"
 #include "ray_seen.hlsli"
 #include "ray_shared.hlsli"
+
+[[vk::binding(4, RAY_SPACE)]] StructuredBuffer<uint2> patchTable;
+[[vk::binding(5, RAY_SPACE)]] StructuredBuffer<Patch> patches;
+#include "patch_key.hlsli"
+#include "patches.hlsli"
+
+// The patch that knows how much light has already gathered there. One that's as wide as the ray is long knows too little.
+uint findKnown(Met met, bool isLast)
+{
+    if (patchCell <= 0.0 || (!isLast && met.distance < getPatchSize(met.position)))
+    {
+        return NO_PATCH;
+    }
+    const uint found = findPatch(met.position, met.flatNormal);
+    return found != NO_PATCH && patches[found].frames > 0.0 ? found : NO_PATCH;
+}
 
 float3 followBounces(float3 from, float3 direction, inout uint chance)
 {
@@ -65,6 +86,11 @@ float3 followBounces(float3 from, float3 direction, inout uint chance)
             return light + left * surface.diffuse * baked * baked * bakedRange;
         }
         left *= surface.diffuse;
+        const uint known = findKnown(met, i + 1 == MOST_STEPS);
+        if (known != NO_PATCH)
+        {
+            return light + left * readPatch(known, met.normal);
+        }
         from = leaving;
         direction = pickAround(met.normal, getChances(chance));
     }

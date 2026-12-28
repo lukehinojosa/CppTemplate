@@ -13,8 +13,8 @@
 namespace engine
 {
     // Where light has just changed: around things that moved, came or went, and around lamps that did. What settles over many
-    // frames can hurry there, and most around lamps, as things that move change less of it but may never stop. Small moves
-    // add up until they count, but the sun only counts when it changes all at once.
+    // frames can hurry there, and most around lamps that went on or off, as what moves changes less at once but may never stop.
+    // Small moves add up until they count, but the sun only counts when it changes all at once.
     class Changes
     {
     public:

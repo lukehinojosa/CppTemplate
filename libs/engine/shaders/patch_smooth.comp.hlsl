@@ -53,6 +53,9 @@ void smoothen(uint number)
     float3 own = patches[number].own * OWN_SHARE;
     float4 shape = patches[number].shape * OWN_SHARE;
     float share = OWN_SHARE;
+    float3 slopeAcross = 0.0;
+    float3 slopeAlong = 0.0;
+    float2 steps = 0.7; // More than nothing, as one side alone says little
     uint seen = WAS_CHECKED;
     // Around things that keep moving it takes what those have from their own neighbours, and so from further around. That
     // comes late, so it isn't for where a lamp has just changed.
@@ -69,11 +72,17 @@ void smoothen(uint number)
             own += lerp(patches[beside].own, patches[beside].smoothOwn, further);
             shape += lerp(patches[beside].shape, patches[beside].smoothShape, further);
             share += 1.0;
+            const float3 more = patches[beside].smoothOwn - patches[number].smoothOwn;
+            const float2 away = float2((float)(cell % 3) - 1.0, (float)(cell / 3) - 1.0);
+            slopeAcross += more * away.x;
+            slopeAlong += more * away.y;
+            steps += away * away;
         }
     }
     const float blend = lerp(clamp(8.0 / max(frames, 1.0), 0.125, 1.0), 0.15, further);
     patches[number].smoothOwn = lerp(patches[number].smoothOwn, own / share, blend);
     patches[number].smoothShape = lerp(patches[number].smoothShape, shape / share, blend);
+    patches[number].slopes = packSlopes(slopeAcross / steps.x, slopeAlong / steps.y);
     patches[number].nearSeen = seen;
 }
 #endif

@@ -198,13 +198,13 @@ namespace renderer
     }
 
     // Where tools/build_shaders.py has each kind of thing a shader is given: 0 is the scene rays go through, 1 the vertex
-    // half's values, 2 the textures, and 3 the fragment half's values
+    // half's values, 2 the textures, and 3 the fragment half's values, which compute shaders take theirs from as well
     bool makeLayouts()
     {
         Device& gpu = device();
         constexpr VkDescriptorType VALUES = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
         const std::array<VkDescriptorSetLayoutBinding, 2> vertex = { { { 0, VALUES, 1, VK_SHADER_STAGE_VERTEX_BIT, nullptr }, { 1, VALUES, 1, VK_SHADER_STAGE_VERTEX_BIT, nullptr } } };
-        const VkDescriptorSetLayoutBinding fragment = { 0, VALUES, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr };
+        const VkDescriptorSetLayoutBinding fragment = { 0, VALUES, 1, VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT, nullptr };
         std::array<VkDescriptorSetLayoutBinding, MAX_TEXTURES> textures{};
         for (std::size_t i = 0; i < textures.size(); i++)
         {

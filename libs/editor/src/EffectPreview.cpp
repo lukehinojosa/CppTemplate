@@ -253,7 +253,7 @@ namespace editor
             again();
             lookAtAll();
         }
-        const bool isGone = mHandle.id == 0 || (mEffects.isOver(mHandle) && mEffects.countParticles() == 0);
+        const bool isGone = mHandle.id == 0 || (mEffects.isOver(mHandle) && countParticles() == 0);
         mRested += isGone ? step : 0.0f;
         if (mHandle.id == 0 || mWasOnce != way.isOnce || mRested > REST)
         {

@@ -57,6 +57,10 @@ namespace renderer
             std::for_each(garbage.buffers.begin(), garbage.buffers.end(), [&gpu](VkBuffer old) { gpu.vk.destroyBuffer(gpu.device, old, nullptr); });
             std::for_each(garbage.pipelines.begin(), garbage.pipelines.end(), [&gpu](VkPipeline old) { gpu.vk.destroyPipeline(gpu.device, old, nullptr); });
             std::for_each(garbage.shaders.begin(), garbage.shaders.end(), [&gpu](VkShaderModule old) { gpu.vk.destroyShaderModule(gpu.device, old, nullptr); });
+            std::for_each(garbage.pipelineLayouts.begin(), garbage.pipelineLayouts.end(),
+                          [&gpu](VkPipelineLayout old) { gpu.vk.destroyPipelineLayout(gpu.device, old, nullptr); });
+            std::for_each(garbage.setLayouts.begin(), garbage.setLayouts.end(),
+                          [&gpu](VkDescriptorSetLayout old) { gpu.vk.destroyDescriptorSetLayout(gpu.device, old, nullptr); });
             std::for_each(garbage.queries.begin(), garbage.queries.end(), [&gpu](VkQueryPool old) { gpu.vk.destroyQueryPool(gpu.device, old, nullptr); });
             std::for_each(garbage.memory.begin(), garbage.memory.end(), giveBack);
             garbage.framebuffers.clear();
@@ -65,6 +69,8 @@ namespace renderer
             garbage.buffers.clear();
             garbage.pipelines.clear();
             garbage.shaders.clear();
+            garbage.pipelineLayouts.clear();
+            garbage.setLayouts.clear();
             garbage.queries.clear();
             garbage.structures.clear();
             garbage.memory.clear();
@@ -105,7 +111,8 @@ namespace renderer
             batch.chunks.clear();
             batch.textureSets.clear();
             batch.scenes = 0;
-            for (const std::vector<VkDescriptorPool>* pPools : { &batch.pools, &batch.scenePools })
+            batch.computes = 0;
+            for (const std::vector<VkDescriptorPool>* pPools : { &batch.pools, &batch.scenePools, &batch.computePools })
             {
                 for (VkDescriptorPool pool : *pPools)
                 {
@@ -399,9 +406,10 @@ namespace renderer
         gpu.spareChunks.clear();
         for (const Batch& batch : gpu.spareBatches)
         {
-            std::for_each(batch.pools.begin(), batch.pools.end(), [&gpu](VkDescriptorPool pool) { gpu.vk.destroyDescriptorPool(gpu.device, pool, nullptr); });
-            std::for_each(batch.scenePools.begin(), batch.scenePools.end(),
-                          [&gpu](VkDescriptorPool pool) { gpu.vk.destroyDescriptorPool(gpu.device, pool, nullptr); });
+            for (const std::vector<VkDescriptorPool>* pPools : { &batch.pools, &batch.scenePools, &batch.computePools })
+            {
+                std::for_each(pPools->begin(), pPools->end(), [&gpu](VkDescriptorPool pool) { gpu.vk.destroyDescriptorPool(gpu.device, pool, nullptr); });
+            }
             gpu.vk.destroyCommandPool(gpu.device, batch.pool, nullptr);
             gpu.vk.destroySemaphore(gpu.device, batch.acquired, nullptr);
             gpu.vk.destroyFence(gpu.device, batch.fence, nullptr);

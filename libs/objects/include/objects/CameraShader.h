@@ -1,12 +1,11 @@
 #pragma once
 
-#include <memory>
 #include <string>
-#include <vector>
 
 #include <engine/ScreenShader.h>
 
 #include "Component.h"
+#include "ShaderValues.h"
 
 namespace objects
 {
@@ -34,13 +33,7 @@ namespace objects
         const std::string& getProblem() const { return mShader.getProblem(); }
 
     private:
-        using Settings = engine::ScreenShader::Settings;
-
-        // Reads the file when it's another one, or has been edited. Values keep going by their names.
-        void follow();
-        Property describe(const std::shared_ptr<const Settings>& settings, std::size_t which);
-
         engine::ScreenShader mShader;
-        std::vector<engine::Vector4> mValues; // One for each of its settings
+        ShaderValues mValues;
     };
 }

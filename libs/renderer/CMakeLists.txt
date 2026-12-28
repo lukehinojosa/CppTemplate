@@ -13,6 +13,7 @@ if(TEMPLATE_GRAPHICS STREQUAL "vulkan")
     target_sources(renderer PRIVATE
         src/vulkan/Buffers.cpp
         src/vulkan/Commands.cpp
+        src/vulkan/Compute.cpp
         src/vulkan/Device.cpp
         src/vulkan/Draw.cpp
         src/vulkan/Features.cpp
@@ -47,6 +48,7 @@ if(TEMPLATE_GRAPHICS STREQUAL "vulkan")
 else()
     target_sources(renderer PRIVATE
         src/sdl/Buffers.cpp
+        src/sdl/Compute.cpp
         src/sdl/Device.cpp
         src/sdl/Draw.cpp
         src/sdl/Pipelines.cpp

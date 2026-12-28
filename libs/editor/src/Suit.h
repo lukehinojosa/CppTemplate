@@ -9,6 +9,7 @@ namespace objects
 {
     class Character;
     class Component;
+    class ComputeShader;
     class GameObject;
     class Model;
     class Sprite;
@@ -28,6 +29,8 @@ namespace editor
     // How a drawing is shown, going by where it's to be seen, and what it does at first
     void setUp(objects::Sprite& sprite, const engine::FileChoices& choices);
     void setUp(objects::Model& model);
+    // Something to paint on, for one that paints
+    void setUp(objects::ComputeShader& shader);
     // What was chosen for a model or a drawing to have to bump into, as large as it is
     void addBody(objects::GameObject& object, const engine::FileChoices& choices);
     // Has somebody be as large as they look

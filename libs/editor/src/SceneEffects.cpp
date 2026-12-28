@@ -5,6 +5,7 @@
 #include <core/Assert.h>
 #include <core/Config.h>
 #include <engine/Tools.h>
+#include <objects/ComputeShader.h>
 #include <objects/Effect.h>
 
 namespace editor
@@ -60,6 +61,7 @@ namespace editor
     {
         constexpr float REST = 1.0f;
         CORE_ASSERT(dt >= 0.0f);
+        bool isComputing = false;
         for (std::pair<const std::uint64_t, Playing>& each : mPlaying)
         {
             each.second.isWanted = false;
@@ -72,6 +74,12 @@ namespace editor
             }
             for (const objects::GameObject* pObject : objects::World::list(*edits.find(id)))
             {
+                objects::ComputeShader* pShader = engine::isWindowOpen() && isShown(*pObject) ? pObject->get<objects::ComputeShader>() : nullptr;
+                if (pShader != nullptr && pShader->isInUse())
+                {
+                    pShader->advance(dt);
+                    isComputing = true;
+                }
                 const objects::Effect* pEffect = isShown(*pObject) ? pObject->get<objects::Effect>() : nullptr;
                 if (pEffect == nullptr || pEffect->effect.empty() || !mEffects.prepare(pEffect->effect))
                 {
@@ -105,8 +113,8 @@ namespace editor
             mEffects.load();
             mIsLoaded = true;
         }
-        const bool isAny = !mPlaying.empty() || mEffects.countParticles() > 0;
+        const bool isAny = !mPlaying.empty() || mEffects.countParticles() + mEffects.countOnCard() > 0;
         isAny ? mEffects.update(dt) : void();
-        return isAny;
+        return isAny || isComputing;
     }
 }

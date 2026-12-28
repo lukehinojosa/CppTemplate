@@ -9,7 +9,7 @@
 
 #include <core/Assert.h>
 #include <engine/FileChoices.h>
-#include <engine/ScreenShader.h>
+#include <engine/ShaderFile.h>
 #include <engine/Storage.h>
 #include <engine/Tools.h>
 
@@ -409,9 +409,9 @@ namespace editor
         {
             all.push_back(engine::FileChoices::findReadable(path));
         }
-        if (engine::ScreenShader::isOne(path))
+        if (engine::ShaderFile::isOne(path))
         {
-            const std::vector<std::string> made = engine::ScreenShader::listMade(path);
+            const std::vector<std::string> made = engine::ShaderFile::listMade(path);
             all.insert(all.end(), made.begin(), made.end());
         }
         CORE_ASSERT(all.front() != path);

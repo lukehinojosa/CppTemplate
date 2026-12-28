@@ -4,6 +4,7 @@
 #include <raylib.h>
 #include <rlgl.h>
 
+#include "Crowds.h"
 #include "EffectPictures.h"
 #include "core/Assert.h"
 #include "engine/DrawSettings.h"
@@ -133,6 +134,50 @@ namespace engine
         drawPicture(particle, right * halfLong, up * half, color);
     }
 
+    std::size_t Effects::countOnCard() const
+    {
+        return mpCrowds != nullptr ? mpCrowds->countParticles() : 0;
+    }
+
+    void Effects::showCrowd(const CrowdStep& step)
+    {
+        if (!mpCrowds->needsPicture(step) || !CORE_ASSERT(mUsual.isLoaded()))
+        {
+            return;
+        }
+        CrowdPicture picture;
+        const auto own = mPictures.find(step.pSettings->picture);
+        if (own == mPictures.end() || !own->second.getTexture().isLoaded() || own->second.getMotionCount() == 0)
+        {
+            constexpr int KINDS = 4; // Of smoke, which each keeps to one of
+            const bool isMixed = step.pSettings->picture == "smoke";
+            for (int kind = 0; kind < (isMixed ? KINDS : 1); kind++)
+            {
+                picture.frames.push_back({ .part = findUsualPicture(step.pSettings->picture, ((float)kind + 0.5f) / (float)KINDS) });
+            }
+            picture.texture = mUsual.getHandle();
+            mpCrowds->setPicture(step, picture);
+            return;
+        }
+        const SpriteSheet& sheet = own->second;
+        const Texture& texture = sheet.getTexture();
+        const Vector2 whole = { (float)texture.getWidth(), (float)texture.getHeight() };
+        const float speed = std::max(sheet.getMotion(0).speed, 0.001f);
+        CORE_ASSERT(whole.x > 0.0f && whole.y > 0.0f);
+        for (const int number : sheet.getMotion(0).frames)
+        {
+            const SpriteSheet::Frame& frame = sheet.getFrame(number);
+            const float longest = std::max(frame.part.width, frame.part.height);
+            picture.seconds += frame.seconds / speed;
+            picture.frames.push_back({ .part = { frame.part.x / whole.x, frame.part.y / whole.y, frame.part.width / whole.x, frame.part.height / whole.y },
+                                       .shape = { frame.part.width / longest, frame.part.height / longest },
+                                       .end = picture.seconds });
+        }
+        picture.texture = texture.getHandle();
+        picture.kind = step.pSettings->frames;
+        mpCrowds->setPicture(step, picture);
+    }
+
     void Effects::drawPicture(const Particle& particle, Vector3 right, Vector3 up, Color color) const
     {
         const ParticleSettings& settings = *particle.pSettings;
@@ -168,7 +213,8 @@ namespace engine
     void Effects::draw(const View& view, float reach)
     {
         const CostPart part("Effects");
-        if (mParticles.empty() || !CORE_ASSERT(mUsual.isLoaded()))
+        const bool isAnyCrowd = mpCrowds != nullptr && !mpCrowds->isEmpty();
+        if ((mParticles.empty() && !isAnyCrowd) || !CORE_ASSERT(mUsual.isLoaded()))
         {
             return;
         }
@@ -189,6 +235,10 @@ namespace engine
         setBlend(Blend::PREMULTIPLIED);
         setDepthWrite(false);
         setBothSides(true);
+        if (isAnyCrowd)
+        {
+            mpCrowds->draw(view, { .surroundings = mSurroundings, .fog = mIsFlat ? Fog{} : mFog, .sunDirection = mSunDirection }, reach);
+        }
         rlBegin(RL_QUADS);
         for (const Place& place : mOrder)
         {

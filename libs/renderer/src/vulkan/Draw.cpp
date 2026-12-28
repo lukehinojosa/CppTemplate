@@ -209,6 +209,16 @@ namespace renderer
                 call.offsets[call.bufferCount] = given.offset;
                 call.bufferCount++;
             }
+            if (call.what.counts != 0)
+            {
+                Buffer* pCounts = findBuffer(call.what.counts);
+                if (!CORE_ASSERT(pCounts != nullptr && pCounts->isShared) || !CORE_ASSERT(call.what.indexSize == IndexSize::NONE))
+                {
+                    return false;
+                }
+                pCounts->lastUse = gpu.batch;
+                call.counts = pCounts->buffer;
+            }
             if (call.what.indexSize == IndexSize::NONE)
             {
                 return true;
@@ -338,6 +348,11 @@ namespace renderer
             if (call.bufferCount > 0)
             {
                 vk.cmdBindVertexBuffers(commands, 0, call.bufferCount, call.buffers.data(), call.offsets.data());
+            }
+            if (call.counts != VK_NULL_HANDLE)
+            {
+                vk.cmdDrawIndirect(commands, call.counts, what.countsOffset, 1, 0);
+                return;
             }
             if (what.indexSize == IndexSize::NONE)
             {

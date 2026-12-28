@@ -52,4 +52,8 @@ namespace engine::live
 
     // In Shader.cpp: what a shader's file now makes, for every shader in use that came from it
     void replaceShaders(const std::string& file, const std::string& made);
+    // The same for compute shaders, in ComputeShader.cpp, and how many there were
+    int replaceComputeShaders(const std::string& file, const std::string& made);
+    // The first line of what's made from a file says which one it was
+    [[nodiscard]] bool isMadeFrom(const std::string& made, const std::string& file);
 }

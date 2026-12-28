@@ -10,6 +10,7 @@ become what headsets use: GLSL for OpenGL ES and code for Vulkan, or just the la
 to download the tools if they're missing. --all converts every shader again, for after changing this script. --check
 only reports what's out of date, and --get-tools only offers the tools. The build uses --in-build <files>, which never asks.
 Shaders for a camera are among a game's assets instead, and get their two files the same way.
+A <name>.comp.hlsl is a compute shader, which works things out rather than drawing, and gets the same two files.
 """
 import base64
 import hashlib
@@ -63,7 +64,7 @@ INPUT_NAMES = {
 
 def find_shaders():
     found = {p for folder in ("app", "examples", "libs", "packages") for where in ("**/shaders/*.hlsl", "**/assets/**/*.hlsl") for p in (ROOT / folder).glob(where)}
-    return sorted(p for p in found if re.search(r"\.(vert|frag)\.hlsl$", p.name))
+    return sorted(p for p in found if re.search(r"\.(vert|frag|comp)\.hlsl$", p.name))
 
 
 def is_for_headsets(source):
@@ -275,7 +276,7 @@ def suit_sdl(source, stage, for_both_eyes=False):
 
 def describe(reflected, stage, compared, beginning="gpu-shader"):
     """The names and places of what a shader is given, a line each, from SPIRV-Cross's JSON."""
-    sizes = {"float": 4, "int": 4, "uint": 4, "vec2": 8, "vec3": 12, "vec4": 16, "ivec2": 8, "ivec3": 12, "ivec4": 16, "mat4": 64}
+    sizes = {"float": 4, "int": 4, "uint": 4, "vec2": 8, "vec3": 12, "vec4": 16, "ivec2": 8, "ivec3": 12, "ivec4": 16, "uvec2": 8, "uvec3": 12, "uvec4": 16, "mat4": 64}
     lines = [f"{beginning} {stage}"]
     for block in reflected.get("ubos", []):
         lines.append(f"block {block['block_size']}")
@@ -380,10 +381,73 @@ def convert_for_all(source, stage, temp):
     return [tidy(glsl, stage), compiled]
 
 
+def find_places(source, reflected):
+    """What a compute shader is given, in the order SDL3 wants it: textures before buffers in space0, which it reads, and
+    pictures before buffers in space1, which it writes."""
+    textures, pictures, buffers = (sorted(reflected.get(kind, []), key=lambda given: given["binding"]) for kind in ("separate_images", "images", "ssbos"))
+    read = [b for b in buffers if b["set"] == 0]
+    written = [b for b in buffers if b["set"] == 1]
+    for space, given in ((0, textures + read), (1, pictures + written)):
+        for place, one in enumerate(given):
+            if (one["set"], one["binding"]) != (space, place):
+                letter = "u" if space else "t"
+                sys.exit(f"{source.name}: {one['name']} has to be at register({letter}{place}, space{space}). Textures and pictures come before buffers, and numbers start at 0.")
+    if any(block["set"] != 2 for block in reflected.get("ubos", [])):
+        sys.exit(f"{source.name}: its values have to be at register(b0, space2)")
+    return textures, pictures, read, written
+
+
+def describe_compute(source, reflected):
+    textures, pictures, read, written = find_places(source, reflected)
+    lines = describe({**reflected, "separate_images": []}, "comp", []).splitlines()
+    lines.append("threads " + " ".join(str(size) for size in reflected["entryPoints"][0]["workgroup_size"]))
+    lines += [f"texture {given['name']} {given['binding']} plain" for given in textures]
+    lines += [f"picture {given['name']} {given['binding']}" for given in pictures]
+    lines += [f"buffer {given['name']} {given['binding']} {kind}" for kind, all_given in (("read", read), ("written", written)) for given in all_given]
+    return "\n".join(lines) + "\n"
+
+
+def list_layouts(reflected):
+    """Where each part of what's in its buffers is. Its own values are spaced as each kind of graphics likes."""
+    values = {block["type"] for block in reflected.get("ubos", [])}
+    kinds = [kind for name, kind in reflected.get("types", {}).items() if name not in values]
+    return {kind["name"]: [(member["name"], member["offset"], member.get("array_stride")) for member in kind["members"]] for kind in kinds}
+
+
+def tidy_compute(glsl, reflected):
+    """Buffers are found by their names, and each gets a number of its own, as OpenGL has one row of them."""
+    glsl = tidy(re.sub(r"^precision .*\n", "", glsl, flags=re.M), "comp")
+    for place, given in enumerate(sorted(reflected.get("ssbos", []), key=lambda given: (given["set"], given["binding"]))):
+        found = re.compile(r"layout\(binding = \d+, std430\)([ \w]*) buffer \w+(\n\{[^}]*\} " + given["name"] + ";)")
+        glsl, count = found.subn(rf"layout(binding = {place}, std430)\1 buffer {given['name']}Block\2", glsl)
+        if count != 1:
+            sys.exit(f"The buffer {given['name']} got lost")
+    return glsl
+
+
+def convert_for_compute(source, stage, temp):
+    """The GLSL, which suits OpenGL and phones alike, and the file for SDL3 and Vulkan."""
+    shared = ["-T", "cs_6_0", "-E", "main", "-Zpr", "-WX", "-Wno-ignored-attributes", "-I", SHARED, source]
+    middle, spirv, dxil = (temp / name for name in ("shader.spv", "gpu.spv", "gpu.dxil"))
+    run(DXC, "-spirv", "-fspv-target-env=vulkan1.0", "-fvk-use-gl-layout", *shared, "-Fo", middle)
+    run(DXC, "-spirv", "-fspv-target-env=vulkan1.0", "-fvk-use-dx-layout", *shared, "-Fo", spirv)
+    run(DXC, "-Qstrip_debug", "-Qstrip_reflect", *shared, "-Fo", dxil)
+    for_gl, reflected = (json.loads(run(CROSS, code, "--reflect")) for code in (middle, spirv))
+    if list_layouts(for_gl) != list_layouts(reflected):
+        sys.exit(f"{source.name}: what's in a buffer has to be the same everywhere, so put a float after each float3, and floats together in fours")
+    glsl = run(CROSS, middle, "--version", "310", "--es", "--relax-nan-checks")
+    renamed = [value["name"] for block in for_gl.get("ubos", []) for value in for_gl["types"][block["type"]]["members"] if not re.search(rf"^\s*(?:highp )?\w+ {value['name']}(\[\d+\])?;$", glsl, re.M)]
+    if renamed:
+        sys.exit(f"{source.name}: OpenGL has a use of its own for the name {renamed[0]}, so call it something else")
+    made = describe_compute(source, reflected) + pack("spirv", spirv.read_bytes()) + pack("dxil", dxil.read_bytes()) + "end\n"
+    return [tidy_compute(glsl, for_gl), made]
+
+
 def convert(source):
     stage = source.name.split(".")[-2]
     with tempfile.TemporaryDirectory() as temp:
-        results = (convert_for_headsets if is_for_headsets(source) else convert_for_all)(source, stage, Path(temp))
+        way = convert_for_compute if stage == "comp" else convert_for_headsets if is_for_headsets(source) else convert_for_all
+        results = way(source, stage, Path(temp))
     if not is_only_vulkan(source):
         leftover = re.search(r"\b(in_var|out_var|type|SPIRV_Cross)_\w+|\brow_major\b", results[0])
         if "void main()" not in results[0] or leftover:

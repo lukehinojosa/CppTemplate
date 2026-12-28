@@ -8,6 +8,7 @@
 
 namespace engine
 {
+    class ComputeShader;
     class Shader;
 
     // The wind at one height, such as the fast and steady one that airliners fly in
@@ -58,8 +59,11 @@ namespace engine
         float getTime() const { return mTime; }
         // For shaders of your own that include wind.hlsli
         void upload(Shader& shader) const;
+        void upload(ComputeShader& shader) const;
 
     private:
+        template<typename T> void tell(T& shader) const;
+
         static constexpr std::size_t WAVES = 8; // The same number as in wind.hlsli
 
         // Adds up the gusts at a place, along the wind and across it

@@ -117,6 +117,16 @@ namespace renderer
                 call.buffers[call.bufferCount] = { pBuffer->pBuffer, (Uint32)given.offset };
                 call.bufferCount++;
             }
+            if (call.what.counts != 0)
+            {
+                Buffer* pCounts = findBuffer(call.what.counts);
+                if (!CORE_ASSERT(pCounts != nullptr && pCounts->isShared) || !CORE_ASSERT(call.what.indexSize == IndexSize::NONE))
+                {
+                    return false;
+                }
+                pCounts->lastUse = gpu.batch;
+                call.pCounts = pCounts->pBuffer;
+            }
             if (call.what.indexSize == IndexSize::NONE)
             {
                 return true;
@@ -183,6 +193,11 @@ namespace renderer
             }
             SDL_BindGPUVertexBuffers(pPass, 0, call.buffers.data(), call.bufferCount);
             const Draw& what = call.what;
+            if (call.pCounts != nullptr)
+            {
+                SDL_DrawGPUPrimitivesIndirect(pPass, call.pCounts, (Uint32)what.countsOffset, 1);
+                return;
+            }
             if (what.indexSize == IndexSize::NONE)
             {
                 SDL_DrawGPUPrimitives(pPass, what.count, what.copies, what.first, 0);

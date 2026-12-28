@@ -63,7 +63,7 @@ namespace renderer
         int levels = 1; // Smaller copies of it, counting itself
         int samples = 1;
         bool isCube = false; // Six square pictures
-        bool isWritten = false; // Shaders can write to it, for Upscaler.h
+        bool isWritten = false; // Shaders can write to it, for Upscaler.h and compute shaders
     };
 
     // Where in a texture, in pixels
@@ -132,7 +132,8 @@ namespace renderer
     enum class BufferUse
     {
         VERTICES,
-        INDICES
+        INDICES,
+        SHARED // Compute shaders read and write it, and draws can take vertices or how much to draw from it
     };
 
     [[nodiscard]] unsigned int makeBuffer(BufferUse use, const void* pData, std::size_t size);
@@ -235,6 +236,25 @@ namespace renderer
         BlendOperation alpha = BlendOperation::ADD;
     };
 
+    // Compute shaders work things out for many threads at once, away from any drawing. They run in order with the draws, so
+    // each sees what came before it. Running one ends the pass being drawn, which is slow on phones.
+    [[nodiscard]] unsigned int makeComputeShader(const char* pText);
+    void freeComputeShader(unsigned int shader);
+    // By the names it has there, until they're given another. False when it has none by that name.
+    [[nodiscard]] bool setComputeValue(unsigned int shader, const char* pName, const void* pItems, std::size_t itemSize, int count);
+    [[nodiscard]] bool giveBuffer(unsigned int shader, const char* pName, unsigned int buffer);
+    [[nodiscard]] bool giveTexture(unsigned int shader, const char* pName, unsigned int texture); // To read
+    [[nodiscard]] bool givePicture(unsigned int shader, const char* pName, unsigned int texture); // To write, with TextureShape::isWritten
+    // Enough groups for at least this many threads each way
+    void compute(unsigned int shader, const std::array<std::uint32_t, 3>& threads);
+
+    // Reads part of a shared buffer without waiting, as readers do for textures
+    [[nodiscard]] unsigned int makeBufferReader(std::size_t size);
+    void freeBufferReader(unsigned int reader);
+    [[nodiscard]] bool startReadingBuffer(unsigned int reader, unsigned int buffer, std::size_t offset, std::size_t size);
+    // False until it's there. With a wait, that holds up the game until the card has done all it was told.
+    [[nodiscard]] bool finishReadingBuffer(unsigned int reader, void* pData, std::size_t size, bool waits);
+
     // For Upscaler.h: moves all that's drawn into one target by part of a pixel, and has its textures show finer detail than
     // its size calls for. SDL's kind only does the first.
     struct Shift
@@ -304,11 +324,16 @@ namespace renderer
         std::uint32_t count = 0;
         std::uint32_t copies = 1;
         std::int32_t firstVertex = 0; // Added to every index
+        // A shared buffer that says how much to draw instead: the count, the copies, and two zeros, each of 4 bytes
+        unsigned int counts = 0;
+        std::size_t countsOffset = 0;
     };
 
     // Values for the inputs a geometry leaves out, until they're changed
     void setConstantInput(std::size_t input, const Color& value);
     void draw(const Geometry& geometry, const Draw& what);
+    // The corners of a vertex array made through rlgl, as many as a shared buffer says; see Draw::counts
+    void drawCounted(unsigned int vertexArray, unsigned int counts, std::size_t offset);
 
     // How long the card takes, which SDL3 can't say
     [[nodiscard]] bool hasTimers();

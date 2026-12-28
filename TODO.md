@@ -21,6 +21,8 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 - [ ] Ground and plants far away are as detailed as those nearby
 - [ ] Hills don't save drawing what's behind them
 - [ ] Drawing both eyes at once in PC VR
+- [ ] Having compute shaders choose which blades of grass to draw
+- [ ] Compute shaders in browsers, which would need WebGPU
 - [ ] Shapes from `Draw3D.h` don't cast shadows with virtual shadow maps
 
 **3. Walls that everything knows about**
@@ -62,6 +64,7 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 - [ ] Sharing one material between several models
 - [ ] Blocks inside a prefab. The World Painter only works in scenes.
 - [ ] A stage for menus
+- [ ] Going back in time while playing leaves compute shaders in scenes as they are
 - [ ] Dropping files from other programs on a picture in the Library. Only cards take them.
 - [ ] Connecting again by itself when the headset's cable slips
 - [ ] On a computer, games built into one folder share one `assets` folder there
@@ -85,6 +88,7 @@ These are built, and pass whatever tests they have, but nobody has used them thi
 - [ ] Ready-made behaviours with a gamepad and by touch
 - [ ] Stages with a gamepad, by touch, and in a headset
 - [ ] A camera's effects and shaders on a phone. Browsers were tried.
+- [ ] Compute shaders and effects with thousands of particles on a phone, on the Quest and in PC VR
 - [ ] Speech bubbles in VR
 - [ ] Rumble on a real controller
 - [ ] PC VR through SteamVR and through Meta's own software. Only Virtual Desktop was used.

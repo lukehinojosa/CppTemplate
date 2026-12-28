@@ -118,14 +118,6 @@ namespace engine
             CORE_ASSERT(data.pOneEye != nullptr);
         }
 
-        // The first line of what's made from a file says which one it was
-        [[nodiscard]] bool isMadeFrom(const std::string& made, const std::string& file)
-        {
-            CORE_ASSERT(!file.empty());
-            const std::string beginning = "// Made from " + file + " ";
-            return made.compare(0, beginning.size(), beginning) == 0 || made.compare(1, beginning.size(), beginning) == 0;
-        }
-
         ShaderProgram* pickProgram(const Shader* pShader)
         {
             if (pShader == nullptr || !pShader->isLoaded())
@@ -221,14 +213,21 @@ namespace engine
         }
     }
 
+    bool live::isMadeFrom(const std::string& made, const std::string& file)
+    {
+        CORE_ASSERT(!file.empty());
+        const std::string beginning = "// Made from " + file + " ";
+        return made.compare(0, beginning.size(), beginning) == 0 || made.compare(1, beginning.size(), beginning) == 0;
+    }
+
     void live::replaceShaders(const std::string& file, const std::string& made)
     {
         CORE_ASSERT(!made.empty());
-        int count = 0;
+        int count = replaceComputeShaders(file, made);
         for (Shader::Data* pData : getLiveShaders())
         {
-            const bool isVertex = isMadeFrom(pData->vertex, file);
-            if (!isVertex && !isMadeFrom(pData->fragment, file))
+            const bool isVertex = live::isMadeFrom(pData->vertex, file);
+            if (!isVertex && !live::isMadeFrom(pData->fragment, file))
             {
                 continue;
             }

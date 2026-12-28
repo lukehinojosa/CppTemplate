@@ -10,20 +10,6 @@ namespace renderer
 {
     namespace
     {
-        bool makeModule(const std::vector<unsigned char>& code, VkShaderModule& made)
-        {
-            Device& gpu = device();
-            std::vector<std::uint32_t> words(code.size() / sizeof(std::uint32_t));
-            CORE_ASSERT(!words.empty());
-            CORE_ASSERT(made == VK_NULL_HANDLE);
-            std::memcpy(words.data(), code.data(), words.size() * sizeof(std::uint32_t));
-            VkShaderModuleCreateInfo info{};
-            info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-            info.codeSize = words.size() * sizeof(std::uint32_t);
-            info.pCode = words.data();
-            return worked(gpu.vk.createShaderModule(gpu.device, &info, nullptr, &made), "Couldn't make a shader");
-        }
-
         // What it's given then comes from the half that follows rays, which has all that the other one has
         bool makeRaysHalf(const char* pText, Shader& shader)
         {
@@ -60,6 +46,20 @@ namespace renderer
             garbage.shaders.insert(garbage.shaders.end(), shader.halves.begin(), shader.halves.end());
             garbage.shaders.push_back(shader.rays); // Freeing none does nothing
         }
+    }
+
+    bool makeModule(const std::vector<unsigned char>& code, VkShaderModule& made)
+    {
+        Device& gpu = device();
+        std::vector<std::uint32_t> words(code.size() / sizeof(std::uint32_t));
+        CORE_ASSERT(!words.empty());
+        CORE_ASSERT(made == VK_NULL_HANDLE);
+        std::memcpy(words.data(), code.data(), words.size() * sizeof(std::uint32_t));
+        VkShaderModuleCreateInfo info{};
+        info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+        info.codeSize = words.size() * sizeof(std::uint32_t);
+        info.pCode = words.data();
+        return worked(gpu.vk.createShaderModule(gpu.device, &info, nullptr, &made), "Couldn't make a shader");
     }
 
     Shader* findShader(unsigned int id)

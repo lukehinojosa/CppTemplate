@@ -4,6 +4,7 @@
 
 namespace engine
 {
+    class ComputeShader;
     class Shader;
 
     // What even clear air does to things a long way off, which is to turn them blue, or gold at dusk. Sky::light() works this
@@ -42,5 +43,9 @@ namespace engine
         // How much each metre hides where it's thickest, as shaders are told
         float getThickness() const;
         void upload(Shader& shader) const;
+        void upload(ComputeShader& shader) const;
+
+    private:
+        template<typename T> void tell(T& shader) const;
     };
 }

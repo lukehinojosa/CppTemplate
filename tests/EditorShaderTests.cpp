@@ -9,10 +9,13 @@
 
 #include <core/Assert.h>
 #include <engine/ColorTable.h>
+#include <engine/SceneShader.h>
 #include <engine/ScreenShader.h>
 #include <engine/Storage.h>
 #include <objects/Camera.h>
 #include <objects/CameraShader.h>
+#include <objects/ComputeShader.h>
+#include <objects/Shape.h>
 
 #include "../libs/editor/src/StarterShaders.h"
 
@@ -37,7 +40,7 @@ namespace
     }
 }
 
-TEST_CASE("every ready-made camera shader has values with help, and comes converted")
+TEST_CASE("every ready-made shader has values with help, and comes converted")
 {
     core::resetFailedAsserts();
     CHECK(editor::findStarterShader("nothing") == nullptr);
@@ -45,12 +48,14 @@ TEST_CASE("every ready-made camera shader has values with help, and comes conver
     {
         const std::string name(starter.name);
         INFO(name);
-        const std::vector<editor::NewFile> files = editor::writeStarter(starter, "assets/shaders/mine.frag.hlsl");
+        const std::string stage = starter.isForCamera() ? "frag" : "comp";
+        const std::vector<editor::NewFile> files = editor::writeStarter(starter, "assets/shaders/mine" + starter.getEnding());
         REQUIRE(files.size() == 3);
-        CHECK(files[1].path == "assets/shaders/generated/mine.frag");
-        CHECK(files[1].text.starts_with("// Made from mine.frag.hlsl"));
-        CHECK(files[2].text.starts_with("// Made from mine.frag.hlsl"));
-        CHECK(files[2].text.find("gpu-shader frag") != std::string::npos);
+        CHECK(files[1].path == "assets/shaders/generated/mine." + stage);
+        CHECK(files[1].text.starts_with("// Made from mine." + stage + ".hlsl"));
+        CHECK(files[2].text.starts_with("// Made from mine." + stage + ".hlsl"));
+        CHECK(files[2].text.find("gpu-shader " + stage) != std::string::npos);
+        CHECK(engine::SceneShader::findKind(files[0].text) == starter.kind);
         const ScreenShader::Settings settings = ScreenShader::readSettings(files[0].text);
         CHECK_FALSE(settings.empty());
         for (const ScreenShader::Setting& setting : settings)
@@ -116,6 +121,66 @@ TEST_CASE("what was converted of a camera shader goes where it goes")
     CHECK(tester.editor.getScene().getWorld().getObjects().size() == before);
     tester.ask("asset place", { { "path", moved } });
     CHECK(tester.editor.getScene().getWorld().findComponent<CameraShader>() != nullptr);
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("a new compute shader makes an object, set up as its file says, which one undo takes back")
+{
+    core::resetFailedAsserts();
+    const SceneCleaner cleaner;
+    EditorTester tester;
+    tester.ask("scene new", { { "name", "editor_test_yard" } });
+    objects::World& world = tester.editor.getScene().getWorld();
+    const std::size_t before = world.getObjects().size();
+    tester.ask("shader new", { { "name", "assets/editor_tests/birds" }, { "like", "flock" }, { "use", true } });
+    const objects::ComputeShader* pBirds = world.findComponent<objects::ComputeShader>();
+    REQUIRE(pBirds != nullptr);
+    CHECK(pBirds->file == "assets/editor_tests/birds.comp.hlsl");
+    CHECK(pBirds->getObject().getName() == "birds");
+    CHECK(pBirds->count == 3000);
+    CHECK_FALSE(pBirds->isGlowing);
+    CHECK(pBirds->getObject().get<objects::Shape>() == nullptr);
+    CHECK(count(tester, "birds.comp") == 1); // What was converted isn't listed
+    tester.ask("object set", { { "object", "birds" }, { "value", "ComputeShader.speed" }, { "to", "4" } });
+    CHECK(world.findComponent<objects::ComputeShader>()->getNumber("speed") == doctest::Approx(4.0f));
+    tester.ask("edit undo");
+    tester.ask("edit undo");
+    CHECK(world.getObjects().size() == before);
+
+    tester.ask("shader new", { { "name", "assets/editor_tests/cells.comp.hlsl" }, { "like", "life" }, { "use", true } });
+    const objects::ComputeShader* pCells = world.findComponent<objects::ComputeShader>();
+    REQUIRE(pCells != nullptr);
+    CHECK(pCells->width == 128);
+    REQUIRE(pCells->getObject().get<objects::Shape>() != nullptr); // Or there would be nothing to paint on
+    CHECK(pCells->getObject().get<objects::Shape>()->form == objects::Shape::Form::PLANE);
+    tester.frame(3);
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("a component that was added by hand is given a compute shader in one step")
+{
+    core::resetFailedAsserts();
+    const SceneCleaner cleaner;
+    EditorTester tester;
+    tester.ask("scene new", { { "name", "editor_test_yard" } });
+    tester.ask("shader new", { { "name", "assets/editor_tests/water" }, { "like", "ripples" } });
+    objects::World& world = tester.editor.getScene().getWorld();
+    editor::Edits& edits = tester.editor.getScene().getEdits();
+    const editor::Edits::Ids ids = { world.add("Pond").getId() };
+    CHECK(edits.addComponent(ids, objects::ComputeShader::TYPE, Data::makeGroup()).isOk());
+    CHECK(edits.useShader(ids, "assets/editor_tests/water.comp.hlsl").isOk());
+    CHECK_FALSE(world.findComponent<objects::ComputeShader>()->isGlowing);
+    CHECK(edits.find(ids.front())->get<objects::Shape>() != nullptr);
+    tester.ask("edit undo");
+    CHECK(world.findComponent<objects::ComputeShader>()->file.empty());
+    CHECK(edits.find(ids.front())->get<objects::Shape>() == nullptr);
+
+    const editor::Command* pNew = tester.editor.getCommands().find("shader new");
+    REQUIRE(pNew != nullptr);
+    Data given = Data::makeGroup();
+    given.set("name", "sky.comp.hlsl");
+    given.set("like", "waves");
+    CHECK_FALSE(pNew->run(given).isOk()); // That one is for a camera
     CHECK(core::getNumFailedAsserts() == 0);
 }
 

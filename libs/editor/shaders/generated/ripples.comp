@@ -1,0 +1,254 @@
+// Made from ripples.comp.hlsl by tools/build_shaders.py; edit that file instead. 95dd3186bb884154
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+uniform float time;
+uniform float seconds;
+uniform int turn;
+uniform int count;
+uniform vec2 size;
+uniform int hasOther;
+uniform int isShowing;
+uniform vec3 other;
+uniform float otherAway;
+uniform vec2 otherPixel;
+uniform vec2 valuesPad;
+uniform float rain;
+uniform float calming;
+uniform float strength;
+uniform float touch;
+uniform vec3 deep;
+uniform vec3 bright;
+
+layout(binding = 0, rgba16f) uniform writeonly highp image2D after;
+layout(binding = 1, rgba8) uniform writeonly highp image2D shown;
+uniform highp sampler2D before;
+
+void main()
+{
+    do
+    {
+        if (any(greaterThanEqual(vec2(gl_GlobalInvocationID.xy), size)))
+        {
+            break;
+        }
+        if (isShowing != 0)
+        {
+            ivec2 _111 = ivec2(gl_GlobalInvocationID.xy);
+            bool _115 = turn == 0;
+            bool _119;
+            if (_115)
+            {
+                _119 = isShowing == 0;
+            }
+            else
+            {
+                _119 = false;
+            }
+            vec4 _131;
+            if (_119)
+            {
+                _131 = vec4(0.0);
+            }
+            else
+            {
+                _131 = textureLod(before, fract((vec2(_111 + ivec2(1, 0)) + vec2(0.5)) / size), 0.0);
+            }
+            bool _137;
+            if (_115)
+            {
+                _137 = isShowing == 0;
+            }
+            else
+            {
+                _137 = false;
+            }
+            vec4 _149;
+            if (_137)
+            {
+                _149 = vec4(0.0);
+            }
+            else
+            {
+                _149 = textureLod(before, fract((vec2(_111 - ivec2(1, 0)) + vec2(0.5)) / size), 0.0);
+            }
+            bool _156;
+            if (_115)
+            {
+                _156 = isShowing == 0;
+            }
+            else
+            {
+                _156 = false;
+            }
+            vec4 _168;
+            if (_156)
+            {
+                _168 = vec4(0.0);
+            }
+            else
+            {
+                _168 = textureLod(before, fract((vec2(_111 + ivec2(0, 1)) + vec2(0.5)) / size), 0.0);
+            }
+            bool _174;
+            if (_115)
+            {
+                _174 = isShowing == 0;
+            }
+            else
+            {
+                _174 = false;
+            }
+            vec4 _186;
+            if (_174)
+            {
+                _186 = vec4(0.0);
+            }
+            else
+            {
+                _186 = textureLod(before, fract((vec2(_111 - ivec2(0, 1)) + vec2(0.5)) / size), 0.0);
+            }
+            vec2 _192 = vec2(_131.x - _149.x, _168.x - _186.x) * strength;
+            float _193 = _192.x;
+            float _195 = _192.y;
+            vec3 _199 = normalize(vec3(0.5, 0.800000011920928955078125, 0.3499999940395355224609375));
+            imageStore(shown, ivec2(gl_GlobalInvocationID.xy), vec4(clamp(vec4((deep * (0.60000002384185791015625 + (0.800000011920928955078125 * clamp((0.5 + (_193 * 2.5)) + (_195 * 1.5), 0.0, 1.0)))) + ((bright * pow(clamp(dot(normalize(vec3(-_193, 0.119999997317790985107421875, -_195)), _199), 0.0, 1.0), 24.0)) * 0.800000011920928955078125), 1.0).xyz, vec3(0.0), vec3(1.0)), 1.0));
+        }
+        else
+        {
+            ivec2 _229 = ivec2(gl_GlobalInvocationID.xy);
+            bool _232 = turn == 0;
+            bool _236;
+            if (_232)
+            {
+                _236 = isShowing == 0;
+            }
+            else
+            {
+                _236 = false;
+            }
+            vec4 _248;
+            if (_236)
+            {
+                _248 = vec4(0.0);
+            }
+            else
+            {
+                _248 = textureLod(before, fract((vec2(_229) + vec2(0.5)) / size), 0.0);
+            }
+            bool _253;
+            if (_232)
+            {
+                _253 = isShowing == 0;
+            }
+            else
+            {
+                _253 = false;
+            }
+            vec4 _265;
+            if (_253)
+            {
+                _265 = vec4(0.0);
+            }
+            else
+            {
+                _265 = textureLod(before, fract((vec2(_229 + ivec2(1, 0)) + vec2(0.5)) / size), 0.0);
+            }
+            bool _271;
+            if (_232)
+            {
+                _271 = isShowing == 0;
+            }
+            else
+            {
+                _271 = false;
+            }
+            vec4 _283;
+            if (_271)
+            {
+                _283 = vec4(0.0);
+            }
+            else
+            {
+                _283 = textureLod(before, fract((vec2(_229 - ivec2(1, 0)) + vec2(0.5)) / size), 0.0);
+            }
+            bool _290;
+            if (_232)
+            {
+                _290 = isShowing == 0;
+            }
+            else
+            {
+                _290 = false;
+            }
+            vec4 _302;
+            if (_290)
+            {
+                _302 = vec4(0.0);
+            }
+            else
+            {
+                _302 = textureLod(before, fract((vec2(_229 + ivec2(0, 1)) + vec2(0.5)) / size), 0.0);
+            }
+            bool _309;
+            if (_232)
+            {
+                _309 = isShowing == 0;
+            }
+            else
+            {
+                _309 = false;
+            }
+            vec4 _321;
+            if (_309)
+            {
+                _321 = vec4(0.0);
+            }
+            else
+            {
+                _321 = textureLod(before, fract((vec2(_229 - ivec2(0, 1)) + vec2(0.5)) / size), 0.0);
+            }
+            float _337 = (_248.y + ((((((_265.x + _283.x) + _302.x) + _321.x) * 0.25) - _248.x) * 0.89999997615814208984375)) * exp((-calming) * seconds);
+            uint _339 = uint(turn) * 747796405u;
+            uint _341 = (_339 + 2504696444u) ^ 2891336453u;
+            uint _347 = ((_341 >> (((_341 >> 28u) + 4u) & 31u)) ^ _341) * 277803737u;
+            uint _351 = (((_347 >> 22u) ^ _347) * 747796405u) + 2891336453u;
+            float _407;
+            if ((float((_351 ^ (_351 >> 15u)) >> 8u) * 5.9604644775390625e-08) < (rain * seconds))
+            {
+                uint _364 = (_339 + 1580403205u) ^ 2891336453u;
+                uint _370 = ((_364 >> (((_364 >> 28u) + 4u) & 31u)) ^ _364) * 277803737u;
+                uint _374 = (((_370 >> 22u) ^ _370) * 747796405u) + 2891336453u;
+                uint _381 = (_339 + 3697822692u) ^ 2891336453u;
+                uint _387 = ((_381 >> (((_381 >> 28u) + 4u) & 31u)) ^ _381) * 277803737u;
+                uint _391 = (((_387 >> 22u) ^ _387) * 747796405u) + 2891336453u;
+                vec2 _401 = (vec2(_229) + vec2(0.5)) - (vec2(float((_374 ^ (_374 >> 15u)) >> 8u) * 5.9604644775390625e-08, float((_391 ^ (_391 >> 15u)) >> 8u) * 5.9604644775390625e-08) * size);
+                _407 = _337 - (exp(dot(_401, _401) * (-0.0625)) * 1.2000000476837158203125);
+            }
+            else
+            {
+                _407 = _337;
+            }
+            bool _418;
+            if (hasOther != 0)
+            {
+                _418 = otherAway < touch;
+            }
+            else
+            {
+                _418 = false;
+            }
+            float _431;
+            if (_418)
+            {
+                vec2 _425 = (vec2(_229) + vec2(0.5)) - otherPixel;
+                _431 = _407 - (exp(dot(_425, _425) * (-0.02777777798473834991455078125)) * 0.1500000059604644775390625);
+            }
+            else
+            {
+                _431 = _407;
+            }
+            imageStore(after, ivec2(gl_GlobalInvocationID.xy), vec4(clamp((_248.x + _431) * 0.999499976634979248046875, -4.0, 4.0), clamp(_431, -4.0, 4.0), 0.0, 0.0));
+        }
+        break;
+    } while(false);
+}

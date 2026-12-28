@@ -21,6 +21,23 @@ namespace renderer
             device().vk.cmdPipelineBarrier(commands, earlier, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
         }
 
+        // Among the draws, where compute shaders run, rather than ahead of them all
+        void copyInTurn(const Room& room, Buffer& buffer, std::size_t offset, std::size_t size)
+        {
+            endPass();
+            VkCommandBuffer commands = draws();
+            CORE_ASSERT(buffer.isShared);
+            if (!CORE_ASSERT(commands != VK_NULL_HANDLE))
+            {
+                return;
+            }
+            const VkBufferCopy part{ room.offset, offset, size };
+            waitForAll(commands);
+            device().vk.cmdCopyBuffer(commands, room.buffer, buffer.buffer, 1, &part);
+            waitForAll(commands);
+            buffer.lastUpdate = device().batch;
+        }
+
         // Draws waiting in this batch keep the old one, and whatever comes next gets a new one with the same in it
         bool renew(Buffer& buffer, VkCommandBuffer commands)
         {
@@ -94,7 +111,7 @@ namespace renderer
         return true;
     }
 
-    unsigned int makeBuffer(BufferUse, const void* pData, std::size_t size)
+    unsigned int makeBuffer(BufferUse use, const void* pData, std::size_t size)
     {
         Device& gpu = device();
         if (gpu.device == VK_NULL_HANDLE || !CORE_ASSERT(size > 0))
@@ -103,7 +120,8 @@ namespace renderer
         }
         Buffer buffer;
         buffer.size = size;
-        if (!makeHandle(buffer, MemoryUse::CARD))
+        buffer.isShared = use == BufferUse::SHARED;
+        if (!makeHandle(buffer, MemoryUse::CARD, buffer.isShared ? VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT : 0))
         {
             return 0;
         }
@@ -141,6 +159,11 @@ namespace renderer
         }
         CORE_ASSERT(room.pData != nullptr);
         std::memcpy(room.pData, pData, size);
+        if (pBuffer->isShared)
+        {
+            copyInTurn(room, *pBuffer, offset, size);
+            return;
+        }
         VkCommandBuffer commands = copies();
         if (commands == VK_NULL_HANDLE || (pBuffer->lastUse == gpu.batch && !renew(*pBuffer, commands)))
         {

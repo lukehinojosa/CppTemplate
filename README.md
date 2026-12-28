@@ -311,6 +311,8 @@ Whatever has no custom properties is scenery: solid, drawn and never moving. Giv
 
 Make your own in the [Effect Editor](#making-effects), without code. It saves `.effect` files, which are played by their path: `effects.play("assets/effects/Dragon Fire.effect", place)`. One that's edited changes at once in a game that's running. `prepare()` reads one beforehand, so playing it the first time doesn't hold anything up, and `addLights()` gives your `Lighting` what they shine. `playTurned()` and `startTurned()` are for those that have a front, such as a portal.
 
+A layer with 1000 or more in the air at once is moved, sorted and drawn by the graphics card, by itself. It looks and behaves the same, but there can be 262,144 of it, or 16,384 on phones and headsets. A whole frame with 333,000 took about 14 ms on a hot RTX 3060 laptop. `countOnCard()` says how many there are. Browsers can't do that, so they show fewer.
+
 A settings file can have small ones too, as `examples/playground/config/playground.yaml` does.
 
 ### Debug gizmos
@@ -345,6 +347,7 @@ getScenes().switchTo("yard");
 | `Sky` | Light from all around, the sky itself, and haze |
 | `Camera` | What the game sees from, being the first one that's on. `flat` is for 2D games, where `height` is how much of the world it sees. It also has [effects for the whole picture](#how-the-picture-looks). |
 | `CameraShader` | Changes the whole picture with [a shader of your own](#shaders-for-a-camera) or a ready-made one. It goes on a camera, which can have several. |
+| `ComputeShader` | Moves thousands of points, or paints the `Shape` beside it, with [a compute shader](#compute-shaders) of your own or a ready-made one |
 | `Body` | Something physics moves, that stays still, or that's carried by its object. As a trigger it's solid to nothing. Its `echo` says what it's made of to sound. |
 | `Character` | Someone who walks, jumps, climbs steps and rides lifts, as a script beside it asks with `walk()` and `jump()` |
 | `Level` | A place [made in Blender](#levels), with its solid walls, lights and echoes |
@@ -877,6 +880,65 @@ float3 change(float2 place)
 - The file goes in `assets/`, and what's made of it in `generated/` beside it. Commit both.
 - In code, put an `engine::ScreenShader` in `getLook().shaders`, or change a value of a `CameraShader` with `set("height", ...)`.
 
+### Compute shaders
+
+A compute shader has the graphics card work something out for thousands of things at once. **New > Compute Shader** in the Project window makes one that works already. Drag it into the scene, and it plays while it's chosen, and always while the game does. **Begin With...** on a `ComputeShader` does both at once.
+
+- **Thousands of points:** Points, Galaxy and Flock. They go where their object goes, and turn and grow with it.
+- **A picture on a Shape:** Picture, Ripples and Life, which paint whatever `Shape` is beside them, such as a floor, a pond or a screen.
+- **Reacts to** is another object whose place the shader is told. The flock flees from it, and it makes waves where it touches the water.
+
+One that moves points says how each begins, and what happens to it each frame:
+
+```hlsl
+// Sparks that rise and start over
+// Suits: count 5000, picture spark, glowing yes
+cbuffer Settings : register(b0, space2)
+{
+#include "scene_values.hlsli"
+    float speed; // 1 from 0 to 10: Metres a second
+    float3 tint; // #ffb040: Of all of them
+};
+#include "points.hlsli"
+
+void start(inout Point one, uint number)
+{
+    one.place = float3(random(number, 1) - 0.5, random(number, 2) * 2.0, random(number, 3) - 0.5);
+    one.color = float4(tint, 1.0);
+}
+
+void move(inout Point one, uint number)
+{
+    one.place.y = fmod(one.place.y + speed * seconds, 2.0);
+}
+```
+
+- One that paints includes `canvas.hlsli` instead. `work(at)` gives what's kept of each pixel, 60 times a second, and `show(at)` its colour. `get(at)` reads what was kept of any of them. The Points and Picture ones explain all there is in their notes.
+- Values, saving, mistakes and `generated/` are as for a camera's shaders. The `Suits` line says what the component is set to when the file is put in a scene.
+- A `ComputeShader` can be told to `restart` in the [Event System window](#events), and a script can use `set("speed", ...)`.
+- `shader new Stars --like galaxy --use` makes one and puts it in the scene.
+- Browsers can't run them, and neither can very old graphics cards and phones, so nothing is there. Phones and headsets have 16,384 points at most. Going back in time while playing leaves them as they are.
+
+**In code**, `engine::ComputeShader` runs any of your own, on lists (`ComputeBuffer`) and pictures (`ComputePicture`). Name it `name.comp.hlsl`, and `template_embed_shaders` makes it `shaders::NAME_COMP`.
+
+```cpp
+if (engine::ComputeShader::isPossible()) // Have something else for browsers
+{
+    mBalls = engine::ComputeBuffer(std::span<const Ball>(balls));
+    mMove = engine::ComputeShader(shaders::MOVE_COMP);
+}
+...
+mMove.set("seconds", dt);
+mMove.set("balls", mBalls);
+mMove.run((int)balls.size()); // This many threads, or a few more
+```
+
+- What it reads goes in `space0`, pictures before lists. What it writes goes in `space1`, in the same order, and its values in `space2`. Each kind of register counts from 0. The converter says what's wrong if they don't.
+- A struct has to be laid out the same everywhere, so put a `float` after each `float3`.
+- Threads come in groups, so leave out those past the end, as in `if (id.x >= uint(count)) { return; }`.
+- Run them in `onUpdate()`, as phones and headsets are slowed down by one in the middle of drawing.
+- `ask()` and `take()` read a list back a few frames later without holding anything up. `read()` waits, so it's for tools and tests.
+
 ## Direct3D 12 and Vulkan
 
 Games on Windows and Linux draw with our own Vulkan code, and Android ones with OpenGL ES. `TEMPLATE_GRAPHICS` picks something else, and games need no changes. Vulkan is the one to use on a computer, with or without a headset: it's the only one that follows rays. If something looks wrong, try OpenGL to see whether it's the cause.
@@ -1292,7 +1354,7 @@ It plays in the middle all the while, beside a person to see how large it is. Dr
 - **All of it** makes everything larger, quicker, fuller or another colour together, so a campfire turns into a blue bonfire with two drags.
 - **When** has a bar for each layer. Drag one for it to begin later, such as smoke after a flash, and its end for it to go on longer.
 - **How it looks** has the pictures it's drawn with, or any drawing of yours, whose frames play as well. Click the strip of colours to add one, and drag it to when it should be that colour. The line below it is how large it is from its start to its end. What **Shines** adds light, like fire, and what **Covers** hides what's behind it, like smoke.
-- The rest is how many there are, where they come from and how they move: up, outwards, round the middle, drawn in, swirling, falling, bouncing off the ground or carried by the wind. Point at anything to see what it does.
+- The rest is how many there are, where they come from and how they move: up, outwards, round the middle, drawn in, swirling, falling, bouncing off the ground or carried by the wind. Point at anything to see what it does. **A second** and **At once** can be typed far beyond the ends of their sliders, for whole storms.
 
 **Save** changes it in the game at once, also while you play. **Try It** plays it by itself [on a stage](#trying-things-out-on-a-stage), and **Put It in the Scene** puts it where the Scene window looks. An effect that's chosen there plays, though the game doesn't. A **Wind** in the scene carries whatever is light.
 

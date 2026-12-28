@@ -55,6 +55,7 @@ namespace renderer
             else if (!isCompressed(shape.format))
             {
                 info.usage |= SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+                info.usage |= shape.isWritten ? SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE : 0;
             }
             if (!SDL_GPUTextureSupportsFormat(device().pDevice, info.format, info.type, info.usage))
             {

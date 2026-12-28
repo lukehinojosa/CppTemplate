@@ -13,7 +13,10 @@
 #include <objects/Body.h>
 #include <objects/Camera.h>
 #include <objects/Character.h>
+#include <objects/ComputeShader.h>
+#include <objects/Effect.h>
 #include <objects/Light.h>
+#include <objects/Shape.h>
 #include <objects/Sound.h>
 
 namespace editor
@@ -333,13 +336,16 @@ namespace editor
             const objects::Light* pLight = pObject->get<objects::Light>();
             const bool isCamera = pObject->get<objects::Camera>() != nullptr;
             const bool isSound = pObject->get<objects::Sound>() != nullptr;
-            const std::optional<Vector2> spot = pLight != nullptr || isCamera || isSound ? sight.find(pObject->getWorldPosition()) : std::nullopt;
+            const bool isEffect = pObject->get<objects::Effect>() != nullptr;
+            const bool isBare = pObject->get<objects::ComputeShader>() != nullptr && pObject->get<objects::Shape>() == nullptr; // There's nothing else to click
+            const bool isAny = pLight != nullptr || isCamera || isSound || isEffect || isBare;
+            const std::optional<Vector2> spot = isAny ? sight.find(pObject->getWorldPosition()) : std::nullopt;
             if (!spot.has_value() || !contains(sight.getArea(), *spot))
             {
                 continue;
             }
             const bool isSun = pLight != nullptr && pLight->kind == objects::Light::Kind::SUN;
-            const char* pIcon = isCamera ? ICON_FA_VIDEO : isSun ? ICON_FA_SUN : pLight != nullptr ? ICON_FA_LIGHTBULB : ICON_FA_VOLUME_HIGH;
+            const char* pIcon = isCamera ? ICON_FA_VIDEO : isSun ? ICON_FA_SUN : pLight != nullptr ? ICON_FA_LIGHTBULB : isEffect ? ICON_FA_FIRE : isBare ? ICON_FA_WAND_MAGIC_SPARKLES : ICON_FA_VOLUME_HIGH;
             const ImU32 color = pLight != nullptr && !isCamera ? brighten(pLight->color) : IM_COL32(230, 230, 236, 230);
             signs.push_back({ pObject, pIcon, *spot, sight.findDepth(pObject->getWorldPosition()), fade(color, pObject->isInUse() ? 1.0f : 0.35f) });
         }

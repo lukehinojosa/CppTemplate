@@ -353,8 +353,8 @@ function(template_add_data_dir target sourceDir name)
     else()
         set_property(GLOBAL APPEND PROPERTY TEMPLATE_LIVE_FILES "copied|${name}|${sourceDir}")
         set_property(TARGET ${target} APPEND PROPERTY TEMPLATE_DATA "${name}=${sourceDir}")
-        # Shaders for a camera, converted before they're copied if they've been edited
-        file(GLOB_RECURSE shaders CONFIGURE_DEPENDS "${sourceDir}/*.frag.hlsl")
+        # Shaders for a camera and those that compute, converted before they're copied if they've been edited
+        file(GLOB_RECURSE shaders CONFIGURE_DEPENDS "${sourceDir}/*.frag.hlsl" "${sourceDir}/*.comp.hlsl")
         find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
         set(convert)
         if(shaders AND Python3_Interpreter_FOUND)
@@ -401,10 +401,10 @@ function(template_group_targets)
     endwhile()
 endfunction()
 
-# Turns each name.vert.hlsl and name.frag.hlsl in a folder into a header, so the target can include "shaders/name.vert.h"
-# and use it as shaders::NAME_VERT. Editing one converts it again and rebuilds what uses it.
+# Turns each name.vert.hlsl, name.frag.hlsl and name.comp.hlsl in a folder into a header, so the target can include
+# "shaders/name.vert.h" and use it as shaders::NAME_VERT. Editing one converts it again and rebuilds what uses it.
 function(template_embed_shaders target sourceDir)
-    file(GLOB shaderFiles CONFIGURE_DEPENDS "${sourceDir}/*.vert.hlsl" "${sourceDir}/*.frag.hlsl")
+    file(GLOB shaderFiles CONFIGURE_DEPENDS "${sourceDir}/*.vert.hlsl" "${sourceDir}/*.frag.hlsl" "${sourceDir}/*.comp.hlsl")
     file(GLOB included CONFIGURE_DEPENDS "${sourceDir}/*.hlsli")
     file(GLOB converted CONFIGURE_DEPENDS "${sourceDir}/generated/*")
     find_package(Python3 3.9 QUIET COMPONENTS Interpreter)

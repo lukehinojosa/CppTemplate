@@ -8,6 +8,7 @@
 #include <engine/Tools.h>
 #include <objects/Body.h>
 #include <objects/Character.h>
+#include <objects/ComputeShader.h>
 #include <objects/Model.h>
 #include <objects/Shape.h>
 #include <objects/Sprite.h>
@@ -89,6 +90,20 @@ namespace editor
         const engine::Model* pModel = engine::isWindowOpen() ? model.getObject().getWorld().getModel(model.file) : nullptr;
         CORE_ASSERT(!model.file.empty());
         model.move = pModel != nullptr ? guessMove(pModel->getSkeleton()) : std::string();
+    }
+
+    void setUp(objects::ComputeShader& shader)
+    {
+        GameObject& object = shader.getObject();
+        CORE_ASSERT(!shader.file.empty());
+        shader.suit();
+        if (shader.getKind() == engine::SceneShader::Kind::PICTURE && object.get<objects::Shape>() == nullptr)
+        {
+            objects::Shape& shape = object.add<objects::Shape>();
+            shape.form = objects::Shape::Form::PLANE;
+            object.setScale({ 2.0f, 1.0f, 2.0f });
+        }
+        CORE_ASSERT(shader.getKind() != engine::SceneShader::Kind::PICTURE || object.get<objects::Shape>() != nullptr);
     }
 
     void addBody(GameObject& object, const engine::FileChoices& choices)

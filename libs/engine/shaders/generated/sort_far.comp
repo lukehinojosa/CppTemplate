@@ -1,0 +1,51 @@
+// Made from sort_far.comp.hlsl by tools/build_shaders.py; edit that file instead. e999862576f1d731
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+uniform uint span;
+uniform int isTurned;
+
+layout(binding = 0, std430) buffer keysBlock
+{
+    uvec2 _m0[];
+} keys;
+
+void main()
+{
+    uint _31 = span / 2u;
+    uint _34 = (gl_GlobalInvocationID.x / _31) * span;
+    uint _35 = gl_GlobalInvocationID.x % _31;
+    uint _36 = _34 + _35;
+    uint _47;
+    if (isTurned != 0)
+    {
+        _47 = ((_34 + span) - 1u) - _35;
+    }
+    else
+    {
+        _47 = _36 + _31;
+    }
+    uvec2 _49 = keys._m0[_36];
+    bool _64;
+    if (_49.x <= keys._m0[_47].x)
+    {
+        bool _63;
+        if (_49.x == keys._m0[_47].x)
+        {
+            _63 = _49.y > keys._m0[_47].y;
+        }
+        else
+        {
+            _63 = false;
+        }
+        _64 = _63;
+    }
+    else
+    {
+        _64 = true;
+    }
+    if (_64)
+    {
+        keys._m0[_36] = keys._m0[_47];
+        keys._m0[_47] = _49;
+    }
+}

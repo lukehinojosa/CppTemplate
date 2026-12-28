@@ -6,6 +6,7 @@
 #include <span>
 
 #include "core/Assert.h"
+#include "engine/ComputeShader.h"
 #include "engine/Shader.h"
 
 namespace engine
@@ -151,6 +152,16 @@ namespace engine
     }
 
     void Wind::upload(Shader& shader) const
+    {
+        tell(shader);
+    }
+
+    void Wind::upload(ComputeShader& shader) const
+    {
+        tell(shader);
+    }
+
+    template<typename T> void Wind::tell(T& shader) const
     {
         CORE_ASSERT(shader.isLoaded());
         const Vector3 steady = toSteady(direction, speed);

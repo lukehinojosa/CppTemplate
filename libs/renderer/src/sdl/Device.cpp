@@ -281,6 +281,16 @@ namespace renderer
         {
             freeShader(gpu.shaders.begin()->first);
         }
+        // Bounded: as above
+        while (!gpu.computeShaders.empty())
+        {
+            freeComputeShader(gpu.computeShaders.begin()->first);
+        }
+        // Bounded: as above
+        while (!gpu.readers.empty())
+        {
+            freeBufferReader(gpu.readers.begin()->first);
+        }
         for (const std::pair<const unsigned int, Texture>& texture : gpu.textures)
         {
             SDL_ReleaseGPUTexture(gpu.pDevice, texture.second.pTexture);

@@ -1,0 +1,103 @@
+// Made from sort_near.comp.hlsl by tools/build_shaders.py; edit that file instead. cc6a1025de99cea5
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+uniform int isFirst;
+
+layout(binding = 0, std430) buffer keysBlock
+{
+    uvec2 _m0[];
+} keys;
+
+shared uvec2 held[256];
+
+void main()
+{
+    uint _38 = gl_LocalInvocationIndex * 2u;
+    uint _39 = (gl_WorkGroupID.x * 256u) + _38;
+    held[_38] = keys._m0[_39];
+    uint _43 = _39 + 1u;
+    uint _46 = _38 + 1u;
+    held[_46] = keys._m0[_43];
+    barrier();
+    bool _50 = isFirst != 0;
+    uint _51 = _50 ? 2u : 256u;
+    for (uint _53 = _51; _53 <= 256u; _53 *= 2u)
+    {
+        if (_50)
+        {
+            uint _61 = _53 / 2u;
+            uint _63 = (gl_LocalInvocationIndex / _61) * _53;
+            uint _64 = gl_LocalInvocationIndex % _61;
+            uint _65 = _63 + _64;
+            uint _68 = ((_63 + _53) - 1u) - _64;
+            uvec2 _70 = held[_65];
+            bool _85;
+            if (_70.x <= held[_68].x)
+            {
+                bool _84;
+                if (_70.x == held[_68].x)
+                {
+                    _84 = _70.y > held[_68].y;
+                }
+                else
+                {
+                    _84 = false;
+                }
+                _85 = _84;
+            }
+            else
+            {
+                _85 = true;
+            }
+            if (_85)
+            {
+                held[_65] = held[_68];
+                held[_68] = _70;
+            }
+            barrier();
+        }
+        uint _92;
+        if (_50)
+        {
+            _92 = _53 / 2u;
+        }
+        else
+        {
+            _92 = _53;
+        }
+        uint _95;
+        for (uint _94 = _92; _94 > 1u; _94 = _95)
+        {
+            _95 = _94 / 2u;
+            uint _103 = ((gl_LocalInvocationIndex / _95) * _94) + (gl_LocalInvocationIndex % _95);
+            uint _104 = _103 + _95;
+            uvec2 _106 = held[_103];
+            bool _121;
+            if (_106.x <= held[_104].x)
+            {
+                bool _120;
+                if (_106.x == held[_104].x)
+                {
+                    _120 = _106.y > held[_104].y;
+                }
+                else
+                {
+                    _120 = false;
+                }
+                _121 = _120;
+            }
+            else
+            {
+                _121 = true;
+            }
+            if (_121)
+            {
+                held[_103] = held[_104];
+                held[_104] = _106;
+            }
+            barrier();
+        }
+    }
+    keys._m0[_39] = held[_38];
+    keys._m0[_43] = held[_46];
+}

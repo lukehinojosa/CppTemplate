@@ -62,7 +62,7 @@ namespace editor
 
         // How far into it, in seconds
         float getAge() const { return mAge; }
-        std::size_t countParticles() const { return mEffects.countParticles(); }
+        std::size_t countParticles() const { return mEffects.countParticles() + mEffects.countOnCard(); }
 
     private:
         void play(const engine::EffectDesign& design);

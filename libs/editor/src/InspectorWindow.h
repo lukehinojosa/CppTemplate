@@ -38,6 +38,8 @@ namespace editor
         // Has mOriginal be for that object
         void readOriginal(const Edits& edits, objects::GameObject& object);
         void drawComponent(Edits& edits, objects::GameObject& object, objects::Component& component);
+        // What a shader can begin with, or why nothing is seen of it
+        void drawShader(objects::Component& component, const std::string& name);
         void drawComponentMenu(const objects::Component& component, const std::string& name);
         // Those of the object, or of the component with that name
         void drawValues(Edits& edits, objects::GameObject& object, const std::string& component);

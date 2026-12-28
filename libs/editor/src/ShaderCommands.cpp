@@ -21,6 +21,7 @@ namespace editor
 {
     using Outcome = core::Result<core::Data>;
     using engine::ScreenShader;
+    using Kind = engine::SceneShader::Kind;
 
     namespace
     {
@@ -50,14 +51,42 @@ namespace editor
             }
             return files.find(path) != nullptr ? "there's a file at " + path + " already" : std::string();
         }
+
+        // The name of the one that's clicked in a menu, or nothing
+        std::string drawStarters(bool isForCamera)
+        {
+            std::string chosen;
+            Kind before = Kind::NONE;
+            for (const StarterShader& starter : listStarterShaders())
+            {
+                if (starter.isForCamera() != isForCamera)
+                {
+                    continue;
+                }
+                if (starter.kind != before)
+                {
+                    ImGui::SeparatorText(starter.kind == Kind::POINTS ? "Thousands of points" : "A picture on a Shape");
+                    before = starter.kind;
+                }
+                if (ImGui::MenuItem(nameStarter(starter).c_str()))
+                {
+                    chosen = starter.name;
+                }
+                ImGui::SetItemTooltip("%s", starter.pHelp);
+            }
+            CORE_ASSERT(!isForCamera || before == Kind::NONE);
+            return chosen;
+        }
     }
 
     Outcome Editor::makeShader(const core::Data& given)
     {
-        const std::string like = given.get("like").getText(std::string(listStarterShaders().front().name));
-        const std::string path = findNewPath(given.get("name").getText(), SHADER_FOLDER, ScreenShader::ENDING);
+        const std::string name = given.get("name").getText();
+        const std::string like = given.get("like").getText(engine::SceneShader::isOne(name) ? "points" : std::string(listStarterShaders().front().name));
         const StarterShader* pStarter = findStarterShader(like);
-        const std::string problem = pStarter == nullptr ? "there's no ready-made shader called " + like + "; \"shader starters\" lists them" : findPathProblem(mFiles, path);
+        const std::string path = findNewPath(name, SHADER_FOLDER, pStarter != nullptr ? pStarter->getEnding() : ScreenShader::ENDING);
+        const bool isOtherSort = pStarter != nullptr && engine::ShaderFile::isOne(name) && !name.ends_with(pStarter->getEnding());
+        const std::string problem = pStarter == nullptr ? "there's no ready-made shader called " + like + "; \"shader starters\" lists them" : isOtherSort ? "one like " + like + " has to end in " + pStarter->getEnding() : findPathProblem(mFiles, path);
         if (!problem.empty() || pStarter == nullptr)
         {
             return Outcome::failure(problem);
@@ -105,32 +134,31 @@ namespace editor
     void Editor::drawNewShaders(const std::string& folder)
     {
         CORE_ASSERT(ProjectFiles::isAsset(folder));
-        if (!ImGui::BeginMenu("Camera Shader"))
+        CORE_ASSERT(mCommands.find("shader new") != nullptr);
+        for (const bool isForCamera : { true, false })
         {
-            return;
-        }
-        for (const StarterShader& starter : listStarterShaders())
-        {
-            const std::string name(starter.name);
-            if (ImGui::MenuItem(nameStarter(starter).c_str()))
+            if (!ImGui::BeginMenu(isForCamera ? "Camera Shader" : "Compute Shader"))
+            {
+                continue;
+            }
+            const std::string chosen = drawStarters(isForCamera);
+            if (!chosen.empty())
             {
                 core::Data given = core::Data::makeGroup();
-                given.set("like", name);
-                askName("New camera shader", "shader new", folder + "/", given);
+                given.set("like", chosen);
+                askName(isForCamera ? "New camera shader" : "New compute shader", "shader new", folder + "/", given);
             }
-            ImGui::SetItemTooltip("%s", starter.pHelp);
+            ImGui::EndMenu();
         }
-        CORE_ASSERT(mCommands.find("shader new") != nullptr);
-        ImGui::EndMenu();
     }
 
-    void Editor::drawShaderStart(const objects::CameraShader& shader, const std::string& component)
+    void Editor::drawShaderStart(bool isForCamera, const std::string& component)
     {
-        if (!shader.file.empty() || mpProject == nullptr)
+        if (mpProject == nullptr)
         {
             return;
         }
-        CORE_ASSERT(shader.hasObject());
+        CORE_ASSERT(!component.empty());
         if (ImGui::Button("Begin With...", { -1.0f, 0.0f }))
         {
             ImGui::OpenPopup("begin");
@@ -140,30 +168,28 @@ namespace editor
         {
             return;
         }
-        for (const StarterShader& starter : listStarterShaders())
-        {
-            const std::string name(starter.name);
-            if (ImGui::MenuItem(nameStarter(starter).c_str()))
-            {
-                startShader(name, component);
-            }
-            ImGui::SetItemTooltip("%s", starter.pHelp);
-        }
+        const std::string chosen = drawStarters(isForCamera);
+        chosen.empty() ? void() : startShader(chosen, component);
         ImGui::EndPopup();
         CORE_ASSERT(mCommands.find("shader new") != nullptr);
     }
 
     void Editor::startShader(const std::string& like, const std::string& component)
     {
-        const std::string path = findNewPath(like, SHADER_FOLDER, ScreenShader::ENDING);
+        const StarterShader* pStarter = findStarterShader(like);
+        if (!CORE_ASSERT(pStarter != nullptr))
+        {
+            return;
+        }
+        const std::string path = findNewPath(like, SHADER_FOLDER, pStarter->getEnding());
         core::Data given = core::Data::makeGroup();
         given.set("name", path);
         given.set("like", like);
-        CORE_ASSERT(findStarterShader(like) != nullptr);
         // One that was made before is as good, and has what was changed in it since
         const core::Result<core::Data> made = mFiles.find(path) != nullptr ? core::Result<core::Data>(core::Data(path)) : makeShader(given);
         Edits& edits = getChosenEdits();
-        const core::Result<bool> set = made.isOk() ? edits.set(edits.getChosen(), component + ".file", core::Data(path)) : core::Result<bool>::failure(made.getError());
+        const auto use = [&edits, &component, &path, pStarter]() { return pStarter->isForCamera() ? edits.set(edits.getChosen(), component + ".file", core::Data(path)) : edits.useShader(edits.getChosen(), path); };
+        const core::Result<bool> set = made.isOk() ? use() : core::Result<bool>::failure(made.getError());
         if (!set.isOk())
         {
             engine::logWarning("EDITOR: %s", set.getError().c_str());
@@ -193,14 +219,14 @@ namespace editor
         const auto starters = [](const core::Data&) -> Outcome
         {
             core::Data all = core::Data::makeGroup();
-            std::for_each(listStarterShaders().begin(), listStarterShaders().end(), [&all](const StarterShader& starter) { all.set(std::string(starter.name), std::string(starter.pHelp)); });
+            std::for_each(listStarterShaders().begin(), listStarterShaders().end(), [&all](const StarterShader& starter) { all.set(std::string(starter.name), std::string(starter.pHelp) + (starter.isForCamera() ? "" : " (a compute shader)")); });
             return all;
         };
         const Argument name = { "name", "such as underwater, which is put in " + std::string(SHADER_FOLDER) + ", or a whole path" };
         mCommands.add({ .name = "shader new",
-                        .help = "Makes a shader that changes the whole picture of a camera",
+                        .help = "Makes a shader that changes the whole picture of a camera, or one that has the graphics card move points or paint a picture",
                         .run = [this](const core::Data& given) { return makeShader(given); },
-                        .arguments = { name, { "like", "a ready-made one to begin with, as \"shader starters\" lists them, or blank unless given", false }, { "use", "whether to have the scene's camera use it", false, Argument::Kind::FLAG } },
+                        .arguments = { name, { "like", "a ready-made one to begin with, as \"shader starters\" lists them, or blank unless given", false }, { "use", "whether to put it in the scene, which is on its camera for those that change the picture", false, Argument::Kind::FLAG } },
                         .canRun = hasProject });
         mCommands.add({ .name = "camera choose", .help = "Chooses the scene's camera and shows it in the Inspector, with everything about how the picture looks", .run = [this](const core::Data&) { return chooseCamera(); }, .canRun = [this]() { return mScene.isOpen(); } });
         mCommands.add({ .name = "shader starters", .help = "Lists the ready-made shaders that a new one can begin with", .run = starters });

@@ -63,6 +63,7 @@ namespace renderer
                    finder.find(vk.createPipelineCache, "vkCreatePipelineCache") &&
                    finder.find(vk.destroyPipelineCache, "vkDestroyPipelineCache") &&
                    finder.find(vk.createGraphicsPipelines, "vkCreateGraphicsPipelines") &&
+                   finder.find(vk.createComputePipelines, "vkCreateComputePipelines") &&
                    finder.find(vk.destroyPipeline, "vkDestroyPipeline") &&
                    finder.find(vk.createDescriptorPool, "vkCreateDescriptorPool") &&
                    finder.find(vk.destroyDescriptorPool, "vkDestroyDescriptorPool") &&
@@ -110,6 +111,8 @@ namespace renderer
                    finder.find(vk.cmdBindIndexBuffer, "vkCmdBindIndexBuffer") &&
                    finder.find(vk.cmdDraw, "vkCmdDraw") &&
                    finder.find(vk.cmdDrawIndexed, "vkCmdDrawIndexed") &&
+                   finder.find(vk.cmdDrawIndirect, "vkCmdDrawIndirect") &&
+                   finder.find(vk.cmdDispatch, "vkCmdDispatch") &&
                    finder.find(vk.cmdSetViewport, "vkCmdSetViewport") &&
                    finder.find(vk.cmdSetScissor, "vkCmdSetScissor") &&
                    finder.find(vk.cmdPipelineBarrier, "vkCmdPipelineBarrier") &&

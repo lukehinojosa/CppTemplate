@@ -121,6 +121,39 @@ namespace renderer
             return code == Code::DXIL ? "dxil" : code == Code::SPIRV_BOTH_EYES ? "spirv-both-eyes" : "spirv";
         }
 
+        void readGiven(Reader& reader, std::vector<ComputeParts::Given>& all)
+        {
+            const std::string name(reader.word());
+            const std::size_t place = reader.number();
+            CORE_ASSERT(!name.empty());
+            CORE_ASSERT(place >= all.size());
+            all.push_back({ name });
+        }
+
+        // False for one that only compute shaders have, and isn't one of theirs either
+        bool readComputeLine(std::string_view what, Reader& reader, ComputeParts& parts)
+        {
+            CORE_ASSERT(!what.empty());
+            if (what == "threads")
+            {
+                std::generate(parts.threads.begin(), parts.threads.end(), [&reader]() { return (std::uint32_t)reader.number(); });
+                return CORE_ASSERT(parts.threads[0] * parts.threads[1] * parts.threads[2] > 0);
+            }
+            if (what == "texture" || what == "picture")
+            {
+                readGiven(reader, what == "texture" ? parts.textures : parts.pictures);
+                return what == "picture" || reader.word() == "plain";
+            }
+            if (what == "buffer")
+            {
+                std::vector<ComputeParts::Given> one;
+                readGiven(reader, one);
+                (reader.word() == "written" ? parts.written : parts.read).push_back(one.front());
+                return true;
+            }
+            return false;
+        }
+
         // False for a line that shouldn't be there
         bool readLine(std::string_view what, Reader& reader, std::size_t half, ShaderText& shader)
         {
@@ -176,6 +209,45 @@ namespace renderer
             }
         }
         return !code.empty();
+    }
+
+    bool readCompute(const char* pText, Code wanted, ShaderText& shader, std::vector<unsigned char>& code)
+    {
+        const std::string_view text = pText != nullptr ? pText : "";
+        const std::size_t start = text.find(BEGINNING);
+        Reader reader{ start != std::string_view::npos ? text.substr(start + BEGINNING.size()) : "" };
+        CORE_ASSERT(wanted == Code::SPIRV || wanted == Code::DXIL);
+        CORE_ASSERT(code.empty());
+        if (reader.word() != "comp")
+        {
+            return false;
+        }
+        for (std::size_t i = 0; i < MOST_LINES && code.empty(); i++)
+        {
+            const std::string_view what = reader.word();
+            if (what == getName(wanted))
+            {
+                code = readCode(reader);
+            }
+            else if (what.empty() || (!readComputeLine(what, reader, shader.compute) && !readLine(what, reader, COMPUTE, shader)))
+            {
+                return false;
+            }
+        }
+        return !code.empty();
+    }
+
+    bool give(std::vector<ComputeParts::Given>& all, const char* pName, unsigned int id)
+    {
+        CORE_ASSERT(pName != nullptr);
+        const auto it = std::find_if(all.begin(), all.end(), [pName](const ComputeParts::Given& given) { return given.name == pName; });
+        if (it == all.end())
+        {
+            return false;
+        }
+        CORE_ASSERT(!it->name.empty());
+        it->id = id;
+        return true;
     }
 
     int findUniform(const ShaderText& shader, const char* pName)

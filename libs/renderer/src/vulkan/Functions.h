@@ -56,6 +56,7 @@ namespace renderer
         PFN_vkCreatePipelineCache createPipelineCache = nullptr;
         PFN_vkDestroyPipelineCache destroyPipelineCache = nullptr;
         PFN_vkCreateGraphicsPipelines createGraphicsPipelines = nullptr;
+        PFN_vkCreateComputePipelines createComputePipelines = nullptr;
         PFN_vkDestroyPipeline destroyPipeline = nullptr;
         PFN_vkCreateDescriptorPool createDescriptorPool = nullptr;
         PFN_vkDestroyDescriptorPool destroyDescriptorPool = nullptr;
@@ -93,6 +94,8 @@ namespace renderer
         PFN_vkCmdBindIndexBuffer cmdBindIndexBuffer = nullptr;
         PFN_vkCmdDraw cmdDraw = nullptr;
         PFN_vkCmdDrawIndexed cmdDrawIndexed = nullptr;
+        PFN_vkCmdDrawIndirect cmdDrawIndirect = nullptr;
+        PFN_vkCmdDispatch cmdDispatch = nullptr;
         PFN_vkCmdSetViewport cmdSetViewport = nullptr;
         PFN_vkCmdSetScissor cmdSetScissor = nullptr;
         PFN_vkCmdPipelineBarrier cmdPipelineBarrier = nullptr;

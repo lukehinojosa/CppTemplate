@@ -44,6 +44,11 @@ namespace renderer
                 freeShader(gpu.shaders.begin()->first);
             }
             // Bounded: as above
+            while (!gpu.computeShaders.empty())
+            {
+                freeComputeShader(gpu.computeShaders.begin()->first);
+            }
+            // Bounded: as above
             while (!gpu.readers.empty())
             {
                 freeReader(gpu.readers.begin()->first);

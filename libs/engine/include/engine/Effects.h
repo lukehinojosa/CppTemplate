@@ -3,6 +3,7 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <memory>
 #include <random>
 #include <string>
 #include <vector>
@@ -24,7 +25,9 @@ namespace core
 
 namespace engine
 {
+    class Crowds;
     class Wind;
+    struct CrowdStep;
     struct View;
 
     struct EffectHandle
@@ -35,6 +38,9 @@ namespace engine
     // Sparks, smoke, fire and the like, played by name. That can be a file from the Effect Editor, such as
     // "assets/effects/campfire.effect", which is read when it's first needed and again when it's edited. Others come from a
     // settings file or from addEffect(), and dust, sparks, smoke, fire, explosion and pickup are always there.
+    //
+    // Layers with a thousand particles or more at once are moved, sorted and drawn by the graphics card, which can have
+    // hundreds of thousands. Where it can't, as in browsers, there are fewer of them.
     class Effects
     {
     public:
@@ -43,8 +49,11 @@ namespace engine
         // Below 0 the floor is nowhere near
         using FindFloor = std::function<float(Vector3 place)>;
 
-        // Any more particles than this at once are left out
+        // Any more particles than this at once are left out, but for those the graphics card moves
         explicit Effects(std::size_t mostParticles = 4000);
+        ~Effects();
+        Effects(const Effects&) = delete;
+        Effects& operator=(const Effects&) = delete;
 
         // After the window opens. The file lists layers under each effect; examples/playground/config/playground.yaml shows
         // how. Pictures come from the folder.
@@ -103,7 +112,10 @@ namespace engine
         void draw(const View& view, float reach = 0.0f);
         // Everything that's in the air, and what goes on, to be put back as it was
         void keep(core::Snapshot& snapshot);
+        // Not those the graphics card moves
         std::size_t countParticles() const { return mParticles.size(); }
+        // Only roughly
+        std::size_t countOnCard() const;
         // Where each one is, such as for a test
         Vector3 getParticle(std::size_t index) const { return mParticles[index].place; }
         // How far across one is now
@@ -163,6 +175,15 @@ namespace engine
         // Has it go on for a while at once
         void fill(Source& source);
         [[nodiscard]] bool feed(Source& source, float dt);
+        void feedLayers(Source& source, float dt, bool isOnlyCrowds);
+        // How many of one layer to start: all at once, and spread over the way it went
+        void start(const Source& source, const ParticleSettings& layer, int bursts, int steady);
+        // Has those the graphics card moves catch up with one that has been put back
+        void refill(const Source& source);
+        void showCrowd(const CrowdStep& step);
+        [[nodiscard]] bool isCrowd(const ParticleSettings& layer) const;
+        // Of what's asked for, as there's only room for so many
+        float getShare(const ParticleSettings& layer) const;
         void carry(const Source& source);
         void emit(const Source& source, const ParticleSettings& settings, float share);
         [[nodiscard]] bool moveParticle(Particle& particle, float dt) const;
@@ -180,6 +201,7 @@ namespace engine
         std::map<std::string, SpriteSheet> mPictures; // Those from files, by name
         std::string mFolder; // Of pictures that don't say where they are
         Texture mUsual; // Every built-in picture on one texture
+        std::unique_ptr<Crowds> mpCrowds; // Null until something has that many, and where there are no compute shaders
         std::vector<Particle> mParticles;
         std::vector<Source> mSources;
         std::vector<Place> mOrder; // Furthest first, kept so drawing doesn't allocate

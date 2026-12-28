@@ -73,6 +73,20 @@ unsigned int renderer::findRayShape(unsigned int vertexArray, std::uint32_t vert
     return array.rayShape;
 }
 
+void renderer::drawCounted(unsigned int vertexArray, unsigned int counts, std::size_t offset)
+{
+    const auto it = state().vertexArrays.find(vertexArray);
+    if (!CORE_ASSERT(it != state().vertexArrays.end()) || !CORE_ASSERT(counts != 0))
+    {
+        return;
+    }
+    Draw what;
+    what.count = 1; // Whatever isn't 0, as the buffer says
+    what.counts = counts;
+    what.countsOffset = offset;
+    draw(describeArray(it->second), what);
+}
+
 extern "C"
 {
     unsigned int rlLoadVertexArray(void)

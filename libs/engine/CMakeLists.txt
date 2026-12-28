@@ -57,6 +57,8 @@ add_library(engine STATIC
     src/SceneManager.cpp
     src/InputSystem.cpp
     src/SwitchProController.cpp
+    src/CardSprites.cpp
+    src/Crowds.cpp
     src/EffectDrawing.cpp
     src/EffectPictures.cpp
     src/EffectSettings.cpp
@@ -104,6 +106,10 @@ add_library(engine STATIC
     src/ScenePicture.cpp
     src/ScreenEffects.cpp
     src/ScreenShader.cpp
+    src/ShaderFile.cpp
+    src/SceneShader.cpp
+    src/ComputedPoints.cpp
+    src/ComputedPicture.cpp
     src/LensBlur.cpp
     src/ColorTable.cpp
     src/SurfaceValues.cpp
@@ -160,6 +166,8 @@ add_library(engine STATIC
     src/GameWatcher.cpp
     src/GpuTimer.cpp
     src/FrameCosts.cpp
+    src/ComputeBuffer.cpp
+    src/ComputeShader.cpp
     src/GraphicsBuffer.cpp
     src/GraphicsBufferManager.cpp
     src/Animation.cpp
@@ -214,11 +222,15 @@ if(ANDROID)
 endif()
 # One file per graphics library, the only one that gets to see its header, so nothing else can come to depend on it
 if(NOT TEMPLATE_GRAPHICS STREQUAL "opengl")
-    target_sources(engine PRIVATE src/renderer/GraphicsRenderer.cpp)
+    target_sources(engine PRIVATE src/renderer/GraphicsRenderer.cpp src/renderer/ComputeRenderer.cpp)
     target_link_libraries(engine PRIVATE renderer)
 else()
-    target_sources(engine PRIVATE src/opengl/GraphicsOpenGl.cpp)
-    set_source_files_properties(src/opengl/GraphicsOpenGl.cpp PROPERTIES INCLUDE_DIRECTORIES ${openGlHeaderDir})
+    set(openGlCompute src/opengl/ComputeOpenGl.cpp)
+    if(EMSCRIPTEN)
+        set(openGlCompute src/opengl/ComputeNone.cpp)
+    endif()
+    target_sources(engine PRIVATE src/opengl/GraphicsOpenGl.cpp ${openGlCompute})
+    set_source_files_properties(src/opengl/GraphicsOpenGl.cpp src/opengl/ComputeOpenGl.cpp PROPERTIES INCLUDE_DIRECTORIES ${openGlHeaderDir})
 endif()
 if(WIN32)
     target_sources(engine PRIVATE src/SwitchProWindows.cpp src/CrashWindows.cpp)

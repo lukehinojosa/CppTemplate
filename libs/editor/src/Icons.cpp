@@ -30,7 +30,7 @@ namespace editor
             { ".wav .ogg .mp3 .qoa .mid .midi", { ICON_FA_MUSIC, IM_COL32(240, 185, 95, 255) } },
             { ".effect", { ICON_FA_FIRE, IM_COL32(245, 140, 80, 255) } },
             { ".ttf .otf", { ICON_FA_FONT, IM_COL32(210, 170, 225, 255) } },
-            { ".frag.hlsl .cube", { ICON_FA_WAND_MAGIC_SPARKLES, IM_COL32(215, 160, 240, 255) } },
+            { ".frag.hlsl .comp.hlsl .cube", { ICON_FA_WAND_MAGIC_SPARKLES, IM_COL32(215, 160, 240, 255) } },
             { ".cpp .h .hlsl .hlsli .glsl .cmake .py", { ICON_FA_FILE_CODE, IM_COL32(140, 200, 215, 255) } },
             { ".txt .md .json .yaml .yml .csv .project", { ICON_FA_FILE_LINES, IM_COL32(190, 192, 196, 255) } },
             { "", { ICON_FA_FILE, IM_COL32(150, 152, 158, 255) } },
@@ -48,7 +48,7 @@ namespace editor
 
     const char* getObjectIcon(const objects::GameObject& object)
     {
-        constexpr std::array<std::pair<const char*, const char*>, 24> ICONS = { { { "Canvas", ICON_FA_DISPLAY }, { "Panel", ICON_FA_TABLE_COLUMNS }, { "Text", ICON_FA_FONT }, { "Picture", ICON_FA_IMAGE }, { "Bar", ICON_FA_BATTERY_HALF }, { "Space", ICON_FA_ARROWS_LEFT_RIGHT }, { "Button", ICON_FA_ARROW_POINTER }, { "Slider", ICON_FA_SLIDERS }, { "Switch", ICON_FA_TOGGLE_ON }, { "Picker", ICON_FA_LIST }, { "TextBox", ICON_FA_KEYBOARD }, { "Theme", ICON_FA_PALETTE }, { "Language", ICON_FA_LANGUAGE }, { "Canvases", ICON_FA_DISPLAY }, { "Camera", ICON_FA_VIDEO }, { "Light", ICON_FA_LIGHTBULB }, { "Sky", ICON_FA_CLOUD }, { "Sound", ICON_FA_VOLUME_HIGH }, { "Music", ICON_FA_MUSIC }, { "Effect", ICON_FA_FIRE }, { "Wind", ICON_FA_WIND }, { "Model", ICON_FA_CUBES }, { "Shape", ICON_FA_CUBE }, { "Sprite", ICON_FA_IMAGE } } };
+        constexpr std::array<std::pair<const char*, const char*>, 26> ICONS = { { { "Canvas", ICON_FA_DISPLAY }, { "Panel", ICON_FA_TABLE_COLUMNS }, { "Text", ICON_FA_FONT }, { "Picture", ICON_FA_IMAGE }, { "Bar", ICON_FA_BATTERY_HALF }, { "Space", ICON_FA_ARROWS_LEFT_RIGHT }, { "Button", ICON_FA_ARROW_POINTER }, { "Slider", ICON_FA_SLIDERS }, { "Switch", ICON_FA_TOGGLE_ON }, { "Picker", ICON_FA_LIST }, { "TextBox", ICON_FA_KEYBOARD }, { "Theme", ICON_FA_PALETTE }, { "Language", ICON_FA_LANGUAGE }, { "Canvases", ICON_FA_DISPLAY }, { "Camera", ICON_FA_VIDEO }, { "Light", ICON_FA_LIGHTBULB }, { "Sky", ICON_FA_CLOUD }, { "Sound", ICON_FA_VOLUME_HIGH }, { "Music", ICON_FA_MUSIC }, { "Effect", ICON_FA_FIRE }, { "ComputeShader", ICON_FA_WAND_MAGIC_SPARKLES }, { "CameraShader", ICON_FA_WAND_MAGIC_SPARKLES }, { "Wind", ICON_FA_WIND }, { "Model", ICON_FA_CUBES }, { "Shape", ICON_FA_CUBE }, { "Sprite", ICON_FA_IMAGE } } };
         for (const std::pair<const char*, const char*>& icon : ICONS)
         {
             CORE_ASSERT(icon.second != nullptr);

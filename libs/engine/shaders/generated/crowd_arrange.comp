@@ -1,0 +1,149 @@
+// Made from crowd_arrange.comp.hlsl by tools/build_shaders.py; edit that file instead. 59ce50ae3c61e6ce
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct Particle
+{
+    vec3 place;
+    float age;
+    vec3 velocity;
+    float life;
+    vec3 middle;
+    float size;
+    float angle;
+    float spin;
+    float seed;
+    float ground;
+};
+
+uniform mat4 toPicture;
+uniform vec3 eye;
+uniform float reach;
+uniform vec2 margin;
+uniform float stretch;
+uniform int isFlat;
+uniform int isCut;
+uniform int isSorted;
+
+layout(binding = 0, std430) readonly buffer particlesBlock
+{
+    Particle _m0[];
+} particles;
+
+layout(binding = 1, std430) readonly buffer looksBlock
+{
+    vec4 _m0[];
+} looks;
+
+layout(binding = 2, std430) buffer keysBlock
+{
+    uvec2 _m0[];
+} keys;
+
+layout(binding = 3, std430) buffer countsBlock
+{
+    uint _m0[];
+} counts;
+
+void main()
+{
+    vec3 _74 = particles._m0[gl_GlobalInvocationID.x].place;
+    float _85 = distance(eye, _74);
+    bool _96;
+    if (particles._m0[gl_GlobalInvocationID.x].age < particles._m0[gl_GlobalInvocationID.x].life)
+    {
+        bool _95;
+        if (_85 <= 0.1500000059604644775390625)
+        {
+            _95 = isFlat != 0;
+        }
+        else
+        {
+            _95 = true;
+        }
+        _96 = _95;
+    }
+    else
+    {
+        _96 = false;
+    }
+    bool _106;
+    if (_96)
+    {
+        bool _105;
+        if (reach > 0.0)
+        {
+            _105 = _85 < reach;
+        }
+        else
+        {
+            _105 = true;
+        }
+        _106 = _105;
+    }
+    else
+    {
+        _106 = false;
+    }
+    bool _112;
+    if (_106)
+    {
+        _112 = isCut != 0;
+    }
+    else
+    {
+        _112 = false;
+    }
+    bool _151;
+    if (_112)
+    {
+        float _127 = (particles._m0[gl_GlobalInvocationID.x].size * looks._m0[128u + min(uint((particles._m0[gl_GlobalInvocationID.x].age / particles._m0[gl_GlobalInvocationID.x].life) * 127.0), 127u)].x) + (length(particles._m0[gl_GlobalInvocationID.x].velocity) * stretch);
+        vec4 _134 = toPicture * vec4(_74, 1.0);
+        float _135 = _134.w;
+        bool _150;
+        if (_135 > (-_127))
+        {
+            _150 = all(lessThan(abs(_134.xy), vec2(abs(_135)) + (margin * _127)));
+        }
+        else
+        {
+            _150 = false;
+        }
+        _151 = _150;
+    }
+    else
+    {
+        _151 = _106;
+    }
+    uint _160;
+    if (_151)
+    {
+        uint _155 = atomicAdd(counts._m0[1u], 1u);
+        _160 = (isSorted != 0) ? gl_GlobalInvocationID.x : _155;
+    }
+    else
+    {
+        _160 = gl_GlobalInvocationID.x;
+    }
+    bool _167;
+    if (!_151)
+    {
+        _167 = isSorted != 0;
+    }
+    else
+    {
+        _167 = true;
+    }
+    if (_167)
+    {
+        uint _176;
+        if (_151)
+        {
+            _176 = ~floatBitsToUint(max(_85, 9.9999999747524270787835121154785e-07));
+        }
+        else
+        {
+            _176 = 4294967295u;
+        }
+        keys._m0[_160] = uvec2(_176, gl_GlobalInvocationID.x);
+    }
+}

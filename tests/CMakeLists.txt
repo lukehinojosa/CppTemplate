@@ -83,6 +83,7 @@ add_executable(tests
     InputEventTests.cpp
     LinkTests.cpp
     CameraLookTests.cpp
+    ComputeShaderTests.cpp
     CanvasObjectTests.cpp
     ObjectTests.cpp
     ObjectWorldTests.cpp

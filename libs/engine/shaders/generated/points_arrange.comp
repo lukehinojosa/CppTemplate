@@ -1,0 +1,143 @@
+// Made from points_arrange.comp.hlsl by tools/build_shaders.py; edit that file instead. af276b1508228535
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct Point
+{
+    vec3 place;
+    float size;
+    vec3 velocity;
+    float kept;
+    vec4 color;
+};
+
+uniform mat4 toWorld;
+uniform mat4 toPicture;
+uniform vec3 eye;
+uniform float scale;
+uniform vec2 margin;
+uniform int count;
+uniform int isFlat;
+uniform int isCut;
+uniform int isSorted;
+
+layout(binding = 0, std430) readonly buffer pointsBlock
+{
+    Point _m0[];
+} points;
+
+layout(binding = 1, std430) buffer keysBlock
+{
+    uvec2 _m0[];
+} keys;
+
+layout(binding = 2, std430) buffer countsBlock
+{
+    uint _m0[];
+} counts;
+
+void main()
+{
+    float _140;
+    bool _141;
+    if (gl_GlobalInvocationID.x < uint(count))
+    {
+        vec4 _84 = toWorld * vec4(points._m0[gl_GlobalInvocationID.x].place, 1.0);
+        float _88 = distance(eye, _84.xyz);
+        bool _94;
+        if (points._m0[gl_GlobalInvocationID.x].size > 0.0)
+        {
+            _94 = points._m0[gl_GlobalInvocationID.x].color.w > 0.0;
+        }
+        else
+        {
+            _94 = false;
+        }
+        bool _104;
+        if (_94)
+        {
+            bool _103;
+            if (_88 <= 0.1500000059604644775390625)
+            {
+                _103 = isFlat != 0;
+            }
+            else
+            {
+                _103 = true;
+            }
+            _104 = _103;
+        }
+        else
+        {
+            _104 = false;
+        }
+        bool _139;
+        if (_104)
+        {
+            bool _138;
+            if (isCut != 0)
+            {
+                float _114 = points._m0[gl_GlobalInvocationID.x].size * scale;
+                vec4 _121 = toPicture * vec4(_84.xyz, 1.0);
+                float _122 = _121.w;
+                bool _137;
+                if (_122 > (-_114))
+                {
+                    _137 = all(lessThan(abs(_121.xy), vec2(abs(_122)) + (margin * _114)));
+                }
+                else
+                {
+                    _137 = false;
+                }
+                _138 = _137;
+            }
+            else
+            {
+                _138 = true;
+            }
+            _139 = _138;
+        }
+        else
+        {
+            _139 = false;
+        }
+        _140 = _88;
+        _141 = _139;
+    }
+    else
+    {
+        _140 = 0.0;
+        _141 = false;
+    }
+    uint _150;
+    if (_141)
+    {
+        uint _145 = atomicAdd(counts._m0[1u], 1u);
+        _150 = (isSorted != 0) ? gl_GlobalInvocationID.x : _145;
+    }
+    else
+    {
+        _150 = gl_GlobalInvocationID.x;
+    }
+    bool _157;
+    if (!_141)
+    {
+        _157 = isSorted != 0;
+    }
+    else
+    {
+        _157 = true;
+    }
+    if (_157)
+    {
+        uint _166;
+        if (_141)
+        {
+            _166 = ~floatBitsToUint(max(_140, 9.9999999747524270787835121154785e-07));
+        }
+        else
+        {
+            _166 = 4294967295u;
+        }
+        keys._m0[_150] = uvec2(_166, gl_GlobalInvocationID.x);
+    }
+}

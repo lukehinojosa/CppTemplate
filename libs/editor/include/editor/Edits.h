@@ -90,6 +90,8 @@ namespace editor
         // The value at an address such as "Light.intensity" of each of them that has it. While something is being dragged it's
         // all one change, until letGo().
         [[nodiscard]] Outcome set(const Ids& ids, std::string_view address, const core::Data& value, bool isDragged = false);
+        // Gives the ComputeShader of each a file, with what suits that and something to paint on
+        [[nodiscard]] Outcome useShader(const Ids& ids, const std::string& path);
         // Where each of them should be, for what's given. All one change, as set() is, with a name such as "Move".
         struct Placing
         {

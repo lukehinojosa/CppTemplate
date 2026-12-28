@@ -9,6 +9,7 @@
 
 #include <core/Config.h>
 
+#include "Crowds.h"
 #include "EffectPictures.h"
 #include "core/Assert.h"
 #include "core/Snapshot.h"
@@ -51,6 +52,8 @@ namespace engine
         }
     }
 
+    Effects::~Effects() = default;
+
     void Effects::readSettings(const core::Config& config)
     {
         for (const std::pair<std::string, EffectDesign>& read : readEffects(config))
@@ -75,8 +78,10 @@ namespace engine
             const std::less<> before;
             std::erase_if(mParticles, [&before, &ours, pFirst](const Particle& particle)
                           { return !before(particle.pSettings, pFirst) && before(particle.pSettings, pFirst + ours.size()); });
+            mpCrowds != nullptr ? mpCrowds->forget(pFirst, ours.size()) : void();
         }
         mEffects[name].design = design;
+        mpCrowds != nullptr ? mpCrowds->refresh() : void();
         loadPictures(design);
     }
 
@@ -121,10 +126,12 @@ namespace engine
         if (mUsual.isLoaded())
         {
             CORE_ASSERT(IsWindowReady());
+            bool isAny = false;
             for (std::pair<const std::string, SpriteSheet>& each : mPictures)
             {
-                (void)each.second.reloadIfEdited();
+                isAny = each.second.reloadIfEdited() || isAny;
             }
+            isAny && mpCrowds != nullptr ? mpCrowds->refresh() : void();
         }
     }
 
@@ -159,6 +166,15 @@ namespace engine
             return;
         }
         CORE_ASSERT(IsWindowReady());
+        const bool isAnyCrowd = std::any_of(design.layers.begin(), design.layers.end(), [](const ParticleSettings& layer) { return Crowds::countAtOnce(layer) >= Crowds::FROM; });
+        if (isAnyCrowd && mpCrowds == nullptr && ComputeShader::isPossible())
+        {
+            mpCrowds = std::make_unique<Crowds>();
+            if (!mpCrowds->load())
+            {
+                mpCrowds.reset();
+            }
+        }
         for (const ParticleSettings& layer : design.layers)
         {
             if (isUsualPicture(layer.picture) || layer.picture.empty() || mPictures.contains(layer.picture))
@@ -178,6 +194,7 @@ namespace engine
     void Effects::unload()
     {
         clear();
+        mpCrowds.reset();
         mPictures.clear();
         mUsual = Texture();
     }
@@ -186,6 +203,7 @@ namespace engine
     {
         mParticles.clear();
         mSources.clear();
+        mpCrowds != nullptr ? mpCrowds->clear() : void();
     }
 
     void Effects::keep(core::Snapshot& snapshot)
@@ -199,6 +217,11 @@ namespace engine
             return;
         }
         snapshot(mParticles, mSources, mRandom, mNextId, mTime);
+        if (snapshot.isPuttingBack() && mpCrowds != nullptr)
+        {
+            mpCrowds->clear();
+            std::for_each(mSources.begin(), mSources.end(), [this](const Source& source) { refill(source); });
+        }
         CORE_ASSERT(mParticles.size() <= mMost);
     }
 
@@ -262,8 +285,69 @@ namespace engine
                 mParticles.pop_back();
             }
             (void)feed(source, STEP);
+            mpCrowds != nullptr ? mpCrowds->step(STEP, mTime, mpWind, source.id) : void();
         }
         CORE_ASSERT(mParticles.size() <= mMost);
+    }
+
+    bool Effects::isCrowd(const ParticleSettings& layer) const
+    {
+        return mpCrowds != nullptr && Crowds::countAtOnce(layer) >= Crowds::FROM;
+    }
+
+    float Effects::getShare(const ParticleSettings& layer) const
+    {
+        const float asked = Crowds::countAtOnce(layer);
+        const float room = isCrowd(layer) ? Crowds::getMost() : (float)mMost / 2.0f;
+        CORE_ASSERT(asked >= 0.0f);
+        return asked > room ? room / asked : 1.0f;
+    }
+
+    void Effects::start(const Source& source, const ParticleSettings& layer, int bursts, int steady)
+    {
+        CORE_ASSERT(bursts >= 0 && steady >= 0);
+        if (isCrowd(layer))
+        {
+            const CrowdStep step = { .source = source.id, .pSettings = &layer, .from = source.last, .to = source.place, .turn = source.turn, .scale = source.scale, .floor = source.floor, .seed = source.seed, .bursts = bursts, .steady = steady };
+            mpCrowds->feed(step);
+            showCrowd(step);
+            return;
+        }
+        for (int n = 0; n < bursts; n++)
+        {
+            emit(source, layer, 1.0f);
+        }
+        for (int n = 0; n < steady; n++)
+        {
+            emit(source, layer, ((float)n + 1.0f) / (float)steady);
+        }
+        CORE_ASSERT(mParticles.size() <= mMost);
+    }
+
+    void Effects::refill(const Source& source)
+    {
+        constexpr int MOST_STEPS = 60;
+        constexpr float SHORTEST = 1.0f / 30.0f;
+        const std::vector<ParticleSettings>& layers = source.pEffect->design.layers;
+        float longest = 0.0f;
+        for (const ParticleSettings& layer : layers)
+        {
+            longest = isCrowd(layer) ? std::max(longest, std::max(layer.life.low, layer.life.high)) : longest;
+        }
+        const float whole = std::min(longest, source.age);
+        const float step = std::max(whole / (float)MOST_STEPS, SHORTEST);
+        CORE_ASSERT(whole >= 0.0f);
+        // Only a copy goes through it again, and stays where it is
+        Source again = source;
+        again.last = source.place;
+        again.hasMoved = false;
+        again.age = source.age - whole;
+        again.owed = {};
+        for (int i = 0; i < (int)std::ceil(whole / step); i++)
+        {
+            feedLayers(again, std::min(step, source.age - again.age), true);
+            mpCrowds->step(step, mTime, mpWind, source.id);
+        }
     }
 
     EffectHandle Effects::play(const std::string& name, Vector3 place, Vector3 direction, float scale)
@@ -410,37 +494,46 @@ namespace engine
         }
         carry(source);
         const EffectDesign& design = source.pEffect->design;
-        const float before = source.age;
-        source.age += dt;
         source.stopped += source.stopped >= 0.0f ? dt : 0.0f;
+        feedLayers(source, dt, false);
         bool isGoing = source.isLasting || (design.light.strength > 0.0f && source.age <= design.light.delay + design.light.seconds);
-        for (std::size_t i = 0; i < design.layers.size() && source.stopped < 0.0f; i++)
+        for (const ParticleSettings& layer : design.layers)
         {
-            const ParticleSettings& layer = design.layers[i];
-            if (!layer.isShown)
+            if (!layer.isShown || source.stopped >= 0.0f)
             {
                 continue;
             }
-            const bool isStarting = before <= layer.delay && source.age > layer.delay;
-            for (int n = 0; n < layer.burst && isStarting; n++)
-            {
-                emit(source, layer, 1.0f);
-            }
-            const float end = source.isLasting ? source.age : std::min(source.age, layer.delay + layer.seconds);
-            float& owed = source.owed[i];
-            owed += std::max(end - std::max(before, layer.delay), 0.0f) * layer.rate;
-            const int count = (int)owed;
-            for (int n = 0; n < count; n++)
-            {
-                emit(source, layer, ((float)n + 1.0f) / (float)count);
-            }
-            owed -= (float)count;
             const float rest = (layer.rate > 0.0f ? layer.seconds : 0.0f) + (layer.isCarried ? layer.life.high : 0.0f);
             isGoing = isGoing || source.age <= layer.delay + rest;
         }
         source.last = source.place;
         source.hasMoved = false;
         return isGoing && source.stopped < DARKENING;
+    }
+
+    void Effects::feedLayers(Source& source, float dt, bool isOnlyCrowds)
+    {
+        const EffectDesign& design = source.pEffect->design;
+        const float before = source.age;
+        source.age += dt;
+        CORE_ASSERT(design.layers.size() <= MOST_LAYERS);
+        for (std::size_t i = 0; i < design.layers.size() && source.stopped < 0.0f; i++)
+        {
+            const ParticleSettings& layer = design.layers[i];
+            if (!layer.isShown || (isOnlyCrowds && !isCrowd(layer)))
+            {
+                continue;
+            }
+            const float share = getShare(layer);
+            const bool isStarting = before <= layer.delay && source.age > layer.delay;
+            const float end = source.isLasting ? source.age : std::min(source.age, layer.delay + layer.seconds);
+            float& owed = source.owed[i];
+            owed += std::max(end - std::max(before, layer.delay), 0.0f) * layer.rate * share;
+            const int count = (int)owed;
+            owed -= (float)count;
+            start(source, layer, isStarting ? (int)std::ceil((float)layer.burst * share) : 0, count);
+        }
+        CORE_ASSERT(source.age >= before);
     }
 
     void Effects::addLights(std::vector<Light>& lights) const
@@ -532,6 +625,7 @@ namespace engine
             source.last -= by;
             source.floor -= by.y;
         }
+        mpCrowds != nullptr ? mpCrowds->moveOrigin(by) : void();
         CORE_ASSERT(mParticles.size() <= mMost);
     }
 
@@ -555,6 +649,7 @@ namespace engine
             mParticles.pop_back();
         }
         std::erase_if(mSources, [this, dt](Source& source) { return !feed(source, dt); });
+        mpCrowds != nullptr ? mpCrowds->step(dt, mTime, mpWind) : void();
         CORE_ASSERT(mParticles.size() <= mMost);
     }
 }

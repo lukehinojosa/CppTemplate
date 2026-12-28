@@ -26,7 +26,9 @@ namespace renderer
         {
             return 0;
         }
-        const SDL_GPUBufferCreateInfo info{ use == BufferUse::INDICES ? SDL_GPU_BUFFERUSAGE_INDEX : SDL_GPU_BUFFERUSAGE_VERTEX, (Uint32)size, 0 };
+        constexpr SDL_GPUBufferUsageFlags SHARED = SDL_GPU_BUFFERUSAGE_VERTEX | SDL_GPU_BUFFERUSAGE_INDIRECT | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE;
+        const bool isShared = use == BufferUse::SHARED;
+        const SDL_GPUBufferCreateInfo info{ isShared ? SHARED : use == BufferUse::INDICES ? SDL_GPU_BUFFERUSAGE_INDEX : SDL_GPU_BUFFERUSAGE_VERTEX, (Uint32)size, 0 };
         SDL_GPUBuffer* pBuffer = SDL_CreateGPUBuffer(gpu.pDevice, &info);
         if (pBuffer == nullptr)
         {
@@ -35,7 +37,7 @@ namespace renderer
         }
         const unsigned int id = nextId();
         CORE_ASSERT(id != 0);
-        gpu.buffers[id] = { pBuffer, size };
+        gpu.buffers[id] = { pBuffer, size, 0, isShared };
         if (pData != nullptr)
         {
             updateBuffer(id, pData, size, 0);

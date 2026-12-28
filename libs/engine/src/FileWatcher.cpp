@@ -10,7 +10,7 @@
 #include "core/Assert.h"
 #include "core/Platform.h"
 #include "engine/FileChoices.h"
-#include "engine/ScreenShader.h"
+#include "engine/ShaderFile.h"
 #include "engine/Tools.h"
 #include "engine/WatchedFiles.h"
 
@@ -280,7 +280,7 @@ namespace engine
                     continue;
                 }
                 std::filesystem::copy_file(FileChoices::findFile(from), FileChoices::findFile(to), std::filesystem::copy_options::overwrite_existing, error); // Most have none
-                if (ScreenShader::isOne(from))
+                if (ShaderFile::isOne(from))
                 {
                     convertAsset(source.path, file.own.path);
                 }
@@ -353,8 +353,8 @@ namespace engine
         {
             return;
         }
-        const std::vector<std::string> made = ScreenShader::listMade(source.string());
-        const std::vector<std::string> places = ScreenShader::listMade(own.string());
+        const std::vector<std::string> made = ShaderFile::listMade(source.string());
+        const std::vector<std::string> places = ShaderFile::listMade(own.string());
         CORE_ASSERT(made.size() == places.size());
         for (std::size_t i = 0; i < made.size(); i++)
         {

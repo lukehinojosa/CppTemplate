@@ -1,0 +1,389 @@
+// Made from crowd_move.comp.hlsl by tools/build_shaders.py; edit that file instead. 8b7f202c33bf67c0
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct Particle
+{
+    vec3 place;
+    float age;
+    vec3 velocity;
+    float life;
+    vec3 middle;
+    float size;
+    float angle;
+    float spin;
+    float seed;
+    float ground;
+};
+
+uniform vec4 turn;
+uniform vec3 from;
+uniform float scale;
+uniform vec3 to;
+uniform float ground;
+uniform vec3 box;
+uniform float radius;
+uniform vec3 offset;
+uniform float spread;
+uniform vec3 moved;
+uniform float raised;
+uniform vec2 life;
+uniform vec2 speed;
+uniform vec2 size;
+uniform float spin;
+uniform float lift;
+uniform float drag;
+uniform float swirl;
+uniform float orbit;
+uniform float pull;
+uniform float windShare;
+uniform float bounce;
+uniform float seconds;
+uniform float time;
+uniform int placeKind;
+uniform int way;
+uniform int isUpright;
+uniform int isCarried;
+uniform int takesGround;
+uniform int isFresh;
+uniform uint capacity;
+uniform uint first;
+uniform uint births;
+uniform uint bursts;
+uniform uint born;
+uniform uint seed;
+uniform vec4 windWaves[8];
+uniform vec4 windBlow;
+uniform vec4 windHigher[4];
+uniform vec4 windSpans[4];
+
+layout(binding = 0, std430) buffer particlesBlock
+{
+    Particle _m0[];
+} particles;
+
+void main()
+{
+    do
+    {
+        uint _134 = ((gl_GlobalInvocationID.x + capacity) - first) & (capacity - 1u);
+        if (_134 < births)
+        {
+            vec3 _157 = cross(turn.xyz, cross(turn.xyz, vec3(0.0, 1.0, 0.0)) + (vec3(0.0, 1.0, 0.0) * turn.w)) * 2.0;
+            uint _160 = ((((((born + _134) * 1664525u) + seed) * 747796405u) + 2891336453u) * 747796405u) + 2891336453u;
+            uint _166 = ((_160 >> (((_160 >> 28u) + 4u) & 31u)) ^ _160) * 277803737u;
+            float _171 = float(((_166 >> 22u) ^ _166) >> 8u) * 3.7450703871400037314742803573608e-07;
+            uint _173 = (_160 * 747796405u) + 2891336453u;
+            uint _179 = ((_173 >> (((_173 >> 28u) + 4u) & 31u)) ^ _173) * 277803737u;
+            uint _187 = (_173 * 747796405u) + 2891336453u;
+            uint _193 = ((_187 >> (((_187 >> 28u) + 4u) & 31u)) ^ _187) * 277803737u;
+            uint _201 = (_187 * 747796405u) + 2891336453u;
+            uint _207 = ((_201 >> (((_201 >> 28u) + 4u) & 31u)) ^ _201) * 277803737u;
+            uint _329;
+            vec3 _330;
+            if (placeKind == 0)
+            {
+                uint _225 = (_201 * 747796405u) + 2891336453u;
+                uint _231 = ((_225 >> (((_225 >> 28u) + 4u) & 31u)) ^ _225) * 277803737u;
+                float _237 = mix(1.0, -1.0, float(((_231 >> 22u) ^ _231) >> 8u) * 5.9604644775390625e-08);
+                uint _243 = (_225 * 747796405u) + 2891336453u;
+                uint _249 = ((_243 >> (((_243 >> 28u) + 4u) & 31u)) ^ _243) * 277803737u;
+                uint _257 = (_243 * 747796405u) + 2891336453u;
+                uint _263 = ((_257 >> (((_257 >> 28u) + 4u) & 31u)) ^ _257) * 277803737u;
+                vec3 _270 = cross(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0));
+                vec3 _271 = normalize(_270);
+                uint _282 = (_257 * 747796405u) + 2891336453u;
+                uint _288 = ((_282 >> (((_282 >> 28u) + 4u) & 31u)) ^ _282) * 277803737u;
+                _329 = _282;
+                _330 = ((vec3(0.0, 1.0, 0.0) * _237) + (((_271 * cos(float(((_263 >> 22u) ^ _263) >> 8u) * 3.7450703871400037314742803573608e-07)) + (cross(vec3(0.0, 1.0, 0.0), _271) * sin(float(((_249 >> 22u) ^ _249) >> 8u) * 3.7450703871400037314742803573608e-07))) * sqrt(max(1.0 - (_237 * _237), 0.0)))) * (radius * pow(float(((_288 >> 22u) ^ _288) >> 8u) * 5.9604644775390625e-08, 0.3333333432674407958984375));
+            }
+            else
+            {
+                uint _327;
+                vec3 _328;
+                if (placeKind != 3)
+                {
+                    uint _323;
+                    float _324;
+                    if (placeKind == 1)
+                    {
+                        _323 = _201;
+                        _324 = 1.0;
+                    }
+                    else
+                    {
+                        uint _310 = (_201 * 747796405u) + 2891336453u;
+                        uint _316 = ((_310 >> (((_310 >> 28u) + 4u) & 31u)) ^ _310) * 277803737u;
+                        _323 = _310;
+                        _324 = sqrt(float(((_316 >> 22u) ^ _316) >> 8u) * 5.9604644775390625e-08);
+                    }
+                    _327 = _323;
+                    _328 = vec3(cos(_171), 0.0, sin(_171)) * (radius * _324);
+                }
+                else
+                {
+                    _327 = _201;
+                    _328 = vec3((float(((_179 >> 22u) ^ _179) >> 8u) * 5.9604644775390625e-08) - 0.5, (float(((_193 >> 22u) ^ _193) >> 8u) * 5.9604644775390625e-08) - 0.5, (float(((_207 >> 22u) ^ _207) >> 8u) * 5.9604644775390625e-08) - 0.5) * box;
+                }
+                _329 = _327;
+                _330 = _328;
+            }
+            vec3 _340;
+            if (isUpright != 0)
+            {
+                _340 = vec3(_330.xz, 0.0);
+            }
+            else
+            {
+                _340 = _330;
+            }
+            vec3 _346 = _340 + (cross(turn.xyz, cross(turn.xyz, _340) + (_340 * turn.w)) * 2.0);
+            vec3 _354;
+            if (way == 1)
+            {
+                _354 = vec3(-0.0, -1.0, -0.0) - _157;
+            }
+            else
+            {
+                _354 = vec3(0.0, 1.0, 0.0) + _157;
+            }
+            uint _421;
+            vec3 _422;
+            if (way == 2)
+            {
+                uint _419;
+                vec3 _420;
+                if (dot(_346, _346) > 9.9999999392252902907785028219223e-09)
+                {
+                    _419 = _329;
+                    _420 = normalize(_346);
+                }
+                else
+                {
+                    uint _365 = (_329 * 747796405u) + 2891336453u;
+                    uint _371 = ((_365 >> (((_365 >> 28u) + 4u) & 31u)) ^ _365) * 277803737u;
+                    float _377 = mix(1.0, -1.0, float(((_371 >> 22u) ^ _371) >> 8u) * 5.9604644775390625e-08);
+                    uint _383 = (_365 * 747796405u) + 2891336453u;
+                    uint _389 = ((_383 >> (((_383 >> 28u) + 4u) & 31u)) ^ _383) * 277803737u;
+                    uint _397 = (_383 * 747796405u) + 2891336453u;
+                    uint _403 = ((_397 >> (((_397 >> 28u) + 4u) & 31u)) ^ _397) * 277803737u;
+                    vec3 _410 = cross(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0));
+                    vec3 _411 = normalize(_410);
+                    _419 = _397;
+                    _420 = (vec3(0.0, 1.0, 0.0) * _377) + (((_411 * cos(float(((_403 >> 22u) ^ _403) >> 8u) * 3.7450703871400037314742803573608e-07)) + (cross(vec3(0.0, 1.0, 0.0), _411) * sin(float(((_389 >> 22u) ^ _389) >> 8u) * 3.7450703871400037314742803573608e-07))) * sqrt(max(1.0 - (_377 * _377), 0.0)));
+                }
+                _421 = _419;
+                _422 = _420;
+            }
+            else
+            {
+                _421 = _329;
+                _422 = _354;
+            }
+            bool _431;
+            if (_134 >= bursts)
+            {
+                _431 = isCarried != 0;
+            }
+            else
+            {
+                _431 = true;
+            }
+            float _442;
+            if (_431)
+            {
+                _442 = 1.0;
+            }
+            else
+            {
+                _442 = float((_134 - bursts) + 1u) / float(max((births - bursts), 1u));
+            }
+            vec3 _460 = mix(from, to, vec3(_442)) + ((offset + (cross(turn.xyz, cross(turn.xyz, offset) + (offset * turn.w)) * 2.0)) * scale);
+            uint _467 = (_421 * 747796405u) + 2891336453u;
+            uint _473 = ((_467 >> (((_467 >> 28u) + 4u) & 31u)) ^ _467) * 277803737u;
+            float _479 = mix(1.0, cos(spread), float(((_473 >> 22u) ^ _473) >> 8u) * 5.9604644775390625e-08);
+            uint _485 = (_467 * 747796405u) + 2891336453u;
+            uint _491 = ((_485 >> (((_485 >> 28u) + 4u) & 31u)) ^ _485) * 277803737u;
+            uint _499 = (_485 * 747796405u) + 2891336453u;
+            uint _505 = ((_499 >> (((_499 >> 28u) + 4u) & 31u)) ^ _499) * 277803737u;
+            vec3 _518 = normalize(cross(mix(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), bvec3(abs(_422.y) < 0.89999997615814208984375)), _422));
+            uint _531 = (_499 * 747796405u) + 2891336453u;
+            uint _537 = ((_531 >> (((_531 >> 28u) + 4u) & 31u)) ^ _531) * 277803737u;
+            uint _551 = (_531 * 747796405u) + 2891336453u;
+            uint _557 = ((_551 >> (((_551 >> 28u) + 4u) & 31u)) ^ _551) * 277803737u;
+            uint _569 = (_551 * 747796405u) + 2891336453u;
+            uint _575 = ((_569 >> (((_569 >> 28u) + 4u) & 31u)) ^ _569) * 277803737u;
+            uint _602;
+            float _603;
+            if (spin != 0.0)
+            {
+                uint _590 = (_569 * 747796405u) + 2891336453u;
+                uint _596 = ((_590 >> (((_590 >> 28u) + 4u) & 31u)) ^ _590) * 277803737u;
+                _602 = _590;
+                _603 = float(((_596 >> 22u) ^ _596) >> 8u) * 3.7450703871400037314742803573608e-07;
+            }
+            else
+            {
+                _602 = _569;
+                _603 = 0.0;
+            }
+            uint _605 = (_602 * 747796405u) + 2891336453u;
+            uint _611 = ((_605 >> (((_605 >> 28u) + 4u) & 31u)) ^ _605) * 277803737u;
+            uint _620 = (_605 * 747796405u) + 2891336453u;
+            uint _626 = ((_620 >> (((_620 >> 28u) + 4u) & 31u)) ^ _620) * 277803737u;
+            particles._m0[gl_GlobalInvocationID.x] = Particle(_460 + (_346 * scale), 0.0, ((_422 * _479) + (((_518 * cos(float(((_505 >> 22u) ^ _505) >> 8u) * 3.7450703871400037314742803573608e-07)) + (cross(_422, _518) * sin(float(((_491 >> 22u) ^ _491) >> 8u) * 3.7450703871400037314742803573608e-07))) * sqrt(max(1.0 - (_479 * _479), 0.0)))) * (mix(speed.x, speed.y, float(((_537 >> 22u) ^ _537) >> 8u) * 5.9604644775390625e-08) * scale), mix(life.x, life.y, float(((_557 >> 22u) ^ _557) >> 8u) * 5.9604644775390625e-08), _460, mix(size.x, size.y, float(((_575 >> 22u) ^ _575) >> 8u) * 5.9604644775390625e-08) * scale, _603, spin * ((float(((_611 >> 22u) ^ _611) >> 8u) * 1.1920928955078125e-07) - 1.0), float(((_626 >> 22u) ^ _626) >> 8u) * 5.9604644775390625e-08, ground);
+            break;
+        }
+        vec3 _638 = particles._m0[gl_GlobalInvocationID.x].place;
+        float _640 = particles._m0[gl_GlobalInvocationID.x].age;
+        vec3 _642 = particles._m0[gl_GlobalInvocationID.x].velocity;
+        float _644 = particles._m0[gl_GlobalInvocationID.x].life;
+        vec3 _646 = particles._m0[gl_GlobalInvocationID.x].middle;
+        float _648 = particles._m0[gl_GlobalInvocationID.x].size;
+        float _650 = particles._m0[gl_GlobalInvocationID.x].angle;
+        float _652 = particles._m0[gl_GlobalInvocationID.x].spin;
+        float _654 = particles._m0[gl_GlobalInvocationID.x].seed;
+        float _656 = particles._m0[gl_GlobalInvocationID.x].ground;
+        if (isFresh != 0)
+        {
+            particles._m0[gl_GlobalInvocationID.x] = Particle(vec3(0.0), 0.0, vec3(0.0), 0.0, vec3(0.0), 0.0, 0.0, 0.0, 0.0, 0.0);
+        }
+        else
+        {
+            if (_640 < _644)
+            {
+                vec3 _668 = _638 + moved;
+                vec3 _669 = _646 + moved;
+                float _681;
+                if (takesGround != 0)
+                {
+                    _681 = ground;
+                }
+                else
+                {
+                    _681 = _656 + raised;
+                }
+                _642.y = _642.y + (lift * seconds);
+                vec3 _691 = _669 - _668;
+                float _692 = length(_691);
+                bool _699;
+                if (pull != 0.0)
+                {
+                    _699 = _692 > 0.0199999995529651641845703125;
+                }
+                else
+                {
+                    _699 = false;
+                }
+                vec3 _706;
+                if (_699)
+                {
+                    _706 = _642 + (_691 * ((pull * seconds) / _692));
+                }
+                else
+                {
+                    _706 = _642;
+                }
+                vec3 _712 = _706 * exp((-drag) * seconds);
+                float _720 = (time * 2.0) + (_654 * 50.0);
+                float _722 = _668.y;
+                vec3 _737 = (_712 * seconds) + (vec3(sin((_720 * 1.2999999523162841796875) + (_722 * 2.0)), sin(_720 * 0.89999997615814208984375) * 0.4000000059604644775390625, cos(_720 + (_722 * 2.2999999523162841796875))) * (swirl * seconds));
+                vec3 _775;
+                if (orbit != 0.0)
+                {
+                    vec3 _747 = mix(vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0), bvec3(isUpright != 0));
+                    vec3 _758 = -_691;
+                    float _760 = (orbit * seconds) * 0.5;
+                    float _763 = cos(_760);
+                    vec3 _768 = vec4((_747 + (cross(turn.xyz, cross(turn.xyz, _747) + (_747 * turn.w)) * 2.0)) * sin(_760), _763).xyz;
+                    _775 = _737 + (cross(_768, cross(_768, _758) + (_758 * _763)) * 2.0);
+                }
+                else
+                {
+                    _775 = _737;
+                }
+                vec3 _855;
+                if (windShare > 0.0)
+                {
+                    vec2 _781 = _668.xz;
+                    vec2 _783;
+                    _783 = vec2(0.0);
+                    vec2 _784;
+                    for (int _786 = 0; _786 < 8; _783 = _784, _786++)
+                    {
+                        float _797 = dot(windWaves[_786].xy, _781) + windWaves[_786].z;
+                        float _799 = cos(_797);
+                        float _807;
+                        if (windWaves[_786].x > 0.0)
+                        {
+                            _807 = _799;
+                        }
+                        else
+                        {
+                            _807 = -_799;
+                        }
+                        _784 = _783 + (vec2(sin(_797), _807) * windWaves[_786].w);
+                    }
+                    vec3 _816;
+                    _816 = windBlow.xyz;
+                    for (int _819 = 0; _819 < 4; )
+                    {
+                        _816 = mix(_816, windHigher[_819].xyz, vec3(clamp((_722 - windSpans[_819].x) * windSpans[_819].y, 0.0, 1.0)));
+                        _819++;
+                        continue;
+                    }
+                    vec2 _836 = clamp(_783, vec2(-1.0), vec2(1.0)) * _816.z;
+                    vec2 _848 = (_816.xy * (1.0 + _836.x)) + (vec2(-_816.y, _816.x) * (_836.y * 0.3499999940395355224609375));
+                    _855 = _775 + (vec3(_848.x, 0.0, _848.y) * (windShare * seconds));
+                }
+                else
+                {
+                    _855 = _775;
+                }
+                vec3 _856 = _668 + _855;
+                bool _864;
+                if (bounce >= 0.0)
+                {
+                    _864 = _856.y < _681;
+                }
+                else
+                {
+                    _864 = false;
+                }
+                bool _869;
+                if (_864)
+                {
+                    _869 = _712.y < 0.0;
+                }
+                else
+                {
+                    _869 = false;
+                }
+                bool _877;
+                if (_869)
+                {
+                    _877 = (_856.y - _855.y) >= (_681 - 0.100000001490116119384765625);
+                }
+                else
+                {
+                    _877 = false;
+                }
+                vec3 _884;
+                vec3 _885;
+                if (_877)
+                {
+                    vec3 _880 = _856;
+                    _880.y = _681;
+                    _884 = _880;
+                    _885 = _712 * vec3(0.699999988079071044921875, -bounce, 0.699999988079071044921875);
+                }
+                else
+                {
+                    _884 = _856;
+                    _885 = _712;
+                }
+                particles._m0[gl_GlobalInvocationID.x] = Particle(_884, _640 + seconds, _885, _644, _669, _648, _650 + (_652 * seconds), _652, _654, _681);
+            }
+        }
+        break;
+    } while(false);
+}

@@ -35,6 +35,20 @@ namespace renderer
         SDL_GPUBuffer* pBuffer = nullptr;
         std::size_t size = 0;
         std::uint64_t lastUse = 0;
+        bool isShared = false; // Compute shaders can write to it
+    };
+
+    struct ComputeShader : ShaderText
+    {
+        SDL_GPUComputePipeline* pPipeline = nullptr;
+    };
+
+    // Where the card puts part of a buffer for us to read
+    struct Reader
+    {
+        SDL_GPUTransferBuffer* pTransfer = nullptr;
+        std::size_t size = 0;
+        std::uint64_t batch = 0; // Which it's written by, or 0 for none
     };
 
     struct Target
@@ -96,6 +110,7 @@ namespace renderer
         std::array<SDL_GPUTextureSamplerBinding, MAX_TEXTURES> textures{};
         std::array<SDL_GPUBufferBinding, MAX_INPUTS> buffers{};
         SDL_GPUBufferBinding indices{};
+        SDL_GPUBuffer* pCounts = nullptr; // See renderer::Draw::counts
         Uint32 textureCount = 0;
         Uint32 bufferCount = 0;
         // The shader's values in Device::values, when they've changed since the draw before
@@ -115,6 +130,8 @@ namespace renderer
         std::unordered_map<unsigned int, Buffer> buffers;
         std::unordered_map<unsigned int, Target> targets;
         std::unordered_map<unsigned int, Shader> shaders;
+        std::unordered_map<unsigned int, ComputeShader> computeShaders;
+        std::unordered_map<unsigned int, Reader> readers;
         unsigned int lastId = 0;
 
         // The commands being written, and the pass they're in, if any

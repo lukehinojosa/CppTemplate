@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "core/Assert.h"
+#include "engine/ComputeShader.h"
 #include "engine/Shader.h"
 
 namespace engine
@@ -57,6 +58,16 @@ namespace engine
     }
 
     void Fog::upload(Shader& shader) const
+    {
+        tell(shader);
+    }
+
+    void Fog::upload(ComputeShader& shader) const
+    {
+        tell(shader);
+    }
+
+    template<typename T> void Fog::tell(T& shader) const
     {
         CORE_ASSERT(shader.isLoaded());
         CORE_ASSERT(height > 0.0f);

@@ -14,6 +14,7 @@
 #include <objects/Body.h>
 #include <objects/Camera.h>
 #include <objects/CameraShader.h>
+#include <objects/ComputeShader.h>
 #include <objects/Canvas.h>
 #include <objects/Character.h>
 #include <objects/Element.h>
@@ -106,7 +107,7 @@ namespace editor
             const auto it = std::find_if(values.getAll().begin(), values.getAll().end(), takes);
             if (it != values.getAll().end())
             {
-                Edits::Start start = { .name = file.stem().string(), .components = { type.name } };
+                Edits::Start start = { .name = engine::ShaderFile::isOne(path) ? file.stem().stem().string() : file.stem().string(), .components = { type.name } };
                 start.values.set(it->name, path);
                 CORE_ASSERT(!start.name.empty());
                 return start;
@@ -486,6 +487,10 @@ namespace editor
             if (objects::Model* pModel = pComponent != nullptr ? pComponent->as<objects::Model>() : nullptr)
             {
                 setUp(*pModel);
+            }
+            if (objects::ComputeShader* pShader = pComponent != nullptr ? pComponent->as<objects::ComputeShader>() : nullptr)
+            {
+                setUp(*pShader);
             }
         }
         return added;
@@ -890,6 +895,24 @@ namespace editor
         Outcome outcome = change("Set " + std::string(address) + " of " + nameAll(ids), ids, key, act);
         CORE_ASSERT(isSet || !outcome.isOk() || ids.size() > 1);
         return outcome;
+    }
+
+    Edits::Outcome Edits::useShader(const Ids& ids, const std::string& path)
+    {
+        CORE_ASSERT(engine::SceneShader::isOne(path));
+        const auto act = [&path](GameObject& object) -> Outcome
+        {
+            objects::ComputeShader* pShader = object.get<objects::ComputeShader>();
+            if (pShader == nullptr)
+            {
+                return Outcome::failure(object.getName() + " has no ComputeShader");
+            }
+            pShader->file = path;
+            setUp(*pShader);
+            CORE_ASSERT(pShader->file == path);
+            return true;
+        };
+        return change("Use " + path + " for " + nameAll(ids), ids, {}, act);
     }
 
     Edits::Outcome Edits::place(const std::vector<Placing>& placings, const std::string& name, bool isDragged)

@@ -47,7 +47,6 @@
 
 namespace objects
 {
-    class CameraShader;
 }
 
 namespace editor
@@ -117,10 +116,10 @@ namespace editor
         std::vector<Edits*> listEdits();
         // Those with something chosen, or else the scene's
         Edits& getChosenEdits();
-        // A menu of ready-made shaders for a camera, which go into that folder
+        // Menus of ready-made shaders, which go into that folder
         void drawNewShaders(const std::string& folder);
         // The same for one of what's chosen that has no file yet, by its component's name
-        void drawShaderStart(const objects::CameraShader& shader, const std::string& component);
+        void drawShaderStart(bool isForCamera, const std::string& component);
         // Those with that object, or else the scene's
         Edits& getEditsWith(objects::Id id);
         // Chooses them in whichever has the last one, or nothing in either

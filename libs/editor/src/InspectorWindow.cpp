@@ -13,6 +13,7 @@
 #include <core/Assert.h>
 #include <engine/Tools.h>
 #include <objects/CameraShader.h>
+#include <objects/ComputeShader.h>
 
 #include "Files.h"
 #include "Look.h"
@@ -339,12 +340,32 @@ namespace editor
         if (isOpen)
         {
             drawValues(edits, object, name);
-            if (const objects::CameraShader* pShader = component.as<objects::CameraShader>())
-            {
-                getEditor().drawShaderStart(*pShader, name);
-            }
+            drawShader(component, name);
         }
         ImGui::PopID();
+    }
+
+    void InspectorWindow::drawShader(objects::Component& component, const std::string& name)
+    {
+        const objects::CameraShader* pOnCamera = component.as<objects::CameraShader>();
+        const objects::ComputeShader* pInScene = component.as<objects::ComputeShader>();
+        if (pOnCamera == nullptr && pInScene == nullptr)
+        {
+            return;
+        }
+        CORE_ASSERT(!name.empty());
+        if ((pOnCamera != nullptr ? pOnCamera->file : pInScene->file).empty())
+        {
+            getEditor().drawShaderStart(pOnCamera != nullptr, name);
+        }
+        const std::string problem = pInScene != nullptr ? pInScene->getProblem() : std::string();
+        if (!problem.empty())
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, FAILURE_COLOR);
+            ImGui::TextWrapped("Nothing to see yet: %s.", problem.c_str());
+            ImGui::PopStyleColor();
+        }
+        CORE_ASSERT(pOnCamera == nullptr || pInScene == nullptr);
     }
 
     void InspectorWindow::drawComponentMenu(const objects::Component& component, const std::string& name)

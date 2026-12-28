@@ -1,0 +1,264 @@
+// Made from crowd_show.comp.hlsl by tools/build_shaders.py; edit that file instead. faa68718f96d4f23
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct Particle
+{
+    vec3 place;
+    float age;
+    vec3 velocity;
+    float life;
+    vec3 middle;
+    float size;
+    float angle;
+    float spin;
+    float seed;
+    float ground;
+};
+
+struct Sprite
+{
+    vec3 place;
+    float high;
+    vec3 right;
+    uint color;
+    vec4 part;
+};
+
+uniform vec3 eye;
+uniform float stretch;
+uniform vec3 flatForward;
+uniform int isFlat;
+uniform vec3 flatRight;
+uniform int frameKind;
+uniform vec3 light;
+uniform float frameSeconds;
+uniform vec3 sunDirection;
+uniform uint frameCount;
+uniform vec3 fogColor;
+uniform float fogThickness;
+uniform vec3 fogSunColor;
+uniform float fogThinning;
+uniform vec3 fogGlow;
+uniform float fogFloor;
+uniform vec3 airHides;
+uniform float airThinning;
+uniform vec3 airEven;
+uniform float airFloor;
+uniform vec3 airForward;
+uniform float airAhead;
+uniform vec3 airAround;
+uniform float airSpare;
+
+layout(binding = 0, std430) readonly buffer particlesBlock
+{
+    Particle _m0[];
+} particles;
+
+layout(binding = 1, std430) readonly buffer looksBlock
+{
+    vec4 _m0[];
+} looks;
+
+layout(binding = 2, std430) readonly buffer keysBlock
+{
+    uvec2 _m0[];
+} keys;
+
+layout(binding = 3, std430) readonly buffer countsBlock
+{
+    uint _m0[];
+} counts;
+
+layout(binding = 4, std430) buffer spritesBlock
+{
+    Sprite _m0[];
+} sprites;
+
+void main()
+{
+    do
+    {
+        if (gl_GlobalInvocationID.x >= counts._m0[1u])
+        {
+            break;
+        }
+        float _131 = clamp(particles._m0[keys._m0[gl_GlobalInvocationID.x].y].age / particles._m0[keys._m0[gl_GlobalInvocationID.x].y].life, 0.0, 0.999000012874603271484375);
+        float _132 = _131 * 127.0;
+        uint _133 = uint(_132);
+        float _140 = fract(_132);
+        float _157 = (particles._m0[keys._m0[gl_GlobalInvocationID.x].y].size * mix(looks._m0[128u + _133].x, looks._m0[_133 + 129u].x, _140)) * 0.5;
+        bool _166 = isFlat != 0;
+        vec3 _172;
+        if (_166)
+        {
+            _172 = flatForward;
+        }
+        else
+        {
+            _172 = normalize(eye - particles._m0[keys._m0[gl_GlobalInvocationID.x].y].place);
+        }
+        bool _179;
+        if (!_166)
+        {
+            _179 = abs(_172.y) > 0.9900000095367431640625;
+        }
+        else
+        {
+            _179 = true;
+        }
+        vec3 _187;
+        if (_179)
+        {
+            _187 = flatRight;
+        }
+        else
+        {
+            _187 = vec3(_172.z, 0.0, -_172.x);
+        }
+        vec3 _190 = cross(normalize(cross(_172, _187)), _172);
+        vec3 _193 = particles._m0[keys._m0[gl_GlobalInvocationID.x].y].velocity - (_172 * dot(particles._m0[keys._m0[gl_GlobalInvocationID.x].y].velocity, _172));
+        float _194 = length(_193);
+        bool _201;
+        if (stretch > 0.0)
+        {
+            _201 = _194 > 0.00999999977648258209228515625;
+        }
+        else
+        {
+            _201 = false;
+        }
+        float _220;
+        vec3 _221;
+        if (_201)
+        {
+            _220 = _157 + ((_194 * stretch) * 0.5);
+            _221 = _193 / vec3(_194);
+        }
+        else
+        {
+            vec3 _219;
+            if (stretch <= 0.0)
+            {
+                _219 = (_190 * cos(particles._m0[keys._m0[gl_GlobalInvocationID.x].y].angle)) + (cross(_172, _190) * sin(particles._m0[keys._m0[gl_GlobalInvocationID.x].y].angle));
+            }
+            else
+            {
+                _219 = _190;
+            }
+            _220 = _157;
+            _221 = _219;
+        }
+        float _229;
+        if (_166)
+        {
+            _229 = 1.0;
+        }
+        else
+        {
+            _229 = clamp((distance(eye, particles._m0[keys._m0[gl_GlobalInvocationID.x].y].place) - 0.1500000059604644775390625) * 1.53846156597137451171875, 0.0, 1.0);
+        }
+        vec4 _230 = (mix(looks._m0[_133], looks._m0[_133 + 1u], vec4(_140)) * vec4(light, 1.0)) * _229;
+        vec4 _327;
+        if (isFlat == 0)
+        {
+            vec4 _326;
+            do
+            {
+                if (fogThickness <= 0.0)
+                {
+                    _326 = _230;
+                    break;
+                }
+                vec3 _242 = particles._m0[keys._m0[gl_GlobalInvocationID.x].y].place - eye;
+                float _253 = max((eye.y - fogFloor) * fogThinning, -4.0);
+                float _256 = max((particles._m0[keys._m0[gl_GlobalInvocationID.x].y].place.y - fogFloor) * fogThinning, -4.0);
+                float _257 = _256 - _253;
+                float _271;
+                if (abs(_257) > 0.001000000047497451305389404296875)
+                {
+                    _271 = (exp(-_253) - exp(-_256)) / _257;
+                }
+                else
+                {
+                    _271 = exp(-_253);
+                }
+                float _273 = exp(((-fogThickness) * length(_242)) * _271);
+                float _274 = _230.w;
+                bool _275 = _274 > 0.0;
+                float _276 = _275 ? _274 : 1.0;
+                vec3 _282 = pow(max(_230.xyz / vec3(_276), vec3(0.0)), vec3(2.2000000476837158203125)) * _273;
+                vec3 _318;
+                if (_275)
+                {
+                    float _291 = sqrt(dot(_242, _242) * dot(sunDirection.xz, sunDirection.xz));
+                    float _300;
+                    if (_291 > 9.9999997473787516355514526367188e-05)
+                    {
+                        _300 = clamp(dot(_242.xz, sunDirection.xz) / _291, 0.0, 1.0);
+                    }
+                    else
+                    {
+                        _300 = 0.0;
+                    }
+                    _318 = _282 + ((mix(fogColor, fogSunColor, vec3(_300)) + (fogGlow * pow(clamp(dot(normalize(_242), sunDirection), 0.0, 1.0), 12.0))) * (1.0 - _273));
+                }
+                else
+                {
+                    _318 = _282;
+                }
+                _326 = vec4(pow(clamp(_318, vec3(0.0), vec3(1.0)), vec3(0.4545454680919647216796875)) * _276, _274);
+                break;
+            } while(false);
+            _327 = _326;
+        }
+        else
+        {
+            _327 = _230;
+        }
+        uint _370;
+        do
+        {
+            if (frameKind == 2)
+            {
+                _370 = min(uint(particles._m0[keys._m0[gl_GlobalInvocationID.x].y].seed * float(frameCount)), (frameCount - 1u));
+                break;
+            }
+            float _353;
+            if (frameKind == 0)
+            {
+                _353 = _131 * frameSeconds;
+            }
+            else
+            {
+                float _351 = max(frameSeconds, 0.001000000047497451305389404296875);
+                _353 = particles._m0[keys._m0[gl_GlobalInvocationID.x].y].age - _351 * trunc(particles._m0[keys._m0[gl_GlobalInvocationID.x].y].age / _351);
+            }
+            uint _355;
+            uint _358;
+            _355 = 0u;
+            _358 = 0u;
+            uint _359;
+            for (;;)
+            {
+                _359 = _358 + 1u;
+                if (_359 < frameCount)
+                {
+                    _355 += uint(looks._m0[(_358 * 2u) + 257u].z <= _353);
+                    _358 = _359;
+                    continue;
+                }
+                else
+                {
+                    break;
+                }
+            }
+            _370 = _355;
+            break;
+        } while(false);
+        uint _371 = _370 * 2u;
+        uint _373 = _371 + 257u;
+        uvec4 _384 = uvec4((clamp(_327, vec4(0.0), vec4(1.0)) * 255.0) + vec4(0.5));
+        sprites._m0[gl_GlobalInvocationID.x] = Sprite(particles._m0[keys._m0[gl_GlobalInvocationID.x].y].place, _157 * looks._m0[_373].y, _221 * (_220 * looks._m0[_373].x), ((_384.x | (_384.y << 8u)) | (_384.z << 16u)) | (_384.w << 24u), looks._m0[256u + _371]);
+        break;
+    } while(false);
+}

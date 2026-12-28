@@ -18,6 +18,7 @@
 #include "objects/Character.h"
 #include "objects/Checkpoint.h"
 #include "objects/Clouds.h"
+#include "objects/ComputeShader.h"
 #include "objects/Control.h"
 #include "objects/Door.h"
 #include "objects/Effect.h"
@@ -69,7 +70,7 @@ namespace objects
 
     std::vector<ComponentType> makeUsualTypes()
     {
-        return { makeType<Shape>(), makeType<Model>(), makeType<Sprite>(), makeType<Tiles>(), makeType<Ground>(), makeType<Plants>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Clouds>(), makeType<Wind>(), makeType<Camera>(), makeType<CameraShader>(), makeType<Body>(), makeType<Character>(), makeType<Walker>(), makeType<Sound>(), makeType<Music>(), makeType<Effect>(), makeType<Value>(), makeType<Link>(),
+        return { makeType<Shape>(), makeType<Model>(), makeType<Sprite>(), makeType<Tiles>(), makeType<Ground>(), makeType<Plants>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Clouds>(), makeType<Wind>(), makeType<Camera>(), makeType<CameraShader>(), makeType<ComputeShader>(), makeType<Body>(), makeType<Character>(), makeType<Walker>(), makeType<Sound>(), makeType<Music>(), makeType<Effect>(), makeType<Value>(), makeType<Link>(),
                  makeType<Canvas>(), makeType<Panel>(), makeType<Text>(), makeType<Picture>(), makeType<Bar>(), makeType<Space>(), makeType<Button>(), makeType<Slider>(), makeType<Switch>(), makeType<Picker>(), makeType<TextBox>(),
                  makeType<Theme>(), makeType<Language>(), makeType<Canvases>(), makeType<StandIn>(), makeType<InHand>(), makeType<LookRound>(),
                  makeType<Door>(), makeType<Pickup>(), makeType<Health>(), makeType<Harm>(), makeType<Patrol>(), makeType<Talker>(), makeType<Goal>(), makeType<Checkpoint>(), makeType<Mover>(), makeType<Spinner>() };
@@ -138,6 +139,11 @@ namespace objects
         material.surface.metalness = metalness;
         material.surface.glow = glow;
         material.surface.glowStrength = glowStrength;
+        const ComputeShader* pPainter = getObject().get<ComputeShader>();
+        if (pPainter != nullptr && pPainter->isInUse())
+        {
+            pPainter->dress(material);
+        }
         drawMesh(findMesh(), place, material);
     }
 

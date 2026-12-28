@@ -60,6 +60,7 @@ namespace renderer
         std::size_t size = 0;
         std::uint64_t lastUse = 0;
         std::uint64_t lastUpdate = 0;
+        bool isShared = false; // Compute shaders can write to it, so what's put in it waits its turn among the draws
     };
 
     struct Target
@@ -90,6 +91,14 @@ namespace renderer
         std::uint32_t eyesOffset = 0;
     };
 
+    struct ComputeShader : ShaderText
+    {
+        VkShaderModule code = VK_NULL_HANDLE;
+        std::array<VkDescriptorSetLayout, 2> layouts{}; // What it reads, and what it writes
+        VkPipelineLayout layout = VK_NULL_HANDLE;
+        VkPipeline pipeline = VK_NULL_HANDLE;
+    };
+
     // Memory that's written by us and read by the card, reused once the card is done with it
     struct Chunk
     {
@@ -118,6 +127,8 @@ namespace renderer
         std::vector<VkFramebuffer> framebuffers;
         std::vector<VkPipeline> pipelines;
         std::vector<VkShaderModule> shaders;
+        std::vector<VkPipelineLayout> pipelineLayouts;
+        std::vector<VkDescriptorSetLayout> setLayouts;
         std::vector<VkQueryPool> queries;
         std::vector<VkAccelerationStructureKHR> structures;
         std::vector<Allocation> memory;
@@ -144,6 +155,8 @@ namespace renderer
         std::vector<TextureSet> textureSets;
         std::vector<VkDescriptorPool> scenePools;
         std::size_t scenes = 0; // Given out from those
+        std::vector<VkDescriptorPool> computePools;
+        std::size_t computes = 0;
         Garbage garbage;
     };
 
@@ -219,6 +232,7 @@ namespace renderer
         std::array<VkDeviceSize, MAX_INPUTS> offsets{};
         std::uint32_t bufferCount = 0;
         VkBuffer indices = VK_NULL_HANDLE;
+        VkBuffer counts = VK_NULL_HANDLE; // See Draw::counts
         std::array<VkDescriptorSet, HALVES> values{};
         std::array<std::uint32_t, HALVES> valueOffsets{};
         std::uint32_t eyesOffset = 0;
@@ -332,6 +346,7 @@ namespace renderer
         std::unordered_map<unsigned int, Buffer> buffers;
         std::unordered_map<unsigned int, Target> targets;
         std::unordered_map<unsigned int, Shader> shaders;
+        std::unordered_map<unsigned int, ComputeShader> computeShaders;
         std::unordered_map<unsigned int, Timer> timers;
         std::unordered_map<unsigned int, Reader> readers;
         std::unordered_map<unsigned int, RayShape> rayShapes;
@@ -426,6 +441,12 @@ namespace renderer
     // Buffers.cpp
     [[nodiscard]] bool makeHandle(Buffer& buffer, MemoryUse use, VkBufferUsageFlags more = 0);
     void release(const Buffer& buffer);
+
+    // Shaders.cpp
+    [[nodiscard]] bool makeModule(const std::vector<unsigned char>& code, VkShaderModule& made);
+
+    // Compute.cpp: has the card finish what's been drawn, copied and computed before anything that comes next
+    void waitForAll(VkCommandBuffer commands);
 
     // Rays.cpp
     [[nodiscard]] bool makeSceneLayout(VkDescriptorSetLayout& layout);

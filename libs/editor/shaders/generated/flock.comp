@@ -1,0 +1,186 @@
+// Made from flock.comp.hlsl by tools/build_shaders.py; edit that file instead. 69f7be7f4d984bc6
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct Point
+{
+    vec3 place;
+    float size;
+    vec3 velocity;
+    float kept;
+    vec4 color;
+};
+
+uniform float time;
+uniform float seconds;
+uniform int turn;
+uniform int count;
+uniform vec2 size;
+uniform int hasOther;
+uniform int isShowing;
+uniform vec3 other;
+uniform float otherAway;
+uniform vec2 otherPixel;
+uniform vec2 valuesPad;
+uniform float radius;
+uniform float speed;
+uniform float together;
+uniform float apart;
+uniform float fear;
+uniform float width;
+uniform vec3 slow;
+uniform vec3 fast;
+
+layout(binding = 0, std430) readonly buffer beforeBlock
+{
+    Point _m0[];
+} before;
+
+layout(binding = 1, std430) buffer pointsBlock
+{
+    Point _m0[];
+} points;
+
+void main()
+{
+    do
+    {
+        uint _96 = uint(count);
+        if (gl_GlobalInvocationID.x >= _96)
+        {
+            break;
+        }
+        bool _111 = turn == 0;
+        uint _114 = gl_GlobalInvocationID.x * 747796405u;
+        uint _116 = (_114 + 3041712726u) ^ 2891336453u;
+        uint _122 = ((_116 >> (((_116 >> 28u) + 4u) & 31u)) ^ _116) * 277803737u;
+        uint _126 = (((_122 >> 22u) ^ _122) * 747796405u) + 2891336453u;
+        vec3 _440;
+        vec3 _441;
+        vec4 _442;
+        if (_111)
+        {
+            uint _138 = (_114 + 2654435769u) ^ 2891336453u;
+            uint _144 = ((_138 >> (((_138 >> 28u) + 4u) & 31u)) ^ _138) * 277803737u;
+            uint _148 = (((_144 >> 22u) ^ _144) * 747796405u) + 2891336453u;
+            float _154 = (float((_148 ^ (_148 >> 15u)) >> 8u) * 1.1920928955078125e-07) - 1.0;
+            uint _156 = (_114 + 1013904242u) ^ 2891336453u;
+            uint _162 = ((_156 >> (((_156 >> 28u) + 4u) & 31u)) ^ _156) * 277803737u;
+            uint _166 = (((_162 >> 22u) ^ _162) * 747796405u) + 2891336453u;
+            float _171 = float((_166 ^ (_166 >> 15u)) >> 8u) * 3.7450703871400037314742803573608e-07;
+            uint _187 = (_114 + 3668340011u) ^ 2891336453u;
+            uint _193 = ((_187 >> (((_187 >> 28u) + 4u) & 31u)) ^ _187) * 277803737u;
+            uint _197 = (((_193 >> 22u) ^ _193) * 747796405u) + 2891336453u;
+            uint _206 = (_114 + 2027808484u) ^ 2891336453u;
+            uint _212 = ((_206 >> (((_206 >> 28u) + 4u) & 31u)) ^ _206) * 277803737u;
+            uint _216 = (((_212 >> 22u) ^ _212) * 747796405u) + 2891336453u;
+            float _222 = (float((_216 ^ (_216 >> 15u)) >> 8u) * 1.1920928955078125e-07) - 1.0;
+            uint _224 = (_114 + 387276957u) ^ 2891336453u;
+            uint _230 = ((_224 >> (((_224 >> 28u) + 4u) & 31u)) ^ _224) * 277803737u;
+            uint _234 = (((_230 >> 22u) ^ _230) * 747796405u) + 2891336453u;
+            float _239 = float((_234 ^ (_234 >> 15u)) >> 8u) * 3.7450703871400037314742803573608e-07;
+            _440 = vec3(vec2(cos(_171), sin(_171)) * sqrt(max(1.0 - (_154 * _154), 0.0)), _154).xzy * (4.1723250632230701739899814128876e-08 * (radius * float((_197 ^ (_197 >> 15u)) >> 8u)));
+            _441 = vec3(vec2(cos(_239), sin(_239)) * sqrt(max(1.0 - (_222 * _222), 0.0)), _222).xzy * speed;
+            _442 = vec4(slow, 1.0);
+        }
+        else
+        {
+            uint _261 = min(_96, 256u);
+            uint _262 = _96 / _261;
+            uint _266 = (_114 + (uint(turn) * 2654435769u)) ^ 2891336453u;
+            uint _272 = ((_266 >> (((_266 >> 28u) + 4u) & 31u)) ^ _266) * 277803737u;
+            uint _276 = (((_272 >> 22u) ^ _272) * 747796405u) + 2891336453u;
+            uint _284 = uint((float((_276 ^ (_276 >> 15u)) >> 8u) * 5.9604644775390625e-08) * float(count));
+            vec3 _286;
+            vec3 _289;
+            float _291;
+            vec3 _293;
+            _286 = vec3(0.0);
+            _289 = vec3(0.0);
+            _291 = 0.0;
+            _293 = vec3(0.0);
+            vec3 _287;
+            vec3 _290;
+            float _292;
+            vec3 _294;
+            for (uint _295 = 0u; _295 < _261; _286 = _287, _289 = _290, _291 = _292, _293 = _294, _295++)
+            {
+                uint _302 = (_284 + (_295 * _262)) % _96;
+                vec3 _308 = before._m0[gl_GlobalInvocationID.x].place - before._m0[_302].place;
+                float _309 = length(_308);
+                float _320;
+                if (_302 == gl_GlobalInvocationID.x)
+                {
+                    _320 = 0.0;
+                }
+                else
+                {
+                    _320 = clamp(1.0 - (_309 / (radius * 0.4000000059604644775390625)), 0.0, 1.0);
+                }
+                _290 = _289 + (before._m0[_302].place * _320);
+                _287 = _286 + (before._m0[_302].velocity * _320);
+                bool _329;
+                if (_309 > 9.9999997473787516355514526367188e-05)
+                {
+                    _329 = _309 < apart;
+                }
+                else
+                {
+                    _329 = false;
+                }
+                vec3 _340;
+                if (_329)
+                {
+                    _340 = (_308 / vec3(_309)) * (1.0 - (_309 / apart));
+                }
+                else
+                {
+                    _340 = vec3(0.0);
+                }
+                _294 = _293 + _340;
+                _292 = _291 + _320;
+            }
+            vec3 _343 = _293 * (float(_262) * 5.0);
+            vec3 _348 = _343 * min(1.0, 25.0 / max(length(_343), 0.001000000047497451305389404296875));
+            vec3 _364;
+            if (_291 > 0.0)
+            {
+                vec3 _352 = vec3(_291);
+                _364 = _348 + ((((_289 / _352) - before._m0[gl_GlobalInvocationID.x].place) * (0.5 * together)) + (((_286 / _352) - before._m0[gl_GlobalInvocationID.x].velocity) * together));
+            }
+            else
+            {
+                _364 = _348;
+            }
+            float _380 = length(before._m0[gl_GlobalInvocationID.x].place);
+            vec3 _390 = (_364 + ((vec3(sin(time * 0.37000000476837158203125), sin(time * 0.5299999713897705078125) * 0.4000000059604644775390625, cos(time * 0.2899999916553497314453125)) * speed) * 0.60000002384185791015625)) - (before._m0[gl_GlobalInvocationID.x].place * ((max(_380 - (radius * 0.699999988079071044921875), 0.0) * 1.5) / max(_380, 0.001000000047497451305389404296875)));
+            vec3 _393 = before._m0[gl_GlobalInvocationID.x].place - other;
+            bool _403;
+            if (hasOther != 0)
+            {
+                _403 = length(_393) < fear;
+            }
+            else
+            {
+                _403 = false;
+            }
+            vec3 _415;
+            if (_403)
+            {
+                _415 = _390 + ((normalize(_393 + vec3(9.9999997473787516355514526367188e-05)) * (fear - length(_393))) * 20.0);
+            }
+            else
+            {
+                _415 = _390;
+            }
+            vec3 _419 = before._m0[gl_GlobalInvocationID.x].velocity + (_415 * seconds);
+            float _421 = max(length(_419), 9.9999997473787516355514526367188e-05);
+            vec3 _426 = _419 * (clamp(_421, speed * 0.5, speed * 2.0) / _421);
+            vec3 _438 = mix(slow, fast, vec3(clamp((_421 / max(speed, 0.001000000047497451305389404296875)) - 0.60000002384185791015625, 0.0, 1.0)));
+            _440 = before._m0[gl_GlobalInvocationID.x].place + (_426 * seconds);
+            _441 = _426;
+            _442 = vec4(_438.x, _438.y, _438.z, before._m0[gl_GlobalInvocationID.x].color.w);
+        }
+        points._m0[gl_GlobalInvocationID.x] = Point(_440, width * (0.699999988079071044921875 + (float((_126 ^ (_126 >> 15u)) >> 8u) * 3.5762788286319846520200371742249e-08)), _441, _111 ? 0.0 : before._m0[gl_GlobalInvocationID.x].kept, _442);
+        break;
+    } while(false);
+}

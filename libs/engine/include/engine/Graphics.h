@@ -110,6 +110,33 @@ namespace engine::graphics
     // The first so many bytes, or false until they're there
     [[nodiscard]] bool finishReading(unsigned int reader, void* pPixels, std::size_t size);
 
+    // Compute shaders work things out for many threads at once, away from drawing. ComputeShader.h is the easy way to use
+    // them. Browsers and the oldest cards and phones have none, and there the rest of these do nothing.
+    [[nodiscard]] bool hasCompute();
+    [[nodiscard]] unsigned int makeComputeShader(const char* pText); // Gives 0 when there's a mistake in it
+    void freeComputeShader(unsigned int shader);
+    // By the names it has there, until they're given another. False when it has none by that name.
+    [[nodiscard]] bool setComputeValue(unsigned int shader, const char* pName, const void* pItems, std::size_t itemSize, int count);
+    [[nodiscard]] bool giveBuffer(unsigned int shader, const char* pName, unsigned int buffer);
+    [[nodiscard]] bool giveTexture(unsigned int shader, const char* pName, unsigned int texture);
+    [[nodiscard]] bool givePicture(unsigned int shader, const char* pName, unsigned int picture); // From makeComputePicture()
+    // Enough groups for at least this many threads each way. What was drawn before is done first.
+    void compute(unsigned int shader, const std::array<std::uint32_t, 3>& threads);
+    // Shaders can write to these, and draws can take corners from them. All zeros when it isn't given anything.
+    [[nodiscard]] unsigned int makeSharedBuffer(const void* pData, std::size_t size);
+    void updateSharedBuffer(unsigned int buffer, const void* pData, std::size_t offset, std::size_t size);
+    void freeSharedBuffer(unsigned int buffer);
+    [[nodiscard]] unsigned int makeComputePicture(Part size, Colors colors);
+    void freeComputePicture(unsigned int picture);
+    // Reads part of a shared buffer a few frames later, or at once by holding up the game
+    [[nodiscard]] unsigned int makeBufferReader(std::size_t size);
+    void freeBufferReader(unsigned int reader);
+    [[nodiscard]] bool startReadingBuffer(unsigned int reader, unsigned int buffer, std::size_t offset, std::size_t size);
+    [[nodiscard]] bool finishReadingBuffer(unsigned int reader, void* pData, std::size_t size, bool waits);
+    // The triangles of a vertex array, with the shader in use. A shared buffer says how much: the corners, the copies, and
+    // two zeros.
+    void drawCounted(unsigned int vertexArray, unsigned int counts, std::size_t offset);
+
     // What makes a full-size picture out of a smaller one and those before it. Only our own Vulkan renderer on Windows has
     // any, and without them these do nothing.
     enum class UpscalerKind : std::uint8_t

@@ -12,6 +12,8 @@ add_library(objects STATIC
     src/Bubble.cpp
     src/Camera.cpp
     src/CameraShader.cpp
+    src/ShaderValues.cpp
+    src/ComputeShader.cpp
     src/Canvas.cpp
     src/Character.cpp
     src/Checkpoint.cpp

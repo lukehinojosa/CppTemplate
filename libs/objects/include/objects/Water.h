@@ -5,6 +5,7 @@
 #include <span>
 
 #include <engine/Color.h>
+#include <engine/WaterDrops.h>
 #include <engine/WaterSheet.h>
 #include <engine/WaterSurface.h>
 #include <engine/WetSand.h>
@@ -40,6 +41,7 @@ namespace objects
         engine::Color color = { 30, 104, 128, 255 };
         float clearness = 0.9f; // Metres
         float ripples = 1.0f; // How steep its small waves are
+        float foam = 1.0f; // How readily it foams
 
         Water();
         ~Water() override;
@@ -53,10 +55,14 @@ namespace objects
         // About a bucket, onto a place in the world
         void pour(engine::Vector3 place, float cubicMetres = 0.012f);
 
+        // Drops and foam where something hits it, which Bodies and Characters do by themselves
+        void splash(engine::Vector3 place, float radius = 0.3f, engine::Vector3 velocity = { 0.0f, -4.0f, 0.0f });
         // At a place in the world, a few frames late: how deep it is, how high its surface is, and where it goes and how fast
         float getDepth(engine::Vector3 place) const;
         float getSurface(engine::Vector3 place) const;
         engine::Vector2 getFlow(engine::Vector3 place) const;
+        // How much of it is covered in foam there, from 0 to 1
+        float getFoam(engine::Vector3 place) const;
         const engine::WaterSurface& getFlowing() const { return mSurface; }
         // For drawing the ground under it, which gets wet
         void wet(engine::PaintedSurfaces::Sand& sand, const Ground& ground, engine::Vector3 eye);
@@ -86,6 +92,9 @@ namespace objects
         void stop();
         // Tells whatever stands in it how high it is there
         void soakThings(float passed);
+        // Drops around whatever quickly goes through its surface
+        void splashThings(float dt);
+        void splashThing(const engine::Box& box, engine::Vector3 velocity, float share, float dt);
         // How high it is where it touches something with that box in the world, or lower than all of it
         float findHighest(const engine::Box& box) const;
         // Has it go on by what has passed since the last time
@@ -96,6 +105,7 @@ namespace objects
 
         engine::WaterSurface mSurface;
         engine::WaterSheet mSheet;
+        engine::WaterDrops mDrops;
         engine::WetSand mWetSand;
         std::unique_ptr<WaterBed> mpBed;
         std::unique_ptr<WaterSand> mpSand;

@@ -1,4 +1,4 @@
-// Water takes its speed along with it
+// Water takes its speed along with it, and the foam on it
 cbuffer Settings : register(b0, space2)
 {
 #include "water_values.hlsli"
@@ -28,6 +28,24 @@ float turn(float speed, float gains, float deep)
     return deep > DRY ? speed + clamp(gains * seconds / (cell * deep), -mostSpeed, mostSpeed) : speed;
 }
 
+static const float RISES_AGAIN = 0.75;
+
+// How much foam goes through a side at that speed, from what lies before and after it
+float carryFoam(float speed, float a, float b, float c, float d)
+{
+    return speed * (speed > 0.0 ? b + limitSlope(a, b, c) : c - limitSlope(b, c, d));
+}
+
+float foamAcross(int x, int z)
+{
+    return carryFoam(sideAcross(x, z), readCell(x - 1, z).foam, readCell(x, z).foam, readCell(x + 1, z).foam, readCell(x + 2, z).foam);
+}
+
+float foamDown(int x, int z)
+{
+    return carryFoam(sideDown(x, z), readCell(x, z - 1).foam, readCell(x, z).foam, readCell(x, z + 1).foam, readCell(x, z + 2).foam);
+}
+
 [numthreads(64, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
@@ -38,6 +56,9 @@ void main(uint3 id : SV_DispatchThreadID)
         return;
     }
     WaterCell here = cells[id.x];
+    // Where water spreads out more bubbles come up, so it thins out less than it would
+    const float spreads = max(sideAcross(x, z) - sideAcross(x - 1, z) + sideDown(x, z) - sideDown(x, z - 1), 0.0);
+    const float foamGoes = foamAcross(x, z) - foamAcross(x - 1, z) + foamDown(x, z) - foamDown(x, z - 1) - spreads * here.foam * RISES_AGAIN;
     const float beside = readCell(x + 1, z).depth;
     const float below = readCell(x, z + 1).depth;
     if (x < across - 1 && max(here.depth, beside) > DRY)
@@ -60,5 +81,6 @@ void main(uint3 id : SV_DispatchThreadID)
                             bring(sideDown(x - 2, z), sideDown(x - 1, z), here.w, sideDown(x + 1, z), sideDown(x + 2, z), aside.x, aside.y);
         here.w = turn(here.w, gains, deep);
     }
+    here.foam = clamp(here.foam - seconds / cell * foamGoes, 0.0, MOST_FOAM);
     next[id.x] = here;
 }

@@ -1,4 +1,4 @@
-// Made from lit_plain_rooms_holes.frag.hlsl by tools/build_shaders.py; edit that file instead. 86a9e1aad1f14043
+// Made from lit_plain_rooms_holes.frag.hlsl by tools/build_shaders.py; edit that file instead. 52d9c143926112ff
 vec3 _218;
 
 uniform vec4 colDiffuse;

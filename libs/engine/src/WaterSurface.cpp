@@ -2,6 +2,7 @@
 
 #include "shaders/water_bed.comp.h"
 #include "shaders/water_carry.comp.h"
+#include "shaders/water_drift.comp.h"
 #include "shaders/water_fill.comp.h"
 #include "shaders/water_push.comp.h"
 #include "shaders/water_start.comp.h"
@@ -30,9 +31,12 @@ namespace engine
         constexpr float FILM = 0.003f; // Metres that leave all of a film behind, as in water_wet.comp.hlsl
         constexpr std::size_t IN_TOLD = 2; // Numbers for each cell
         constexpr std::uint32_t LOW_HALF = 0xffffu;
+        constexpr std::uint32_t BYTE = 0xffu;
         // How high each of the sea's waves is next to the setting, how long it takes next to that, and where it starts
         constexpr std::array<Vector3, WaterSurface::WAVES> SWELL = { { { 0.33f, 1.0f, 0.0f }, { 0.2f, 0.843f, 2.4f }, { 0.133f, 0.714f, 4.8f }, { 0.08f, 0.6f, 0.9f }, { 0.167f, 1.186f, 3.3f }, { 0.053f, 0.5f, 5.7f } } };
         constexpr float BIG_WAVE_SHORTNESS = 1.6f; // Of its rise, a second
+        constexpr float BIG_WAVE_FROM = 8.0f; // How far out it begins, in lengths of its rise
+        constexpr float BIG_WAVE_RISES = 5.0f; // Until it's as high as it gets
 
         float wrapTurn(float turn)
         {
@@ -80,8 +84,9 @@ namespace engine
             mPlace = ComputeShader(shaders::WATER_BED_COMP);
             mStart = ComputeShader(shaders::WATER_START_COMP);
             mSoak = ComputeShader(shaders::WATER_WET_COMP);
+            mFollow = ComputeShader(shaders::WATER_DRIFT_COMP);
         }
-        const std::array<const ComputeShader*, 6> all = { &mCarry, &mFill, &mPush, &mPlace, &mStart, &mSoak };
+        const std::array<const ComputeShader*, 7> all = { &mCarry, &mFill, &mPush, &mPlace, &mStart, &mSoak, &mFollow };
         return std::all_of(all.begin(), all.end(), [](const ComputeShader* pShader) { return pShader->isLoaded(); });
     }
 
@@ -93,11 +98,12 @@ namespace engine
             mCells = { ComputeBuffer(cells, sizeof(Cell)), ComputeBuffer(cells, sizeof(Cell)) };
             mBed = ComputeBuffer(cells, sizeof(float));
             mWet = ComputeBuffer(cells, sizeof(Vector2));
+            mDrift = { ComputeBuffer(cells, sizeof(Vector4)), ComputeBuffer(cells, sizeof(Vector4)) };
             mTold = ComputeBuffer(cells, IN_TOLD * sizeof(std::uint32_t));
             mSquares = ComputeBuffer(MOST_BLOCKS * (std::size_t)BLOCK * BLOCK, sizeof(float));
             mCorners = ComputeBuffer(MOST_BLOCKS, sizeof(int));
         }
-        const std::array<const ComputeBuffer*, 7> all = { mCells.data(), &mCells[1], &mBed, &mWet, &mTold, &mSquares, &mCorners };
+        const std::array<const ComputeBuffer*, 9> all = { mCells.data(), &mCells[1], mDrift.data(), &mDrift[1], &mBed, &mWet, &mTold, &mSquares, &mCorners };
         return std::all_of(all.begin(), all.end(), [](const ComputeBuffer* pBuffer) { return pBuffer->isLoaded(); });
     }
 
@@ -126,7 +132,7 @@ namespace engine
         for (std::size_t i = 0; i < cells; i++)
         {
             const float depth = std::max(-ground[i], 0.0f);
-            (*mpTold)[i * IN_TOLD] = toHalf(depth) | ((std::uint32_t)toHalf(depth > 0.0f ? 1.0f : 0.0f) << 16u);
+            (*mpTold)[i * IN_TOLD] = toHalf(depth) | (depth > 0.0f ? BYTE << 16u : 0u);
         }
         hear();
         return isStarted();
@@ -138,6 +144,9 @@ namespace engine
         mNewBlocks.clear();
         mNewCorners.clear();
         mPours.clear();
+        mFoamed.clear();
+        mIsDriftNew = true;
+        mTurn = 0.0f;
         mBigWave = {};
         mpTold.reset();
         mWetBlocks.clear();
@@ -231,6 +240,32 @@ namespace engine
         }
     }
 
+    void WaterSurface::foam(Vector2 place, float amount, float radius)
+    {
+        CORE_ASSERT(std::isfinite(place.x + place.y));
+        CORE_ASSERT(amount >= 0.0f && radius > 0.0f);
+        if (mFoamed.size() < MOST_POURS)
+        {
+            mFoamed.push_back({ place, std::max(radius, mCell), amount });
+        }
+    }
+
+    void WaterSurface::drift(float seconds)
+    {
+        CORE_ASSERT(seconds > 0.0f);
+        const float before = mTurn;
+        mTurn = std::fmod(mTurn + seconds / TURN, 1024.0f);
+        tell(mFollow);
+        mFollow.set("startsFirst", mIsDriftNew || std::floor(before) != std::floor(mTurn) ? 1 : 0);
+        mFollow.set("startsSecond", mIsDriftNew || std::floor(before + 0.5f) != std::floor(mTurn + 0.5f) ? 1 : 0);
+        mFollow.set("before", mDrift[mDriftNow]);
+        mFollow.set("drift", mDrift[1 - mDriftNow]);
+        mFollow.run((int)countCells());
+        mDriftNow = 1 - mDriftNow;
+        mIsDriftNew = false;
+        CORE_ASSERT(mDriftNow < mDrift.size());
+    }
+
     void WaterSurface::sendWave(float height)
     {
         CORE_ASSERT(height >= 0.0f);
@@ -238,7 +273,7 @@ namespace engine
         const float reach = 0.5f * mSettings.size * (std::abs(mSettings.way.x) + std::abs(mSettings.way.y));
         const float shortness = BIG_WAVE_SHORTNESS / speed;
         CORE_ASSERT(shortness > 0.0f);
-        mBigWave = { height, shortness, -reach - 4.0f / shortness, 0.0f };
+        mBigWave = { 0.0f, shortness, -reach - BIG_WAVE_FROM / shortness, height };
     }
 
     void WaterSurface::moveWaves(float seconds)
@@ -246,6 +281,10 @@ namespace engine
         CORE_ASSERT(seconds >= 0.0f);
         std::for_each(mWaves.begin(), mWaves.end(), [seconds](Vector4& wave) { wave.z = wrapTurn(wave.z + wave.w * seconds); });
         mBigWave.z += std::sqrt(GRAVITY * mSeaDepth) * seconds;
+        // It rises on its way in, as one that was just there would be seen to come from nowhere
+        const float reach = 0.5f * mSettings.size * (std::abs(mSettings.way.x) + std::abs(mSettings.way.y));
+        const float risen = std::clamp((mBigWave.z + reach) * mBigWave.y + BIG_WAVE_FROM, 0.0f, BIG_WAVE_RISES) / BIG_WAVE_RISES;
+        mBigWave.x = mBigWave.w * risen * risen * (3.0f - 2.0f * risen);
         mBigWave = mBigWave.z > mSettings.size * 8.0f ? Vector4{} : mBigWave;
         CORE_ASSERT(std::isfinite(mBigWave.z));
     }
@@ -286,11 +325,17 @@ namespace engine
         std::transform(mPours.begin(), mPours.end(), pours.begin(), [](const Pour& pour) { return Vector4{ pour.place.x, pour.place.y, pour.radius, pour.depth }; });
         mFill.set("pours", std::span<const Vector4>(pours));
         mFill.set("pourCount", (int)mPours.size());
+        std::array<Vector4, MOST_POURS> foams{};
+        std::transform(mFoamed.begin(), mFoamed.end(), foams.begin(), [](const Foamed& foamed) { return Vector4{ foamed.place.x, foamed.place.y, foamed.radius, foamed.amount }; });
+        mFill.set("foams", std::span<const Vector4>(foams));
+        mFill.set("foamCount", (int)mFoamed.size());
         mFill.set("drinks", mSettings.soaksIn ? DRINKS : 0.0f);
         mFill.set("rises", mSettings.soaksIn && mSettings.isSea ? RISES : 0.0f);
         turnCells(mFill);
         mPours.clear();
+        mFoamed.clear();
         mPush.set("roughness", ROUGHNESS);
+        mPush.set("foams", mSettings.foam);
         turnCells(mPush);
         moveWaves(seconds);
         CORE_ASSERT(mPours.empty());
@@ -316,6 +361,7 @@ namespace engine
             tell(mSoak);
             mSoak.set("told", mTold);
             mSoak.run((int)countCells());
+            drift(whole);
         }
         const CostPart hearing("Read back", CostPart::Of::PROCESSOR);
         // Into another one when the last is kept for going back to
@@ -386,7 +432,8 @@ namespace engine
         const std::uint32_t first = (*mpTold)[at];
         const std::uint32_t second = (*mpTold)[at + 1];
         CORE_ASSERT(at + 1 < mpTold->size());
-        return { fromHalf(first & LOW_HALF), fromHalf(first >> 16u), { fromHalf(second & LOW_HALF), fromHalf(second >> 16u) } };
+        const auto part = [first](std::uint32_t from) { return (float)((first >> from) & BYTE) / 255.0f; };
+        return { fromHalf(first & LOW_HALF), part(16u), { fromHalf(second & LOW_HALF), fromHalf(second >> 16u) }, part(24u) };
     }
 
     WaterSurface::Spot WaterSurface::readAt(Vector2 place) const
@@ -405,6 +452,7 @@ namespace engine
             spot.depth += corner.depth * share;
             spot.damp += corner.damp * share;
             spot.flow += corner.flow * share;
+            spot.foam += corner.foam * share;
         }
         return spot;
     }
@@ -423,12 +471,13 @@ namespace engine
         for (std::size_t i = 0; i < cells.size(); i++)
         {
             const Spot here = read((int)i % mAcross, (int)i / mAcross);
-            cells[i] = { here.depth, here.flow.x, here.flow.y, 0.0f };
+            cells[i] = { here.depth, here.flow.x, here.flow.y, here.foam };
             wet[i] = { here.damp, std::min(here.depth / FILM, 1.0f) };
         }
         mCells[mNow].set(std::span<const Cell>(cells));
         mWet.set(std::span<const Vector2>(wet));
         mIsLate = true;
+        mIsDriftNew = true;
         hear();
         CORE_ASSERT(mpTold != nullptr);
     }

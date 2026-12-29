@@ -1469,17 +1469,18 @@ Where a ground is painted with sand and has `looseSand` on, as a **Beach** has f
 An object with a **Water** component is a sea or a pond that flows over the ground as it's played. Its waves run up the beach and back down, go round rocks, fill what's been dug and run out again where there's a way. Put the object in the middle of the water and as high as it is when it's still, and turn it the way the waves should go.
 
 - **Size** is how far it flows, 48 metres from one side to the other unless changed. A sea is drawn on past that, out to the horizon. **Detail** is how far apart the places it's worked out at are, 6 cm to begin with.
-- **Wave Height** and **Wave Period** are for the usual waves. Now and then a far larger one comes in, as **Big Wave Height** and **Big Wave Every** say, or whenever something tells the water to `sendWave`. `pour` puts a bucket of it anywhere. Both work with a [link](#links) or in code.
+- **Wave Height** and **Wave Period** are for the usual waves. Now and then a far larger one comes in, as **Big Wave Height** and **Big Wave Every** say, or whenever something tells the water to `sendWave`. `pour` puts a bucket of it anywhere. `splash` makes one as if something had hit it there. All three work with a [link](#links) or in code.
 - Without **Sea**, its sides are walls, for ponds and pools. **Soaks In** has dry ground drink it, and holes dug lower than a sea fill from beneath.
 - [Sand that moves](#sand-that-moves) gets dark and shines where water was, slides until it's far flatter while it's under water, and is carried along where it was dug up or pushed. None of it is lost on the way.
 - What's under it is seen bent, and dimmer and bluer the deeper it is, as **Color** and **Clearness** say. The sky, and whatever stands around it, is mirrored on top, and light plays over the bottom in bright lines. **Ripples** is how steep the small waves that do all that are: none on a pond without wind, and more in a gale.
+- It foams where waves break and where it runs round something, and the foam goes along with the water, comes apart into threads and single bubbles, and is left on the sand for a moment. Breaking waves throw up drops, and so does every Body or Character that hits the water fast enough: a boulder that falls in sends up a ring of them. **Foam** is how readily all of it happens, or 0 for never.
 - What was in it stays dark and shiny up to where the water reached, also when it's lifted out and turned, and dries within a minute. Shapes and models do so by themselves. A component of your own can do something else then, such as put a torch out: `onSoak` tells it how high the water is.
-- In code, `getDepth`, `getSurface` and `getFlow` say how deep it is at a place, how high its surface is and where it goes. They're a few frames late.
-- Rewinding puts it back, to one of the moments it keeps every half second: the last 20 seconds or so at the size it begins with, and fewer when it's larger.
-- It needs a graphics card that can run [compute shaders](#compute-shaders). Without one, and in the editor while nothing plays, it's a flat sheet. On a laptop with an RTX 3060 it takes the graphics card a bit over 3 ms a frame and the processor about 1 ms, and one or two more while a big wave carries sand.
-- At low quality, on phones, on the web and with both of a headset's eyes drawn at once, it's only see-through: nothing is bent, and only the sky's colours are in it.
+- In code, `getDepth`, `getSurface`, `getFlow` and `getFoam` say how deep it is at a place, how high its surface is, where it goes and how much of it is foam. They're a few frames late.
+- Rewinding puts it back, to one of the moments it keeps every half second: the last 20 seconds or so at the size it begins with, and fewer when it's larger. Drops in the air aren't kept.
+- It needs a graphics card that can run [compute shaders](#compute-shaders). Without one, and in the editor while nothing plays, it's a flat sheet. On a laptop with an RTX 3060 it takes the graphics card a bit over 4 ms a frame and the processor about 1 ms. While a big wave carries sand, all of the game's work there goes from about 5 ms a frame to as much as 16.
+- At low quality, on phones, on the web and with both of a headset's eyes drawn at once, it's only see-through: nothing is bent, and only the sky's colours are in it. It still foams wherever it moves.
 
-Things don't float on it yet, and there's no foam and nothing to see from under water.
+Things don't float on it yet, and there's nothing to see from under water.
 
 ### Trying things out on a stage
 

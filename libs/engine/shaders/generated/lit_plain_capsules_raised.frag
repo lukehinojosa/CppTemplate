@@ -1,4 +1,4 @@
-// Made from lit_plain_capsules_raised.frag.hlsl by tools/build_shaders.py; edit that file instead. 06cfddb23a68baf6
+// Made from lit_plain_capsules_raised.frag.hlsl by tools/build_shaders.py; edit that file instead. cd620f5ddbaa3c26
 #if defined(GL_EXT_control_flow_attributes)
 #extension GL_EXT_control_flow_attributes : require
 #define SPIRV_CROSS_FLATTEN [[flatten]]

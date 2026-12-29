@@ -18,6 +18,7 @@
 #include <engine/SandMap.h>
 #include <engine/Storage.h>
 #include <engine/View.h>
+#include <engine/WaterDrops.h>
 #include <engine/WaterLight.h>
 #include <engine/WaterSurface.h>
 
@@ -440,6 +441,71 @@ namespace
         check(off < 0.15f, "light under water adds up to what came in, to " + std::to_string(off));
     }
 
+    // Where foam is on the average, as x, and how much there is, as y
+    engine::Vector2 weighFoam(engine::WaterSurface& water)
+    {
+        std::vector<engine::WaterSurface::Cell> cells((std::size_t)(POOL * POOL));
+        check(water.readAll(cells), "foam can be read back");
+        engine::Vector2 sum{};
+        for (std::size_t i = 0; i < cells.size(); i++)
+        {
+            sum.x += cells[i].foam * water.findPlace((int)i % POOL, 0).x;
+            sum.y += cells[i].foam;
+        }
+        CORE_ASSERT(sum.y >= 0.0f);
+        return { sum.y > 0.0f ? sum.x / sum.y : 0.0f, sum.y };
+    }
+
+    // Drops that something threw up come down again, and are gone
+    void checkDrops(engine::WaterSurface& water)
+    {
+        engine::WaterDrops drops;
+        drops.update(water, 1.0f, engine::WaterSurface::STEP);
+        check(drops.countAll() == 0, "still water throws up no drops");
+        drops.splash({ .place = { 0.0f, 0.1f, 0.0f }, .radius = 0.2f, .speed = { 0.0f, -3.0f, 0.0f }, .drops = 500.0f });
+        drops.update(water, 1.0f, engine::WaterSurface::STEP);
+        const std::size_t thrown = drops.countAll();
+        for (int i = 0; i < 400; i++)
+        {
+            drops.update(water, 0.0f, 0.02f);
+        }
+        const std::size_t left = drops.countAll();
+        CORE_ASSERT(left <= thrown);
+        check(thrown == 500 && left == 0, "drops fly up and land, " + std::to_string(thrown) + " of them, with " + std::to_string(left) + " left");
+    }
+
+    void checkFoam()
+    {
+        engine::WaterSurface water;
+        const std::vector<float> ground((std::size_t)POOL * POOL, -0.2f);
+        if (!water.start({ .size = 8.0f, .detail = 0.0625f, .isSea = false, .waveHeight = 0.0f, .soaksIn = false }, ground))
+        {
+            check(false, "a pool starts");
+            return;
+        }
+        const auto flowOn = [&water](int steps) {
+            for (int i = 0; i < steps; i++)
+            {
+                water.update(engine::WaterSurface::STEP);
+            }
+        };
+        flowOn(60);
+        check(weighFoam(water).y <= 0.0f, "still water doesn't foam");
+        checkDrops(water);
+        engine::WaterSettings settings = water.getSettings();
+        settings.foam = 0.0f; // So there's only what's put there
+        water.suit(settings);
+        water.foam({ 0.0f, 0.0f }, 1.0f, 0.5f);
+        flowOn(2);
+        const engine::Vector2 before = weighFoam(water);
+        water.pour({ -3.0f, 0.0f }, 2.0f, 0.8f);
+        flowOn(180);
+        const engine::Vector2 after = weighFoam(water);
+        CORE_ASSERT(before.y > 0.0f);
+        check(std::abs(before.x) < 0.05f && after.x > 0.1f, "foam goes along with the water, " + std::to_string(after.x - before.x) + " m");
+        check(after.y > 0.0f && after.y < before.y, "and there's less of it as time goes on, " + std::to_string(after.y) + " of " + std::to_string(before.y));
+    }
+
     void checkWater()
     {
         const engine::WaterSettings settings = { .size = 8.0f, .detail = 0.0625f, .isSea = true, .way = { 1.0f, 0.0f }, .waveHeight = 0.3f, .wavePeriod = 1.5f, .soaksIn = false };
@@ -504,6 +570,7 @@ int main(int count, char** ppArguments)
     if (engine::graphics::hasCompute())
     {
         checkWater();
+        checkFoam();
         checkWaterLight();
     }
     if (hasRays)

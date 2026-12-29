@@ -4,7 +4,7 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 ## Next
 
-Foam, bubbles and splashes on moving water.
+Things in moving water: they float, make waves and wade through it, and are heard.
 
 ## Left for later
 
@@ -12,7 +12,8 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 
 **1. Water and land**
 - [ ] Paths and rivers along a curve that can be moved afterwards
-- [ ] Things that float, and being under water
+- [ ] Being under water, and coming up out of it
+- [ ] A big wave that carries sand takes the processor up to 10 ms more a frame on the laptop: carrying it, letting it slide, and drawing its shapes and shadows anew
 - [ ] Light that water throws up onto walls and hulls, and rays that meet the water in other mirrors
 - [ ] Moving water without compute shaders is a flat sheet, so in browsers too
 - [ ] More than one Water at once: only the first one wets the same Ground, and only the first one's light plays on what's under it

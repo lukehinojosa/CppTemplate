@@ -23,6 +23,7 @@ namespace engine
         float waveHeight = 0.25f; // Metres
         float wavePeriod = 7.0f; // Seconds between them
         bool soaksIn = true; // Dry ground drinks it, and holes below the level fill from beneath
+        float foam = 1.0f; // How readily it foams where it runs into itself, or 0 for never
     };
 
     // Water that flows over ground of any shape, which can change under it. The graphics card works it out, one height for each
@@ -65,6 +66,8 @@ namespace engine
 
         // Water onto a place, or away from it when it's less than none
         void pour(Vector2 place, float cubicMetres, float radius = 0.4f);
+        // Has a spot foam that much, which is 1 for all of it
+        void foam(Vector2 place, float amount, float radius);
         // One large wave, which comes in from past the edge. Only in a sea.
         void sendWave(float height);
         // Once a frame while it flows, before it's drawn
@@ -76,6 +79,7 @@ namespace engine
             float depth = 0.0f; // Metres
             float damp = 0.0f; // From 0 to 1, of the ground
             Vector2 flow{}; // Metres a second
+            float foam = 0.0f; // How much of it is covered, from 0 to 1
         };
         // Another number each time there's news
         int getNews() const { return mNews; }
@@ -102,6 +106,11 @@ namespace engine
         const ComputeBuffer& getCells() const { return mCells[mNow]; }
         const ComputeBuffer& getBed() const { return mBed; }
         const ComputeBuffer& getWet() const { return mWet; }
+        // How far the water at each cell has come since two moments. They take turns to start over, and this is how often they
+        // have, the second one half a turn after the first.
+        const ComputeBuffer& getDrift() const { return mDrift[mDriftNow]; }
+        float getTurn() const { return mTurn; }
+        static constexpr float TURN = 2.0f; // Seconds
         // At once, which holds up the game. For tests: how deep it is, and its speeds through the sides towards +x and +z.
         struct Cell
         {
@@ -126,6 +135,13 @@ namespace engine
             float depth = 0.0f; // In its middle
         };
 
+        struct Foamed
+        {
+            Vector2 place{};
+            float radius = 0.4f;
+            float amount = 1.0f;
+        };
+
         [[nodiscard]] bool load();
         [[nodiscard]] bool makeRoom(std::size_t cells);
         void arrangeWaves();
@@ -134,6 +150,7 @@ namespace engine
         void sendGround();
         void step(float seconds);
         void moveWaves(float seconds);
+        void drift(float seconds);
         // Runs one that makes the cells anew from what they are
         void turnCells(ComputeShader& shader);
         void hear();
@@ -148,16 +165,22 @@ namespace engine
         ComputeShader mPlace;
         ComputeShader mStart;
         ComputeShader mSoak;
+        ComputeShader mFollow;
         std::array<ComputeBuffer, 2> mCells;
         std::size_t mNow = 0;
         ComputeBuffer mBed;
         ComputeBuffer mWet;
+        std::array<ComputeBuffer, 2> mDrift;
+        std::size_t mDriftNow = 0;
+        float mTurn = 0.0f;
+        bool mIsDriftNew = true;
         ComputeBuffer mTold;
         ComputeBuffer mSquares;
         ComputeBuffer mCorners;
         std::vector<Block> mNewBlocks;
         std::vector<int> mNewCorners;
         std::vector<Pour> mPours;
+        std::vector<Foamed> mFoamed;
         std::array<Vector4, WAVES> mWaves{};
         Vector4 mBigWave{};
         float mSeaDepth = 2.0f;

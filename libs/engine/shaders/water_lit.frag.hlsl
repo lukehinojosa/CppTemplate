@@ -3,6 +3,9 @@
 #define IS_WATER
 #include "lit_surface.hlsli"
 #include "rooms.hlsli"
+#include "water_foam.hlsli"
+#include "water_foam_look.hlsli"
+#include "water_sun.hlsli"
 #ifdef HAS_RAYS
 #include "chance.hlsli"
 #include "rays.hlsli"
@@ -21,13 +24,13 @@ struct Input
     float4 place : TEXCOORD0; // And how deep it is there
     float3 normal : TEXCOORD1;
     float4 look : TEXCOORD2; // How little foam there is, then which way it flows
+    float4 drift : TEXCOORD3; // How far its water has come, since two moments
     float4 clipPosition : SV_Position;
 };
 
 static const float MIRRORS = 0.02; // How much it reflects straight down
 static const float SMOOTHEST = 0.0025; // Even where there are no waves
 static const float ROUGHEST = 0.35; // Far off, where all waves are smaller than a pixel
-static const float TURNS = 1.5; // Seconds that small waves are carried along for before they start over
 static const float MOST_FLOW = 4.0; // Metres a second, the same as in water_corner.hlsli
 static const float EASES_OVER = 3.0; // Times as far as something is bent, towards the picture's edges
 static const int STEPS_DOWN = 8;
@@ -131,36 +134,13 @@ float4 readRipplesAt(float2 place)
 }
 
 // They're carried along by the water, for a moment at a time as they would be pulled out of shape
-float4 readRipples(float2 place, float2 flow)
+float4 readRipples(float2 place, float4 drift)
 {
-    const float turn = ripplesSeconds / TURNS;
-    const float first = frac(turn);
-    const float second = frac(turn + 0.5);
-    const float share = abs(first * 2.0 - 1.0);
-    const float4 one = readRipplesAt(place - flow * ((first - 0.5) * TURNS) + floor(turn) * float2(0.73, 1.31));
-    const float4 other = readRipplesAt(place - flow * ((second - 0.5) * TURNS) + floor(turn + 0.5) * float2(0.73, 1.31) + float2(1.1, 0.4));
-    return lerp(one, other, share);
-}
-
-// The sun's light that gets here
-float findSunLit(float3 position, float3 normal, float3 sunDir, float2 pixel, float depth)
-{
-    float lit = 1.0;
-#ifdef READS_PAGES
-    if (pageLast >= 0)
-    {
-        lit -= sunShadowFromPages(position, normal, sunDir, pixel);
-    }
-    else
-#endif
-    {
-        lit -= sunShadow(mul(float4(position, 1.0), lightViewProj), normal, sunDir, pixel);
-    }
-    if (softShadows != 0)
-    {
-        lit = smoothInQuad(lit, pixel, depth);
-    }
-    return lit * getCloudShade(position);
+    const float share = abs(frac(waterTurn) * 2.0 - 1.0);
+    const float2 first = place - drift.xy + floor(waterTurn) * float2(0.73, 1.31);
+    const float2 second = place - drift.zw + floor(waterTurn + 0.5) * float2(0.73, 1.31) + float2(1.1, 0.4);
+    // Fainter where they're pulled long, or they'd be ribs
+    return readRipplesAt(first) * ((1.0 - share) * (0.2 + 0.8 * findCalm(place, first))) + readRipplesAt(second) * (share * (0.2 + 0.8 * findCalm(place, second)));
 }
 
 float3 findMirrored(Surface surface, float3 upward, Here here, float away)
@@ -229,7 +209,7 @@ float4 main(Input input) : SV_Target0
     // The smallest waves need some water to be in, and quick water has more of them
     const float2 flow = (input.look.yz * 2.0 - 1.0) * MOST_FLOW;
     const float steep = ripplesSteep * saturate((input.place.w - 0.005) / 0.06) * (1.0 + saturate(length(flow) * 0.5));
-    const float4 ripples = readRipples(position.xz, flow);
+    const float4 ripples = readRipples(position.xz, input.drift);
     const float2 slope = -given.xz / max(given.y, 0.1) + ripples.xy * steep;
     const float2 rough = max(ripples.zw - ripples.xy * ripples.xy, 0.0) * (steep * steep);
     float3 normal = normalize(float3(-slope.x, 1.0, -slope.y));
@@ -280,20 +260,34 @@ float4 main(Input input) : SV_Target0
     const float2 apart = pixel - here.pixel;
     const float2 left = float2(apart.x < 0.0 ? here.pixel.x - sceneEnds.x : sceneEnds.z - here.pixel.x, apart.y < 0.0 ? here.pixel.y - sceneEnds.y : sceneEnds.w - here.pixel.y);
     pixel = here.pixel + apart * saturate(left / max(abs(apart) * EASES_OVER, 0.001));
-    const float3 through = isMirror ? 0.0 : exp(-lookTakes * inWater);
 
     const float grazing = pow(1.0 - surface.facingEye, 5.0 * exp(-1.9 * spread)) / (1.0 + 13.5 * spread * sqrt(spread));
     const float mirrors = isMirror ? 1.0 : MIRRORS + (1.0 - MIRRORS) * grazing;
     const float3 sunDir = normalize(sunDirection);
     const float sunLit = any(sunColor > 0.0) ? findSunLit(position, upward, sunDir, input.clipPosition.xy, here.ahead) : 0.0;
-    const float3 own = waterColor * (getAround(float3(0.0, 1.0, 0.0)) * 0.9 + sunColor * (sunLit * saturate(sunDir.y) * 0.5));
+    // Water with foam on it is full of small bubbles too, which throw light back
+    const float amount = 1.0 - input.look.x > 0.012 ? (1.0 - input.look.x) * 1.15 : 0.0;
+    Foam foam = (Foam)0;
+    float3 foamLight = 0.0;
+    if (amount > 0.0)
+    {
+        foam = findFoam(texture3, texture3Sampler, position.xz, input.drift, waterTurn, amount);
+        const float3 facing = normalize(normalize(given + float3(foam.slope.x, 0.0, foam.slope.y) * 0.6) * (isUnder ? -1.0 : 1.0));
+        const float wrapped = saturate((dot(facing, sunDir) + 0.15) / 1.15);
+        foamLight = (getAround(facing) * lerp(0.55, 1.0, foam.thick) + sunColor * (sunLit * wrapped)) * lerp(0.42, 0.72, foam.thick);
+    }
+    const float milky = saturate(amount) * 0.45;
+    const float3 bodyColor = lerp(waterColor, float3(0.36, 0.44, 0.42), milky);
+    const float3 through = isMirror ? 0.0 : exp(-(lookTakes + amount * 2.5) * inWater);
+    const float3 own = bodyColor * (getAround(float3(0.0, 1.0, 0.0)) * 0.9 + sunColor * (sunLit * saturate(sunDir.y) * 0.5));
 
     float3 light = own * (1.0 - through) * (1.0 - mirrors);
     light += isUnder ? own * mirrors : findMirrored(surface, upward, here, away) * mirrors;
     light += sunLit * shine(surface, sunDir, sunColor, 0.0) + findLamps(surface, input.clipPosition.xy);
+    light = lerp(light, foamLight, foam.cover);
 
     // What's under it already has the air in front of it
-    const float3 shows = (1.0 - mirrors) * through;
+    const float3 shows = (1.0 - mirrors) * through * (1.0 - foam.cover);
     const float3 hides = max(1.0 - shows, 0.001);
     light = addAir(light / hides * exposure, viewPos, position);
     light = addMist(isUnbounded != 0 ? light : fitBrightness(light), viewPos, position);

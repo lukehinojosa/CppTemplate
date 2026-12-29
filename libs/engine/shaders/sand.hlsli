@@ -9,6 +9,7 @@ struct SandLook
     float3 color; // Next to that of dry sand
     float3 slope;
     float roughness;
+    float foam; // How much of it is under what waves left
 };
 
 float pickSand(int2 cell, uint seed)
@@ -98,12 +99,14 @@ SandLook findSandLook(float3 position, float3 across, float3 down, float3 flatNo
     const float pixel = max(min(length(across), length(down)), longer * 0.3);
     // Red is how much it was moved, green how damp it is, and blue how much of a film of water lies on it
     float3 state = 0.0;
+    float foam = 0.0;
     const float2 near = place - paintSand[0].xy;
     if (paintSand[1].x > 0.0)
     {
         const float2 off = abs(near - paintSand[0].zw);
         const float isIn = 1.0 - smoothstep(0.85, 1.0, max(off.x, off.y) / paintSand[1].y);
         state = texture5.SampleLevel(texture5Sampler, near * paintSand[1].x, 0.0).rgb * isIn;
+        foam = texture5.SampleLevel(texture5Sampler, near * paintSand[1].x, 0.0).a * isIn;
     }
     const float moved = smoothstep(0.05, 0.6, state.r);
 
@@ -170,5 +173,16 @@ SandLook findSandLook(float3 position, float3 across, float3 down, float3 flatNo
     look.color *= lerp(1.0, 0.88, state.b);
     look.roughness = lerp(look.roughness, 0.12, state.b); // Which fills in between the grains
     look.slope = float3(slope.x, 0.0, slope.y) * (1.0 - 0.8 * state.b);
+    // The last foam lies in threads and single bubbles, and sinks away
+    look.foam = 0.0;
+    if (foam > 0.02)
+    {
+        const float3 large = findSandLumps(place * 14.0, 47u);
+        const float3 small = findSandLumps(place * 41.0 + large.xy * 0.3, 53u);
+        const float thread = abs(large.z + small.z * 0.45);
+        look.foam = smoothstep(thread - 0.05, thread + 0.2 + pixel * 20.0, foam * 0.9) * saturate(foam * 5.0) * 0.8;
+        look.slope *= 1.0 - look.foam * 0.6;
+        look.roughness = lerp(look.roughness, 0.5, look.foam);
+    }
     return look;
 }

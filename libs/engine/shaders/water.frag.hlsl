@@ -10,19 +10,25 @@ cbuffer Uniforms : register(b0, space3)
     float3 waterColor;
     int isOnlyNearness; // Nothing is seen of it yet
     float3 skyAbove;
-    float valuePad2;
+    float waterTurn; // How often what drifts along has started over
     float3 skyLevel;
     float valuePad3;
 #include "fog_values.hlsli"
 };
 #include "colors.hlsli"
 #include "fog.hlsli"
+#include "water_foam.hlsli"
+#include "water_foam_look.hlsli"
+
+Texture2D texture0 : register(t0, space2);
+SamplerState texture0Sampler : register(s0, space2);
 
 struct Input
 {
     float4 place : TEXCOORD0;
     float3 normal : TEXCOORD1;
-    float4 look : TEXCOORD2;
+    float4 look : TEXCOORD2; // How little foam there is, then which way it flows
+    float4 drift : TEXCOORD3;
 };
 
 static const float MIRRORS = 0.02; // How much it reflects straight down
@@ -49,11 +55,19 @@ float4 main(Input input) : SV_Target0
     const float through = exp(-max(input.place.w, 0.0) / (clearness * down));
     const float3 own = waterColor * (skyAbove * 0.7 + sunColor * saturate(sunDirection.y) * 0.35);
 
-    const float shows = (1.0 - mirrored) * through; // Of what's under it
+    const float amount = 1.0 - input.look.x > 0.012 ? (1.0 - input.look.x) * 1.15 : 0.0;
+    Foam foam = (Foam)0;
+    if (amount > 0.0)
+    {
+        foam = findFoam(texture0, texture0Sampler, input.place.xz, input.drift, waterTurn, amount);
+    }
+    const float3 foamLight = (skyAbove * 0.8 + sunColor * saturate(sunDirection.y * 0.8 + 0.2)) * lerp(0.42, 0.72, foam.thick);
+    const float shows = (1.0 - mirrored) * through * (1.0 - foam.cover); // Of what's under it
     // None at all where it thins out, so that no edge can be seen
     const float edge = saturate(input.place.w / 0.004);
     float3 light = (own * (1.0 - mirrored) * (1.0 - through) + sky * mirrored) / max(1.0 - shows, 0.001);
-    light = addAir((light + glint) * exposure, viewPos, input.place.xyz);
+    light = lerp(light + glint, foamLight / max(1.0 - shows, 0.001), foam.cover);
+    light = addAir(light * exposure, viewPos, input.place.xyz);
     light = addFog(isUnbounded != 0 ? light : fitBrightness(light), viewPos, input.place.xyz);
     return float4(toScreen(light), (1.0 - shows) * edge);
 }

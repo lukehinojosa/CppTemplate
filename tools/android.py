@@ -266,9 +266,15 @@ def debug_key(env):
     keystore = Path.home() / ".android" / "debug.keystore"
     if not keystore.exists():
         keystore.parent.mkdir(parents=True, exist_ok=True)
+        # Apps are signed side by side, so none may see it half written
+        making = keystore.with_name(f"making_{os.getpid()}.keystore")
         keytool = Path(env["JAVA_HOME"]) / "bin" / f"keytool{EXE}"
-        run(keytool, "-genkeypair", "-keystore", keystore, "-storepass", "android", "-alias", "androiddebugkey", "-keypass", "android",
+        run(keytool, "-genkeypair", "-keystore", making, "-storepass", "android", "-alias", "androiddebugkey", "-keypass", "android",
             "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000", "-dname", "CN=Android Debug,O=Android,C=US", env=env)
+        if keystore.exists(): # Another was quicker, and all are to have the same
+            making.unlink()
+        else:
+            making.replace(keystore)
     return keystore
 
 

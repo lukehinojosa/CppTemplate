@@ -6,7 +6,7 @@
     float4 distancePlace; // From its pixels to places in the picture of how far off things are
     float2 distanceScale; // From what that stores to metres, or 0 without one
     float ripplesSteep;
-    float ripplesSeconds;
+    float waterTurn; // How often what drifts along has started over
     float3 waterColor;
     float lookPad1;
     float3 lookTakes; // How much of each colour a metre of it takes

@@ -4,10 +4,11 @@ struct WaterCell
     float depth;
     float u; // Through its side towards +x, in metres a second
     float w; // And towards +z
-    float foam;
+    float foam; // How much of it is covered, and more where it lies thick
 };
 
 static const float GRAVITY = 9.81;
+static const float MOST_FOAM = 1.15;
 
 // How high the sea's waves are above its level, in metres from the grid's middle
 float findSwell(float2 place)

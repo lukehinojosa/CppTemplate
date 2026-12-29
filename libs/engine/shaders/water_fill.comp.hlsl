@@ -3,10 +3,11 @@ cbuffer Settings : register(b0, space2)
 {
 #include "water_values.hlsli"
     float4 pours[8]; // Where from the middle, how wide, and how much deeper it gets there, all in metres
+    float4 foams[8]; // Where from the middle, how wide, and how much foam there is afterwards
     int pourCount;
     float drinks; // Metres a second that dry sand takes, or 0 where none is
     float rises; // Metres a second that holes below the level fill from beneath
-    float spare;
+    int foamCount;
 };
 #include "water.hlsli"
 
@@ -68,6 +69,11 @@ void main(uint3 id : SV_DispatchThreadID)
         const float2 off = (place - pours[i].xy) / pours[i].z;
         const float near = saturate(1.0 - dot(off, off));
         here.depth = max(here.depth + pours[i].w * near * near, 0.0);
+    }
+    for (int j = 0; j < foamCount; j++)
+    {
+        const float2 off = (place - foams[j].xy) / foams[j].z;
+        here.foam = here.depth > DRY ? max(here.foam, foams[j].w * saturate(1.3 - 1.3 * dot(off, off))) : here.foam;
     }
     here.depth = drinks > 0.0 || rises > 0.0 ? soak(here.depth, bed[id.x], wet[id.x].x) : here.depth;
     next[id.x] = here;

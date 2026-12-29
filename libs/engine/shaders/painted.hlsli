@@ -75,6 +75,7 @@ float3 paintGround(LitVertex input)
     float3 slopes[PAINT_LAYERS];
     float3 tints[PAINT_LAYERS]; // How rough each is comes from its layer, but for sand
     float sandRoughness = paintLayers[PAINT_SAND].a;
+    float foam = 0.0;
     float highest = 0.0;
     int i;
     for (i = 0; i < PAINT_LAYERS; i++)
@@ -97,12 +98,14 @@ float3 paintGround(LitVertex input)
                 tints[i] = sand.color;
                 slopes[i] += sand.slope;
                 sandRoughness = sand.roughness;
+                foam = sand.foam;
             }
             highest = max(highest, looks[i].a + shares[i] * 1.6);
         }
     }
     float3 color = 0.0;
     float3 slope = 0.0;
+    looks[PAINT_SAND].b *= 1.0 - foam;
     float2 rest = 0.0; // How rough, and how high
     float total = 0.0;
     for (i = 0; i < PAINT_LAYERS; i++)
@@ -112,6 +115,7 @@ float3 paintGround(LitVertex input)
         slope += slopes[i] * share;
         rest += float2(i == PAINT_SAND ? sandRoughness : paintLayers[i].a, looks[i].a) * share;
         total += share;
+        color += i == PAINT_SAND ? foam * 0.66 * share : 0.0;
     }
     total = max(total, 1e-4);
     paintedGrown = saturate(input.color.a);

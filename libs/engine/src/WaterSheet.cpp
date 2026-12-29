@@ -34,8 +34,9 @@ namespace engine
             float depth = 0.0f;
             Vector3 normal{ 0.0f, 1.0f, 0.0f };
             Color look = WHITE;
+            Vector4 drift{};
         };
-        static_assert(sizeof(Corner) == 32);
+        static_assert(sizeof(Corner) == 48);
 
         constexpr int FLAT_ACROSS = 33; // Corners of the flat sheet, each way
         constexpr float DEEPEST = 20.0f; // Metres, for the sea past the edges
@@ -43,6 +44,7 @@ namespace engine
         constexpr int COPY_SLOT = 0;
         constexpr int DISTANCES_SLOT = 1;
         constexpr int RIPPLES_SLOT = 2;
+        constexpr int FOAM_SLOT = 3;
 
         void bindPicture(int slot, unsigned int id)
         {
@@ -100,7 +102,8 @@ namespace engine
         rlSetVertexAttribute(0, 4, RL_FLOAT, false, SIZE, from);
         rlSetVertexAttribute(2, 3, RL_FLOAT, false, SIZE, from + (int)offsetof(Corner, normal));
         rlSetVertexAttribute(3, 4, RL_UNSIGNED_BYTE, true, SIZE, from + (int)offsetof(Corner, look));
-        for (const unsigned int input : { 0u, 2u, 3u })
+        rlSetVertexAttribute(1, 4, RL_FLOAT, false, SIZE, from + (int)offsetof(Corner, drift));
+        for (const unsigned int input : { 0u, 1u, 2u, 3u })
         {
             rlEnableVertexAttribute(input);
         }
@@ -193,7 +196,7 @@ namespace engine
     bool WaterSheet::prepare(const WaterSurface& water)
     {
         CORE_ASSERT(water.isStarted());
-        if (!load() || !fit(water.getAcross()))
+        if (!load() || !fit(water.getAcross()) || !mFoam.prepare())
         {
             return false;
         }
@@ -210,6 +213,7 @@ namespace engine
         mShape.set("squares", mAcrossSquares);
         mShape.set("deepest", DEEPEST);
         mShape.set("shown", mShown);
+        mShape.set("drift", water.getDrift());
         mShape.set("corners", mCorners);
         mShape.run((int)mCorners.getCount());
         if (water.getSettings().isSea)
@@ -277,6 +281,8 @@ namespace engine
         mDraw.set("isUnbounded", view.isUnbounded ? 1 : 0);
         mDraw.set("sunDirection", length(lighting.sun.direction) > 0.0f ? normalize(lighting.sun.direction) : Vector3{ 0.0f, 1.0f, 0.0f });
         mDraw.set("sunColor", toLight(lighting.sun.color, lighting.sun.intensity));
+        mDraw.set("waterTurn", mTurn);
+        mDraw.set("texture0", COPY_SLOT);
         mDraw.set("clearness", std::max(look.clearness, 0.01f));
         mDraw.set("waterColor", toLight(look.color));
         mDraw.set("skyAbove", lighting.surroundings.above * lighting.ambient);
@@ -302,12 +308,13 @@ namespace engine
         shader.set("sceneEnds", Vector4{ view.area.x + 0.5f, low + 0.5f, view.area.x + view.area.width - 0.5f, low + view.area.height - 0.5f });
         tellDistances(view, lighting);
         shader.set("ripplesSteep", look.ripples);
-        shader.set("ripplesSeconds", mLight.getSeconds());
+        shader.set("waterTurn", mTurn);
         shader.set("waterColor", toLight(look.color));
         shader.set("lookTakes", findTakes(look));
         shader.set("texture0", COPY_SLOT);
         shader.set("texture1", DISTANCES_SLOT);
         shader.set("texture2", RIPPLES_SLOT);
+        shader.set("texture3", FOAM_SLOT);
     }
 
     void WaterSheet::tellDistances(const View& view, const Lighting& lighting)
@@ -337,8 +344,13 @@ namespace engine
         {
             bindPicture(COPY_SLOT, mCopy.getPicture().id);
             bindPicture(RIPPLES_SLOT, mLight.getRipples().id);
+            mFoam.isReady() ? bindPicture(FOAM_SLOT, mFoam.getHandle().id) : void();
             mDistances != 0 ? bindPicture(DISTANCES_SLOT, mDistances) : void();
             rlActiveTextureSlot(0);
+        }
+        else if (mFoam.isReady())
+        {
+            bindPicture(COPY_SLOT, mFoam.getHandle().id);
         }
         const ::Shader raylib = toRaylib(&shader);
         rlEnableShader(raylib.id); // Last, as the lines above turn off whichever is on
@@ -350,9 +362,9 @@ namespace engine
     {
         rlDisableVertexArray();
         rlDisableShader();
-        for (const int slot : { COPY_SLOT, DISTANCES_SLOT, RIPPLES_SLOT })
+        for (const int slot : { COPY_SLOT, DISTANCES_SLOT, RIPPLES_SLOT, FOAM_SLOT })
         {
-            mIsFull ? bindPicture(slot, 0) : void();
+            mIsFull || slot == COPY_SLOT ? bindPicture(slot, 0) : void();
         }
         rlActiveTextureSlot(0);
         setBothSides(false);
@@ -375,6 +387,7 @@ namespace engine
         {
             return;
         }
+        mTurn = water.getTurn();
         begin(view, look, lighting);
         // How near it is comes first, so that the far side of a wave is never drawn over the near one
         for (const bool isOnlyNearness : { true, false })
@@ -439,6 +452,7 @@ namespace engine
             mFlat = connect(mFlatCorners, 0, mFlatIndices);
             mFlatSize = reach;
         }
+        mTurn = mLight.getSeconds() / WaterSurface::TURN;
         begin(view, look, lighting);
         use(look, false);
         drawGrid(mFlat, FLAT_ACROSS, FLAT_ACROSS);

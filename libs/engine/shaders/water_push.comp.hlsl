@@ -1,8 +1,9 @@
-// Water runs down towards where it's lower, and the ground slows it
+// Water runs down towards where it's lower, and the ground slows it. Where it runs into itself it foams.
 cbuffer Settings : register(b0, space2)
 {
 #include "water_values.hlsli"
     float roughness; // Of the ground, after Manning
+    float foams; // How readily, from 0 for never
 };
 #include "water.hlsli"
 
@@ -24,6 +25,26 @@ float push(float speed, float aside, float here, float there, float low, float l
     return clamp(pushed / (1.0 + seconds * drag), -mostSpeed, mostSpeed);
 }
 
+static const float CALM = 1.8; // How much quicker it can get in a metre without foaming
+static const float DEEP_CALM = 0.1; // Of how quick waves are there, from one cell to the next, as only strong ones break in deep water
+static const float TURNING = 0.35; // How much of it comes from water that only slides past other water
+static const float FOAM_FADES = 0.05; // How much of it is gone in a second,
+static const float FOAM_FALLS = 0.75; // how much more where it lies thick,
+static const float FOAM_ENDS = 0.035; // and how much whatever there is
+
+float foam(int x, int z, WaterCell here)
+{
+    const float2 before = float2(sideAcross(x - 1, z), sideDown(x, z - 1));
+    const float closing = -(here.u - before.x + here.w - before.y) / cell;
+    const float turning = abs(sideDown(x + 1, z) - here.w - sideAcross(x, z + 1) + here.u) / cell;
+    // Films have none to give, and calm water none to make it with
+    const float calm = max(CALM, DEEP_CALM * sqrt(GRAVITY * max(here.depth, 0.0)) / cell);
+    const float rough = max(closing + turning * TURNING - calm, 0.0) * saturate((here.depth - 0.004) / 0.03);
+    const float quick = saturate(length(float2(here.u, here.w)) * 1.4 - 0.25);
+    const float made = foams * rough * (0.3 + quick) * 0.45 * saturate(1.1 - here.foam);
+    return max(here.foam + seconds * (made - here.foam * (FOAM_FADES + here.foam * FOAM_FALLS) - FOAM_ENDS), 0.0);
+}
+
 [numthreads(64, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
@@ -34,6 +55,7 @@ void main(uint3 id : SV_DispatchThreadID)
         return;
     }
     WaterCell here = cells[id.x];
+    here.foam = foam(x, z, here);
     const float low = bed[id.x];
     const float down = 0.25 * (sideDown(x, z) + sideDown(x + 1, z) + sideDown(x, z - 1) + sideDown(x + 1, z - 1));
     const float aside = 0.25 * (sideAcross(x, z) + sideAcross(x, z + 1) + sideAcross(x - 1, z) + sideAcross(x - 1, z + 1));

@@ -103,5 +103,5 @@ void main(uint3 id : SV_DispatchThreadID)
     const float past = isMet ? smoothstep(0.0, 1.0, saturate((wide - 1.0) / GOES_ON)) : 1.0;
     const float looksDeep = isMet ? max(water.y, deepest * saturate(water.y / 0.4)) : deepest;
     const float height = lerp(water.x, sum, isMet || ring == 0 ? past * (isMet ? 1.0 : 0.0) : 1.0);
-    corners[id.x] = makeCorner(float3(place.x, height, place.y), lerp(looksDeep, deepest, saturate((wide - 1.0) / 0.2)), lerp(along * slope + inwards * slopeOut, way * climbs, past), 0.0, (float2)0.0);
+    corners[id.x] = makeCorner(float3(place.x, height, place.y), lerp(looksDeep, deepest, saturate((wide - 1.0) / 0.2)), lerp(along * slope + inwards * slopeOut, way * climbs, past), 0.0, (float2)0.0, (float4)0.0);
 }

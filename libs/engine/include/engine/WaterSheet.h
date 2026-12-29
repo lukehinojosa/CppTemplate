@@ -7,6 +7,7 @@
 #include "Color.h"
 #include "ComputeBuffer.h"
 #include "ComputeShader.h"
+#include "FoamPicture.h"
 #include "SceneCopy.h"
 #include "Shader.h"
 #include "View.h"
@@ -47,6 +48,8 @@ namespace engine
         void shade(WaterShade& shade, const Look& look, float size) const;
         // After everything solid
         void draw(const View& view, const WaterSurface& water, const Look& look, const Lighting& lighting, const Frustum* pSeen);
+        // For drops of it that fly about
+        const FoamPicture& getFoam() const { return mFoam; }
         // With the settings' size, and on to the horizon when it's a sea
         void drawFlat(const View& view, float size, bool isSea, const Look& look, const Lighting& lighting);
 
@@ -79,6 +82,8 @@ namespace engine
         Shader mDrawFull;
         SceneCopy mCopy;
         WaterLight mLight;
+        FoamPicture mFoam;
+        float mTurn = 0.0f; // How often what drifts along on it has started over
         unsigned int mDistances = 0;
         bool mIsFull = false; // While it's drawn
         ComputeShader mEven;

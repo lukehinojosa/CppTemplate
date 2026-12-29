@@ -28,5 +28,6 @@ void main(uint3 id : SV_DispatchThreadID)
     state.x = here.depth > 0.001 ? min(state.x + seconds * 4.0, 1.0) : max(state.x - seconds / DAMP_LASTS, saturate(1.0 - bed[id.x] / SEEPS) * (float)isSea);
     wet[id.x] = state;
     const float2 speed = 0.5 * float2(here.u + sideAcross(x - 1, z), here.w + sideDown(x, z - 1));
-    told[id.x] = uint2(f32tof16(here.depth) | (f32tof16(state.x) << 16u), f32tof16(speed.x) | (f32tof16(speed.y) << 16u));
+    const uint2 parts = uint2(saturate(float2(state.x, here.foam)) * 255.0 + 0.5);
+    told[id.x] = uint2(f32tof16(here.depth) | (parts.x << 16u) | (parts.y << 24u), f32tof16(speed.x) | (f32tof16(speed.y) << 16u));
 }

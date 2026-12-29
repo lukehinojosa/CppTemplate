@@ -1,5 +1,5 @@
 // A picture of the sand around the eye, for the shader of painted ground: how much it was moved, how damp it is, and how much
-// of a film of water lies on it
+// of a film of water lies on it. Last comes how much foam was left there.
 cbuffer Settings : register(b0, space2)
 {
 #include "water_values.hlsli"
@@ -19,8 +19,8 @@ StructuredBuffer<float2> wet : register(t1, space0);
 StructuredBuffer<WaterCell> cells : register(t2, space0);
 [[vk::image_format("rgba8")]] RWTexture2D<float4> result : register(u0, space1);
 
-// How damp it is, and how much it shines, which it does not under deeper water
-float2 readWet(float2 place)
+// How damp it is, how much it shines, which it does not under deeper water, and how much foam it has
+float3 readWet(float2 place)
 {
     const float2 at = clamp((place - waterMiddle) / cell + 0.5 * (float)(across - 1), 0.0, (float)(across - 1) - 0.001);
     const int2 low = (int2)at;
@@ -28,7 +28,8 @@ float2 readWet(float2 place)
     const int index = low.y * across + low.x;
     const float2 here = lerp(lerp(wet[index], wet[index + 1], along.x), lerp(wet[index + across], wet[index + across + 1], along.x), along.y);
     const float deep = lerp(lerp(cells[index].depth, cells[index + 1].depth, along.x), lerp(cells[index + across].depth, cells[index + across + 1].depth, along.x), along.y);
-    return float2(here.x, here.y * (1.0 - smoothstep(0.005, 0.05, deep)));
+    const float foam = lerp(lerp(cells[index].foam, cells[index + 1].foam, along.x), lerp(cells[index + across].foam, cells[index + across + 1].foam, along.x), along.y);
+    return float3(here.x, here.y * (1.0 - smoothstep(0.005, 0.05, deep)), foam * (1.0 - smoothstep(0.001, 0.004, deep)));
 }
 
 [numthreads(8, 8, 1)]
@@ -51,11 +52,11 @@ void main(uint3 id : SV_DispatchThreadID)
     const float2 place = (float2)spot * pixel;
     const float2 around = place + 0.05 * float2(sin(place.y * 9.0 + 2.0 * sin(place.x * 5.0)), sin(place.x * 11.0 + 2.0 * sin(place.y * 7.0))) +
                           0.02 * float2(sin(place.y * 31.0 + 3.0 * sin(place.x * 17.0)), sin(place.x * 37.0 + 3.0 * sin(place.y * 19.0)));
-    float2 now = readWet(around) * 0.4;
+    float3 now = readWet(around) * 0.4;
     for (int i = 0; i < 4; i++)
     {
         const float2 way = float2((i & 1) != 0 ? 0.7 : -0.7, (i & 2) != 0 ? 0.7 : -0.7);
         now += readWet(around + way * cell) * 0.15;
     }
-    result[at] = float4(state.r, max(state.g, now.x), now.y, 1.0);
+    result[at] = float4(state.r, max(state.g, now.x), now.y, saturate(now.z));
 }

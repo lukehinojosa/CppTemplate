@@ -1,0 +1,187 @@
+// Made from water_fly.comp.hlsl by tools/build_shaders.py; edit that file instead. 81a5f491e0e8e5ac
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct WaterDrop
+{
+    vec4 place;
+    vec4 speed;
+    vec4 look;
+};
+
+struct WaterCell
+{
+    float depth;
+    float u;
+    float w;
+    float foam;
+};
+
+uniform int across;
+uniform float cell;
+uniform float mostSpeed;
+uniform float mostDepth;
+uniform vec2 way;
+uniform int isSea;
+uniform float seconds;
+uniform vec4 waves[6];
+uniform vec4 bigWave;
+uniform int most;
+
+layout(binding = 4, std430) buffer dropsBlock
+{
+    WaterDrop _m0[];
+} drops;
+
+layout(binding = 5, std430) buffer dropCountsBlock
+{
+    uint _m0[];
+} dropCounts;
+
+layout(binding = 0, std430) readonly buffer cellsBlock
+{
+    WaterCell _m0[];
+} cells;
+
+layout(binding = 1, std430) readonly buffer bedBlock
+{
+    float _m0[];
+} bed;
+
+layout(binding = 2, std430) readonly buffer beforeBlock
+{
+    WaterDrop _m0[];
+} before;
+
+layout(binding = 3, std430) readonly buffer countsBeforeBlock
+{
+    uint _m0[];
+} countsBefore;
+
+layout(binding = 6, std430) buffer wetBlock
+{
+    vec2 _m0[];
+} wet;
+
+void main()
+{
+    do
+    {
+        uint _86 = uint(most);
+        if (gl_GlobalInvocationID.x >= min(countsBefore._m0[1u], _86))
+        {
+            break;
+        }
+        vec4 _93 = before._m0[gl_GlobalInvocationID.x].place;
+        vec4 _95 = before._m0[gl_GlobalInvocationID.x].speed;
+        vec4 _97 = before._m0[gl_GlobalInvocationID.x].look;
+        bool _99 = _97.y > 0.5;
+        float _109;
+        if (_99)
+        {
+            _109 = 2.599999904632568359375;
+        }
+        else
+        {
+            _109 = 9.0 * sqrt(clamp(_93.w * 285.714263916015625, 0.0, 1.0) + 0.0500000007450580596923828125);
+        }
+        vec3 _110 = _95.xyz;
+        _110.y = _95.y - (9.81000041961669921875 * seconds);
+        vec3 _124 = _110 / vec3(1.0 + (((9.81000041961669921875 / (_109 * _109)) * length(_110)) * seconds));
+        float _126 = _95.w + seconds;
+        vec4 _130 = vec4(_124, _126);
+        vec3 _133 = _93.xyz + (_124 * seconds);
+        vec4 _134 = vec4(_133.x, _133.y, _133.z, _93.w);
+        float _139;
+        if (_99)
+        {
+            _139 = 0.100000001490116119384765625 * seconds;
+        }
+        else
+        {
+            _139 = 0.0;
+        }
+        _134.w = _93.w + _139;
+        if (_126 > _97.x)
+        {
+            break;
+        }
+        ivec2 _160 = ivec2(roundEven((_134.xz / vec2(cell)) + vec2(0.5 * float(across - 1))));
+        int _161 = _160.x;
+        bool _167;
+        if (_161 >= 0)
+        {
+            _167 = _160.y < 0;
+        }
+        else
+        {
+            _167 = true;
+        }
+        bool _172;
+        if (!_167)
+        {
+            _172 = _161 >= across;
+        }
+        else
+        {
+            _172 = true;
+        }
+        bool _178;
+        if (!_172)
+        {
+            _178 = _160.y >= across;
+        }
+        else
+        {
+            _178 = true;
+        }
+        if (_178)
+        {
+            if (_133.y > (-0.300000011920928955078125))
+            {
+                do
+                {
+                    uint _188 = atomicAdd(dropCounts._m0[1u], 1u);
+                    if (_188 < _86)
+                    {
+                        drops._m0[_188] = WaterDrop(_134, _130, _97);
+                        break;
+                    }
+                    uint _194 = atomicAdd(dropCounts._m0[1u], 4294967295u);
+                    break;
+                } while(false);
+            }
+            break;
+        }
+        uint _198 = uint((_160.y * across) + _161);
+        float _200 = cells._m0[_198].depth;
+        bool _209;
+        if (_133.y <= (bed._m0[_198] + _200))
+        {
+            _209 = _124.y > 0.0;
+        }
+        else
+        {
+            _209 = true;
+        }
+        if (_209)
+        {
+            do
+            {
+                uint _215 = atomicAdd(dropCounts._m0[1u], 1u);
+                if (_215 < _86)
+                {
+                    drops._m0[_215] = WaterDrop(_134, _130, _97);
+                    break;
+                }
+                uint _221 = atomicAdd(dropCounts._m0[1u], 4294967295u);
+                break;
+            } while(false);
+            break;
+        }
+        if (_200 < 0.001000000047497451305389404296875)
+        {
+            wet._m0[_198] = vec2(min(wet._m0[_198].x + (_99 ? 0.119999997317790985107421875 : 0.039999999105930328369140625), 1.0), wet._m0[_198].y);
+        }
+        break;
+    } while(false);
+}

@@ -1,4 +1,4 @@
-// Made from water_start.comp.hlsl by tools/build_shaders.py; edit that file instead. a19f4bfdff570ac6
+// Made from water_start.comp.hlsl by tools/build_shaders.py; edit that file instead. e1171a5063c6ce4e
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
 struct WaterCell

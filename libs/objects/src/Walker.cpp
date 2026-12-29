@@ -29,6 +29,8 @@ namespace objects
         constexpr float STANDS_BELOW = 0.2f; // Metres a second
         constexpr float TURN_RATE = 12.0f;
         constexpr float STRIDES = 1.2f; // In each metre
+        constexpr float STROKES = 0.8f;
+        constexpr float WADES_FROM = 0.17f; // Of their height, about half way to their knees
         constexpr float STEP_AIR = 0.12f; // Seconds in the air that are only from walking down a step
 
         // Whether the player can press something beside it
@@ -151,7 +153,7 @@ namespace objects
             return;
         }
         measureJump(*pCharacter);
-        mAirTime = pCharacter->isOnGround() ? 0.0f : mAirTime + dt;
+        mAirTime = pCharacter->isOnGround() || pCharacter->isSwimming() ? 0.0f : mAirTime + dt;
         if (deepest > 0.0f && pCharacter->seenFrom != SeenFrom::ABOVE && getObject().getWorldPosition().y < mFirst.y - deepest)
         {
             startOver();
@@ -190,8 +192,8 @@ namespace objects
         CORE_ASSERT(std::isfinite(feet.y));
         if (!character.isOnGround())
         {
-            mHighest = std::max(mHighest, feet.y - mJumpedFrom.y);
-            mFall = std::max(-character.getVelocity().y, 0.0f);
+            mHighest = character.isSwimming() ? 0.0f : std::max(mHighest, feet.y - mJumpedFrom.y);
+            mFall = character.isSwimming() ? 0.0f : std::max(-character.getVelocity().y, 0.0f);
             return;
         }
         if (mAirTime > STEP_AIR)
@@ -260,7 +262,13 @@ namespace objects
     bool Walker::isFlying(const Character& character) const
     {
         CORE_ASSERT(mAirTime >= 0.0f);
-        return !character.isOnGround() && (mHasJumped || mAirTime > STEP_AIR);
+        return !character.isOnGround() && !character.isSwimming() && (mHasJumped || mAirTime > STEP_AIR);
+    }
+
+    bool Walker::isWading(const Character& character)
+    {
+        CORE_ASSERT(character.getHeight() > 0.0f);
+        return character.isOnGround() && character.getWaterOverFeet() > character.getHeight() * WADES_FROM;
     }
 
     float Walker::findSpeed(const Character& character)
@@ -282,7 +290,9 @@ namespace objects
         {
             mPerformed.clear();
         }
-        mDoing = !mPerformed.empty() ? mPerformed : isUp ? (character.getVelocity().y > 0.0f ? "jump" : "fall") : speed <= STANDS_BELOW ? "idle" : isFast ? "run" : "walk";
+        const std::string walks = isWading(character) ? "wade" : isFast ? "run" : "walk";
+        const std::string stays = character.isSwimming() ? "swim" : speed <= STANDS_BELOW ? "idle" : walks;
+        mDoing = !mPerformed.empty() ? mPerformed : isUp ? (character.getVelocity().y > 0.0f ? "jump" : "fall") : stays;
         if (mDoing != mTold)
         {
             mTold = mDoing;
@@ -298,18 +308,18 @@ namespace objects
         const bool isWalking = !isFlying(character) && speed > STANDS_BELOW;
         const bool isSeen = (look.pModel != nullptr && look.pModel->isOn()) || (look.pSprite != nullptr && look.pSprite->isOn());
         const std::vector<std::string> marks = !isSeen ? std::vector<std::string>() : look.pModel != nullptr ? look.pModel->listMarks(mPlayed) : look.pSprite->listMarks(mPlayed);
-        const bool isMarked = std::any_of(marks.begin(), marks.end(), [](const std::string& mark) { return isSameName(mark, "footstep"); });
+        const bool isMarked = std::any_of(marks.begin(), marks.end(), [](const std::string& mark) { return isSameName(mark, "footstep") || isSameName(mark, "stroke"); });
         CORE_ASSERT(dt >= 0.0f);
         if (!isWalking || isMarked)
         {
             mStepped = 0.5f; // So that the first one comes soon after they set off
             return;
         }
-        mStepped += speed * STRIDES * dt;
+        mStepped += speed * (character.isSwimming() ? STROKES : STRIDES) * dt;
         if (mStepped >= 1.0f)
         {
             mStepped = std::fmod(mStepped, 1.0f);
-            tell(Reached{ .mark = "footstep", .move = mDoing });
+            tell(Reached{ .mark = character.isSwimming() ? "stroke" : "footstep", .move = mDoing });
         }
         CORE_ASSERT(mStepped < 1.0f);
     }
@@ -370,7 +380,7 @@ namespace objects
         choice.isFlipped = choice.name.empty() ? mIsLeft : choice.isFlipped;
         const std::string name = choice.name.empty() ? mUsual : choice.name;
         const float own = mDoing == "run" && choice.isOwn ? runSpeed : walkSpeed;
-        const bool isPaced = (mDoing == "run" || mDoing == "walk") && own > 0.0f;
+        const bool isPaced = (mDoing == "run" || mDoing == "walk" || mDoing == "wade" || mDoing == "swim") && own > 0.0f;
         const float pace = mUsualSpeed * (isPaced ? std::clamp(speed / own, 0.3f, 2.5f) : 1.0f);
         if (look.pModel != nullptr)
         {

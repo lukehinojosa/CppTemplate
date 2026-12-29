@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include <core/Assert.h>
 #include <engine/Conversions.h>
@@ -28,11 +29,14 @@ namespace objects
         values("gravity", gravity, { .help = "The real one is 9.8, which feels floaty in games", .least = 0.1, .most = 1000.0, .isUsed = canFall });
         values("mass", mass, { .help = "Presses down on what they stand on", .unit = "kg", .least = 0.0, .most = 1000000.0, .isUsed = canFall });
         values("strength", strength, { .help = "For pushing loose things along", .unit = "N", .least = 0.0, .most = 1000000.0 });
+        values("swims", swims, { .help = "Where water is too deep to stand. Off, they walk on along the bottom.", .isUsed = seenFrom == SeenFrom::ANYWHERE });
     }
 
     void Character::connect(Events& events)
     {
         events.tells<Knocked>("When they run into something solid, or it into them");
+        events.tells<EnteredWater>("When they go into water");
+        events.tells<LeftWater>("When they're out of that again");
     }
 
     void Character::onStart()
@@ -47,6 +51,7 @@ namespace objects
         settings.gravity = (real)gravity;
         settings.mass = (real)mass;
         settings.strength = (real)strength;
+        settings.swims = swims;
         settings.view = seenFrom == SeenFrom::SIDE ? cyclone::CharacterView::SIDE : seenFrom == SeenFrom::ABOVE ? cyclone::CharacterView::ABOVE : cyclone::CharacterView::AROUND;
         mpCharacter = std::make_unique<cyclone::Character>(settings);
         getWorld().addSolid(*this, &mpCharacter->getCollider(), &mpCharacter->getBody());
@@ -89,7 +94,8 @@ namespace objects
             mpCharacter->setState(state, getWorld().findCollider(ground));
             CORE_ASSERT(mIsIn == isIn);
         }
-        snapshot(mWanted, mShift, mLast, mNext, mShown, mFallSpeed, mPush, mPushedFor);
+        snapshot(mWanted, mShift, mLast, mNext, mShown, mFallSpeed, mPush, mPushedFor, mIsSwimming);
+        keepWater(snapshot);
         CORE_ASSERT(std::isfinite(mShown.x + mShown.y + mShown.z));
     }
 
@@ -147,6 +153,7 @@ namespace objects
         {
             mpCharacter->forgetGround(); // It may have been taken away since
         }
+        findSwimming();
         mpCharacter->move(getWorld().getPhysics(), toCyclone(mPushedFor > 0.0f ? mPush : mWanted), (real)dt);
         mPushedFor = std::max(mPushedFor - dt, 0.0f);
         makeShift();
@@ -154,6 +161,32 @@ namespace objects
         mNext = toEngine(mpCharacter->getFeet());
         CORE_ASSERT(std::isfinite(mNext.x + mNext.y + mNext.z));
         show(1.0f); // So that others find them where they are while they step
+    }
+
+    void Character::meetWater(float surface, engine::Vector2 flow)
+    {
+        CORE_ASSERT(std::isfinite(surface + flow.x + flow.y));
+        if (seenFrom == SeenFrom::ANYWHERE && (real)surface > mWater.surface)
+        {
+            mWater = { (real)surface, cyclone::Vector3((real)flow.x, 0, (real)flow.y) };
+        }
+    }
+
+    void Character::findSwimming()
+    {
+        constexpr float SWIMS_FROM = 0.72f; // Of their height
+        constexpr float WALKS_FROM = 0.62f;
+        CORE_ASSERT(mpCharacter != nullptr);
+        mpCharacter->setWater(std::exchange(mWater, {})); // It's told of again in each step that they're in it
+        const float share = getWaterOverFeet() / getHeight();
+        mIsSwimming = swims && share > (mIsSwimming ? WALKS_FROM : SWIMS_FROM);
+        noteWater(std::min(share, 1.0f), length(getVelocity()));
+        CORE_ASSERT(share >= 0.0f);
+    }
+
+    float Character::getWaterOverFeet() const
+    {
+        return mpCharacter != nullptr ? (float)mpCharacter->findUnder() : 0.0f;
     }
 
     void Character::makeShift()

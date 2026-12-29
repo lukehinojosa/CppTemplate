@@ -5,6 +5,7 @@
 #include <span>
 
 #include <engine/Color.h>
+#include <engine/Floating.h>
 #include <engine/WaterDrops.h>
 #include <engine/WaterSheet.h>
 #include <engine/WaterSurface.h>
@@ -17,6 +18,9 @@ namespace objects
     class Ground;
     class WaterBed;
     class WaterSand;
+    class WaterSounds;
+    class WaterStir;
+    class WaterThings;
 
     // Water that flows over the ground: a sea whose waves run up a beach, or a pond. Its object is in the middle of it and as high
     // as it is when it's still, and the way that faces is where waves go. It flows while playing, with a graphics card that can
@@ -42,6 +46,7 @@ namespace objects
         float clearness = 0.9f; // Metres
         float ripples = 1.0f; // How steep its small waves are
         float foam = 1.0f; // How readily it foams
+        float loudness = 1.0f; // Of its waves, splashes and steps in it, or 0 for none
 
         Water();
         ~Water() override;
@@ -63,6 +68,8 @@ namespace objects
         engine::Vector2 getFlow(engine::Vector3 place) const;
         // How much of it is covered in foam there, from 0 to 1
         float getFoam(engine::Vector3 place) const;
+        // The same around something that reaches so far, but for what that does to it itself. False where there's none.
+        [[nodiscard]] bool lookAround(engine::Vector3 middle, float reach, engine::WaterAround& around) const;
         const engine::WaterSurface& getFlowing() const { return mSurface; }
         // For drawing the ground under it, which gets wet
         void wet(engine::PaintedSurfaces::Sand& sand, const Ground& ground, engine::Vector3 eye);
@@ -80,6 +87,15 @@ namespace objects
         [[nodiscard]] bool findBox(engine::Box& box) override;
 
     private:
+        friend class WaterThings;
+
+        // At a place, whether it flows or lies flat
+        struct Spot
+        {
+            float depth = 0.0f;
+            float surface = 0.0f;
+            engine::Vector2 flow{};
+        };
         struct Moment
         {
             int number = 0;
@@ -92,9 +108,13 @@ namespace objects
         void stop();
         // Tells whatever stands in it how high it is there
         void soakThings(float passed);
-        // Drops around whatever quickly goes through its surface
-        void splashThings(float dt);
+        Spot look(engine::Vector3 place) const;
+        // Drops around what quickly goes through its surface
         void splashThing(const engine::Box& box, engine::Vector3 velocity, float share, float dt);
+        // Drops and foam of something that goes into it, without a sound
+        void throwUp(engine::Vector3 place, float radius, engine::Vector3 velocity);
+        // A step or a stroke of someone's, if they're in it
+        void hearStep(const std::string& mark, const GameObject& object);
         // How high it is where it touches something with that box in the world, or lower than all of it
         float findHighest(const engine::Box& box) const;
         // Has it go on by what has passed since the last time
@@ -109,6 +129,10 @@ namespace objects
         engine::WetSand mWetSand;
         std::unique_ptr<WaterBed> mpBed;
         std::unique_ptr<WaterSand> mpSand;
+        std::unique_ptr<WaterSounds> mpSounds;
+        bool mIsRight = false; // Which hand the next stroke is with
+        std::unique_ptr<WaterStir> mpStir;
+        std::unique_ptr<WaterThings> mpThings;
         engine::Vector3 mPlace{}; // Where it was started
         float mDepth = 0.0f; // And how deep
         float mUntilWave = 0.0f; // Seconds

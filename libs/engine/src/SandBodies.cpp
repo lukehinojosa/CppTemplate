@@ -17,7 +17,9 @@ namespace engine
         constexpr float THROWN = 1500.0f; // Kilograms a cubic metre, of the sand it sets moving
         constexpr float GRIP = 0.6f; // Sideways, of what it can hold up
         constexpr float TOUCHING = 0.002f; // Metres
-        constexpr float ALMOST = 0.3f; // Metres above the sand, from where on it's looked at closely
+        constexpr float ALMOST = 0.3f; // Metres above the sand at most, from where on it's looked at closely
+        constexpr float CLOSE = 0.05f; // And at least, for what hardly moves, such as things that float over it
+        constexpr float SOON = 0.1f; // Seconds until it could be there
         constexpr int AROUND = 3; // Points beside it whose height counts
         constexpr float AHEAD = 4.0f; // Points further that sand is thrown for each metre a second
         constexpr float THROWN_FOR = 0.12f; // Seconds that it flies aside
@@ -165,7 +167,10 @@ namespace engine
         lying.spots.clear();
         lying.touching = 0;
         CORE_ASSERT(reach > 0.0f);
-        if ((float)cyclone::ShapeQueries::findBottom(collider) - middle.y > findLevel(sand, { at.x, at.z }, reach) + ALMOST)
+        const cyclone::RigidBody& body = *collider.pBody;
+        const float speed = (float)body.getLinearVelocity().magnitude() + (float)body.getAngularVelocity().magnitude() * reach;
+        const float above = std::min(CLOSE + speed * SOON, ALMOST);
+        if ((float)cyclone::ShapeQueries::findBottom(collider) - middle.y > findLevel(sand, { at.x, at.z }, reach) + above)
         {
             return;
         }

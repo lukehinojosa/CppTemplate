@@ -1,15 +1,19 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <numbers>
+#include <thread>
 #include <utility>
 
 #include <core/Assert.h>
 #include <core/Snapshot.h>
+#include <engine/Audio.h>
 #include <engine/LooseSand.h>
 #include <engine/PaintedGround.h>
 #include <engine/WaterSurface.h>
+#include <objects/Body.h>
 #include <objects/Ground.h>
 #include <objects/Soak.h>
 #include <objects/Water.h>
@@ -236,10 +240,48 @@ TEST_CASE("in a scene without a window, water lies flat and everything goes on")
         world.update(1.0f / 60.0f, 1.0f);
     }
     CHECK_FALSE(water.isFlowing());
-    CHECK(water.getDepth({ 1.0f, 0.0f, 1.0f }) <= 0.0f);
+    CHECK(water.getDepth({ 1.0f, 0.0f, 1.0f }) == doctest::Approx(water.depth)); // Things float on it all the same
+    CHECK(water.getSurface({ 1.0f, 0.0f, 1.0f }) == doctest::Approx(1.0f));
     water.sendWave();
     water.pour({ 0.0f, 1.0f, 0.0f });
     world.stop();
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("what falls into water is heard, unless the water is silent")
+{
+    core::resetFailedAsserts();
+    engine::AudioManager audio;
+    if (!audio.init())
+    {
+        MESSAGE("There's nothing to play sound on here, so this isn't tried");
+        return;
+    }
+    audio.setMasterVolume(0.0f); // Nobody has to hear it
+    for (const float loudness : { 1.0f, 0.0f })
+    {
+        World world;
+        world.setServices({ .pAudio = &audio });
+        world.add("Pond").add<Water>().loudness = loudness;
+        GameObject& stone = world.add("Stone");
+        stone.setPosition({ 0.0f, 1.0f, 0.0f });
+        stone.add<objects::Body>().mass = 500.0f;
+        world.start();
+        CHECK(audio.getField().countPlaying() == 0);
+        for (int i = 0; i < 40; i++)
+        {
+            world.fixedUpdate(1.0f / 60.0f);
+        }
+        CHECK(stone.getWorldPosition().y < 0.5f);
+        CHECK(audio.getField().countPlaying() == (loudness > 0.0f ? 1u : 0u));
+        for (int i = 0; i < 300 && audio.getField().countPlaying() > 0; i++)
+        {
+            audio.update(0.01f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        CHECK(audio.getField().countPlaying() == 0); // It ends by itself
+        world.stop();
+    }
     CHECK(core::getNumFailedAsserts() == 0);
 }
 

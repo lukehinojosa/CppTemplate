@@ -541,6 +541,141 @@
       ]
     },
     {
+      "id": "5d1c0f7a93e2",
+      "name": "Crate",
+      "active": true,
+      "position": [-2.4, 0.3, -7.5],
+      "turn": [0.0, 25.0, 0.0],
+      "scale": [0.7, 0.7, 0.7],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "71be40c9a816",
+          "on": true,
+          "values": {
+            "form": "box",
+            "seed": 1,
+            "color": "#8a6238",
+            "roughness": 0.8,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "c24a9e05d7f3",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "box",
+            "seenFrom": "anywhere",
+            "depth": 4.0,
+            "fits": true,
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 130.0,
+            "drag": 0.01,
+            "spinDrag": 0.01,
+            "floats": true,
+            "trigger": false,
+            "echo": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a90e63b17c54",
+      "name": "Log",
+      "active": true,
+      "position": [3.0, 0.2, -8.5],
+      "turn": [0.0, 20.0, 90.0],
+      "scale": [0.32, 2.2, 0.32],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "3f8dd21c06ab",
+          "on": true,
+          "values": {
+            "form": "cylinder",
+            "seed": 1,
+            "color": "#6b4a2e",
+            "roughness": 0.9,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "e6175b9032cd",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "cylinder",
+            "seenFrom": "anywhere",
+            "depth": 4.0,
+            "fits": true,
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 105.0,
+            "drag": 0.01,
+            "spinDrag": 0.01,
+            "floats": true,
+            "trigger": false,
+            "echo": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "19c7f4ae805d",
+      "name": "Beach Ball",
+      "active": true,
+      "position": [0.6, 0.4, -6.5],
+      "turn": [0.0, 0.0, 0.0],
+      "scale": [0.45, 0.45, 0.45],
+      "components": [
+        {
+          "type": "Shape",
+          "id": "b4602ed95f18",
+          "on": true,
+          "values": {
+            "form": "ball",
+            "seed": 1,
+            "color": "#d8452e",
+            "roughness": 0.35,
+            "metalness": 0.0,
+            "glow": "#000000",
+            "glowStrength": 1.0,
+            "castsShadow": true
+          }
+        },
+        {
+          "type": "Body",
+          "id": "0d83a7c61be9",
+          "on": true,
+          "values": {
+            "kind": "moves",
+            "form": "ball",
+            "seenFrom": "anywhere",
+            "depth": 4.0,
+            "fits": true,
+            "size": [1.0, 1.0, 1.0],
+            "middle": [0.0, 0.0, 0.0],
+            "mass": 0.4,
+            "drag": 0.01,
+            "spinDrag": 0.01,
+            "floats": true,
+            "trigger": false,
+            "echo": "none"
+          }
+        }
+      ]
+    },
+    {
       "id": "e8a0f6a15f9c",
       "name": "Water",
       "active": true,

@@ -63,9 +63,13 @@ add_library(objects STATIC
     src/Walker.cpp
     src/WalkerControls.cpp
     src/Soak.cpp
+    src/Solid.cpp
     src/Water.cpp
     src/WaterBed.cpp
     src/WaterSand.cpp
+    src/WaterSounds.cpp
+    src/WaterStir.cpp
+    src/WaterThings.cpp
     src/Tiles.cpp
     src/World.cpp
     src/WorldCanvases.cpp

@@ -57,6 +57,7 @@ namespace objects
         float mass = 1.0f; // Kilograms
         float drag = 0.01f; // How much of its speed it loses each second, from 0 to 1
         float spinDrag = 0.01f; // The same for spinning, which also stops what rolls
+        bool floats = true; // Water carries it when it's lighter than that, and slows it anyway
         bool isTrigger = false; // Solid to nothing, and tells what comes and goes with onTouch() instead
         Echo echo = Echo::NONE;
 

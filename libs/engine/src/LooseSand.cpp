@@ -468,11 +468,12 @@ namespace engine
     float LooseSand::pushOut(GroundPoint point, Vector2 way, float thrown)
     {
         constexpr float SPREADS = 0.9f; // Radians to each side
-        const std::int32_t over = readHeight(point) - readCover(point);
-        if (over <= UNNOTICED || !isLoose(point))
+        const std::int64_t above = (std::int64_t)readHeight(point) - readCover(point); // Far below zero where nothing is over it
+        if (above <= UNNOTICED || !isLoose(point))
         {
             return 0.0f;
         }
+        const std::int32_t over = (std::int32_t)std::min<std::int64_t>(above, OPEN);
         const float length = std::hypot(way.x, way.y);
         const Vector2 along = length > 0.001f ? way / length : Vector2{ 1.0f, 0.0f };
         int far = 1;

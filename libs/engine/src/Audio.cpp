@@ -361,17 +361,24 @@ namespace engine
         {
             return {};
         }
-        if (!mFieldSound.isPlaying())
+        if (!openField())
         {
-            mField.prepare(FIELD_RATE);
-            const auto fill = [this](float* pOut, unsigned int frames) { mField.mix(pOut, frames, FIELD_RATE); };
-            if (!mFieldSound.start(fill, FIELD_RATE, FIELD_FRAMES, 2))
-            {
-                return {};
-            }
+            return {};
         }
         CORE_ASSERT(mFieldSound.isPlaying());
         return mField.start(it->second.pSamples, sound);
+    }
+
+    bool AudioManager::openField()
+    {
+        if (!mFieldSound.isPlaying() && !mIsFieldShut)
+        {
+            mField.prepare(FIELD_RATE);
+            const auto fill = [this](float* pOut, unsigned int frames) { mField.mix(pOut, frames, FIELD_RATE); };
+            mIsFieldShut = !mFieldSound.start(fill, FIELD_RATE, FIELD_FRAMES, 2);
+        }
+        CORE_ASSERT(!mIsFieldShut || !mFieldSound.isPlaying());
+        return mFieldSound.isPlaying();
     }
 
     void AudioManager::stopSound(const std::string& name)
@@ -601,7 +608,12 @@ namespace engine
         {
             return;
         }
+        // Whatever was started in the field itself has to be heard too
         mField.update(dt);
+        if (mReady && mField.countPlaying() > 0 && !openField())
+        {
+            mField.stopAll();
+        }
         auto it = mpLibrary->music.find(mCurrentMusic);
         if (mReady && it != mpLibrary->music.end() && (!fillStream(it->second) || isSongOver(it->second, dt)))
         {

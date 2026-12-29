@@ -132,9 +132,10 @@ namespace objects
         values("fits", fits, { .help = "As large as what's seen of the object, rather than size" });
         values("size", size, { .help = "Of the form it has to bump into", .unit = "m", .isUsed = !fits });
         values("middle", middle, { .help = "Where the middle of that is", .unit = "m", .isUsed = !fits });
-        values("mass", mass, { .help = "How heavy it is", .unit = "kg", .least = 0.001, .most = 1000000.0, .isUsed = kind == Kind::MOVES });
+        values("mass", mass, { .help = "How heavy it is. In water, whatever weighs less than 1000 kg for each cubic metre floats.", .unit = "kg", .least = 0.001, .most = 1000000.0, .isUsed = kind == Kind::MOVES });
         values("drag", drag, { .help = "How much of its speed it loses each second", .least = 0.0, .most = 1.0, .isUsed = kind == Kind::MOVES });
         values("spinDrag", spinDrag, { .help = "The same for spinning, which also stops what rolls", .least = 0.0, .most = 1.0, .isUsed = kind == Kind::MOVES });
+        values("floats", floats, { .help = "Water carries it, takes it along and slows it", .isUsed = kind == Kind::MOVES && !isTrigger && !isFlat() });
         values("trigger", isTrigger, { .help = "Solid to nothing, and tells what comes and goes instead" });
         values("echo", echo, { .help = "What it's made of to sounds, which bounce off it and are held back by it", .choices = { "none", "stone", "plaster", "wood", "metal", "glass", "cloth", "earth", "water" }, .isUsed = !isTrigger });
     }
@@ -144,6 +145,8 @@ namespace objects
         events.tells<Entered>("When something comes into it, if it's a trigger");
         events.tells<Left>("When that goes out again");
         events.tells<Knocked>("When something solid runs into it, or it into that, unless it's still");
+        events.tells<EnteredWater>("When it goes into water");
+        events.tells<LeftWater>("When it's out of that again");
     }
 
     void Body::onStart()
@@ -193,6 +196,7 @@ namespace objects
             snapshot(body);
         }
         snapshot(mPosition, mTurn, mLastPosition, mNextPosition, mLastTurn, mNextTurn, mStartVelocity, mLastOwn, mNextOwn, mShown, mNextAngles);
+        keepWater(snapshot);
         if (!snapshot.isPuttingBack() || mpCollider == nullptr)
         {
             return;

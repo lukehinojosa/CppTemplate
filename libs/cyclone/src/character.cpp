@@ -16,6 +16,13 @@ namespace
     constexpr int MOST_PIECES = 16; // That one move is split into, so a fast one can't skip over a wall
     constexpr int MOST_PUSHES = 4;
 
+    constexpr real FLOATS_AT = (real)0.78; // How much of them is under while they float, which leaves their eyes over it
+    constexpr real SINKS_AT = (real)0.6; // How much lighter than that they are at most when they don't swim
+    constexpr real SLOWEST = (real)0.45; // Of their speed, once it's up to their hips
+    constexpr real STANDS = (real)0.25; // Metres a second of water that doesn't move someone who stands in it
+    constexpr real SWIM_GRIP = 6;
+    constexpr real KICK = (real)0.6; // Of the speed of a jump
+
     Vector3 flatten(const Vector3& v)
     {
         return Vector3(v.x, 0, v.z);
@@ -135,6 +142,7 @@ void Character::setState(const State& state, Collider* pStoodOn)
     onGround = state.onGround;
     landed = state.landed;
     droppedFrom = state.droppedFrom;
+    water = state.water;
     lastFeet = feet.y;
     pGround = pStoodOn;
     placeBody();
@@ -172,11 +180,81 @@ Vector3 Character::getGroundVelocity() const
     return ground.getLinearVelocity() + ground.getAngularVelocity() % (feet - ground.getPosition());
 }
 
+real Character::findUnder() const
+{
+    CORE_ASSERT(settings.height > 0);
+    return isFromAbove() ? 0 : std::clamp(water.surface - feet.y, (real)0, settings.height * (real)1.2);
+}
+
+real Character::findAfloat() const
+{
+    CORE_ASSERT(settings.height > 0);
+    const real afloat = findUnder() / (settings.height * FLOATS_AT);
+    return settings.swims ? afloat : std::min(afloat, SINKS_AT);
+}
+
+Vector3 Character::wade(const Vector3& wanted) const
+{
+    const real deep = std::min(findUnder() / (settings.height / 2), (real)1);
+    CORE_ASSERT(deep >= 0);
+    if (deep <= 0)
+    {
+        return level(wanted);
+    }
+    const Vector3 own = level(wanted) * (1 - (1 - SLOWEST) * deep);
+    const Vector3 flow = level(water.flow);
+    const real speed = flow.magnitude();
+    const real pulls = onGround ? std::max(speed * deep * deep - STANDS, (real)0) : speed * deep;
+    return speed > 0 ? own + flow * (pulls / speed) : own;
+}
+
+void Character::jumpUp()
+{
+    const real under = findUnder() / settings.height;
+    const real wet = std::min(under * 2, (real)1);
+    const real speed = real_sqrt(2 * settings.gravity * settings.jumpHeight);
+    CORE_ASSERT(speed >= 0);
+    if (sinceGround < settings.jumpGrace)
+    {
+        const Vector3 ground = getGroundVelocity();
+        velocity += level(ground);
+        velocity.y = speed * (1 - (1 - KICK) * wet) + std::max(ground.y, (real)0);
+    }
+    else if (settings.swims && under > (real)0.5 && velocity.y < speed * KICK / 3)
+    {
+        velocity.y = speed * KICK;
+    }
+    else
+    {
+        return;
+    }
+    sinceGround = settings.jumpGrace;
+    jumpWanted = 0;
+    onGround = false;
+    pGround = nullptr;
+}
+
+void Character::rise(real duration)
+{
+    const real afloat = findAfloat();
+    CORE_ASSERT(duration > 0);
+    if (onGround && afloat <= (real)1.02)
+    {
+        velocity.y = 0;
+        return;
+    }
+    onGround = false;
+    velocity.y = std::max(velocity.y - settings.gravity * (1 - std::min(afloat, (real)1.4)) * duration, -settings.fastestFall);
+    velocity.y /= 1 + duration * std::min(afloat, (real)1) * (3 + (real)1.2 * real_abs(velocity.y));
+}
+
 void Character::steer(const Vector3& wanted, real duration)
 {
     CORE_ASSERT(duration > 0);
-    const Vector3 change = level(wanted) - level(velocity);
-    const real most = (onGround ? settings.groundGrip : settings.airGrip) * duration;
+    const Vector3 change = wade(wanted) - level(velocity);
+    const real deep = std::min(findUnder() / (settings.height / 2), (real)1);
+    const real grip = onGround ? settings.groundGrip : settings.airGrip + (std::min(SWIM_GRIP, settings.airGrip) - settings.airGrip) * deep;
+    const real most = grip * duration;
     const real needed = change.magnitude();
     velocity += needed > most ? change * (most / needed) : change;
     if (isFromAbove())
@@ -185,25 +263,9 @@ void Character::steer(const Vector3& wanted, real duration)
     }
 
     sinceGround = onGround ? 0 : sinceGround + duration;
-    if (jumpWanted > 0 && sinceGround < settings.jumpGrace)
-    {
-        const Vector3 ground = getGroundVelocity();
-        velocity += level(ground);
-        velocity.y = real_sqrt(2 * settings.gravity * settings.jumpHeight) + std::max(ground.y, (real)0);
-        sinceGround = settings.jumpGrace;
-        jumpWanted = 0;
-        onGround = false;
-        pGround = nullptr;
-    }
+    jumpWanted > 0 ? jumpUp() : void();
     jumpWanted = std::max(jumpWanted - duration, (real)0);
-    if (onGround)
-    {
-        velocity.y = 0;
-    }
-    else
-    {
-        velocity.y = std::max(velocity.y - settings.gravity * duration, -settings.fastestFall);
-    }
+    rise(duration);
     CORE_ASSERT(isFinite(velocity));
 }
 

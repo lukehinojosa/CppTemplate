@@ -4,7 +4,7 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 ## Next
 
-Things in moving water: they float, make waves and wade through it, and are heard.
+Being under water: what's seen there and from there, diving, and coming up out of it.
 
 ## Left for later
 
@@ -12,7 +12,6 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 
 **1. Water and land**
 - [ ] Paths and rivers along a curve that can be moved afterwards
-- [ ] Being under water, and coming up out of it
 - [ ] A big wave that carries sand takes the processor up to 10 ms more a frame on the laptop: carrying it, letting it slide, and drawing its shapes and shadows anew
 - [ ] Light that water throws up onto walls and hulls, and rays that meet the water in other mirrors
 - [ ] Moving water without compute shaders is a flat sheet, so in browsers too
@@ -22,6 +21,8 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 - [ ] Holes in the ground, such as for a cave
 - [ ] Moving sand can't hang over or be tunnelled through, and someone standing in it doesn't sink in
 - [ ] How moving sand and water look has not been tried in a headset or on a phone
+- [ ] Nobody has listened to surf, splashes and steps in water yet: they were only measured
+- [ ] Things that are empty inside, such as a boat, float by their outside only: water can't get in and fill them
 - [ ] A dozen boulders in one heap in the sand take 6 to 12 ms a step until they rest, and up to 23 ms as they land
 - [ ] Surfaces with pictures of your own. Only their colours can be changed.
 - [ ] Weather that stays round the player by itself, and wets the ground

@@ -26,6 +26,7 @@ namespace objects
         float gravity = 20.0f; // More than the real one, which feels floaty in games
         float mass = 80.0f; // Presses down on what they stand on
         float strength = 400.0f; // In newtons, for pushing loose things along
+        bool swims = true; // Where water is too deep to stand
 
         // Metres a second along the ground, until it's changed
         void walk(engine::Vector3 velocity) { mWanted = velocity; }
@@ -50,6 +51,13 @@ namespace objects
         // Null before it starts. For leaving them out of what the physics is asked.
         const cyclone::RigidBody* getRigidBody() const;
 
+        // Metres of water over their feet, up to somewhat more than all of them
+        float getWaterOverFeet() const;
+        // Too deep to walk. They float with their head over it, and jump() kicks them up a little.
+        [[nodiscard]] bool isSwimming() const { return mIsSwimming; }
+        // By the water they're in, in each step that they are
+        void meetWater(float surface, engine::Vector2 flow);
+
         void visit(Properties& values) override;
         void connect(Events& events) override;
         void onKeep(core::Snapshot& snapshot) override;
@@ -66,6 +74,7 @@ namespace objects
         void putIn();
         void takeOut();
         void makeShift();
+        void findSwimming();
 
         std::unique_ptr<cyclone::Character> mpCharacter;
         engine::Vector3 mWanted{};
@@ -77,5 +86,7 @@ namespace objects
         float mFallSpeed = 0.0f;
         float mPushedFor = 0.0f; // Seconds to go
         bool mIsIn = false; // The physics
+        cyclone::CharacterWater mWater;
+        bool mIsSwimming = false;
     };
 }

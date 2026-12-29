@@ -465,6 +465,25 @@ TEST_CASE("a boulder dropped on sand sinks in some way, throws up a rim and rest
     CHECK(rim > 0.08f);
 }
 
+TEST_CASE("what's only close above low ground doesn't touch the sand there")
+{
+    PaintedGround ground = makeBeach(16);
+    const GroundArea area = ground.getArea();
+    for (int z = area.lowest.z; z <= area.highest.z; z++)
+    {
+        for (int x = area.lowest.x; x <= area.highest.x; x++)
+        {
+            ground.setHeight({ x, z }, -2.0f);
+        }
+    }
+    Beach beach(ground);
+    const Thing& ball = beach.addBoulder(0.4f, { 0.0f, -1.5f, 0.0f });
+    beach.run(0.05f);
+    CHECK((float)ball.body.getPosition().y > -1.6f);
+    CHECK(beach.sand.getHeight({ 0, 0 }) == doctest::Approx(-2.0f).epsilon(0.0001));
+    CHECK(beach.sand.getMoved() <= 0.0);
+}
+
 TEST_CASE("a crate lies flat on sand, barely in it")
 {
     const PaintedGround ground = makeBeach(16);

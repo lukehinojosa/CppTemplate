@@ -29,6 +29,11 @@ namespace objects
     public:
         [[nodiscard]] bool isSolid() const final { return true; }
 
+        // How much of it is under water, from 0 to 1
+        float getUnderWater() const { return mUnderWater; }
+        // By the water it's in, in each step that it is: so much of it, and how fast it goes
+        void noteWater(float share, float speed);
+
     protected:
         friend class World;
 
@@ -41,5 +46,17 @@ namespace objects
         virtual void afterStep() {}
         // Puts its object between where the last two steps had it, from 0 to 1
         virtual void show(float /*alpha*/) {}
+
+        void keepWater(core::Snapshot& snapshot);
+
+    private:
+        // At the end of a step: tells of going in and coming out
+        void settleWater(float dt);
+
+        float mUnderWater = 0.0f;
+        float mNoted = 0.0f; // For the end of this step
+        float mSpeedIn = 0.0f; // Metres a second
+        float mDryFor = 0.0f; // Seconds, as something that bobs or splashes about hasn't left it yet
+        bool mIsInWater = false;
     };
 }

@@ -39,6 +39,7 @@ namespace engine
         static constexpr float STEP = 1.0f / 120.0f; // Seconds at most
         static constexpr int MOST_STEPS = 4; // In a frame, as it may slow down rather than the game
         static constexpr std::size_t WAVES = 6;
+        static constexpr std::size_t MOST_STIRS = 16384; // Cells in a frame
 
         using Block = std::array<float, (std::size_t)BLOCK * BLOCK>;
 
@@ -68,6 +69,16 @@ namespace engine
         void pour(Vector2 place, float cubicMetres, float radius = 0.4f);
         // Has a spot foam that much, which is 1 for all of it
         void foam(Vector2 place, float amount, float radius);
+        // A cell that something moves through: how much higher the water gets there, and how much of that thing's speed it takes on
+        struct Stir
+        {
+            int at = 0; // Counted row by row
+            float rises = 0.0f; // Metres
+            Vector2 speed{}; // Metres a second
+            float share = 0.0f; // From 0 to 1
+        };
+        // Each cell once at most until the next update, and what adds up to nothing leaves as much water as there was
+        void stir(std::span<const Stir> stirs);
         // One large wave, which comes in from past the edge. Only in a sea.
         void sendWave(float height);
         // Once a frame while it flows, before it's drawn
@@ -86,6 +97,8 @@ namespace engine
         Spot read(int x, int z) const;
         // Between the cells around it, or nothing outside
         Spot readAt(Vector2 place) const;
+        // How high the sea's waves are above its level anywhere, also past where it flows
+        float findSwell(Vector2 place) const;
         // Whether there's any water in or close to a square of so many cells, by its lowest corner
         [[nodiscard]] bool isWet(GroundPoint corner, int side) const;
 
@@ -148,6 +161,7 @@ namespace engine
         // How deep the sea is where its waves come in
         float findSeaDepth(std::span<const float> ground) const;
         void sendGround();
+        void sendStirs();
         void step(float seconds);
         void moveWaves(float seconds);
         void drift(float seconds);
@@ -166,6 +180,7 @@ namespace engine
         ComputeShader mStart;
         ComputeShader mSoak;
         ComputeShader mFollow;
+        ComputeShader mStir;
         std::array<ComputeBuffer, 2> mCells;
         std::size_t mNow = 0;
         ComputeBuffer mBed;
@@ -177,9 +192,11 @@ namespace engine
         ComputeBuffer mTold;
         ComputeBuffer mSquares;
         ComputeBuffer mCorners;
+        ComputeBuffer mStirring;
         std::vector<Block> mNewBlocks;
         std::vector<int> mNewCorners;
         std::vector<Pour> mPours;
+        std::vector<Stir> mStirs;
         std::vector<Foamed> mFoamed;
         std::array<Vector4, WAVES> mWaves{};
         Vector4 mBigWave{};

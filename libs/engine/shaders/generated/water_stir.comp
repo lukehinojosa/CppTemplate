@@ -1,0 +1,55 @@
+// Made from water_stir.comp.hlsl by tools/build_shaders.py; edit that file instead. 3e11ce1b5eb07c8c
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct Stir
+{
+    int at;
+    float rises;
+    float u;
+    float w;
+    float share;
+};
+
+struct WaterCell
+{
+    float depth;
+    float u;
+    float w;
+    float foam;
+};
+
+uniform int across;
+uniform float cell;
+uniform float mostSpeed;
+uniform float mostDepth;
+uniform vec2 way;
+uniform int isSea;
+uniform float seconds;
+uniform vec4 waves[6];
+uniform vec4 bigWave;
+uniform int stirCount;
+
+layout(binding = 0, std430) readonly buffer stirsBlock
+{
+    Stir _m0[];
+} stirs;
+
+layout(binding = 1, std430) buffer stirredBlock
+{
+    WaterCell _m0[];
+} stirred;
+
+void main()
+{
+    do
+    {
+        if (int(gl_GlobalInvocationID.x) >= stirCount)
+        {
+            break;
+        }
+        uint _64 = uint(stirs._m0[gl_GlobalInvocationID.x].at);
+        float _79 = -mostSpeed;
+        stirred._m0[_64] = WaterCell(max(stirred._m0[_64].depth + stirs._m0[gl_GlobalInvocationID.x].rises, 0.0), clamp(mix(stirred._m0[_64].u, stirs._m0[gl_GlobalInvocationID.x].u, stirs._m0[gl_GlobalInvocationID.x].share), _79, mostSpeed), clamp(mix(stirred._m0[_64].w, stirs._m0[gl_GlobalInvocationID.x].w, stirs._m0[gl_GlobalInvocationID.x].share), _79, mostSpeed), stirred._m0[_64].foam);
+        break;
+    } while(false);
+}

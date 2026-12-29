@@ -1462,7 +1462,7 @@ Where a ground is painted with sand and has `looseSand` on, as a **Beach** has f
 - Landing in it is a knock like any other, so a **Sound** or an **Effect** can go off with `Knocked`.
 - `dig` and `heap` are things a Ground can be told to do, at a place, by a [link](#links) or in code: `ground.dig(place)`.
 - Up close it's made of single grains, a few of which glint or are darker. Where nothing has moved it, it has the ripples wind leaves, which lie across the way the scene's **Wind** blows. What's dug up from below is damp and darker. There's nothing to set up for any of it, and at `low` quality it has no grains or glints.
-- It starts smooth each time the scene is played, and rewinding puts it back as it was. Only sand that's moving takes time: on a laptop about 1.5 ms of each step with 49 square metres sliding at once, 6 to 12 ms for a few seconds when a dozen boulders land in a heap, with single steps of up to 23 ms, and 0.1 ms once the beach example has settled. Its ripples and grains take the graphics card 0.1 ms more than plain sand.
+- It starts smooth each time the scene is played, and rewinding puts it back as it was. Only sand that's moving takes time: on a laptop about 1.5 ms of each step with 49 square metres sliding at once, 6 to 12 ms for a few seconds when a dozen boulders land in a heap, with single steps of up to 23 ms, and 0.4 ms once the beach example has settled, as things float close over it there. Its ripples and grains take the graphics card 0.1 ms more than plain sand.
 
 ### Water
 
@@ -1475,12 +1475,16 @@ An object with a **Water** component is a sea or a pond that flows over the grou
 - What's under it is seen bent, and dimmer and bluer the deeper it is, as **Color** and **Clearness** say. The sky, and whatever stands around it, is mirrored on top, and light plays over the bottom in bright lines. **Ripples** is how steep the small waves that do all that are: none on a pond without wind, and more in a gale.
 - It foams where waves break and where it runs round something, and the foam goes along with the water, comes apart into threads and single bubbles, and is left on the sand for a moment. Breaking waves throw up drops, and so does every Body or Character that hits the water fast enough: a boulder that falls in sends up a ring of them. **Foam** is how readily all of it happens, or 0 for never.
 - What was in it stays dark and shiny up to where the water reached, also when it's lifted out and turned, and dries within a minute. Shapes and models do so by themselves. A component of your own can do something else then, such as put a torch out: `onSoak` tells it how high the water is.
+- **Things in it** float when they're lighter than water and sink when they aren't, going by the mass and size of their **Body**: a crate lies half under, a beach ball on top, and a boulder on the bottom. They bob, right themselves, drift along and are carried by waves. Turn **Floats** off for a Body that water should leave alone. Whatever moves pushes water aside, so a stone that falls in makes rings and someone who walks leaves a wake.
+- **People** with a **Character** wade more slowly the deeper it gets, and swim where they can't stand, with their head out. Turn **Swims** off for those who walk along the bottom. A **Walker** has them do a move called `wade` or `swim` then, and without one they walk or run.
+- **Events:** whatever goes into water tells `EnteredWater`, with how fast, and `LeftWater` once it's out. They work with [links](#links), such as for a bell that rings when the boulder lands in the sea. A Walker tells `Reached` with the mark `stroke` as they swim, as it does with `footstep`.
+- **It's heard:** surf where it foams, louder the more of it breaks and from where it does, splashes that are larger and lower for larger things, and steps and strokes of whoever is in it. All of that is made up as it happens, so there are no files to add. **Loudness** is how loud it is, or 0 for none.
 - In code, `getDepth`, `getSurface`, `getFlow` and `getFoam` say how deep it is at a place, how high its surface is, where it goes and how much of it is foam. They're a few frames late.
 - Rewinding puts it back, to one of the moments it keeps every half second: the last 20 seconds or so at the size it begins with, and fewer when it's larger. Drops in the air aren't kept.
-- It needs a graphics card that can run [compute shaders](#compute-shaders). Without one, and in the editor while nothing plays, it's a flat sheet. On a laptop with an RTX 3060 it takes the graphics card a bit over 4 ms a frame and the processor about 1 ms. While a big wave carries sand, all of the game's work there goes from about 5 ms a frame to as much as 16.
+- It needs a graphics card that can run [compute shaders](#compute-shaders). Without one, and in the editor while nothing plays, it's a flat sheet, on which things float all the same. On a laptop with an RTX 3060 it takes the graphics card a bit over 4 ms a frame and the processor about 1.5 ms. While a big wave carries sand, all of the game's work there goes from about 6 ms a frame to as much as 16.
 - At low quality, on phones, on the web and with both of a headset's eyes drawn at once, it's only see-through: nothing is bent, and only the sky's colours are in it. It still foams wherever it moves.
 
-Things don't float on it yet, and there's nothing to see from under water.
+There's nothing to see from under water yet, and nobody can dive.
 
 ### Trying things out on a stage
 

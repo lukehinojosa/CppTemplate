@@ -23,7 +23,7 @@ namespace objects
 
     // Has the player walk a Character about, with the keyboard, a gamepad, fingers or a headset, whichever way the game is
     // seen. What they look like is a Model or a Sprite beside this or inside its object, whose moves are found by their names:
-    // idle, walk, run, jump and fall. Another stands in for each that isn't there.
+    // idle, walk, run, jump, fall, wade and swim. Another stands in for each that isn't there.
     class Walker : public Component
     {
     public:
@@ -101,6 +101,7 @@ namespace objects
         // Tells of footsteps when their looks don't
         void step(const Character& character, float dt);
         [[nodiscard]] bool isFlying(const Character& character) const;
+        [[nodiscard]] static bool isWading(const Character& character);
         static float findSpeed(const Character& character);
         // Faces it where they go, and has it do what goes with that
         void show(const Character& character, float dt);

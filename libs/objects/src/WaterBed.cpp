@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include <core/Assert.h>
+#include <cyclone/shapeQueries.h>
 #include <engine/Conversions.h>
 #include <engine/FrameCosts.h>
 #include <engine/Parallel.h>
@@ -24,7 +25,17 @@ namespace objects
     {
         constexpr int BLOCK = WaterSurface::BLOCK;
         constexpr float LETS_THROUGH = 0.3f; // Metres between something and the ground until water flows under it freely
-        constexpr float DAMS = 0.05f; // Metres above the water, for what moves
+        constexpr float COMES_OUT = 0.06f; // Metres above it, once it rests
+        constexpr float DEEP_RISES = 4.0f; // Seconds, so that it doesn't throw up all the water over it
+        constexpr float STAYS_UNDER = 0.03f; // Metres below the water, for what moves, or that would climb its sides
+
+        // How much of the water something so wide holds back as it moves: all of it where it's shallow
+        float findShallow(float deep, float wide)
+        {
+            CORE_ASSERT(wide > 0.0f);
+            const float share = std::clamp(1.5f - deep / wide, 0.0f, 1.0f);
+            return share * share * (3.0f - 2.0f * share);
+        }
 
         // How far any of a shape is from its middle at most, or none when it has no inside
         float findReach(const cyclone::Collider& collider)
@@ -199,8 +210,24 @@ namespace objects
         standing.columns.set(collider);
         standing.middle = engine::toEngine(collider.getAxis(3));
         standing.reach = findReach(collider);
+        const cyclone::Vector3 spread = cyclone::ShapeQueries::findSpread(collider);
+        standing.wide = std::max((float)(spread.x + spread.z), 0.01f);
         standing.blocks = findBlocks(standing.middle, standing.reach);
+        float highest = -10000.0f; // The ground under it
+        for (int i = 0; i < 5; i++)
+        {
+            const float away = i > 0 ? standing.reach * 0.7f : 0.0f;
+            const Vector2 at = { standing.middle.x + (i % 2 == 0 ? -away : away), standing.middle.z + (i < 3 ? -away : away) };
+            highest = std::max(highest, measureGround(at));
+        }
+        standing.isLow = (float)cyclone::ShapeQueries::findBottom(collider) - mMiddle.y < highest + LETS_THROUGH * 1.5f;
         CORE_ASSERT(standing.reach > 0.0f);
+    }
+
+    float WaterBed::findBlocked(float gap)
+    {
+        CORE_ASSERT(std::isfinite(gap));
+        return 1.0f - std::clamp(gap / LETS_THROUGH, 0.0f, 1.0f);
     }
 
     float WaterBed::findLevel(const Standing& standing, const WaterSurface& water) const
@@ -235,24 +262,26 @@ namespace objects
             const bool isNew = it == mStanding.end();
             if (isNew)
             {
-                mStanding.push_back({ .pCollider = pCollider, .still = pWater == nullptr ? RESTS : 0.0f });
+                mStanding.push_back({ .pCollider = pCollider, .still = pWater == nullptr ? RESTS + RISES : 0.0f });
                 it = mStanding.end() - 1;
             }
             it->isSeen = true;
             const bool hasMoved = isNew || !isSame(it->place, pCollider->transform);
-            const bool wasMoving = it->still < RESTS;
+            const bool wasRising = it->isRising();
+            const bool wasLow = it->isLow && !isNew;
             it->still = hasMoved && pWater != nullptr ? 0.0f : it->still + seconds;
             if (hasMoved)
             {
-                note(it->blocks);
+                const GroundArea before = it->blocks;
                 place(*it);
-                note(it->blocks);
+                wasLow ? note(before) : void();
+                it->isLow ? note(it->blocks) : void();
             }
-            else if (wasMoving)
+            else if (wasRising && it->isLow)
             {
                 note(it->blocks);
             }
-            it->highest = pWater != nullptr && wasMoving ? findLevel(*it, *pWater) + DAMS : it->highest;
+            pWater != nullptr && wasRising && it->isLow ? rise(*it, *pWater) : void();
         }
         for (const Standing& standing : mStanding)
         {
@@ -260,6 +289,17 @@ namespace objects
         }
         std::erase_if(mStanding, [](const Standing& standing) { return !standing.isSeen; });
         CORE_ASSERT(half > 0.0f);
+    }
+
+    void WaterBed::rise(Standing& standing, const WaterSurface& water) const
+    {
+        const float level = findLevel(standing, water);
+        const float shallow = findShallow(level - measureGround({ standing.middle.x, standing.middle.z }), standing.wide);
+        standing.rises = standing.still <= 0.0f ? std::lerp(DEEP_RISES, RISES, shallow) : standing.rises;
+        const float risen = std::clamp((standing.still - RESTS) / standing.rises, 0.0f, 1.0f);
+        standing.share = std::max(shallow, risen);
+        standing.highest = level + std::lerp(-STAYS_UNDER, COMES_OUT, risen);
+        CORE_ASSERT(standing.share >= 0.0f && standing.share <= 1.0f);
     }
 
     float WaterBed::measureGround(Vector2 place) const
@@ -279,7 +319,7 @@ namespace objects
     void WaterBed::addStanding(const Standing& standing, GroundPoint block, WaterSurface::Block& heights) const
     {
         constexpr int LOOKS = 4; // In each cell, so that its sides aren't jagged
-        const bool isMoving = standing.still < RESTS;
+        const bool isRising = standing.isRising();
         CORE_ASSERT(standing.pCollider != nullptr);
         for (std::size_t i = 0; i < heights.size(); i++)
         {
@@ -296,8 +336,8 @@ namespace objects
                 const cyclone::ShapeColumns::Column column = standing.columns.find((cyclone::real)(place.x + right * mCell), (cyclone::real)(place.y + down * mCell));
                 const float top = (float)column.highest - mMiddle.y;
                 const float under = (float)column.lowest - mMiddle.y;
-                const float solid = column.isHit ? 1.0f - std::clamp((under - heights[i]) / LETS_THROUGH, 0.0f, 1.0f) : 0.0f;
-                raised += std::max((isMoving ? std::min(top, standing.highest) : top) - heights[i], 0.0f) * solid;
+                const float solid = column.isHit ? findBlocked(under - heights[i]) * standing.share : 0.0f;
+                raised += std::max((isRising ? std::min(top, standing.highest) : top) - heights[i], 0.0f) * solid;
             }
             heights[i] += raised / (float)LOOKS;
         }

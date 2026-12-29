@@ -1,6 +1,7 @@
 #include "objects/Water.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <utility>
 
@@ -10,9 +11,13 @@
 
 #include "WaterBed.h"
 #include "WaterSand.h"
-#include "objects/Body.h"
+#include "WaterSounds.h"
+#include "WaterStir.h"
+#include "WaterThings.h"
 #include "objects/Character.h"
+#include "objects/Cue.h"
 #include "objects/Ground.h"
+#include "objects/UsualEvents.h"
 #include "objects/World.h"
 
 namespace objects
@@ -32,7 +37,6 @@ namespace objects
         constexpr float SPLASHES_FROM = 1.0f; // Metres a second
         constexpr float DROPS_A_METRE = 2400.0f; // For each square metre of its sides that goes through
         constexpr float SPLASH_FOAMS = 0.6f;
-        constexpr float LEGS = 0.05f; // How much of someone wading is legs that hit the water
 
         // Around a box that's somewhere else and turned
         engine::Box place(const engine::Box& box, const engine::Matrix& place)
@@ -51,7 +55,7 @@ namespace objects
         }
     }
 
-    Water::Water() = default;
+    Water::Water() : mpSounds(std::make_unique<WaterSounds>()), mpThings(std::make_unique<WaterThings>()) {}
     Water::~Water() = default;
 
     void Water::visit(Properties& values)
@@ -69,6 +73,7 @@ namespace objects
         values("clearness", clearness, { .help = "How far down something is when about a third of it is left to see", .unit = "m", .least = 0.05, .most = 50.0 });
         values("ripples", ripples, { .help = "How steep its small waves are, which light under it plays by. None on a pond without wind, and more in a gale.", .least = 0.0, .most = 3.0 });
         values("foam", foam, { .help = "How readily it foams and sprays, where waves break and things fall into it, or 0 for never", .least = 0.0, .most = 4.0 });
+        values("loudness", loudness, { .help = "How loud its waves are, and splashes and steps in it, or 0 for none. All are made up as they happen, so there are no files.", .least = 0.0, .most = 4.0 });
         CORE_ASSERT(values.holds("clearness"));
     }
 
@@ -78,6 +83,37 @@ namespace objects
         events.can("sendWave", [this]() { sendWave(); }, "One large wave comes in from the sea");
         events.can<Vector3>("pour", [this](const Vector3& place) { pour(place); }, { .help = "A bucket of water onto a place in the world" });
         events.can<Vector3>("splash", [this](const Vector3& place) { splash(place); }, { .help = "Drops and foam, as if something hit it at a place in the world" });
+        events.on<EnteredWater>([this](const EnteredWater& entered, const GameObject* pFrom) { pFrom != nullptr ? mpSounds->enter(*this, *pFrom, entered.speed) : void(); });
+        events.on<Reached>([this](const Reached& reached, const GameObject* pFrom) { pFrom != nullptr ? hearStep(reached.mark, *pFrom) : void(); });
+    }
+
+    void Water::hearStep(const std::string& mark, const GameObject& object)
+    {
+        constexpr Vector3 HAND = { 0.32f, 0.0f, 0.55f }; // Metres to the side, and ahead
+        const bool isStroke = isSameName(mark, "stroke");
+        if (!isStroke && !isSameName(mark, "footstep"))
+        {
+            return;
+        }
+        mpSounds->step(*this, object);
+        const Character* pCharacter = object.get<Character>();
+        if (!isStroke || pCharacter == nullptr)
+        {
+            return;
+        }
+        Vector3 speed = pCharacter->getVelocity();
+        speed.y = 0.0f;
+        const float fast = length(speed);
+        CORE_ASSERT(std::isfinite(fast));
+        if (fast > 0.1f && getDepth(object.getWorldPosition()) > 0.0f)
+        {
+            const Vector3 ahead = speed / fast;
+            const Vector3 side = Vector3{ -ahead.z, 0.0f, ahead.x } * (mIsRight ? HAND.x : -HAND.x);
+            Vector3 place = object.getWorldPosition() + ahead * HAND.z + side;
+            place.y += pCharacter->getWaterOverFeet();
+            throwUp(place, 0.15f, speed * 0.4f - Vector3{ 0.0f, 3.0f, 0.0f });
+            mIsRight = !mIsRight;
+        }
     }
 
     Water* Water::findOn(const World& world, const Ground& ground)
@@ -117,6 +153,7 @@ namespace objects
         mDepth = depth;
         mpBed = std::make_unique<WaterBed>();
         mpSand = std::make_unique<WaterSand>();
+        mpStir = std::make_unique<WaterStir>();
         const std::vector<float> ground = mpBed->make(getWorld(), settings, mPlace, depth);
         if (!mSurface.start(settings, ground) && !mIsWarned)
         {
@@ -132,6 +169,9 @@ namespace objects
         mDrops.clear();
         mpBed.reset();
         mpSand.reset();
+        mpStir.reset();
+        mpSounds->stop();
+        mpThings->clear();
         mMoments.clear();
         mBytes = 0;
         mMoment = 0;
@@ -145,6 +185,7 @@ namespace objects
         mUntilWave = bigWaveEvery * FIRST_WAVE;
         mPassed = 0.0f;
         mIsWarned = false;
+        mpSounds->prepare(*this);
         CORE_ASSERT(mUntilWave >= 0.0f);
     }
 
@@ -181,6 +222,13 @@ namespace objects
     void Water::splash(Vector3 place, float radius, Vector3 velocity)
     {
         CORE_ASSERT(radius > 0.0f);
+        mpSounds->splash(*this, place, radius * 2.0f, length(velocity));
+        throwUp(place, radius, velocity);
+    }
+
+    void Water::throwUp(Vector3 place, float radius, Vector3 velocity)
+    {
+        CORE_ASSERT(radius > 0.0f);
         const float speed = length(velocity);
         if (!isFlowing() || foam <= 0.0f)
         {
@@ -202,21 +250,83 @@ namespace objects
     float Water::getDepth(Vector3 place) const
     {
         CORE_ASSERT(std::isfinite(place.x + place.z));
-        return mSurface.readAt(findInside(place)).depth;
+        return look(place).depth;
     }
 
     float Water::getSurface(Vector3 place) const
     {
-        const Ground* pGround = mpBed != nullptr ? mpBed->getGround() : nullptr;
         CORE_ASSERT(std::isfinite(place.x + place.z));
-        const float floor = pGround != nullptr ? pGround->getHeight(place) : getObject().getWorldPosition().y - depth;
-        return floor + getDepth(place);
+        return look(place).surface;
+    }
+
+    Water::Spot Water::look(Vector3 place) const
+    {
+        const Vector3 middle = getObject().getWorldPosition();
+        const Ground* pGround = isFlowing() ? mpBed->getGround() : Ground::findUnder(Ground::listAll(getWorld()), place);
+        const float floor = pGround != nullptr ? pGround->getHeight(place) : middle.y - depth;
+        const bool isInside = std::max(std::abs(place.x - middle.x), std::abs(place.z - middle.z)) < size * 0.5f;
+        CORE_ASSERT(std::isfinite(floor));
+        if (isFlowing() && isInside)
+        {
+            const engine::WaterSurface::Spot spot = mSurface.readAt(findInside(place));
+            return { spot.depth, floor + spot.depth, spot.flow };
+        }
+        // Flat, or the sea past where it flows
+        const float level = middle.y + (isFlowing() && isSea ? mSurface.findSwell(findInside(place)) : 0.0f);
+        const float deep = isInside || isSea ? std::max(level - floor, 0.0f) : 0.0f;
+        return { deep, floor + deep, {} };
+    }
+
+    bool Water::lookAround(Vector3 middle, float reach, engine::WaterAround& around) const
+    {
+        constexpr int LOOKS = 12;
+        constexpr float LEAST = 0.01f; // Metres deep
+        constexpr float STEADY = 0.05f; // Against slopes made up from a few places close together
+        const float away = reach + 2.5f * (isFlowing() ? mSurface.getCell() : 0.0625f);
+        std::array<Vector3, LOOKS> found{}; // How high it is at each place, from the middle
+        int count = 0;
+        Vector3 mean{};
+        Vector2 flow{};
+        CORE_ASSERT(reach >= 0.0f);
+        for (int i = 0; i < LOOKS; i++)
+        {
+            const float angle = 6.2831853f * (float)i / (float)LOOKS;
+            const Vector3 from = { std::cos(angle) * away, 0.0f, std::sin(angle) * away };
+            const Spot spot = look(middle + from);
+            if (spot.depth > LEAST)
+            {
+                found[(std::size_t)count++] = { from.x, spot.surface, from.z };
+                mean += Vector3{ from.x, spot.surface, from.z };
+                flow += spot.flow;
+            }
+        }
+        if (count == 0)
+        {
+            const Spot spot = look(middle);
+            around = { spot.surface, {}, spot.flow };
+            return spot.depth > LEAST;
+        }
+        mean = mean / (float)count;
+        Vector3 spread = { STEADY * (float)LOOKS * away * away, 0.0f, STEADY * (float)LOOKS * away * away };
+        Vector2 rises{};
+        for (int i = 0; i < count; i++)
+        {
+            const Vector3 off = found[(std::size_t)i] - mean;
+            spread += Vector3{ off.x * off.x, off.x * off.z, off.z * off.z };
+            rises += Vector2{ off.x, off.z } * off.y;
+        }
+        const float whole = spread.x * spread.z - spread.y * spread.y;
+        CORE_ASSERT(whole > 0.0f);
+        around.slope = { (rises.x * spread.z - rises.y * spread.y) / whole, (rises.y * spread.x - rises.x * spread.y) / whole };
+        around.level = mean.y - around.slope.x * mean.x - around.slope.y * mean.z;
+        around.flow = flow / (float)count;
+        return true;
     }
 
     Vector2 Water::getFlow(Vector3 place) const
     {
         CORE_ASSERT(std::isfinite(place.x + place.z));
-        return mSurface.readAt(findInside(place)).flow;
+        return look(place).flow;
     }
 
     void Water::onFixedUpdate(float dt)
@@ -229,7 +339,7 @@ namespace objects
             const Vector3 from = mPlace - pGround->getObject().getWorldPosition();
             mpSand->step(mSurface, *pSand, { from.x, from.z }, dt);
         }
-        isFlowing() && foam > 0.0f ? splashThings(dt) : void();
+        mpThings->step(*this, dt);
     }
 
     void Water::onUpdate(float dt)
@@ -239,34 +349,6 @@ namespace objects
         soakThings(dt);
     }
 
-    void Water::splashThings(float dt)
-    {
-        CORE_ASSERT(isFlowing());
-        for (const std::unique_ptr<GameObject>& pObject : getWorld().getObjects())
-        {
-            CORE_ASSERT(pObject != nullptr);
-            const Body* pBody = pObject->isInUse() ? pObject->get<Body>() : nullptr;
-            const Character* pCharacter = pObject->isInUse() ? pObject->get<Character>() : nullptr;
-            const bool isMoving = pBody != nullptr && pBody->isInUse() && pBody->kind == Body::Kind::MOVES && !pBody->isTrigger;
-            const Vector3 velocity = isMoving ? pBody->getVelocity() : pCharacter != nullptr && pCharacter->isInUse() ? pCharacter->getVelocity() : Vector3{};
-            engine::Box own;
-            if (length(velocity) < SPLASHES_FROM)
-            {
-                continue;
-            }
-            if (isMoving && pObject->findBox(own))
-            {
-                splashThing(place(own, pObject->getPlace()), velocity, 1.0f, dt);
-            }
-            else if (!isMoving && pCharacter != nullptr)
-            {
-                const Vector3 feet = pObject->getWorldPosition();
-                const float wide = pCharacter->radius;
-                splashThing({ feet - Vector3{ wide, 0.0f, wide }, feet + Vector3{ wide, pCharacter->getHeight(), wide } }, velocity, LEGS, dt);
-            }
-        }
-    }
-
     void Water::splashThing(const engine::Box& box, Vector3 velocity, float share, float dt)
     {
         const Vector3 middle = (box.lowest + box.highest) * 0.5f;
@@ -274,7 +356,7 @@ namespace objects
         CORE_ASSERT(half.x >= 0.0f && half.z >= 0.0f);
         const float speed = length(velocity);
         const float surface = std::max(std::abs(middle.x - mPlace.x), std::abs(middle.z - mPlace.z)) < size * 0.5f ? findHighest(box) : box.lowest.y - 1.0f;
-        if (surface <= box.lowest.y || surface >= box.highest.y)
+        if (!isFlowing() || foam <= 0.0f || speed < SPLASHES_FROM || surface <= box.lowest.y || surface >= box.highest.y)
         {
             return;
         }
@@ -292,10 +374,6 @@ namespace objects
         const Vector3 middle = (box.lowest + box.highest) * 0.5f;
         const Vector3 half = (box.highest - box.lowest) * 0.5f;
         CORE_ASSERT(half.x >= 0.0f && half.z >= 0.0f);
-        if (!isFlowing())
-        {
-            return getObject().getWorldPosition().y;
-        }
         float highest = box.lowest.y - 1.0f;
         for (int i = 0; i <= SIDES; i++)
         {
@@ -343,6 +421,7 @@ namespace objects
         CORE_ASSERT(engine::isWindowOpen());
         if (!engine::WaterSurface::isPossible() || mIsWarned || !getWorld().isPlaying() || (isFlowing() && passed <= 0.0f))
         {
+            isFlowing() ? mpSounds->update(*this, 0.0f) : void();
             return;
         }
         if (isFlowing() && distance(getObject().getWorldPosition(), mPlace) > 0.0f)
@@ -361,8 +440,10 @@ namespace objects
         }
         mSinceKept += passed;
         mpBed->follow(getWorld(), mSurface, passed);
+        mpStir->step(*this, *mpBed, mSurface, passed);
         mSurface.update(passed);
         mDrops.update(mSurface, foam, passed);
+        mpSounds->update(*this, passed);
         CORE_ASSERT(mSinceKept >= 0.0f);
     }
 
@@ -397,6 +478,8 @@ namespace objects
         mDrops.clear();
         mpBed->forget();
         mpSand->clear();
+        mpStir->clear();
+        mpThings->clear();
         mMoment = moment;
         mSinceKept = 0.0f;
         CORE_ASSERT(isFlowing());

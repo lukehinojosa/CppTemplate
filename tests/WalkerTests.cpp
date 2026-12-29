@@ -110,6 +110,11 @@ TEST_CASE("moves are found by what they're called, and others stand in for those
     CHECK(objects::describeMove(few, "run") == "Your walk, faster");
     CHECK(objects::chooseMove(few, "idle").name.empty());
     CHECK(objects::describeMove(few, "idle") == "A plain stand-in");
+    CHECK(objects::describeMove(few, "swim") == "Your walk");
+    const Names swims = { "swim", "run" };
+    CHECK(objects::chooseMove(swims, "swim").isOwn);
+    CHECK(objects::chooseMove(swims, "wade").name == "run");
+    CHECK(objects::describeMove(swims, "wade") == "Your run, slower");
     CHECK(objects::chooseMove({}, "jump").name.empty());
 }
 

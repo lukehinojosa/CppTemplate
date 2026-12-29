@@ -16,6 +16,13 @@ namespace cyclone
         ABOVE // They walk both ways, nothing falls, and there's no ground to look for
     };
 
+    // What they stand or swim in
+    struct CharacterWater
+    {
+        real surface = -REAL_MAX; // How high that is
+        Vector3 flow;
+    };
+
     // How someone moves, in metres and seconds
     struct CharacterSettings
     {
@@ -30,6 +37,7 @@ namespace cyclone
         real fastestFall = 40;
         real mass = 80; // Presses down on what they stand on
         real strength = 400; // In newtons, for pushing loose things along
+        bool swims = true; // Where it's too deep to stand, rather than walking on along the bottom
         real jumpGrace = (real)0.1; // Seconds a jump still works after walking off an edge, or asked for before landing
         CharacterView view = CharacterView::AROUND; // From above they're as round as their radius, right at their feet
     };
@@ -60,8 +68,9 @@ namespace cyclone
             bool onGround = false;
             bool landed = false;
             real droppedFrom = REAL_MAX;
+            CharacterWater water;
         };
-        State getState() const { return { body, feet, velocity, groundNormal, settings.height, jumpWanted, sinceGround, onGround, landed, droppedFrom }; }
+        State getState() const { return { body, feet, velocity, groundNormal, settings.height, jumpWanted, sinceGround, onGround, landed, droppedFrom, water }; }
         // With what they stood on then, or null
         void setState(const State& state, Collider* pStoodOn);
 
@@ -72,11 +81,17 @@ namespace cyclone
 
         // Walks at this velocity as far as the ground and walls allow. Only its sideways part counts.
         void move(World& world, const Vector3& wanted, real duration);
+        // They push off with their legs while they swim, too
         void jump() { jumpWanted = settings.jumpGrace; }
         // Down through the platform they're standing on. False when that isn't one.
         [[nodiscard]] bool dropDown();
         // Such as from an explosion or a jump pad
         void launch(const Vector3& velocityChange);
+
+        // Around them from the next move() on, which slows them, takes them along and has them float
+        void setWater(const CharacterWater& around) { water = around; }
+        // How deep it is over their feet, up to somewhat more than all of them
+        real findUnder() const;
 
         // For crouching. False when there's no room to stand back up, and then nothing changes.
         [[nodiscard]] bool setHeight(const World& world, real height);
@@ -114,6 +129,12 @@ namespace cyclone
         // What they can bump into, with only those platforms that they're above
         QueryFilter makeFilter() const;
         void steer(const Vector3& wanted, real duration);
+        // Slowed and taken along by water
+        Vector3 wade(const Vector3& wanted) const;
+        void jumpUp();
+        void rise(real duration);
+        // Next to how deep they have to be to float
+        real findAfloat() const;
         Vector3 getGroundVelocity() const;
         // Along the ground rather than into it
         Vector3 followSlope(const Vector3& travel) const;
@@ -130,6 +151,7 @@ namespace cyclone
         CapsuleCollider collider;
         Vector3 feet;
         Vector3 velocity;
+        CharacterWater water;
         Vector3 groundNormal = Vector3(0, 1, 0);
         Collider* pGround = nullptr;
         bool onGround = false;

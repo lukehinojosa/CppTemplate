@@ -40,5 +40,7 @@ namespace cyclone
         // How high its highest point is and its lowest. A plane is as high as its middle, and a mesh as far as it reaches.
         static real findTop(const Collider& collider);
         static real findBottom(const Collider& collider);
+        // How far it reaches along x, y and z from its middle, at most. For those that getReach() is for.
+        static Vector3 findSpread(const Collider& collider);
     };
 }

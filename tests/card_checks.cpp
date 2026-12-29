@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numeric>
 #include <span>
 #include <string>
 #include <vector>
@@ -474,6 +475,56 @@ namespace
         check(thrown == 500 && left == 0, "drops fly up and land, " + std::to_string(thrown) + " of them, with " + std::to_string(left) + " left");
     }
 
+    // What something pushes aside spreads as rings, and there's as much water as before once it's out again
+    void checkStirring()
+    {
+        constexpr int WIDE = 6;
+        engine::WaterSurface water;
+        const std::vector<float> ground((std::size_t)POOL * POOL, -0.4f);
+        const bool isStarted = water.start({ .size = 8.0f, .detail = 0.0625f, .isSea = false, .waveHeight = 0.0f, .soaksIn = false, .foam = 0.0f }, ground);
+        check(isStarted, "a pool to stir starts");
+        std::vector<engine::WaterSurface::Cell> cells(ground.size());
+        const auto measure = [&water, &cells]
+        {
+            const bool isRead = water.readAll(cells);
+            const double whole = std::accumulate(cells.begin(), cells.end(), 0.0, [](double sum, const engine::WaterSurface::Cell& cell) { return sum + (double)cell.depth; });
+            return isRead ? whole / (double)cells.size() : -1.0;
+        };
+        const auto stir = [&water](float rises, engine::Vector2 speed)
+        {
+            std::vector<engine::WaterSurface::Stir> stirs;
+            stirs.reserve((std::size_t)WIDE * WIDE);
+            for (int i = 0; i < WIDE * WIDE; i++)
+            {
+                stirs.push_back({ .at = (POOL / 2 + i / WIDE) * POOL + POOL / 2 + i % WIDE, .rises = rises, .speed = speed, .share = 0.5f });
+            }
+            water.stir(stirs);
+        };
+        const double before = measure();
+        stir(0.1f, { 1.0f, 0.0f });
+        for (int i = 0; i < 40; i++)
+        {
+            water.update(engine::WaterSurface::STEP);
+        }
+        const double during = measure();
+        float ring = 0.0f; // The highest of it, well away from there
+        for (int i = 12; i < 32; i++)
+        {
+            ring = std::max(ring, std::abs(cells[(std::size_t)(POOL / 2) * POOL + POOL / 2 + (std::size_t)i].depth - 0.4f));
+        }
+        stir(-0.1f, {});
+        for (int i = 0; i < 40; i++)
+        {
+            water.update(engine::WaterSurface::STEP);
+        }
+        const double after = measure();
+        const double added = 0.1 * WIDE * WIDE / ((double)POOL * POOL);
+        CORE_ASSERT(before > 0.0);
+        check(std::abs(during - before - added) < added * 0.02, "what's pushed aside is still there, " + std::to_string((during - before) / added) + " of it");
+        check(std::abs(after - before) < added * 0.02, "and as much water as before once it's out, to " + std::to_string((after - before) / added));
+        check(ring > 0.0005f, "it makes rings, " + std::to_string(ring) + " m high");
+    }
+
     void checkFoam()
     {
         engine::WaterSurface water;
@@ -571,6 +622,7 @@ int main(int count, char** ppArguments)
     {
         checkWater();
         checkFoam();
+        checkStirring();
         checkWaterLight();
     }
     if (hasRays)

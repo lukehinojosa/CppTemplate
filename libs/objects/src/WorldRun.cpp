@@ -207,6 +207,7 @@ namespace objects
         }
         tellTouches();
         tellKnocks();
+        forSolids([dt](Solid& solid) { solid.settleWater(dt); });
         mCalls--;
         sweep();
         mPlayedSeconds += (double)dt;

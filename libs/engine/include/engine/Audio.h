@@ -140,6 +140,8 @@ namespace engine
         struct LoadedMusic;
         struct Library;
 
+        // Has the field heard from now on, or false when it can't be
+        [[nodiscard]] bool openField();
         void unloadSound(const std::string& name);
         [[nodiscard]] bool addSoundSet(const std::string& name, SoundSet& set, int voices);
         void unloadMusic(const std::string& name);
@@ -152,6 +154,7 @@ namespace engine
         std::unique_ptr<Library> mpLibrary;
         SoundField mField;
         LiveSound mFieldSound; // Plays what the field mixes, from the first placed sound on
+        bool mIsFieldShut = false; // It couldn't be, so it isn't tried again
         std::vector<short> mMusicSamples; // What's next for the stream, kept so queueing it doesn't allocate
         std::string mCurrentMusic;
         float mMusicVolume = 1.0f;

@@ -64,6 +64,14 @@ float readDistance(float2 pixel)
     return distanceScale.x / max(distanceScale.y - texture1.SampleLevel(texture1Sampler, place, 0.0).r, 1e-7);
 }
 
+// The same of whatever is nearest just around it, as its colours are mixed with those
+float findNearest(float2 pixel)
+{
+    const float2 above = float2(readDistance(pixel + float2(-1.0, -1.0)), readDistance(pixel + float2(1.0, -1.0)));
+    const float2 below = float2(readDistance(pixel + float2(-1.0, 1.0)), readDistance(pixel + float2(1.0, 1.0)));
+    return min(min(above.x, above.y), min(below.x, below.y));
+}
+
 float3 readScene(float2 pixel)
 {
     return toLightUnbounded(texture0.SampleLevel(texture0Sampler, clamp(pixel, sceneEnds.xy, sceneEnds.zw) * sceneSpan.xy, 0.0).rgb);
@@ -250,16 +258,12 @@ float4 main(Input input) : SV_Target0
         const Followed followed = follow(here, position, bent, min(inWater * 1.6 + 0.1, 30.0), STEPS_DOWN, 1e6, here.ahead);
         inWater = followed.isMet ? followed.far : inWater;
         pixel = followed.isMet ? followed.pixel : pixel;
-        const float solid = readDistance(pixel);
-        if (solid < here.ahead)
-        {
-            pixel = here.pixel; // Something in front of the water is there
-        }
     }
     // Nothing is known past the picture's edges, so it's bent less and less towards the one it would go over
     const float2 apart = pixel - here.pixel;
     const float2 left = float2(apart.x < 0.0 ? here.pixel.x - sceneEnds.x : sceneEnds.z - here.pixel.x, apart.y < 0.0 ? here.pixel.y - sceneEnds.y : sceneEnds.w - here.pixel.y);
     pixel = here.pixel + apart * saturate(left / max(abs(apart) * EASES_OVER, 0.001));
+    pixel = distanceScale.x != 0.0 && findNearest(pixel) < here.ahead ? here.pixel : pixel; // Something in front of the water is there
 
     const float grazing = pow(1.0 - surface.facingEye, 5.0 * exp(-1.9 * spread)) / (1.0 + 13.5 * spread * sqrt(spread));
     const float mirrors = isMirror ? 1.0 : MIRRORS + (1.0 - MIRRORS) * grazing;

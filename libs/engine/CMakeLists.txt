@@ -167,8 +167,10 @@ add_library(engine STATIC
     src/SceneCopy.cpp
     src/SandMesh.cpp
     src/FoamPicture.cpp
+    src/Floating.cpp
     src/WaterDrops.cpp
     src/WaterLight.cpp
+    src/WaterNoise.cpp
     src/WaterSheet.cpp
     src/WaterSurface.cpp
     src/WetSand.cpp

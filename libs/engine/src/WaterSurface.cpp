@@ -6,11 +6,13 @@
 #include "shaders/water_fill.comp.h"
 #include "shaders/water_push.comp.h"
 #include "shaders/water_start.comp.h"
+#include "shaders/water_stir.comp.h"
 #include "shaders/water_wet.comp.h"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <numeric>
 #include <utility>
 
 #include "Halves.h"
@@ -85,8 +87,9 @@ namespace engine
             mStart = ComputeShader(shaders::WATER_START_COMP);
             mSoak = ComputeShader(shaders::WATER_WET_COMP);
             mFollow = ComputeShader(shaders::WATER_DRIFT_COMP);
+            mStir = ComputeShader(shaders::WATER_STIR_COMP);
         }
-        const std::array<const ComputeShader*, 7> all = { &mCarry, &mFill, &mPush, &mPlace, &mStart, &mSoak, &mFollow };
+        const std::array<const ComputeShader*, 8> all = { &mCarry, &mFill, &mPush, &mPlace, &mStart, &mSoak, &mFollow, &mStir };
         return std::all_of(all.begin(), all.end(), [](const ComputeShader* pShader) { return pShader->isLoaded(); });
     }
 
@@ -102,8 +105,9 @@ namespace engine
             mTold = ComputeBuffer(cells, IN_TOLD * sizeof(std::uint32_t));
             mSquares = ComputeBuffer(MOST_BLOCKS * (std::size_t)BLOCK * BLOCK, sizeof(float));
             mCorners = ComputeBuffer(MOST_BLOCKS, sizeof(int));
+            mStirring = ComputeBuffer(MOST_STIRS, sizeof(Stir));
         }
-        const std::array<const ComputeBuffer*, 9> all = { mCells.data(), &mCells[1], mDrift.data(), &mDrift[1], &mBed, &mWet, &mTold, &mSquares, &mCorners };
+        const std::array<const ComputeBuffer*, 10> all = { mCells.data(), &mCells[1], mDrift.data(), &mDrift[1], &mBed, &mWet, &mTold, &mSquares, &mCorners, &mStirring };
         return std::all_of(all.begin(), all.end(), [](const ComputeBuffer* pBuffer) { return pBuffer->isLoaded(); });
     }
 
@@ -144,6 +148,7 @@ namespace engine
         mNewBlocks.clear();
         mNewCorners.clear();
         mPours.clear();
+        mStirs.clear();
         mFoamed.clear();
         mIsDriftNew = true;
         mTurn = 0.0f;
@@ -228,6 +233,33 @@ namespace engine
         CORE_ASSERT(mNewBlocks.empty());
     }
 
+    void WaterSurface::stir(std::span<const Stir> stirs)
+    {
+        static_assert(sizeof(Stir) == 20);
+        CORE_ASSERT(isStarted());
+        const std::size_t room = MOST_STIRS - std::min(mStirs.size(), MOST_STIRS);
+        CORE_ASSERT(stirs.size() <= room);
+        const std::span<const Stir> fitting = stirs.first(std::min(stirs.size(), room));
+        mStirs.insert(mStirs.end(), fitting.begin(), fitting.end());
+    }
+
+    void WaterSurface::sendStirs()
+    {
+        if (mStirs.empty())
+        {
+            return;
+        }
+        CORE_ASSERT(mStirs.size() <= MOST_STIRS);
+        mStirring.set(std::span<const Stir>(mStirs));
+        tell(mStir);
+        mStir.set("stirCount", (int)mStirs.size());
+        mStir.set("stirs", mStirring);
+        mStir.set("stirred", mCells[mNow]);
+        mStir.run((int)mStirs.size());
+        mStirs.clear();
+        CORE_ASSERT(mStirs.empty());
+    }
+
     void WaterSurface::pour(Vector2 place, float cubicMetres, float radius)
     {
         CORE_ASSERT(std::isfinite(place.x + place.y + cubicMetres));
@@ -274,6 +306,16 @@ namespace engine
         const float shortness = BIG_WAVE_SHORTNESS / speed;
         CORE_ASSERT(shortness > 0.0f);
         mBigWave = { 0.0f, shortness, -reach - BIG_WAVE_FROM / shortness, height };
+    }
+
+    float WaterSurface::findSwell(Vector2 place) const
+    {
+        const float along = dot(place, mSettings.way);
+        CORE_ASSERT(std::isfinite(along));
+        const float sum = std::accumulate(mWaves.begin(), mWaves.end(), 0.0f, [along](float all, const Vector4& wave) { return all + wave.x * std::cos(wave.y * along - wave.z); });
+        const float steep = std::exp(-std::abs(mBigWave.y * (along - mBigWave.z)));
+        const float hump = 2.0f * steep / (1.0f + steep * steep);
+        return sum + mBigWave.x * hump * hump;
     }
 
     void WaterSurface::moveWaves(float seconds)
@@ -349,6 +391,7 @@ namespace engine
         }
         const CostPart part("Water");
         sendGround();
+        sendStirs();
         const float whole = std::min(seconds, STEP * (float)MOST_STEPS);
         const int steps = std::clamp((int)std::ceil(whole / STEP - 0.001f), 0, MOST_STEPS);
         for (int i = 0; i < steps; i++)

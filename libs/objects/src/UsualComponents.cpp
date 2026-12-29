@@ -275,27 +275,6 @@ namespace objects
         }
     }
 
-    void Wind::visit(Properties& values)
-    {
-        values("speed", speed, { .help = "It blows the way its object faces. 2 stirs leaves, 6 moves branches, 12 whole trees and 20 is a gale.", .unit = "m/s", .least = 0.0, .most = 80.0 });
-        values("gusts", gusts, { .help = "How much it comes and goes, where 0 is steady", .least = 0.0, .most = 1.0 });
-    }
-
-    void Wind::follow()
-    {
-        mWind.direction = getObject().getForward();
-        mWind.speed = speed;
-        mWind.gusts = gusts;
-        CORE_ASSERT(std::isfinite(mWind.direction.x + mWind.direction.y + mWind.direction.z));
-    }
-
-    void Wind::onUpdate(float dt)
-    {
-        CORE_ASSERT(dt >= 0.0f);
-        follow();
-        mWind.update(dt);
-    }
-
     void Value::visit(Properties& values)
     {
         CORE_ASSERT((int)kind >= 0 && kind <= Kind::FLAG);

@@ -11,3 +11,4 @@
     float lookPad1;
     float3 lookTakes; // How much of each colour a metre of it takes
     float lookPad2;
+#include "whitecap_values.hlsli"

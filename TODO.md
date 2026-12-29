@@ -21,7 +21,9 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 - [ ] Holes in the ground, such as for a cave
 - [ ] Moving sand can't hang over or be tunnelled through, and someone standing in it doesn't sink in
 - [ ] How moving sand and water look has not been tried in a headset or on a phone
-- [ ] Nobody has listened to surf, splashes and steps in water yet: they were only measured
+- [ ] Nobody has listened to surf, splashes, steps in water and a scene's wind yet: they were only measured
+- [ ] A scene's wind is only heard in the ears. Trees, reeds, wires and gaps can sound in it from code, with `WindNoise`, but not yet from a component.
+- [ ] Wind doesn't push things that float
 - [ ] Things that are empty inside, such as a boat, float by their outside only: water can't get in and fill them
 - [ ] A dozen boulders in one heap in the sand take 6 to 12 ms a step until they rest, and up to 23 ms as they land
 - [ ] Surfaces with pictures of your own. Only their colours can be changed.

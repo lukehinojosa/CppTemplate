@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -98,7 +99,7 @@ namespace engine
         std::size_t getCount() const { return mThings.size(); }
 
         // Once a frame, with the listener's ears, such as from Game::getEars(). Air is what it's like at their height, such as
-        // from Atmosphere::getAir().
+        // from Atmosphere::getAir(). It falls silent by itself when that stops, such as while the game is paused.
         void update(float dt, const Wind& wind, const WindListener& listener, const AirState& air);
         void moveOrigin(Vector3 by);
         const WindHeard& getHeard() const { return mHeard; }
@@ -146,6 +147,7 @@ namespace engine
         {
             std::shared_ptr<NoiseMaker> pMaker;
             std::shared_ptr<LiveSamples> pLive;
+            std::shared_ptr<std::atomic<unsigned int>> pUntold; // Samples made since it was last told how to sound
             SoundHandle handle;
             int cell = -1;
         };
@@ -170,6 +172,7 @@ namespace engine
         AudioManager* mpAudio = nullptr; // For the player's levels
         SoundField* mpField = nullptr;
         LiveSound mEarSound;
+        std::atomic<unsigned int> mUntold{ 0u }; // The same for the ears
         std::array<NoiseMaker, 2> mEars{ NoiseMaker(11), NoiseMaker(12) };
         std::vector<Thing> mThings;
         std::vector<Cell> mCells;

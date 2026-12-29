@@ -63,7 +63,7 @@ namespace objects
             mSurf.start(pAudio->getField());
             mIsSurfing = true;
         }
-        mSurf.update(water.getFlowing(), { .ears = pAudio->getField().getEars(), .middle = water.getObject().getWorldPosition(), .seconds = seconds, .loudness = water.loudness });
+        mSurf.update(water.getFlowing(), { .ears = pAudio->getField().getEars(), .middle = water.getObject().getWorldPosition(), .seconds = seconds, .loudness = water.loudness, .wind = water.getWind() });
         CORE_ASSERT(mIsSurfing);
     }
 

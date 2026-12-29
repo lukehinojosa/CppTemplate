@@ -14,11 +14,13 @@ cbuffer Uniforms : register(b0, space3)
     float3 skyLevel;
     float valuePad3;
 #include "fog_values.hlsli"
+#include "whitecap_values.hlsli"
 };
 #include "colors.hlsli"
 #include "fog.hlsli"
 #include "water_foam.hlsli"
 #include "water_foam_look.hlsli"
+#include "whitecaps.hlsli"
 
 Texture2D texture0 : register(t0, space2);
 SamplerState texture0Sampler : register(s0, space2);
@@ -55,11 +57,14 @@ float4 main(Input input) : SV_Target0
     const float through = exp(-max(input.place.w, 0.0) / (clearness * down));
     const float3 own = waterColor * (skyAbove * 0.7 + sunColor * saturate(sunDirection.y) * 0.35);
 
-    const float amount = 1.0 - input.look.x > 0.012 ? (1.0 - input.look.x) * 1.15 : 0.0;
+    // Without gusts, whose loops browsers fail to compile here
+    const float2 caps = findCaps(texture0, texture0Sampler, input.place.xz, windBlow.xy, input.place.w);
+    const float amount = max(1.0 - input.look.x > 0.012 ? (1.0 - input.look.x) * 1.15 : 0.0, caps.x);
     Foam foam = (Foam)0;
-    if (amount > 0.0)
+    if (amount > 0.0 || caps.y > 0.0)
     {
         foam = findFoam(texture0, texture0Sampler, input.place.xz, input.drift, waterTurn, amount);
+        foam.cover = lerp(foam.cover, 1.0, caps.y);
     }
     const float3 foamLight = (skyAbove * 0.8 + sunColor * saturate(sunDirection.y * 0.8 + 0.2)) * lerp(0.42, 0.72, foam.thick);
     const float shows = (1.0 - mirrored) * through * (1.0 - foam.cover); // Of what's under it

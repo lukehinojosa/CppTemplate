@@ -61,25 +61,54 @@ namespace engine
         return !mHasFailed;
     }
 
+    Vector2 WaterLight::findTurns(std::size_t wave, Vector2 way)
+    {
+        CORE_ASSERT(wave < RIPPLES);
+        // From long to short in even steps of how many times as short, most of them the way the wind goes
+        const float along = ((float)wave + pick(wave, 0.7548777f)) / (float)RIPPLES;
+        const float repeats = WIDE / (LONGEST * std::pow(SHORTEST / LONGEST, along));
+        const float aside = pick(wave, 0.3247180f) * 2.0f - 1.0f;
+        const float angle = std::atan2(way.y, way.x) + aside * (0.6f + 0.4f * std::abs(aside)) * 2.0f;
+        const Vector2 turns = { std::round(std::cos(angle) * repeats), std::round(std::sin(angle) * repeats) };
+        CORE_ASSERT(std::isfinite(turns.x + turns.y));
+        return turns.x == 0.0f && turns.y == 0.0f ? Vector2{ 1.0f, 0.0f } : turns;
+    }
+
     void WaterLight::arrange(Vector2 way)
     {
         CORE_ASSERT(std::isfinite(way.x + way.y));
-        const float ahead = std::atan2(way.y, way.x);
-        const float steep = STEEP * std::sqrt(2.0f / (float)RIPPLES);
         for (std::size_t i = 0; i < RIPPLES; i++)
         {
-            // From long to short in even steps of how many times as short, most of them the way the wind goes
-            const float along = ((float)i + pick(i, 0.7548777f)) / (float)RIPPLES;
-            const float repeats = WIDE / (LONGEST * std::pow(SHORTEST / LONGEST, along));
-            const float aside = pick(i, 0.3247180f) * 2.0f - 1.0f;
-            const float angle = ahead + aside * (0.6f + 0.4f * std::abs(aside)) * 2.0f;
-            Vector2 turns = { std::round(std::cos(angle) * repeats), std::round(std::sin(angle) * repeats) };
-            turns = turns.x == 0.0f && turns.y == 0.0f ? Vector2{ 1.0f, 0.0f } : turns;
-            mWaves[i] = { turns.x, turns.y, steep * (1.3f - 0.7f * along), 0.0f };
+            const Vector2 turns = findTurns(i, way);
+            mWaves[i] = { turns.x, turns.y, 0.0f, 0.0f };
             mPhases[i] = pick(i, 0.4142136f) * TURN;
         }
+        mShares.fill(1.0f);
         mWay = way;
-        CORE_ASSERT(mWaves[0].z > 0.0f);
+        CORE_ASSERT(mShares[0] > 0.0f);
+    }
+
+    void WaterLight::turn(Vector2 way, float seconds)
+    {
+        constexpr float FADES = 0.6f; // Seconds
+        constexpr int AT_ONCE = 6;
+        int turning = 0;
+        CORE_ASSERT(seconds >= 0.0f);
+        for (std::size_t i = 0; i < RIPPLES; i++)
+        {
+            const Vector2 turns = findTurns(i, way);
+            const bool isRight = turns.x == mWaves[i].x && turns.y == mWaves[i].y;
+            turning += isRight ? 0 : 1;
+            const float change = !isRight && turning <= AT_ONCE ? -seconds : seconds;
+            mShares[i] = std::clamp(mShares[i] + change / FADES, 0.0f, 1.0f);
+            if (!isRight && mShares[i] <= 0.0f)
+            {
+                mWaves[i].x = turns.x;
+                mWaves[i].y = turns.y;
+            }
+        }
+        mWay = way;
+        CORE_ASSERT(turning >= 0);
     }
 
     bool WaterLight::prepare(Vector2 way, float strength, float seconds)
@@ -92,13 +121,16 @@ namespace engine
             return mIsReady;
         }
         const CostPart part("Small waves");
-        isSameWay ? void() : arrange(way);
+        const bool isNew = mStrength < 0.0f || (!isSameWay && seconds <= 0.0f);
+        isNew ? arrange(way) : turn(way, seconds);
         mStrength = strength;
+        const float steep = STEEP * std::sqrt(2.0f / (float)RIPPLES);
         mSeconds += seconds;
         for (std::size_t i = 0; i < RIPPLES; i++)
         {
             const float number = TURN * std::hypot(mWaves[i].x, mWaves[i].y) / WIDE;
             mPhases[i] = std::fmod(mPhases[i] - seconds * std::sqrt(GRAVITY * number + TENSION * number * number * number), TURN);
+            mWaves[i].z = steep * (1.3f - 0.7f * ((float)i + pick(i, 0.7548777f)) / (float)RIPPLES) * mShares[i];
             mWaves[i].w = mPhases[i];
         }
         mRipple.set("side", SIDE);

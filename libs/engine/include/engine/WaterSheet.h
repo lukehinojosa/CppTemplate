@@ -12,12 +12,14 @@
 #include "Shader.h"
 #include "View.h"
 #include "WaterLight.h"
+#include "Whitecaps.h"
 
 namespace engine
 {
     class Frustum;
     class Lighting;
     class WaterSurface;
+    class Wind;
     struct WaterShade;
 
     // How a WaterSurface is drawn: the water itself in squares, and the sea past its edges out to the horizon. Where there are no
@@ -32,6 +34,7 @@ namespace engine
             Color color = { 30, 104, 128, 255 }; // Of deep water
             float clearness = 0.9f; // Metres down until about a third is left of what's under it
             float ripples = 1.0f; // How steep the small waves are, from 0 for none
+            float whitens = 0.0f; // How readily their tops turn white in Lighting::pWind, from 0 for never
         };
 
         WaterSheet() = default;
@@ -44,6 +47,8 @@ namespace engine
         // Its small waves, with which way most of them go and what has passed. After prepare() for water that flows, and with none
         // for flat water.
         void ripple(Vector2 way, const Look& look, float seconds, const WaterSurface* pWater);
+        // Has foam go along with the wind, or null for none, once a frame
+        void blow(const Wind* pWind, float height, float seconds) { mCaps.update(pWind, height, seconds); }
         // What it does to the light on things under it, so far each way when it's flat. Nothing without small waves.
         void shade(WaterShade& shade, const Look& look, float size) const;
         // After everything solid
@@ -83,6 +88,7 @@ namespace engine
         SceneCopy mCopy;
         WaterLight mLight;
         FoamPicture mFoam;
+        Whitecaps mCaps;
         float mTurn = 0.0f; // How often what drifts along on it has started over
         unsigned int mDistances = 0;
         bool mIsFull = false; // While it's drawn

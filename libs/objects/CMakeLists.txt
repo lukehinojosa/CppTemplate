@@ -70,6 +70,7 @@ add_library(objects STATIC
     src/WaterSounds.cpp
     src/WaterStir.cpp
     src/WaterThings.cpp
+    src/Wind.cpp
     src/Tiles.cpp
     src/World.cpp
     src/WorldCanvases.cpp

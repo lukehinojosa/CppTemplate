@@ -171,6 +171,7 @@ add_library(engine STATIC
     src/WaterDrops.cpp
     src/WaterLight.cpp
     src/WaterNoise.cpp
+    src/Whitecaps.cpp
     src/WaterSheet.cpp
     src/WaterSurface.cpp
     src/WetSand.cpp

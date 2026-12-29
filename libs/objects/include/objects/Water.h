@@ -71,6 +71,8 @@ namespace objects
         // The same around something that reaches so far, but for what that does to it itself. False where there's none.
         [[nodiscard]] bool lookAround(engine::Vector3 middle, float reach, engine::WaterAround& around) const;
         const engine::WaterSurface& getFlowing() const { return mSurface; }
+        // How fast the wind goes over it without its gusts, in metres a second
+        float getWind() const { return mWind; }
         // For drawing the ground under it, which gets wet
         void wet(engine::PaintedSurfaces::Sand& sand, const Ground& ground, engine::Vector3 eye);
 
@@ -103,7 +105,8 @@ namespace objects
         };
 
         engine::WaterSettings findSettings() const;
-        engine::WaterSheet::Look findLook() const;
+        // With what the wind does to it, or null for none
+        engine::WaterSheet::Look findLook(const engine::Wind* pWind) const;
         void start();
         void stop();
         // Tells whatever stands in it how high it is there
@@ -136,6 +139,7 @@ namespace objects
         engine::Vector3 mPlace{}; // Where it was started
         float mDepth = 0.0f; // And how deep
         float mUntilWave = 0.0f; // Seconds
+        float mWind = 0.0f; // Metres a second
         float mPassed = 0.0f; // Seconds that it hasn't moved on by yet
         bool mIsReady = false; // To be drawn as it flows
         bool mIsWarned = false;

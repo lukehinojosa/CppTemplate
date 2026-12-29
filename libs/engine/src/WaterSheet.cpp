@@ -288,6 +288,7 @@ namespace engine
         mDraw.set("skyAbove", lighting.surroundings.above * lighting.ambient);
         mDraw.set("skyLevel", lighting.surroundings.level * lighting.ambient);
         lighting.fog.upload(mDraw);
+        mCaps.tell(mDraw, lighting.pWind, look.whitens, look.middle.y);
         setBlend(Blend::NORMAL);
         setBothSides(true);
     }
@@ -308,6 +309,7 @@ namespace engine
         shader.set("sceneEnds", Vector4{ view.area.x + 0.5f, low + 0.5f, view.area.x + view.area.width - 0.5f, low + view.area.height - 0.5f });
         tellDistances(view, lighting);
         shader.set("ripplesSteep", look.ripples);
+        mCaps.tell(shader, lighting.pWind, look.whitens, look.middle.y);
         shader.set("waterTurn", mTurn);
         shader.set("waterColor", toLight(look.color));
         shader.set("lookTakes", findTakes(look));

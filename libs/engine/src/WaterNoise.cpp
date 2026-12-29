@@ -9,6 +9,7 @@
 #include <core/Assert.h>
 
 #include "engine/WaterSurface.h"
+#include "engine/Whitecaps.h"
 
 namespace engine
 {
@@ -28,7 +29,7 @@ namespace engine
         constexpr float FASTEST = 3.5f; // Metres a second
         constexpr Octaves BREAKING = { 0.02f, 0.08f, 0.16f, 0.22f, 0.2f, 0.15f, 0.09f, 0.05f, 0.025f, 0.005f };
         constexpr Octaves FIZZING = { 0.0f, 0.0f, 0.0f, 0.01f, 0.03f, 0.1f, 0.22f, 0.32f, 0.24f, 0.08f };
-        constexpr Octaves FAR_OUT = { 0.16f, 0.3f, 0.28f, 0.16f, 0.07f, 0.025f, 0.005f, 0.0f, 0.0f, 0.0f }; // Air takes the rest
+        constexpr Octaves FAR_OUT = { 0.02f, 0.06f, 0.14f, 0.23f, 0.24f, 0.17f, 0.09f, 0.04f, 0.01f, 0.0f }; // Not as low as wind, or it would sound like it
 
         class Chances
         {
@@ -190,6 +191,18 @@ namespace engine
         return sound;
     }
 
+    float findSeaLoudness(float waveHeight, float swell, float wind)
+    {
+        constexpr float SEA = 0.22f; // Of waves of a metre, next to those that break here
+        constexpr float BETWEEN = 0.25f; // How much of that there is between two waves
+        constexpr float WHITENED = 1.3f; // If all of it were white
+        constexpr float HIGHEST = 2.5f; // Times the usual waves
+        CORE_ASSERT(waveHeight >= 0.0f && wind >= 0.0f);
+        const float rises = waveHeight > 0.0f ? std::clamp(swell / waveHeight, 0.0f, HIGHEST) : 0.0f;
+        const float waves = SEA * std::sqrt(waveHeight) * (BETWEEN + (1.0f - BETWEEN) * rises);
+        return std::sqrt(waves * waves + WHITENED * WHITENED * Whitecaps::findCover(wind));
+    }
+
     void WaterNoise::start(SoundField& field)
     {
         stop();
@@ -223,6 +236,7 @@ namespace engine
         mpField = nullptr;
         mRow = 0;
         mGain = 0.0f;
+        mSwell = 0.0f;
         CORE_ASSERT(mpField == nullptr);
     }
 
@@ -339,17 +353,20 @@ namespace engine
 
     void WaterNoise::update(const WaterSurface& surface, const Listening& listening)
     {
-        constexpr float SEA = 0.3f; // How loud waves of a metre are far out, next to those that break here
+        constexpr float RISES = 0.3f; // Seconds
+        constexpr float FALLS = 1.6f;
         if (mpField == nullptr || !surface.isStarted())
         {
             return;
         }
+        const WaterSettings& settings = surface.getSettings();
+        const float swell = std::max(surface.findSwell(settings.way * (-0.5f * settings.size)), 0.0f);
+        mSwell += (swell - mSwell) * (1.0f - std::exp(-listening.seconds / (swell > mSwell ? RISES : FALLS)));
         if (listening.seconds > 0.0f && look(surface, listening))
         {
-            const WaterSettings& settings = surface.getSettings();
             const Vector3 off = listening.ears - listening.middle;
             const float outside = std::max({ std::abs(off.x) - settings.size * 0.5f, std::abs(off.z) - settings.size * 0.5f, 0.0f });
-            const float sea = settings.isSea ? SEA * std::sqrt(settings.waveHeight) / (1.0f + outside / 30.0f) : 0.0f;
+            const float sea = settings.isSea ? findSeaLoudness(settings.waveHeight, mSwell, listening.wind) / (1.0f + outside / 30.0f) : 0.0f;
             finish(listening, sea, { -settings.way.x, 0.0f, -settings.way.y });
         }
         play(listening);
@@ -379,7 +396,7 @@ namespace engine
             shape.octaves = share(i < WAYS ? BREAKING : FAR_OUT, way.breaking * each);
             const Octaves fizz = share(FIZZING, way.fizzing * each);
             std::transform(fizz.begin(), fizz.end(), shape.octaves.begin(), shape.octaves.begin(), [](float one, float other) { return one + other; });
-            shape.unevenness = i < WAYS ? 0.35f : 0.6f;
+            shape.unevenness = i < WAYS ? 0.35f : 0.2f; // The sea already comes and goes with its waves
             playWay(way, shape, way.at, listening);
         }
         CORE_ASSERT(mGain >= 0.0f);

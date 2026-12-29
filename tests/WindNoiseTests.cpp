@@ -6,11 +6,17 @@
 
 #include <doctest/doctest.h>
 
+#include <core/Assert.h>
 #include <engine/AirNoise.h>
+#include <engine/Audio.h>
 #include <engine/NoiseMaker.h>
 #include <engine/SoundField.h>
+#include <engine/WaterNoise.h>
 #include <engine/Wind.h>
 #include <engine/WindNoise.h>
+#include <objects/GameObject.h>
+#include <objects/Wind.h>
+#include <objects/World.h>
 
 using engine::Vector3;
 
@@ -203,4 +209,48 @@ TEST_CASE("Sounds made as they play keep coming, from samples made just ahead of
     CHECK(made >= 6 * 32000);
     CHECK(made < 6 * 32000 + 4096);
     CHECK(measure(out, 0, 2) > 0.1f);
+}
+
+TEST_CASE("a Wind in a scene is heard, by the first one only, until the game stops")
+{
+    core::resetFailedAsserts();
+    engine::AudioManager audio;
+    if (!audio.init())
+    {
+        MESSAGE("There's nothing to play sound on here, so this isn't tried");
+        return;
+    }
+    audio.setMasterVolume(0.0f); // Nobody has to hear it
+    objects::World world;
+    world.setServices({ .pAudio = &audio });
+    objects::Wind& wind = world.add("Wind").add<objects::Wind>();
+    objects::Wind& other = world.add("Other").add<objects::Wind>();
+    CHECK(!wind.isHeard());
+    world.start();
+    world.update(1.0f / 60.0f, 1.0f);
+    CHECK(wind.isHeard());
+    CHECK(!other.isHeard());
+    wind.loudness = 0.0f;
+    world.update(1.0f / 60.0f, 1.0f);
+    CHECK(!wind.isHeard());
+    wind.loudness = 1.0f;
+    world.update(1.0f / 60.0f, 1.0f);
+    CHECK(wind.isHeard());
+    world.stop();
+    CHECK(!wind.isHeard());
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("wind doesn't drown the sea in a light breeze, but does in a gale")
+{
+    const auto measureWind = [](float speed)
+    {
+        engine::WindNoise noise;
+        listen(noise, speed, { 0.0f, 0.0f, 1.0f }, {});
+        return measureEar(noise, 0);
+    };
+    // As loud as WaterNoise plays it
+    const auto findSea = [](float wind, float swell) { return engine::findSeaLoudness(0.25f, swell, wind) * std::sqrt(0.03f); };
+    CHECK(measureWind(4.0f) < findSea(4.0f, 0.25f));
+    CHECK(measureWind(22.0f) > findSea(22.0f, 0.25f));
 }

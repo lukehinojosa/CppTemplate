@@ -19,6 +19,9 @@ namespace engine
     // Of a step in water, from only wet ground at 0 to knee deep at 1
     SoundField::Samples makeWadingSound(float deep, std::uint32_t seed);
 
+    // How loud the sea is far out for its waves' usual height, how high it is right now and the wind, all in metres and seconds
+    float findSeaLoudness(float waveHeight, float swell, float wind);
+
     // The noise of waves that break and of foam that fizzes, from wherever they are around the ears
     class WaterNoise
     {
@@ -31,6 +34,7 @@ namespace engine
             Vector3 middle{}; // Of the water, in the world
             float seconds = 0.0f; // Since the last time, or 0 while it stands still, which is silent
             float loudness = 1.0f;
+            float wind = 0.0f; // Metres a second, which has more of the sea break far out
         };
 
         void start(SoundField& field);
@@ -74,5 +78,6 @@ namespace engine
         Vector3 mLookedFrom{}; // Where the ears were when this round began
         int mRow = 0;
         float mGain = 0.0f;
+        float mSwell = 0.0f; // Metres, quick to rise and slow to fall, as a wave that breaks hisses on
     };
 }

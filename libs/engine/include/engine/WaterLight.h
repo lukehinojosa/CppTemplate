@@ -39,7 +39,11 @@ namespace engine
         static constexpr std::size_t RIPPLES = 44; // The shader has room for 48
 
         [[nodiscard]] bool load();
+        // How often one of them repeats each way, when most go a way
+        static Vector2 findTurns(std::size_t wave, Vector2 way);
         void arrange(Vector2 way);
+        // The same a few at a time, each of them fading out before it goes another way
+        void turn(Vector2 way, float seconds);
 
         ComputeShader mRipple;
         ComputeShader mClear;
@@ -53,6 +57,7 @@ namespace engine
         Texture mStill;
         std::array<Vector4, RIPPLES> mWaves{};
         std::array<float, RIPPLES> mPhases{};
+        std::array<float, RIPPLES> mShares{}; // How much of each there is
         Vector2 mWay{};
         float mSeconds = 0.0f;
         float mStrength = -1.0f;

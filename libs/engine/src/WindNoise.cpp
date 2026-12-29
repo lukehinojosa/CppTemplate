@@ -190,7 +190,13 @@ namespace engine
         {
             Placed& placed = mPlaced[i];
             placed.pMaker = std::make_shared<NoiseMaker>((std::uint32_t)(100 + i));
-            placed.pLive = std::make_shared<LiveSamples>([pMaker = placed.pMaker](float* pOut, unsigned int frames) { pMaker->fill(pOut, frames, PLACED_RATE); }, PLACED_RATE);
+            placed.pUntold = std::make_shared<std::atomic<unsigned int>>(0u);
+            const auto fill = [pMaker = placed.pMaker, pUntold = placed.pUntold](float* pOut, unsigned int frames)
+            {
+                pUntold->fetch_add(frames, std::memory_order_relaxed) > (unsigned int)PLACED_RATE / 2u ? pMaker->set({}) : void();
+                pMaker->fill(pOut, frames, PLACED_RATE);
+            };
+            placed.pLive = std::make_shared<LiveSamples>(fill, PLACED_RATE);
             placed.cell = -1;
         }
         CORE_ASSERT(mPlaced.back().pLive != nullptr);
@@ -203,7 +209,15 @@ namespace engine
         attach(audio.getField());
         constexpr int FRAMES = 1024;
         constexpr int BOTH_EARS = 2;
-        const bool isPlaying = mEarSound.start([this](float* pOut, unsigned int frames) { fillEars(pOut, frames); }, EAR_RATE, FRAMES, BOTH_EARS);
+        const auto fill = [this](float* pOut, unsigned int frames)
+        {
+            if (mUntold.fetch_add(frames, std::memory_order_relaxed) > (unsigned int)EAR_RATE / 2u)
+            {
+                std::for_each(mEars.begin(), mEars.end(), [](NoiseMaker& ear) { ear.set({}); });
+            }
+            fillEars(pOut, frames);
+        };
+        const bool isPlaying = mEarSound.start(fill, EAR_RATE, FRAMES, BOTH_EARS);
         if (!isPlaying)
         {
             mpAudio = nullptr;
@@ -528,6 +542,7 @@ namespace engine
         }
         shape.unevenness = cell.things.empty() ? 0.3f : mThings[cell.things.front()].thing.unevenness;
         placed.pMaker->set(shape);
+        placed.pUntold->store(0u, std::memory_order_relaxed);
         // The field makes it quieter past a metre, and these are already as loud as they are from here
         const float volume = std::sqrt(heard) * std::max(away, 1.0f) * settings.volume;
         CORE_ASSERT(std::isfinite(volume));
@@ -820,6 +835,7 @@ namespace engine
         {
             mEarSound.setVolume(settings.volume * mpAudio->getLevel(SoundGroup::SURROUNDINGS));
         }
+        mUntold.store(0u, std::memory_order_relaxed);
         for (std::size_t ear = 0; ear < mEars.size(); ear++)
         {
             NoiseShape shape;

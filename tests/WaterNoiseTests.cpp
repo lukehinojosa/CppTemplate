@@ -6,6 +6,7 @@
 
 #include <core/Assert.h>
 #include <engine/WaterNoise.h>
+#include <engine/Whitecaps.h>
 
 using engine::SoundField;
 using engine::Vector3;
@@ -159,5 +160,31 @@ TEST_CASE("surf reaches the ears as loud as it is, from its side, and falls sile
     run(90, false, 0.0f); // As when the game is paused
     run(10, true, 0.0f);
     CHECK(right < loudness * 0.02);
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("the sea far out is heard with its waves, and more of it in a wind that whitens it")
+{
+    core::resetFailedAsserts();
+    const float between = engine::findSeaLoudness(0.25f, 0.0f, 0.0f);
+    const float wave = engine::findSeaLoudness(0.25f, 0.25f, 0.0f);
+    CHECK(between > 0.0f);
+    CHECK(wave > between * 3.0f);
+    CHECK(engine::findSeaLoudness(1.0f, 1.0f, 0.0f) > wave * 1.5f);
+    CHECK(engine::findSeaLoudness(0.0f, 0.0f, 0.0f) == 0.0f);
+    CHECK(engine::findSeaLoudness(0.25f, 0.25f, 4.0f) < wave * 1.1f); // A light breeze breaks nothing
+    CHECK(engine::findSeaLoudness(0.25f, 0.0f, 16.0f) > wave);
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("water is smoother in a calm, steeper in a gale, and whitens as was measured at sea")
+{
+    core::resetFailedAsserts();
+    CHECK(engine::Whitecaps::findSteepness(engine::Whitecaps::USUAL) == doctest::Approx(1.0f));
+    CHECK(engine::Whitecaps::findSteepness(0.0f) < 0.25f);
+    CHECK(engine::Whitecaps::findSteepness(16.0f) > 1.7f);
+    CHECK(engine::Whitecaps::findCover(3.0f) < 0.0005f);
+    CHECK(engine::Whitecaps::findCover(10.0f) == doctest::Approx(0.01f).epsilon(0.1));
+    CHECK(engine::Whitecaps::findCover(80.0f) <= 0.4f);
     CHECK(core::getNumFailedAsserts() == 0);
 }

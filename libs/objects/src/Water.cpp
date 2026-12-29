@@ -8,6 +8,7 @@
 #include <core/Assert.h>
 #include <engine/Lighting.h>
 #include <engine/Tools.h>
+#include <engine/Wind.h>
 
 #include "WaterBed.h"
 #include "WaterSand.h"
@@ -71,7 +72,7 @@ namespace objects
         values("depth", depth, { .help = "How deep it is where there's no Ground under it", .unit = "m", .least = 0.05, .most = 20.0 });
         values("color", color, { .help = "Of deep water" });
         values("clearness", clearness, { .help = "How far down something is when about a third of it is left to see", .unit = "m", .least = 0.05, .most = 50.0 });
-        values("ripples", ripples, { .help = "How steep its small waves are, which light under it plays by. None on a pond without wind, and more in a gale.", .least = 0.0, .most = 3.0 });
+        values("ripples", ripples, { .help = "How steep its small waves are in a light breeze, which light under it plays by. Wind makes them steeper, and none leaves it smooth.", .least = 0.0, .most = 3.0 });
         values("foam", foam, { .help = "How readily it foams and sprays, where waves break and things fall into it, or 0 for never", .least = 0.0, .most = 4.0 });
         values("loudness", loudness, { .help = "How loud its waves are, and splashes and steps in it, or 0 for none. All are made up as they happen, so there are no files.", .least = 0.0, .most = 4.0 });
         CORE_ASSERT(values.holds("clearness"));
@@ -506,22 +507,30 @@ namespace objects
         mWetSand.isReady() ? mWetSand.addTo(sand) : void();
     }
 
-    engine::WaterSheet::Look Water::findLook() const
+    engine::WaterSheet::Look Water::findLook(const engine::Wind* pWind) const
     {
         CORE_ASSERT(clearness > 0.0f && ripples >= 0.0f);
-        return { .middle = getObject().getWorldPosition(), .color = color, .clearness = clearness, .ripples = ripples };
+        const Vector3 middle = getObject().getWorldPosition();
+        const float steeper = pWind != nullptr ? engine::Whitecaps::findSteepness(length(pWind->getSteady(middle.y))) : 1.0f;
+        // Tops only break where the wind has a long way over the water
+        return { .middle = middle, .color = color, .clearness = clearness, .ripples = ripples * steeper, .whitens = isSea ? std::min(foam, 3.0f) : 0.0f };
     }
 
     void Water::onDrawSoon(const Showing& showing)
     {
         CORE_ASSERT(!showing.lighting.isCasting());
         const float passed = std::exchange(mPassed, 0.0f);
+        const engine::Wind* pWind = showing.lighting.pWind;
+        const float height = getObject().getWorldPosition().y;
+        const Vector3 blows = pWind != nullptr ? pWind->getSteady(height) : Vector3{};
+        mWind = length(blows);
+        mSheet.blow(pWind, height, passed);
         flow(passed); // Here rather than in onUpdate(), as it's part of drawing for the graphics card
         mIsReady = isFlowing() && mSheet.prepare(mSurface);
         if (!showing.lighting.isPlain())
         {
-            const engine::WaterSheet::Look look = findLook();
-            mSheet.ripple(findSettings().way, look, passed, mIsReady ? &mSurface : nullptr);
+            const engine::WaterSheet::Look look = findLook(pWind);
+            mSheet.ripple(mWind > 0.1f ? Vector2{ blows.x, blows.z } / mWind : findSettings().way, look, passed, mIsReady ? &mSurface : nullptr);
             mSheet.shade(showing.lighting.waterShade, look, size);
         }
     }
@@ -532,7 +541,7 @@ namespace objects
         {
             return;
         }
-        const engine::WaterSheet::Look look = findLook();
+        const engine::WaterSheet::Look look = findLook(drawing.lighting.pWind);
         if (mIsReady && isFlowing())
         {
             mSheet.draw(*drawing.pView, mSurface, look, drawing.lighting, drawing.pSeen);

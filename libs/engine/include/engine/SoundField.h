@@ -79,6 +79,8 @@ namespace engine
         // Where the ears are
         void setListener(Vector3 position, Vector3 forward, Vector3 up);
         Vector3 getEars() const { return mEars; }
+        Vector3 getForward() const { return mForward; }
+        Vector3 getUp() const { return cross(mRight, mForward); }
         // See GameConfig::originReach; Game does this. Walls that were given to it have to be given again.
         void moveOrigin(Vector3 by);
         // Over every sound at once

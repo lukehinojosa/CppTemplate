@@ -159,11 +159,15 @@ add_library(engine STATIC
     src/GroundMesh.cpp
     src/LooseSand.cpp
     src/LooseSandSlides.cpp
+    src/LooseSandWater.cpp
     src/RockShapes.cpp
     src/SandBodies.cpp
     src/SandFeet.cpp
     src/SandMap.cpp
     src/SandMesh.cpp
+    src/WaterSheet.cpp
+    src/WaterSurface.cpp
+    src/WetSand.cpp
     src/GroundPictures.cpp
     src/TileChoices.cpp
     src/TileLayer.cpp

@@ -16,6 +16,7 @@
 #include <engine/Tools.h>
 
 #include "GroundSand.h"
+#include "objects/Water.h"
 #include "objects/Wind.h"
 #include "objects/World.h"
 
@@ -459,6 +460,8 @@ namespace objects
         {
             mpSand->getMap().addTo(mSurfaces.sand);
         }
+        Water* pWater = getObject().getWorld().isPlaying() ? Water::findOn(getObject().getWorld(), *this) : nullptr;
+        pWater != nullptr ? pWater->wet(mSurfaces.sand, *this, showing.main.position - place) : void();
         CORE_ASSERT(!mParts.empty());
     }
 
@@ -672,7 +675,7 @@ namespace objects
         }
     }
 
-    engine::LooseSand* Ground::getSand()
+    engine::LooseSand* Ground::getSand() const
     {
         return mpSand != nullptr ? &mpSand->getSand() : nullptr;
     }

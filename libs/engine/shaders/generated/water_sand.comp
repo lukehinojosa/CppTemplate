@@ -1,0 +1,100 @@
+// Made from water_sand.comp.hlsl by tools/build_shaders.py; edit that file instead. 98b52068ea992024
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+struct WaterCell
+{
+    float depth;
+    float u;
+    float w;
+    float foam;
+};
+
+uniform int across;
+uniform float cell;
+uniform float mostSpeed;
+uniform float mostDepth;
+uniform vec2 way;
+uniform int isSea;
+uniform float seconds;
+uniform vec4 waves[6];
+uniform vec4 bigWave;
+uniform int side;
+uniform int first;
+uniform int mapSide;
+uniform float pixel;
+uniform vec2 eye;
+uniform vec2 mapMiddle;
+uniform vec2 waterMiddle;
+
+layout(binding = 0, std430) readonly buffer wetBlock
+{
+    vec2 _m0[];
+} wet;
+
+layout(binding = 1, std430) readonly buffer cellsBlock
+{
+    WaterCell _m0[];
+} cells;
+
+layout(binding = 0, rgba8) uniform writeonly highp image2D result;
+uniform highp sampler2D moved;
+
+void main()
+{
+    do
+    {
+        int _71 = int(gl_GlobalInvocationID.x);
+        int _77 = int(gl_GlobalInvocationID.y) + first;
+        ivec2 _78 = ivec2(_71, _77);
+        bool _85;
+        if (_71 < side)
+        {
+            _85 = _77 >= side;
+        }
+        else
+        {
+            _85 = true;
+        }
+        if (_85)
+        {
+            break;
+        }
+        ivec2 _99 = _78 + (ivec2(side) * ivec2(roundEven((eye - vec2(_78)) / vec2(float(side)))));
+        vec2 _100 = vec2(_99);
+        vec2 _104 = abs(_100 - mapMiddle);
+        bool _117;
+        if (mapSide > 0)
+        {
+            _117 = max(_104.x, _104.y) < float((mapSide / 2) - 1);
+        }
+        else
+        {
+            _117 = false;
+        }
+        vec4 _132;
+        if (_117)
+        {
+            _132 = textureLod(moved, (vec2(_99 & ivec2(mapSide - 1)) + vec2(0.5)) / vec2(float(mapSide)), 0.0);
+        }
+        else
+        {
+            _132 = vec4(0.0);
+        }
+        float _146 = float(across - 1);
+        vec2 _152 = clamp((((_100 * pixel) - waterMiddle) / vec2(cell)) + vec2(0.5 * _146), vec2(0.0), vec2(_146 - 0.001000000047497451305389404296875));
+        ivec2 _153 = ivec2(_152);
+        vec2 _155 = _152 - vec2(_153);
+        int _159 = (_153.y * across) + _153.x;
+        uint _160 = uint(_159);
+        uint _164 = uint(_159 + 1);
+        float _167 = _155.x;
+        vec2 _168 = vec2(_167);
+        int _170 = _159 + across;
+        uint _171 = uint(_170);
+        uint _175 = uint(_170 + 1);
+        float _179 = _155.y;
+        vec2 _181 = mix(mix(wet._m0[_160], wet._m0[_164], _168), mix(wet._m0[_171], wet._m0[_175], _168), vec2(_179));
+        imageStore(result, ivec2(uvec2(_78)), vec4(_132.x, max(_132.y, _181.x), _181.y * (1.0 - smoothstep(0.004999999888241291046142578125, 0.0500000007450580596923828125, mix(mix(cells._m0[_160].depth, cells._m0[_164].depth, _167), mix(cells._m0[_171].depth, cells._m0[_175].depth, _167), _179))), 1.0));
+        break;
+    } while(false);
+}

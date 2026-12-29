@@ -27,6 +27,8 @@ namespace engine
         const TextureHandle& getHandle() const { return mHandle; }
         // As it is until this says otherwise
         void setSmooth(bool isSmooth);
+        // Whether it comes round again past its edges, where it's drawn with. Otherwise those go on as they are.
+        void setRepeating(bool isRepeating);
 
     private:
         TextureHandle mHandle{};

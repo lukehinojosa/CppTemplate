@@ -9,7 +9,7 @@
 
 namespace
 {
-    // What card_checks.cpp has to say, or nothing where there's no card that can follow rays
+    // What card_checks.cpp has to say, or nothing where there's no card for any of it
     std::string checkCard()
     {
         const std::string file = "card_checks.txt";
@@ -29,7 +29,7 @@ TEST_CASE("shaders that compute and shaders that draw meet the same things with 
     const std::string text = checkCard();
     if (text.empty())
     {
-        MESSAGE("There's no graphics card here that can follow rays, so that wasn't checked");
+        MESSAGE("There's no graphics card here for that, so it wasn't checked");
         return;
     }
     INFO(text);

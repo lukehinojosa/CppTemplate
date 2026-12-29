@@ -409,7 +409,15 @@ namespace objects
                 component.onDrawLast(drawing);
             }
         };
+        const auto showOver = [&drawing](Component& component)
+        {
+            if (!isLeftOut(drawing.pLeftOut, component))
+            {
+                component.onDrawOver(drawing);
+            }
+        };
         forAll(show);
+        forAll(showOver);
         drawSprites(drawing);
         drawPlacedCanvases(drawing);
     }

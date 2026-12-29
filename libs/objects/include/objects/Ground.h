@@ -69,7 +69,7 @@ namespace objects
         // Another number whenever its shape or paint is another
         int getVersion() const { return mVersion; }
         // Null unless it's loose and being played. Its places are in metres from the ground's middle.
-        engine::LooseSand* getSand();
+        engine::LooseSand* getSand() const;
         // Loose sand out of a place in the world, or onto it, about a bucket at a time
         void dig(engine::Vector3 place, float cubicMetres = 0.012f);
         void heap(engine::Vector3 place, float cubicMetres = 0.012f);

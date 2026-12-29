@@ -16,6 +16,7 @@ namespace engine
         std::array<std::int64_t, (std::size_t)REACH * REACH> dampArriving{}; // How damp that is, times how much
         std::array<Load, (std::size_t)TILE * TILE> leaving{}; // Of the tile's own points
         std::bitset<(std::size_t)TILE * TILE> slips;
+        const Spots* pSoaked = nullptr; // Null for none
         unsigned reached = 0; // A bit for each of the nine tiles around it, itself in the middle
         unsigned wakes = 0; // The same for those that may slide into it
     };

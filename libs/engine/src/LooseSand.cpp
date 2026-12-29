@@ -41,6 +41,7 @@ namespace engine
     void LooseSand::clear()
     {
         mTiles.clear();
+        mSoaked.clear();
         std::fill(mPlaces.begin(), mPlaces.end(), -1);
         mCoversUsed = 0;
         mMoved = 0.0;
@@ -69,6 +70,8 @@ namespace engine
             mStill[i] = (std::int32_t)(findSlope(35.0f, 65.0f, damp) * mCell / (float)UNIT);
             mSliding[i] = (std::int32_t)(findSlope(31.0f, 60.0f, damp) * mCell / (float)UNIT);
         }
+        mSoakedStill = (std::int32_t)(findSlope(25.0f, 25.0f, 0.0f) * mCell / (float)UNIT);
+        mSoakedSliding = (std::int32_t)(findSlope(20.0f, 20.0f, 0.0f) * mCell / (float)UNIT);
         mFurthest = ground.getAcross() / 2 * mPerSquare / TILE + 2;
         mPlaces.assign((std::size_t)mFurthest * 2 * (std::size_t)mFurthest * 2, -1);
         CORE_ASSERT(mCell > 0.0f && mSliding[0] > 0);
@@ -85,6 +88,7 @@ namespace engine
         CORE_ASSERT(mPerSquare > 0);
         if (std::erase_if(mTiles, isIn) > 0)
         {
+            mSoaked.clear();
             indexAll();
             mVersion++;
         }
@@ -701,6 +705,7 @@ namespace engine
     void LooseSand::putBack(const Kept& kept)
     {
         mTiles = kept.mSlots;
+        mSoaked.clear();
         mSteps = kept.mSteps;
         for (Slot& slot : mTiles)
         {

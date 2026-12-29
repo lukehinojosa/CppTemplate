@@ -1,0 +1,171 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <vector>
+
+#include "ComputeBuffer.h"
+#include "ComputeShader.h"
+#include "Math.h"
+#include "PaintedGround.h"
+
+namespace engine
+{
+    // How water lies and moves
+    struct WaterSettings
+    {
+        float size = 48.0f; // Metres each way
+        float detail = 0.0625f; // Metres between the places it's worked out at, or more where that would be too many
+        bool isSea = true; // Its sides are open: waves come in by one and leave by the others. Otherwise they're walls.
+        Vector2 way{ 0.0f, -1.0f }; // That waves go, one long
+        float waveHeight = 0.25f; // Metres
+        float wavePeriod = 7.0f; // Seconds between them
+        bool soaksIn = true; // Dry ground drinks it, and holes below the level fill from beneath
+    };
+
+    // Water that flows over ground of any shape, which can change under it. The graphics card works it out, one height for each
+    // spot, so nothing hangs over. Places are in metres from its middle, and heights from the still water's level. WaterSheet
+    // draws it. The processor hears of it a few frames late.
+    class WaterSurface
+    {
+    public:
+        static constexpr int BLOCK = 16; // Cells each way that the ground is changed by
+        static constexpr int LEAST_ACROSS = 128;
+        static constexpr int MOST_ACROSS = 1024;
+        static constexpr std::size_t MOST_BLOCKS = 64; // In a frame
+        static constexpr float STEP = 1.0f / 120.0f; // Seconds at most
+        static constexpr int MOST_STEPS = 4; // In a frame, as it may slow down rather than the game
+        static constexpr std::size_t WAVES = 6;
+
+        using Block = std::array<float, (std::size_t)BLOCK * BLOCK>;
+
+        // Where there are compute shaders
+        [[nodiscard]] static bool isPossible() { return ComputeShader::isPossible(); }
+        // Cells each way for some settings, in whole blocks
+        static int countAcross(const WaterSettings& settings);
+        static float findCell(const WaterSettings& settings);
+
+        // With how high the ground is at each cell, row by row. It's still, and fills whatever lies below the level. False
+        // when there's no room for it.
+        [[nodiscard]] bool start(const WaterSettings& settings, std::span<const float> ground);
+        void clear();
+        [[nodiscard]] bool isStarted() const { return mAcross > 0; }
+        // Others while it flows. Another size or detail takes a new start().
+        void suit(const WaterSettings& settings);
+        const WaterSettings& getSettings() const { return mSettings; }
+
+        int getAcross() const { return mAcross; }
+        float getCell() const { return mCell; }
+        // The middle of a cell
+        Vector2 findPlace(int x, int z) const;
+        // Changes the ground from the next update on. At most MOST_BLOCKS of them until then.
+        void setGround(GroundPoint block, const Block& heights);
+
+        // Water onto a place, or away from it when it's less than none
+        void pour(Vector2 place, float cubicMetres, float radius = 0.4f);
+        // One large wave, which comes in from past the edge. Only in a sea.
+        void sendWave(float height);
+        // Once a frame while it flows, before it's drawn
+        void update(float seconds);
+
+        // What the processor knows of a spot
+        struct Spot
+        {
+            float depth = 0.0f; // Metres
+            float damp = 0.0f; // From 0 to 1, of the ground
+            Vector2 flow{}; // Metres a second
+        };
+        // Another number each time there's news
+        int getNews() const { return mNews; }
+        Spot read(int x, int z) const;
+        // Between the cells around it, or nothing outside
+        Spot readAt(Vector2 place) const;
+        // Whether there's any water in or close to a square of so many cells, by its lowest corner
+        [[nodiscard]] bool isWet(GroundPoint corner, int side) const;
+
+        // As it was, for putting back. Shared, as it's never changed.
+        struct Kept
+        {
+            std::shared_ptr<const std::vector<std::uint32_t>> pTold;
+            std::array<Vector4, WAVES> waves{};
+            Vector4 bigWave{};
+
+            std::size_t countBytes() const { return pTold != nullptr ? pTold->size() * sizeof(std::uint32_t) : 0; }
+        };
+        Kept keep() const { return { mpTold, mWaves, mBigWave }; }
+        void putBack(const Kept& kept);
+
+        // For shaders that go by it, with water_values.hlsli
+        void tell(ComputeShader& shader) const;
+        const ComputeBuffer& getCells() const { return mCells[mNow]; }
+        const ComputeBuffer& getBed() const { return mBed; }
+        const ComputeBuffer& getWet() const { return mWet; }
+        // At once, which holds up the game. For tests: how deep it is, and its speeds through the sides towards +x and +z.
+        struct Cell
+        {
+            float depth = 0.0f;
+            float u = 0.0f;
+            float w = 0.0f;
+            float foam = 0.0f;
+        };
+        [[nodiscard]] bool readAll(std::span<Cell> cells);
+
+        // How high each of the sea's waves is, how many turns a metre has, where it is now, and how fast that goes on
+        std::span<const Vector4> getWaves() const { return mWaves; }
+        // What its limits are, for waves and speeds
+        float getMostSpeed() const { return 0.5f * mCell / STEP; }
+        float getMostDepth() const;
+
+    private:
+        struct Pour
+        {
+            Vector2 place{};
+            float radius = 0.4f;
+            float depth = 0.0f; // In its middle
+        };
+
+        [[nodiscard]] bool load();
+        [[nodiscard]] bool makeRoom(std::size_t cells);
+        void arrangeWaves();
+        // How deep the sea is where its waves come in
+        float findSeaDepth(std::span<const float> ground) const;
+        void sendGround();
+        void step(float seconds);
+        void moveWaves(float seconds);
+        // Runs one that makes the cells anew from what they are
+        void turnCells(ComputeShader& shader);
+        void hear();
+        std::size_t countCells() const { return (std::size_t)mAcross * (std::size_t)mAcross; }
+
+        WaterSettings mSettings;
+        int mAcross = 0;
+        float mCell = 0.0625f;
+        ComputeShader mCarry;
+        ComputeShader mFill;
+        ComputeShader mPush;
+        ComputeShader mPlace;
+        ComputeShader mStart;
+        ComputeShader mSoak;
+        std::array<ComputeBuffer, 2> mCells;
+        std::size_t mNow = 0;
+        ComputeBuffer mBed;
+        ComputeBuffer mWet;
+        ComputeBuffer mTold;
+        ComputeBuffer mSquares;
+        ComputeBuffer mCorners;
+        std::vector<Block> mNewBlocks;
+        std::vector<int> mNewCorners;
+        std::vector<Pour> mPours;
+        std::array<Vector4, WAVES> mWaves{};
+        Vector4 mBigWave{};
+        float mSeaDepth = 2.0f;
+        float mSeconds = STEP;
+        float mSinceAsked = 0.0f;
+        std::shared_ptr<std::vector<std::uint32_t>> mpTold;
+        std::vector<std::uint8_t> mWetBlocks;
+        int mNews = 0;
+        bool mIsLate = false; // It was put back, so what's on its way is of another time
+    };
+}

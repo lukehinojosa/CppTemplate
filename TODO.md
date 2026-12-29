@@ -4,7 +4,7 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 ## Next
 
-Water that moves, on the beach with the moving sand.
+How water looks from above: light bent through it, what's under it, and the sky in it.
 
 ## Left for later
 
@@ -12,10 +12,13 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 
 **1. Water and land**
 - [ ] Paths and rivers along a curve that can be moved afterwards
-- [ ] Water, above and below, with waves that things float on
+- [ ] Foam, bubbles and splashes, things that float, and being under water
+- [ ] Moving water without compute shaders is a flat sheet, so in browsers too
+- [ ] More than one Water that flows over the same Ground: only the first one wets it
+- [ ] Sand further than 64 m away isn't shown wet
 - [ ] Holes in the ground, such as for a cave
 - [ ] Moving sand can't hang over or be tunnelled through, and someone standing in it doesn't sink in
-- [ ] How moving sand looks has not been tried in a headset or on a phone
+- [ ] How moving sand and water look has not been tried in a headset or on a phone
 - [ ] A dozen boulders in one heap in the sand take 6 to 12 ms a step until they rest, and up to 23 ms as they land
 - [ ] Surfaces with pictures of your own. Only their colours can be changed.
 - [ ] Weather that stays round the player by itself, and wets the ground

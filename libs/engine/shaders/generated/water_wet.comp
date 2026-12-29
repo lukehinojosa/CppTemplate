@@ -1,0 +1,110 @@
+// Made from water_wet.comp.hlsl by tools/build_shaders.py; edit that file instead. a5c4dc38902f32af
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct WaterCell
+{
+    float depth;
+    float u;
+    float w;
+    float foam;
+};
+
+uniform int across;
+uniform float cell;
+uniform float mostSpeed;
+uniform float mostDepth;
+uniform vec2 way;
+uniform int isSea;
+uniform float seconds;
+uniform vec4 waves[6];
+uniform vec4 bigWave;
+
+layout(binding = 0, std430) readonly buffer cellsBlock
+{
+    WaterCell _m0[];
+} cells;
+
+layout(binding = 1, std430) readonly buffer bedBlock
+{
+    float _m0[];
+} bed;
+
+layout(binding = 2, std430) buffer wetBlock
+{
+    vec2 _m0[];
+} wet;
+
+layout(binding = 3, std430) buffer toldBlock
+{
+    uvec2 _m0[];
+} told;
+
+void main()
+{
+    do
+    {
+        int _65 = int(gl_GlobalInvocationID.x);
+        int _68 = _65 - across * (_65 / across);
+        int _69 = _65 / across;
+        if (_69 >= across)
+        {
+            break;
+        }
+        float _75 = cells._m0[gl_GlobalInvocationID.x].depth;
+        float _77 = cells._m0[gl_GlobalInvocationID.x].u;
+        float _79 = cells._m0[gl_GlobalInvocationID.x].w;
+        float _111;
+        if (_75 > 0.001000000047497451305389404296875)
+        {
+            _111 = min(wet._m0[gl_GlobalInvocationID.x].x + (seconds * 4.0), 1.0);
+        }
+        else
+        {
+            _111 = max(wet._m0[gl_GlobalInvocationID.x].x - (seconds * 0.011111111380159854888916015625), clamp(1.0 - (bed._m0[gl_GlobalInvocationID.x] * 8.3333339691162109375), 0.0, 1.0) * float(isSea));
+        }
+        wet._m0[gl_GlobalInvocationID.x] = vec2(_111, max(clamp(_75 * 333.333343505859375, 0.0, 1.0), wet._m0[gl_GlobalInvocationID.x].y - (seconds * 0.16666667163372039794921875)));
+        int _113 = _68 - 1;
+        bool _119;
+        if (_113 >= 0)
+        {
+            _119 = _113 >= (across - 1);
+        }
+        else
+        {
+            _119 = true;
+        }
+        float _132;
+        if (_119)
+        {
+            _132 = 0.0;
+        }
+        else
+        {
+            int _123 = across - 1;
+            _132 = cells._m0[uint((clamp(_69, 0, _123) * across) + clamp(_113, 0, _123))].u;
+        }
+        int _134 = _69 - 1;
+        bool _140;
+        if (_134 >= 0)
+        {
+            _140 = _134 >= (across - 1);
+        }
+        else
+        {
+            _140 = true;
+        }
+        float _153;
+        if (_140)
+        {
+            _153 = 0.0;
+        }
+        else
+        {
+            int _144 = across - 1;
+            _153 = cells._m0[uint((clamp(_134, 0, _144) * across) + clamp(_68, 0, _144))].w;
+        }
+        vec2 _156 = vec2(_77 + _132, _79 + _153) * 0.5;
+        told._m0[gl_GlobalInvocationID.x] = uvec2(packHalf2x16(vec2(_75, 0.0)) | (packHalf2x16(vec2(_111, 0.0)) << 16u), packHalf2x16(vec2(_156.x, 0.0)) | (packHalf2x16(vec2(_156.y, 0.0)) << 16u));
+        break;
+    } while(false);
+}

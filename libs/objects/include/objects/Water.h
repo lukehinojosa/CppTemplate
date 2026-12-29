@@ -1,0 +1,108 @@
+#pragma once
+
+#include <deque>
+#include <memory>
+#include <span>
+
+#include <engine/Color.h>
+#include <engine/WaterSheet.h>
+#include <engine/WaterSurface.h>
+#include <engine/WetSand.h>
+
+#include "Component.h"
+
+namespace objects
+{
+    class Ground;
+    class WaterBed;
+    class WaterSand;
+
+    // Water that flows over the ground: a sea whose waves run up a beach, or a pond. Its object is in the middle of it and as high
+    // as it is when it's still, and the way that faces is where waves go. It flows while playing, with a graphics card that can
+    // work it out. Otherwise it's a flat sheet. See "Water" in the README.
+    class Water : public Component
+    {
+    public:
+        static constexpr const char* TYPE = "Water";
+        static constexpr const char* HELP = "Water that flows over the ground, such as a sea with waves or a pond";
+        static constexpr float SMALLEST = 4.0f; // Metres across
+        static constexpr float LARGEST = 512.0f;
+
+        float size = 48.0f; // Metres that it flows for, each way
+        float detail = 0.0625f; // Metres between the places it's worked out at
+        bool isSea = true;
+        float waveHeight = 0.25f; // Metres
+        float wavePeriod = 7.0f; // Seconds
+        float bigWaveHeight = 0.9f; // Metres
+        float bigWaveEvery = 40.0f; // Seconds, or 0 for never
+        bool soaksIn = true;
+        float depth = 2.0f; // Metres, where there's no Ground
+        engine::Color color = { 30, 104, 128, 255 };
+        float clearness = 0.9f; // Metres
+
+        Water();
+        ~Water() override;
+
+        // The first one in use that flows over some ground, or null
+        static Water* findOn(const World& world, const Ground& ground);
+
+        [[nodiscard]] bool isFlowing() const { return mSurface.isStarted(); }
+        // One large wave, from out at sea
+        void sendWave();
+        // About a bucket, onto a place in the world
+        void pour(engine::Vector3 place, float cubicMetres = 0.012f);
+
+        // At a place in the world, a few frames late: how deep it is, how high its surface is, and where it goes and how fast
+        float getDepth(engine::Vector3 place) const;
+        float getSurface(engine::Vector3 place) const;
+        engine::Vector2 getFlow(engine::Vector3 place) const;
+        const engine::WaterSurface& getFlowing() const { return mSurface; }
+        // For drawing the ground under it, which gets wet
+        void wet(engine::PaintedSurfaces::Sand& sand, const Ground& ground, engine::Vector3 eye);
+
+        void visit(Properties& values) override;
+        void onChanged() override;
+        void connect(Events& events) override;
+        void onKeep(core::Snapshot& snapshot) override;
+        void onStart() override;
+        void onStop() override;
+        void onFixedUpdate(float dt) override;
+        void onUpdate(float dt) override;
+        void onDrawSoon(const Showing& showing) override;
+        void onDrawOver(const Drawing& drawing) override;
+        [[nodiscard]] bool findBox(engine::Box& box) override;
+
+    private:
+        struct Moment
+        {
+            int number = 0;
+            engine::WaterSurface::Kept kept;
+        };
+
+        engine::WaterSettings findSettings() const;
+        void start();
+        void stop();
+        // Has it go on by what has passed since the last time
+        void flow();
+        int keepNow();
+        void goTo(int moment);
+        engine::Vector2 findInside(engine::Vector3 place) const;
+
+        engine::WaterSurface mSurface;
+        engine::WaterSheet mSheet;
+        engine::WetSand mWetSand;
+        std::unique_ptr<WaterBed> mpBed;
+        std::unique_ptr<WaterSand> mpSand;
+        engine::Vector3 mPlace{}; // Where it was started
+        float mDepth = 0.0f; // And how deep
+        float mUntilWave = 0.0f; // Seconds
+        float mPassed = 0.0f; // Seconds that it hasn't moved on by yet
+        bool mIsReady = false; // To be drawn as it flows
+        bool mIsWarned = false;
+
+        std::deque<Moment> mMoments; // For rewinding
+        std::size_t mBytes = 0;
+        int mMoment = 0;
+        float mSinceKept = 0.0f; // Seconds
+    };
+}

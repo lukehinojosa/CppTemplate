@@ -1,0 +1,95 @@
+// Made from water_even.comp.hlsl by tools/build_shaders.py; edit that file instead. e570ae6d176a9da1
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct WaterCell
+{
+    float depth;
+    float u;
+    float w;
+    float foam;
+};
+
+uniform int across;
+uniform float cell;
+uniform float mostSpeed;
+uniform float mostDepth;
+uniform vec2 way;
+uniform int isSea;
+uniform float seconds;
+uniform vec4 waves[6];
+uniform vec4 bigWave;
+
+layout(binding = 0, std430) readonly buffer cellsBlock
+{
+    WaterCell _m0[];
+} cells;
+
+layout(binding = 1, std430) readonly buffer bedBlock
+{
+    float _m0[];
+} bed;
+
+layout(binding = 2, std430) buffer rowsBlock
+{
+    vec2 _m0[];
+} rows;
+
+void main()
+{
+    do
+    {
+        int _53 = int(gl_GlobalInvocationID.x);
+        int _56 = _53 - across * (_53 / across);
+        int _57 = _53 / across;
+        if (_57 >= across)
+        {
+            break;
+        }
+        float _62 = bed._m0[gl_GlobalInvocationID.x];
+        float _64 = cells._m0[gl_GlobalInvocationID.x].depth;
+        if (_64 <= 0.0005000000237487256526947021484375)
+        {
+            rows._m0[gl_GlobalInvocationID.x] = vec2(_62, 0.0);
+            break;
+        }
+        vec2 _71;
+        _71 = vec2(0.0);
+        vec2 _72;
+        for (int _74 = -5; _74 <= 5; _71 = _72, _74++)
+        {
+            int _80 = across - 1;
+            uint _85 = uint((clamp(_57, 0, _80) * across) + clamp(_56 + _74, 0, _80));
+            float _92 = bed._m0[_85] + max(cells._m0[_85].depth, 0.0);
+            float _100;
+            if (cells._m0[_85].depth > 0.0005000000237487256526947021484375)
+            {
+                _100 = max(clamp(cells._m0[_85].depth * 33.33333587646484375, 0.0, 1.0), 0.0199999995529651641845703125);
+            }
+            else
+            {
+                _100 = 0.0;
+            }
+            float _108;
+            if (_100 > 0.0)
+            {
+                _108 = _100;
+            }
+            else
+            {
+                _108 = float(_92 < (_62 + _64));
+            }
+            _72 = _71 + ((vec2(_92, 1.0) * _108) * float(6 - abs(_74)));
+        }
+        float _125;
+        if (_64 > 0.0005000000237487256526947021484375)
+        {
+            _125 = max(clamp(_64 * 33.33333587646484375, 0.0, 1.0), 0.0199999995529651641845703125);
+        }
+        else
+        {
+            _125 = 0.0;
+        }
+        rows._m0[gl_GlobalInvocationID.x] = vec2(_71.x / _71.y, _125);
+        break;
+    } while(false);
+}

@@ -136,6 +136,8 @@ namespace objects
         // For each picture that's needed, shadows too. Solid things first, then what goes behind or over them.
         virtual void onDraw(const Drawing& /*drawing*/) {}
         virtual void onDrawLast(const Drawing& /*drawing*/) {}
+        // After those too, for see-through things that everything else is under or behind, such as water
+        virtual void onDrawOver(const Drawing& /*drawing*/) {}
         // For big things that never move, which hide what's behind them so that needn't be drawn: any number that changes when
         // they do, or 0 for hiding nothing. After it has changed they're asked for again.
         virtual std::uint64_t findBlocking() { return 0; }

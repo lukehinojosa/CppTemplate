@@ -147,6 +147,12 @@ namespace engine
         return *this;
     }
 
+    void ComputePicture::setRepeating(bool isRepeating)
+    {
+        CORE_ASSERT(IsWindowReady());
+        mHandle.id != 0 ? SetTextureWrap(mHandle, isRepeating ? TEXTURE_WRAP_REPEAT : TEXTURE_WRAP_CLAMP) : void();
+    }
+
     void ComputePicture::setSmooth(bool isSmooth)
     {
         if (isSmooth != mIsSmooth && mHandle.id != 0)

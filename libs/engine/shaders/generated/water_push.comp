@@ -1,0 +1,319 @@
+// Made from water_push.comp.hlsl by tools/build_shaders.py; edit that file instead. 2d5444ab5c423722
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct WaterCell
+{
+    float depth;
+    float u;
+    float w;
+    float foam;
+};
+
+uniform int across;
+uniform float cell;
+uniform float mostSpeed;
+uniform float mostDepth;
+uniform vec2 way;
+uniform int isSea;
+uniform float seconds;
+uniform vec4 waves[6];
+uniform vec4 bigWave;
+uniform float roughness;
+
+layout(binding = 0, std430) readonly buffer cellsBlock
+{
+    WaterCell _m0[];
+} cells;
+
+layout(binding = 1, std430) readonly buffer bedBlock
+{
+    float _m0[];
+} bed;
+
+layout(binding = 2, std430) buffer nextBlock
+{
+    WaterCell _m0[];
+} next;
+
+void main()
+{
+    do
+    {
+        int _58 = int(gl_GlobalInvocationID.x);
+        int _61 = _58 - across * (_58 / across);
+        int _62 = _58 / across;
+        if (_62 >= across)
+        {
+            break;
+        }
+        bool _77 = _62 >= 0;
+        bool _82;
+        if (_77)
+        {
+            _82 = _62 >= (across - 1);
+        }
+        else
+        {
+            _82 = true;
+        }
+        float _95;
+        if (_82)
+        {
+            _95 = 0.0;
+        }
+        else
+        {
+            int _86 = across - 1;
+            _95 = cells._m0[uint((clamp(_62, 0, _86) * across) + clamp(_61, 0, _86))].w;
+        }
+        int _96 = _61 + 1;
+        bool _101;
+        if (_77)
+        {
+            _101 = _62 >= (across - 1);
+        }
+        else
+        {
+            _101 = true;
+        }
+        float _114;
+        if (_101)
+        {
+            _114 = 0.0;
+        }
+        else
+        {
+            int _105 = across - 1;
+            _114 = cells._m0[uint((clamp(_62, 0, _105) * across) + clamp(_96, 0, _105))].w;
+        }
+        int _116 = _62 - 1;
+        bool _117 = _116 >= 0;
+        bool _122;
+        if (_117)
+        {
+            _122 = _116 >= (across - 1);
+        }
+        else
+        {
+            _122 = true;
+        }
+        float _135;
+        if (_122)
+        {
+            _135 = 0.0;
+        }
+        else
+        {
+            int _126 = across - 1;
+            _135 = cells._m0[uint((clamp(_116, 0, _126) * across) + clamp(_61, 0, _126))].w;
+        }
+        bool _141;
+        if (_117)
+        {
+            _141 = _116 >= (across - 1);
+        }
+        else
+        {
+            _141 = true;
+        }
+        float _154;
+        if (_141)
+        {
+            _154 = 0.0;
+        }
+        else
+        {
+            int _145 = across - 1;
+            _154 = cells._m0[uint((clamp(_116, 0, _145) * across) + clamp(_96, 0, _145))].w;
+        }
+        float _155 = ((_95 + _114) + _135) + _154;
+        bool _156 = _61 >= 0;
+        bool _161;
+        if (_156)
+        {
+            _161 = _61 >= (across - 1);
+        }
+        else
+        {
+            _161 = true;
+        }
+        float _174;
+        if (_161)
+        {
+            _174 = 0.0;
+        }
+        else
+        {
+            int _165 = across - 1;
+            _174 = cells._m0[uint((clamp(_62, 0, _165) * across) + clamp(_61, 0, _165))].u;
+        }
+        int _175 = _62 + 1;
+        bool _180;
+        if (_156)
+        {
+            _180 = _61 >= (across - 1);
+        }
+        else
+        {
+            _180 = true;
+        }
+        float _193;
+        if (_180)
+        {
+            _193 = 0.0;
+        }
+        else
+        {
+            int _184 = across - 1;
+            _193 = cells._m0[uint((clamp(_175, 0, _184) * across) + clamp(_61, 0, _184))].u;
+        }
+        int _195 = _61 - 1;
+        bool _196 = _195 >= 0;
+        bool _201;
+        if (_196)
+        {
+            _201 = _195 >= (across - 1);
+        }
+        else
+        {
+            _201 = true;
+        }
+        float _214;
+        if (_201)
+        {
+            _214 = 0.0;
+        }
+        else
+        {
+            int _205 = across - 1;
+            _214 = cells._m0[uint((clamp(_62, 0, _205) * across) + clamp(_195, 0, _205))].u;
+        }
+        bool _220;
+        if (_196)
+        {
+            _220 = _195 >= (across - 1);
+        }
+        else
+        {
+            _220 = true;
+        }
+        float _233;
+        if (_220)
+        {
+            _233 = 0.0;
+        }
+        else
+        {
+            int _224 = across - 1;
+            _233 = cells._m0[uint((clamp(_175, 0, _224) * across) + clamp(_195, 0, _224))].u;
+        }
+        float _234 = ((_174 + _193) + _214) + _233;
+        int _235 = across - 1;
+        float _306;
+        if (_61 < _235)
+        {
+            uint _244 = uint((clamp(_62, 0, _235) * across) + clamp(_96, 0, _235));
+            float _305;
+            do
+            {
+                float _252 = bed._m0[gl_GlobalInvocationID.x] + cells._m0[gl_GlobalInvocationID.x].depth;
+                float _253 = bed._m0[_244] + cells._m0[_244].depth;
+                bool _258;
+                if (cells._m0[gl_GlobalInvocationID.x].depth <= 9.9999997473787516355514526367188e-06)
+                {
+                    _258 = bed._m0[gl_GlobalInvocationID.x] >= _253;
+                }
+                else
+                {
+                    _258 = false;
+                }
+                bool _267;
+                if (!_258)
+                {
+                    bool _266;
+                    if (cells._m0[_244].depth <= 9.9999997473787516355514526367188e-06)
+                    {
+                        _266 = bed._m0[_244] >= _252;
+                    }
+                    else
+                    {
+                        _266 = false;
+                    }
+                    _267 = _266;
+                }
+                else
+                {
+                    _267 = true;
+                }
+                if (_267)
+                {
+                    _305 = 0.0;
+                    break;
+                }
+                float _278 = cells._m0[gl_GlobalInvocationID.x].u - (((9.81000041961669921875 * seconds) / cell) * (_253 - _252));
+                float _282 = max(max(_252, _253) - max(bed._m0[gl_GlobalInvocationID.x], bed._m0[_244]), 9.9999997473787516355514526367188e-05);
+                _305 = clamp(_278 / (1.0 + (seconds * (((((9.81000041961669921875 * roughness) * roughness) * sqrt((_278 * _278) + (0.0625 * (_155 * _155)))) / pow(_282, 1.33333337306976318359375)) + (3.0000001061125658452510833740234e-06 / (_282 * _282))))), -mostSpeed, mostSpeed);
+                break;
+            } while(false);
+            _306 = _305;
+        }
+        else
+        {
+            _306 = 0.0;
+        }
+        float _377;
+        if (_62 < _235)
+        {
+            uint _315 = uint((clamp(_175, 0, _235) * across) + clamp(_61, 0, _235));
+            float _376;
+            do
+            {
+                float _323 = bed._m0[gl_GlobalInvocationID.x] + cells._m0[gl_GlobalInvocationID.x].depth;
+                float _324 = bed._m0[_315] + cells._m0[_315].depth;
+                bool _329;
+                if (cells._m0[gl_GlobalInvocationID.x].depth <= 9.9999997473787516355514526367188e-06)
+                {
+                    _329 = bed._m0[gl_GlobalInvocationID.x] >= _324;
+                }
+                else
+                {
+                    _329 = false;
+                }
+                bool _338;
+                if (!_329)
+                {
+                    bool _337;
+                    if (cells._m0[_315].depth <= 9.9999997473787516355514526367188e-06)
+                    {
+                        _337 = bed._m0[_315] >= _323;
+                    }
+                    else
+                    {
+                        _337 = false;
+                    }
+                    _338 = _337;
+                }
+                else
+                {
+                    _338 = true;
+                }
+                if (_338)
+                {
+                    _376 = 0.0;
+                    break;
+                }
+                float _349 = cells._m0[gl_GlobalInvocationID.x].w - (((9.81000041961669921875 * seconds) / cell) * (_324 - _323));
+                float _353 = max(max(_323, _324) - max(bed._m0[gl_GlobalInvocationID.x], bed._m0[_315]), 9.9999997473787516355514526367188e-05);
+                _376 = clamp(_349 / (1.0 + (seconds * (((((9.81000041961669921875 * roughness) * roughness) * sqrt((_349 * _349) + (0.0625 * (_234 * _234)))) / pow(_353, 1.33333337306976318359375)) + (3.0000001061125658452510833740234e-06 / (_353 * _353))))), -mostSpeed, mostSpeed);
+                break;
+            } while(false);
+            _377 = _376;
+        }
+        else
+        {
+            _377 = 0.0;
+        }
+        next._m0[gl_GlobalInvocationID.x] = WaterCell(cells._m0[gl_GlobalInvocationID.x].depth, _306, _377, cells._m0[gl_GlobalInvocationID.x].foam);
+        break;
+    } while(false);
+}

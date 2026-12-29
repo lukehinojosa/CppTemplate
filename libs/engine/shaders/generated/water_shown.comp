@@ -1,0 +1,147 @@
+// Made from water_shown.comp.hlsl by tools/build_shaders.py; edit that file instead. c1173e9d1243bf97
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct WaterCell
+{
+    float depth;
+    float u;
+    float w;
+    float foam;
+};
+
+uniform int across;
+uniform float cell;
+uniform float mostSpeed;
+uniform float mostDepth;
+uniform vec2 way;
+uniform int isSea;
+uniform float seconds;
+uniform vec4 waves[6];
+uniform vec4 bigWave;
+
+layout(binding = 0, std430) readonly buffer cellsBlock
+{
+    WaterCell _m0[];
+} cells;
+
+layout(binding = 1, std430) readonly buffer bedBlock
+{
+    float _m0[];
+} bed;
+
+layout(binding = 2, std430) readonly buffer rowsBlock
+{
+    vec2 _m0[];
+} rows;
+
+layout(binding = 3, std430) buffer shownBlock
+{
+    vec4 _m0[];
+} shown;
+
+void main()
+{
+    do
+    {
+        int _69 = int(gl_GlobalInvocationID.x);
+        int _72 = _69 - across * (_69 / across);
+        int _73 = _69 / across;
+        if (_73 >= across)
+        {
+            break;
+        }
+        float _81 = cells._m0[gl_GlobalInvocationID.x].u;
+        float _83 = cells._m0[gl_GlobalInvocationID.x].w;
+        float _85 = cells._m0[gl_GlobalInvocationID.x].foam;
+        float _87 = bed._m0[gl_GlobalInvocationID.x];
+        float _89 = length(vec2(_81, _83));
+        float _91;
+        vec2 _94;
+        _91 = 0.0;
+        _94 = vec2(0.0);
+        float _92;
+        vec2 _95;
+        for (int _96 = 0; _96 < 9; _91 = _92, _94 = _95, _96++)
+        {
+            int _102 = (_96 - 3 * (_96 / 3)) - 1;
+            int _104 = (_96 / 3) - 1;
+            int _107 = across - 1;
+            uint _112 = uint((clamp(_73 + _104, 0, _107) * across) + clamp(_72 + _102, 0, _107));
+            _92 = _91 + (((cells._m0[_112].depth * float(2 - abs(_102))) * float(2 - abs(_104))) * 0.0625);
+            vec2 _134;
+            if (rows._m0[_112].y > 0.0)
+            {
+                _134 = vec2(rows._m0[_112].x, 1.0);
+            }
+            else
+            {
+                _134 = vec2(0.0);
+            }
+            _95 = _94 + _134;
+        }
+        bool _135 = cells._m0[gl_GlobalInvocationID.x].depth <= 0.0005000000237487256526947021484375;
+        bool _140;
+        if (_135)
+        {
+            _140 = _94.y > 5.0;
+        }
+        else
+        {
+            _140 = false;
+        }
+        bool _144;
+        if (_135)
+        {
+            _144 = !_140;
+        }
+        else
+        {
+            _144 = false;
+        }
+        if (_144)
+        {
+            float _157;
+            if (_94.y > 0.0)
+            {
+                _157 = min(_87 - 0.0040000001899898052215576171875, _94.x / _94.y);
+            }
+            else
+            {
+                _157 = _87 - 0.02999999932944774627685546875;
+            }
+            shown._m0[gl_GlobalInvocationID.x] = vec4(_157, 0.0, _85, _89);
+            break;
+        }
+        float _175;
+        if (_140)
+        {
+            _175 = _94.x / _94.y;
+        }
+        else
+        {
+            int _166 = across - 1;
+            _175 = rows._m0[uint((clamp(_73, 0, _166) * across) + clamp(_72, 0, _166))].x;
+        }
+        vec2 _177;
+        _177 = vec2(0.0);
+        vec2 _178;
+        for (int _180 = -5; _180 <= 5; _177 = _178, _180++)
+        {
+            int _186 = across - 1;
+            uint _191 = uint((clamp(_73 + _180, 0, _186) * across) + clamp(_72, 0, _186));
+            float _202;
+            if (rows._m0[_191].y > 0.0)
+            {
+                _202 = rows._m0[_191].y;
+            }
+            else
+            {
+                _202 = float(rows._m0[_191].x < _175);
+            }
+            _178 = _177 + ((vec2(rows._m0[_191].x, 1.0) * _202) * float(6 - abs(_180)));
+        }
+        float _218 = max(mix(_87 + _91, _177.x / max(_177.y, 0.001000000047497451305389404296875), clamp(_91 * 33.33333587646484375, 0.0, 1.0)), _87 + 0.0005000000237487256526947021484375);
+        shown._m0[gl_GlobalInvocationID.x] = vec4(_218, _218 - _87, _85, _89);
+        break;
+    } while(false);
+}

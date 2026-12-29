@@ -11,6 +11,7 @@
 #include <objects/Body.h>
 #include <objects/Clouds.h>
 #include <objects/Walker.h>
+#include <objects/Water.h>
 #include <objects/Wind.h>
 
 #include "GroundBrushes.h"
@@ -343,6 +344,34 @@ namespace editor
             return shown;
         }
 
+        Outcome readWater(const Edits& edits, const core::Data& given)
+        {
+            const std::span<const std::unique_ptr<GameObject>> objects = edits.getWorld()->getObjects();
+            const auto it = std::find_if(objects.begin(), objects.end(), [](const std::unique_ptr<GameObject>& pObject) { return pObject->get<objects::Water>() != nullptr; });
+            const std::optional<Vector3> at = given.has("at") ? readPlace(edits, given.get("at").getText()) : std::nullopt;
+            if (it == objects.end() || (given.has("at") && !at.has_value()))
+            {
+                return Outcome::failure(it == objects.end() ? "there's no water in this scene yet; \"object add Sea Water\" makes some" : NO_PLACE);
+            }
+            const objects::Water& water = *(*it)->get<objects::Water>();
+            core::Data shown = core::Data::makeGroup();
+            shown.set("name", (*it)->getName());
+            shown.set("level", round((*it)->getWorldPosition().y));
+            shown.set("size", round(water.size));
+            shown.set("flowing", water.isFlowing());
+            if (at.has_value())
+            {
+                const Vector2 flow = water.getFlow(*at);
+                core::Data there = core::Data::makeGroup();
+                there.set("depth", round(water.getDepth(*at)));
+                there.set("surface", round(water.getSurface(*at)));
+                there.set("speed", round(std::hypot(flow.x, flow.y)));
+                shown.set("at", std::move(there));
+            }
+            CORE_ASSERT(shown.has("flowing"));
+            return shown;
+        }
+
         // As the painter has them: grass is the ground's own
         std::optional<WorldPainter::Planting> findPlanting(const std::string& what)
         {
@@ -464,6 +493,7 @@ namespace editor
         const std::vector<Argument> starts = { { "start", "what it's like to begin with, or flat", false, Kind::TEXT, listNames(GROUND_STARTS) }, { "size", "how many metres wide it is, or 100", false, Kind::NUMBER }, { "detail", "metres between the places it can be shaped at, or what suits its size", false, Kind::NUMBER }, { "seed", "another number for other hills", false, Kind::WHOLE }, { "replace", "whether it takes the place of ground that's there", false, Kind::FLAG } };
         mCommands.add({ .name = "ground new", .help = "Makes land to shape and paint, in place of the floor that new scenes have", .run = on(makeGroundIn), .arguments = starts, .canRun = hasScene });
         mCommands.add({ .name = "ground read", .help = "Tells how large the ground is, how high it goes and what it's painted with, and what there is at a place", .run = on(readGround), .arguments = { { "at", AT.help, false } }, .canRun = hasScene });
+        mCommands.add({ .name = "water read", .help = "Tells how high the water is when it's still and whether it flows, which it does while playing, and how deep and fast it is at a place", .run = on(readWater), .arguments = { { "at", AT.help, false } }, .canRun = hasScene });
         constexpr std::array<const char*, 6> DOES = { "Raises the ground at a place, or along a line", "Lowers the ground at a place, or along a line", "Takes bumps and edges out of the ground", "Makes the ground level", "Makes an even way up or down between two places", "Gives the ground small bumps" };
         for (std::size_t i = 0; i < SHAPINGS.size(); i++)
         {

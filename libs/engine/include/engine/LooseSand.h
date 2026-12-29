@@ -72,6 +72,14 @@ namespace engine
         float dig(GroundPoint point, float depth);
         void pour(GroundPoint point, float cubicMetres, float damp = 0.0f);
 
+        // Which of a tile's points are under water now, in rows. Those are damp, and slide until they're far less steep.
+        using Spots = std::bitset<(std::size_t)TILE * TILE>;
+        void soak(std::size_t which, const Spots& under);
+        // What flows over a point carries some of it to the ones beside it: so many metres of its height along x and z, less where
+        // it was hardly disturbed. That goes along too, but not far. It never makes tiles. Gives how many cubic metres went.
+        float wash(GroundPoint point, Vector2 heights);
+        static constexpr std::uint8_t LEAST_MOVED = 24; // Which Grain::moved has to be over for any to go
+
         // A sixtieth of a second
         void step();
 
@@ -178,6 +186,9 @@ namespace engine
         // Whether there may be a tile there, as those at the ground's edge can be too small
         [[nodiscard]] bool isInside(GroundPoint tile) const;
         [[nodiscard]] bool isFirm(GroundPoint point) const;
+        [[nodiscard]] bool isAmongTiles(GroundPoint point) const;
+        // In a tile that nothing else shares
+        Grain& readGrain(GroundPoint point);
         std::int32_t readGroundHeight(GroundPoint point) const;
         std::int32_t readHeight(GroundPoint point) const;
         std::int32_t readCover(GroundPoint point) const;
@@ -241,6 +252,9 @@ namespace engine
         std::vector<int> mReached;
         std::array<std::int32_t, 256> mStill{}; // How much higher than the next point one can be before it slips, by how damp it is
         std::array<std::int32_t, 256> mSliding{}; // The same for one that's sliding
+        std::int32_t mSoakedStill = 0; // And for both under water
+        std::int32_t mSoakedSliding = 0;
+        std::vector<Spots> mSoaked; // For each tile, or none
         int mVersion = 0;
         int mSteps = 0;
         double mMoved = 0.0;

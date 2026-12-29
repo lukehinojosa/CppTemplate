@@ -1,0 +1,356 @@
+#include "WaterBed.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include <core/Assert.h>
+#include <engine/Conversions.h>
+#include <engine/FrameCosts.h>
+#include <engine/Parallel.h>
+
+#include "objects/Ground.h"
+#include "objects/World.h"
+
+namespace objects
+{
+    using engine::GroundArea;
+    using engine::GroundPoint;
+    using engine::LooseSand;
+    using engine::Vector2;
+    using engine::Vector3;
+    using engine::WaterSurface;
+
+    namespace
+    {
+        constexpr int BLOCK = WaterSurface::BLOCK;
+        constexpr float LETS_THROUGH = 0.3f; // Metres between something and the ground until water flows under it freely
+        constexpr float DAMS = 0.05f; // Metres above the water, for what moves
+
+        // How far any of a shape is from its middle at most, or none when it has no inside
+        float findReach(const cyclone::Collider& collider)
+        {
+            switch (collider.type)
+            {
+            case cyclone::ColliderType::Sphere:
+                return (float)static_cast<const cyclone::SphereCollider&>(collider).radius;
+            case cyclone::ColliderType::Box:
+                return (float)static_cast<const cyclone::BoxCollider&>(collider).halfSize.magnitude();
+            case cyclone::ColliderType::Capsule:
+                return (float)(static_cast<const cyclone::CapsuleCollider&>(collider).radius + static_cast<const cyclone::CapsuleCollider&>(collider).halfHeight);
+            case cyclone::ColliderType::Convex:
+            {
+                float most = 0.0f;
+                for (const cyclone::Vector3& corner : static_cast<const cyclone::ConvexCollider&>(collider).getVertices())
+                {
+                    most = std::max(most, (float)corner.magnitude());
+                }
+                return most;
+            }
+            case cyclone::ColliderType::Plane:
+            case cyclone::ColliderType::Mesh:
+                break;
+            }
+            CORE_ASSERT(collider.type == cyclone::ColliderType::Plane || collider.type == cyclone::ColliderType::Mesh);
+            return 0.0f;
+        }
+
+        bool isSame(const cyclone::Matrix4& one, const cyclone::Matrix4& other)
+        {
+            constexpr cyclone::real SLACK = (cyclone::real)0.0005;
+            CORE_ASSERT(std::isfinite((float)one.data[3]));
+            return std::equal(std::begin(one.data), std::end(one.data), std::begin(other.data), [](cyclone::real a, cyclone::real b) { return std::abs(a - b) < SLACK; });
+        }
+    }
+
+    std::vector<float> WaterBed::make(const World& world, const engine::WaterSettings& settings, Vector3 middle, float depth)
+    {
+        clear();
+        mMiddle = middle;
+        mDepth = depth;
+        mAcross = WaterSurface::countAcross(settings);
+        mCell = WaterSurface::findCell(settings);
+        const int blocks = mAcross / BLOCK;
+        mOld.assign((std::size_t)blocks * (std::size_t)blocks, 0);
+        lookAtGround(world);
+        noteSand();
+        noteStanding(world, nullptr, 0.0f);
+        std::fill(mOld.begin(), mOld.end(), (std::uint8_t)0);
+        std::vector<float> all((std::size_t)mAcross * (std::size_t)mAcross);
+        engine::parallelFor(blocks * blocks, [this, &all, blocks](int first, int end)
+        {
+            for (int i = first; i < end; i++)
+            {
+                const GroundPoint block = { i % blocks, i / blocks };
+                WaterSurface::Block heights{};
+                measure(block, heights);
+                for (int row = 0; row < BLOCK; row++)
+                {
+                    const std::size_t to = ((std::size_t)(block.z * BLOCK + row) * (std::size_t)mAcross) + (std::size_t)(block.x * BLOCK);
+                    std::copy_n(heights.begin() + (std::ptrdiff_t)row * BLOCK, BLOCK, all.begin() + (std::ptrdiff_t)to);
+                }
+            }
+        }, 4);
+        CORE_ASSERT(mCell > 0.0f);
+        return all;
+    }
+
+    void WaterBed::clear()
+    {
+        mpGround = nullptr;
+        mGroundVersion = -1;
+        mSandVersion = -1;
+        mTiles.clear();
+        mStanding.clear();
+        mOld.clear();
+        mAcross = 0;
+        CORE_ASSERT(mStanding.empty());
+    }
+
+    void WaterBed::forget()
+    {
+        std::fill(mOld.begin(), mOld.end(), (std::uint8_t)1);
+        CORE_ASSERT(mAcross == 0 || !mOld.empty());
+    }
+
+    void WaterBed::note(const GroundArea& blocks)
+    {
+        const int across = mAcross / BLOCK;
+        for (int z = std::max(blocks.lowest.z, 0); z <= std::min(blocks.highest.z, across - 1); z++)
+        {
+            for (int x = std::max(blocks.lowest.x, 0); x <= std::min(blocks.highest.x, across - 1); x++)
+            {
+                mOld[(std::size_t)z * (std::size_t)across + (std::size_t)x] = 1;
+            }
+        }
+        CORE_ASSERT(across > 0);
+    }
+
+    GroundArea WaterBed::findBlocks(Vector3 middle, float reach) const
+    {
+        const float wide = mCell * (float)BLOCK;
+        const float half = 0.5f * (float)mAcross * mCell;
+        const auto find = [wide, half](float at) { return (int)std::floor((std::clamp(at, -half - wide, half + wide) + half) / wide); };
+        CORE_ASSERT(wide > 0.0f);
+        const Vector3 from = middle - mMiddle;
+        return { { find(from.x - reach), find(from.z - reach) }, { find(from.x + reach), find(from.z + reach) } };
+    }
+
+    Vector2 WaterBed::findPlace(int x, int z) const
+    {
+        const float middle = 0.5f * (float)(mAcross - 1);
+        CORE_ASSERT(mAcross > 0);
+        return { mMiddle.x + ((float)x - middle) * mCell, mMiddle.z + ((float)z - middle) * mCell };
+    }
+
+    void WaterBed::lookAtGround(const World& world)
+    {
+        const std::vector<const Ground*> grounds = Ground::listAll(world);
+        const Ground* pGround = Ground::findUnder(grounds, mMiddle);
+        pGround = pGround == nullptr && !grounds.empty() ? grounds.front() : pGround;
+        const Vector3 place = pGround != nullptr ? pGround->getObject().getWorldPosition() : Vector3{};
+        const int version = pGround != nullptr ? pGround->getVersion() : -1;
+        const bool isOther = pGround != mpGround || version != mGroundVersion || distance(place, mGroundPlace) > 0.0f;
+        mpGround = pGround;
+        mGroundVersion = version;
+        mGroundPlace = place;
+        isOther ? forget() : void();
+        CORE_ASSERT(std::isfinite(place.y));
+    }
+
+    void WaterBed::noteSand()
+    {
+        const LooseSand* pSand = mpGround != nullptr ? mpGround->getSand() : nullptr;
+        const int version = pSand != nullptr ? pSand->getVersion() : -1;
+        if (version == mSandVersion)
+        {
+            return;
+        }
+        mSandVersion = version;
+        const std::size_t count = pSand != nullptr ? pSand->getTileCount() : 0;
+        const float wide = pSand != nullptr ? pSand->getCell() * (float)LooseSand::TILE : 0.0f;
+        const auto noteTile = [this, wide](GroundPoint tile)
+        {
+            const Vector3 middle = mGroundPlace + Vector3{ ((float)tile.x + 0.5f) * wide, 0.0f, ((float)tile.z + 0.5f) * wide };
+            note(findBlocks(middle, wide * 0.5f + mCell));
+        };
+        for (std::size_t i = count; i < mTiles.size(); i++)
+        {
+            wide > 0.0f ? noteTile(mTiles[i].place) : forget();
+        }
+        mTiles.resize(count);
+        for (std::size_t i = 0; i < count; i++)
+        {
+            const LooseSand::TileView tile = pSand->getTile(i);
+            if (mTiles[i].version == tile.version && mTiles[i].place == tile.place)
+            {
+                continue;
+            }
+            mTiles[i].place == tile.place ? void() : noteTile(mTiles[i].place);
+            noteTile(tile.place);
+            mTiles[i] = { tile.place, tile.version };
+        }
+        CORE_ASSERT(mTiles.size() == count);
+    }
+
+    void WaterBed::place(Standing& standing) const
+    {
+        const cyclone::Collider& collider = *standing.pCollider;
+        standing.place = collider.transform;
+        standing.columns.set(collider);
+        standing.middle = engine::toEngine(collider.getAxis(3));
+        standing.reach = findReach(collider);
+        standing.blocks = findBlocks(standing.middle, standing.reach);
+        CORE_ASSERT(standing.reach > 0.0f);
+    }
+
+    float WaterBed::findLevel(const Standing& standing, const WaterSurface& water) const
+    {
+        constexpr int LOOKS = 8;
+        float highest = -10000.0f;
+        CORE_ASSERT(water.isStarted());
+        for (int i = 0; i < LOOKS; i++)
+        {
+            const float turn = (float)i / (float)LOOKS * 6.2831853f;
+            const float away = standing.reach + mCell * 3.0f;
+            const Vector2 at = { standing.middle.x + std::cos(turn) * away, standing.middle.z + std::sin(turn) * away };
+            const float depth = water.readAt({ at.x - mMiddle.x, at.y - mMiddle.z }).depth;
+            highest = depth > 0.003f ? std::max(highest, measureGround(at) + depth) : highest;
+        }
+        return highest;
+    }
+
+    void WaterBed::noteStanding(const World& world, const WaterSurface* pWater, float seconds)
+    {
+        const float half = 0.5f * (float)mAcross * mCell;
+        std::for_each(mStanding.begin(), mStanding.end(), [](Standing& standing) { standing.isSeen = false; });
+        for (const cyclone::Collider* pCollider : world.getPhysics().colliders)
+        {
+            const Vector3 from = engine::toEngine(pCollider->getAxis(3)) - mMiddle;
+            const float reach = pCollider->isTrigger ? 0.0f : findReach(*pCollider);
+            if (reach <= 0.0f || std::max(std::abs(from.x), std::abs(from.z)) > half + reach)
+            {
+                continue;
+            }
+            std::vector<Standing>::iterator it = std::find_if(mStanding.begin(), mStanding.end(), [pCollider](const Standing& standing) { return standing.pCollider == pCollider; });
+            const bool isNew = it == mStanding.end();
+            if (isNew)
+            {
+                mStanding.push_back({ .pCollider = pCollider, .still = pWater == nullptr ? RESTS : 0.0f });
+                it = mStanding.end() - 1;
+            }
+            it->isSeen = true;
+            const bool hasMoved = isNew || !isSame(it->place, pCollider->transform);
+            const bool wasMoving = it->still < RESTS;
+            it->still = hasMoved && pWater != nullptr ? 0.0f : it->still + seconds;
+            if (hasMoved)
+            {
+                note(it->blocks);
+                place(*it);
+                note(it->blocks);
+            }
+            else if (wasMoving)
+            {
+                note(it->blocks);
+            }
+            it->highest = pWater != nullptr && wasMoving ? findLevel(*it, *pWater) + DAMS : it->highest;
+        }
+        for (const Standing& standing : mStanding)
+        {
+            standing.isSeen ? void() : note(standing.blocks);
+        }
+        std::erase_if(mStanding, [](const Standing& standing) { return !standing.isSeen; });
+        CORE_ASSERT(half > 0.0f);
+    }
+
+    float WaterBed::measureGround(Vector2 place) const
+    {
+        CORE_ASSERT(std::isfinite(place.x + place.y));
+        if (mpGround == nullptr)
+        {
+            return -mDepth;
+        }
+        const float x = place.x - mGroundPlace.x;
+        const float z = place.y - mGroundPlace.z;
+        const LooseSand* pSand = mpGround->getSand();
+        const float height = pSand != nullptr ? pSand->getHeightAt(x, z) : mpGround->getPainted().getHeightAt(x / mpGround->detail, z / mpGround->detail);
+        return height + mGroundPlace.y - mMiddle.y;
+    }
+
+    void WaterBed::addStanding(const Standing& standing, GroundPoint block, WaterSurface::Block& heights) const
+    {
+        constexpr int LOOKS = 4; // In each cell, so that its sides aren't jagged
+        const bool isMoving = standing.still < RESTS;
+        CORE_ASSERT(standing.pCollider != nullptr);
+        for (std::size_t i = 0; i < heights.size(); i++)
+        {
+            const Vector2 place = findPlace(block.x * BLOCK + (int)i % BLOCK, block.z * BLOCK + (int)i / BLOCK);
+            if (std::max(std::abs(place.x - standing.middle.x), std::abs(place.y - standing.middle.z)) > standing.reach + mCell)
+            {
+                continue;
+            }
+            float raised = 0.0f;
+            for (int j = 0; j < LOOKS; j++)
+            {
+                const float right = j % 2 == 0 ? -0.25f : 0.25f;
+                const float down = j < LOOKS / 2 ? -0.25f : 0.25f;
+                const cyclone::ShapeColumns::Column column = standing.columns.find((cyclone::real)(place.x + right * mCell), (cyclone::real)(place.y + down * mCell));
+                const float top = (float)column.highest - mMiddle.y;
+                const float under = (float)column.lowest - mMiddle.y;
+                const float solid = column.isHit ? 1.0f - std::clamp((under - heights[i]) / LETS_THROUGH, 0.0f, 1.0f) : 0.0f;
+                raised += std::max((isMoving ? std::min(top, standing.highest) : top) - heights[i], 0.0f) * solid;
+            }
+            heights[i] += raised / (float)LOOKS;
+        }
+    }
+
+    void WaterBed::measure(GroundPoint block, WaterSurface::Block& heights) const
+    {
+        for (std::size_t i = 0; i < heights.size(); i++)
+        {
+            heights[i] = measureGround(findPlace(block.x * BLOCK + (int)i % BLOCK, block.z * BLOCK + (int)i / BLOCK));
+        }
+        for (const Standing& standing : mStanding)
+        {
+            const GroundArea& in = standing.blocks;
+            if (block.x >= in.lowest.x && block.x <= in.highest.x && block.z >= in.lowest.z && block.z <= in.highest.z)
+            {
+                addStanding(standing, block, heights);
+            }
+        }
+        CORE_ASSERT(std::isfinite(heights.front()));
+    }
+
+    void WaterBed::follow(const World& world, WaterSurface& water, float seconds)
+    {
+        CORE_ASSERT(water.getAcross() == mAcross);
+        CORE_ASSERT(seconds >= 0.0f);
+        const engine::CostPart part("What water lies on", engine::CostPart::Of::PROCESSOR);
+        lookAtGround(world);
+        noteSand();
+        noteStanding(world, &water, seconds);
+        const int blocks = mAcross / BLOCK;
+        mTurn.clear();
+        for (std::size_t i = 0; i < mOld.size() && mTurn.size() < WaterSurface::MOST_BLOCKS; i++)
+        {
+            const std::size_t which = (mNext + i) % mOld.size();
+            if (mOld[which] != 0)
+            {
+                mOld[which] = 0;
+                mTurn.push_back({ (int)which % blocks, (int)which / blocks });
+            }
+        }
+        mNext = !mTurn.empty() ? (std::size_t)(mTurn.back().z * blocks + mTurn.back().x + 1) % mOld.size() : mNext;
+        mHeights.resize(mTurn.size());
+        engine::parallelFor((int)mTurn.size(), [this](int first, int end)
+        {
+            for (int i = first; i < end; i++)
+            {
+                measure(mTurn[(std::size_t)i], mHeights[(std::size_t)i]);
+            }
+        }, 4);
+        for (std::size_t i = 0; i < mTurn.size(); i++)
+        {
+            water.setGround(mTurn[i], mHeights[i]);
+        }
+    }
+}

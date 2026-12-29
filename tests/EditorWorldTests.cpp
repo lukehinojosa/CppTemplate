@@ -189,6 +189,10 @@ TEST_CASE("a beach begins with sand that can be dug, down to the sea and up to d
     CHECK(getGround(tester).getHeight({ 0.0f, 0.0f, 0.0f }) == doctest::Approx(0.0f).epsilon(0.01));
     CHECK(getGround(tester).getHeight({ 0.0f, 0.0f, -15.0f }) < -0.5f);
     CHECK(getGround(tester).getHeight({ 0.0f, 0.0f, 15.0f }) > 1.0f);
+    CHECK_FALSE(tester.tryTo("water read").isOk());
+    tester.ask("object add", { { "name", "Sea" }, { "components", "Water" } });
+    CHECK_FALSE(tester.ask("water read", { { "at", "0,-10" } }).get("flowing").getFlag()); // Only while playing
+    CHECK(tester.ask("water read", { { "at", "0,-10" } }).get("at").get("depth").getNumber() <= 0.0);
     tester.ask("ground loose", { { "on", false } });
     CHECK_FALSE(getGround(tester).looseSand);
     CHECK_FALSE(tester.editor.getEdits().undo().empty());

@@ -1,0 +1,36 @@
+// Made from water_bed.comp.hlsl by tools/build_shaders.py; edit that file instead. 14793c5f6ae480db
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+uniform int across;
+uniform int count;
+
+layout(binding = 0, std430) readonly buffer squaresBlock
+{
+    float _m0[];
+} squares;
+
+layout(binding = 1, std430) readonly buffer cornersBlock
+{
+    int _m0[];
+} corners;
+
+layout(binding = 2, std430) buffer bedBlock
+{
+    float _m0[];
+} bed;
+
+void main()
+{
+    do
+    {
+        int _37 = int(gl_GlobalInvocationID.x);
+        int _38 = _37 / 256;
+        if (_38 >= count)
+        {
+            break;
+        }
+        int _44 = _37 - 256 * (_37 / 256);
+        bed._m0[uint((corners._m0[uint(_38)] + ((_44 / 16) * across)) + (_44 - 16 * (_44 / 16)))] = squares._m0[gl_GlobalInvocationID.x];
+        break;
+    } while(false);
+}

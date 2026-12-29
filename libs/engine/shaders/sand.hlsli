@@ -96,14 +96,14 @@ SandLook findSandLook(float3 position, float3 across, float3 down, float3 flatNo
     const float2 place = position.xz;
     const float longer = max(length(across), length(down));
     const float pixel = max(min(length(across), length(down)), longer * 0.3);
-    // Red is how much it was moved, and green how damp it is
-    float2 state = 0.0;
+    // Red is how much it was moved, green how damp it is, and blue how much of a film of water lies on it
+    float3 state = 0.0;
     const float2 near = place - paintSand[0].xy;
     if (paintSand[1].x > 0.0)
     {
         const float2 off = abs(near - paintSand[0].zw);
         const float isIn = 1.0 - smoothstep(0.85, 1.0, max(off.x, off.y) / paintSand[1].y);
-        state = texture5.SampleLevel(texture5Sampler, near * paintSand[1].x, 0.0).rg * isIn;
+        state = texture5.SampleLevel(texture5Sampler, near * paintSand[1].x, 0.0).rgb * isIn;
     }
     const float moved = smoothstep(0.05, 0.6, state.r);
 
@@ -167,6 +167,8 @@ SandLook findSandLook(float3 position, float3 across, float3 down, float3 flatNo
     const float damp = smoothstep(0.05, 0.75, state.g + crumbs.z * 0.15 * state.g);
     look.color = light * lerp(1.0, float3(0.47, 0.44, 0.42), damp);
     look.roughness = lerp(look.roughness, 0.62, damp);
-    look.slope = float3(slope.x, 0.0, slope.y);
+    look.color *= lerp(1.0, 0.88, state.b);
+    look.roughness = lerp(look.roughness, 0.12, state.b); // Which fills in between the grains
+    look.slope = float3(slope.x, 0.0, slope.y) * (1.0 - 0.8 * state.b);
     return look;
 }

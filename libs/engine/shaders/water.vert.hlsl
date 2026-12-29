@@ -1,0 +1,34 @@
+// The surface that WaterSheet draws
+cbuffer Uniforms : register(b0, space1)
+{
+    float4x4 mvp;
+    float3 middle; // Where the water is in the world
+    float spare;
+};
+
+struct Input
+{
+    [[vk::location(0)]] float4 place : POSITION; // And how deep it is there
+    [[vk::location(2)]] float3 normal : NORMAL;
+    [[vk::location(3)]] float4 look : COLOR0; // How little foam there is, and how slow it is
+};
+
+struct Output
+{
+    float4 place : TEXCOORD0;
+    float3 normal : TEXCOORD1;
+    float4 look : TEXCOORD2;
+    float4 clipPosition : SV_Position;
+};
+
+Output main(Input input)
+{
+    Output output;
+    output.place = float4(input.place.xyz + middle, input.place.w);
+    output.normal = input.normal;
+    output.look = input.look;
+    output.clipPosition = mul(float4(input.place.xyz, 1.0), mvp);
+    // The sea goes on to the horizon, however far the camera sees
+    output.clipPosition.z = min(output.clipPosition.z, output.clipPosition.w);
+    return output;
+}

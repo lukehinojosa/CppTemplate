@@ -1,0 +1,33 @@
+#pragma once
+
+#include "ComputeShader.h"
+#include "Math.h"
+#include "Mesh.h"
+#include "Texture.h"
+
+namespace engine
+{
+    class WaterSurface;
+
+    // What SandMap shows, and how wet water leaves the sand on top of that. It takes that one's place for drawing.
+    class WetSand
+    {
+    public:
+        // Before the ground is drawn, once a frame. With what it would be drawn with otherwise, whose places are from the ground's
+        // middle, as are the water's middle and the eye. How far apart the sand's points are is what its pixels are.
+        void follow(const PaintedSurfaces::Sand& sand, const WaterSurface& water, Vector2 waterMiddle, float apart, Vector3 eye);
+        [[nodiscard]] bool isReady() const { return mPicture.isLoaded() && mTurn >= TURNS; }
+        void addTo(PaintedSurfaces::Sand& sand) const;
+
+    private:
+        static constexpr int SIDE = 2048; // Pixels each way
+        static constexpr int TURNS = 4; // Frames until all of it is done again
+
+        ComputeShader mMix;
+        ComputePicture mPicture;
+        Texture mNothing;
+        Vector2 mMiddle{}; // Of what it shows, in pixels
+        float mPixel = 0.0f;
+        int mTurn = 0;
+    };
+}

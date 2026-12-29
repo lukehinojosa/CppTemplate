@@ -1,0 +1,214 @@
+// Made from water_start.comp.hlsl by tools/build_shaders.py; edit that file instead. a19f4bfdff570ac6
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct WaterCell
+{
+    float depth;
+    float u;
+    float w;
+    float foam;
+};
+
+uniform int across;
+uniform float cell;
+uniform float mostSpeed;
+uniform float mostDepth;
+uniform vec2 way;
+uniform int isSea;
+uniform float seconds;
+uniform vec4 waves[6];
+uniform vec4 bigWave;
+
+layout(binding = 0, std430) readonly buffer bedBlock
+{
+    float _m0[];
+} bed;
+
+layout(binding = 1, std430) buffer nextBlock
+{
+    WaterCell _m0[];
+} next;
+
+layout(binding = 2, std430) buffer wetBlock
+{
+    vec2 _m0[];
+} wet;
+
+void main()
+{
+    do
+    {
+        int _61 = int(gl_GlobalInvocationID.x);
+        int _64 = _61 - across * (_61 / across);
+        int _65 = _61 / across;
+        if (_65 >= across)
+        {
+            break;
+        }
+        float _70 = bed._m0[gl_GlobalInvocationID.x];
+        bool _73 = isSea != 0;
+        float _79;
+        if (_73)
+        {
+            _79 = clamp(_70 * (-2.0), 0.0, 1.0);
+        }
+        else
+        {
+            _79 = 0.0;
+        }
+        bool _80 = _70 < 0.0;
+        float _142;
+        if (_80)
+        {
+            float _139;
+            if (_79 > 0.0)
+            {
+                float _101 = dot((vec2(float(_64), float(_65)) - vec2(0.5 * float(across - 1))) * cell, way);
+                float _103;
+                _103 = 0.0;
+                for (int _106 = 0; _106 < 6; )
+                {
+                    _103 += (waves[_106].x * cos((waves[_106].y * _101) - waves[_106].z));
+                    _106++;
+                    continue;
+                }
+                float _128 = exp(-abs(bigWave.y * (_101 - bigWave.z)));
+                float _132 = (2.0 * _128) / (1.0 + (_128 * _128));
+                _139 = (_103 + ((bigWave.x * _132) * _132)) * _79;
+            }
+            else
+            {
+                _139 = 0.0;
+            }
+            _142 = max(_139 - _70, 0.0);
+        }
+        else
+        {
+            _142 = 0.0;
+        }
+        bool _143 = _79 > 0.0;
+        float _242;
+        if (_143)
+        {
+            int _147 = across - 1;
+            int _149 = clamp(_65, 0, _147) * across;
+            int _155 = _64 + 1;
+            float _161 = bed._m0[uint(_149 + clamp(_64, 0, _147))] + bed._m0[uint(_149 + clamp(_155, 0, _147))];
+            float _176 = dot((vec2(float(_64) + 0.5, float(_65)) - vec2(0.5 * float(_147))) * cell, way);
+            float _178;
+            _178 = 0.0;
+            for (int _181 = 0; _181 < 6; )
+            {
+                _178 += (waves[_181].x * cos((waves[_181].y * _176) - waves[_181].z));
+                _181++;
+                continue;
+            }
+            float _203 = exp(-abs(bigWave.y * (_176 - bigWave.z)));
+            float _207 = (2.0 * _203) / (1.0 + (_203 * _203));
+            float _218;
+            if (_73)
+            {
+                _218 = clamp(_161 * (-1.0), 0.0, 1.0);
+            }
+            else
+            {
+                _218 = 0.0;
+            }
+            bool _224;
+            if (_155 < across)
+            {
+                _224 = _65 < across;
+            }
+            else
+            {
+                _224 = false;
+            }
+            bool _228;
+            if (_224)
+            {
+                _228 = (0.5 * _161) < 0.0;
+            }
+            else
+            {
+                _228 = false;
+            }
+            float _241;
+            if (_228)
+            {
+                _241 = (((_178 + ((bigWave.x * _207) * _207)) * _218) * sqrt(9.81000041961669921875 / clamp(_161 * (-0.5), 0.0500000007450580596923828125, mostDepth))) * way.x;
+            }
+            else
+            {
+                _241 = 0.0;
+            }
+            _242 = _241;
+        }
+        else
+        {
+            _242 = 0.0;
+        }
+        float _342;
+        if (_143)
+        {
+            int _246 = across - 1;
+            int _249 = clamp(_64, 0, _246);
+            int _254 = _65 + 1;
+            float _261 = bed._m0[uint((clamp(_65, 0, _246) * across) + _249)] + bed._m0[uint((clamp(_254, 0, _246) * across) + _249)];
+            float _276 = dot((vec2(float(_64), float(_65) + 0.5) - vec2(0.5 * float(_246))) * cell, way);
+            float _278;
+            _278 = 0.0;
+            for (int _281 = 0; _281 < 6; )
+            {
+                _278 += (waves[_281].x * cos((waves[_281].y * _276) - waves[_281].z));
+                _281++;
+                continue;
+            }
+            float _303 = exp(-abs(bigWave.y * (_276 - bigWave.z)));
+            float _307 = (2.0 * _303) / (1.0 + (_303 * _303));
+            float _318;
+            if (_73)
+            {
+                _318 = clamp(_261 * (-1.0), 0.0, 1.0);
+            }
+            else
+            {
+                _318 = 0.0;
+            }
+            bool _324;
+            if (_64 < across)
+            {
+                _324 = _254 < across;
+            }
+            else
+            {
+                _324 = false;
+            }
+            bool _328;
+            if (_324)
+            {
+                _328 = (0.5 * _261) < 0.0;
+            }
+            else
+            {
+                _328 = false;
+            }
+            float _341;
+            if (_328)
+            {
+                _341 = (((_278 + ((bigWave.x * _307) * _307)) * _318) * sqrt(9.81000041961669921875 / clamp(_261 * (-0.5), 0.0500000007450580596923828125, mostDepth))) * way.y;
+            }
+            else
+            {
+                _341 = 0.0;
+            }
+            _342 = _341;
+        }
+        else
+        {
+            _342 = 0.0;
+        }
+        next._m0[gl_GlobalInvocationID.x] = WaterCell(_142, _242, _342, 0.0);
+        wet._m0[gl_GlobalInvocationID.x] = vec2(float(_80), 0.0);
+        break;
+    } while(false);
+}

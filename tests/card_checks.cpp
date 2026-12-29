@@ -4,6 +4,7 @@
 #include <cmath>
 #include <span>
 #include <string>
+#include <vector>
 
 #include <raylib.h>
 
@@ -16,9 +17,11 @@
 #include <engine/SandMap.h>
 #include <engine/Storage.h>
 #include <engine/View.h>
+#include <engine/WaterSurface.h>
 
 #include "shaders/card_rays.comp.h"
 #include "shaders/card_rays.frag.h"
+#include "WaterModel.h"
 
 namespace
 {
@@ -356,6 +359,91 @@ namespace
     }
 }
 
+namespace
+{
+    constexpr int POOL = engine::WaterSurface::LEAST_ACROSS;
+
+    // Bumps, two of which stick out, and deeper on the side that waves come from
+    std::vector<float> makePoolGround()
+    {
+        std::vector<float> ground((std::size_t)POOL * POOL);
+        for (std::size_t i = 0; i < ground.size(); i++)
+        {
+            const float x = (float)(i % POOL);
+            const float z = (float)(i / POOL);
+            ground[i] = 0.004f * x - 0.4f + 0.12f * std::sin(x * 0.21f) * std::cos(z * 0.17f) + 0.03f * std::sin(x * 1.1f + z * 0.9f);
+        }
+        CORE_ASSERT(ground.front() < 0.0f);
+        return ground;
+    }
+
+    // The same steps on the card and on the processor
+    // Water goes back to a moment that was kept
+    void checkRewoundWater(engine::WaterSurface& water)
+    {
+        std::vector<engine::WaterSurface::Cell> after((std::size_t)(POOL * POOL));
+        std::vector<float> before(after.size());
+        for (std::size_t i = 0; i < before.size(); i++)
+        {
+            before[i] = water.read((int)i % POOL, (int)i / POOL).depth;
+        }
+        const engine::WaterSurface::Kept kept = water.keep();
+        for (int i = 0; i < 60; i++)
+        {
+            water.update(engine::WaterSurface::STEP);
+        }
+        water.putBack(kept);
+        const bool isRead = water.readAll(after);
+        float off = 0.0f;
+        for (std::size_t i = 0; i < after.size(); i++)
+        {
+            off = std::max(off, std::abs(after[i].depth - before[i]));
+        }
+        CORE_ASSERT(!before.empty());
+        check(isRead && kept.countBytes() > 0 && *std::max_element(before.begin(), before.end()) > 0.1f && off < 0.001f, "water goes back to how it was, to " + std::to_string(off) + " m");
+    }
+
+    void checkWater()
+    {
+        const engine::WaterSettings settings = { .size = 8.0f, .detail = 0.0625f, .isSea = true, .way = { 1.0f, 0.0f }, .waveHeight = 0.3f, .wavePeriod = 1.5f, .soaksIn = false };
+        const std::vector<float> ground = makePoolGround();
+        engine::WaterSurface water;
+        const bool isStarted = water.start(settings, ground);
+        check(isStarted, "water starts");
+        if (!isStarted)
+        {
+            return;
+        }
+        model::WaterModel model(POOL, { .cell = water.getCell(), .isSea = true });
+        model.ground = ground;
+        // With the waves that are already under way
+        std::vector<engine::WaterSurface::Cell> cells(ground.size());
+        check(water.readAll(cells), "water can be read back");
+        for (std::size_t i = 0; i < cells.size(); i++)
+        {
+            model.at((int)i % POOL, (int)i / POOL) = { cells[i].depth, cells[i].u, cells[i].w };
+        }
+        std::transform(water.getWaves().begin(), water.getWaves().end(), model.rules.waves.begin(), [](const engine::Vector4& wave) { return model::Wave{ wave.x, wave.y, wave.z, wave.w }; });
+        for (int i = 0; i < 180; i++)
+        {
+            water.update(engine::WaterSurface::STEP);
+            model.step();
+        }
+        const bool isRead = water.readAll(cells);
+        float depthOff = 0.0f;
+        float speedOff = 0.0f;
+        for (std::size_t i = 0; i < cells.size(); i++)
+        {
+            const model::Cell& expected = model.at((int)i % POOL, (int)i / POOL);
+            depthOff = std::max(depthOff, std::abs(cells[i].depth - expected.depth));
+            speedOff = std::max({ speedOff, std::abs(cells[i].u - expected.u), std::abs(cells[i].w - expected.w) });
+        }
+        CORE_ASSERT(model.getFastest() > 0.1f);
+        check(isRead && depthOff < 0.002f && speedOff < 0.05f, "water flows the same as on the processor, to " + std::to_string(depthOff) + " m and " + std::to_string(speedOff) + " m/s, at most " + std::to_string(model.getFastest()));
+        checkRewoundWater(water);
+    }
+}
+
 int main(int count, char** ppArguments)
 {
     if (count < 2)
@@ -365,7 +453,8 @@ int main(int count, char** ppArguments)
     const std::string file = ppArguments[1];
     SetConfigFlags(FLAG_WINDOW_HIDDEN);
     InitWindow(64, 64, "Card Checks"); // Ends the program where there's no card to draw with
-    if (!IsWindowReady() || !engine::graphics::hasRays())
+    const bool hasRays = IsWindowReady() && engine::graphics::hasRays();
+    if (!IsWindowReady() || (!hasRays && !engine::graphics::hasCompute()))
     {
         return 0;
     }
@@ -374,9 +463,16 @@ int main(int count, char** ppArguments)
     {
         return 1;
     }
-    checkRays();
     checkSandMap();
-    checkPatches();
+    if (engine::graphics::hasCompute())
+    {
+        checkWater();
+    }
+    if (hasRays)
+    {
+        checkRays();
+        checkPatches();
+    }
     check(core::getNumFailedAsserts() == 0, "nothing went wrong on the way");
     CloseWindow();
     getReport() += "finished\n";

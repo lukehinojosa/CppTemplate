@@ -1,0 +1,55 @@
+// The water's surface as squares of corners, each with its own along the edges it shares
+cbuffer Settings : register(b0, space2)
+{
+#include "water_values.hlsli"
+    int side; // Cells of a square
+    int squares; // Each way
+    float deepest; // Metres, of the sea past the edges
+};
+#include "water_corner.hlsli"
+
+StructuredBuffer<float4> shown : register(t0, space0);
+RWStructuredBuffer<WaterCorner> corners : register(u0, space1);
+
+static const float FADES = 0.3; // Of its width from the edges, where it begins to look as deep as the sea past them
+
+// Dry past the edges, so that slopes there are only from what's inside
+float2 readShown(int x, int z)
+{
+    return x < 0 || z < 0 || x >= across || z >= across ? 0.0 : shown[z * across + x].xy;
+}
+
+// From one side to the other, but not up onto what's dry
+float findSlope(float2 before, float2 here, float2 after, int apart)
+{
+    const float left = before.y > 0.0 ? here.x - before.x : 0.0;
+    const float right = after.y > 0.0 ? after.x - here.x : 0.0;
+    const float sides = (before.y > 0.0 ? 1.0 : 0.0) + (after.y > 0.0 ? 1.0 : 0.0);
+    return sides > 0.0 ? (left + right) / (sides * apart * cell) : 0.0;
+}
+
+float2 findSlopes(int x, int z, float2 here, int apart)
+{
+    return float2(findSlope(readShown(x - apart, z), here, readShown(x + apart, z), apart), findSlope(readShown(x, z - apart), here, readShown(x, z + apart), apart));
+}
+
+[numthreads(64, 1, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    const int row = side + 1;
+    const int square = (int)id.x / (row * row);
+    if (square >= squares * squares)
+    {
+        return;
+    }
+    const int inside = (int)id.x % (row * row);
+    const int x = min(square % squares * side + inside % row, across - 1);
+    const int z = min(square / squares * side + inside / row, across - 1);
+    const float4 here = shown[z * across + x];
+    // Thin water lies over every crease of the ground, which would show as lines
+    const float2 slopes = lerp(findSlopes(x, z, here.xy, 4), findSlopes(x, z, here.xy, 1), saturate(here.y / 0.06));
+    const float away = (float)min(min(x, z), across - 1 - max(x, z)) * cell;
+    const float past = isSea != 0 ? (1.0 - smoothstep(0.0, FADES * (float)across * cell, away)) * saturate(here.y / 0.4) : 0.0;
+    const float2 place = (float2(x, z) - 0.5 * (across - 1)) * cell;
+    corners[id.x] = makeCorner(float3(place.x, here.x, place.y), lerp(here.y, max(here.y, deepest), past * past * past), slopes, here.z, here.w);
+}

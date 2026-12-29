@@ -1,0 +1,441 @@
+#include "engine/WaterSurface.h"
+
+#include "shaders/water_bed.comp.h"
+#include "shaders/water_carry.comp.h"
+#include "shaders/water_fill.comp.h"
+#include "shaders/water_push.comp.h"
+#include "shaders/water_start.comp.h"
+#include "shaders/water_wet.comp.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <utility>
+
+#include "Halves.h"
+#include "core/Assert.h"
+#include "engine/FrameCosts.h"
+#include "engine/Parallel.h"
+
+namespace engine
+{
+    namespace
+    {
+        constexpr float GRAVITY = 9.81f;
+        constexpr float ROUGHNESS = 0.02f; // Of sand
+        constexpr float DRINKS = 0.002f; // Metres a second into dry sand
+        constexpr float RISES = 0.005f; // Metres a second into holes from beneath
+        constexpr std::size_t MOST_POURS = 8;
+        constexpr float ASK_EVERY = 0.03f; // Seconds between telling the processor
+        constexpr float FILM = 0.003f; // Metres that leave all of a film behind, as in water_wet.comp.hlsl
+        constexpr std::size_t IN_TOLD = 2; // Numbers for each cell
+        constexpr std::uint32_t LOW_HALF = 0xffffu;
+        // How high each of the sea's waves is next to the setting, how long it takes next to that, and where it starts
+        constexpr std::array<Vector3, WaterSurface::WAVES> SWELL = { { { 0.33f, 1.0f, 0.0f }, { 0.2f, 0.843f, 2.4f }, { 0.133f, 0.714f, 4.8f }, { 0.08f, 0.6f, 0.9f }, { 0.167f, 1.186f, 3.3f }, { 0.053f, 0.5f, 5.7f } } };
+        constexpr float BIG_WAVE_SHORTNESS = 1.6f; // Of its rise, a second
+
+        float wrapTurn(float turn)
+        {
+            constexpr float WHOLE = 2.0f * std::numbers::pi_v<float>;
+            CORE_ASSERT(std::isfinite(turn));
+            return turn - WHOLE * std::floor(turn / WHOLE);
+        }
+    }
+
+    int WaterSurface::countAcross(const WaterSettings& settings)
+    {
+        CORE_ASSERT(settings.size > 0.0f && settings.detail > 0.0f);
+        const int blocks = (int)std::ceil(settings.size / settings.detail / (float)BLOCK - 0.001f);
+        return std::clamp(blocks * BLOCK, LEAST_ACROSS, MOST_ACROSS);
+    }
+
+    float WaterSurface::findCell(const WaterSettings& settings)
+    {
+        CORE_ASSERT(settings.size > 0.0f);
+        return settings.size / (float)countAcross(settings);
+    }
+
+    float WaterSurface::getMostDepth() const
+    {
+        const float fastest = 0.6f * mCell / STEP; // For waves, or it wouldn't stay calm
+        CORE_ASSERT(mCell > 0.0f);
+        return fastest * fastest / GRAVITY;
+    }
+
+    Vector2 WaterSurface::findPlace(int x, int z) const
+    {
+        CORE_ASSERT(isStarted());
+        const float middle = 0.5f * (float)(mAcross - 1);
+        return { ((float)x - middle) * mCell, ((float)z - middle) * mCell };
+    }
+
+    bool WaterSurface::load()
+    {
+        CORE_ASSERT(isPossible());
+        if (!mCarry.isLoaded())
+        {
+            mCarry = ComputeShader(shaders::WATER_CARRY_COMP);
+            mFill = ComputeShader(shaders::WATER_FILL_COMP);
+            mPush = ComputeShader(shaders::WATER_PUSH_COMP);
+            mPlace = ComputeShader(shaders::WATER_BED_COMP);
+            mStart = ComputeShader(shaders::WATER_START_COMP);
+            mSoak = ComputeShader(shaders::WATER_WET_COMP);
+        }
+        const std::array<const ComputeShader*, 6> all = { &mCarry, &mFill, &mPush, &mPlace, &mStart, &mSoak };
+        return std::all_of(all.begin(), all.end(), [](const ComputeShader* pShader) { return pShader->isLoaded(); });
+    }
+
+    bool WaterSurface::makeRoom(std::size_t cells)
+    {
+        CORE_ASSERT(cells > 0);
+        if (mBed.getCount() != cells)
+        {
+            mCells = { ComputeBuffer(cells, sizeof(Cell)), ComputeBuffer(cells, sizeof(Cell)) };
+            mBed = ComputeBuffer(cells, sizeof(float));
+            mWet = ComputeBuffer(cells, sizeof(Vector2));
+            mTold = ComputeBuffer(cells, IN_TOLD * sizeof(std::uint32_t));
+            mSquares = ComputeBuffer(MOST_BLOCKS * (std::size_t)BLOCK * BLOCK, sizeof(float));
+            mCorners = ComputeBuffer(MOST_BLOCKS, sizeof(int));
+        }
+        const std::array<const ComputeBuffer*, 7> all = { mCells.data(), &mCells[1], &mBed, &mWet, &mTold, &mSquares, &mCorners };
+        return std::all_of(all.begin(), all.end(), [](const ComputeBuffer* pBuffer) { return pBuffer->isLoaded(); });
+    }
+
+    bool WaterSurface::start(const WaterSettings& settings, std::span<const float> ground)
+    {
+        static_assert(sizeof(Cell) == 16);
+        const int across = countAcross(settings);
+        const std::size_t cells = (std::size_t)across * (std::size_t)across;
+        clear();
+        if (!isPossible() || !CORE_ASSERT(ground.size() == cells) || !load() || !makeRoom(cells))
+        {
+            return false;
+        }
+        mAcross = across;
+        mCell = findCell(settings);
+        mSettings = settings;
+        mSeaDepth = findSeaDepth(ground);
+        arrangeWaves();
+        mBed.set(ground);
+        tell(mStart);
+        mStart.set("next", mCells[mNow]);
+        mStart.set("wet", mWet);
+        mStart.run((int)cells);
+        // The processor knows as much already
+        mpTold = std::make_shared<std::vector<std::uint32_t>>(cells * IN_TOLD);
+        for (std::size_t i = 0; i < cells; i++)
+        {
+            const float depth = std::max(-ground[i], 0.0f);
+            (*mpTold)[i * IN_TOLD] = toHalf(depth) | ((std::uint32_t)toHalf(depth > 0.0f ? 1.0f : 0.0f) << 16u);
+        }
+        hear();
+        return isStarted();
+    }
+
+    void WaterSurface::clear()
+    {
+        mAcross = 0;
+        mNewBlocks.clear();
+        mNewCorners.clear();
+        mPours.clear();
+        mBigWave = {};
+        mpTold.reset();
+        mWetBlocks.clear();
+        mIsLate = true;
+        CORE_ASSERT(!isStarted());
+    }
+
+    void WaterSurface::suit(const WaterSettings& settings)
+    {
+        CORE_ASSERT(isStarted());
+        if (!CORE_ASSERT(countAcross(settings) == mAcross))
+        {
+            return;
+        }
+        mSettings = settings;
+        arrangeWaves();
+    }
+
+    float WaterSurface::findSeaDepth(std::span<const float> ground) const
+    {
+        const int last = mAcross - 1;
+        const Vector2 way = mSettings.way;
+        const bool isAlongX = std::abs(way.x) > std::abs(way.y);
+        const int edge = (isAlongX ? way.x : way.y) > 0.0f ? 0 : last;
+        float sum = 0.0f;
+        for (int i = 0; i < mAcross; i++)
+        {
+            const std::size_t at = isAlongX ? (std::size_t)i * (std::size_t)mAcross + (std::size_t)edge : (std::size_t)edge * (std::size_t)mAcross + (std::size_t)i;
+            sum += std::max(-ground[at], 0.0f);
+        }
+        CORE_ASSERT(sum >= 0.0f);
+        return std::clamp(sum / (float)mAcross, 0.3f, getMostDepth());
+    }
+
+    void WaterSurface::arrangeWaves()
+    {
+        const float speed = std::sqrt(GRAVITY * std::min(mSeaDepth, getMostDepth()));
+        const float period = std::max(mSettings.wavePeriod, 1.0f);
+        for (std::size_t i = 0; i < WAVES; i++)
+        {
+            const float turning = 2.0f * std::numbers::pi_v<float> / (period * SWELL[i].y);
+            const float height = mSettings.isSea ? mSettings.waveHeight * SWELL[i].x : 0.0f;
+            const float now = mWaves[i].y > 0.0f ? mWaves[i].z : SWELL[i].z;
+            mWaves[i] = { height, turning / speed, now, turning };
+        }
+        CORE_ASSERT(speed > 0.0f);
+    }
+
+    void WaterSurface::setGround(GroundPoint block, const Block& heights)
+    {
+        CORE_ASSERT(isStarted());
+        const int most = mAcross / BLOCK;
+        if (!CORE_ASSERT(block.x >= 0 && block.z >= 0 && block.x < most && block.z < most) || !CORE_ASSERT(mNewBlocks.size() < MOST_BLOCKS))
+        {
+            return;
+        }
+        mNewBlocks.push_back(heights);
+        mNewCorners.push_back((block.z * mAcross + block.x) * BLOCK);
+    }
+
+    void WaterSurface::sendGround()
+    {
+        if (mNewBlocks.empty())
+        {
+            return;
+        }
+        CORE_ASSERT(mNewBlocks.size() == mNewCorners.size());
+        const std::span<const float> heights(mNewBlocks.front().data(), mNewBlocks.size() * mNewBlocks.front().size());
+        mSquares.set(heights);
+        mCorners.set(std::span<const int>(mNewCorners));
+        mPlace.set("across", mAcross);
+        mPlace.set("count", (int)mNewCorners.size());
+        mPlace.set("squares", mSquares);
+        mPlace.set("corners", mCorners);
+        mPlace.set("bed", mBed);
+        mPlace.run((int)heights.size());
+        mNewBlocks.clear();
+        mNewCorners.clear();
+        CORE_ASSERT(mNewBlocks.empty());
+    }
+
+    void WaterSurface::pour(Vector2 place, float cubicMetres, float radius)
+    {
+        CORE_ASSERT(std::isfinite(place.x + place.y + cubicMetres));
+        CORE_ASSERT(radius > 0.0f);
+        if (mPours.size() < MOST_POURS)
+        {
+            const float wide = std::max(radius, mCell * 2.0f);
+            // It gets shallower towards its edge, to a third of a cylinder in all
+            mPours.push_back({ place, wide, cubicMetres * 3.0f / (std::numbers::pi_v<float> * wide * wide) });
+        }
+    }
+
+    void WaterSurface::sendWave(float height)
+    {
+        CORE_ASSERT(height >= 0.0f);
+        const float speed = std::sqrt(GRAVITY * mSeaDepth);
+        const float reach = 0.5f * mSettings.size * (std::abs(mSettings.way.x) + std::abs(mSettings.way.y));
+        const float shortness = BIG_WAVE_SHORTNESS / speed;
+        CORE_ASSERT(shortness > 0.0f);
+        mBigWave = { height, shortness, -reach - 4.0f / shortness, 0.0f };
+    }
+
+    void WaterSurface::moveWaves(float seconds)
+    {
+        CORE_ASSERT(seconds >= 0.0f);
+        std::for_each(mWaves.begin(), mWaves.end(), [seconds](Vector4& wave) { wave.z = wrapTurn(wave.z + wave.w * seconds); });
+        mBigWave.z += std::sqrt(GRAVITY * mSeaDepth) * seconds;
+        mBigWave = mBigWave.z > mSettings.size * 8.0f ? Vector4{} : mBigWave;
+        CORE_ASSERT(std::isfinite(mBigWave.z));
+    }
+
+    void WaterSurface::tell(ComputeShader& shader) const
+    {
+        CORE_ASSERT(isStarted());
+        shader.set("across", mAcross);
+        shader.set("cell", mCell);
+        shader.set("mostSpeed", getMostSpeed());
+        shader.set("mostDepth", getMostDepth());
+        shader.set("way", mSettings.way);
+        shader.set("isSea", mSettings.isSea ? 1 : 0);
+        shader.set("seconds", mSeconds);
+        shader.set("waves", std::span<const Vector4>(mWaves));
+        shader.set("bigWave", mBigWave);
+        shader.set("cells", getCells());
+        shader.set("bed", mBed);
+        shader.set("wet", mWet);
+    }
+
+    void WaterSurface::turnCells(ComputeShader& shader)
+    {
+        CORE_ASSERT(shader.isLoaded());
+        tell(shader);
+        shader.set("next", mCells[1 - mNow]);
+        shader.run((int)countCells());
+        mNow = 1 - mNow;
+        CORE_ASSERT(mNow < mCells.size());
+    }
+
+    void WaterSurface::step(float seconds)
+    {
+        CORE_ASSERT(seconds > 0.0f && seconds <= STEP * 1.001f);
+        mSeconds = seconds;
+        turnCells(mCarry);
+        std::array<Vector4, MOST_POURS> pours{};
+        std::transform(mPours.begin(), mPours.end(), pours.begin(), [](const Pour& pour) { return Vector4{ pour.place.x, pour.place.y, pour.radius, pour.depth }; });
+        mFill.set("pours", std::span<const Vector4>(pours));
+        mFill.set("pourCount", (int)mPours.size());
+        mFill.set("drinks", mSettings.soaksIn ? DRINKS : 0.0f);
+        mFill.set("rises", mSettings.soaksIn && mSettings.isSea ? RISES : 0.0f);
+        turnCells(mFill);
+        mPours.clear();
+        mPush.set("roughness", ROUGHNESS);
+        turnCells(mPush);
+        moveWaves(seconds);
+        CORE_ASSERT(mPours.empty());
+    }
+
+    void WaterSurface::update(float seconds)
+    {
+        if (!CORE_ASSERT(isStarted()) || !CORE_ASSERT(seconds >= 0.0f))
+        {
+            return;
+        }
+        const CostPart part("Water");
+        sendGround();
+        const float whole = std::min(seconds, STEP * (float)MOST_STEPS);
+        const int steps = std::clamp((int)std::ceil(whole / STEP - 0.001f), 0, MOST_STEPS);
+        for (int i = 0; i < steps; i++)
+        {
+            step(std::min(whole / (float)steps, STEP));
+        }
+        if (steps > 0)
+        {
+            mSeconds = whole;
+            tell(mSoak);
+            mSoak.set("told", mTold);
+            mSoak.run((int)countCells());
+        }
+        const CostPart hearing("Read back", CostPart::Of::PROCESSOR);
+        // Into another one when the last is kept for going back to
+        std::shared_ptr<std::vector<std::uint32_t>> pNews = mpTold.use_count() == 1 && !mIsLate ? mpTold : std::make_shared<std::vector<std::uint32_t>>(mpTold->size());
+        if (mTold.take(std::span<std::uint32_t>(*pNews)) && !std::exchange(mIsLate, false))
+        {
+            mpTold = std::move(pNews);
+            hear();
+        }
+        mSinceAsked += seconds;
+        if (steps > 0 && mSinceAsked >= ASK_EVERY)
+        {
+            mTold.ask(0, countCells());
+            mSinceAsked = 0.0f;
+        }
+    }
+
+    void WaterSurface::hear()
+    {
+        CORE_ASSERT(mpTold != nullptr && mpTold->size() == countCells() * IN_TOLD);
+        const int blocks = mAcross / BLOCK;
+        mWetBlocks.assign((std::size_t)blocks * (std::size_t)blocks, 0);
+        parallelFor(blocks, [this, blocks](int first, int end)
+        {
+            for (int i = first * blocks * BLOCK; i < end * blocks * BLOCK; i++) // A row of one block after the other
+            {
+                const std::uint32_t* pFirst = mpTold->data() + (std::size_t)i * BLOCK * IN_TOLD;
+                std::uint32_t any = 0;
+                for (std::size_t j = 0; j < BLOCK; j++)
+                {
+                    any |= pFirst[j * IN_TOLD] & LOW_HALF;
+                }
+                const int block = i / (blocks * BLOCK) * blocks + i % blocks;
+                mWetBlocks[(std::size_t)block] |= any != 0 ? 1 : 0;
+            }
+        }, 8);
+        mNews++;
+    }
+
+    bool WaterSurface::isWet(GroundPoint corner, int side) const
+    {
+        const int blocks = mAcross / BLOCK;
+        const auto clip = [blocks](int cell) { return std::clamp(cell, 0, blocks - 1); };
+        CORE_ASSERT(isStarted());
+        CORE_ASSERT(side > 0);
+        const GroundPoint low = { clip(corner.x / BLOCK - 1), clip(corner.z / BLOCK - 1) };
+        const GroundPoint high = { clip((corner.x + side - 1) / BLOCK + 1), clip((corner.z + side - 1) / BLOCK + 1) };
+        for (int z = low.z; z <= high.z; z++)
+        {
+            for (int x = low.x; x <= high.x; x++)
+            {
+                if (mWetBlocks[(std::size_t)z * (std::size_t)blocks + (std::size_t)x] != 0)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    WaterSurface::Spot WaterSurface::read(int x, int z) const
+    {
+        if (!isStarted() || mpTold == nullptr || x < 0 || z < 0 || x >= mAcross || z >= mAcross)
+        {
+            return {};
+        }
+        const std::size_t at = ((std::size_t)z * (std::size_t)mAcross + (std::size_t)x) * IN_TOLD;
+        const std::uint32_t first = (*mpTold)[at];
+        const std::uint32_t second = (*mpTold)[at + 1];
+        CORE_ASSERT(at + 1 < mpTold->size());
+        return { fromHalf(first & LOW_HALF), fromHalf(first >> 16u), { fromHalf(second & LOW_HALF), fromHalf(second >> 16u) } };
+    }
+
+    WaterSurface::Spot WaterSurface::readAt(Vector2 place) const
+    {
+        const float middle = 0.5f * (float)(mAcross - 1);
+        CORE_ASSERT(std::isfinite(place.x + place.y));
+        const float x = std::clamp(place.x / mCell + middle, -2.0f, (float)mAcross + 1.0f);
+        const float z = std::clamp(place.y / mCell + middle, -2.0f, (float)mAcross + 1.0f);
+        const GroundPoint low = { (int)std::floor(x), (int)std::floor(z) };
+        const Vector2 past = { x - (float)low.x, z - (float)low.z };
+        Spot spot;
+        for (int i = 0; i < 4; i++)
+        {
+            const Spot corner = read(low.x + i % 2, low.z + i / 2);
+            const float share = (i % 2 == 0 ? 1.0f - past.x : past.x) * (i / 2 == 0 ? 1.0f - past.y : past.y);
+            spot.depth += corner.depth * share;
+            spot.damp += corner.damp * share;
+            spot.flow += corner.flow * share;
+        }
+        return spot;
+    }
+
+    void WaterSurface::putBack(const Kept& kept)
+    {
+        if (!isStarted() || kept.pTold == nullptr || kept.pTold->size() != countCells() * IN_TOLD)
+        {
+            return;
+        }
+        mpTold = std::make_shared<std::vector<std::uint32_t>>(*kept.pTold);
+        mWaves = kept.waves;
+        mBigWave = kept.bigWave;
+        std::vector<Cell> cells(countCells());
+        std::vector<Vector2> wet(countCells());
+        for (std::size_t i = 0; i < cells.size(); i++)
+        {
+            const Spot here = read((int)i % mAcross, (int)i / mAcross);
+            cells[i] = { here.depth, here.flow.x, here.flow.y, 0.0f };
+            wet[i] = { here.damp, std::min(here.depth / FILM, 1.0f) };
+        }
+        mCells[mNow].set(std::span<const Cell>(cells));
+        mWet.set(std::span<const Vector2>(wet));
+        mIsLate = true;
+        hear();
+        CORE_ASSERT(mpTold != nullptr);
+    }
+
+    bool WaterSurface::readAll(std::span<Cell> cells)
+    {
+        CORE_ASSERT(cells.size() == countCells());
+        return isStarted() && mCells[mNow].read(cells);
+    }
+}

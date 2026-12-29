@@ -1,0 +1,64 @@
+// Water takes its speed along with it
+cbuffer Settings : register(b0, space2)
+{
+#include "water_values.hlsli"
+};
+#include "water.hlsli"
+
+RWStructuredBuffer<WaterCell> next : register(u0, space1);
+
+// How much a speed changes over half a cell, where those around it bend no other way
+float limitSlope(float behind, float here, float ahead)
+{
+    const float one = here - behind;
+    const float other = ahead - here;
+    return one * other <= 0.0 ? 0.0 : one * other / (one + other);
+}
+
+// How a side's speed changes as faster or slower water comes over it, by the speeds around it and what flows in and out
+float bring(float a, float b, float c, float d, float e, float before, float after)
+{
+    const float left = before > 0.0 ? b + limitSlope(a, b, c) : c - limitSlope(b, c, d);
+    const float right = after > 0.0 ? c + limitSlope(b, c, d) : d - limitSlope(c, d, e);
+    return before * (left - c) - after * (right - c);
+}
+
+float turn(float speed, float gains, float deep)
+{
+    return deep > DRY ? speed + clamp(gains * seconds / (cell * deep), -mostSpeed, mostSpeed) : speed;
+}
+
+[numthreads(64, 1, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    const int x = (int)id.x % across;
+    const int z = (int)id.x / across;
+    if (z >= across)
+    {
+        return;
+    }
+    WaterCell here = cells[id.x];
+    const float beside = readCell(x + 1, z).depth;
+    const float below = readCell(x, z + 1).depth;
+    if (x < across - 1 && max(here.depth, beside) > DRY)
+    {
+        const float deep = 0.5 * (min(here.depth, mostDepth) + min(beside, mostDepth));
+        const float through = flowAcross(x, z);
+        const float2 along = 0.5 * float2(flowAcross(x - 1, z) + through, through + flowAcross(x + 1, z));
+        const float2 aside = 0.5 * float2(flowDown(x, z - 1) + flowDown(x + 1, z - 1), flowDown(x, z) + flowDown(x + 1, z));
+        const float gains = bring(sideAcross(x - 2, z), sideAcross(x - 1, z), here.u, sideAcross(x + 1, z), sideAcross(x + 2, z), along.x, along.y) +
+                            bring(sideAcross(x, z - 2), sideAcross(x, z - 1), here.u, sideAcross(x, z + 1), sideAcross(x, z + 2), aside.x, aside.y);
+        here.u = turn(here.u, gains, deep);
+    }
+    if (z < across - 1 && max(here.depth, below) > DRY)
+    {
+        const float deep = 0.5 * (min(here.depth, mostDepth) + min(below, mostDepth));
+        const float through = flowDown(x, z);
+        const float2 along = 0.5 * float2(flowDown(x, z - 1) + through, through + flowDown(x, z + 1));
+        const float2 aside = 0.5 * float2(flowAcross(x - 1, z) + flowAcross(x - 1, z + 1), flowAcross(x, z) + flowAcross(x, z + 1));
+        const float gains = bring(sideDown(x, z - 2), sideDown(x, z - 1), here.w, sideDown(x, z + 1), sideDown(x, z + 2), along.x, along.y) +
+                            bring(sideDown(x - 2, z), sideDown(x - 1, z), here.w, sideDown(x + 1, z), sideDown(x + 2, z), aside.x, aside.y);
+        here.w = turn(here.w, gains, deep);
+    }
+    next[id.x] = here;
+}

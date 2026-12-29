@@ -112,7 +112,9 @@ namespace engine
         {
             for (int i = first; i < end; i++)
             {
-                const Slot& slot = mTiles[(std::size_t)mBusy[(std::size_t)i]];
+                const std::size_t which = (std::size_t)mBusy[(std::size_t)i];
+                const Slot& slot = mTiles[which];
+                mWork[(std::size_t)i]->pSoaked = which < mSoaked.size() && mSoaked[which].any() ? &mSoaked[which] : nullptr;
                 gatherAround(slot, *mWork[(std::size_t)i]);
                 giveAway(slot, *mWork[(std::size_t)i]);
             }
@@ -184,7 +186,7 @@ namespace engine
 
     void LooseSand::giveAway(const Slot& slot, Work& work) const
     {
-        const std::int32_t least = std::min(mSliding.front(), mSliding.back()) / 5 * 4; // No sand slides on less than this
+        const std::int32_t least = (work.pSoaked != nullptr ? mSoakedSliding : std::min(mSliding.front(), mSliding.back())) / 5 * 4; // No sand slides on less than this
         const std::int32_t leastAcross = lengthen(least, 4);
         for (int i = 0; i < TILE * TILE; i++)
         {
@@ -233,8 +235,9 @@ namespace engine
         const bool hasLayer = grain.loose > THIN_LAYER;
         const std::size_t damp = hasLayer ? grain.damp : 255;
         const GroundPoint whole = { slot.place.x * TILE + place.x, slot.place.z * TILE + place.z };
-        const std::int32_t sliding = vary(mSliding[damp], whole);
-        const std::int32_t limit = slot.pTile->slips[(std::size_t)point] ? sliding : vary(mStill[damp], whole);
+        const bool isSoaked = work.pSoaked != nullptr && (*work.pSoaked)[(std::size_t)point];
+        const std::int32_t sliding = vary(isSoaked ? mSoakedSliding : mSliding[damp], whole);
+        const std::int32_t limit = slot.pTile->slips[(std::size_t)point] ? sliding : vary(isSoaked ? mSoakedStill : mStill[damp], whole);
         if (most + most / 12 <= limit) // As it can't be steeper than that whichever way it goes
         {
             return;
@@ -266,7 +269,7 @@ namespace engine
         }
         const std::int32_t floor = slot.pBed->heights[findPlace(place.x + 1, place.z + 1, AROUND)] - (std::int32_t)((double)mSettings.depth / UNIT);
         std::int32_t gives = std::min(most / 10 * 7, work.heights[here] - floor);
-        const bool isWallSteady = hasLayer && steepness.drop <= mSliding[255];
+        const bool isWallSteady = !isSoaked && hasLayer && steepness.drop <= mSliding[255];
         gives = isWallSteady ? std::min(gives, (std::int32_t)grain.loose * LAYER) : gives; // What's under it stays
         if (gives >= LEAST)
         {

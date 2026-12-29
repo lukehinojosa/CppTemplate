@@ -37,7 +37,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `examples/wind/` | Grass, a leafy wood, pines, reeds round a pond, wires on poles and a shed with gaps between its boards, to hear wind made up from the air |
 | `examples/grass/` | A field of grass with a path, a meadow and a fence, and sliders for how tall, dense, curved and dry it is, the wind and the time of day |
 | `examples/yard/` | A scene made of objects in the editor, with a few components of its own: crates drop onto a turntable, and pads light lamps |
-| `examples/beach/` | [Sand](#sand-that-moves) to walk through, and rocks to pick up and drop in it |
+| `examples/beach/` | [Sand](#sand-that-moves) to walk through, rocks to pick up and drop in it, and a [sea](#water) whose waves run up it |
 | `packages/` | Things that any project can add in the editor. See [Packages](#packages). |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
@@ -1451,7 +1451,7 @@ Ground can have up to 512 places across to shape, which its **Detail** sets. It'
 
 In code, `Ground` knows its `getHeight(place)` and `getSurface(place)`, such as for the sound of a footstep, and `edit(area)` changes it as the game is played, such as for a crater. Rewinding puts it back.
 
-`.\engine ground new --start hills --size 200` makes ground. `ground raise 10,10 --size 20 --by 3`, `ground ramp 0,0 --to 20,5`, `ground paint soil 0,0 --to 30,10` and `ground grass 5,5 --length 60` change it, `ground loose` has its sand move, `plants add pines 20,20 --size 30` plants, `sky weather cloudy` sets the weather, `block add stairs 0,0 --to 2,6` puts up a block, and `player add` adds somebody. `ground read` says what there is.
+`.\engine ground new --start hills --size 200` makes ground. `ground raise 10,10 --size 20 --by 3`, `ground ramp 0,0 --to 20,5`, `ground paint soil 0,0 --to 30,10` and `ground grass 5,5 --length 60` change it, `ground loose` has its sand move, `plants add pines 20,20 --size 30` plants, `sky weather cloudy` sets the weather, `block add stairs 0,0 --to 2,6` puts up a block, and `player add` adds somebody. `ground read` says what there is, and `water read 4,-5` how deep the water is there.
 
 ### Sand that moves
 
@@ -1463,6 +1463,20 @@ Where a ground is painted with sand and has `looseSand` on, as a **Beach** has f
 - `dig` and `heap` are things a Ground can be told to do, at a place, by a [link](#links) or in code: `ground.dig(place)`.
 - Up close it's made of single grains, a few of which glint or are darker. Where nothing has moved it, it has the ripples wind leaves, which lie across the way the scene's **Wind** blows. What's dug up from below is damp and darker. There's nothing to set up for any of it, and at `low` quality it has no grains or glints.
 - It starts smooth each time the scene is played, and rewinding puts it back as it was. Only sand that's moving takes time: on a laptop about 1.5 ms of each step with 49 square metres sliding at once, 6 to 12 ms for a few seconds when a dozen boulders land in a heap, with single steps of up to 23 ms, and 0.1 ms once the beach example has settled. Its ripples and grains take the graphics card 0.1 ms more than plain sand.
+
+### Water
+
+An object with a **Water** component is a sea or a pond that flows over the ground as it's played. Its waves run up the beach and back down, go round rocks, fill what's been dug and run out again where there's a way. Put the object in the middle of the water and as high as it is when it's still, and turn it the way the waves should go.
+
+- **Size** is how far it flows, 48 metres from one side to the other unless changed. A sea is drawn on past that, out to the horizon. **Detail** is how far apart the places it's worked out at are, 6 cm to begin with.
+- **Wave Height** and **Wave Period** are for the usual waves. Now and then a far larger one comes in, as **Big Wave Height** and **Big Wave Every** say, or whenever something tells the water to `sendWave`. `pour` puts a bucket of it anywhere. Both work with a [link](#links) or in code.
+- Without **Sea**, its sides are walls, for ponds and pools. **Soaks In** has dry ground drink it, and holes dug lower than a sea fill from beneath.
+- [Sand that moves](#sand-that-moves) gets dark and shines where water was, slides until it's far flatter while it's under water, and is carried along where it was dug up or pushed. None of it is lost on the way.
+- In code, `getDepth`, `getSurface` and `getFlow` say how deep it is at a place, how high its surface is and where it goes. They're a few frames late.
+- Rewinding puts it back, to one of the moments it keeps every half second: the last 20 seconds or so at the size it begins with, and fewer when it's larger.
+- It needs a graphics card that can run [compute shaders](#compute-shaders). Without one, and in the editor while nothing plays, it's a flat sheet. On a laptop with an RTX 3060 it takes the graphics card about 2 ms a frame and the processor about 1 ms, and one or two more while a big wave carries sand.
+
+Things don't float on it yet, and there's no foam and nothing to see under water.
 
 ### Trying things out on a stage
 

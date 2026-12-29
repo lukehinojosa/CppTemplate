@@ -1,0 +1,3799 @@
+// Made from water_fill.comp.hlsl by tools/build_shaders.py; edit that file instead. 6c2c4b9935b2a8de
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct WaterCell
+{
+    float depth;
+    float u;
+    float w;
+    float foam;
+};
+
+uniform int across;
+uniform float cell;
+uniform float mostSpeed;
+uniform float mostDepth;
+uniform vec2 way;
+uniform int isSea;
+uniform float seconds;
+uniform vec4 waves[6];
+uniform vec4 bigWave;
+uniform vec4 pours[8];
+uniform int pourCount;
+uniform float drinks;
+uniform float rises;
+uniform float spare;
+
+layout(binding = 0, std430) readonly buffer cellsBlock
+{
+    WaterCell _m0[];
+} cells;
+
+layout(binding = 1, std430) readonly buffer bedBlock
+{
+    float _m0[];
+} bed;
+
+layout(binding = 2, std430) readonly buffer wetBlock
+{
+    vec2 _m0[];
+} wet;
+
+layout(binding = 3, std430) buffer nextBlock
+{
+    WaterCell _m0[];
+} next;
+
+void main()
+{
+    do
+    {
+        int _79 = int(gl_GlobalInvocationID.x);
+        int _82 = _79 - across * (_79 / across);
+        int _83 = _79 / across;
+        bool _84 = _83 >= across;
+        if (_84)
+        {
+            break;
+        }
+        bool _98;
+        bool _100;
+        float _353;
+        do
+        {
+            _98 = _83 >= 0;
+            _100 = !(_98 ? _84 : true);
+            bool _104;
+            if (_100)
+            {
+                _104 = _82 < (-1);
+            }
+            else
+            {
+                _104 = true;
+            }
+            bool _109;
+            if (!_104)
+            {
+                _109 = _82 >= across;
+            }
+            else
+            {
+                _109 = true;
+            }
+            if (_109)
+            {
+                _353 = 0.0;
+                break;
+            }
+            if (_82 == (-1))
+            {
+                float _220;
+                do
+                {
+                    float _119 = dot(way, vec2(-1.0, 0.0));
+                    bool _127;
+                    if (isSea != 0)
+                    {
+                        _127 = abs(_119) < 0.5;
+                    }
+                    else
+                    {
+                        _127 = true;
+                    }
+                    if (_127)
+                    {
+                        _220 = 0.0;
+                        break;
+                    }
+                    int _130 = across - 1;
+                    uint _133 = uint(clamp(_83, 0, _130) * across);
+                    float _189;
+                    if (_119 < 0.0)
+                    {
+                        float _152 = dot((vec2(-0.5, float(_83)) - vec2(0.5 * float(_130))) * cell, way);
+                        float _154;
+                        _154 = 0.0;
+                        for (int _157 = 0; _157 < 6; )
+                        {
+                            _154 += (waves[_157].x * cos((waves[_157].y * _152) - waves[_157].z));
+                            _157++;
+                            continue;
+                        }
+                        float _179 = exp(-abs(bigWave.y * (_152 - bigWave.z)));
+                        float _183 = (2.0 * _179) / (1.0 + (_179 * _179));
+                        _189 = _154 + ((bigWave.x * _183) * _183);
+                    }
+                    else
+                    {
+                        _189 = 0.0;
+                    }
+                    float _191 = max(_189 - bed._m0[_133], 0.0);
+                    float _197 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_133], 0.0500000007450580596923828125, mostDepth));
+                    float _206 = clamp(((_189 * _197) * _119) + (_197 * (cells._m0[_133].depth - _191)), -mostSpeed, mostSpeed);
+                    bool _211;
+                    if (bed._m0[_133] >= 0.0)
+                    {
+                        _211 = cells._m0[_133].depth > 0.0;
+                    }
+                    else
+                    {
+                        _211 = true;
+                    }
+                    float _219;
+                    if (_211)
+                    {
+                        _219 = _206 * min((_206 > 0.0) ? cells._m0[_133].depth : _191, mostDepth);
+                    }
+                    else
+                    {
+                        _219 = 0.0;
+                    }
+                    _220 = _219;
+                    break;
+                } while(false);
+                _353 = -_220;
+                break;
+            }
+            int _222 = across - 1;
+            if (_82 == _222)
+            {
+                float _334;
+                do
+                {
+                    bool _238;
+                    if (isSea != 0)
+                    {
+                        _238 = abs(way.x) < 0.5;
+                    }
+                    else
+                    {
+                        _238 = true;
+                    }
+                    if (_238)
+                    {
+                        _334 = 0.0;
+                        break;
+                    }
+                    uint _245 = uint((clamp(_83, 0, _222) * across) + clamp(_82, 0, _222));
+                    float _303;
+                    if (way.x < 0.0)
+                    {
+                        float _266 = dot((vec2(float(_82) + 0.5, float(_83)) - vec2(0.5 * float(_222))) * cell, way);
+                        float _268;
+                        _268 = 0.0;
+                        for (int _271 = 0; _271 < 6; )
+                        {
+                            _268 += (waves[_271].x * cos((waves[_271].y * _266) - waves[_271].z));
+                            _271++;
+                            continue;
+                        }
+                        float _293 = exp(-abs(bigWave.y * (_266 - bigWave.z)));
+                        float _297 = (2.0 * _293) / (1.0 + (_293 * _293));
+                        _303 = _268 + ((bigWave.x * _297) * _297);
+                    }
+                    else
+                    {
+                        _303 = 0.0;
+                    }
+                    float _305 = max(_303 - bed._m0[_245], 0.0);
+                    float _311 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_245], 0.0500000007450580596923828125, mostDepth));
+                    float _320 = clamp(((_303 * _311) * way.x) + (_311 * (cells._m0[_245].depth - _305)), -mostSpeed, mostSpeed);
+                    bool _325;
+                    if (bed._m0[_245] >= 0.0)
+                    {
+                        _325 = cells._m0[_245].depth > 0.0;
+                    }
+                    else
+                    {
+                        _325 = true;
+                    }
+                    float _333;
+                    if (_325)
+                    {
+                        _333 = _320 * min((_320 > 0.0) ? cells._m0[_245].depth : _305, mostDepth);
+                    }
+                    else
+                    {
+                        _333 = 0.0;
+                    }
+                    _334 = _333;
+                    break;
+                } while(false);
+                _353 = _334;
+                break;
+            }
+            int _336 = (_83 * across) + _82;
+            uint _337 = uint(_336);
+            _353 = cells._m0[_337].u * min((cells._m0[_337].u > 0.0) ? cells._m0[_337].depth : cells._m0[uint(_336 + 1)].depth, mostDepth);
+            break;
+        } while(false);
+        int _354 = _82 - 1;
+        float _609;
+        do
+        {
+            bool _360;
+            if (_100)
+            {
+                _360 = _354 < (-1);
+            }
+            else
+            {
+                _360 = true;
+            }
+            bool _365;
+            if (!_360)
+            {
+                _365 = _354 >= across;
+            }
+            else
+            {
+                _365 = true;
+            }
+            if (_365)
+            {
+                _609 = 0.0;
+                break;
+            }
+            if (_354 == (-1))
+            {
+                float _476;
+                do
+                {
+                    float _375 = dot(way, vec2(-1.0, 0.0));
+                    bool _383;
+                    if (isSea != 0)
+                    {
+                        _383 = abs(_375) < 0.5;
+                    }
+                    else
+                    {
+                        _383 = true;
+                    }
+                    if (_383)
+                    {
+                        _476 = 0.0;
+                        break;
+                    }
+                    int _386 = across - 1;
+                    uint _389 = uint(clamp(_83, 0, _386) * across);
+                    float _445;
+                    if (_375 < 0.0)
+                    {
+                        float _408 = dot((vec2(-0.5, float(_83)) - vec2(0.5 * float(_386))) * cell, way);
+                        float _410;
+                        _410 = 0.0;
+                        for (int _413 = 0; _413 < 6; )
+                        {
+                            _410 += (waves[_413].x * cos((waves[_413].y * _408) - waves[_413].z));
+                            _413++;
+                            continue;
+                        }
+                        float _435 = exp(-abs(bigWave.y * (_408 - bigWave.z)));
+                        float _439 = (2.0 * _435) / (1.0 + (_435 * _435));
+                        _445 = _410 + ((bigWave.x * _439) * _439);
+                    }
+                    else
+                    {
+                        _445 = 0.0;
+                    }
+                    float _447 = max(_445 - bed._m0[_389], 0.0);
+                    float _453 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_389], 0.0500000007450580596923828125, mostDepth));
+                    float _462 = clamp(((_445 * _453) * _375) + (_453 * (cells._m0[_389].depth - _447)), -mostSpeed, mostSpeed);
+                    bool _467;
+                    if (bed._m0[_389] >= 0.0)
+                    {
+                        _467 = cells._m0[_389].depth > 0.0;
+                    }
+                    else
+                    {
+                        _467 = true;
+                    }
+                    float _475;
+                    if (_467)
+                    {
+                        _475 = _462 * min((_462 > 0.0) ? cells._m0[_389].depth : _447, mostDepth);
+                    }
+                    else
+                    {
+                        _475 = 0.0;
+                    }
+                    _476 = _475;
+                    break;
+                } while(false);
+                _609 = -_476;
+                break;
+            }
+            int _478 = across - 1;
+            if (_354 == _478)
+            {
+                float _590;
+                do
+                {
+                    bool _494;
+                    if (isSea != 0)
+                    {
+                        _494 = abs(way.x) < 0.5;
+                    }
+                    else
+                    {
+                        _494 = true;
+                    }
+                    if (_494)
+                    {
+                        _590 = 0.0;
+                        break;
+                    }
+                    uint _501 = uint((clamp(_83, 0, _478) * across) + clamp(_354, 0, _478));
+                    float _559;
+                    if (way.x < 0.0)
+                    {
+                        float _522 = dot((vec2(float(_354) + 0.5, float(_83)) - vec2(0.5 * float(_478))) * cell, way);
+                        float _524;
+                        _524 = 0.0;
+                        for (int _527 = 0; _527 < 6; )
+                        {
+                            _524 += (waves[_527].x * cos((waves[_527].y * _522) - waves[_527].z));
+                            _527++;
+                            continue;
+                        }
+                        float _549 = exp(-abs(bigWave.y * (_522 - bigWave.z)));
+                        float _553 = (2.0 * _549) / (1.0 + (_549 * _549));
+                        _559 = _524 + ((bigWave.x * _553) * _553);
+                    }
+                    else
+                    {
+                        _559 = 0.0;
+                    }
+                    float _561 = max(_559 - bed._m0[_501], 0.0);
+                    float _567 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_501], 0.0500000007450580596923828125, mostDepth));
+                    float _576 = clamp(((_559 * _567) * way.x) + (_567 * (cells._m0[_501].depth - _561)), -mostSpeed, mostSpeed);
+                    bool _581;
+                    if (bed._m0[_501] >= 0.0)
+                    {
+                        _581 = cells._m0[_501].depth > 0.0;
+                    }
+                    else
+                    {
+                        _581 = true;
+                    }
+                    float _589;
+                    if (_581)
+                    {
+                        _589 = _576 * min((_576 > 0.0) ? cells._m0[_501].depth : _561, mostDepth);
+                    }
+                    else
+                    {
+                        _589 = 0.0;
+                    }
+                    _590 = _589;
+                    break;
+                } while(false);
+                _609 = _590;
+                break;
+            }
+            int _592 = (_83 * across) + _354;
+            uint _593 = uint(_592);
+            _609 = cells._m0[_593].u * min((cells._m0[_593].u > 0.0) ? cells._m0[_593].depth : cells._m0[uint(_592 + 1)].depth, mostDepth);
+            break;
+        } while(false);
+        bool _612;
+        float _868;
+        do
+        {
+            _612 = _82 >= 0;
+            bool _616;
+            if (_612)
+            {
+                _616 = _82 >= across;
+            }
+            else
+            {
+                _616 = true;
+            }
+            bool _621;
+            if (!_616)
+            {
+                _621 = _83 < (-1);
+            }
+            else
+            {
+                _621 = true;
+            }
+            if ((!_621) ? _84 : true)
+            {
+                _868 = 0.0;
+                break;
+            }
+            if (_83 == (-1))
+            {
+                float _733;
+                do
+                {
+                    float _633 = dot(way, vec2(0.0, -1.0));
+                    bool _641;
+                    if (isSea != 0)
+                    {
+                        _641 = abs(_633) < 0.5;
+                    }
+                    else
+                    {
+                        _641 = true;
+                    }
+                    if (_641)
+                    {
+                        _733 = 0.0;
+                        break;
+                    }
+                    int _644 = across - 1;
+                    uint _646 = uint(clamp(_82, 0, _644));
+                    float _702;
+                    if (_633 < 0.0)
+                    {
+                        float _665 = dot((vec2(float(_82), -0.5) - vec2(0.5 * float(_644))) * cell, way);
+                        float _667;
+                        _667 = 0.0;
+                        for (int _670 = 0; _670 < 6; )
+                        {
+                            _667 += (waves[_670].x * cos((waves[_670].y * _665) - waves[_670].z));
+                            _670++;
+                            continue;
+                        }
+                        float _692 = exp(-abs(bigWave.y * (_665 - bigWave.z)));
+                        float _696 = (2.0 * _692) / (1.0 + (_692 * _692));
+                        _702 = _667 + ((bigWave.x * _696) * _696);
+                    }
+                    else
+                    {
+                        _702 = 0.0;
+                    }
+                    float _704 = max(_702 - bed._m0[_646], 0.0);
+                    float _710 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_646], 0.0500000007450580596923828125, mostDepth));
+                    float _719 = clamp(((_702 * _710) * _633) + (_710 * (cells._m0[_646].depth - _704)), -mostSpeed, mostSpeed);
+                    bool _724;
+                    if (bed._m0[_646] >= 0.0)
+                    {
+                        _724 = cells._m0[_646].depth > 0.0;
+                    }
+                    else
+                    {
+                        _724 = true;
+                    }
+                    float _732;
+                    if (_724)
+                    {
+                        _732 = _719 * min((_719 > 0.0) ? cells._m0[_646].depth : _704, mostDepth);
+                    }
+                    else
+                    {
+                        _732 = 0.0;
+                    }
+                    _733 = _732;
+                    break;
+                } while(false);
+                _868 = -_733;
+                break;
+            }
+            int _735 = across - 1;
+            if (_83 == _735)
+            {
+                float _847;
+                do
+                {
+                    bool _751;
+                    if (isSea != 0)
+                    {
+                        _751 = abs(way.y) < 0.5;
+                    }
+                    else
+                    {
+                        _751 = true;
+                    }
+                    if (_751)
+                    {
+                        _847 = 0.0;
+                        break;
+                    }
+                    uint _758 = uint((clamp(_83, 0, _735) * across) + clamp(_82, 0, _735));
+                    float _816;
+                    if (way.y < 0.0)
+                    {
+                        float _779 = dot((vec2(float(_82), float(_83) + 0.5) - vec2(0.5 * float(_735))) * cell, way);
+                        float _781;
+                        _781 = 0.0;
+                        for (int _784 = 0; _784 < 6; )
+                        {
+                            _781 += (waves[_784].x * cos((waves[_784].y * _779) - waves[_784].z));
+                            _784++;
+                            continue;
+                        }
+                        float _806 = exp(-abs(bigWave.y * (_779 - bigWave.z)));
+                        float _810 = (2.0 * _806) / (1.0 + (_806 * _806));
+                        _816 = _781 + ((bigWave.x * _810) * _810);
+                    }
+                    else
+                    {
+                        _816 = 0.0;
+                    }
+                    float _818 = max(_816 - bed._m0[_758], 0.0);
+                    float _824 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_758], 0.0500000007450580596923828125, mostDepth));
+                    float _833 = clamp(((_816 * _824) * way.y) + (_824 * (cells._m0[_758].depth - _818)), -mostSpeed, mostSpeed);
+                    bool _838;
+                    if (bed._m0[_758] >= 0.0)
+                    {
+                        _838 = cells._m0[_758].depth > 0.0;
+                    }
+                    else
+                    {
+                        _838 = true;
+                    }
+                    float _846;
+                    if (_838)
+                    {
+                        _846 = _833 * min((_833 > 0.0) ? cells._m0[_758].depth : _818, mostDepth);
+                    }
+                    else
+                    {
+                        _846 = 0.0;
+                    }
+                    _847 = _846;
+                    break;
+                } while(false);
+                _868 = _847;
+                break;
+            }
+            uint _850 = uint((_83 * across) + _82);
+            _868 = cells._m0[_850].w * min((cells._m0[_850].w > 0.0) ? cells._m0[_850].depth : cells._m0[uint(((_83 + 1) * across) + _82)].depth, mostDepth);
+            break;
+        } while(false);
+        int _869 = _83 - 1;
+        float _1129;
+        do
+        {
+            bool _875;
+            if (_612)
+            {
+                _875 = _82 >= across;
+            }
+            else
+            {
+                _875 = true;
+            }
+            bool _880;
+            if (!_875)
+            {
+                _880 = _869 < (-1);
+            }
+            else
+            {
+                _880 = true;
+            }
+            bool _885;
+            if (!_880)
+            {
+                _885 = _869 >= across;
+            }
+            else
+            {
+                _885 = true;
+            }
+            if (_885)
+            {
+                _1129 = 0.0;
+                break;
+            }
+            if (_869 == (-1))
+            {
+                float _995;
+                do
+                {
+                    float _895 = dot(way, vec2(0.0, -1.0));
+                    bool _903;
+                    if (isSea != 0)
+                    {
+                        _903 = abs(_895) < 0.5;
+                    }
+                    else
+                    {
+                        _903 = true;
+                    }
+                    if (_903)
+                    {
+                        _995 = 0.0;
+                        break;
+                    }
+                    int _906 = across - 1;
+                    uint _908 = uint(clamp(_82, 0, _906));
+                    float _964;
+                    if (_895 < 0.0)
+                    {
+                        float _927 = dot((vec2(float(_82), -0.5) - vec2(0.5 * float(_906))) * cell, way);
+                        float _929;
+                        _929 = 0.0;
+                        for (int _932 = 0; _932 < 6; )
+                        {
+                            _929 += (waves[_932].x * cos((waves[_932].y * _927) - waves[_932].z));
+                            _932++;
+                            continue;
+                        }
+                        float _954 = exp(-abs(bigWave.y * (_927 - bigWave.z)));
+                        float _958 = (2.0 * _954) / (1.0 + (_954 * _954));
+                        _964 = _929 + ((bigWave.x * _958) * _958);
+                    }
+                    else
+                    {
+                        _964 = 0.0;
+                    }
+                    float _966 = max(_964 - bed._m0[_908], 0.0);
+                    float _972 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_908], 0.0500000007450580596923828125, mostDepth));
+                    float _981 = clamp(((_964 * _972) * _895) + (_972 * (cells._m0[_908].depth - _966)), -mostSpeed, mostSpeed);
+                    bool _986;
+                    if (bed._m0[_908] >= 0.0)
+                    {
+                        _986 = cells._m0[_908].depth > 0.0;
+                    }
+                    else
+                    {
+                        _986 = true;
+                    }
+                    float _994;
+                    if (_986)
+                    {
+                        _994 = _981 * min((_981 > 0.0) ? cells._m0[_908].depth : _966, mostDepth);
+                    }
+                    else
+                    {
+                        _994 = 0.0;
+                    }
+                    _995 = _994;
+                    break;
+                } while(false);
+                _1129 = -_995;
+                break;
+            }
+            int _997 = across - 1;
+            if (_869 == _997)
+            {
+                float _1109;
+                do
+                {
+                    bool _1013;
+                    if (isSea != 0)
+                    {
+                        _1013 = abs(way.y) < 0.5;
+                    }
+                    else
+                    {
+                        _1013 = true;
+                    }
+                    if (_1013)
+                    {
+                        _1109 = 0.0;
+                        break;
+                    }
+                    uint _1020 = uint((clamp(_869, 0, _997) * across) + clamp(_82, 0, _997));
+                    float _1078;
+                    if (way.y < 0.0)
+                    {
+                        float _1041 = dot((vec2(float(_82), float(_869) + 0.5) - vec2(0.5 * float(_997))) * cell, way);
+                        float _1043;
+                        _1043 = 0.0;
+                        for (int _1046 = 0; _1046 < 6; )
+                        {
+                            _1043 += (waves[_1046].x * cos((waves[_1046].y * _1041) - waves[_1046].z));
+                            _1046++;
+                            continue;
+                        }
+                        float _1068 = exp(-abs(bigWave.y * (_1041 - bigWave.z)));
+                        float _1072 = (2.0 * _1068) / (1.0 + (_1068 * _1068));
+                        _1078 = _1043 + ((bigWave.x * _1072) * _1072);
+                    }
+                    else
+                    {
+                        _1078 = 0.0;
+                    }
+                    float _1080 = max(_1078 - bed._m0[_1020], 0.0);
+                    float _1086 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_1020], 0.0500000007450580596923828125, mostDepth));
+                    float _1095 = clamp(((_1078 * _1086) * way.y) + (_1086 * (cells._m0[_1020].depth - _1080)), -mostSpeed, mostSpeed);
+                    bool _1100;
+                    if (bed._m0[_1020] >= 0.0)
+                    {
+                        _1100 = cells._m0[_1020].depth > 0.0;
+                    }
+                    else
+                    {
+                        _1100 = true;
+                    }
+                    float _1108;
+                    if (_1100)
+                    {
+                        _1108 = _1095 * min((_1095 > 0.0) ? cells._m0[_1020].depth : _1080, mostDepth);
+                    }
+                    else
+                    {
+                        _1108 = 0.0;
+                    }
+                    _1109 = _1108;
+                    break;
+                } while(false);
+                _1129 = _1109;
+                break;
+            }
+            uint _1112 = uint((_869 * across) + _82);
+            _1129 = cells._m0[_1112].w * min((cells._m0[_1112].w > 0.0) ? cells._m0[_1112].depth : cells._m0[uint((_83 * across) + _82)].depth, mostDepth);
+            break;
+        } while(false);
+        float _5310;
+        if (any(notEqual(vec4(_353, _609, _868, _1129), vec4(0.0))))
+        {
+            float _1143 = ((max(_353, 0.0) + max(-_609, 0.0)) + max(_868, 0.0)) + max(-_1129, 0.0);
+            float _1149 = (cells._m0[gl_GlobalInvocationID.x].depth * cell) / seconds;
+            float _1155;
+            if (_1143 > _1149)
+            {
+                _1155 = _1149 / _1143;
+            }
+            else
+            {
+                _1155 = 1.0;
+            }
+            float _2184;
+            if (_353 > 0.0)
+            {
+                _2184 = _1155;
+            }
+            else
+            {
+                int _1160 = _82 + 1;
+                bool _1161 = _1160 >= 0;
+                bool _1164;
+                if (_1161)
+                {
+                    _1164 = _98;
+                }
+                else
+                {
+                    _1164 = false;
+                }
+                bool _1168;
+                if (_1164)
+                {
+                    _1168 = _1160 < across;
+                }
+                else
+                {
+                    _1168 = false;
+                }
+                bool _1172;
+                if (_1168)
+                {
+                    _1172 = _83 < across;
+                }
+                else
+                {
+                    _1172 = false;
+                }
+                float _2183;
+                if (_1172)
+                {
+                    int _1176 = across - 1;
+                    int _1178 = clamp(_83, 0, _1176) * across;
+                    int _1179 = clamp(_1160, 0, _1176);
+                    uint _1181 = uint(_1178 + _1179);
+                    float _1424;
+                    do
+                    {
+                        bool _1190;
+                        if (_100)
+                        {
+                            _1190 = _1160 < (-1);
+                        }
+                        else
+                        {
+                            _1190 = true;
+                        }
+                        bool _1195;
+                        if (!_1190)
+                        {
+                            _1195 = _1160 >= across;
+                        }
+                        else
+                        {
+                            _1195 = true;
+                        }
+                        if (_1195)
+                        {
+                            _1424 = 0.0;
+                            break;
+                        }
+                        if (_1160 == (-1))
+                        {
+                            float _1301;
+                            do
+                            {
+                                float _1205 = dot(way, vec2(-1.0, 0.0));
+                                bool _1213;
+                                if (isSea != 0)
+                                {
+                                    _1213 = abs(_1205) < 0.5;
+                                }
+                                else
+                                {
+                                    _1213 = true;
+                                }
+                                if (_1213)
+                                {
+                                    _1301 = 0.0;
+                                    break;
+                                }
+                                uint _1216 = uint(_1178);
+                                float _1270;
+                                if (_1205 < 0.0)
+                                {
+                                    float _1233 = dot((vec2(-0.5, float(_83)) - vec2(0.5 * float(_1176))) * cell, way);
+                                    float _1235;
+                                    _1235 = 0.0;
+                                    for (int _1238 = 0; _1238 < 6; )
+                                    {
+                                        _1235 += (waves[_1238].x * cos((waves[_1238].y * _1233) - waves[_1238].z));
+                                        _1238++;
+                                        continue;
+                                    }
+                                    float _1260 = exp(-abs(bigWave.y * (_1233 - bigWave.z)));
+                                    float _1264 = (2.0 * _1260) / (1.0 + (_1260 * _1260));
+                                    _1270 = _1235 + ((bigWave.x * _1264) * _1264);
+                                }
+                                else
+                                {
+                                    _1270 = 0.0;
+                                }
+                                float _1272 = max(_1270 - bed._m0[_1216], 0.0);
+                                float _1278 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_1216], 0.0500000007450580596923828125, mostDepth));
+                                float _1287 = clamp(((_1270 * _1278) * _1205) + (_1278 * (cells._m0[_1216].depth - _1272)), -mostSpeed, mostSpeed);
+                                bool _1292;
+                                if (bed._m0[_1216] >= 0.0)
+                                {
+                                    _1292 = cells._m0[_1216].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _1292 = true;
+                                }
+                                float _1300;
+                                if (_1292)
+                                {
+                                    _1300 = _1287 * min((_1287 > 0.0) ? cells._m0[_1216].depth : _1272, mostDepth);
+                                }
+                                else
+                                {
+                                    _1300 = 0.0;
+                                }
+                                _1301 = _1300;
+                                break;
+                            } while(false);
+                            _1424 = -_1301;
+                            break;
+                        }
+                        if (_1160 == _1176)
+                        {
+                            float _1405;
+                            do
+                            {
+                                bool _1318;
+                                if (isSea != 0)
+                                {
+                                    _1318 = abs(way.x) < 0.5;
+                                }
+                                else
+                                {
+                                    _1318 = true;
+                                }
+                                if (_1318)
+                                {
+                                    _1405 = 0.0;
+                                    break;
+                                }
+                                float _1374;
+                                if (way.x < 0.0)
+                                {
+                                    float _1337 = dot((vec2(float(_1160) + 0.5, float(_83)) - vec2(0.5 * float(_1176))) * cell, way);
+                                    float _1339;
+                                    _1339 = 0.0;
+                                    for (int _1342 = 0; _1342 < 6; )
+                                    {
+                                        _1339 += (waves[_1342].x * cos((waves[_1342].y * _1337) - waves[_1342].z));
+                                        _1342++;
+                                        continue;
+                                    }
+                                    float _1364 = exp(-abs(bigWave.y * (_1337 - bigWave.z)));
+                                    float _1368 = (2.0 * _1364) / (1.0 + (_1364 * _1364));
+                                    _1374 = _1339 + ((bigWave.x * _1368) * _1368);
+                                }
+                                else
+                                {
+                                    _1374 = 0.0;
+                                }
+                                float _1376 = max(_1374 - bed._m0[_1181], 0.0);
+                                float _1382 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_1181], 0.0500000007450580596923828125, mostDepth));
+                                float _1391 = clamp(((_1374 * _1382) * way.x) + (_1382 * (cells._m0[_1181].depth - _1376)), -mostSpeed, mostSpeed);
+                                bool _1396;
+                                if (bed._m0[_1181] >= 0.0)
+                                {
+                                    _1396 = cells._m0[_1181].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _1396 = true;
+                                }
+                                float _1404;
+                                if (_1396)
+                                {
+                                    _1404 = _1391 * min((_1391 > 0.0) ? cells._m0[_1181].depth : _1376, mostDepth);
+                                }
+                                else
+                                {
+                                    _1404 = 0.0;
+                                }
+                                _1405 = _1404;
+                                break;
+                            } while(false);
+                            _1424 = _1405;
+                            break;
+                        }
+                        int _1407 = (_83 * across) + _1160;
+                        uint _1408 = uint(_1407);
+                        _1424 = cells._m0[_1408].u * min((cells._m0[_1408].u > 0.0) ? cells._m0[_1408].depth : cells._m0[uint(_1407 + 1)].depth, mostDepth);
+                        break;
+                    } while(false);
+                    float _1669;
+                    do
+                    {
+                        bool _1430;
+                        if (_100)
+                        {
+                            _1430 = _82 < (-1);
+                        }
+                        else
+                        {
+                            _1430 = true;
+                        }
+                        bool _1435;
+                        if (!_1430)
+                        {
+                            _1435 = _82 >= across;
+                        }
+                        else
+                        {
+                            _1435 = true;
+                        }
+                        if (_1435)
+                        {
+                            _1669 = 0.0;
+                            break;
+                        }
+                        if (_82 == (-1))
+                        {
+                            float _1541;
+                            do
+                            {
+                                float _1445 = dot(way, vec2(-1.0, 0.0));
+                                bool _1453;
+                                if (isSea != 0)
+                                {
+                                    _1453 = abs(_1445) < 0.5;
+                                }
+                                else
+                                {
+                                    _1453 = true;
+                                }
+                                if (_1453)
+                                {
+                                    _1541 = 0.0;
+                                    break;
+                                }
+                                uint _1456 = uint(_1178);
+                                float _1510;
+                                if (_1445 < 0.0)
+                                {
+                                    float _1473 = dot((vec2(-0.5, float(_83)) - vec2(0.5 * float(_1176))) * cell, way);
+                                    float _1475;
+                                    _1475 = 0.0;
+                                    for (int _1478 = 0; _1478 < 6; )
+                                    {
+                                        _1475 += (waves[_1478].x * cos((waves[_1478].y * _1473) - waves[_1478].z));
+                                        _1478++;
+                                        continue;
+                                    }
+                                    float _1500 = exp(-abs(bigWave.y * (_1473 - bigWave.z)));
+                                    float _1504 = (2.0 * _1500) / (1.0 + (_1500 * _1500));
+                                    _1510 = _1475 + ((bigWave.x * _1504) * _1504);
+                                }
+                                else
+                                {
+                                    _1510 = 0.0;
+                                }
+                                float _1512 = max(_1510 - bed._m0[_1456], 0.0);
+                                float _1518 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_1456], 0.0500000007450580596923828125, mostDepth));
+                                float _1527 = clamp(((_1510 * _1518) * _1445) + (_1518 * (cells._m0[_1456].depth - _1512)), -mostSpeed, mostSpeed);
+                                bool _1532;
+                                if (bed._m0[_1456] >= 0.0)
+                                {
+                                    _1532 = cells._m0[_1456].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _1532 = true;
+                                }
+                                float _1540;
+                                if (_1532)
+                                {
+                                    _1540 = _1527 * min((_1527 > 0.0) ? cells._m0[_1456].depth : _1512, mostDepth);
+                                }
+                                else
+                                {
+                                    _1540 = 0.0;
+                                }
+                                _1541 = _1540;
+                                break;
+                            } while(false);
+                            _1669 = -_1541;
+                            break;
+                        }
+                        if (_82 == _1176)
+                        {
+                            float _1650;
+                            do
+                            {
+                                bool _1558;
+                                if (isSea != 0)
+                                {
+                                    _1558 = abs(way.x) < 0.5;
+                                }
+                                else
+                                {
+                                    _1558 = true;
+                                }
+                                if (_1558)
+                                {
+                                    _1650 = 0.0;
+                                    break;
+                                }
+                                uint _1563 = uint(_1178 + clamp(_82, 0, _1176));
+                                float _1619;
+                                if (way.x < 0.0)
+                                {
+                                    float _1582 = dot((vec2(float(_82) + 0.5, float(_83)) - vec2(0.5 * float(_1176))) * cell, way);
+                                    float _1584;
+                                    _1584 = 0.0;
+                                    for (int _1587 = 0; _1587 < 6; )
+                                    {
+                                        _1584 += (waves[_1587].x * cos((waves[_1587].y * _1582) - waves[_1587].z));
+                                        _1587++;
+                                        continue;
+                                    }
+                                    float _1609 = exp(-abs(bigWave.y * (_1582 - bigWave.z)));
+                                    float _1613 = (2.0 * _1609) / (1.0 + (_1609 * _1609));
+                                    _1619 = _1584 + ((bigWave.x * _1613) * _1613);
+                                }
+                                else
+                                {
+                                    _1619 = 0.0;
+                                }
+                                float _1621 = max(_1619 - bed._m0[_1563], 0.0);
+                                float _1627 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_1563], 0.0500000007450580596923828125, mostDepth));
+                                float _1636 = clamp(((_1619 * _1627) * way.x) + (_1627 * (cells._m0[_1563].depth - _1621)), -mostSpeed, mostSpeed);
+                                bool _1641;
+                                if (bed._m0[_1563] >= 0.0)
+                                {
+                                    _1641 = cells._m0[_1563].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _1641 = true;
+                                }
+                                float _1649;
+                                if (_1641)
+                                {
+                                    _1649 = _1636 * min((_1636 > 0.0) ? cells._m0[_1563].depth : _1621, mostDepth);
+                                }
+                                else
+                                {
+                                    _1649 = 0.0;
+                                }
+                                _1650 = _1649;
+                                break;
+                            } while(false);
+                            _1669 = _1650;
+                            break;
+                        }
+                        int _1652 = (_83 * across) + _82;
+                        uint _1653 = uint(_1652);
+                        _1669 = cells._m0[_1653].u * min((cells._m0[_1653].u > 0.0) ? cells._m0[_1653].depth : cells._m0[uint(_1652 + 1)].depth, mostDepth);
+                        break;
+                    } while(false);
+                    float _1913;
+                    do
+                    {
+                        bool _1675;
+                        if (_1161)
+                        {
+                            _1675 = _1160 >= across;
+                        }
+                        else
+                        {
+                            _1675 = true;
+                        }
+                        bool _1680;
+                        if (!_1675)
+                        {
+                            _1680 = _83 < (-1);
+                        }
+                        else
+                        {
+                            _1680 = true;
+                        }
+                        if ((!_1680) ? _84 : true)
+                        {
+                            _1913 = 0.0;
+                            break;
+                        }
+                        if (_83 == (-1))
+                        {
+                            float _1788;
+                            do
+                            {
+                                float _1692 = dot(way, vec2(0.0, -1.0));
+                                bool _1700;
+                                if (isSea != 0)
+                                {
+                                    _1700 = abs(_1692) < 0.5;
+                                }
+                                else
+                                {
+                                    _1700 = true;
+                                }
+                                if (_1700)
+                                {
+                                    _1788 = 0.0;
+                                    break;
+                                }
+                                uint _1703 = uint(_1179);
+                                float _1757;
+                                if (_1692 < 0.0)
+                                {
+                                    float _1720 = dot((vec2(float(_1160), -0.5) - vec2(0.5 * float(_1176))) * cell, way);
+                                    float _1722;
+                                    _1722 = 0.0;
+                                    for (int _1725 = 0; _1725 < 6; )
+                                    {
+                                        _1722 += (waves[_1725].x * cos((waves[_1725].y * _1720) - waves[_1725].z));
+                                        _1725++;
+                                        continue;
+                                    }
+                                    float _1747 = exp(-abs(bigWave.y * (_1720 - bigWave.z)));
+                                    float _1751 = (2.0 * _1747) / (1.0 + (_1747 * _1747));
+                                    _1757 = _1722 + ((bigWave.x * _1751) * _1751);
+                                }
+                                else
+                                {
+                                    _1757 = 0.0;
+                                }
+                                float _1759 = max(_1757 - bed._m0[_1703], 0.0);
+                                float _1765 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_1703], 0.0500000007450580596923828125, mostDepth));
+                                float _1774 = clamp(((_1757 * _1765) * _1692) + (_1765 * (cells._m0[_1703].depth - _1759)), -mostSpeed, mostSpeed);
+                                bool _1779;
+                                if (bed._m0[_1703] >= 0.0)
+                                {
+                                    _1779 = cells._m0[_1703].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _1779 = true;
+                                }
+                                float _1787;
+                                if (_1779)
+                                {
+                                    _1787 = _1774 * min((_1774 > 0.0) ? cells._m0[_1703].depth : _1759, mostDepth);
+                                }
+                                else
+                                {
+                                    _1787 = 0.0;
+                                }
+                                _1788 = _1787;
+                                break;
+                            } while(false);
+                            _1913 = -_1788;
+                            break;
+                        }
+                        if (_83 == _1176)
+                        {
+                            float _1892;
+                            do
+                            {
+                                bool _1805;
+                                if (isSea != 0)
+                                {
+                                    _1805 = abs(way.y) < 0.5;
+                                }
+                                else
+                                {
+                                    _1805 = true;
+                                }
+                                if (_1805)
+                                {
+                                    _1892 = 0.0;
+                                    break;
+                                }
+                                float _1861;
+                                if (way.y < 0.0)
+                                {
+                                    float _1824 = dot((vec2(float(_1160), float(_83) + 0.5) - vec2(0.5 * float(_1176))) * cell, way);
+                                    float _1826;
+                                    _1826 = 0.0;
+                                    for (int _1829 = 0; _1829 < 6; )
+                                    {
+                                        _1826 += (waves[_1829].x * cos((waves[_1829].y * _1824) - waves[_1829].z));
+                                        _1829++;
+                                        continue;
+                                    }
+                                    float _1851 = exp(-abs(bigWave.y * (_1824 - bigWave.z)));
+                                    float _1855 = (2.0 * _1851) / (1.0 + (_1851 * _1851));
+                                    _1861 = _1826 + ((bigWave.x * _1855) * _1855);
+                                }
+                                else
+                                {
+                                    _1861 = 0.0;
+                                }
+                                float _1863 = max(_1861 - bed._m0[_1181], 0.0);
+                                float _1869 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_1181], 0.0500000007450580596923828125, mostDepth));
+                                float _1878 = clamp(((_1861 * _1869) * way.y) + (_1869 * (cells._m0[_1181].depth - _1863)), -mostSpeed, mostSpeed);
+                                bool _1883;
+                                if (bed._m0[_1181] >= 0.0)
+                                {
+                                    _1883 = cells._m0[_1181].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _1883 = true;
+                                }
+                                float _1891;
+                                if (_1883)
+                                {
+                                    _1891 = _1878 * min((_1878 > 0.0) ? cells._m0[_1181].depth : _1863, mostDepth);
+                                }
+                                else
+                                {
+                                    _1891 = 0.0;
+                                }
+                                _1892 = _1891;
+                                break;
+                            } while(false);
+                            _1913 = _1892;
+                            break;
+                        }
+                        uint _1895 = uint((_83 * across) + _1160);
+                        _1913 = cells._m0[_1895].w * min((cells._m0[_1895].w > 0.0) ? cells._m0[_1895].depth : cells._m0[uint(((_83 + 1) * across) + _1160)].depth, mostDepth);
+                        break;
+                    } while(false);
+                    float _2165;
+                    do
+                    {
+                        bool _1919;
+                        if (_1161)
+                        {
+                            _1919 = _1160 >= across;
+                        }
+                        else
+                        {
+                            _1919 = true;
+                        }
+                        bool _1924;
+                        if (!_1919)
+                        {
+                            _1924 = _869 < (-1);
+                        }
+                        else
+                        {
+                            _1924 = true;
+                        }
+                        bool _1929;
+                        if (!_1924)
+                        {
+                            _1929 = _869 >= across;
+                        }
+                        else
+                        {
+                            _1929 = true;
+                        }
+                        if (_1929)
+                        {
+                            _2165 = 0.0;
+                            break;
+                        }
+                        if (_869 == (-1))
+                        {
+                            float _2035;
+                            do
+                            {
+                                float _1939 = dot(way, vec2(0.0, -1.0));
+                                bool _1947;
+                                if (isSea != 0)
+                                {
+                                    _1947 = abs(_1939) < 0.5;
+                                }
+                                else
+                                {
+                                    _1947 = true;
+                                }
+                                if (_1947)
+                                {
+                                    _2035 = 0.0;
+                                    break;
+                                }
+                                uint _1950 = uint(_1179);
+                                float _2004;
+                                if (_1939 < 0.0)
+                                {
+                                    float _1967 = dot((vec2(float(_1160), -0.5) - vec2(0.5 * float(_1176))) * cell, way);
+                                    float _1969;
+                                    _1969 = 0.0;
+                                    for (int _1972 = 0; _1972 < 6; )
+                                    {
+                                        _1969 += (waves[_1972].x * cos((waves[_1972].y * _1967) - waves[_1972].z));
+                                        _1972++;
+                                        continue;
+                                    }
+                                    float _1994 = exp(-abs(bigWave.y * (_1967 - bigWave.z)));
+                                    float _1998 = (2.0 * _1994) / (1.0 + (_1994 * _1994));
+                                    _2004 = _1969 + ((bigWave.x * _1998) * _1998);
+                                }
+                                else
+                                {
+                                    _2004 = 0.0;
+                                }
+                                float _2006 = max(_2004 - bed._m0[_1950], 0.0);
+                                float _2012 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_1950], 0.0500000007450580596923828125, mostDepth));
+                                float _2021 = clamp(((_2004 * _2012) * _1939) + (_2012 * (cells._m0[_1950].depth - _2006)), -mostSpeed, mostSpeed);
+                                bool _2026;
+                                if (bed._m0[_1950] >= 0.0)
+                                {
+                                    _2026 = cells._m0[_1950].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _2026 = true;
+                                }
+                                float _2034;
+                                if (_2026)
+                                {
+                                    _2034 = _2021 * min((_2021 > 0.0) ? cells._m0[_1950].depth : _2006, mostDepth);
+                                }
+                                else
+                                {
+                                    _2034 = 0.0;
+                                }
+                                _2035 = _2034;
+                                break;
+                            } while(false);
+                            _2165 = -_2035;
+                            break;
+                        }
+                        if (_869 == _1176)
+                        {
+                            float _2145;
+                            do
+                            {
+                                bool _2052;
+                                if (isSea != 0)
+                                {
+                                    _2052 = abs(way.y) < 0.5;
+                                }
+                                else
+                                {
+                                    _2052 = true;
+                                }
+                                if (_2052)
+                                {
+                                    _2145 = 0.0;
+                                    break;
+                                }
+                                uint _2058 = uint((clamp(_869, 0, _1176) * across) + _1179);
+                                float _2114;
+                                if (way.y < 0.0)
+                                {
+                                    float _2077 = dot((vec2(float(_1160), float(_869) + 0.5) - vec2(0.5 * float(_1176))) * cell, way);
+                                    float _2079;
+                                    _2079 = 0.0;
+                                    for (int _2082 = 0; _2082 < 6; )
+                                    {
+                                        _2079 += (waves[_2082].x * cos((waves[_2082].y * _2077) - waves[_2082].z));
+                                        _2082++;
+                                        continue;
+                                    }
+                                    float _2104 = exp(-abs(bigWave.y * (_2077 - bigWave.z)));
+                                    float _2108 = (2.0 * _2104) / (1.0 + (_2104 * _2104));
+                                    _2114 = _2079 + ((bigWave.x * _2108) * _2108);
+                                }
+                                else
+                                {
+                                    _2114 = 0.0;
+                                }
+                                float _2116 = max(_2114 - bed._m0[_2058], 0.0);
+                                float _2122 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_2058], 0.0500000007450580596923828125, mostDepth));
+                                float _2131 = clamp(((_2114 * _2122) * way.y) + (_2122 * (cells._m0[_2058].depth - _2116)), -mostSpeed, mostSpeed);
+                                bool _2136;
+                                if (bed._m0[_2058] >= 0.0)
+                                {
+                                    _2136 = cells._m0[_2058].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _2136 = true;
+                                }
+                                float _2144;
+                                if (_2136)
+                                {
+                                    _2144 = _2131 * min((_2131 > 0.0) ? cells._m0[_2058].depth : _2116, mostDepth);
+                                }
+                                else
+                                {
+                                    _2144 = 0.0;
+                                }
+                                _2145 = _2144;
+                                break;
+                            } while(false);
+                            _2165 = _2145;
+                            break;
+                        }
+                        uint _2148 = uint((_869 * across) + _1160);
+                        _2165 = cells._m0[_2148].w * min((cells._m0[_2148].w > 0.0) ? cells._m0[_2148].depth : cells._m0[uint((_83 * across) + _1160)].depth, mostDepth);
+                        break;
+                    } while(false);
+                    float _2174 = ((max(_1424, 0.0) + max(-_1669, 0.0)) + max(_1913, 0.0)) + max(-_2165, 0.0);
+                    float _2176 = (cells._m0[_1181].depth * cell) / seconds;
+                    float _2182;
+                    if (_2174 > _2176)
+                    {
+                        _2182 = _2176 / _2174;
+                    }
+                    else
+                    {
+                        _2182 = 1.0;
+                    }
+                    _2183 = _2182;
+                }
+                else
+                {
+                    _2183 = 1.0;
+                }
+                _2184 = _2183;
+            }
+            float _3214;
+            if (_609 < 0.0)
+            {
+                _3214 = _1155;
+            }
+            else
+            {
+                bool _2190 = _354 >= 0;
+                bool _2193;
+                if (_2190)
+                {
+                    _2193 = _98;
+                }
+                else
+                {
+                    _2193 = false;
+                }
+                bool _2197;
+                if (_2193)
+                {
+                    _2197 = _354 < across;
+                }
+                else
+                {
+                    _2197 = false;
+                }
+                bool _2201;
+                if (_2197)
+                {
+                    _2201 = _83 < across;
+                }
+                else
+                {
+                    _2201 = false;
+                }
+                float _3213;
+                if (_2201)
+                {
+                    int _2205 = across - 1;
+                    int _2207 = clamp(_83, 0, _2205) * across;
+                    int _2208 = clamp(_354, 0, _2205);
+                    uint _2210 = uint(_2207 + _2208);
+                    float _2453;
+                    do
+                    {
+                        bool _2219;
+                        if (_100)
+                        {
+                            _2219 = _354 < (-1);
+                        }
+                        else
+                        {
+                            _2219 = true;
+                        }
+                        bool _2224;
+                        if (!_2219)
+                        {
+                            _2224 = _354 >= across;
+                        }
+                        else
+                        {
+                            _2224 = true;
+                        }
+                        if (_2224)
+                        {
+                            _2453 = 0.0;
+                            break;
+                        }
+                        if (_354 == (-1))
+                        {
+                            float _2330;
+                            do
+                            {
+                                float _2234 = dot(way, vec2(-1.0, 0.0));
+                                bool _2242;
+                                if (isSea != 0)
+                                {
+                                    _2242 = abs(_2234) < 0.5;
+                                }
+                                else
+                                {
+                                    _2242 = true;
+                                }
+                                if (_2242)
+                                {
+                                    _2330 = 0.0;
+                                    break;
+                                }
+                                uint _2245 = uint(_2207);
+                                float _2299;
+                                if (_2234 < 0.0)
+                                {
+                                    float _2262 = dot((vec2(-0.5, float(_83)) - vec2(0.5 * float(_2205))) * cell, way);
+                                    float _2264;
+                                    _2264 = 0.0;
+                                    for (int _2267 = 0; _2267 < 6; )
+                                    {
+                                        _2264 += (waves[_2267].x * cos((waves[_2267].y * _2262) - waves[_2267].z));
+                                        _2267++;
+                                        continue;
+                                    }
+                                    float _2289 = exp(-abs(bigWave.y * (_2262 - bigWave.z)));
+                                    float _2293 = (2.0 * _2289) / (1.0 + (_2289 * _2289));
+                                    _2299 = _2264 + ((bigWave.x * _2293) * _2293);
+                                }
+                                else
+                                {
+                                    _2299 = 0.0;
+                                }
+                                float _2301 = max(_2299 - bed._m0[_2245], 0.0);
+                                float _2307 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_2245], 0.0500000007450580596923828125, mostDepth));
+                                float _2316 = clamp(((_2299 * _2307) * _2234) + (_2307 * (cells._m0[_2245].depth - _2301)), -mostSpeed, mostSpeed);
+                                bool _2321;
+                                if (bed._m0[_2245] >= 0.0)
+                                {
+                                    _2321 = cells._m0[_2245].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _2321 = true;
+                                }
+                                float _2329;
+                                if (_2321)
+                                {
+                                    _2329 = _2316 * min((_2316 > 0.0) ? cells._m0[_2245].depth : _2301, mostDepth);
+                                }
+                                else
+                                {
+                                    _2329 = 0.0;
+                                }
+                                _2330 = _2329;
+                                break;
+                            } while(false);
+                            _2453 = -_2330;
+                            break;
+                        }
+                        if (_354 == _2205)
+                        {
+                            float _2434;
+                            do
+                            {
+                                bool _2347;
+                                if (isSea != 0)
+                                {
+                                    _2347 = abs(way.x) < 0.5;
+                                }
+                                else
+                                {
+                                    _2347 = true;
+                                }
+                                if (_2347)
+                                {
+                                    _2434 = 0.0;
+                                    break;
+                                }
+                                float _2403;
+                                if (way.x < 0.0)
+                                {
+                                    float _2366 = dot((vec2(float(_354) + 0.5, float(_83)) - vec2(0.5 * float(_2205))) * cell, way);
+                                    float _2368;
+                                    _2368 = 0.0;
+                                    for (int _2371 = 0; _2371 < 6; )
+                                    {
+                                        _2368 += (waves[_2371].x * cos((waves[_2371].y * _2366) - waves[_2371].z));
+                                        _2371++;
+                                        continue;
+                                    }
+                                    float _2393 = exp(-abs(bigWave.y * (_2366 - bigWave.z)));
+                                    float _2397 = (2.0 * _2393) / (1.0 + (_2393 * _2393));
+                                    _2403 = _2368 + ((bigWave.x * _2397) * _2397);
+                                }
+                                else
+                                {
+                                    _2403 = 0.0;
+                                }
+                                float _2405 = max(_2403 - bed._m0[_2210], 0.0);
+                                float _2411 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_2210], 0.0500000007450580596923828125, mostDepth));
+                                float _2420 = clamp(((_2403 * _2411) * way.x) + (_2411 * (cells._m0[_2210].depth - _2405)), -mostSpeed, mostSpeed);
+                                bool _2425;
+                                if (bed._m0[_2210] >= 0.0)
+                                {
+                                    _2425 = cells._m0[_2210].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _2425 = true;
+                                }
+                                float _2433;
+                                if (_2425)
+                                {
+                                    _2433 = _2420 * min((_2420 > 0.0) ? cells._m0[_2210].depth : _2405, mostDepth);
+                                }
+                                else
+                                {
+                                    _2433 = 0.0;
+                                }
+                                _2434 = _2433;
+                                break;
+                            } while(false);
+                            _2453 = _2434;
+                            break;
+                        }
+                        int _2436 = (_83 * across) + _354;
+                        uint _2437 = uint(_2436);
+                        _2453 = cells._m0[_2437].u * min((cells._m0[_2437].u > 0.0) ? cells._m0[_2437].depth : cells._m0[uint(_2436 + 1)].depth, mostDepth);
+                        break;
+                    } while(false);
+                    int _2454 = _82 - 2;
+                    float _2699;
+                    do
+                    {
+                        bool _2460;
+                        if (_100)
+                        {
+                            _2460 = _2454 < (-1);
+                        }
+                        else
+                        {
+                            _2460 = true;
+                        }
+                        bool _2465;
+                        if (!_2460)
+                        {
+                            _2465 = _2454 >= across;
+                        }
+                        else
+                        {
+                            _2465 = true;
+                        }
+                        if (_2465)
+                        {
+                            _2699 = 0.0;
+                            break;
+                        }
+                        if (_2454 == (-1))
+                        {
+                            float _2571;
+                            do
+                            {
+                                float _2475 = dot(way, vec2(-1.0, 0.0));
+                                bool _2483;
+                                if (isSea != 0)
+                                {
+                                    _2483 = abs(_2475) < 0.5;
+                                }
+                                else
+                                {
+                                    _2483 = true;
+                                }
+                                if (_2483)
+                                {
+                                    _2571 = 0.0;
+                                    break;
+                                }
+                                uint _2486 = uint(_2207);
+                                float _2540;
+                                if (_2475 < 0.0)
+                                {
+                                    float _2503 = dot((vec2(-0.5, float(_83)) - vec2(0.5 * float(_2205))) * cell, way);
+                                    float _2505;
+                                    _2505 = 0.0;
+                                    for (int _2508 = 0; _2508 < 6; )
+                                    {
+                                        _2505 += (waves[_2508].x * cos((waves[_2508].y * _2503) - waves[_2508].z));
+                                        _2508++;
+                                        continue;
+                                    }
+                                    float _2530 = exp(-abs(bigWave.y * (_2503 - bigWave.z)));
+                                    float _2534 = (2.0 * _2530) / (1.0 + (_2530 * _2530));
+                                    _2540 = _2505 + ((bigWave.x * _2534) * _2534);
+                                }
+                                else
+                                {
+                                    _2540 = 0.0;
+                                }
+                                float _2542 = max(_2540 - bed._m0[_2486], 0.0);
+                                float _2548 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_2486], 0.0500000007450580596923828125, mostDepth));
+                                float _2557 = clamp(((_2540 * _2548) * _2475) + (_2548 * (cells._m0[_2486].depth - _2542)), -mostSpeed, mostSpeed);
+                                bool _2562;
+                                if (bed._m0[_2486] >= 0.0)
+                                {
+                                    _2562 = cells._m0[_2486].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _2562 = true;
+                                }
+                                float _2570;
+                                if (_2562)
+                                {
+                                    _2570 = _2557 * min((_2557 > 0.0) ? cells._m0[_2486].depth : _2542, mostDepth);
+                                }
+                                else
+                                {
+                                    _2570 = 0.0;
+                                }
+                                _2571 = _2570;
+                                break;
+                            } while(false);
+                            _2699 = -_2571;
+                            break;
+                        }
+                        if (_2454 == _2205)
+                        {
+                            float _2680;
+                            do
+                            {
+                                bool _2588;
+                                if (isSea != 0)
+                                {
+                                    _2588 = abs(way.x) < 0.5;
+                                }
+                                else
+                                {
+                                    _2588 = true;
+                                }
+                                if (_2588)
+                                {
+                                    _2680 = 0.0;
+                                    break;
+                                }
+                                uint _2593 = uint(_2207 + clamp(_2454, 0, _2205));
+                                float _2649;
+                                if (way.x < 0.0)
+                                {
+                                    float _2612 = dot((vec2(float(_2454) + 0.5, float(_83)) - vec2(0.5 * float(_2205))) * cell, way);
+                                    float _2614;
+                                    _2614 = 0.0;
+                                    for (int _2617 = 0; _2617 < 6; )
+                                    {
+                                        _2614 += (waves[_2617].x * cos((waves[_2617].y * _2612) - waves[_2617].z));
+                                        _2617++;
+                                        continue;
+                                    }
+                                    float _2639 = exp(-abs(bigWave.y * (_2612 - bigWave.z)));
+                                    float _2643 = (2.0 * _2639) / (1.0 + (_2639 * _2639));
+                                    _2649 = _2614 + ((bigWave.x * _2643) * _2643);
+                                }
+                                else
+                                {
+                                    _2649 = 0.0;
+                                }
+                                float _2651 = max(_2649 - bed._m0[_2593], 0.0);
+                                float _2657 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_2593], 0.0500000007450580596923828125, mostDepth));
+                                float _2666 = clamp(((_2649 * _2657) * way.x) + (_2657 * (cells._m0[_2593].depth - _2651)), -mostSpeed, mostSpeed);
+                                bool _2671;
+                                if (bed._m0[_2593] >= 0.0)
+                                {
+                                    _2671 = cells._m0[_2593].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _2671 = true;
+                                }
+                                float _2679;
+                                if (_2671)
+                                {
+                                    _2679 = _2666 * min((_2666 > 0.0) ? cells._m0[_2593].depth : _2651, mostDepth);
+                                }
+                                else
+                                {
+                                    _2679 = 0.0;
+                                }
+                                _2680 = _2679;
+                                break;
+                            } while(false);
+                            _2699 = _2680;
+                            break;
+                        }
+                        int _2682 = (_83 * across) + _2454;
+                        uint _2683 = uint(_2682);
+                        _2699 = cells._m0[_2683].u * min((cells._m0[_2683].u > 0.0) ? cells._m0[_2683].depth : cells._m0[uint(_2682 + 1)].depth, mostDepth);
+                        break;
+                    } while(false);
+                    float _2943;
+                    do
+                    {
+                        bool _2705;
+                        if (_2190)
+                        {
+                            _2705 = _354 >= across;
+                        }
+                        else
+                        {
+                            _2705 = true;
+                        }
+                        bool _2710;
+                        if (!_2705)
+                        {
+                            _2710 = _83 < (-1);
+                        }
+                        else
+                        {
+                            _2710 = true;
+                        }
+                        if ((!_2710) ? _84 : true)
+                        {
+                            _2943 = 0.0;
+                            break;
+                        }
+                        if (_83 == (-1))
+                        {
+                            float _2818;
+                            do
+                            {
+                                float _2722 = dot(way, vec2(0.0, -1.0));
+                                bool _2730;
+                                if (isSea != 0)
+                                {
+                                    _2730 = abs(_2722) < 0.5;
+                                }
+                                else
+                                {
+                                    _2730 = true;
+                                }
+                                if (_2730)
+                                {
+                                    _2818 = 0.0;
+                                    break;
+                                }
+                                uint _2733 = uint(_2208);
+                                float _2787;
+                                if (_2722 < 0.0)
+                                {
+                                    float _2750 = dot((vec2(float(_354), -0.5) - vec2(0.5 * float(_2205))) * cell, way);
+                                    float _2752;
+                                    _2752 = 0.0;
+                                    for (int _2755 = 0; _2755 < 6; )
+                                    {
+                                        _2752 += (waves[_2755].x * cos((waves[_2755].y * _2750) - waves[_2755].z));
+                                        _2755++;
+                                        continue;
+                                    }
+                                    float _2777 = exp(-abs(bigWave.y * (_2750 - bigWave.z)));
+                                    float _2781 = (2.0 * _2777) / (1.0 + (_2777 * _2777));
+                                    _2787 = _2752 + ((bigWave.x * _2781) * _2781);
+                                }
+                                else
+                                {
+                                    _2787 = 0.0;
+                                }
+                                float _2789 = max(_2787 - bed._m0[_2733], 0.0);
+                                float _2795 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_2733], 0.0500000007450580596923828125, mostDepth));
+                                float _2804 = clamp(((_2787 * _2795) * _2722) + (_2795 * (cells._m0[_2733].depth - _2789)), -mostSpeed, mostSpeed);
+                                bool _2809;
+                                if (bed._m0[_2733] >= 0.0)
+                                {
+                                    _2809 = cells._m0[_2733].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _2809 = true;
+                                }
+                                float _2817;
+                                if (_2809)
+                                {
+                                    _2817 = _2804 * min((_2804 > 0.0) ? cells._m0[_2733].depth : _2789, mostDepth);
+                                }
+                                else
+                                {
+                                    _2817 = 0.0;
+                                }
+                                _2818 = _2817;
+                                break;
+                            } while(false);
+                            _2943 = -_2818;
+                            break;
+                        }
+                        if (_83 == _2205)
+                        {
+                            float _2922;
+                            do
+                            {
+                                bool _2835;
+                                if (isSea != 0)
+                                {
+                                    _2835 = abs(way.y) < 0.5;
+                                }
+                                else
+                                {
+                                    _2835 = true;
+                                }
+                                if (_2835)
+                                {
+                                    _2922 = 0.0;
+                                    break;
+                                }
+                                float _2891;
+                                if (way.y < 0.0)
+                                {
+                                    float _2854 = dot((vec2(float(_354), float(_83) + 0.5) - vec2(0.5 * float(_2205))) * cell, way);
+                                    float _2856;
+                                    _2856 = 0.0;
+                                    for (int _2859 = 0; _2859 < 6; )
+                                    {
+                                        _2856 += (waves[_2859].x * cos((waves[_2859].y * _2854) - waves[_2859].z));
+                                        _2859++;
+                                        continue;
+                                    }
+                                    float _2881 = exp(-abs(bigWave.y * (_2854 - bigWave.z)));
+                                    float _2885 = (2.0 * _2881) / (1.0 + (_2881 * _2881));
+                                    _2891 = _2856 + ((bigWave.x * _2885) * _2885);
+                                }
+                                else
+                                {
+                                    _2891 = 0.0;
+                                }
+                                float _2893 = max(_2891 - bed._m0[_2210], 0.0);
+                                float _2899 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_2210], 0.0500000007450580596923828125, mostDepth));
+                                float _2908 = clamp(((_2891 * _2899) * way.y) + (_2899 * (cells._m0[_2210].depth - _2893)), -mostSpeed, mostSpeed);
+                                bool _2913;
+                                if (bed._m0[_2210] >= 0.0)
+                                {
+                                    _2913 = cells._m0[_2210].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _2913 = true;
+                                }
+                                float _2921;
+                                if (_2913)
+                                {
+                                    _2921 = _2908 * min((_2908 > 0.0) ? cells._m0[_2210].depth : _2893, mostDepth);
+                                }
+                                else
+                                {
+                                    _2921 = 0.0;
+                                }
+                                _2922 = _2921;
+                                break;
+                            } while(false);
+                            _2943 = _2922;
+                            break;
+                        }
+                        uint _2925 = uint((_83 * across) + _354);
+                        _2943 = cells._m0[_2925].w * min((cells._m0[_2925].w > 0.0) ? cells._m0[_2925].depth : cells._m0[uint(((_83 + 1) * across) + _354)].depth, mostDepth);
+                        break;
+                    } while(false);
+                    float _3195;
+                    do
+                    {
+                        bool _2949;
+                        if (_2190)
+                        {
+                            _2949 = _354 >= across;
+                        }
+                        else
+                        {
+                            _2949 = true;
+                        }
+                        bool _2954;
+                        if (!_2949)
+                        {
+                            _2954 = _869 < (-1);
+                        }
+                        else
+                        {
+                            _2954 = true;
+                        }
+                        bool _2959;
+                        if (!_2954)
+                        {
+                            _2959 = _869 >= across;
+                        }
+                        else
+                        {
+                            _2959 = true;
+                        }
+                        if (_2959)
+                        {
+                            _3195 = 0.0;
+                            break;
+                        }
+                        if (_869 == (-1))
+                        {
+                            float _3065;
+                            do
+                            {
+                                float _2969 = dot(way, vec2(0.0, -1.0));
+                                bool _2977;
+                                if (isSea != 0)
+                                {
+                                    _2977 = abs(_2969) < 0.5;
+                                }
+                                else
+                                {
+                                    _2977 = true;
+                                }
+                                if (_2977)
+                                {
+                                    _3065 = 0.0;
+                                    break;
+                                }
+                                uint _2980 = uint(_2208);
+                                float _3034;
+                                if (_2969 < 0.0)
+                                {
+                                    float _2997 = dot((vec2(float(_354), -0.5) - vec2(0.5 * float(_2205))) * cell, way);
+                                    float _2999;
+                                    _2999 = 0.0;
+                                    for (int _3002 = 0; _3002 < 6; )
+                                    {
+                                        _2999 += (waves[_3002].x * cos((waves[_3002].y * _2997) - waves[_3002].z));
+                                        _3002++;
+                                        continue;
+                                    }
+                                    float _3024 = exp(-abs(bigWave.y * (_2997 - bigWave.z)));
+                                    float _3028 = (2.0 * _3024) / (1.0 + (_3024 * _3024));
+                                    _3034 = _2999 + ((bigWave.x * _3028) * _3028);
+                                }
+                                else
+                                {
+                                    _3034 = 0.0;
+                                }
+                                float _3036 = max(_3034 - bed._m0[_2980], 0.0);
+                                float _3042 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_2980], 0.0500000007450580596923828125, mostDepth));
+                                float _3051 = clamp(((_3034 * _3042) * _2969) + (_3042 * (cells._m0[_2980].depth - _3036)), -mostSpeed, mostSpeed);
+                                bool _3056;
+                                if (bed._m0[_2980] >= 0.0)
+                                {
+                                    _3056 = cells._m0[_2980].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _3056 = true;
+                                }
+                                float _3064;
+                                if (_3056)
+                                {
+                                    _3064 = _3051 * min((_3051 > 0.0) ? cells._m0[_2980].depth : _3036, mostDepth);
+                                }
+                                else
+                                {
+                                    _3064 = 0.0;
+                                }
+                                _3065 = _3064;
+                                break;
+                            } while(false);
+                            _3195 = -_3065;
+                            break;
+                        }
+                        if (_869 == _2205)
+                        {
+                            float _3175;
+                            do
+                            {
+                                bool _3082;
+                                if (isSea != 0)
+                                {
+                                    _3082 = abs(way.y) < 0.5;
+                                }
+                                else
+                                {
+                                    _3082 = true;
+                                }
+                                if (_3082)
+                                {
+                                    _3175 = 0.0;
+                                    break;
+                                }
+                                uint _3088 = uint((clamp(_869, 0, _2205) * across) + _2208);
+                                float _3144;
+                                if (way.y < 0.0)
+                                {
+                                    float _3107 = dot((vec2(float(_354), float(_869) + 0.5) - vec2(0.5 * float(_2205))) * cell, way);
+                                    float _3109;
+                                    _3109 = 0.0;
+                                    for (int _3112 = 0; _3112 < 6; )
+                                    {
+                                        _3109 += (waves[_3112].x * cos((waves[_3112].y * _3107) - waves[_3112].z));
+                                        _3112++;
+                                        continue;
+                                    }
+                                    float _3134 = exp(-abs(bigWave.y * (_3107 - bigWave.z)));
+                                    float _3138 = (2.0 * _3134) / (1.0 + (_3134 * _3134));
+                                    _3144 = _3109 + ((bigWave.x * _3138) * _3138);
+                                }
+                                else
+                                {
+                                    _3144 = 0.0;
+                                }
+                                float _3146 = max(_3144 - bed._m0[_3088], 0.0);
+                                float _3152 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_3088], 0.0500000007450580596923828125, mostDepth));
+                                float _3161 = clamp(((_3144 * _3152) * way.y) + (_3152 * (cells._m0[_3088].depth - _3146)), -mostSpeed, mostSpeed);
+                                bool _3166;
+                                if (bed._m0[_3088] >= 0.0)
+                                {
+                                    _3166 = cells._m0[_3088].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _3166 = true;
+                                }
+                                float _3174;
+                                if (_3166)
+                                {
+                                    _3174 = _3161 * min((_3161 > 0.0) ? cells._m0[_3088].depth : _3146, mostDepth);
+                                }
+                                else
+                                {
+                                    _3174 = 0.0;
+                                }
+                                _3175 = _3174;
+                                break;
+                            } while(false);
+                            _3195 = _3175;
+                            break;
+                        }
+                        uint _3178 = uint((_869 * across) + _354);
+                        _3195 = cells._m0[_3178].w * min((cells._m0[_3178].w > 0.0) ? cells._m0[_3178].depth : cells._m0[uint((_83 * across) + _354)].depth, mostDepth);
+                        break;
+                    } while(false);
+                    float _3204 = ((max(_2453, 0.0) + max(-_2699, 0.0)) + max(_2943, 0.0)) + max(-_3195, 0.0);
+                    float _3206 = (cells._m0[_2210].depth * cell) / seconds;
+                    float _3212;
+                    if (_3204 > _3206)
+                    {
+                        _3212 = _3206 / _3204;
+                    }
+                    else
+                    {
+                        _3212 = 1.0;
+                    }
+                    _3213 = _3212;
+                }
+                else
+                {
+                    _3213 = 1.0;
+                }
+                _3214 = _3213;
+            }
+            float _4257;
+            if (_868 > 0.0)
+            {
+                _4257 = _1155;
+            }
+            else
+            {
+                int _3220 = _83 + 1;
+                bool _3224;
+                if (_612)
+                {
+                    _3224 = _3220 >= 0;
+                }
+                else
+                {
+                    _3224 = false;
+                }
+                bool _3228;
+                if (_3224)
+                {
+                    _3228 = _82 < across;
+                }
+                else
+                {
+                    _3228 = false;
+                }
+                bool _3232;
+                if (_3228)
+                {
+                    _3232 = _3220 < across;
+                }
+                else
+                {
+                    _3232 = false;
+                }
+                float _4256;
+                if (_3232)
+                {
+                    bool _3247;
+                    int _3236 = across - 1;
+                    int _3238 = clamp(_3220, 0, _3236) * across;
+                    int _3239 = clamp(_82, 0, _3236);
+                    uint _3241 = uint(_3238 + _3239);
+                    float _3490;
+                    do
+                    {
+                        _3247 = _3220 >= 0;
+                        bool _3251;
+                        if (_3247)
+                        {
+                            _3251 = _3220 >= across;
+                        }
+                        else
+                        {
+                            _3251 = true;
+                        }
+                        bool _3256;
+                        if (!_3251)
+                        {
+                            _3256 = _82 < (-1);
+                        }
+                        else
+                        {
+                            _3256 = true;
+                        }
+                        bool _3261;
+                        if (!_3256)
+                        {
+                            _3261 = _82 >= across;
+                        }
+                        else
+                        {
+                            _3261 = true;
+                        }
+                        if (_3261)
+                        {
+                            _3490 = 0.0;
+                            break;
+                        }
+                        if (_82 == (-1))
+                        {
+                            float _3367;
+                            do
+                            {
+                                float _3271 = dot(way, vec2(-1.0, 0.0));
+                                bool _3279;
+                                if (isSea != 0)
+                                {
+                                    _3279 = abs(_3271) < 0.5;
+                                }
+                                else
+                                {
+                                    _3279 = true;
+                                }
+                                if (_3279)
+                                {
+                                    _3367 = 0.0;
+                                    break;
+                                }
+                                uint _3282 = uint(_3238);
+                                float _3336;
+                                if (_3271 < 0.0)
+                                {
+                                    float _3299 = dot((vec2(-0.5, float(_3220)) - vec2(0.5 * float(_3236))) * cell, way);
+                                    float _3301;
+                                    _3301 = 0.0;
+                                    for (int _3304 = 0; _3304 < 6; )
+                                    {
+                                        _3301 += (waves[_3304].x * cos((waves[_3304].y * _3299) - waves[_3304].z));
+                                        _3304++;
+                                        continue;
+                                    }
+                                    float _3326 = exp(-abs(bigWave.y * (_3299 - bigWave.z)));
+                                    float _3330 = (2.0 * _3326) / (1.0 + (_3326 * _3326));
+                                    _3336 = _3301 + ((bigWave.x * _3330) * _3330);
+                                }
+                                else
+                                {
+                                    _3336 = 0.0;
+                                }
+                                float _3338 = max(_3336 - bed._m0[_3282], 0.0);
+                                float _3344 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_3282], 0.0500000007450580596923828125, mostDepth));
+                                float _3353 = clamp(((_3336 * _3344) * _3271) + (_3344 * (cells._m0[_3282].depth - _3338)), -mostSpeed, mostSpeed);
+                                bool _3358;
+                                if (bed._m0[_3282] >= 0.0)
+                                {
+                                    _3358 = cells._m0[_3282].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _3358 = true;
+                                }
+                                float _3366;
+                                if (_3358)
+                                {
+                                    _3366 = _3353 * min((_3353 > 0.0) ? cells._m0[_3282].depth : _3338, mostDepth);
+                                }
+                                else
+                                {
+                                    _3366 = 0.0;
+                                }
+                                _3367 = _3366;
+                                break;
+                            } while(false);
+                            _3490 = -_3367;
+                            break;
+                        }
+                        if (_82 == _3236)
+                        {
+                            float _3471;
+                            do
+                            {
+                                bool _3384;
+                                if (isSea != 0)
+                                {
+                                    _3384 = abs(way.x) < 0.5;
+                                }
+                                else
+                                {
+                                    _3384 = true;
+                                }
+                                if (_3384)
+                                {
+                                    _3471 = 0.0;
+                                    break;
+                                }
+                                float _3440;
+                                if (way.x < 0.0)
+                                {
+                                    float _3403 = dot((vec2(float(_82) + 0.5, float(_3220)) - vec2(0.5 * float(_3236))) * cell, way);
+                                    float _3405;
+                                    _3405 = 0.0;
+                                    for (int _3408 = 0; _3408 < 6; )
+                                    {
+                                        _3405 += (waves[_3408].x * cos((waves[_3408].y * _3403) - waves[_3408].z));
+                                        _3408++;
+                                        continue;
+                                    }
+                                    float _3430 = exp(-abs(bigWave.y * (_3403 - bigWave.z)));
+                                    float _3434 = (2.0 * _3430) / (1.0 + (_3430 * _3430));
+                                    _3440 = _3405 + ((bigWave.x * _3434) * _3434);
+                                }
+                                else
+                                {
+                                    _3440 = 0.0;
+                                }
+                                float _3442 = max(_3440 - bed._m0[_3241], 0.0);
+                                float _3448 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_3241], 0.0500000007450580596923828125, mostDepth));
+                                float _3457 = clamp(((_3440 * _3448) * way.x) + (_3448 * (cells._m0[_3241].depth - _3442)), -mostSpeed, mostSpeed);
+                                bool _3462;
+                                if (bed._m0[_3241] >= 0.0)
+                                {
+                                    _3462 = cells._m0[_3241].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _3462 = true;
+                                }
+                                float _3470;
+                                if (_3462)
+                                {
+                                    _3470 = _3457 * min((_3457 > 0.0) ? cells._m0[_3241].depth : _3442, mostDepth);
+                                }
+                                else
+                                {
+                                    _3470 = 0.0;
+                                }
+                                _3471 = _3470;
+                                break;
+                            } while(false);
+                            _3490 = _3471;
+                            break;
+                        }
+                        int _3473 = (_3220 * across) + _82;
+                        uint _3474 = uint(_3473);
+                        _3490 = cells._m0[_3474].u * min((cells._m0[_3474].u > 0.0) ? cells._m0[_3474].depth : cells._m0[uint(_3473 + 1)].depth, mostDepth);
+                        break;
+                    } while(false);
+                    float _3740;
+                    do
+                    {
+                        bool _3496;
+                        if (_3247)
+                        {
+                            _3496 = _3220 >= across;
+                        }
+                        else
+                        {
+                            _3496 = true;
+                        }
+                        bool _3501;
+                        if (!_3496)
+                        {
+                            _3501 = _354 < (-1);
+                        }
+                        else
+                        {
+                            _3501 = true;
+                        }
+                        bool _3506;
+                        if (!_3501)
+                        {
+                            _3506 = _354 >= across;
+                        }
+                        else
+                        {
+                            _3506 = true;
+                        }
+                        if (_3506)
+                        {
+                            _3740 = 0.0;
+                            break;
+                        }
+                        if (_354 == (-1))
+                        {
+                            float _3612;
+                            do
+                            {
+                                float _3516 = dot(way, vec2(-1.0, 0.0));
+                                bool _3524;
+                                if (isSea != 0)
+                                {
+                                    _3524 = abs(_3516) < 0.5;
+                                }
+                                else
+                                {
+                                    _3524 = true;
+                                }
+                                if (_3524)
+                                {
+                                    _3612 = 0.0;
+                                    break;
+                                }
+                                uint _3527 = uint(_3238);
+                                float _3581;
+                                if (_3516 < 0.0)
+                                {
+                                    float _3544 = dot((vec2(-0.5, float(_3220)) - vec2(0.5 * float(_3236))) * cell, way);
+                                    float _3546;
+                                    _3546 = 0.0;
+                                    for (int _3549 = 0; _3549 < 6; )
+                                    {
+                                        _3546 += (waves[_3549].x * cos((waves[_3549].y * _3544) - waves[_3549].z));
+                                        _3549++;
+                                        continue;
+                                    }
+                                    float _3571 = exp(-abs(bigWave.y * (_3544 - bigWave.z)));
+                                    float _3575 = (2.0 * _3571) / (1.0 + (_3571 * _3571));
+                                    _3581 = _3546 + ((bigWave.x * _3575) * _3575);
+                                }
+                                else
+                                {
+                                    _3581 = 0.0;
+                                }
+                                float _3583 = max(_3581 - bed._m0[_3527], 0.0);
+                                float _3589 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_3527], 0.0500000007450580596923828125, mostDepth));
+                                float _3598 = clamp(((_3581 * _3589) * _3516) + (_3589 * (cells._m0[_3527].depth - _3583)), -mostSpeed, mostSpeed);
+                                bool _3603;
+                                if (bed._m0[_3527] >= 0.0)
+                                {
+                                    _3603 = cells._m0[_3527].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _3603 = true;
+                                }
+                                float _3611;
+                                if (_3603)
+                                {
+                                    _3611 = _3598 * min((_3598 > 0.0) ? cells._m0[_3527].depth : _3583, mostDepth);
+                                }
+                                else
+                                {
+                                    _3611 = 0.0;
+                                }
+                                _3612 = _3611;
+                                break;
+                            } while(false);
+                            _3740 = -_3612;
+                            break;
+                        }
+                        if (_354 == _3236)
+                        {
+                            float _3721;
+                            do
+                            {
+                                bool _3629;
+                                if (isSea != 0)
+                                {
+                                    _3629 = abs(way.x) < 0.5;
+                                }
+                                else
+                                {
+                                    _3629 = true;
+                                }
+                                if (_3629)
+                                {
+                                    _3721 = 0.0;
+                                    break;
+                                }
+                                uint _3634 = uint(_3238 + clamp(_354, 0, _3236));
+                                float _3690;
+                                if (way.x < 0.0)
+                                {
+                                    float _3653 = dot((vec2(float(_354) + 0.5, float(_3220)) - vec2(0.5 * float(_3236))) * cell, way);
+                                    float _3655;
+                                    _3655 = 0.0;
+                                    for (int _3658 = 0; _3658 < 6; )
+                                    {
+                                        _3655 += (waves[_3658].x * cos((waves[_3658].y * _3653) - waves[_3658].z));
+                                        _3658++;
+                                        continue;
+                                    }
+                                    float _3680 = exp(-abs(bigWave.y * (_3653 - bigWave.z)));
+                                    float _3684 = (2.0 * _3680) / (1.0 + (_3680 * _3680));
+                                    _3690 = _3655 + ((bigWave.x * _3684) * _3684);
+                                }
+                                else
+                                {
+                                    _3690 = 0.0;
+                                }
+                                float _3692 = max(_3690 - bed._m0[_3634], 0.0);
+                                float _3698 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_3634], 0.0500000007450580596923828125, mostDepth));
+                                float _3707 = clamp(((_3690 * _3698) * way.x) + (_3698 * (cells._m0[_3634].depth - _3692)), -mostSpeed, mostSpeed);
+                                bool _3712;
+                                if (bed._m0[_3634] >= 0.0)
+                                {
+                                    _3712 = cells._m0[_3634].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _3712 = true;
+                                }
+                                float _3720;
+                                if (_3712)
+                                {
+                                    _3720 = _3707 * min((_3707 > 0.0) ? cells._m0[_3634].depth : _3692, mostDepth);
+                                }
+                                else
+                                {
+                                    _3720 = 0.0;
+                                }
+                                _3721 = _3720;
+                                break;
+                            } while(false);
+                            _3740 = _3721;
+                            break;
+                        }
+                        int _3723 = (_3220 * across) + _354;
+                        uint _3724 = uint(_3723);
+                        _3740 = cells._m0[_3724].u * min((cells._m0[_3724].u > 0.0) ? cells._m0[_3724].depth : cells._m0[uint(_3723 + 1)].depth, mostDepth);
+                        break;
+                    } while(false);
+                    float _3987;
+                    do
+                    {
+                        bool _3746;
+                        if (_612)
+                        {
+                            _3746 = _82 >= across;
+                        }
+                        else
+                        {
+                            _3746 = true;
+                        }
+                        bool _3751;
+                        if (!_3746)
+                        {
+                            _3751 = _3220 < (-1);
+                        }
+                        else
+                        {
+                            _3751 = true;
+                        }
+                        bool _3756;
+                        if (!_3751)
+                        {
+                            _3756 = _3220 >= across;
+                        }
+                        else
+                        {
+                            _3756 = true;
+                        }
+                        if (_3756)
+                        {
+                            _3987 = 0.0;
+                            break;
+                        }
+                        if (_3220 == (-1))
+                        {
+                            float _3862;
+                            do
+                            {
+                                float _3766 = dot(way, vec2(0.0, -1.0));
+                                bool _3774;
+                                if (isSea != 0)
+                                {
+                                    _3774 = abs(_3766) < 0.5;
+                                }
+                                else
+                                {
+                                    _3774 = true;
+                                }
+                                if (_3774)
+                                {
+                                    _3862 = 0.0;
+                                    break;
+                                }
+                                uint _3777 = uint(_3239);
+                                float _3831;
+                                if (_3766 < 0.0)
+                                {
+                                    float _3794 = dot((vec2(float(_82), -0.5) - vec2(0.5 * float(_3236))) * cell, way);
+                                    float _3796;
+                                    _3796 = 0.0;
+                                    for (int _3799 = 0; _3799 < 6; )
+                                    {
+                                        _3796 += (waves[_3799].x * cos((waves[_3799].y * _3794) - waves[_3799].z));
+                                        _3799++;
+                                        continue;
+                                    }
+                                    float _3821 = exp(-abs(bigWave.y * (_3794 - bigWave.z)));
+                                    float _3825 = (2.0 * _3821) / (1.0 + (_3821 * _3821));
+                                    _3831 = _3796 + ((bigWave.x * _3825) * _3825);
+                                }
+                                else
+                                {
+                                    _3831 = 0.0;
+                                }
+                                float _3833 = max(_3831 - bed._m0[_3777], 0.0);
+                                float _3839 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_3777], 0.0500000007450580596923828125, mostDepth));
+                                float _3848 = clamp(((_3831 * _3839) * _3766) + (_3839 * (cells._m0[_3777].depth - _3833)), -mostSpeed, mostSpeed);
+                                bool _3853;
+                                if (bed._m0[_3777] >= 0.0)
+                                {
+                                    _3853 = cells._m0[_3777].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _3853 = true;
+                                }
+                                float _3861;
+                                if (_3853)
+                                {
+                                    _3861 = _3848 * min((_3848 > 0.0) ? cells._m0[_3777].depth : _3833, mostDepth);
+                                }
+                                else
+                                {
+                                    _3861 = 0.0;
+                                }
+                                _3862 = _3861;
+                                break;
+                            } while(false);
+                            _3987 = -_3862;
+                            break;
+                        }
+                        if (_3220 == _3236)
+                        {
+                            float _3966;
+                            do
+                            {
+                                bool _3879;
+                                if (isSea != 0)
+                                {
+                                    _3879 = abs(way.y) < 0.5;
+                                }
+                                else
+                                {
+                                    _3879 = true;
+                                }
+                                if (_3879)
+                                {
+                                    _3966 = 0.0;
+                                    break;
+                                }
+                                float _3935;
+                                if (way.y < 0.0)
+                                {
+                                    float _3898 = dot((vec2(float(_82), float(_3220) + 0.5) - vec2(0.5 * float(_3236))) * cell, way);
+                                    float _3900;
+                                    _3900 = 0.0;
+                                    for (int _3903 = 0; _3903 < 6; )
+                                    {
+                                        _3900 += (waves[_3903].x * cos((waves[_3903].y * _3898) - waves[_3903].z));
+                                        _3903++;
+                                        continue;
+                                    }
+                                    float _3925 = exp(-abs(bigWave.y * (_3898 - bigWave.z)));
+                                    float _3929 = (2.0 * _3925) / (1.0 + (_3925 * _3925));
+                                    _3935 = _3900 + ((bigWave.x * _3929) * _3929);
+                                }
+                                else
+                                {
+                                    _3935 = 0.0;
+                                }
+                                float _3937 = max(_3935 - bed._m0[_3241], 0.0);
+                                float _3943 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_3241], 0.0500000007450580596923828125, mostDepth));
+                                float _3952 = clamp(((_3935 * _3943) * way.y) + (_3943 * (cells._m0[_3241].depth - _3937)), -mostSpeed, mostSpeed);
+                                bool _3957;
+                                if (bed._m0[_3241] >= 0.0)
+                                {
+                                    _3957 = cells._m0[_3241].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _3957 = true;
+                                }
+                                float _3965;
+                                if (_3957)
+                                {
+                                    _3965 = _3952 * min((_3952 > 0.0) ? cells._m0[_3241].depth : _3937, mostDepth);
+                                }
+                                else
+                                {
+                                    _3965 = 0.0;
+                                }
+                                _3966 = _3965;
+                                break;
+                            } while(false);
+                            _3987 = _3966;
+                            break;
+                        }
+                        uint _3969 = uint((_3220 * across) + _82);
+                        _3987 = cells._m0[_3969].w * min((cells._m0[_3969].w > 0.0) ? cells._m0[_3969].depth : cells._m0[uint(((_83 + 2) * across) + _82)].depth, mostDepth);
+                        break;
+                    } while(false);
+                    float _4238;
+                    do
+                    {
+                        bool _3993;
+                        if (_612)
+                        {
+                            _3993 = _82 >= across;
+                        }
+                        else
+                        {
+                            _3993 = true;
+                        }
+                        bool _3998;
+                        if (!_3993)
+                        {
+                            _3998 = _83 < (-1);
+                        }
+                        else
+                        {
+                            _3998 = true;
+                        }
+                        bool _4002;
+                        if (!_3998)
+                        {
+                            _4002 = _84;
+                        }
+                        else
+                        {
+                            _4002 = true;
+                        }
+                        if (_4002)
+                        {
+                            _4238 = 0.0;
+                            break;
+                        }
+                        if (_83 == (-1))
+                        {
+                            float _4108;
+                            do
+                            {
+                                float _4012 = dot(way, vec2(0.0, -1.0));
+                                bool _4020;
+                                if (isSea != 0)
+                                {
+                                    _4020 = abs(_4012) < 0.5;
+                                }
+                                else
+                                {
+                                    _4020 = true;
+                                }
+                                if (_4020)
+                                {
+                                    _4108 = 0.0;
+                                    break;
+                                }
+                                uint _4023 = uint(_3239);
+                                float _4077;
+                                if (_4012 < 0.0)
+                                {
+                                    float _4040 = dot((vec2(float(_82), -0.5) - vec2(0.5 * float(_3236))) * cell, way);
+                                    float _4042;
+                                    _4042 = 0.0;
+                                    for (int _4045 = 0; _4045 < 6; )
+                                    {
+                                        _4042 += (waves[_4045].x * cos((waves[_4045].y * _4040) - waves[_4045].z));
+                                        _4045++;
+                                        continue;
+                                    }
+                                    float _4067 = exp(-abs(bigWave.y * (_4040 - bigWave.z)));
+                                    float _4071 = (2.0 * _4067) / (1.0 + (_4067 * _4067));
+                                    _4077 = _4042 + ((bigWave.x * _4071) * _4071);
+                                }
+                                else
+                                {
+                                    _4077 = 0.0;
+                                }
+                                float _4079 = max(_4077 - bed._m0[_4023], 0.0);
+                                float _4085 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_4023], 0.0500000007450580596923828125, mostDepth));
+                                float _4094 = clamp(((_4077 * _4085) * _4012) + (_4085 * (cells._m0[_4023].depth - _4079)), -mostSpeed, mostSpeed);
+                                bool _4099;
+                                if (bed._m0[_4023] >= 0.0)
+                                {
+                                    _4099 = cells._m0[_4023].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _4099 = true;
+                                }
+                                float _4107;
+                                if (_4099)
+                                {
+                                    _4107 = _4094 * min((_4094 > 0.0) ? cells._m0[_4023].depth : _4079, mostDepth);
+                                }
+                                else
+                                {
+                                    _4107 = 0.0;
+                                }
+                                _4108 = _4107;
+                                break;
+                            } while(false);
+                            _4238 = -_4108;
+                            break;
+                        }
+                        if (_83 == _3236)
+                        {
+                            float _4218;
+                            do
+                            {
+                                bool _4125;
+                                if (isSea != 0)
+                                {
+                                    _4125 = abs(way.y) < 0.5;
+                                }
+                                else
+                                {
+                                    _4125 = true;
+                                }
+                                if (_4125)
+                                {
+                                    _4218 = 0.0;
+                                    break;
+                                }
+                                uint _4131 = uint((clamp(_83, 0, _3236) * across) + _3239);
+                                float _4187;
+                                if (way.y < 0.0)
+                                {
+                                    float _4150 = dot((vec2(float(_82), float(_83) + 0.5) - vec2(0.5 * float(_3236))) * cell, way);
+                                    float _4152;
+                                    _4152 = 0.0;
+                                    for (int _4155 = 0; _4155 < 6; )
+                                    {
+                                        _4152 += (waves[_4155].x * cos((waves[_4155].y * _4150) - waves[_4155].z));
+                                        _4155++;
+                                        continue;
+                                    }
+                                    float _4177 = exp(-abs(bigWave.y * (_4150 - bigWave.z)));
+                                    float _4181 = (2.0 * _4177) / (1.0 + (_4177 * _4177));
+                                    _4187 = _4152 + ((bigWave.x * _4181) * _4181);
+                                }
+                                else
+                                {
+                                    _4187 = 0.0;
+                                }
+                                float _4189 = max(_4187 - bed._m0[_4131], 0.0);
+                                float _4195 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_4131], 0.0500000007450580596923828125, mostDepth));
+                                float _4204 = clamp(((_4187 * _4195) * way.y) + (_4195 * (cells._m0[_4131].depth - _4189)), -mostSpeed, mostSpeed);
+                                bool _4209;
+                                if (bed._m0[_4131] >= 0.0)
+                                {
+                                    _4209 = cells._m0[_4131].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _4209 = true;
+                                }
+                                float _4217;
+                                if (_4209)
+                                {
+                                    _4217 = _4204 * min((_4204 > 0.0) ? cells._m0[_4131].depth : _4189, mostDepth);
+                                }
+                                else
+                                {
+                                    _4217 = 0.0;
+                                }
+                                _4218 = _4217;
+                                break;
+                            } while(false);
+                            _4238 = _4218;
+                            break;
+                        }
+                        uint _4221 = uint((_83 * across) + _82);
+                        _4238 = cells._m0[_4221].w * min((cells._m0[_4221].w > 0.0) ? cells._m0[_4221].depth : cells._m0[uint((_3220 * across) + _82)].depth, mostDepth);
+                        break;
+                    } while(false);
+                    float _4247 = ((max(_3490, 0.0) + max(-_3740, 0.0)) + max(_3987, 0.0)) + max(-_4238, 0.0);
+                    float _4249 = (cells._m0[_3241].depth * cell) / seconds;
+                    float _4255;
+                    if (_4247 > _4249)
+                    {
+                        _4255 = _4249 / _4247;
+                    }
+                    else
+                    {
+                        _4255 = 1.0;
+                    }
+                    _4256 = _4255;
+                }
+                else
+                {
+                    _4256 = 1.0;
+                }
+                _4257 = _4256;
+            }
+            float _5301;
+            if (_1129 < 0.0)
+            {
+                _5301 = _1155;
+            }
+            else
+            {
+                bool _4266;
+                if (_612)
+                {
+                    _4266 = _869 >= 0;
+                }
+                else
+                {
+                    _4266 = false;
+                }
+                bool _4270;
+                if (_4266)
+                {
+                    _4270 = _82 < across;
+                }
+                else
+                {
+                    _4270 = false;
+                }
+                bool _4274;
+                if (_4270)
+                {
+                    _4274 = _869 < across;
+                }
+                else
+                {
+                    _4274 = false;
+                }
+                float _5300;
+                if (_4274)
+                {
+                    bool _4289;
+                    int _4278 = across - 1;
+                    int _4280 = clamp(_869, 0, _4278) * across;
+                    int _4281 = clamp(_82, 0, _4278);
+                    uint _4283 = uint(_4280 + _4281);
+                    float _4532;
+                    do
+                    {
+                        _4289 = _869 >= 0;
+                        bool _4293;
+                        if (_4289)
+                        {
+                            _4293 = _869 >= across;
+                        }
+                        else
+                        {
+                            _4293 = true;
+                        }
+                        bool _4298;
+                        if (!_4293)
+                        {
+                            _4298 = _82 < (-1);
+                        }
+                        else
+                        {
+                            _4298 = true;
+                        }
+                        bool _4303;
+                        if (!_4298)
+                        {
+                            _4303 = _82 >= across;
+                        }
+                        else
+                        {
+                            _4303 = true;
+                        }
+                        if (_4303)
+                        {
+                            _4532 = 0.0;
+                            break;
+                        }
+                        if (_82 == (-1))
+                        {
+                            float _4409;
+                            do
+                            {
+                                float _4313 = dot(way, vec2(-1.0, 0.0));
+                                bool _4321;
+                                if (isSea != 0)
+                                {
+                                    _4321 = abs(_4313) < 0.5;
+                                }
+                                else
+                                {
+                                    _4321 = true;
+                                }
+                                if (_4321)
+                                {
+                                    _4409 = 0.0;
+                                    break;
+                                }
+                                uint _4324 = uint(_4280);
+                                float _4378;
+                                if (_4313 < 0.0)
+                                {
+                                    float _4341 = dot((vec2(-0.5, float(_869)) - vec2(0.5 * float(_4278))) * cell, way);
+                                    float _4343;
+                                    _4343 = 0.0;
+                                    for (int _4346 = 0; _4346 < 6; )
+                                    {
+                                        _4343 += (waves[_4346].x * cos((waves[_4346].y * _4341) - waves[_4346].z));
+                                        _4346++;
+                                        continue;
+                                    }
+                                    float _4368 = exp(-abs(bigWave.y * (_4341 - bigWave.z)));
+                                    float _4372 = (2.0 * _4368) / (1.0 + (_4368 * _4368));
+                                    _4378 = _4343 + ((bigWave.x * _4372) * _4372);
+                                }
+                                else
+                                {
+                                    _4378 = 0.0;
+                                }
+                                float _4380 = max(_4378 - bed._m0[_4324], 0.0);
+                                float _4386 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_4324], 0.0500000007450580596923828125, mostDepth));
+                                float _4395 = clamp(((_4378 * _4386) * _4313) + (_4386 * (cells._m0[_4324].depth - _4380)), -mostSpeed, mostSpeed);
+                                bool _4400;
+                                if (bed._m0[_4324] >= 0.0)
+                                {
+                                    _4400 = cells._m0[_4324].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _4400 = true;
+                                }
+                                float _4408;
+                                if (_4400)
+                                {
+                                    _4408 = _4395 * min((_4395 > 0.0) ? cells._m0[_4324].depth : _4380, mostDepth);
+                                }
+                                else
+                                {
+                                    _4408 = 0.0;
+                                }
+                                _4409 = _4408;
+                                break;
+                            } while(false);
+                            _4532 = -_4409;
+                            break;
+                        }
+                        if (_82 == _4278)
+                        {
+                            float _4513;
+                            do
+                            {
+                                bool _4426;
+                                if (isSea != 0)
+                                {
+                                    _4426 = abs(way.x) < 0.5;
+                                }
+                                else
+                                {
+                                    _4426 = true;
+                                }
+                                if (_4426)
+                                {
+                                    _4513 = 0.0;
+                                    break;
+                                }
+                                float _4482;
+                                if (way.x < 0.0)
+                                {
+                                    float _4445 = dot((vec2(float(_82) + 0.5, float(_869)) - vec2(0.5 * float(_4278))) * cell, way);
+                                    float _4447;
+                                    _4447 = 0.0;
+                                    for (int _4450 = 0; _4450 < 6; )
+                                    {
+                                        _4447 += (waves[_4450].x * cos((waves[_4450].y * _4445) - waves[_4450].z));
+                                        _4450++;
+                                        continue;
+                                    }
+                                    float _4472 = exp(-abs(bigWave.y * (_4445 - bigWave.z)));
+                                    float _4476 = (2.0 * _4472) / (1.0 + (_4472 * _4472));
+                                    _4482 = _4447 + ((bigWave.x * _4476) * _4476);
+                                }
+                                else
+                                {
+                                    _4482 = 0.0;
+                                }
+                                float _4484 = max(_4482 - bed._m0[_4283], 0.0);
+                                float _4490 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_4283], 0.0500000007450580596923828125, mostDepth));
+                                float _4499 = clamp(((_4482 * _4490) * way.x) + (_4490 * (cells._m0[_4283].depth - _4484)), -mostSpeed, mostSpeed);
+                                bool _4504;
+                                if (bed._m0[_4283] >= 0.0)
+                                {
+                                    _4504 = cells._m0[_4283].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _4504 = true;
+                                }
+                                float _4512;
+                                if (_4504)
+                                {
+                                    _4512 = _4499 * min((_4499 > 0.0) ? cells._m0[_4283].depth : _4484, mostDepth);
+                                }
+                                else
+                                {
+                                    _4512 = 0.0;
+                                }
+                                _4513 = _4512;
+                                break;
+                            } while(false);
+                            _4532 = _4513;
+                            break;
+                        }
+                        int _4515 = (_869 * across) + _82;
+                        uint _4516 = uint(_4515);
+                        _4532 = cells._m0[_4516].u * min((cells._m0[_4516].u > 0.0) ? cells._m0[_4516].depth : cells._m0[uint(_4515 + 1)].depth, mostDepth);
+                        break;
+                    } while(false);
+                    float _4782;
+                    do
+                    {
+                        bool _4538;
+                        if (_4289)
+                        {
+                            _4538 = _869 >= across;
+                        }
+                        else
+                        {
+                            _4538 = true;
+                        }
+                        bool _4543;
+                        if (!_4538)
+                        {
+                            _4543 = _354 < (-1);
+                        }
+                        else
+                        {
+                            _4543 = true;
+                        }
+                        bool _4548;
+                        if (!_4543)
+                        {
+                            _4548 = _354 >= across;
+                        }
+                        else
+                        {
+                            _4548 = true;
+                        }
+                        if (_4548)
+                        {
+                            _4782 = 0.0;
+                            break;
+                        }
+                        if (_354 == (-1))
+                        {
+                            float _4654;
+                            do
+                            {
+                                float _4558 = dot(way, vec2(-1.0, 0.0));
+                                bool _4566;
+                                if (isSea != 0)
+                                {
+                                    _4566 = abs(_4558) < 0.5;
+                                }
+                                else
+                                {
+                                    _4566 = true;
+                                }
+                                if (_4566)
+                                {
+                                    _4654 = 0.0;
+                                    break;
+                                }
+                                uint _4569 = uint(_4280);
+                                float _4623;
+                                if (_4558 < 0.0)
+                                {
+                                    float _4586 = dot((vec2(-0.5, float(_869)) - vec2(0.5 * float(_4278))) * cell, way);
+                                    float _4588;
+                                    _4588 = 0.0;
+                                    for (int _4591 = 0; _4591 < 6; )
+                                    {
+                                        _4588 += (waves[_4591].x * cos((waves[_4591].y * _4586) - waves[_4591].z));
+                                        _4591++;
+                                        continue;
+                                    }
+                                    float _4613 = exp(-abs(bigWave.y * (_4586 - bigWave.z)));
+                                    float _4617 = (2.0 * _4613) / (1.0 + (_4613 * _4613));
+                                    _4623 = _4588 + ((bigWave.x * _4617) * _4617);
+                                }
+                                else
+                                {
+                                    _4623 = 0.0;
+                                }
+                                float _4625 = max(_4623 - bed._m0[_4569], 0.0);
+                                float _4631 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_4569], 0.0500000007450580596923828125, mostDepth));
+                                float _4640 = clamp(((_4623 * _4631) * _4558) + (_4631 * (cells._m0[_4569].depth - _4625)), -mostSpeed, mostSpeed);
+                                bool _4645;
+                                if (bed._m0[_4569] >= 0.0)
+                                {
+                                    _4645 = cells._m0[_4569].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _4645 = true;
+                                }
+                                float _4653;
+                                if (_4645)
+                                {
+                                    _4653 = _4640 * min((_4640 > 0.0) ? cells._m0[_4569].depth : _4625, mostDepth);
+                                }
+                                else
+                                {
+                                    _4653 = 0.0;
+                                }
+                                _4654 = _4653;
+                                break;
+                            } while(false);
+                            _4782 = -_4654;
+                            break;
+                        }
+                        if (_354 == _4278)
+                        {
+                            float _4763;
+                            do
+                            {
+                                bool _4671;
+                                if (isSea != 0)
+                                {
+                                    _4671 = abs(way.x) < 0.5;
+                                }
+                                else
+                                {
+                                    _4671 = true;
+                                }
+                                if (_4671)
+                                {
+                                    _4763 = 0.0;
+                                    break;
+                                }
+                                uint _4676 = uint(_4280 + clamp(_354, 0, _4278));
+                                float _4732;
+                                if (way.x < 0.0)
+                                {
+                                    float _4695 = dot((vec2(float(_354) + 0.5, float(_869)) - vec2(0.5 * float(_4278))) * cell, way);
+                                    float _4697;
+                                    _4697 = 0.0;
+                                    for (int _4700 = 0; _4700 < 6; )
+                                    {
+                                        _4697 += (waves[_4700].x * cos((waves[_4700].y * _4695) - waves[_4700].z));
+                                        _4700++;
+                                        continue;
+                                    }
+                                    float _4722 = exp(-abs(bigWave.y * (_4695 - bigWave.z)));
+                                    float _4726 = (2.0 * _4722) / (1.0 + (_4722 * _4722));
+                                    _4732 = _4697 + ((bigWave.x * _4726) * _4726);
+                                }
+                                else
+                                {
+                                    _4732 = 0.0;
+                                }
+                                float _4734 = max(_4732 - bed._m0[_4676], 0.0);
+                                float _4740 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_4676], 0.0500000007450580596923828125, mostDepth));
+                                float _4749 = clamp(((_4732 * _4740) * way.x) + (_4740 * (cells._m0[_4676].depth - _4734)), -mostSpeed, mostSpeed);
+                                bool _4754;
+                                if (bed._m0[_4676] >= 0.0)
+                                {
+                                    _4754 = cells._m0[_4676].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _4754 = true;
+                                }
+                                float _4762;
+                                if (_4754)
+                                {
+                                    _4762 = _4749 * min((_4749 > 0.0) ? cells._m0[_4676].depth : _4734, mostDepth);
+                                }
+                                else
+                                {
+                                    _4762 = 0.0;
+                                }
+                                _4763 = _4762;
+                                break;
+                            } while(false);
+                            _4782 = _4763;
+                            break;
+                        }
+                        int _4765 = (_869 * across) + _354;
+                        uint _4766 = uint(_4765);
+                        _4782 = cells._m0[_4766].u * min((cells._m0[_4766].u > 0.0) ? cells._m0[_4766].depth : cells._m0[uint(_4765 + 1)].depth, mostDepth);
+                        break;
+                    } while(false);
+                    float _5028;
+                    do
+                    {
+                        bool _4788;
+                        if (_612)
+                        {
+                            _4788 = _82 >= across;
+                        }
+                        else
+                        {
+                            _4788 = true;
+                        }
+                        bool _4793;
+                        if (!_4788)
+                        {
+                            _4793 = _869 < (-1);
+                        }
+                        else
+                        {
+                            _4793 = true;
+                        }
+                        bool _4798;
+                        if (!_4793)
+                        {
+                            _4798 = _869 >= across;
+                        }
+                        else
+                        {
+                            _4798 = true;
+                        }
+                        if (_4798)
+                        {
+                            _5028 = 0.0;
+                            break;
+                        }
+                        if (_869 == (-1))
+                        {
+                            float _4904;
+                            do
+                            {
+                                float _4808 = dot(way, vec2(0.0, -1.0));
+                                bool _4816;
+                                if (isSea != 0)
+                                {
+                                    _4816 = abs(_4808) < 0.5;
+                                }
+                                else
+                                {
+                                    _4816 = true;
+                                }
+                                if (_4816)
+                                {
+                                    _4904 = 0.0;
+                                    break;
+                                }
+                                uint _4819 = uint(_4281);
+                                float _4873;
+                                if (_4808 < 0.0)
+                                {
+                                    float _4836 = dot((vec2(float(_82), -0.5) - vec2(0.5 * float(_4278))) * cell, way);
+                                    float _4838;
+                                    _4838 = 0.0;
+                                    for (int _4841 = 0; _4841 < 6; )
+                                    {
+                                        _4838 += (waves[_4841].x * cos((waves[_4841].y * _4836) - waves[_4841].z));
+                                        _4841++;
+                                        continue;
+                                    }
+                                    float _4863 = exp(-abs(bigWave.y * (_4836 - bigWave.z)));
+                                    float _4867 = (2.0 * _4863) / (1.0 + (_4863 * _4863));
+                                    _4873 = _4838 + ((bigWave.x * _4867) * _4867);
+                                }
+                                else
+                                {
+                                    _4873 = 0.0;
+                                }
+                                float _4875 = max(_4873 - bed._m0[_4819], 0.0);
+                                float _4881 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_4819], 0.0500000007450580596923828125, mostDepth));
+                                float _4890 = clamp(((_4873 * _4881) * _4808) + (_4881 * (cells._m0[_4819].depth - _4875)), -mostSpeed, mostSpeed);
+                                bool _4895;
+                                if (bed._m0[_4819] >= 0.0)
+                                {
+                                    _4895 = cells._m0[_4819].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _4895 = true;
+                                }
+                                float _4903;
+                                if (_4895)
+                                {
+                                    _4903 = _4890 * min((_4890 > 0.0) ? cells._m0[_4819].depth : _4875, mostDepth);
+                                }
+                                else
+                                {
+                                    _4903 = 0.0;
+                                }
+                                _4904 = _4903;
+                                break;
+                            } while(false);
+                            _5028 = -_4904;
+                            break;
+                        }
+                        if (_869 == _4278)
+                        {
+                            float _5008;
+                            do
+                            {
+                                bool _4921;
+                                if (isSea != 0)
+                                {
+                                    _4921 = abs(way.y) < 0.5;
+                                }
+                                else
+                                {
+                                    _4921 = true;
+                                }
+                                if (_4921)
+                                {
+                                    _5008 = 0.0;
+                                    break;
+                                }
+                                float _4977;
+                                if (way.y < 0.0)
+                                {
+                                    float _4940 = dot((vec2(float(_82), float(_869) + 0.5) - vec2(0.5 * float(_4278))) * cell, way);
+                                    float _4942;
+                                    _4942 = 0.0;
+                                    for (int _4945 = 0; _4945 < 6; )
+                                    {
+                                        _4942 += (waves[_4945].x * cos((waves[_4945].y * _4940) - waves[_4945].z));
+                                        _4945++;
+                                        continue;
+                                    }
+                                    float _4967 = exp(-abs(bigWave.y * (_4940 - bigWave.z)));
+                                    float _4971 = (2.0 * _4967) / (1.0 + (_4967 * _4967));
+                                    _4977 = _4942 + ((bigWave.x * _4971) * _4971);
+                                }
+                                else
+                                {
+                                    _4977 = 0.0;
+                                }
+                                float _4979 = max(_4977 - bed._m0[_4283], 0.0);
+                                float _4985 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_4283], 0.0500000007450580596923828125, mostDepth));
+                                float _4994 = clamp(((_4977 * _4985) * way.y) + (_4985 * (cells._m0[_4283].depth - _4979)), -mostSpeed, mostSpeed);
+                                bool _4999;
+                                if (bed._m0[_4283] >= 0.0)
+                                {
+                                    _4999 = cells._m0[_4283].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _4999 = true;
+                                }
+                                float _5007;
+                                if (_4999)
+                                {
+                                    _5007 = _4994 * min((_4994 > 0.0) ? cells._m0[_4283].depth : _4979, mostDepth);
+                                }
+                                else
+                                {
+                                    _5007 = 0.0;
+                                }
+                                _5008 = _5007;
+                                break;
+                            } while(false);
+                            _5028 = _5008;
+                            break;
+                        }
+                        uint _5011 = uint((_869 * across) + _82);
+                        _5028 = cells._m0[_5011].w * min((cells._m0[_5011].w > 0.0) ? cells._m0[_5011].depth : cells._m0[uint((_83 * across) + _82)].depth, mostDepth);
+                        break;
+                    } while(false);
+                    int _5029 = _83 - 2;
+                    float _5282;
+                    do
+                    {
+                        bool _5035;
+                        if (_612)
+                        {
+                            _5035 = _82 >= across;
+                        }
+                        else
+                        {
+                            _5035 = true;
+                        }
+                        bool _5040;
+                        if (!_5035)
+                        {
+                            _5040 = _5029 < (-1);
+                        }
+                        else
+                        {
+                            _5040 = true;
+                        }
+                        bool _5045;
+                        if (!_5040)
+                        {
+                            _5045 = _5029 >= across;
+                        }
+                        else
+                        {
+                            _5045 = true;
+                        }
+                        if (_5045)
+                        {
+                            _5282 = 0.0;
+                            break;
+                        }
+                        if (_5029 == (-1))
+                        {
+                            float _5151;
+                            do
+                            {
+                                float _5055 = dot(way, vec2(0.0, -1.0));
+                                bool _5063;
+                                if (isSea != 0)
+                                {
+                                    _5063 = abs(_5055) < 0.5;
+                                }
+                                else
+                                {
+                                    _5063 = true;
+                                }
+                                if (_5063)
+                                {
+                                    _5151 = 0.0;
+                                    break;
+                                }
+                                uint _5066 = uint(_4281);
+                                float _5120;
+                                if (_5055 < 0.0)
+                                {
+                                    float _5083 = dot((vec2(float(_82), -0.5) - vec2(0.5 * float(_4278))) * cell, way);
+                                    float _5085;
+                                    _5085 = 0.0;
+                                    for (int _5088 = 0; _5088 < 6; )
+                                    {
+                                        _5085 += (waves[_5088].x * cos((waves[_5088].y * _5083) - waves[_5088].z));
+                                        _5088++;
+                                        continue;
+                                    }
+                                    float _5110 = exp(-abs(bigWave.y * (_5083 - bigWave.z)));
+                                    float _5114 = (2.0 * _5110) / (1.0 + (_5110 * _5110));
+                                    _5120 = _5085 + ((bigWave.x * _5114) * _5114);
+                                }
+                                else
+                                {
+                                    _5120 = 0.0;
+                                }
+                                float _5122 = max(_5120 - bed._m0[_5066], 0.0);
+                                float _5128 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_5066], 0.0500000007450580596923828125, mostDepth));
+                                float _5137 = clamp(((_5120 * _5128) * _5055) + (_5128 * (cells._m0[_5066].depth - _5122)), -mostSpeed, mostSpeed);
+                                bool _5142;
+                                if (bed._m0[_5066] >= 0.0)
+                                {
+                                    _5142 = cells._m0[_5066].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _5142 = true;
+                                }
+                                float _5150;
+                                if (_5142)
+                                {
+                                    _5150 = _5137 * min((_5137 > 0.0) ? cells._m0[_5066].depth : _5122, mostDepth);
+                                }
+                                else
+                                {
+                                    _5150 = 0.0;
+                                }
+                                _5151 = _5150;
+                                break;
+                            } while(false);
+                            _5282 = -_5151;
+                            break;
+                        }
+                        if (_5029 == _4278)
+                        {
+                            float _5261;
+                            do
+                            {
+                                bool _5168;
+                                if (isSea != 0)
+                                {
+                                    _5168 = abs(way.y) < 0.5;
+                                }
+                                else
+                                {
+                                    _5168 = true;
+                                }
+                                if (_5168)
+                                {
+                                    _5261 = 0.0;
+                                    break;
+                                }
+                                uint _5174 = uint((clamp(_5029, 0, _4278) * across) + _4281);
+                                float _5230;
+                                if (way.y < 0.0)
+                                {
+                                    float _5193 = dot((vec2(float(_82), float(_5029) + 0.5) - vec2(0.5 * float(_4278))) * cell, way);
+                                    float _5195;
+                                    _5195 = 0.0;
+                                    for (int _5198 = 0; _5198 < 6; )
+                                    {
+                                        _5195 += (waves[_5198].x * cos((waves[_5198].y * _5193) - waves[_5198].z));
+                                        _5198++;
+                                        continue;
+                                    }
+                                    float _5220 = exp(-abs(bigWave.y * (_5193 - bigWave.z)));
+                                    float _5224 = (2.0 * _5220) / (1.0 + (_5220 * _5220));
+                                    _5230 = _5195 + ((bigWave.x * _5224) * _5224);
+                                }
+                                else
+                                {
+                                    _5230 = 0.0;
+                                }
+                                float _5232 = max(_5230 - bed._m0[_5174], 0.0);
+                                float _5238 = sqrt(9.81000041961669921875 / clamp(-bed._m0[_5174], 0.0500000007450580596923828125, mostDepth));
+                                float _5247 = clamp(((_5230 * _5238) * way.y) + (_5238 * (cells._m0[_5174].depth - _5232)), -mostSpeed, mostSpeed);
+                                bool _5252;
+                                if (bed._m0[_5174] >= 0.0)
+                                {
+                                    _5252 = cells._m0[_5174].depth > 0.0;
+                                }
+                                else
+                                {
+                                    _5252 = true;
+                                }
+                                float _5260;
+                                if (_5252)
+                                {
+                                    _5260 = _5247 * min((_5247 > 0.0) ? cells._m0[_5174].depth : _5232, mostDepth);
+                                }
+                                else
+                                {
+                                    _5260 = 0.0;
+                                }
+                                _5261 = _5260;
+                                break;
+                            } while(false);
+                            _5282 = _5261;
+                            break;
+                        }
+                        uint _5264 = uint((_5029 * across) + _82);
+                        _5282 = cells._m0[_5264].w * min((cells._m0[_5264].w > 0.0) ? cells._m0[_5264].depth : cells._m0[uint(((_83 + (-1)) * across) + _82)].depth, mostDepth);
+                        break;
+                    } while(false);
+                    float _5291 = ((max(_4532, 0.0) + max(-_4782, 0.0)) + max(_5028, 0.0)) + max(-_5282, 0.0);
+                    float _5293 = (cells._m0[_4283].depth * cell) / seconds;
+                    float _5299;
+                    if (_5291 > _5293)
+                    {
+                        _5299 = _5293 / _5291;
+                    }
+                    else
+                    {
+                        _5299 = 1.0;
+                    }
+                    _5300 = _5299;
+                }
+                else
+                {
+                    _5300 = 1.0;
+                }
+                _5301 = _5300;
+            }
+            _5310 = max(cells._m0[gl_GlobalInvocationID.x].depth - ((seconds / cell) * ((((_353 * _2184) - (_609 * _3214)) + (_868 * _4257)) - (_1129 * _5301))), 0.0);
+        }
+        else
+        {
+            _5310 = cells._m0[gl_GlobalInvocationID.x].depth;
+        }
+        vec2 _5321 = (vec2(float(_82), float(_83)) - vec2(0.5 * float(across - 1))) * cell;
+        float _5323;
+        _5323 = _5310;
+        for (int _5326 = 0; _5326 < pourCount; )
+        {
+            vec2 _5339 = (_5321 - pours[_5326].xy) / vec2(pours[_5326].z);
+            float _5342 = clamp(1.0 - dot(_5339, _5339), 0.0, 1.0);
+            _5323 = max(_5323 + ((pours[_5326].w * _5342) * _5342), 0.0);
+            _5326++;
+            continue;
+        }
+        bool _5356;
+        if (drinks <= 0.0)
+        {
+            _5356 = rises > 0.0;
+        }
+        else
+        {
+            _5356 = true;
+        }
+        float _5391;
+        if (_5356)
+        {
+            float _5390;
+            do
+            {
+                if (bed._m0[gl_GlobalInvocationID.x] < 0.0)
+                {
+                    float _5370 = (-bed._m0[gl_GlobalInvocationID.x]) - _5323;
+                    float _5382;
+                    if (_5370 > 0.0)
+                    {
+                        _5382 = _5323 + min(rises * seconds, _5370);
+                    }
+                    else
+                    {
+                        _5382 = _5323;
+                    }
+                    _5390 = _5382;
+                    break;
+                }
+                _5390 = max(_5323 - ((drinks * mix(1.0, 0.0500000007450580596923828125, wet._m0[gl_GlobalInvocationID.x].x)) * seconds), 0.0);
+                break;
+            } while(false);
+            _5391 = _5390;
+        }
+        else
+        {
+            _5391 = _5323;
+        }
+        next._m0[gl_GlobalInvocationID.x] = WaterCell(_5391, cells._m0[gl_GlobalInvocationID.x].u, cells._m0[gl_GlobalInvocationID.x].w, cells._m0[gl_GlobalInvocationID.x].foam);
+        break;
+    } while(false);
+}

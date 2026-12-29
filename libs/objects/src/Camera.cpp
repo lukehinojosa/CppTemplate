@@ -5,10 +5,12 @@
 
 #include <core/Assert.h>
 #include <engine/ColorTable.h>
+#include <engine/ScreenEffects.h>
 #include <engine/Tools.h>
 
 #include "objects/CameraShader.h"
 #include "objects/Sky.h"
+#include "objects/Water.h"
 #include "objects/World.h"
 
 namespace objects
@@ -80,6 +82,7 @@ namespace objects
         values("colorFringesAmount", fringes, { .least = 0.0, .most = 1.0, .heading = LENS, .isUsed = hasFringes });
         values("bend", hasBend, { .help = "Bulges like a fisheye, or is pinched. Also called lens distortion.", .heading = LENS });
         values("bendAmount", bend, { .help = "Below 0 it's pinched", .least = -1.0, .most = 1.0, .heading = LENS, .isUsed = hasBend });
+        values("waterOnLens", hasWaterOnLens, { .help = "Water runs down the lens as it comes out of a Water, and leaves drops that dry", .heading = LENS, .isUsed = !isFlat });
         CORE_ASSERT(values.holds("bend"));
     }
 
@@ -163,6 +166,29 @@ namespace objects
         getObject().setWorldPlace(camera.position, engine::fromAxisAngle(ahead, roll) * facing);
     }
 
+    void Camera::onStart()
+    {
+        mIsUnder = false;
+        mSinceWater = -1.0f;
+        CORE_ASSERT(!isWet());
+    }
+
+    void Camera::onUpdate(float dt)
+    {
+        const bool isUnder = !isFlat && Water::findOver(getWorld(), getObject().getWorldPosition()) != nullptr;
+        CORE_ASSERT(dt >= 0.0f);
+        mSinceWater = mSinceWater >= 0.0f && mSinceWater < engine::ScreenEffects::WATER_DRIES ? mSinceWater + dt : -1.0f;
+        mSinceWater = mIsUnder && !isUnder ? 0.0f : mSinceWater;
+        mIsUnder = isUnder;
+        CORE_ASSERT(std::isfinite(mSinceWater));
+    }
+
+    bool Camera::isWet() const
+    {
+        CORE_ASSERT(std::isfinite(mSinceWater));
+        return hasWaterOnLens && !isFlat && !mIsUnder && mSinceWater >= 0.0f && mSinceWater < engine::ScreenEffects::WATER_DRIES;
+    }
+
     bool Camera::needsDistances() const
     {
         const auto isShader = [](const std::unique_ptr<Component>& pEach) { return pEach->getType() == CameraShader::TYPE && pEach->isInUse(); };
@@ -180,7 +206,7 @@ namespace objects
         };
         const std::span<const std::unique_ptr<Component>> all = getObject().getComponents();
         CORE_ASSERT(!all.empty());
-        return hasGrain || (hasAutoExposure && !isFlat) || std::any_of(all.begin(), all.end(), isMovingShader);
+        return hasGrain || isWet() || (hasAutoExposure && !isFlat) || std::any_of(all.begin(), all.end(), isMovingShader);
     }
 
     const engine::TextureHandle& Camera::getColorTable()
@@ -239,6 +265,7 @@ namespace objects
         look.pixelSize = hasPixels ? pixelSize : 0.0f;
         look.colorSteps = hasFewColors ? colorSteps : 0;
         look.pDistances = pDistances;
+        look.sinceWater = isWet() ? mSinceWater : -1.0f;
         for (const std::unique_ptr<Component>& pEach : object.getComponents())
         {
             CameraShader* pShader = pEach->isInUse() ? pEach->as<CameraShader>() : nullptr;

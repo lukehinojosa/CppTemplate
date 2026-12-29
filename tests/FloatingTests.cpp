@@ -7,6 +7,7 @@
 #include <utility>
 
 #include <core/Assert.h>
+#include <core/Snapshot.h>
 #include <engine/Conversions.h>
 #include <engine/Floating.h>
 #include <objects/Body.h>
@@ -37,6 +38,8 @@ namespace
         std::string heard;
         int strokes = 0;
         int steps = 0;
+        int unders = 0;
+        float under = 0.0f; // Seconds
         float speed = 0.0f;
 
         void connect(objects::Events& events) override
@@ -47,6 +50,8 @@ namespace
                                                  speed = entered.speed;
                                              });
             events.on<objects::LeftWater>([this](const objects::LeftWater& /*left*/, const GameObject* /*pFrom*/) { heard += "out "; });
+            events.on<objects::WentUnder>([this](const objects::WentUnder& /*went*/, const GameObject* /*pFrom*/) { unders++; });
+            events.on<objects::CameUp>([this](const objects::CameUp& came, const GameObject* /*pFrom*/) { under = came.seconds; });
             events.on<objects::Reached>([this](const objects::Reached& reached, const GameObject* /*pFrom*/)
             {
                 strokes += reached.mark == "stroke" ? 1 : 0;
@@ -285,6 +290,97 @@ TEST_CASE("a swimmer keeps their head over the water, dips under when they fall 
     pool.run(6.0f);
     CHECK(person.getWorldPosition().y < -4.0f);
     CHECK_FALSE(character.isSwimming());
+}
+
+TEST_CASE("a swimmer dives, stays down and comes back up")
+{
+    Pool pool;
+    pool.floor(-8.0f);
+    GameObject& person = pool.world.add("Person");
+    person.setPosition({ 0.0f, -1.3f, 0.0f });
+    Character& character = person.add<Character>();
+    Walker& walker = person.add<Walker>();
+    walker.isListening = false;
+    pool.run(2.0f);
+    CHECK(walker.getDoing() == "swim");
+    CHECK(pool.pHeard->unders == 0);
+    walker.dive(-1.0f);
+    pool.run(2.0f);
+    CHECK(character.isUnder());
+    CHECK(character.isSwimming());
+    CHECK(walker.getDoing() == "dive");
+    CHECK(pool.pHeard->unders == 1);
+    const float deep = person.getWorldPosition().y;
+    CHECK(deep < -3.0f);
+    CHECK(deep > -5.0f);
+    walker.dive(0.0f);
+    pool.run(3.0f);
+    CHECK(person.getWorldPosition().y > deep - 0.3f); // They glide a little, and drift up slowly
+    CHECK(person.getWorldPosition().y < deep + 0.5f);
+    walker.dive(-1.0f);
+    pool.run(6.0f);
+    CHECK(person.getWorldPosition().y == doctest::Approx(-8.0f).epsilon(0.01)); // On the bottom
+    CHECK(walker.getDoing() == "dive");
+    walker.dive(1.0f);
+    pool.run(8.0f);
+    CHECK_FALSE(character.isUnder());
+    CHECK(walker.getDoing() == "swim");
+    CHECK(pool.pHeard->unders == 1);
+    CHECK(pool.pHeard->under > 10.0f);
+    walker.dive(0.0f);
+    pool.run(3.0f);
+    const float head = person.getWorldPosition().y + character.getHeight();
+    CHECK(head > 0.3f);
+    CHECK(head < 0.5f);
+}
+
+TEST_CASE("a diver that's left alone drifts back up, and swims along as deep as they are")
+{
+    Pool pool;
+    GameObject& person = pool.world.add("Person");
+    person.setPosition({ 0.0f, -1.3f, 0.0f });
+    Character& character = person.add<Character>();
+    pool.run(1.0f);
+    character.swim(-3.0f);
+    pool.run(1.0f);
+    character.swim(0.0f);
+    character.walk({ 3.0f, 0.0f, 0.0f });
+    const float deep = person.getWorldPosition().y;
+    pool.run(3.0f);
+    CHECK(character.isUnder());
+    CHECK(std::abs(person.getWorldPosition().y - deep) < 0.6f);
+    CHECK(character.getVelocity().x == doctest::Approx(1.35f).epsilon(0.05));
+    character.walk({});
+    pool.run(20.0f);
+    CHECK_FALSE(character.isUnder());
+    CHECK(character.isSwimming());
+    character.swims = false;
+    character.onChanged();
+    character.swim(3.0f);
+    pool.run(6.0f);
+    CHECK(person.getWorldPosition().y < -4.0f); // Those who don't swim can't go up either
+}
+
+TEST_CASE("diving is put back as it was")
+{
+    Pool pool;
+    GameObject& person = pool.world.add("Person");
+    person.setPosition({ 0.0f, -1.3f, 0.0f });
+    Character& character = person.add<Character>();
+    pool.run(1.0f);
+    character.swim(-3.0f);
+    pool.run(1.0f);
+    core::Snapshot kept;
+    character.onKeep(kept);
+    const float deep = person.getWorldPosition().y;
+    character.swim(3.0f);
+    pool.run(4.0f);
+    CHECK_FALSE(character.isUnder());
+    core::Snapshot back(kept.getFilled());
+    character.onKeep(back);
+    CHECK(back.isDone());
+    person.setWorldPosition({ 0.0f, deep, 0.0f });
+    CHECK(character.isUnder());
 }
 
 TEST_CASE("someone walks into the water, wades, swims and gets out again")

@@ -80,6 +80,7 @@ namespace engine
         int colorSteps = 0; // Leaves this many shades each of red, green and blue, mixed in a pattern, or 0 for all of them
         DrawnLines lines = {};
         Focus focus = {};
+        float sinceWater = -1.0f; // Seconds since the lens came out of water, which runs down it and dries, or below 0 for none
         const Nooks* pDistances = nullptr; // From Lighting::getNooks(), with Nooks::isFine on so that edges are sharp
         std::vector<ScreenShader*> shaders{}; // The game's own, one after another over all of that
     };

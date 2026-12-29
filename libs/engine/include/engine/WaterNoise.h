@@ -22,6 +22,23 @@ namespace engine
     // How loud the sea is far out for its waves' usual height, how high it is right now and the wind, all in metres and seconds
     float findSeaLoudness(float waveHeight, float swell, float wind);
 
+    // The low hum there is under water, all around the ears
+    class DeepNoise
+    {
+    public:
+        void start(SoundField& field);
+        void stop();
+        [[nodiscard]] bool isStarted() const { return mpField != nullptr; }
+        // Once a frame. It's as loud as the ears are under, by the field.
+        void update(float loudness);
+
+    private:
+        SoundField* mpField = nullptr;
+        std::shared_ptr<NoiseMaker> mpMaker;
+        std::shared_ptr<LiveSamples> mpLive;
+        SoundHandle mHandle;
+    };
+
     // The noise of waves that break and of foam that fizzes, from wherever they are around the ears
     class WaterNoise
     {

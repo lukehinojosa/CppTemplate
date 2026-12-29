@@ -163,6 +163,54 @@ TEST_CASE("surf reaches the ears as loud as it is, from its side, and falls sile
     CHECK(core::getNumFailedAsserts() == 0);
 }
 
+TEST_CASE("under water the world is dull and quiet, with a low sound of its own")
+{
+    constexpr int RATE = 48000;
+    constexpr int FRAMES = RATE / 60;
+    core::resetFailedAsserts();
+    SoundField field;
+    field.prepare(RATE);
+    field.setTracing(engine::EchoTracing::NONE);
+    engine::DeepNoise deep;
+    deep.start(field);
+    std::vector<float> both((std::size_t)FRAMES * 2);
+    const auto run = [&field, &deep, &both](int frames)
+    {
+        double sum = 0.0;
+        for (int i = 0; i < frames; i++)
+        {
+            deep.update(1.0f);
+            field.update(1.0f / 60.0f);
+            field.mix(both.data(), FRAMES, RATE);
+            for (const float value : both)
+            {
+                sum += (double)value * (double)value;
+            }
+        }
+        return std::sqrt(sum / (double)((std::size_t)frames * both.size()));
+    };
+    CHECK(run(60) < 1e-5);
+    CHECK(field.getThrough() == doctest::Approx(1.0f));
+    field.setUnder(true);
+    CHECK(run(3) < 0.02); // It eases in
+    CHECK(field.getUnder() > 0.1f);
+    CHECK(field.getUnder() < 0.9f);
+    run(60);
+    CHECK(field.getUnder() == doctest::Approx(1.0f));
+    CHECK(field.getThrough() < 0.6f);
+    const double bed = run(120);
+    CAPTURE(bed);
+    CHECK(bed > 0.002);
+    CHECK(bed < 0.1);
+    field.setUnder(false);
+    run(120);
+    CHECK(run(30) < bed * 0.05);
+    CHECK(field.getThrough() == doctest::Approx(1.0f));
+    deep.stop();
+    CHECK_FALSE(deep.isStarted());
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
 TEST_CASE("the sea far out is heard with its waves, and more of it in a wind that whitens it")
 {
     core::resetFailedAsserts();

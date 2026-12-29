@@ -37,6 +37,8 @@ namespace objects
         events.tells<Knocked>("When they run into something solid, or it into them");
         events.tells<EnteredWater>("When they go into water");
         events.tells<LeftWater>("When they're out of that again");
+        events.tells<WentUnder>("When their head goes under water");
+        events.tells<CameUp>("When it's out again, with how long that was");
     }
 
     void Character::onStart()
@@ -94,7 +96,7 @@ namespace objects
             mpCharacter->setState(state, getWorld().findCollider(ground));
             CORE_ASSERT(mIsIn == isIn);
         }
-        snapshot(mWanted, mShift, mLast, mNext, mShown, mFallSpeed, mPush, mPushedFor, mIsSwimming);
+        snapshot(mWanted, mShift, mLast, mNext, mShown, mFallSpeed, mPush, mPushedFor, mIsSwimming, mUp, mIsUnder, mUnderFor);
         keepWater(snapshot);
         CORE_ASSERT(std::isfinite(mShown.x + mShown.y + mShown.z));
     }
@@ -153,7 +155,8 @@ namespace objects
         {
             mpCharacter->forgetGround(); // It may have been taken away since
         }
-        findSwimming();
+        findSwimming(dt);
+        mpCharacter->swim((real)mUp);
         mpCharacter->move(getWorld().getPhysics(), toCyclone(mPushedFor > 0.0f ? mPush : mWanted), (real)dt);
         mPushedFor = std::max(mPushedFor - dt, 0.0f);
         makeShift();
@@ -172,7 +175,7 @@ namespace objects
         }
     }
 
-    void Character::findSwimming()
+    void Character::findSwimming(float dt)
     {
         constexpr float SWIMS_FROM = 0.72f; // Of their height
         constexpr float WALKS_FROM = 0.62f;
@@ -181,7 +184,27 @@ namespace objects
         const float share = getWaterOverFeet() / getHeight();
         mIsSwimming = swims && share > (mIsSwimming ? WALKS_FROM : SWIMS_FROM);
         noteWater(std::min(share, 1.0f), length(getVelocity()));
+        noteUnder(share, dt);
         CORE_ASSERT(share >= 0.0f);
+    }
+
+    void Character::noteUnder(float share, float dt)
+    {
+        constexpr float GOES_UNDER = 1.0f; // Of their height
+        constexpr float COMES_UP = 0.9f; // About where their eyes are
+        CORE_ASSERT(share >= 0.0f && dt > 0.0f);
+        const bool wasUnder = std::exchange(mIsUnder, share >= (mIsUnder ? COMES_UP : GOES_UNDER));
+        mUnderFor = mIsUnder && wasUnder ? mUnderFor + dt : mUnderFor;
+        if (mIsUnder && !wasUnder)
+        {
+            mUnderFor = 0.0f;
+            tell(WentUnder{});
+        }
+        else if (wasUnder && !mIsUnder)
+        {
+            tell(CameUp{ .seconds = mUnderFor });
+        }
+        CORE_ASSERT(mUnderFor >= 0.0f);
     }
 
     float Character::getWaterOverFeet() const

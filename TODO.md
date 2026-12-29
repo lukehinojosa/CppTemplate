@@ -4,7 +4,7 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 ## Next
 
-Being under water: what's seen there and from there, diving, and coming up out of it.
+Handfuls of loose sand to take, drop and throw. Then how fast sand and water are, and how they look on phones, in browsers and in headsets.
 
 ## Left for later
 
@@ -21,9 +21,13 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 - [ ] Holes in the ground, such as for a cave
 - [ ] Moving sand can't hang over or be tunnelled through, and someone standing in it doesn't sink in
 - [ ] How moving sand and water look has not been tried in a headset or on a phone
-- [ ] Nobody has listened to surf, splashes, steps in water and a scene's wind yet: they were only measured
+- [ ] Nobody has listened to surf, splashes, steps in water, being under water and a scene's wind yet: they were only measured
 - [ ] A scene's wind is only heard in the ears. Trees, reeds, wires and gaps can sound in it from code, with `WindNoise`, but not yet from a component.
 - [ ] Wind doesn't push things that float
+- [ ] Running out of breath under water: a game can do it with `WentUnder` and `CameUp`, but there's nothing ready-made
+- [ ] Glass, smoke and other see-through things under water aren't hazed by it, as they're drawn after the haze
+- [ ] At low quality the lens is either above water or under it, with no line across it
+- [ ] Diving has not been tried in a headset, with a gamepad or on a touch screen
 - [ ] Things that are empty inside, such as a boat, float by their outside only: water can't get in and fill them
 - [ ] A dozen boulders in one heap in the sand take 6 to 12 ms a step until they rest, and up to 23 ms as they land
 - [ ] Surfaces with pictures of your own. Only their colours can be changed.

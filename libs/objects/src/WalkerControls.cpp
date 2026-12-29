@@ -55,6 +55,10 @@ namespace objects
             {
                 bindings.bind("run", { Key::LEFT_SHIFT }, { engine::PadButton::LEFT_STICK });
             }
+            if (isMissing("dive"))
+            {
+                bindings.bind("dive", { Key::LEFT_CONTROL, Key::C }, { engine::PadButton::FACE_RIGHT });
+            }
             CORE_ASSERT(bindings.getActions().size() >= actions.size());
         }
     }
@@ -109,6 +113,7 @@ namespace objects
         bindUsual(bindings);
         mTouch.update();
         bindings.setHeld("jump", mTouch.isDown(mJumpButton));
+        mDiveButton >= 0 ? bindings.setHeld("dive", mTouch.isDown(mDiveButton)) : void();
         mUseButton >= 0 ? bindings.setHeld("use", mTouch.isDown(mUseButton)) : void();
         if (canLook)
         {
@@ -124,7 +129,23 @@ namespace objects
         }
         mPlayerRuns = bindings.isDown(*services.pInput, "run") || length(mTouch.getStick()) > FULL_PUSH;
         mWantsJump = mWantsJump || bindings.isPressed(*services.pInput, "jump");
+        mPlayerUp = (bindings.isDown(*services.pInput, "jump") ? 1.0f : 0.0f) - (bindings.isDown(*services.pInput, "dive") ? 1.0f : 0.0f);
         CORE_ASSERT(std::isfinite(mPlayerWay.x + mPlayerWay.y));
+    }
+
+    float Walker::findUp(const Character& character) const
+    {
+        const float asked = mUp + mPlayerUp;
+        const bool isLooking = view == View::BEHIND || view == View::EYES || isInHeadset();
+        CORE_ASSERT(std::isfinite(asked));
+        if (!character.isUnder() || !isLooking) // At the top they'd dive each time they look down
+        {
+            return std::clamp(asked, -1.0f, 1.0f);
+        }
+        const float ahead = std::clamp(-mPlayerWay.y, -1.0f, 1.0f);
+        const float looks = isInHeadset() ? rotate({ 0.0f, 0.0f, -1.0f }, getWorld().getServices().pHeadset->getHead().orientation).y : mFollow.getForward().y;
+        CORE_ASSERT(std::abs(looks) < 1.01f);
+        return std::clamp(asked + ahead * looks, -1.0f, 1.0f);
     }
 
     void Walker::moveCamera(float dt)
@@ -144,7 +165,7 @@ namespace objects
         {
             constexpr float JUMP_ROOM = 2.5f; // Metres that they can go up before the camera does
             GameObject& seen = pCamera->getObject();
-            const bool isJumping = character.seenFrom != SeenFrom::ABOVE && !character.isOnGround() && !isSnapping;
+            const bool isJumping = character.seenFrom != SeenFrom::ABOVE && !character.isOnGround() && !character.isUnder() && !isSnapping;
             mLevel = isJumping ? std::clamp(mLevel, feet.y - JUMP_ROOM, feet.y) : feet.y;
             const float share = isSnapping ? 1.0f : 1.0f - std::exp(-CATCHES_UP * dt);
             seen.setWorldPosition(lerp(seen.getWorldPosition(), Vector3{ feet.x, mLevel, feet.z } + mOffset, share));
@@ -161,6 +182,8 @@ namespace objects
             mWasInHeadset = false;
             mFollow.distance = view == View::EYES ? 0.0f : distance * size;
             mFollow.shoulder = 0.4f * size;
+            // Steps are smoothed, but in the air and in water their eyes would come loose from their head
+            mFollow.smoothing = view == View::EYES && !character.isOnGround() ? std::max(mFollow.smoothing - dt * 0.5f, 0.0f) : engine::FollowCamera().smoothing;
             mFollow.update(camera, feet + UP * (character.getHeight() * EYES), dt, getWorld().getPhysics(), { .pIgnore = character.getRigidBody() });
         }
         pCamera->follow(camera);

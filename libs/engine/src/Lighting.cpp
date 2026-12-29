@@ -1171,6 +1171,7 @@ namespace engine
         CORE_ASSERT(!mIsCasting);
         setSlots(shader);
         uploadAll(shader, view);
+        uploadLights(shader, view.position, ShadowsFrom::MAPS); // As there are no rays for what can be seen through
     }
 
     void Lighting::applyTo(Shaders& shaders, const View& view) const

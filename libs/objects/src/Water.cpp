@@ -98,7 +98,7 @@ namespace objects
         }
         mpSounds->step(*this, object);
         const Character* pCharacter = object.get<Character>();
-        if (!isStroke || pCharacter == nullptr)
+        if (!isStroke || pCharacter == nullptr || pCharacter->isUnder())
         {
             return;
         }
@@ -126,6 +126,25 @@ namespace objects
             if (pWater != nullptr && pWater->isInUse() && pWater->mpBed != nullptr && pWater->mpBed->getGround() == &ground)
             {
                 return pWater;
+            }
+        }
+        return nullptr;
+    }
+
+    const Water* Water::findOver(const World& world, Vector3 place)
+    {
+        CORE_ASSERT(std::isfinite(place.x + place.y + place.z));
+        for (const std::unique_ptr<GameObject>& pObject : world.getObjects())
+        {
+            CORE_ASSERT(pObject != nullptr);
+            const Water* pWater = pObject->get<Water>();
+            if (pWater != nullptr && pWater->isInUse())
+            {
+                const Spot spot = pWater->look(place);
+                if (spot.depth > 0.0f && place.y < spot.surface)
+                {
+                    return pWater;
+                }
             }
         }
         return nullptr;
@@ -348,6 +367,7 @@ namespace objects
         CORE_ASSERT(dt >= 0.0f);
         mPassed += dt;
         soakThings(dt);
+        getWorld().findComponent<Water>() == this ? mpSounds->hear(*this) : void();
     }
 
     void Water::splashThing(const engine::Box& box, Vector3 velocity, float share, float dt)
@@ -516,6 +536,56 @@ namespace objects
         return { .middle = middle, .color = color, .clearness = clearness, .ripples = ripples * steeper, .whitens = isSea ? std::min(foam, 3.0f) : 0.0f };
     }
 
+    engine::WaterEye Water::findEye(const engine::View& view) const
+    {
+        constexpr float BESIDE = 0.25f; // Metres
+        constexpr float CLOSE = 0.35f; // Waves are known a little late, and reach some way up a lens
+        engine::WaterEye eye;
+        CORE_ASSERT(std::isfinite(length(view.position)));
+        if (engine::isFlat(view))
+        {
+            return eye;
+        }
+        const Spot here = look(view.position);
+        const Spot left = look(view.position - Vector3{ BESIDE, 0.0f, 0.0f });
+        const Spot right = look(view.position + Vector3{ BESIDE, 0.0f, 0.0f });
+        const Spot back = look(view.position - Vector3{ 0.0f, 0.0f, BESIDE });
+        const Spot ahead = look(view.position + Vector3{ 0.0f, 0.0f, BESIDE });
+        const bool isWet = std::max({ here.depth, left.depth, right.depth, back.depth, ahead.depth }) > 0.0f;
+        eye.level = here.surface;
+        eye.rises = { (right.surface - left.surface) / (2.0f * BESIDE), (ahead.surface - back.surface) / (2.0f * BESIDE) };
+        eye.isClose = isWet && view.position.y < std::max({ here.surface, left.surface, right.surface, back.surface, ahead.surface }) + CLOSE;
+        eye.isIn = here.depth > 0.0f && view.position.y < here.surface;
+        eye.isHazy = mIsHazy;
+        return eye;
+    }
+
+    void Water::soakEye(const Showing& showing, const engine::WaterSheet::Look& look, float passed)
+    {
+        engine::Lighting& lighting = showing.lighting;
+        const engine::WaterEye eye = findEye(showing.whole);
+        CORE_ASSERT(passed >= 0.0f);
+        lighting.isEyeNearWater = lighting.isEyeNearWater || (eye.isClose && !lighting.isPlain());
+        mIsHazy = lighting.isPlain() || showing.main.area.width <= 0.0f || !mSheet.canShowInside();
+        if (!eye.isIn)
+        {
+            return;
+        }
+        mSheet.drift(getFlow(showing.whole.position), passed);
+        const float deep = std::max(eye.level - showing.whole.position.y, 0.0f);
+        const engine::Fog fog = engine::WaterInside::makeFog(engine::WaterSheet::findColors(look, lighting), deep, lighting.exposure);
+        if (mIsHazy)
+        {
+            lighting.fog = fog;
+            lighting.mist.detail = engine::MistDetail::NONE;
+        }
+        else
+        {
+            lighting.eyeFog = fog;
+        }
+        CORE_ASSERT(fog.visibility > 0.0f);
+    }
+
     void Water::onDrawSoon(const Showing& showing)
     {
         CORE_ASSERT(!showing.lighting.isCasting());
@@ -533,6 +603,7 @@ namespace objects
             mSheet.ripple(mWind > 0.1f ? Vector2{ blows.x, blows.z } / mWind : findSettings().way, look, passed, mIsReady ? &mSurface : nullptr);
             mSheet.shade(showing.lighting.waterShade, look, size);
         }
+        soakEye(showing, findLook(pWind), passed);
     }
 
     void Water::onDrawOver(const Drawing& drawing)
@@ -541,7 +612,8 @@ namespace objects
         {
             return;
         }
-        const engine::WaterSheet::Look look = findLook(drawing.lighting.pWind);
+        engine::WaterSheet::Look look = findLook(drawing.lighting.pWind);
+        look.eye = findEye(*drawing.pView);
         if (mIsReady && isFlowing())
         {
             mSheet.draw(*drawing.pView, mSurface, look, drawing.lighting, drawing.pSeen);

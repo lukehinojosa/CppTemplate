@@ -116,6 +116,9 @@ namespace engine
         CloudShade cloudShade;
         WaterShade waterShade; // Only for light that isn't plain
         Fog fog; // None until it has a visibility
+        // The water the eye is in, for what's drawn after everything else, such as Effects. Only when it isn't in fog already.
+        std::optional<Fog> eyeFog = std::nullopt;
+        bool isEyeNearWater = false; // So that what's in it needs to be known sharply
         Mist mist; // Has the sun and lamps shine through that fog, with renderMist()
         // Characters as rounded sticks, which darken what's near them by the light from all around they block, and shade
         // it from lamps without shadow maps and from the sun past its map. Fill each frame, such as with Capsules::add().
@@ -478,8 +481,8 @@ namespace engine
         void renderPatches(const View& view);
         void uploadPatches(Shader& shader) const;
         [[nodiscard]] bool hasRayShadows() const { return rays.hasShadows && shadowsEnabled && mHasRays; }
-        // Mist needs the maps even so
-        [[nodiscard]] bool hasShadowMaps() const { return shadowsEnabled && (!hasRayShadows() || mist.isWanted(fog)); }
+        // Mist and water need the maps even so
+        [[nodiscard]] bool hasShadowMaps() const { return shadowsEnabled && (!hasRayShadows() || mist.isWanted(fog) || waterShade.isAny()); }
         // Through the gaps in mist things can be seen from further off
         [[nodiscard]] Fog getThinnestFog() const;
         [[nodiscard]] bool beginGathering();

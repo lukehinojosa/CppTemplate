@@ -1,4 +1,4 @@
-// Made from water_drops_lit.frag.hlsl by tools/build_shaders.py; edit that file instead. 17c7cbd9b5018ee3
+// Made from water_drops_lit.frag.hlsl by tools/build_shaders.py; edit that file instead. c0278fb2dfa08d31
 uniform vec4 colDiffuse;
 uniform vec4 surfaceNumbers;
 uniform vec4 surfaceGlow;
@@ -11,9 +11,11 @@ uniform vec2 distanceScale;
 uniform float ripplesSteep;
 uniform float waterTurn;
 uniform vec3 waterColor;
-uniform float lookPad1;
+uniform float insideNearest;
 uniform vec3 lookTakes;
-uniform float lookPad2;
+uniform float insideAcross;
+uniform vec3 insideLevel;
+uniform float insidePlain;
 uniform vec4 windWaves[8];
 uniform vec4 windBlow;
 uniform vec4 windHigher[4];

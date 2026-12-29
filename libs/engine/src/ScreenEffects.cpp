@@ -2,6 +2,7 @@
 
 #include "shaders/bloom_down.frag.h"
 #include "shaders/bloom_up.frag.h"
+#include "shaders/lens_water.frag.h"
 #include "shaders/measure_light.frag.h"
 #include "shaders/picture.vert.h"
 #include "shaders/screen.frag.h"
@@ -347,6 +348,31 @@ namespace engine
         CORE_ASSERT(mCopies[0].id != 0);
     }
 
+    std::vector<Shader*> ScreenEffects::listShaders(const ScreenLook& look)
+    {
+        std::vector<Shader*> shaders;
+        CORE_ASSERT(look.shaders.size() < 1000);
+        if (look.sinceWater >= 0.0f && look.sinceWater < WATER_DRIES)
+        {
+            if (!mLensWater.isLoaded())
+            {
+                mLensWater = Shader(shaders::PICTURE_VERT, shaders::LENS_WATER_FRAG);
+            }
+            mLensSeed += look.sinceWater < mSinceWater || mSinceWater < 0.0f ? 7.0f : 0.0f; // Other drops each time
+            mLensSeed = std::fmod(mLensSeed, 700.0f);
+            mLensWater.set("sinceWater", look.sinceWater);
+            mLensWater.set("seed", mLensSeed);
+            mLensWater.isLoaded() ? shaders.push_back(&mLensWater) : void();
+        }
+        mSinceWater = look.sinceWater;
+        for (ScreenShader* pOwn : look.shaders)
+        {
+            Shader* pShader = CORE_ASSERT(pOwn != nullptr) ? pOwn->getShader() : nullptr;
+            pShader != nullptr ? shaders.push_back(pShader) : void();
+        }
+        return shaders;
+    }
+
     bool ScreenEffects::show(const Texture2D& scene, Vector2 part, const ScreenLook& look, const View* pView, const RenderTexture2D* pTarget)
     {
         const CostPart cost("Screen effects");
@@ -371,12 +397,7 @@ namespace engine
         adapt(seen, used, look);
 
         const Rectangle window = getWindowArea();
-        std::vector<Shader*> shaders;
-        for (ScreenShader* pOwn : look.shaders)
-        {
-            Shader* pShader = CORE_ASSERT(pOwn != nullptr) ? pOwn->getShader() : nullptr;
-            pShader != nullptr ? shaders.push_back(pShader) : void();
-        }
+        const std::vector<Shader*> shaders = listShaders(look);
         // In real pixels, which a window can have more of than its size says
         const int wide = pTarget != nullptr ? pTarget->texture.width : GetRenderWidth();
         const int high = pTarget != nullptr ? pTarget->texture.height : GetRenderHeight();

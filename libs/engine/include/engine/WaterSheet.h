@@ -11,6 +11,7 @@
 #include "SceneCopy.h"
 #include "Shader.h"
 #include "View.h"
+#include "WaterInside.h"
 #include "WaterLight.h"
 #include "Whitecaps.h"
 
@@ -35,6 +36,7 @@ namespace engine
             float clearness = 0.9f; // Metres down until about a third is left of what's under it
             float ripples = 1.0f; // How steep the small waves are, from 0 for none
             float whitens = 0.0f; // How readily their tops turn white in Lighting::pWind, from 0 for never
+            WaterEye eye{}; // Of the view it's drawn in
         };
 
         WaterSheet() = default;
@@ -53,6 +55,12 @@ namespace engine
         void shade(WaterShade& shade, const Look& look, float size) const;
         // After everything solid
         void draw(const View& view, const WaterSurface& water, const Look& look, const Lighting& lighting, const Frustum* pSeen);
+        // Has the small things in it go along with how it flows around the eye, once a frame
+        void drift(Vector2 flow, float seconds) { mInside.update(flow, seconds); }
+        // Whether an eye in it can see how everything fades in it. Otherwise that needs Lighting::fog, see WaterInside::makeFog().
+        [[nodiscard]] bool canShowInside() const { return mLight.isReady() && !mHasNoInside; }
+        // The light that it takes and gives, for WaterInside::makeFog()
+        static WaterColors findColors(const Look& look, const Lighting& lighting);
         // For drops of it that fly about
         const FoamPicture& getFoam() const { return mFoam; }
         // With the settings' size, and on to the horizon when it's a sea
@@ -71,12 +79,23 @@ namespace engine
         static unsigned int connect(unsigned int buffer, std::size_t first, unsigned int indices);
         static unsigned int makeIndices(int across, int down);
         void begin(const View& view, const Look& look, const Lighting& lighting);
-        // For the shader that sees through it, once there's a copy of the view so far
-        void tellFull(const View& view, const Look& look, const Lighting& lighting);
+        // What it's drawn with, one after another
+        enum class Side
+        {
+            NEARNESS, // Nothing is seen of it yet
+            ABOVE,
+            BELOW
+        };
+
+        // For the shaders that see through it, once there's a copy of the view so far
+        void tellFull(Shader& shader, const View& view, const Look& look, const Lighting& lighting);
         // How far off everything solid is, where that's known for this view
-        void tellDistances(const View& view, const Lighting& lighting);
+        void tellDistances(Shader& shader, const View& view, const Lighting& lighting);
         // Turns a shader on, once its values are set
-        void use(const Look& look, bool isOnlyNearness);
+        void use(const Look& look, Side side);
+        void bindFull() const;
+        // The water between the eye and everything so far, where it's in it
+        void drawInside(const View& view, const Look& look, const Lighting& lighting);
         void end();
         // How much of each colour a metre of it takes
         static Vector3 findTakes(const Look& look);
@@ -89,9 +108,12 @@ namespace engine
         WaterLight mLight;
         FoamPicture mFoam;
         Whitecaps mCaps;
+        WaterInside mInside;
         float mTurn = 0.0f; // How often what drifts along on it has started over
         unsigned int mDistances = 0;
-        bool mIsFull = false; // While it's drawn
+        bool mIsFull = false; // As it was last drawn
+        bool mHasInside = false; // And from below
+        bool mHasNoInside = false; // As the last view with its eye in it didn't have all that takes
         ComputeShader mEven;
         ComputeShader mEvenMore;
         ComputeShader mShape;

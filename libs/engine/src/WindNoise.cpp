@@ -833,7 +833,8 @@ namespace engine
         }
         if (mpAudio != nullptr)
         {
-            mEarSound.setVolume(settings.volume * mpAudio->getLevel(SoundGroup::SURROUNDINGS));
+            const float dry = mpField != nullptr ? 1.0f - mpField->getUnder() : 1.0f; // There's none under water
+            mEarSound.setVolume(settings.volume * dry * mpAudio->getLevel(SoundGroup::SURROUNDINGS));
         }
         mUntold.store(0u, std::memory_order_relaxed);
         for (std::size_t ear = 0; ear < mEars.size(); ear++)

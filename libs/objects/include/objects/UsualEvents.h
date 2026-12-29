@@ -71,8 +71,23 @@ namespace objects
         static constexpr const char* TYPE = "LeftWater";
     };
 
-    // By a Walker when what they do changes: idle, walk, run, jump, fall, wade or swim, whatever their looks call those, or another move they
-    // were told to do. By a Model or a Sprite that nobody walks about as when it goes on to another of its own.
+    // By a Character whose head goes under water
+    struct WentUnder
+    {
+        static constexpr const char* TYPE = "WentUnder";
+    };
+
+    struct CameUp
+    {
+        static constexpr const char* TYPE = "CameUp";
+
+        float seconds = 0.0f; // That they were under
+
+        void visit(Properties& values) { values("seconds", seconds, { .unit = "s" }); }
+    };
+
+    // By a Walker when what they do changes: idle, walk, run, jump, fall, wade, swim or dive, whatever their looks call those, or another move
+    // they were told to do. By a Model or a Sprite that nobody walks about as when it goes on to another of its own.
     struct Began
     {
         static constexpr const char* TYPE = "Began";

@@ -20,6 +20,8 @@ namespace objects
         void prepare(const Water& water);
         // Once a frame while it flows, with 0 seconds while it stands still
         void update(const Water& water, float seconds);
+        // What it does to everything that's heard under it, once a frame. Only for one of all waters in the world.
+        void hear(const Water& water);
         void stop();
         // Something so wide, in metres, that hits it so fast
         void splash(const Water& water, engine::Vector3 place, float across, float speed);
@@ -37,6 +39,8 @@ namespace objects
         float vary();
 
         engine::WaterNoise mSurf;
+        engine::DeepNoise mDeep;
+        engine::SoundField* mpHeardIn = nullptr; // Which has been told that the ears are under
         bool mIsSurfing = false;
         std::array<Made, SIZES * EACH> mSplashes;
         std::array<Made, DEPTHS * EACH> mSteps;

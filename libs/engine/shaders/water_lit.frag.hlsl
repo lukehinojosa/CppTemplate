@@ -20,138 +20,12 @@
 #include "patch_gather.hlsli"
 #include "rayed.hlsli"
 #endif
-
-struct Input
-{
-    float4 place : TEXCOORD0; // And how deep it is there
-    float3 normal : TEXCOORD1;
-    float4 look : TEXCOORD2; // How little foam there is, then which way it flows
-    float4 drift : TEXCOORD3; // How far its water has come, since two moments
-    float4 clipPosition : SV_Position;
-};
+#include "water_see.hlsli"
+#include "water_waves.hlsli"
 
 static const float MIRRORS = 0.02; // How much it reflects straight down
-static const float SMOOTHEST = 0.0025; // Even where there are no waves
-static const float ROUGHEST = 0.35; // Far off, where all waves are smaller than a pixel
-static const float MOST_FLOW = 4.0; // Metres a second, the same as in water_corner.hlsli
 static const float EASES_OVER = 3.0; // Times as far as something is bent, towards the picture's edges
 static const int STEPS_DOWN = 8;
-static const int STEPS_AWAY = 14;
-
-// The pixel that's being drawn, for finding others from it
-struct Here
-{
-    float2 pixel;
-    float2 middle;
-    float ahead;
-};
-
-// Which pixel a place is at, and how far ahead of the eye
-float3 findOnScreen(float3 position, Here here)
-{
-    const float4 clip = mul(float4(position, 1.0), toClip);
-    const float ahead = max(clip.w, 0.01);
-    return float3(here.pixel + (clip.xy / ahead - here.middle) * sceneSpan.zw, ahead);
-}
-
-bool isOnScreen(float2 pixel)
-{
-    return all(pixel > sceneEnds.xy) && all(pixel < sceneEnds.zw);
-}
-
-// How far ahead of the eye what's solid there is
-float readDistance(float2 pixel)
-{
-    const float2 place = (pixel - distancePlace.xy) * distancePlace.zw;
-    return distanceScale.x / max(distanceScale.y - texture1.SampleLevel(texture1Sampler, place, 0.0).r, 1e-7);
-}
-
-// The same of whatever is nearest just around it, as its colours are mixed with those
-float findNearest(float2 pixel)
-{
-    const float2 above = float2(readDistance(pixel + float2(-1.0, -1.0)), readDistance(pixel + float2(1.0, -1.0)));
-    const float2 below = float2(readDistance(pixel + float2(-1.0, 1.0)), readDistance(pixel + float2(1.0, 1.0)));
-    return min(min(above.x, above.y), min(below.x, below.y));
-}
-
-float3 readScene(float2 pixel)
-{
-    return toLightUnbounded(texture0.SampleLevel(texture0Sampler, clamp(pixel, sceneEnds.xy, sceneEnds.zw) * sceneSpan.xy, 0.0).rgb);
-}
-
-struct Followed
-{
-    float2 pixel;
-    float far; // Metres to what it met
-    bool isMet;
-};
-
-// Goes a way through what's on the screen until something is there. What's this much nearer than the way is passed behind,
-// and so is what's in front of the water when it goes down.
-Followed follow(Here here, float3 from, float3 direction, float longest, int steps, float thick, float nearest)
-{
-    Followed followed;
-    followed.pixel = here.pixel;
-    followed.far = longest;
-    followed.isMet = false;
-    float before = 0.0;
-    float beforeAhead = here.ahead;
-    for (int i = 1; i <= steps; i++)
-    {
-        const float share = (float)i / (float)steps;
-        const float far = longest * share * sqrt(share);
-        const float3 spot = findOnScreen(from + direction * far, here);
-        if (!isOnScreen(spot.xy))
-        {
-            break;
-        }
-        const float solid = readDistance(spot.xy);
-        if (solid < spot.z && solid > nearest && solid > min(spot.z, beforeAhead) - thick)
-        {
-            float low = before;
-            float high = far;
-            for (int j = 0; j < 4; j++)
-            {
-                const float between = 0.5 * (low + high);
-                const float3 there = findOnScreen(from + direction * between, here);
-                const float seen = readDistance(there.xy);
-                const bool isPast = seen < there.z && seen > nearest;
-                high = isPast ? between : high;
-                low = isPast ? low : between;
-            }
-            followed.pixel = findOnScreen(from + direction * high, here).xy;
-            followed.far = high;
-            followed.isMet = true;
-            return followed;
-        }
-        before = far;
-        beforeAhead = spot.z;
-    }
-    return followed;
-}
-
-// Slopes of the small waves and their squares, at three sizes so that repeats don't show
-float4 readRipplesAt(float2 place)
-{
-    const float2 turned = float2(place.x * 0.79 - place.y * 0.613, place.x * 0.613 + place.y * 0.79);
-    const float4 small = texture2.Sample(texture2Sampler, place / RIPPLES_WIDE);
-    const float4 large = texture2.Sample(texture2Sampler, turned / (RIPPLES_WIDE * 3.7) + 0.37);
-    const float2 back = float2(large.x * 0.79 + large.y * 0.613, large.y * 0.79 - large.x * 0.613);
-    const float2 aside = float2(place.x * 0.36 + place.y * 0.933, place.y * 0.36 - place.x * 0.933);
-    const float4 tiny = texture2.Sample(texture2Sampler, aside * 3.1 / RIPPLES_WIDE + 0.61);
-    const float2 round = float2(tiny.x * 0.36 - tiny.y * 0.933, tiny.y * 0.36 + tiny.x * 0.933);
-    return float4(small.xy + back * 0.8 + round * 0.6, small.zw + large.zw * 0.64 + tiny.zw * 0.36);
-}
-
-// They're carried along by the water, for a moment at a time as they would be pulled out of shape
-float4 readRipples(float2 place, float4 drift)
-{
-    const float share = abs(frac(waterTurn) * 2.0 - 1.0);
-    const float2 first = place - drift.xy + floor(waterTurn) * float2(0.73, 1.31);
-    const float2 second = place - drift.zw + floor(waterTurn + 0.5) * float2(0.73, 1.31) + float2(1.1, 0.4);
-    // Fainter where they're pulled long, or they'd be ribs
-    return readRipplesAt(first) * ((1.0 - share) * (0.2 + 0.8 * findCalm(place, first))) + readRipplesAt(second) * (share * (0.2 + 0.8 * findCalm(place, second)));
-}
 
 float3 findMirrored(Surface surface, float3 upward, Here here, float away)
 {
@@ -214,7 +88,7 @@ float4 main(Input input) : SV_Target0
     const float away = length(viewPos - position);
     const float3 toEye = (viewPos - position) / away;
     const float3 given = normalize(input.normal);
-    const bool isUnder = dot(given, toEye) < 0.0 && viewPos.y < position.y;
+    clip(isFromBelow(position, given, toEye, away) ? -1.0 : 1.0);
 
     // The smallest waves need some water to be in, and quick water has more of them
     const float2 flow = (input.look.yz * 2.0 - 1.0) * MOST_FLOW;
@@ -224,7 +98,6 @@ float4 main(Input input) : SV_Target0
     const float2 slope = -given.xz / max(given.y, 0.1) + ripples.xy * steep;
     const float2 rough = max(ripples.zw - ripples.xy * ripples.xy, 0.0) * (steep * steep);
     float3 normal = normalize(float3(-slope.x, 1.0, -slope.y));
-    normal = isUnder ? -normal : normal;
     normal = normalize(normal + toEye * max(0.03 - dot(normal, toEye), 0.0));
     const float spread = sqrt(SMOOTHEST * SMOOTHEST + rough.x + rough.y);
 
@@ -244,19 +117,18 @@ float4 main(Input input) : SV_Target0
     here.ahead = clip.w;
 
     // What's behind it, by the way light bends
-    const float3 upward = isUnder ? float3(0.0, -1.0, 0.0) : float3(0.0, 1.0, 0.0);
-    const float3 bent = refract(-toEye, normal, isUnder ? WATER_BENDS : 1.0 / WATER_BENDS);
-    const bool isMirror = isUnder && dot(bent, bent) < 0.5;
+    const float3 upward = float3(0.0, 1.0, 0.0);
+    const float3 bent = refract(-toEye, normal, 1.0 / WATER_BENDS);
     float deep = input.place.w;
-    if (distanceScale.x != 0.0 && !isUnder)
+    if (distanceScale.x != 0.0)
     {
         // Water that doesn't flow knows nothing of the ground, but it's about as deep as what's straight behind it
         const float behind = readDistance(here.pixel) / here.ahead - 1.0;
-        deep = behind > -0.05 ? min(deep, max(behind, 0.0) * away * toEye.y + 0.02) : deep; // Far nearer, it's in front
+        deep = behind > -0.05 ? min(deep, max(behind, 0.0) * away * max(toEye.y, 0.0) + 0.02) : deep; // Far nearer, it's in front
     }
-    float inWater = isUnder ? 0.0 : deep / max(-bent.y, 0.2);
-    float2 pixel = isUnder ? findOnScreen(position + bent * 3.0, here).xy : findOnScreen(position + bent * min(inWater, 30.0), here).xy;
-    if (distanceScale.x != 0.0 && !isUnder)
+    float inWater = deep / max(-bent.y, 0.2);
+    float2 pixel = findOnScreen(position + bent * min(inWater, 30.0), here).xy;
+    if (distanceScale.x != 0.0)
     {
         const Followed followed = follow(here, position, bent, min(inWater * 1.6 + 0.1, 30.0), STEPS_DOWN, 1e6, here.ahead);
         inWater = followed.isMet ? followed.far : inWater;
@@ -269,7 +141,7 @@ float4 main(Input input) : SV_Target0
     pixel = distanceScale.x != 0.0 && findNearest(pixel) < here.ahead ? here.pixel : pixel; // Something in front of the water is there
 
     const float grazing = pow(1.0 - surface.facingEye, 5.0 * exp(-1.9 * spread)) / (1.0 + 13.5 * spread * sqrt(spread));
-    const float mirrors = isMirror ? 1.0 : MIRRORS + (1.0 - MIRRORS) * grazing;
+    const float mirrors = MIRRORS + (1.0 - MIRRORS) * grazing;
     const float3 sunDir = normalize(sunDirection);
     const float sunLit = any(sunColor > 0.0) ? findSunLit(position, upward, sunDir, input.clipPosition.xy, here.ahead) : 0.0;
     // Water with foam on it is full of small bubbles too, which throw light back
@@ -283,17 +155,17 @@ float4 main(Input input) : SV_Target0
     {
         foam = findFoam(texture3, texture3Sampler, position.xz, input.drift, waterTurn, amount);
         foam.cover = lerp(foam.cover, 1.0, caps.y);
-        const float3 facing = normalize(normalize(given + float3(foam.slope.x, 0.0, foam.slope.y) * 0.6) * (isUnder ? -1.0 : 1.0));
+        const float3 facing = normalize(given + float3(foam.slope.x, 0.0, foam.slope.y) * 0.6);
         const float wrapped = saturate((dot(facing, sunDir) + 0.15) / 1.15);
         foamLight = (getAround(facing) * lerp(0.55, 1.0, foam.thick) + sunColor * (sunLit * wrapped)) * lerp(0.42, 0.72, foam.thick);
     }
     const float milky = saturate(bubbly) * 0.45;
     const float3 bodyColor = lerp(waterColor, float3(0.36, 0.44, 0.42), milky);
-    const float3 through = isMirror ? 0.0 : exp(-(lookTakes + bubbly * 2.5) * inWater);
+    const float3 through = exp(-(lookTakes + bubbly * 2.5) * inWater);
     const float3 own = bodyColor * (getAround(float3(0.0, 1.0, 0.0)) * 0.9 + sunColor * (sunLit * saturate(sunDir.y) * 0.5));
 
     float3 light = own * (1.0 - through) * (1.0 - mirrors);
-    light += isUnder ? own * mirrors : findMirrored(surface, upward, here, away) * mirrors;
+    light += findMirrored(surface, upward, here, away) * mirrors;
     light += sunLit * shine(surface, sunDir, sunColor, 0.0) + findLamps(surface, input.clipPosition.xy);
     light = lerp(light, foamLight, foam.cover);
 

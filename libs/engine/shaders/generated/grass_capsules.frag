@@ -1,4 +1,4 @@
-// Made from grass_capsules.frag.hlsl by tools/build_shaders.py; edit that file instead. 162134a676ff67ed
+// Made from grass_capsules.frag.hlsl by tools/build_shaders.py; edit that file instead. 3231b2c8de5601d9
 uniform vec4 colDiffuse;
 uniform vec4 surfaceNumbers;
 uniform vec4 surfaceGlow;

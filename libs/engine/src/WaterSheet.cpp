@@ -250,6 +250,13 @@ namespace engine
         return { take(color.x), take(color.y), take(color.z) };
     }
 
+    WaterColors WaterSheet::findColors(const Look& look, const Lighting& lighting)
+    {
+        const float height = length(lighting.sun.direction) > 0.0f ? std::max(normalize(lighting.sun.direction).y, 0.0f) : 0.0f;
+        CORE_ASSERT(std::isfinite(height));
+        return { .color = toLight(look.color), .takes = findTakes(look), .sky = lighting.surroundings.above * lighting.ambient, .sun = toLight(lighting.sun.color, lighting.sun.intensity) * height };
+    }
+
     void WaterSheet::shade(WaterShade& shade, const Look& look, float size) const
     {
         if (!mLight.isReady() || shade.isAny())
@@ -274,11 +281,21 @@ namespace engine
             mDrawFull = Shader(shaders::WATER_VERT, shaders::WATER_LIT_FRAG);
         }
         mIsFull = mIsFull && mDrawFull.isLoaded();
-        mIsFull ? tellFull(view, look, lighting) : void();
+        mHasInside = mIsFull && look.eye.isClose && !isFlat(view) && mInside.load();
+        mIsFull ? tellFull(mDrawFull, view, look, lighting) : void();
+        if (mHasInside)
+        {
+            tellFull(mInside.getHaze(), view, look, lighting);
+            tellFull(mInside.getBelow(), view, look, lighting);
+            mInside.aim(view);
+        }
+        // Without how far off everything is, nobody can tell how much water is in front of it
+        mHasNoInside = look.eye.isClose ? !mHasInside || mDistances == 0 : mHasNoInside;
         mDraw.set("middle", look.middle);
         mDraw.set("viewPos", view.position);
         mDraw.set("exposure", lighting.exposure);
         mDraw.set("isUnbounded", view.isUnbounded ? 1 : 0);
+        mDraw.set("eyeUnder", look.eye.isIn && look.eye.isHazy ? 1.0f : 0.0f);
         mDraw.set("sunDirection", length(lighting.sun.direction) > 0.0f ? normalize(lighting.sun.direction) : Vector3{ 0.0f, 1.0f, 0.0f });
         mDraw.set("sunColor", toLight(lighting.sun.color, lighting.sun.intensity));
         mDraw.set("waterTurn", mTurn);
@@ -293,9 +310,8 @@ namespace engine
         setBothSides(true);
     }
 
-    void WaterSheet::tellFull(const View& view, const Look& look, const Lighting& lighting)
+    void WaterSheet::tellFull(Shader& shader, const View& view, const Look& look, const Lighting& lighting)
     {
-        Shader& shader = mDrawFull;
         const TextureHandle& copy = mCopy.getPicture();
         const float bottom = (float)view.target.texture.height - view.area.y - view.area.height;
         CORE_ASSERT(copy.id != 0);
@@ -307,7 +323,11 @@ namespace engine
         const float low = startsAtTop ? (float)view.rowsFromTop - bottom - view.area.height : bottom;
         shader.set("sceneSpan", Vector4{ 1.0f / (float)copy.width, 1.0f / (float)copy.height, view.area.width * 0.5f, view.area.height * (startsAtTop ? -0.5f : 0.5f) });
         shader.set("sceneEnds", Vector4{ view.area.x + 0.5f, low + 0.5f, view.area.x + view.area.width - 0.5f, low + view.area.height - 0.5f });
-        tellDistances(view, lighting);
+        tellDistances(shader, view, lighting);
+        shader.set("insideNearest", mHasInside ? WaterInside::findNearest(view) : 0.0f);
+        shader.set("insideLevel", Vector3{ look.eye.level, look.eye.rises.x, look.eye.rises.y });
+        shader.set("insidePlain", look.eye.isHazy ? 1.0f : 0.0f);
+        shader.set("insideAcross", (float)lighting.waterShade.light.width);
         shader.set("ripplesSteep", look.ripples);
         mCaps.tell(shader, lighting.pWind, look.whitens, look.middle.y);
         shader.set("waterTurn", mTurn);
@@ -319,36 +339,60 @@ namespace engine
         shader.set("texture3", FOAM_SLOT);
     }
 
-    void WaterSheet::tellDistances(const View& view, const Lighting& lighting)
+    void WaterSheet::tellDistances(Shader& shader, const View& view, const Lighting& lighting)
     {
         const Nooks& nooks = lighting.getNooks();
-        CORE_ASSERT(mDrawFull.isLoaded());
+        CORE_ASSERT(shader.isLoaded());
         if (!nooks.haveDistancesFor(view) || isFlat(view))
         {
-            mDrawFull.set("distanceScale", Vector2{});
+            shader.set("distanceScale", Vector2{});
             mDistances = 0;
             return;
         }
         mDistances = nooks.getDistances().id;
         const float up = 1.0f / view.area.height;
         const bool startsAtTop = view.rowsFromTop > 0;
-        mDrawFull.set("distancePlace", Vector4{ view.shift.x, startsAtTop ? (float)view.rowsFromTop - view.shift.y : view.shift.y, 1.0f / view.area.width, startsAtTop ? -up : up });
-        mDrawFull.set("distanceScale", Vector2{ -0.5f * view.projection.m14, 0.5f - 0.5f * view.projection.m10 });
+        shader.set("distancePlace", Vector4{ view.shift.x, startsAtTop ? (float)view.rowsFromTop - view.shift.y : view.shift.y, 1.0f / view.area.width, startsAtTop ? -up : up });
+        shader.set("distanceScale", Vector2{ -0.5f * view.projection.m14, 0.5f - 0.5f * view.projection.m10 });
     }
 
-    void WaterSheet::use(const Look& look, bool isOnlyNearness)
+    void WaterSheet::bindFull() const
     {
+        CORE_ASSERT(mIsFull);
+        bindPicture(COPY_SLOT, mCopy.getPicture().id);
+        bindPicture(RIPPLES_SLOT, mLight.getRipples().id);
+        mFoam.isReady() ? bindPicture(FOAM_SLOT, mFoam.getHandle().id) : void();
+        mDistances != 0 ? bindPicture(DISTANCES_SLOT, mDistances) : void();
+        rlActiveTextureSlot(0);
+        CORE_ASSERT(mCopy.getPicture().id != 0);
+    }
+
+    void WaterSheet::drawInside(const View& view, const Look& look, const Lighting& lighting)
+    {
+        look.eye.isHazy && look.eye.isIn ? mInside.fillBehind(view, lighting.fog.color) : void();
+        if (!mHasInside || look.eye.isHazy)
+        {
+            return;
+        }
+        const CostPart part("Inside water");
+        setBlend(Blend::NONE);
+        bindFull();
+        mInside.fill();
+        setBlend(Blend::NORMAL);
+        CORE_ASSERT(mIsFull);
+    }
+
+    void WaterSheet::use(const Look& look, Side side)
+    {
+        const bool isOnlyNearness = side == Side::NEARNESS;
         CORE_ASSERT(mDraw.isLoaded());
-        const Shader& shader = mIsFull && !isOnlyNearness ? mDrawFull : mDraw;
+        const Shader& full = side == Side::BELOW ? mInside.getBelow() : mDrawFull;
+        const Shader& shader = mIsFull && !isOnlyNearness ? full : mDraw;
         mDraw.set("isOnlyNearness", isOnlyNearness ? 1 : 0);
         setDepthWrite(isOnlyNearness);
         if (mIsFull && !isOnlyNearness)
         {
-            bindPicture(COPY_SLOT, mCopy.getPicture().id);
-            bindPicture(RIPPLES_SLOT, mLight.getRipples().id);
-            mFoam.isReady() ? bindPicture(FOAM_SLOT, mFoam.getHandle().id) : void();
-            mDistances != 0 ? bindPicture(DISTANCES_SLOT, mDistances) : void();
-            rlActiveTextureSlot(0);
+            bindFull();
         }
         else if (mFoam.isReady())
         {
@@ -391,13 +435,19 @@ namespace engine
         }
         mTurn = water.getTurn();
         begin(view, look, lighting);
+        drawInside(view, look, lighting);
         // How near it is comes first, so that the far side of a wave is never drawn over the near one
-        for (const bool isOnlyNearness : { true, false })
+        for (const Side side : { Side::NEARNESS, Side::ABOVE, Side::BELOW })
         {
-            use(look, isOnlyNearness);
+            if (side == Side::BELOW && !mHasInside)
+            {
+                break;
+            }
+            use(look, side);
             drawAll(water, look.middle, pSeen);
         }
         end();
+        mHasInside ? mInside.drawSpecks(view, look.eye, findColors(look, lighting), lighting.exposure) : void();
     }
 
     void WaterSheet::drawAll(const WaterSurface& water, Vector3 above, const Frustum* pSeen) const
@@ -456,9 +506,17 @@ namespace engine
         }
         mTurn = mLight.getSeconds() / WaterSurface::TURN;
         begin(view, look, lighting);
-        use(look, false);
-        drawGrid(mFlat, FLAT_ACROSS, FLAT_ACROSS);
+        drawInside(view, look, lighting);
+        for (const Side side : { Side::ABOVE, Side::BELOW })
+        {
+            if (side == Side::ABOVE || mHasInside)
+            {
+                use(look, side);
+                drawGrid(mFlat, FLAT_ACROSS, FLAT_ACROSS);
+            }
+        }
         end();
+        mHasInside ? mInside.drawSpecks(view, look.eye, findColors(look, lighting), lighting.exposure) : void();
         CORE_ASSERT(mFlat != 0);
     }
 }

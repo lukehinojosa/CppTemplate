@@ -18,7 +18,7 @@ namespace objects
             std::string_view how; // Of that one, as people are told
         };
 
-        constexpr std::array<UsualMove, 7> MOVES = { {
+        constexpr std::array<UsualMove, 8> MOVES = { {
             { "idle", " idle stand standing breathe breathing rest ", "", "" },
             { "walk", " walk walking walks stroll move moving ", "run", "Your run, slower" },
             { "run", " run running sprint jog dash ", "walk", "Your walk, faster" },
@@ -26,8 +26,9 @@ namespace objects
             { "fall", " fall falling drop air midair ", "jump", "Your jump, held at its end" },
             { "wade", " wade wading ", "walk", "Your walk" },
             { "swim", " swim swimming paddle float floating ", "walk", "Your walk" },
+            { "dive", " dive diving underwater ", "swim", "Your swim" },
         } };
-        constexpr std::array<std::string_view, 7> NAMES = { MOVES[0].name, MOVES[1].name, MOVES[2].name, MOVES[3].name, MOVES[4].name, MOVES[5].name, MOVES[6].name };
+        constexpr std::array<std::string_view, 8> NAMES = { MOVES[0].name, MOVES[1].name, MOVES[2].name, MOVES[3].name, MOVES[4].name, MOVES[5].name, MOVES[6].name, MOVES[7].name };
 
         // In Heading's order
         constexpr std::array<std::string_view, 5> HEADINGS = { "", " down south front forward ", " up north back away ", " left west ", " right east side " };
@@ -68,7 +69,7 @@ namespace objects
             return isSame ? SAME : isMirrored ? MIRRORED : 0;
         }
 
-        constexpr int MOST_INSTEAD = 2; // One that stands in can have one itself
+        constexpr int MOST_INSTEAD = 3; // One that stands in can have one itself
 
         // Without looking for another in its place
         MoveChoice chooseOwn(std::span<const std::string> names, const UsualMove& wanted, Heading heading)
@@ -161,7 +162,11 @@ namespace objects
             return choice.isOwn ? "Yours" : "A plain stand-in";
         }
         const UsualMove* pInstead = findUsual(pWanted->instead);
-        const bool isFirst = pInstead == nullptr || chooseOwn(names, *pInstead, Heading::ANY).name == choice.name;
-        return std::string(isFirst ? pWanted->how : pInstead->how);
+        for (int i = 0; i < MOST_INSTEAD && pInstead != nullptr && chooseOwn(names, *pInstead, Heading::ANY).name != choice.name; i++)
+        {
+            pWanted = pInstead;
+            pInstead = findUsual(pWanted->instead);
+        }
+        return std::string(pWanted->how);
     }
 }

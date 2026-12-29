@@ -1,4 +1,4 @@
-// Made from grass_choices.frag.hlsl by tools/build_shaders.py; edit that file instead. c43a78adfcf715d8
+// Made from grass_choices.frag.hlsl by tools/build_shaders.py; edit that file instead. 7397e63218860dfe
 uniform vec4 colDiffuse;
 uniform vec4 surfaceNumbers;
 uniform vec4 surfaceGlow;

@@ -75,6 +75,12 @@ namespace engine
 
         // Something over the ears, such as a hood, from 0 to 1. It dulls everything else.
         void setCovered(float amount);
+        // Whether the ears are under water, which dulls everything a lot. It takes a moment to change.
+        void setUnder(bool isUnder) { mIsUnder = isUnder; }
+        // How much they are by now, from 0 to 1
+        float getUnder() const { return mUnder; }
+        // How loud things still are through all that
+        float getThrough() const;
 
         // Where the ears are
         void setListener(Vector3 position, Vector3 forward, Vector3 up);
@@ -116,6 +122,8 @@ namespace engine
         // How long it takes to arrive
         void aimTravel(SoundVoice& voice, float further, float dt) const;
         void aimLate(SoundVoice& voice, const acoustics::Bands& energy, float after) const;
+        // The highest pitch that gets through what's over the ears, in hertz
+        float getDullness() const;
 
         std::array<SoundVoice, MOST_VOICES> mVoices;
         acoustics::Space mSpace;
@@ -130,6 +138,8 @@ namespace engine
         bool mHasTravelTime = true;
         float mDoppler = 1.0f;
         float mCovered = 0.0f;
+        float mUnder = 0.0f;
+        bool mIsUnder = false;
         float mBounces = 0.0f;
         EchoTracing mTracing = EchoTracing::PROCESSOR;
         unsigned int mNextId = 1;

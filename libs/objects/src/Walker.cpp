@@ -16,6 +16,7 @@
 #include "objects/Sprite.h"
 #include "objects/Usable.h"
 #include "objects/UsualEvents.h"
+#include "objects/Water.h"
 #include "objects/World.h"
 
 namespace objects
@@ -70,12 +71,13 @@ namespace objects
         events.can("jump", [this]() { jump(); });
         events.can<Vector2>("walk", [this](const Vector2& way) { walk(way); }, { .help = "Which way, up to 1 across and 1 back, or 0,0 to stand" });
         events.can<bool>("run", [this](const bool& isRunning) { run(isRunning); }, { .help = "Rather than walk" });
+        events.can<float>("dive", [this](const float& up) { dive(up); }, { .help = "While they swim: down with -1, up with 1, or 0 to stay as deep as they are" });
         events.can<std::string>("perform", [this](const std::string& move) { perform(move); }, { .help = "One of their other moves, such as a wave", .suggest = [this]() { return listMoves(); } });
     }
 
     void Walker::onKeep(core::Snapshot& snapshot)
     {
-        snapshot(mFollow, mWay, mPlayerWay, mIsRunning, mPlayerRuns, mWantsJump, mHasJumped, mStepped, mFirst, mOffset, mLevel, mHead, mIsLed);
+        snapshot(mFollow, mWay, mPlayerWay, mIsRunning, mPlayerRuns, mWantsJump, mHasJumped, mStepped, mFirst, mOffset, mLevel, mHead, mIsLed, mUp, mPlayerUp);
         snapshot(mDoing, mTold, mPerformed, mPlayed, mHeading, mIsLeft, mFacing, mStride, mStretch);
         snapshot(mJumpedFrom, mJumped, mHighest, mAirTime, mFall, mRoomMove, mHeadInSpace, mHasTurned);
         CORE_ASSERT(std::isfinite(mFacing));
@@ -132,6 +134,7 @@ namespace objects
         mIsLed = !isListening && std::any_of(all.begin(), all.end(), [](const GameObject* pObject) { return isPlayer(*pObject); });
         const auto isUsed = [](const GameObject* pObject) { return hasUsable(*pObject); };
         mUseButton = mUseButton < 0 && std::any_of(all.begin(), all.end(), isUsed) ? mTouch.addButton({ .label = "Use", .place = { 0.0f, 1.0f } }) : mUseButton;
+        mDiveButton = mDiveButton < 0 && getWorld().findComponent<Water>() != nullptr ? mTouch.addButton({ .label = "Dive", .place = { 1.0f, 0.0f } }) : mDiveButton;
         CORE_ASSERT(findCharacter() != nullptr);
         CORE_ASSERT(std::isfinite(mFacing + mOffset.x + mOffset.y + mOffset.z));
     }
@@ -154,7 +157,7 @@ namespace objects
         }
         measureJump(*pCharacter);
         mAirTime = pCharacter->isOnGround() || pCharacter->isSwimming() ? 0.0f : mAirTime + dt;
-        if (deepest > 0.0f && pCharacter->seenFrom != SeenFrom::ABOVE && getObject().getWorldPosition().y < mFirst.y - deepest)
+        if (deepest > 0.0f && pCharacter->seenFrom != SeenFrom::ABOVE && !pCharacter->isSwimming() && getObject().getWorldPosition().y < mFirst.y - deepest)
         {
             startOver();
             return;
@@ -169,6 +172,7 @@ namespace objects
         }
         const bool isFast = mIsRunning || mPlayerRuns;
         pCharacter->walk((findWay(mWay + mPlayerWay) + mHead) * (isFast ? runSpeed : walkSpeed));
+        pCharacter->swim(findUp(*pCharacter) * (isFast ? runSpeed : walkSpeed));
         pCharacter->shift(mRoomMove);
         mRoomMove = {};
     }
@@ -249,6 +253,7 @@ namespace objects
         {
             mPlayerWay = {};
             mPlayerRuns = false;
+            mPlayerUp = 0.0f;
         }
         decide(*pCharacter);
         step(*pCharacter, dt);
@@ -274,7 +279,7 @@ namespace objects
     float Walker::findSpeed(const Character& character)
     {
         const Vector3 velocity = character.getVelocity();
-        const float speed = length(character.seenFrom == SeenFrom::ABOVE ? velocity : Vector3{ velocity.x, 0.0f, velocity.z });
+        const float speed = length(character.seenFrom == SeenFrom::ABOVE || character.isUnder() ? velocity : Vector3{ velocity.x, 0.0f, velocity.z });
         CORE_ASSERT(std::isfinite(speed));
         return speed;
     }
@@ -291,7 +296,7 @@ namespace objects
             mPerformed.clear();
         }
         const std::string walks = isWading(character) ? "wade" : isFast ? "run" : "walk";
-        const std::string stays = character.isSwimming() ? "swim" : speed <= STANDS_BELOW ? "idle" : walks;
+        const std::string stays = character.isUnder() && character.isSwimming() ? "dive" : character.isSwimming() ? "swim" : speed <= STANDS_BELOW ? "idle" : walks;
         mDoing = !mPerformed.empty() ? mPerformed : isUp ? (character.getVelocity().y > 0.0f ? "jump" : "fall") : stays;
         if (mDoing != mTold)
         {
@@ -380,7 +385,7 @@ namespace objects
         choice.isFlipped = choice.name.empty() ? mIsLeft : choice.isFlipped;
         const std::string name = choice.name.empty() ? mUsual : choice.name;
         const float own = mDoing == "run" && choice.isOwn ? runSpeed : walkSpeed;
-        const bool isPaced = (mDoing == "run" || mDoing == "walk" || mDoing == "wade" || mDoing == "swim") && own > 0.0f;
+        const bool isPaced = (mDoing == "run" || mDoing == "walk" || mDoing == "wade" || mDoing == "swim" || mDoing == "dive") && own > 0.0f;
         const float pace = mUsualSpeed * (isPaced ? std::clamp(speed / own, 0.3f, 2.5f) : 1.0f);
         if (look.pModel != nullptr)
         {

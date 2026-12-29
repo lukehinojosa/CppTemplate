@@ -55,6 +55,10 @@ namespace objects
         float getWaterOverFeet() const;
         // Too deep to walk. They float with their head over it, and jump() kicks them up a little.
         [[nodiscard]] bool isSwimming() const { return mIsSwimming; }
+        // Metres a second up through the water, or down, which has them dive. Until it's changed, and only while they swim.
+        void swim(float up) { mUp = up; }
+        // All of them is under water
+        [[nodiscard]] bool isUnder() const { return mIsUnder; }
         // By the water they're in, in each step that they are
         void meetWater(float surface, engine::Vector2 flow);
 
@@ -74,7 +78,9 @@ namespace objects
         void putIn();
         void takeOut();
         void makeShift();
-        void findSwimming();
+        void findSwimming(float dt);
+        // Tells of going under and coming back up
+        void noteUnder(float share, float dt);
 
         std::unique_ptr<cyclone::Character> mpCharacter;
         engine::Vector3 mWanted{};
@@ -88,5 +94,8 @@ namespace objects
         bool mIsIn = false; // The physics
         cyclone::CharacterWater mWater;
         bool mIsSwimming = false;
+        float mUp = 0.0f;
+        bool mIsUnder = false;
+        float mUnderFor = 0.0f; // Seconds
     };
 }

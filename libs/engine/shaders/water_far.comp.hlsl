@@ -68,7 +68,8 @@ void main(uint3 id : SV_DispatchThreadID)
     const int last = across - 1;
     const int2 onSide = each == 0 ? int2(aside, 0) : each == 1 ? int2(last, aside) : each == 2 ? int2(last - aside, last) : int2(0, last - aside);
     const float2 onEdge = (float2)onSide / (float)last * 2.0 - 1.0;
-    const float2 place = onEdge * reach * wide;
+    // The first ring has exactly the grid's numbers, or light would come through between them
+    const float2 place = ring == 0 ? ((float2)onSide - 0.5 * (across - 1)) * cell : onEdge * reach * wide;
 
     float sum = 0.0;
     float climbs = 0.0;
@@ -102,6 +103,6 @@ void main(uint3 id : SV_DispatchThreadID)
     const bool isMet = min(min(water.y, behind.y), min(left.y, right.y)) > 0.0;
     const float past = isMet ? smoothstep(0.0, 1.0, saturate((wide - 1.0) / GOES_ON)) : 1.0;
     const float looksDeep = isMet ? max(water.y, deepest * saturate(water.y / 0.4)) : deepest;
-    const float height = lerp(water.x, sum, isMet || ring == 0 ? past * (isMet ? 1.0 : 0.0) : 1.0);
+    const float height = ring == 0 ? readShown(onSide).x : lerp(water.x, sum, isMet ? past : 1.0);
     corners[id.x] = makeCorner(float3(place.x, height, place.y), lerp(looksDeep, deepest, saturate((wide - 1.0) / 0.2)), lerp(along * slope + inwards * slopeOut, way * climbs, past), 0.0, (float2)0.0, (float4)0.0);
 }

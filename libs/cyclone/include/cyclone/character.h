@@ -69,8 +69,10 @@ namespace cyclone
             bool landed = false;
             real droppedFrom = REAL_MAX;
             CharacterWater water;
+            real swimUp = 0;
+            bool diving = false;
         };
-        State getState() const { return { body, feet, velocity, groundNormal, settings.height, jumpWanted, sinceGround, onGround, landed, droppedFrom, water }; }
+        State getState() const { return { body, feet, velocity, groundNormal, settings.height, jumpWanted, sinceGround, onGround, landed, droppedFrom, water, swimUp, diving }; }
         // With what they stood on then, or null
         void setState(const State& state, Collider* pStoodOn);
 
@@ -90,6 +92,10 @@ namespace cyclone
 
         // Around them from the next move() on, which slows them, takes them along and has them float
         void setWater(const CharacterWater& around) { water = around; }
+        // How fast they want to go up while they swim, or down with less than nought, until it's changed. Going down has them
+        // dive, and then they stay about as deep as they are until they're back at the top.
+        void swim(real up) { swimUp = up; }
+        [[nodiscard]] bool isDiving() const { return diving; }
         // How deep it is over their feet, up to somewhat more than all of them
         real findUnder() const;
 
@@ -133,6 +139,8 @@ namespace cyclone
         Vector3 wade(const Vector3& wanted) const;
         void jumpUp();
         void rise(real duration);
+        // Whether they go up and down under water as they want to, rather than floating
+        [[nodiscard]] bool dive(real duration);
         // Next to how deep they have to be to float
         real findAfloat() const;
         Vector3 getGroundVelocity() const;
@@ -152,6 +160,8 @@ namespace cyclone
         Vector3 feet;
         Vector3 velocity;
         CharacterWater water;
+        real swimUp = 0;
+        bool diving = false;
         Vector3 groundNormal = Vector3(0, 1, 0);
         Collider* pGround = nullptr;
         bool onGround = false;

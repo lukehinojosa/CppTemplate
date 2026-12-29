@@ -61,6 +61,7 @@ namespace objects
         float fringes = 0.4f;
         bool hasBend = false;
         float bend = 0.3f;
+        bool hasWaterOnLens = true; // For a few seconds after it comes out of Water
 
         bool hasSharpening = false;
         float sharpening = 0.5f;
@@ -75,6 +76,8 @@ namespace objects
 
         void visit(Properties& values) override;
         void connect(Events& events) override;
+        void onStart() override;
+        void onUpdate(float dt) override;
         // Puts the game's there
         void aim(engine::Camera3D& camera) const;
         // Puts its object where that one is, such as for a script that follows someone
@@ -98,6 +101,11 @@ namespace objects
         void listFinish(Properties& values);
         const engine::TextureHandle& getColorTable();
 
+        // Whether water still runs down the lens, or dries on it
+        [[nodiscard]] bool isWet() const;
+
+        bool mIsUnder = false; // Water
+        float mSinceWater = -1.0f; // Seconds since it came out, or below 0 for never
         engine::Texture mTable;
         std::string mTableFile; // What that's from
         engine::WatchedFiles mTableWatched;

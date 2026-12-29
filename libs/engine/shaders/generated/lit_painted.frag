@@ -1,4 +1,4 @@
-// Made from lit_painted.frag.hlsl by tools/build_shaders.py; edit that file instead. a51a790260952da3
+// Made from lit_painted.frag.hlsl by tools/build_shaders.py; edit that file instead. d98c2cc44d513ce2
 uniform vec4 colDiffuse;
 uniform vec4 surfaceNumbers;
 uniform vec4 surfaceGlow;
@@ -959,65 +959,65 @@ void main()
         break;
     } while(false);
     vec3 _2504 = normalize(sunDirection);
+    vec2 _2505 = dFdx(pass_TEXCOORD0.xz);
+    vec2 _2506 = dFdy(pass_TEXCOORD0.xz);
     vec3 _2666;
     vec3 _2667;
     float _2668;
     do
     {
-        vec2 _2507 = dFdx(pass_TEXCOORD0.xz);
-        vec2 _2509 = dFdy(pass_TEXCOORD0.xz);
-        vec2 _2517 = (pass_TEXCOORD0.xz - waterLightPlace.xy) * waterLightPlace.z;
-        bool _2525;
+        vec2 _2515 = (pass_TEXCOORD0.xz - waterLightPlace.xy) * waterLightPlace.z;
+        bool _2523;
         if (waterLightPlace.z > 0.0)
         {
-            _2525 = any(greaterThan(abs(_2517 - vec2(0.5)), vec2(0.499000012874603271484375)));
+            _2523 = any(greaterThan(abs(_2515 - vec2(0.5)), vec2(0.500500023365020751953125)));
         }
         else
         {
-            _2525 = true;
+            _2523 = true;
         }
-        if (_2525)
+        if (_2523)
         {
             _2666 = vec3(1.0);
             _2667 = vec3(1.0);
             _2668 = 1.0;
             break;
         }
-        vec4 _2531 = textureLod(waterLightMap, _2517, 0.0);
-        float _2533 = _2531.w;
-        float _2541 = ((_2531.y / max(_2533, 0.00999999977648258209228515625)) + waterLightPlace.w) - pass_TEXCOORD0.y;
-        bool _2546;
-        if (_2541 > 0.0)
+        vec4 _2529 = textureLod(waterLightMap, _2515, 0.0);
+        float _2531 = _2529.w;
+        float _2539 = ((_2529.y / max(_2531, 0.00999999977648258209228515625)) + waterLightPlace.w) - pass_TEXCOORD0.y;
+        bool _2544;
+        if (_2539 > 0.0)
         {
-            _2546 = _2533 < 0.5;
+            _2544 = _2531 < 0.5;
         }
         else
         {
-            _2546 = true;
+            _2544 = true;
         }
-        if (_2546)
+        if (_2544)
         {
             _2666 = vec3(1.0);
             _2667 = vec3(1.0);
             _2668 = 1.0;
             break;
         }
-        vec3 _2556 = refract(-normalize(vec3(_2504.x, max(_2504.y, 0.0500000007450580596923828125), _2504.z)), vec3(0.0, 1.0, 0.0), 0.750187575817108154296875);
-        float _2558 = _2556.y;
-        vec2 _2562 = pass_TEXCOORD0.xz + ((_2556.xz / vec2(_2558)) * _2541);
-        vec4 _2578 = textureGrad(waterPatternMap, _2562 * vec2(0.4000000059604644775390625), _2507 * vec2(0.4000000059604644775390625), _2509 * vec2(0.4000000059604644775390625));
-        float _2582 = log2(max(_2541 * 0.87999999523162841796875, 0.001000000047497451305389404296875) * 8.3333339691162109375);
+        vec3 _2554 = refract(-normalize(vec3(_2504.x, max(_2504.y, 0.0500000007450580596923828125), _2504.z)), vec3(0.0, 1.0, 0.0), 0.750187575817108154296875);
+        float _2556 = _2554.y;
+        vec2 _2560 = pass_TEXCOORD0.xz + ((_2554.xz / vec2(_2556)) * _2539);
+        vec4 _2578 = textureGrad(waterPatternMap, _2560 * vec2(0.4000000059604644775390625), _2505 * vec2(0.4000000059604644775390625), _2506 * vec2(0.4000000059604644775390625));
+        float _2582 = log2(max(_2539 * 0.87999999523162841796875, 0.001000000047497451305389404296875) * 8.3333339691162109375);
         float _2583 = _2582 * 0.666666686534881591796875;
         float _2594 = _2578.w;
         float _2597 = _2578.x;
-        float _2605 = log2(max(_2541, 0.001000000047497451305389404296875) * 8.3333339691162109375);
+        float _2605 = log2(max(_2539, 0.001000000047497451305389404296875) * 8.3333339691162109375);
         float _2606 = _2605 * 0.666666686534881591796875;
-        float _2627 = log2(max(_2541 * 1.13999998569488525390625, 0.001000000047497451305389404296875) * 8.3333339691162109375);
+        float _2627 = log2(max(_2539 * 1.13999998569488525390625, 0.001000000047497451305389404296875) * 8.3333339691162109375);
         float _2628 = _2627 * 0.666666686534881591796875;
-        vec3 _2651 = max(mix(vec3(1.0), vec3((dot(_2578, clamp(vec4(1.0) - abs(vec4(_2583) - vec4(0.0, 1.0, 2.0, 3.0)), vec4(0.0), vec4(1.0))) + (clamp(_2583 - 3.0, 0.0, 1.0) * _2594)) + (clamp(_2582 * (-0.666666686534881591796875), 0.0, 1.0) * mix(1.0, _2597, clamp(_2541 * 7.3333339691162109375, 0.0, 1.0))), (dot(_2578, clamp(vec4(1.0) - abs(vec4(_2606) - vec4(0.0, 1.0, 2.0, 3.0)), vec4(0.0), vec4(1.0))) + (clamp(_2606 - 3.0, 0.0, 1.0) * _2594)) + (clamp(_2605 * (-0.666666686534881591796875), 0.0, 1.0) * mix(1.0, _2597, clamp(_2541 * 8.3333339691162109375, 0.0, 1.0))), (dot(_2578, clamp(vec4(1.0) - abs(vec4(_2628) - vec4(0.0, 1.0, 2.0, 3.0)), vec4(0.0), vec4(1.0))) + (clamp(_2628 - 3.0, 0.0, 1.0) * _2594)) + (clamp(_2627 * (-0.666666686534881591796875), 0.0, 1.0) * mix(1.0, _2597, clamp(_2541 * 9.50000095367431640625, 0.0, 1.0)))), vec3(waterPattern)), vec3(0.0));
-        _2666 = (_2651 * mix(1.0, textureLod(waterLightMap, clamp((_2562 - waterLightPlace.xy) * waterLightPlace.z, vec2(0.0), vec2(1.0)), 0.0).x, clamp(_2541 * 10.0, 0.0, 1.0))) * exp(waterTakes * (_2541 / _2558));
-        _2667 = exp((waterTakes * (-1.2000000476837158203125)) * _2541);
-        _2668 = 1.0 - (0.89999997615814208984375 * clamp(_2541 * 100.0, 0.0, 1.0));
+        vec3 _2651 = max(mix(vec3(1.0), vec3((dot(_2578, clamp(vec4(1.0) - abs(vec4(_2583) - vec4(0.0, 1.0, 2.0, 3.0)), vec4(0.0), vec4(1.0))) + (clamp(_2583 - 3.0, 0.0, 1.0) * _2594)) + (clamp(_2582 * (-0.666666686534881591796875), 0.0, 1.0) * mix(1.0, _2597, clamp(_2539 * 7.3333339691162109375, 0.0, 1.0))), (dot(_2578, clamp(vec4(1.0) - abs(vec4(_2606) - vec4(0.0, 1.0, 2.0, 3.0)), vec4(0.0), vec4(1.0))) + (clamp(_2606 - 3.0, 0.0, 1.0) * _2594)) + (clamp(_2605 * (-0.666666686534881591796875), 0.0, 1.0) * mix(1.0, _2597, clamp(_2539 * 8.3333339691162109375, 0.0, 1.0))), (dot(_2578, clamp(vec4(1.0) - abs(vec4(_2628) - vec4(0.0, 1.0, 2.0, 3.0)), vec4(0.0), vec4(1.0))) + (clamp(_2628 - 3.0, 0.0, 1.0) * _2594)) + (clamp(_2627 * (-0.666666686534881591796875), 0.0, 1.0) * mix(1.0, _2597, clamp(_2539 * 9.50000095367431640625, 0.0, 1.0)))), vec3(waterPattern)), vec3(0.0));
+        _2666 = (_2651 * mix(1.0, textureLod(waterLightMap, clamp((_2560 - waterLightPlace.xy) * waterLightPlace.z, vec2(0.0), vec2(1.0)), 0.0).x, clamp(_2539 * 10.0, 0.0, 1.0))) * exp(waterTakes * (_2539 / _2556));
+        _2667 = exp((waterTakes * (-1.2000000476837158203125)) * _2539);
+        _2668 = 1.0 - (0.89999997615814208984375 * clamp(_2539 * 100.0, 0.0, 1.0));
         break;
     } while(false);
     vec3 _2669 = (mix(vec3(0.039999999105930328369140625 * (1.0 - surfaceDullness)), _2412, vec3(_2364)) * _2286) * _2668;

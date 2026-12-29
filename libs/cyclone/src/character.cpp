@@ -22,6 +22,7 @@ namespace
     constexpr real STANDS = (real)0.25; // Metres a second of water that doesn't move someone who stands in it
     constexpr real SWIM_GRIP = 6;
     constexpr real KICK = (real)0.6; // Of the speed of a jump
+    constexpr real DRIFT = (real)0.12; // Metres a second that a diver goes up without doing anything
 
     Vector3 flatten(const Vector3& v)
     {
@@ -143,6 +144,8 @@ void Character::setState(const State& state, Collider* pStoodOn)
     landed = state.landed;
     droppedFrom = state.droppedFrom;
     water = state.water;
+    swimUp = state.swimUp;
+    diving = state.diving;
     lastFeet = feet.y;
     pGround = pStoodOn;
     placeBody();
@@ -234,10 +237,30 @@ void Character::jumpUp()
     pGround = nullptr;
 }
 
+bool Character::dive(real duration)
+{
+    const real afloat = settings.swims ? findAfloat() : 0;
+    CORE_ASSERT(duration > 0 && real_abs(swimUp) < REAL_MAX);
+    diving = swimUp < 0 ? afloat > (real)0.9 : diving && afloat > 1;
+    if (!diving && (swimUp <= 0 || afloat <= 1))
+    {
+        return false;
+    }
+    const real wanted = real_abs(swimUp) > 0 ? swimUp * SLOWEST : DRIFT;
+    const real most = SWIM_GRIP * duration;
+    velocity.y += std::clamp(wanted - velocity.y, -most, most);
+    onGround = onGround && swimUp < 0;
+    return true;
+}
+
 void Character::rise(real duration)
 {
     const real afloat = findAfloat();
     CORE_ASSERT(duration > 0);
+    if (dive(duration))
+    {
+        return;
+    }
     if (onGround && afloat <= (real)1.02)
     {
         velocity.y = 0;

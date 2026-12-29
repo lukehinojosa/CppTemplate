@@ -12,6 +12,7 @@
 #include <engine/Storage.h>
 #include <objects/Camera.h>
 #include <objects/CameraShader.h>
+#include <objects/Water.h>
 #include <objects/World.h>
 
 using core::Data;
@@ -158,7 +159,7 @@ TEST_CASE("each effect of a camera has a switch, and settings that only count wh
     objects::World world;
     Camera& camera = world.add("Camera").add<Camera>();
     const std::vector<std::string> effects = camera.listEffects();
-    CHECK(effects.size() == 14);
+    CHECK(effects.size() == 15);
     camera.vignette = 0.7f;
     CHECK(camera.makeLook(nullptr).vignette == 0.0f);
     camera.setEffect("vignette", true);
@@ -183,6 +184,42 @@ TEST_CASE("each effect of a camera has a switch, and settings that only count wh
     objects::Properties flat;
     camera.visit(flat);
     CHECK_FALSE(flat.find("depthOfField")->hints.isUsed);
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("water runs down the lens for a while after the camera comes out of it")
+{
+    core::resetFailedAsserts();
+    objects::World world;
+    objects::Water& water = world.add("Pool").add<objects::Water>();
+    water.isSea = false;
+    Camera& camera = world.add("Camera").add<Camera>();
+    const auto show = [&world](int seconds)
+    {
+        for (int step = 0; step < seconds * 10; step++)
+        {
+            world.update(0.1f, 1.0f);
+        }
+    };
+    camera.getObject().setPosition({ 0.0f, 1.0f, 0.0f });
+    world.start();
+    show(1);
+    CHECK(camera.makeLook(nullptr).sinceWater < 0.0f); // It never was in any
+    CHECK(objects::Water::findOver(world, { 0.0f, 0.5f, 0.0f }) == nullptr);
+    CHECK(objects::Water::findOver(world, { 0.0f, -0.2f, 0.0f }) == &water);
+    CHECK(objects::Water::findOver(world, { 500.0f, -0.2f, 0.0f }) == nullptr);
+    camera.getObject().setPosition({ 0.0f, -0.3f, 0.0f });
+    show(1);
+    CHECK_FALSE(camera.isMoving());
+    camera.getObject().setPosition({ 0.0f, 1.0f, 0.0f });
+    show(1);
+    CHECK(camera.makeLook(nullptr).sinceWater > 0.5f);
+    CHECK(camera.isMoving());
+    camera.hasWaterOnLens = false;
+    CHECK(camera.makeLook(nullptr).sinceWater < 0.0f);
+    camera.hasWaterOnLens = true;
+    show(8);
+    CHECK(camera.makeLook(nullptr).sinceWater < 0.0f);
     CHECK(core::getNumFailedAsserts() == 0);
 }
 

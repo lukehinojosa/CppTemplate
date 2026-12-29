@@ -87,7 +87,8 @@ namespace objects
         const Camera* pCamera = frame.pCamera;
         CORE_ASSERT(!mLighting.isCasting());
         nooks.isLookingFor = frame.quality.hasNooks && !isFlat && (pCamera == nullptr || pCamera->hasDarkCorners);
-        nooks.isFine = frame.quality.hasScreenEffects && !isFlat && pCamera != nullptr && pCamera->needsDistances();
+        const bool isForCamera = frame.quality.hasScreenEffects && pCamera != nullptr && pCamera->needsDistances();
+        nooks.isFine = !isFlat && (isForCamera || mLighting.isEyeNearWater);
         nooks.radius = pCamera != nullptr ? pCamera->darkCornersReach : engine::Nooks().radius;
         CORE_ASSERT(nooks.radius > 0.0f);
     }
@@ -121,6 +122,8 @@ namespace objects
         mLighting.surroundings = {};
         mLighting.ambient = 1.0f;
         mLighting.fog = {};
+        mLighting.eyeFog.reset();
+        mLighting.isEyeNearWater = false;
         mLighting.waterShade = {};
         const Wind* pWind = world.findComponent<Wind>();
         mLighting.pWind = pWind != nullptr && pWind->isInUse() ? &pWind->get() : nullptr;
@@ -175,7 +178,7 @@ namespace objects
             return;
         }
         effects.setSurroundings(engine::isFlat(view) ? engine::WHITE : findAround(mLighting)); // As colours are just as they were painted then
-        effects.setFog(mLighting.fog, mLighting.sun.direction);
+        effects.setFog(mLighting.eyeFog.value_or(mLighting.fog), mLighting.sun.direction);
         effects.draw(view);
         CORE_ASSERT(!mLighting.isCasting());
     }

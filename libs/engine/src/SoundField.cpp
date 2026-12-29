@@ -32,6 +32,9 @@ namespace engine
         constexpr float STAYS_TRACED = 1.5f; // How much louder another has to be to take its place
         constexpr float COVERED_BRIGHTNESS = 2500.0f;
         constexpr float COVERED_VOLUME = 0.7f;
+        constexpr float UNDER_BRIGHTNESS = 480.0f;
+        constexpr float UNDER_VOLUME = 0.5f;
+        constexpr float GOES_UNDER = 0.15f; // Seconds
         constexpr float SURROUNDINGS_COUNT = 0.1f; // Wind and the like matter less for echoes, as they come from everywhere
 
         // Brightness is heard by how many times over it is, so it's mixed that way too
@@ -267,6 +270,18 @@ namespace engine
         }
     }
 
+    float SoundField::getDullness() const
+    {
+        CORE_ASSERT(mUnder >= 0.0f && mUnder <= 1.0f);
+        return std::min(mixBrightness(BRIGHT, COVERED_BRIGHTNESS, mCovered), mixBrightness(BRIGHT, UNDER_BRIGHTNESS, mUnder));
+    }
+
+    float SoundField::getThrough() const
+    {
+        CORE_ASSERT(mCovered >= 0.0f && mCovered <= 1.0f);
+        return lerp(1.0f, COVERED_VOLUME, mCovered) * lerp(1.0f, UNDER_VOLUME, mUnder);
+    }
+
     void SoundField::setDoppler(float amount)
     {
         if (CORE_ASSERT(std::isfinite(amount)))
@@ -327,9 +342,9 @@ namespace engine
         {
             const float far = std::max(i == 0 ? side : -side, 0.0f); // How far round the head it has to come
             float bright = std::min(brightness, mixBrightness(BRIGHT, FAR_EAR_BRIGHTNESS, far));
-            bright = std::min(bright, mixBrightness(BRIGHT, COVERED_BRIGHTNESS, mCovered));
+            bright = std::min(bright, getDullness());
             bright = std::min(bright, mixBrightness(BRIGHT, BEHIND_BRIGHTNESS, behind));
-            ears[i].set(volume * lerp(1.0f, FAR_EAR_VOLUME, far) * lerp(1.0f, COVERED_VOLUME, mCovered), delay + ACROSS_HEAD * far, bright);
+            ears[i].set(volume * lerp(1.0f, FAR_EAR_VOLUME, far) * getThrough(), delay + ACROSS_HEAD * far, bright);
         }
     }
 
@@ -371,8 +386,8 @@ namespace engine
         const float volume = std::min(tone.volume * voice.sound.fullWithin, LOUDEST_ECHO) * fade(away, voice.sound.fullWithin, voice.sound.silentPast);
         CORE_ASSERT(after >= 0.0f);
         CORE_ASSERT(volume >= 0.0f);
-        const float brightness = std::min(tone.brightness, mixBrightness(BRIGHT, COVERED_BRIGHTNESS, mCovered));
-        voice.late.set(volume * getLevel(voice) * mEchoes * lerp(1.0f, COVERED_VOLUME, mCovered), std::min(after / acoustics::SOUND_SPEED, SoundVoice::LONGEST_ECHO), brightness);
+        const float brightness = std::min(tone.brightness, getDullness());
+        voice.late.set(volume * getLevel(voice) * mEchoes * getThrough(), std::min(after / acoustics::SOUND_SPEED, SoundVoice::LONGEST_ECHO), brightness);
     }
 
     void SoundField::hear(SoundVoice& voice, const acoustics::Heard* pHeard, float dt) const
@@ -553,6 +568,9 @@ namespace engine
     {
         CORE_ASSERT(mLevel >= 0.0f);
         CORE_ASSERT(dt >= 0.0f);
+        const float wanted = mIsUnder ? 1.0f : 0.0f;
+        const float step = dt / GOES_UNDER;
+        mUnder = std::clamp(wanted, mUnder - step, mUnder + step);
         if (isTracing())
         {
             traceSounds(dt);

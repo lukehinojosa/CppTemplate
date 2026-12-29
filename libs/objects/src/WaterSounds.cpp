@@ -44,6 +44,9 @@ namespace objects
     void WaterSounds::stop()
     {
         mSurf.stop();
+        mDeep.stop();
+        mpHeardIn != nullptr ? mpHeardIn->setUnder(false) : void();
+        mpHeardIn = nullptr;
         mIsSurfing = false;
         CORE_ASSERT(!mIsSurfing);
     }
@@ -65,6 +68,25 @@ namespace objects
         }
         mSurf.update(water.getFlowing(), { .ears = pAudio->getField().getEars(), .middle = water.getObject().getWorldPosition(), .seconds = seconds, .loudness = water.loudness, .wind = water.getWind() });
         CORE_ASSERT(mIsSurfing);
+    }
+
+    void WaterSounds::hear(const Water& water)
+    {
+        engine::AudioManager* pAudio = water.getWorld().getServices().pAudio;
+        if (pAudio == nullptr)
+        {
+            return;
+        }
+        engine::SoundField& field = pAudio->getField();
+        const bool isUnder = Water::findOver(water.getWorld(), field.getEars()) != nullptr;
+        if (isUnder || mpHeardIn != nullptr)
+        {
+            mDeep.isStarted() ? void() : mDeep.start(field);
+            mpHeardIn = &field;
+            field.setUnder(isUnder);
+            mDeep.update(water.loudness);
+        }
+        CORE_ASSERT(!isUnder || mDeep.isStarted());
     }
 
     std::size_t WaterSounds::pick()

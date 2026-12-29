@@ -169,6 +169,7 @@ add_library(engine STATIC
     src/FoamPicture.cpp
     src/Floating.cpp
     src/WaterDrops.cpp
+    src/WaterInside.cpp
     src/WaterLight.cpp
     src/WaterNoise.cpp
     src/Whitecaps.cpp

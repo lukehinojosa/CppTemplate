@@ -29,7 +29,7 @@ namespace objects
         bool isFlipped = false; // It's drawn facing the other way
     };
 
-    // Those that anyone who walks about can use: idle, walk, run, jump, fall, wade and swim
+    // Those that anyone who walks about can use: idle, walk, run, jump, fall, wade, swim and dive
     std::span<const std::string_view> getUsualMoves();
     // The best of those there are for one of the usual ones
     MoveChoice chooseMove(std::span<const std::string> names, std::string_view wanted, Heading heading = Heading::ANY);

@@ -34,16 +34,15 @@ float pickPattern(float4 layers, float deep)
     return dot(layers, near) + past * layers.w + before * lerp(1.0, layers.x, saturate(deep / PATTERN_FIRST));
 }
 
-Sunk getSunk(float3 position, float3 toSun)
+// With how the place changes from pixel to pixel
+Sunk getSunkAt(float3 position, float3 toSun, float2 across, float2 down)
 {
     Sunk sunk;
     sunk.sun = 1.0;
     sunk.around = 1.0;
     sunk.shine = 1.0;
-    const float2 across = ddx(position.xz) / RIPPLES_WIDE;
-    const float2 down = ddy(position.xz) / RIPPLES_WIDE;
     const float2 place = (position.xz - waterLightPlace.xy) * waterLightPlace.z;
-    if (waterLightPlace.z <= 0.0 || any(abs(place - 0.5) > 0.499))
+    if (waterLightPlace.z <= 0.0 || any(abs(place - 0.5) > 0.5005)) // Up to the very edge of the ground
     {
         return sunk;
     }
@@ -58,11 +57,16 @@ Sunk getSunk(float3 position, float3 toSun)
     const float2 from = position.xz + bent.xz / bent.y * deep;
     const float2 fromPlace = saturate((from - waterLightPlace.xy) * waterLightPlace.z);
     const float gathered = lerp(1.0, waterLightMap.SampleLevel(waterLightMapSampler, fromPlace, 0.0).r, saturate(deep * 10.0));
-    const float4 layers = waterPatternMap.SampleGrad(waterPatternMapSampler, from / RIPPLES_WIDE, across, down);
+    const float4 layers = waterPatternMap.SampleGrad(waterPatternMapSampler, from / RIPPLES_WIDE, across / RIPPLES_WIDE, down / RIPPLES_WIDE);
     // Each colour bends a little differently, so the lines have coloured edges
     const float3 pattern = float3(pickPattern(layers, deep * 0.88), pickPattern(layers, deep), pickPattern(layers, deep * 1.14));
     sunk.sun = gathered * max(lerp(1.0, pattern, waterPattern), 0.0) * exp(waterTakes * (deep / bent.y));
     sunk.around = exp(-1.2 * waterTakes * deep);
     sunk.shine = 1.0 - 0.9 * saturate(deep * 100.0);
     return sunk;
+}
+
+Sunk getSunk(float3 position, float3 toSun)
+{
+    return getSunkAt(position, toSun, ddx(position.xz), ddy(position.xz));
 }

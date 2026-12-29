@@ -29,6 +29,7 @@ namespace engine
         constexpr float FASTEST = 3.5f; // Metres a second
         constexpr Octaves BREAKING = { 0.02f, 0.08f, 0.16f, 0.22f, 0.2f, 0.15f, 0.09f, 0.05f, 0.025f, 0.005f };
         constexpr Octaves FIZZING = { 0.0f, 0.0f, 0.0f, 0.01f, 0.03f, 0.1f, 0.22f, 0.32f, 0.24f, 0.08f };
+        constexpr Octaves DEEP = { 2.2e-4f, 2.8e-4f, 1.6e-4f, 6e-5f, 1.5e-5f, 2e-6f, 0.0f, 0.0f, 0.0f, 0.0f };
         constexpr Octaves FAR_OUT = { 0.02f, 0.06f, 0.14f, 0.23f, 0.24f, 0.17f, 0.09f, 0.04f, 0.01f, 0.0f }; // Not as low as wind, or it would sound like it
 
         class Chances
@@ -201,6 +202,52 @@ namespace engine
         const float rises = waveHeight > 0.0f ? std::clamp(swell / waveHeight, 0.0f, HIGHEST) : 0.0f;
         const float waves = SEA * std::sqrt(waveHeight) * (BETWEEN + (1.0f - BETWEEN) * rises);
         return std::sqrt(waves * waves + WHITENED * WHITENED * Whitecaps::findCover(wind));
+    }
+
+    void DeepNoise::start(SoundField& field)
+    {
+        stop();
+        mpField = &field;
+        mpMaker = std::make_shared<NoiseMaker>(411u);
+        mpMaker->set({ .octaves = DEEP, .unevenness = 0.5f });
+        mpLive = std::make_shared<LiveSamples>([pMaker = mpMaker](float* pOut, unsigned int frames) { pMaker->fill(pOut, frames, RATE); }, RATE);
+        CORE_ASSERT(isStarted());
+    }
+
+    void DeepNoise::stop()
+    {
+        mpField != nullptr ? mpField->stop(mHandle) : void();
+        mpField = nullptr;
+        mHandle = {};
+        mpLive.reset();
+        mpMaker.reset();
+        CORE_ASSERT(!isStarted());
+    }
+
+    void DeepNoise::update(float loudness)
+    {
+        CORE_ASSERT(loudness >= 0.0f);
+        if (mpField == nullptr)
+        {
+            return;
+        }
+        const float volume = loudness * mpField->getUnder() / std::max(mpField->getThrough(), 0.01f); // It's in the ears, so nothing is in its way
+        if (volume <= 0.0f)
+        {
+            mpField->stop(mHandle);
+            return;
+        }
+        if (!mpField->isPlaying(mHandle))
+        {
+            if (mpLive.use_count() == 1)
+            {
+                mHandle = mpField->start(mpLive, { .position = mpField->getEars(), .volume = volume, .fullWithin = 1.0f, .silentPast = 1000.0f, .group = SoundGroup::SURROUNDINGS });
+            }
+            return;
+        }
+        mpField->move(mHandle, mpField->getEars());
+        mpField->setVolume(mHandle, volume);
+        CORE_ASSERT(std::isfinite(volume));
     }
 
     void WaterNoise::start(SoundField& field)

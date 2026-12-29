@@ -8,7 +8,9 @@
     float ripplesSteep;
     float waterTurn; // How often what drifts along has started over
     float3 waterColor;
-    float lookPad1;
+    float insideNearest; // How far ahead a view under water begins to see, or 0 for none
     float3 lookTakes; // How much of each colour a metre of it takes
-    float lookPad2;
+    float insideAcross; // How many places waterLightMap has each way
+    float3 insideLevel; // How high the surface is right over the eye, and how that rises along x and z
+    float insidePlain; // Lighting::fog is the water already
 #include "whitecap_values.hlsli"

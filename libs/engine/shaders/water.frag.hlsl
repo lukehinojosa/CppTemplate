@@ -12,7 +12,7 @@ cbuffer Uniforms : register(b0, space3)
     float3 skyAbove;
     float waterTurn; // How often what drifts along has started over
     float3 skyLevel;
-    float valuePad3;
+    float eyeUnder; // Whether everything is seen from inside the water
 #include "fog_values.hlsli"
 #include "whitecap_values.hlsli"
 };
@@ -35,6 +35,18 @@ struct Input
 
 static const float MIRRORS = 0.02; // How much it reflects straight down
 static const float SUN_SHARP = 600.0;
+
+// From below, as far as that goes without a picture of what's above: a bright window straight up, and a mirror around it
+float4 findBelow(float3 toEye, float3 normal, float3 own)
+{
+    const float facing = saturate(-dot(normal, toEye));
+    const float past = 1.7769 * (1.0 - facing * facing);
+    const float window = smoothstep(1.02, 0.8, past);
+    const float up = sqrt(saturate(1.0 - past));
+    const float3 bent = normalize(float3(-toEye.x * 1.333, max(up, 0.02), -toEye.z * 1.333));
+    const float3 sky = lerp(skyLevel, skyAbove, sqrt(saturate(bent.y))) * 1.4 + sunColor * min(pow(saturate(dot(bent, sunDirection)), 60.0) * 12.0, 8.0);
+    return float4(lerp(own * 1.8, sky, window), 1.0 - 0.4 * window);
+}
 
 float4 main(Input input) : SV_Target0
 {
@@ -72,7 +84,12 @@ float4 main(Input input) : SV_Target0
     const float edge = saturate(input.place.w / 0.004);
     float3 light = (own * (1.0 - mirrored) * (1.0 - through) + sky * mirrored) / max(1.0 - shows, 0.001);
     light = lerp(light + glint, foamLight / max(1.0 - shows, 0.001), foam.cover);
+    float solid = 1.0 - shows;
+    const float4 below = findBelow(toEye, normal, own);
+    const bool isBelow = eyeUnder > 0.5 || (dot(normal, toEye) < 0.0 && viewPos.y < input.place.y && distance(viewPos, input.place.xyz) < 4.0);
+    light = isBelow ? lerp(below.rgb, foamLight * 0.6, foam.cover * 0.85) : light;
+    solid = isBelow ? lerp(below.a, 1.0, foam.cover) : solid;
     light = addAir(light * exposure, viewPos, input.place.xyz);
     light = addFog(isUnbounded != 0 ? light : fitBrightness(light), viewPos, input.place.xyz);
-    return float4(toScreen(light), (1.0 - shows) * edge);
+    return float4(toScreen(light), solid * edge);
 }

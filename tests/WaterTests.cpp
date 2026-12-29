@@ -12,6 +12,7 @@
 #include <engine/Audio.h>
 #include <engine/LooseSand.h>
 #include <engine/PaintedGround.h>
+#include <engine/WaterInside.h>
 #include <engine/WaterSurface.h>
 #include <objects/Body.h>
 #include <objects/Ground.h>
@@ -342,4 +343,20 @@ TEST_CASE("How wet something is goes back when the game is rewound")
     back(soak);
     CHECK(back.isDone());
     CHECK(soak.find(engine::makeIdentity()).level == doctest::Approx(0.5f));
+}
+
+TEST_CASE("the haze under water takes as much of each color as the water does, and darkens further down")
+{
+    core::resetFailedAsserts();
+    const engine::WaterColors colors = { .color = { 0.02f, 0.2f, 0.25f }, .takes = { 0.45f, 0.12f, 0.08f }, .sky = { 0.4f, 0.5f, 0.7f }, .sun = { 3.0f, 2.8f, 2.4f } };
+    const engine::Fog near = engine::WaterInside::makeFog(colors, 0.5f, 1.0f);
+    const float gray = near.getThickness();
+    CHECK(gray + near.air.hides.x == doctest::Approx(0.45f).epsilon(0.01));
+    CHECK(gray + near.air.hides.y == doctest::Approx(0.12f).epsilon(0.01));
+    CHECK(gray + near.air.hides.z == doctest::Approx(0.08f).epsilon(0.01));
+    CHECK(near.color.z > near.color.x);
+    const engine::Fog far = engine::WaterInside::makeFog(colors, 10.0f, 1.0f);
+    CHECK(far.color.z < near.color.z);
+    CHECK(far.color.x / near.color.x < far.color.z / near.color.z); // Red goes first
+    CHECK(core::getNumFailedAsserts() == 0);
 }

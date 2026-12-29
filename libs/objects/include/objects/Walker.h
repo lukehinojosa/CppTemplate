@@ -23,7 +23,7 @@ namespace objects
 
     // Has the player walk a Character about, with the keyboard, a gamepad, fingers or a headset, whichever way the game is
     // seen. What they look like is a Model or a Sprite beside this or inside its object, whose moves are found by their names:
-    // idle, walk, run, jump, fall, wade and swim. Another stands in for each that isn't there.
+    // idle, walk, run, jump, fall, wade, swim and dive. Another stands in for each that isn't there.
     class Walker : public Component
     {
     public:
@@ -56,6 +56,8 @@ namespace objects
         // The same, along the world rather than as the camera sees it
         void head(engine::Vector3 way) { mHead = way; }
         void jump() { mWantsJump = true; }
+        // While they swim: down with less than nought, as far as -1, and up with more. Until it's changed.
+        void dive(float up) { mUp = up; }
         // One of its other moves, such as a wave, until it's over or they walk on
         void perform(const std::string& move);
         // Those there are to choose from
@@ -94,6 +96,8 @@ namespace objects
         void moveHeadset(engine::Camera3D& camera, const engine::Headset& headset);
         engine::Vector3 findWay(engine::Vector2 way) const;
         [[nodiscard]] bool isInHeadset() const;
+        // Up or down through the water from where they look as they go along, and from what's pressed
+        float findUp(const Character& character) const;
 
         void measureJump(const Character& character);
         // What they do now, telling of it when that's something else
@@ -113,6 +117,7 @@ namespace objects
         engine::TouchControls mTouch;
         int mJumpButton = 0;
         int mUseButton = -1; // Only while there's anything to use
+        int mDiveButton = -1; // Or any water
         engine::FollowCamera mFollow;
         engine::Vector2 mWay{};
         engine::Vector2 mPlayerWay{};
@@ -120,6 +125,8 @@ namespace objects
         bool mIsLed = false; // Someone else is played, so the camera isn't theirs to move
         bool mIsRunning = false;
         bool mPlayerRuns = false;
+        float mUp = 0.0f;
+        float mPlayerUp = 0.0f;
         bool mWantsJump = false; // Kept until a step has seen it
         bool mHasJumped = false; // Until they're back on the ground
         float mStepped = 0.0f; // Of the way to the next footstep

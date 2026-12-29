@@ -54,6 +54,9 @@ namespace objects
         // The first one in use that flows over some ground, or null
         static Water* findOn(const World& world, const Ground& ground);
 
+        // The one in use that a place in the world is under, or null
+        static const Water* findOver(const World& world, engine::Vector3 place);
+
         [[nodiscard]] bool isFlowing() const { return mSurface.isStarted(); }
         // One large wave, from out at sea
         void sendWave();
@@ -107,6 +110,10 @@ namespace objects
         engine::WaterSettings findSettings() const;
         // With what the wind does to it, or null for none
         engine::WaterSheet::Look findLook(const engine::Wind* pWind) const;
+        // Where its surface is for a view's eye
+        engine::WaterEye findEye(const engine::View& view) const;
+        // Has what's under it look so for that eye, where it can't be drawn over everything
+        void soakEye(const Showing& showing, const engine::WaterSheet::Look& look, float passed);
         void start();
         void stop();
         // Tells whatever stands in it how high it is there
@@ -143,6 +150,7 @@ namespace objects
         float mPassed = 0.0f; // Seconds that it hasn't moved on by yet
         bool mIsReady = false; // To be drawn as it flows
         bool mIsWarned = false;
+        bool mIsHazy = false; // Lighting::fog is made to look like it for now
 
         std::deque<Moment> mMoments; // For rewinding
         std::size_t mBytes = 0;

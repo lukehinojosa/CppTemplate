@@ -115,6 +115,10 @@ TEST_CASE("moves are found by what they're called, and others stand in for those
     CHECK(objects::chooseMove(swims, "swim").isOwn);
     CHECK(objects::chooseMove(swims, "wade").name == "run");
     CHECK(objects::describeMove(swims, "wade") == "Your run, slower");
+    CHECK(objects::chooseMove(swims, "dive").name == "swim");
+    CHECK(objects::describeMove(swims, "dive") == "Your swim");
+    CHECK(objects::describeMove(few, "dive") == "Your walk");
+    CHECK(objects::describeMove(std::vector<std::string>{ "run" }, "dive") == "Your run, slower");
     CHECK(objects::chooseMove({}, "jump").name.empty());
 }
 

@@ -7,6 +7,7 @@
 #include <engine/Color.h>
 
 #include "Component.h"
+#include "Soak.h"
 
 namespace engine
 {
@@ -49,6 +50,7 @@ namespace objects
         void onKeep(core::Snapshot& snapshot) override;
         void onPrepare(engine::Loader& loader) override;
         void onUpdate(float dt) override;
+        void onSoak(float height) override;
         void onDraw(const Drawing& drawing) override;
         [[nodiscard]] bool findBox(engine::Box& box) override;
         // Exactly, as it was made, rather than with room for whatever it does
@@ -65,6 +67,7 @@ namespace objects
         const engine::Animator* pose(const engine::Skeleton& skeleton);
 
         engine::Animator mAnimator;
+        Soak mSoak;
         std::string mAsked; // What play() was given last
         std::string mShown;
         float mShownSeconds = 0.0f;

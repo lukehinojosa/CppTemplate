@@ -29,7 +29,7 @@ namespace editor
             {
                 quality.rays.bounces = shot.bounces == engine::Bounces::FINE ? engine::Bounces::QUICK : shot.bounces; // Which looks nearly the same
             }
-            quality.reflectionSize = 0;
+            quality.reflectionSize = isSmall || shot.isInStudio ? 0 : quality.reflectionSize; // Water shows whether the sky is in it
             quality.clouds = isSmall ? engine::CloudDetail::FLAT : engine::CloudDetail::SHARP;
             quality.shadowPages = isSmall ? 0 : quality.shadowPages; // They take a while to fill
             CORE_ASSERT(quality.resolution == 1.0f);

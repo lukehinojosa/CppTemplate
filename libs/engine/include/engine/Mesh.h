@@ -141,6 +141,14 @@ namespace engine
             bool picksRepeats = false;
         };
         Raised raised{};
+        // What's lower than a level that way in the world is wet, which makes it darker and shinier
+        struct Wet
+        {
+            Vector3 way = { 0.0f, 1.0f, 0.0f };
+            float level = 0.0f; // Metres from the middle of the world
+            float amount = 0.0f; // From 0 for dry to 1
+        };
+        Wet wet{};
         // In place of a colour and all the pictures. Only for drawMesh(), and after Lighting::allowPainted(). It has to outlive this.
         const PaintedSurfaces* pPainted = nullptr;
     };

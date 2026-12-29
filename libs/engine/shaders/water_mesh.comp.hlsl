@@ -7,8 +7,10 @@ cbuffer Settings : register(b0, space2)
     float deepest; // Metres, of the sea past the edges
 };
 #include "water_corner.hlsli"
+#include "water_swell.hlsli"
 
 StructuredBuffer<float4> shown : register(t0, space0);
+StructuredBuffer<WaterCell> cells : register(t1, space0);
 RWStructuredBuffer<WaterCorner> corners : register(u0, space1);
 
 static const float FADES = 0.3; // Of its width from the edges, where it begins to look as deep as the sea past them
@@ -51,5 +53,7 @@ void main(uint3 id : SV_DispatchThreadID)
     const float away = (float)min(min(x, z), across - 1 - max(x, z)) * cell;
     const float past = isSea != 0 ? (1.0 - smoothstep(0.0, FADES * (float)across * cell, away)) * saturate(here.y / 0.4) : 0.0;
     const float2 place = (float2(x, z) - 0.5 * (across - 1)) * cell;
-    corners[id.x] = makeCorner(float3(place.x, here.x, place.y), lerp(here.y, max(here.y, deepest), past * past * past), slopes, here.z, here.w);
+    const WaterCell moving = cells[z * across + x];
+    const float slows = 1.0 - past; // Out there none is known
+    corners[id.x] = makeCorner(float3(place.x, here.x, place.y), lerp(here.y, max(here.y, deepest), past * past * past), slopes, here.z, float2(moving.u, moving.w) * slows);
 }

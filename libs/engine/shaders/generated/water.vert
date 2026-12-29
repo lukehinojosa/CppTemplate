@@ -1,4 +1,4 @@
-// Made from water.vert.hlsl by tools/build_shaders.py; edit that file instead. aafab66494884f67
+// Made from water.vert.hlsl by tools/build_shaders.py; edit that file instead. 632d7cb253e346ee
 uniform mat4 mvp;
 uniform vec3 middle;
 uniform float spare;

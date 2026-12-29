@@ -1,0 +1,18 @@
+// Made from water_pattern_clear.comp.hlsl by tools/build_shaders.py; edit that file instead. 8be1ee17e92c02b7
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+uniform int count;
+uniform vec3 settingsPad;
+
+layout(binding = 0, std430) buffer arrivedBlock
+{
+    uint _m0[];
+} arrived;
+
+void main()
+{
+    if (int(gl_GlobalInvocationID.x) < count)
+    {
+        arrived._m0[gl_GlobalInvocationID.x] = 0u;
+    }
+}

@@ -62,6 +62,7 @@ add_library(objects STATIC
     src/UsualSounds.cpp
     src/Walker.cpp
     src/WalkerControls.cpp
+    src/Soak.cpp
     src/Water.cpp
     src/WaterBed.cpp
     src/WaterSand.cpp

@@ -1,0 +1,40 @@
+// Made from water_ripples.comp.hlsl by tools/build_shaders.py; edit that file instead. e0045ec57c75c5bf
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+uniform int side;
+uniform int count;
+uniform vec2 settingsPad;
+uniform vec4 ripples[48];
+
+layout(binding = 0, rgba16f) uniform writeonly highp image2D result;
+
+void main()
+{
+    do
+    {
+        bool _52;
+        if (int(gl_GlobalInvocationID.x) < side)
+        {
+            _52 = int(gl_GlobalInvocationID.y) >= side;
+        }
+        else
+        {
+            _52 = true;
+        }
+        if (_52)
+        {
+            break;
+        }
+        vec2 _61 = ((vec2(gl_GlobalInvocationID.xy) + vec2(0.5)) / vec2(float(side))) * 6.283185482025146484375;
+        vec2 _63;
+        _63 = vec2(0.0);
+        for (int _66 = 0; _66 < count; )
+        {
+            _63 += (normalize(ripples[_66].xy) * (ripples[_66].z * cos(dot(ripples[_66].xy, _61) + ripples[_66].w)));
+            _66++;
+            continue;
+        }
+        imageStore(result, ivec2(gl_GlobalInvocationID.xy), vec4(_63, _63 * _63));
+        break;
+    } while(false);
+}

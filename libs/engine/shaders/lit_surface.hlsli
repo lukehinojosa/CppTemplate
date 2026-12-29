@@ -64,6 +64,9 @@ cbuffer Uniforms : register(b0, space3)
 #ifdef IS_PAINTED
 #include "painted_values.hlsli"
 #endif
+#ifdef IS_WATER
+#include "water_look_values.hlsli"
+#endif
 #ifdef HAS_CHOICES
     int grassShines;
     int grassHasNooks;
@@ -92,6 +95,8 @@ cbuffer Uniforms : register(b0, space3)
     float reflectionSize; // Of the sharpest, in pixels
     float reflectionRows; // How many rooms there's space for, and the sky
     int skyRow; // Which of them is the sky, or -1
+    float4 surfaceWet; // It's wet below this plane,
+    float surfaceWetness; // so much
     float surfaceDullness; // How much of the usual shine is missing
     float surfaceMoreSky; // How much more of the light from all around it catches than usual
     float4 roomPlace[MOST_ROOMS]; // Where its reflections were seen from
@@ -105,6 +110,9 @@ cbuffer Uniforms : register(b0, space3)
     float4 capsuleBodies[MOST_BODIES]; // Each one's middle, and how far off it darkens what's around
     float4 capsuleParts[MOST_BODIES]; // Its first capsule and how many there are, then its size
     int capsuleCount; // Of bodies
+#ifndef IS_PLAIN
+#include "water_light_values.hlsli"
+#endif
 #include "patch_values.hlsli"
 #ifdef IS_SHOWN
     int shownPart; // See shown.hlsli
@@ -136,6 +144,9 @@ cbuffer Uniforms : register(b0, space3)
 #include "fog.hlsli"
 #include "mist.hlsli"
 #include "cloud_shade.hlsli"
+#ifndef IS_PLAIN
+#include "water_light.hlsli"
+#endif
 
 #ifdef IS_RAISED
 #include "raised.hlsli"
@@ -176,6 +187,15 @@ float calmRoughness(float roughness, float3 normal)
     const float variance = 0.25 * (dot(across, across) + dot(down, down));
     const float alpha = roughness * roughness;
     return sqrt(sqrt(saturate(alpha * alpha + min(variance, 0.18))));
+}
+
+// Water runs down unevenly, so the edge of what's wet is ragged
+float findWetness(float3 position)
+{
+    const float3 at = position * 9.0;
+    const float ragged = sin(at.x + 2.1 * sin(at.z * 0.7)) + sin(at.z * 1.3 + 1.7 * sin(at.x * 0.8 + at.y)) + 0.5 * sin((at.x + at.z) * 2.9 + at.y * 2.0);
+    const float above = dot(position, surfaceWet.xyz) + surfaceWet.w + ragged * 0.012;
+    return surfaceWetness * (1.0 - smoothstep(-0.02, 0.035, above));
 }
 
 float3 getReflected(float3 direction, float roughness)
@@ -232,6 +252,12 @@ Surface readSurface(LitVertex input, float3 color, out float nooks)
     roughness = paintedRoughness;
     nooks = paintedNooks;
 #endif
+    if (surfaceWetness > 0.0)
+    {
+        const float wet = findWetness(input.position);
+        color *= lerp(1.0, 0.5, wet * (1.0 - metalness));
+        roughness = lerp(roughness, min(roughness, 0.18), wet);
+    }
     surface.roughness = calmRoughness(clamp(roughness, 0.08, 1.0), surface.normal);
 #ifdef IS_SHOWN
     shownMetalness = metalness;

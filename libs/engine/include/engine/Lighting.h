@@ -54,6 +54,18 @@ namespace engine
         float atEye = 1.0f; // How much sunlight gets through where the eye is
     };
 
+    // What water does to the light on things under it, which Water works out
+    struct WaterShade
+    {
+        TextureHandle light{}; // How high it is and how large waves gather light
+        TextureHandle pattern{}; // How small ones do
+        Vector4 place{}; // What water_light_values.hlsli has
+        Vector3 takes{}; // How much of each colour a metre of it takes
+        float strength = 1.0f; // Of the pattern, from 0 for none
+
+        [[nodiscard]] bool isAny() const { return light.id != 0 && pattern.id != 0 && place.z > 0.0f; }
+    };
+
     // What light does on blades of Grass besides falling on them from the sun, the sky and lamps. Each can be on by itself
     // anywhere, and takes a little longer to draw.
     struct GrassLight
@@ -102,6 +114,7 @@ namespace engine
         // Used in place of the surroundings when there is some. Level::setUpLights() sets it, and the level has to outlive it.
         const BakedLight* pBakedLight = nullptr;
         CloudShade cloudShade;
+        WaterShade waterShade; // Only for light that isn't plain
         Fog fog; // None until it has a visibility
         Mist mist; // Has the sun and lamps shine through that fog, with renderMist()
         // Characters as rounded sticks, which darken what's near them by the light from all around they block, and shade
@@ -148,6 +161,10 @@ namespace engine
         // Lights everything more simply, such as for Quality::hasPlainLight. It's several times as quick, with no
         // shadows but the sun's, and simpler reflections, panels and tubes. Nothing follows rays with it.
         void setPlain(bool isPlain);
+        [[nodiscard]] bool isPlain() const { return mIsPlain; }
+        // Has a shader of your own, with lit_surface.hlsli in it, light things as the others do for a view. Between that view's
+        // apply() and the next.
+        void tellAll(Shader& shader, const View& view) const;
 
         // For a Material, or beginShader for the shapes in Draw3D.h. Ask for these each time, as inside renderShadows()
         // they give simpler shaders that only draw what a shadow needs.
@@ -441,6 +458,7 @@ namespace engine
         void blurSky();
         void beginLightShadow(std::size_t picture);
         void endLightShadow();
+        static void setSlots(Shader& shader);
         static void setSlots(Shaders& shaders);
         void choosePlain(const View& view);
         void loadRaised(Shaders& shaders, const char* pFragment) const;
@@ -448,6 +466,7 @@ namespace engine
         void loadGrass(Shaders& shaders, const char* pSolid, const char* pCut) const;
         void loadRayedGrass();
         [[nodiscard]] static bool loadPlain(PlainShaders& made, const char* pSolid, const char* pHoled);
+        void uploadAll(Shader& shader, const View& view) const;
         void applyTo(Shaders& shaders, const View& view) const;
         void createShadowMap(int size, int count);
         void unloadShadowMap();

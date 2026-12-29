@@ -71,6 +71,10 @@ namespace engine
         CORE_ASSERT(surface.skyLight >= 0.0f);
         const float moreSky = surface.skyLight - 1.0f;
         SetShaderValue(shader, findUniformInUse(*pShader, "surfaceMoreSky"), &moreSky, SHADER_UNIFORM_FLOAT);
+        CORE_ASSERT(surface.wet.amount >= 0.0f && surface.wet.amount <= 1.0f);
+        const std::array<float, 4> wet = { surface.wet.way.x, surface.wet.way.y, surface.wet.way.z, -surface.wet.level };
+        SetShaderValue(shader, findUniformInUse(*pShader, "surfaceWet"), wet.data(), SHADER_UNIFORM_VEC4);
+        SetShaderValue(shader, findUniformInUse(*pShader, "surfaceWetness"), &surface.wet.amount, SHADER_UNIFORM_FLOAT);
         const Surface::Raised& raised = surface.raised;
         CORE_ASSERT(raised.height >= 0.0f && raised.bottomLight >= 0.0f && raised.mostSteps >= 0);
         const std::array<float, 4> raise = { raised.height, raised.bottomLight, raised.swept, (float)surface.bumpMap.width * (raised.picksRepeats ? 0.25f : 1.0f) };

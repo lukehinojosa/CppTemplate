@@ -1,4 +1,4 @@
-// Made from water_far.comp.hlsl by tools/build_shaders.py; edit that file instead. e77aa1ea1e891afb
+// Made from water_far.comp.hlsl by tools/build_shaders.py; edit that file instead. e0315b9a6c64a17d
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
 struct WaterCorner
@@ -234,7 +234,7 @@ void main()
             _603 = 1.0;
         }
         vec2 _618 = mix((_245 * ((_418.x - _340.x) / ((_335 - _333) * cell))) + (_501 * (((_554.x - _258.x) / cell) / (1.0 + (_565 * _102)))), way * (_180 - (((((((2.0 * bigWave.x) * bigWave.y) * _219) * _219) * (1.0 - _217)) / _218) * float(int(sign(_211))))), vec2(_583));
-        corners._m0[gl_GlobalInvocationID.x] = WaterCorner(vec3(_175.x, mix(_258.x, _183 + ((bigWave.x * _219) * _219), _603), _175.y), mix(_595, deepest, clamp(_565 * 5.0, 0.0, 1.0)), normalize(vec3(-_618.x, 1.0, -_618.y)), 4294967295u);
+        corners._m0[gl_GlobalInvocationID.x] = WaterCorner(vec3(_175.x, mix(_258.x, _183 + ((bigWave.x * _219) * _219), _603), _175.y), mix(_595, deepest, clamp(_565 * 5.0, 0.0, 1.0)), normalize(vec3(-_618.x, 1.0, -_618.y)), 4286611711u);
         break;
     } while(false);
 }

@@ -1,0 +1,47 @@
+// Made from water_pattern.comp.hlsl by tools/build_shaders.py; edit that file instead. 212afbe36354a71e
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+uniform int side;
+uniform vec3 settingsPad;
+
+layout(binding = 0, std430) readonly buffer arrivedBlock
+{
+    uint _m0[];
+} arrived;
+
+layout(binding = 0, rgba16f) uniform writeonly highp image2D result;
+
+void main()
+{
+    do
+    {
+        bool _57;
+        if (int(gl_GlobalInvocationID.x) < side)
+        {
+            _57 = int(gl_GlobalInvocationID.y) >= side;
+        }
+        else
+        {
+            _57 = true;
+        }
+        if (_57)
+        {
+            break;
+        }
+        vec4 _61;
+        _61 = vec4(0.0);
+        for (int _64 = 0; _64 < 9; )
+        {
+            int _69 = (_64 - 3 * (_64 / 3)) - 1;
+            int _71 = (_64 / 3) - 1;
+            ivec2 _85 = (ivec2(gl_GlobalInvocationID.xy) + ivec2(_69, _71)) & ivec2(side - 1);
+            int _87 = _85.y * side;
+            int _88 = _85.x;
+            _61 += (vec4(float(arrived._m0[uint(_87 + _88)]), float(arrived._m0[uint(((side * side) + _87) + _88)]), float(arrived._m0[uint((((2 * side) * side) + _87) + _88)]), float(arrived._m0[uint((((3 * side) * side) + _87) + _88)])) * (float((2 - abs(_69)) * (2 - abs(_71))) * 0.000244140625));
+            _64++;
+            continue;
+        }
+        imageStore(result, ivec2(gl_GlobalInvocationID.xy), min(_61, vec4(8.0)));
+        break;
+    } while(false);
+}

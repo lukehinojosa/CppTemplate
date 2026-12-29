@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <raylib.h>
+#include <rlgl.h>
 
 #include <core/Assert.h>
 #include <engine/ComputeBuffer.h>
@@ -17,6 +18,7 @@
 #include <engine/SandMap.h>
 #include <engine/Storage.h>
 #include <engine/View.h>
+#include <engine/WaterLight.h>
 #include <engine/WaterSurface.h>
 
 #include "shaders/card_rays.comp.h"
@@ -403,6 +405,41 @@ namespace
         check(isRead && kept.countBytes() > 0 && *std::max_element(before.begin(), before.end()) > 0.1f && off < 0.001f, "water goes back to how it was, to " + std::to_string(off) + " m");
     }
 
+    // Waves only move light about under water, so from far enough away there has to be as much as came in
+    void checkWaterLight()
+    {
+        constexpr int SIDE = 4;
+        engine::WaterLight light;
+        const bool isReady = light.prepare({ 0.6f, 0.8f }, 1.0f, 0.5f);
+        check(isReady, "small waves are made");
+        if (!isReady)
+        {
+            return;
+        }
+        engine::WaterShade shade;
+        light.addTo(shade, {}, 8.0f);
+        const Texture2D pattern = { shade.pattern.id, shade.pattern.width, shade.pattern.height, shade.pattern.mipmaps, shade.pattern.format };
+        const RenderTexture2D target = LoadRenderTexture(SIDE, SIDE);
+        BeginTextureMode(target);
+        ClearBackground(BLACK);
+        rlDisableColorBlend();
+        DrawTexturePro(pattern, { 0.0f, 0.0f, (float)pattern.width, (float)pattern.height }, { 0.0f, 0.0f, (float)SIDE, (float)SIDE }, {}, 0.0f, { 128, 128, 128, 255 });
+        rlDrawRenderBatchActive();
+        rlEnableColorBlend();
+        EndTextureMode();
+        const Image seen = LoadImageFromTexture(target.texture);
+        float off = 0.0f;
+        for (int i = 0; i < SIDE * SIDE; i++)
+        {
+            const Color color = GetImageColor(seen, i % SIDE, i / SIDE);
+            off = std::max({ off, std::abs((float)color.r / 128.0f - 1.0f), std::abs((float)color.g / 128.0f - 1.0f), std::abs((float)color.b / 128.0f - 1.0f) });
+        }
+        UnloadImage(seen);
+        UnloadRenderTexture(target);
+        CORE_ASSERT(shade.isAny());
+        check(off < 0.15f, "light under water adds up to what came in, to " + std::to_string(off));
+    }
+
     void checkWater()
     {
         const engine::WaterSettings settings = { .size = 8.0f, .detail = 0.0625f, .isSea = true, .way = { 1.0f, 0.0f }, .waveHeight = 0.3f, .wavePeriod = 1.5f, .soaksIn = false };
@@ -467,6 +504,7 @@ int main(int count, char** ppArguments)
     if (engine::graphics::hasCompute())
     {
         checkWater();
+        checkWaterLight();
     }
     if (hasRays)
     {

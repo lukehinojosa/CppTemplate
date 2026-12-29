@@ -3,6 +3,7 @@
 #include <engine/Color.h>
 
 #include "Component.h"
+#include "Soak.h"
 
 namespace objects
 {
@@ -34,6 +35,9 @@ namespace objects
         bool castsShadow = true;
 
         void visit(Properties& values) override;
+        void onKeep(core::Snapshot& snapshot) override;
+        void onUpdate(float dt) override { mSoak.dry(dt); }
+        void onSoak(float height) override;
         void onDraw(const Drawing& drawing) override;
         [[nodiscard]] bool findBox(engine::Box& box) override;
         engine::RayHit castRay(const engine::Ray& ray) override;
@@ -41,5 +45,7 @@ namespace objects
     private:
         const engine::Mesh& findMesh() const;
         engine::Matrix findDrawnPlace() const;
+
+        Soak mSoak;
     };
 }

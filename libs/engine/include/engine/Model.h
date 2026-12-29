@@ -59,7 +59,7 @@ namespace engine
         // Where a line first meets one of its triangles, as it would be drawn with the matrix
         RayHit cast(const Ray& ray, const Matrix& transform, std::size_t* pPart = nullptr) const;
         // In the file's own colours and textures, tinted
-        void draw(const Matrix& transform, const Shader& shader, Color tint = WHITE) const;
+        void draw(const Matrix& transform, const Shader& shader, Color tint = WHITE, const Surface::Wet& wet = {}) const;
 
         // One mesh on its own. They're in the order the file has them.
         std::size_t getPartCount() const;
@@ -79,7 +79,7 @@ namespace engine
         // One for each bone that moves enough of the meshes, fitted to them, for Capsules
         std::span<const BoneCapsule> getCapsules() const;
         // As the animator has it. The shader has to be one that moves bones, such as Lighting::getAnimatedShader().
-        void draw(const Animator& animator, const Matrix& transform, const Shader& shader, Color tint = WHITE) const;
+        void draw(const Animator& animator, const Matrix& transform, const Shader& shader, Color tint = WHITE, const Surface::Wet& wet = {}) const;
 
     private:
         struct Data;
@@ -87,8 +87,8 @@ namespace engine
         void ignoreEdits();
         [[nodiscard]] bool isSolid(std::size_t part) const; // With nothing to see through
         void getCorners(std::size_t part, std::vector<Vector3>& corners) const; // Three for each triangle, in place
-        void drawMeshes(const Animator* pAnimator, const Matrix& transform, const Shader& shader, Color tint) const;
-        void drawPart(std::size_t part, std::span<const Matrix> bones, const Matrix& transform, const Shader& shader, Color tint, PartMarks marks) const;
+        void drawMeshes(const Animator* pAnimator, const Matrix& transform, const Shader& shader, Color tint, const Surface::Wet& wet) const;
+        void drawPart(std::size_t part, std::span<const Matrix> bones, const Matrix& transform, const Shader& shader, Color tint, PartMarks marks, const Surface::Wet& wet = {}) const;
         // Gives a mesh to the rays in place of drawing it
         void gatherPart(std::size_t part, const Animator* pAnimator, const Matrix& transform, Color tint, PartMarks marks) const;
 

@@ -4,16 +4,18 @@ struct WaterCorner
     float3 place;
     float depth;
     float3 normal;
-    uint look; // How little foam there is, and how fast it is
+    uint look; // How little foam there is, then which way it flows
 };
 
-WaterCorner makeCorner(float3 place, float depth, float2 slope, float foam, float speed)
+static const float MOST_FLOW = 4.0; // Metres a second
+
+WaterCorner makeCorner(float3 place, float depth, float2 slope, float foam, float2 flow)
 {
     WaterCorner corner;
     corner.place = place;
     corner.depth = depth;
     corner.normal = normalize(float3(-slope.x, 1.0, -slope.y));
-    const uint3 parts = uint3(saturate(float3(1.0 - foam, 1.0 - speed * 0.1, 1.0)) * 255.0 + 0.5);
+    const uint3 parts = uint3(saturate(float3(1.0 - foam, flow / MOST_FLOW * 0.5 + 0.5)) * 255.0 + 0.5);
     corner.look = parts.x | (parts.y << 8u) | (parts.z << 16u) | 0xff000000u;
     return corner;
 }

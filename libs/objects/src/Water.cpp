@@ -23,6 +23,25 @@ namespace objects
         constexpr float KEEP_EVERY = 0.5f; // Seconds
         constexpr std::size_t MOST_KEPT = (std::size_t)192 * 1024 * 1024; // Bytes
         constexpr float FIRST_WAVE = 0.3f; // Of the time between two of them
+        constexpr float SOAK_EVERY = 0.1f; // Seconds
+        constexpr float WIDEST_SOAKED = 12.0f; // Metres. Larger things have water at many heights along them.
+        constexpr float WETS = 0.02f; // Metres deep, as less is only a film
+
+        // Around a box that's somewhere else and turned
+        engine::Box place(const engine::Box& box, const engine::Matrix& place)
+        {
+            constexpr float FAR = 1e9f;
+            engine::Box placed = { { FAR, FAR, FAR }, { -FAR, -FAR, -FAR } };
+            for (int i = 0; i < 8; i++)
+            {
+                const Vector3 corner = { (i & 1) != 0 ? box.highest.x : box.lowest.x, (i & 2) != 0 ? box.highest.y : box.lowest.y, (i & 4) != 0 ? box.highest.z : box.lowest.z };
+                const Vector3 at = transform(corner, place);
+                placed.lowest = { std::min(placed.lowest.x, at.x), std::min(placed.lowest.y, at.y), std::min(placed.lowest.z, at.z) };
+                placed.highest = { std::max(placed.highest.x, at.x), std::max(placed.highest.y, at.y), std::max(placed.highest.z, at.z) };
+            }
+            CORE_ASSERT(placed.lowest.x <= placed.highest.x);
+            return placed;
+        }
     }
 
     Water::Water() = default;
@@ -41,6 +60,7 @@ namespace objects
         values("depth", depth, { .help = "How deep it is where there's no Ground under it", .unit = "m", .least = 0.05, .most = 20.0 });
         values("color", color, { .help = "Of deep water" });
         values("clearness", clearness, { .help = "How far down something is when about a third of it is left to see", .unit = "m", .least = 0.05, .most = 50.0 });
+        values("ripples", ripples, { .help = "How steep its small waves are, which light under it plays by. None on a pond without wind, and more in a gale.", .least = 0.0, .most = 3.0 });
         CORE_ASSERT(values.holds("clearness"));
     }
 
@@ -184,12 +204,64 @@ namespace objects
     {
         CORE_ASSERT(dt >= 0.0f);
         mPassed += dt;
+        soakThings(dt);
     }
 
-    void Water::flow()
+    float Water::findHighest(const engine::Box& box) const
+    {
+        constexpr int SIDES = 8;
+        const Vector3 middle = (box.lowest + box.highest) * 0.5f;
+        const Vector3 half = (box.highest - box.lowest) * 0.5f;
+        CORE_ASSERT(half.x >= 0.0f && half.z >= 0.0f);
+        if (!isFlowing())
+        {
+            return getObject().getWorldPosition().y;
+        }
+        float highest = box.lowest.y - 1.0f;
+        for (int i = 0; i <= SIDES; i++)
+        {
+            // In the middle too, where it may only be under it
+            const float angle = 6.2831853f * (float)i / (float)SIDES;
+            const float out = i < SIDES ? 1.0f : 0.0f;
+            const Vector3 at = { middle.x + std::cos(angle) * half.x * out, middle.y, middle.z + std::sin(angle) * half.z * out };
+            highest = getDepth(at) > WETS ? std::max(highest, getSurface(at)) : highest;
+        }
+        CORE_ASSERT(std::isfinite(highest));
+        return highest;
+    }
+
+    void Water::soakThings(float passed)
+    {
+        mSinceSoaked += passed;
+        if (mSinceSoaked < SOAK_EVERY || !getWorld().isPlaying())
+        {
+            return;
+        }
+        mSinceSoaked = 0.0f;
+        const Vector3 from = getObject().getWorldPosition();
+        for (const std::unique_ptr<GameObject>& pObject : getWorld().getObjects())
+        {
+            engine::Box own;
+            CORE_ASSERT(pObject != nullptr);
+            if (pObject.get() == &getObject() || !pObject->isInUse() || !pObject->findBox(own))
+            {
+                continue;
+            }
+            const engine::Box box = place(own, pObject->getPlace());
+            const Vector3 wide = box.highest - box.lowest;
+            const bool isInside = std::max(std::abs(box.lowest.x + wide.x * 0.5f - from.x), std::abs(box.lowest.z + wide.z * 0.5f - from.z)) < size * 0.5f;
+            const float height = isInside && std::max(wide.x, wide.z) < WIDEST_SOAKED ? findHighest(box) : box.lowest.y;
+            for (const std::unique_ptr<Component>& pComponent : pObject->getComponents())
+            {
+                height > box.lowest.y ? pComponent->onSoak(height) : void();
+            }
+        }
+        CORE_ASSERT(size > 0.0f);
+    }
+
+    void Water::flow(float passed)
     {
         CORE_ASSERT(engine::isWindowOpen());
-        const float passed = std::exchange(mPassed, 0.0f);
         if (!engine::WaterSurface::isPossible() || mIsWarned || !getWorld().isPlaying() || (isFlowing() && passed <= 0.0f))
         {
             return;
@@ -211,7 +283,7 @@ namespace objects
         mSinceKept += passed;
         mpBed->follow(getWorld(), mSurface, passed);
         mSurface.update(passed);
-        CORE_ASSERT(mPassed <= 0.0f);
+        CORE_ASSERT(mSinceKept >= 0.0f);
     }
 
     int Water::keepNow()
@@ -270,11 +342,24 @@ namespace objects
         mWetSand.isReady() ? mWetSand.addTo(sand) : void();
     }
 
+    engine::WaterSheet::Look Water::findLook() const
+    {
+        CORE_ASSERT(clearness > 0.0f && ripples >= 0.0f);
+        return { .middle = getObject().getWorldPosition(), .color = color, .clearness = clearness, .ripples = ripples };
+    }
+
     void Water::onDrawSoon(const Showing& showing)
     {
         CORE_ASSERT(!showing.lighting.isCasting());
-        flow(); // Here rather than in onUpdate(), as it's part of drawing for the graphics card
+        const float passed = std::exchange(mPassed, 0.0f);
+        flow(passed); // Here rather than in onUpdate(), as it's part of drawing for the graphics card
         mIsReady = isFlowing() && mSheet.prepare(mSurface);
+        if (!showing.lighting.isPlain())
+        {
+            const engine::WaterSheet::Look look = findLook();
+            mSheet.ripple(findSettings().way, look, passed, mIsReady ? &mSurface : nullptr);
+            mSheet.shade(showing.lighting.waterShade, look, size);
+        }
     }
 
     void Water::onDrawOver(const Drawing& drawing)
@@ -283,7 +368,7 @@ namespace objects
         {
             return;
         }
-        const engine::WaterSheet::Look look = { .middle = getObject().getWorldPosition(), .color = color, .clearness = clearness };
+        const engine::WaterSheet::Look look = findLook();
         if (mIsReady && isFlowing())
         {
             mSheet.draw(*drawing.pView, mSurface, look, drawing.lighting, drawing.pSeen);

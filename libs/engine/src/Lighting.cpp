@@ -108,6 +108,8 @@ namespace engine
 
         constexpr int CLOUD_SHADE_SLOT = 15;
         constexpr int PAGE_TABLE_SLOT = 17; // After the mist's
+        constexpr int WATER_LIGHT_SLOT = 18;
+        constexpr int WATER_PATTERN_SLOT = 19;
 
         constexpr int NO_SOURCE = -2;
         constexpr int SUN_SOURCE = -1;
@@ -271,27 +273,31 @@ namespace engine
         return true;
     }
 
+    void Lighting::setSlots(Shader& shader)
+    {
+        // Even with shadows off, as they can't share a slot with ordinary textures
+        shader.set("shadowMap", SHADOW_MAP_SLOT);
+        shader.set("lightShadowMap", LIGHT_SHADOW_MAP_SLOT);
+        shader.set("bakedMap", BAKED_MAP_SLOT);
+        shader.set("nookMap", NOOK_MAP_SLOT);
+        shader.set("reflectionMap", REFLECTION_MAP_SLOT);
+        shader.set("rayShadowMap", RAY_MAP_SLOT);
+        shader.set("moreRayShadowMap", RAY_MAP_SLOT + 1);
+        shader.set("bounceMap", RAY_MAP_SLOT + 2);
+        shader.set("raySolidMap", RAY_MAP_SLOT + 3);
+        shader.set("cloudShadeMap", CLOUD_SHADE_SLOT);
+        shader.set("pageTable", PAGE_TABLE_SLOT);
+        shader.set("waterLightMap", WATER_LIGHT_SLOT);
+        shader.set("waterPatternMap", WATER_PATTERN_SLOT);
+        CORE_ASSERT(shader.isLoaded());
+    }
+
     void Lighting::setSlots(Shaders& shaders)
     {
         CORE_ASSERT(shaders.areLoaded());
-        // Even with shadows off, as they can't share a slot with ordinary textures
         for (Shader* pShader : { &shaders.plain, &shaders.instanced, &shaders.animated, &shaders.grass, &shaders.cutGrass, &shaders.raised, &shaders.choiceGrass, &shaders.rayedGrass, &shaders.painted })
         {
-            if (!pShader->isLoaded())
-            {
-                continue; // Only grass and what's raised or painted can be missing
-            }
-            pShader->set("shadowMap", SHADOW_MAP_SLOT);
-            pShader->set("lightShadowMap", LIGHT_SHADOW_MAP_SLOT);
-            pShader->set("bakedMap", BAKED_MAP_SLOT);
-            pShader->set("nookMap", NOOK_MAP_SLOT);
-            pShader->set("reflectionMap", REFLECTION_MAP_SLOT);
-            pShader->set("rayShadowMap", RAY_MAP_SLOT);
-            pShader->set("moreRayShadowMap", RAY_MAP_SLOT + 1);
-            pShader->set("bounceMap", RAY_MAP_SLOT + 2);
-            pShader->set("raySolidMap", RAY_MAP_SLOT + 3);
-            pShader->set("cloudShadeMap", CLOUD_SHADE_SLOT);
-            pShader->set("pageTable", PAGE_TABLE_SLOT);
+            pShader->isLoaded() ? setSlots(*pShader) : void(); // Only grass and what's raised or painted can be missing
         }
     }
 
@@ -1142,6 +1148,29 @@ namespace engine
         shader.set("lightViewProj", mLightViewProj);
         shader.set("cloudShadePlace", cloudShade.picture.id != 0 ? cloudShade.place : Vector4{});
         shader.set("cloudShadeLook", cloudShade.look);
+        shader.set("waterLightPlace", waterShade.isAny() ? waterShade.place : Vector4{});
+        shader.set("waterTakes", waterShade.takes);
+        shader.set("waterPattern", waterShade.strength);
+    }
+
+    void Lighting::uploadAll(Shader& shader, const View& view) const
+    {
+        CORE_ASSERT(shader.isLoaded());
+        uploadPatches(shader);
+        uploadTo(shader, view);
+        uploadShadows(shader);
+        mRays.upload(shader, view);
+        mNooks.upload(shader, view);
+        mist.upload(shader, view);
+        mReflections.upload(shader);
+        capsules.upload(shader, view.position);
+    }
+
+    void Lighting::tellAll(Shader& shader, const View& view) const
+    {
+        CORE_ASSERT(!mIsCasting);
+        setSlots(shader);
+        uploadAll(shader, view);
     }
 
     void Lighting::applyTo(Shaders& shaders, const View& view) const
@@ -1154,14 +1183,7 @@ namespace engine
                 continue;
             }
             pShader->set("shownPart", (int)shown);
-            uploadPatches(*pShader);
-            uploadTo(*pShader, view);
-            uploadShadows(*pShader);
-            mRays.upload(*pShader, view);
-            mNooks.upload(*pShader, view);
-            mist.upload(*pShader, view);
-            mReflections.upload(*pShader);
-            capsules.upload(*pShader, view.position);
+            uploadAll(*pShader, view);
         }
         if (shaders.choiceGrass.isLoaded())
         {
@@ -1195,6 +1217,13 @@ namespace engine
         {
             rlActiveTextureSlot(CLOUD_SHADE_SLOT);
             rlEnableTexture(cloudShade.picture.id);
+        }
+        if (waterShade.isAny())
+        {
+            rlActiveTextureSlot(WATER_LIGHT_SLOT);
+            rlEnableTexture(waterShade.light.id);
+            rlActiveTextureSlot(WATER_PATTERN_SLOT);
+            rlEnableTexture(waterShade.pattern.id);
         }
         rlActiveTextureSlot(0);
         mLightShadows.bind(LIGHT_SHADOW_MAP_SLOT);

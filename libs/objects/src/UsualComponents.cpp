@@ -91,6 +91,18 @@ namespace objects
         values("castsShadow", castsShadow);
     }
 
+    void Shape::onKeep(core::Snapshot& snapshot)
+    {
+        snapshot(mSoak);
+        CORE_ASSERT(hasObject());
+    }
+
+    void Shape::onSoak(float height)
+    {
+        CORE_ASSERT(std::isfinite(height));
+        mSoak.reach(getObject().getPlace(), height);
+    }
+
     bool Shape::findBox(engine::Box& box)
     {
         box = { { -0.5f, -0.5f, -0.5f }, { 0.5f, 0.5f, 0.5f } };
@@ -147,6 +159,7 @@ namespace objects
         material.surface.metalness = metalness;
         material.surface.glow = glow;
         material.surface.glowStrength = glowStrength;
+        material.surface.wet = mSoak.find(getObject().getPlace());
         if (form == Form::ROCK)
         {
             getWorld().getRockPictures().dress(material);

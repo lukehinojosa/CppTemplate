@@ -116,6 +116,8 @@ namespace objects
         virtual void onTouch(GameObject& /*other*/, Touch /*touch*/) {}
         // When something solid runs into the Body or Character beside it, or it into that. Not for resting on each other.
         virtual void onKnock(const Knock& /*knock*/) {}
+        // When it stands in Water, or a wave runs up it, a few times a second: how high the surface is there in the world
+        virtual void onSoak(float /*height*/) {}
         // When a Button is clicked that's beside it, or inside its object, up to the Canvas
         virtual void onClick(GameObject& /*button*/) {}
         // For those in the Global scene: as another scene starts, with all its objects there but none of them started, and before

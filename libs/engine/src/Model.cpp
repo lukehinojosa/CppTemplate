@@ -99,14 +99,14 @@ namespace engine
         return { now.lowest - margin, now.highest + margin };
     }
 
-    void Model::draw(const Matrix& transform, const Shader& shader, Color tint) const
+    void Model::draw(const Matrix& transform, const Shader& shader, Color tint, const Surface::Wet& wet) const
     {
-        drawMeshes(nullptr, transform, shader, tint);
+        drawMeshes(nullptr, transform, shader, tint, wet);
     }
 
-    void Model::draw(const Animator& animator, const Matrix& transform, const Shader& shader, Color tint) const
+    void Model::draw(const Animator& animator, const Matrix& transform, const Shader& shader, Color tint, const Surface::Wet& wet) const
     {
-        drawMeshes(&animator, transform, shader, tint);
+        drawMeshes(&animator, transform, shader, tint, wet);
     }
 
     std::size_t Model::getPartCount() const
@@ -189,7 +189,7 @@ namespace engine
         drawPart(part, {}, transform, shader, tint, marks);
     }
 
-    void Model::drawPart(std::size_t part, std::span<const Matrix> bones, const Matrix& transform, const Shader& shader, Color tint, PartMarks marks) const
+    void Model::drawPart(std::size_t part, std::span<const Matrix> bones, const Matrix& transform, const Shader& shader, Color tint, PartMarks marks, const Surface::Wet& wet) const
     {
         const ::Model& model = mpData->model;
         const ::Material& from = model.materials[model.meshMaterial[part]];
@@ -201,6 +201,7 @@ namespace engine
         material.maps = maps.data();
         Surface surface = mpData->surfaces[(std::size_t)model.meshMaterial[part]];
         surface.hasBakedLight = marks.hasBakedLight;
+        surface.wet = wet;
         const Shader* pShader = pickShader(&shader, surface);
         material.shader = toRaylib(pShader);
         sendSurface(pShader, surface);
@@ -236,7 +237,7 @@ namespace engine
         pScene->addBent(model.meshes[part], std::span<const Matrix>(moves.data(), bones.size()), place, mix(map.color, tint), map.texture, surface);
     }
 
-    void Model::drawMeshes(const Animator* pAnimator, const Matrix& transform, const Shader& shader, Color tint) const
+    void Model::drawMeshes(const Animator* pAnimator, const Matrix& transform, const Shader& shader, Color tint, const Surface::Wet& wet) const
     {
         if (!CORE_ASSERT(isLoaded()))
         {
@@ -246,9 +247,9 @@ namespace engine
         const bool isAnimated = pAnimator != nullptr && bones > 0 && CORE_ASSERT(pAnimator->getMoves().size() == bones);
         for (std::size_t i = 0; i < getPartCount(); i++)
         {
-            if (isAnimated && Gathering::getCurrent() != nullptr)
+            if (Gathering::getCurrent() != nullptr)
             {
-                gatherPart(i, pAnimator, transform, tint, {});
+                gatherPart(i, isAnimated ? pAnimator : nullptr, transform, tint, {});
                 continue;
             }
             if (isAnimated)
@@ -256,10 +257,10 @@ namespace engine
                 const Moves moves = pickMoves(*pAnimator, mpData->bones[i]);
                 const std::span<const Matrix> bent(moves.data(), mpData->bones[i].size());
                 sendBones(shader, bent);
-                drawPart(i, bent, transform, shader, tint, {});
+                drawPart(i, bent, transform, shader, tint, {}, wet);
                 continue;
             }
-            drawPart(i, transform, shader, tint);
+            drawPart(i, {}, transform, shader, tint, {}, wet);
         }
     }
 }

@@ -1,0 +1,168 @@
+// Made from water_light.comp.hlsl by tools/build_shaders.py; edit that file instead. ba7acb9595ad31ad
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+uniform int across;
+uniform float cell;
+uniform float mostSpeed;
+uniform float mostDepth;
+uniform vec2 way;
+uniform int isSea;
+uniform float seconds;
+uniform vec4 waves[6];
+uniform vec4 bigWave;
+
+layout(binding = 0, std430) readonly buffer shownBlock
+{
+    vec4 _m0[];
+} shown;
+
+layout(binding = 0, rgba16f) uniform writeonly highp image2D result;
+
+void main()
+{
+    do
+    {
+        int _54 = int(gl_GlobalInvocationID.x);
+        int _57 = int(gl_GlobalInvocationID.y);
+        bool _64;
+        if (_54 < across)
+        {
+            _64 = _57 >= across;
+        }
+        else
+        {
+            _64 = true;
+        }
+        if (_64)
+        {
+            break;
+        }
+        uint _69 = uint((_57 * across) + _54);
+        vec4 _71 = shown._m0[_69];
+        if (_71.y <= 0.0)
+        {
+            vec2 _77;
+            _77 = vec2(0.0);
+            vec2 _78;
+            for (int _80 = 0; _80 < 25; _77 = _78, _80++)
+            {
+                int _89 = across - 1;
+                uint _98 = uint((clamp(_57 + (((_80 / 5) - 2) * 2), 0, _89) * across) + clamp(_54 + (((_80 - 5 * (_80 / 5)) - 2) * 2), 0, _89));
+                vec2 _108;
+                if (shown._m0[_98].y > 0.0)
+                {
+                    _108 = vec2(shown._m0[_98].x, 1.0);
+                }
+                else
+                {
+                    _108 = vec2(0.0);
+                }
+                _78 = _77 + _108;
+            }
+            vec4 _117;
+            if (_77.y > 0.0)
+            {
+                _117 = vec4(1.0, _77.x / _77.y, 0.0, 1.0);
+            }
+            else
+            {
+                _117 = vec4(1.0, 0.0, 0.0, 0.0);
+            }
+            imageStore(result, ivec2(gl_GlobalInvocationID.xy), _117);
+            break;
+        }
+        float _123 = _71.y / (cell * cell);
+        float _124 = 0.062453113496303558349609375 * _123;
+        int _127 = across - 1;
+        int _129 = clamp(_57, 0, _127) * across;
+        int _130 = clamp(_54 - 2, 0, _127);
+        uint _132 = uint(_129 + _130);
+        float _141;
+        if (shown._m0[_132].y > 0.0)
+        {
+            _141 = shown._m0[_132].x;
+        }
+        else
+        {
+            _141 = _71.x;
+        }
+        int _143 = clamp(_54 + 2, 0, _127);
+        uint _145 = uint(_129 + _143);
+        float _154;
+        if (shown._m0[_145].y > 0.0)
+        {
+            _154 = shown._m0[_145].x;
+        }
+        else
+        {
+            _154 = _71.x;
+        }
+        float _156 = 2.0 * _71.x;
+        int _161 = clamp(_57 - 2, 0, _127) * across;
+        int _162 = clamp(_54, 0, _127);
+        uint _164 = uint(_161 + _162);
+        float _173;
+        if (shown._m0[_164].y > 0.0)
+        {
+            _173 = shown._m0[_164].x;
+        }
+        else
+        {
+            _173 = _71.x;
+        }
+        int _176 = clamp(_57 + 2, 0, _127) * across;
+        uint _178 = uint(_176 + _162);
+        float _187;
+        if (shown._m0[_178].y > 0.0)
+        {
+            _187 = shown._m0[_178].x;
+        }
+        else
+        {
+            _187 = _71.x;
+        }
+        uint _192 = uint(_176 + _143);
+        float _201;
+        if (shown._m0[_192].y > 0.0)
+        {
+            _201 = shown._m0[_192].x;
+        }
+        else
+        {
+            _201 = _71.x;
+        }
+        uint _203 = uint(_161 + _130);
+        float _212;
+        if (shown._m0[_203].y > 0.0)
+        {
+            _212 = shown._m0[_203].x;
+        }
+        else
+        {
+            _212 = _71.x;
+        }
+        uint _215 = uint(_161 + _143);
+        float _224;
+        if (shown._m0[_215].y > 0.0)
+        {
+            _224 = shown._m0[_215].x;
+        }
+        else
+        {
+            _224 = _71.x;
+        }
+        uint _227 = uint(_176 + _130);
+        float _236;
+        if (shown._m0[_227].y > 0.0)
+        {
+            _236 = shown._m0[_227].x;
+        }
+        else
+        {
+            _236 = _71.x;
+        }
+        float _238 = (((_201 + _212) - _224) - _236) * _123;
+        imageStore(result, ivec2(gl_GlobalInvocationID.xy), vec4(clamp(1.0 / max(((1.0 + (((_141 + _154) - _156) * _124)) * (1.0 + (((_173 + _187) - _156) * _124))) - (0.00024377445515710860490798950195312 * (_238 * _238)), 0.300000011920928955078125), 0.5, 3.0), _71.xy, 1.0));
+        break;
+    } while(false);
+}

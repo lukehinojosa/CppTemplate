@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <bit>
 #include <charconv>
 #include <cstring>
 #include <map>
@@ -387,7 +388,9 @@ namespace engine::graphics
         GLuint picture = 0;
         glGenTextures(1, &picture);
         glBindTexture(GL_TEXTURE_2D, picture);
-        glTexStorage2D(GL_TEXTURE_2D, 1, format, size.width, size.height);
+        // With room for smaller copies too, as smoothWhenShrunk() can't add any later
+        const int levels = (int)std::bit_width((unsigned int)std::max(size.width, size.height));
+        glTexStorage2D(GL_TEXTURE_2D, levels, format, size.width, size.height);
         for (const GLenum filter : { GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER })
         {
             glTexParameteri(GL_TEXTURE_2D, filter, GL_LINEAR);

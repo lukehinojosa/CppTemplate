@@ -7,17 +7,21 @@
 #include "Color.h"
 #include "ComputeBuffer.h"
 #include "ComputeShader.h"
+#include "SceneCopy.h"
 #include "Shader.h"
 #include "View.h"
+#include "WaterLight.h"
 
 namespace engine
 {
     class Frustum;
     class Lighting;
     class WaterSurface;
+    struct WaterShade;
 
     // How a WaterSurface is drawn: the water itself in squares, and the sea past its edges out to the horizon. Where there are no
-    // compute shaders, and while nothing flows, it's a flat sheet.
+    // compute shaders, and while nothing flows, it's a flat sheet. What's under it is seen bent, and what's around it mirrored, but
+    // with plain light it's only see-through.
     class WaterSheet
     {
     public:
@@ -26,6 +30,7 @@ namespace engine
             Vector3 middle{}; // Where it is in the world
             Color color = { 30, 104, 128, 255 }; // Of deep water
             float clearness = 0.9f; // Metres down until about a third is left of what's under it
+            float ripples = 1.0f; // How steep the small waves are, from 0 for none
         };
 
         WaterSheet() = default;
@@ -35,8 +40,13 @@ namespace engine
 
         // Once a frame before anything is drawn. False when it can't, so that it has to be drawn flat.
         [[nodiscard]] bool prepare(const WaterSurface& water);
+        // Its small waves, with which way most of them go and what has passed. After prepare() for water that flows, and with none
+        // for flat water.
+        void ripple(Vector2 way, const Look& look, float seconds, const WaterSurface* pWater);
+        // What it does to the light on things under it, so far each way when it's flat. Nothing without small waves.
+        void shade(WaterShade& shade, const Look& look, float size) const;
         // After everything solid
-        void draw(const View& view, const WaterSurface& water, const Look& look, const Lighting& lighting, const Frustum* pSeen) const;
+        void draw(const View& view, const WaterSurface& water, const Look& look, const Lighting& lighting, const Frustum* pSeen);
         // With the settings' size, and on to the horizon when it's a sea
         void drawFlat(const View& view, float size, bool isSea, const Look& look, const Lighting& lighting);
 
@@ -52,14 +62,25 @@ namespace engine
         // Corners in a buffer from some place on, with triangles over them
         static unsigned int connect(unsigned int buffer, std::size_t first, unsigned int indices);
         static unsigned int makeIndices(int across, int down);
-        void begin(const View& view, const Look& look, const Lighting& lighting) const;
-        // Turns its shader on, once its values are set
-        void use(const Look& look, bool isOnlyNearness) const;
-        static void end();
+        void begin(const View& view, const Look& look, const Lighting& lighting);
+        // For the shader that sees through it, once there's a copy of the view so far
+        void tellFull(const View& view, const Look& look, const Lighting& lighting);
+        // How far off everything solid is, where that's known for this view
+        void tellDistances(const View& view, const Lighting& lighting);
+        // Turns a shader on, once its values are set
+        void use(const Look& look, bool isOnlyNearness);
+        void end();
+        // How much of each colour a metre of it takes
+        static Vector3 findTakes(const Look& look);
         void drawAll(const WaterSurface& water, Vector3 above, const Frustum* pSeen) const;
         static void drawGrid(unsigned int array, int across, int down);
 
-        mutable Shader mDraw; // As it's told each time what to draw with
+        Shader mDraw;
+        Shader mDrawFull;
+        SceneCopy mCopy;
+        WaterLight mLight;
+        unsigned int mDistances = 0;
+        bool mIsFull = false; // While it's drawn
         ComputeShader mEven;
         ComputeShader mEvenMore;
         ComputeShader mShape;

@@ -4,7 +4,7 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 ## Next
 
-How water looks from above: light bent through it, what's under it, and the sky in it.
+Foam, bubbles and splashes on moving water.
 
 ## Left for later
 
@@ -12,9 +12,11 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 
 **1. Water and land**
 - [ ] Paths and rivers along a curve that can be moved afterwards
-- [ ] Foam, bubbles and splashes, things that float, and being under water
+- [ ] Things that float, and being under water
+- [ ] Light that water throws up onto walls and hulls, and rays that meet the water in other mirrors
 - [ ] Moving water without compute shaders is a flat sheet, so in browsers too
-- [ ] More than one Water that flows over the same Ground: only the first one wets it
+- [ ] More than one Water at once: only the first one wets the same Ground, and only the first one's light plays on what's under it
+- [ ] Water that bends and mirrors with both eyes drawn at once: on the Quest it's only see-through
 - [ ] Sand further than 64 m away isn't shown wet
 - [ ] Holes in the ground, such as for a cave
 - [ ] Moving sand can't hang over or be tunnelled through, and someone standing in it doesn't sink in

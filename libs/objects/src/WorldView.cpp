@@ -121,6 +121,7 @@ namespace objects
         mLighting.surroundings = {};
         mLighting.ambient = 1.0f;
         mLighting.fog = {};
+        mLighting.waterShade = {};
         const Wind* pWind = world.findComponent<Wind>();
         mLighting.pWind = pWind != nullptr && pWind->isInUse() ? &pWind->get() : nullptr;
         const engine::Vector3 eye = frame.whole.position;

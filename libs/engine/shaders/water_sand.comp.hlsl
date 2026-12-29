@@ -47,6 +47,15 @@ void main(uint3 id : SV_DispatchThreadID)
     {
         state = moved.SampleLevel(movedSampler, ((float2)(spot & (mapSide - 1)) + 0.5) / (float)mapSide, 0.0);
     }
-    const float2 now = readWet((float2)spot * pixel);
+    // Sand soaks water up unevenly, so its edge is ragged and soft
+    const float2 place = (float2)spot * pixel;
+    const float2 around = place + 0.05 * float2(sin(place.y * 9.0 + 2.0 * sin(place.x * 5.0)), sin(place.x * 11.0 + 2.0 * sin(place.y * 7.0))) +
+                          0.02 * float2(sin(place.y * 31.0 + 3.0 * sin(place.x * 17.0)), sin(place.x * 37.0 + 3.0 * sin(place.y * 19.0)));
+    float2 now = readWet(around) * 0.4;
+    for (int i = 0; i < 4; i++)
+    {
+        const float2 way = float2((i & 1) != 0 ? 0.7 : -0.7, (i & 2) != 0 ? 0.7 : -0.7);
+        now += readWet(around + way * cell) * 0.15;
+    }
     result[at] = float4(state.r, max(state.g, now.x), now.y, 1.0);
 }

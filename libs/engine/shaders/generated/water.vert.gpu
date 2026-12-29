@@ -1,4 +1,4 @@
-// Made from water.vert.hlsl by tools/build_shaders.py; edit that file instead. 44dfbe3d4668a9e1
+// Made from water.vert.hlsl by tools/build_shaders.py; edit that file instead. ce39343223d1187c
 gpu-shader vert
 block 80
 uniform mvp 0 64 1 64

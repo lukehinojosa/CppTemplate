@@ -39,8 +39,14 @@ namespace objects
 
     void Model::onKeep(core::Snapshot& snapshot)
     {
-        snapshot(mAnimator, mAsked, mIsHeld, mIsDone, mIsGoing);
+        snapshot(mSoak, mAnimator, mAsked, mIsHeld, mIsDone, mIsGoing);
         CORE_ASSERT(std::isfinite(mAnimator.getTime()));
+    }
+
+    void Model::onSoak(float height)
+    {
+        CORE_ASSERT(std::isfinite(height));
+        mSoak.reach(getObject().getPlace(), height);
     }
 
     std::vector<std::string> Model::listMoves() const
@@ -163,6 +169,7 @@ namespace objects
     {
         const engine::Model* pModel = engine::isWindowOpen() ? getWorld().getModel(file) : nullptr;
         CORE_ASSERT(pModel == nullptr || pModel->isLoaded());
+        mSoak.dry(dt);
         if (pModel != nullptr && pModel->getSkeleton().getAnimationCount() > 0)
         {
             animate(pModel->getSkeleton(), dt);
@@ -212,9 +219,9 @@ namespace objects
         CORE_ASSERT(pModel != nullptr);
         if (const engine::Animator* pPose = pose(pModel->getSkeleton()))
         {
-            pModel->draw(*pPose, getObject().getPlace(), drawing.lighting.getAnimatedShader(), tint);
+            pModel->draw(*pPose, getObject().getPlace(), drawing.lighting.getAnimatedShader(), tint, mSoak.find(getObject().getPlace()));
             return;
         }
-        pModel->draw(getObject().getPlace(), drawing.lighting.getShader(), tint);
+        pModel->draw(getObject().getPlace(), drawing.lighting.getShader(), tint, mSoak.find(getObject().getPlace()));
     }
 }

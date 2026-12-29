@@ -4,6 +4,7 @@
 #include "shaders/water.vert.h"
 #include "shaders/water_even.comp.h"
 #include "shaders/water_far.comp.h"
+#include "shaders/water_lit.frag.h"
 #include "shaders/water_mesh.comp.h"
 #include "shaders/water_shown.comp.h"
 
@@ -39,6 +40,16 @@ namespace engine
         constexpr int FLAT_ACROSS = 33; // Corners of the flat sheet, each way
         constexpr float DEEPEST = 20.0f; // Metres, for the sea past the edges
         constexpr float HIGHEST = 3.0f; // That a wave gets, for skipping squares out of sight
+        constexpr int COPY_SLOT = 0;
+        constexpr int DISTANCES_SLOT = 1;
+        constexpr int RIPPLES_SLOT = 2;
+
+        void bindPicture(int slot, unsigned int id)
+        {
+            CORE_ASSERT(slot >= 0);
+            rlActiveTextureSlot(slot);
+            rlEnableTexture(id);
+        }
     }
 
     void WaterSheet::unloadSquares()
@@ -216,33 +227,120 @@ namespace engine
         return true;
     }
 
-    void WaterSheet::begin(const View& view, const Look& look, const Lighting& lighting) const
+    void WaterSheet::ripple(Vector2 way, const Look& look, float seconds, const WaterSurface* pWater)
     {
-        Shader& shader = mDraw;
-        CORE_ASSERT(shader.isLoaded());
+        CORE_ASSERT(look.ripples >= 0.0f);
+        mLight.beStill();
+        if (mLight.prepare(way, look.ripples, seconds) && pWater != nullptr)
+        {
+            mLight.follow(*pWater, mShown);
+        }
+    }
+
+    Vector3 WaterSheet::findTakes(const Look& look)
+    {
+        const Vector3 color = toLight(look.color);
+        const float most = std::max({ color.x, color.y, color.z, 0.0001f });
+        const auto take = [most, &look](float part) { return (0.35f + 0.3f * std::log(most / std::max(part, most * 0.01f))) / std::max(look.clearness, 0.01f); };
+        CORE_ASSERT(look.clearness > 0.0f);
+        return { take(color.x), take(color.y), take(color.z) };
+    }
+
+    void WaterSheet::shade(WaterShade& shade, const Look& look, float size) const
+    {
+        if (!mLight.isReady() || shade.isAny())
+        {
+            return;
+        }
+        mLight.addTo(shade, look.middle, size);
+        shade.takes = findTakes(look);
+        shade.strength = std::min(look.ripples, 1.0f);
+        CORE_ASSERT(shade.isAny());
+    }
+
+    void WaterSheet::begin(const View& view, const Look& look, const Lighting& lighting)
+    {
+        CORE_ASSERT(mDraw.isLoaded());
         CORE_ASSERT(look.clearness > 0.0f);
         rlDrawRenderBatchActive();
-        shader.set("middle", look.middle);
-        shader.set("viewPos", view.position);
-        shader.set("exposure", lighting.exposure);
-        shader.set("isUnbounded", view.isUnbounded ? 1 : 0);
-        shader.set("sunDirection", length(lighting.sun.direction) > 0.0f ? normalize(lighting.sun.direction) : Vector3{ 0.0f, 1.0f, 0.0f });
-        shader.set("sunColor", toLight(lighting.sun.color, lighting.sun.intensity));
-        shader.set("clearness", std::max(look.clearness, 0.01f));
-        shader.set("waterColor", toLight(look.color));
-        shader.set("skyAbove", lighting.surroundings.above * lighting.ambient);
-        shader.set("skyLevel", lighting.surroundings.level * lighting.ambient);
-        lighting.fog.upload(shader);
+        // Those that see through it need its small waves, and a picture of what's been drawn so far
+        mIsFull = !lighting.isPlain() && mLight.isReady() && mCopy.take(view);
+        if (mIsFull && !mDrawFull.isLoaded())
+        {
+            mDrawFull = Shader(shaders::WATER_VERT, shaders::WATER_LIT_FRAG);
+        }
+        mIsFull = mIsFull && mDrawFull.isLoaded();
+        mIsFull ? tellFull(view, look, lighting) : void();
+        mDraw.set("middle", look.middle);
+        mDraw.set("viewPos", view.position);
+        mDraw.set("exposure", lighting.exposure);
+        mDraw.set("isUnbounded", view.isUnbounded ? 1 : 0);
+        mDraw.set("sunDirection", length(lighting.sun.direction) > 0.0f ? normalize(lighting.sun.direction) : Vector3{ 0.0f, 1.0f, 0.0f });
+        mDraw.set("sunColor", toLight(lighting.sun.color, lighting.sun.intensity));
+        mDraw.set("clearness", std::max(look.clearness, 0.01f));
+        mDraw.set("waterColor", toLight(look.color));
+        mDraw.set("skyAbove", lighting.surroundings.above * lighting.ambient);
+        mDraw.set("skyLevel", lighting.surroundings.level * lighting.ambient);
+        lighting.fog.upload(mDraw);
         setBlend(Blend::NORMAL);
         setBothSides(true);
     }
 
-    void WaterSheet::use(const Look& look, bool isOnlyNearness) const
+    void WaterSheet::tellFull(const View& view, const Look& look, const Lighting& lighting)
+    {
+        Shader& shader = mDrawFull;
+        const TextureHandle& copy = mCopy.getPicture();
+        const float bottom = (float)view.target.texture.height - view.area.y - view.area.height;
+        CORE_ASSERT(copy.id != 0);
+        lighting.tellAll(shader, view);
+        shader.set("middle", look.middle);
+        shader.set("toClip", view.view * view.projection);
+        // Rows are counted from the bottom, but for a target that has its top first
+        const bool startsAtTop = view.rowsFromTop > 0;
+        const float low = startsAtTop ? (float)view.rowsFromTop - bottom - view.area.height : bottom;
+        shader.set("sceneSpan", Vector4{ 1.0f / (float)copy.width, 1.0f / (float)copy.height, view.area.width * 0.5f, view.area.height * (startsAtTop ? -0.5f : 0.5f) });
+        shader.set("sceneEnds", Vector4{ view.area.x + 0.5f, low + 0.5f, view.area.x + view.area.width - 0.5f, low + view.area.height - 0.5f });
+        tellDistances(view, lighting);
+        shader.set("ripplesSteep", look.ripples);
+        shader.set("ripplesSeconds", mLight.getSeconds());
+        shader.set("waterColor", toLight(look.color));
+        shader.set("lookTakes", findTakes(look));
+        shader.set("texture0", COPY_SLOT);
+        shader.set("texture1", DISTANCES_SLOT);
+        shader.set("texture2", RIPPLES_SLOT);
+    }
+
+    void WaterSheet::tellDistances(const View& view, const Lighting& lighting)
+    {
+        const Nooks& nooks = lighting.getNooks();
+        CORE_ASSERT(mDrawFull.isLoaded());
+        if (!nooks.haveDistancesFor(view) || isFlat(view))
+        {
+            mDrawFull.set("distanceScale", Vector2{});
+            mDistances = 0;
+            return;
+        }
+        mDistances = nooks.getDistances().id;
+        const float up = 1.0f / view.area.height;
+        const bool startsAtTop = view.rowsFromTop > 0;
+        mDrawFull.set("distancePlace", Vector4{ view.shift.x, startsAtTop ? (float)view.rowsFromTop - view.shift.y : view.shift.y, 1.0f / view.area.width, startsAtTop ? -up : up });
+        mDrawFull.set("distanceScale", Vector2{ -0.5f * view.projection.m14, 0.5f - 0.5f * view.projection.m10 });
+    }
+
+    void WaterSheet::use(const Look& look, bool isOnlyNearness)
     {
         CORE_ASSERT(mDraw.isLoaded());
+        const Shader& shader = mIsFull && !isOnlyNearness ? mDrawFull : mDraw;
         mDraw.set("isOnlyNearness", isOnlyNearness ? 1 : 0);
         setDepthWrite(isOnlyNearness);
-        const ::Shader raylib = toRaylib(&mDraw);
+        if (mIsFull && !isOnlyNearness)
+        {
+            bindPicture(COPY_SLOT, mCopy.getPicture().id);
+            bindPicture(RIPPLES_SLOT, mLight.getRipples().id);
+            mDistances != 0 ? bindPicture(DISTANCES_SLOT, mDistances) : void();
+            rlActiveTextureSlot(0);
+        }
+        const ::Shader raylib = toRaylib(&shader);
         rlEnableShader(raylib.id); // Last, as the lines above turn off whichever is on
         rlSetUniformMatrix(raylib.locs[SHADER_LOC_MATRIX_MVP], makeTranslation(look.middle) * rlGetMatrixTransform() * rlGetMatrixModelview() * rlGetMatrixProjection());
         CORE_ASSERT(raylib.id != 0);
@@ -252,6 +350,11 @@ namespace engine
     {
         rlDisableVertexArray();
         rlDisableShader();
+        for (const int slot : { COPY_SLOT, DISTANCES_SLOT, RIPPLES_SLOT })
+        {
+            mIsFull ? bindPicture(slot, 0) : void();
+        }
+        rlActiveTextureSlot(0);
         setBothSides(false);
         setDepthWrite(true);
         CORE_ASSERT(IsWindowReady());
@@ -265,7 +368,7 @@ namespace engine
         CORE_ASSERT(across > 1 && down > 1);
     }
 
-    void WaterSheet::draw(const View& view, const WaterSurface& water, const Look& look, const Lighting& lighting, const Frustum* pSeen) const
+    void WaterSheet::draw(const View& view, const WaterSurface& water, const Look& look, const Lighting& lighting, const Frustum* pSeen)
     {
         const CostPart part("Water");
         if (!CORE_ASSERT(mAcross > 0) || !CORE_ASSERT(water.isStarted()))

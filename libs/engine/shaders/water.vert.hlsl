@@ -10,7 +10,7 @@ struct Input
 {
     [[vk::location(0)]] float4 place : POSITION; // And how deep it is there
     [[vk::location(2)]] float3 normal : NORMAL;
-    [[vk::location(3)]] float4 look : COLOR0; // How little foam there is, and how slow it is
+    [[vk::location(3)]] float4 look : COLOR0; // How little foam there is, then which way it flows
 };
 
 struct Output

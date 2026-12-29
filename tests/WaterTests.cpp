@@ -6,10 +6,12 @@
 #include <utility>
 
 #include <core/Assert.h>
+#include <core/Snapshot.h>
 #include <engine/LooseSand.h>
 #include <engine/PaintedGround.h>
 #include <engine/WaterSurface.h>
 #include <objects/Ground.h>
+#include <objects/Soak.h>
 #include <objects/Water.h>
 #include <objects/World.h>
 
@@ -239,4 +241,63 @@ TEST_CASE("in a scene without a window, water lies flat and everything goes on")
     water.pour({ 0.0f, 1.0f, 0.0f });
     world.stop();
     CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("What was in water stays wet up to there, however it's turned, until it has dried")
+{
+    const engine::Matrix standing = engine::makeTranslation({ 2.0f, 1.0f, -3.0f });
+    objects::Soak soak;
+    CHECK(soak.isDry());
+    CHECK(soak.find(standing).amount == 0.0f);
+    soak.reach(standing, 1.25f);
+    const engine::Surface::Wet wet = soak.find(standing);
+    CHECK(wet.amount == 1.0f);
+    CHECK(wet.way.y == doctest::Approx(1.0f));
+    CHECK(wet.level == doctest::Approx(1.25f));
+
+    // On its side and somewhere else, what was up now points along x
+    const engine::Matrix turned = engine::makeRotation(engine::fromAxisAngle({ 0.0f, 0.0f, 1.0f }, -0.5f * std::numbers::pi_v<float>)) * engine::makeTranslation({ 10.0f, 5.0f, 0.0f });
+    const engine::Surface::Wet lifted = soak.find(turned);
+    CHECK(lifted.way.x == doctest::Approx(1.0f));
+    CHECK(lifted.level == doctest::Approx(10.25f));
+
+    soak.dry(objects::Soak::DRIES_IN - 5.0f);
+    CHECK(soak.find(turned).amount > 0.0f);
+    CHECK(soak.find(turned).amount < 1.0f);
+    soak.dry(6.0f);
+    CHECK(soak.isDry());
+}
+
+TEST_CASE("What's wet above the water dries from the top down")
+{
+    const engine::Matrix place = engine::makeIdentity();
+    objects::Soak soak;
+    soak.reach(place, 0.5f);
+    float before = 0.5f;
+    for (int i = 0; i < 20; i++)
+    {
+        soak.dry(0.1f);
+        soak.reach(place, 0.2f);
+        const engine::Surface::Wet wet = soak.find(place);
+        CHECK(wet.level < before);
+        CHECK(wet.level > 0.2f);
+        CHECK(wet.amount == 1.0f);
+        before = wet.level;
+    }
+    soak.reach(place, 0.6f); // And a wave wets it again at once
+    CHECK(soak.find(place).level == doctest::Approx(0.6f));
+}
+
+TEST_CASE("How wet something is goes back when the game is rewound")
+{
+    objects::Soak soak;
+    soak.reach(engine::makeIdentity(), 0.5f);
+    core::Snapshot kept;
+    kept(soak);
+    soak.dry(100.0f);
+    CHECK(soak.isDry());
+    core::Snapshot back(kept.getFilled());
+    back(soak);
+    CHECK(back.isDone());
+    CHECK(soak.find(engine::makeIdentity()).level == doctest::Approx(0.5f));
 }

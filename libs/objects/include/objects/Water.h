@@ -39,6 +39,7 @@ namespace objects
         float depth = 2.0f; // Metres, where there's no Ground
         engine::Color color = { 30, 104, 128, 255 };
         float clearness = 0.9f; // Metres
+        float ripples = 1.0f; // How steep its small waves are
 
         Water();
         ~Water() override;
@@ -80,10 +81,15 @@ namespace objects
         };
 
         engine::WaterSettings findSettings() const;
+        engine::WaterSheet::Look findLook() const;
         void start();
         void stop();
+        // Tells whatever stands in it how high it is there
+        void soakThings(float passed);
+        // How high it is where it touches something with that box in the world, or lower than all of it
+        float findHighest(const engine::Box& box) const;
         // Has it go on by what has passed since the last time
-        void flow();
+        void flow(float passed);
         int keepNow();
         void goTo(int moment);
         engine::Vector2 findInside(engine::Vector3 place) const;
@@ -104,5 +110,6 @@ namespace objects
         std::size_t mBytes = 0;
         int mMoment = 0;
         float mSinceKept = 0.0f; // Seconds
+        float mSinceSoaked = 0.0f;
     };
 }

@@ -1,0 +1,59 @@
+// Made from water_pattern_send.comp.hlsl by tools/build_shaders.py; edit that file instead. c3d125dd3d948406
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+uniform int side;
+uniform float strength;
+uniform vec2 settingsPad;
+
+layout(binding = 0, std430) buffer arrivedBlock
+{
+    uint _m0[];
+} arrived;
+
+uniform highp sampler2D slopes;
+
+void main()
+{
+    do
+    {
+        bool _65;
+        if (int(gl_GlobalInvocationID.x) < side)
+        {
+            _65 = int(gl_GlobalInvocationID.y) >= side;
+        }
+        else
+        {
+            _65 = true;
+        }
+        if (_65)
+        {
+            break;
+        }
+        vec2 _71 = vec2(gl_GlobalInvocationID.xy);
+        float _73 = float(side);
+        vec2 _82 = textureLod(slopes, (_71 + vec2(0.5)) / vec2(_73), 0.0).xy * (strength * 4.19999980926513671875);
+        for (int _84 = 0; _84 < 4; )
+        {
+            vec2 _96 = _71 + (_82 * (((exp2(1.5 * float(_84)) * 0.029977492988109588623046875) * _73) * 0.4000000059604644775390625));
+            ivec2 _98 = ivec2(floor(_96));
+            vec2 _100 = _96 - vec2(_98);
+            float _101 = _100.x;
+            float _102 = 1.0 - _101;
+            float _103 = _100.y;
+            float _104 = 1.0 - _103;
+            ivec2 _107 = ivec2(side - 1);
+            ivec2 _108 = _98 & _107;
+            int _110 = (_84 * side) * side;
+            uint _121 = atomicAdd(arrived._m0[uint((_110 + (_108.y * side)) + _108.x)], uint(((_102 * _104) * 256.0) + 0.5));
+            ivec2 _124 = (_98 + ivec2(1, 0)) & _107;
+            uint _135 = atomicAdd(arrived._m0[uint((_110 + (_124.y * side)) + _124.x)], uint(((_101 * _104) * 256.0) + 0.5));
+            ivec2 _138 = (_98 + ivec2(0, 1)) & _107;
+            uint _149 = atomicAdd(arrived._m0[uint((_110 + (_138.y * side)) + _138.x)], uint(((_102 * _103) * 256.0) + 0.5));
+            ivec2 _152 = (_98 + ivec2(1)) & _107;
+            uint _163 = atomicAdd(arrived._m0[uint((_110 + (_152.y * side)) + _152.x)], uint(((_101 * _103) * 256.0) + 0.5));
+            _84++;
+            continue;
+        }
+        break;
+    } while(false);
+}

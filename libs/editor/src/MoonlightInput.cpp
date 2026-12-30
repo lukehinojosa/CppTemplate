@@ -341,6 +341,12 @@ namespace editor
         {
             endTap();
         }
+        // Some apps move a mouse along with fingers, which mustn't lift them
+        const bool isMouse = std::holds_alternative<moonlight::MouseMove>(input) || std::holds_alternative<moonlight::MousePlace>(input) || pButton != nullptr;
+        if (isMouse && isTouched())
+        {
+            return true;
+        }
         return std::visit([this]<typename What>(const What& what) { return take(what); }, input);
     }
 
@@ -379,6 +385,11 @@ namespace editor
     bool MoonlightInput::canTap() const
     {
         return mPointing == Pointing::FINGER || (mPointing == Pointing::AUTOMATIC && !mIsRealMouse);
+    }
+
+    bool MoonlightInput::isTouched() const
+    {
+        return std::any_of(mHeldFingers.begin(), mHeldFingers.end(), [](const HeldFinger& held) { return held.theirs != TAP; });
     }
 
     void MoonlightInput::touch(moonlight::FingerChange::Kind kind)

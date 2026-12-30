@@ -387,6 +387,20 @@ TEST_CASE("fingers on a phone are fingers in the game, and each of them a new on
     CHECK_FALSE(step(input, { moonlight::MouseMove{ 1.0f, 1.0f } }).isForFingers);
 }
 
+TEST_CASE("a mouse that moves along with fingers doesn't lift them")
+{
+    using Kind = moonlight::FingerChange::Kind;
+    MoonlightInput input;
+    (void)step(input, { moonlight::FingerChange{ 5, Kind::HELD, 0.1f, 0.2f }, moonlight::FingerChange{ 6, Kind::HELD, 0.3f, 0.4f } });
+    Handed handed = step(input, { moonlight::MousePlace{ 0.3f, 0.4f }, moonlight::MouseButton{ 1, true }, moonlight::MouseMove{ 3.0f, 1.0f }, moonlight::MouseButton{ 1, false } });
+    CHECK(handed.fingers.size() == 2);
+    CHECK(handed.isForFingers);
+    CHECK_FALSE(handed.input.mouse.has_value());
+    handed = step(input, { moonlight::FingerChange{ 0, Kind::ALL_LIFTED, 0.0f, 0.0f }, moonlight::MouseMove{ 3.0f, 1.0f } });
+    CHECK(handed.fingers.empty());
+    CHECK(handed.input.mouse.has_value());
+}
+
 TEST_CASE("controllers at a phone come, are used, and go")
 {
     using moonlight::PadChange;

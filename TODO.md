@@ -152,7 +152,9 @@ These are built, and pass whatever tests they have, but nobody has used them thi
 - [ ] The Phone window's video on a real phone, above all in Safari, and made by an AMD or Intel graphics card
 - [ ] The Moonlight app on a real phone finding the editor by itself. Being paired and showing the game over Wi-Fi work on an iPhone.
 - [ ] Sound in Moonlight on a real phone, and with some of it lost on the way. Moonlight for Windows plays it, and a stand-in had one in four packets lost.
-- [ ] Several fingers from VoidLink, and a pen, controllers that shake and turning the phone from it or Moonlight. A stand-in was tried, a single finger from Moonlight on an iPhone, and keys and the mouse from Moonlight for Windows.
+- [ ] A pen, controllers that shake and turning the phone, from VoidLink or Moonlight. A stand-in was tried, fingers from VoidLink and a single one from Moonlight on an iPhone, and keys and the mouse from Moonlight for Windows.
+- [ ] Which key VoidLink sends with every picture, about 60 times a second, and whether the game takes it as held
+- [ ] Why VoidLink on an iPhone shows the picture a little too far left and up. What the editor sends is right, and 2560x1440 is moved as much but loses nothing at the sides.
 - [ ] `getMotion()` with a real controller plugged in, such as a DualSense
 - [ ] The Phone window with an Android phone, and with the editor on Linux and a real phone
 

@@ -108,6 +108,8 @@ namespace editor
         void letGo();
         void useMouse();
         [[nodiscard]] bool canTap() const;
+        // Whether there are fingers on the screen that came as such
+        [[nodiscard]] bool isTouched() const;
         void touch(moonlight::FingerChange::Kind kind);
         void endTap();
         [[nodiscard]] bool isHeld(engine::Key key) const;

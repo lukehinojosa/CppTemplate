@@ -174,6 +174,17 @@ TEST_CASE("Music ducks under a jingle, and fades out before another track takes 
     CHECK(fade.isTrackOver());
     fade.startTrack();
     CHECK(fade.getLevel() == doctest::Approx(1.0f));
+
+    fade.leaveTrack(4.0f);
+    fade.update(2.0f, 1.0f);
+    CHECK(fade.getLevel() == doctest::Approx(0.5f));
+    fade.keepTrack(); // Wanted again after all
+    fade.update(2.0f, 1.0f);
+    CHECK(fade.getLevel() == doctest::Approx(1.0f));
+    fade.startTrack(2.0f);
+    CHECK(fade.getLevel() == doctest::Approx(0.0f));
+    fade.update(1.0f, 1.0f);
+    CHECK(fade.getLevel() == doctest::Approx(0.5f));
 }
 
 TEST_CASE("A pixel canvas grows by whole numbers, and sits in the middle of the window")

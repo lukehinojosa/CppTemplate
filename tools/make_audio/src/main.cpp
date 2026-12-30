@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <string>
@@ -8,11 +9,12 @@
 #include <raylib.h>
 
 #include <engine/Audio.h>
+#include <synth/Change.h>
 
 #include "Sounds.h"
 #include "core/Assert.h"
 
-// Makes every sound and song, or only those named, then reports how they measure. --check only reports on the files
+// Makes every sound, song and piece, or only those named, then reports how they measure. --check only reports on the files
 // already made, and --out <folder> uses another folder instead of app/assets.
 
 namespace
@@ -152,6 +154,66 @@ namespace
         return report.faults.empty();
     }
 
+    [[nodiscard]] bool makePiece(const PieceRecipe& recipe, const std::filesystem::path& path)
+    {
+        core::Result<synth::Stereo> played = synth::composePiece(recipe.piece);
+        if (!played)
+        {
+            std::printf("%s\n", played.getError().c_str());
+            return false;
+        }
+        const synth::Finished made = synth::finishWide(played.takeValue(), recipe.loudness, recipe.piece.isLoop ? synth::Ending::LOOP : synth::Ending::FADE);
+        CORE_ASSERT(!made.samples.empty());
+        CORE_ASSERT(made.channels == 1 || made.channels == 2);
+        // Both sides are written even when they're the same, so it reads back like any other
+        std::vector<float> samples;
+        samples.reserve(made.samples.size() * 2 / (std::size_t)made.channels);
+        for (std::size_t i = 0; i < made.samples.size(); i++)
+        {
+            samples.insert(samples.end(), made.channels == 1 ? 2 : 1, made.samples[i]);
+        }
+        if (!save(path, samples, synth::RATE, 2))
+        {
+            std::printf("%-12s couldn't be written to %s\n", recipe.piece.name.c_str(), path.string().c_str());
+            return false;
+        }
+        return true;
+    }
+
+    [[nodiscard]] bool handlePiece(const PieceRecipe& recipe, const std::filesystem::path& folder, Mode mode)
+    {
+        const std::string& name = recipe.piece.name;
+        if (!CORE_ASSERT(!name.empty()) || !CORE_ASSERT(std::isfinite(recipe.loudness)))
+        {
+            return false;
+        }
+        const std::filesystem::path path = folder / "music" / (name + ".qoa");
+        if (mode == Mode::MAKE && !makePiece(recipe, path))
+        {
+            return false;
+        }
+        const std::vector<std::vector<float>> sides = load(path, synth::RATE, 2);
+        if (sides.empty() || sides[0].empty())
+        {
+            std::printf("%-12s can't be read from %s\n", name.c_str(), path.string().c_str());
+            return false;
+        }
+        synth::Stereo sound;
+        sound.left.samples = sides[0];
+        sound.right.samples = sides[1];
+        const float loudness = synth::loudnessOf(sound);
+        const float peak = std::max(synth::findPeak({ sides[0] }), synth::findPeak({ sides[1] }));
+        const float jump = recipe.piece.isLoop ? std::abs(sides[0].front() - sides[0].back()) : std::max(std::abs(sides[0].front()), std::abs(sides[0].back()));
+        CORE_ASSERT(sides.size() == 2);
+        CORE_ASSERT(peak >= 0.0f);
+        std::string faults;
+        faults += std::abs(loudness - recipe.loudness) > 1.0f ? "loudness " : "";
+        faults += peak > synth::PEAK_LIMIT + 0.03f ? "peak " : "";
+        faults += jump > 0.05f ? "click " : "";
+        std::printf("%-12s %5.2f s  loudness %6.1f of %6.1f  peak %.2f  seam %.3f  %s\n", name.c_str(), sound.seconds(), loudness, recipe.loudness, peak, jump, faults.c_str());
+        return faults.empty();
+    }
+
     Options readOptions(int argc, char** argv)
     {
         CORE_ASSERT(argc >= 0);
@@ -219,6 +281,14 @@ int main(int argc, char** argv)
         {
             made++;
             bad += handleSong(recipe, options.folder, options.mode) ? 0 : 1;
+        }
+    }
+    for (const PieceRecipe& recipe : getPieceRecipes())
+    {
+        if (options.wants(recipe.piece.name) && (!recipe.isExample || !options.names.empty()))
+        {
+            made++;
+            bad += handlePiece(recipe, options.folder, options.mode) ? 0 : 1;
         }
     }
     CORE_ASSERT(bad <= made);

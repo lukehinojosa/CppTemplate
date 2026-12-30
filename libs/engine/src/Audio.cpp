@@ -82,7 +82,7 @@ namespace engine
             return wave;
         }
 
-        // For a SoundField, which wants one channel, as a sound in one place has no left and right of its own
+        // For a SoundField, which wants one channel for a sound in one place, and what sets the sides apart for a wide one
         std::shared_ptr<const SoundField::Samples> toSamples(const Wave& wave)
         {
             std::shared_ptr<SoundField::Samples> pSamples = std::make_shared<SoundField::Samples>();
@@ -101,6 +101,16 @@ namespace engine
                     sum += pValues[frame * wave.channels + channel];
                 }
                 pSamples->values[frame] = sum / (float)wave.channels;
+            }
+            if (wave.channels == 2)
+            {
+                pSamples->side.resize(wave.frameCount);
+                for (std::size_t frame = 0; frame < pSamples->side.size(); frame++)
+                {
+                    pSamples->side[frame] = (pValues[frame * 2] - pValues[frame * 2 + 1]) * 0.5f;
+                }
+                const bool isSame = std::all_of(pSamples->side.begin(), pSamples->side.end(), [](float value) { return value == 0.0f; });
+                isSame ? pSamples->side = {} : pSamples->side;
             }
             UnloadWaveSamples(pValues);
             return pSamples;
@@ -471,6 +481,26 @@ namespace engine
         }
     }
 
+    void AudioManager::unloadWhenUnheard(const std::string& name)
+    {
+        CORE_ASSERT(!name.empty());
+        if (hasMusic(name) && std::find(mBriefMusic.begin(), mBriefMusic.end(), name) == mBriefMusic.end())
+        {
+            mBriefMusic.push_back(name);
+        }
+    }
+
+    void AudioManager::unloadUnheardMusic(const std::string& wanted)
+    {
+        CORE_ASSERT(mReady || mBriefMusic.empty());
+        std::erase_if(mBriefMusic, [this, &wanted](const std::string& name)
+        {
+            const bool isOver = name != wanted && name != mCurrentMusic;
+            isOver ? unloadMusic(name) : void();
+            return isOver;
+        });
+    }
+
     bool AudioManager::fillStream(LoadedMusic& music)
     {
         if (music.player != nullptr)
@@ -519,13 +549,12 @@ namespace engine
             startSong(it->second, playback);
             return;
         }
+        SetAudioStreamVolume(it->second.stream, mMusicVolume);
+        PlayAudioStream(it->second.stream); // Before filling it, as starting forgets whatever was in it
         if (!fillStream(it->second))
         {
             stopMusic();
-            return;
         }
-        SetAudioStreamVolume(it->second.stream, mMusicVolume);
-        PlayAudioStream(it->second.stream);
     }
 
     void AudioManager::stopMusic()
@@ -643,6 +672,7 @@ namespace engine
             music.second.player == nullptr ? UnloadAudioStream(music.second.stream) : music.second.live->stop();
         }
         mpLibrary->music.clear();
+        mBriefMusic.clear();
         mpLibrary->soundFiles.clear();
         mpLibrary->musicFiles.clear();
         CORE_ASSERT(mCurrentMusic.empty());

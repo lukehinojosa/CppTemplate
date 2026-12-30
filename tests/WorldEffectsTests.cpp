@@ -614,3 +614,51 @@ TEST_CASE("Two cliffs give a clap back again and again, with nothing drowning it
         CHECK(first > (lift > 0.0f ? 0.08f : 0.01f) * findLoudest(0, 3));
     }
 }
+
+TEST_CASE("A wide sound keeps its sides apart, and any other is one spot")
+{
+    const auto play = [](bool isWide)
+    {
+        std::shared_ptr<SoundField::Samples> pSamples = std::make_shared<SoundField::Samples>();
+        pSamples->sampleRate = RATE;
+        pSamples->values.resize((std::size_t)RATE);
+        for (std::size_t i = 0; i < pSamples->values.size(); i++)
+        {
+            pSamples->values[i] = 0.25f * std::sin(2.0f * std::numbers::pi_v<float> * 440.0f * (float)i / (float)RATE);
+        }
+        pSamples->side = pSamples->values; // Only on the left
+        SoundField field;
+        field.setFlat(10.0f);
+        PlacedSound placed = makeLoop({});
+        placed.isWide = isWide;
+        REQUIRE(field.start(pSamples, placed).id != 0);
+        listen(field);
+        return listen(field);
+    };
+    const Loudness wide = play(true);
+    CHECK(wide.left > 0.1f);
+    CHECK(wide.right < 0.001f);
+    const Loudness spot = play(false);
+    CHECK(spot.left == doctest::Approx(spot.right));
+    CHECK(spot.left == doctest::Approx(wide.left * 0.5f).epsilon(0.03));
+}
+
+TEST_CASE("From the side, sounds slide between the ears and fade evenly")
+{
+    SoundField field;
+    field.setFlat(10.0f, 2.0f);
+    PlacedSound placed = makeLoop({ 5.0f, 0.0f, 0.0f });
+    placed.fullWithin = 10.0f;
+    placed.silentPast = 30.0f;
+    const SoundHandle handle = field.start(makeHum(440.0f, 1.0f), placed);
+    listen(field);
+    const Loudness aside = listen(field);
+    CHECK(aside.left == doctest::Approx(aside.right * 0.5f).epsilon(0.03));
+
+    field.move(handle, { 0.0f, 20.0f, 0.0f });
+    listen(field);
+    CHECK(listen(field).left == doctest::Approx(aside.right * 0.25f).epsilon(0.03));
+    field.move(handle, { 0.0f, 31.0f, 0.0f });
+    listen(field);
+    CHECK(listen(field).left < 0.001f);
+}

@@ -82,6 +82,9 @@ namespace engine
         // How loud things still are through all that
         float getThrough() const;
 
+        // For a game seen from the side: sounds slide from ear to ear over this many metres each way, and fade evenly from
+        // fullWithin to silentPast, bent by the curve so that halfway can sound halfway. 0 metres is as in real life again.
+        void setFlat(float across, float curve = 1.0f);
         // Where the ears are
         void setListener(Vector3 position, Vector3 forward, Vector3 up);
         Vector3 getEars() const { return mEars; }
@@ -116,6 +119,7 @@ namespace engine
         // Works out what each ear hears of a sound that seems to be somewhere
         void aimEars(std::array<SoundVoice::Ear, 2>& ears, Vector3 from, float volume, float brightness, float delay) const;
         void aim(SoundVoice& voice, float dt) const;
+        void aimFlat(SoundVoice& voice, float volume, float brightness) const;
         // Eases what walls do to it towards how it is now
         void hear(SoundVoice& voice, const acoustics::Heard* pHeard, float dt) const;
         void aimEchoes(SoundVoice& voice, const acoustics::Heard& heard) const;
@@ -141,6 +145,8 @@ namespace engine
         float mUnder = 0.0f;
         bool mIsUnder = false;
         float mBounces = 0.0f;
+        float mAcross = 0.0f; // Metres, or 0 when it isn't flat
+        float mCurve = 1.0f;
         EchoTracing mTracing = EchoTracing::PROCESSOR;
         unsigned int mNextId = 1;
         std::array<std::atomic<float>, acoustics::BANDS> mSeconds; // How long echoes last

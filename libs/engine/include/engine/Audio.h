@@ -87,6 +87,7 @@ namespace engine
         void playSound(const std::string& name, float volume = 1.0f, float pitch = 1.0f);
         void stopSound(const std::string& name);
         [[nodiscard]] bool hasSound(const std::string& name) const;
+        void unloadSound(const std::string& name);
 
         // The same sounds, coming from somewhere in the world. Use the handle to move or stop one that's still going; it
         // does nothing once the sound has ended. One that's only played once isn't started when it's too far to hear.
@@ -101,6 +102,10 @@ namespace engine
         // A song that's played note by note, such as one from readSong(). It goes on from where it is when it's added again.
         [[nodiscard]] bool addSong(const std::string& name, std::shared_ptr<const music::Score> song);
         [[nodiscard]] bool hasMusic(const std::string& name) const;
+        void unloadMusic(const std::string& name);
+        // For a song that was only read when it was wanted: it goes once something else is heard and wanted
+        void unloadWhenUnheard(const std::string& name);
+        void unloadUnheardMusic(const std::string& wanted);
         void playMusic(const std::string& name, Playback playback = Playback::LOOP);
         void stopMusic();
         void setMusicVolume(float volume);
@@ -142,9 +147,7 @@ namespace engine
 
         // Has the field heard from now on, or false when it can't be
         [[nodiscard]] bool openField();
-        void unloadSound(const std::string& name);
         [[nodiscard]] bool addSoundSet(const std::string& name, SoundSet& set, int voices);
-        void unloadMusic(const std::string& name);
         LoadedMusic* findMusic(const std::string& name) const;
         void startSong(LoadedMusic& music, Playback playback);
         // Whether the last note of a song that has ended has rung out
@@ -157,6 +160,7 @@ namespace engine
         bool mIsFieldShut = false; // It couldn't be, so it isn't tried again
         std::vector<short> mMusicSamples; // What's next for the stream, kept so queueing it doesn't allocate
         std::string mCurrentMusic;
+        std::vector<std::string> mBriefMusic; // What unloadWhenUnheard() was called for
         float mMusicVolume = 1.0f;
         float mMusicIntensity = 0.0f;
         float mMasterVolume = 1.0f;

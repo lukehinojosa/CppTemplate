@@ -95,7 +95,7 @@ namespace engine
         brightness.store(newBrightness, std::memory_order_relaxed);
     }
 
-    void SoundVoice::mixEar(Ear& ear, const Piece& piece, float* pOut, std::size_t stride) const
+    void SoundVoice::mixEar(Ear& ear, const Piece& piece, float* pOut, std::size_t stride, float sided) const
     {
         const float volume = piece.isSilent ? 0.0f : ear.volume.load(std::memory_order_relaxed);
         const float delay = lerp(ear.delayNow, ear.delay.load(std::memory_order_relaxed), piece.follow);
@@ -121,7 +121,7 @@ namespace engine
         at = isLooping && at >= size ? std::fmod(at, size) : at;
         const double end = at + step * frames;
         float dulled = ear.dulled;
-        if (std::min(at, end) >= 0.0 && std::max(at, end) < size - 1.0)
+        if (sided == 0.0f && std::min(at, end) >= 0.0 && std::max(at, end) < size - 1.0)
         {
             const float* pValues = values.data(); // Every sample needed is there, so there's no need to look each time
             for (unsigned int f = 0; f < piece.frames; f++)
@@ -137,7 +137,9 @@ namespace engine
         {
             for (unsigned int f = 0; f < piece.frames; f++)
             {
-                dulled += (readAt(values, at + step * (double)f, isLooping) - dulled) * follow;
+                const double spot = at + step * (double)f;
+                const float extra = sided == 0.0f ? 0.0f : sided * readAt(pSamples->side, spot, isLooping);
+                dulled += (readAt(values, spot, isLooping) + extra - dulled) * follow;
                 pOut[(std::size_t)f * stride] += dulled * (ear.volumeNow + louder * (float)(f + 1));
             }
         }
@@ -276,8 +278,9 @@ namespace engine
         }
         Piece straight = piece;
         straight.follow = 1.0f; // Which side it's on can't lag behind a turning head
-        mixEar(ears[0], straight, pOut, 2);
-        mixEar(ears[1], straight, pOut + 1, 2);
+        const float sided = sound.isWide && pSamples->side.size() == pSamples->values.size() ? 1.0f : 0.0f;
+        mixEar(ears[0], straight, pOut, 2, sided);
+        mixEar(ears[1], straight, pOut + 1, 2, -sided);
         for (Echo& echo : echoes)
         {
             mixEcho(echo, piece, pOut);

@@ -35,6 +35,7 @@ namespace engine
         float silentPast = 40.0f;
         Playback playback = Playback::ONCE;
         SoundGroup group = SoundGroup::EFFECTS;
+        bool isWide = false; // Keeps the left and right it was recorded with, such as rain all around, rather than being one spot
     };
 
     class LiveSamples;
@@ -46,10 +47,11 @@ namespace engine
         static constexpr float LONGEST_ECHO = 1.0f; // Seconds that an echo can come after the sound itself
         static constexpr float LONGEST_TRAVEL = 3.0f; // That the sound itself can take to arrive, from a kilometre away
 
-        // One channel, from -1 to 1
+        // From -1 to 1
         struct Samples
         {
-            std::vector<float> values;
+            std::vector<float> values; // Both channels together, when there were two
+            std::vector<float> side{}; // How much more of it is on the left, for one recorded in stereo
             int sampleRate = 44100;
         };
 
@@ -140,7 +142,8 @@ namespace engine
         // Moves time on, and says which of the samples arrive in it
         Piece advance(unsigned int frames, int sampleRate);
         void land();
-        void mixEar(Ear& ear, const Piece& piece, float* pOut, std::size_t stride) const;
+        // Sided is 1 for the left of a wide sound, -1 for its right, and 0 for what isn't wide
+        void mixEar(Ear& ear, const Piece& piece, float* pOut, std::size_t stride, float sided = 0.0f) const;
         void mixLate(const Piece& piece, float* pOut);
         void mixEcho(Echo& echo, const Piece& piece, float* pOut) const;
     };

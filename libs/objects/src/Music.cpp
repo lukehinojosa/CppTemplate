@@ -109,10 +109,15 @@ namespace objects
     void Music::stop()
     {
         const Services& services = getWorld().getServices();
-        if (isPlaying())
+        const bool isFromSettings = services.pSounds != nullptr && mHeard.find('.') == std::string::npos;
+        if (isFromSettings && services.pSounds->isOnTrack(mHeard))
+        {
+            services.pSounds->stopMusic(); // Even while it rests between two times round
+        }
+        else if (!isFromSettings && isPlaying())
         {
             CORE_ASSERT(services.pAudio != nullptr);
-            mHeard.find('.') == std::string::npos ? services.pSounds->stopMusic() : services.pAudio->stopMusic();
+            services.pAudio->stopMusic();
         }
         mHeard.clear();
     }

@@ -2,6 +2,7 @@
 add_executable(make_audio
     src/main.cpp
     src/Music.cpp
+    src/Pieces.cpp
     src/Sounds.cpp
 )
 target_link_libraries(make_audio PRIVATE synth engine raylib) # raylib reads and writes the sound files

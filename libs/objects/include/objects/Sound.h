@@ -41,7 +41,10 @@ namespace objects
         // The game's own setting for it, or null when it's a file
         const engine::SoundBank::SoundSetting* findSetting() const;
 
+        void waitFor(engine::SoundBank& sounds);
+
         engine::SoundHandle mPlaying;
+        bool mIsWaiting = false; // Until it's been read
         float mUsualVolume = 1.0f; // From the game's settings
     };
 }

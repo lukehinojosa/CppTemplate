@@ -48,7 +48,12 @@ namespace objects
     void Sound::onPrepare(engine::Loader& loader)
     {
         engine::AudioManager* pAudio = getWorld().getServices().pAudio;
-        if (pAudio != nullptr && !file.empty() && findSetting() == nullptr && !pAudio->hasSound(file))
+        const engine::SoundBank::SoundSetting* pSetting = findSetting();
+        if (pSetting != nullptr && pSetting->isReadLater)
+        {
+            getWorld().getServices().pSounds->readSound(file, loader);
+        }
+        else if (pAudio != nullptr && !file.empty() && pSetting == nullptr && !pAudio->hasSound(file))
         {
             loader.loadSound(*pAudio, file, file);
         }
@@ -65,7 +70,7 @@ namespace objects
     void Sound::onChanged()
     {
         getWorld().noteConnected(*this); // As it may go off with something else
-        if (isPlaying())
+        if (isPlaying() || mIsWaiting)
         {
             play(); // Again, as it should be now
         }
@@ -89,6 +94,11 @@ namespace objects
         if (const engine::SoundBank::SoundSetting* pSetting = findSetting())
         {
             engine::SoundBank& sounds = *getWorld().getServices().pSounds;
+            if (pSetting->isReadLater && pAudio->isReady() && !sounds.isReady(file))
+            {
+                waitFor(sounds);
+                return;
+            }
             mPlaying = loops ? sounds.startAt(file, position) : sounds.playAt(file, position);
             mUsualVolume = pSetting->volume;
             pAudio->getField().setVolume(mPlaying, mUsualVolume * volume);
@@ -111,8 +121,21 @@ namespace objects
         CORE_ASSERT(sound.silentPast >= sound.fullWithin);
     }
 
+    // One that loops starts late, but anything else would come at the wrong moment
+    void Sound::waitFor(engine::SoundBank& sounds)
+    {
+        CORE_ASSERT(!file.empty());
+        sounds.readSound(file);
+        mIsWaiting = loops;
+        if (!loops)
+        {
+            engine::logWarning("OBJECTS: %s isn't heard this time, as %s is still being read", getName().c_str(), file.c_str());
+        }
+    }
+
     void Sound::stop()
     {
+        mIsWaiting = false;
         engine::AudioManager* pAudio = getWorld().getServices().pAudio;
         if (pAudio != nullptr && mPlaying.id != 0)
         {
@@ -124,6 +147,10 @@ namespace objects
     void Sound::onUpdate(float /*dt*/)
     {
         engine::AudioManager* pAudio = getWorld().getServices().pAudio;
+        if (mIsWaiting && getWorld().getServices().pSounds->isReady(file))
+        {
+            play();
+        }
         if (pAudio != nullptr && mPlaying.id != 0)
         {
             CORE_ASSERT(volume >= 0.0f);

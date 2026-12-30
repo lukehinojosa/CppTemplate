@@ -713,6 +713,10 @@ namespace engine
 
     void Game::placeEars()
     {
+        if (placesOwnEars())
+        {
+            return;
+        }
         const Ears ears = getEars();
         CORE_ASSERT(length(ears.forward) > 0.0f);
         mAudio.setListener(ears.position, ears.forward, ears.up);

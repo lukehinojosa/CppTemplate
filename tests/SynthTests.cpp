@@ -5,10 +5,17 @@
 #include <stdexcept>
 #include <vector>
 
+#include <core/Assert.h>
+#include <synth/Colour.h>
 #include <synth/Finish.h>
+#include <synth/Foley.h>
+#include <synth/Instruments.h>
+#include <synth/Piece.h>
 #include <synth/Roar.h>
 #include <synth/Song.h>
 #include <synth/Sound.h>
+#include <synth/Stereo.h>
+#include <synth/Stir.h>
 
 namespace
 {
@@ -214,4 +221,235 @@ TEST_CASE("The engine's roar follows the throttle and the air")
     // Snapping the throttle open in space gives a puff even with the engine itself silent
     roar.set(0.0f, 1.0f, 0.0f);
     CHECK(play() > 0.001f);
+}
+
+TEST_CASE("Natural sounds are the same for the same seed and never too loud")
+{
+    const synth::Sound knock = synth::strike(0.3f, 300.0f, synth::Material::WOOD, 0.8f, 5);
+    CHECK(knock.samples == synth::strike(0.3f, 300.0f, synth::Material::WOOD, 0.8f, 5).samples);
+    CHECK(knock.samples != synth::strike(0.3f, 300.0f, synth::Material::WOOD, 0.8f, 6).samples);
+    const synth::Sound growl = synth::call(0.5f, { 120.0f, 1.0f, 0.6f, 1.2f, 0.8f, 0.3f, 0.7f }, 9);
+    const synth::Sound gravel = synth::scatter(0.5f, { 800.0f, 1500.0f, 8000.0f, 0.003f }, 4);
+    for (const synth::Sound* pSound : { &knock, &growl, &gravel })
+    {
+        CHECK(loudest(pSound->samples) == doctest::Approx(1.0f));
+        CHECK(strength(pSound->samples) > 0.001f);
+    }
+}
+
+TEST_CASE("A finished stereo sound has the loudness asked for, and a loop joins up")
+{
+    const synth::Stereo wind = synth::widen(synth::pink(8.0f, 3), 0.6f);
+    const synth::Finished loop = synth::finishWide(wind, -26.0f, synth::Ending::LOOP);
+    CHECK(loop.channels == 2);
+    CHECK(loop.samples.size() == (std::size_t)(5 * synth::RATE) * 2);
+    CHECK(loudest(loop.samples) <= synth::PEAK_LIMIT);
+    CHECK(std::abs(loop.samples.front() - loop.samples[loop.samples.size() - 2]) < 0.05f);
+
+    const synth::Finished single = synth::finishWide(synth::pink(1.0f, 3), -20.0f, synth::Ending::FADE);
+    CHECK(single.channels == 1);
+    CHECK(synth::loudness(single.samples, synth::RATE) == doctest::Approx(-20.0f).epsilon(0.03));
+    CHECK(single.samples.back() == doctest::Approx(0.0f).epsilon(0.001));
+}
+
+TEST_CASE("A room carries on after the sound and then dies away")
+{
+    const synth::Stereo dry = synth::strike(0.2f, 400.0f, synth::Material::CLAY, 0.8f, 2);
+    const synth::Stereo wet = synth::inRoom(dry, { 1.0f, 0.5f, 5000.0f, 0.5f });
+    CHECK(wet.seconds() == doctest::Approx(1.2f).epsilon(0.01));
+    const std::vector<float>& heard = wet.left.samples;
+    const std::vector<float> early(heard.begin() + synth::RATE / 4, heard.begin() + synth::RATE / 2);
+    const std::vector<float> late(heard.end() - synth::RATE / 4, heard.end());
+    CHECK(strength(early) > 0.0001f);
+    CHECK(strength(late) < strength(early) * 0.2f);
+}
+
+TEST_CASE("A sound takes on the colours asked for")
+{
+    synth::Colour dark = {};
+    dark.fill(-60.0f);
+    dark[10] = -3.0f;
+    dark[11] = -3.0f;
+    synth::Stereo sound = synth::widen(synth::pink(2.0f, 3), 0.5f);
+    const auto crispness = [](synth::Sound heard)
+    {
+        const float whole = strength(heard.samples);
+        return strength(heard.band(2000.0f, 16000.0f).samples) / whole;
+    };
+    CHECK(crispness(sound.left) > 0.3f);
+    synth::colourLike(sound, { dark }, 24.0f);
+    CHECK(sound.seconds() == doctest::Approx(2.0f).epsilon(0.01));
+    CHECK(strength(sound.left.samples) > 0.0001f);
+    CHECK(crispness(sound.left) < 0.15f);
+}
+
+TEST_CASE("A sound's movement can be deepened and evened out")
+{
+    const auto fluttering = [](float depth)
+    {
+        synth::Sound sound = synth::noise(3.0f, 9);
+        return synth::Stereo(sound.shape([depth](float t) { return 1.0f + depth * std::sin(6.2832f * 4.0f * t); }));
+    };
+    const auto apart = [](const synth::Stir& a, const synth::Stir& b)
+    {
+        float sum = 0.0f;
+        for (std::size_t pace = 0; pace < a.size(); pace++)
+        {
+            for (std::size_t band = 0; band < a[pace].size(); band++)
+            {
+                sum += std::abs(a[pace][band] - b[pace][band]);
+            }
+        }
+        return sum;
+    };
+    const synth::Stir little = synth::stirOf(fluttering(0.1f));
+    const synth::Stir much = synth::stirOf(fluttering(0.8f));
+    const float before = apart(little, much);
+    REQUIRE(before > 5.0f);
+    synth::Stereo deepened = fluttering(0.1f);
+    synth::stirLike(deepened, much, 6.0f);
+    synth::stirLike(deepened, much, 6.0f);
+    CHECK(apart(synth::stirOf(deepened), much) < before * 0.75f);
+    CHECK(deepened.seconds() == doctest::Approx(3.0f).epsilon(0.01));
+    synth::Stereo evened = fluttering(0.8f);
+    synth::stirLike(evened, little, 6.0f);
+    synth::stirLike(evened, little, 6.0f);
+    CHECK(apart(synth::stirOf(evened), little) < before * 0.75f);
+}
+
+TEST_CASE("A tone rings at its key, and no two are quite the same")
+{
+    synth::Layer strings;
+    strings.playing = synth::Playing::HELD;
+    const synth::LayerNote note = { .key = 69.0f, .held = 1.0f };
+    const synth::Stereo played = synth::playTone(strings, note, 1, 2);
+    CHECK(played.left.samples == synth::playTone(strings, note, 1, 2).left.samples);
+    CHECK(played.left.samples != synth::playTone(strings, note, 1, 3).left.samples);
+    const auto find = [&played](float pitch)
+    {
+        const std::vector<float> wave = synth::sine(1.0f, pitch).samples;
+        const std::vector<float> later = synth::sine(1.0f, [pitch](float t) { return t < 0.001f ? pitch + 250.0f : pitch; }).samples; // A quarter of a turn on
+        double sum = 0.0;
+        double other = 0.0;
+        for (std::size_t i = 0; i < wave.size(); i++)
+        {
+            sum += (double)wave[i] * played.left.samples[i];
+            other += (double)later[i] * played.left.samples[i];
+        }
+        return std::hypot(sum, other);
+    };
+    CHECK(find(440.0f) > 10.0 * find(466.2f));
+    CHECK(find(440.0f) > 10.0 * find(415.3f));
+}
+
+TEST_CASE("Drums and air need no colours of their own")
+{
+    synth::Layer drum;
+    drum.playing = synth::Playing::HIT;
+    drum.low = 60.0f;
+    drum.high = 4000.0f;
+    CHECK(strength(synth::playHit(drum, 1).left.samples) > 0.0001f);
+    drum.playing = synth::Playing::AIR;
+    CHECK(strength(synth::playAir(drum, 1.0f, 1).left.samples) > 0.0001f);
+}
+
+TEST_CASE("A drop can be nearly all ring")
+{
+    synth::Layer drops;
+    drops.playing = synth::Playing::HIT;
+    drops.low = 700.0f;
+    drops.high = 6000.0f;
+    drops.drip = { .low = 900.0f, .high = 2600.0f, .share = 0.8f, .often = 1.0f, .tail = 0.2f };
+    const synth::Stereo drop = synth::playHit(drops, 1);
+    CHECK(strength(drop.left.samples) > 0.0001f);
+    CHECK(std::isfinite(loudest(drop.left.samples)));
+}
+
+namespace
+{
+    synth::Piece makePiece()
+    {
+        synth::Layer keys;
+        keys.low = 57.0f;
+        keys.high = 76.0f;
+        keys.fade = 0.6f;
+        synth::Layer pad;
+        pad.playing = synth::Playing::HELD;
+        pad.low = 45.0f;
+        pad.high = 60.0f;
+        pad.voices = 2.0f;
+        pad.length = 3.0f;
+        pad.rise = 0.5f;
+        pad.share = -8.0f;
+        synth::Layer drum;
+        drum.playing = synth::Playing::HIT;
+        drum.low = 60.0f;
+        drum.high = 3000.0f;
+        drum.steady = 0.9f;
+        drum.share = -6.0f;
+        synth::Piece piece;
+        piece.name = "test";
+        piece.seconds = 8.0f;
+        piece.layers = { keys, pad, drum };
+        return piece;
+    }
+}
+
+TEST_CASE("A piece is made up from a few layers, the same each time, and another name makes another")
+{
+    synth::Piece piece = makePiece();
+    const core::Result<synth::Stereo> played = synth::composePiece(piece);
+    REQUIRE(played);
+    CHECK(played.getValue().seconds() == doctest::Approx(8.0f).epsilon(0.02));
+    CHECK(strength(played.getValue().left.samples) > 0.0001f);
+    CHECK(std::all_of(played.getValue().left.samples.begin(), played.getValue().left.samples.end(), [](float sample) { return std::isfinite(sample); }));
+    CHECK(synth::composePiece(piece).getValue().left.samples == played.getValue().left.samples);
+    piece.name = "other";
+    CHECK(synth::composePiece(piece).getValue().left.samples != played.getValue().left.samples);
+
+    piece.isLoop = true;
+    const synth::Finished loop = synth::finishWide(synth::composePiece(piece).takeValue(), -20.0f, synth::Ending::LOOP);
+    REQUIRE(loop.channels == 2);
+    CHECK((float)loop.samples.size() / 2.0f == doctest::Approx(8.0f * (float)synth::RATE).epsilon(0.001));
+    CHECK(std::abs(loop.samples.front() - loop.samples[loop.samples.size() - 2]) < 0.05f);
+}
+
+TEST_CASE("A piece that can't be played says why")
+{
+    synth::Piece piece = makePiece();
+    piece.layers[0].high = 20.0f;
+    CHECK_FALSE(synth::composePiece(piece).getError().empty());
+    piece = makePiece();
+    piece.layers[1].gap = 0.0f;
+    CHECK_FALSE(synth::composePiece(piece).getError().empty());
+    piece = makePiece();
+    piece.seconds = 5.0f;
+    CHECK(synth::composePiece(piece));
+    piece.isLoop = true;
+    CHECK_FALSE(synth::composePiece(piece).getError().empty());
+    CHECK_FALSE(synth::composePiece({}).getError().empty());
+}
+
+TEST_CASE("Nor is a piece with an impossible slide, drip, sweep or colour made into noise")
+{
+    core::resetFailedAsserts();
+    const auto isRefused = [](const auto& change)
+    {
+        synth::Piece piece = makePiece();
+        change(piece);
+        return !synth::composePiece(piece).getError().empty();
+    };
+    CHECK(isRefused([](synth::Piece& piece) { piece.layers[0].slide.seconds = 0.0f; }));
+    CHECK(isRefused([](synth::Piece& piece) { piece.layers[2].drip.low = 900.0f; }));
+    CHECK(isRefused([](synth::Piece& piece) { piece.sweeps = { { -1.0f, 1.0f, 200.0f, 900.0f, -12.0f } }; }));
+    CHECK(isRefused([](synth::Piece& piece) { piece.sweeps = { { 1.0f, 0.0f, 200.0f, 900.0f, -12.0f } }; }));
+    CHECK(isRefused([](synth::Piece& piece) { piece.sweeps = { { 1.0f, 1.0f, 200.0f, 0.0f, -12.0f } }; }));
+    CHECK(isRefused([](synth::Piece& piece) { piece.layers[2].colour.resize(synth::countColours(piece.layers[2]) + 1); }));
+    CHECK_FALSE(isRefused([](synth::Piece& piece)
+    {
+        piece.layers[2].colour.resize(synth::countColours(piece.layers[2]));
+        piece.layers[2].drip = { .low = 900.0f, .high = 2600.0f, .often = 1.0f };
+        piece.sweeps = { { 1.0f, 1.0f, 200.0f, 900.0f, -12.0f } };
+    }));
+    CHECK(core::getNumFailedAsserts() == 0);
 }

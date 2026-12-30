@@ -18,6 +18,7 @@
 #include <engine/InputSystem.h>
 #include <engine/Lighting.h>
 #include <engine/Mesh.h>
+#include <engine/PixelCanvas.h>
 #include <engine/SandMap.h>
 #include <engine/Storage.h>
 #include <engine/View.h>
@@ -57,6 +58,38 @@ namespace
         CORE_ASSERT(isRead);
         const bool isSame = std::equal(drops.begin(), drops.end(), expected.begin(), [](const engine::Vector4& drop, float each) { return std::abs(drop.x - each) < 0.001f; });
         check(isRead && isSame, what + ": " + std::to_string(drops[0].x) + " " + std::to_string(drops[1].x) + " " + std::to_string(drops[2].x) + " " + std::to_string(drops[3].x));
+    }
+
+    // A HUD over a red screen, enlarged on the way
+    void checkOverlay()
+    {
+        constexpr int SIZE = 32;
+        const Rectangle all = { 0.0f, 0.0f, SIZE * 2.0f, SIZE * 2.0f };
+        engine::PixelCanvas overlay(SIZE, SIZE, engine::PixelCanvas::Kind::OVERLAY);
+        overlay.load();
+        overlay.begin();
+        DrawRectangle(0, 0, SIZE / 2, SIZE / 2, { 255, 255, 255, 128 });
+        DrawRectangle(SIZE / 2, 0, SIZE / 2, SIZE / 2, { 0, 255, 0, 255 });
+        overlay.end();
+        overlay.enlarge(all);
+        const RenderTexture2D screen = LoadRenderTexture(SIZE * 2, SIZE * 2);
+        BeginTextureMode(screen);
+        ClearBackground({ 255, 0, 0, 255 });
+        overlay.presentIn(all);
+        EndTextureMode();
+        Image seen = LoadImageFromTexture(screen.texture);
+        ImageFlipVertical(&seen); // It's stored upside down
+        const auto isNear = [&seen](int x, int y, Color wanted)
+        {
+            const Color found = GetImageColor(seen, x, y);
+            return std::abs(found.r - wanted.r) <= 2 && std::abs(found.g - wanted.g) <= 2 && std::abs(found.b - wanted.b) <= 2;
+        };
+        check(isNear(SIZE, SIZE + SIZE / 2, { 255, 0, 0, 255 }), "what's behind an enlarged overlay shows where nothing is drawn");
+        check(isNear(SIZE / 2, SIZE / 2, { 255, 128, 128, 255 }), "and half of it through what's half see-through");
+        check(isNear(SIZE + SIZE / 2, SIZE / 2, { 0, 255, 0, 255 }), "but none of it through anything solid");
+        UnloadImage(seen);
+        UnloadRenderTexture(screen);
+        overlay.unload();
     }
 
     // What a hosted game is told of a mouse and keys that aren't here
@@ -774,6 +807,7 @@ int main(int count, char** ppArguments)
     }
     checkFarInput();
     checkFarPads();
+    checkOverlay();
     checkSandMap();
     if (engine::graphics::hasCompute())
     {

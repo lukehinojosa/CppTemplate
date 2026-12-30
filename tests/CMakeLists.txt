@@ -28,6 +28,7 @@ add_executable(tests
     SpriteTests.cpp
     WalkerTests.cpp
     BehaviourTests.cpp
+    SoundBankTests.cpp
     SynthChangeTests.cpp
     SynthTests.cpp
     MusicObjectTests.cpp

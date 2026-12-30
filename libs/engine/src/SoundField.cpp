@@ -298,6 +298,15 @@ namespace engine
         }
     }
 
+    void SoundField::setFlat(float across, float curve)
+    {
+        if (CORE_ASSERT(across >= 0.0f) && CORE_ASSERT(curve > 0.0f))
+        {
+            mAcross = across;
+            mCurve = curve;
+        }
+    }
+
     void SoundField::moveOrigin(Vector3 by)
     {
         CORE_ASSERT(std::isfinite(length(by)));
@@ -440,6 +449,21 @@ namespace engine
         }
     }
 
+    void SoundField::aimFlat(SoundVoice& voice, float volume, float brightness) const
+    {
+        CORE_ASSERT(mAcross > 0.0f);
+        const PlacedSound& sound = voice.sound;
+        const Vector3 toSound = sound.position - mEars;
+        const float near = std::clamp((sound.silentPast - length(toSound)) / std::max(sound.silentPast - sound.fullWithin, 0.01f), 0.0f, 1.0f);
+        const float loud = volume * std::pow(near, mCurve) * getThrough();
+        const float side = std::clamp(dot(toSound, mRight) / mAcross, -1.0f, 1.0f);
+        CORE_ASSERT(std::isfinite(loud));
+        for (std::size_t i = 0; i < voice.ears.size(); i++)
+        {
+            voice.ears[i].set(loud * (1.0f - std::max(i == 0 ? side : -side, 0.0f)), 0.0f, std::min(brightness, getDullness()));
+        }
+    }
+
     void SoundField::aim(SoundVoice& voice, float dt) const
     {
         const acoustics::Heard* pHeard = isTracing() ? mSpace.find(voice.id) : nullptr;
@@ -469,11 +493,16 @@ namespace engine
         aimLate(voice, pHeard != nullptr ? pHeard->late : usual, voice.lateAfter);
         const float away = voice.away;
         const Tone tone = findTone(voice.left);
-        const float volume = getLevel(voice) * findVolume(away, voice.sound.fullWithin, voice.sound.silentPast) * tone.volume;
+        const float volume = getLevel(voice) * tone.volume * lerp(1.0f, MUFFLED_VOLUME, voice.muffled);
         const float brightness = std::min(tone.brightness, mixBrightness(BRIGHT, MUFFLED_BRIGHTNESS, voice.muffled));
         CORE_ASSERT(std::isfinite(volume));
-        aimEars(voice.ears, voice.sound.position + voice.aside, volume * lerp(1.0f, MUFFLED_VOLUME, voice.muffled), brightness, 0.0f);
         voice.pitch.store(voice.sound.pitch, std::memory_order_relaxed);
+        if (mAcross > 0.0f)
+        {
+            aimFlat(voice, volume, brightness);
+            return;
+        }
+        aimEars(voice.ears, voice.sound.position + voice.aside, volume * findVolume(away, voice.sound.fullWithin, voice.sound.silentPast), brightness, 0.0f);
     }
 
     // The loudest get echoes of their own

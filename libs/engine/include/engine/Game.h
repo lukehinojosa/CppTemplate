@@ -123,6 +123,8 @@ namespace engine
         virtual void onDraw3D() {}
         virtual void onDraw2D() {}
         virtual void onGui() {}
+        // True for a game that calls getAudio().setListener() itself, such as one in 2D with its own camera
+        [[nodiscard]] virtual bool placesOwnEars() const { return false; }
 
         // The objects of the scene it's in, for the editor to look into. A game without scenes can give its own.
         virtual objects::World* getWorld();

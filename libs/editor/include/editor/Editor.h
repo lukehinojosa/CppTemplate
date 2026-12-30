@@ -24,6 +24,7 @@
 #include "Edits.h"
 #include "EventChart.h"
 #include "GameLink.h"
+#include "HandedInput.h"
 #include "Importer.h"
 #include "Listener.h"
 #include "LogKeeper.h"
@@ -270,6 +271,8 @@ namespace editor
         void reviewImports(const std::vector<std::string>& paths);
         // Something being tried out in place of the game
         Stage& getStage() { return mStage; }
+        // For what's played with elsewhere, such as a phone
+        HandedInput& getHandedInput() { return mHandedInput; }
         const ProjectSettings& getSettings() const { return mSettings; }
         // The one a command names, or what's chosen when it doesn't
         core::Result<Edits::Ids> findNamed(const std::string& name);
@@ -871,6 +874,7 @@ namespace editor
         TilePainter mPainter{ mFiles, [this](objects::Id id) -> Edits& { return getEditsWith(id); } };
         WorldPainter mWorldPainter;
         Stage mStage{ mPlayer, mImporter, mFiles };
+        HandedInput mHandedInput;
         ProjectSettings mSettings;
         Library mLibrary{ mFiles, mImporter, { .onChanged = [this](const std::vector<std::string>& paths) { noteWritten(paths); }, .findProblem = [this](const std::string& path) { return findThingProblem(path); }, .pControls = &mSettings.getControls() } };
         engine::SavedValues mSaved; // What the game does, while it's stopped

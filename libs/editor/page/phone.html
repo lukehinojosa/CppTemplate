@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Game</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:,">
+<style>
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; position: fixed; inset: 0; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+canvas { position: absolute; touch-action: none; }
+#said { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 2em; color: #ccc; font: 18px system-ui, sans-serif; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="said" role="status">Connecting to the editor...</div>
+<script>
+// Shows the pictures the editor sends, and tells it where fingers are. PhoneLink.cpp and PictureSqueezer.cpp are its other end.
+const canvas = document.getElementById('game');
+const said = document.getElementById('said');
+const brush = canvas.getContext('2d', { alpha: false });
+const HEAD = 16;
+const WHOLE = 10000;
+let socket = null;
+let strips = new Map(); // By frame, until all of one are there
+let drawing = Promise.resolve();
+let shownCount = 0;
+let touchNumber = 0;
+let sentAt = new Map(); // When each touch was told of, until a picture knows of it
+let delays = [];
+let toldSize = '';
+const fingers = new Map();
+let nextFinger = 1;
+
+function say(text) {
+    said.textContent = text;
+    said.style.display = text ? 'flex' : 'none';
+    canvas.style.visibility = text ? 'hidden' : 'visible';
+}
+
+function tell(text) {
+    if (socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(text);
+    }
+}
+
+function fit() {
+    const scale = Math.min(innerWidth / canvas.width, innerHeight / canvas.height);
+    const width = canvas.width * scale;
+    const height = canvas.height * scale;
+    Object.assign(canvas.style, { width: width + 'px', height: height + 'px', left: (innerWidth - width) / 2 + 'px', top: (innerHeight - height) / 2 + 'px' });
+}
+
+function tellSize() {
+    const size = `z ${Math.round(innerWidth * devicePixelRatio)} ${Math.round(innerHeight * devicePixelRatio)}`;
+    if (size !== toldSize) {
+        toldSize = size;
+        tell(size);
+    }
+    fit();
+}
+
+async function show(picture) {
+    const parts = await Promise.all(picture.list.map(strip => createImageBitmap(new Blob([strip.data], { type: 'image/jpeg' }))));
+    if (canvas.width !== picture.width || canvas.height !== picture.height) {
+        canvas.width = picture.width;
+        canvas.height = picture.height;
+        fit();
+    }
+    parts.forEach((part, i) => {
+        brush.drawImage(part, 0, picture.list[i].top);
+        part.close();
+    });
+    say('');
+    shownCount++;
+    for (const [number, time] of sentAt) {
+        if (number <= picture.touched) {
+            delays.push(performance.now() - time);
+            sentAt.delete(number);
+        }
+    }
+}
+
+function hear(event) {
+    if (typeof event.data === 'string') {
+        const words = event.data;
+        drawing = drawing.then(() => say(words)); // After the pictures from before it
+        return;
+    }
+    const head = new DataView(event.data);
+    const frame = head.getUint32(0, true);
+    if (!strips.has(frame)) {
+        strips.set(frame, { width: head.getUint16(4, true), height: head.getUint16(6, true), touched: head.getUint32(12, true), list: [] });
+    }
+    const picture = strips.get(frame);
+    picture.list.push({ top: head.getUint16(8, true), data: new Uint8Array(event.data, HEAD) });
+    if (picture.list.length === head.getUint16(10, true)) {
+        strips.delete(frame);
+        drawing = drawing.then(() => show(picture)).catch(() => {}).then(() => tell('s ' + frame));
+    }
+}
+
+function open() {
+    socket = new WebSocket('ws://' + location.host + location.pathname + '/live');
+    socket.binaryType = 'arraybuffer';
+    socket.onmessage = hear;
+    socket.onopen = () => {
+        strips.clear();
+        sentAt.clear();
+        toldSize = '';
+        say('Connected.');
+        tellSize();
+    };
+    socket.onclose = () => {
+        drawing = drawing.then(() => say('The editor let go. Trying again...'));
+        setTimeout(open, 1500);
+    };
+}
+
+function touch(event) {
+    event.preventDefault();
+    const place = canvas.getBoundingClientRect();
+    const share = (at, start, size) => Math.round(Math.min(Math.max((at - start) / size, 0), 1) * WHOLE);
+    const down = new Set();
+    let text = '';
+    for (const one of event.touches) {
+        down.add(one.identifier);
+        if (!fingers.has(one.identifier)) {
+            fingers.set(one.identifier, nextFinger++);
+        }
+        text += ` ${fingers.get(one.identifier)} ${share(one.clientX, place.left, place.width)} ${share(one.clientY, place.top, place.height)}`;
+    }
+    for (const id of [...fingers.keys()]) {
+        if (!down.has(id)) {
+            fingers.delete(id);
+        }
+    }
+    touchNumber++;
+    if (sentAt.size < 3) {
+        sentAt.set(touchNumber, performance.now());
+    }
+    tell('t ' + touchNumber + text);
+}
+
+function measure() {
+    const sorted = delays.sort((a, b) => a - b);
+    const pick = share => sorted.length ? Math.round(sorted[Math.floor((sorted.length - 1) * share)]) : 0;
+    tell(`m ${shownCount} ${pick(0.5)} ${pick(0.95)}`);
+    shownCount = 0;
+    delays = [];
+}
+
+for (const kind of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+    addEventListener(kind, touch, { passive: false });
+}
+for (const kind of ['gesturestart', 'contextmenu', 'dblclick']) {
+    addEventListener(kind, event => event.preventDefault(), { passive: false });
+}
+addEventListener('resize', tellSize);
+setInterval(measure, 1000);
+open();
+</script>
+</body>
+</html>

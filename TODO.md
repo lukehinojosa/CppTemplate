@@ -6,7 +6,6 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 Phones in the editor, in this order. After that water and land, the first of the batches below.
 
-- [ ] Showing the game on a phone's browser and playing it with fingers, as a window of the editor
 - [ ] Making video of the game on the graphics card
 - [ ] Being found by the Moonlight app, and paired with it by a PIN
 - [ ] Streaming to Moonlight
@@ -102,6 +101,9 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 - [ ] The licences of packages, and of all else, in Android apps
 - [ ] Pictures of packages in a list on the web. Only those in folders have theirs before they're added.
 - [ ] Packages for just one person's editor. They're always for the project.
+- [ ] Menus are far too small on a phone that's held upright, as they're sized for one that lies on its side
+- [ ] A phone's page has no sound, doesn't pass on typing, and isn't encrypted, which phones ask for before a page may know how they're turned
+- [ ] Two checks failed once as the editor quit on Linux, in `Thumbnails.cpp` and `GuiWindowsSdl.cpp`, probably because it was still making small pictures
 
 **8. Text**
 - [ ] Arabic, Hindi and other scripts that join up or go from right to left
@@ -147,6 +149,7 @@ These are built, and pass whatever tests they have, but nobody has used them thi
 - [ ] Playing a painted level that's seen from above
 - [ ] Holding Shift with the World Painter by hand. Tests do so, but a program can't hold it for the mouse.
 - [ ] The World Painter with a drawing tablet
+- [ ] The Phone window with an iPhone's Personal Hotspot over its cable, with an Android phone, and with the editor on Linux and a real phone
 
 ## Ideas
 

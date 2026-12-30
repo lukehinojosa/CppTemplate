@@ -6,6 +6,7 @@ add_executable(tests
     RulesTests.cpp
     NetTests.cpp
     NetSocketTests.cpp
+    PageServerTests.cpp
     RollbackTests.cpp
     CycloneTests.cpp
     PhysicsTests.cpp
@@ -136,6 +137,7 @@ if(TARGET editor_parts)
         EditorCanvasTests.cpp
         EditorRemoteTests.cpp
         EditorVrTests.cpp
+        EditorPhoneTests.cpp
         EditorPixelTests.cpp
         EditorTileTests.cpp
         EditorWorldTests.cpp
@@ -147,7 +149,7 @@ if(TARGET editor_parts)
 endif()
 
 if(TARGET net_sockets)
-    target_link_libraries(tests PRIVATE net_sockets)
+    target_link_libraries(tests PRIVATE net_sockets asio)
 endif()
 
 if(TARGET gpu)

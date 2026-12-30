@@ -7,6 +7,7 @@ extern "C"
 {
     void ResetWindowStandIn();
     void BeginWindowStandIn(int x, int y, int width, int height, float scale, double frameTime, bool hasKeys, bool hasMouse);
+    void PointWindowStandIn(float x, float y, bool isDown);
     void EndWindowStandIn();
     Vector2 GetWindowStandInCorner();
     float GetWindowStandInScale();

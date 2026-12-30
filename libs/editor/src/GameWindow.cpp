@@ -166,10 +166,23 @@ namespace editor
         mArea.hasMouse = false;
     }
 
+    void GameWindow::setAskedSize(int width, int height)
+    {
+        CORE_ASSERT(width >= 0 && height >= 0);
+        CORE_ASSERT((width > 0) == (height > 0));
+        mAskedWidth = width;
+        mAskedHeight = height;
+        if (width > 0) // Even while another tab covers it
+        {
+            mArea.width = width;
+            mArea.height = height;
+        }
+    }
+
     void GameWindow::fitPicture(float width, float height)
     {
         CORE_ASSERT(width > 0.0f && height > 0.0f);
-        const Shape& shape = SHAPES[(std::size_t)mShape];
+        const Shape shape = mAskedWidth > 0 ? Shape{ nullptr, mAskedWidth, mAskedHeight, true } : SHAPES[(std::size_t)mShape];
         if (shape.isExact)
         {
             mArea.width = shape.width;
@@ -260,13 +273,14 @@ namespace editor
         CORE_ASSERT(!player.isRemote());
     }
 
-    void GameWindow::drawBar(Player& player)
+    void GameWindow::drawShapeChoice()
     {
-        const ImGuiStyle& style = ImGui::GetStyle();
+        const bool isAsked = mAskedWidth > 0;
         CORE_ASSERT((std::size_t)mShape < SHAPES.size());
-        ImGui::SetCursorPos({ ImGui::GetCursorPosX() + style.WindowPadding.x, ImGui::GetCursorPosY() + 3.0f });
+        CORE_ASSERT(!isAsked || mAskedHeight > 0);
+        ImGui::BeginDisabled(isAsked);
         ImGui::SetNextItemWidth(170.0f);
-        if (ImGui::BeginCombo("##shape", SHAPES[(std::size_t)mShape].pName))
+        if (ImGui::BeginCombo("##shape", isAsked ? "The phone's shape" : SHAPES[(std::size_t)mShape].pName))
         {
             for (std::size_t i = 0; i < SHAPES.size(); i++)
             {
@@ -277,6 +291,19 @@ namespace editor
             }
             ImGui::EndCombo();
         }
+        ImGui::EndDisabled();
+        if (isAsked && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+        {
+            ImGui::SetTooltip("The phone that's connected decides. The Phone window can turn that off.");
+        }
+    }
+
+    void GameWindow::drawBar(Player& player)
+    {
+        const ImGuiStyle& style = ImGui::GetStyle();
+        CORE_ASSERT((std::size_t)mShape < SHAPES.size());
+        ImGui::SetCursorPos({ ImGui::GetCursorPosX() + style.WindowPadding.x, ImGui::GetCursorPosY() + 3.0f });
+        drawShapeChoice();
         drawEyeChoice(player);
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();

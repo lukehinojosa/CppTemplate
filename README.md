@@ -1287,6 +1287,22 @@ The headset button beside Play, or **Play > In the Headset**, has games play in 
 
 From the command line it's `engine play vr --on yes` and `engine game show_eyes both`.
 
+### Playing on a phone
+
+The **Phone** window has the game that plays in the editor on a phone as well, to play it there with your fingers. It opens in the phone's browser, so there's nothing to install or build.
+
+1. Press **Start** in the Phone window, with the phone on the same Wi-Fi as the computer. The first time, the system may ask whether to let the editor be reached. An iPhone that shares its Personal Hotspot over its cable has a way of its own in the list, though that hasn't been tried yet.
+2. Point the phone's camera at the code there, or type the address below it into the phone's browser.
+3. Press **Play**. Stopping and playing again needs nothing on the phone, and it finds its way back by itself after a while without a network.
+
+- The game has the phone's shape meanwhile, also when the phone is turned, unless you turn off **Give the game the phone's shape**. Menus are laid out for fingers, and on-screen controls show, as on a phone. This computer's mouse and keys still work.
+- **Picture** goes from Smoothest to Sharpest. The window says how many pictures a second the phone shows and how long a touch takes until it's seen. It takes some of this computer's time, so it's for trying things out, not for judging how fast the game is on a phone. For that, [build it for one](#android-phones-and-the-quest).
+- There's no sound on the phone yet, and turning or shaking it isn't passed on.
+- Only one phone plays at a time, the one that opened the page last.
+- The address ends in a key that's new each time the editor starts, and nobody gets anything without it. The page isn't encrypted, so use it on networks you trust. Nothing listens until you press Start, and with **Only a browser on this computer** nothing else can reach it.
+
+From the command line it's `engine phone start --network yes`, `phone status`, `phone set_picture sharp`, `phone fit --on no` and `phone stop`.
+
 ### Connecting to a running game
 
 The editor can also show and change a game that runs by itself, on this computer or in a headset or on a phone that's plugged in. Open its project, then:

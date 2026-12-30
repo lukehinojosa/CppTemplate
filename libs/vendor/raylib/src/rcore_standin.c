@@ -29,6 +29,10 @@ static struct {
     Vector2 currentWheelMove;
     Vector2 previousPosition;
     Vector2 lastFree;                       // Where the mouse was before anything locked it
+    bool isPointed;                         // Something else stands for the mouse, such as a finger on a phone
+    bool wasPointed;                        // The same the last time
+    Vector2 pointed;                        // Where that is, in the window
+    Vector2 unpointed;                      // Where the mouse itself is meanwhile
     bool cursorOnScreen;
     char currentButtonState[MAX_MOUSE_BUTTONS];
     char previousButtonState[MAX_MOUSE_BUTTONS];
@@ -65,6 +69,7 @@ void BeginWindowStandIn(int x, int y, int width, int height, float scale, double
     if (standIn.isOn) return;
     rlDrawRenderBatchActive();
     standIn.isOn = true;
+    standIn.isPointed = false;
     standIn.screen = CORE.Window.screen;
     standIn.render = CORE.Window.render;
     standIn.currentFbo = CORE.Window.currentFbo;
@@ -111,11 +116,30 @@ void BeginWindowStandIn(int x, int y, int width, int height, float scale, double
     SetupViewport(width, height);
 }
 
+// After BeginWindowStandIn(), for a mouse from elsewhere instead of this computer's, in the game's own pixels
+void PointWindowStandIn(float x, float y, bool isDown)
+{
+    if (!standIn.isOn || standIn.isPointed) return;
+    const Vector2 scale = CORE.Input.Mouse.scale;
+    const Vector2 to = { x/scale.x + (float)standIn.corner.x, y/scale.y + (float)standIn.corner.y };
+    standIn.unpointed = CORE.Input.Mouse.currentPosition;
+    CORE.Input.Mouse.previousPosition = standIn.wasPointed? standIn.pointed : to;
+    CORE.Input.Mouse.currentPosition = to;
+    CORE.Input.Mouse.currentWheelMove = (Vector2){ 0.0f, 0.0f };
+    CORE.Input.Mouse.cursorOnScreen = true;
+    CORE.Input.Mouse.currentButtonState[MOUSE_BUTTON_LEFT] = isDown? 1 : 0;
+    standIn.buttons.seen[MOUSE_BUTTON_LEFT] = isDown? 1 : 0;
+    standIn.pointed = to;
+    standIn.isPointed = true;
+}
+
 void EndWindowStandIn(void)
 {
     if (!standIn.isOn) return;
     rlDrawRenderBatchActive();
     standIn.isOn = false;
+    standIn.wasPointed = standIn.isPointed;
+    if (standIn.isPointed) CORE.Input.Mouse.currentPosition = standIn.unpointed;
     CORE.Window.screen = standIn.screen;
     CORE.Window.currentFbo = standIn.currentFbo;
     CORE.Window.screenScale = standIn.screenScale;

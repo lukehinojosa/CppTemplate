@@ -255,6 +255,13 @@ namespace editor
                   .steps = { "Press Play at the top, or Ctrl+P. The same stops it again.", "Things can be moved while it plays. Afterwards the button beside Play lists that, to keep what was better." },
                   .button = { "Play", "play start" },
                   .pWindow = "Game" },
+            Task{ .name = "play-on-phone",
+                  .role = Role::DESIGN,
+                  .pTitle = "Try it on a phone",
+                  .pWords = "phone iphone android ipad tablet mobile touch fingers remote stream test device",
+                  .steps = { "Press Start in the Phone window, and point the phone's camera at the code there.", "The game opens in the phone's browser, so there's nothing to install.", "Press Play here. It has the phone's shape, and is played with fingers." },
+                  .button = { "Show the Phone window", "window open", "title", "Phone" },
+                  .pWindow = "Phone" },
         };
 
         constexpr std::array CODE = {

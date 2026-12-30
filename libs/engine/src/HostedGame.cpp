@@ -64,7 +64,11 @@ namespace engine
             rlImGuiUseGui(HOSTS_GUI);
             return false;
         }
-        BeginWindowStandIn(area.x, area.y, area.width, area.height, area.scale, frameSeconds, area.hasKeys, area.hasMouse);
+        BeginWindowStandIn(area.x, area.y, area.width, area.height, area.scale, frameSeconds, area.hasKeys, area.hasMouse && !area.pointer.has_value());
+        if (area.pointer.has_value())
+        {
+            PointWindowStandIn(area.pointer->x * (float)area.width, area.pointer->y * (float)area.height, area.pointer->isDown);
+        }
         return true;
     }
 
@@ -150,6 +154,10 @@ namespace engine
         GameArea used = area;
         used.hasKeys = area.hasKeys && !isHeld;
         used.hasMouse = area.hasMouse && !isHeld;
+        if (isHeld)
+        {
+            used.pointer.reset();
+        }
         keepMouseFree(!used.hasKeys);
         if (!enter(used, seconds))
         {

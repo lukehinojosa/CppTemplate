@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "DrawTarget.h"
@@ -21,6 +22,14 @@ namespace engine
     // Where in the window a hosted game is shown, in pixels from its top left, and whether what the player does is for it
     struct GameArea
     {
+        // A mouse from elsewhere, such as a finger on a phone
+        struct Pointer
+        {
+            float x = 0.0f; // Shares of the picture's width and height, from its top left
+            float y = 0.0f;
+            bool isDown = false;
+        };
+
         int x = 0;
         int y = 0;
         int width = 1280; // Of the game's picture, which can be shown smaller or larger than it is
@@ -28,6 +37,7 @@ namespace engine
         float scale = 1.0f; // The picture's pixels for each of the window's
         bool hasKeys = false;
         bool hasMouse = false;
+        std::optional<Pointer> pointer; // In place of this computer's own
     };
 
     class SavedValues;

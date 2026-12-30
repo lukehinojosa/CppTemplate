@@ -33,6 +33,7 @@
 #include "Menu.h"
 #include "PackagesWindow.h"
 #include "ReleaseWindow.h"
+#include "PhoneWindow.h"
 #include "PixelWindow.h"
 #include "TileWindow.h"
 #include "WorldWindow.h"
@@ -184,6 +185,7 @@ namespace editor
     {
         addWindow(std::make_unique<SceneWindow>());
         addWindow(std::make_unique<GameWindow>());
+        addWindow(std::make_unique<PhoneWindow>());
         addWindow(std::make_unique<HierarchyWindow>());
         addWindow(std::make_unique<InspectorWindow>("Inspector", InspectorWindow::Detail::USUAL));
         addWindow(std::make_unique<InspectorWindow>("Inspector (Debug)", InspectorWindow::Detail::ALL));
@@ -494,7 +496,9 @@ namespace editor
         updateFiles();
         const bool wasRemote = mPlayer.isRemote();
         isLeaving ? mPlayer.stop() : mStage.update(ImGui::GetIO().DeltaTime);
-        mPlayer.update(pGame->getArea());
+        engine::GameArea area = pGame->getArea();
+        mHandedInput.update(area, mPlayer.getState() == Player::State::PLAYING, ImGui::GetIO().DeltaTime);
+        mPlayer.update(area);
         mHost.setWaiting(!mPlayer.getGame().isPacedByHeadset());
         updateConnection(wasRemote);
         if (!mPlayer.isPlaying())

@@ -1,0 +1,71 @@
+#pragma once
+
+#include <array>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <core/Data.h>
+#include <core/Result.h>
+#include <net/OwnAddresses.h>
+
+#include "PhoneLink.h"
+#include "PictureSqueezer.h"
+#include "PictureTaker.h"
+#include "QrCode.h"
+#include "editor/Window.h"
+
+namespace editor
+{
+    class Player;
+
+    // The game that plays here on a phone as well, in its browser, played with fingers there. The game's picture has the
+    // phone's shape meanwhile, unless that's turned off.
+    class PhoneWindow : public Window
+    {
+    public:
+        PhoneWindow();
+        ~PhoneWindow() override;
+
+        void onUpdate(float dt) override;
+        void onDraw() override;
+        void onCommands(Commands& commands) override;
+        void onSave(core::Data& data) const override;
+        void onLoad(const core::Data& data) override;
+
+        // How large the game's picture is for a screen, with that many pixels along its shorter side at most
+        static std::array<int, 2> fitScreen(int width, int height, int rows);
+
+    private:
+        using Outcome = core::Result<core::Data>;
+
+        void addPictureCommands(Commands& commands);
+        Outcome start(net::Reach reach);
+        void letGo();
+        void followConnection(bool isConnected, const PhoneNews& news);
+        void sendPictures(const Player& player, const PhoneNews& news);
+        void sayWhatsMissing(const Player& player);
+        core::Data describe() const;
+        void drawStart();
+        void drawPlaces();
+        void drawConnected();
+        void drawPictureChoices();
+
+        PhoneLink mLink;
+        std::unique_ptr<PictureSqueezer> mpSqueezer; // While it's on, as it has threads
+        PictureTaker mTaker;
+        TakenPicture mPicture;
+        QrCode mCode;
+        std::vector<net::OwnAddress> mPlaces;
+        std::size_t mPlace = 0; // The one that's shown to a camera
+        std::uint32_t mFrame = 0; // Of those sent to this phone
+        std::uint32_t mTouchNumber = 0; // The last the game knows of
+        int mConnections = 0;
+        std::string mSaid; // On the phone, in place of a picture
+        std::size_t mDetail = 1; // Of those in the .cpp
+        bool mIsFitted = true;
+        bool mIsForNetwork = true;
+        bool mWasConnected = false;
+    };
+}

@@ -31,6 +31,8 @@ namespace editor
 
         // Where it was the last time it was drawn, and what's for the game right now
         const engine::GameArea& getArea() const { return mArea; }
+        // What it's to be shown on elsewhere, such as a phone, decides how large its picture is. Nought for only this window.
+        void setAskedSize(int width, int height);
         // What's pressed goes to the game from now on
         void takeInput();
         // It no longer does, and a locked mouse is let go of, until the game is clicked
@@ -40,6 +42,7 @@ namespace editor
 
     private:
         void drawBar(Player& player);
+        void drawShapeChoice();
         void drawEyeChoice(const Player& player);
         std::string describeNothing(const Player& player); // In place of a picture
         void drawPicture(const Player& player);
@@ -57,6 +60,8 @@ namespace editor
 
         engine::GameArea mArea;
         int mShape = 0; // Of those in the .cpp
+        int mAskedWidth = 0;
+        int mAskedHeight = 0;
         bool mShowsFacts = false;
         bool mIsReleased = true;
     };

@@ -89,6 +89,7 @@ add_library(editor_parts STATIC
     src/ModelCommands.cpp
     src/Importer.cpp
     src/GroundBrushes.cpp
+    src/HandedInput.cpp
     src/ImportWindow.cpp
     src/ImportPreview.cpp
     src/Icons.cpp
@@ -114,6 +115,11 @@ add_library(editor_parts STATIC
     src/PackagesMaking.cpp
     src/PackagesMine.cpp
     src/PackagesWindow.cpp
+    src/PhoneLink.cpp
+    src/PhoneWindow.cpp
+    src/PictureSqueezer.cpp
+    src/PictureTaker.cpp
+    src/QrCode.cpp
     src/PackageShelf.cpp
     src/Packages.cpp
     src/ReleaseCommands.cpp
@@ -206,6 +212,7 @@ target_include_directories(editor_parts PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/inclu
 target_include_directories(editor_parts SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/libs/vendor/rlImGui/extras) # The names of icons
 target_include_directories(editor_parts SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/libs/vendor/raylib/src/external) # miniaudio, for the microphone
 target_link_libraries(editor_parts PUBLIC engine objects remote music synth editor_connection)
+template_embed_file(editor_parts ${CMAKE_CURRENT_SOURCE_DIR}/page/phone.html phone_page)
 # Shaders to begin new ones with, as written and as converted
 foreach(shader blank comic mist monitor night_vision waves)
     set(shaders ${CMAKE_CURRENT_SOURCE_DIR}/shaders)

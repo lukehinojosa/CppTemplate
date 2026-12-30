@@ -11,8 +11,14 @@ if(TEMPLATE_NET_SOCKETS)
         src/UdpSocket.cpp
         src/TcpSocket.cpp
         src/LanDiscovery.cpp
+        src/PageServer.cpp
+        src/PageWire.cpp
     )
+    target_sources(net_sockets PRIVATE $<IF:$<BOOL:${WIN32}>,src/OwnAddressesWindows.cpp,src/OwnAddressesUnix.cpp>)
     target_link_libraries(net_sockets PUBLIC net PRIVATE asio)
+    if(WIN32)
+        target_link_libraries(net_sockets PRIVATE iphlpapi)
+    endif()
     target_compile_definitions(net_sockets PUBLIC TEMPLATE_HAS_SOCKETS)
     template_set_warnings(net_sockets)
 endif()

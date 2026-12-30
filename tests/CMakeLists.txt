@@ -138,6 +138,7 @@ if(TARGET editor_parts)
         EditorRemoteTests.cpp
         EditorVrTests.cpp
         EditorPhoneTests.cpp
+        MoonlightInputTests.cpp
         MoonlightStreamTests.cpp
         MoonlightTests.cpp
         MoonlightViewer.cpp

@@ -1,9 +1,9 @@
 #pragma once
 
-#include <functional>
 #include <vector>
 
 #include <core/FixedVector.h>
+#include <engine/FarInput.h>
 #include <engine/HostedGame.h>
 #include <engine/Touch.h>
 
@@ -34,20 +34,49 @@ namespace editor
         FarFingers mTaken;
     };
 
-    // What's done on something else, such as a phone, given to the game that plays here right before each of its frames
+    // What's done elsewhere in one frame
+    struct Handed
+    {
+        FarFingers fingers;
+        bool isForFingers = false; // So the game is laid out for those
+        engine::FarInput input; // The rest
+    };
+
+    // Something else to play from than this computer, such as a phone
+    class InputSource
+    {
+    public:
+        struct Moment
+        {
+            bool isPlaying = false; // Or else nothing counts, but it's asked all the same so that nothing is kept for later
+            bool isMouseUsedHere = false; // This computer's own, over the game
+            float dt = 0.0f;
+        };
+
+        virtual ~InputSource() = default;
+        virtual void give(Handed& handed, const Moment& moment) = 0;
+        // Whether whoever is there started the game, so it doesn't take this computer's mouse and keys too
+        [[nodiscard]] virtual bool isInCharge() const { return false; }
+    };
+
+    // What's done there, given to the game that plays here right before each of its frames
     class HandedInput
     {
     public:
-        using Source = std::function<FarFingers()>;
-
-        // From now on the game is laid out for fingers, and those are asked for each frame. Null for this computer only.
-        void setSource(Source source);
-        [[nodiscard]] bool hasSource() const { return mSource != nullptr; }
-        // Puts what's done in there. Nothing counts while the game doesn't move.
+        // From now on that one is asked each frame, in place of any other. It has to be let go of before it's gone.
+        void use(InputSource& source);
+        // Unless another is used by now
+        void letGo(const InputSource& source);
+        [[nodiscard]] bool hasSource() const { return mpSource != nullptr; }
+        [[nodiscard]] bool isInCharge() const { return mpSource != nullptr && mpSource->isInCharge(); }
+        // Puts what's done in there, which stays where it is until the next time
         void update(engine::GameArea& area, bool isPlaying, float dt);
 
     private:
-        Source mSource;
+        void updateFingers(const engine::GameArea& area, bool isPlaying, float dt);
+
+        InputSource* mpSource = nullptr;
+        Handed mHanded;
         std::vector<engine::Touch::Contact> mContacts;
         bool mWasPrimary = false; // Before there was a source
     };

@@ -9,6 +9,7 @@
 
 #include <moonlight/Host.h>
 
+#include "../libs/editor/src/MoonlightInput.h"
 #include "../libs/moonlight/src/Crypto.h"
 #include "../libs/moonlight/src/ErrorCorrection.h"
 #include "../libs/moonlight/src/StreamMessage.h"
@@ -195,12 +196,40 @@ TEST_CASE("a paired phone is shown a game, asks for whole pictures, leaves and c
     }
     CHECK(waitFor(viewer, [&host]() { return host.getStream()->wholesWanted == 300; }));
 
+    CHECK(host.takeInput().empty());
+    viewer.tell(0x0206, { 0, 0, 0, 5, 8, 0, 0, 0, 1 }); // The left button
+    viewer.tell(0x0206, { 0, 0, 0, 5, 8, 0, 0 }); // Not all of it
+    viewer.tell(0x0206, { 0, 0, 0, 5, 9, 0, 0, 0, 1 });
+    std::vector<moonlight::Input> inputs;
+    CHECK(waitFor(viewer, [&]()
+    {
+        const std::vector<moonlight::Input> more = host.takeInput();
+        inputs.insert(inputs.end(), more.begin(), more.end());
+        return inputs.size() == 2;
+    }));
+    CHECK(std::get<moonlight::MouseButton>(inputs.front()).isDown);
+    CHECK_FALSE(std::get<moonlight::MouseButton>(inputs.back()).isDown);
+    host.shake(1, 1.0f, 0.0f);
+    host.wantMotion(0, true);
+    std::vector<Bytes> messages;
+    CHECK(waitFor(viewer, [&]()
+    {
+        const std::vector<Bytes> more = viewer.takeMessages();
+        messages.insert(messages.end(), more.begin(), more.end());
+        return messages.size() == 3;
+    }));
+    CHECK(messages[0] == Bytes{ 0x0B, 0x01, 10, 0, 0, 0, 0, 0, 1, 0, 0xFF, 0xFF, 0, 0 });
+    CHECK(messages[1] == Bytes{ 0x01, 0x55, 5, 0, 0, 0, 100, 0, 2 });
+    CHECK(messages[2] == Bytes{ 0x01, 0x55, 5, 0, 0, 0, 100, 0, 1 });
+    viewer.tell(0x0206, { 0, 0, 0, 5, 8, 0, 0, 0, 1 });
+
     viewer.leave();
     REQUIRE(waitFor(viewer, [&host]() { return !host.getStream().has_value(); }));
     CHECK(askAsPhone((std::uint16_t)(port - 5), "/serverinfo").find("<currentgame>0<") != std::string::npos);
     REQUIRE(viewer.start(port, "77", "1280x720x30", "resume").empty());
     REQUIRE(waitFor(viewer, [&host]() { return host.getStream().has_value() && host.getStream()->isReady; }));
     CHECK(host.getStream()->number != wish.number);
+    CHECK(host.takeInput().empty()); // That was the last one's
     host.endStream();
     CHECK(waitFor(viewer, [&viewer]() { return viewer.isEnded() && !viewer.isConnected(); }));
     CHECK(viewer.isRight());
@@ -219,4 +248,52 @@ TEST_CASE("a paired phone is shown a game, asks for whole pictures, leaves and c
     CHECK(waitFor(viewer, [&viewer]() { return viewer.isEnded(); }));
     stopped.wait();
     CHECK_FALSE(host.getStream().has_value());
+}
+
+TEST_CASE("a controller at a phone is told what the game wants of it, and only once")
+{
+    Host host;
+    REQUIRE(host.start({ .name = "Editor", .port = PORT }, makeKeptWithPhone("Mine")));
+    host.setGames({ { 77, "Cats", "" } });
+    MoonlightViewer viewer;
+    REQUIRE(waitFor(viewer, [&host]() { return host.getNews().isReady; }));
+    REQUIRE(viewer.start(host.getPort(), "77", "640x360x60").empty());
+    REQUIRE(waitFor(viewer, [&host]() { return host.getStream().has_value() && host.getStream()->isReady; }));
+    editor::MoonlightInput input;
+    input.setHost(&host);
+    engine::FarWishes wishes;
+    wishes.shakes[0] = { 1.0f, 0.0f };
+    wishes.isMotionWanted = true;
+    input.tell(host, wishes); // To nobody yet
+    viewer.tell(0x0206, { 0, 0, 0, 11, 4, 0, 0, 0x55, 0, 2, 0x33, 0xFF, 0xFF, 0, 0 });
+    viewer.tell(0x0206, { 0, 0, 0, 11, 4, 0, 0, 0x55, 1, 1, 0x03, 0xFF, 0xFF, 0, 0 }); // Which can't feel
+    CHECK(waitFor(viewer, [&input]()
+    {
+        editor::Handed handed;
+        input.give(handed, { .isPlaying = true });
+        return input.countPads() == 2;
+    }));
+    CHECK(input.getHeard() == 2);
+    std::vector<Bytes> messages;
+    const auto hear = [&](std::size_t count)
+    {
+        return waitFor(viewer, [&]()
+        {
+            const std::vector<Bytes> more = viewer.takeMessages();
+            messages.insert(messages.end(), more.begin(), more.end());
+            return messages.size() >= count;
+        });
+    };
+    for (int i = 0; i < 5; i++)
+    {
+        input.tell(host, wishes);
+    }
+    CHECK(hear(3));
+    input.tell(host, {});
+    CHECK(hear(6));
+    REQUIRE(messages.size() == 6);
+    CHECK(messages[0] == Bytes{ 0x0B, 0x01, 10, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0, 0 });
+    CHECK(messages[1] == Bytes{ 0x01, 0x55, 5, 0, 0, 0, 100, 0, 2 });
+    CHECK(messages[3] == Bytes{ 0x0B, 0x01, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+    CHECK(messages[4] == Bytes{ 0x01, 0x55, 5, 0, 0, 0, 0, 0, 2 });
 }

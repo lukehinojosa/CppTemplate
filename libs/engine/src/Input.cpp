@@ -89,6 +89,10 @@ namespace engine
         const Vector2 corner = GetWindowStandInCorner();
         const float scale = GetWindowStandInScale();
         CORE_ASSERT(scale > 0.0f);
+        if (MoveWindowStandInPointer(position.x, position.y))
+        {
+            return;
+        }
         SetMousePosition((int)(position.x / scale + corner.x), (int)(position.y / scale + corner.y));
     }
 

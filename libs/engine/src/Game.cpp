@@ -459,7 +459,7 @@ namespace engine
         mHeadset.beginFrame(mCamera);
         rumbleHands();
         setPace(mHeadset.isPacing());
-        HeadsetPad pad;
+        PadState pad;
         if (mHeadset.isShown())
         {
             CORE_ASSERT(mHeadset.isStarted());

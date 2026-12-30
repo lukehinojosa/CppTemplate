@@ -312,6 +312,19 @@ namespace engine::platform
         return {};
     }
 
+    // Browsers don't say
+    bool hasMotion(int)
+    {
+        return false;
+    }
+
+    void useMotion(int, bool) {}
+
+    PadMotion readMotion(int)
+    {
+        return {};
+    }
+
     void printLog(int, const char* pLevel, const char* pText)
     {
         CORE_ASSERT(pLevel != nullptr && pText != nullptr);

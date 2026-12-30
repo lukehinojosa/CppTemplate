@@ -5,6 +5,7 @@
 #include <string>
 
 #include "DrawTarget.h"
+#include "FarInput.h"
 #include "FrameCosts.h"
 #include "GameHost.h"
 #include "GameWatcher.h"
@@ -22,14 +23,6 @@ namespace engine
     // Where in the window a hosted game is shown, in pixels from its top left, and whether what the player does is for it
     struct GameArea
     {
-        // A mouse from elsewhere, such as a finger on a phone
-        struct Pointer
-        {
-            float x = 0.0f; // Shares of the picture's width and height, from its top left
-            float y = 0.0f;
-            bool isDown = false;
-        };
-
         int x = 0;
         int y = 0;
         int width = 1280; // Of the game's picture, which can be shown smaller or larger than it is
@@ -37,7 +30,7 @@ namespace engine
         float scale = 1.0f; // The picture's pixels for each of the window's
         bool hasKeys = false;
         bool hasMouse = false;
-        std::optional<Pointer> pointer; // In place of this computer's own
+        const FarInput* pFar = nullptr; // What's done elsewhere, if anyone plays from there. It counts beside this computer's own.
     };
 
     class SavedValues;
@@ -63,6 +56,8 @@ namespace engine
 
         // Once a frame, between those of the window
         void frame(const GameArea& area, GameFlow flow);
+        // For whoever plays from elsewhere, after each frame
+        const FarWishes& getFarWishes() const { return mFarWishes; }
         void setMuted(bool isMuted) { mIsMuted = isMuted; }
 
         // Whether to play in the headset, from the next frame or start on. The picture is then what the eyes see. Without a
@@ -106,6 +101,11 @@ namespace engine
     private:
         [[nodiscard]] bool enter(const GameArea& area, double frameSeconds);
         void leave();
+        // What's done elsewhere, once it's inside
+        void takeFar(const FarInput& far);
+        void pointFrom(const FarMouse& mouse);
+        void showCursor() const; // Of that mouse, as whoever has it only sees the picture
+        void noteWishes(const GameArea& area);
         void fillOpacity();
         void silence(bool isSilent);
         void run(GameFlow flow, double seconds);
@@ -119,6 +119,8 @@ namespace engine
         FrameCosts mCosts;
         bool mIsMeasuring = false;
         double mSeconds = 0.0;
+        std::optional<Vector2> mFarMouse; // In the picture's pixels, while there's one
+        FarWishes mFarWishes;
         bool mIsMuted = false;
         bool mIsSilent = false;
         ShownEyes mShownEyes = ShownEyes::LEFT;

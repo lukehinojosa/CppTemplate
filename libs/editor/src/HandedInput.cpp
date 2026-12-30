@@ -4,6 +4,7 @@
 
 #include <core/Assert.h>
 #include <engine/Display.h>
+#include <engine/Input.h>
 
 namespace editor
 {
@@ -54,55 +55,74 @@ namespace editor
         mTaken.clear();
     }
 
-    void HandedInput::setSource(Source source)
+    void HandedInput::use(InputSource& source)
     {
-        engine::Touch& touch = engine::touch();
-        const bool isNew = source != nullptr;
-        if (isNew && !hasSource())
+        if (!hasSource())
         {
-            mWasPrimary = touch.isPrimary();
+            mWasPrimary = engine::touch().isPrimary();
         }
-        else if (!isNew && !hasSource())
+        mpSource = &source;
+        CORE_ASSERT(hasSource());
+    }
+
+    void HandedInput::letGo(const InputSource& source)
+    {
+        if (mpSource != &source)
         {
             return;
         }
-        touch.setPrimary(isNew || mWasPrimary);
-        mSource = std::move(source);
-        if (!isNew)
-        {
-            mContacts.clear();
-            touch.update(mContacts, 0.0);
-        }
-        CORE_ASSERT(hasSource() == isNew);
-        CORE_ASSERT(!isNew || touch.isPrimary());
+        mpSource = nullptr;
+        mHanded = {};
+        mContacts.clear();
+        engine::touch().setPrimary(mWasPrimary);
+        engine::touch().update(mContacts, 0.0);
+        CORE_ASSERT(!hasSource());
+        CORE_ASSERT(mContacts.empty());
     }
 
     void HandedInput::update(engine::GameArea& area, bool isPlaying, float dt)
     {
-        area.pointer.reset();
+        area.pFar = nullptr;
         if (!hasSource())
         {
             return;
         }
         CORE_ASSERT(area.width > 0 && area.height > 0);
         CORE_ASSERT(dt >= 0.0f);
-        const FarFingers fingers = mSource(); // Even when they don't count, so they aren't kept for later
+        const engine::Vector2 moved = engine::getMouseMovement();
+        const bool isUsedHere = area.hasMouse && (moved.x != 0.0f || moved.y != 0.0f || engine::isMouseDown(engine::MouseButton::LEFT) || engine::isMouseDown(engine::MouseButton::RIGHT));
+        mHanded = {};
+        mpSource->give(mHanded, { isPlaying, isUsedHere, dt });
+        updateFingers(area, isPlaying, dt);
+        area.pFar = isPlaying ? &mHanded.input : nullptr;
+    }
+
+    void HandedInput::updateFingers(const engine::GameArea& area, bool isPlaying, float dt)
+    {
         const float scale = engine::uiScaleFor(area.width, area.height, engine::Pointer::FINGER);
         const float width = (float)area.width / scale; // As its menus count
         const float height = (float)area.height / scale;
+        CORE_ASSERT(width > 0.0f && height > 0.0f);
         mContacts.clear();
-        for (const FarFinger& finger : fingers)
+        for (const FarFinger& finger : mHanded.fingers)
         {
             if (isPlaying)
             {
                 mContacts.push_back({ finger.id, { finger.x * width, finger.y * height } });
             }
         }
-        engine::touch().update(mContacts, dt);
-        const engine::Touch::Pointer& pointer = engine::touch().pointer();
-        if (pointer.visible)
+        engine::Touch& touch = engine::touch();
+        touch.setPrimary(mHanded.isForFingers);
+        touch.update(mContacts, dt);
+        const engine::Touch::Pointer& pointer = touch.pointer();
+        if (pointer.visible && !mHanded.input.mouse.has_value())
         {
-            area.pointer = engine::GameArea::Pointer{ pointer.position.x / width, pointer.position.y / height, pointer.down };
+            engine::FarMouse mouse;
+            mouse.at = { pointer.position.x / width, pointer.position.y / height };
+            mouse.buttons[(std::size_t)engine::MouseButton::LEFT] = pointer.down;
+            mouse.isFinger = true;
+            mHanded.input.mouse = mouse;
         }
+        CORE_ASSERT(mContacts.size() <= mHanded.fingers.size());
     }
 }

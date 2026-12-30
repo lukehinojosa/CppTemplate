@@ -6,6 +6,7 @@
 
 #include "Announcer.h"
 #include "Caller.h"
+#include "ControlChannel.h"
 #include "moonlight/Host.h"
 #include "moonlight/Pairing.h"
 
@@ -26,6 +27,10 @@ namespace moonlight
         std::string trouble; // See Host::setTrouble()
         std::optional<StreamWish> stream;
         bool isEndWanted = false; // Of that
+        std::vector<Input> input; // From there, that nobody has taken yet
+        std::vector<ControlChannel::Message> toSay; // To the phone
+
+        void say(std::uint16_t kind, Bytes body);
     };
 
     class Streamer;

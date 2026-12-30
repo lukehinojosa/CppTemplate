@@ -510,7 +510,7 @@ namespace editor
         {
             pGame->releaseInput();
         }
-        if (!wasPlaying && mPlayer.getState() == Player::State::PLAYING && !mPlayer.isRemote())
+        if (!wasPlaying && mPlayer.getState() == Player::State::PLAYING && !mPlayer.isRemote() && !mHandedInput.isInCharge())
         {
             pGame->takeInput();
         }

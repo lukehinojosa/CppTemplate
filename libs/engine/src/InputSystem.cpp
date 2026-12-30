@@ -18,6 +18,7 @@ namespace engine
     namespace
     {
         constexpr int NINTENDO = 0x057E;
+        constexpr double MOTION_KEPT = 3.0; // Seconds after someone last asked for it
         constexpr int MAX_KEYS_PER_FRAME = 64; // More than raylib queues
 
         // raylib names buttons by position, so the bottom face button is the Switch's B and the right one its A
@@ -91,6 +92,7 @@ namespace engine
         CORE_ASSERT(mSwitchProSeconds >= 0.0);
 
         updateGamepads();
+        updateMotion();
         readKeys();
         readMouse();
     }
@@ -131,7 +133,8 @@ namespace engine
         CORE_ASSERT(IsWindowReady());
         for (int pad = 0; pad < NUM_PADS; ++pad)
         {
-            mPadConnected[pad] = pad == HEADSET_PAD ? mHeadsetPad.isConnected : IsGamepadAvailable(pad);
+            const Told* pTold = findTold(pad);
+            mPadConnected[pad] = pTold != nullptr ? pTold->now.state.isConnected : IsGamepadAvailable(pad);
             if (mPadConnected[pad])
             {
                 readPad(pad);
@@ -167,10 +170,85 @@ namespace engine
         return isGamepadConnected(press.pad) && isGamepadButtonDown(press.pad, press.padButton);
     }
 
-    void InputSystem::setHeadsetPad(const HeadsetPad& pad)
+    const InputSystem::Told* InputSystem::findTold(int gamepad) const
     {
-        mHeadsetPadBefore = mHeadsetPad;
-        mHeadsetPad = pad;
+        CORE_ASSERT(gamepad < NUM_PADS);
+        return gamepad >= HEADSET_PAD && gamepad < NUM_PADS ? &mTold[(std::size_t)(gamepad - HEADSET_PAD)] : nullptr;
+    }
+
+    void InputSystem::setHeadsetPad(const PadState& pad)
+    {
+        Told& told = mTold.front();
+        told.before = told.now.state;
+        told.now.state = pad;
+    }
+
+    void InputSystem::setFarPads(const FarPads& pads)
+    {
+        for (std::size_t i = 0; i < pads.size(); i++)
+        {
+            Told& told = mTold[i + (std::size_t)(FIRST_FAR_PAD - HEADSET_PAD)];
+            told.before = told.now.state;
+            told.now = pads[i];
+        }
+    }
+
+    Rumble InputSystem::getFarRumble(int number) const
+    {
+        const Told* pTold = findTold(FIRST_FAR_PAD + number);
+        const float left = pTold != nullptr ? (float)(pTold->rumbleEnd - GetTime()) : 0.0f;
+        CORE_ASSERT(number >= 0 && number < MAX_FAR_PADS);
+        return left > 0.0f && pTold->now.state.isConnected ? Rumble{ pTold->rumble.heavy, pTold->rumble.light, left } : Rumble{ 0.0f, 0.0f, 0.0f };
+    }
+
+    bool InputSystem::isMotionUsed() const
+    {
+        CORE_ASSERT(std::isfinite(mMotionEnd));
+        return mNow < mMotionEnd;
+    }
+
+    bool InputSystem::canFeelMotion(int gamepad) const
+    {
+        const Told* pTold = findTold(gamepad);
+        CORE_ASSERT(gamepad >= -1);
+        return isGamepadConnected(gamepad) && (pTold != nullptr ? pTold->now.canFeelMotion : platform::hasMotion(gamepad));
+    }
+
+    PadMotion InputSystem::getMotion(int gamepad)
+    {
+        if (!canFeelMotion(gamepad))
+        {
+            return {};
+        }
+        mMotionEnd = mNow + MOTION_KEPT;
+        if (const Told* pTold = findTold(gamepad); pTold != nullptr)
+        {
+            return pTold->now.motion;
+        }
+        CORE_ASSERT(gamepad < MAX_PADS);
+        bool& isFeeling = mIsFeeling[(std::size_t)gamepad];
+        if (!isFeeling)
+        {
+            platform::useMotion(gamepad, true);
+            isFeeling = true;
+        }
+        return platform::readMotion(gamepad);
+    }
+
+    // So controllers don't wear their batteries out for nothing
+    void InputSystem::updateMotion()
+    {
+        CORE_ASSERT(mNow >= 0.0);
+        for (int pad = 0; pad < MAX_PADS; pad++)
+        {
+            bool& isFeeling = mIsFeeling[(std::size_t)pad];
+            if (isFeeling && mPadConnected[pad] && !isMotionUsed())
+            {
+                platform::useMotion(pad, false);
+            }
+            isFeeling = isFeeling && mPadConnected[pad] && isMotionUsed();
+        }
+        CORE_ASSERT(isMotionUsed() || !mIsFeeling.front());
     }
 
     bool InputSystem::isGamepadConnected(int gamepad) const
@@ -181,6 +259,10 @@ namespace engine
     int InputSystem::getGamepadVendor(int gamepad) const
     {
         CORE_ASSERT(gamepad >= 0);
+        if (const Told* pTold = findTold(gamepad); pTold != nullptr)
+        {
+            return pTold->now.vendor;
+        }
         // SDL-style GUIDs hold the vendor in bytes 4 and 5, low byte first
         const std::string guid = platform::gamepadGuid(gamepad);
         const char* pVendor = guid.c_str() + 8;
@@ -198,18 +280,18 @@ namespace engine
     std::string InputSystem::getGamepadName(int gamepad) const
     {
         CORE_ASSERT(gamepad >= 0);
-        const char* pName = GetGamepadName(gamepad);
+        const char* pName = findTold(gamepad) == nullptr ? GetGamepadName(gamepad) : nullptr;
         return pName == nullptr ? std::string() : std::string(pName);
     }
 
     std::string InputSystem::getGamepadGuid(int gamepad) const
     {
-        return platform::gamepadGuid(gamepad);
+        return findTold(gamepad) == nullptr ? platform::gamepadGuid(gamepad) : std::string();
     }
 
     bool InputSystem::isDirectSwitchPro(int gamepad) const
     {
-        if (!isGamepadConnected(gamepad) || !mSwitchPro.isLive(mNow) || getGamepadVendor(gamepad) != NINTENDO)
+        if (!isGamepadConnected(gamepad) || findTold(gamepad) != nullptr || !mSwitchPro.isLive(mNow) || getGamepadVendor(gamepad) != NINTENDO)
         {
             return false;
         }
@@ -228,9 +310,9 @@ namespace engine
         {
             return false;
         }
-        if (gamepad == HEADSET_PAD)
+        if (const Told* pTold = findTold(gamepad); pTold != nullptr)
         {
-            return mHeadsetPad.isDown(button);
+            return pTold->now.state.isDown(button);
         }
         if (isDirectSwitchPro(gamepad))
         {
@@ -249,9 +331,9 @@ namespace engine
         {
             return false;
         }
-        if (gamepad == HEADSET_PAD)
+        if (const Told* pTold = findTold(gamepad); pTold != nullptr)
         {
-            return isGamepadButtonDown(gamepad, button) && !mHeadsetPadBefore.isDown(button);
+            return pTold->now.state.isDown(button) && !pTold->before.isDown(button);
         }
         if (isDirectSwitchPro(gamepad))
         {
@@ -266,9 +348,9 @@ namespace engine
         {
             return false;
         }
-        if (gamepad == HEADSET_PAD)
+        if (const Told* pTold = findTold(gamepad); pTold != nullptr)
         {
-            return !isGamepadButtonDown(gamepad, button) && mHeadsetPadBefore.isDown(button);
+            return !pTold->now.state.isDown(button) && pTold->before.isDown(button);
         }
         if (isDirectSwitchPro(gamepad))
         {
@@ -301,6 +383,12 @@ namespace engine
         {
             mHeadsetRumble = wanted;
         }
+        else if (gamepad >= FIRST_FAR_PAD)
+        {
+            Told& told = mTold[(std::size_t)(gamepad - HEADSET_PAD)];
+            told.rumble = wanted;
+            told.rumbleEnd = GetTime() + (double)wanted.seconds;
+        }
         else if (isDirectSwitchPro(gamepad))
         {
             mSwitchPro.rumble(wanted.heavy, wanted.light, mNow + (double)wanted.seconds);
@@ -320,29 +408,32 @@ namespace engine
 
     bool InputSystem::hasGamepadLayout(int gamepad) const
     {
-        return gamepad == HEADSET_PAD || isDirectSwitchPro(gamepad) || platform::hasGamepadLayout(gamepad);
+        return findTold(gamepad) != nullptr || isDirectSwitchPro(gamepad) || platform::hasGamepadLayout(gamepad);
     }
 
     InputSystem::RawButtons InputSystem::getRawButtons(int gamepad) const
     {
-        return platform::rawButtons(gamepad);
+        return findTold(gamepad) == nullptr ? platform::rawButtons(gamepad) : RawButtons();
     }
 
     InputSystem::RawAxes InputSystem::getRawAxes(int gamepad) const
     {
-        return platform::rawAxes(gamepad);
+        return findTold(gamepad) == nullptr ? platform::rawAxes(gamepad) : RawAxes();
     }
 
     InputSystem::RawHats InputSystem::getRawHats(int gamepad) const
     {
-        return platform::rawHats(gamepad);
+        return findTold(gamepad) == nullptr ? platform::rawHats(gamepad) : RawHats();
     }
 
     int InputSystem::getFirstGamepad() const
     {
-        if (mPadConnected[HEADSET_PAD])
+        for (int pad = HEADSET_PAD; pad < NUM_PADS; ++pad)
         {
-            return HEADSET_PAD;
+            if (mPadConnected[pad])
+            {
+                return pad;
+            }
         }
         for (int pad = 0; pad < MAX_PADS; ++pad)
         {
@@ -366,9 +457,9 @@ namespace engine
         }
         const bool isRight = stick == Stick::RIGHT;
         Vector2 position{};
-        if (gamepad == HEADSET_PAD)
+        if (const Told* pTold = findTold(gamepad); pTold != nullptr)
         {
-            position = isRight ? mHeadsetPad.rightStick : mHeadsetPad.leftStick;
+            position = isRight ? pTold->now.state.rightStick : pTold->now.state.leftStick;
         }
         else if (isDirectSwitchPro(gamepad))
         {

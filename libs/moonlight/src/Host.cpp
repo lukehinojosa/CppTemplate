@@ -6,8 +6,10 @@
 #include <list>
 #include <mutex>
 #include <thread>
+#include <utility>
 
 #include "HostParts.h"
+#include "InputMessages.h"
 #include "Streamer.h"
 #include "core/Assert.h"
 
@@ -137,6 +139,28 @@ namespace moonlight
     {
         const std::lock_guard<std::mutex> lock(mpImpl->shared.mutex);
         mpImpl->shared.isEndWanted = mpImpl->shared.stream.has_value();
+    }
+
+    std::vector<Input> Host::takeInput()
+    {
+        const std::lock_guard<std::mutex> lock(mpImpl->shared.mutex);
+        return std::exchange(mpImpl->shared.input, {});
+    }
+
+    void Host::shake(int pad, float heavy, float light)
+    {
+        CORE_ASSERT(heavy >= 0.0f && light >= 0.0f);
+        mpImpl->shared.say(SHAKE, writeShake(pad, heavy, light));
+    }
+
+    void Host::wantMotion(int pad, bool isWanted)
+    {
+        constexpr int OFTEN = 100; // Times a second
+        CORE_ASSERT(pad >= 0);
+        for (const bool isTurning : { true, false })
+        {
+            mpImpl->shared.say(FEEL_MOTION, writeMotionWish(pad, isTurning, isWanted ? OFTEN : 0));
+        }
     }
 
     HostNews Host::getNews() const

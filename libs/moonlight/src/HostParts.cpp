@@ -43,6 +43,18 @@ namespace moonlight
         return error || name.empty() ? "this computer" : name;
     }
 
+    void Shared::say(std::uint16_t kind, Bytes body)
+    {
+        constexpr std::size_t MOST = 256; // More only pile up when nobody hears them
+        CORE_ASSERT(kind != 0);
+        CORE_ASSERT(!body.empty());
+        const std::lock_guard<std::mutex> lock(mutex);
+        if (stream.has_value() && toSay.size() < MOST)
+        {
+            toSay.push_back({ kind, std::move(body) });
+        }
+    }
+
     bool listen(tcp::acceptor& acceptor, std::uint16_t port, net::Reach reach)
     {
         // Windows gives an address of its own to another program that has the same port on all of them

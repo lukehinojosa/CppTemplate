@@ -8,6 +8,7 @@
 
 #include "Crypto.h"
 #include "HostParts.h"
+#include "InputMessages.h"
 #include "core/Assert.h"
 
 namespace moonlight
@@ -26,6 +27,7 @@ namespace moonlight
 
         constexpr std::uint16_t WHOLE_PLEASE = 0x0302;
         constexpr std::uint16_t LOST_SOME = 0x0301;
+        constexpr std::uint16_t INPUT = 0x0206;
         constexpr std::uint16_t ENDED = 0x0109;
         constexpr std::array<std::uint8_t, 4> BY_CHOICE = { 0x80, 0x03, 0x00, 0x23 };
 
@@ -192,7 +194,8 @@ namespace moonlight
         }
         if (message.command == "DESCRIBE")
         {
-            return writeReply(message.number, {}, "a=fmtp:97 surround-params=21101\r\n"); // Two channels in one stream
+            // Two channels of sound in one stream, and fingers and pens as such, not only as a mouse
+            return writeReply(message.number, {}, "a=fmtp:97 surround-params=21101\r\na=x-ss-general.featureFlags: 3\r\n");
         }
         if (message.command == "SETUP")
         {
@@ -248,6 +251,12 @@ namespace moonlight
             {
                 mWish.wholesWanted++;
             }
+            const std::optional<Input> input = message.kind == INPUT ? readInput(message.body) : std::nullopt;
+            if (input.has_value())
+            {
+                const std::lock_guard<std::mutex> lock(mShared.mutex);
+                addInput(mShared.input, *input);
+            }
         }
         if (mSender.takeGap())
         {
@@ -271,9 +280,15 @@ namespace moonlight
         }
         mWish.isReady = isStreaming && mSender.isFound();
         bool isEndWanted = false;
+        std::vector<ControlChannel::Message> toSay;
         {
             const std::lock_guard<std::mutex> lock(mShared.mutex);
             isEndWanted = std::exchange(mShared.isEndWanted, false);
+            toSay.swap(mShared.toSay);
+        }
+        for (const ControlChannel::Message& message : toSay)
+        {
+            isStreaming ? mControl.send(message.kind, message.body) : void();
         }
         if (mControl.hasLeft() || Clock::now() > mEnd)
         {
@@ -295,6 +310,11 @@ namespace moonlight
         const bool isOn = mStep == Step::LAUNCHED || mStep == Step::AGREED;
         mShared.stream = isOn ? std::optional<StreamWish>(mWish) : std::nullopt;
         mShared.isEndWanted = mShared.isEndWanted && isOn;
+        if (!isOn)
+        {
+            mShared.input.clear();
+            mShared.toSay.clear();
+        }
     }
 
     void Streamer::sayGoodbye()

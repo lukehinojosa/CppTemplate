@@ -214,6 +214,7 @@ struct MoonlightViewer::Impl
     ENetPeer* pPeer = nullptr;
     PictureReader reader;
     std::vector<PictureReader::Picture> pictures;
+    std::vector<Bytes> messages;
     std::uint32_t sent = 0;
     int lossEvery = 0;
     int received = 0;
@@ -240,6 +241,7 @@ struct MoonlightViewer::Impl
         const std::optional<Bytes> plain = moonlight::unseal(key, number, moonlight::ByteView(packet).subspan(8));
         isRight = isRight && packet[0] == 1 && plain.has_value() && plain->size() >= 4;
         isEnded = isEnded || (plain.has_value() && *plain == Bytes{ 0x09, 0x01, 4, 0, 0x80, 0x03, 0x00, 0x23 });
+        messages.push_back(plain.value_or(Bytes()));
     }
 };
 
@@ -335,6 +337,11 @@ void MoonlightViewer::update()
 std::vector<PictureReader::Picture> MoonlightViewer::takePictures()
 {
     return std::exchange(mpImpl->pictures, {});
+}
+
+std::vector<Bytes> MoonlightViewer::takeMessages()
+{
+    return std::exchange(mpImpl->messages, {});
 }
 
 void MoonlightViewer::tell(std::uint16_t kind, const Bytes& body)

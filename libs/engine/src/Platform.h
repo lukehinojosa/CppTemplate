@@ -75,6 +75,10 @@ namespace engine::platform
     InputSystem::RawButtons rawButtons(int gamepad);
     InputSystem::RawAxes rawAxes(int gamepad);
     InputSystem::RawHats rawHats(int gamepad);
+    // What tells how it's moved, which is off until it's to be used
+    [[nodiscard]] bool hasMotion(int gamepad);
+    void useMotion(int gamepad, bool isUsed);
+    PadMotion readMotion(int gamepad);
 
     // Must come before the window opens, so raylib doesn't handle fingers as well
     void listenForFingers();

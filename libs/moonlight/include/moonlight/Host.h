@@ -10,6 +10,7 @@
 #include <net/TcpSocket.h>
 
 #include "Identity.h"
+#include "Input.h"
 
 namespace moonlight
 {
@@ -103,6 +104,12 @@ namespace moonlight
         // The next picture for it, as H.264 with all of what it needs. The first has to be whole.
         void sendPicture(std::vector<std::uint8_t> picture, bool isWhole);
         void endStream();
+        // What was done there since the last time
+        std::vector<Input> takeInput();
+        // Shakes a controller there until it's told otherwise, each part from 0 to 1
+        void shake(int pad, float heavy, float light);
+        // Whether one is to say how it's moved, which it only does once it's asked
+        void wantMotion(int pad, bool isWanted);
 
         HostNews getNews() const;
         // What to keep, whenever that has changed

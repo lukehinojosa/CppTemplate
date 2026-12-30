@@ -7,8 +7,8 @@
 
 namespace engine
 {
-    // A headset's two controllers as one gamepad: A, B, X and Y, the sticks, grips as bumpers, and the menu button as Start
-    struct HeadsetPad
+    // What a controller does that isn't plugged in here. A headset's two are one: its grips are bumpers, and the menu button is Start.
+    struct PadState
     {
         bool isConnected = false;
         std::array<bool, NUM_PAD_BUTTONS> buttons{}; // By PadButton

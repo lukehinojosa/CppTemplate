@@ -1,6 +1,8 @@
 #include "engine/HostedGame.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <filesystem>
 
 #include <raylib.h>
@@ -64,11 +66,7 @@ namespace engine
             rlImGuiUseGui(HOSTS_GUI);
             return false;
         }
-        BeginWindowStandIn(area.x, area.y, area.width, area.height, area.scale, frameSeconds, area.hasKeys, area.hasMouse && !area.pointer.has_value());
-        if (area.pointer.has_value())
-        {
-            PointWindowStandIn(area.pointer->x * (float)area.width, area.pointer->y * (float)area.height, area.pointer->isDown);
-        }
+        BeginWindowStandIn(area.x, area.y, area.width, area.height, area.scale, frameSeconds, area.hasKeys, area.hasMouse);
         return true;
     }
 
@@ -133,6 +131,8 @@ namespace engine
         mpGame.reset();
         leave();
         keepMouseFree(false);
+        mFarMouse.reset();
+        mFarWishes = {};
         CORE_ASSERT(!isStarted());
     }
 
@@ -153,15 +153,22 @@ namespace engine
         CORE_ASSERT(seconds >= 0.0);
         GameArea used = area;
         used.hasKeys = area.hasKeys && !isHeld;
-        used.hasMouse = area.hasMouse && !isHeld;
-        if (isHeld)
-        {
-            used.pointer.reset();
-        }
+        used.pFar = isHeld ? nullptr : area.pFar;
+        const bool hasFarMouse = used.pFar != nullptr && used.pFar->mouse.has_value();
+        used.hasMouse = area.hasMouse && !isHeld && !hasFarMouse;
         keepMouseFree(!used.hasKeys);
         if (!enter(used, seconds))
         {
             return;
+        }
+        if (used.pFar != nullptr)
+        {
+            takeFar(*used.pFar);
+        }
+        else if (!isHeld)
+        {
+            mFarMouse.reset();
+            game.mInput.setFarPads({});
         }
         followVr();
         const double passed = waitForHeadset(flow, seconds);
@@ -176,6 +183,11 @@ namespace engine
             mCosts.endFrame();
         }
         game.mHeadset.endFrame(); // Before the rest of the window, which would only make it late
+        if (hasFarMouse && !used.pFar->mouse->isFinger)
+        {
+            showCursor();
+        }
+        noteWishes(used);
         fillOpacity();
         leave();
         mPicture = mTarget.finish();
@@ -185,6 +197,98 @@ namespace engine
         }
         silence(mIsMuted || flow != GameFlow::RUN);
         mSeconds = GetTime() - start;
+    }
+
+    void HostedGame::takeFar(const FarInput& far)
+    {
+        CORE_ASSERT(mpGame != nullptr);
+        CORE_ASSERT(far.repeats.size() <= far.keys.size());
+        FocusWindowStandIn();
+        for (const Key key : far.keys)
+        {
+            HoldWindowStandInKey((int)key, std::find(far.repeats.begin(), far.repeats.end(), key) != far.repeats.end());
+        }
+        for (const int letter : far.letters)
+        {
+            TypeIntoWindowStandIn(letter);
+        }
+        mpGame->mInput.setFarPads(far.pads);
+        if (far.mouse.has_value())
+        {
+            pointFrom(*far.mouse);
+        }
+        else
+        {
+            mFarMouse.reset();
+        }
+    }
+
+    void HostedGame::pointFrom(const FarMouse& mouse)
+    {
+        const Vector2 size = { (float)GetScreenWidth(), (float)GetScreenHeight() };
+        CORE_ASSERT(size.x > 0.0f && size.y > 0.0f);
+        const bool isNew = !mFarMouse.has_value();
+        const Vector2 before = mFarMouse.value_or(size * 0.5f);
+        const Vector2 from = mouse.at.has_value() ? Vector2{ mouse.at->x * size.x, mouse.at->y * size.y } : before;
+        const Vector2 to = { std::clamp(from.x + mouse.moved.x, 0.0f, size.x - 1.0f), std::clamp(from.y + mouse.moved.y, 0.0f, size.y - 1.0f) };
+        const bool isTurning = isMouseLocked(); // Which has no edges
+        const Vector2 stays = isTurning && !mouse.at.has_value() ? before : to;
+        const Vector2 moved = isTurning ? from - before + mouse.moved : isNew && mouse.at.has_value() ? Vector2{} : to - before;
+        PointWindowStandIn(stays.x, stays.y, moved.x, moved.y, mouse.wheel.x, mouse.wheel.y);
+        for (std::size_t i = 0; i < mouse.buttons.size(); i++)
+        {
+            if (mouse.buttons[i])
+            {
+                HoldWindowStandInButton((int)i);
+            }
+        }
+        mFarMouse = stays;
+        CORE_ASSERT(std::isfinite(stays.x) && std::isfinite(stays.y));
+    }
+
+    void HostedGame::showCursor() const
+    {
+        CORE_ASSERT(mFarMouse.has_value());
+        if (isMouseLocked())
+        {
+            return;
+        }
+        constexpr std::array<Vector2, 7> ARROW = { { { 0.0f, 0.0f }, { 0.0f, 0.76f }, { 0.17f, 0.6f }, { 0.29f, 0.88f }, { 0.41f, 0.83f }, { 0.29f, 0.55f }, { 0.53f, 0.53f } } };
+        constexpr std::array<std::array<std::size_t, 3>, 5> PARTS = { { { 0, 1, 2 }, { 0, 2, 5 }, { 0, 5, 6 }, { 2, 3, 4 }, { 2, 4, 5 } } };
+        constexpr float SHARE = 0.035f; // Of the picture's shorter side, as that's small on a phone
+        const float size = std::max((float)std::min(GetScreenWidth(), GetScreenHeight()) * SHARE, 12.0f);
+        const Vector2 at = GetMousePosition(); // Where the game may have put it
+        for (std::size_t i = 0; i < ARROW.size(); i++)
+        {
+            DrawLineEx(at + ARROW[i] * size, at + ARROW[(i + 1) % ARROW.size()] * size, size * 0.12f, BLACK);
+        }
+        for (const std::array<std::size_t, 3>& part : PARTS)
+        {
+            DrawTriangle(at + ARROW[part[0]] * size, at + ARROW[part[1]] * size, at + ARROW[part[2]] * size, WHITE);
+        }
+        CORE_ASSERT(size > 0.0f);
+    }
+
+    void HostedGame::noteWishes(const GameArea& area)
+    {
+        mFarWishes = {};
+        if (area.pFar == nullptr)
+        {
+            return;
+        }
+        const InputSystem& input = mpGame->mInput;
+        for (int i = 0; i < InputSystem::MAX_FAR_PADS; i++)
+        {
+            const Rumble rumble = input.getFarRumble(i);
+            mFarWishes.shakes[(std::size_t)i] = { rumble.heavy, rumble.light };
+            CORE_ASSERT(rumble.heavy >= 0.0f && rumble.heavy <= 1.0f);
+        }
+        mFarWishes.isMotionWanted = input.isMotionUsed();
+        if (mFarMouse.has_value() && !isMouseLocked())
+        {
+            mFarMouse = GetMousePosition();
+        }
+        CORE_ASSERT(mpGame != nullptr);
     }
 
     void HostedGame::followVr()

@@ -46,6 +46,11 @@ namespace
         return held;
     }
 
+    bool hasMouse(const engine::GameArea& area)
+    {
+        return area.pFar != nullptr && area.pFar->mouse.has_value();
+    }
+
     std::string listIds(const FarFingers& fingers)
     {
         std::string ids;
@@ -130,32 +135,51 @@ TEST_CASE("fingers from elsewhere are the game's mouse until they're let go of")
     FarFingers fingers;
     engine::touch().setPrimary(false);
     handed.update(area, true, 0.016f);
-    CHECK_FALSE(area.pointer.has_value());
+    CHECK_FALSE(hasMouse(area));
 
-    handed.setSource([&fingers]() { return fingers; });
-    CHECK(engine::touch().isPrimary());
+    class Source : public editor::InputSource
+    {
+    public:
+        explicit Source(const FarFingers& there) : mThere(there) {}
+
+        void give(editor::Handed& given, const Moment&) override
+        {
+            given.isForFingers = true;
+            given.fingers = mThere;
+        }
+
+    private:
+        const FarFingers& mThere;
+    };
+    Source source(fingers);
+    Source other(fingers);
+    handed.use(source);
     fingers = hold({ { 1, 0.25f, 0.75f } });
     bool wasDown = false;
     for (int i = 0; i < 30; i++)
     {
         handed.update(area, true, 0.016f);
-        REQUIRE(area.pointer.has_value());
-        CHECK(area.pointer->x == doctest::Approx(0.25f));
-        CHECK(area.pointer->y == doctest::Approx(0.75f));
-        wasDown = area.pointer->isDown;
+        REQUIRE(hasMouse(area));
+        CHECK(area.pFar->mouse->at->x == doctest::Approx(0.25f));
+        CHECK(area.pFar->mouse->at->y == doctest::Approx(0.75f));
+        wasDown = area.pFar->mouse->buttons[0];
     }
     CHECK(wasDown);
     fingers.clear();
     handed.update(area, true, 0.016f);
-    REQUIRE(area.pointer.has_value()); // Let go of where it was
-    CHECK_FALSE(area.pointer->isDown);
+    REQUIRE(hasMouse(area)); // Let go of where it was
+    CHECK_FALSE(area.pFar->mouse->buttons[0]);
     handed.update(area, true, 0.016f);
-    CHECK_FALSE(area.pointer.has_value());
+    CHECK_FALSE(hasMouse(area));
 
     fingers = hold({ { 2, 0.5f, 0.5f } });
     handed.update(area, false, 0.016f); // While it's paused
-    CHECK_FALSE(area.pointer.has_value());
-    handed.setSource(nullptr);
+    CHECK_FALSE(hasMouse(area));
+    handed.letGo(other); // Which isn't the one in use
+    CHECK(handed.hasSource());
+    CHECK(engine::touch().isPrimary());
+    handed.letGo(source);
+    CHECK_FALSE(handed.hasSource());
     CHECK_FALSE(engine::touch().isPrimary());
     CHECK(engine::touch().getFingers().empty());
 }

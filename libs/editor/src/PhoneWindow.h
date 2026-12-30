@@ -61,9 +61,24 @@ namespace editor
         void drawPictureChoices();
         void drawWays();
 
+        // What the browser's page there says of fingers
+        class Fingers : public InputSource
+        {
+        public:
+            explicit Fingers(PhoneLink& link) : mLink(link) {}
+
+            void give(Handed& handed, const Moment& moment) override;
+
+            std::uint32_t touchNumber = 0; // The last the game knows of
+
+        private:
+            PhoneLink& mLink;
+        };
+
         MoonlightPanel mMoonlight;
         bool mIsMoonlightWanted = false; // In front
         PhoneLink mLink;
+        Fingers mFingers{ mLink };
         std::unique_ptr<PictureSqueezer> mpSqueezer; // While it's on, as it has threads
         PictureTaker mTaker;
         TakenPicture mPicture;
@@ -75,7 +90,6 @@ namespace editor
         std::size_t mPlace = 0; // The one that's shown to a camera
         std::uint32_t mFrame = 0; // Of those sent to this phone
         float mUntilNext = 0.0f; // Seconds, until the phone's screen has use for another
-        std::uint32_t mTouchNumber = 0; // The last the game knows of
         int mConnections = 0;
         std::string mSaid; // On the phone, in place of a picture
         std::size_t mDetail = 1; // Of those in the .cpp

@@ -115,6 +115,7 @@ add_library(editor_parts STATIC
     src/PackagesMaking.cpp
     src/PackagesMine.cpp
     src/PackagesWindow.cpp
+    src/MoonlightInput.cpp
     src/MoonlightPanel.cpp
     src/MoonlightStream.cpp
     src/PhoneLink.cpp

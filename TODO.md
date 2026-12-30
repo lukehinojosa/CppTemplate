@@ -6,7 +6,6 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 Phones in the editor, in this order. After that water and land, the first of the batches below.
 
-- [ ] Touch, pens, controllers with rumble, and turning the phone, from Moonlight
 - [ ] Sound in Moonlight
 - [ ] Over a cable, and how long it takes on a real phone
 
@@ -101,6 +100,8 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 - [ ] Menus are far too small on a phone that's held upright, as they're sized for one that lies on its side
 - [ ] The game's own video can only be made by graphics cards with Vulkan's H.264 encoding. On Linux without one, a phone gets separate pictures.
 - [ ] A phone's page has no sound, doesn't pass on typing, and isn't encrypted, which phones ask for before a page may show video at once or know how they're turned
+- [ ] From Moonlight a pen is a mouse to the game, without how hard it presses, and keys type the letters of a US keyboard
+- [ ] A ready-made behaviour that aims or steers by turning a controller or a phone. Games can ask for it in code.
 - [ ] Video for Moonlight isn't encrypted, and is always H.264, at most 4096 pixels wide
 - [ ] Two checks failed once as the editor quit on Linux, in `Thumbnails.cpp` and `GuiWindowsSdl.cpp`, probably because it was still making small pictures
 
@@ -150,6 +151,8 @@ These are built, and pass whatever tests they have, but nobody has used them thi
 - [ ] The World Painter with a drawing tablet
 - [ ] The Phone window's video on a real phone, above all in Safari, and made by an AMD or Intel graphics card
 - [ ] The Moonlight app on a real phone finding the editor by itself, being paired with it, and showing the game over Wi-Fi. Only Moonlight for Windows was tried, on the same computer.
+- [ ] Fingers, a pen, controllers that shake, and turning the phone, from the Moonlight app or VoidLink on a real phone. A stand-in was tried, and keys and the mouse from Moonlight for Windows.
+- [ ] `getMotion()` with a real controller plugged in, such as a DualSense
 - [ ] The Phone window with an iPhone's Personal Hotspot over its cable, with an Android phone, and with the editor on Linux and a real phone
 
 ## Ideas

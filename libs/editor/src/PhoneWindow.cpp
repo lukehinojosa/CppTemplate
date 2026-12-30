@@ -223,7 +223,7 @@ namespace editor
         mVideo.letGo();
         mPlaces.clear();
         CORE_ASSERT(!mLink.isOn());
-        CORE_ASSERT(!getEditor().getHandedInput().hasSource());
+        CORE_ASSERT(!mWasConnected);
     }
 
     std::array<int, 2> PhoneWindow::fitScreen(int width, int height, int rows)
@@ -239,6 +239,13 @@ namespace editor
         return width > height ? std::array<int, 2>{ more, less } : std::array<int, 2>{ less, more };
     }
 
+    void PhoneWindow::Fingers::give(Handed& handed, const Moment& moment)
+    {
+        CORE_ASSERT(moment.dt >= 0.0f);
+        handed.isForFingers = true;
+        handed.fingers = mLink.takeFingers(touchNumber);
+    }
+
     void PhoneWindow::followConnection(bool isConnected, const PhoneNews& news)
     {
         GameWindow& game = static_cast<GameWindow&>(*getEditor().find("Game"));
@@ -248,14 +255,14 @@ namespace editor
         {
             mWasConnected = isConnected;
             HandedInput& handed = getEditor().getHandedInput();
-            handed.setSource(isConnected ? HandedInput::Source([this]() { return mLink.takeFingers(mTouchNumber); }) : nullptr);
-            CORE_ASSERT(handed.hasSource() == isConnected);
+            isConnected ? handed.use(mFingers) : handed.letGo(mFingers);
+            CORE_ASSERT(handed.hasSource() || !isConnected);
         }
         if (news.connections != mConnections)
         {
             mConnections = news.connections;
             mFrame = 0;
-            mTouchNumber = 0;
+            mFingers.touchNumber = 0;
             mWholesWanted = 0;
             mSaid.clear();
             mVideo.letGo(); // Whoever's new hasn't seen what came before
@@ -346,7 +353,7 @@ namespace editor
             mLink.send({ std::move(bytes) });
         }
         const int bits = news.screenRate > USUAL_RATE ? DETAILS[mDetail].bitsPerSecond / 2 * 3 : DETAILS[mDetail].bitsPerSecond; // The nearer in time, the less changes
-        return wantsMore && mVideo.ask(player.getGame().getPicture(), mWay, mTouchNumber, news.screenRate, bits);
+        return wantsMore && mVideo.ask(player.getGame().getPicture(), mWay, mFingers.touchNumber, news.screenRate, bits);
     }
 
     bool PhoneWindow::sendStill(const Player& player, bool wantsMore)
@@ -357,7 +364,7 @@ namespace editor
         {
             mpSqueezer->give(mPicture, ++mFrame, DETAILS[mDetail].quality);
         }
-        return wantsMore && mTaker.ask(player.getGame(), mTouchNumber);
+        return wantsMore && mTaker.ask(player.getGame(), mFingers.touchNumber);
     }
 
     // In place of a picture

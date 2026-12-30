@@ -54,6 +54,8 @@ public:
     void update();
     std::vector<PictureReader::Picture> takePictures();
     void tell(std::uint16_t kind, const std::vector<std::uint8_t>& body);
+    // What the computer said meanwhile, each beginning with which kind it is and how long
+    std::vector<std::vector<std::uint8_t>> takeMessages();
     // Loses every so many packets on the way, or none
     void setLoss(int every);
     void leave();

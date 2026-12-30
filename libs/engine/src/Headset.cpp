@@ -10,7 +10,7 @@
 
 #include "BothEyes.h"
 #include "HeadsetDevice.h"
-#include "engine/HeadsetPad.h"
+#include "engine/PadState.h"
 
 namespace engine
 {
@@ -79,7 +79,7 @@ namespace engine
             move.m10 = move.m15 = 1.0f;
         }
 
-        void addHand(HeadsetPad& pad, const HandController& hand, Hand side)
+        void addHand(PadState& pad, const HandController& hand, Hand side)
         {
             CORE_ASSERT(hand.trigger >= 0.0f && hand.trigger <= 1.0f);
             CORE_ASSERT(hand.squeeze >= 0.0f && hand.squeeze <= 1.0f);
@@ -393,9 +393,9 @@ namespace engine
         }
     }
 
-    HeadsetPad Headset::makePad() const
+    PadState Headset::makePad() const
     {
-        HeadsetPad pad;
+        PadState pad;
         if (isShown())
         {
             addHand(pad, getHand(Hand::LEFT), Hand::LEFT);

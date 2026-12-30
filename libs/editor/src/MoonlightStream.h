@@ -6,14 +6,15 @@
 #include <engine/Texture.h>
 #include <moonlight/Host.h>
 
+#include "MoonlightInput.h"
 #include "VideoMaker.h"
 
 namespace editor
 {
     class Editor;
 
-    // Shows the game that plays here in Moonlight, once someone has started it there, which starts it here too. Its picture has
-    // the size that the phone asked for meanwhile.
+    // Shows the game that plays here in Moonlight and has it played from there, once someone has started it there, which starts
+    // it here too. Its picture has the size that the phone asked for meanwhile.
     class MoonlightStream
     {
     public:
@@ -31,11 +32,12 @@ namespace editor
         std::string describePicture() const;
 
     private:
-        void follow(const moonlight::StreamWish& wish, Editor& editor);
+        void follow(const moonlight::StreamWish& wish, moonlight::Host& host, Editor& editor);
         const engine::TextureHandle& findPicture(Editor& editor);
         void write(const std::string& words);
 
         VideoMaker mVideo;
+        MoonlightInput mInput;
         moonlight::StreamWish mWish; // As it was seen last
         engine::Texture mWords; // In place of the game, while there's none
         std::string mWritten; // What's on that

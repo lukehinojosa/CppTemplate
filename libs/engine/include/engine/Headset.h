@@ -13,7 +13,7 @@ namespace engine
 {
     class HeadsetDevice;
     struct HeadsetFrame;
-    struct HeadsetPad;
+    struct PadState;
 
     enum class HeadsetOrigin
     {
@@ -226,7 +226,7 @@ namespace engine
         [[nodiscard]] float findFrameRate(float atLeast) const;
         void askForFrameRate(float rate);
         // The controllers as a gamepad, so controls made for one work in VR
-        HeadsetPad makePad() const;
+        PadState makePad() const;
 
         // Somewhere to draw the panel with the menus so that the headset shows it by itself, as sharp as its screens.
         // False where it has to be drawn along with the world.

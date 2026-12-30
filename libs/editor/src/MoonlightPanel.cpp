@@ -338,7 +338,7 @@ namespace editor
         CORE_ASSERT(!mHost.isOn());
         ImGui::TextWrapped("Moonlight is a free app for phones, tablets, computers and televisions. It finds this computer by itself, is paired with it once, by a PIN, and shows the game that plays here.");
         ImGui::Spacing();
-        ImGui::TextColored(WARNING_COLOR, "It only shows the game so far. Playing it there and its sound are still to come.");
+        ImGui::TextColored(WARNING_COLOR, "Its sound is still to come.");
         ImGui::Spacing();
         int network = mIsForNetwork ? 1 : 0;
         ImGui::RadioButton("Moonlight on the same network", &network, 1);
@@ -433,7 +433,9 @@ namespace editor
         ImGui::Spacing();
         if (news.outcome == HostNews::Outcome::WRONG_PIN)
         {
-            ImGui::TextColored(FAILURE_COLOR, "%s", "That PIN wasn't right, so it has to begin again there.");
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextColored(FAILURE_COLOR, "%s", "The phone and this computer didn't agree on the PIN. Begin again there, even if you typed the right one: Moonlight itself gets it wrong now and then.");
+            ImGui::PopTextWrapPos();
         }
         if (news.outcome == HostNews::Outcome::PAIRED && !news.phones.empty() && !mStream.isOn())
         {

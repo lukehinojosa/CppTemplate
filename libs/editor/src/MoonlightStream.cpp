@@ -42,13 +42,15 @@ namespace editor
         if (isOn())
         {
             setPictureSize(editor, 0, 0);
+            editor.getHandedInput().letGo(mInput);
+            mInput.setHost(nullptr);
         }
         mWish = {};
         CORE_ASSERT(!isOn());
         CORE_ASSERT(!isShown());
     }
 
-    void MoonlightStream::follow(const moonlight::StreamWish& wish, Editor& editor)
+    void MoonlightStream::follow(const moonlight::StreamWish& wish, moonlight::Host& host, Editor& editor)
     {
         CORE_ASSERT(wish.number != 0);
         CORE_ASSERT(wish.width > 0 && wish.height > 0);
@@ -60,6 +62,8 @@ namespace editor
             mSecond = 0.0f;
             mCounted = 0;
             mRate = 0;
+            mInput.setHost(&host);
+            editor.getHandedInput().use(mInput);
             if (!editor.getPlayer().isPlaying())
             {
                 editor.use("play start");
@@ -87,7 +91,9 @@ namespace editor
             }
             return;
         }
-        follow(*wish, editor);
+        follow(*wish, host, editor);
+        const Player& player = editor.getPlayer();
+        mInput.tell(host, player.isPlaying() && !player.isRemote() ? player.getGame().getFarWishes() : engine::FarWishes());
         if (!mWish.isReady)
         {
             return;
@@ -175,6 +181,8 @@ namespace editor
         data.set("megabits_a_second", (double)mWish.bitsPerSecond / 1000000.0);
         data.set("pictures_sent", (int)mSent);
         data.set("whole_ones_asked_for", (int)mWish.wholesWanted);
+        data.set("inputs", (int)mInput.getHeard());
+        data.set("controllers", mInput.countPads());
         CORE_ASSERT(data.has("picture"));
         CORE_ASSERT(mWish.number != 0);
     }

@@ -47,7 +47,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/core/` | Memory pools, config, timers |
 | `libs/objects/` | Game objects made of components, and scenes of them that the editor opens. See [Objects](#objects). |
 | `libs/remote/` | Lets the editor show and change a game that runs by itself, such as in a headset. See [Connecting to a running game](#connecting-to-a-running-game). |
-| `libs/moonlight/` | Lets the Moonlight app find the editor, be paired with it and show its game. See [Playing on a phone](#playing-on-a-phone). |
+| `libs/moonlight/` | Lets the Moonlight app find the editor, be paired with it, show its game and play it. See [Playing on a phone](#playing-on-a-phone). |
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
 | `libs/acoustics/` | How walls hold sounds back and what echoes off them, worked out by following rays. See [Walls and echoes](#walls-and-echoes). |
 | `libs/creatures/` | Creatures with any number of legs that work out how to walk, climb, jump and grab. See [Creatures](#creatures). |
@@ -1035,6 +1035,7 @@ On Windows, games run in any headset that works with OpenXR, through Virtual Des
 - `engine::touch()` gives taps, drags, pinches and on-screen zones. One finger also acts as the left mouse button, so menus work as they are, and `TouchGui.h` has helpers that make Dear ImGui easier with a finger: roomier widgets and scrolling by dragging.
 - `engine::TouchControls` draws a thumb stick and buttons over the game; `scenes/PlayScene.cpp` shows them once the screen is touched.
 - `InputSystem` says what's down, which keys and buttons were just pressed (`getPresses()`), which gamepads there are and how their sticks are held. In a game made of objects, [events](#events) tell of the same. A Switch Pro Controller on USB is woken up by `SwitchProController` on Windows.
+- `getInput().getMotion(pad)` says how a controller is being turned and what pulls at it, for aiming or steering with it. `canFeelMotion()` says whether it can. It's off until a game asks, to save its battery, so the first moment says nothing. It works for controllers plugged in here, such as PlayStation's, and for those at a phone that plays with Moonlight.
 - `debug.frame_log` in `game.yaml` makes a desktop build write a log of slow frames and what they spent their time on.
 
 ### Controls
@@ -1305,13 +1306,17 @@ The **Phone** window has the game that plays in the editor on a phone as well, t
 
 From the command line it's `engine phone start --network yes`, `phone status`, `phone set_picture sharp`, `phone set_way card`, `phone fit --on no` and `phone stop`.
 
-**With the Moonlight app.** [Moonlight](https://moonlight-stream.org) is a free app for phones, tablets, computers and televisions. It shows the game that plays in the editor, as smooth H.264 video. That's all so far: playing it there and its sound are still to come.
+**With the Moonlight app.** [Moonlight](https://moonlight-stream.org) is a free app for phones, tablets, computers and televisions. It shows the game that plays in the editor, as smooth H.264 video, and you play it from there. Its sound is still to come.
 
 1. Press **Start** under **With Moonlight** in the Phone window.
 2. Open Moonlight on the same network. The computer is there as "Editor on" and its name. If it isn't, add it with the address in the Phone window, along with the number after the colon if there's one.
-3. Choose it there, and type the PIN that it shows into the Phone window, which comes to the front by itself. That's only needed once.
+3. Choose it there, and type the PIN that it shows into the Phone window, which comes to the front by itself. That's only needed once. If it says the PIN is wrong though it wasn't, try again: Moonlight for Windows gets about one in sixteen wrong itself.
 4. Choose the game in Moonlight. The editor starts playing it if it doesn't already.
 
+- A mouse, a keyboard, fingers, pens and up to four controllers there all play the game, and only the game: nothing done there reaches the editor or the rest of the computer. This computer's own mouse, keys and controllers still work in the Game window.
+- The game is laid out for fingers once one touches the screen, and for a mouse again when that moves. Some apps, or settings in them, turn touches into a mouse instead. The mouse gets a cursor in the picture, which a pen above the screen moves too.
+- Controllers there shake when the game says so, and tell it how they're turned if they can. A phone can count as one of those, depending on the app. See [controllers](#screen-sizes-phones-and-gamepads).
+- Letters typed on a keyboard there are those of a US one. A phone's own keyboard types any.
 - The size, how many pictures a second and how much of the network it may take are set in Moonlight. The game has that size in the editor too meanwhile, and a phone's browser gets no pictures until it's over.
 - Video needs the same as above: a graphics card that makes H.264 with our own Vulkan renderer, or Windows. Where there's neither, Moonlight says so.
 - Some of what gets lost on the way is made up for by extra packets. In a trial with one in twelve lost, no picture was missing.

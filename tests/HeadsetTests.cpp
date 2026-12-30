@@ -5,7 +5,7 @@
 #include <engine/Bindings.h>
 #include <engine/Frustum.h>
 #include <engine/Headset.h>
-#include <engine/HeadsetPad.h>
+#include <engine/PadState.h>
 #include <engine/HeadsetPanel.h>
 #include <engine/InputSystem.h>
 
@@ -183,7 +183,7 @@ TEST_CASE("Pointing at the panel gives the spot the laser lands on")
 TEST_CASE("A headset's controllers count as a gamepad, with presses that last one frame")
 {
     engine::InputSystem input;
-    engine::HeadsetPad pad;
+    engine::PadState pad;
     pad.isConnected = true;
     pad.set(engine::PadButton::FACE_DOWN, true);
     input.setHeadsetPad(pad);

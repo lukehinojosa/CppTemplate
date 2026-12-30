@@ -127,6 +127,10 @@ void Player::throwOne()
         way = rotate({ 0.0f, 0.0f, -1.0f }, aim.orientation);
         headset.rumble(engine::Hand::RIGHT, 0.5f, 0.05f);
     }
+    else if (engine::InputSystem& input = *getWorld().getServices().pInput; input.getFirstGamepad() >= 0)
+    {
+        input.rumble(input.getFirstGamepad(), { .heavy = 0.3f, .light = 0.6f, .seconds = 0.12f });
+    }
     CORE_ASSERT(length(way) > 0.5f);
     objects::GameObject* pThrown = !mThrown.empty() ? getWorld().addPrefab(mThrown) : nullptr;
     if (pThrown == nullptr)

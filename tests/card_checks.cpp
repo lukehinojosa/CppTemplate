@@ -14,6 +14,8 @@
 #include <engine/ComputeBuffer.h>
 #include <engine/ComputeShader.h>
 #include <engine/Graphics.h>
+#include <engine/Input.h>
+#include <engine/InputSystem.h>
 #include <engine/Lighting.h>
 #include <engine/Mesh.h>
 #include <engine/SandMap.h>
@@ -25,6 +27,7 @@
 
 #include "shaders/card_rays.comp.h"
 #include "shaders/card_rays.frag.h"
+#include "../libs/engine/src/WindowStandIn.h"
 #include "WaterModel.h"
 
 namespace
@@ -54,6 +57,79 @@ namespace
         CORE_ASSERT(isRead);
         const bool isSame = std::equal(drops.begin(), drops.end(), expected.begin(), [](const engine::Vector4& drop, float each) { return std::abs(drop.x - each) < 0.001f; });
         check(isRead && isSame, what + ": " + std::to_string(drops[0].x) + " " + std::to_string(drops[1].x) + " " + std::to_string(drops[2].x) + " " + std::to_string(drops[3].x));
+    }
+
+    // What a hosted game is told of a mouse and keys that aren't here
+    void checkFarInput()
+    {
+        using engine::Key;
+        using engine::MouseButton;
+        const auto step = [](const auto& hold, const auto& look)
+        {
+            BeginWindowStandIn(10, 20, 400, 200, 2.0f, 0.016, false, false);
+            FocusWindowStandIn();
+            hold();
+            look();
+            EndWindowStandIn();
+        };
+        const auto nothing = []() {};
+        ResetWindowStandIn();
+        const engine::Vector2 before = engine::getMousePosition();
+        const auto hold = []()
+        {
+            PointWindowStandIn(100.0f, 50.0f, 6.0f, -4.0f, 0.0f, 2.0f);
+            HoldWindowStandInButton((int)MouseButton::RIGHT);
+            HoldWindowStandInKey((int)Key::W, false);
+            TypeIntoWindowStandIn('w');
+        };
+        step(hold, []()
+        {
+            const engine::Vector2 at = engine::getMousePosition();
+            const engine::Vector2 moved = engine::getMouseMovement();
+            check(IsWindowFocused() && engine::isMouseInWindow(), "a window counts as in use when someone plays from elsewhere");
+            check(std::abs(at.x - 100.0f) < 0.01f && std::abs(at.y - 50.0f) < 0.01f, "the mouse there is where it's said to be");
+            check(std::abs(moved.x - 6.0f) < 0.01f && std::abs(moved.y + 4.0f) < 0.01f && engine::getMouseWheel() == 2.0f, "it moves as it's said to");
+            check(engine::isMousePressed(MouseButton::RIGHT) && !engine::isMouseDown(MouseButton::LEFT), "its button is pressed");
+            engine::InputSystem input;
+            input.update();
+            check(engine::isKeyPressed(Key::W) && input.getPresses().size() == 2 && input.getPresses()[0].key == Key::W, "a key there is pressed");
+            const int letter = engine::readTypedLetter();
+            check(letter == 'w' && engine::readTypedLetter() == 0, "what's typed there arrives");
+            engine::setMousePosition({ 30.0f, 40.0f });
+            check(std::abs(engine::getMousePosition().x - 30.0f) < 0.01f, "the game can put it elsewhere");
+        });
+        step([]() { HoldWindowStandInKey((int)Key::W, true); }, []()
+        {
+            check(engine::isKeyDown(Key::W) && !engine::isKeyPressed(Key::W) && engine::isKeyRepeated(Key::W), "a held key is held, and repeated when it's said to be");
+            check(engine::isMouseReleased(MouseButton::RIGHT), "a button that's let go of is released");
+        });
+        step(nothing, []() { check(engine::isKeyReleased(Key::W) && !engine::isKeyDown(Key::W), "so is a key"); });
+        const engine::Vector2 after = engine::getMousePosition();
+        check(after.x == before.x && after.y == before.y && !engine::isKeyDown(Key::W) && !engine::isMouseDown(MouseButton::RIGHT), "this computer's own aren't touched");
+    }
+
+    void checkFarPads()
+    {
+        engine::InputSystem input;
+        engine::InputSystem::FarPads pads;
+        constexpr int PAD = engine::InputSystem::FIRST_FAR_PAD + 1;
+        pads[1].state.isConnected = true;
+        pads[1].state.set(engine::PadButton::FACE_DOWN, true);
+        pads[1].state.leftStick = { 0.0f, 1.0f };
+        pads[1].canFeelMotion = true;
+        pads[1].motion.turning = { 1.0f, 2.0f, 3.0f };
+        pads[1].vendor = 0x054C;
+        input.setFarPads(pads);
+        input.update();
+        check(input.getFirstGamepad() == PAD && input.hasGamepadLayout(PAD) && input.getGamepadVendor(PAD) == 0x054C, "a controller elsewhere is found");
+        check(input.isGamepadButtonPressed(PAD, engine::PadButton::FACE_DOWN) && input.getPresses().size() == 1, "its button is pressed");
+        check(input.getStick(PAD, engine::Stick::LEFT, 0.2f).y == 1.0f, "its stick is moved");
+        check(!input.isMotionUsed() && input.getMotion(PAD).turning.y == 2.0f && input.isMotionUsed(), "it feels how it's moved once that's asked");
+        input.rumble(PAD, { 1.0f, 0.5f, 5.0f });
+        check(input.getFarRumble(1).heavy == 1.0f && input.getFarRumble(1).light == 0.5f && input.getFarRumble(0).heavy == 0.0f, "it's asked to shake");
+        input.setFarPads({});
+        input.update();
+        check(input.isGamepadButtonReleased(PAD, engine::PadButton::FACE_DOWN) && !input.isGamepadConnected(PAD) && input.getFarRumble(1).heavy == 0.0f, "it's gone again");
     }
 
     // A cube two metres wide
@@ -696,6 +772,8 @@ int main(int count, char** ppArguments)
         CloseWindow();
         return engine::writeText(file, getReport()) ? 0 : 1;
     }
+    checkFarInput();
+    checkFarPads();
     checkSandMap();
     if (engine::graphics::hasCompute())
     {

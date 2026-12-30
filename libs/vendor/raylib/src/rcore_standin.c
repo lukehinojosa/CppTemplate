@@ -30,9 +30,8 @@ static struct {
     Vector2 previousPosition;
     Vector2 lastFree;                       // Where the mouse was before anything locked it
     bool isPointed;                         // Something else stands for the mouse, such as a finger on a phone
-    bool wasPointed;                        // The same the last time
-    Vector2 pointed;                        // Where that is, in the window
     Vector2 unpointed;                      // Where the mouse itself is meanwhile
+    bool isUnfocused;                       // Another window is in use
     bool cursorOnScreen;
     char currentButtonState[MAX_MOUSE_BUTTONS];
     char previousButtonState[MAX_MOUSE_BUTTONS];
@@ -70,6 +69,7 @@ void BeginWindowStandIn(int x, int y, int width, int height, float scale, double
     rlDrawRenderBatchActive();
     standIn.isOn = true;
     standIn.isPointed = false;
+    standIn.isUnfocused = FLAG_IS_SET(CORE.Window.flags, FLAG_WINDOW_UNFOCUSED);
     standIn.screen = CORE.Window.screen;
     standIn.render = CORE.Window.render;
     standIn.currentFbo = CORE.Window.currentFbo;
@@ -116,21 +116,62 @@ void BeginWindowStandIn(int x, int y, int width, int height, float scale, double
     SetupViewport(width, height);
 }
 
-// After BeginWindowStandIn(), for a mouse from elsewhere instead of this computer's, in the game's own pixels
-void PointWindowStandIn(float x, float y, bool isDown)
+// After BeginWindowStandIn(), as someone plays from elsewhere, which counts even while another window is in use here
+void FocusWindowStandIn(void)
+{
+    if (standIn.isOn) FLAG_CLEAR(CORE.Window.flags, FLAG_WINDOW_UNFOCUSED);
+}
+
+// Then for a mouse there instead of this computer's, in the game's own pixels. How far it moved is given too, as a locked one stays put
+void PointWindowStandIn(float x, float y, float movedX, float movedY, float wheelX, float wheelY)
 {
     if (!standIn.isOn || standIn.isPointed) return;
     const Vector2 scale = CORE.Input.Mouse.scale;
     const Vector2 to = { x/scale.x + (float)standIn.corner.x, y/scale.y + (float)standIn.corner.y };
     standIn.unpointed = CORE.Input.Mouse.currentPosition;
-    CORE.Input.Mouse.previousPosition = standIn.wasPointed? standIn.pointed : to;
+    CORE.Input.Mouse.previousPosition = (Vector2){ to.x - movedX/scale.x, to.y - movedY/scale.y };
     CORE.Input.Mouse.currentPosition = to;
-    CORE.Input.Mouse.currentWheelMove = (Vector2){ 0.0f, 0.0f };
+    CORE.Input.Mouse.currentWheelMove = (Vector2){ wheelX, wheelY };
     CORE.Input.Mouse.cursorOnScreen = true;
-    CORE.Input.Mouse.currentButtonState[MOUSE_BUTTON_LEFT] = isDown? 1 : 0;
-    standIn.buttons.seen[MOUSE_BUTTON_LEFT] = isDown? 1 : 0;
-    standIn.pointed = to;
     standIn.isPointed = true;
+}
+
+// Moves that one, as the game wants it somewhere else. False when it's this computer's own
+bool MoveWindowStandInPointer(float x, float y)
+{
+    if (!standIn.isOn || !standIn.isPointed) return false;
+    const Vector2 scale = CORE.Input.Mouse.scale;
+    CORE.Input.Mouse.currentPosition = (Vector2){ x/scale.x + (float)standIn.corner.x, y/scale.y + (float)standIn.corner.y };
+    return true;
+}
+
+// What's held down there, each frame that it is
+void HoldWindowStandInButton(int button)
+{
+    if (!standIn.isOn || (button < 0) || (button >= MAX_MOUSE_BUTTONS)) return;
+    CORE.Input.Mouse.currentButtonState[button] = 1;
+    standIn.buttons.seen[button] = 1;
+}
+
+void HoldWindowStandInKey(int key, bool isRepeated)
+{
+    if (!standIn.isOn || (key <= 0) || (key >= MAX_KEYBOARD_KEYS)) return;
+    const bool isNew = (CORE.Input.Keyboard.previousKeyState[key] == 0) && (CORE.Input.Keyboard.currentKeyState[key] == 0);
+    CORE.Input.Keyboard.currentKeyState[key] = 1;
+    standIn.keys.seen[key] = 1;
+    if (isRepeated) CORE.Input.Keyboard.keyRepeatInFrame[key] = 1;
+    if (isNew && (CORE.Input.Keyboard.keyPressedQueueCount < MAX_KEY_PRESSED_QUEUE))
+    {
+        CORE.Input.Keyboard.keyPressedQueue[CORE.Input.Keyboard.keyPressedQueueCount] = key;
+        CORE.Input.Keyboard.keyPressedQueueCount++;
+    }
+}
+
+void TypeIntoWindowStandIn(int letter)
+{
+    if (!standIn.isOn || (CORE.Input.Keyboard.charPressedQueueCount >= MAX_CHAR_PRESSED_QUEUE)) return;
+    CORE.Input.Keyboard.charPressedQueue[CORE.Input.Keyboard.charPressedQueueCount] = letter;
+    CORE.Input.Keyboard.charPressedQueueCount++;
 }
 
 void EndWindowStandIn(void)
@@ -138,7 +179,7 @@ void EndWindowStandIn(void)
     if (!standIn.isOn) return;
     rlDrawRenderBatchActive();
     standIn.isOn = false;
-    standIn.wasPointed = standIn.isPointed;
+    if (standIn.isUnfocused) FLAG_SET(CORE.Window.flags, FLAG_WINDOW_UNFOCUSED);
     if (standIn.isPointed) CORE.Input.Mouse.currentPosition = standIn.unpointed;
     CORE.Window.screen = standIn.screen;
     CORE.Window.currentFbo = standIn.currentFbo;

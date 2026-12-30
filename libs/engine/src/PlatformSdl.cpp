@@ -3,6 +3,7 @@
 #include "engine/Storage.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -203,6 +204,13 @@ namespace engine::platform
         {
             CORE_ASSERT(gamepad >= 0);
             return SDL_GetJoystickFromID(GetGamepadSdlId(gamepad));
+        }
+
+        // The same, for those with a known layout
+        SDL_Gamepad* findGamepad(int gamepad)
+        {
+            CORE_ASSERT(gamepad >= 0);
+            return SDL_GetGamepadFromID(GetGamepadSdlId(gamepad));
         }
     }
 
@@ -558,6 +566,36 @@ namespace engine::platform
             CORE_ASSERT(hats.push(SDL_GetJoystickHat(pJoystick, i)));
         }
         return hats;
+    }
+
+    bool hasMotion(int gamepad)
+    {
+        SDL_Gamepad* pGamepad = findGamepad(gamepad);
+        return pGamepad != nullptr && SDL_GamepadHasSensor(pGamepad, SDL_SENSOR_GYRO);
+    }
+
+    void useMotion(int gamepad, bool isUsed)
+    {
+        SDL_Gamepad* pGamepad = findGamepad(gamepad);
+        for (const SDL_SensorType sensor : { SDL_SENSOR_GYRO, SDL_SENSOR_ACCEL })
+        {
+            if (pGamepad != nullptr && SDL_GamepadHasSensor(pGamepad, sensor) && !SDL_SetGamepadSensorEnabled(pGamepad, sensor, isUsed))
+            {
+                TraceLog(LOG_WARNING, "INPUT: a controller doesn't say how it's moved: %s", SDL_GetError());
+            }
+        }
+    }
+
+    PadMotion readMotion(int gamepad)
+    {
+        SDL_Gamepad* pGamepad = findGamepad(gamepad);
+        const auto read = [pGamepad](SDL_SensorType sensor)
+        {
+            std::array<float, 3> values{};
+            const bool isThere = pGamepad != nullptr && SDL_GamepadSensorEnabled(pGamepad, sensor) && SDL_GetGamepadSensorData(pGamepad, sensor, values.data(), (int)values.size());
+            return isThere ? Vector3{ values[0], values[1], values[2] } : Vector3{};
+        };
+        return { read(SDL_SENSOR_GYRO), read(SDL_SENSOR_ACCEL) };
     }
 
     bool hasGpuTimer()

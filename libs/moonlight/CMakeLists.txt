@@ -11,6 +11,7 @@ add_library(moonlight STATIC
     src/Host.cpp
     src/HostParts.cpp
     src/Identity.cpp
+    src/InputMessages.cpp
     src/Pairing.cpp
     src/Request.cpp
     src/StreamMessage.cpp

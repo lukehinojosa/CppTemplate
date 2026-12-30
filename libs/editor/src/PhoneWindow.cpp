@@ -25,15 +25,44 @@ namespace editor
             const char* pHelp;
             int rows; // Along the shorter side
             int quality;
+            int bitsPerSecond; // Of video, at the usual rate
         };
 
         constexpr std::array<Detail, 3> DETAILS = { {
-            { "smooth", "Smoothest", "The most pictures a second, for a slow network or computer", 540, 60 },
-            { "balanced", "Balanced", "Sharp enough for most games", 720, 72 },
-            { "sharp", "Sharpest", "For reading small words, with fewer pictures a second", 1080, 85 },
+            { "smooth", "Smoothest", "The most pictures a second, for a slow network or computer", 540, 60, 8000000 },
+            { "balanced", "Balanced", "Sharp enough for most games", 720, 72, 16000000 },
+            { "sharp", "Sharpest", "For reading small words, on a quick network", 1080, 85, 30000000 },
         } };
 
-        constexpr std::uint32_t MOST_WAITING = 3; // Pictures sent that the phone hasn't shown yet
+        struct WayChoice
+        {
+            std::string_view name;
+            const char* pLabel;
+            const char* pHelp;
+            VideoMaker::Way way; // NONE is whatever's best, or for the last of these no video
+        };
+
+        constexpr std::array<WayChoice, 4> WAYS = { {
+            { "auto", "Whatever's best", "Video where the phone can show it at once, and separate pictures otherwise, as those are quicker there", VideoMaker::Way::NONE },
+            { "card", "Video, by the graphics card", "Takes the least of the network, and hardly slows down the game", VideoMaker::Way::CARD },
+            { "system", "Video, by Windows", "As above, for graphics cards that can't make it from the game's picture directly", VideoMaker::Way::SYSTEM },
+            { "pictures", "Separate pictures", "For every phone, but it takes more of the network and the processor", VideoMaker::Way::NONE },
+        } };
+        constexpr std::size_t PICTURES = WAYS.size() - 1;
+
+        const char* describeWay(VideoMaker::Way way)
+        {
+            return way == VideoMaker::Way::CARD ? "video by the graphics card" : way == VideoMaker::Way::SYSTEM ? "video by the system" : "separate pictures";
+        }
+
+        std::size_t findWayChoice(std::string_view name)
+        {
+            const auto it = std::find_if(WAYS.begin(), WAYS.end(), [name](const WayChoice& choice) { return choice.name == name; });
+            return (std::size_t)(it - WAYS.begin());
+        }
+
+        constexpr std::uint32_t MOST_WAITING = 4; // Pictures that the phone hasn't shown yet, with those still being made
+        constexpr int USUAL_RATE = 60; // Of screens, in a second
         constexpr float LONGEST = 2.6f; // Of its longer side, for each of the shorter
         constexpr int QUIET = 4; // Dots left light around a code, or cameras don't find it
         constexpr const char* PRESS_PLAY = "Press Play in the editor.";
@@ -84,11 +113,13 @@ namespace editor
             letGo();
         }
         mTaker.letGo();
+        mVideo.letGo();
     }
 
     void PhoneWindow::onSave(core::Data& data) const
     {
         data.set("picture", std::string(DETAILS[mDetail].name));
+        data.set("way", std::string(WAYS[mWayChoice].name));
         data.set("fits", mIsFitted);
         data.set("network", mIsForNetwork);
     }
@@ -97,6 +128,8 @@ namespace editor
     {
         const std::size_t detail = findDetail(data.get("picture").getText());
         mDetail = detail < DETAILS.size() ? detail : 1;
+        const std::size_t way = findWayChoice(data.get("way").getText());
+        mWayChoice = way < WAYS.size() ? way : 0;
         mIsFitted = data.get("fits").getFlag(true);
         mIsForNetwork = data.get("network").getFlag(true);
         CORE_ASSERT(mDetail < DETAILS.size());
@@ -134,8 +167,23 @@ namespace editor
             mDetail = detail;
             return core::Data(std::string(DETAILS[detail].name));
         };
+        const auto setWay = [this](const core::Data& given) -> Outcome
+        {
+            const std::size_t way = findWayChoice(given.get("way").getText());
+            if (way >= WAYS.size())
+            {
+                return Outcome::failure("it can be auto, card, system or pictures");
+            }
+            if (WAYS[way].way != VideoMaker::Way::NONE && !mVideo.canUse(WAYS[way].way))
+            {
+                return Outcome::failure("this computer can't make video that way");
+            }
+            mWayChoice = way;
+            return core::Data(std::string(WAYS[way].name));
+        };
         const auto fit = [this](const core::Data& given) -> Outcome { return core::Data(mIsFitted = given.get("on").getFlag(!mIsFitted)); };
         commands.add({ .name = "phone set_picture", .help = "Sets whether the phone's picture is quick or sharp", .run = set, .arguments = { { "detail", "smooth, balanced or sharp" } } });
+        commands.add({ .name = "phone set_way", .help = "Sets how the game's pictures get to the phone", .run = setWay, .arguments = { { "way", "auto for whatever's best, card for video by the graphics card, system for video by Windows, or pictures for separate ones" } } });
         commands.add({ .name = "phone fit", .help = "Gives the game's picture the phone's shape while one is connected, or leaves it as the Game window has it", .run = fit, .arguments = { { "on", "yes or no, or the other way round from now unless given", false, Argument::Kind::FLAG } } });
         CORE_ASSERT(commands.find("phone fit") != nullptr);
         CORE_ASSERT(findDetail("balanced") == 1);
@@ -167,6 +215,7 @@ namespace editor
         mpSqueezer.reset(); // Before what it gives them to
         mLink.stop();
         mTaker.letGo();
+        mVideo.letGo();
         mPlaces.clear();
         CORE_ASSERT(!mLink.isOn());
         CORE_ASSERT(!getEditor().getHandedInput().hasSource());
@@ -202,12 +251,14 @@ namespace editor
             mConnections = news.connections;
             mFrame = 0;
             mTouchNumber = 0;
+            mWholesWanted = 0;
             mSaid.clear();
+            mVideo.letGo(); // Whoever's new hasn't seen what came before
         }
         CORE_ASSERT(mWasConnected == isConnected);
     }
 
-    void PhoneWindow::onUpdate(float /*dt*/)
+    void PhoneWindow::onUpdate(float dt)
     {
         if (!mLink.isOn())
         {
@@ -222,24 +273,71 @@ namespace editor
             return;
         }
         const bool isShown = player.isPlaying() && player.getState() != Player::State::STARTING && !player.isRemote();
-        isShown ? sendPictures(player, news) : sayWhatsMissing(player);
+        isShown ? sendPictures(player, news, dt) : sayWhatsMissing(player);
         CORE_ASSERT(mLink.isOn());
     }
 
-    void PhoneWindow::sendPictures(const Player& player, const PhoneNews& news)
+    void PhoneWindow::sendPictures(const Player& player, const PhoneNews& news, float dt)
     {
+        const VideoMaker::Way way = findWay(news);
+        const std::uint32_t sent = mFrame - std::min(news.shownFrame, mFrame);
         mSaid.clear();
         CORE_ASSERT(player.isPlaying());
+        CORE_ASSERT(sent <= mFrame);
+        if (way != mWay)
+        {
+            mTaker.letGo();
+            mVideo.letGo();
+            mWay = way;
+        }
+        const float each = 1.0f / (float)news.screenRate;
+        mUntilNext = std::max(mUntilNext - dt, -each);
+        const std::uint32_t waiting = sent + mVideo.countWaiting() + mTaker.countWaiting();
+        const bool wantsMore = waiting < MOST_WAITING && mUntilNext < dt * 0.5f;
+        if (way == VideoMaker::Way::NONE ? sendStill(player, wantsMore) : sendVideo(player, news, wantsMore))
+        {
+            mUntilNext += each;
+        }
+    }
+
+    VideoMaker::Way PhoneWindow::findWay(const PhoneNews& news) const
+    {
+        CORE_ASSERT(mWayChoice < WAYS.size());
+        const VideoMaker::Way wanted = WAYS[mWayChoice].way;
+        const bool isBest = wanted == VideoMaker::Way::NONE ? mWayChoice != PICTURES && news.isVideoQuick : news.takesVideo;
+        return isBest ? mVideo.findWay(wanted) : VideoMaker::Way::NONE;
+    }
+
+    bool PhoneWindow::sendVideo(const Player& player, const PhoneNews& news, bool wantsMore)
+    {
+        VideoMaker::Piece piece;
+        CORE_ASSERT(mWay != VideoMaker::Way::NONE);
+        CORE_ASSERT(mpSqueezer != nullptr);
+        if (news.wholesWanted != mWholesWanted)
+        {
+            mWholesWanted = news.wholesWanted;
+            mVideo.askForWhole();
+        }
+        if (mVideo.take(piece) && !mpSqueezer->isBusy())
+        {
+            PictureSqueezer::Bytes bytes;
+            PictureSqueezer::write(bytes, { ++mFrame, piece.width, piece.height, piece.isWhole ? 1 : 0, 0, piece.mark });
+            bytes.insert(bytes.end(), piece.bytes.begin(), piece.bytes.end());
+            mLink.send({ std::move(bytes) });
+        }
+        const int bits = news.screenRate > USUAL_RATE ? DETAILS[mDetail].bitsPerSecond / 2 * 3 : DETAILS[mDetail].bitsPerSecond; // The nearer in time, the less changes
+        return wantsMore && mVideo.ask(player.getGame().getPicture(), mWay, mTouchNumber, news.screenRate, bits);
+    }
+
+    bool PhoneWindow::sendStill(const Player& player, bool wantsMore)
+    {
+        CORE_ASSERT(mpSqueezer != nullptr);
+        CORE_ASSERT(mWay == VideoMaker::Way::NONE);
         if (!mpSqueezer->isBusy() && mTaker.take(mPicture))
         {
             mpSqueezer->give(mPicture, ++mFrame, DETAILS[mDetail].quality);
         }
-        const std::uint32_t waiting = mFrame - std::min(news.shownFrame, mFrame);
-        CORE_ASSERT(waiting <= mFrame);
-        if (waiting < MOST_WAITING)
-        {
-            (void)mTaker.ask(player.getGame(), mTouchNumber); // Or in the next frame
-        }
+        return wantsMore && mTaker.ask(player.getGame(), mTouchNumber);
     }
 
     void PhoneWindow::sayWhatsMissing(const Player& player)
@@ -251,6 +349,7 @@ namespace editor
             return;
         }
         mTaker.letGo();
+        mVideo.letGo();
         mLink.say(words);
         mSaid = words;
         CORE_ASSERT(!mSaid.empty());
@@ -280,6 +379,7 @@ namespace editor
             const engine::GameArea& area = static_cast<const GameWindow*>(getEditor().find("Game"))->getArea();
             data.set("screen", engine::format("%dx%d", news.width, news.height));
             data.set("picture", engine::format("%dx%d", area.width, area.height));
+            data.set("way", describeWay(mWay));
             data.set("pictures_a_second", news.rate);
             data.set("milliseconds_after_a_touch", news.delay);
             data.set("milliseconds_at_worst", news.worstDelay);
@@ -378,7 +478,7 @@ namespace editor
         }
         else if (news.rate > 0)
         {
-            ImGui::Text("%d pictures a second", news.rate);
+            ImGui::Text("%d pictures a second, sent as %s", news.rate, describeWay(mWay));
         }
         if (news.delay > 0)
         {
@@ -404,8 +504,32 @@ namespace editor
             }
             ImGui::EndCombo();
         }
+        drawWays();
         ImGui::Checkbox("Give the game the phone's shape", &mIsFitted);
         ImGui::SetItemTooltip("%s", "Also when the phone is turned. Otherwise it has the shape chosen in the Game window.");
         CORE_ASSERT(mDetail < DETAILS.size());
+    }
+
+    void PhoneWindow::drawWays()
+    {
+        ImGui::SetNextItemWidth(170.0f);
+        CORE_ASSERT(mWayChoice < WAYS.size());
+        if (ImGui::BeginCombo("Sent as", WAYS[mWayChoice].pLabel))
+        {
+            for (std::size_t i = 0; i < WAYS.size(); i++)
+            {
+                if (WAYS[i].way != VideoMaker::Way::NONE && !mVideo.canUse(WAYS[i].way)) // Not on this computer
+                {
+                    continue;
+                }
+                if (ImGui::Selectable(WAYS[i].pLabel, i == mWayChoice))
+                {
+                    mWayChoice = i;
+                }
+                ImGui::SetItemTooltip("%s", WAYS[i].pHelp);
+            }
+            ImGui::EndCombo();
+        }
+        CORE_ASSERT(mWayChoice < WAYS.size());
     }
 }

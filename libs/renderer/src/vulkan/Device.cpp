@@ -54,6 +54,11 @@ namespace renderer
                 freeReader(gpu.readers.begin()->first);
             }
             // Bounded: as above
+            while (!gpu.videos.empty())
+            {
+                freeVideo(gpu.videos.begin()->first);
+            }
+            // Bounded: as above
             while (!gpu.timers.empty())
             {
                 freeTimer(gpu.timers.begin()->first);

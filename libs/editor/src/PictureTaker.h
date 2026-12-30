@@ -30,6 +30,8 @@ namespace editor
         [[nodiscard]] bool ask(const engine::HostedGame& game, std::uint32_t mark);
         // The oldest that's there, in place of what was in it. False when there's none yet.
         [[nodiscard]] bool take(TakenPicture& picture);
+        // How many were asked for and not taken yet
+        [[nodiscard]] std::uint32_t countWaiting() const;
         // Before the window closes, or the game's code goes
         void letGo();
 
@@ -46,7 +48,7 @@ namespace editor
 
         [[nodiscard]] bool start(Reading& reading, const engine::HostedGame& game);
 
-        std::array<Reading, 2> mReadings;
+        std::array<Reading, 3> mReadings;
         std::uint64_t mAsked = 0;
     };
 }

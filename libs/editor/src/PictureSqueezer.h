@@ -24,6 +24,18 @@ namespace editor
         using Bytes = std::vector<std::uint8_t>;
         using Strips = std::vector<Bytes>;
 
+        // What each piece starts with. No strips means that it's video instead, and then the top row says whether it's whole.
+        struct Head
+        {
+            std::uint32_t frame = 0;
+            int width = 0; // Of the whole picture
+            int height = 0;
+            int top = 0;
+            std::size_t strips = 0;
+            std::uint32_t mark = 0;
+        };
+        static void write(Bytes& bytes, const Head& head);
+
         // Called with each picture's strips, on a thread of its own
         explicit PictureSqueezer(std::function<void(const Strips&)> deliver);
         ~PictureSqueezer();

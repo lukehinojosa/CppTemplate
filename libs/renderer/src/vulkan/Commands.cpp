@@ -110,6 +110,7 @@ namespace renderer
             }
             batch.chunks.clear();
             batch.textureSets.clear();
+            batch.watchers.clear();
             batch.scenes = 0;
             batch.computes = 0;
             for (const std::vector<VkDescriptorPool>* pPools : { &batch.pools, &batch.scenePools, &batch.computePools })
@@ -213,6 +214,8 @@ namespace renderer
             infos[0].sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
             infos[0].commandBufferCount = count;
             infos[0].pCommandBuffers = early.data();
+            infos[0].signalSemaphoreCount = (std::uint32_t)batch.watchers.size();
+            infos[0].pSignalSemaphores = batch.watchers.data();
             infos[1].sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
             if (batch.pScreen != nullptr)
             {

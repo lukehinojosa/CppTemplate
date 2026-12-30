@@ -81,7 +81,8 @@ namespace editor
     }
 
     // "t <count> [<finger> <x> <y>]..." for all fingers at once, "s <frame>" once that's shown, "z <width> <height>" for the
-    // screen, and "m <pictures a second> <milliseconds> <at worst>"
+    // screen, "m <pictures a second> <milliseconds> <at worst>", "v <0, 1 or 2>" for no video, or some, or quickly, "w <count>" for
+    // a picture that can be shown without those before it, and "r <times a second>" for how often its screen shows something new
     bool hearPhone(std::string_view line, PhoneNews& news)
     {
         Numbers numbers;
@@ -98,6 +99,24 @@ namespace editor
         if (line[0] == 's' && numbers.size() == 1)
         {
             news.shownFrame = numbers[0];
+            return true;
+        }
+        if (line[0] == 'v' && numbers.size() == 1)
+        {
+            news.takesVideo = numbers[0] != 0;
+            news.isVideoQuick = numbers[0] == 2;
+            return true;
+        }
+        if (line[0] == 'w' && numbers.size() == 1)
+        {
+            news.wholesWanted = numbers[0];
+            return true;
+        }
+        if (line[0] == 'r' && numbers.size() == 1)
+        {
+            constexpr int LEAST = 30;
+            constexpr int MOST = 120;
+            news.screenRate = std::max(limit(0, MOST), LEAST);
             return true;
         }
         if (line[0] == 'z' && numbers.size() == 2)

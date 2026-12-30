@@ -9,16 +9,18 @@
 <link rel="icon" href="data:,">
 <style>
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; position: fixed; inset: 0; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-canvas { position: absolute; touch-action: none; }
+canvas, video { position: absolute; touch-action: none; }
 #said { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 2em; color: #ccc; font: 18px system-ui, sans-serif; pointer-events: none; }
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
+<video id="film" muted playsinline autoplay disableremoteplayback disablepictureinpicture></video>
 <div id="said" role="status">Connecting to the editor...</div>
 <script>
-// Shows the pictures the editor sends, and tells it where fingers are. PhoneLink.cpp and PictureSqueezer.cpp are its other end.
+// Shows the pictures the editor sends, and tells it where fingers are. PhoneLink.cpp and PhoneWindow.cpp are its other end.
 const canvas = document.getElementById('game');
+const film = document.getElementById('film');
 const said = document.getElementById('said');
 const brush = canvas.getContext('2d', { alpha: false });
 const HEAD = 16;
@@ -33,11 +35,17 @@ let delays = [];
 let toldSize = '';
 const fingers = new Map();
 let nextFinger = 1;
+let place = canvas; // What the picture is on now
+let shape = { width: 1, height: 1 }; // Of the picture
+let player = null; // Of video, if there's one now
+let failures = 0; // Of players, until one has shown something for a while
+let wholesWanted = 0;
 
 function say(text) {
     said.textContent = text;
     said.style.display = text ? 'flex' : 'none';
-    canvas.style.visibility = text ? 'hidden' : 'visible';
+    canvas.style.visibility = !text && place === canvas ? 'visible' : 'hidden';
+    film.style.visibility = !text && place === film ? 'visible' : 'hidden';
 }
 
 function tell(text) {
@@ -47,10 +55,24 @@ function tell(text) {
 }
 
 function fit() {
-    const scale = Math.min(innerWidth / canvas.width, innerHeight / canvas.height);
-    const width = canvas.width * scale;
-    const height = canvas.height * scale;
-    Object.assign(canvas.style, { width: width + 'px', height: height + 'px', left: (innerWidth - width) / 2 + 'px', top: (innerHeight - height) / 2 + 'px' });
+    const scale = Math.min(innerWidth / shape.width, innerHeight / shape.height);
+    const width = shape.width * scale;
+    const height = shape.height * scale;
+    Object.assign(place.style, { width: width + 'px', height: height + 'px', left: (innerWidth - width) / 2 + 'px', top: (innerHeight - height) / 2 + 'px' });
+}
+
+// Puts pictures on that from now on
+function showOn(where, width, height) {
+    if (where === place && width === shape.width && height === shape.height) {
+        return;
+    }
+    place = where;
+    shape = { width, height };
+    if (place === canvas) {
+        canvas.width = width;
+        canvas.height = height;
+    }
+    fit();
 }
 
 function tellSize() {
@@ -62,35 +84,300 @@ function tellSize() {
     fit();
 }
 
-async function show(picture) {
-    const parts = await Promise.all(picture.list.map(strip => createImageBitmap(new Blob([strip.data], { type: 'image/jpeg' }))));
-    if (canvas.width !== picture.width || canvas.height !== picture.height) {
-        canvas.width = picture.width;
-        canvas.height = picture.height;
-        fit();
+let toldRate = 0;
+
+// How often the screen shows something new
+async function tellRate() {
+    const times = [];
+    for (let i = 0; i < 30; i++) {
+        times.push(await new Promise(requestAnimationFrame));
     }
-    parts.forEach((part, i) => {
-        brush.drawImage(part, 0, picture.list[i].top);
-        part.close();
-    });
+    const steps = times.slice(1).map((time, i) => time - times[i]).sort((a, b) => a - b);
+    const found = 1000 / steps[steps.length >> 1];
+    const rate = [30, 60, 90, 120].reduce((best, one) => Math.abs(one - found) < Math.abs(best - found) ? one : best);
+    if (rate !== toldRate) {
+        toldRate = rate;
+        tell('r ' + rate);
+    }
+}
+
+// Once the last touch it knows of can be seen
+function count(touched) {
     say('');
     shownCount++;
     for (const [number, time] of sentAt) {
-        if (number <= picture.touched) {
+        if (number <= touched) {
             delays.push(performance.now() - time);
             sentAt.delete(number);
         }
     }
 }
 
+async function show(picture) {
+    const parts = await Promise.all(picture.list.map(strip => createImageBitmap(new Blob([strip.data], { type: 'image/jpeg' }))));
+    showOn(canvas, picture.width, picture.height);
+    parts.forEach((part, i) => {
+        brush.drawImage(part, 0, picture.list[i].top);
+        part.close();
+    });
+    count(picture.touched);
+}
+
+// The parts of a piece of video, without what's between them
+function split(data) {
+    const units = [];
+    let start = -1;
+    for (let i = 0; i + 2 < data.length; i++) {
+        if (data[i] === 0 && data[i + 1] === 0 && data[i + 2] === 1) {
+            if (start >= 0) {
+                units.push(data.subarray(start, data[i - 1] === 0 ? i - 1 : i));
+            }
+            start = i + 3;
+            i += 2;
+        }
+    }
+    return start < 0 ? units : [...units, data.subarray(start)];
+}
+
+const KIND = 0x1f; // Of a part, in its first byte
+const ABOUT_VIDEO = 7;
+const ABOUT_PICTURES = 8;
+const MARKER = 9;
+
+function nameCodec(about) {
+    return 'avc1.' + [...about.subarray(1, 4)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+// Shows each picture as soon as it's there. Browsers only have this on pages they call secure, which this isn't on a phone.
+class QuickPlayer {
+    constructor(fail) {
+        this.waiting = [];
+        this.fail = fail;
+        this.decoder = new VideoDecoder({ output: frame => this.show(frame), error: fail });
+    }
+
+    add(picture) {
+        if (picture.isWhole) {
+            const about = split(picture.data).find(unit => (unit[0] & KIND) === ABOUT_VIDEO);
+            this.decoder.configure({ codec: nameCodec(about), optimizeForLatency: true });
+        }
+        this.waiting.push(picture);
+        this.decoder.decode(new EncodedVideoChunk({ type: picture.isWhole ? 'key' : 'delta', timestamp: picture.frame, data: picture.data }));
+    }
+
+    show(frame) {
+        const at = this.waiting.findIndex(picture => picture.frame === frame.timestamp);
+        const picture = this.waiting[at];
+        this.waiting.splice(0, at + 1);
+        showOn(canvas, picture.width, picture.height);
+        brush.drawImage(frame, 0, 0, picture.width, picture.height);
+        frame.close();
+        count(picture.touched);
+        tell('s ' + picture.frame);
+    }
+
+    close() {
+        if (this.decoder.state !== 'closed') {
+            this.decoder.close();
+        }
+    }
+}
+
+function join(...parts) {
+    const all = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+    let at = 0;
+    for (const part of parts) {
+        all.set(part, at);
+        at += part.length;
+    }
+    return all;
+}
+
+const word = value => [value >>> 24 & 255, value >>> 16 & 255, value >>> 8 & 255, value & 255];
+const half = value => [value >>> 8 & 255, value & 255];
+const zeros = many => new Array(many).fill(0);
+const EVEN = [...word(65536), ...zeros(12), ...word(65536), ...zeros(12), ...word(0x40000000)]; // Neither turned nor stretched
+const CLOCK = 10000; // Parts of a second
+
+function box(name, ...parts) {
+    const inside = join(...parts);
+    return join(word(inside.length + 8), [...name].map(letter => letter.charCodeAt(0)), inside);
+}
+
+// The start of an MP4 file whose pictures come later
+function describeFile(width, height, about, each) {
+    const config = box('avcC', [1, about[1], about[2], about[3], 255, 225], half(about.length), about, [1], half(each.length), each, about[1] === 100 ? [0xfd, 0xf8, 0xf8, 0] : []);
+    const sample = box('avc1', zeros(6), half(1), zeros(16), half(width), half(height), word(72 << 16), word(72 << 16), word(0), half(1), zeros(32), half(24), [255, 255], config);
+    const table = box('stbl', box('stsd', word(0), word(1), sample), box('stts', zeros(8)), box('stsc', zeros(8)), box('stsz', zeros(12)), box('stco', zeros(8)));
+    const source = box('dinf', box('dref', word(0), word(1), box('url ', word(1))));
+    const media = box('mdia', box('mdhd', zeros(12), word(CLOCK), word(0), [0x55, 0xc4, 0, 0]),
+        box('hdlr', zeros(8), [118, 105, 100, 101], zeros(13)), box('minf', box('vmhd', word(1), zeros(8)), source, table));
+    const track = box('trak', box('tkhd', word(3), zeros(8), word(1), zeros(24), EVEN, word(width << 16), word(height << 16)), media);
+    const head = box('mvhd', zeros(12), word(CLOCK), word(0), word(65536), half(256), zeros(10), EVEN, zeros(24), word(2));
+    return join(box('ftyp', [105, 115, 111, 53], word(0), [105, 115, 111, 53, 97, 118, 99, 49]),
+        box('moov', head, track, box('mvex', box('trex', word(0), word(1), word(1), zeros(12)))));
+}
+
+// One picture of it, to be seen from then on
+function describePicture(number, time, length, isWhole, units) {
+    const data = box('mdat', ...units.flatMap(unit => [word(unit.length), unit]));
+    const make = offset => box('moof', box('mfhd', word(0), word(number)), box('traf', box('tfhd', word(0x20000), word(1)), box('tfdt', word(0), word(time)),
+        box('trun', word(0x701), word(1), word(offset), word(length), word(data.length - 8), word(isWhole ? 0x2000000 : 0x1010000))));
+    return join(make(make(0).length + 8), data);
+}
+
+const Source = window.ManagedMediaSource || window.MediaSource;
+
+// Plays it as if it were a file that's still being written, which phones can do on any page
+class FilmPlayer {
+    constructor(fail) {
+        this.fail = fail;
+        this.queue = [];
+        this.waiting = [];
+        this.last = 0;
+        this.number = 0;
+        this.isClosed = false;
+        this.source = new Source();
+        this.source.addEventListener('sourceopen', () => this.write(), { once: true });
+        film.disableRemotePlayback = true;
+        film.onerror = fail;
+        film.src = this.url = URL.createObjectURL(this.source);
+        this.follow();
+    }
+
+    follow() {
+        film.requestVideoFrameCallback((now, about) => {
+            if (this.isClosed) {
+                return;
+            }
+            this.follow();
+            const time = Math.round(about.mediaTime * CLOCK);
+            const next = this.waiting.findIndex(picture => picture.time > time + 1);
+            const seen = this.waiting.splice(0, next < 0 ? this.waiting.length : next).pop();
+            if (seen) {
+                showOn(film, seen.width, seen.height);
+                count(seen.touched);
+                tell('s ' + seen.frame);
+            }
+        });
+    }
+
+    add(picture) {
+        const units = split(picture.data);
+        const pick = kind => units.find(unit => (unit[0] & KIND) === kind);
+        if (picture.isWhole) {
+            this.about = pick(ABOUT_VIDEO);
+            this.queue.push(describeFile(picture.width, picture.height, this.about, pick(ABOUT_PICTURES)));
+        }
+        this.waiting.push(picture);
+        this.queue.push({ picture, units: units.filter(unit => (unit[0] & KIND) < ABOUT_VIDEO || (unit[0] & KIND) > MARKER) });
+        this.write();
+    }
+
+    write() {
+        if (this.isClosed || this.source.readyState !== 'open' || !this.queue.length || this.buffer?.updating) {
+            return;
+        }
+        if (!this.buffer) {
+            this.buffer = this.source.addSourceBuffer(`video/mp4; codecs="${nameCodec(this.about)}"`);
+            this.buffer.addEventListener('updateend', () => this.write());
+            this.buffer.addEventListener('error', this.fail);
+        }
+        if (film.currentTime - this.cleared > 10) { // What was seen is of no more use
+            this.cleared = film.currentTime;
+            this.buffer.remove(0, film.currentTime - 2);
+            return;
+        }
+        const next = this.queue.shift();
+        this.buffer.appendBuffer(next.picture ? this.place(next) : next);
+        if (film.paused) {
+            film.play().catch(() => {}); // Then a touch starts it
+        }
+    }
+
+    // Each one is there for long, so the clock never has to wait for the next, which takes its place at once
+    place({ picture, units }) {
+        const LONG = 2 * CLOCK;
+        const now = Math.round(film.currentTime * CLOCK);
+        picture.time = Math.max(this.last + 10, now);
+        this.last = picture.time;
+        return describePicture(++this.number, picture.time, LONG, picture.isWhole, units);
+    }
+
+    cleared = 0;
+
+    close() {
+        this.isClosed = true;
+        film.onerror = null;
+        film.removeAttribute('src');
+        film.load();
+        URL.revokeObjectURL(this.url);
+    }
+}
+
+function findPlayer() {
+    if (window.VideoDecoder) {
+        return QuickPlayer;
+    }
+    return Source && film.requestVideoFrameCallback ? FilmPlayer : null;
+}
+
+const MOST_FAILURES = 3;
+
+function closePlayer() {
+    if (player) {
+        player.close();
+        player = null;
+    }
+}
+
+// Starts over with a picture that needs none before it, or without video when that keeps going wrong
+function failPlayer(error) {
+    if (!player) {
+        return;
+    }
+    console.warn('Video stopped', error && error.message);
+    closePlayer();
+    failures++;
+    tell('s ' + lastFrame);
+    tell(failures < MOST_FAILURES ? 'w ' + ++wholesWanted : 'v 0');
+}
+
+let lastFrame = 0; // Of video, that came here
+let lastSeen = 0;
+
+function play(picture) {
+    lastFrame = picture.frame;
+    if (!player && picture.isWhole) {
+        const Player = findPlayer();
+        lastSeen = performance.now();
+        const made = player = new Player(error => made === player && failPlayer(error));
+    }
+    if (!player) {
+        tell('s ' + picture.frame); // It needs those that were missed
+        return;
+    }
+    try {
+        player.add(picture);
+    } catch (error) {
+        failPlayer(error);
+    }
+}
+
 function hear(event) {
     if (typeof event.data === 'string') {
         const words = event.data;
+        closePlayer();
         drawing = drawing.then(() => say(words)); // After the pictures from before it
         return;
     }
     const head = new DataView(event.data);
     const frame = head.getUint32(0, true);
+    if (head.getUint16(10, true) === 0) {
+        play({ frame, width: head.getUint16(4, true), height: head.getUint16(6, true), touched: head.getUint32(12, true), isWhole: head.getUint16(8, true) === 1, data: new Uint8Array(event.data, HEAD) });
+        return;
+    }
+    closePlayer();
     if (!strips.has(frame)) {
         strips.set(frame, { width: head.getUint16(4, true), height: head.getUint16(6, true), touched: head.getUint32(12, true), list: [] });
     }
@@ -109,9 +396,15 @@ function open() {
     socket.onopen = () => {
         strips.clear();
         sentAt.clear();
+        closePlayer();
+        failures = 0;
         toldSize = '';
         say('Connected.');
         tellSize();
+        const Player = findPlayer();
+        tell(Player === QuickPlayer ? 'v 2' : Player ? 'v 1' : 'v 0');
+        toldRate = 0;
+        tellRate();
     };
     socket.onclose = () => {
         drawing = drawing.then(() => say('The editor let go. Trying again...'));
@@ -121,7 +414,7 @@ function open() {
 
 function touch(event) {
     event.preventDefault();
-    const place = canvas.getBoundingClientRect();
+    const area = place.getBoundingClientRect();
     const share = (at, start, size) => Math.round(Math.min(Math.max((at - start) / size, 0), 1) * WHOLE);
     const down = new Set();
     let text = '';
@@ -130,7 +423,7 @@ function touch(event) {
         if (!fingers.has(one.identifier)) {
             fingers.set(one.identifier, nextFinger++);
         }
-        text += ` ${fingers.get(one.identifier)} ${share(one.clientX, place.left, place.width)} ${share(one.clientY, place.top, place.height)}`;
+        text += ` ${fingers.get(one.identifier)} ${share(one.clientX, area.left, area.width)} ${share(one.clientY, area.top, area.height)}`;
     }
     for (const id of [...fingers.keys()]) {
         if (!down.has(id)) {
@@ -142,9 +435,23 @@ function touch(event) {
         sentAt.set(touchNumber, performance.now());
     }
     tell('t ' + touchNumber + text);
+    if (player && film.src && film.paused) {
+        film.play().catch(() => {}); // Some phones want a touch first
+    }
+}
+
+// A player that got stuck says nothing of it
+function watch() {
+    if (shownCount > 0 || !player || !player.waiting.length || document.hidden) {
+        failures = shownCount > 0 && player ? 0 : failures;
+        lastSeen = performance.now();
+    } else if (performance.now() - lastSeen > 2500) {
+        failPlayer(new Error('nothing was shown'));
+    }
 }
 
 function measure() {
+    watch();
     const sorted = delays.sort((a, b) => a - b);
     const pick = share => sorted.length ? Math.round(sorted[Math.floor((sorted.length - 1) * share)]) : 0;
     tell(`m ${shownCount} ${pick(0.5)} ${pick(0.95)}`);
@@ -159,6 +466,7 @@ for (const kind of ['gesturestart', 'contextmenu', 'dblclick']) {
     addEventListener(kind, event => event.preventDefault(), { passive: false });
 }
 addEventListener('resize', tellSize);
+document.addEventListener('visibilitychange', () => document.hidden || tellRate());
 setInterval(measure, 1000);
 open();
 </script>

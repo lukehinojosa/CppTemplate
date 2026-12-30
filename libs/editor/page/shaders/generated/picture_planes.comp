@@ -1,0 +1,90 @@
+// Made from picture_planes.comp.hlsl by tools/build_shaders.py; edit that file instead. 69cd11b4eead6bc3
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(binding = 0, std430) buffer planesBlock
+{
+    uint _m0[];
+} planes;
+
+uniform int width;
+uniform int height;
+uniform int rowBytes;
+uniform int rows;
+
+uniform highp sampler2D picture;
+
+void main()
+{
+    do
+    {
+        int _61 = int(gl_GlobalInvocationID.x) * 4;
+        int _64 = int(gl_GlobalInvocationID.y) * 2;
+        bool _73;
+        if (_61 < rowBytes)
+        {
+            _73 = _64 >= rows;
+        }
+        else
+        {
+            _73 = true;
+        }
+        if (_73)
+        {
+            break;
+        }
+        uint _77;
+        _77 = 0u;
+        for (int _80 = 0; _80 < 4; )
+        {
+            ivec2 _92 = clamp(ivec2(_61 + _80, _64), ivec2(0), ivec2(width, height) - ivec2(1));
+            _77 |= (uint(clamp((219.0 * dot(texelFetch(picture, ivec3(_92.x, (height - 1) - _92.y, 0).xy, 0).xyz, vec3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875))) + 16.5, 0.0, 255.0)) << (uint(8 * _80) & 31u));
+            _80++;
+            continue;
+        }
+        planes._m0[uint(((_64 * rowBytes) + _61) / 4)] = _77;
+        int _116 = _64 + 1;
+        uint _118;
+        _118 = 0u;
+        for (int _121 = 0; _121 < 4; )
+        {
+            ivec2 _133 = clamp(ivec2(_61 + _121, _116), ivec2(0), ivec2(width, height) - ivec2(1));
+            _118 |= (uint(clamp((219.0 * dot(texelFetch(picture, ivec3(_133.x, (height - 1) - _133.y, 0).xy, 0).xyz, vec3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875))) + 16.5, 0.0, 255.0)) << (uint(8 * _121) & 31u));
+            _121++;
+            continue;
+        }
+        planes._m0[uint(((_116 * rowBytes) + _61) / 4)] = _118;
+        vec3 _158;
+        _158 = vec3(0.0);
+        for (int _161 = 0; _161 < 2; )
+        {
+            int _166 = _64 + _161;
+            ivec2 _173 = ivec2(width, height) - ivec2(1);
+            ivec2 _174 = clamp(ivec2(_61 - 1, _166), ivec2(0), _173);
+            int _176 = height - 1;
+            ivec2 _186 = clamp(ivec2(_61, _166), ivec2(0), _173);
+            ivec2 _199 = clamp(ivec2(_61 + 1, _166), ivec2(0), _173);
+            _158 += (((texelFetch(picture, ivec3(_174.x, _176 - _174.y, 0).xy, 0).xyz * 0.125) + (texelFetch(picture, ivec3(_186.x, _176 - _186.y, 0).xy, 0).xyz * 0.25)) + (texelFetch(picture, ivec3(_199.x, _176 - _199.y, 0).xy, 0).xyz * 0.125));
+            _161++;
+            continue;
+        }
+        float _210 = dot(_158, vec3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875));
+        int _225 = _61 + 2;
+        vec3 _227;
+        _227 = vec3(0.0);
+        for (int _230 = 0; _230 < 2; )
+        {
+            int _235 = _64 + _230;
+            ivec2 _242 = ivec2(width, height) - ivec2(1);
+            ivec2 _243 = clamp(ivec2(_61 + 1, _235), ivec2(0), _242);
+            int _245 = height - 1;
+            ivec2 _255 = clamp(ivec2(_225, _235), ivec2(0), _242);
+            ivec2 _268 = clamp(ivec2(_61 + 3, _235), ivec2(0), _242);
+            _227 += (((texelFetch(picture, ivec3(_243.x, _245 - _243.y, 0).xy, 0).xyz * 0.125) + (texelFetch(picture, ivec3(_255.x, _245 - _255.y, 0).xy, 0).xyz * 0.25)) + (texelFetch(picture, ivec3(_268.x, _245 - _268.y, 0).xy, 0).xyz * 0.125));
+            _230++;
+            continue;
+        }
+        float _279 = dot(_227, vec3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875));
+        planes._m0[uint((((rows + (_64 / 2)) * rowBytes) + _61) / 4)] = (uint(clamp(((_158.z - _210) * 120.71567535400390625) + 128.5, 0.0, 255.0)) | (uint(clamp(((_158.x - _210) * 142.2402801513671875) + 128.5, 0.0, 255.0)) << 8u)) | ((uint(clamp(((_227.z - _279) * 120.71567535400390625) + 128.5, 0.0, 255.0)) | (uint(clamp(((_227.x - _279) * 142.2402801513671875) + 128.5, 0.0, 255.0)) << 8u)) << 16u);
+        break;
+    } while(false);
+}

@@ -23,6 +23,7 @@ namespace engine
             int width = 1600;
             int height = 900;
             bool isMaximized = true;
+            bool makesVideo = false; // See graphics::makeVideo()
         };
 
         HostWindow();

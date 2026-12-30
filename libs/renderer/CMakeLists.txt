@@ -1,6 +1,7 @@
 add_library(renderer STATIC
     src/PipelineKey.cpp
     src/ShaderText.cpp
+    src/VideoLayout.cpp
     src/Warn.cpp
     src/rlgl/RlglBatch.cpp
     src/rlgl/RlglMatrices.cpp
@@ -29,6 +30,8 @@ if(TEMPLATE_GRAPHICS STREQUAL "vulkan")
         src/vulkan/Targets.cpp
         src/vulkan/Textures.cpp
         src/vulkan/Timers.cpp
+        src/vulkan/Video.cpp
+        src/vulkan/VideoStart.cpp
     )
     get_target_property(sdlDir SDL3::SDL3 SOURCE_DIR) # Which brings Vulkan's headers with it
     target_include_directories(renderer SYSTEM PUBLIC ${sdlDir}/src/video/khronos)
@@ -58,6 +61,7 @@ else()
         src/sdl/Textures.cpp
         src/sdl/Timers.cpp
         src/sdl/Upscalers.cpp
+        src/sdl/Video.cpp
     )
 endif()
 target_include_directories(renderer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

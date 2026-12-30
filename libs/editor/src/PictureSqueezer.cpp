@@ -13,7 +13,7 @@ namespace editor
     {
         constexpr int BLOCK = 16; // Pixels that JPEG keeps together, so strips are cut between those
 
-        void write(PictureSqueezer::Bytes& bytes, std::uint32_t value, int count)
+        void writeNumber(PictureSqueezer::Bytes& bytes, std::uint32_t value, int count)
         {
             for (int i = 0; i < count; i++)
             {
@@ -57,6 +57,18 @@ namespace editor
         {
             thread.join();
         }
+    }
+
+    void PictureSqueezer::write(Bytes& bytes, const Head& head)
+    {
+        CORE_ASSERT(bytes.empty());
+        writeNumber(bytes, head.frame, 4);
+        writeNumber(bytes, (std::uint32_t)head.width, 2);
+        writeNumber(bytes, (std::uint32_t)head.height, 2);
+        writeNumber(bytes, (std::uint32_t)head.top, 2);
+        writeNumber(bytes, (std::uint32_t)head.strips, 2);
+        writeNumber(bytes, head.mark, 4);
+        CORE_ASSERT(bytes.size() == HEAD_BYTES);
     }
 
     void PictureSqueezer::give(TakenPicture& picture, std::uint32_t frame, int quality)
@@ -119,13 +131,7 @@ namespace editor
         }
         Bytes& bytes = mStrips[strip];
         bytes.clear();
-        write(bytes, mFrame, 4);
-        write(bytes, (std::uint32_t)width, 2);
-        write(bytes, (std::uint32_t)mPicture.height, 2);
-        write(bytes, (std::uint32_t)top, 2);
-        write(bytes, (std::uint32_t)mStrips.size(), 2);
-        write(bytes, mPicture.mark, 4);
-        CORE_ASSERT(bytes.size() == HEAD_BYTES);
+        write(bytes, { mFrame, width, mPicture.height, top, mStrips.size(), mPicture.mark });
         std::vector<engine::Color>& rows = mRows[strip];
         rows.resize((std::size_t)width * (std::size_t)count);
         for (int y = 0; y < count; y++)

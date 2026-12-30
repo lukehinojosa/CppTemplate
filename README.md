@@ -1296,12 +1296,13 @@ The **Phone** window has the game that plays in the editor on a phone as well, t
 3. Press **Play**. Stopping and playing again needs nothing on the phone, and it finds its way back by itself after a while without a network.
 
 - The game has the phone's shape meanwhile, also when the phone is turned, unless you turn off **Give the game the phone's shape**. Menus are laid out for fingers, and on-screen controls show, as on a phone. This computer's mouse and keys still work.
-- **Picture** goes from Smoothest to Sharpest. The window says how many pictures a second the phone shows and how long a touch takes until it's seen. It takes some of this computer's time, so it's for trying things out, not for judging how fast the game is on a phone. For that, [build it for one](#android-phones-and-the-quest).
+- **Picture** goes from Smoothest to Sharpest. The window says how many pictures a second the phone shows and how long a touch takes until it's seen. The game still runs on this computer, so it's for trying things out, not for judging how fast it is on a phone. For that, [build it for one](#android-phones-and-the-quest).
+- **Sent as** is how the pictures get there. H.264 video takes a half to a third as much of the network as separate JPEG pictures, and the graphics card makes it straight from the game's picture, which costs the game next to nothing. That takes our own Vulkan renderer and a card that can, such as NVIDIA's RTX ones; otherwise Windows does it. **Whatever's best** picks video for browsers that can show each picture of it at once. They only do that on pages they trust, such as one on this computer. A phone on Wi-Fi gets separate pictures, as its browser holds video back a little, but choose video there if the network is slow. On a hot RTX 3060 laptop, with a browser on it as well and pictures of 2338x1080, a touch was seen after about 45 ms with quick video, 115 with separate pictures and 145 with the slower kind of video.
 - There's no sound on the phone yet, and turning or shaking it isn't passed on.
 - Only one phone plays at a time, the one that opened the page last.
 - The address ends in a key that's new each time the editor starts, and nobody gets anything without it. The page isn't encrypted, so use it on networks you trust. Nothing listens until you press Start, and with **Only a browser on this computer** nothing else can reach it.
 
-From the command line it's `engine phone start --network yes`, `phone status`, `phone set_picture sharp`, `phone fit --on no` and `phone stop`.
+From the command line it's `engine phone start --network yes`, `phone status`, `phone set_picture sharp`, `phone set_way card`, `phone fit --on no` and `phone stop`.
 
 ### Connecting to a running game
 

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <span>
+#include <vector>
 
 #include "Math.h"
 
@@ -139,6 +140,27 @@ namespace engine::graphics
     // The triangles of a vertex array, with the shader in use. A shared buffer says how much: the corners, the copies, and
     // two zeros.
     void drawCounted(unsigned int vertexArray, unsigned int counts, std::size_t offset);
+
+    // H.264 video, made by a part of the graphics card that does nothing else. Each picture only says what changed since the
+    // one before, but for whole ones. Only our own Vulkan renderer has any, on cards that can, and without it these do nothing.
+    struct VideoShape
+    {
+        int width = 0; // Even numbers
+        int height = 0;
+        int rate = 60; // Pictures a second, at about
+        int bitsPerSecond = 0;
+    };
+    // Before the window opens, as a program that makes none has no use for that part of the card
+    void setVideoWanted(bool isWanted);
+    [[nodiscard]] bool hasVideo();
+    // Gives 0 when the card can't make one like that
+    [[nodiscard]] unsigned int makeVideo(const VideoShape& shape);
+    void freeVideo(unsigned int video);
+    // From a shared buffer, laid out as renderer/Video.h says: in rows of a whole number of 16 pixels each, and as many rows
+    // as fill 16 as well. False while enough others are on their way.
+    [[nodiscard]] bool addPicture(unsigned int video, unsigned int buffer, bool isWhole);
+    // The next picture in line, or false when it isn't there yet. With no bytes it went wrong, and the next has to be whole.
+    [[nodiscard]] bool takePicture(unsigned int video, std::vector<std::uint8_t>& bytes, bool& isWhole);
 
     // What makes a full-size picture out of a smaller one and those before it. Only our own Vulkan renderer on Windows has
     // any, and without them these do nothing.

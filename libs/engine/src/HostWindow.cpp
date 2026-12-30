@@ -16,6 +16,7 @@
 #include "ToolLook.h"
 #include "WindowStandIn.h"
 #include "engine/CrashReports.h"
+#include "engine/Graphics.h"
 #include "engine/Touch.h"
 
 namespace engine
@@ -59,6 +60,7 @@ namespace engine
         SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT | FLAG_WINDOW_ALWAYS_RUN);
         listenForTouch();
         platform::prepareWindow();
+        graphics::setVideoWanted(settings.makesVideo);
         InitWindow(settings.width, settings.height, settings.title.c_str());
         if (!IsWindowReady())
         {

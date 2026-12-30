@@ -15,6 +15,7 @@
 #include "../Warn.h"
 #include "Functions.h"
 #include "Memory.h"
+#include "Video.h"
 #include "renderer/Graphics.h"
 #include "renderer/Rays.h"
 
@@ -163,6 +164,7 @@ namespace renderer
         std::size_t scenes = 0; // Given out from those
         std::vector<VkDescriptorPool> computePools;
         std::size_t computes = 0;
+        std::vector<VkSemaphore> watchers; // Told once it's done
         Garbage garbage;
     };
 
@@ -337,6 +339,10 @@ namespace renderer
         bool canTime = false;
         bool hasSmallNumbers = false; // Newer cards have ones of 8 bits, which NVIDIA made its latest upscaling for
         bool hasRays = false;
+        bool wantsVideo = false; // Set before the card is connected to
+        bool hasVideo = false;
+        std::uint32_t videoFamily = 0;
+        VkQueue videoQueue = VK_NULL_HANDLE;
         bool isWindowChecked = false; // That its target is still the window's size
         bool isWindowResized = false; // This frame, which raylib may not know yet
         bool isBatchOpen = false;
@@ -356,6 +362,7 @@ namespace renderer
         std::unordered_map<unsigned int, ComputeShader> computeShaders;
         std::unordered_map<unsigned int, Timer> timers;
         std::unordered_map<unsigned int, Reader> readers;
+        std::unordered_map<unsigned int, Video> videos;
         std::unordered_map<unsigned int, RayShape> rayShapes;
         RayScene rayScene;
         Buffer rayScratch; // Where the card works things out while sorting

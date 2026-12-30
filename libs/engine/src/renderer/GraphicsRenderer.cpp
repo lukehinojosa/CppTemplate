@@ -8,6 +8,7 @@
 #include <renderer/Graphics.h>
 #include <renderer/Rays.h>
 #include <renderer/Upscaler.h>
+#include <renderer/Video.h>
 
 #include "engine/Graphics.h"
 
@@ -229,6 +230,42 @@ namespace engine::graphics
     bool finishReading(unsigned int reader, void* pPixels, std::size_t size)
     {
         return renderer::finishReading(reader, pPixels, size);
+    }
+
+    void setVideoWanted(bool isWanted)
+    {
+        renderer::setVideoWanted(isWanted);
+    }
+
+    bool hasVideo()
+    {
+        return renderer::hasVideo();
+    }
+
+    unsigned int makeVideo(const VideoShape& shape)
+    {
+        CORE_ASSERT(renderer::isOpen());
+        return renderer::makeVideo({ shape.width, shape.height, shape.rate, shape.bitsPerSecond });
+    }
+
+    void freeVideo(unsigned int video)
+    {
+        renderer::freeVideo(video);
+    }
+
+    bool addPicture(unsigned int video, unsigned int buffer, bool isWhole)
+    {
+        return renderer::addPicture(video, buffer, isWhole);
+    }
+
+    bool takePicture(unsigned int video, std::vector<std::uint8_t>& bytes, bool& isWhole)
+    {
+        renderer::VideoPiece piece;
+        piece.bytes.swap(bytes); // To use its room again
+        const bool isThere = renderer::takePiece(video, piece);
+        bytes.swap(piece.bytes);
+        isWhole = piece.isWhole;
+        return isThere;
     }
 
     Readiness startUpscaler(UpscalerKind kind)

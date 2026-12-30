@@ -26,6 +26,10 @@ namespace editor
         int rate = 0; // Pictures shown in the last second
         int delay = 0; // Milliseconds from a touch until a picture that knows of it, as usual
         int worstDelay = 0;
+        int screenRate = 60; // How often its screen shows something new, in a second
+        bool takesVideo = false;
+        bool isVideoQuick = false; // Whether it shows each picture of video as soon as it's there
+        std::uint32_t wholesWanted = 0; // How often it asked for a picture that can be shown without those before it
         int connections = 0; // How many phones there have been, this one included
 
         FarFingers fingers;

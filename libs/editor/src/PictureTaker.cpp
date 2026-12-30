@@ -85,6 +85,11 @@ namespace editor
         return true;
     }
 
+    std::uint32_t PictureTaker::countWaiting() const
+    {
+        return (std::uint32_t)std::count_if(mReadings.begin(), mReadings.end(), [](const Reading& reading) { return reading.isBusy; });
+    }
+
     void PictureTaker::letGo()
     {
         for (Reading& reading : mReadings)

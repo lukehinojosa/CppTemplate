@@ -115,6 +115,23 @@ namespace renderer
         PFN_vkGetAccelerationStructureBuildSizesKHR getAccelerationStructureBuildSizesKHR = nullptr;
         PFN_vkGetAccelerationStructureDeviceAddressKHR getAccelerationStructureDeviceAddressKHR = nullptr;
         PFN_vkCmdBuildAccelerationStructuresKHR cmdBuildAccelerationStructuresKHR = nullptr;
+
+        // Only there on cards that can make video
+        PFN_vkGetPhysicalDeviceVideoCapabilitiesKHR getPhysicalDeviceVideoCapabilitiesKHR = nullptr;
+        PFN_vkGetPhysicalDeviceVideoFormatPropertiesKHR getPhysicalDeviceVideoFormatPropertiesKHR = nullptr;
+        PFN_vkCreateVideoSessionKHR createVideoSessionKHR = nullptr;
+        PFN_vkDestroyVideoSessionKHR destroyVideoSessionKHR = nullptr;
+        PFN_vkGetVideoSessionMemoryRequirementsKHR getVideoSessionMemoryRequirementsKHR = nullptr;
+        PFN_vkBindVideoSessionMemoryKHR bindVideoSessionMemoryKHR = nullptr;
+        PFN_vkCreateVideoSessionParametersKHR createVideoSessionParametersKHR = nullptr;
+        PFN_vkDestroyVideoSessionParametersKHR destroyVideoSessionParametersKHR = nullptr;
+        PFN_vkGetEncodedVideoSessionParametersKHR getEncodedVideoSessionParametersKHR = nullptr;
+        PFN_vkCmdBeginVideoCodingKHR cmdBeginVideoCodingKHR = nullptr;
+        PFN_vkCmdControlVideoCodingKHR cmdControlVideoCodingKHR = nullptr;
+        PFN_vkCmdEncodeVideoKHR cmdEncodeVideoKHR = nullptr;
+        PFN_vkCmdEndVideoCodingKHR cmdEndVideoCodingKHR = nullptr;
+        PFN_vkCmdBeginQuery cmdBeginQuery = nullptr;
+        PFN_vkCmdEndQuery cmdEndQuery = nullptr;
     };
 
     // Each gives false when one is missing. First those that need nothing, then the instance's, then the device's.
@@ -124,4 +141,6 @@ namespace renderer
     // For a card that can follow rays
     [[nodiscard]] bool findPassFunctions(Functions& vk, VkDevice device);
     [[nodiscard]] bool findRayFunctions(Functions& vk, VkDevice device);
+    // For a card that can make video
+    [[nodiscard]] bool findVideoFunctions(Functions& vk, VkInstance instance, VkDevice device);
 }

@@ -165,6 +165,7 @@ namespace editor
         engine::setLogListener(&mLog);
         engine::HostWindow::Settings window;
         window.title = "Editor";
+        window.makesVideo = true; // For phones
         if (!mHost.open(window))
         {
             engine::setLogListener(nullptr);

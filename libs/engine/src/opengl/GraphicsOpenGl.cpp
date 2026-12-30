@@ -208,6 +208,34 @@ namespace engine::graphics
     {
     }
 
+    void setVideoWanted(bool)
+    {
+    }
+
+    bool hasVideo()
+    {
+        return false;
+    }
+
+    unsigned int makeVideo(const VideoShape&)
+    {
+        return 0;
+    }
+
+    void freeVideo(unsigned int)
+    {
+    }
+
+    bool addPicture(unsigned int, unsigned int, bool)
+    {
+        return false;
+    }
+
+    bool takePicture(unsigned int, std::vector<std::uint8_t>&, bool&)
+    {
+        return false;
+    }
+
     bool finishReading(unsigned int, void*, std::size_t)
     {
         return false;

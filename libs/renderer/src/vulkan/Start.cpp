@@ -62,6 +62,10 @@ namespace renderer
                                                       VK_EXT_DESCRIPTOR_INDEXING_EXTENSION_NAME,      VK_KHR_SPIRV_1_4_EXTENSION_NAME,
                                                       VK_KHR_SHADER_FLOAT_CONTROLS_EXTENSION_NAME };
 
+        // For making video
+        constexpr std::array<const char*, 4> VIDEO = { VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME, VK_KHR_VIDEO_QUEUE_EXTENSION_NAME, VK_KHR_VIDEO_ENCODE_QUEUE_EXTENSION_NAME,
+                                                       VK_KHR_VIDEO_ENCODE_H264_EXTENSION_NAME };
+
         bool isListed(const std::vector<VkExtensionProperties>& found, const char* pName)
         {
             CORE_ASSERT(pName != nullptr);
@@ -205,6 +209,26 @@ namespace renderer
             return false;
         }
 
+        // One that can make video, beside the one that draws
+        bool findVideoQueue(std::uint32_t& family)
+        {
+            const Device& gpu = device();
+            std::uint32_t count = 0;
+            CORE_ASSERT(gpu.card != VK_NULL_HANDLE);
+            gpu.vk.getPhysicalDeviceQueueFamilyProperties(gpu.card, &count, nullptr);
+            std::vector<VkQueueFamilyProperties> families(count);
+            gpu.vk.getPhysicalDeviceQueueFamilyProperties(gpu.card, &count, families.data());
+            CORE_ASSERT(gpu.queueFamily < count);
+            for (family = 0; family < count; family++)
+            {
+                if ((families[family].queueFlags & VK_QUEUE_VIDEO_ENCODE_BIT_KHR) != 0 && family != gpu.queueFamily)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // Higher is better, and 0 won't do
         int rate(VkPhysicalDevice card)
         {
@@ -296,6 +320,12 @@ namespace renderer
             }
             // Phones and headsets that have them are still far too slow
             gpu.hasRays = !core::IS_ANDROID && std::all_of(RAYS.begin(), RAYS.end(), [&found](const char* pName) { return isListed(found, pName); });
+            gpu.hasVideo = gpu.wantsVideo && std::all_of(VIDEO.begin(), VIDEO.end(), [&found](const char* pName) { return isListed(found, pName); }) &&
+                           findVideoQueue(gpu.videoFamily);
+            if (gpu.hasVideo)
+            {
+                names.insert(names.end(), VIDEO.begin(), VIDEO.end());
+            }
             for (const char* pName : getUpscalerExtensions())
             {
                 if (isListed(found, pName))
@@ -310,12 +340,13 @@ namespace renderer
         {
             Device& gpu = device();
             const float priority = 1.0f;
-            const VkDeviceQueueCreateInfo queue{ VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, nullptr, 0, gpu.queueFamily, 1, &priority };
+            const std::array<VkDeviceQueueCreateInfo, 2> queues = { { { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, nullptr, 0, gpu.queueFamily, 1, &priority },
+                                                                      { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, nullptr, 0, gpu.videoFamily, 1, &priority } } };
             VkDeviceCreateInfo info{};
             info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
             info.pNext = &features;
-            info.queueCreateInfoCount = 1;
-            info.pQueueCreateInfos = &queue;
+            info.queueCreateInfoCount = gpu.hasVideo ? 2 : 1;
+            info.pQueueCreateInfos = queues.data();
             info.enabledExtensionCount = (std::uint32_t)names.size();
             info.ppEnabledExtensionNames = names.data();
             CORE_ASSERT(gpu.device == VK_NULL_HANDLE);
@@ -348,6 +379,13 @@ namespace renderer
             }
             gpu.canKeepDepth = gpu.canKeepDepth && gpu.canDrawBothEyes && findPassFunctions(gpu.vk, gpu.device);
             gpu.hasRays = gpu.hasRays && findRayFunctions(gpu.vk, gpu.device);
+            gpu.hasVideo = gpu.hasVideo && findVideoFunctions(gpu.vk, gpu.instance, gpu.device);
+            if (gpu.hasVideo)
+            {
+                VideoLimits limits;
+                gpu.vk.getDeviceQueue(gpu.device, gpu.videoFamily, 0, &gpu.videoQueue);
+                gpu.hasVideo = readLimits(limits);
+            }
             gpu.extensions.insert(gpu.extensions.end(), names.begin(), names.end());
             gpu.vk.getDeviceQueue(gpu.device, gpu.queueFamily, 0, &gpu.queue);
             CORE_ASSERT(gpu.queue != VK_NULL_HANDLE);

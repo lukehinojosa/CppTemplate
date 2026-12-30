@@ -190,4 +190,27 @@ namespace renderer
                finder.find(vk.getAccelerationStructureDeviceAddressKHR, "vkGetAccelerationStructureDeviceAddressKHR") &&
                finder.find(vk.cmdBuildAccelerationStructuresKHR, "vkCmdBuildAccelerationStructuresKHR");
     }
+
+    bool findVideoFunctions(Functions& vk, VkInstance instance, VkDevice device)
+    {
+        CORE_ASSERT(instance != VK_NULL_HANDLE);
+        CORE_ASSERT(device != VK_NULL_HANDLE);
+        const Finder first{ vk, instance };
+        const Finder finder{ vk, VK_NULL_HANDLE, device };
+        return first.find(vk.getPhysicalDeviceVideoCapabilitiesKHR, "vkGetPhysicalDeviceVideoCapabilitiesKHR") &&
+               first.find(vk.getPhysicalDeviceVideoFormatPropertiesKHR, "vkGetPhysicalDeviceVideoFormatPropertiesKHR") &&
+               finder.find(vk.createVideoSessionKHR, "vkCreateVideoSessionKHR") &&
+               finder.find(vk.destroyVideoSessionKHR, "vkDestroyVideoSessionKHR") &&
+               finder.find(vk.getVideoSessionMemoryRequirementsKHR, "vkGetVideoSessionMemoryRequirementsKHR") &&
+               finder.find(vk.bindVideoSessionMemoryKHR, "vkBindVideoSessionMemoryKHR") &&
+               finder.find(vk.createVideoSessionParametersKHR, "vkCreateVideoSessionParametersKHR") &&
+               finder.find(vk.destroyVideoSessionParametersKHR, "vkDestroyVideoSessionParametersKHR") &&
+               finder.find(vk.getEncodedVideoSessionParametersKHR, "vkGetEncodedVideoSessionParametersKHR") &&
+               finder.find(vk.cmdBeginVideoCodingKHR, "vkCmdBeginVideoCodingKHR") &&
+               finder.find(vk.cmdControlVideoCodingKHR, "vkCmdControlVideoCodingKHR") &&
+               finder.find(vk.cmdEncodeVideoKHR, "vkCmdEncodeVideoKHR") &&
+               finder.find(vk.cmdEndVideoCodingKHR, "vkCmdEndVideoCodingKHR") &&
+               finder.find(vk.cmdBeginQuery, "vkCmdBeginQuery") &&
+               finder.find(vk.cmdEndQuery, "vkCmdEndQuery");
+    }
 }

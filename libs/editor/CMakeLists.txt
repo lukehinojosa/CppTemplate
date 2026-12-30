@@ -119,6 +119,8 @@ add_library(editor_parts STATIC
     src/PhoneWindow.cpp
     src/PictureSqueezer.cpp
     src/PictureTaker.cpp
+    src/SystemVideo.cpp
+    src/VideoMaker.cpp
     src/QrCode.cpp
     src/PackageShelf.cpp
     src/Packages.cpp
@@ -213,6 +215,14 @@ target_include_directories(editor_parts SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/libs/
 target_include_directories(editor_parts SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/libs/vendor/raylib/src/external) # miniaudio, for the microphone
 target_link_libraries(editor_parts PUBLIC engine objects remote music synth editor_connection)
 template_embed_file(editor_parts ${CMAKE_CURRENT_SOURCE_DIR}/page/phone.html phone_page)
+template_embed_shaders(editor_parts ${CMAKE_CURRENT_SOURCE_DIR}/page/shaders)
+# What the system has for making video
+if(WIN32)
+    target_sources(editor_parts PRIVATE src/SystemCoderWindows.cpp)
+    target_link_libraries(editor_parts PRIVATE mfuuid ole32)
+else()
+    target_sources(editor_parts PRIVATE src/SystemCoderNone.cpp)
+endif()
 # Shaders to begin new ones with, as written and as converted
 foreach(shader blank comic mist monitor night_vision waves)
     set(shaders ${CMAKE_CURRENT_SOURCE_DIR}/shaders)

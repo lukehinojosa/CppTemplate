@@ -598,6 +598,78 @@ namespace
     }
 }
 
+namespace
+{
+    constexpr int VIDEO_WIDTH = 640;
+    constexpr int VIDEO_HEIGHT = 360;
+    constexpr int VIDEO_ROW = 640; // Whole blocks of 16
+    constexpr int VIDEO_ROWS = 368;
+
+    // A square that moves over a slope from dark to light, on blue that turns to red
+    std::vector<std::uint8_t> paintPlanes(int frame)
+    {
+        std::vector<std::uint8_t> planes((std::size_t)(VIDEO_ROW * VIDEO_ROWS * 3 / 2));
+        for (int y = 0; y < VIDEO_ROWS; y++)
+        {
+            for (int x = 0; x < VIDEO_ROW; x++)
+            {
+                const bool isSquare = x >= frame * 6 && x < frame * 6 + 80 && y >= 100 && y < 180;
+                planes[(std::size_t)(y * VIDEO_ROW + x)] = (std::uint8_t)(isSquare ? 235 : 40 + x * 100 / VIDEO_ROW);
+                const std::size_t color = (std::size_t)((VIDEO_ROWS + y / 2) * VIDEO_ROW + x);
+                planes[color] = (std::uint8_t)(x % 2 == 0 ? 160 - x / 10 : 96 + x / 10);
+            }
+        }
+        return planes;
+    }
+
+    // Films a few pictures, and writes both the video and what went into it if there's somewhere to
+    void checkVideo(const char* pFile)
+    {
+        constexpr int FRAMES = 60;
+        constexpr int SECOND_WHOLE = 40;
+        const unsigned int video = engine::graphics::makeVideo({ VIDEO_WIDTH, VIDEO_HEIGHT, 60, 6000000 });
+        const unsigned int buffer = engine::graphics::makeSharedBuffer(nullptr, (std::size_t)(VIDEO_ROW * VIDEO_ROWS * 3 / 2));
+        std::vector<std::uint8_t> all;
+        std::vector<std::uint8_t> input;
+        std::array<std::size_t, FRAMES> sizes{};
+        std::array<bool, FRAMES> areWhole{};
+        int added = 0;
+        int taken = 0;
+        check(video != 0, "the card can make video");
+        for (int tries = 0; tries < 20000 && taken < FRAMES && video != 0; tries++)
+        {
+            std::vector<std::uint8_t> bytes;
+            bool isWhole = false;
+            const std::vector<std::uint8_t> planes = paintPlanes(added);
+            engine::graphics::updateSharedBuffer(buffer, planes.data(), 0, planes.size());
+            if (added < FRAMES && engine::graphics::addPicture(video, buffer, added == SECOND_WHOLE))
+            {
+                input.insert(input.end(), planes.begin(), planes.end());
+                added++;
+            }
+            if (engine::graphics::takePicture(video, bytes, isWhole))
+            {
+                all.insert(all.end(), bytes.begin(), bytes.end());
+                sizes[(std::size_t)taken] = bytes.size();
+                areWhole[(std::size_t)taken] = isWhole;
+                taken++;
+            }
+        }
+        const std::array<std::uint8_t, 5> start = { 0, 0, 0, 1, 0x67 };
+        check(taken == FRAMES && std::none_of(sizes.begin(), sizes.end(), [](std::size_t size) { return size == 0; }), "every picture came out: " + std::to_string(taken));
+        check(areWhole[0] && areWhole[SECOND_WHOLE] && std::count(areWhole.begin(), areWhole.end(), true) == 2, "only the first and the one asked for are whole");
+        check(all.size() > start.size() && std::equal(start.begin(), start.end(), all.begin()), "it begins with what players need to know");
+        check(sizes[0] > sizes[20], "the others only say what changed: " + std::to_string(sizes[0]) + " and " + std::to_string(sizes[20]));
+        if (pFile != nullptr)
+        {
+            const std::string file = pFile;
+            check(engine::writeText(file + ".h264", std::string(all.begin(), all.end())) && engine::writeText(file + ".yuv", std::string(input.begin(), input.end())), "it's written");
+        }
+        engine::graphics::freeSharedBuffer(buffer);
+        engine::graphics::freeVideo(video);
+    }
+}
+
 int main(int count, char** ppArguments)
 {
     if (count < 2)
@@ -606,6 +678,7 @@ int main(int count, char** ppArguments)
     }
     const std::string file = ppArguments[1];
     SetConfigFlags(FLAG_WINDOW_HIDDEN);
+    engine::graphics::setVideoWanted(true);
     InitWindow(64, 64, "Card Checks"); // Ends the program where there's no card to draw with
     const bool hasRays = IsWindowReady() && engine::graphics::hasRays();
     if (!IsWindowReady() || (!hasRays && !engine::graphics::hasCompute()))
@@ -616,6 +689,12 @@ int main(int count, char** ppArguments)
     if (!engine::writeText(file, getReport())) // In case it doesn't get to the end
     {
         return 1;
+    }
+    if (count > 2) // Just a film, to look at with something else
+    {
+        checkVideo(ppArguments[2]);
+        CloseWindow();
+        return engine::writeText(file, getReport()) ? 0 : 1;
     }
     checkSandMap();
     if (engine::graphics::hasCompute())
@@ -629,6 +708,10 @@ int main(int count, char** ppArguments)
     {
         checkRays();
         checkPatches();
+    }
+    if (engine::graphics::hasVideo())
+    {
+        checkVideo(nullptr);
     }
     check(core::getNumFailedAsserts() == 0, "nothing went wrong on the way");
     CloseWindow();

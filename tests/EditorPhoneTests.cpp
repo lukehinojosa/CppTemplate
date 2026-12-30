@@ -16,6 +16,7 @@
 #include "../libs/editor/src/PhoneWindow.h"
 #include "../libs/editor/src/PictureSqueezer.h"
 #include "../libs/editor/src/QrCode.h"
+#include "../libs/editor/src/SystemVideo.h"
 #include "EditorTester.h"
 
 using editor::FarFinger;
@@ -26,6 +27,7 @@ using editor::PhoneNews;
 using editor::PhoneWindow;
 using editor::PictureSqueezer;
 using editor::QrCode;
+using editor::SystemVideo;
 
 namespace
 {
@@ -66,8 +68,20 @@ TEST_CASE("what a phone's page says is understood, and nonsense changes nothing"
     CHECK(news.width == 2532);
     CHECK(editor::hearPhone("m 60 45 80", news));
     CHECK(news.worstDelay == 80);
+    CHECK_FALSE(news.takesVideo);
+    CHECK(editor::hearPhone("v 1", news));
+    CHECK(news.takesVideo);
+    CHECK_FALSE(news.isVideoQuick);
+    CHECK(editor::hearPhone("v 2", news));
+    CHECK(news.isVideoQuick);
+    CHECK(editor::hearPhone("w 4", news));
+    CHECK(news.wholesWanted == 4);
+    CHECK(editor::hearPhone("r 120", news));
+    CHECK(news.screenRate == 120);
+    CHECK(editor::hearPhone("r 1", news)); // As a page nobody looks at would say
+    CHECK(news.screenRate == 30);
 
-    for (const char* pLine : { "", "t", "t ", "x 1", "s", "s one", "s -1", "s 1 2", "z 5", "m 1 2", "t 8 1 2", "t 8 1 2 3x", "t  8", "s 99999999999" })
+    for (const char* pLine : { "", "t", "t ", "x 1", "s", "s one", "s -1", "s 1 2", "z 5", "m 1 2", "v", "w 1 2", "t 8 1 2", "t 8 1 2 3x", "t  8", "s 99999999999" })
     {
         CHECK_FALSE(editor::hearPhone(pLine, news));
     }
@@ -163,6 +177,50 @@ TEST_CASE("the game's picture takes a phone's shape")
     game.setAskedSize(0, 0);
     tester.frame();
     CHECK(game.getArea().width == before);
+}
+
+TEST_CASE("the system makes video of pictures, where it can")
+{
+    constexpr int WIDTH = 322; // Not in whole blocks
+    constexpr int HEIGHT = 178;
+    constexpr int ROW = 336;
+    constexpr int ROWS = 192;
+    constexpr int PICTURES = 20;
+    constexpr int SECOND_WHOLE = 12;
+    if (!SystemVideo::isPossible())
+    {
+        return;
+    }
+    for (const SystemVideo::Maker maker : { SystemVideo::Maker::BEST, SystemVideo::Maker::PROGRAM })
+    {
+        SystemVideo video({ WIDTH, HEIGHT, 60, 4000000 }, maker);
+        int given = 0;
+        int taken = 0;
+        for (int tries = 0; tries < 10000 && taken < PICTURES && !video.hasFailed(); tries++)
+        {
+            if (given < PICTURES && !video.isFull())
+            {
+                SystemVideo::Bytes planes((std::size_t)(ROW * ROWS * 3 / 2), 128);
+                for (int y = 0; y < HEIGHT; y++)
+                {
+                    std::fill_n(planes.begin() + (std::ptrdiff_t)(y * ROW + given * 8), 60, (std::uint8_t)(60 + y));
+                }
+                video.give(planes, given == 0 || given == SECOND_WHOLE);
+                given++;
+            }
+            SystemVideo::Bytes bytes;
+            bool isWhole = false;
+            if (video.take(bytes, isWhole))
+            {
+                CHECK_FALSE(bytes.empty());
+                CHECK(isWhole == (taken == 0 || taken == SECOND_WHOLE));
+                taken++;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        CHECK((taken == PICTURES || video.hasFailed())); // Some editions of Windows have none
+        MESSAGE("made " << taken);
+    }
 }
 
 TEST_CASE("a picture comes out of its strips as it was, the right way up")

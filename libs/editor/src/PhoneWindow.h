@@ -14,6 +14,7 @@
 #include "PictureSqueezer.h"
 #include "PictureTaker.h"
 #include "QrCode.h"
+#include "VideoMaker.h"
 #include "editor/Window.h"
 
 namespace editor
@@ -44,26 +45,37 @@ namespace editor
         Outcome start(net::Reach reach);
         void letGo();
         void followConnection(bool isConnected, const PhoneNews& news);
-        void sendPictures(const Player& player, const PhoneNews& news);
+        void sendPictures(const Player& player, const PhoneNews& news, float dt);
+        // Each says whether it asked for one
+        [[nodiscard]] bool sendStill(const Player& player, bool wantsMore);
+        [[nodiscard]] bool sendVideo(const Player& player, const PhoneNews& news, bool wantsMore);
+        // How the pictures go there now. NONE is as separate ones.
+        VideoMaker::Way findWay(const PhoneNews& news) const;
         void sayWhatsMissing(const Player& player);
         core::Data describe() const;
         void drawStart();
         void drawPlaces();
         void drawConnected();
         void drawPictureChoices();
+        void drawWays();
 
         PhoneLink mLink;
         std::unique_ptr<PictureSqueezer> mpSqueezer; // While it's on, as it has threads
         PictureTaker mTaker;
         TakenPicture mPicture;
+        VideoMaker mVideo;
+        VideoMaker::Way mWay = VideoMaker::Way::NONE; // The one that was used last
+        std::uint32_t mWholesWanted = 0; // What was heeded of that
         QrCode mCode;
         std::vector<net::OwnAddress> mPlaces;
         std::size_t mPlace = 0; // The one that's shown to a camera
         std::uint32_t mFrame = 0; // Of those sent to this phone
+        float mUntilNext = 0.0f; // Seconds, until the phone's screen has use for another
         std::uint32_t mTouchNumber = 0; // The last the game knows of
         int mConnections = 0;
         std::string mSaid; // On the phone, in place of a picture
         std::size_t mDetail = 1; // Of those in the .cpp
+        std::size_t mWayChoice = 0; // As above
         bool mIsFitted = true;
         bool mIsForNetwork = true;
         bool mWasConnected = false;

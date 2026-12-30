@@ -41,6 +41,40 @@ private:
     bool mIsRight = true;
 };
 
+// Puts sound together again from its packets, as Moonlight does
+class SoundReader
+{
+public:
+    SoundReader(std::vector<std::uint8_t> key, std::uint32_t number);
+    ~SoundReader();
+
+    void take(const std::vector<std::uint8_t>& packet);
+    // What's in the packets so far, with a number for each ear by turns. Those that are lost for good are left out.
+    std::vector<float> read();
+    int getMadeUp() const { return mMadeUp; }
+    int getLost() const { return mLost; }
+    bool isRight() const { return mIsRight; }
+
+private:
+    struct Block
+    {
+        std::map<std::size_t, std::vector<std::uint8_t>> pieces;
+        std::map<std::size_t, std::vector<std::uint8_t>> extras;
+    };
+
+    void makeUp(Block& block);
+    std::vector<std::uint8_t> open(const std::vector<std::uint8_t>& secret, std::uint32_t number);
+    void expect(bool isTrue) { mIsRight = mIsRight && isTrue; }
+
+    std::vector<std::uint8_t> mKey;
+    std::uint32_t mNumber = 0;
+    std::map<std::uint32_t, Block> mBlocks; // By the number of the first packet
+    void* mpDecoder = nullptr;
+    int mMadeUp = 0;
+    int mLost = 0;
+    bool mIsRight = true;
+};
+
 // Starts a game at a computer on this one, and is shown it. It has to be paired already.
 class MoonlightViewer
 {
@@ -53,6 +87,9 @@ public:
     // For a moment. Give it time often enough, as nothing arrives otherwise.
     void update();
     std::vector<PictureReader::Picture> takePictures();
+    // Everything that was heard since it started
+    std::vector<float> hear();
+    int countMadeUpSound() const;
     void tell(std::uint16_t kind, const std::vector<std::uint8_t>& body);
     // What the computer said meanwhile, each beginning with which kind it is and how long
     std::vector<std::vector<std::uint8_t>> takeMessages();

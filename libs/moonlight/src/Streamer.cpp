@@ -24,6 +24,7 @@ namespace moonlight
         constexpr int USUAL_KILOBITS = 15000;
         constexpr int MOST_KILOBITS = 500000;
         constexpr int H264 = 0;
+        constexpr int ENCRYPTED_SOUND = 0x20;
 
         constexpr std::uint16_t WHOLE_PLEASE = 0x0302;
         constexpr std::uint16_t LOST_SOME = 0x0301;
@@ -60,6 +61,14 @@ namespace moonlight
             return fits(wish.width) && fits(wish.height) && wish.rate > 0;
         }
 
+        // Which some send as one below nought
+        std::uint32_t readWhole(std::string_view text)
+        {
+            std::int64_t number = 0;
+            const std::from_chars_result result = std::from_chars(text.data(), text.data() + text.size(), number);
+            return result.ec == std::errc() ? (std::uint32_t)number : 0;
+        }
+
         // What's left for the video of what the phone allows for all of it
         int findBits(int kilobits)
         {
@@ -87,14 +96,16 @@ namespace moonlight
         }
     }
 
-    std::string Streamer::read(const Request& request, ByteView certificate, StreamWish& wish, Bytes& key) const
+    std::string Streamer::read(const Request& request, ByteView certificate, StreamWish& wish, SoundPackets::Shape& sound) const
     {
         if (!readMode(request.get("mode"), wish))
         {
             return "The editor can't show games at that size.";
         }
-        key = readHex(request.get("rikey")).value_or(Bytes());
-        if (key.size() != KEY_SIZE)
+        sound.key = readHex(request.get("rikey")).value_or(Bytes());
+        sound.number = readWhole(request.get("rikeyid"));
+        wish.isHeardHere = request.get("localAudioPlayMode") == "1";
+        if (sound.key.size() != KEY_SIZE)
         {
             return "This version of Moonlight is too old for the editor.";
         }
@@ -120,9 +131,9 @@ namespace moonlight
     {
         CORE_ASSERT(caller.isSecure());
         StreamWish wish;
-        Bytes key;
+        SoundPackets::Shape sound;
         const bool isBusy = mStep != Step::NONE && mStep != Step::LEAVING && !isSame(mCertificate, caller.getCertificate());
-        const std::string trouble = isBusy ? "Another phone is playing right now." : read(request, caller.getCertificate(), wish, key);
+        const std::string trouble = isBusy ? "Another phone is playing right now." : read(request, caller.getCertificate(), wish, sound);
         if (!trouble.empty())
         {
             return fail(503, trouble);
@@ -133,11 +144,14 @@ namespace moonlight
         mSecret = writeHex(mIdentity.makeSecret(8));
         const Bytes number = mIdentity.makeSecret(4);
         mControlNumber = (std::uint32_t)(number[0] | number[1] << 8 | number[2] << 16 | (number[3] & 0x7F) << 24) | 1u;
-        if (!mControl.open(mPlace.controlPort, mPlace.reach, { mPhone, mControlNumber, key }) || !mSender.open(mPlace.videoPort, mPlace.soundPort, mPlace.reach, { mPhone, mSecret }))
+        const bool isOpen = mControl.open(mPlace.controlPort, mPlace.reach, { mPhone, mControlNumber, sound.key }) && mSender.open(mPlace.videoPort, mPlace.reach, { mPhone, mSecret }) &&
+                            mSoundSender.open(mPlace.soundPort, mPlace.reach, { mPhone, mSecret });
+        if (!isOpen)
         {
             end();
             return fail(503, "The editor couldn't open its ports for the stream.");
         }
+        mSound = std::move(sound);
         mWish = wish;
         mWish.number = ++mNumber;
         mStep = Step::LAUNCHED;
@@ -217,7 +231,7 @@ namespace moonlight
         }
         if (isFor("=video") || isFor("=audio"))
         {
-            const std::uint16_t port = isFor("=video") ? mSender.getVideoPort() : mSender.getSoundPort();
+            const std::uint16_t port = isFor("=video") ? mSender.getPort() : mSoundSender.getPort();
             return writeReply(message.number, { { "Session", session }, { "Transport", place(port) }, { "X-SS-Ping-Payload", mSecret } });
         }
         return writeRefusal(message.number, "404 Not Found");
@@ -236,6 +250,10 @@ namespace moonlight
         const int most = message.get("x-nv-vqos[0].bw.maximumBitrateKbps", USUAL_KILOBITS);
         mWish.bitsPerSecond = findBits(message.get("x-ml-video.configuredBitrateKbps", most));
         mSender.setShape(shape);
+        const int milliseconds = message.get("x-nv-aqos.packetDuration", mSound.milliseconds);
+        mSound.milliseconds = milliseconds == 10 || milliseconds == 20 ? milliseconds : 5; // Those there are
+        mSound.isEncrypted = (message.get("x-nv-general.featureFlags", ENCRYPTED_SOUND) & ENCRYPTED_SOUND) != 0;
+        mSoundSender.setShape(mSound);
         mStep = Step::AGREED;
         CORE_ASSERT(mWish.bitsPerSecond >= LEAST_BITS);
         CORE_ASSERT(mSender.isOpen());
@@ -326,6 +344,7 @@ namespace moonlight
             mControl.sayGoodbye();
         }
         mSender.close();
+        mSoundSender.close();
         mStep = Step::LEAVING;
         mEnd = Clock::now() + GOODBYE;
         tell();
@@ -335,9 +354,11 @@ namespace moonlight
     void Streamer::end()
     {
         mSender.close();
+        mSoundSender.close();
         mControl.close();
         mStep = Step::NONE;
         mWish = {};
+        mSound = {};
         mPhone.clear();
         tell();
         CORE_ASSERT(!mControl.isOpen());

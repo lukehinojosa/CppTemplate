@@ -7,6 +7,7 @@
 #include <moonlight/Host.h>
 
 #include "MoonlightInput.h"
+#include "MoonlightSound.h"
 #include "VideoMaker.h"
 
 namespace editor
@@ -35,11 +36,13 @@ namespace editor
 
     private:
         void follow(const moonlight::StreamWish& wish, moonlight::Host& host, Editor& editor);
+        void letHear(moonlight::Host& host, Editor& editor);
         const engine::TextureHandle& findPicture(Editor& editor);
         void write(const std::string& words);
 
         VideoMaker mVideo;
         MoonlightInput mInput;
+        MoonlightSound mSound;
         moonlight::StreamWish mWish; // As it was seen last
         engine::Texture mWords; // In place of the game, while there's none
         std::string mWritten; // What's on that
@@ -48,5 +51,6 @@ namespace editor
         float mSecond = 0.0f; // How much of this one has passed
         int mCounted = 0; // Pictures in it
         int mRate = 0; // In the last whole one
+        float mPeak = 0.0f; // How loud its sound got in that
     };
 }

@@ -115,6 +115,7 @@ add_library(engine STATIC
     src/ColorTable.cpp
     src/SurfaceValues.cpp
     src/LiveSound.cpp
+    src/SoundTap.cpp
     src/SongMusic.cpp
     src/Math.cpp
     src/Mesh.cpp

@@ -44,6 +44,8 @@ namespace editor
             setPictureSize(editor, 0, 0);
             editor.getHandedInput().letGo(mInput);
             mInput.setHost(nullptr);
+            mSound.letGo();
+            editor.getPlayer().setHeardElsewhere(false);
         }
         mWish = {};
         CORE_ASSERT(!isOn());
@@ -94,6 +96,7 @@ namespace editor
         follow(*wish, host, editor);
         const Player& player = editor.getPlayer();
         mInput.tell(host, player.isPlaying() && !player.isRemote() ? player.getGame().getFarWishes() : engine::FarWishes());
+        letHear(host, editor);
         if (!mWish.isReady)
         {
             return;
@@ -112,6 +115,7 @@ namespace editor
             mRate = (int)std::lround((float)mCounted / mSecond);
             mCounted = 0;
             mSecond = 0.0f;
+            mPeak = mSound.takePeak();
         }
         const float each = 1.0f / (float)mWish.rate;
         mUntilNext = std::max(mUntilNext - dt, -each);
@@ -122,6 +126,17 @@ namespace editor
         }
         CORE_ASSERT(isOn());
         CORE_ASSERT(mUntilNext >= -each);
+    }
+
+    void MoonlightStream::letHear(moonlight::Host& host, Editor& editor)
+    {
+        Player& player = editor.getPlayer();
+        const bool isPlaying = player.isPlaying() && !player.isRemote();
+        CORE_ASSERT(isOn());
+        mSound.update(host, isPlaying ? player.getGame().getLoudness() : 0.0f);
+        // As the person playing chose in Moonlight whether it's heard here too
+        player.setHeardElsewhere(mWish.isReady && mSound.isOn() && !mWish.isHeardHere);
+        CORE_ASSERT(mWish.number != 0);
     }
 
     const engine::TextureHandle& MoonlightStream::findPicture(Editor& editor)
@@ -182,6 +197,8 @@ namespace editor
         data.set("pictures_sent", (int)mSent);
         data.set("whole_ones_asked_for", (int)mWish.wholesWanted);
         data.set("inputs", (int)mInput.getHeard());
+        data.set("has_sound", mSound.isOn());
+        data.set("loudest", mPeak);
         data.set("heard_there", mInput.describeHeard());
         data.set("laid_out_for_fingers", mInput.isForFingers());
         data.set("controllers", mInput.countPads());

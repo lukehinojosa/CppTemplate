@@ -29,6 +29,9 @@ namespace moonlight
     Bytes encryptBlocks(ByteView key, ByteView plain);
     Bytes decryptBlocks(ByteView key, ByteView secret);
 
+    // Any number of bytes, each block of which depends on those before it. Empty if it couldn't.
+    Bytes encryptChain(ByteView key, ByteView start, ByteView plain);
+
     // With a seal ahead of it that shows whether anyone changed it, once for each number. Empty if it couldn't.
     Bytes seal(ByteView key, ByteView number, ByteView plain);
     // Nothing when it was changed, or that's not the key

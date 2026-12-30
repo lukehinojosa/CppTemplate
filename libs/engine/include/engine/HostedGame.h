@@ -59,6 +59,10 @@ namespace engine
         // For whoever plays from elsewhere, after each frame
         const FarWishes& getFarWishes() const { return mFarWishes; }
         void setMuted(bool isMuted) { mIsMuted = isMuted; }
+        // Whether it's heard elsewhere instead, through a SoundTap
+        void setHeardElsewhere(bool isElsewhere) { mIsElsewhere = isElsewhere; }
+        // How loud it is for whoever hears it there, from 0 to 1. Muting it here doesn't count.
+        float getLoudness() const { return mLoudness; }
 
         // Whether to play in the headset, from the next frame or start on. The picture is then what the eyes see. Without a
         // headset to be found it plays on as before, until this has been turned off and on again.
@@ -122,6 +126,8 @@ namespace engine
         std::optional<Vector2> mFarMouse; // In the picture's pixels, while there's one
         FarWishes mFarWishes;
         bool mIsMuted = false;
+        bool mIsElsewhere = false;
+        float mLoudness = 0.0f;
         bool mIsSilent = false;
         ShownEyes mShownEyes = ShownEyes::LEFT;
         bool mWantsVr = false;

@@ -1,10 +1,14 @@
 #include "MoonlightViewer.h"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
+#include <utility>
 
 #include <asio.hpp>
 #include <enet/enet.h>
+#include <mbedtls/aes.h>
+#include <opus.h>
 
 #include "../libs/moonlight/src/Crypto.h"
 #include "MoonlightStandIn.h"
@@ -203,11 +207,134 @@ std::optional<PictureReader::Picture> PictureReader::finish(std::size_t blocks)
     return picture;
 }
 
+SoundReader::SoundReader(Bytes key, std::uint32_t number) : mKey(std::move(key)), mNumber(number)
+{
+    int error = 0;
+    mpDecoder = opus_decoder_create(48000, 2, &error);
+    expect(error == OPUS_OK);
+}
+
+SoundReader::~SoundReader()
+{
+    opus_decoder_destroy((OpusDecoder*)mpDecoder);
+}
+
+void SoundReader::take(const Bytes& packet)
+{
+    expect(packet.size() > 24 && packet[0] == 0x80 && (packet[1] == 97 || packet[1] == 127));
+    if (!mIsRight)
+    {
+        return;
+    }
+    const auto read = [&packet](std::size_t at) { return (std::uint32_t)(packet[at] << 8 | packet[at + 1]); };
+    const std::uint32_t number = read(2);
+    if (packet[1] == 97)
+    {
+        expect((read(4) << 16 | read(6)) == number * 5);
+        mBlocks[number / 4 * 4].pieces[number % 4] = Bytes(packet.begin() + 12, packet.end());
+        return;
+    }
+    const std::uint32_t first = read(14);
+    expect(packet[12] < 2 && packet[13] == 97 && first % 4 == 0 && (read(16) << 16 | read(18)) == first * 5);
+    mBlocks[first].extras[packet[12]] = Bytes(packet.begin() + 24, packet.end());
+}
+
+void SoundReader::makeUp(Block& block)
+{
+    constexpr std::array<std::array<std::uint8_t, 4>, 2> SHARES = { { { 0x77, 0x40, 0x38, 0x0E }, { 0xC7, 0xA7, 0x0D, 0x6C } } };
+    std::vector<std::size_t> missing;
+    for (std::size_t i = 0; i < 4; i++)
+    {
+        block.pieces.contains(i) ? void() : missing.push_back(i);
+    }
+    if (missing.empty() || missing.size() > block.extras.size())
+    {
+        return;
+    }
+    std::vector<Bytes> sums;
+    std::vector<std::size_t> rows;
+    for (const auto& [row, extra] : block.extras)
+    {
+        Bytes sum = extra;
+        for (const auto& [place, piece] : block.pieces)
+        {
+            addTimes(sum, piece, SHARES[row][place]);
+        }
+        sums.push_back(sum);
+        rows.push_back(row);
+    }
+    const std::uint8_t a = SHARES[rows[0]][missing[0]];
+    Bytes result(sums[0].size());
+    if (missing.size() == 1)
+    {
+        addTimes(result, sums[0], invert(a));
+        block.pieces[missing[0]] = result;
+    }
+    else
+    {
+        const std::uint8_t b = SHARES[rows[0]][missing[1]];
+        const std::uint8_t c = SHARES[rows[1]][missing[0]];
+        const std::uint8_t d = SHARES[rows[1]][missing[1]];
+        const std::uint8_t scale = invert((std::uint8_t)(multiply(a, d) ^ multiply(b, c)));
+        Bytes other(result.size());
+        addTimes(result, sums[0], multiply(d, scale));
+        addTimes(result, sums[1], multiply(b, scale));
+        addTimes(other, sums[0], multiply(c, scale));
+        addTimes(other, sums[1], multiply(a, scale));
+        block.pieces[missing[0]] = result;
+        block.pieces[missing[1]] = other;
+    }
+    mMadeUp += (int)missing.size();
+}
+
+Bytes SoundReader::open(const Bytes& secret, std::uint32_t number)
+{
+    std::array<std::uint8_t, 16> start{};
+    const std::uint32_t first = mNumber + number;
+    for (std::size_t i = 0; i < 4; i++)
+    {
+        start[i] = (std::uint8_t)(first >> (24 - 8 * i));
+    }
+    Bytes plain(secret.size());
+    mbedtls_aes_context context;
+    mbedtls_aes_init(&context);
+    mbedtls_aes_setkey_dec(&context, mKey.data(), 128);
+    expect(mbedtls_aes_crypt_cbc(&context, MBEDTLS_AES_DECRYPT, secret.size(), start.data(), secret.data(), plain.data()) == 0);
+    mbedtls_aes_free(&context);
+    expect(plain.back() >= 1 && plain.back() <= 16);
+    plain.resize(plain.size() - std::min<std::size_t>(plain.back(), 16));
+    return plain;
+}
+
+std::vector<float> SoundReader::read()
+{
+    std::vector<float> sound;
+    for (auto& [first, block] : mBlocks)
+    {
+        makeUp(block);
+        mLost += 4 - (int)block.pieces.size();
+        for (const auto& [place, piece] : block.pieces)
+        {
+            const Bytes plain = open(piece, first + (std::uint32_t)place);
+            std::array<float, 480> room{};
+            const int frames = opus_decode_float((OpusDecoder*)mpDecoder, plain.data(), (opus_int32)plain.size(), room.data(), 240, 0);
+            expect(frames == 240);
+            sound.insert(sound.end(), room.begin(), room.end());
+        }
+    }
+    mBlocks.clear();
+    return sound;
+}
+
 struct MoonlightViewer::Impl
 {
     asio::io_context context;
     udp::socket video{ context };
+    udp::socket sound{ context };
     udp::endpoint computer;
+    udp::endpoint soundComputer;
+    std::unique_ptr<SoundReader> pSoundReader;
+    int soundReceived = 0;
     std::string secret;
     Bytes key;
     ENetHost* pHost = nullptr;
@@ -233,6 +360,23 @@ struct MoonlightViewer::Impl
         isConnected = false;
         asio::error_code error;
         video.close(error);
+        sound.close(error);
+    }
+
+    void listen()
+    {
+        asio::error_code error;
+        sound.send_to(asio::buffer(secret + "0001"), soundComputer, 0, error);
+        Bytes packet(4096);
+        udp::endpoint from;
+        for (std::size_t size = sound.receive_from(asio::buffer(packet), from, 0, error); !error; size = sound.receive_from(asio::buffer(packet), from, 0, error))
+        {
+            soundReceived++;
+            if (lossEvery == 0 || soundReceived % lossEvery != 0)
+            {
+                pSoundReader->take(Bytes(packet.begin(), packet.begin() + (std::ptrdiff_t)size));
+            }
+        }
     }
 
     void hear(const Bytes& packet)
@@ -261,7 +405,7 @@ std::string MoonlightViewer::start(std::uint16_t port, const std::string& game, 
     impl.key = Bytes{ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
     impl.reader = {};
     impl.isEnded = false;
-    const std::string answer = askAsPhone((std::uint16_t)(port - 5), "/" + command + "?appid=" + game + "&mode=" + mode + "&rikey=" + moonlight::writeHex(impl.key) + "&rikeyid=1");
+    const std::string answer = askAsPhone((std::uint16_t)(port - 5), "/" + command + "?appid=" + game + "&mode=" + mode + "&rikey=" + moonlight::writeHex(impl.key) + "&rikeyid=-5");
     const std::string url = findBetween(answer, "<sessionUrl0>", "<");
     if (url.empty())
     {
@@ -275,7 +419,7 @@ std::string MoonlightViewer::start(std::uint16_t port, const std::string& game, 
     };
     say("OPTIONS " + url, "");
     impl.isRight = say("DESCRIBE " + url, "").find("surround-params=21101") != std::string::npos;
-    say("SETUP streamid=audio/0/0", "");
+    const std::string sound = say("SETUP streamid=audio/0/0", "");
     const std::string video = say("SETUP streamid=video/0/0", "");
     const std::string control = say("SETUP streamid=control/13/0", "");
     const std::string agreed = say("ANNOUNCE streamid=control/13/0", "v=0\r\na=x-nv-video[0].packetSize:1024 \r\na=x-nv-vqos[0].bitStreamFormat:0 \r\na=x-ml-video.configuredBitrateKbps:10000 \r\n");
@@ -290,6 +434,11 @@ std::string MoonlightViewer::start(std::uint16_t port, const std::string& game, 
     impl.video.set_option(asio::socket_base::receive_buffer_size(4 * 1024 * 1024));
     impl.video.bind({ asio::ip::address_v4::loopback(), 0 });
     impl.video.non_blocking(true);
+    impl.soundComputer = { asio::ip::address_v4::loopback(), (std::uint16_t)std::stoi(findBetween(sound, "server_port=", "\r")) };
+    impl.sound.open(udp::v4());
+    impl.sound.bind({ asio::ip::address_v4::loopback(), 0 });
+    impl.sound.non_blocking(true);
+    impl.pSoundReader = std::make_unique<SoundReader>(impl.key, (std::uint32_t)-5);
     ENetAddress address{};
     enet_address_set_host(&address, "127.0.0.1");
     enet_address_set_port(&address, (enet_uint16)std::stoi(findBetween(control, "server_port=", "\r")));
@@ -316,6 +465,7 @@ void MoonlightViewer::update()
     {
         return;
     }
+    impl.listen();
     impl.video.send_to(asio::buffer(impl.secret + "0001"), impl.computer, 0, error);
     Bytes packet(4096);
     udp::endpoint from;
@@ -337,6 +487,16 @@ void MoonlightViewer::update()
 std::vector<PictureReader::Picture> MoonlightViewer::takePictures()
 {
     return std::exchange(mpImpl->pictures, {});
+}
+
+std::vector<float> MoonlightViewer::hear()
+{
+    return mpImpl->pSoundReader->read();
+}
+
+int MoonlightViewer::countMadeUpSound() const
+{
+    return mpImpl->pSoundReader->getMadeUp();
 }
 
 std::vector<Bytes> MoonlightViewer::takeMessages()
@@ -375,7 +535,7 @@ bool MoonlightViewer::isConnected() const
 
 bool MoonlightViewer::isRight() const
 {
-    return mpImpl->isRight && mpImpl->reader.isRight();
+    return mpImpl->isRight && mpImpl->reader.isRight() && (mpImpl->pSoundReader == nullptr || mpImpl->pSoundReader->isRight());
 }
 
 bool MoonlightViewer::isEnded() const

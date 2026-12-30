@@ -65,6 +65,19 @@ if(hasEditor)
     )
     target_compile_options(enet PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/w,-w>)
     template_add_license("ENet" ${enet_SOURCE_DIR}/LICENSE)
+
+    # What sound is sent there as
+    CPMAddPackage(
+        NAME opus
+        VERSION 1.6.1
+        URL https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz
+        URL_HASH SHA256=6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1
+        SYSTEM YES
+        EXCLUDE_FROM_ALL YES
+        OPTIONS "OPUS_BUILD_SHARED_LIBRARY OFF" "OPUS_BUILD_TESTING OFF" "OPUS_BUILD_PROGRAMS OFF" "OPUS_INSTALL_PKG_CONFIG_MODULE OFF" "OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF"
+    )
+    target_compile_options(opus PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/w,-w>)
+    template_add_license("Opus" ${opus_SOURCE_DIR}/COPYING)
 endif()
 
 if(NOT TEMPLATE_NET_RELAY)

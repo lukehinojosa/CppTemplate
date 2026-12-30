@@ -1,17 +1,20 @@
 #include <doctest/doctest.h>
 
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <future>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include <engine/SoundTap.h>
 #include <moonlight/Host.h>
 
 #include "../libs/editor/src/MoonlightInput.h"
 #include "../libs/moonlight/src/Crypto.h"
 #include "../libs/moonlight/src/ErrorCorrection.h"
+#include "../libs/moonlight/src/SoundPackets.h"
 #include "../libs/moonlight/src/StreamMessage.h"
 #include "../libs/moonlight/src/VideoPackets.h"
 #include "MoonlightStandIn.h"
@@ -95,6 +98,106 @@ TEST_CASE("a picture comes out of its packets as it was, also when some are lost
     CHECK(reader.isRight());
     CHECK_FALSE(packets.pack(makePicture(1000000, 1), true));
     CHECK(packets.getCount() == 0);
+}
+
+TEST_CASE("sound comes out of its packets as it was, also when two of each six are lost")
+{
+    const Bytes key = moonlight::hash({ makePicture(20, 3) });
+    const Bytes half(key.begin(), key.begin() + 16);
+    moonlight::SoundPackets packets;
+    packets.start({ .key = half, .number = 0xFFFFFFF0 });
+    const Bytes sound = makePicture(80, 1);
+    std::uint32_t number = 0;
+    for (; number < 65536; number++) // Until they're counted from the start again
+    {
+        const std::size_t count = packets.pack(sound).size();
+        if (count != (number % 4 == 3 ? 3 : 1))
+        {
+            FAIL("packet " << number << " came as " << count);
+        }
+    }
+    const std::vector<Bytes> first = packets.pack(sound);
+    CHECK(Bytes(first[0].begin(), first[0].begin() + 12) == Bytes{ 0x80, 97, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+    CHECK(first[0].size() == 12 + 96); // Whole blocks, and one that says how much was added
+    packets.start({ .key = half, .number = 0xFFFFFFF0 });
+    CHECK(packets.pack(sound) == first); // So the phone can go by the number alone
+
+    packets.start({ .key = {}, .number = 0, .milliseconds = 10, .isEncrypted = false });
+    CHECK(packets.pack(sound)[0].size() == 12 + 80);
+    CHECK(packets.pack(sound)[0][7] == 10);
+    CHECK(packets.pack(makePicture(70, 1)).size() == 1);
+    CHECK(packets.pack(sound).size() == 1); // Nothing can make up for some that aren't as large
+    CHECK(packets.pack(sound).size() == 1);
+}
+
+TEST_CASE("a phone hears what's played here, each ear its own")
+{
+    Host host;
+    REQUIRE(host.start({ .name = "Computer", .port = PORT }, makeKeptWithPhone("Mine")));
+    host.setGames({ { 77, "Playground", "" } });
+    MoonlightViewer viewer;
+    REQUIRE(waitFor(viewer, [&host]() { return host.getNews().isReady; }));
+    const std::vector<float> early(960, 0.5f);
+    host.sendSound(early); // Nobody is there yet
+    REQUIRE(viewer.start(host.getPort(), "77", "640x360x60&localAudioPlayMode=1").empty());
+    REQUIRE(waitFor(viewer, [&host]() { return host.getStream().has_value() && host.getStream()->isReady; }));
+    CHECK(host.getStream()->isHeardHere);
+    viewer.setLoss(4); // One in four, which is at most two of six
+    for (int i = 0; i < 20; i++)
+    {
+        viewer.update();
+    }
+    constexpr int PIECE = 441; // Frames, which isn't how many go in a packet
+    constexpr int PIECES = 100;
+    double phase = 0.0;
+    for (int i = 0; i < PIECES; i++)
+    {
+        std::vector<float> piece;
+        for (int j = 0; j < PIECE; j++)
+        {
+            phase += 440.0 * 6.283185307 / 48000.0;
+            piece.push_back((float)std::sin(phase) * 0.5f);
+            piece.push_back(0.0f);
+        }
+        host.sendSound(piece);
+        viewer.update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    for (int i = 0; i < 40; i++)
+    {
+        viewer.update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    const std::vector<float> heard = viewer.hear();
+    CHECK(viewer.isRight());
+    CHECK(viewer.countMadeUpSound() > 20);
+    REQUIRE(heard.size() > (std::size_t)(PIECE * (PIECES - 5) * 2));
+    double left = 0.0;
+    double right = 0.0;
+    int crossings = 0;
+    const std::size_t from = 9600;
+    const std::size_t to = heard.size() - 9600;
+    for (std::size_t i = from; i < to; i += 2)
+    {
+        left += (double)heard[i] * heard[i];
+        right += (double)heard[i + 1] * heard[i + 1];
+        crossings += heard[i] < 0.0f && heard[i + 2] >= 0.0f ? 1 : 0;
+    }
+    const double seconds = (double)(to - from) / 2.0 / 48000.0;
+    CHECK(std::sqrt(left / (seconds * 48000.0)) == doctest::Approx(0.3536).epsilon(0.03));
+    CHECK(std::sqrt(right / (seconds * 48000.0)) < 0.01);
+    CHECK((double)crossings / seconds == doctest::Approx(440.0).epsilon(0.02));
+    viewer.leave();
+    host.stop();
+}
+
+TEST_CASE("nothing can be heard without speakers")
+{
+    engine::SoundTap tap; // Tests never open any
+    CHECK_FALSE(tap.start([](std::span<const float>) {}));
+    CHECK_FALSE(tap.isOn());
+    CHECK(engine::SoundTap::findRate() == 0);
+    tap.stop();
 }
 
 TEST_CASE("what Moonlight says about a stream is read, and nonsense isn't")

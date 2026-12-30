@@ -57,6 +57,9 @@ namespace moonlight
 
         constexpr std::array<std::uint8_t, 256> INVERSES = makeInverses();
 
+        // What each piece of sound counts for in each of the extra ones, as Wolf has it from what Moonlight expects
+        constexpr std::array<std::array<std::uint8_t, SOUND_PIECES>, SOUND_EXTRAS> SOUND_SHARES = { { { 0x77, 0x40, 0x38, 0x0E }, { 0xC7, 0xA7, 0x0D, 0x6C } } };
+
         void add(Words& to, const Words& what)
         {
             CORE_ASSERT(to.size() == what.size());
@@ -101,5 +104,21 @@ namespace moonlight
         {
             std::memcpy(extras.data() + j * pieceSize, sums[j].data(), pieceSize);
         }
+    }
+
+    Bytes makeSoundExtras(ByteView pieces)
+    {
+        const std::size_t size = pieces.size() / SOUND_PIECES;
+        Bytes extras(size * SOUND_EXTRAS);
+        CORE_ASSERT(size > 0);
+        CORE_ASSERT(pieces.size() % SOUND_PIECES == 0);
+        for (std::size_t i = 0; i < SOUND_EXTRAS; i++)
+        {
+            for (std::size_t j = 0; j < size * SOUND_PIECES; j++)
+            {
+                extras[i * size + j % size] ^= multiply(pieces[j], SOUND_SHARES[i][j / size]);
+            }
+        }
+        return extras;
     }
 }

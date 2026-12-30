@@ -10,6 +10,7 @@
 
 #include "HostParts.h"
 #include "InputMessages.h"
+#include "SoundSender.h"
 #include "Streamer.h"
 #include "core/Assert.h"
 
@@ -42,6 +43,7 @@ namespace moonlight
         std::uint16_t port = 0;
         Shared shared;
         VideoSender sender;
+        SoundSender soundSender;
 
         void run();
         void serve(Streamer& streamer, std::list<Caller>& callers);
@@ -133,6 +135,11 @@ namespace moonlight
     {
         CORE_ASSERT(!picture.empty());
         mpImpl->sender.give(std::move(picture), isWhole);
+    }
+
+    void Host::sendSound(std::span<const float> sound)
+    {
+        mpImpl->soundSender.give(sound);
     }
 
     void Host::endStream()
@@ -259,7 +266,7 @@ namespace moonlight
         std::list<Caller> talkers;
         asio::error_code error;
         const auto place = [this](int from) { return (std::uint16_t)(port + from); };
-        Streamer streamer(identity, shared, sender, { settings.reach, talk.local_endpoint(error).port(), place(VIDEO_PORT), place(CONTROL_PORT), place(SOUND_PORT) });
+        Streamer streamer(identity, shared, sender, soundSender, { settings.reach, talk.local_endpoint(error).port(), place(VIDEO_PORT), place(CONTROL_PORT), place(SOUND_PORT) });
         Answerer answerer(identity, shared, streamer, { settings.name, port, place(SECURE_PORT) });
         Presence presence(settings.name, shared.kept.id, port);
         // Bounded: until it's stopped

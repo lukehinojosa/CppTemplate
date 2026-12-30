@@ -61,6 +61,8 @@ namespace editor
         void step(int count = 1);
         [[nodiscard]] bool isStepping() const { return mIsRemote ? mRemote.isBusy() : mStepsDue > 0; }
         void setMuted(bool isMuted);
+        // Whether it's heard elsewhere instead, such as on a phone
+        void setHeardElsewhere(bool isElsewhere) { mGame.setHeardElsewhere(isElsewhere); }
 
         // Whether to play in the headset, for the game that plays here and those after it
         void setVr(bool isInVr);

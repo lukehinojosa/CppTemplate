@@ -126,6 +126,8 @@ namespace engine
         area.height = std::max(1, mPicture.height);
         const bool isInside = enter(area, 0.0);
         CORE_ASSERT(isInside);
+        silence(false); // Or nothing else would be heard afterwards
+        mLoudness = 0.0f;
         mpGame->shutdown();
         lockMouse(false);
         mpGame.reset();
@@ -195,7 +197,8 @@ namespace engine
         {
             graphics::smoothWhenShrunk(mPicture.id); // Or thin things would flicker as they move
         }
-        silence(mIsMuted || flow != GameFlow::RUN);
+        mLoudness = flow == GameFlow::RUN ? mpGame->mAudio.getMasterVolume() : 0.0f;
+        silence(mIsMuted || mIsElsewhere || flow != GameFlow::RUN);
         mSeconds = GetTime() - start;
     }
 

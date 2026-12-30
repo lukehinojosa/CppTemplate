@@ -5,6 +5,7 @@
 
 #include "Caller.h"
 #include "ControlChannel.h"
+#include "SoundSender.h"
 #include "StreamMessage.h"
 #include "VideoSender.h"
 #include "moonlight/Host.h"
@@ -28,7 +29,7 @@ namespace moonlight
             std::uint16_t soundPort;
         };
 
-        Streamer(Identity& identity, Shared& shared, VideoSender& sender, const Place& place) : mIdentity(identity), mShared(shared), mSender(sender), mPlace(place) {}
+        Streamer(Identity& identity, Shared& shared, VideoSender& sender, SoundSender& soundSender, const Place& place) : mIdentity(identity), mShared(shared), mSender(sender), mSoundSender(soundSender), mPlace(place) {}
         ~Streamer();
         Streamer(const Streamer&) = delete;
         Streamer& operator=(const Streamer&) = delete;
@@ -53,7 +54,7 @@ namespace moonlight
         };
 
         // Empty when it makes sense, or what's wrong in words
-        std::string read(const Request& request, ByteView certificate, StreamWish& wish, Bytes& key) const;
+        std::string read(const Request& request, ByteView certificate, StreamWish& wish, SoundPackets::Shape& sound) const;
         std::string answer(const StreamMessage& message);
         std::string setUp(const StreamMessage& message) const;
         std::string agree(const StreamMessage& message);
@@ -66,9 +67,11 @@ namespace moonlight
         Identity& mIdentity;
         Shared& mShared;
         VideoSender& mSender;
+        SoundSender& mSoundSender;
         Place mPlace;
         ControlChannel mControl;
         StreamWish mWish;
+        SoundPackets::Shape mSound; // The key of which is that of the whole stream
         Step mStep = Step::NONE;
         std::string mPhone; // Its address
         Bytes mCertificate; // Its own

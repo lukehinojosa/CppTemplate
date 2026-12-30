@@ -1068,6 +1068,7 @@ controls:
 - `engine::SoundBank` plays them by name, mixed by `sounds.yaml`: volumes, varied pitch, fades between songs, and music that drops under jingles.
 - `playAt()` and `startAt()` play a sound from a place in the 3D world: louder up close and on the side it comes from. `full_within` and `silent_past` in the settings say how far it carries. The ears are wherever the camera or the headset is. `getAudio().getField()` can move, muffle or stop one that's playing.
 - `engine::LiveSound` plays a sound made up on the spot. With `synth::Roar` it makes a rocket engine that follows the throttle, which the sandbox's "Engine roar" box turns on.
+- `engine::SoundTap` hears all that the program plays, to send or save it elsewhere.
 - `engine::LiveSamples` is a sound made up on the spot that plays from a place, with walls and echoes. `getField().start()` takes one. `getField().setCovered()` dulls everything, as a hood or a helmet would.
 
 - `group:` in `sounds.yaml` says which volume a sound goes by: `effects` (the usual), `voices`, `surroundings` or `menus`. Each has a setting of its own, and so does music.
@@ -1300,13 +1301,13 @@ The **Phone** window has the game that plays in the editor on a phone as well, t
 - The game has the phone's shape meanwhile, also when the phone is turned, unless you turn off **Give the game the phone's shape**. Menus are laid out for fingers, and on-screen controls show, as on a phone. This computer's mouse and keys still work.
 - **Picture** goes from Smoothest to Sharpest. The window says how many pictures a second the phone shows and how long a touch takes until it's seen. The game still runs on this computer, so it's for trying things out, not for judging how fast it is on a phone. For that, [build it for one](#android-phones-and-the-quest).
 - **Sent as** is how the pictures get there. H.264 video takes a half to a third as much of the network as separate JPEG pictures, and the graphics card makes it straight from the game's picture, which costs the game next to nothing. That takes our own Vulkan renderer and a card that can, such as NVIDIA's RTX ones; otherwise Windows does it. **Whatever's best** picks video for browsers that can show each picture of it at once. They only do that on pages they trust, such as one on this computer. A phone on Wi-Fi gets separate pictures, as its browser holds video back a little, but choose video there if the network is slow. On a hot RTX 3060 laptop, with a browser on it as well and pictures of 2338x1080, a touch was seen after about 45 ms with quick video, 115 with separate pictures and 145 with the slower kind of video.
-- There's no sound on the phone yet, and turning or shaking it isn't passed on.
+- There's no sound in the browser, and turning or shaking it isn't passed on.
 - Only one phone plays at a time, the one that opened the page last.
 - The address ends in a key that's new each time the editor starts, and nobody gets anything without it. The page isn't encrypted, so use it on networks you trust. Nothing listens until you press Start, and with **Only a browser on this computer** nothing else can reach it.
 
 From the command line it's `engine phone start --network yes`, `phone status`, `phone set_picture sharp`, `phone set_way card`, `phone fit --on no` and `phone stop`.
 
-**With the Moonlight app.** [Moonlight](https://moonlight-stream.org) is a free app for phones, tablets, computers and televisions. It shows the game that plays in the editor, as smooth H.264 video, and you play it from there. Its sound is still to come.
+**With the Moonlight app.** [Moonlight](https://moonlight-stream.org) is a free app for phones, tablets, computers and televisions. It shows the game that plays in the editor, as smooth H.264 video with its sound, and you play it from there.
 
 1. Press **Start** under **With Moonlight** in the Phone window.
 2. Open Moonlight on the same network. The computer is there as "Editor on" and its name. If it isn't, add it with the address in the Phone window, along with the number after the colon if there's one.
@@ -1319,11 +1320,12 @@ From the command line it's `engine phone start --network yes`, `phone status`, `
 - Controllers there shake when the game says so, and tell it how they're turned if they can. A phone can count as one of those, depending on the app. See [controllers](#screen-sizes-phones-and-gamepads).
 - Letters typed on a keyboard there are those of a US one. A phone's own keyboard types any.
 - The size, how many pictures a second and how much of the network it may take are set in Moonlight. The game has that size in the editor too meanwhile, and a phone's browser gets no pictures until it's over.
+- The game is heard there and not on this computer, unless Moonlight's settings say to play its sound on both. Muting the game in the editor doesn't mute it there. This computer needs something to play sound on, even if it's turned down.
 - Video needs the same as above: a graphics card that makes H.264 with our own Vulkan renderer, or Windows. Where there's neither, Moonlight says so.
 - Some of what gets lost on the way is made up for by extra packets. In a trial with one in twelve lost, no picture was missing.
 - Stopping the game in the editor leaves Moonlight connected, so you can press **Play** again. **End** in the Phone window, or leaving in Moonlight, ends it there and lets the game play on here.
 - Only one phone at a time is shown the game. Another one is told so.
-- The video isn't encrypted, so use it on networks you trust.
+- The sound is encrypted, but the video isn't, so use it on networks you trust.
 - It can be on beside Sunshine or Apollo. Those have the usual ports then, so the editor takes others.
 - Only while it's started does it announce itself and listen. Whoever's paired stays so until you press **Forget**.
 - Who's paired is kept in your own folder on this computer (`CppTemplate/editor` in `%APPDATA%` or `~/.local/share`), not in a project. The key there is what phones know this computer by, so don't share it.

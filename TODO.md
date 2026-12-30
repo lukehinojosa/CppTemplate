@@ -6,7 +6,6 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 Phones in the editor, in this order. After that water and land, the first of the batches below.
 
-- [ ] Sound in Moonlight
 - [ ] Over a cable, and how long it takes on a real phone
 
 ## Left for later
@@ -102,6 +101,7 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 - [ ] A phone's page has no sound, doesn't pass on typing, and isn't encrypted, which phones ask for before a page may show video at once or know how they're turned
 - [ ] From Moonlight a pen is a mouse to the game, without how hard it presses, and keys type the letters of a US keyboard
 - [ ] A ready-made behaviour that aims or steers by turning a controller or a phone. Games can ask for it in code.
+- [ ] Sound for Moonlight is only for two ears, not for more speakers around someone, and needs this computer to have something to play sound on
 - [ ] Video for Moonlight isn't encrypted, and is always H.264, at most 4096 pixels wide
 - [ ] Two checks failed once as the editor quit on Linux, in `Thumbnails.cpp` and `GuiWindowsSdl.cpp`, probably because it was still making small pictures
 
@@ -151,6 +151,7 @@ These are built, and pass whatever tests they have, but nobody has used them thi
 - [ ] The World Painter with a drawing tablet
 - [ ] The Phone window's video on a real phone, above all in Safari, and made by an AMD or Intel graphics card
 - [ ] The Moonlight app on a real phone finding the editor by itself. Being paired and showing the game over Wi-Fi work on an iPhone.
+- [ ] Sound in Moonlight on a real phone, and with some of it lost on the way. Moonlight for Windows plays it, and a stand-in had one in four packets lost.
 - [ ] Several fingers from VoidLink, and a pen, controllers that shake and turning the phone from it or Moonlight. A stand-in was tried, a single finger from Moonlight on an iPhone, and keys and the mouse from Moonlight for Windows.
 - [ ] `getMotion()` with a real controller plugged in, such as a DualSense
 - [ ] The Phone window with an iPhone's Personal Hotspot over its cable, with an Android phone, and with the editor on Linux and a real phone

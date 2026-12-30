@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -66,6 +67,7 @@ namespace moonlight
         int bitsPerSecond = 0;
         std::uint32_t wholesWanted = 0; // How often it asked for a picture that can be shown without those before it
         bool isReady = false; // To be sent pictures, which takes a moment
+        bool isHeardHere = false; // Whether this computer is to play its sound as well
     };
 
     std::string getComputerName();
@@ -104,6 +106,11 @@ namespace moonlight
         std::optional<StreamWish> getStream() const;
         // The next picture for it, as H.264 with all of what it needs. The first has to be whole.
         void sendPicture(std::vector<std::uint8_t> picture, bool isWhole);
+        // The next bit of its sound, with a number for the left and one for the right ear by turns. From any thread, as whoever
+        // plays it has it on its own. Nothing happens while there's no phone to hear it.
+        static constexpr int SOUND_RATE = 48000; // Of those a second
+        static constexpr int SOUND_CHANNELS = 2;
+        void sendSound(std::span<const float> sound);
         void endStream();
         // What was done there since the last time
         std::vector<Input> takeInput();

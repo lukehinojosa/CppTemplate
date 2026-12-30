@@ -148,7 +148,7 @@ if(TARGET editor_parts)
         EditorWorkspaceTests.cpp
         SoundMixTests.cpp
     )
-    target_link_libraries(tests PRIVATE editor_parts asio enet mbedtls mbedx509 mbedcrypto)
+    target_link_libraries(tests PRIVATE editor_parts asio enet Opus::opus mbedtls mbedx509 mbedcrypto)
     target_compile_definitions(tests PRIVATE MBEDTLS_SSL_DTLS_SRTP) # As Mbed TLS itself is built with
     target_compile_definitions(tests PRIVATE "TEST_CMAKE=\"${CMAKE_COMMAND}\"" "TEST_CMAKE_FOLDER=\"${PROJECT_SOURCE_DIR}/cmake\"") # A program that's sure to be there
 endif()

@@ -1,5 +1,8 @@
 #include "Crypto.h"
 
+#include <algorithm>
+#include <array>
+
 #include <mbedtls/aes.h>
 #include <mbedtls/gcm.h>
 #include <mbedtls/sha256.h>
@@ -115,6 +118,24 @@ namespace moonlight
     Bytes decryptBlocks(ByteView key, ByteView secret)
     {
         return turnBlocks(key, secret, MBEDTLS_AES_DECRYPT);
+    }
+
+    Bytes encryptChain(ByteView key, ByteView start, ByteView plain)
+    {
+        const std::size_t missing = BLOCK_SIZE - plain.size() % BLOCK_SIZE;
+        Bytes filled(plain.begin(), plain.end());
+        filled.insert(filled.end(), missing, (std::uint8_t)missing);
+        std::array<std::uint8_t, BLOCK_SIZE> chain{};
+        CORE_ASSERT(key.size() == KEY_SIZE);
+        CORE_ASSERT(start.size() == chain.size());
+        std::copy_n(start.begin(), chain.size(), chain.begin());
+        Bytes secret(filled.size());
+        mbedtls_aes_context context;
+        mbedtls_aes_init(&context);
+        const bool isDone = mbedtls_aes_setkey_enc(&context, key.data(), (unsigned int)key.size() * 8) == 0 &&
+                            mbedtls_aes_crypt_cbc(&context, MBEDTLS_AES_ENCRYPT, filled.size(), chain.data(), filled.data(), secret.data()) == 0;
+        mbedtls_aes_free(&context);
+        return isDone ? secret : Bytes();
     }
 
     Bytes seal(ByteView key, ByteView number, ByteView plain)

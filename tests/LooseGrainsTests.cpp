@@ -156,6 +156,26 @@ TEST_CASE("sand thrown at a rock stops at it and runs down it")
     CHECK(std::abs(beach.sum()) < 1.0e-9);
 }
 
+TEST_CASE("grains wedged between others come to rest too, wherever the handful lands")
+{
+    for (const int moved : { 15, 16, 21, 25, 36, 39 }) // These used to leave a few that fell and were pushed back for good
+    {
+        Beach beach;
+        cyclone::BoxCollider table({ 0.5f, 0.1f, 0.5f });
+        table.offset = engine::toCyclone(engine::makeTranslation({ 0.0f, 0.5f, 0.0f }));
+        table.updateInternals();
+        beach.colliders = { &table };
+        beach.grains.drop(beach.sand, { 0.0007f * (float)moved, 0.72f + 0.0003f * (float)moved, 0.0f }, HANDFUL, {});
+        const std::size_t all = beach.grains.getGrains().size();
+        beach.run(6.0f);
+        CAPTURE(moved);
+        CHECK(beach.grains.count(State::FREE) == 0);
+        CHECK(beach.grains.getGrains().size() == all);
+        beach.run(1.0f); // None of them wakes again
+        CHECK(beach.grains.count(State::FREE) == 0);
+    }
+}
+
 TEST_CASE("sand on a table stays there as a heap until the table is gone")
 {
     Beach beach;
@@ -166,7 +186,7 @@ TEST_CASE("sand on a table stays there as a heap until the table is gone")
     beach.grains.drop(beach.sand, { 0.0f, 0.72f, 0.0f }, HANDFUL, {});
     const std::size_t all = beach.grains.getGrains().size();
     CHECK(all > 7000);
-    beach.run(4.0f); // The last ones may only just have stopped rolling after 3
+    beach.run(6.0f); // The last ones may only just have stopped rolling after 4
     MESSAGE("left on it ", beach.grains.getGrains().size(), " of ", all, ", lying ", beach.grains.count(State::LYING), ", as high as ", findHighest(beach.grains) - 0.6f);
     CHECK(beach.grains.getGrains().size() == all);
     CHECK(beach.grains.count(State::FREE) == 0);

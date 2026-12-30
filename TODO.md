@@ -4,7 +4,15 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 ## Next
 
-Water and land, the first of the batches below.
+Phones in the editor, in this order. After that water and land, the first of the batches below.
+
+- [ ] Showing the game on a phone's browser and playing it with fingers, as a window of the editor
+- [ ] Making video of the game on the graphics card
+- [ ] Being found by the Moonlight app, and paired with it by a PIN
+- [ ] Streaming to Moonlight
+- [ ] Touch, pens, controllers with rumble, and turning the phone, from Moonlight
+- [ ] Sound in Moonlight
+- [ ] Over a cable, and how long it takes on a real phone
 
 ## Left for later
 

@@ -186,6 +186,8 @@ namespace engine
         };
         static Cell findCellOf(Vector3 place);
         [[nodiscard]] bool isTaken(Cell cell) const;
+        // Whether something lies in one of the nine cells below
+        [[nodiscard]] bool isOnOthers(Cell cell) const;
         void takeCell(Cell cell);
         void takeCells();
         // Has those that came to rest on others lie down or roll off them
@@ -197,7 +199,11 @@ namespace engine
         [[nodiscard]] static bool touchesConvex(const cyclone::ConvexCollider& convex, Vector3 from, Vector3 to, Touch& touch);
         // Out of what it's in, and held back by rubbing against that, which moves this fast itself. Gives how its speed changed.
         static Vector3 slide(Grain& grain, const Touch& touch, Vector3 moving);
-        static void rest(Grain& grain, float dt);
+        void rest(std::size_t which, float dt);
+        // By how far it got, as what's wedged between others keeps falling and being pushed back
+        [[nodiscard]] bool isStill(std::size_t which, float dt) const;
+        // Lets one that's wedged above a gap down into it
+        void sinkIn(std::size_t which, float dt);
         void settle(LooseSand& sand);
         void pushThings(const LooseSand& sand, float dt) const;
 

@@ -285,14 +285,51 @@ namespace engine
     }
 
     // For what's stuck somewhere, such as between two rocks
-    void LooseGrains::rest(Grain& grain, float dt)
+    void LooseGrains::rest(std::size_t which, float dt)
     {
+        Grain& grain = mGrains[which];
         CORE_ASSERT(grain.state == State::FREE);
-        grain.waited = length(grain.speed) < STILL ? grain.waited + dt : 0.0f;
+        grain.waited = isStill(which, dt) ? grain.waited + dt : 0.0f;
         if (grain.waited > LIES_AFTER)
         {
             grain.state = State::LYING;
             grain.speed = {};
+        }
+    }
+
+    bool LooseGrains::isStill(std::size_t which, float dt) const
+    {
+        CORE_ASSERT(dt > 0.0f);
+        CORE_ASSERT(which < mBefore.size());
+        return distance(mGrains[which].place, mBefore[which]) < STILL * dt;
+    }
+
+    void LooseGrains::sinkIn(std::size_t which, float dt)
+    {
+        constexpr float WEDGED_FOR = 0.2f; // Seconds, which is less than until it would lie there
+        constexpr int DEEPEST = 3; // Cells
+        Grain& grain = mGrains[which];
+        CORE_ASSERT(grain.state == State::FREE);
+        if (!isStill(which, dt))
+        {
+            return;
+        }
+        grain.waited += dt;
+        const Vector3 at = grain.place + mMiddle;
+        Touch touch;
+        const bool isWedged = grain.waited > WEDGED_FOR && std::none_of(mNear.begin(), mNear.end(), [&at, &touch](const Near& near) { return touches(near, at, at - Vector3{ 0.0f, APART * 0.45f, 0.0f }, touch); });
+        const Cell cell = findCellOf(grain.place);
+        for (int down = 0; down < DEEPEST && isWedged && !isTaken({ cell.x, cell.y - down, cell.z }); down++)
+        {
+            const Cell lower = { cell.x, cell.y - down, cell.z };
+            if (isOnOthers(lower))
+            {
+                grain.place.y = down > 0 ? ((float)lower.y + 0.3f) * APART : grain.place.y;
+                grain.state = State::LYING;
+                grain.speed = {};
+                takeCell(lower);
+                return;
+            }
         }
     }
 
@@ -311,6 +348,16 @@ namespace engine
             at = (at + 1) % PLACES;
         }
         return mTakenCount > 0 && mTaken[at] == number;
+    }
+
+    bool LooseGrains::isOnOthers(Cell cell) const
+    {
+        bool isOn = false;
+        for (int i = 0; i < 9 && !isOn; i++)
+        {
+            isOn = isTaken({ cell.x + i % 3 - 1, cell.y - 1, cell.z + i / 3 - 1 });
+        }
+        return isOn;
     }
 
     void LooseGrains::takeCell(Cell cell)
@@ -387,10 +434,11 @@ namespace engine
                 grain.place.y = ((float)cell.y + 0.3f) * APART;
             }
             const bool isOnThing = mTouching[i] == Held::WELL;
-            const bool isOnOthers = isTaken({ cell.x, cell.y - 1, cell.z });
-            if (!isOnThing && !isOnOthers)
+            const bool isOnOne = isTaken({ cell.x, cell.y - 1, cell.z });
+            if (!isOnThing && !isOnOne)
             {
                 grain.speed = isInside ? grain.speed * 0.5f : grain.speed;
+                sinkIn(i, dt);
                 continue;
             }
             grain.waited += dt;
@@ -402,7 +450,7 @@ namespace engine
             }
             if (!isTired && length(grain.speed) > CATCHES + PULL * dt)
             {
-                grain.speed = isOnOthers ? Vector3{ grain.speed.x * 0.6f, 0.0f, grain.speed.z * 0.6f } : grain.speed;
+                grain.speed = isOnOne ? Vector3{ grain.speed.x * 0.6f, 0.0f, grain.speed.z * 0.6f } : grain.speed;
                 continue;
             }
             grain.state = State::LYING;
@@ -418,10 +466,7 @@ namespace engine
         const Cell cell = findCellOf(grain.place);
         CORE_ASSERT(grain.state == State::LYING);
         bool isHeld = grain.place.y < sand.getHeightAt(grain.place.x, grain.place.z) + APART && !sand.isLoose(sand.findPoint(grain.place.x, grain.place.z));
-        for (int i = 0; i < 9 && !isHeld; i++)
-        {
-            isHeld = isTaken({ cell.x + i % 3 - 1, cell.y - 1, cell.z + i / 3 - 1 });
-        }
+        isHeld = isHeld || isOnOthers(cell);
         bool isPushed = false;
         for (std::size_t i = 0; i < mNear.size() && !isPushed; i++)
         {
@@ -447,7 +492,7 @@ namespace engine
             takeShove(which, dt);
             meetThings(which, dt);
             meetSand(which, sand, dt);
-            mGrains[which].state == State::FREE && mTouching[which] == Held::BARELY ? rest(mGrains[which], dt) : void();
+            mGrains[which].state == State::FREE && mTouching[which] == Held::BARELY ? rest(which, dt) : void();
         }
     }
 

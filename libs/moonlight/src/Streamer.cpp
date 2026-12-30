@@ -153,6 +153,7 @@ namespace moonlight
         }
         mSound = std::move(sound);
         mWish = wish;
+        mWish.address = mPhone;
         mWish.number = ++mNumber;
         mStep = Step::LAUNCHED;
         mEnd = Clock::now() + PATIENCE;
@@ -297,6 +298,7 @@ namespace moonlight
             mEnd = Clock::now() + PATIENCE;
         }
         mWish.isReady = isStreaming && mSender.isFound();
+        mWish.delay = mControl.getDelay();
         bool isEndWanted = false;
         std::vector<ControlChannel::Message> toSay;
         {

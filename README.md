@@ -1317,6 +1317,12 @@ From the command line it's `engine phone start --network yes`, `phone status`, `
 - A mouse, a keyboard, fingers, pens and up to four controllers there all play the game, and only the game: nothing done there reaches the editor or the rest of the computer. This computer's own mouse, keys and controllers still work in the Game window.
 - The game is laid out for fingers once one touches the screen, and for a mouse again when that moves. The mouse gets a cursor in the picture, which a pen above the screen moves too.
 - Moonlight on an iPhone turns fingers into a mouse. With its touch mode set to Touchscreen the editor turns that back into a finger, but only one at a time gets through. For several at once, such as to walk and press a button, use the page in the phone's browser, or VoidLink, which passes on every finger, or a controller. If a finger or a mouse is taken for the other, choose which it is in the Phone window, or with `engine moonlight point finger`.
+- While a phone shows the game, the Phone window says which address it came from and how long it takes there and back.
+- An iPhone can be connected with its cable as well, which is steadier than Wi-Fi and works where there's none:
+  1. Turn on Personal Hotspot on the phone and plug it in. Windows needs Apple's driver for it, which comes with iTunes or the Apple Devices app.
+  2. Windows then uses the phone for its internet too, which costs mobile data. `Set-NetIPInterface -InterfaceAlias "Ethernet 2" -InterfaceMetric 500` keeps that on Wi-Fi, in PowerShell as an administrator and with the name the cable has on your computer. Making it a metered connection only has some programs use less.
+  3. Make it a private network in Windows' settings, or the firewall may keep the phone out.
+  4. Press **Start** in the Phone window after that, and add its address that begins with 172.20.10 in Moonlight.
 - Controllers there shake when the game says so, and tell it how they're turned if they can. A phone can count as one of those, depending on the app. See [controllers](#screen-sizes-phones-and-gamepads).
 - Letters typed on a keyboard there are those of a US one. A phone's own keyboard types any.
 - The size, how many pictures a second and how much of the network it may take are set in Moonlight. The game has that size in the editor too meanwhile, and a phone's browser gets no pictures until it's over.

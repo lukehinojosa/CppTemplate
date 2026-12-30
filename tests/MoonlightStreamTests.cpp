@@ -142,6 +142,8 @@ TEST_CASE("a phone hears what's played here, each ear its own")
     REQUIRE(viewer.start(host.getPort(), "77", "640x360x60&localAudioPlayMode=1").empty());
     REQUIRE(waitFor(viewer, [&host]() { return host.getStream().has_value() && host.getStream()->isReady; }));
     CHECK(host.getStream()->isHeardHere);
+    CHECK(host.getStream()->address == "127.0.0.1");
+    CHECK(host.getStream()->delay < 500); // On the same computer
     viewer.setLoss(4); // One in four, which is at most two of six
     for (int i = 0; i < 20; i++)
     {

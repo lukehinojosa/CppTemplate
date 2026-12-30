@@ -29,7 +29,7 @@ namespace editor
         // Whether pictures go there by now
         [[nodiscard]] bool isShown() const { return mWish.isReady; }
         void describe(core::Data& data) const;
-        // Such as "1280x720, 60 a second"
+        // Such as "1280x720, 60 a second, 4 ms there and back"
         std::string describePicture() const;
         MoonlightInput& getInput() { return mInput; }
         const MoonlightInput& getInput() const { return mInput; }

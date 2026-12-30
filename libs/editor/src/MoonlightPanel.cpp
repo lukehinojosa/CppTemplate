@@ -373,8 +373,6 @@ namespace editor
         CORE_ASSERT(!mHost.isOn());
         ImGui::TextWrapped("Moonlight is a free app for phones, tablets, computers and televisions. It finds this computer by itself, is paired with it once, by a PIN, and shows the game that plays here.");
         ImGui::Spacing();
-        ImGui::TextColored(WARNING_COLOR, "Its sound is still to come.");
-        ImGui::Spacing();
         int network = mIsForNetwork ? 1 : 0;
         ImGui::RadioButton("Moonlight on the same network", &network, 1);
         ImGui::SetItemTooltip("%s", "Everyone on its networks sees that it's there, but only who you pair can connect.\nThe system may ask once whether to let the editor be reached.");
@@ -419,7 +417,7 @@ namespace editor
 
     void MoonlightPanel::drawStream(Editor& editor, const moonlight::StreamWish& stream) const
     {
-        ImGui::TextColored(PLAYING_COLOR, ICON_FA_MOBILE_SCREEN " %s shows the game", stream.phone.c_str());
+        ImGui::TextColored(PLAYING_COLOR, ICON_FA_MOBILE_SCREEN " %s shows the game, from %s", stream.phone.c_str(), stream.address.c_str());
         ImGui::TextUnformatted(mStream.isShown() ? mStream.describePicture().c_str() : "Connecting...");
         ImGui::Spacing();
         const Pointing now = mStream.getInput().getPointing();

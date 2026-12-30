@@ -45,6 +45,8 @@ namespace moonlight
         [[nodiscard]] bool isConnected() const;
         // Whether it was connected once, and isn't any more
         [[nodiscard]] bool hasLeft() const;
+        // How many milliseconds something takes to get there and back lately, or nought
+        int getDelay() const;
         std::vector<Message> takeMessages();
         void send(std::uint16_t kind, ByteView body);
         // Lets it leave once it has heard everything

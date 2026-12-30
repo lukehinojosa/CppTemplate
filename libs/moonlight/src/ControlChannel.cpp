@@ -159,6 +159,11 @@ namespace moonlight
         return mpImpl->hasLeft;
     }
 
+    int ControlChannel::getDelay() const
+    {
+        return isConnected() ? (int)mpImpl->pPeer->roundTripTime : 0;
+    }
+
     std::vector<ControlChannel::Message> ControlChannel::takeMessages()
     {
         return std::exchange(mpImpl->messages, {});

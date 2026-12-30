@@ -180,7 +180,7 @@ namespace editor
     std::string MoonlightStream::describePicture() const
     {
         CORE_ASSERT(isOn());
-        return engine::format("%dx%d, %d a second", mWish.width, mWish.height, mRate);
+        return engine::format("%dx%d, %d a second, %d ms there and back", mWish.width, mWish.height, mRate, mWish.delay);
     }
 
     void MoonlightStream::describe(core::Data& data) const
@@ -190,9 +190,11 @@ namespace editor
         {
             return;
         }
+        data.set("from", mWish.address);
         data.set("picture", engine::format("%dx%d", mWish.width, mWish.height));
         data.set("pictures_a_second", mRate);
         data.set("pictures_wanted_a_second", mWish.rate);
+        data.set("milliseconds_there_and_back", mWish.delay);
         data.set("megabits_a_second", (double)mWish.bitsPerSecond / 1000000.0);
         data.set("pictures_sent", (int)mSent);
         data.set("whole_ones_asked_for", (int)mWish.wholesWanted);

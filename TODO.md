@@ -6,7 +6,7 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 Phones in the editor, in this order. After that water and land, the first of the batches below.
 
-- [ ] Over a cable, and how long it takes on a real phone
+- [ ] How long it takes on a real phone from a touch until it's seen, over Wi-Fi and a cable
 
 ## Left for later
 
@@ -154,7 +154,7 @@ These are built, and pass whatever tests they have, but nobody has used them thi
 - [ ] Sound in Moonlight on a real phone, and with some of it lost on the way. Moonlight for Windows plays it, and a stand-in had one in four packets lost.
 - [ ] Several fingers from VoidLink, and a pen, controllers that shake and turning the phone from it or Moonlight. A stand-in was tried, a single finger from Moonlight on an iPhone, and keys and the mouse from Moonlight for Windows.
 - [ ] `getMotion()` with a real controller plugged in, such as a DualSense
-- [ ] The Phone window with an iPhone's Personal Hotspot over its cable, with an Android phone, and with the editor on Linux and a real phone
+- [ ] The Phone window with an Android phone, and with the editor on Linux and a real phone
 
 ## Ideas
 

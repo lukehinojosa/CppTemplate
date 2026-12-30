@@ -61,12 +61,14 @@ namespace moonlight
         std::uint32_t number = 0; // Another one each time
         int game = 0;
         std::string phone; // By name
+        std::string address; // Of that, which tells which network it came over
         int width = 0;
         int height = 0;
         int rate = 60; // Pictures a second
         int bitsPerSecond = 0;
         std::uint32_t wholesWanted = 0; // How often it asked for a picture that can be shown without those before it
         bool isReady = false; // To be sent pictures, which takes a moment
+        int delay = 0; // Milliseconds to the phone and back
         bool isHeardHere = false; // Whether this computer is to play its sound as well
     };
 

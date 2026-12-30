@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <functional>
@@ -56,6 +57,38 @@ namespace
             REQUIRE(identity.make());
         }
         return identity;
+    }
+
+    // As the editor made them at first, with nothing said in it
+    std::string writeOldCertificate(const Identity& identity)
+    {
+        std::array<unsigned char, 4096> text{};
+        mbedtls_entropy_context entropy;
+        mbedtls_ctr_drbg_context random;
+        mbedtls_pk_context key;
+        mbedtls_x509write_cert writer;
+        mbedtls_entropy_init(&entropy);
+        mbedtls_ctr_drbg_init(&random);
+        mbedtls_pk_init(&key);
+        mbedtls_x509write_crt_init(&writer);
+        std::array<unsigned char, 2> number = { 0x41, 0x42 };
+        const std::string& secret = identity.getKey();
+        CHECK(mbedtls_ctr_drbg_seed(&random, mbedtls_entropy_func, &entropy, nullptr, 0) == 0);
+        CHECK(mbedtls_pk_parse_key(&key, (const unsigned char*)secret.c_str(), secret.size() + 1, nullptr, 0, mbedtls_ctr_drbg_random, &random) == 0);
+        mbedtls_x509write_crt_set_version(&writer, MBEDTLS_X509_CRT_VERSION_3);
+        mbedtls_x509write_crt_set_md_alg(&writer, MBEDTLS_MD_SHA256);
+        mbedtls_x509write_crt_set_subject_key(&writer, &key);
+        mbedtls_x509write_crt_set_issuer_key(&writer, &key);
+        CHECK(mbedtls_x509write_crt_set_serial_raw(&writer, number.data(), number.size()) == 0);
+        CHECK(mbedtls_x509write_crt_set_validity(&writer, "20200101000000", "20460101000000") == 0);
+        CHECK(mbedtls_x509write_crt_set_subject_name(&writer, "CN=Old") == 0);
+        CHECK(mbedtls_x509write_crt_set_issuer_name(&writer, "CN=Old") == 0);
+        CHECK(mbedtls_x509write_crt_pem(&writer, text.data(), text.size(), mbedtls_ctr_drbg_random, &random) == 0);
+        mbedtls_x509write_crt_free(&writer);
+        mbedtls_pk_free(&key);
+        mbedtls_ctr_drbg_free(&random);
+        mbedtls_entropy_free(&entropy);
+        return (const char*)text.data();
     }
 
     bool waitFor(const std::function<bool()>& condition)
@@ -173,7 +206,7 @@ namespace
     }
 
     // Encrypted, showing a certificate if there's one. Also gives the one the computer showed.
-    std::string askSecurely(std::uint16_t port, const std::string& target, const Identity* pIdentity, Bytes& shown)
+    std::string askSecurely(std::uint16_t port, const std::string& target, const Identity* pIdentity, Bytes& shown, bool isStrict = false)
     {
         asio::io_context context;
         asio::ip::tcp::socket socket(context);
@@ -194,7 +227,7 @@ namespace
         CHECK(mbedtls_ctr_drbg_seed(&random, mbedtls_entropy_func, &entropy, nullptr, 0) == 0);
         CHECK(mbedtls_ssl_config_defaults(&config, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT) == 0);
         mbedtls_ssl_conf_rng(&config, mbedtls_ctr_drbg_random, &random);
-        mbedtls_ssl_conf_authmode(&config, MBEDTLS_SSL_VERIFY_OPTIONAL);
+        mbedtls_ssl_conf_authmode(&config, isStrict ? MBEDTLS_SSL_VERIFY_REQUIRED : MBEDTLS_SSL_VERIFY_OPTIONAL);
         mbedtls_ssl_conf_max_tls_version(&config, MBEDTLS_SSL_VERSION_TLS1_2);
         if (pIdentity != nullptr)
         {
@@ -203,6 +236,7 @@ namespace
             CHECK(mbedtls_x509_crt_parse(&certificate, (const unsigned char*)own.c_str(), own.size() + 1) == 0);
             CHECK(mbedtls_pk_parse_key(&key, (const unsigned char*)secret.c_str(), secret.size() + 1, nullptr, 0, mbedtls_ctr_drbg_random, &random) == 0);
             CHECK(mbedtls_ssl_conf_own_cert(&config, &certificate, &key) == 0);
+            mbedtls_ssl_conf_ca_chain(&config, &certificate, nullptr);
         }
         CHECK(mbedtls_ssl_setup(&secure, &config) == 0);
         CHECK(mbedtls_ssl_set_hostname(&secure, nullptr) == 0);
@@ -219,6 +253,11 @@ namespace
             {
                 answer.append((const char*)part.data(), (std::size_t)count);
             }
+        }
+        else if (!error) // Leaving at once could lose the reason it gave
+        {
+            std::string rest;
+            asio::read(socket, asio::dynamic_buffer(rest), error);
         }
         mbedtls_pk_free(&key);
         mbedtls_x509_crt_free(&certificate);
@@ -526,6 +565,52 @@ TEST_CASE("a phone finds the computer, pairs with it, and sees its games from th
     CHECK_FALSE(host.forget("Yours"));
     CHECK(host.forget("Mine"));
     CHECK(askSecurely(secure, "/serverinfo", &getPhone(), shown).find("status_code=\"401\"") != std::string::npos);
+}
+
+TEST_CASE("a computer's certificate has no empty list in it, and one that has is made again")
+{
+    Certificate read;
+    REQUIRE(read.read(getComputer().getCertificate()));
+    const Bytes empty = { 0xA3, 0x02, 0x30, 0x00 };
+    const Bytes bytes(read.getBytes().begin(), read.getBytes().end());
+    CHECK(std::search(bytes.begin(), bytes.end(), empty.begin(), empty.end()) == bytes.end());
+
+    const std::string old = writeOldCertificate(getComputer());
+    REQUIRE(read.read(old)); // Whatever a phone shows is still fine
+    const Bytes before(read.getBytes().begin(), read.getBytes().end());
+    CHECK(std::search(before.begin(), before.end(), empty.begin(), empty.end()) != before.end());
+    Host host;
+    REQUIRE(host.start({ .name = "One", .port = PORT }, { "0011223344556677", old, getComputer().getKey(), { { "Mine", getPhone().getCertificate() } } }));
+    REQUIRE(waitFor([&host]() { return host.getNews().isReady; }));
+    const std::optional<Kept> kept = host.takeKept();
+    REQUIRE(kept.has_value());
+    CHECK(kept->certificate != old);
+    CHECK(kept->phones.empty());
+    Identity made;
+    CHECK(made.read(kept->certificate, kept->key));
+}
+
+TEST_CASE("it's said why a phone couldn't connect encrypted, once")
+{
+    Host host;
+    REQUIRE(host.start({ .name = "One", .port = PORT }, { "0011223344556677", getComputer().getCertificate(), getComputer().getKey(), {} }));
+    REQUIRE(waitFor([&host]() { return host.getNews().isReady; }));
+    const std::uint16_t secure = (std::uint16_t)(host.getPort() - 5);
+    Bytes shown;
+    for (int i = 0; i < 2; i++)
+    {
+        CHECK(askSecurely(secure, "/pair", &getPhone(), shown, true).empty()); // As it knows nobody who vouches for the computer
+        CHECK(waitFor([&host]() { return !host.getNews().heard.empty(); }));
+    }
+    std::vector<std::string> troubles = host.takeTroubles();
+    REQUIRE(troubles.size() == 1);
+    INFO(troubles.front());
+    CHECK(troubles.front().starts_with("127.0.0.1 couldn't connect encrypted: it didn't accept this computer (alert"));
+    CHECK_FALSE(askSecurely(secure, "/applist", &getPhone(), shown).empty());
+    troubles = host.takeTroubles();
+    REQUIRE(troubles.size() == 1);
+    CHECK(troubles.front() == "127.0.0.1 asked, encrypted but not paired, for /applist");
+    CHECK(host.getNews().heard.size() == 2);
 }
 
 TEST_CASE("asking to be paired ends when it's refused or the phone leaves")

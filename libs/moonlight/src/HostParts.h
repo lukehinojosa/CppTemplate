@@ -29,8 +29,11 @@ namespace moonlight
         bool isEndWanted = false; // Of that
         std::vector<Input> input; // From there, that nobody has taken yet
         std::vector<ControlChannel::Message> toSay; // To the phone
+        std::vector<std::string> troubles; // Until they're taken
 
         void say(std::uint16_t kind, Bytes body);
+        // Notes what was asked or went wrong. The same again counts once.
+        void note(std::string text, bool isTrouble);
     };
 
     class Streamer;

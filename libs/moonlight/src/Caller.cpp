@@ -1,6 +1,7 @@
 #include "Caller.h"
 
 #include <array>
+#include <cstdio>
 #include <utility>
 
 #include "Keys.h"
@@ -100,9 +101,37 @@ namespace moonlight
             return true;
         }
         CORE_ASSERT(mIsSecure);
+        CORE_ASSERT(mTrouble.empty());
         const int result = mbedtls_ssl_handshake(&mSecure);
         mIsGreeted = result == 0;
-        return mIsGreeted || isWaiting(result);
+        if (mIsGreeted || isWaiting(result))
+        {
+            return true;
+        }
+        explain(result);
+        return false;
+    }
+
+    void Caller::explain(int result)
+    {
+        CORE_ASSERT(result < 0);
+        CORE_ASSERT(!mIsGreeted);
+        std::array<char, 80> text{};
+        if (result == MBEDTLS_ERR_SSL_FATAL_ALERT_MESSAGE)
+        {
+            const int alert = mSecure.MBEDTLS_PRIVATE(in_msg)[1];
+            std::snprintf(text.data(), text.size(), "it didn't accept this computer (alert %d)", alert);
+        }
+        else if (result == MBEDTLS_ERR_SSL_CONN_EOF)
+        {
+            std::snprintf(text.data(), text.size(), "it left in the middle of that");
+        }
+        else
+        {
+            std::snprintf(text.data(), text.size(), "error -0x%04X", (unsigned int)-result);
+        }
+        mTrouble = text.data();
+        CORE_ASSERT(!mTrouble.empty());
     }
 
     bool Caller::readSome(std::span<unsigned char> room, std::size_t& count)

@@ -54,6 +54,8 @@ namespace moonlight
         [[nodiscard]] bool isGone() const { return mIsGone; }
 
         [[nodiscard]] bool isSecure() const { return mIsSecure; }
+        // Why it couldn't be encrypted, or empty
+        const std::string& getTrouble() const { return mTrouble; }
         // The one it proved to be its own, or empty
         ByteView getCertificate() const;
         const std::string& getAddress() const { return mAddress; }
@@ -65,6 +67,7 @@ namespace moonlight
 
         // Whether they're still there. Each does as much as goes without waiting.
         [[nodiscard]] bool greet();
+        void explain(int result);
         [[nodiscard]] bool receive();
         [[nodiscard]] bool send();
         [[nodiscard]] bool readSome(std::span<unsigned char> room, std::size_t& count);
@@ -74,6 +77,7 @@ namespace moonlight
         mbedtls_ssl_context mSecure{};
         std::string mAddress;
         std::string mOwnAddress;
+        std::string mTrouble;
         std::string mReceived;
         std::string mAnswer;
         std::size_t mSent = 0;

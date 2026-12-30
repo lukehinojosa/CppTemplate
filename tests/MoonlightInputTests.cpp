@@ -278,6 +278,7 @@ TEST_CASE("keys from a phone are held, repeated and typed")
 TEST_CASE("a phone's mouse is pressed where it was, and this computer's takes over again")
 {
     MoonlightInput input;
+    input.setPointing(editor::Pointing::MOUSE);
     CHECK_FALSE(step(input).input.mouse.has_value());
     Handed handed = step(input, { moonlight::MousePlace{ 0.2f, 0.3f }, moonlight::MouseButton{ 1, true }, moonlight::MouseButton{ 1, false }, moonlight::MousePlace{ 0.8f, 0.3f } });
     REQUIRE(handed.input.mouse.has_value());
@@ -301,6 +302,63 @@ TEST_CASE("a phone's mouse is pressed where it was, and this computer's takes ov
     CHECK(handed.input.mouse->buttons[0]);
     CHECK(handed.input.mouse->at->x == 0.5f);
     CHECK_FALSE(step(input, { moonlight::PenChange{ .x = 0.0f, .y = 0.0f, .isDown = false, .isGone = true, .hasButton = false } }).input.mouse->buttons[0]);
+}
+
+TEST_CASE("a finger that comes as a mouse is a finger again")
+{
+    using moonlight::MouseButton;
+    using moonlight::MousePlace;
+    MoonlightInput input;
+    Handed handed = step(input, { MousePlace{ 0.2f, 0.3f }, MouseButton{ 1, true } });
+    REQUIRE(handed.fingers.size() == 1);
+    CHECK(handed.isForFingers);
+    CHECK_FALSE(handed.input.mouse.has_value());
+    CHECK(handed.fingers[0].x == 0.2f);
+    const int id = handed.fingers[0].id;
+    handed = step(input, { MousePlace{ 0.2f, 0.1f }, MousePlace{ 0.3f, 0.1f }, MousePlace{ 0.4f, 0.1f }, MousePlace{ 0.5f, 0.1f } });
+    REQUIRE(handed.fingers.size() == 1);
+    CHECK(handed.fingers[0].x == 0.5f);
+    CHECK(handed.fingers[0].id == id);
+    handed = step(input, { MouseButton{ 1, false }, MouseButton{ 3, true } }); // As it stayed for long
+    REQUIRE(handed.fingers.size() == 1);
+    CHECK(handed.fingers[0].id == id);
+    handed = step(input, { MouseButton{ 3, false } });
+    CHECK(handed.fingers.empty());
+    CHECK(handed.isForFingers);
+    handed = step(input, { MousePlace{ 0.9f, 0.9f }, MouseButton{ 1, true }, MouseButton{ 1, false } }); // Too quick for a frame
+    REQUIRE(handed.fingers.size() == 1);
+    CHECK(handed.fingers[0].id != id);
+    CHECK(step(input).fingers.empty());
+    CHECK(input.describeHeard() == "mouse_places 6, buttons 6");
+    CHECK_FALSE(input.isLost());
+}
+
+TEST_CASE("a real mouse stays one, unless someone says otherwise")
+{
+    using moonlight::MouseButton;
+    using moonlight::MousePlace;
+    MoonlightInput input;
+    const std::vector<Input> moves = { MousePlace{ 0.2f, 0.3f }, MousePlace{ 0.3f, 0.3f }, MousePlace{ 0.4f, 0.3f }, MousePlace{ 0.5f, 0.3f } };
+    CHECK(step(input, moves).input.mouse.has_value());
+    Handed handed = step(input, { MousePlace{ 0.6f, 0.3f }, MouseButton{ 1, true } });
+    REQUIRE(handed.input.mouse.has_value());
+    CHECK(handed.input.mouse->buttons[0]);
+    CHECK(handed.fingers.empty());
+    CHECK_FALSE(handed.isForFingers);
+
+    input.setPointing(editor::Pointing::FINGER);
+    handed = step(input, moves);
+    CHECK(handed.isForFingers);
+    CHECK_FALSE(handed.input.mouse.has_value());
+    CHECK(step(input, { MouseButton{ 1, true } }).fingers.size() == 1);
+    input.setPointing(editor::Pointing::MOUSE);
+    handed = step(input, { MousePlace{ 0.6f, 0.3f }, MouseButton{ 1, true } });
+    CHECK(handed.fingers.empty());
+    CHECK(handed.input.mouse.has_value());
+
+    MoonlightInput pushed;
+    CHECK(step(pushed, { moonlight::MouseMove{ 4.0f, 2.0f }, MouseButton{ 1, true } }).input.mouse.has_value());
+    CHECK(pushed.isLost());
 }
 
 TEST_CASE("fingers on a phone are fingers in the game, and each of them a new one")

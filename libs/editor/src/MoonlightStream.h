@@ -30,6 +30,8 @@ namespace editor
         void describe(core::Data& data) const;
         // Such as "1280x720, 60 a second"
         std::string describePicture() const;
+        MoonlightInput& getInput() { return mInput; }
+        const MoonlightInput& getInput() const { return mInput; }
 
     private:
         void follow(const moonlight::StreamWish& wish, moonlight::Host& host, Editor& editor);

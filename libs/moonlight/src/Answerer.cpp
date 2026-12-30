@@ -73,11 +73,16 @@ namespace moonlight
     std::string Answerer::answer(Caller& caller, const Request& request)
     {
         CORE_ASSERT(!request.path.empty());
+        const bool isPaired = caller.isSecure() && isKnown(caller.getCertificate());
+        const bool isStranger = caller.isSecure() && !isPaired;
+        CORE_ASSERT(!isPaired || !isStranger);
+        const std::string_view how = isStranger ? " asked, encrypted but not paired, for " : isPaired ? " asked, encrypted, for " : " asked for ";
+        mShared.note(caller.getAddress() + std::string(how) + request.path.substr(0, 40), isStranger);
         if (!caller.isSecure())
         {
             return answerPlain(caller, request);
         }
-        return isKnown(caller.getCertificate()) ? answerPhone(caller, request) : fail(401, "This phone isn't paired with the editor.");
+        return isPaired ? answerPhone(caller, request) : fail(401, "This phone isn't paired with the editor.");
     }
 
     std::string Answerer::answerPlain(Caller& caller, const Request& request)
@@ -327,6 +332,10 @@ namespace moonlight
 
     void Answerer::letGo(const Caller& caller)
     {
+        if (!caller.getTrouble().empty())
+        {
+            mShared.note(caller.getAddress() + " couldn't connect encrypted: " + caller.getTrouble(), true);
+        }
         if (mpWaiting == &caller)
         {
             mpWaiting = nullptr;

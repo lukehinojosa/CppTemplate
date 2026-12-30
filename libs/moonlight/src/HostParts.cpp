@@ -55,6 +55,27 @@ namespace moonlight
         }
     }
 
+    void Shared::note(std::string text, bool isTrouble)
+    {
+        constexpr std::size_t MOST = 20;
+        CORE_ASSERT(!text.empty());
+        const std::lock_guard<std::mutex> lock(mutex);
+        if (std::find(news.heard.begin(), news.heard.end(), text) != news.heard.end())
+        {
+            return;
+        }
+        if (news.heard.size() >= MOST)
+        {
+            news.heard.erase(news.heard.begin());
+        }
+        if (isTrouble && troubles.size() < MOST)
+        {
+            troubles.push_back(text);
+        }
+        news.heard.push_back(std::move(text));
+        CORE_ASSERT(news.heard.size() <= MOST);
+    }
+
     bool listen(tcp::acceptor& acceptor, std::uint16_t port, net::Reach reach)
     {
         // Windows gives an address of its own to another program that has the same port on all of them

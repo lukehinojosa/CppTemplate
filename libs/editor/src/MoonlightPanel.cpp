@@ -1,5 +1,7 @@
 #include "MoonlightPanel.h"
 
+#include <algorithm>
+#include <array>
 #include <filesystem>
 
 #include <IconsFontAwesome6.h>
@@ -22,6 +24,15 @@ namespace editor
         using moonlight::HostNews;
 
         // The same each time for the same game, as Moonlight keeps its picture by it
+        struct PointingName
+        {
+            Pointing pointing;
+            const char* word;
+            const char* shown;
+        };
+
+        constexpr std::array<PointingName, 3> POINTINGS = { { { Pointing::AUTOMATIC, "automatic", "Automatic" }, { Pointing::FINGER, "finger", "A finger" }, { Pointing::MOUSE, "mouse", "A mouse" } } };
+
         int makeNumber(const std::string& text)
         {
             std::uint32_t number = 2166136261u;
@@ -155,6 +166,16 @@ namespace editor
             keep();
             return core::Data("Forgotten");
         };
+        const auto point = [this](const core::Data& given) -> Outcome
+        {
+            const auto it = std::find_if(POINTINGS.begin(), POINTINGS.end(), [how = given.get("how").getText()](const PointingName& name) { return how == name.word; });
+            if (it == POINTINGS.end())
+            {
+                return Outcome::failure("it's a finger, a mouse, or automatic");
+            }
+            mStream.getInput().setPointing(it->pointing);
+            return core::Data(it->shown);
+        };
         const auto isOn = [this]() { return mHost.isOn(); };
         const auto isAsked = [this]() { return !mHost.getNews().asker.empty(); };
         commands.add({ .name = "moonlight pair",
@@ -164,6 +185,10 @@ namespace editor
                        .canRun = isAsked });
         commands.add({ .name = "moonlight refuse", .help = "Doesn't pair with the phone that asks for it", .run = refuse, .canRun = isAsked });
         commands.add({ .name = "moonlight forget", .help = "Has a phone pair again before it can connect", .run = forget, .arguments = { { "name", "what it's called here" } }, .canRun = isOn });
+        commands.add({ .name = "moonlight point",
+                       .help = "Says what a mouse there is taken for, as most phones turn fingers into one",
+                       .run = point,
+                       .arguments = { { .name = "how", .help = "finger, mouse or automatic", .choices = { "automatic", "finger", "mouse" } } } });
         CORE_ASSERT(commands.find("moonlight pair") != nullptr);
         CORE_ASSERT(commands.find("moonlight forget") != nullptr);
     }
@@ -251,6 +276,10 @@ namespace editor
         mStream.update(mHost, editor, dt);
         offerGames(editor);
         keep();
+        for (const std::string& trouble : mHost.takeTroubles())
+        {
+            engine::logWarning("MOONLIGHT: %s", trouble.c_str());
+        }
         const std::string asker = mHost.getNews().asker;
         if (asker != mAsker)
         {
@@ -297,6 +326,12 @@ namespace editor
         data.set("paired", std::move(phones));
         data.set("asks", news.asker);
         data.set("last_pairing", std::string(describeOutcome(news.outcome)));
+        core::Data heard = core::Data::makeList();
+        for (const std::string& one : news.heard)
+        {
+            heard.add(one);
+        }
+        data.set("heard", std::move(heard));
         mStream.describe(data);
         CORE_ASSERT(data.has("places"));
         CORE_ASSERT(data.has("paired"));
@@ -386,6 +421,26 @@ namespace editor
     {
         ImGui::TextColored(PLAYING_COLOR, ICON_FA_MOBILE_SCREEN " %s shows the game", stream.phone.c_str());
         ImGui::TextUnformatted(mStream.isShown() ? mStream.describePicture().c_str() : "Connecting...");
+        ImGui::Spacing();
+        const Pointing now = mStream.getInput().getPointing();
+        const auto it = std::find_if(POINTINGS.begin(), POINTINGS.end(), [now](const PointingName& name) { return name.pointing == now; });
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
+        if (ImGui::BeginCombo("Pointing there is", it != POINTINGS.end() ? it->shown : ""))
+        {
+            for (const PointingName& name : POINTINGS)
+            {
+                if (ImGui::Selectable(name.shown, name.pointing == now))
+                {
+                    editor.use(std::string("moonlight point ") + name.word);
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SetItemTooltip("Most phones turn a finger into a mouse. This turns it back, so the game shows its controls for fingers.");
+        if (mStream.getInput().isLost())
+        {
+            ImGui::TextWrapped("Fingers only push a mouse around there. For the game's own touch controls, choose Touchscreen as the touch mode in Moonlight's settings.");
+        }
         ImGui::Spacing();
         if (ImGui::Button("End"))
         {

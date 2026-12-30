@@ -22,6 +22,8 @@ namespace editor
         constexpr float QUIET = 0.2f; // Before a controller counts as still
         constexpr float PRESSED = 0.3f; // Of a trigger, to count as a button
         constexpr float RADIANS = 0.017453293f;
+        constexpr int MOST_HOVERS = 2; // Of a finger that comes as a mouse, between presses
+        constexpr std::uint32_t TAP = 0xFFFFFFFF; // The number of that finger, which no real one has
 
         struct KeyPair
         {
@@ -140,7 +142,9 @@ namespace editor
         mWaiting.clear();
         letGo();
         mHeard = 0;
-        mIsForFingers = false;
+        mKinds.fill(0);
+        mIsRealMouse = false;
+        mIsForFingers = mPointing == Pointing::FINGER;
         mHasMouse = false;
         mIsCapital = false;
         mPads = {};
@@ -154,6 +158,7 @@ namespace editor
         mHeard += (std::uint32_t)inputs.size();
         for (moonlight::Input& input : inputs)
         {
+            mKinds[input.index()]++;
             mWaiting.push_back(std::move(input));
         }
     }
@@ -164,6 +169,7 @@ namespace editor
         mLetters.clear();
         mHeldFingers.clear();
         mFingers.hear({});
+        mTap = {};
         mMouse.buttons.fill(false);
         for (HeldPad& pad : mPads)
         {
@@ -213,6 +219,7 @@ namespace editor
         {
             mWaiting.pop_front();
         }
+        endTap();
         if (!moment.isPlaying)
         {
             mKeys.clear();
@@ -329,11 +336,72 @@ namespace editor
     bool MoonlightInput::take(const moonlight::Input& input)
     {
         CORE_ASSERT(!input.valueless_by_exception());
+        const moonlight::MouseButton* pButton = std::get_if<moonlight::MouseButton>(&input);
+        if (pButton == nullptr || !pButton->isDown)
+        {
+            endTap();
+        }
         return std::visit([this]<typename What>(const What& what) { return take(what); }, input);
+    }
+
+    std::string MoonlightInput::describeHeard() const
+    {
+        constexpr std::array<std::string_view, std::variant_size_v<moonlight::Input>> NAMES = { "mouse_moves", "mouse_places", "buttons", "wheel", "keys", "letters", "fingers", "pens", "controllers", "arrivals", "turning", "let_go" };
+        std::string text;
+        for (std::size_t i = 0; i < NAMES.size(); i++)
+        {
+            if (mKinds[i] != 0)
+            {
+                text.append(text.empty() ? "" : ", ").append(NAMES[i]).append(" ").append(std::to_string(mKinds[i]));
+            }
+        }
+        CORE_ASSERT(mHeard == 0 || !text.empty());
+        return text;
+    }
+
+    void MoonlightInput::setPointing(Pointing pointing)
+    {
+        letGo();
+        mPointing = pointing;
+        mIsRealMouse = false;
+        mIsForFingers = pointing == Pointing::FINGER;
+        mHasMouse = false;
+        CORE_ASSERT(!mTap.at.has_value());
+        CORE_ASSERT(mHeldFingers.empty());
+    }
+
+    bool MoonlightInput::isLost() const
+    {
+        const auto count = [this](const moonlight::Input& like) { return mKinds[like.index()]; };
+        return count(moonlight::MouseMove()) > 0 && count(moonlight::MousePlace()) == 0 && count(moonlight::FingerChange()) == 0;
+    }
+
+    bool MoonlightInput::canTap() const
+    {
+        return mPointing == Pointing::FINGER || (mPointing == Pointing::AUTOMATIC && !mIsRealMouse);
+    }
+
+    void MoonlightInput::touch(moonlight::FingerChange::Kind kind)
+    {
+        const engine::Vector2 at = mTap.at.value_or(engine::Vector2{});
+        const bool isTaken = take(moonlight::FingerChange{ .id = TAP, .kind = kind, .x = at.x, .y = at.y });
+        CORE_ASSERT(isTaken);
+        CORE_ASSERT(mTap.at.has_value());
+    }
+
+    void MoonlightInput::endTap()
+    {
+        if (mTap.isLifting)
+        {
+            mTap.isLifting = false;
+            touch(moonlight::FingerChange::Kind::LIFTED);
+        }
+        CORE_ASSERT(!mTap.isLifting);
     }
 
     void MoonlightInput::useMouse()
     {
+        mTap = {};
         mHasMouse = true;
         mIsForFingers = false;
         mHeldFingers.clear();
@@ -356,6 +424,21 @@ namespace editor
 
     bool MoonlightInput::take(const moonlight::MousePlace& place)
     {
+        if (canTap())
+        {
+            const bool isPressed = mTap.hasLeft || mTap.hasRight;
+            mTap.at = { place.x, place.y };
+            mTap.hovers += isPressed ? 0 : 1;
+            if (isPressed)
+            {
+                touch(moonlight::FingerChange::Kind::HELD);
+            }
+            if (mPointing == Pointing::FINGER || mTap.hovers <= MOST_HOVERS)
+            {
+                return true;
+            }
+            mIsRealMouse = true;
+        }
         if (!mIsHurrying && std::find(mChangedButtons.begin(), mChangedButtons.end(), true) != mChangedButtons.end())
         {
             return false;
@@ -372,6 +455,18 @@ namespace editor
         constexpr std::array<engine::MouseButton, 3> BY_NUMBER = { engine::MouseButton::LEFT, engine::MouseButton::MIDDLE, engine::MouseButton::RIGHT };
         if (button.number < 1 || button.number > (int)BY_NUMBER.size())
         {
+            return true;
+        }
+        if (canTap() && mTap.at.has_value() && BY_NUMBER[(std::size_t)button.number - 1] != engine::MouseButton::MIDDLE)
+        {
+            (button.number == 1 ? mTap.hasLeft : mTap.hasRight) = button.isDown;
+            mTap.hovers = 0;
+            const bool isPressed = mTap.hasLeft || mTap.hasRight;
+            mTap.isLifting = !isPressed;
+            if (isPressed)
+            {
+                touch(moonlight::FingerChange::Kind::HELD);
+            }
             return true;
         }
         const std::size_t place = (std::size_t)BY_NUMBER[(std::size_t)button.number - 1];
@@ -391,7 +486,10 @@ namespace editor
 
     bool MoonlightInput::take(const moonlight::MouseWheel& wheel)
     {
-        useMouse();
+        if (!mTap.at.has_value())
+        {
+            useMouse();
+        }
         mMouse.wheel += { wheel.across, wheel.up };
         CORE_ASSERT(std::isfinite(mMouse.wheel.y));
         return true;

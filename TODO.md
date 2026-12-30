@@ -150,8 +150,8 @@ These are built, and pass whatever tests they have, but nobody has used them thi
 - [ ] Holding Shift with the World Painter by hand. Tests do so, but a program can't hold it for the mouse.
 - [ ] The World Painter with a drawing tablet
 - [ ] The Phone window's video on a real phone, above all in Safari, and made by an AMD or Intel graphics card
-- [ ] The Moonlight app on a real phone finding the editor by itself, being paired with it, and showing the game over Wi-Fi. Only Moonlight for Windows was tried, on the same computer.
-- [ ] Fingers, a pen, controllers that shake, and turning the phone, from the Moonlight app or VoidLink on a real phone. A stand-in was tried, and keys and the mouse from Moonlight for Windows.
+- [ ] The Moonlight app on a real phone finding the editor by itself. Being paired and showing the game over Wi-Fi work on an iPhone.
+- [ ] Several fingers from VoidLink, and a pen, controllers that shake and turning the phone from it or Moonlight. A stand-in was tried, a single finger from Moonlight on an iPhone, and keys and the mouse from Moonlight for Windows.
 - [ ] `getMotion()` with a real controller plugged in, such as a DualSense
 - [ ] The Phone window with an iPhone's Personal Hotspot over its cable, with an Android phone, and with the editor on Linux and a real phone
 

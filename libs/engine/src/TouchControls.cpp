@@ -128,7 +128,7 @@ namespace engine
             const float reach = button.radius * REACH;
             touch.addZone(BUTTON_ZONE, { button.centre.x - reach, button.centre.y - reach, reach * 2.0f, reach * 2.0f });
         }
-        if (mStick == Stick::FLOATING)
+        if (mStick == Stick::FLOATING || mStick == Stick::FOLLOWING)
         {
             touch.addZone(STICK_ZONE, { 0.0f, height * 0.2f, width * 0.45f, height * 0.8f });
         }
@@ -177,7 +177,7 @@ namespace engine
         if (pFinger->id != mStickFinger)
         {
             mStickFinger = pFinger->id;
-            mBase = mStick == Stick::FLOATING ? pFinger->start : mRest;
+            mBase = mStick == Stick::FIXED ? mRest : pFinger->start;
         }
 
         Vector2 away = Vector2Subtract(pFinger->position, mBase);
@@ -185,9 +185,8 @@ namespace engine
         if (distance > mStickRadius)
         {
             const Vector2 edge = Vector2Scale(away, mStickRadius / distance);
-            if (mStick == Stick::FLOATING)
+            if (mStick == Stick::FOLLOWING)
             {
-                // Dragging past the rim pulls the stick along, so turning back the other way is quick
                 mBase = Vector2Add(mBase, Vector2Subtract(away, edge));
             }
             away = edge;

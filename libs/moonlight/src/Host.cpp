@@ -163,6 +163,12 @@ namespace moonlight
         }
     }
 
+    std::vector<std::string> Host::takeTroubles()
+    {
+        const std::lock_guard<std::mutex> lock(mpImpl->shared.mutex);
+        return std::exchange(mpImpl->shared.troubles, {});
+    }
+
     HostNews Host::getNews() const
     {
         const std::lock_guard<std::mutex> lock(mpImpl->shared.mutex);

@@ -123,20 +123,34 @@ TEST_CASE("The touch stick appears under the thumb and reaches full tilt")
     step(touch, controls, { { 1, { 210.0f, 350.0f } } });
     CHECK(controls.getStick().x == 0.0f);
 
-    // Well past the rim, the stick follows, so coming back a little already lets go of it
+    // Well past the rim, the stick stays where it is, so only coming back to there lets go of it
     step(touch, controls, { { 1, { 400.0f, 350.0f } } });
     CHECK(controls.getStick().x == doctest::Approx(1.0f));
     CHECK(controls.getStick().y == doctest::Approx(0.0f));
     step(touch, controls, { { 1, { 310.0f, 350.0f } } });
+    CHECK(controls.getStick().x == doctest::Approx(1.0f));
+    step(touch, controls, { { 1, { 205.0f, 350.0f } } });
     CHECK(controls.getStick().x == 0.0f);
 
-    step(touch, controls, { { 1, { 310.0f, 420.0f } } });
+    step(touch, controls, { { 1, { 200.0f, 420.0f } } });
     CHECK(controls.getStick().y > 0.5f);
     step(touch, controls, {});
     CHECK(controls.getStick().y == 0.0f);
 
     // Neither the stick nor a button moves the mouse or the camera
     CHECK_FALSE(touch.pointer().visible);
+}
+
+TEST_CASE("A stick that follows is pulled along, so coming back a little already lets go of it")
+{
+    engine::Touch touch;
+    engine::TouchControls controls(engine::TouchControls::Stick::FOLLOWING);
+    step(touch, controls, {});
+    step(touch, controls, { { 1, { 200.0f, 350.0f } } });
+    step(touch, controls, { { 1, { 400.0f, 350.0f } } });
+    CHECK(controls.getStick().x == doctest::Approx(1.0f));
+    step(touch, controls, { { 1, { 310.0f, 350.0f } } });
+    CHECK(controls.getStick().x == 0.0f);
 }
 
 TEST_CASE("Touch buttons press once, work beside the stick, and pass to the next when slid across")

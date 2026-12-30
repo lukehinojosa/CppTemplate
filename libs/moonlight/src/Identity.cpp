@@ -2,6 +2,7 @@
 
 #include <array>
 
+#include <mbedtls/oid.h>
 #include <mbedtls/rsa.h>
 #include <mbedtls/sha256.h>
 
@@ -40,6 +41,8 @@ namespace moonlight
             isDone = isDone && mbedtls_x509write_crt_set_serial_raw(&writer, serial.data(), serial.size()) == 0;
             isDone = isDone && mbedtls_x509write_crt_set_validity(&writer, FROM, UNTIL) == 0;
             isDone = isDone && mbedtls_x509write_crt_set_subject_name(&writer, NAME) == 0 && mbedtls_x509write_crt_set_issuer_name(&writer, NAME) == 0;
+            // It vouches for nobody else. With nothing said at all it would have an empty list, which Apple's phones may not take.
+            isDone = isDone && mbedtls_x509write_crt_set_basic_constraints(&writer, 0, -1) == 0;
             isDone = isDone && mbedtls_x509write_crt_pem(&writer, text.data(), text.size(), mbedtls_ctr_drbg_random, &random) == 0;
             mbedtls_x509write_crt_free(&writer);
             CORE_ASSERT(isDone);
@@ -125,6 +128,7 @@ namespace moonlight
         {
             return false;
         }
+        CORE_ASSERT(isRightKind(impl.key));
         const std::string certificate = writeCertificate(impl.key, impl.random);
         return CORE_ASSERT(!certificate.empty()) && read(certificate, (const char*)text.data());
     }
@@ -137,6 +141,7 @@ namespace moonlight
         const unsigned char* pKey = (const unsigned char*)key.c_str();
         bool isRight = impl.hasRandom && !key.empty() && impl.certificate.read(certificate);
         isRight = isRight && mbedtls_x509_crt_parse(&impl.own, pCertificate, certificate.size() + 1) == 0;
+        isRight = isRight && mbedtls_x509_crt_has_ext_type(&impl.own, MBEDTLS_X509_EXT_BASIC_CONSTRAINTS) != 0; // Ours didn't at first
         isRight = isRight && mbedtls_pk_parse_key(&impl.key, pKey, key.size() + 1, nullptr, 0, mbedtls_ctr_drbg_random, &impl.random) == 0;
         isRight = isRight && isRightKind(impl.key) && mbedtls_pk_check_pair(&impl.own.pk, &impl.key, mbedtls_ctr_drbg_random, &impl.random) == 0;
         if (!isRight)

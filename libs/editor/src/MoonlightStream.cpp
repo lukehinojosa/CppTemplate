@@ -182,6 +182,8 @@ namespace editor
         data.set("pictures_sent", (int)mSent);
         data.set("whole_ones_asked_for", (int)mWish.wholesWanted);
         data.set("inputs", (int)mInput.getHeard());
+        data.set("heard_there", mInput.describeHeard());
+        data.set("laid_out_for_fingers", mInput.isForFingers());
         data.set("controllers", mInput.countPads());
         CORE_ASSERT(data.has("picture"));
         CORE_ASSERT(mWish.number != 0);

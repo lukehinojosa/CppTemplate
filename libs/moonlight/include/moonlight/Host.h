@@ -51,6 +51,7 @@ namespace moonlight
         std::string asker; // The address of a phone that shows a PIN, or empty
         Outcome outcome = Outcome::NONE;
         std::vector<std::string> phones; // By name
+        std::vector<std::string> heard; // The last few things that were asked, and what went wrong
     };
 
     // What a phone would like to see of a game that it started
@@ -112,6 +113,8 @@ namespace moonlight
         void wantMotion(int pad, bool isWanted);
 
         HostNews getNews() const;
+        // What went wrong with phones since the last time, to show to someone
+        std::vector<std::string> takeTroubles();
         // What to keep, whenever that has changed
         std::optional<Kept> takeKept();
 

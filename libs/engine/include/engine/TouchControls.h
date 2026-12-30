@@ -18,7 +18,8 @@ namespace engine
         enum class Stick
         {
             NONE,
-            FLOATING, // Appears wherever the thumb lands on the left of the screen
+            FLOATING, // Appears wherever the thumb lands on the left of the screen, and stays there until it's lifted
+            FOLLOWING, // The same, but pulled along by a thumb that goes past its rim, so turning back is quick
             FIXED // Stays in its corner, leaving the rest of the screen free
         };
 

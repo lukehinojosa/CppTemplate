@@ -3,6 +3,9 @@
 #include <array>
 #include <cstdint>
 #include <deque>
+#include <optional>
+#include <string>
+#include <variant>
 #include <vector>
 
 #include <moonlight/Host.h>
@@ -15,6 +18,14 @@ namespace editor
     engine::Key findKey(int windowsKey);
     // What a US keyboard types with it, or nought
     int findLetter(engine::Key key, bool isShifted, bool isCapital);
+
+    // Most phones turn fingers into a mouse, before it's sent
+    enum class Pointing
+    {
+        AUTOMATIC, // A finger if it's only ever moved while it's pressed, as no hand does that with a mouse
+        FINGER,
+        MOUSE
+    };
 
     // Plays the game with what's done in Moonlight: the mouse, keys, fingers, pens and controllers there. What went down and up
     // again between two frames is spread over the next ones, so the game sees all of it.
@@ -32,6 +43,15 @@ namespace editor
 
         int countPads() const;
         std::uint32_t getHeard() const { return mHeard; }
+        // Such as "mouse_places 12, buttons 4"
+        std::string describeHeard() const;
+
+        // What a mouse there is taken for
+        void setPointing(Pointing pointing);
+        Pointing getPointing() const { return mPointing; }
+        [[nodiscard]] bool isForFingers() const { return mIsForFingers; }
+        // Whether nothing there says where on the screen it points, so it can't be taken for a finger
+        [[nodiscard]] bool isLost() const;
 
     private:
         static constexpr std::size_t MOST_PADS = engine::InputSystem::MAX_FAR_PADS;
@@ -47,6 +67,16 @@ namespace editor
         {
             std::uint32_t theirs = 0; // Its number there, where it's used again
             FarFinger finger;
+        };
+
+        // A finger that comes as a mouse
+        struct Tap
+        {
+            std::optional<engine::Vector2> at; // Where that is, if it said so
+            int hovers = 0; // How often it moved since it was last pressed
+            bool hasLeft = false;
+            bool hasRight = false; // Which phones press in place of the other when a finger stays
+            bool isLifting = false; // Unless that comes next
         };
 
         struct HeldPad
@@ -77,6 +107,9 @@ namespace editor
         void beginFrame(float dt);
         void letGo();
         void useMouse();
+        [[nodiscard]] bool canTap() const;
+        void touch(moonlight::FingerChange::Kind kind);
+        void endTap();
         [[nodiscard]] bool isHeld(engine::Key key) const;
         void type(engine::Key key, std::uint8_t with);
         void giveKeys(Handed& handed);
@@ -86,12 +119,17 @@ namespace editor
         moonlight::Host* mpHost = nullptr;
         std::deque<moonlight::Input> mWaiting;
         std::uint32_t mHeard = 0;
+        std::array<std::uint32_t, std::variant_size_v<moonlight::Input>> mKinds{}; // How many of each
         bool mIsHurrying = false; // So much waits that nothing can wait for a later frame
 
         bool mIsForFingers = false;
         std::vector<HeldFinger> mHeldFingers;
         FingerKeeper mFingers;
         int mNextFinger = 1;
+
+        Pointing mPointing = Pointing::AUTOMATIC;
+        Tap mTap;
+        bool mIsRealMouse = false;
 
         std::vector<HeldKey> mKeys;
         std::vector<engine::Key> mChangedKeys; // In this frame

@@ -1033,7 +1033,7 @@ On Windows, games run in any headset that works with OpenXR, through Virtual Des
 
 - Lay out menus and text in GUI units, not pixels: multiply by `engine::uiScale()`, as `TouchControls.cpp` does. `ui::Canvas` and Dear ImGui are scaled to match, so they need nothing extra.
 - `engine::touch()` gives taps, drags, pinches and on-screen zones. One finger also acts as the left mouse button, so menus work as they are, and `TouchGui.h` has helpers that make Dear ImGui easier with a finger: roomier widgets and scrolling by dragging.
-- `engine::TouchControls` draws a thumb stick and buttons over the game; `scenes/PlayScene.cpp` shows them once the screen is touched.
+- `engine::TouchControls` draws a thumb stick and buttons over the game; `scenes/PlayScene.cpp` shows them once the screen is touched. The stick appears where the thumb lands and stays there. `Stick::FOLLOWING` has it pulled along by a thumb that goes past its rim, and `Stick::FIXED` keeps it in its corner.
 - `InputSystem` says what's down, which keys and buttons were just pressed (`getPresses()`), which gamepads there are and how their sticks are held. In a game made of objects, [events](#events) tell of the same. A Switch Pro Controller on USB is woken up by `SwitchProController` on Windows.
 - `getInput().getMotion(pad)` says how a controller is being turned and what pulls at it, for aiming or steering with it. `canFeelMotion()` says whether it can. It's off until a game asks, to save its battery, so the first moment says nothing. It works for controllers plugged in here, such as PlayStation's, and for those at a phone that plays with Moonlight.
 - `debug.frame_log` in `game.yaml` makes a desktop build write a log of slow frames and what they spent their time on.
@@ -1314,7 +1314,8 @@ From the command line it's `engine phone start --network yes`, `phone status`, `
 4. Choose the game in Moonlight. The editor starts playing it if it doesn't already.
 
 - A mouse, a keyboard, fingers, pens and up to four controllers there all play the game, and only the game: nothing done there reaches the editor or the rest of the computer. This computer's own mouse, keys and controllers still work in the Game window.
-- The game is laid out for fingers once one touches the screen, and for a mouse again when that moves. Some apps, or settings in them, turn touches into a mouse instead. The mouse gets a cursor in the picture, which a pen above the screen moves too.
+- The game is laid out for fingers once one touches the screen, and for a mouse again when that moves. The mouse gets a cursor in the picture, which a pen above the screen moves too.
+- Moonlight on an iPhone turns fingers into a mouse. With its touch mode set to Touchscreen the editor turns that back into a finger, but only one at a time gets through. For several at once, such as to walk and press a button, use the page in the phone's browser, or VoidLink, which passes on every finger, or a controller. If a finger or a mouse is taken for the other, choose which it is in the Phone window, or with `engine moonlight point finger`.
 - Controllers there shake when the game says so, and tell it how they're turned if they can. A phone can count as one of those, depending on the app. See [controllers](#screen-sizes-phones-and-gamepads).
 - Letters typed on a keyboard there are those of a US one. A phone's own keyboard types any.
 - The size, how many pictures a second and how much of the network it may take are set in Moonlight. The game has that size in the editor too meanwhile, and a phone's browser gets no pictures until it's over.

@@ -66,6 +66,7 @@ namespace editor
         constexpr float LONGEST = 2.6f; // Of its longer side, for each of the shorter
         constexpr int QUIET = 4; // Dots left light around a code, or cameras don't find it
         constexpr const char* PRESS_PLAY = "Press Play in the editor.";
+        constexpr const char* MOONLIGHT_HAS_IT = "The game is shown in Moonlight right now.";
 
         std::size_t findDetail(std::string_view name)
         {
@@ -114,6 +115,7 @@ namespace editor
         }
         mTaker.letGo();
         mVideo.letGo();
+        mMoonlight.close();
     }
 
     void PhoneWindow::onSave(core::Data& data) const
@@ -263,7 +265,7 @@ namespace editor
 
     void PhoneWindow::onUpdate(float dt)
     {
-        mMoonlight.update(getEditor());
+        mMoonlight.update(getEditor(), dt);
         if (mMoonlight.takeAsked()) // As there's a PIN to type now
         {
             mIsMoonlightWanted = true;
@@ -276,13 +278,22 @@ namespace editor
         CORE_ASSERT(mpSqueezer != nullptr);
         const PhoneNews news = mLink.getNews();
         const Player& player = getEditor().getPlayer();
+        if (mMoonlight.isStreaming()) // As the picture has that one's size, and only one can have it
+        {
+            if (mWasConnected)
+            {
+                followConnection(false, news);
+            }
+            say(MOONLIGHT_HAS_IT);
+            return;
+        }
         followConnection(mLink.isConnected(), news);
         if (!mWasConnected)
         {
             return;
         }
         const bool isShown = player.isPlaying() && player.getState() != Player::State::STARTING && !player.isRemote();
-        isShown ? sendPictures(player, news, dt) : sayWhatsMissing(player);
+        isShown ? sendPictures(player, news, dt) : say(!player.isPlaying() ? PRESS_PLAY : player.isRemote() ? "This game draws on its own screen." : "Starting...");
         CORE_ASSERT(mLink.isOn());
     }
 
@@ -349,11 +360,11 @@ namespace editor
         return wantsMore && mTaker.ask(player.getGame(), mTouchNumber);
     }
 
-    void PhoneWindow::sayWhatsMissing(const Player& player)
+    // In place of a picture
+    void PhoneWindow::say(const std::string& words)
     {
-        const std::string words = !player.isPlaying() ? PRESS_PLAY : player.isRemote() ? "This game draws on its own screen." : "Starting...";
         CORE_ASSERT(!words.empty());
-        if (mSaid == words || mpSqueezer->isBusy()) // Its picture would come after them
+        if (mSaid == words || !mLink.isConnected() || mpSqueezer->isBusy()) // Its picture would come after them
         {
             return;
         }

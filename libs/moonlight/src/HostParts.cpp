@@ -1,5 +1,6 @@
 #include "HostParts.h"
 
+#include <algorithm>
 #include <type_traits>
 
 #include <net/OwnAddresses.h>
@@ -30,7 +31,7 @@ namespace moonlight
             {
                 acceptor.bind(tcp::endpoint(address, port), error);
             }
-            CORE_ASSERT(port != 0);
+            CORE_ASSERT(error || acceptor.is_open());
             return !error;
         }
     }
@@ -81,6 +82,18 @@ namespace moonlight
         CORE_ASSERT(!shared.kept.id.empty());
         CORE_ASSERT(identity.isReady());
         return !isStopping;
+    }
+
+    const Phone* findPhone(const std::vector<Phone>& phones, ByteView certificate)
+    {
+        const auto isIt = [certificate](const Phone& phone)
+        {
+            Certificate read;
+            return read.read(phone.certificate) && isSame(read.getBytes(), certificate);
+        };
+        const auto it = std::find_if(phones.begin(), phones.end(), isIt);
+        CORE_ASSERT(!certificate.empty());
+        return it != phones.end() ? &*it : nullptr;
     }
 
     Presence::Presence(std::string name, const std::string& id, std::uint16_t port)

@@ -52,7 +52,7 @@ namespace editor
         [[nodiscard]] bool sendVideo(const Player& player, const PhoneNews& news, bool wantsMore);
         // How the pictures go there now. NONE is as separate ones.
         VideoMaker::Way findWay(const PhoneNews& news) const;
-        void sayWhatsMissing(const Player& player);
+        void say(const std::string& words);
         core::Data describe() const;
         void drawBrowser();
         void drawStart();

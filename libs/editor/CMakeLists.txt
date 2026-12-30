@@ -116,6 +116,7 @@ add_library(editor_parts STATIC
     src/PackagesMine.cpp
     src/PackagesWindow.cpp
     src/MoonlightPanel.cpp
+    src/MoonlightStream.cpp
     src/PhoneLink.cpp
     src/PhoneWindow.cpp
     src/PictureSqueezer.cpp

@@ -14,6 +14,7 @@ namespace moonlight
     constexpr std::size_t KEY_SIZE = 16;
     constexpr std::size_t BLOCK_SIZE = 16;
     constexpr std::size_t SIGNATURE_SIZE = 256;
+    constexpr std::size_t SEAL_SIZE = 16;
 
     std::string writeHex(ByteView bytes);
     // Nothing when there's anything else in it
@@ -27,4 +28,9 @@ namespace moonlight
     // Whole blocks, each by itself, which is how Moonlight has it for pairing. Empty if it couldn't.
     Bytes encryptBlocks(ByteView key, ByteView plain);
     Bytes decryptBlocks(ByteView key, ByteView secret);
+
+    // With a seal ahead of it that shows whether anyone changed it, once for each number. Empty if it couldn't.
+    Bytes seal(ByteView key, ByteView number, ByteView plain);
+    // Nothing when it was changed, or that's not the key
+    std::optional<Bytes> unseal(ByteView key, ByteView number, ByteView sealed);
 }

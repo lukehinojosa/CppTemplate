@@ -111,11 +111,17 @@ namespace editor
             return core::Data("Stopped");
         };
         commands.add({ .name = "moonlight start",
-                       .help = "Lets the Moonlight app find this computer and be paired with it",
+                       .help = "Lets the Moonlight app find this computer, be paired with it, and show the game that plays here",
                        .run = begin,
                        .arguments = { { "network", "yes for the networks this computer is in, or only for Moonlight on this computer unless given", false, Argument::Kind::FLAG } } });
         commands.add({ .name = "moonlight stop", .help = "Isn't there for Moonlight any more. Whoever is paired stays so.", .run = end, .canRun = [this]() { return mHost.isOn(); } });
-        commands.add({ .name = "moonlight status", .help = "Says what this computer is called in Moonlight, where it is, and who is paired or wants to be", .run = [this](const core::Data&) -> Outcome { return describe(); } });
+        commands.add({ .name = "moonlight status", .help = "Says what this computer is called in Moonlight, where it is, who is paired or wants to be, and how the game gets there", .run = [this](const core::Data&) -> Outcome { return describe(); } });
+        const auto endStream = [this](const core::Data&) -> Outcome
+        {
+            mHost.endStream();
+            return core::Data("Ended");
+        };
+        commands.add({ .name = "moonlight end", .help = "Takes the game off the phone that shows it. It plays on here.", .run = endStream, .canRun = [this]() { return mHost.getStream().has_value(); } });
         addPairingCommands(commands);
         CORE_ASSERT(commands.find("moonlight start") != nullptr);
         CORE_ASSERT(!mHost.isOn());
@@ -232,12 +238,17 @@ namespace editor
         CORE_ASSERT(mHost.isOn());
     }
 
-    void MoonlightPanel::update(const Editor& editor)
+    void MoonlightPanel::update(Editor& editor, float dt)
     {
         if (!mHost.isOn())
         {
+            if (mStream.isOn())
+            {
+                mStream.letGo(editor);
+            }
             return;
         }
+        mStream.update(mHost, editor, dt);
         offerGames(editor);
         keep();
         const std::string asker = mHost.getNews().asker;
@@ -286,6 +297,7 @@ namespace editor
         data.set("paired", std::move(phones));
         data.set("asks", news.asker);
         data.set("last_pairing", std::string(describeOutcome(news.outcome)));
+        mStream.describe(data);
         CORE_ASSERT(data.has("places"));
         CORE_ASSERT(data.has("paired"));
         return data;
@@ -309,7 +321,8 @@ namespace editor
         }
         else
         {
-            drawPlaces();
+            const std::optional<moonlight::StreamWish> stream = mHost.getStream();
+            stream.has_value() ? drawStream(editor, *stream) : drawPlaces();
             drawPhones(editor, news);
         }
         ImGui::Spacing();
@@ -323,9 +336,9 @@ namespace editor
     void MoonlightPanel::drawStart(Editor& editor)
     {
         CORE_ASSERT(!mHost.isOn());
-        ImGui::TextWrapped("Moonlight is a free app for phones, tablets, computers and televisions. It finds this computer by itself, and is paired with it once, by a PIN.");
+        ImGui::TextWrapped("Moonlight is a free app for phones, tablets, computers and televisions. It finds this computer by itself, is paired with it once, by a PIN, and shows the game that plays here.");
         ImGui::Spacing();
-        ImGui::TextColored(WARNING_COLOR, "It can only be paired so far. Games don't show in it yet.");
+        ImGui::TextColored(WARNING_COLOR, "It only shows the game so far. Playing it there and its sound are still to come.");
         ImGui::Spacing();
         int network = mIsForNetwork ? 1 : 0;
         ImGui::RadioButton("Moonlight on the same network", &network, 1);
@@ -369,6 +382,20 @@ namespace editor
         CORE_ASSERT(!mName.empty());
     }
 
+    void MoonlightPanel::drawStream(Editor& editor, const moonlight::StreamWish& stream) const
+    {
+        ImGui::TextColored(PLAYING_COLOR, ICON_FA_MOBILE_SCREEN " %s shows the game", stream.phone.c_str());
+        ImGui::TextUnformatted(mStream.isShown() ? mStream.describePicture().c_str() : "Connecting...");
+        ImGui::Spacing();
+        if (ImGui::Button("End"))
+        {
+            editor.use("moonlight end");
+        }
+        ImGui::SetItemTooltip("Moonlight goes back to its list of games. The game plays on here.");
+        CORE_ASSERT(mHost.isOn());
+        CORE_ASSERT(stream.number != 0);
+    }
+
     void MoonlightPanel::drawAsker(Editor& editor, const HostNews& news)
     {
         CORE_ASSERT(!news.asker.empty());
@@ -408,7 +435,7 @@ namespace editor
         {
             ImGui::TextColored(FAILURE_COLOR, "%s", "That PIN wasn't right, so it has to begin again there.");
         }
-        if (news.outcome == HostNews::Outcome::PAIRED && !news.phones.empty())
+        if (news.outcome == HostNews::Outcome::PAIRED && !news.phones.empty() && !mStream.isOn())
         {
             ImGui::TextColored(HAPPENED_COLOR, "%s is paired now.", news.phones.back().c_str());
         }

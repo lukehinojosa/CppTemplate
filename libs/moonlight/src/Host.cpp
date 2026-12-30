@@ -8,6 +8,7 @@
 #include <thread>
 
 #include "HostParts.h"
+#include "Streamer.h"
 #include "core/Assert.h"
 
 namespace moonlight
@@ -19,7 +20,11 @@ namespace moonlight
         constexpr std::chrono::milliseconds NAP(4);
         constexpr int PORTS = 5;
         constexpr int BETWEEN_PORTS = 100; // As each takes a few
-        constexpr int SECURE_PORT = -5; // From the first one, where every host has it
+        constexpr int SECURE_PORT = -5; // From the first one, where every host has it, as with the rest
+        constexpr int TALK_PORT = 21;
+        constexpr int VIDEO_PORT = 9;
+        constexpr int CONTROL_PORT = 10;
+        constexpr int SOUND_PORT = 11;
         constexpr std::size_t MOST_CALLERS = 32;
     }
 
@@ -28,13 +33,16 @@ namespace moonlight
         asio::io_context context;
         tcp::acceptor plain{ context };
         tcp::acceptor secure{ context };
+        tcp::acceptor talk{ context }; // About streams
         std::thread thread;
         std::atomic<bool> isStopping = false;
         Settings settings;
         std::uint16_t port = 0;
         Shared shared;
+        VideoSender sender;
 
         void run();
+        void serve(Streamer& streamer, std::list<Caller>& callers);
         void accept(tcp::acceptor& acceptor, std::list<Caller>& callers, const SecureSetup* pSetup);
     };
 
@@ -59,13 +67,16 @@ namespace moonlight
             const bool isOpen = listen(impl.plain, port, settings.reach) && listen(impl.secure, (std::uint16_t)(port + SECURE_PORT), settings.reach);
             impl.port = isOpen ? port : (std::uint16_t)0;
         }
-        if (impl.port == 0)
+        // Phones are told where that one is, so anywhere will do
+        const bool isTalkOpen = impl.port != 0 && (listen(impl.talk, (std::uint16_t)(impl.port + TALK_PORT), settings.reach) || listen(impl.talk, 0, settings.reach));
+        if (!isTalkOpen)
         {
             stop();
             return false;
         }
         impl.shared.kept = std::move(kept);
         impl.shared.news = {};
+        impl.shared.stream.reset();
         impl.isStopping = false;
         impl.thread = std::thread([&impl]() { impl.run(); });
         return CORE_ASSERT(isOn());
@@ -82,6 +93,7 @@ namespace moonlight
         }
         impl.plain.close(error);
         impl.secure.close(error);
+        impl.talk.close(error);
         impl.port = 0;
         CORE_ASSERT(!isOn());
         CORE_ASSERT(!impl.plain.is_open());
@@ -101,6 +113,30 @@ namespace moonlight
     {
         const std::lock_guard<std::mutex> lock(mpImpl->shared.mutex);
         mpImpl->shared.games = std::move(games);
+    }
+
+    void Host::setTrouble(std::string trouble)
+    {
+        const std::lock_guard<std::mutex> lock(mpImpl->shared.mutex);
+        mpImpl->shared.trouble = std::move(trouble);
+    }
+
+    std::optional<StreamWish> Host::getStream() const
+    {
+        const std::lock_guard<std::mutex> lock(mpImpl->shared.mutex);
+        return mpImpl->shared.stream;
+    }
+
+    void Host::sendPicture(std::vector<std::uint8_t> picture, bool isWhole)
+    {
+        CORE_ASSERT(!picture.empty());
+        mpImpl->sender.give(std::move(picture), isWhole);
+    }
+
+    void Host::endStream()
+    {
+        const std::lock_guard<std::mutex> lock(mpImpl->shared.mutex);
+        mpImpl->shared.isEndWanted = mpImpl->shared.stream.has_value();
     }
 
     HostNews Host::getNews() const
@@ -148,6 +184,7 @@ namespace moonlight
         const std::lock_guard<std::mutex> lock(shared.mutex);
         const std::size_t gone = std::erase_if(shared.kept.phones, [name](const Phone& phone) { return phone.name == name; });
         shared.hasChanged = shared.hasChanged || gone > 0;
+        shared.isEndWanted = shared.isEndWanted || (gone > 0 && shared.stream.has_value() && shared.stream->phone == name);
         return gone > 0;
     }
 
@@ -167,6 +204,19 @@ namespace moonlight
         CORE_ASSERT(acceptor.is_open());
     }
 
+    // Whoever talks about a stream
+    void Host::Impl::serve(Streamer& streamer, std::list<Caller>& callers)
+    {
+        accept(talk, callers, nullptr);
+        for (Caller& caller : callers)
+        {
+            caller.update();
+            streamer.hear(caller);
+        }
+        callers.remove_if([](const Caller& caller) { return caller.isGone(); });
+        CORE_ASSERT(callers.size() <= MOST_CALLERS);
+    }
+
     void Host::Impl::run()
     {
         Identity identity;
@@ -176,7 +226,11 @@ namespace moonlight
         }
         const SecureSetup setup(identity);
         std::list<Caller> callers;
-        Answerer answerer(identity, shared, { settings.name, port, (std::uint16_t)(port + SECURE_PORT) });
+        std::list<Caller> talkers;
+        asio::error_code error;
+        const auto place = [this](int from) { return (std::uint16_t)(port + from); };
+        Streamer streamer(identity, shared, sender, { settings.reach, talk.local_endpoint(error).port(), place(VIDEO_PORT), place(CONTROL_PORT), place(SOUND_PORT) });
+        Answerer answerer(identity, shared, streamer, { settings.name, port, place(SECURE_PORT) });
         Presence presence(settings.name, shared.kept.id, port);
         // Bounded: until it's stopped
         while (!isStopping && CORE_ASSERT(setup.isReady()))
@@ -198,7 +252,8 @@ namespace moonlight
             {
                 presence.update();
             }
-            std::this_thread::sleep_for(NAP);
+            serve(streamer, talkers);
+            streamer.update(NAP);
         }
     }
 }

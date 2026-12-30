@@ -1,0 +1,69 @@
+#pragma once
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+// Puts pictures together again from the packets they were sent in, going by what's known of the Moonlight app
+class PictureReader
+{
+public:
+    struct Picture
+    {
+        std::uint32_t number = 0;
+        std::vector<std::uint8_t> bytes;
+        bool isWhole = false;
+        int madeUp = 0; // Packets that were lost, and worked out from the rest
+    };
+
+    // Gives the picture that this was the last missing part of
+    std::optional<Picture> take(const std::vector<std::uint8_t>& packet);
+    bool isRight() const { return mIsRight; } // Whether everything made sense so far
+
+private:
+    struct Block
+    {
+        std::map<std::size_t, std::vector<std::uint8_t>> pieces;
+        std::size_t count = 0;
+        std::size_t extras = 0;
+    };
+
+    std::vector<std::vector<std::uint8_t>> makeUp(const Block& block, int& madeUp);
+    std::optional<Picture> finish(std::size_t blocks);
+    void expect(bool isTrue) { mIsRight = mIsRight && isTrue; }
+
+    std::map<std::size_t, Block> mBlocks;
+    std::uint32_t mNumber = 0;
+    bool mIsDone = true;
+    bool mIsRight = true;
+};
+
+// Starts a game at a computer on this one, and is shown it. It has to be paired already.
+class MoonlightViewer
+{
+public:
+    MoonlightViewer();
+    ~MoonlightViewer();
+
+    // Empty when it worked, or what the computer said
+    std::string start(std::uint16_t port, const std::string& game, const std::string& mode, const std::string& command = "launch");
+    // For a moment. Give it time often enough, as nothing arrives otherwise.
+    void update();
+    std::vector<PictureReader::Picture> takePictures();
+    void tell(std::uint16_t kind, const std::vector<std::uint8_t>& body);
+    // Loses every so many packets on the way, or none
+    void setLoss(int every);
+    void leave();
+
+    [[nodiscard]] bool isConnected() const;
+    [[nodiscard]] bool isRight() const;
+    // Whether the computer said that it's over
+    [[nodiscard]] bool isEnded() const;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> mpImpl;
+};

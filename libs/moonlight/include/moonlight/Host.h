@@ -52,10 +52,24 @@ namespace moonlight
         std::vector<std::string> phones; // By name
     };
 
+    // What a phone would like to see of a game that it started
+    struct StreamWish
+    {
+        std::uint32_t number = 0; // Another one each time
+        int game = 0;
+        std::string phone; // By name
+        int width = 0;
+        int height = 0;
+        int rate = 60; // Pictures a second
+        int bitsPerSecond = 0;
+        std::uint32_t wholesWanted = 0; // How often it asked for a picture that can be shown without those before it
+        bool isReady = false; // To be sent pictures, which takes a moment
+    };
+
     std::string getComputerName();
 
-    // Lets the Moonlight app on phones, computers and televisions find this computer, pair with it and see its games. It
-    // answers on a thread of its own, and only while it's started.
+    // Lets the Moonlight app on phones, computers and televisions find this computer, pair with it, see its games and show
+    // them. It answers on a thread of its own, and only while it's started.
     class Host
     {
     public:
@@ -81,6 +95,14 @@ namespace moonlight
         std::uint16_t getPort() const;
 
         void setGames(std::vector<Game> games);
+        // Why no game can be shown, which Moonlight then says to whoever starts one. Empty when they can be.
+        void setTrouble(std::string trouble);
+
+        // While a phone has a game open, or is about to
+        std::optional<StreamWish> getStream() const;
+        // The next picture for it, as H.264 with all of what it needs. The first has to be whole.
+        void sendPicture(std::vector<std::uint8_t> picture, bool isWhole);
+        void endStream();
 
         HostNews getNews() const;
         // What to keep, whenever that has changed
@@ -89,7 +111,7 @@ namespace moonlight
         // For the phone that asks. False when none does, or that isn't a PIN; whether it's right is in the news later.
         [[nodiscard]] bool givePin(std::string_view pin, std::string_view name);
         void refuse();
-        // False when there's none by that name
+        // False when there's none by that name. What it shows ends too.
         [[nodiscard]] bool forget(std::string_view name);
 
     private:

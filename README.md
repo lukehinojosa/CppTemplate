@@ -47,7 +47,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `libs/core/` | Memory pools, config, timers |
 | `libs/objects/` | Game objects made of components, and scenes of them that the editor opens. See [Objects](#objects). |
 | `libs/remote/` | Lets the editor show and change a game that runs by itself, such as in a headset. See [Connecting to a running game](#connecting-to-a-running-game). |
-| `libs/moonlight/` | Lets the Moonlight app find the editor and be paired with it. See [Playing on a phone](#playing-on-a-phone). |
+| `libs/moonlight/` | Lets the Moonlight app find the editor, be paired with it and show its game. See [Playing on a phone](#playing-on-a-phone). |
 | `libs/ai/`, `net/`, `gpu/` | Game AI, networking, WebGPU compute (optional) |
 | `libs/acoustics/` | How walls hold sounds back and what echoes off them, worked out by following rays. See [Walls and echoes](#walls-and-echoes). |
 | `libs/creatures/` | Creatures with any number of legs that work out how to walk, climb, jump and grab. See [Creatures](#creatures). |
@@ -1305,16 +1305,23 @@ The **Phone** window has the game that plays in the editor on a phone as well, t
 
 From the command line it's `engine phone start --network yes`, `phone status`, `phone set_picture sharp`, `phone set_way card`, `phone fit --on no` and `phone stop`.
 
-**With the Moonlight app.** [Moonlight](https://moonlight-stream.org) is a free app for phones, tablets, computers and televisions. So far it can only find the editor and be paired with it; it doesn't show games yet.
+**With the Moonlight app.** [Moonlight](https://moonlight-stream.org) is a free app for phones, tablets, computers and televisions. It shows the game that plays in the editor, as smooth H.264 video. That's all so far: playing it there and its sound are still to come.
 
 1. Press **Start** under **With Moonlight** in the Phone window.
 2. Open Moonlight on the same network. The computer is there as "Editor on" and its name. If it isn't, add it with the address in the Phone window, along with the number after the colon if there's one.
-3. Choose it there, and type the PIN that it shows into the Phone window, which comes to the front by itself.
+3. Choose it there, and type the PIN that it shows into the Phone window, which comes to the front by itself. That's only needed once.
+4. Choose the game in Moonlight. The editor starts playing it if it doesn't already.
 
+- The size, how many pictures a second and how much of the network it may take are set in Moonlight. The game has that size in the editor too meanwhile, and a phone's browser gets no pictures until it's over.
+- Video needs the same as above: a graphics card that makes H.264 with our own Vulkan renderer, or Windows. Where there's neither, Moonlight says so.
+- Some of what gets lost on the way is made up for by extra packets. In a trial with one in twelve lost, no picture was missing.
+- Stopping the game in the editor leaves Moonlight connected, so you can press **Play** again. **End** in the Phone window, or leaving in Moonlight, ends it there and lets the game play on here.
+- Only one phone at a time is shown the game. Another one is told so.
+- The video isn't encrypted, so use it on networks you trust.
 - It can be on beside Sunshine or Apollo. Those have the usual ports then, so the editor takes others.
 - Only while it's started does it announce itself and listen. Whoever's paired stays so until you press **Forget**.
 - Who's paired is kept in your own folder on this computer (`CppTemplate/editor` in `%APPDATA%` or `~/.local/share`), not in a project. The key there is what phones know this computer by, so don't share it.
-- From the command line it's `engine moonlight start --network yes`, `moonlight status`, `moonlight pair 1234 --name "My phone"`, `moonlight refuse`, `moonlight forget "My phone"` and `moonlight stop`.
+- From the command line it's `engine moonlight start --network yes`, `moonlight status`, `moonlight pair 1234 --name "My phone"`, `moonlight refuse`, `moonlight end`, `moonlight forget "My phone"` and `moonlight stop`.
 
 ### Connecting to a running game
 

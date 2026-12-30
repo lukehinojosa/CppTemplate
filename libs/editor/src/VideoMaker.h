@@ -67,7 +67,7 @@ namespace editor
         void giveUp();
 
         engine::ComputeShader mSplitter;
-        std::array<Step, 3> mSteps;
+        std::array<Step, 4> mSteps;
         std::vector<std::uint8_t> mPlanes; // On their way to the system
         std::unique_ptr<SystemVideo> mpSystem;
         engine::graphics::VideoShape mShape;

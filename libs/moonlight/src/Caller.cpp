@@ -1,6 +1,7 @@
 #include "Caller.h"
 
 #include <array>
+#include <utility>
 
 #include "Keys.h"
 #include "core/Assert.h"
@@ -164,16 +165,26 @@ namespace moonlight
 
     std::optional<Request> Caller::takeRequest()
     {
-        if (mIsGone || mIsHeard || !isWholeRequest(mReceived))
+        if (!isWholeRequest(getReceived()))
         {
             return std::nullopt;
         }
-        mIsHeard = true;
-        std::optional<Request> request = readRequest(mReceived);
-        mReceived.clear();
+        std::optional<Request> request = readRequest(takeReceived());
         mIsGone = !request.has_value();
         CORE_ASSERT(mAnswer.empty());
         return request;
+    }
+
+    std::string_view Caller::getReceived() const
+    {
+        return mIsGone || mIsHeard ? std::string_view() : std::string_view(mReceived);
+    }
+
+    std::string Caller::takeReceived()
+    {
+        CORE_ASSERT(!mIsHeard);
+        mIsHeard = true;
+        return std::exchange(mReceived, {});
     }
 
     void Caller::answer(std::string text)

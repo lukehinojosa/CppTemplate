@@ -275,6 +275,17 @@ namespace
     }
 }
 
+std::string askAsPhone(std::uint16_t port, const std::string& target, bool isOther)
+{
+    Bytes shown;
+    return askSecurely(port, target, isOther ? &getComputer() : &getPhone(), shown);
+}
+
+Kept makeKeptWithPhone(const std::string& name)
+{
+    return { "0011223344556677", getComputer().getCertificate(), getComputer().getKey(), { { name, getPhone().getCertificate() }, { "Other", getComputer().getCertificate() } } };
+}
+
 bool askToPair(std::uint16_t port, const std::string& shownPin)
 {
     StandIn phone(getPhone());

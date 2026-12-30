@@ -23,12 +23,20 @@ namespace moonlight
         std::string pin; // That was typed, until it's used
         std::string phoneName; // For the one that's being paired
         bool isRefused = false;
+        std::string trouble; // See Host::setTrouble()
+        std::optional<StreamWish> stream;
+        bool isEndWanted = false; // Of that
     };
+
+    class Streamer;
 
     // Whether it's bound there and nothing else is, for this computer alone too
     [[nodiscard]] bool listen(asio::ip::tcp::acceptor& acceptor, std::uint16_t port, net::Reach reach);
     // Who this is, as it was kept or a new one. False when that failed or it's to stop.
     [[nodiscard]] bool prepare(Identity& identity, Shared& shared, const std::atomic<bool>& isStopping);
+
+    // Whoever has that certificate, or null when it's none of them
+    const Phone* findPhone(const std::vector<Phone>& phones, ByteView certificate);
 
     // Answers what Moonlight asks
     class Answerer
@@ -41,7 +49,7 @@ namespace moonlight
             std::uint16_t securePort;
         };
 
-        Answerer(Identity& identity, Shared& shared, Place place) : mPairing(identity), mShared(shared), mPlace(std::move(place)) {}
+        Answerer(Identity& identity, Shared& shared, Streamer& streamer, Place place) : mPairing(identity), mShared(shared), mStreamer(streamer), mPlace(std::move(place)) {}
 
         // If they've asked for something by now
         void hear(Caller& caller);
@@ -55,7 +63,7 @@ namespace moonlight
 
         std::string answer(Caller& caller, const Request& request);
         std::string answerPlain(Caller& caller, const Request& request);
-        std::string answerPhone(const Caller& caller, const Request& request) const;
+        std::string answerPhone(const Caller& caller, const Request& request);
         std::string describe(const Caller& caller, bool isPaired) const;
         std::string listGames() const;
         std::string showGame(std::string_view id) const;
@@ -67,6 +75,7 @@ namespace moonlight
 
         Pairing mPairing;
         Shared& mShared;
+        Streamer& mStreamer;
         Place mPlace;
         Caller* mpWaiting = nullptr; // For a PIN
         std::string mPhone; // The address of the one that's being paired

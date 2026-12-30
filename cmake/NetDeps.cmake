@@ -53,6 +53,20 @@ CPMAddPackage(
 )
 template_add_license("Mbed TLS" ${mbedtls_SOURCE_DIR}/LICENSE)
 
+if(hasEditor)
+    # What the Moonlight app talks to the editor with during a stream, as it has it
+    CPMAddPackage(
+        NAME enet
+        GITHUB_REPOSITORY cgutman/enet
+        GIT_TAG dc2b340ad5014bdda041b331a118410569475e04
+        SYSTEM YES
+        EXCLUDE_FROM_ALL YES
+        OPTIONS "ENET_NO_INSTALL ON"
+    )
+    target_compile_options(enet PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/w,-w>)
+    template_add_license("ENet" ${enet_SOURCE_DIR}/LICENSE)
+endif()
+
 if(NOT TEMPLATE_NET_RELAY)
     return()
 endif()

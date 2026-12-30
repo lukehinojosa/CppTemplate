@@ -4,6 +4,7 @@
 
 #include "Crypto.h"
 #include "HostParts.h"
+#include "Streamer.h"
 #include "core/Assert.h"
 
 namespace moonlight
@@ -105,7 +106,7 @@ namespace moonlight
         return writeAnswer("404 Not Found", "text/plain; charset=utf-8", "Open this in the Moonlight app.");
     }
 
-    std::string Answerer::answerPhone(const Caller& caller, const Request& request) const
+    std::string Answerer::answerPhone(const Caller& caller, const Request& request)
     {
         CORE_ASSERT(caller.isSecure());
         if (request.path == "/serverinfo")
@@ -126,13 +127,11 @@ namespace moonlight
         }
         if (request.path == "/cancel")
         {
-            XmlWriter writer;
-            writer.add("cancel", 1);
-            return writer.finish();
+            return mStreamer.cancel(caller);
         }
         if (request.path == "/launch" || request.path == "/resume")
         {
-            return fail(503, "This editor can be paired with, but can't send its games to Moonlight yet.");
+            return mStreamer.launch(caller, request);
         }
         return writeAnswer("404 Not Found", "text/plain; charset=utf-8", "There's nothing by that name.");
     }
@@ -140,6 +139,7 @@ namespace moonlight
     std::string Answerer::describe(const Caller& caller, bool isPaired) const
     {
         XmlWriter writer;
+        int game = 0; // That's shown on a phone right now
         writer.add("hostname", mPlace.name);
         writer.add("appversion", SERVER_VERSION);
         writer.add("GfeVersion", EXPERIENCE_VERSION);
@@ -147,6 +147,7 @@ namespace moonlight
             const std::lock_guard<std::mutex> lock(mShared.mutex);
             CORE_ASSERT(!mShared.kept.id.empty());
             writer.add("uniqueid", mShared.kept.id);
+            game = mShared.stream.has_value() ? mShared.stream->game : 0;
         }
         writer.add("HttpsPort", mPlace.securePort);
         writer.add("ExternalPort", mPlace.port);
@@ -165,8 +166,8 @@ namespace moonlight
         }
         writer.close("SupportedDisplayMode");
         writer.add("PairStatus", isPaired ? 1 : 0);
-        writer.add("currentgame", 0);
-        writer.add("state", "SUNSHINE_SERVER_FREE");
+        writer.add("currentgame", game);
+        writer.add("state", game == 0 ? "SUNSHINE_SERVER_FREE" : "SUNSHINE_SERVER_BUSY");
         CORE_ASSERT(isPaired == caller.isSecure());
         return writer.finish();
     }
@@ -198,13 +199,7 @@ namespace moonlight
     bool Answerer::isKnown(ByteView certificate) const
     {
         const std::lock_guard<std::mutex> lock(mShared.mutex);
-        const std::vector<Phone>& phones = mShared.kept.phones;
-        return std::any_of(phones.begin(), phones.end(),
-                           [certificate](const Phone& phone)
-                           {
-                               Certificate read;
-                               return read.read(phone.certificate) && isSame(read.getBytes(), certificate);
-                           });
+        return !certificate.empty() && findPhone(mShared.kept.phones, certificate) != nullptr;
     }
 
     std::string Answerer::beginPairing(Caller& caller, const Request& request)

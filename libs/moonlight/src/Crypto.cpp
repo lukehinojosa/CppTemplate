@@ -1,6 +1,7 @@
 #include "Crypto.h"
 
 #include <mbedtls/aes.h>
+#include <mbedtls/gcm.h>
 #include <mbedtls/sha256.h>
 
 #include "core/Assert.h"
@@ -114,5 +115,34 @@ namespace moonlight
     Bytes decryptBlocks(ByteView key, ByteView secret)
     {
         return turnBlocks(key, secret, MBEDTLS_AES_DECRYPT);
+    }
+
+    Bytes seal(ByteView key, ByteView number, ByteView plain)
+    {
+        Bytes sealed(SEAL_SIZE + plain.size());
+        mbedtls_gcm_context context;
+        CORE_ASSERT(key.size() == KEY_SIZE);
+        CORE_ASSERT(!plain.empty());
+        mbedtls_gcm_init(&context);
+        const bool isDone = mbedtls_gcm_setkey(&context, MBEDTLS_CIPHER_ID_AES, key.data(), (unsigned int)key.size() * 8) == 0 &&
+                            mbedtls_gcm_crypt_and_tag(&context, MBEDTLS_GCM_ENCRYPT, plain.size(), number.data(), number.size(), nullptr, 0, plain.data(), sealed.data() + SEAL_SIZE, SEAL_SIZE, sealed.data()) == 0;
+        mbedtls_gcm_free(&context);
+        return isDone ? sealed : Bytes();
+    }
+
+    std::optional<Bytes> unseal(ByteView key, ByteView number, ByteView sealed)
+    {
+        if (sealed.size() <= SEAL_SIZE)
+        {
+            return std::nullopt;
+        }
+        Bytes plain(sealed.size() - SEAL_SIZE);
+        mbedtls_gcm_context context;
+        CORE_ASSERT(key.size() == KEY_SIZE);
+        mbedtls_gcm_init(&context);
+        const bool isDone = mbedtls_gcm_setkey(&context, MBEDTLS_CIPHER_ID_AES, key.data(), (unsigned int)key.size() * 8) == 0 &&
+                            mbedtls_gcm_auth_decrypt(&context, plain.size(), number.data(), number.size(), nullptr, 0, sealed.data(), SEAL_SIZE, sealed.data() + SEAL_SIZE, plain.data()) == 0;
+        mbedtls_gcm_free(&context);
+        return isDone ? std::optional<Bytes>(plain) : std::nullopt;
     }
 }

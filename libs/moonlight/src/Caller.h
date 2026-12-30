@@ -45,6 +45,9 @@ namespace moonlight
         void update();
         // What was asked, once
         std::optional<Request> takeRequest();
+        // Or whatever they said so far, for who knows by themselves when that's all. Nothing more is heard once it's taken.
+        std::string_view getReceived() const;
+        std::string takeReceived();
         void answer(std::string text);
         // Leaves the time it takes to type a PIN
         void bePatient();

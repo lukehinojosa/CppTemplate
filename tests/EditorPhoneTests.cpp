@@ -20,6 +20,7 @@
 #include "../libs/editor/src/SystemVideo.h"
 #include "EditorTester.h"
 #include "MoonlightStandIn.h"
+#include "MoonlightViewer.h"
 
 using editor::FarFinger;
 using editor::FarFingers;
@@ -381,6 +382,8 @@ TEST_CASE("the editor starts Moonlight's part, and keeps who it is out of the pr
 TEST_CASE("a phone is paired in the Phone window with the mouse and the keyboard")
 {
     editor::EditorTester tester;
+    std::error_code error;
+    std::filesystem::remove(tester.editor.getWorkplace().personalFolder + "moonlight.json", error); // Those that earlier runs paired
     const std::vector<std::string> tab = { "##ways", "With Moonlight" };
     const auto findIn = [&tester, &tab](const char* pName)
     {
@@ -418,6 +421,10 @@ TEST_CASE("a phone is paired in the Phone window with the mouse and the keyboard
     CHECK(isPaired.get());
     CHECK(waitFor("last_pairing", "paired"));
     CHECK(tester.ask("moonlight status").get("paired").at(0).getText() == "My phone");
+    MoonlightViewer viewer; // Nothing is drawn in tests, so there's no video either
+    CHECK(viewer.start(port, "", "1280x720x60").starts_with("This computer can't make video"));
+    CHECK_FALSE(tester.ask("moonlight status").get("shows_a_game").getFlag());
+    CHECK_FALSE(tester.tryTo("moonlight end").isOk());
 
     isPaired = std::async(std::launch::async, [port]() { return askToPair(port, "0427"); });
     REQUIRE(waitFor("asks", "127.0.0.1"));

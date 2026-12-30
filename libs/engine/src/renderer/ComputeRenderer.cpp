@@ -93,9 +93,9 @@ namespace engine::graphics
         return renderer::startReadingBuffer(reader, buffer, offset, size);
     }
 
-    bool finishReadingBuffer(unsigned int reader, void* pData, std::size_t size, bool waits)
+    bool finishReadingBuffer(unsigned int reader, std::size_t size, bool waits, const std::function<void(const void* pFound)>& take)
     {
-        return renderer::finishReadingBuffer(reader, pData, size, waits);
+        return renderer::finishReadingBuffer(reader, size, waits, take);
     }
 
     void drawCounted(unsigned int vertexArray, unsigned int counts, std::size_t offset)

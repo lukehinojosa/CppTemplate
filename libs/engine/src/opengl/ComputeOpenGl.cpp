@@ -448,11 +448,11 @@ namespace engine::graphics
         return it->second.done != nullptr;
     }
 
-    bool finishReadingBuffer(unsigned int reader, void* pData, std::size_t size, bool waits)
+    bool finishReadingBuffer(unsigned int reader, std::size_t size, bool waits, const std::function<void(const void* pFound)>& take)
     {
         constexpr GLuint64 LONGEST = 1000000000; // A second
         const auto it = getComputing().readers.find(reader);
-        if (it == getComputing().readers.end() || it->second.done == nullptr || !CORE_ASSERT(pData != nullptr) || !CORE_ASSERT(size <= it->second.size))
+        if (it == getComputing().readers.end() || it->second.done == nullptr || !CORE_ASSERT(take != nullptr) || !CORE_ASSERT(size <= it->second.size))
         {
             return false;
         }
@@ -465,7 +465,7 @@ namespace engine::graphics
         const void* pFound = glMapBufferRange(GL_COPY_READ_BUFFER, 0, (GLsizeiptr)size, GL_MAP_READ_BIT);
         if (pFound != nullptr)
         {
-            std::memcpy(pData, pFound, size);
+            take(pFound);
             glUnmapBuffer(GL_COPY_READ_BUFFER);
         }
         glBindBuffer(GL_COPY_READ_BUFFER, 0);

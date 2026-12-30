@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 #include <core/Assert.h>
@@ -15,6 +16,7 @@
 
 #include "objects/Body.h"
 #include "objects/Character.h"
+#include "objects/Ground.h"
 #include "objects/People.h"
 #include "objects/Usable.h"
 #include "objects/UsualEvents.h"
@@ -55,6 +57,7 @@ namespace objects
         values("reach", reach, { .help = "How far from them it can be", .unit = "m", .least = 0.5, .most = 50.0 });
         values("holdsAt", holdsAt, { .help = "How far in front of their eyes they hold it, or further for something large", .unit = "m", .least = 0.3, .most = 50.0 });
         values("strongest", strongest, { .help = "The heaviest they can lift", .unit = "kg", .least = 0.0, .most = 1000000.0 });
+        values("sand", sand, { .help = "How much loose sand they take in their hands, or 0 for none", .unit = "l", .least = 0.0, .most = 4.0 });
         values("throws", throws, { .help = "How far they throw. At 0 it only drops, and at 1 it goes on as fast as it was moved.", .least = 0.0, .most = 10.0 });
     }
 
@@ -62,13 +65,15 @@ namespace objects
     {
         events.tells<Lifted>("When they pick something up");
         events.tells<LetGo>("When they let go of it");
-        events.can("lift", [this]() { lift(); }, "Picks up what they look at");
+        events.tells<TookSand>("When they take sand in their hands");
+        events.tells<LetSandGo>("When they drop it or throw it, with how fast");
+        events.can("lift", [this]() { lift(); }, "Picks up what they look at, or some of the sand there");
         events.can("letGo", [this]() { letGo(); }, "Drops it, or throws it if it's moving");
     }
 
     void Lifter::onKeep(core::Snapshot& snapshot)
     {
-        snapshot(mLifted, mAway, mHand, mWasAsked, mIsMouse, mWasLocked);
+        snapshot(mLifted, mAway, mHand, mWasAsked, mIsMouse, mWasLocked, mSandFrom, mHandful, mSandPlace, mSandSpeed);
         CORE_ASSERT(std::isfinite(mAway));
     }
 
@@ -86,6 +91,8 @@ namespace objects
     void Lifter::onStop()
     {
         mLifted = {};
+        mSandFrom = {};
+        mHandful = 0;
         CORE_ASSERT(hasObject());
     }
 
@@ -135,7 +142,7 @@ namespace objects
         constexpr float WIDE = 0.12f; // Metres, as nobody points exactly
         Eye eye;
         CORE_ASSERT(hasObject());
-        if (getLifted() != nullptr || !findEye(eye))
+        if (getLifted() != nullptr || mHandful != 0 || !findEye(eye))
         {
             return;
         }
@@ -152,6 +159,7 @@ namespace objects
         GameObject* pObject = pBody != nullptr ? getWorld().findOwner(*pBody) : nullptr;
         if (pObject == nullptr || pObject->get<Body>() == nullptr || !pBody->hasFiniteMass() || (float)pBody->getMass() > strongest || isStoodOn(*pBody))
         {
+            takeSand(eye);
             return;
         }
         mLifted = *pObject;
@@ -166,6 +174,7 @@ namespace objects
         CORE_ASSERT(throws >= 0.0f);
         Body* pBody = pObject != nullptr ? pObject->get<Body>() : nullptr;
         mLifted = {};
+        letSandGo();
         if (pBody == nullptr)
         {
             return;
@@ -174,8 +183,98 @@ namespace objects
         tell(LetGo{ .what = *pObject });
     }
 
+    bool Lifter::findSand(Vector3& place) const
+    {
+        const GameObject* pFrom = mSandFrom.get(getWorld());
+        const Ground* pGround = pFrom != nullptr ? pFrom->get<Ground>() : nullptr;
+        const engine::LooseGrains* pGrains = pGround != nullptr ? pGround->getGrains() : nullptr;
+        CORE_ASSERT(mHandful >= 0);
+        if (mHandful == 0 || pGrains == nullptr || pGrains->findHandful(mHandful) == nullptr)
+        {
+            return false;
+        }
+        place = pGrains->findHandful(mHandful)->place + pFrom->getWorldPosition();
+        return true;
+    }
+
+    Vector3 Lifter::findHands(const Eye& eye) const
+    {
+        constexpr float WIDE = 0.09f; // Metres, about as much as the ball is
+        const float ahead = mHand >= 0 ? WIDE : 0.75f;
+        const float furthest = eye.behind + ahead;
+        const Character* pCharacter = getObject().get<Character>();
+        const Vector3 from = eye.position + eye.ahead * eye.behind;
+        CORE_ASSERT(std::isfinite(furthest));
+        const cyclone::WorldHit hit = getWorld().getPhysics().castSphere(toCyclone(from), toCyclone(eye.ahead), (cyclone::real)WIDE, (cyclone::real)ahead, { .pIgnore = pCharacter != nullptr ? pCharacter->getRigidBody() : nullptr });
+        return eye.position + eye.ahead * (hit.isHit() ? eye.behind + (float)hit.distance : furthest);
+    }
+
+    void Lifter::takeSand(const Eye& eye)
+    {
+        const Character* pCharacter = getObject().get<Character>();
+        const cyclone::QueryFilter filter = { .pIgnore = pCharacter != nullptr ? pCharacter->getRigidBody() : nullptr };
+        const cyclone::WorldHit hit = getWorld().getPhysics().castRay(toCyclone(eye.position), toCyclone(eye.ahead), (cyclone::real)(eye.behind + reach), filter);
+        GameObject* pOwner = hit.isHit() ? getWorld().findOwner(*hit.pCollider) : nullptr;
+        Ground* pGround = pOwner != nullptr ? pOwner->get<Ground>() : nullptr;
+        CORE_ASSERT(mHandful == 0);
+        if (pGround == nullptr || sand <= 0.0f)
+        {
+            return;
+        }
+        mHandful = pGround->scoop(toEngine(hit.point), sand * 0.001f);
+        if (mHandful == 0)
+        {
+            return;
+        }
+        mSandFrom = *pOwner;
+        mSandPlace = toEngine(hit.point);
+        mSandSpeed = {};
+        tell(TookSand{ .litres = pGround->getGrains()->findHandful(mHandful)->cubicMetres * 1000.0f });
+    }
+
+    void Lifter::carrySand(float dt)
+    {
+        constexpr float SETTLES = 14.0f; // How soon it's as fast as their hands
+        Eye eye;
+        Vector3 place{};
+        CORE_ASSERT(dt >= 0.0f);
+        if (!findSand(place) || !findEye(eye))
+        {
+            letSandGo();
+            return;
+        }
+        const Vector3 hands = findHands(eye);
+        if (dt > 0.0f)
+        {
+            const Vector3 speed = (hands - mSandPlace) / dt;
+            mSandSpeed = mSandSpeed + (speed - mSandSpeed) * std::min(SETTLES * dt, 1.0f);
+            mSandPlace = hands;
+        }
+        const GameObject& from = *mSandFrom.get(getWorld());
+        from.get<Ground>()->getGrains()->carry(mHandful, hands - from.getWorldPosition());
+    }
+
+    void Lifter::letSandGo()
+    {
+        constexpr float FASTEST = 16.0f; // Metres a second
+        Vector3 place{};
+        const bool hasSand = findSand(place);
+        const int handful = std::exchange(mHandful, 0);
+        CORE_ASSERT(throws >= 0.0f);
+        if (!hasSand)
+        {
+            return;
+        }
+        const float fast = length(mSandSpeed) * throws;
+        const Vector3 speed = fast > FASTEST ? mSandSpeed * (throws * FASTEST / fast) : mSandSpeed * throws;
+        mSandFrom.get(getWorld())->get<Ground>()->getGrains()->letGo(handful, speed);
+        mSandFrom = {};
+        tell(LetSandGo{ .speed = length(speed) });
+    }
+
     void Lifter::onFixedUpdate(float dt)
     {
+        mHandful != 0 ? carrySand(dt) : void();
         constexpr float PULLS = 9.0f; // How quickly it's where it should be
         constexpr float FASTEST = 12.0f; // Metres a second
         constexpr float MOST = 90.0f; // Metres a second, each second
@@ -245,5 +344,6 @@ namespace objects
             letGo();
         }
         mWasAsked = isAsked;
+        mHandful != 0 ? carrySand(0.0f) : void();
     }
 }

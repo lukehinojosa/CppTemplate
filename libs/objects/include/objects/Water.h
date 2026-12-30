@@ -6,6 +6,7 @@
 
 #include <engine/Color.h>
 #include <engine/Floating.h>
+#include <engine/SandMap.h>
 #include <engine/WaterDrops.h>
 #include <engine/WaterSheet.h>
 #include <engine/WaterSurface.h>
@@ -76,7 +77,8 @@ namespace objects
         const engine::WaterSurface& getFlowing() const { return mSurface; }
         // How fast the wind goes over it without its gusts, in metres a second
         float getWind() const { return mWind; }
-        // For drawing the ground under it, which gets wet
+        // For drawing the ground under it, which gets wet. One of the two does nothing, by who works the water out.
+        void wet(engine::SandMap& map, const Ground& ground) const;
         void wet(engine::PaintedSurfaces::Sand& sand, const Ground& ground, engine::Vector3 eye);
 
         void visit(Properties& values) override;
@@ -108,6 +110,8 @@ namespace objects
         };
 
         engine::WaterSettings findSettings() const;
+        // Starts over when it's to be finer, or once nobody has looked at it as fine for a while, as many may see one world
+        void suit(engine::WaterDetail wanted, float passed);
         // With what the wind does to it, or null for none
         engine::WaterSheet::Look findLook(const engine::Wind* pWind) const;
         // Where its surface is for a view's eye
@@ -147,6 +151,8 @@ namespace objects
         float mDepth = 0.0f; // And how deep
         float mUntilWave = 0.0f; // Seconds
         float mWind = 0.0f; // Metres a second
+        engine::WaterDetail mFineness = engine::WaterDetail::PLAIN; // As it's drawn
+        float mTooFine = 0.0f; // Seconds that everyone wanted it coarser
         float mPassed = 0.0f; // Seconds that it hasn't moved on by yet
         bool mIsReady = false; // To be drawn as it flows
         bool mIsWarned = false;

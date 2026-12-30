@@ -97,7 +97,7 @@ namespace engine
         // Where some copies were, and where the wind had them when each level was last drawn
         struct Swaying
         {
-            unsigned int buffer = 0; // They're sent again whenever they change
+            unsigned int version = 0; // They're sent again whenever they change
             std::vector<Box> boxes;
             std::vector<std::array<Vector3, (std::size_t)ShadowPages::LEVELS + ShadowLamp::MIPS>> tips; // The last ones are for lamps
             int age = 0; // Frames since they were sent

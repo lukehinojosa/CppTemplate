@@ -42,15 +42,15 @@ SamplerState reflectionMapSampler : register(s10, space2);
 Texture2D mistMap : register(t12, space2); // From mist_sum.frag.hlsl
 SamplerState mistMapSampler : register(s12, space2);
 
-#ifdef HAS_RAYS // Only the last ones can be, as the rest are in the same places without
-Texture2D rayShadowMap : register(t14, space2); // How lit each spot on the screen is, by the sun and three lamps
-SamplerState rayShadowMapSampler : register(s14, space2);
-Texture2D moreRayShadowMap : register(t15, space2); // And by four more
-SamplerState moreRayShadowMapSampler : register(s15, space2);
-Texture2D bounceMap : register(t16, space2); // Light thrown onto it by everything else
-SamplerState bounceMapSampler : register(s16, space2);
-Texture2D raySolidMap : register(t17, space2); // How far away what those are about is, as the card stores it
-SamplerState raySolidMapSampler : register(s17, space2);
+#ifdef HAS_RAYS // After all the others, which have to be in the same places with rays as without
+Texture2D rayShadowMap : register(t16, space2); // How lit each spot on the screen is, by the sun and three lamps
+SamplerState rayShadowMapSampler : register(s16, space2);
+Texture2D moreRayShadowMap : register(t17, space2); // And by four more
+SamplerState moreRayShadowMapSampler : register(s17, space2);
+Texture2D bounceMap : register(t18, space2); // Light thrown onto it by everything else
+SamplerState bounceMapSampler : register(s18, space2);
+Texture2D raySolidMap : register(t19, space2); // How far away what those are about is, as the card stores it
+SamplerState raySolidMapSampler : register(s19, space2);
 #endif
 
 cbuffer Uniforms : register(b0, space3)

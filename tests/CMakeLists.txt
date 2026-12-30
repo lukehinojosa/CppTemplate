@@ -94,7 +94,9 @@ add_executable(tests
     PrefabTests.cpp
     TilePaintingTests.cpp
     GroundTests.cpp
+    LooseGrainsTests.cpp
     LooseSandTests.cpp
+    PlainWaterTests.cpp
     WaterNoiseTests.cpp
     WaterTests.cpp
     FloatingTests.cpp

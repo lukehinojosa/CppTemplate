@@ -1,4 +1,4 @@
-// Made from lit.frag.hlsl by tools/build_shaders.py; edit that file instead. b452160c8be33903
+// Made from lit.frag.hlsl by tools/build_shaders.py; edit that file instead. a7151d39ec347191
 uniform vec4 colDiffuse;
 uniform vec4 surfaceNumbers;
 uniform vec4 surfaceGlow;

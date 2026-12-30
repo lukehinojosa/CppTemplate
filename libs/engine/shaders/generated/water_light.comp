@@ -1,4 +1,4 @@
-// Made from water_light.comp.hlsl by tools/build_shaders.py; edit that file instead. ba7acb9595ad31ad
+// Made from water_light.comp.hlsl by tools/build_shaders.py; edit that file instead. 9810b75652c7349c
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 uniform int across;
@@ -22,147 +22,147 @@ void main()
 {
     do
     {
-        int _54 = int(gl_GlobalInvocationID.x);
-        int _57 = int(gl_GlobalInvocationID.y);
-        bool _64;
-        if (_54 < across)
+        int _55 = int(gl_GlobalInvocationID.x);
+        int _58 = int(gl_GlobalInvocationID.y);
+        bool _65;
+        if (_55 < across)
         {
-            _64 = _57 >= across;
+            _65 = _58 >= across;
         }
         else
         {
-            _64 = true;
+            _65 = true;
         }
-        if (_64)
+        if (_65)
         {
             break;
         }
-        uint _69 = uint((_57 * across) + _54);
-        vec4 _71 = shown._m0[_69];
-        if (_71.y <= 0.0)
+        uint _70 = uint((_58 * across) + _55);
+        vec4 _72 = shown._m0[_70];
+        if (_72.y <= 0.0040000001899898052215576171875)
         {
-            vec2 _77;
-            _77 = vec2(0.0);
             vec2 _78;
-            for (int _80 = 0; _80 < 25; _77 = _78, _80++)
+            _78 = vec2(0.0);
+            vec2 _79;
+            for (int _81 = 0; _81 < 25; _78 = _79, _81++)
             {
-                int _89 = across - 1;
-                uint _98 = uint((clamp(_57 + (((_80 / 5) - 2) * 2), 0, _89) * across) + clamp(_54 + (((_80 - 5 * (_80 / 5)) - 2) * 2), 0, _89));
-                vec2 _108;
-                if (shown._m0[_98].y > 0.0)
+                int _90 = across - 1;
+                uint _99 = uint((clamp(_58 + (((_81 / 5) - 2) * 2), 0, _90) * across) + clamp(_55 + (((_81 - 5 * (_81 / 5)) - 2) * 2), 0, _90));
+                vec2 _109;
+                if (shown._m0[_99].y > 0.0040000001899898052215576171875)
                 {
-                    _108 = vec2(shown._m0[_98].x, 1.0);
+                    _109 = vec2(shown._m0[_99].x, 1.0);
                 }
                 else
                 {
-                    _108 = vec2(0.0);
+                    _109 = vec2(0.0);
                 }
-                _78 = _77 + _108;
+                _79 = _78 + _109;
             }
-            vec4 _117;
-            if (_77.y > 0.0)
+            vec4 _118;
+            if (_78.y > 0.0)
             {
-                _117 = vec4(1.0, _77.x / _77.y, 0.0, 1.0);
+                _118 = vec4(1.0, _78.x / _78.y, 0.0, 1.0);
             }
             else
             {
-                _117 = vec4(1.0, 0.0, 0.0, 0.0);
+                _118 = vec4(1.0, 0.0, 0.0, 0.0);
             }
-            imageStore(result, ivec2(gl_GlobalInvocationID.xy), _117);
+            imageStore(result, ivec2(gl_GlobalInvocationID.xy), _118);
             break;
         }
-        float _123 = _71.y / (cell * cell);
-        float _124 = 0.062453113496303558349609375 * _123;
-        int _127 = across - 1;
-        int _129 = clamp(_57, 0, _127) * across;
-        int _130 = clamp(_54 - 2, 0, _127);
-        uint _132 = uint(_129 + _130);
-        float _141;
-        if (shown._m0[_132].y > 0.0)
+        float _124 = _72.y / (cell * cell);
+        float _125 = 0.062453113496303558349609375 * _124;
+        int _128 = across - 1;
+        int _130 = clamp(_58, 0, _128) * across;
+        int _131 = clamp(_55 - 2, 0, _128);
+        uint _133 = uint(_130 + _131);
+        float _142;
+        if (shown._m0[_133].y > 0.0)
         {
-            _141 = shown._m0[_132].x;
+            _142 = shown._m0[_133].x;
         }
         else
         {
-            _141 = _71.x;
+            _142 = _72.x;
         }
-        int _143 = clamp(_54 + 2, 0, _127);
-        uint _145 = uint(_129 + _143);
-        float _154;
-        if (shown._m0[_145].y > 0.0)
+        int _144 = clamp(_55 + 2, 0, _128);
+        uint _146 = uint(_130 + _144);
+        float _155;
+        if (shown._m0[_146].y > 0.0)
         {
-            _154 = shown._m0[_145].x;
+            _155 = shown._m0[_146].x;
         }
         else
         {
-            _154 = _71.x;
+            _155 = _72.x;
         }
-        float _156 = 2.0 * _71.x;
-        int _161 = clamp(_57 - 2, 0, _127) * across;
-        int _162 = clamp(_54, 0, _127);
-        uint _164 = uint(_161 + _162);
-        float _173;
-        if (shown._m0[_164].y > 0.0)
+        float _157 = 2.0 * _72.x;
+        int _162 = clamp(_58 - 2, 0, _128) * across;
+        int _163 = clamp(_55, 0, _128);
+        uint _165 = uint(_162 + _163);
+        float _174;
+        if (shown._m0[_165].y > 0.0)
         {
-            _173 = shown._m0[_164].x;
+            _174 = shown._m0[_165].x;
         }
         else
         {
-            _173 = _71.x;
+            _174 = _72.x;
         }
-        int _176 = clamp(_57 + 2, 0, _127) * across;
-        uint _178 = uint(_176 + _162);
-        float _187;
-        if (shown._m0[_178].y > 0.0)
+        int _177 = clamp(_58 + 2, 0, _128) * across;
+        uint _179 = uint(_177 + _163);
+        float _188;
+        if (shown._m0[_179].y > 0.0)
         {
-            _187 = shown._m0[_178].x;
+            _188 = shown._m0[_179].x;
         }
         else
         {
-            _187 = _71.x;
+            _188 = _72.x;
         }
-        uint _192 = uint(_176 + _143);
-        float _201;
-        if (shown._m0[_192].y > 0.0)
+        uint _193 = uint(_177 + _144);
+        float _202;
+        if (shown._m0[_193].y > 0.0)
         {
-            _201 = shown._m0[_192].x;
+            _202 = shown._m0[_193].x;
         }
         else
         {
-            _201 = _71.x;
+            _202 = _72.x;
         }
-        uint _203 = uint(_161 + _130);
-        float _212;
-        if (shown._m0[_203].y > 0.0)
+        uint _204 = uint(_162 + _131);
+        float _213;
+        if (shown._m0[_204].y > 0.0)
         {
-            _212 = shown._m0[_203].x;
+            _213 = shown._m0[_204].x;
         }
         else
         {
-            _212 = _71.x;
+            _213 = _72.x;
         }
-        uint _215 = uint(_161 + _143);
-        float _224;
-        if (shown._m0[_215].y > 0.0)
+        uint _216 = uint(_162 + _144);
+        float _225;
+        if (shown._m0[_216].y > 0.0)
         {
-            _224 = shown._m0[_215].x;
+            _225 = shown._m0[_216].x;
         }
         else
         {
-            _224 = _71.x;
+            _225 = _72.x;
         }
-        uint _227 = uint(_176 + _130);
-        float _236;
-        if (shown._m0[_227].y > 0.0)
+        uint _228 = uint(_177 + _131);
+        float _237;
+        if (shown._m0[_228].y > 0.0)
         {
-            _236 = shown._m0[_227].x;
+            _237 = shown._m0[_228].x;
         }
         else
         {
-            _236 = _71.x;
+            _237 = _72.x;
         }
-        float _238 = (((_201 + _212) - _224) - _236) * _123;
-        imageStore(result, ivec2(gl_GlobalInvocationID.xy), vec4(clamp(1.0 / max(((1.0 + (((_141 + _154) - _156) * _124)) * (1.0 + (((_173 + _187) - _156) * _124))) - (0.00024377445515710860490798950195312 * (_238 * _238)), 0.300000011920928955078125), 0.5, 3.0), _71.xy, 1.0));
+        float _239 = (((_202 + _213) - _225) - _237) * _124;
+        imageStore(result, ivec2(gl_GlobalInvocationID.xy), vec4(clamp(1.0 / max(((1.0 + (((_142 + _155) - _157) * _125)) * (1.0 + (((_174 + _188) - _157) * _125))) - (0.00024377445515710860490798950195312 * (_239 * _239)), 0.300000011920928955078125), 0.5, 3.0), _72.xy, 1.0));
         break;
     } while(false);
 }

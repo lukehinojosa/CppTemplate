@@ -11,6 +11,7 @@
 #include <engine/Grass.h>
 #include <engine/GroundMesh.h>
 #include <engine/GroundPictures.h>
+#include <engine/LooseGrains.h>
 #include <engine/LooseSand.h>
 #include <engine/PaintedGround.h>
 
@@ -70,6 +71,10 @@ namespace objects
         int getVersion() const { return mVersion; }
         // Null unless it's loose and being played. Its places are in metres from the ground's middle.
         engine::LooseSand* getSand() const;
+        // What of it is in the air or in somebody's hands, and null when that is
+        engine::LooseGrains* getGrains() const;
+        // Takes a handful from a place in the world, for getGrains() to carry and let go. Gives its number there, or 0 for none.
+        int scoop(engine::Vector3 place, float cubicMetres = 0.002f);
         // Loose sand out of a place in the world, or onto it, about a bucket at a time
         void dig(engine::Vector3 place, float cubicMetres = 0.012f);
         void heap(engine::Vector3 place, float cubicMetres = 0.012f);

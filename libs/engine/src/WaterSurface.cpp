@@ -16,6 +16,8 @@
 #include <utility>
 
 #include "Halves.h"
+#include "WaterGrid.h"
+#include "WaterNumbers.h"
 #include "core/Assert.h"
 #include "engine/FrameCosts.h"
 #include "engine/Parallel.h"
@@ -25,10 +27,8 @@ namespace engine
     namespace
     {
         constexpr float GRAVITY = 9.81f;
-        constexpr float ROUGHNESS = 0.02f; // Of sand
-        constexpr float DRINKS = 0.002f; // Metres a second into dry sand
-        constexpr float RISES = 0.005f; // Metres a second into holes from beneath
-        constexpr std::size_t MOST_POURS = 8;
+        constexpr float WIDE_CELL = 0.15f; // Metres, from where on the processor can take
+        constexpr float LONG_STEP = 1.0f / 60.0f; // so many seconds at once
         constexpr float ASK_EVERY = 0.03f; // Seconds between telling the processor
         constexpr float FILM = 0.003f; // Metres that leave all of a film behind, as in water_wet.comp.hlsl
         constexpr std::size_t IN_TOLD = 2; // Numbers for each cell
@@ -48,11 +48,16 @@ namespace engine
         }
     }
 
+    WaterSurface::WaterSurface() = default;
+    WaterSurface::~WaterSurface() = default;
+
     int WaterSurface::countAcross(const WaterSettings& settings)
     {
+        const bool isPlain = settings.fineness == WaterDetail::PLAIN;
+        const int most = isPlain ? MOST_PLAIN : settings.fineness == WaterDetail::HALF ? MOST_ACROSS / 2 : MOST_ACROSS;
         CORE_ASSERT(settings.size > 0.0f && settings.detail > 0.0f);
         const int blocks = (int)std::ceil(settings.size / settings.detail / (float)BLOCK - 0.001f);
-        return std::clamp(blocks * BLOCK, LEAST_ACROSS, MOST_ACROSS);
+        return std::clamp(blocks * BLOCK, isPlain ? LEAST_PLAIN : LEAST_ACROSS, most);
     }
 
     float WaterSurface::findCell(const WaterSettings& settings)
@@ -63,7 +68,7 @@ namespace engine
 
     float WaterSurface::getMostDepth() const
     {
-        const float fastest = 0.6f * mCell / STEP; // For waves, or it wouldn't stay calm
+        const float fastest = 0.6f * mCell / mStep; // For waves, or it wouldn't stay calm
         CORE_ASSERT(mCell > 0.0f);
         return fastest * fastest / GRAVITY;
     }
@@ -116,16 +121,23 @@ namespace engine
         static_assert(sizeof(Cell) == 16);
         const int across = countAcross(settings);
         const std::size_t cells = (std::size_t)across * (std::size_t)across;
+        const bool isPlain = settings.fineness == WaterDetail::PLAIN;
         clear();
-        if (!isPossible() || !CORE_ASSERT(ground.size() == cells) || !load() || !makeRoom(cells))
+        if (!CORE_ASSERT(ground.size() == cells) || (!isPlain && (!isPossible() || !load() || !makeRoom(cells))))
         {
             return false;
         }
+        mStep = isPlain && findCell(settings) >= WIDE_CELL ? LONG_STEP : STEP;
         mAcross = across;
         mCell = findCell(settings);
         mSettings = settings;
         mSeaDepth = findSeaDepth(ground);
         arrangeWaves();
+        if (isPlain)
+        {
+            startGrid(ground);
+            return isStarted();
+        }
         mBed.set(ground);
         tell(mStart);
         mStart.set("next", mCells[mNow]);
@@ -145,6 +157,7 @@ namespace engine
     void WaterSurface::clear()
     {
         mAcross = 0;
+        mpGrid.reset();
         mNewBlocks.clear();
         mNewCorners.clear();
         mPours.clear();
@@ -264,7 +277,7 @@ namespace engine
     {
         CORE_ASSERT(std::isfinite(place.x + place.y + cubicMetres));
         CORE_ASSERT(radius > 0.0f);
-        if (mPours.size() < MOST_POURS)
+        if (mPours.size() < WaterNumbers::MOST_POURS)
         {
             const float wide = std::max(radius, mCell * 2.0f);
             // It gets shallower towards its edge, to a third of a cylinder in all
@@ -276,7 +289,7 @@ namespace engine
     {
         CORE_ASSERT(std::isfinite(place.x + place.y));
         CORE_ASSERT(amount >= 0.0f && radius > 0.0f);
-        if (mFoamed.size() < MOST_POURS)
+        if (mFoamed.size() < WaterNumbers::MOST_POURS)
         {
             mFoamed.push_back({ place, std::max(radius, mCell), amount });
         }
@@ -310,12 +323,17 @@ namespace engine
 
     float WaterSurface::findSwell(Vector2 place) const
     {
-        const float along = dot(place, mSettings.way);
+        CORE_ASSERT(std::isfinite(place.x + place.y));
+        return findSwell(mWaves, mBigWave, dot(place, mSettings.way));
+    }
+
+    float WaterSurface::findSwell(std::span<const Vector4> waves, const Vector4& bigWave, float along)
+    {
         CORE_ASSERT(std::isfinite(along));
-        const float sum = std::accumulate(mWaves.begin(), mWaves.end(), 0.0f, [along](float all, const Vector4& wave) { return all + wave.x * std::cos(wave.y * along - wave.z); });
-        const float steep = std::exp(-std::abs(mBigWave.y * (along - mBigWave.z)));
+        const float sum = std::accumulate(waves.begin(), waves.end(), 0.0f, [along](float all, const Vector4& wave) { return all + wave.x * std::cos(wave.y * along - wave.z); });
+        const float steep = bigWave.x > 0.0f ? std::exp(-std::abs(bigWave.y * (along - bigWave.z))) : 0.0f;
         const float hump = 2.0f * steep / (1.0f + steep * steep);
-        return sum + mBigWave.x * hump * hump;
+        return sum + bigWave.x * hump * hump;
     }
 
     void WaterSurface::moveWaves(float seconds)
@@ -363,20 +381,20 @@ namespace engine
         CORE_ASSERT(seconds > 0.0f && seconds <= STEP * 1.001f);
         mSeconds = seconds;
         turnCells(mCarry);
-        std::array<Vector4, MOST_POURS> pours{};
+        std::array<Vector4, WaterNumbers::MOST_POURS> pours{};
         std::transform(mPours.begin(), mPours.end(), pours.begin(), [](const Pour& pour) { return Vector4{ pour.place.x, pour.place.y, pour.radius, pour.depth }; });
         mFill.set("pours", std::span<const Vector4>(pours));
         mFill.set("pourCount", (int)mPours.size());
-        std::array<Vector4, MOST_POURS> foams{};
+        std::array<Vector4, WaterNumbers::MOST_POURS> foams{};
         std::transform(mFoamed.begin(), mFoamed.end(), foams.begin(), [](const Foamed& foamed) { return Vector4{ foamed.place.x, foamed.place.y, foamed.radius, foamed.amount }; });
         mFill.set("foams", std::span<const Vector4>(foams));
         mFill.set("foamCount", (int)mFoamed.size());
-        mFill.set("drinks", mSettings.soaksIn ? DRINKS : 0.0f);
-        mFill.set("rises", mSettings.soaksIn && mSettings.isSea ? RISES : 0.0f);
+        mFill.set("drinks", mSettings.soaksIn ? WaterNumbers::DRINKS : 0.0f);
+        mFill.set("rises", mSettings.soaksIn && mSettings.isSea ? WaterNumbers::RISES : 0.0f);
         turnCells(mFill);
         mPours.clear();
         mFoamed.clear();
-        mPush.set("roughness", ROUGHNESS);
+        mPush.set("roughness", WaterNumbers::ROUGHNESS);
         mPush.set("foams", mSettings.foam);
         turnCells(mPush);
         moveWaves(seconds);
@@ -387,6 +405,11 @@ namespace engine
     {
         if (!CORE_ASSERT(isStarted()) || !CORE_ASSERT(seconds >= 0.0f))
         {
+            return;
+        }
+        if (mpGrid != nullptr)
+        {
+            updateGrid(seconds);
             return;
         }
         const CostPart part("Water");
@@ -517,8 +540,15 @@ namespace engine
             cells[i] = { here.depth, here.flow.x, here.flow.y, here.foam };
             wet[i] = { here.damp, std::min(here.depth / FILM, 1.0f) };
         }
-        mCells[mNow].set(std::span<const Cell>(cells));
-        mWet.set(std::span<const Vector2>(wet));
+        if (mpGrid != nullptr)
+        {
+            mpGrid->putBack(cells, wet);
+        }
+        else
+        {
+            mCells[mNow].set(std::span<const Cell>(cells));
+            mWet.set(std::span<const Vector2>(wet));
+        }
         mIsLate = true;
         mIsDriftNew = true;
         hear();
@@ -528,6 +558,11 @@ namespace engine
     bool WaterSurface::readAll(std::span<Cell> cells)
     {
         CORE_ASSERT(cells.size() == countCells());
+        if (mpGrid != nullptr)
+        {
+            mpGrid->readAll(cells);
+            return true;
+        }
         return isStarted() && mCells[mNow].read(cells);
     }
 }

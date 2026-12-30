@@ -1,4 +1,4 @@
-// Made from water_lit.frag.hlsl by tools/build_shaders.py; edit that file instead. 716eaf53d385609e
+// Made from water_lit.frag.hlsl by tools/build_shaders.py; edit that file instead. b77317a301392fef
 float _313;
 bool _314;
 vec2 _315;

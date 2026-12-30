@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <span>
 
 #include "Math.h"
@@ -134,7 +135,7 @@ namespace engine::graphics
     [[nodiscard]] unsigned int makeBufferReader(std::size_t size);
     void freeBufferReader(unsigned int reader);
     [[nodiscard]] bool startReadingBuffer(unsigned int reader, unsigned int buffer, std::size_t offset, std::size_t size);
-    [[nodiscard]] bool finishReadingBuffer(unsigned int reader, void* pData, std::size_t size, bool waits);
+    [[nodiscard]] bool finishReadingBuffer(unsigned int reader, std::size_t size, bool waits, const std::function<void(const void* pFound)>& take);
     // The triangles of a vertex array, with the shader in use. A shared buffer says how much: the corners, the copies, and
     // two zeros.
     void drawCounted(unsigned int vertexArray, unsigned int counts, std::size_t offset);

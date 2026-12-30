@@ -76,7 +76,7 @@ namespace engine::graphics
         return false;
     }
 
-    bool finishReadingBuffer(unsigned int, void*, std::size_t, bool)
+    bool finishReadingBuffer(unsigned int, std::size_t, bool, const std::function<void(const void* pFound)>&)
     {
         return false;
     }

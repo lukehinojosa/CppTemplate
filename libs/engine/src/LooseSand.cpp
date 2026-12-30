@@ -468,6 +468,7 @@ namespace engine
     float LooseSand::pushOut(GroundPoint point, Vector2 way, float thrown)
     {
         constexpr float SPREADS = 0.9f; // Radians to each side
+        constexpr int STRIDE = 5; // Points
         const std::int64_t above = (std::int64_t)readHeight(point) - readCover(point); // Far below zero where nothing is over it
         if (above <= UNNOTICED || !isLoose(point))
         {
@@ -477,9 +478,13 @@ namespace engine
         const float length = std::hypot(way.x, way.y);
         const Vector2 along = length > 0.001f ? way / length : Vector2{ 1.0f, 0.0f };
         int far = 1;
-        while (far < FURTHEST_PUSH && !hasRoom(goTo(point, along, (float)far))) // Bounded: goes on by one each time
+        while (far < FURTHEST_PUSH && !hasRoom(goTo(point, along, (float)far))) // Bounded: goes on by a few each time
         {
-            far++;
+            far += STRIDE;
+        }
+        while (far > 1 && hasRoom(goTo(point, along, (float)(far - 1)))) // Bounded: back by one each time, to where there was none
+        {
+            far--;
         }
         const GroundPoint nearest = goTo(point, along, (float)far);
         if (!hasRoom(nearest))

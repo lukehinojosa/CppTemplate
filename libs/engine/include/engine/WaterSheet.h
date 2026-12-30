@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <memory>
 #include <vector>
 
 #include "Color.h"
@@ -19,6 +20,7 @@ namespace engine
 {
     class Frustum;
     class Lighting;
+    class WaterShape;
     class WaterSurface;
     class Wind;
     struct WaterShade;
@@ -39,8 +41,8 @@ namespace engine
             WaterEye eye{}; // Of the view it's drawn in
         };
 
-        WaterSheet() = default;
-        ~WaterSheet() { unload(); }
+        WaterSheet();
+        ~WaterSheet();
         WaterSheet(const WaterSheet&) = delete;
         WaterSheet& operator=(const WaterSheet&) = delete;
 
@@ -49,6 +51,8 @@ namespace engine
         // Its small waves, with which way most of them go and what has passed. After prepare() for water that flows, and with none
         // for flat water.
         void ripple(Vector2 way, const Look& look, float seconds, const WaterSurface* pWater);
+        // The same for where they're worked out as they're drawn: with plain light, and without compute shaders
+        void pass(Vector2 way, float seconds);
         // Has foam go along with the wind, or null for none, once a frame
         void blow(const Wind* pWind, float height, float seconds) { mCaps.update(pWind, height, seconds); }
         // What it does to the light on things under it, so far each way when it's flat. Nothing without small waves.
@@ -75,6 +79,9 @@ namespace engine
         void unloadSquares();
         [[nodiscard]] bool load();
         [[nodiscard]] bool fit(int across);
+        // For water on the processor
+        [[nodiscard]] bool preparePlain(const WaterSurface& water);
+        void fitPlain(int across);
         // Corners in a buffer from some place on, with triangles over them
         static unsigned int connect(unsigned int buffer, std::size_t first, unsigned int indices);
         static unsigned int makeIndices(int across, int down);
@@ -109,6 +116,8 @@ namespace engine
         FoamPicture mFoam;
         Whitecaps mCaps;
         WaterInside mInside;
+        Vector2 mSmallWay{ 1.0f, 0.0f }; // That most of the small waves go
+        float mSeconds = 0.0f; // For those
         float mTurn = 0.0f; // How often what drifts along on it has started over
         unsigned int mDistances = 0;
         bool mIsFull = false; // As it was last drawn
@@ -122,6 +131,9 @@ namespace engine
         ComputeBuffer mShown;
         ComputeBuffer mCorners;
         ComputeBuffer mFarCorners;
+        std::unique_ptr<WaterShape> mpPlain; // In place of those, for water on the processor
+        unsigned int mPlainCorners = 0;
+        unsigned int mPlainFarCorners = 0;
         std::vector<unsigned int> mSquares; // Vertex arrays
         std::array<unsigned int, 4> mFar{};
         unsigned int mSquareIndices = 0;
@@ -132,5 +144,7 @@ namespace engine
         float mFlatSize = 0.0f;
         int mAcross = 0; // Cells each way
         int mAcrossSquares = 0;
+        int mSide = SIDE; // Cells of a square
+        int mRings = RINGS;
     };
 }

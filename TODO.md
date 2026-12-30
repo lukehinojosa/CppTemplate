@@ -4,7 +4,7 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 ## Next
 
-Handfuls of loose sand to take, drop and throw. Then how fast sand and water are, and how they look on phones, in browsers and in headsets.
+Water and land, the first of the batches below.
 
 ## Left for later
 
@@ -14,7 +14,11 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 - [ ] Paths and rivers along a curve that can be moved afterwards
 - [ ] A big wave that carries sand takes the processor up to 10 ms more a frame on the laptop: carrying it, letting it slide, and drawing its shapes and shadows anew
 - [ ] Light that water throws up onto walls and hulls, and rays that meet the water in other mirrors
-- [ ] Moving water without compute shaders is a flat sheet, so in browsers too
+- [ ] Drops don't fly where the processor works water out: at low quality, on phones and headsets, and in browsers
+- [ ] How long a phone's or a Quest's processor takes for moving water isn't known. If it's too long, use fewer cells there.
+- [ ] A handful of sand takes the processor about 3 ms a step while it flies
+- [ ] Sand makes no sound of its own when it's taken, thrown or lands
+- [ ] Browsers showed the beach at 36 frames a second on a busy laptop. It hasn't been timed on a quiet one.
 - [ ] More than one Water at once: only the first one wets the same Ground, and only the first one's light plays on what's under it
 - [ ] Water that bends and mirrors with both eyes drawn at once: on the Quest it's only see-through
 - [ ] Sand further than 64 m away isn't shown wet
@@ -29,7 +33,7 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 - [ ] At low quality the lens is either above water or under it, with no line across it
 - [ ] Diving has not been tried in a headset, with a gamepad or on a touch screen
 - [ ] Things that are empty inside, such as a boat, float by their outside only: water can't get in and fill them
-- [ ] A dozen boulders in one heap in the sand take 6 to 12 ms a step until they rest, and up to 23 ms as they land
+- [ ] A dozen boulders in one heap in the sand take about 3 ms a step until they rest, and up to 11 ms as they land
 - [ ] Surfaces with pictures of your own. Only their colours can be changed.
 - [ ] Weather that stays round the player by itself, and wets the ground
 

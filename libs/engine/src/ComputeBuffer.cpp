@@ -1,11 +1,14 @@
 #include "engine/ComputeBuffer.h"
 
+#include <algorithm>
+#include <cstring>
 #include <utility>
 
 #include <raylib.h>
 
 #include "core/Assert.h"
 #include "engine/Graphics.h"
+#include "engine/Parallel.h"
 
 namespace engine
 {
@@ -71,7 +74,16 @@ namespace engine
 
     bool ComputeBuffer::finish(void* pData, std::size_t size, bool waits)
     {
-        if (mAsked == 0 || !CORE_ASSERT(size <= mAsked) || !CORE_ASSERT(pData != nullptr) || !graphics::finishReadingBuffer(mReader, pData, size, waits))
+        constexpr std::size_t PART = 256 * 1024; // Bytes
+        const auto take = [pData, size](const void* pFound)
+        {
+            parallelFor((int)((size + PART - 1) / PART), [pData, pFound, size](int first, int end)
+            {
+                const std::size_t from = (std::size_t)first * PART;
+                std::memcpy(static_cast<unsigned char*>(pData) + from, static_cast<const unsigned char*>(pFound) + from, std::min((std::size_t)end * PART, size) - from);
+            }, 4);
+        };
+        if (mAsked == 0 || !CORE_ASSERT(size <= mAsked) || !CORE_ASSERT(pData != nullptr) || !graphics::finishReadingBuffer(mReader, size, waits, take))
         {
             return false;
         }

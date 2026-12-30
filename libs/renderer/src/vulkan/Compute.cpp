@@ -371,13 +371,23 @@ namespace renderer
         return true;
     }
 
-    bool finishReadingBuffer(unsigned int reader, void* pData, std::size_t size, bool waits)
+    bool finishReadingBuffer(unsigned int reader, std::size_t size, bool waits, const std::function<void(const void* pFound)>& take)
     {
         const auto it = device().readers.find(reader);
-        if (waits && it != device().readers.end() && it->second.batch > device().finished)
+        if (it == device().readers.end() || it->second.batch == 0 || !CORE_ASSERT(take != nullptr) || !CORE_ASSERT(size <= it->second.buffer.size))
+        {
+            return false;
+        }
+        if (waits && it->second.batch > device().finished)
         {
             waitForReaders();
         }
-        return finishReading(reader, pData, size);
+        if (it->second.batch > device().finished)
+        {
+            return false;
+        }
+        take(it->second.buffer.memory.pData);
+        it->second.batch = 0;
+        return true;
     }
 }

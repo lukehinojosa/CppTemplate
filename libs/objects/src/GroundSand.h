@@ -7,7 +7,9 @@
 #include <vector>
 
 #include <cyclone/meshCollider.h>
+#include <engine/GrainShapes.h>
 #include <engine/GroundMesh.h>
+#include <engine/LooseGrains.h>
 #include <engine/LooseSand.h>
 #include <engine/Mesh.h>
 #include <engine/SandBodies.h>
@@ -18,6 +20,7 @@
 namespace objects
 {
     class Solid;
+    class Water;
     class World;
     struct Drawing;
 
@@ -40,14 +43,19 @@ namespace objects
         void putIn(engine::Vector3 place);
         void takeOut();
         // What moves pushes it, it slides, and what's stood on follows. Right before the physics.
-        void step(float firmness, float dt);
+        void step(float firmness, Water* pWater, float dt);
+        // What's in the air, in somebody's hands or on top of something
+        engine::LooseGrains& getGrains() { return mGrains; }
         // Where tiles came or went since the last time, in squares
         engine::GroundArea takeChanged();
 
         // Before it's drawn, with whoever looks at it from where, in the ground's own space
         void makeMeshes(const engine::PaintedGround& ground, const engine::GroundLook& look, std::span<const engine::Vector3> eyes);
+        void followGrains(const engine::Lighting& lighting, engine::Color color, std::span<const engine::Vector3> eyes);
+        void drawGrains(const engine::Lighting& lighting, engine::Vector3 middle) { mGrainShapes.draw(lighting, middle); }
         // What the shader of the ground's surfaces needs, once that's done
         const engine::SandMap& getMap() const { return mMap; }
+        engine::SandMap& getMap() { return mMap; }
         void draw(const Drawing& drawing, const engine::Matrix& place, const engine::Material& material) const;
 
         // For rewinding: a number for how it is now, and back to how it was at one, if that's still kept
@@ -55,7 +63,6 @@ namespace objects
         void goTo(int moment);
 
         SandTreads& getTreads() { return mTreads; }
-
 
     private:
         // One tile, in the same order as the sand has them
@@ -82,12 +89,17 @@ namespace objects
             int moment = 0;
             std::size_t bytes = 0; // That the one before doesn't have
             engine::LooseSand::Kept sand;
+            engine::LooseGrains::Kept grains;
         };
 
+        void stepGrains(Water* pWater, float dt);
         void matchShapes();
         void makeSmooth();
         void updateSmooth();
         void updateTiles();
+        // Where anything is that could touch the sand soon
+        void findBusy();
+        [[nodiscard]] bool isBusy(engine::GroundPoint tile) const;
         void shapeTile(std::size_t which);
         void addCollider(cyclone::MeshCollider& collider, engine::Vector3 middle);
         void putAt(cyclone::MeshCollider& collider, engine::Vector3 middle) const;
@@ -105,6 +117,10 @@ namespace objects
         engine::SandBodies mBodies;
         engine::SandMap mMap;
         SandTreads mTreads;
+        engine::LooseGrains mGrains;
+        engine::GrainShapes mGrainShapes;
+        std::vector<const cyclone::Collider*> mThings; // That grains fall on
+        float mSplashed = 0.0f; // Cubic metres that the water hasn't been told of
         std::vector<Shape> mShapes;
         std::vector<Smooth> mSmooth;
         std::vector<std::size_t> mOld; // Tiles to be made again
@@ -119,5 +135,8 @@ namespace objects
         std::size_t mMomentBytes = 0;
         int mMoment = 0;
         int mMomentVersion = -1; // The sand's then
+        int mMomentGrains = -1;
+        std::vector<engine::Vector3> mBusy; // From the ground's middle, with how far each reaches in place of its height
+        int mFrames = 0;
     };
 }

@@ -15,6 +15,7 @@ cbuffer Uniforms : register(b0, space3)
     float eyeUnder; // Whether everything is seen from inside the water
 #include "fog_values.hlsli"
 #include "whitecap_values.hlsli"
+    float4 smallWaves; // Which way most of them go, how steep they are, and the time in seconds
 };
 #include "colors.hlsli"
 #include "fog.hlsli"
@@ -35,6 +36,29 @@ struct Input
 
 static const float MIRRORS = 0.02; // How much it reflects straight down
 static const float SUN_SHARP = 600.0;
+static const float SUN_SPREAD = 90.0; // The same where small waves are too far away to be seen one by one
+
+// One of the small waves: how steep it is along and across the way most of them go. Those too small to be seen fade out.
+float3 findSmallWave(float2 at, float apart, float turned, float start, float pixel)
+{
+    const float number = 6.2831853 / apart;
+    const float2 way = float2(cos(turned), sin(turned));
+    const float seen = saturate(1.6 - pixel * 4.0 / apart);
+    const float turn = number * dot(at, way) - sqrt(9.81 * number + 0.000074 * number * number * number) * smallWaves.w + start;
+    return float3(way * (cos(turn) * seen), 1.0 - seen);
+}
+
+// How steep all of them are together in the world, and how much of them is too small to be seen
+float3 findSmallWaves(float2 place, float pixel)
+{
+    const float2 way = smallWaves.xy;
+    const float2 aside = float2(-way.y, way.x);
+    const float2 bent = place + 0.11 * float2(sin(place.y * 1.3), sin(place.x * 1.7)); // So their tops aren't straight
+    const float2 at = float2(dot(bent, way), dot(bent, aside));
+    float3 sum = findSmallWave(at, 1.37, 0.31, 0.0, pixel) + findSmallWave(at, 0.97, -0.52, 2.1, pixel) + findSmallWave(at, 0.71, 0.83, 4.4, pixel) + findSmallWave(at, 0.53, -0.18, 1.2, pixel);
+    sum += findSmallWave(at, 0.39, -0.94, 5.3, pixel) + findSmallWave(at, 0.29, 0.57, 3.7, pixel) + findSmallWave(at, 0.21, 0.09, 0.8, pixel) + findSmallWave(at, 0.15, -0.71, 2.9, pixel);
+    return float3((way * sum.x + aside * sum.y) * smallWaves.z, sum.z / 8.0);
+}
 
 // From below, as far as that goes without a picture of what's above: a bright window straight up, and a mirror around it
 float4 findBelow(float3 toEye, float3 normal, float3 own)
@@ -57,12 +81,16 @@ float4 main(Input input) : SV_Target0
         return 0.0;
     }
     const float3 toEye = normalize(viewPos - input.place.xyz);
-    const float3 normal = normalize(input.normal);
+    const float3 given = normalize(input.normal);
+    const float away = distance(viewPos, input.place.xyz);
+    const float pixel = away * 0.0011 / clamp(abs(dot(given, toEye)), 0.08, 1.0); // About how much of the water one shows
+    const float3 small = findSmallWaves(input.place.xz, pixel) * float3(saturate((input.place.w - 0.005) / 0.06).xx, 1.0);
+    const float3 normal = normalize(given - float3(small.x, 0.0, small.y));
     const float facing = saturate(dot(normal, toEye));
     const float mirrored = MIRRORS + (1.0 - MIRRORS) * pow(1.0 - facing, 5.0);
     const float3 reflected = reflect(-toEye, normal);
     const float3 sky = lerp(skyLevel, skyAbove, sqrt(saturate(reflected.y)));
-    const float3 glint = sunColor * pow(saturate(dot(reflected, sunDirection)), SUN_SHARP) * 2.0;
+    const float3 glint = sunColor * pow(saturate(dot(reflected, sunDirection)), lerp(SUN_SHARP, SUN_SPREAD, small.z * saturate(smallWaves.z * 40.0))) * lerp(2.0, 0.5, small.z);
 
     // The way down is longer when it's seen from the side, though it bends towards straight down
     const float down = sqrt(1.0 - (1.0 - facing * facing) / 1.77);

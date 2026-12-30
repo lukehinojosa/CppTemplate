@@ -10,9 +10,12 @@
 #include "ComputeShader.h"
 #include "Math.h"
 #include "PaintedGround.h"
+#include "Quality.h"
 
 namespace engine
 {
+    class WaterGrid;
+
     // How water lies and moves
     struct WaterSettings
     {
@@ -24,10 +27,11 @@ namespace engine
         float wavePeriod = 7.0f; // Seconds between them
         bool soaksIn = true; // Dry ground drinks it, and holes below the level fill from beneath
         float foam = 1.0f; // How readily it foams where it runs into itself, or 0 for never
+        WaterDetail fineness = WaterDetail::FULL; // Whatever it is, detail is only as fine as that can be
     };
 
     // Water that flows over ground of any shape, which can change under it. The graphics card works it out, one height for each
-    // spot, so nothing hangs over. Places are in metres from its middle, and heights from the still water's level. WaterSheet
+    // spot, so nothing hangs over, or the processor does so coarsely. Places are in metres from its middle, and heights from the still water's level. WaterSheet
     // draws it. The processor hears of it a few frames late.
     class WaterSurface
     {
@@ -35,6 +39,8 @@ namespace engine
         static constexpr int BLOCK = 16; // Cells each way that the ground is changed by
         static constexpr int LEAST_ACROSS = 128;
         static constexpr int MOST_ACROSS = 1024;
+        static constexpr int LEAST_PLAIN = 64; // On the processor
+        static constexpr int MOST_PLAIN = 160;
         static constexpr std::size_t MOST_BLOCKS = 64; // In a frame
         static constexpr float STEP = 1.0f / 120.0f; // Seconds at most
         static constexpr int MOST_STEPS = 4; // In a frame, as it may slow down rather than the game
@@ -43,7 +49,12 @@ namespace engine
 
         using Block = std::array<float, (std::size_t)BLOCK * BLOCK>;
 
-        // Where there are compute shaders
+        WaterSurface();
+        ~WaterSurface();
+        WaterSurface(const WaterSurface&) = delete;
+        WaterSurface& operator=(const WaterSurface&) = delete;
+
+        // Anything but WaterDetail::PLAIN needs compute shaders
         [[nodiscard]] static bool isPossible() { return ComputeShader::isPossible(); }
         // Cells each way for some settings, in whole blocks
         static int countAcross(const WaterSettings& settings);
@@ -99,6 +110,8 @@ namespace engine
         Spot readAt(Vector2 place) const;
         // How high the sea's waves are above its level anywhere, also past where it flows
         float findSwell(Vector2 place) const;
+        // The same from waves as in getWaves(), so far along their way
+        static float findSwell(std::span<const Vector4> waves, const Vector4& bigWave, float along);
         // Whether there's any water in or close to a square of so many cells, by its lowest corner
         [[nodiscard]] bool isWet(GroundPoint corner, int side) const;
 
@@ -114,6 +127,8 @@ namespace engine
         Kept keep() const { return { mpTold, mWaves, mBigWave }; }
         void putBack(const Kept& kept);
 
+        // The processor's own, or null while the graphics card works it out. Then none of what follows is there.
+        const WaterGrid* getGrid() const { return mpGrid.get(); }
         // For shaders that go by it, with water_values.hlsli
         void tell(ComputeShader& shader) const;
         const ComputeBuffer& getCells() const { return mCells[mNow]; }
@@ -136,8 +151,9 @@ namespace engine
 
         // How high each of the sea's waves is, how many turns a metre has, where it is now, and how fast that goes on
         std::span<const Vector4> getWaves() const { return mWaves; }
+        const Vector4& getBigWave() const { return mBigWave; }
         // What its limits are, for waves and speeds
-        float getMostSpeed() const { return 0.5f * mCell / STEP; }
+        float getMostSpeed() const { return 0.5f * mCell / mStep; }
         float getMostDepth() const;
 
     private:
@@ -161,6 +177,11 @@ namespace engine
         // How deep the sea is where its waves come in
         float findSeaDepth(std::span<const float> ground) const;
         void sendGround();
+        // The same as with the shaders, but by the processor
+        void startGrid(std::span<const float> ground);
+        void updateGrid(float seconds);
+        void stepGrid(float seconds);
+        void changeGrid();
         void sendStirs();
         void step(float seconds);
         void moveWaves(float seconds);
@@ -171,6 +192,8 @@ namespace engine
         std::size_t countCells() const { return (std::size_t)mAcross * (std::size_t)mAcross; }
 
         WaterSettings mSettings;
+        std::unique_ptr<WaterGrid> mpGrid;
+        float mStep = STEP; // Seconds at most
         int mAcross = 0;
         float mCell = 0.0625f;
         ComputeShader mCarry;
@@ -206,6 +229,7 @@ namespace engine
         std::shared_ptr<std::vector<std::uint32_t>> mpTold;
         std::vector<std::uint8_t> mWetBlocks;
         int mNews = 0;
+        float mSinceTold = 0.0f; // Seconds since the grid's last news
         bool mIsLate = false; // It was put back, so what's on its way is of another time
     };
 }

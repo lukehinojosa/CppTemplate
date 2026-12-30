@@ -29,6 +29,7 @@ add_library(engine STATIC
     src/Atmosphere.cpp
     src/Capsules.cpp
     src/FlatGrass.cpp
+    src/GrainShapes.cpp
     src/Grass.cpp
     src/CasterScene.cpp
     src/Cascades.cpp
@@ -157,6 +158,8 @@ add_library(engine STATIC
     src/PlantShapes.cpp
     src/PackedText.cpp
     src/GroundMesh.cpp
+    src/LooseGrains.cpp
+    src/LooseGrainsTouch.cpp
     src/LooseSand.cpp
     src/LooseSandSlides.cpp
     src/LooseSandWater.cpp
@@ -173,8 +176,11 @@ add_library(engine STATIC
     src/WaterLight.cpp
     src/WaterNoise.cpp
     src/Whitecaps.cpp
+    src/WaterShape.cpp
     src/WaterSheet.cpp
+    src/WaterGrid.cpp
     src/WaterSurface.cpp
+    src/WaterSurfaceGrid.cpp
     src/WetSand.cpp
     src/GroundPictures.cpp
     src/TileChoices.cpp

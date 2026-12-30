@@ -1,4 +1,4 @@
-// Made from lit_plain_rooms_capsules_painted.frag.hlsl by tools/build_shaders.py; edit that file instead. 51a4a67d4ce59412
+// Made from lit_plain_rooms_capsules_painted.frag.hlsl by tools/build_shaders.py; edit that file instead. 42d3bd5da72c7333
 gpu-shader frag
 block 6848
 uniform colDiffuse 0 16 1 16

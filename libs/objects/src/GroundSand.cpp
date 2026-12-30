@@ -6,6 +6,7 @@
 #include <utility>
 
 #include <core/Assert.h>
+#include <cyclone/shapeQueries.h>
 #include <engine/Conversions.h>
 #include <engine/FrameCosts.h>
 #include <engine/Parallel.h>
@@ -13,6 +14,7 @@
 #include <engine/Tools.h>
 
 #include "objects/Solid.h"
+#include "objects/Water.h"
 #include "objects/World.h"
 
 namespace objects
@@ -29,7 +31,9 @@ namespace objects
         constexpr int SMOOTH_PART = 16; // Squares each way
         constexpr int STOOD_EVERY = 4; // Points
         constexpr int STOOD_WAITS = 4; // Steps between making those that move again
+        constexpr int LEFT_WAITS = 32; // The same where there's nobody and nothing
         constexpr float THICKNESS = 0.5f; // Metres, so what falls fast doesn't go through
+        constexpr float SECOND = 12.0f; // Metres, from where every second point is drawn
         constexpr int MOST_MESHES = 64; // Made again in a frame, nearest first
         constexpr std::size_t MOST_KEPT = (std::size_t)64 * 1024 * 1024; // Bytes
 
@@ -258,15 +262,48 @@ namespace objects
         CORE_ASSERT(!shape.pCollider->getTriangles().empty());
     }
 
+    void GroundSand::findBusy()
+    {
+        constexpr float NEAR = 1.0f; // Metres
+        mBusy.clear();
+        for (const cyclone::Collider* pCollider : mWorld.getPhysics().colliders)
+        {
+            const cyclone::RigidBody* pBody = pCollider->pBody;
+            if (pBody != nullptr && !pCollider->isTrigger && (pBody->isAwake() || !pBody->hasFiniteMass()))
+            {
+                const Vector3 at = engine::toEngine(pCollider->getAxis(3)) - mPlace;
+                const float speed = (float)pBody->getLinearVelocity().magnitude();
+                mBusy.push_back({ at.x, std::max((float)cyclone::ShapeQueries::getReach(*pCollider), 0.0f) + NEAR + speed * STEP * (float)LEFT_WAITS, at.z });
+            }
+        }
+        CORE_ASSERT(mBusy.size() <= mWorld.getPhysics().colliders.size());
+    }
+
+    bool GroundSand::isBusy(GroundPoint tile) const
+    {
+        const float wide = (float)LooseSand::TILE * mSand.getCell();
+        const Vector3 low = { (float)tile.x * wide, 0.0f, (float)tile.z * wide };
+        CORE_ASSERT(wide > 0.0f);
+        return std::any_of(mBusy.begin(), mBusy.end(), [low, wide](Vector3 each)
+        {
+            const float x = std::max({ low.x - each.x, each.x - low.x - wide, 0.0f });
+            const float z = std::max({ low.z - each.z, each.z - low.z - wide, 0.0f });
+            return x * x + z * z < each.y * each.y;
+        });
+    }
+
     void GroundSand::updateTiles()
     {
         CORE_ASSERT(mIsIn);
         mOld.clear();
+        findBusy();
         for (std::size_t i = 0; i < mShapes.size(); i++)
         {
             const LooseSand::TileView tile = mSand.getTile(i);
-            const bool isDue = !tile.isMoving || (mSteps + (int)i) % STOOD_WAITS == 0; // By turns, so that no step has all the work
-            if (mShapes[i].pCollider == nullptr || (mShapes[i].stood != tile.version && isDue))
+            const bool isOld = mShapes[i].stood != tile.version;
+            const int waits = !isOld ? 1 : !isBusy(tile.place) ? LEFT_WAITS : tile.isMoving ? STOOD_WAITS : 1;
+            const bool isDue = isOld && (mSteps + (int)i) % waits == 0; // By turns, so that no step has all the work
+            if (mShapes[i].pCollider == nullptr || isDue)
             {
                 mOld.push_back(i);
             }
@@ -292,24 +329,65 @@ namespace objects
         CORE_ASSERT(mOld.size() <= mShapes.size());
     }
 
-    void GroundSand::step(float firmness, float dt)
+    void GroundSand::stepGrains(Water* pWater, float dt)
+    {
+        constexpr float SPLASHES = 0.0002f; // Cubic metres
+        constexpr float DRY = -1.0e6f;
+        CORE_ASSERT(dt > 0.0f);
+        if (mGrains.getGrains().empty())
+        {
+            return;
+        }
+        const engine::CostPart part("Handfuls", engine::CostPart::Of::PROCESSOR);
+        mThings.clear();
+        for (const cyclone::Collider* pCollider : mWorld.getPhysics().colliders)
+        {
+            const bool isGround = pCollider->type == cyclone::ColliderType::Mesh && mWorld.findOwner(*pCollider) == &mOwner.getObject();
+            !pCollider->isTrigger && !isGround ? mThings.push_back(pCollider) : void();
+        }
+        engine::LooseGrains::Around around = { .colliders = mThings, .middle = mPlace };
+        if (pWater != nullptr)
+        {
+            around.findWater = [this, pWater](float x, float z)
+            {
+                const Vector3 place = mPlace + Vector3{ x, 0.0f, z };
+                return pWater->getDepth(place) > 0.0f ? pWater->getSurface(place) - mPlace.y : DRY;
+            };
+        }
+        mGrains.step(mSand, around, dt);
+        const engine::LooseGrains::Splash& splash = mGrains.getSplash();
+        mSplashed += splash.cubicMetres;
+        if (pWater != nullptr && splash.cubicMetres > 0.0f && mSplashed > SPLASHES)
+        {
+            pWater->splash(splash.place + mPlace, std::cbrt(mSplashed) * 0.6f, splash.speed);
+            mSplashed = 0.0f;
+        }
+    }
+
+    void GroundSand::step(float firmness, Water* pWater, float dt)
     {
         CORE_ASSERT(mIsIn);
         CORE_ASSERT(dt > 0.0f);
         const engine::CostPart part("Sand", engine::CostPart::Of::PROCESSOR);
-        mBodies.step(mSand, mWorld.getPhysics(), mPlace, firmness, dt);
+        {
+            const engine::CostPart each("Things in it", engine::CostPart::Of::PROCESSOR);
+            mBodies.step(mSand, mWorld.getPhysics(), mPlace, firmness, dt);
+        }
         for (const engine::SandBodies::Landing& landing : mBodies.getLandings())
         {
             mWorld.tellLanding(*landing.pCollider->pBody, mOwner.getObject(), landing.place, landing.speed);
         }
         mTreads.step(mWorld, mSand, mPlace, dt);
+        stepGrains(pWater, dt);
         mWaited = std::min(mWaited + dt, STEP * ((float)MOST_STEPS + 0.5f));
         while (mWaited >= STEP * 0.999f) // Bounded: by the line above
         {
+            const engine::CostPart each("Sliding", engine::CostPart::Of::PROCESSOR);
             mWaited -= STEP;
             mSand.step();
         }
         mSteps++;
+        const engine::CostPart each("What's walked on", engine::CostPart::Of::PROCESSOR);
         matchShapes();
         updateSmooth();
         updateTiles();
@@ -317,7 +395,6 @@ namespace objects
 
     int GroundSand::chooseEvery(float away, int now)
     {
-        constexpr float SECOND = 12.0f; // Metres
         constexpr float FOURTH = 25.0f;
         constexpr float SLACK = 1.1f; // Before it goes back, so that it doesn't switch to and fro
         CORE_ASSERT(away >= 0.0f);
@@ -338,6 +415,7 @@ namespace objects
         CORE_ASSERT(mShapes.size() == mSand.getTileCount());
         const bool isRecolored = std::exchange(mColors, look.colors) != look.colors;
         std::vector<Wanted> wanted;
+        mFrames = (mFrames + 1) % 1024;
         for (std::size_t i = 0; i < mShapes.size(); i++)
         {
             Shape& shape = mShapes[i];
@@ -345,7 +423,9 @@ namespace objects
             float away = 10000.0f;
             std::for_each(eyes.begin(), eyes.end(), [&away, middle](Vector3 eye) { away = std::min(away, distance(eye, middle)); });
             const int every = chooseEvery(away, shape.every);
-            if (!shape.mesh.isLoaded() || shape.seen != mSand.getDrawn(i) || shape.every != every || isRecolored)
+            const int waits = away < 3.0f ? 1 : away < 6.0f ? 2 : away < SECOND ? 4 : 8; // Frames, as nobody sees a grain move from further off
+            const bool isOld = shape.seen != mSand.getDrawn(i) && (mFrames + (int)i) % waits == 0;
+            if (!shape.mesh.isLoaded() || isOld || shape.every != every || isRecolored)
             {
                 wanted.push_back({ i, shape.mesh.isLoaded() ? away : -1.0f, every }); // One that isn't there leaves a hole
             }
@@ -375,6 +455,12 @@ namespace objects
         }
     }
 
+    void GroundSand::followGrains(const engine::Lighting& lighting, engine::Color color, std::span<const Vector3> eyes)
+    {
+        CORE_ASSERT(engine::isWindowOpen());
+        mGrainShapes.follow(mGrains, lighting, color, eyes);
+    }
+
     void GroundSand::draw(const Drawing& drawing, const engine::Matrix& place, const engine::Material& material) const
     {
         CORE_ASSERT(material.pShader != nullptr);
@@ -390,15 +476,17 @@ namespace objects
     int GroundSand::keep()
     {
         static int sLast = 0; // So no two are ever the same, whichever ground they're of
-        if (mSand.getVersion() == mMomentVersion)
+        if (mSand.getVersion() == mMomentVersion && mGrains.getVersion() == mMomentGrains)
         {
             return mMoment;
         }
         mMoment = ++sLast;
         mMomentVersion = mSand.getVersion();
+        mMomentGrains = mGrains.getVersion();
         engine::LooseSand::Kept now = mSand.keep();
-        const std::size_t bytes = !mMoments.empty() ? now.countOthers(mMoments.back().sand) : 0;
-        mMoments.push_back({ mMoment, bytes, std::move(now) });
+        engine::LooseGrains::Kept grains = mGrains.keep();
+        const std::size_t bytes = (!mMoments.empty() ? now.countOthers(mMoments.back().sand) : 0) + grains.grains.size() * sizeof(engine::LooseGrains::Grain);
+        mMoments.push_back({ mMoment, bytes, std::move(now), std::move(grains) });
         mMomentBytes += bytes;
         while (mMomentBytes > MOST_KEPT && mMoments.size() > 1) // Bounded: one less each time
         {
@@ -412,14 +500,16 @@ namespace objects
     void GroundSand::goTo(int moment)
     {
         const std::deque<Kept>::const_iterator it = std::find_if(mMoments.begin(), mMoments.end(), [moment](const Kept& kept) { return kept.moment == moment; });
-        if (it == mMoments.end() || (moment == mMoment && mSand.getVersion() == mMomentVersion))
+        if (it == mMoments.end() || (moment == mMoment && mSand.getVersion() == mMomentVersion && mGrains.getVersion() == mMomentGrains))
         {
             return;
         }
         mSand.putBack(it->sand);
+        mGrains.putBack(it->grains);
         mBodies.clear();
         mMoment = moment;
         mMomentVersion = mSand.getVersion();
+        mMomentGrains = mGrains.getVersion();
         matchShapes();
         CORE_ASSERT(mShapes.size() == mSand.getTileCount());
     }

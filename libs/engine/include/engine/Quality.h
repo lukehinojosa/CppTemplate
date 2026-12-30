@@ -32,6 +32,14 @@ namespace engine
         FULL // Solid ones for each view in each frame, to fly through. A headset gets the kept ones.
     };
 
+    // How finely water that flows is worked out and drawn
+    enum class WaterDetail
+    {
+        PLAIN, // Coarsely, by the processor. For browsers, phones, and headsets with no computer.
+        HALF, // By the graphics card, with a quarter of the cells
+        FULL
+    };
+
     // How light falls through fog, for Mist
     enum class MistDetail
     {
@@ -76,6 +84,7 @@ namespace engine
         float drawDistance = 4000.0f; // Nothing further is drawn. Games can skip things beyond it to save more.
         CloudDetail clouds = CloudDetail::FULL; // For Clouds::detail
         MistDetail mist = MistDetail::FULL; // For Lighting::mist
+        WaterDetail water = WaterDetail::FULL; // For Lighting::water. It's PLAIN wherever there are no compute shaders.
         RayParts rays = { .bounces = Bounces::AUTOMATIC }; // Give Lighting::rays what getRays() says. The rest takes too long for most graphics cards.
         float eyeRays = 0.5f; // How finely they're followed for a headset's eyes, each way, of what those are drawn at
         bool softShadows = true; // For Lighting::softShadows

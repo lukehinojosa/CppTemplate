@@ -129,6 +129,7 @@ namespace engine
         const Wind* pWind = nullptr; // Bends copies with Surface::sway, when there is one. It has to outlive this.
         float exposure = 1.0f; // Multiplies all light, as a camera does in the dark
         int lightsAtOnce = MOST_LIGHTS; // Fewer are quicker, such as Quality::lightsAtOnce
+        WaterDetail water = WaterDetail::FULL; // How finely water that flows is worked out, such as Quality::water
         bool shadowsEnabled = true;
         float shadowSharpness = 1.0f; // How crisp the sun's are up close, from 0 for soft to 1
         float shadowExtent = 40.0f; // Half-width of the square area the sun's shadow map covers, centered on the focus point

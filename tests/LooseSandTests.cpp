@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <map>
 #include <memory>
@@ -13,6 +14,7 @@
 #include <core/Assert.h>
 #include <cyclone/cyclone.h>
 #include <engine/Conversions.h>
+#include <engine/LooseGrains.h>
 #include <engine/LooseSand.h>
 #include <engine/PaintedGround.h>
 #include <engine/Parallel.h>
@@ -441,6 +443,35 @@ TEST_CASE("how high up a shape begins and ends is where a line down and up would
         }
     }
     CHECK(hits > 500);
+}
+
+TEST_CASE("a dozen boulders in one heap come to rest in the sand, and are quick to work out")
+{
+    const PaintedGround ground = makeBeach(16);
+    Beach beach(ground);
+    for (int i = 0; i < 12; i++)
+    {
+        beach.addBoulder(0.35f + 0.02f * (float)i, { (float)(i % 3 - 1) * 0.7f, 1.0f + 0.8f * (float)(i / 3), (float)(i % 2) * 0.6f });
+    }
+    double most = 0.0;
+    double all = 0.0;
+    constexpr int STEPS = 300;
+    for (int i = 0; i < STEPS; i++)
+    {
+        const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+        beach.bodies.step(beach.sand, beach.physics, {}, 1.0f, 1.0f / 60.0f);
+        const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        most = std::max(most, took);
+        all += took;
+        beach.sand.step();
+        beach.physics.runPhysics((cyclone::real)(1.0 / 60.0));
+    }
+    MESSAGE("a step took ", all / STEPS, " ms, and ", most, " at most");
+    for (const std::unique_ptr<Thing>& pThing : beach.things)
+    {
+        CHECK((float)pThing->body.getPosition().y > -0.6f);
+        CHECK((float)pThing->body.getLinearVelocity().magnitude() < 0.3f);
+    }
 }
 
 TEST_CASE("a boulder dropped on sand sinks in some way, throws up a rim and rests")
@@ -907,6 +938,86 @@ TEST_CASE("something too heavy isn't lifted")
     lifter.strongest = 500.0f;
     lifter.lift();
     CHECK(lifter.getLifted() != nullptr);
+    world.stop();
+}
+
+TEST_CASE("somebody takes a handful of sand, carries it and throws it, also after rewinding")
+{
+    core::resetFailedAsserts();
+    World world;
+    Ground& ground = addGround(world, makeBeach(32));
+    ground.getObject().setPosition({ 3.0f, 1.0f, 0.0f });
+    GameObject& person = world.add("Person");
+    person.setPosition({ 0.0f, 2.5f, 0.0f });
+    person.setTurn(engine::fromEuler(-1.05f, 0.0f, 0.0f));
+    objects::Lifter& lifter = person.add<objects::Lifter>();
+    world.start();
+    run(world, 0.05f);
+    lifter.lift();
+    Vector3 place{};
+    REQUIRE(lifter.findSand(place));
+    run(world, 0.5f);
+    const LooseSand& sand = *ground.getSand();
+    const engine::LooseGrains& grains = *ground.getGrains();
+    const auto isAllThere = [&sand, &grains]() { return std::abs(measure(sand) + grains.getCubicMetres(sand)) < SMALLEST; };
+    CHECK(grains.getCubicMetres(sand) == doctest::Approx(0.002).epsilon(0.01));
+    CHECK(isAllThere());
+    REQUIRE(lifter.findSand(place));
+    CHECK(place.y > 1.6f); // In their hands, not on the ground
+    CHECK(place.y < 2.2f);
+    objects::Rewinder rewinder;
+    float highest = 0.0f;
+    std::vector<Vector3> places;
+    for (int i = 0; i < 75; i++)
+    {
+        person.setPosition({ (float)std::min(i, 20) * 0.05f, 2.5f, 0.0f });
+        i == 20 ? lifter.letGo() : void();
+        world.fixedUpdate(1.0f / 60.0f);
+        rewinder.keep(world, objects::Rewinder::Pace::ALL);
+        places.push_back(!grains.getGrains().empty() ? grains.getGrains().front().place : Vector3{});
+        CHECK(isAllThere());
+        for (const engine::LooseGrains::Grain& grain : grains.getGrains())
+        {
+            highest = i > 20 ? std::max(highest, grain.place.x + 3.0f) : highest;
+        }
+    }
+    CHECK(!lifter.findSand(place));
+    CHECK(highest > 2.0f); // A metre from where it was let go
+    CHECK(grains.getGrains().size() < 1000);
+    rewinder.goTo(world, 25);
+    CHECK(grains.getGrains().size() > 7000);
+    CHECK(engine::distance(grains.getGrains().front().place, places[25]) == 0.0f);
+    CHECK(isAllThere());
+    run(world, 0.25f);
+    CHECK(engine::distance(grains.getGrains().front().place, places[40]) < 1.0e-6f);
+    world.stop();
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("nobody takes sand where there's none, or when they shouldn't")
+{
+    World world;
+    Ground& ground = addGround(world, makeBeach(32));
+    GameObject& person = world.add("Person");
+    person.setPosition({ 0.0f, 1.5f, 0.0f });
+    person.setTurn(engine::fromEuler(-1.05f, 0.0f, 0.0f));
+    objects::Lifter& lifter = person.add<objects::Lifter>();
+    lifter.sand = 0.0f;
+    world.start();
+    run(world, 0.05f);
+    Vector3 place{};
+    lifter.lift();
+    CHECK(!lifter.findSand(place));
+    lifter.sand = 2.0f;
+    person.setTurn({});
+    lifter.lift(); // Looking straight ahead
+    CHECK(!lifter.findSand(place));
+    person.setTurn(engine::fromEuler(-1.05f, 0.0f, 0.0f));
+    lifter.lift();
+    CHECK(lifter.findSand(place));
+    ground.looseSand = false;
+    run(world, 0.1f); // It's gone along with the rest
+    CHECK(!lifter.findSand(place));
     world.stop();
 }
 

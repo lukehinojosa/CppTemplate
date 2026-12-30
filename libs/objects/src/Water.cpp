@@ -155,7 +155,7 @@ namespace objects
         const Vector3 ahead = getObject().getForward();
         const float flat = std::hypot(ahead.x, ahead.z);
         CORE_ASSERT(std::isfinite(flat));
-        engine::WaterSettings settings = { .size = size, .detail = detail, .isSea = isSea, .waveHeight = waveHeight, .wavePeriod = wavePeriod, .soaksIn = soaksIn, .foam = foam };
+        engine::WaterSettings settings = { .size = size, .detail = detail, .isSea = isSea, .waveHeight = waveHeight, .wavePeriod = wavePeriod, .soaksIn = soaksIn, .foam = foam, .fineness = mFineness };
         settings.way = flat > 0.01f ? Vector2{ ahead.x / flat, ahead.z / flat } : settings.way;
         return settings;
     }
@@ -221,7 +221,7 @@ namespace objects
             return;
         }
         const engine::WaterSettings settings = findSettings();
-        const bool isOther = engine::WaterSurface::countAcross(settings) != mSurface.getAcross() || size != mSurface.getSettings().size || depth != mDepth;
+        const bool isOther = settings.fineness != mSurface.getSettings().fineness || engine::WaterSurface::countAcross(settings) != mSurface.getAcross() || size != mSurface.getSettings().size || depth != mDepth;
         isOther ? stop() : mSurface.suit(settings);
         CORE_ASSERT(isOther != isFlowing());
     }
@@ -437,10 +437,24 @@ namespace objects
         CORE_ASSERT(size > 0.0f);
     }
 
+    void Water::suit(engine::WaterDetail wanted, float passed)
+    {
+        constexpr float WAITS = 1.0f; // Seconds
+        const engine::WaterDetail suits = engine::WaterSurface::isPossible() ? wanted : engine::WaterDetail::PLAIN;
+        mTooFine = suits < mFineness ? mTooFine + passed : 0.0f;
+        if (suits > mFineness || (suits < mFineness && (!isFlowing() || mTooFine > WAITS)))
+        {
+            mFineness = suits;
+            mTooFine = 0.0f;
+            onChanged();
+        }
+        CORE_ASSERT(!isFlowing() || mSurface.getSettings().fineness == mFineness);
+    }
+
     void Water::flow(float passed)
     {
         CORE_ASSERT(engine::isWindowOpen());
-        if (!engine::WaterSurface::isPossible() || mIsWarned || !getWorld().isPlaying() || (isFlowing() && passed <= 0.0f))
+        if (mIsWarned || !getWorld().isPlaying() || (isFlowing() && passed <= 0.0f))
         {
             isFlowing() ? mpSounds->update(*this, 0.0f) : void();
             return;
@@ -463,7 +477,7 @@ namespace objects
         mpBed->follow(getWorld(), mSurface, passed);
         mpStir->step(*this, *mpBed, mSurface, passed);
         mSurface.update(passed);
-        mDrops.update(mSurface, foam, passed);
+        mSurface.getGrid() == nullptr ? mDrops.update(mSurface, foam, passed) : void(); // Those take compute shaders
         mpSounds->update(*this, passed);
         CORE_ASSERT(mSinceKept >= 0.0f);
     }
@@ -514,6 +528,14 @@ namespace objects
         snapshot.isPuttingBack() ? goTo(moment) : void();
     }
 
+    void Water::wet(engine::SandMap& map, const Ground& ground) const
+    {
+        const engine::LooseSand* pSand = ground.getSand();
+        const Vector3 from = mPlace - ground.getObject().getWorldPosition();
+        CORE_ASSERT(std::isfinite(from.x + from.z));
+        isFlowing() && mSurface.getGrid() != nullptr && pSand != nullptr ? map.soak(*pSand, mSurface, { from.x, from.z }) : void();
+    }
+
     void Water::wet(engine::PaintedSurfaces::Sand& sand, const Ground& ground, Vector3 eye)
     {
         const engine::LooseSand* pSand = ground.getSand();
@@ -522,6 +544,10 @@ namespace objects
         if (!isFlowing())
         {
             return;
+        }
+        if (mSurface.getGrid() != nullptr)
+        {
+            return; // Ground's own picture has it
         }
         mWetSand.follow(sand, mSurface, { from.x, from.z }, pSand != nullptr ? pSand->getCell() : 1.0f / (float)engine::LooseSand::TILE, eye);
         mWetSand.isReady() ? mWetSand.addTo(sand) : void();
@@ -595,12 +621,15 @@ namespace objects
         const Vector3 blows = pWind != nullptr ? pWind->getSteady(height) : Vector3{};
         mWind = length(blows);
         mSheet.blow(pWind, height, passed);
+        suit(showing.lighting.water, passed);
         flow(passed); // Here rather than in onUpdate(), as it's part of drawing for the graphics card
         mIsReady = isFlowing() && mSheet.prepare(mSurface);
+        const Vector2 way = mWind > 0.1f ? Vector2{ blows.x, blows.z } / mWind : findSettings().way;
+        mSheet.pass(way, passed);
         if (!showing.lighting.isPlain())
         {
             const engine::WaterSheet::Look look = findLook(pWind);
-            mSheet.ripple(mWind > 0.1f ? Vector2{ blows.x, blows.z } / mWind : findSettings().way, look, passed, mIsReady ? &mSurface : nullptr);
+            mSheet.ripple(way, look, passed, mIsReady ? &mSurface : nullptr);
             mSheet.shade(showing.lighting.waterShade, look, size);
         }
         soakEye(showing, findLook(pWind), passed);
@@ -617,7 +646,7 @@ namespace objects
         if (mIsReady && isFlowing())
         {
             mSheet.draw(*drawing.pView, mSurface, look, drawing.lighting, drawing.pSeen);
-            mDrops.draw(*drawing.pView, mPlace, mSheet.getFoam(), drawing.lighting);
+            mSurface.getGrid() != nullptr ? void() : mDrops.draw(*drawing.pView, mPlace, mSheet.getFoam(), drawing.lighting);
             return;
         }
         mSheet.drawFlat(*drawing.pView, size, isSea, look, drawing.lighting);

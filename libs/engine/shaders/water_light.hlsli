@@ -1,21 +1,10 @@
 // What water does to the light on things under it: it takes some, red first, and waves throw the sun's together in bright lines.
 // Needs water_light_values.hlsli in the block of values before it.
 #include "water_ripples.hlsli"
-#ifdef HAS_RAYS
-#define WATER_LIGHT_PLACE t18
-#define WATER_LIGHT_SAMPLER s18
-#define WATER_PATTERN_PLACE t19
-#define WATER_PATTERN_SAMPLER s19
-#else // The places in between are for rays
-#define WATER_LIGHT_PLACE t14
-#define WATER_LIGHT_SAMPLER s14
-#define WATER_PATTERN_PLACE t15
-#define WATER_PATTERN_SAMPLER s15
-#endif
-Texture2D waterLightMap : register(WATER_LIGHT_PLACE, space2); // How large waves gather it, and how high the surface is
-SamplerState waterLightMapSampler : register(WATER_LIGHT_SAMPLER, space2);
-Texture2D waterPatternMap : register(WATER_PATTERN_PLACE, space2); // How small ones do, at four depths
-SamplerState waterPatternMapSampler : register(WATER_PATTERN_SAMPLER, space2);
+Texture2D waterLightMap : register(t14, space2); // How large waves gather it, and how high the surface is
+SamplerState waterLightMapSampler : register(s14, space2);
+Texture2D waterPatternMap : register(t15, space2); // How small ones do, at four depths
+SamplerState waterPatternMapSampler : register(s15, space2);
 
 struct Sunk
 {

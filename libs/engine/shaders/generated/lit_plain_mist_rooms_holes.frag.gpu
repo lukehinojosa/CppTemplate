@@ -1,4 +1,4 @@
-// Made from lit_plain_mist_rooms_holes.frag.hlsl by tools/build_shaders.py; edit that file instead. 2157e436bcb61437
+// Made from lit_plain_mist_rooms_holes.frag.hlsl by tools/build_shaders.py; edit that file instead. ec960147358613a8
 gpu-shader frag
 block 6720
 uniform colDiffuse 0 16 1 16

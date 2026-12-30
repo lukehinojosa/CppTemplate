@@ -51,6 +51,8 @@ namespace engine
         void clear();
 
         float getCell() const { return mCell; }
+        // Cubic metres in the least there can be of it at a point
+        double getSmallest() const { return UNIT * (double)mCell * (double)mCell; }
         int getPerSquare() const { return mPerSquare; } // Points in a square of the ground
         // Whether what's there can move at all, which takes ground that's painted with sand all around it
         [[nodiscard]] bool isLoose(GroundPoint point) const;

@@ -1,4 +1,4 @@
-// Made from lit_raised.frag.hlsl by tools/build_shaders.py; edit that file instead. 5f4c7520e3d537cf
+// Made from lit_raised.frag.hlsl by tools/build_shaders.py; edit that file instead. caa4e46c65cd9e73
 #if defined(GL_EXT_control_flow_attributes)
 #extension GL_EXT_control_flow_attributes : require
 #define SPIRV_CROSS_FLATTEN [[flatten]]

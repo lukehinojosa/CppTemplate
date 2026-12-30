@@ -1,0 +1,104 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+#include "engine/WaterSurface.h"
+
+namespace engine
+{
+    // The water of a WaterSurface on the processor, for wherever there are no compute shaders. It does the same as those, but one
+    // row after the other, so it has to be coarser.
+    class WaterGrid
+    {
+    public:
+        // As in water_values.hlsli
+        struct Rules
+        {
+            int across = 0;
+            float cell = 0.25f;
+            float mostSpeed = 1.0f;
+            float mostDepth = 1.0f;
+            Vector2 way{};
+            bool isSea = false;
+            float seconds = 0.0f;
+            std::array<Vector4, WaterSurface::WAVES> waves{};
+            Vector4 bigWave{};
+        };
+        // What's done to it in a step, as in water_fill.comp.hlsl and water_push.comp.hlsl
+        struct Changes
+        {
+            std::span<const Vector4> pours;
+            std::span<const Vector4> foams;
+            float drinks = 0.0f;
+            float rises = 0.0f;
+            float roughness = 0.0f;
+            float foaming = 0.0f;
+        };
+
+        void start(const Rules& rules, std::span<const float> ground);
+        void setGround(GroundPoint block, const WaterSurface::Block& heights);
+        void stir(std::span<const WaterSurface::Stir> stirs, const Rules& rules);
+        void step(const Rules& rules, const Changes& changes);
+        // How damp the ground gets
+        void soak(const Rules& rules);
+        // Has what's on it go along
+        void drift(const Rules& rules, bool startsFirst, bool startsSecond);
+        // As water_wet.comp.hlsl tells the processor
+        void tell(std::span<std::uint32_t> told) const;
+        void putBack(std::span<const WaterSurface::Cell> cells, std::span<const Vector2> wet);
+        void readAll(std::span<WaterSurface::Cell> cells) const;
+
+        // For drawing it. Those outside are as at the edge.
+        float getGround(int x, int z) const { return mGround[find(x, z)]; }
+        float getDepth(int x, int z) const { return mDepth[find(x, z)]; }
+        float getFoam(int x, int z) const { return mFoam[find(x, z)]; }
+        Vector2 getSpeed(int x, int z) const { return { mAcrossSpeed[find(x, z)], mDownSpeed[find(x, z)] }; }
+        // How damp the ground is there, and how much of a film lies on it
+        Vector2 getWet(int x, int z) const { return mWet[(std::size_t)z * (std::size_t)mAcross + (std::size_t)x]; }
+        Vector4 getDrift(int x, int z) const { return mDrift[(std::size_t)z * (std::size_t)mAcross + (std::size_t)x]; }
+
+    private:
+        static constexpr int EDGE = 2; // Cells around it, so that nobody has to ask whether there are any
+        using Cells = std::vector<float>;
+
+        std::size_t find(int x, int z) const { return (std::size_t)(z + EDGE) * (std::size_t)mWide + (std::size_t)(x + EDGE); }
+        // Past the edges it's as at them, but for speeds through the outermost sides
+        void widen(Cells& cells) const;
+        void closeAcross(Cells& cells) const;
+        void closeDown(Cells& cells) const;
+        void closeAll();
+        template<typename Work> void eachRow(const Work& work) const;
+
+        float leaveBy(const Rules& rules, int x, int z, Vector2 outwards) const;
+        // What goes through each side
+        void findFlows(const Rules& rules);
+        void carry(const Rules& rules);
+        void carryRow(const Rules& rules, int z);
+        void fill(const Rules& rules, const Changes& changes);
+        void fillRow(const Rules& rules, const Changes& changes, int z);
+        void pourRow(const Rules& rules, const Changes& changes, int z);
+        void push(const Rules& rules, const Changes& changes);
+        void pushRow(const Rules& rules, const Changes& changes, int z);
+        float foam(const Rules& rules, float foaming, std::size_t at) const;
+
+        int mAcross = 0;
+        int mWide = 0; // With what's around it
+        Cells mGround;
+        Cells mDepth;
+        Cells mAcrossSpeed; // Through the side of a cell towards +x
+        Cells mDownSpeed; // And towards +z
+        Cells mFoam;
+        Cells mAcrossFlow;
+        Cells mDownFlow;
+        Cells mShare; // Of what would leave a cell that can
+        Cells mNextAcross;
+        Cells mNextDown;
+        Cells mNextFoam;
+        std::vector<Vector2> mWet; // How damp, and how much of a film there is
+        std::vector<Vector4> mDrift;
+        std::vector<Vector4> mNextDrift;
+    };
+}

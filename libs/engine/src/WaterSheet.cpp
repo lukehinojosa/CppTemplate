@@ -16,6 +16,7 @@
 #include <rlgl.h>
 
 #include "RaylibResources.h"
+#include "WaterShape.h"
 #include "core/Assert.h"
 #include "engine/DrawSettings.h"
 #include "engine/FrameCosts.h"
@@ -27,20 +28,12 @@ namespace engine
 {
     namespace
     {
-        // As water_corner.hlsli has it
-        struct Corner
-        {
-            Vector3 place{};
-            float depth = 0.0f;
-            Vector3 normal{ 0.0f, 1.0f, 0.0f };
-            Color look = WHITE;
-            Vector4 drift{};
-        };
-        static_assert(sizeof(Corner) == 48);
+        using Corner = WaterShape::Corner;
 
         constexpr int FLAT_ACROSS = 33; // Corners of the flat sheet, each way
         constexpr float DEEPEST = 20.0f; // Metres, for the sea past the edges
         constexpr float HIGHEST = 3.0f; // That a wave gets, for skipping squares out of sight
+        constexpr float SMALL_STEEP = 0.024f; // Of each small wave, where they're worked out as they're drawn
         constexpr int COPY_SLOT = 0;
         constexpr int DISTANCES_SLOT = 1;
         constexpr int RIPPLES_SLOT = 2;
@@ -54,6 +47,13 @@ namespace engine
         }
     }
 
+    WaterSheet::WaterSheet() = default;
+
+    WaterSheet::~WaterSheet()
+    {
+        unload();
+    }
+
     void WaterSheet::unloadSquares()
     {
         for (const unsigned int array : mSquares)
@@ -65,8 +65,11 @@ namespace engine
             array != 0 && IsWindowReady() ? rlUnloadVertexArray(array) : void();
             array = 0;
         }
-        mFarIndices != 0 && IsWindowReady() ? rlUnloadVertexBuffer(mFarIndices) : void();
-        mFarIndices = 0;
+        for (unsigned int* pBuffer : { &mSquareIndices, &mFarIndices, &mPlainCorners, &mPlainFarCorners })
+        {
+            *pBuffer != 0 && IsWindowReady() ? rlUnloadVertexBuffer(*pBuffer) : void();
+            *pBuffer = 0;
+        }
         mSquares.clear();
         mAcross = 0;
         CORE_ASSERT(mSquares.empty());
@@ -78,13 +81,12 @@ namespace engine
         if (IsWindowReady())
         {
             mFlat != 0 ? rlUnloadVertexArray(mFlat) : void();
-            for (const unsigned int buffer : { mSquareIndices, mFlatCorners, mFlatIndices })
+            for (const unsigned int buffer : { mFlatCorners, mFlatIndices })
             {
                 buffer != 0 ? rlUnloadVertexBuffer(buffer) : void();
             }
         }
         mFlat = 0;
-        mSquareIndices = 0;
         mFlatCorners = 0;
         mFlatIndices = 0;
         CORE_ASSERT(mFlat == 0);
@@ -164,11 +166,13 @@ namespace engine
         const int squares = (across + SIDE - 1) / SIDE;
         const std::size_t count = (std::size_t)squares * (std::size_t)squares;
         CORE_ASSERT(squares > 0);
-        if (mAcross == across)
+        if (mAcross == across && mPlainCorners == 0)
         {
             return true;
         }
         unloadSquares();
+        mSide = SIDE;
+        mRings = RINGS;
         mCorners = ComputeBuffer(count * CORNERS, sizeof(Corner));
         mRows = ComputeBuffer((std::size_t)across * (std::size_t)across, sizeof(Vector2));
         mShown = ComputeBuffer((std::size_t)across * (std::size_t)across, sizeof(Vector4));
@@ -177,7 +181,7 @@ namespace engine
         {
             return false;
         }
-        mSquareIndices = mSquareIndices != 0 ? mSquareIndices : makeIndices(SIDE + 1, SIDE + 1);
+        mSquareIndices = makeIndices(SIDE + 1, SIDE + 1);
         mFarIndices = makeIndices(across, RINGS);
         for (std::size_t i = 0; i < count; i++)
         {
@@ -193,9 +197,61 @@ namespace engine
         return true;
     }
 
+    void WaterSheet::fitPlain(int across)
+    {
+        CORE_ASSERT(across > 1);
+        if (mAcross == across && mPlainCorners != 0)
+        {
+            return;
+        }
+        unloadSquares();
+        mSide = across - 1; // It's all one
+        mRings = WaterShape::RINGS;
+        const std::size_t row = (std::size_t)across * sizeof(Corner);
+        const std::size_t farCorners = (std::size_t)across * WaterShape::RINGS;
+        mPlainCorners = rlLoadVertexBuffer(nullptr, (int)(row * (std::size_t)across), true);
+        mPlainFarCorners = rlLoadVertexBuffer(nullptr, (int)(row * WaterShape::RINGS * mFar.size()), true);
+        rlDisableVertexBuffer();
+        mSquareIndices = makeIndices(across, across);
+        mFarIndices = makeIndices(across, WaterShape::RINGS);
+        mSquares.push_back(connect(mPlainCorners, 0, mSquareIndices));
+        for (std::size_t i = 0; i < mFar.size(); i++)
+        {
+            mFar[i] = connect(mPlainFarCorners, i * farCorners, mFarIndices);
+        }
+        mAcross = across;
+        mAcrossSquares = 1;
+        CORE_ASSERT(mPlainCorners != 0 && mPlainFarCorners != 0);
+    }
+
+    bool WaterSheet::preparePlain(const WaterSurface& water)
+    {
+        CORE_ASSERT(water.getGrid() != nullptr);
+        (void)load(); // Whatever compute shaders say, it can be drawn
+        if (!mDraw.isLoaded())
+        {
+            return false;
+        }
+        (void)mFoam.prepare();
+        mpPlain = mpPlain != nullptr ? std::move(mpPlain) : std::make_unique<WaterShape>();
+        fitPlain(water.getAcross());
+        mpPlain->make(water, DEEPEST, std::max(FURTHEST / (0.5f * water.getSettings().size), 2.0f));
+        const std::span<const Corner> corners = mpPlain->getCorners();
+        const std::span<const Corner> beyond = mpPlain->getFarCorners();
+        rlUpdateVertexBuffer(mPlainCorners, corners.data(), (int)corners.size_bytes(), 0);
+        beyond.empty() ? void() : rlUpdateVertexBuffer(mPlainFarCorners, beyond.data(), (int)beyond.size_bytes(), 0);
+        rlDisableVertexBuffer();
+        CORE_ASSERT(mAcross == water.getAcross());
+        return true;
+    }
+
     bool WaterSheet::prepare(const WaterSurface& water)
     {
         CORE_ASSERT(water.isStarted());
+        if (water.getGrid() != nullptr)
+        {
+            return preparePlain(water);
+        }
         if (!load() || !fit(water.getAcross()) || !mFoam.prepare())
         {
             return false;
@@ -235,10 +291,19 @@ namespace engine
     {
         CORE_ASSERT(look.ripples >= 0.0f);
         mLight.beStill();
-        if (mLight.prepare(way, look.ripples, seconds) && pWater != nullptr)
+        if (mLight.prepare(way, look.ripples, seconds) && pWater != nullptr && pWater->getGrid() == nullptr)
         {
             mLight.follow(*pWater, mShown);
         }
+    }
+
+    void WaterSheet::pass(Vector2 way, float seconds)
+    {
+        constexpr float SAME = 0.8f; // As all of them jump when it's another
+        constexpr float WHOLE = 1000.0f; // Seconds until it starts over, as numbers in shaders don't go on for ever
+        CORE_ASSERT(seconds >= 0.0f);
+        mSmallWay = mSeconds <= 0.0f || dot(way, mSmallWay) < SAME ? way : mSmallWay;
+        mSeconds = std::fmod(mSeconds + seconds, WHOLE);
     }
 
     Vector3 WaterSheet::findTakes(const Look& look)
@@ -298,6 +363,7 @@ namespace engine
         mDraw.set("eyeUnder", look.eye.isIn && look.eye.isHazy ? 1.0f : 0.0f);
         mDraw.set("sunDirection", length(lighting.sun.direction) > 0.0f ? normalize(lighting.sun.direction) : Vector3{ 0.0f, 1.0f, 0.0f });
         mDraw.set("sunColor", toLight(lighting.sun.color, lighting.sun.intensity));
+        mDraw.set("smallWaves", Vector4{ mSmallWay.x, mSmallWay.y, look.ripples * SMALL_STEEP, mSeconds });
         mDraw.set("waterTurn", mTurn);
         mDraw.set("texture0", COPY_SLOT);
         mDraw.set("clearness", std::max(look.clearness, 0.01f));
@@ -455,19 +521,19 @@ namespace engine
         CORE_ASSERT(mAcrossSquares > 0);
         if (water.getSettings().isSea)
         {
-            std::for_each(mFar.begin(), mFar.end(), [this](unsigned int array) { drawGrid(array, mAcross, RINGS); });
+            std::for_each(mFar.begin(), mFar.end(), [this](unsigned int array) { drawGrid(array, mAcross, mRings); });
         }
-        const float wide = (float)SIDE * water.getCell();
+        const float wide = (float)mSide * water.getCell();
         const float low = -water.getMostDepth();
         const float radius = std::hypot(wide * 0.5f, wide * 0.5f, (HIGHEST - low) * 0.5f);
         for (std::size_t i = 0; i < mSquares.size(); i++)
         {
-            const GroundPoint corner = { (int)i % mAcrossSquares * SIDE, (int)i / mAcrossSquares * SIDE };
+            const GroundPoint corner = { (int)i % mAcrossSquares * mSide, (int)i / mAcrossSquares * mSide };
             const Vector2 place = water.findPlace(corner.x, corner.z);
             const Vector3 middle = above + Vector3{ place.x + wide * 0.5f, (HIGHEST + low) * 0.5f, place.y + wide * 0.5f };
-            if (water.isWet(corner, SIDE) && (pSeen == nullptr || pSeen->canSee(middle, radius)))
+            if (water.isWet(corner, mSide) && (pSeen == nullptr || pSeen->canSee(middle, radius)))
             {
-                drawGrid(mSquares[i], SIDE + 1, SIDE + 1);
+                drawGrid(mSquares[i], mSide + 1, mSide + 1);
             }
         }
         CORE_ASSERT(water.getAcross() == mAcross);
@@ -504,7 +570,7 @@ namespace engine
             mFlat = connect(mFlatCorners, 0, mFlatIndices);
             mFlatSize = reach;
         }
-        mTurn = mLight.getSeconds() / WaterSurface::TURN;
+        mTurn = mSeconds / WaterSurface::TURN;
         begin(view, look, lighting);
         drawInside(view, look, lighting);
         for (const Side side : { Side::ABOVE, Side::BELOW })

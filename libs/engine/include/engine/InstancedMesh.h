@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <span>
 #include <vector>
 
 #include "Color.h"
@@ -32,6 +33,8 @@ namespace engine
         void setSurface(const Surface& surface) { mSurface = surface; }
         // Replaces every copy. Sending them to the GPU is the slow part, so avoid doing it every frame.
         void setCopies(const std::vector<Copy>& copies);
+        // The same for some thousands that move all the time, which is quicker but tells less of them apart when they're out of sight
+        void moveCopies(std::span<const Copy> copies);
         int getCount() const { return mCount; }
 
         // Anywhere a model could be drawn, lit and shadowed by the Lighting it was loaded with
@@ -51,7 +54,8 @@ namespace engine
         Vector3 getPlace(std::size_t part) const { return mParts[part].center; }
         Sway findSway(std::size_t part) const;
         Box getPartBox(std::size_t part) const { return getBox(mParts[part]); }
-        unsigned int getBuffer() const { return mBuffer; }
+        // Another number whenever they're others
+        unsigned int getVersion() const { return mVersion; }
 
     private:
         // Copies that follow each other in the buffer, and a ball around them all
@@ -75,6 +79,9 @@ namespace engine
 
         std::vector<Run> findRuns(const Matrix& toPicture, const Matrix& toWorld) const;
         [[nodiscard]] Group makeGroup(const std::vector<Copy>& copies, std::size_t first, std::size_t count, float meshReach) const;
+        [[nodiscard]] static Group makeQuickGroup(std::span<const Copy> copies, std::size_t first, std::size_t count, float meshReach);
+        static void pack(std::span<const Copy> copies, std::vector<float>& data);
+        void keepForRays(std::span<const Copy> copies);
         // Where all of a group could be, however the wind bends it
         Box getBox(const Group& group) const;
         // Points the shader's input to the buffer of copies from this one on, moving on by one for each
@@ -88,7 +95,10 @@ namespace engine
         std::vector<Group> mParts; // Smaller ones, for the pages of a shadow map, which don't cover much each
         std::size_t mPartsEach = 1; // In a group
         std::vector<Copy> mCopies; // Only kept where rays can be followed
+        std::vector<float> mPacked; // Only for moveCopies()
         unsigned int mBuffer = 0;
+        unsigned int mVersion = 0;
+        std::size_t mRoom = 0; // Copies that fit in the buffer
         int mLocation = -1;
         int mCount = 0;
         float mTop = 0.0f; // Of the mesh

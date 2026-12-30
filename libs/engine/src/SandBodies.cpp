@@ -7,6 +7,7 @@
 #include <cyclone/shapeQueries.h>
 
 #include "engine/Conversions.h"
+#include "engine/Parallel.h"
 
 namespace engine
 {
@@ -23,7 +24,7 @@ namespace engine
         constexpr int AROUND = 3; // Points beside it whose height counts
         constexpr float AHEAD = 4.0f; // Points further that sand is thrown for each metre a second
         constexpr float THROWN_FOR = 0.12f; // Seconds that it flies aside
-        constexpr int MOST_PUSHES = 1000; // Points in a step, and the rest of them in the next
+        constexpr int MOST_PUSHES = 500; // Points in a step, and the rest of them in the next
         constexpr float FIRM = 1.0e9f; // Newtons, where it can't sink in any further
         constexpr int ROUNDS = 6;
         constexpr float COMES_OUT = 0.2f; // Of how far it's stuck, in each step
@@ -107,6 +108,28 @@ namespace engine
         return made;
     }
 
+    void SandBodies::findAll(const LooseSand& sand, const cyclone::World& physics)
+    {
+        for (Lying& lying : mBodies)
+        {
+            lying.isSeen = false;
+        }
+        for (const cyclone::Collider* pCollider : physics.colliders)
+        {
+            CORE_ASSERT(pCollider != nullptr);
+            if (isIn(*pCollider))
+            {
+                const std::size_t before = mBodies.size();
+                Lying& lying = findLying(*pCollider);
+                lying.isLooking = mBodies.size() > before || pCollider->pBody->isAwake();
+                lying.isHeld = false;
+                lying.landed = 0.0f;
+            }
+        }
+        std::erase_if(mBodies, [](const Lying& lying) { return !lying.isSeen; });
+        CORE_ASSERT(sand.getCell() > 0.0f);
+    }
+
     void SandBodies::step(LooseSand& sand, const cyclone::World& physics, Vector3 middle, float firmness, float dt)
     {
         CORE_ASSERT(dt > 0.0f && firmness > 0.0f);
@@ -115,44 +138,43 @@ namespace engine
         {
             return;
         }
-        for (Lying& lying : mBodies)
+        findAll(sand, physics);
+        const int count = (int)mBodies.size();
+        parallelFor(count, [this, &sand, middle](int first, int end)
         {
-            lying.isSeen = false;
-        }
-        sand.startCovers();
-        for (const cyclone::Collider* pCollider : physics.colliders)
-        {
-            if (!isIn(*pCollider))
+            for (int i = first; i < end; i++)
             {
-                continue;
-            }
-            const bool isNew = std::none_of(mBodies.begin(), mBodies.end(), [pCollider](const Lying& lying) { return lying.pCollider == pCollider; });
-            Lying& lying = findLying(*pCollider);
-            if (isNew || pCollider->pBody->isAwake())
-            {
-                findSpots(lying, sand, middle);
+                Lying& lying = mBodies[(std::size_t)i];
+                lying.isLooking ? findSpots(lying, sand, middle) : void();
                 lying.isInside = lying.isInside && !lying.spots.empty();
             }
-            for (const Spot& spot : lying.spots)
-            {
-                sand.cover(spot.point, spot.underside);
-            }
-        }
-        std::erase_if(mBodies, [](const Lying& lying) { return !lying.isSeen; });
-        mPushes = 0;
-        for (std::size_t i = 0; i < mBodies.size(); i++)
+        }, 1);
+        sand.startCovers();
+        for (const Lying& lying : mBodies)
         {
-            Lying& lying = mBodies[(i + (std::size_t)sand.getSteps()) % mBodies.size()]; // Another first each time, as not all may get to push
-            cyclone::RigidBody& body = *lying.pCollider->pBody;
-            if (!body.isAwake())
+            std::for_each(lying.spots.begin(), lying.spots.end(), [&sand](const Spot& spot) { sand.cover(spot.point, spot.underside); });
+        }
+        mPushes = 0;
+        for (int i = 0; i < count; i++)
+        {
+            Lying& lying = mBodies[(std::size_t)(i + sand.getSteps()) % mBodies.size()]; // Another first each time, as not all may get to push
+            lying.isHeld = lying.pCollider->pBody->isAwake() && !lying.spots.empty();
+            lying.isHeld ? pushAside(lying, sand, middle) : void();
+            !lying.pCollider->pBody->isAwake() ? wake(lying, sand) : void();
+        }
+        // Only once all have pushed, as nothing changes the sand from here on
+        parallelFor(count, [this, &sand, middle, firmness, dt](int first, int end)
+        {
+            for (int i = first; i < end; i++)
             {
-                wake(lying, sand);
+                Lying& lying = mBodies[(std::size_t)i];
+                lying.isHeld ? hold(lying, sand, middle, firmness, dt) : void();
             }
-            else if (!lying.spots.empty())
-            {
-                pushAside(lying, sand, middle);
-                hold(lying, sand, middle, firmness, dt);
-            }
+        }, 1);
+        for (const Lying& lying : mBodies)
+        {
+            push(lying);
+            lying.landed > 0.0f ? mLandings.push_back({ lying.pCollider, lying.landedAt, lying.landed }) : void();
         }
         mVersion = sand.getVersion();
         CORE_ASSERT(mBodies.size() <= physics.colliders.size());
@@ -174,17 +196,18 @@ namespace engine
         {
             return;
         }
-        mColumns.set(collider);
+        lying.columns.set(collider);
         const GroundPoint low = sand.findPoint(at.x - reach, at.z - reach);
         const GroundPoint high = sand.findPoint(at.x + reach, at.z + reach);
         for (int z = low.z; z <= high.z; z++)
         {
             for (int x = low.x; x <= high.x; x++)
             {
-                const cyclone::ShapeColumns::Column column = mColumns.find((cyclone::real)((float)x * cell + middle.x), (cyclone::real)((float)z * cell + middle.z));
+                const cyclone::ShapeColumns::Column column = lying.columns.find((cyclone::real)((float)x * cell + middle.x), (cyclone::real)((float)z * cell + middle.z));
                 if (column.isHit)
                 {
-                    lying.spots.push_back({ { x, z }, (float)column.lowest - middle.y });
+                    const float underside = (float)column.lowest - middle.y;
+                    lying.spots.push_back({ .point = { x, z }, .underside = underside, .isIn = sand.getHeight({ x, z }) > underside });
                 }
             }
         }
@@ -198,6 +221,10 @@ namespace engine
         const float thrown = std::max(-velocity.y, 0.0f) * THROWN_FOR;
         for (Spot& spot : lying.spots)
         {
+            if (!spot.isIn)
+            {
+                continue;
+            }
             const Vector2 way = { (float)spot.point.x - at.x + velocity.x * AHEAD, (float)spot.point.z - at.z + velocity.z * AHEAD };
             const bool isPushed = mPushes < MOST_PUSHES && sand.pushOut(spot.point, way, thrown) > 0.0f;
             mPushes += isPushed ? 1 : 0;
@@ -219,17 +246,18 @@ namespace engine
 
     void SandBodies::hold(Lying& lying, const LooseSand& sand, Vector3 middle, float firmness, float dt)
     {
-        cyclone::RigidBody& body = *lying.pCollider->pBody;
+        const cyclone::RigidBody& body = *lying.pCollider->pBody;
+        lying.pushes.fill({});
         if (!body.hasFiniteMass())
         {
             return; // Such as a lift, which goes where it's put
         }
-        Patches patches{};
-        mColumns.set(*lying.pCollider);
-        measure(lying, sand, middle, patches);
-        noteLanding(lying, patches);
-        findStrength(patches, body, firmness);
-        resist(patches, body, dt);
+        lying.patches.fill({});
+        lying.columns.set(*lying.pCollider);
+        measure(lying, sand, middle, lying.patches);
+        noteLanding(lying, lying.patches);
+        findStrength(lying.patches, body, firmness);
+        resist(lying, dt);
         CORE_ASSERT(cyclone::isFinite(body.getLinearVelocity()));
     }
 
@@ -247,7 +275,8 @@ namespace engine
         const float speed = -(float)(body.getLinearVelocity() + body.getAngularVelocity() % (toCyclone(it->at) - body.getPosition())).y;
         if (speed > 0.0f)
         {
-            mLandings.push_back({ lying.pCollider, it->at, speed });
+            lying.landed = speed;
+            lying.landedAt = it->at;
         }
     }
 
@@ -261,7 +290,7 @@ namespace engine
         return LooseSand::findPlace(x, z, 3);
     }
 
-    void SandBodies::measure(Lying& lying, const LooseSand& sand, Vector3 middle, Patches& patches) const
+    void SandBodies::measure(Lying& lying, const LooseSand& sand, Vector3 middle, Patches& patches)
     {
         const float cell = sand.getCell();
         GroundArea area = GroundArea::nothing();
@@ -289,11 +318,11 @@ namespace engine
         {
             patch.at = patch.touching > 0.0f ? patch.at / patch.touching + middle : patch.at;
         }
-        measureAround(area, sand, middle, patches);
+        measureAround(lying.columns, area, sand, middle, patches);
         CORE_ASSERT(lying.touching <= (int)lying.spots.size());
     }
 
-    void SandBodies::measureAround(const GroundArea& area, const LooseSand& sand, Vector3 middle, Patches& patches) const
+    void SandBodies::measureAround(const cyclone::ShapeColumns& columns, const GroundArea& area, const LooseSand& sand, Vector3 middle, Patches& patches)
     {
         const float cell = sand.getCell();
         const Vector2 centre = { (float)(area.lowest.x + area.highest.x) * 0.5f, (float)(area.lowest.z + area.highest.z) * 0.5f };
@@ -304,7 +333,7 @@ namespace engine
         {
             for (int x = around.lowest.x; x <= around.highest.x; x += 2)
             {
-                const bool isUnder = mColumns.find((cyclone::real)((float)x * cell + middle.x), (cyclone::real)((float)z * cell + middle.z)).isHit;
+                const bool isUnder = columns.find((cyclone::real)((float)x * cell + middle.x), (cyclone::real)((float)z * cell + middle.z)).isHit;
                 const float away = std::hypot((float)x - centre.x, (float)z - centre.y);
                 if (!isUnder && away < reach * 1.5f)
                 {
@@ -354,26 +383,35 @@ namespace engine
     }
 
     // Each patch in turn takes away what speed it can of the body's where it is, a few times over
-    void SandBodies::resist(const Patches& patches, cyclone::RigidBody& body, float dt)
+    void SandBodies::resist(Lying& lying, float dt)
     {
+        const Patches& patches = lying.patches;
+        const cyclone::RigidBody& body = *lying.pCollider->pBody;
         Moving moving = { body.getLinearVelocity() + body.getAcceleration() * (cyclone::real)dt, body.getAngularVelocity(), body.getInverseInertiaTensorWorld(), body.getInverseMass() };
-        std::array<cyclone::Vector3, 9> pushes;
         for (int i = 0; i < ROUNDS * (int)patches.size(); i++)
         {
             const Patch& patch = patches[(std::size_t)i % patches.size()];
             if (patch.strength > 0.0f)
             {
-                resistAt(patch, toCyclone(patch.at) - body.getPosition(), moving, pushes[(std::size_t)i % patches.size()], dt);
+                resistAt(patch, toCyclone(patch.at) - body.getPosition(), moving, lying.pushes[(std::size_t)i % patches.size()], dt);
             }
         }
-        for (std::size_t i = 0; i < patches.size(); i++)
-        {
-            if (patches[i].strength > 0.0f)
-            {
-                body.addForceAtPoint(pushes[i] * (1 / (cyclone::real)dt), toCyclone(patches[i].at));
-            }
-        }
+        std::transform(lying.pushes.begin(), lying.pushes.end(), lying.pushes.begin(), [dt](const cyclone::Vector3& push) { return push * (1 / (cyclone::real)dt); });
         CORE_ASSERT(cyclone::isFinite(moving.velocity) && cyclone::isFinite(moving.spin));
+    }
+
+    void SandBodies::push(const Lying& lying)
+    {
+        CORE_ASSERT(lying.pCollider != nullptr);
+        if (!lying.isHeld || !lying.pCollider->pBody->hasFiniteMass())
+        {
+            return; // Its patches are of some other time
+        }
+        for (std::size_t i = 0; i < lying.patches.size(); i++)
+        {
+            lying.patches[i].strength > 0.0f ? lying.pCollider->pBody->addForceAtPoint(lying.pushes[i], toCyclone(lying.patches[i].at)) : void();
+        }
+        CORE_ASSERT(cyclone::isFinite(lying.pCollider->pBody->getLinearVelocity()));
     }
 
     void SandBodies::resistAt(const Patch& patch, const cyclone::Vector3& arm, Moving& moving, cyclone::Vector3& push, float dt)

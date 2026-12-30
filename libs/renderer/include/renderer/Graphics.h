@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <span>
 
 struct SDL_Window;
@@ -252,8 +253,8 @@ namespace renderer
     [[nodiscard]] unsigned int makeBufferReader(std::size_t size);
     void freeBufferReader(unsigned int reader);
     [[nodiscard]] bool startReadingBuffer(unsigned int reader, unsigned int buffer, std::size_t offset, std::size_t size);
-    // False until it's there. With a wait, that holds up the game until the card has done all it was told.
-    [[nodiscard]] bool finishReadingBuffer(unsigned int reader, void* pData, std::size_t size, bool waits);
+    // False until it's there, and lends it to whatever takes it when it is. With a wait, that holds up the game until the card has done all it was told.
+    [[nodiscard]] bool finishReadingBuffer(unsigned int reader, std::size_t size, bool waits, const std::function<void(const void* pFound)>& take);
 
     // For Upscaler.h: moves all that's drawn into one target by part of a pixel, and has its textures show finer detail than
     // its size calls for. SDL's kind only does the first.

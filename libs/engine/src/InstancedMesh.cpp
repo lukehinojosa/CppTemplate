@@ -28,6 +28,13 @@ namespace engine
             return { transform.m12, transform.m13, transform.m14 };
         }
 
+        // So that no two that are sent are the same
+        unsigned int countSent()
+        {
+            static unsigned int sSent = 0;
+            return ++sSent;
+        }
+
         float biggestScaleOf(const Matrix& m)
         {
             const float across = length(Vector3{ m.m0, m.m1, m.m2 });
@@ -88,6 +95,7 @@ namespace engine
         mParts.clear();
         mCopies.clear();
         mBuffer = 0;
+        mRoom = 0;
         mLocation = -1;
         mCount = 0;
     }
@@ -179,6 +187,7 @@ namespace engine
             rlUnloadVertexBuffer(mBuffer);
             mBuffer = 0;
         }
+        mRoom = 0;
         mCount = 0;
         mGroups.clear();
         mParts.clear();
@@ -209,8 +218,21 @@ namespace engine
         }
 
         std::vector<float> data;
+        pack(sorted, data);
+        mBuffer = rlLoadVertexBuffer(data.data(), (int)(data.size() * sizeof(float)), false);
+        mVersion = countSent();
+        mCount = (int)copies.size();
+        if (graphics::hasRays())
+        {
+            mCopies = std::move(sorted);
+        }
+    }
+
+    void InstancedMesh::pack(std::span<const Copy> copies, std::vector<float>& data)
+    {
+        data.clear();
         data.reserve(copies.size() * 16);
-        for (const Copy& copy : sorted)
+        for (const Copy& copy : copies)
         {
             // A transform's last row never changes, so the colour travels there and the shader puts the row back
             Matrix packed = copy.transform;
@@ -220,12 +242,82 @@ namespace engine
             data.insert(data.end(), { packed.m0, packed.m1, packed.m2, packed.m3, packed.m4, packed.m5, packed.m6, packed.m7, packed.m8,
                                       packed.m9, packed.m10, packed.m11, packed.m12, packed.m13, packed.m14, packed.m15 });
         }
-        mBuffer = rlLoadVertexBuffer(data.data(), (int)(data.size() * sizeof(float)), false);
-        mCount = (int)copies.size();
-        if (graphics::hasRays())
+        CORE_ASSERT(data.size() == copies.size() * 16);
+    }
+
+    InstancedMesh::Group InstancedMesh::makeQuickGroup(std::span<const Copy> copies, std::size_t first, std::size_t count, float meshReach)
+    {
+        CORE_ASSERT(count > 0);
+        CORE_ASSERT(first + count <= copies.size());
+        Vector3 lowest = placeOf(copies[first].transform);
+        Vector3 highest = lowest;
+        float largest = 0.0f;
+        for (const Copy& copy : copies.subspan(first, count))
         {
-            mCopies = std::move(sorted);
+            const Vector3 place = placeOf(copy.transform);
+            lowest = { std::min(lowest.x, place.x), std::min(lowest.y, place.y), std::min(lowest.z, place.z) };
+            highest = { std::max(highest.x, place.x), std::max(highest.y, place.y), std::max(highest.z, place.z) };
+            largest = std::max(largest, biggestScaleOf(copy.transform));
         }
+        const float reach = meshReach * largest;
+        const Vector3 room = { reach, reach, reach };
+        return { (int)first, (int)count, (lowest + highest) * 0.5f, distance(lowest, highest) * 0.5f + reach, { lowest - room, highest + room }, 0.0f, copies[first].transform };
+    }
+
+    // Some thousands more would hold rays up, so of many it's fewer that are larger
+    void InstancedMesh::keepForRays(std::span<const Copy> copies)
+    {
+        constexpr std::size_t MOST = 1500;
+        const std::size_t every = copies.size() / MOST + 1;
+        const float larger = std::sqrt((float)every);
+        mCopies.clear();
+        CORE_ASSERT(every > 0);
+        for (std::size_t i = 0; i < copies.size(); i += every)
+        {
+            Copy copy = copies[i];
+            for (float* pPart : { &copy.transform.m0, &copy.transform.m1, &copy.transform.m2, &copy.transform.m4, &copy.transform.m5, &copy.transform.m6, &copy.transform.m8, &copy.transform.m9, &copy.transform.m10 })
+            {
+                *pPart *= larger;
+            }
+            mCopies.push_back(copy);
+        }
+    }
+
+    void InstancedMesh::moveCopies(std::span<const Copy> copies)
+    {
+        constexpr std::size_t TOGETHER = 512;
+        CORE_ASSERT(mMesh.isLoaded() || copies.empty());
+        mGroups.clear();
+        mParts.clear();
+        mCopies.clear();
+        mCount = 0;
+        mPartsEach = 1;
+        mLocation = mpLighting != nullptr ? toRaylib(&mpLighting->getInstancedShader()).locs[SHADER_LOC_VERTEX_INSTANCETRANSFORM] : -1;
+        if (copies.empty() || mLocation < 0 || !CORE_ASSERT(copies.size() <= MOST_COPIES))
+        {
+            return;
+        }
+        const float meshReach = reachOf(mMesh);
+        for (std::size_t i = 0; i < copies.size(); i += TOGETHER)
+        {
+            mGroups.push_back(makeQuickGroup(copies, i, std::min(TOGETHER, copies.size() - i), meshReach));
+        }
+        mParts = mGroups;
+        pack(copies, mPacked);
+        if (mBuffer == 0 || copies.size() > mRoom)
+        {
+            mBuffer != 0 ? rlUnloadVertexBuffer(mBuffer) : void();
+            mRoom = copies.size() + copies.size() / 2;
+            mPacked.resize(mRoom * 16);
+            mBuffer = rlLoadVertexBuffer(mPacked.data(), (int)(mPacked.size() * sizeof(float)), true);
+        }
+        else
+        {
+            rlUpdateVertexBuffer(mBuffer, mPacked.data(), (int)(mPacked.size() * sizeof(float)), 0);
+        }
+        mVersion = countSent();
+        mCount = (int)copies.size();
+        graphics::hasRays() ? keepForRays(copies) : void();
     }
 
     void InstancedMesh::connectCopies(int first) const

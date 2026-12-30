@@ -41,6 +41,7 @@ namespace engine
         {
             GroundPoint point{};
             float underside = 0.0f; // From the ground's middle
+            bool isIn = false; // The sand reaches higher there
             bool isFirm = false; // The sand under it can't go anywhere
         };
         // A ninth of what a body stands on, so that it can tip over
@@ -74,30 +75,40 @@ namespace engine
             int touching = 0; // Of the spots, when it was last awake
             bool isSeen = false;
             bool isInside = false; // The sand, after the last step
+            bool isLooking = false; // It's awake or new, so where it is has to be found
+            bool isHeld = false; // By the sand, in this step
+            float landed = 0.0f; // Metres a second, when it fell in just now
+            Vector3 landedAt{};
+            Patches patches{};
+            std::array<cyclone::Vector3, 9> pushes; // For each of those, in newtons
+            cyclone::ShapeColumns columns; // Its own, as they're all worked out at once
         };
 
         [[nodiscard]] static bool isIn(const cyclone::Collider& collider);
         [[nodiscard]] bool isStill(const LooseSand& sand, const cyclone::World& physics) const;
         Lying& findLying(const cyclone::Collider& collider);
         // Where it's over the sand, if it's low enough
-        void findSpots(Lying& lying, const LooseSand& sand, Vector3 middle);
+        static void findSpots(Lying& lying, const LooseSand& sand, Vector3 middle);
+        // Which are there now, and which of them have to be looked at
+        void findAll(const LooseSand& sand, const cyclone::World& physics);
         void pushAside(Lying& lying, LooseSand& sand, Vector3 middle);
-        void hold(Lying& lying, const LooseSand& sand, Vector3 middle, float firmness, float dt);
-        void measure(Lying& lying, const LooseSand& sand, Vector3 middle, Patches& patches) const;
+        // How the sand pushes back. That only reads the body, as it may have other shapes that are worked out meanwhile.
+        static void hold(Lying& lying, const LooseSand& sand, Vector3 middle, float firmness, float dt);
+        static void measure(Lying& lying, const LooseSand& sand, Vector3 middle, Patches& patches);
         // How high the sand is beside it
-        void measureAround(const GroundArea& area, const LooseSand& sand, Vector3 middle, Patches& patches) const;
+        static void measureAround(const cyclone::ShapeColumns& columns, const GroundArea& area, const LooseSand& sand, Vector3 middle, Patches& patches);
         static std::size_t findPatch(const GroundArea& area, GroundPoint point);
         static void findStrength(Patches& patches, const cyclone::RigidBody& body, float firmness);
-        static void resist(const Patches& patches, cyclone::RigidBody& body, float dt);
+        static void resist(Lying& lying, float dt);
+        static void push(const Lying& lying);
         static void resistAt(const Patch& patch, const cyclone::Vector3& arm, Moving& moving, cyclone::Vector3& push, float dt);
         // Awake once what held it has gone
         static void wake(const Lying& lying, const LooseSand& sand);
 
-        void noteLanding(Lying& lying, const Patches& patches);
+        static void noteLanding(Lying& lying, const Patches& patches);
 
         std::vector<Lying> mBodies;
         std::vector<Landing> mLandings;
-        cyclone::ShapeColumns mColumns;
         int mPushes = 0; // In this step
         int mVersion = -1; // The sand's, after the last step
     };

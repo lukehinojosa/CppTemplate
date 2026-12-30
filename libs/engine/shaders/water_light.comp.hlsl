@@ -10,6 +10,7 @@ StructuredBuffer<float4> shown : register(t0, space0);
 [[vk::image_format("rgba16f")]] RWTexture2D<float4> result : register(u0, space1);
 
 static const int APART = 2; // Cells
+static const float FILM = 0.004; // Metres. What's thinner takes no light, and sand in it may be lower than the grid knows.
 
 // How high it is next to a spot, or as high as there where it's dry
 float readHigh(int x, int z, float here)
@@ -28,13 +29,13 @@ void main(uint3 id : SV_DispatchThreadID)
         return;
     }
     const float4 here = shown[z * across + x];
-    if (here.y <= 0.0)
+    if (here.y <= FILM)
     {
         float2 beside = 0.0;
         for (int i = 0; i < 25; i++)
         {
             const float4 there = shown[clamp(z + (i / 5 - 2) * 2, 0, across - 1) * across + clamp(x + (i % 5 - 2) * 2, 0, across - 1)];
-            beside += there.y > 0.0 ? float2(there.x, 1.0) : 0.0;
+            beside += there.y > FILM ? float2(there.x, 1.0) : 0.0;
         }
         result[id.xy] = beside.y > 0.0 ? float4(1.0, beside.x / beside.y, 0.0, 1.0) : float4(1.0, 0.0, 0.0, 0.0);
         return;

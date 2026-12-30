@@ -1,4 +1,4 @@
-// Made from water_lit.frag.hlsl by tools/build_shaders.py; edit that file instead. 2f9bae3a2c3161ba
+// Made from water_lit.frag.hlsl by tools/build_shaders.py; edit that file instead. 98300ae33f331c5d
 gpu-shader frag
 block 8176
 uniform colDiffuse 0 16 1 16

@@ -320,6 +320,14 @@ def compile_rays(source, stage, temp):
     return describe(reflected, stage, compared, "rays-shader") + pack("spirv", rays.read_bytes())
 
 
+def compare_places(source, without, rays):
+    """Drawing goes by the places of the version with rays for both, so what's in both has to be in the same ones."""
+    plain, rayed = ({name: place for name, place in re.findall(r"^texture (\w+) (\d+)", text, re.M)} for text in (without, rays))
+    for name, place in plain.items():
+        if rayed.get(name) != place:
+            sys.exit(f"{source.name}: {name} is in place {place} without rays, but in {rayed.get(name)} with them")
+
+
 def compile_for_sdl(source, stage, profile, temp, for_mobile=False):
     spirv, dxil, text = (temp / name for name in ("sdl.spv", "sdl.dxil", "sdl.hlsl"))
     hlsl = suit_sdl(source, stage)
@@ -347,7 +355,9 @@ def compile_for_sdl(source, stage, profile, temp, for_mobile=False):
     if for_mobile:
         return made
     if follows_rays(source):
-        made += compile_rays(source, stage, temp)
+        rays = compile_rays(source, stage, temp)
+        compare_places(source, made, rays)
+        made += rays
     if keeps_inside(source):
         made += compile_for_sdl(source, stage, profile, temp, for_mobile=True)
     return made + "end\n"

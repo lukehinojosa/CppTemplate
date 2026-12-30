@@ -253,11 +253,11 @@ namespace renderer
         return true;
     }
 
-    bool finishReadingBuffer(unsigned int id, void* pData, std::size_t size, bool waits)
+    bool finishReadingBuffer(unsigned int id, std::size_t size, bool waits, const std::function<void(const void* pFound)>& take)
     {
         Device& gpu = device();
         const auto it = gpu.readers.find(id);
-        if (it == gpu.readers.end() || it->second.batch == 0 || !CORE_ASSERT(pData != nullptr) || !CORE_ASSERT(size <= it->second.size))
+        if (it == gpu.readers.end() || it->second.batch == 0 || !CORE_ASSERT(take != nullptr) || !CORE_ASSERT(size <= it->second.size))
         {
             return false;
         }
@@ -275,7 +275,7 @@ namespace renderer
         {
             return false;
         }
-        std::memcpy(pData, pFound, size);
+        take(pFound);
         SDL_UnmapGPUTransferBuffer(gpu.pDevice, it->second.pTransfer);
         it->second.batch = 0;
         return true;

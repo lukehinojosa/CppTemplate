@@ -1,4 +1,4 @@
-// Made from water_drops_lit.frag.hlsl by tools/build_shaders.py; edit that file instead. c0278fb2dfa08d31
+// Made from water_drops_lit.frag.hlsl by tools/build_shaders.py; edit that file instead. f92b429e5fba4064
 uniform vec4 colDiffuse;
 uniform vec4 surfaceNumbers;
 uniform vec4 surfaceGlow;

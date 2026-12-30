@@ -251,6 +251,24 @@ namespace objects
         void visit(Properties& values) { values("what", what); }
     };
 
+    struct TookSand
+    {
+        static constexpr const char* TYPE = "TookSand";
+
+        float litres = 0.0f;
+
+        void visit(Properties& values) { values("litres", litres); }
+    };
+
+    struct LetSandGo
+    {
+        static constexpr const char* TYPE = "LetSandGo";
+
+        float speed = 0.0f; // Metres a second
+
+        void visit(Properties& values) { values("speed", speed, { .unit = "m/s" }); }
+    };
+
     struct LetGo
     {
         static constexpr const char* TYPE = "LetGo";

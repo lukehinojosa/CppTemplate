@@ -9,6 +9,7 @@
 #include <core/Assert.h>
 #include <cyclone/meshCollider.h>
 #include <engine/Conversions.h>
+#include <engine/FrameCosts.h>
 #include <engine/Lighting.h>
 #include <engine/Loader.h>
 #include <engine/Parallel.h>
@@ -324,6 +325,7 @@ namespace objects
     void Ground::makeMeshes(std::span<const Vector3> eyes)
     {
         CORE_ASSERT(engine::isWindowOpen());
+        const engine::CostPart cost("Ground's shape", engine::CostPart::Of::PROCESSOR);
         const bool isRecolored = mPartsColors != colors;
         mPartsColors = colors;
         engine::GroundLook look = { .apart = detail, .colors = colors };
@@ -456,11 +458,13 @@ namespace objects
         {
             mSurfaces.sand.windWay = { blows.x / strength, blows.z / strength };
         }
+        Water* pWater = getObject().getWorld().isPlaying() ? Water::findOn(getObject().getWorld(), *this) : nullptr;
         if (mpSand != nullptr)
         {
+            pWater != nullptr ? pWater->wet(mpSand->getMap(), *this) : void();
             mpSand->getMap().addTo(mSurfaces.sand);
+            mpSand->followGrains(showing.lighting, colors[(std::size_t)GroundSurface::SAND], eyes);
         }
-        Water* pWater = getObject().getWorld().isPlaying() ? Water::findOn(getObject().getWorld(), *this) : nullptr;
         pWater != nullptr ? pWater->wet(mSurfaces.sand, *this, showing.main.position - place) : void();
         CORE_ASSERT(!mParts.empty());
     }
@@ -498,6 +502,7 @@ namespace objects
         if (mpSand != nullptr)
         {
             mpSand->draw(drawing, place, material);
+            !drawing.isOutline ? mpSand->drawGrains(drawing.lighting, getObject().getWorldPosition()) : void();
         }
         CORE_ASSERT(mSurfaces.tile > 0.0f);
     }
@@ -680,6 +685,17 @@ namespace objects
         return mpSand != nullptr ? &mpSand->getSand() : nullptr;
     }
 
+    engine::LooseGrains* Ground::getGrains() const
+    {
+        return mpSand != nullptr ? &mpSand->getGrains() : nullptr;
+    }
+
+    int Ground::scoop(Vector3 place, float cubicMetres)
+    {
+        CORE_ASSERT(cubicMetres >= 0.0f);
+        return mpSand != nullptr ? mpSand->getGrains().scoop(mpSand->getSand(), place - getObject().getWorldPosition(), cubicMetres) : 0;
+    }
+
     bool Ground::wantsSand() const
     {
         CORE_ASSERT(hasObject());
@@ -762,7 +778,8 @@ namespace objects
         CORE_ASSERT(dt > 0.0f);
         if (mIsStoodOn && mpSand != nullptr)
         {
-            mpSand->step(firmness, dt);
+            Water* pWater = !mpSand->getGrains().getGrains().empty() ? Water::findOn(getObject().getWorld(), *this) : nullptr;
+            mpSand->step(firmness, pWater, dt);
         }
     }
 }

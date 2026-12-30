@@ -20,6 +20,12 @@ namespace engine
         return (std::uint16_t)((bits >> 13) - (112u << 10));
     }
 
+    // With those below 0
+    inline std::uint16_t toSignedHalf(float value)
+    {
+        return (std::uint16_t)(toHalf(value < 0.0f ? -value : value) | (value < 0.0f ? 0x8000u : 0u));
+    }
+
     // The other way, with those below 0 as well
     inline float fromHalf(std::uint32_t half)
     {

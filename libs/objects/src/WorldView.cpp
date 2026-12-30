@@ -47,6 +47,7 @@ namespace objects
             lighting.lightsAtOnce = quality.lightsAtOnce;
             lighting.rays = quality.getRays();
             lighting.mist.detail = quality.mist;
+            lighting.water = quality.water;
         }
     }
 

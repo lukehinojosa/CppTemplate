@@ -211,8 +211,8 @@ namespace engine
     void CasterScene::follow(const Caster& caster, Swaying& swaying, ShadowPages& pages) const
     {
         CORE_ASSERT(caster.pCopies != nullptr);
-        CORE_ASSERT(caster.pCopies->getBuffer() != 0);
-        if (swaying.buffer == caster.pCopies->getBuffer())
+        CORE_ASSERT(caster.pCopies->getVersion() != 0);
+        if (swaying.version == caster.pCopies->getVersion())
         {
             return;
         }
@@ -237,7 +237,7 @@ namespace engine
             pages.invalidateAll(swaying.boxes[i], ShadowPages::Change::MOVED);
         }
         swaying.boxes = std::move(boxes);
-        swaying.buffer = caster.pCopies->getBuffer();
+        swaying.version = caster.pCopies->getVersion();
         swaying.age = 0;
     }
 

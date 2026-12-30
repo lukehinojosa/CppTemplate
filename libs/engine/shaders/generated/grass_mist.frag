@@ -1,4 +1,4 @@
-// Made from grass_mist.frag.hlsl by tools/build_shaders.py; edit that file instead. 304b216692b4a478
+// Made from grass_mist.frag.hlsl by tools/build_shaders.py; edit that file instead. e96d6e7dddbab3bd
 uniform vec4 colDiffuse;
 uniform vec4 surfaceNumbers;
 uniform vec4 surfaceGlow;

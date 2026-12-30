@@ -10,6 +10,7 @@
 #include <core/Result.h>
 #include <net/OwnAddresses.h>
 
+#include "MoonlightPanel.h"
 #include "PhoneLink.h"
 #include "PictureSqueezer.h"
 #include "PictureTaker.h"
@@ -22,7 +23,7 @@ namespace editor
     class Player;
 
     // The game that plays here on a phone as well, in its browser, played with fingers there. The game's picture has the
-    // phone's shape meanwhile, unless that's turned off.
+    // phone's shape meanwhile, unless that's turned off. MoonlightPanel is the part for that app.
     class PhoneWindow : public Window
     {
     public:
@@ -53,12 +54,15 @@ namespace editor
         VideoMaker::Way findWay(const PhoneNews& news) const;
         void sayWhatsMissing(const Player& player);
         core::Data describe() const;
+        void drawBrowser();
         void drawStart();
         void drawPlaces();
         void drawConnected();
         void drawPictureChoices();
         void drawWays();
 
+        MoonlightPanel mMoonlight;
+        bool mIsMoonlightWanted = false; // In front
         PhoneLink mLink;
         std::unique_ptr<PictureSqueezer> mpSqueezer; // While it's on, as it has threads
         PictureTaker mTaker;

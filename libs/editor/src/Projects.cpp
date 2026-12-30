@@ -7,6 +7,8 @@
 #include <engine/Storage.h>
 #include <engine/Tools.h>
 
+#include "editor/PersonalFolder.h"
+
 namespace editor
 {
     namespace
@@ -36,6 +38,7 @@ namespace editor
         workplace.cmake = data.get("cmake").getText();
         workplace.ninja = data.get("ninja").getText();
         workplace.python = data.get("python").getText();
+        workplace.personalFolder = findPersonalFolder();
         const core::Data& variables = data.get("variables");
         for (std::size_t i = 0; i < variables.getCount(); i++)
         {

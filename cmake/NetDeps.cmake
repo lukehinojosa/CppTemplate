@@ -16,19 +16,21 @@ if(TEMPLATE_NET_SOCKETS OR (TEMPLATE_NET_RELAY AND NOT EMSCRIPTEN))
     endif()
 endif()
 
-if(NOT TEMPLATE_NET_RELAY)
+if(NOT TEMPLATE_NET_RELAY AND NOT hasEditor)
     return()
 endif()
 
-CPMAddPackage(
-    NAME nlohmann_json
-    GITHUB_REPOSITORY nlohmann/json
-    VERSION 3.12.0
-    SYSTEM YES
-    OPTIONS "JSON_BuildTests OFF"
-)
-template_add_license("JSON for Modern C++" ${nlohmann_json_SOURCE_DIR}/LICENSE.MIT)
-template_add_license("Roboto, the usual font of menus" ${nlohmann_json_SOURCE_DIR}/LICENSES/Apache-2.0.txt)
+if(TEMPLATE_NET_RELAY)
+    CPMAddPackage(
+        NAME nlohmann_json
+        GITHUB_REPOSITORY nlohmann/json
+        VERSION 3.12.0
+        SYSTEM YES
+        OPTIONS "JSON_BuildTests OFF"
+    )
+    template_add_license("JSON for Modern C++" ${nlohmann_json_SOURCE_DIR}/LICENSE.MIT)
+    template_add_license("Roboto, the usual font of menus" ${nlohmann_json_SOURCE_DIR}/LICENSES/Apache-2.0.txt)
+endif()
 
 if(EMSCRIPTEN)
     return() # The browser provides WebSockets
@@ -39,7 +41,7 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 # libdatachannel needs DTLS-SRTP from MbedTLS, and both have to agree on the config
 add_compile_definitions(MBEDTLS_SSL_DTLS_SRTP)
 
-# MbedTLS first, then point libdatachannel's find logic at it instead of a system install
+# MbedTLS first, which the editor uses for phones too, then point libdatachannel's find logic at it instead of a system install
 set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
 set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
@@ -49,6 +51,11 @@ CPMAddPackage(
     GIT_TAG v3.6.2
     SYSTEM YES
 )
+template_add_license("Mbed TLS" ${mbedtls_SOURCE_DIR}/LICENSE)
+
+if(NOT TEMPLATE_NET_RELAY)
+    return()
+endif()
 
 set(MbedTLS_FOUND TRUE CACHE BOOL "" FORCE)
 set(MbedTLS_VERSION "3.6.2" CACHE STRING "" FORCE)
@@ -77,7 +84,6 @@ CPMAddPackage(
 )
 # The copy for sharing between programs, which nothing here uses
 set_target_properties(datachannel PROPERTIES EXCLUDE_FROM_ALL ON)
-template_add_license("Mbed TLS" ${mbedtls_SOURCE_DIR}/LICENSE)
 template_add_license("libdatachannel" ${libdatachannel_SOURCE_DIR}/LICENSE)
 template_add_license("libjuice" ${libdatachannel_SOURCE_DIR}/deps/libjuice/LICENSE)
 template_add_license("plog" ${libdatachannel_SOURCE_DIR}/deps/plog/LICENSE)

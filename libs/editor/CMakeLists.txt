@@ -1,5 +1,5 @@
 # What the editor and the engine command say to each other with, which is all that the command needs of it
-add_library(editor_connection STATIC src/Connection.cpp src/Git.cpp src/PlainText.cpp)
+add_library(editor_connection STATIC src/Connection.cpp src/Git.cpp src/PersonalFolder.cpp src/PlainText.cpp)
 target_sources(editor_connection PRIVATE $<IF:$<BOOL:${WIN32}>,src/LaunchWindows.cpp,src/LaunchSdl.cpp>)
 target_include_directories(editor_connection PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(editor_connection PUBLIC core remote_wire PRIVATE SDL3::SDL3)
@@ -115,6 +115,7 @@ add_library(editor_parts STATIC
     src/PackagesMaking.cpp
     src/PackagesMine.cpp
     src/PackagesWindow.cpp
+    src/MoonlightPanel.cpp
     src/PhoneLink.cpp
     src/PhoneWindow.cpp
     src/PictureSqueezer.cpp
@@ -213,7 +214,7 @@ add_library(editor_parts STATIC
 target_include_directories(editor_parts PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_include_directories(editor_parts SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/libs/vendor/rlImGui/extras) # The names of icons
 target_include_directories(editor_parts SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/libs/vendor/raylib/src/external) # miniaudio, for the microphone
-target_link_libraries(editor_parts PUBLIC engine objects remote music synth editor_connection)
+target_link_libraries(editor_parts PUBLIC engine objects remote music synth moonlight editor_connection)
 template_embed_file(editor_parts ${CMAKE_CURRENT_SOURCE_DIR}/page/phone.html phone_page)
 template_embed_shaders(editor_parts ${CMAKE_CURRENT_SOURCE_DIR}/page/shaders)
 # What the system has for making video
@@ -242,7 +243,7 @@ template_precompile(editor_parts)
 # Every library in one that's loaded once, so the editor and the game it has open share the same engine, window and log.
 # It's put together from what was compiled for the games' own programs, so nothing is compiled twice.
 set(shared core_assert core ai acoustics cyclone cyclone2d synth music ui creatures creatures2d renderer raylib imgui rlImGui engine scene_files objects remote_wire remote editor_connection editor_parts)
-foreach(library net_sockets net_relay gpu video)
+foreach(library net_sockets net_relay moonlight gpu video)
     if(TARGET ${library})
         list(APPEND shared ${library})
     endif()

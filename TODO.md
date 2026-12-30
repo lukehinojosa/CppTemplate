@@ -6,7 +6,6 @@ What's planned, what was left for later, and what nobody has tried yet. When som
 
 Phones in the editor, in this order. After that water and land, the first of the batches below.
 
-- [ ] Being found by the Moonlight app, and paired with it by a PIN
 - [ ] Streaming to Moonlight
 - [ ] Touch, pens, controllers with rumble, and turning the phone, from Moonlight
 - [ ] Sound in Moonlight
@@ -150,6 +149,7 @@ These are built, and pass whatever tests they have, but nobody has used them thi
 - [ ] Holding Shift with the World Painter by hand. Tests do so, but a program can't hold it for the mouse.
 - [ ] The World Painter with a drawing tablet
 - [ ] The Phone window's video on a real phone, above all in Safari, and made by an AMD or Intel graphics card
+- [ ] The Moonlight app on a real phone finding the editor by itself, and being paired with it. Only Moonlight for Windows was tried, on the same computer.
 - [ ] The Phone window with an iPhone's Personal Hotspot over its cable, with an Android phone, and with the editor on Linux and a real phone
 
 ## Ideas

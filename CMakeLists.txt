@@ -111,6 +111,7 @@ if(TEMPLATE_GPU_COMPUTE)
     add_subdirectory(libs/gpu)
 endif()
 if(hasEditor)
+    add_subdirectory(libs/moonlight)
     add_subdirectory(libs/editor) # After the other libraries, as they all go into the one it shares with games
 endif()
 

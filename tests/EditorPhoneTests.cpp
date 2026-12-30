@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstdlib>
+#include <future>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -18,6 +19,7 @@
 #include "../libs/editor/src/QrCode.h"
 #include "../libs/editor/src/SystemVideo.h"
 #include "EditorTester.h"
+#include "MoonlightStandIn.h"
 
 using editor::FarFinger;
 using editor::FarFingers;
@@ -31,6 +33,8 @@ using editor::SystemVideo;
 
 namespace
 {
+    constexpr const char* PHONE_START = "\xef\x8f\x8f Start"; // As on its button, with a picture
+
     FarFingers hold(std::initializer_list<FarFinger> fingers)
     {
         FarFingers held;
@@ -341,4 +345,92 @@ TEST_CASE("the Phone window starts on this computer only, and lets go again")
     CHECK_FALSE(tester.tryTo("phone set_picture", { { "detail", std::string("huge") } }).isOk());
     tester.ask("phone stop");
     CHECK_FALSE(tester.ask("phone status").get("on").getFlag());
+}
+
+TEST_CASE("the editor starts Moonlight's part, and keeps who it is out of the project")
+{
+    editor::EditorTester tester;
+    const auto waitUntilReady = [&tester]()
+    {
+        for (int i = 0; i < 5000 && !tester.ask("moonlight status").get("ready").getFlag(); i++)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        return tester.ask("moonlight status").get("ready").getFlag();
+    };
+    CHECK_FALSE(tester.ask("moonlight status").get("on").getFlag());
+    CHECK_FALSE(tester.tryTo("moonlight pair", { { "pin", std::string("1234") } }).isOk());
+    tester.ask("window open", { { "title", std::string("Phone") } });
+    tester.frame(2);
+    CHECK(tester.ask("moonlight start").get("name").getText().starts_with("Editor on "));
+    CHECK(waitUntilReady());
+    tester.editor.find("Phone")->onUpdate(0.016f);
+    tester.frame(2);
+    const core::Data status = tester.ask("moonlight status");
+    CHECK(status.get("places").at(0).get("address").getText().starts_with("127.0.0.1"));
+    const std::string file = tester.editor.getWorkplace().personalFolder + "moonlight.json";
+    const std::string first = engine::readText(file);
+    CHECK(first.find("PRIVATE KEY") != std::string::npos);
+    tester.ask("moonlight stop");
+    tester.ask("moonlight start");
+    CHECK(waitUntilReady());
+    tester.ask("moonlight stop");
+    CHECK(engine::readText(file) == first);
+}
+
+TEST_CASE("a phone is paired in the Phone window with the mouse and the keyboard")
+{
+    editor::EditorTester tester;
+    const std::vector<std::string> tab = { "##ways", "With Moonlight" };
+    const auto findIn = [&tester, &tab](const char* pName)
+    {
+        std::vector<std::string> names = tab;
+        names.emplace_back(pName);
+        return tester.find("Phone", names);
+    };
+    const auto waitFor = [&tester](const char* pName, const std::string& wanted)
+    {
+        for (int i = 0; i < 5000 && tester.ask("moonlight status").get(pName).getText() != wanted; i++)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        tester.editor.find("Phone")->onUpdate(0.016f);
+        tester.frame(3);
+        return tester.ask("moonlight status").get(pName).getText() == wanted;
+    };
+    tester.ask("window open", { { "title", std::string("Phone") } });
+    tester.frame(3);
+    tester.click(tester.find("Phone", tab));
+    tester.click(findIn("Only Moonlight on this computer"));
+    tester.click(findIn(PHONE_START));
+    const core::Data started = tester.ask("moonlight status");
+    REQUIRE(started.get("on").getFlag());
+    const std::string address = started.get("places").at(0).get("address").getText();
+    const std::size_t colon = address.find(':');
+    const std::uint16_t port = colon == std::string::npos ? moonlight::Host::PORT : (std::uint16_t)std::strtol(address.c_str() + colon + 1, nullptr, 10);
+
+    std::future<bool> isPaired = std::async(std::launch::async, [port]() { return askToPair(port, "0427"); });
+    REQUIRE(waitFor("asks", "127.0.0.1"));
+    tester.type("0427"); // Nothing has to be clicked for it
+    tester.click(findIn("Name"));
+    tester.type("My phone");
+    tester.click(findIn("Pair"));
+    CHECK(isPaired.get());
+    CHECK(waitFor("last_pairing", "paired"));
+    CHECK(tester.ask("moonlight status").get("paired").at(0).getText() == "My phone");
+
+    isPaired = std::async(std::launch::async, [port]() { return askToPair(port, "0427"); });
+    REQUIRE(waitFor("asks", "127.0.0.1"));
+    tester.type("0428");
+    tester.key(ImGuiKey_Enter);
+    CHECK_FALSE(isPaired.get());
+    CHECK(waitFor("last_pairing", "wrong pin"));
+
+    isPaired = std::async(std::launch::async, [port]() { return askToPair(port, "0427"); });
+    REQUIRE(waitFor("asks", "127.0.0.1"));
+    tester.click(findIn("Refuse"));
+    CHECK_FALSE(isPaired.get());
+    CHECK(waitFor("asks", ""));
+    tester.click(findIn("Stop"));
+    CHECK_FALSE(tester.ask("moonlight status").get("on").getFlag());
 }

@@ -34,6 +34,7 @@ namespace editor
         std::string cmake;
         std::string ninja{}; // Which CMake builds with
         std::string python{}; // What reaches headsets and phones, or empty when it wasn't found
+        std::string personalFolder{}; // See PersonalFolder.h
         std::vector<engine::ChildProgram::Variable> variables; // What the compiler needs in its environment
     };
 

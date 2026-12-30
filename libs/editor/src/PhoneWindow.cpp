@@ -122,6 +122,7 @@ namespace editor
         data.set("way", std::string(WAYS[mWayChoice].name));
         data.set("fits", mIsFitted);
         data.set("network", mIsForNetwork);
+        mMoonlight.save(data);
     }
 
     void PhoneWindow::onLoad(const core::Data& data)
@@ -132,6 +133,7 @@ namespace editor
         mWayChoice = way < WAYS.size() ? way : 0;
         mIsFitted = data.get("fits").getFlag(true);
         mIsForNetwork = data.get("network").getFlag(true);
+        mMoonlight.load(data);
         CORE_ASSERT(mDetail < DETAILS.size());
     }
 
@@ -151,6 +153,7 @@ namespace editor
         commands.add({ .name = "phone stop", .help = "Lets go of the phone", .run = stop, .canRun = isOn });
         commands.add({ .name = "phone status", .help = "Says where the page is, whether a phone has it open, and how quickly the game's pictures get there", .run = [this](const core::Data&) -> Outcome { return describe(); } });
         addPictureCommands(commands);
+        mMoonlight.onCommands(commands, getEditor());
         CORE_ASSERT(commands.find("phone start") != nullptr);
         CORE_ASSERT(!mLink.isOn());
     }
@@ -260,6 +263,12 @@ namespace editor
 
     void PhoneWindow::onUpdate(float dt)
     {
+        mMoonlight.update(getEditor());
+        if (mMoonlight.takeAsked()) // As there's a PIN to type now
+        {
+            mIsMoonlightWanted = true;
+            getEditor().show(*this);
+        }
         if (!mLink.isOn())
         {
             return;
@@ -390,6 +399,28 @@ namespace editor
     }
 
     void PhoneWindow::onDraw()
+    {
+        if (!ImGui::BeginTabBar("##ways", ImGuiTabBarFlags_DrawSelectedOverline))
+        {
+            return;
+        }
+        if (ImGui::BeginTabItem("In its browser"))
+        {
+            ImGui::Spacing();
+            drawBrowser();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("With Moonlight", nullptr, mIsMoonlightWanted ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None))
+        {
+            ImGui::Spacing();
+            mMoonlight.draw(getEditor());
+            ImGui::EndTabItem();
+        }
+        mIsMoonlightWanted = false;
+        ImGui::EndTabBar();
+    }
+
+    void PhoneWindow::drawBrowser()
     {
         CORE_ASSERT(mDetail < DETAILS.size());
         CORE_ASSERT(mLink.isOn() == (mpSqueezer != nullptr));

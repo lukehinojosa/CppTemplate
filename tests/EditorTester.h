@@ -107,6 +107,7 @@ namespace editor
             Workplace workplace;
             workplace.folder = FOLDER;
             workplace.gamesFolder = std::string(FOLDER) + "/games";
+            workplace.personalFolder = std::string(FOLDER) + "/personal/";
             return workplace;
         }
 

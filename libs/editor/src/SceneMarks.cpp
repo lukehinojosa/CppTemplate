@@ -19,6 +19,8 @@
 #include <objects/Shape.h>
 #include <objects/Sound.h>
 
+#include "WorldMarks.h"
+
 namespace editor
 {
     using engine::Vector2;
@@ -417,6 +419,10 @@ namespace editor
         if (const objects::Camera* pCamera = object.get<objects::Camera>())
         {
             drawCamera(overlay, *pCamera);
+        }
+        if (const objects::Path* pPath = object.get<objects::Path>())
+        {
+            drawPath(overlay, *pPath, true);
         }
         if (const objects::Sound* pSound = object.get<objects::Sound>())
         {

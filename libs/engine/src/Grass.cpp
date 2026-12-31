@@ -216,6 +216,17 @@ namespace engine
             return std::clamp(waves * 0.8f + dryness * 2.0f - 0.6f, 0.0f, 1.0f);
         }
 
+        // Of a square's four corners, split into the two triangles that it's drawn as
+        float findFloor(const std::array<float, 4>& corners, Vector2 within)
+        {
+            const bool isFirst = within.x + within.y <= 1.0f;
+            const float x = isFirst ? within.x : 1.0f - within.x;
+            const float z = isFirst ? within.y : 1.0f - within.y;
+            const float from = isFirst ? corners[0] : corners[3];
+            CORE_ASSERT(x >= 0.0f && z >= 0.0f);
+            return from + x * ((isFirst ? corners[1] : corners[2]) - from) + z * ((isFirst ? corners[2] : corners[1]) - from);
+        }
+
         constexpr int AIRS_ACROSS = 3; // Of the places in a patch the wind is worked out for
 
         Vector2 getAirPlace(Vector2 corner, int number)
@@ -402,13 +413,14 @@ namespace engine
         mCards = Texture();
         mPatches.clear();
         mCorners.clear();
+        mSquares.clear();
         mPlanted = {};
         mpLighting = nullptr;
         CORE_ASSERT(!mTufts.isLoaded());
     }
 
     void Grass::plant(Vector2 lowest, Vector2 highest, const std::function<float(float, float)>& groundAt,
-                      const std::function<float(float, float)>& lengthAt, const std::function<Color(float, float)>& shadeAt)
+                      const std::function<float(float, float)>& lengthAt, const std::function<Color(float, float)>& shadeAt, const std::function<float(float, float)>& bareAt)
     {
         if (!CORE_ASSERT(highest.x > lowest.x && highest.y > lowest.y) || !CORE_ASSERT(groundAt && lengthAt))
         {
@@ -419,12 +431,13 @@ namespace engine
         mPlanted = { (int)std::ceil((highest.x - lowest.x) / PATCH), (int)std::ceil((highest.y - lowest.y) / PATCH) };
         // At every square's corners, as patches side by side share theirs
         mCorners.assign((std::size_t)(mPlanted.column * SQUARES + 1) * (std::size_t)(mPlanted.row * SQUARES + 1), {});
-        plantAgain(lowest, highest, groundAt, lengthAt, shadeAt);
+        mSquares.assign((std::size_t)(mPlanted.column * SQUARES) * (std::size_t)(mPlanted.row * SQUARES), {});
+        plantAgain(lowest, highest, groundAt, lengthAt, shadeAt, bareAt);
         CORE_ASSERT(mPatches.size() <= (std::size_t)(mPlanted.column * mPlanted.row));
     }
 
     void Grass::plantAgain(Vector2 lowest, Vector2 highest, const std::function<float(float, float)>& groundAt,
-                           const std::function<float(float, float)>& lengthAt, const std::function<Color(float, float)>& shadeAt)
+                           const std::function<float(float, float)>& lengthAt, const std::function<Color(float, float)>& shadeAt, const std::function<float(float, float)>& bareAt)
     {
         constexpr float STEP = PATCH / (float)SQUARES;
         const int width = mPlanted.column * SQUARES + 1;
@@ -450,6 +463,7 @@ namespace engine
             }
         }, 16);
         leanCorners({ first, last }, width, length);
+        bareSquares({ first, last }, bareAt);
         const auto isAgain = [this, &places](const Patch& patch)
         {
             const Place place = findPlaces(patch.corner + Vector2{ PATCH, PATCH } * 0.5f, patch.corner + Vector2{ PATCH, PATCH } * 0.5f).first;
@@ -474,6 +488,100 @@ namespace engine
         CORE_ASSERT(highest.x >= lowest.x && highest.y >= lowest.y);
         CORE_ASSERT(mPlanted.column >= 0 && mPlanted.row >= 0);
         return { { find(lowest.x - mLowest.x, mPlanted.column), find(lowest.y - mLowest.y, mPlanted.row) }, { find(highest.x - mLowest.x, mPlanted.column), find(highest.y - mLowest.y, mPlanted.row) } };
+    }
+
+    // Squares touching those corners, which are one further out as well
+    void Grass::bareSquares(const Places& corners, const std::function<float(float, float)>& bareAt)
+    {
+        constexpr float STEP = PATCH / (float)SQUARES;
+        constexpr float UNDER = 0.05f; // Metres, as the ground bends between the middles of cells
+        constexpr float STEEPER = 0.15f; // More of it for how steep the square is
+        const int across = mPlanted.column * SQUARES;
+        const Place low = { std::max(corners.first.column - 1, 0), std::max(corners.first.row - 1, 0) };
+        const Place high = { std::min(corners.last.column, across - 1), std::min(corners.last.row, mPlanted.row * SQUARES - 1) };
+        CORE_ASSERT(mSquares.size() == (std::size_t)across * (std::size_t)(mPlanted.row * SQUARES));
+        parallelFor(std::max(high.row - low.row + 1, 0), [this, &bareAt, low, high, across](int from, int end)
+        {
+            for (int row = low.row + from; row < low.row + end; row++)
+            {
+                for (int column = low.column; column <= high.column; column++)
+                {
+                    Square& square = mSquares[(std::size_t)row * (std::size_t)across + (std::size_t)column];
+                    square = {};
+                    const std::size_t corner = (std::size_t)row * (std::size_t)(across + 1) + (std::size_t)column;
+                    const std::size_t below = corner + (std::size_t)across + 1;
+                    const std::array<float, 4> floors = { mCorners[corner].x, mCorners[corner + 1].x, mCorners[below].x, mCorners[below + 1].x };
+                    const auto [lowest, highest] = std::minmax_element(floors.begin(), floors.end());
+                    const float under = UNDER + STEEPER * (*highest - *lowest);
+                    for (int cell = 0; cell < CELLS * CELLS && bareAt; cell++)
+                    {
+                        const std::div_t to = std::div(cell, CELLS);
+                        const Vector2 within = Vector2{ (float)to.rem + 0.5f, (float)to.quot + 0.5f } / (float)CELLS;
+                        const Vector2 at = mLowest + (Vector2{ (float)column, (float)row } + within) * STEP;
+                        const float height = bareAt(at.x, at.y);
+                        if (std::isfinite(height))
+                        {
+                            const float floor = findFloor(floors, within);
+                            square.bare = (std::uint16_t)(square.bare | (1u << (unsigned int)cell));
+                            square.sink = std::max(square.sink, floor - height + under);
+                        }
+                    }
+                }
+            }
+        }, 16);
+        CORE_ASSERT(mCorners.size() == (std::size_t)(across + 1) * (std::size_t)(mPlanted.row * SQUARES + 1));
+    }
+
+    void Grass::noteBare(Patch& patch, Place place) const
+    {
+        const int across = mPlanted.column * SQUARES;
+        const int down = mPlanted.row * SQUARES;
+        const auto set = [](std::span<Vector4> all, int which, float value)
+        {
+            Vector4& four = all[(std::size_t)which / 4];
+            float& one = which % 4 == 0 ? four.x : which % 4 == 1 ? four.y : which % 4 == 2 ? four.z : four.w;
+            one = value;
+        };
+        CORE_ASSERT(mSquares.size() == (std::size_t)across * (std::size_t)down);
+        for (int row = 0; row < SQUARES * CELLS; row++)
+        {
+            const std::div_t in = std::div(row, CELLS);
+            unsigned int bits = 0;
+            for (int square = 0; square < SQUARES; square++)
+            {
+                const unsigned int cells = mSquares[(std::size_t)(place.row * SQUARES + in.quot) * (std::size_t)across + (std::size_t)(place.column * SQUARES + square)].bare;
+                bits |= (cells >> (unsigned int)(in.rem * CELLS) & 15u) << (unsigned int)(square * CELLS);
+            }
+            set(patch.bare, row, (float)bits);
+        }
+        for (int corner = 0; corner < CORNERS; corner++)
+        {
+            const std::div_t in = std::div(corner, SQUARES + 1);
+            float sink = 0.0f;
+            for (int side = 0; side < 4; side++) // Of the squares that meet there
+            {
+                const Place at = { place.column * SQUARES + in.rem - side % 2, place.row * SQUARES + in.quot - side / 2 };
+                const bool isThere = at.column >= 0 && at.row >= 0 && at.column < across && at.row < down;
+                sink = isThere ? std::max(sink, mSquares[(std::size_t)at.row * (std::size_t)across + (std::size_t)at.column].sink) : sink;
+            }
+            set(patch.sinks, corner, sink);
+        }
+        CORE_ASSERT(place.column >= 0 && place.row >= 0);
+    }
+
+    bool Grass::isBare(Vector2 place) const
+    {
+        const Vector2 at = (place - mLowest) * ((float)(SQUARES * CELLS) / PATCH);
+        const int across = mPlanted.column * SQUARES * CELLS;
+        CORE_ASSERT(std::isfinite(at.x) && std::isfinite(at.y));
+        if (at.x < 0.0f || at.y < 0.0f || at.x >= (float)across || at.y >= (float)(mPlanted.row * SQUARES * CELLS))
+        {
+            return false;
+        }
+        const std::div_t column = std::div((int)at.x, CELLS);
+        const std::div_t row = std::div((int)at.y, CELLS);
+        const unsigned int cells = mSquares[(std::size_t)row.quot * (std::size_t)(mPlanted.column * SQUARES) + (std::size_t)column.quot].bare;
+        return (cells >> (unsigned int)(row.rem * CELLS + column.rem) & 1u) != 0;
     }
 
     // Works out how steep it is, up to one square further, as that depends on what's beside each corner
@@ -536,6 +644,7 @@ namespace engine
             return;
         }
         const unsigned int number = (unsigned int)(place.row * 4096 + place.column);
+        noteBare(patch, place);
         patch.shift = Vector2{ 1.0f + pick(number * 7u + 1u), pick(number * 7u + 2u) };
         mPatches.push_back(patch);
         CORE_ASSERT(patch.high >= patch.low);
@@ -826,6 +935,8 @@ namespace engine
         SetShaderValueV(raylib, findUniformInUse(shader, "grassGround"), patch.ground.data(), SHADER_UNIFORM_VEC4, CORNERS);
         SetShaderValueV(raylib, findUniformInUse(shader, "grassAir"), air.data(), SHADER_UNIFORM_VEC4, AIRS);
         SetShaderValueV(raylib, findUniformInUse(shader, "grassShade"), patch.shades.data(), SHADER_UNIFORM_VEC4, AIRS);
+        SetShaderValueV(raylib, findUniformInUse(shader, "grassBare"), patch.bare.data(), SHADER_UNIFORM_VEC4, (int)patch.bare.size());
+        SetShaderValueV(raylib, findUniformInUse(shader, "grassSink"), patch.sinks.data(), SHADER_UNIFORM_VEC4, (int)patch.sinks.size());
         CORE_ASSERT(shader.isLoaded());
         CORE_ASSERT(patch.high >= patch.low);
     }

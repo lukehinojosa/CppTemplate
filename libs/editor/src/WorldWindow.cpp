@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cfloat>
+#include <cmath>
 #include <filesystem>
 #include <optional>
 #include <span>
@@ -151,7 +152,7 @@ namespace editor
         return getEditor().getWorldPainter().isOn() && isPaintingKey(shortcut);
     }
 
-    void WorldWindow::readKeys(WorldPainter& painter)
+    void WorldWindow::readKeys(WorldPainter& painter, Edits& edits)
     {
         const auto isPressed = [](ImGuiKey key) { return ImGui::Shortcut(key, ImGuiInputFlags_RouteFocused | ImGuiInputFlags_Repeat); };
         CORE_ASSERT(ImGui::GetCurrentContext() != nullptr);
@@ -159,11 +160,13 @@ namespace editor
         {
             return;
         }
-        isPressed(ImGuiKey_LeftBracket) ? painter.brush.grow(-1.0f) : void();
-        isPressed(ImGuiKey_RightBracket) ? painter.brush.grow(1.0f) : void();
+        const bool isInScene = edits.getWorld() != nullptr;
+        isInScene && isPressed(ImGuiKey_LeftBracket) ? painter.grow(edits, -1.0f) : void();
+        isInScene && isPressed(ImGuiKey_RightBracket) ? painter.grow(edits, 1.0f) : void();
         if (isPressed(ImGuiKey_Escape))
         {
-            painter.isPainting() ? painter.giveUp() : painter.setOn(false);
+            const bool hasPath = isInScene && painter.brush.page == Page::PATHS && PathPainter::findPath(edits) != nullptr;
+            !painter.isPainting() && hasPath ? edits.choose({}) : painter.isPainting() ? painter.giveUp() : painter.setOn(false);
         }
         CORE_ASSERT(painter.isOn() || !painter.isPainting());
     }
@@ -180,7 +183,7 @@ namespace editor
     void WorldWindow::onLoad(const core::Data& data)
     {
         WorldPainter::Brush& brush = getEditor().getWorldPainter().brush;
-        brush.page = (Page)std::clamp<std::int64_t>(data.get("page").getWhole(), 0, (std::int64_t)Page::BLOCKS);
+        brush.page = (Page)std::clamp<std::int64_t>(data.get("page").getWhole(), 0, (std::int64_t)Page::PATHS);
         brush.snap = std::clamp((float)data.get("snap").getNumber((double)brush.snap), 0.0f, 10.0f);
         brush.showsPerson = data.get("person").getFlag();
         CORE_ASSERT(brush.snap >= 0.0f);
@@ -214,19 +217,19 @@ namespace editor
         const float below = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
         if (ImGui::BeginChild("##all", { 0.0f, -below }))
         {
-            const bool isForGround = page == Page::SHAPE || page == Page::SURFACES;
+            const bool isForGround = page == Page::SHAPE || page == Page::SURFACES || page == Page::PATHS;
             if (isForGround && WorldPainter::findGround(editor.getEdits()) == nullptr)
             {
                 drawStarts(false);
             }
             else
             {
-                page == Page::SHAPE ? drawShape() : page == Page::SURFACES ? drawSurfaces() : page == Page::PLANTS ? drawPlants() : page == Page::SKY ? drawSky() : drawBlocks();
+                page == Page::SHAPE ? drawShape() : page == Page::SURFACES ? drawSurfaces() : page == Page::PLANTS ? drawPlants() : page == Page::SKY ? drawSky() : page == Page::PATHS ? drawPaths() : drawBlocks();
             }
         }
         ImGui::EndChild();
         drawBottom();
-        readKeys(editor.getWorldPainter());
+        readKeys(editor.getWorldPainter(), editor.getEdits());
         for (const std::function<void()>& act : std::exchange(mLater, {}))
         {
             act();
@@ -236,7 +239,7 @@ namespace editor
 
     void WorldWindow::drawTabs()
     {
-        constexpr std::array<const char*, 5> NAMES = { "Shape", "Surfaces", "Plants", "Sky", "Blocks" };
+        constexpr std::array<const char*, 6> NAMES = { "Shape", "Surfaces", "Plants", "Sky", "Blocks", "Paths" };
         WorldPainter& painter = getEditor().getWorldPainter();
         const float space = 2.0f;
         const float width = (ImGui::GetContentRegionAvail().x - space * (float)(NAMES.size() - 1)) / (float)NAMES.size();
@@ -441,6 +444,74 @@ namespace editor
         ImGui::Checkbox("Show a person for size", &brush.showsPerson);
         drawHelp("Plain and solid at once, for finding out whether a level is fun before anything is drawn for it. Each one is an object of its own, to move and stretch like any other.");
         CORE_ASSERT((std::size_t)brush.block < KINDS.size());
+    }
+
+    void WorldWindow::drawPaths()
+    {
+        constexpr std::array<const char*, PATH_KINDS.size()> ICONS = { ICON_FA_SHOE_PRINTS, ICON_FA_ROAD, ICON_FA_CUBES_STACKED, ICON_FA_UMBRELLA_BEACH, ICON_FA_SEEDLING, ICON_FA_WATER };
+        Edits& edits = getEditor().getEdits();
+        PathPainter& paths = getEditor().getWorldPainter().getPaths();
+        const objects::Path* pPath = PathPainter::findPath(edits);
+        std::array<Square, PATH_KINDS.size()> squares{};
+        std::transform(PATH_KINDS.begin(), PATH_KINDS.end(), ICONS.begin(), squares.begin(), [](const PathKind& kind, const char* pIcon) { return Square{ kind.pLabel, pIcon, kind.pHelp }; });
+        drawHeading(pPath != nullptr ? "What this path is like" : "What a new path is like");
+        if (const std::optional<std::size_t> pressed = drawSquares(squares, pPath != nullptr ? PathPainter::findKind(*pPath) : std::optional(paths.kind)))
+        {
+            paths.kind = *pressed;
+            pPath != nullptr ? useLater("path kind", { { "kind", std::string(PATH_KINDS[*pressed].name) } }) : take();
+        }
+        if (pPath == nullptr)
+        {
+            drawHelp("Click in the Scene window where it begins, and go on clicking where it should go. Click one that's there already to change it.");
+            return;
+        }
+        drawPathValues(*pPath);
+        ImGui::Spacing();
+        ImGui::Button(ICON_FA_PLUS "  Another Path") ? edits.choose({}) : void();
+        ImGui::SetItemTooltip("Finishes this one, so that the next click begins another");
+        drawHelp("The land and the plants under it are only hidden, so it can be moved as often as you like. Everything else about it is in the Inspector.");
+        CORE_ASSERT(paths.kind < PATH_KINDS.size());
+    }
+
+    void WorldWindow::drawPathValues(const objects::Path& path)
+    {
+        struct Value
+        {
+            const char* pLabel = "";
+            const char* pAddress = "";
+            float value = 0.0f;
+            float low = 0.0f;
+            float high = 1.0f;
+            const char* pHelp = "";
+            bool isLogarithmic = false;
+        };
+        const std::array<Value, 5> values = { { { "Width", "Path.width", path.width, 0.5f, 20.0f, "Ctrl and the wheel changes it in the Scene window, and so do [ and ].", true },
+                                                { "Evens out", "Path.evens", path.evens, 0.0f, 50.0f, "How long the bumps are that it evens out. With more it cuts through hills and fills up dips." },
+                                                { "Depth", "Path.depth", path.depth, -1.0f, 3.0f, "How far it's sunk into the land, or less than 0 to have it stand out" },
+                                                { "Banks", "Path.banks", path.banks, 0.0f, 15.0f, "How far beside it the land is as it was" },
+                                                { "Ragged", "Path.ragged", path.ragged, 0.0f, 2.0f, "How far its edges wander in and out" } } };
+        Edits& edits = getEditor().getEdits();
+        const Edits::Ids ids = { path.getObject().getId() };
+        bool isLoop = path.isLoop;
+        CORE_ASSERT(path.hasObject());
+        for (const Value& each : values)
+        {
+            const float before = std::clamp(each.value, each.low, each.high);
+            float value = before;
+            drawSlider(each.pLabel, value, each.low, each.high, "%.2f m", each.pHelp, each.isLogarithmic);
+            const bool isLetGo = ImGui::IsItemDeactivated();
+            if (value != before)
+            {
+                const Edits::Outcome done = edits.set(ids, each.pAddress, std::round((double)value * 100.0) / 100.0, true);
+                CORE_ASSERT(done.isOk());
+            }
+            isLetGo ? edits.letGo() : void();
+        }
+        if (ImGui::Checkbox("The end goes on to where it begins", &isLoop))
+        {
+            const Edits::Outcome done = edits.set(ids, "Path.isLoop", isLoop, false);
+            CORE_ASSERT(done.isOk());
+        }
     }
 
     void WorldWindow::drawBottom()

@@ -489,7 +489,7 @@ namespace editor
         putHandles(sight);
         useMouse(edits, sight);
         mDoing != Doing::LOOKING ? TileWindow::readKeys(getEditor().getPainter()) : void();
-        mDoing != Doing::LOOKING ? WorldWindow::readKeys(getEditor().getWorldPainter()) : void();
+        mDoing != Doing::LOOKING ? WorldWindow::readKeys(getEditor().getWorldPainter(), edits) : void();
         CORE_ASSERT(edits.getWorld() != nullptr);
         Overlay overlay(*pDrawList, sight);
         drawMarks(overlay);

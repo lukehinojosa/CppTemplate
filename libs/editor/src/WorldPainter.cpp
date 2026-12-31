@@ -33,6 +33,7 @@ namespace editor
     using objects::GameObject;
     using objects::Ground;
     using objects::Id;
+    using objects::Path;
     using objects::Plants;
 
     namespace
@@ -68,14 +69,14 @@ namespace editor
             return values;
         }
 
-        // Trees don't grow on cliffs
-        [[nodiscard]] bool isTooSteep(const Ground& ground, Vector3 place, WorldPainter::Planting planting)
+        // Trees don't grow on cliffs, and nothing does on paths
+        [[nodiscard]] bool isNoPlace(const Ground& ground, Vector3 place, WorldPainter::Planting planting)
         {
             const Vector2 at = ground.toSquares(place);
-            const Vector3 up = ground.getPainted().getNormal({ (int)std::lround(at.x), (int)std::lround(at.y) }, ground.detail);
+            const Vector3 up = ground.getShaped().getNormal({ (int)std::lround(at.x), (int)std::lround(at.y) }, ground.detail);
             const bool isTree = planting == WorldPainter::Planting::PINES || planting == WorldPainter::Planting::TREES;
             CORE_ASSERT(std::isfinite(up.y));
-            return up.y < (isTree ? 0.75f : 0.55f);
+            return up.y < (isTree ? 0.75f : 0.55f) || ground.isBare(place);
         }
 
         // How much room something with everything inside it takes, across
@@ -130,7 +131,7 @@ namespace editor
 
     float WorldPainter::Brush::getSize() const
     {
-        CORE_ASSERT((int)page <= (int)Page::BLOCKS);
+        CORE_ASSERT((int)page <= (int)Page::PATHS);
         return page == Page::SHAPE ? shapeSize : page == Page::SURFACES ? paintSize : page == Page::PLANTS ? plantSize : page == Page::SKY ? skySize * KILOMETRE : std::max(snap, 0.1f);
     }
 
@@ -144,7 +145,8 @@ namespace editor
         case Page::SURFACES: paintSize = wanted; break;
         case Page::PLANTS: plantSize = wanted; break;
         case Page::SKY: skySize = std::clamp(size / KILOMETRE, 0.5f, 20.0f); break;
-        case Page::BLOCKS: break; // Those are as large as they're drawn
+        case Page::BLOCKS: // Those are as large as they're drawn
+        case Page::PATHS: break;
         }
     }
 
@@ -155,6 +157,46 @@ namespace editor
         CORE_ASSERT(std::isfinite(notches));
         page == Page::BLOCKS ? (void)(height = std::clamp(height + step * notches, step, 100.0f)) : setSize(getSize() * std::pow(EACH, notches));
         CORE_ASSERT(height > 0.0f);
+    }
+
+    std::optional<Vector3> WorldPainter::readPlace(const Edits& edits, const std::string& text)
+    {
+        std::array<float, 3> numbers{};
+        std::size_t count = 0;
+        const char* pAt = text.c_str();
+        while (count < numbers.size()) // Bounded: by how many there can be
+        {
+            char* pEnd = nullptr;
+            numbers[count] = std::strtof(pAt, &pEnd);
+            if (pEnd == pAt || !std::isfinite(numbers[count]) || std::abs(numbers[count]) > Clouds::FURTHEST)
+            {
+                return std::nullopt;
+            }
+            count++;
+            pAt = pEnd;
+            if (*pAt != ',')
+            {
+                break;
+            }
+            pAt++;
+        }
+        CORE_ASSERT(count <= numbers.size());
+        if (*pAt != '\0' || count < 2)
+        {
+            return std::nullopt;
+        }
+        Vector3 place = { numbers[0], count == 3 ? numbers[1] : 0.0f, numbers[count - 1] };
+        count == 2 ? (void)findGround(edits) : void(); // Which is as its paths make it then
+        const std::vector<const Ground*> grounds = Ground::listAll(*edits.getWorld());
+        const Ground* pUnder = count == 2 ? Ground::findUnder(grounds, place) : nullptr;
+        place.y = pUnder != nullptr ? pUnder->getHeight(place) : place.y;
+        return place;
+    }
+
+    void WorldPainter::grow(Edits& edits, float notches)
+    {
+        CORE_ASSERT(edits.getWorld() != nullptr);
+        brush.page == Page::PATHS ? PathPainter::widen(edits, notches) : brush.grow(notches);
     }
 
     Edits::Outcome WorldPainter::run(Edits& edits, const Brush& used, Vector3 from, Vector3 to, bool isOther)
@@ -210,24 +252,21 @@ namespace editor
 
     Ground* WorldPainter::findGround(const Edits& edits)
     {
+        Ground* pFound = nullptr;
         CORE_ASSERT(edits.getWorld() != nullptr);
         for (const Id id : edits.getChosen())
         {
             Ground* pGround = edits.find(id)->get<Ground>();
-            if (pGround != nullptr)
-            {
-                return pGround;
-            }
+            pFound = pFound == nullptr ? pGround : pFound;
         }
         for (const GameObject* pObject : edits.getWorld()->list())
         {
             Ground* pGround = pObject->get<Ground>();
-            if (pGround != nullptr && pGround->isInUse())
-            {
-                return pGround;
-            }
+            pFound = pFound == nullptr && pGround != nullptr && pGround->isInUse() ? pGround : pFound;
         }
-        return nullptr;
+        pFound != nullptr ? pFound->followPaths() : void();
+        CORE_ASSERT(pFound == nullptr || pFound->hasObject());
+        return pFound;
     }
 
     Plants* WorldPainter::findPlants(const Edits& edits, PlantKind kind)
@@ -287,6 +326,12 @@ namespace editor
             mPointed = isUp ? std::optional(ray.origin + ray.direction * ((CLOUDS_UP - ray.origin.y) / ray.direction.y)) : std::nullopt;
             return;
         }
+        if (page == Page::PATHS)
+        {
+            mPointed = findOnGround(edits, ray);
+            mPaths.point(edits, ray, mPointed);
+            return;
+        }
         if (page == Page::BLOCKS && pStroke != nullptr) // The rest of it is level with where it was begun
         {
             const float away = std::abs(ray.direction.y) > 0.001f ? (pStroke->start.y - ray.origin.y) / ray.direction.y : -1.0f;
@@ -301,6 +346,13 @@ namespace editor
     void WorldPainter::press(Edits& edits, bool isOther)
     {
         CORE_ASSERT(mIsOn);
+        if (brush.page == Page::PATHS && edits.getWorld() != nullptr)
+        {
+            mpPathEdits = &edits;
+            mpPathWorld = edits.getWorld();
+            mPaths.press(edits, isOther);
+            return;
+        }
         if (!mPointed.has_value() || edits.getWorld() == nullptr)
         {
             return;
@@ -338,8 +390,13 @@ namespace editor
         return isSame && (mpStroke->object.isNone() || mpStroke->pEdits->find(mpStroke->object) != nullptr);
     }
 
-    void WorldPainter::drag(float dt)
+    void WorldPainter::drag(float dt, bool isUpwards)
     {
+        if (mPaths.isHeld())
+        {
+            mpPathEdits->getWorld() == mpPathWorld ? mPaths.drag(*mpPathEdits, isUpwards) : mPaths.giveUp(nullptr);
+            return;
+        }
         if (mpStroke == nullptr)
         {
             return;
@@ -460,7 +517,7 @@ namespace editor
             const Vector3 place = at + Vector3{ std::cos(angle) * out, 0.0f, std::sin(angle) * out };
             const Vector2 from = flatten(place - middle);
             const Ground* pUnder = Ground::findUnder(grounds, place);
-            const bool isFine = grounds.empty() || (pUnder != nullptr && !isTooSteep(*pUnder, place, brush.planting));
+            const bool isFine = grounds.empty() || (pUnder != nullptr && !isNoPlace(*pUnder, place, brush.planting));
             const float varies = 0.75f + 0.5f * any(random);
             const float turn = any(random);
             if (isFine && !spots.hasNear(from, room) && spots.add({ from, brush.tallness * varies, turn }))
@@ -627,6 +684,13 @@ namespace editor
 
     Edits::Outcome WorldPainter::letGo()
     {
+        if (mPaths.isHeld())
+        {
+            CORE_ASSERT(mpPathEdits != nullptr);
+            const bool isSame = mpPathEdits->getWorld() == mpPathWorld;
+            isSame ? void() : mPaths.giveUp(nullptr);
+            return isSame ? mPaths.letGo(*mpPathEdits) : Edits::Outcome::failure("the path is no longer there");
+        }
         if (mpStroke == nullptr)
         {
             return false;
@@ -695,6 +759,7 @@ namespace editor
 
     void WorldPainter::giveUp()
     {
+        mPaths.giveUp(mPaths.isHeld() && mpPathEdits->getWorld() == mpPathWorld ? mpPathEdits : nullptr);
         if (mpStroke != nullptr && isStillThere())
         {
             Stroke& stroke = *mpStroke;
@@ -730,6 +795,17 @@ namespace editor
             (void)std::snprintf(text.data(), text.size(), "%.4g x %.4g m, %.4g m tall", (double)plan->size.x, (double)plan->size.z, (double)brush.height);
             return text.data();
         }
+        if (brush.page == Page::PATHS)
+        {
+            const Path* pPath = PathPainter::findPath(edits);
+            const std::optional<PathPainter::Spot>& spot = mPaths.getSpot();
+            if (pPath != nullptr && spot.has_value() && spot->isThere && spot->point < pPath->points.size())
+            {
+                const float above = pPath->points[spot->point].y;
+                std::abs(above) > 0.001f ? (void)std::snprintf(text.data(), text.size(), "%.2f m %s", (double)std::abs(above), above > 0.0f ? "above the land" : "into the land") : void();
+            }
+            return text.data();
+        }
         if (brush.page == Page::SKY)
         {
             return brush.clears ? "Clear up" : "Add clouds";
@@ -745,7 +821,7 @@ namespace editor
         if (brush.page == Page::PLANTS && brush.planting == Planting::GRASS && pGround != nullptr)
         {
             const Vector2 at = pGround->toSquares(*mPointed);
-            (void)std::snprintf(text.data(), text.size(), "%.0f cm here", (double)pGround->getPainted().getGrassAt(at.x, at.y));
+            (void)std::snprintf(text.data(), text.size(), "%.0f cm here", (double)pGround->getShaped().getGrassAt(at.x, at.y));
             return text.data();
         }
         CORE_ASSERT(brush.page != Page::BLOCKS);

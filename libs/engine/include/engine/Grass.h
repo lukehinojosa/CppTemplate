@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <span>
 #include <vector>
@@ -54,6 +55,7 @@ namespace engine
         static constexpr float PATCH = 4.0f; // Metres across each square of ground drawn at once
         static constexpr int AIRS = 9; // Places in a patch the wind is worked out for, two squares apart
         static constexpr int SQUARES = 4; // Across a patch, each a metre, the same number as in grass.vert.hlsl
+        static constexpr int CELLS = 4; // In a square, which grass can grow in or not, each a quarter of a metre
         static constexpr float MOST_DENSITY = 200000.0f;
 
         GrassSettings settings;
@@ -67,11 +69,14 @@ namespace engine
         // Grows grass between the two corners, on ground as high as groundAt says, and as tall as lengthAt says as a share
         // of settings.height, which can be 0 for none. It asks about every metre, once and from several threads, so plant before the game starts.
         // If the ground's corners have colors of their own, shadeAt says which, and the grass takes them on too.
+        // For edges finer than a metre, bareAt says how high the ground is where nothing grows, or INFINITY where some does.
         void plant(Vector2 lowest, Vector2 highest, const std::function<float(float, float)>& groundAt,
-                   const std::function<float(float, float)>& lengthAt, const std::function<Color(float, float)>& shadeAt = {});
+                   const std::function<float(float, float)>& lengthAt, const std::function<Color(float, float)>& shadeAt = {}, const std::function<float(float, float)>& bareAt = {});
         // The same for only what's between two corners, once the ground there has changed. All of it was planted before.
         void plantAgain(Vector2 lowest, Vector2 highest, const std::function<float(float, float)>& groundAt,
-                        const std::function<float(float, float)>& lengthAt, const std::function<Color(float, float)>& shadeAt = {});
+                        const std::function<float(float, float)>& lengthAt, const std::function<Color(float, float)>& shadeAt = {}, const std::function<float(float, float)>& bareAt = {});
+        // Whether bareAt said that nothing grows there
+        [[nodiscard]] bool isBare(Vector2 place) const;
         // In onDraw3D(), after Lighting::apply(). Nothing is drawn inside renderShadows().
         void draw() const;
         // Upright pictures of tufts over the planted ground, for flat grass on it, in place of draw(). Draw them after the
@@ -102,10 +107,17 @@ namespace engine
             Vector2 shift{}; // Numbers for its blades to start from, so neighbours don't look alike
             std::array<Vector4, CORNERS> ground{}; // At each corner of its squares, its height, the grass's length, and how steep it is each way
             std::array<Vector4, AIRS> shades{}; // What its colors are multiplied by, as the ground's are
+            std::array<Vector4, SQUARES * CELLS / 4> bare{}; // For each row of its cells, a bit for each that none grows in
+            std::array<Vector4, (CORNERS + 3) / 4> sinks{}; // How far the floor goes down at each corner, to be under those
             float low = 0.0f; // Of its ground
             float high = 0.0f;
             float longest = 0.0f; // Of its lengths
             float shortest = INFINITY;
+        };
+        struct Square
+        {
+            std::uint16_t bare = 0; // A bit for each of its cells, row by row
+            float sink = 0.0f; // How far its floor would be over those
         };
         struct Place
         {
@@ -143,6 +155,8 @@ namespace engine
 
         // One of plant()'s patches, given the ground at every square's corners and how many of those are in each row
         [[nodiscard]] Places findPlaces(Vector2 lowest, Vector2 highest) const;
+        void bareSquares(const Places& corners, const std::function<float(float, float)>& bareAt);
+        void noteBare(Patch& patch, Place place) const;
         void leanCorners(const Places& corners, int width, int length);
         void shadePatches(std::size_t first, const std::function<Color(float, float)>& shadeAt);
         void addPatch(Vector2 lowest, Place place, std::span<const Vector4> ground, int width);
@@ -198,6 +212,7 @@ namespace engine
         float mCardLight = 1.0f; // The average of its blades
         std::vector<Patch> mPatches;
         std::vector<Vector4> mCorners; // Of every square that was planted, as each patch has them
+        std::vector<Square> mSquares; // Of all of those, row by row
         Vector2 mLowest{}; // The corner of what was planted
         Place mPlanted; // How many patches across and down it is
         const Lighting* mpLighting = nullptr;

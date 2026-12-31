@@ -124,6 +124,21 @@ namespace objects
         return engine::makeScale({ scale, scale, scale }) * engine::makeRotation(turn) * engine::makeTranslation({ at.x, height, at.z });
     }
 
+    std::vector<PaintedSpots::Spot> Plants::listShown(std::span<const Ground* const> grounds) const
+    {
+        const Vector3 from = getObject().getWorldPosition();
+        const bool isBared = std::any_of(grounds.begin(), grounds.end(), [](const Ground* pGround) { return pGround->hasPaths(); });
+        std::vector<PaintedSpots::Spot> shown = mSpots.getAll();
+        CORE_ASSERT(std::isfinite(from.x + from.z));
+        isBared ? (void)std::erase_if(shown, [from, grounds](const PaintedSpots::Spot& spot)
+        {
+            const Vector3 at = { from.x + spot.at.x, from.y, from.z + spot.at.y };
+            const Ground* pUnder = Ground::findUnder(grounds, at);
+            return pUnder != nullptr && pUnder->isBare(at);
+        }) : void();
+        return shown;
+    }
+
     const engine::Box& Plants::getOneBox()
     {
         if (mBoxKind != (int)kind)
@@ -147,7 +162,7 @@ namespace objects
     void Plants::placeAll(std::span<const Ground* const> grounds)
     {
         std::array<std::vector<InstancedMesh::Copy>, CHOICES> copies;
-        for (const PaintedSpots::Spot& spot : mSpots.getAll())
+        for (const PaintedSpots::Spot& spot : listShown(grounds))
         {
             copies[(std::size_t)findShape(spot)].push_back({ findPlace(spot, grounds), tint });
         }
@@ -198,14 +213,14 @@ namespace objects
 
     bool Plants::findBox(engine::Box& box)
     {
-        const std::vector<PaintedSpots::Spot>& all = mSpots.getAll();
+        const std::vector<const Ground*> grounds = Ground::listAll(getObject().getWorld());
+        const std::vector<PaintedSpots::Spot> all = listShown(grounds);
         if (all.empty())
         {
             return false;
         }
         const float from = getObject().getWorldPosition().y;
         const engine::Box one = getOneBox();
-        const std::vector<const Ground*> grounds = Ground::listAll(getObject().getWorld());
         box = { { INFINITY, INFINITY, INFINITY }, { -INFINITY, -INFINITY, -INFINITY } };
         for (const PaintedSpots::Spot& spot : all)
         {
@@ -223,7 +238,7 @@ namespace objects
         const engine::Box one = getOneBox();
         const std::vector<const Ground*> grounds = Ground::listAll(getObject().getWorld());
         engine::RayHit nearest;
-        for (const PaintedSpots::Spot& spot : mSpots.getAll())
+        for (const PaintedSpots::Spot& spot : listShown(grounds))
         {
             const engine::Matrix place = findPlace(spot, grounds);
             const float scale = spot.size * size;
@@ -258,7 +273,7 @@ namespace objects
         }
         std::vector<cyclone::Vector3> corners;
         std::vector<int> indices;
-        for (const PaintedSpots::Spot& spot : mSpots.getAll())
+        for (const PaintedSpots::Spot& spot : listShown(grounds))
         {
             const engine::MeshData& solid = solids[(std::size_t)findShape(spot)];
             const engine::Matrix place = findPlace(spot, grounds);

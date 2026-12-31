@@ -13,7 +13,8 @@ Phones in the editor, in this order. After that water and land, the first of the
 In batches of what shares the same work underneath, in the order suggested. Batches 4, 5 and 6 don't need any of the others, so they can come sooner.
 
 **1. Water and land**
-- [ ] Paths and rivers along a curve that can be moved afterwards
+- [ ] Rivers along a curve, as paths are: a bed that only goes down, water that flows along it from a spring to its mouth, and into a pond or the sea
+- [ ] Paths haven't been drawn in a headset or by touch, and don't go over bridges or through tunnels
 - [ ] A big wave that carries sand takes the processor up to 10 ms more a frame on the laptop: carrying it, letting it slide, and drawing its shapes and shadows anew
 - [ ] Light that water throws up onto walls and hulls, and rays that meet the water in other mirrors
 - [ ] Drops don't fly where the processor works water out: at low quality, on phones and headsets, and in browsers

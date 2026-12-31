@@ -26,10 +26,14 @@ cbuffer Uniforms : register(b0, space1)
     float4 grassGround[GRASS_CORNERS]; // At each corner of the patch's squares, how high it is, how tall the grass is as a share of grassShape.x, and how steep
     float4 grassAir[GRASS_AIRS]; // The wind along the ground, and how dry it is there
     float4 grassShade[GRASS_AIRS]; // What the ground has its own color multiplied by there, which the grass takes on too
+    float4 grassBare[4]; // For each row of small cells across the patch, which of them none grows in, as the bits of a number
+    float4 grassSink[7]; // At each corner of the patch's squares, how far the floor goes down, so it's under bare ground beside it
 };
 
 #include "chance.hlsli"
 
+#define BARE_CELLS 4.0 // In a metre, the same as in Grass.h
+#define BARE_EDGE 0.3 // Metres that the edges of bare places wander by, so their cells don't show
 #define CLUMP 0.35 // Metres across which clumps change
 #define CURVED_FROM 0.25 // Of the way out to where blades curve, from where they curve less and less
 #define LOOKS_DOWN 0.72 // How steeply a field is looked down on when it looks as dark as it gets, the same as in Grass.cpp
@@ -103,6 +107,20 @@ float3 getSmoothChances(float2 at)
     const float3 values[4] = { float3(a & 1023u, (a >> 10) & 1023u, a >> 22), float3(b & 1023u, (b >> 10) & 1023u, b >> 22),
                                float3(c & 1023u, (c >> 10) & 1023u, c >> 22), float3(d & 1023u, (d >> 10) & 1023u, d >> 22) };
     return lerp(lerp(values[0], values[1], within.x), lerp(values[2], values[3], within.x), within.y) / 1023.0;
+}
+
+// Written out, as browsers are slow at going to one by its number
+float pickOne(float4 values, int which)
+{
+    return which < 2 ? (which < 1 ? values.x : values.y) : (which < 3 ? values.z : values.w);
+}
+
+// Whether nothing grows there, a little to the side of it for each blade
+bool isBare(float2 place, float chance)
+{
+    const float2 beside = float2(frac(chance * 17.3), frac(chance * 29.1)) - 0.5;
+    const int2 cell = (int2)clamp((place + beside * BARE_EDGE) * BARE_CELLS, 0.0, GRASS_SQUARES * BARE_CELLS - 1.0);
+    return (((uint)pickOne(grassBare[cell.y / 4], cell.y % 4) >> (uint)cell.x) & 1u) != 0u;
 }
 
 // How far the floor is lifted off the ground it covers, so the two never flicker, and where blades start
@@ -182,6 +200,8 @@ LitVertex makeFloor(float2 place)
     const float away = max(length(position - grassEye.xyz), 1e-3);
     // Under the ground where none grows, so that bare ground beside it shows
     position.y += getLift(away) * lerp(-2.0, 1.0, saturate(grassShape.x * ground.grown / 0.02));
+    const int corner = (int)(place.y + 0.5) * (GRASS_SQUARES + 1) + (int)(place.x + 0.5);
+    position.y -= pickOne(grassSink[corner / 4], corner % 4);
     const float2 thinning = getThinning(away, ground.grown);
     const float covered = saturate(thinning.x * thinning.y) * grassFar.z;
     const float2 at = mul(float4(position, 1.0), matModel).xz;
@@ -327,7 +347,7 @@ LitVertex makeBlade(Input input)
     const float cards = grassArea.y < -0.5 ? 0.0 : smoothstep(CARDS_FROM * grassReach.x, CARDS_TO * grassReach.x, away);
     const float here = isCard ? kept / IN_CARD : kept;
     const float shown = saturate((here - number) / (0.6 * here + 1.0)) * (isCard ? cards : 1.0 - cards);
-    if (shown <= 0.0)
+    if (shown <= 0.0 || isBare(place, chance))
     {
         return leaveOut();
     }

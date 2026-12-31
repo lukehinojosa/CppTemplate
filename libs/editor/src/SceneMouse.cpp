@@ -206,7 +206,7 @@ namespace editor
         const bool isForBrush = getEditor().getWorldPainter().isOn() && io.KeyCtrl && mDoing != Doing::LOOKING;
         if (isPointedAt && isForBrush && io.MouseWheel != 0.0f)
         {
-            getEditor().getWorldPainter().brush.grow(io.MouseWheel);
+            getEditor().getWorldPainter().grow(getEditor().getEdits(), io.MouseWheel);
         }
         else if ((isPointedAt || mDoing == Doing::LOOKING) && io.MouseWheel != 0.0f)
         {
@@ -327,7 +327,7 @@ namespace editor
         else if (mDoing == Doing::SHAPING)
         {
             constexpr float LONGEST = 0.1f; // Seconds, for after a hiccup
-            getEditor().getWorldPainter().drag(std::min(ImGui::GetIO().DeltaTime, LONGEST));
+            getEditor().getWorldPainter().drag(std::min(ImGui::GetIO().DeltaTime, LONGEST), ImGui::GetIO().KeyCtrl);
         }
         else if (mDoing < Doing::PRESSING)
         {

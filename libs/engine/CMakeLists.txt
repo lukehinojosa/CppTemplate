@@ -159,6 +159,7 @@ add_library(engine STATIC
     src/PlantShapes.cpp
     src/PackedText.cpp
     src/GroundMesh.cpp
+    src/GroundPath.cpp
     src/LooseGrains.cpp
     src/LooseGrainsTouch.cpp
     src/LooseSand.cpp

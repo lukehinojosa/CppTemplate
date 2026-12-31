@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
@@ -10,6 +11,7 @@
 #include <engine/Color.h>
 #include <engine/Grass.h>
 #include <engine/GroundMesh.h>
+#include <engine/GroundPath.h>
 #include <engine/GroundPictures.h>
 #include <engine/LooseGrains.h>
 #include <engine/LooseSand.h>
@@ -53,7 +55,15 @@ namespace objects
         // All that are in use there
         static std::vector<const Ground*> listAll(const World& world);
 
+        // As it was made by hand
         const engine::PaintedGround& getPainted() const { return mPainted; }
+        // The same with every Path laid over it, which is what's seen and stood on
+        const engine::PaintedGround& getShaped() const { return mPaths.empty() ? mPainted : mShaped; }
+        // Lays them again if any has changed, which it does by itself before it's drawn or stepped
+        void followPaths();
+        [[nodiscard]] bool hasPaths() const { return !mPaths.empty(); }
+        // Whether a path keeps things from growing at a place in the world
+        [[nodiscard]] bool isBare(engine::Vector3 place) const;
         void setPainted(engine::PaintedGround painted);
         // For changing some of it in place, which has to stay inside that area
         engine::PaintedGround& edit(const engine::GroundArea& area);
@@ -109,6 +119,8 @@ namespace objects
         // As many squares as its size and detail say
         int countSquares() const;
         void noteChanged(const engine::GroundArea& area);
+        // The same for what's made by hand
+        void noteByHand(const engine::GroundArea& area);
         void keepNow();
         void makeParts();
         void makeMeshes(std::span<const engine::Vector3> eyes);
@@ -126,7 +138,21 @@ namespace objects
         void spread(engine::Vector3 place, float cubicMetres, bool isHeap);
         [[nodiscard]] bool isStoodOn() const { return canStand && isInUse(); }
 
+        struct LaidPath
+        {
+            engine::GroundPath path{};
+            engine::GroundWay way{};
+        };
+
+        // Which of them reach it now, as they are
+        std::vector<LaidPath> listPaths() const;
+
         engine::PaintedGround mPainted;
+        std::vector<LaidPath> mPaths;
+        engine::PaintedGround mShaped{ engine::PaintedGround::LEAST_ACROSS }; // With those
+        std::vector<std::uint8_t> mBare; // Where nothing grows because of them, row by row
+        float mPathsDetail = 0.0f; // That they were laid for
+        engine::GroundArea mByHand = engine::GroundArea::nothing(); // Where that was changed since they were laid
         std::vector<Part> mParts;
         int mVersion = 0;
         GroundMoments mMoments; // While playing
@@ -148,6 +174,7 @@ namespace objects
 
         std::unique_ptr<GroundSand> mpSand;
         engine::SandSettings mSandSettings; // As it's now
+        const engine::PaintedGround* mpUnderSand = nullptr;
         engine::GroundArea mSandOld = engine::GroundArea::nothing(); // Where the ground under it was changed
 
         engine::Vector3 mPlace{}; // Where the physics has it

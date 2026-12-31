@@ -700,6 +700,9 @@ namespace editor
         void addWorldCommands();
         void addSurfaceCommands();
 
+        // In PathCommands.cpp
+        void addPathCommands();
+
         // In TileCommands.cpp
         void addTileCommands();
         void addPainterCommands();

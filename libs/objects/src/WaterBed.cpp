@@ -312,7 +312,7 @@ namespace objects
         const float x = place.x - mGroundPlace.x;
         const float z = place.y - mGroundPlace.z;
         const LooseSand* pSand = mpGround->getSand();
-        const float height = pSand != nullptr ? pSand->getHeightAt(x, z) : mpGround->getPainted().getHeightAt(x / mpGround->detail, z / mpGround->detail);
+        const float height = pSand != nullptr ? pSand->getHeightAt(x, z) : mpGround->getShaped().getHeightAt(x / mpGround->detail, z / mpGround->detail);
         return height + mGroundPlace.y - mMiddle.y;
     }
 

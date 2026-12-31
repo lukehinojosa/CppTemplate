@@ -25,7 +25,7 @@ namespace editor
 
         // For this window and the Scene one, while either has the keyboard
         [[nodiscard]] static bool isPaintingKey(int shortcut);
-        static void readKeys(WorldPainter& painter);
+        static void readKeys(WorldPainter& painter, Edits& edits);
 
     private:
         friend struct WorldTester; // In tests/EditorWorldTests.cpp
@@ -40,6 +40,9 @@ namespace editor
         void drawYours();
         void drawSky();
         void drawBlocks();
+        void drawPaths();
+        // Of the path that's chosen
+        void drawPathValues(const objects::Path& path);
         void drawBottom();
         // Painting goes on with that at once
         void take();

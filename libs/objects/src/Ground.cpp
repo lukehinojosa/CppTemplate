@@ -17,6 +17,7 @@
 #include <engine/Tools.h>
 
 #include "GroundSand.h"
+#include "objects/Path.h"
 #include "objects/Water.h"
 #include "objects/Wind.h"
 #include "objects/World.h"
@@ -82,17 +83,16 @@ namespace objects
             return { blend(&engine::Color::r), blend(&engine::Color::g), blend(&engine::Color::b), 255 };
         }
 
-        // Grass stands on squares of a metre. Where the ground is finer it has to be over the bumps between their corners, and
-        // where none grows under the dips.
+        // Grass stands on squares of a metre. Where the ground is finer it has to be over the bumps between their corners.
         float findGrassFloor(const PaintedGround& painted, float x, float z, float apart)
         {
             const float here = painted.getHeightAt(x, z);
             const float whole = 1.0f / apart; // Squares of the ground in one of the grass
             const int steps = apart < 0.45f ? 4 : 2;
-            const float sign = painted.getGrassAt(x, z) > 0.5f ? 1.0f : -1.0f;
+            const bool isGrown = painted.getGrassAt(x, z) > 0.5f;
             float over = 0.0f;
             CORE_ASSERT(apart > 0.0f);
-            for (int side = 0; side < 9 && apart < 0.95f; side++)
+            for (int side = 0; side < 9 && apart < 0.95f && isGrown; side++)
             {
                 const std::div_t to = std::div(side, 3);
                 const Vector2 way = { (float)(to.rem - 1) * whole, (float)(to.quot - 1) * whole };
@@ -100,11 +100,31 @@ namespace objects
                 for (int i = 1; i < steps && side != 4; i++)
                 {
                     const float along = (float)i / (float)steps;
-                    over = std::max(over, (painted.getHeightAt(x + way.x * along, z + way.y * along) - std::lerp(here, there, along)) * sign);
+                    over = std::max(over, painted.getHeightAt(x + way.x * along, z + way.y * along) - std::lerp(here, there, along));
                 }
             }
             CORE_ASSERT(over >= 0.0f);
-            return here + over * sign;
+            return here + over;
+        }
+
+        // In centimetres. A corner of those squares where none grows takes that of what does around it, as blades beside it
+        // are as tall as their corners say.
+        float findGrassLength(const PaintedGround& painted, float x, float z, float apart)
+        {
+            const float here = painted.getGrassAt(x, z);
+            const int steps = (int)std::ceil(1.0f / apart) - 1; // Of the ground's, less than a square away
+            float all = 0.0f;
+            int count = 0;
+            CORE_ASSERT(apart > 0.0f);
+            for (int i = 0; i < (steps * 2 + 1) * (steps * 2 + 1) && here < 1.0f; i++)
+            {
+                const std::div_t to = std::div(i, steps * 2 + 1);
+                const float there = painted.getGrassAt(x + (float)(to.rem - steps), z + (float)(to.quot - steps));
+                all += there >= 1.0f ? there : 0.0f;
+                count += there >= 1.0f ? 1 : 0;
+            }
+            CORE_ASSERT(all >= 0.0f);
+            return count > 0 ? all / (float)count : here;
         }
 
         std::unique_ptr<cyclone::MeshCollider> makeCollider(const PaintedGround& painted, const GroundArea& area, const engine::GroundLook& look)
@@ -126,7 +146,7 @@ namespace objects
         {
             colors[i] = GroundPictures::getUsualColor((GroundSurface)i);
         }
-        noteChanged(mPainted.getArea());
+        noteByHand(mPainted.getArea());
         CORE_ASSERT(mPainted.getAcross() == countSquares());
     }
 
@@ -202,6 +222,80 @@ namespace objects
         CORE_ASSERT(mGrassOld.has_value());
     }
 
+    void Ground::noteByHand(const GroundArea& area)
+    {
+        noteChanged(area);
+        mByHand = mByHand.join(area);
+        CORE_ASSERT(mVersion > 0);
+    }
+
+    std::vector<Ground::LaidPath> Ground::listPaths() const
+    {
+        std::vector<LaidPath> all;
+        const Vector3 middle = getObject().getWorldPosition();
+        CORE_ASSERT(detail > 0.0f);
+        for (const GameObject* pObject : getObject().getWorld().list())
+        {
+            const Path* pPath = pObject->get<Path>();
+            if (pPath == nullptr || !pPath->isInUse() || pPath->points.empty())
+            {
+                continue;
+            }
+            LaidPath laid = { .path = pPath->findShape(middle) };
+            const auto it = std::find_if(mPaths.begin(), mPaths.end(), [&laid](const LaidPath& before) { return before.path == laid.path; });
+            const bool isKnown = it != mPaths.end() && mPathsDetail == detail && !it->way.area.touches(mByHand);
+            laid.way = isKnown ? it->way : findWay(mPainted, laid.path, detail);
+            laid.way.area.isEmpty() ? void() : all.push_back(std::move(laid));
+        }
+        return all;
+    }
+
+    void Ground::followPaths()
+    {
+        const auto isSame = [](const LaidPath& one, const LaidPath& other) { return one.path == other.path && one.way == other.way; };
+        std::vector<LaidPath> paths = listPaths();
+        const bool isNew = mPaths.empty() || mShaped.getAcross() != mPainted.getAcross() || mPathsDetail != detail;
+        GroundArea old = isNew ? mPainted.getArea() : mByHand;
+        for (std::size_t i = 0; i < std::max(paths.size(), mPaths.size()); i++)
+        {
+            const bool isThere = i < paths.size();
+            const bool wasThere = i < mPaths.size();
+            if (!isThere || !wasThere || !isSame(paths[i], mPaths[i]))
+            {
+                old = old.join(isThere ? paths[i].way.area : GroundArea::nothing()).join(wasThere ? mPaths[i].way.area : GroundArea::nothing());
+            }
+        }
+        mByHand = GroundArea::nothing();
+        mPathsDetail = detail;
+        if ((paths.empty() && mPaths.empty()) || old.isEmpty())
+        {
+            return;
+        }
+        const std::size_t across = (std::size_t)mPainted.getAcross() + 1;
+        const int half = mPainted.getAcross() / 2;
+        isNew ? void(mShaped = mPainted) : mShaped.paste(mPainted.copy(old));
+        mBare.resize(across * across, 0);
+        const GroundArea inside = mPainted.getArea();
+        for (int z = std::max(old.lowest.z, inside.lowest.z); z <= std::min(old.highest.z, inside.highest.z); z++)
+        {
+            const int from = std::max(old.lowest.x, inside.lowest.x);
+            std::fill_n(mBare.begin() + (std::ptrdiff_t)((std::size_t)(z + half) * across) + from + half, std::min(old.highest.x, inside.highest.x) - from + 1, (std::uint8_t)0);
+        }
+        mPaths = std::move(paths);
+        std::for_each(mPaths.begin(), mPaths.end(), [this, &old](const LaidPath& laid) { layPath(mShaped, laid.path, laid.way, detail, old, mBare); });
+        noteChanged(old);
+        CORE_ASSERT(mShaped.getAcross() == mPainted.getAcross());
+    }
+
+    bool Ground::isBare(Vector3 place) const
+    {
+        const Vector2 at = toSquares(place);
+        const int half = mShaped.getAcross() / 2;
+        const GroundPoint point = { (int)std::lround(at.x), (int)std::lround(at.y) };
+        CORE_ASSERT(mPaths.empty() || !mBare.empty());
+        return !mPaths.empty() && mShaped.getArea().has(point) && mBare[(std::size_t)(point.z + half) * (std::size_t)(mShaped.getAcross() + 1) + (std::size_t)(point.x + half)] != 0;
+    }
+
     void Ground::setPainted(PaintedGround painted)
     {
         const GroundArea changed = painted.findChanged(mPainted);
@@ -214,14 +308,14 @@ namespace objects
             mPartsDetail = 0.0f;
         }
         mPainted = std::move(painted);
-        noteChanged(changed);
+        noteByHand(changed);
         CORE_ASSERT(mGrassOld.has_value());
     }
 
     PaintedGround& Ground::edit(const GroundArea& area)
     {
         CORE_ASSERT(!area.isEmpty());
-        noteChanged(area);
+        noteByHand(area);
         CORE_ASSERT(mGrassOld.has_value());
         return mPainted;
     }
@@ -264,7 +358,7 @@ namespace objects
     Vector3 Ground::findPlace(GroundPoint point) const
     {
         CORE_ASSERT(detail > 0.0f);
-        return getObject().getWorldPosition() + Vector3{ (float)point.x * detail, mPainted.getHeight(point), (float)point.z * detail };
+        return getObject().getWorldPosition() + Vector3{ (float)point.x * detail, getShaped().getHeight(point), (float)point.z * detail };
     }
 
     bool Ground::isBeneath(Vector3 place) const
@@ -279,14 +373,14 @@ namespace objects
     {
         const Vector2 at = toSquares(place);
         CORE_ASSERT(std::isfinite(at.x + at.y));
-        const float height = mpSand != nullptr ? mpSand->getSand().getHeightAt(at.x * detail, at.y * detail) : mPainted.getHeightAt(at.x, at.y);
+        const float height = mpSand != nullptr ? mpSand->getSand().getHeightAt(at.x * detail, at.y * detail) : getShaped().getHeightAt(at.x, at.y);
         return getObject().getWorldPosition().y + height;
     }
 
     GroundSurface Ground::getSurface(Vector3 place) const
     {
         const Vector2 at = toSquares(place);
-        const PaintedGround::Shares shares = mPainted.getSharesAt(at.x, at.y);
+        const PaintedGround::Shares shares = getShaped().getSharesAt(at.x, at.y);
         CORE_ASSERT(std::isfinite(at.x + at.y));
         return (GroundSurface)std::distance(shares.begin(), std::max_element(shares.begin(), shares.end()));
     }
@@ -309,7 +403,7 @@ namespace objects
             takeOut();
         }
         mParts.clear();
-        for (const GroundArea& area : splitGround(mPainted))
+        for (const GroundArea& area : splitGround(getShaped()))
         {
             mParts.push_back({ .area = area });
         }
@@ -340,7 +434,7 @@ namespace objects
         if (mpSand != nullptr)
         {
             noteTiles();
-            mpSand->makeMeshes(mPainted, look, eyes);
+            mpSand->makeMeshes(getShaped(), look, eyes);
             look.isCovered = [this](GroundPoint square) { return mpSand->getSand().isTiled(square); };
         }
         std::vector<Part*> old;
@@ -356,7 +450,7 @@ namespace objects
         {
             for (int i = first; i < end; i++)
             {
-                made[(std::size_t)i] = makeGroundMesh(mPainted, old[(std::size_t)i]->area, look);
+                made[(std::size_t)i] = makeGroundMesh(getShaped(), old[(std::size_t)i]->area, look);
             }
         });
         for (std::size_t i = 0; i < old.size(); i++)
@@ -396,7 +490,7 @@ namespace objects
         {
             return;
         }
-        const int most = mPainted.findLongestGrass();
+        const int most = getShaped().findLongestGrass();
         const bool hasGrass = most > 0;
         const float longest = roundLongest(most);
         const bool isAll = hasMoved || isOther || longest != mGrass.settings.height || hasGrass != mIsGrown;
@@ -409,15 +503,20 @@ namespace objects
         mGrass.settings.height = longest;
         const float half = (float)mPainted.getAcross() * detail * 0.5f;
         mFieldCorner = { place.x - half, place.z - half };
-        const auto groundAt = [this, place](float x, float z) { return place.y + findGrassFloor(mPainted, (x - place.x) / detail, (z - place.z) / detail, detail); };
-        const auto lengthAt = [this, place, longest](float x, float z) { return mPainted.getGrassAt((x - place.x) / detail, (z - place.z) / detail) / 100.0f / longest; };
+        const auto groundAt = [this, place](float x, float z) { return place.y + findGrassFloor(getShaped(), (x - place.x) / detail, (z - place.z) / detail, detail); };
+        const auto lengthAt = [this, place, longest](float x, float z) { return findGrassLength(getShaped(), (x - place.x) / detail, (z - place.z) / detail, detail) / 100.0f / longest; };
+        const auto bareAt = [this, place](float x, float z)
+        {
+            const Vector2 at = { (x - place.x) / detail, (z - place.z) / detail };
+            return getShaped().getGrassAt(at.x, at.y) < 1.0f ? place.y + getShaped().getHeightAt(at.x, at.y) : INFINITY;
+        };
         if (hasGrass || mIsGrown)
         {
             // Grass follows the ground some way past what changed
             const Vector2 middle = { place.x, place.z };
             const Vector2 low = middle + Vector2{ (float)old.lowest.x, (float)old.lowest.z } * detail - Vector2{ MARGIN, MARGIN };
             const Vector2 high = middle + Vector2{ (float)old.highest.x, (float)old.highest.z } * detail + Vector2{ MARGIN, MARGIN };
-            isAll ? mGrass.plant(mFieldCorner, mFieldCorner + Vector2{ half, half } * 2.0f, groundAt, lengthAt, shadeGrass) : mGrass.plantAgain(low, high, groundAt, lengthAt, shadeGrass);
+            isAll ? mGrass.plant(mFieldCorner, mFieldCorner + Vector2{ half, half } * 2.0f, groundAt, lengthAt, shadeGrass, bareAt) : mGrass.plantAgain(low, high, groundAt, lengthAt, shadeGrass, bareAt);
             isAll ? void(mField = mGrass.makeFarPicture()) : mGrass.repaintFarPicture(mField, low, high);
             std::for_each(mParts.begin(), mParts.end(), [&old](Part& part) { part.isMeshOld = part.isMeshOld || part.area.touches(old); });
         }
@@ -429,8 +528,9 @@ namespace objects
     {
         CORE_ASSERT(!showing.lighting.isCasting());
         showing.lighting.allowPainted();
+        followPaths();
         makeParts();
-        if (mIsGrown || mPainted.findLongestGrass() > 0)
+        if (mIsGrown || getShaped().findLongestGrass() > 0)
         {
             showing.lighting.allowGrass();
             suitGrass(showing.quality);
@@ -510,7 +610,7 @@ namespace objects
     // In its object's own space, which may be turned or stretched though this isn't
     bool Ground::findBox(engine::Box& box)
     {
-        box = findGroundBox(mPainted, mPainted.getArea(), detail);
+        box = findGroundBox(getShaped(), getShaped().getArea(), detail);
         CORE_ASSERT(box.highest.x > box.lowest.x);
         return true;
     }
@@ -518,7 +618,7 @@ namespace objects
     engine::RayHit Ground::castRay(const engine::Ray& ray)
     {
         const Vector3 place = getObject().getWorldPosition();
-        engine::RayHit hit = castGround(mPainted, { ray.origin - place, ray.direction }, detail);
+        engine::RayHit hit = castGround(getShaped(), { ray.origin - place, ray.direction }, detail);
         hit.point = hit.point + place;
         CORE_ASSERT(!hit.isHit || std::isfinite(hit.distance));
         return hit;
@@ -527,6 +627,7 @@ namespace objects
     void Ground::onStart()
     {
         CORE_ASSERT(!mIsIn);
+        followPaths();
         makeParts();
         suitSand();
         putIn();
@@ -569,7 +670,7 @@ namespace objects
         {
             for (int i = first; i < end; i++)
             {
-                old[(std::size_t)i]->pCollider = makeCollider(mPainted, old[(std::size_t)i]->area, look);
+                old[(std::size_t)i]->pCollider = makeCollider(getShaped(), old[(std::size_t)i]->area, look);
                 old[(std::size_t)i]->isColliderOld = false;
             }
         });
@@ -706,11 +807,11 @@ namespace objects
     {
         CORE_ASSERT(!mIsIn);
         const engine::SandSettings wanted = { .apart = detail, .depth = sandDepth, .dampFrom = dampFrom };
-        const bool isOther = wantsSand() != (mpSand != nullptr) || !(wanted == mSandSettings);
+        const bool isOther = wantsSand() != (mpSand != nullptr) || !(wanted == mSandSettings) || mpUnderSand != &getShaped();
         if (wantsSand() && (isOther || mpSand == nullptr))
         {
             mpSand = mpSand != nullptr ? std::move(mpSand) : std::make_unique<GroundSand>(getWorld(), *this);
-            mpSand->lieOn(mPainted, wanted);
+            mpSand->lieOn(getShaped(), wanted);
         }
         else if (!wantsSand())
         {
@@ -721,6 +822,7 @@ namespace objects
             mpSand->smoothen(mSandOld);
         }
         mSandSettings = wanted;
+        mpUnderSand = &getShaped();
         mSandOld = GroundArea::nothing();
         for (Part& part : mParts)
         {
@@ -759,6 +861,7 @@ namespace objects
     void Ground::beforeStep(float dt)
     {
         CORE_ASSERT(dt > 0.0f);
+        followPaths();
         const bool hasMoved = distance(getObject().getWorldPosition(), mPlace) > 0.0f;
         const bool isOld = isStoodOn() && (mPartsDetail != detail || std::any_of(mParts.begin(), mParts.end(), [](const Part& part) { return part.isColliderOld; }));
         const engine::SandSettings wanted = { .apart = detail, .depth = sandDepth, .dampFrom = dampFrom };

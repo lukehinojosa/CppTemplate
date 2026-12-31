@@ -1500,6 +1500,7 @@ The **World Painter** is for making the ground of a 3D level, what grows on it, 
 - **Plants:** grass of any length, pines, trees, bushes, flowers and reeds, which bend in the wind, and stones. They stand on the ground and move along when it's shaped again. **Yours...** plants anything from the Library, such as trees you made, coins or crates.
 - **Sky:** choose a weather, then add clouds to some of the sky or clear it up there. What's painted stays where it is, while the wind changes the clouds in it. The time of day is that of the Sun, which can be turned.
 - **Blocks:** drag a floor plan for a box, a ramp, stairs, a wall or a pillar, to find out whether a level is fun before anything is drawn for it. They fit together by half a metre unless **Snap** is changed, reach down to the ground under them, and are solid. Each is an object of its own. **Show a person for size** stands somebody by the mouse.
+- **Paths:** footpaths, dirt roads, stone ways, sand tracks, ways mown into the grass and stream beds, along a smooth curve. Click where one begins and go on clicking where it should go. See [Paths and roads](#paths-and-roads).
 
 **Add a Player** puts in somebody plain to walk around as, for as long as there's no player of the game's own. Then press Play.
 
@@ -1508,6 +1509,19 @@ Ground can have up to 512 places across to shape, which its **Detail** sets. It'
 In code, `Ground` knows its `getHeight(place)` and `getSurface(place)`, such as for the sound of a footstep, and `edit(area)` changes it as the game is played, such as for a crater. Rewinding puts it back.
 
 `.\engine ground new --start hills --size 200` makes ground. `ground raise 10,10 --size 20 --by 3`, `ground ramp 0,0 --to 20,5`, `ground paint soil 0,0 --to 30,10` and `ground grass 5,5 --length 60` change it, `ground loose` has its sand move, `plants add pines 20,20 --size 30` plants, `sky weather cloudy` sets the weather, `block add stairs 0,0 --to 2,6` puts up a block, and `player add` adds somebody. `ground read` says what there is, and `water read 4,-5` how deep the water is there.
+
+### Paths and roads
+
+A **Path** lies over the ground along a smooth curve. The land, grass and plants under it are only hidden while it's there, so it can be moved as often as you like, and where it's gone from is as it was. Shaping or painting the ground under one by hand works too, and shows up around it.
+
+- In the World Painter, on the **Paths** page: click to go on, click on the line to put a point in between, and drag a point to move it. Hold Ctrl while dragging to lift it off the land or cut into it, such as for a dam or a hollow way. Shift and a click takes a point away, Ctrl and the wheel or `[` and `]` make the whole path wider, and Escape finishes it. Click one that's there to change it.
+- **Evens out** is how long the bumps are that it takes out along its way. A footpath goes over every rise, and a road cuts through hills and fills up dips. **Banks** is how far beside it the land is as it was.
+- It's an object like any other: moving or turning it takes the whole path along. Where several cross, the one that's later in the Hierarchy goes over the others.
+- How fine its edges can be is up to the ground's **Detail**. On ground with places 1 metre apart, nothing narrower than about 2 metres comes out well.
+
+In code, `path.walk()` gives the places along its middle, such as for someone to walk along it.
+
+`.\engine path add "0,0 12,-4 20,3" --kind road` lays one. `path move 2 --to 14,-6`, `path insert "25,8"`, `path cut 3`, `path kind stone` and `path read` go on with the one that's chosen, or with `--path` and a name.
 
 ### Sand that moves
 

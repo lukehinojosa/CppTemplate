@@ -11,6 +11,7 @@
 #include <objects/Body.h>
 #include <objects/Clouds.h>
 #include <objects/Ground.h>
+#include <objects/Path.h>
 #include <objects/Plants.h>
 #include <objects/Shape.h>
 #include <objects/Walker.h>
@@ -411,7 +412,7 @@ TEST_CASE("every page of the World Painter draws, and its squares choose brushes
     tester.frame(4);
     WorldPainter& painter = tester.editor.getWorldPainter();
     tester.ask("ground new", {});
-    for (const Page page : { Page::SHAPE, Page::SURFACES, Page::PLANTS, Page::SKY, Page::BLOCKS })
+    for (const Page page : { Page::SHAPE, Page::SURFACES, Page::PLANTS, Page::SKY, Page::BLOCKS, Page::PATHS })
     {
         painter.brush.page = page;
         tester.frame(3);
@@ -431,5 +432,77 @@ TEST_CASE("every page of the World Painter draws, and its squares choose brushes
     tester.editor.getPainter().setOn(true);
     tester.frame(3);
     CHECK_FALSE((painter.isOn() && tester.editor.getPainter().isOn()));
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("paths are drawn point by point, moved, widened and taken back")
+{
+    core::resetFailedAsserts();
+    const SceneCleaner cleaner;
+    EditorTester tester;
+    begin(tester);
+    editor::Edits& edits = tester.editor.getEdits();
+    const auto find = [&edits]() { return editor::PathPainter::findPath(edits); };
+    const auto click = [&tester](Vector3 at) { tester.click(tester.findSpot(at)); };
+    tester.ask("tool world", { { "page", "paths" } });
+    edits.choose({});
+    tester.frame(3);
+    click({ -8.0f, 0.0f, 0.0f });
+    REQUIRE(find() != nullptr);
+    CHECK(find()->points.size() == 1);
+    click({ 0.0f, 0.0f, 3.0f });
+    click({ 8.0f, 0.0f, 0.0f });
+    REQUIRE(find()->points.size() == 3);
+    CHECK(distance(find()->findPlace(1), Vector3{ 0.0f, 0.0f, 3.0f }) < 0.4f);
+    CHECK(getGround(tester).getSurface({ 0.0f, 0.0f, 3.0f }) == GroundSurface::SOIL);
+
+    tester.drag(tester.findSpot(find()->findPlace(1)), tester.findSpot({ 0.0f, 0.0f, -4.0f }));
+    tester.frame(3);
+    REQUIRE(find()->points.size() == 3);
+    CHECK(std::abs(find()->findPlace(1).z + 4.0f) < 0.5f);
+    CHECK(getGround(tester).getSurface({ 0.0f, 0.0f, 3.0f }) == GroundSurface::GRASS);
+    CHECK_FALSE(edits.undo().empty()); // The whole drag at once
+    tester.frame(3);
+    REQUIRE(find() != nullptr);
+    CHECK(std::abs(find()->findPlace(1).z - 3.0f) < 0.5f);
+
+    const float width = find()->width;
+    tester.editor.getWorldPainter().grow(edits, 2.0f);
+    CHECK(find()->width > width);
+    editor::PathPainter& paths = tester.editor.getWorldPainter().getPaths();
+    tester.moveMouse(tester.findSpot(find()->findPlace(2)));
+    REQUIRE(paths.getSpot().has_value());
+    CHECK(paths.getSpot()->point == 2);
+    paths.press(edits, true);
+    CHECK(find()->points.size() == 2);
+    tester.moveMouse(tester.findSpot(find()->walk()[find()->walk().size() / 2]));
+    REQUIRE(paths.getSpot().has_value());
+    CHECK_FALSE(paths.getSpot()->isThere);
+    CHECK(paths.getSpot()->point == 1); // Goes in between the two
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
+TEST_CASE("commands lay paths, move their points and change what they're like")
+{
+    core::resetFailedAsserts();
+    const SceneCleaner cleaner;
+    EditorTester tester;
+    begin(tester);
+    const auto fails = [&tester](const std::string& name, const std::vector<std::pair<std::string, Data>>& values) { return !tester.tryTo(name, values).isOk(); };
+    const Data made = tester.ask("path add", { { "through", "-10,0 0,4 10,0" }, { "kind", "road" }, { "name", "Way" } });
+    CHECK(made.get("points").getCount() == 3);
+    CHECK(made.get("kind").getText() == "road");
+    CHECK(made.get("length").getNumber() > 20.0);
+    tester.frame(3);
+    CHECK(tester.ask("ground read", { { "at", "0,4" } }).get("at").get("surface").getText() == "soil");
+    CHECK(tester.ask("path move", { { "point", 2 }, { "to", "0,-5" }, { "above", 0.5 }, { "path", "Way" } }).get("points").at(1).get("above").getNumber() == doctest::Approx(0.5));
+    CHECK(tester.ask("path insert", { { "at", "12,3 14,6" } }).get("points").getCount() == 5);
+    CHECK(tester.ask("path insert", { { "at", "-12,3" }, { "before", 1 } }).get("points").at(0).get("x").getNumber() == doctest::Approx(-12.0));
+    CHECK(tester.ask("path cut", { { "point", 1 } }).get("points").getCount() == 5);
+    CHECK(tester.ask("path kind", { { "kind", "stone" } }).get("width").getNumber() == doctest::Approx(2.5));
+    CHECK(fails("path move", { { "point", 9 }, { "to", "0,0" } }));
+    CHECK(fails("path add", { { "through", "0,0 x" } }));
+    CHECK(fails("path add", { { "through", "0,0" }, { "width", -3.0 } }));
+    CHECK(count(tester, "Way") == 1);
     CHECK(core::getNumFailedAsserts() == 0);
 }

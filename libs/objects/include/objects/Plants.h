@@ -53,6 +53,8 @@ namespace objects
 
         void beforeStep(float dt) override;
 
+        // Without those that a Path goes over
+        std::vector<engine::PaintedSpots::Spot> listShown(std::span<const Ground* const> grounds) const;
         // Another number whenever any of them stands elsewhere or looks otherwise
         std::uint64_t findState(std::span<const Ground* const> grounds) const;
         // Around one that stands on the origin

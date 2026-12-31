@@ -15,6 +15,7 @@
 #include <objects/Shape.h>
 
 #include "Edits.h"
+#include "PathPainter.h"
 
 namespace editor
 {
@@ -51,7 +52,8 @@ namespace editor
             SURFACES,
             PLANTS,
             SKY,
-            BLOCKS
+            BLOCKS,
+            PATHS
         };
         enum class Shaping
         {
@@ -124,12 +126,19 @@ namespace editor
         const std::optional<engine::Vector3>& getPointed() const { return mPointed; }
         // While it's pressed. The other way round, it takes away instead.
         void press(Edits& edits, bool isOther);
-        void drag(float dt);
+        // Upwards is for a path's points, off the land or into it
+        void drag(float dt, bool isUpwards = false);
         // Keeps it as one change, and says what's wrong if it can't
         [[nodiscard]] Edits::Outcome letGo();
         // Puts everything back
         void giveUp();
-        [[nodiscard]] bool isPainting() const { return mpStroke != nullptr; }
+        [[nodiscard]] bool isPainting() const { return mpStroke != nullptr || mPaths.isHeld(); }
+        // From "12,-4", across and along the ground, or "12,3,-4" with a height, which is that of the ground there otherwise
+        static std::optional<engine::Vector3> readPlace(const Edits& edits, const std::string& text);
+        // Has the brush, or the path that's chosen, be larger or smaller by notches of the mouse wheel
+        void grow(Edits& edits, float notches);
+        PathPainter& getPaths() { return mPaths; }
+        const PathPainter& getPaths() const { return mPaths; }
         // All that the mouse would do between two places, for commands
         [[nodiscard]] Edits::Outcome run(Edits& edits, const Brush& used, engine::Vector3 from, engine::Vector3 to, bool isOther);
         // What there is where it points, in a few words
@@ -137,7 +146,7 @@ namespace editor
         // The block that's being drawn, or would be
         std::optional<BlockPlan> findPlan(const Edits& edits) const;
 
-        // The first ground of a scene, or null
+        // The first ground of a scene as it is with its paths now, or null
         static objects::Ground* findGround(const Edits& edits);
         // The plants of a kind there, or null
         static objects::Plants* findPlants(const Edits& edits, engine::PlantKind kind);
@@ -172,6 +181,9 @@ namespace editor
         [[nodiscard]] bool isStillThere() const;
 
         std::unique_ptr<Stroke> mpStroke;
+        PathPainter mPaths;
+        Edits* mpPathEdits = nullptr; // While one is held, along with its world
+        const objects::World* mpPathWorld = nullptr;
         std::optional<engine::Vector3> mPointed;
         std::minstd_rand mRandom;
         bool mIsOn = false;

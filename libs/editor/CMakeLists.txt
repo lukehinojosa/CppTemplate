@@ -209,6 +209,8 @@ add_library(editor_parts STATIC
     src/Window.cpp
     src/WorldCommands.cpp
     src/WorldMarks.cpp
+    src/PathCommands.cpp
+    src/PathPainter.cpp
     src/WorldPainter.cpp
     src/WorldWindow.cpp
     src/WorkspaceCommands.cpp

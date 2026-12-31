@@ -21,6 +21,7 @@ namespace editor
         constexpr ImU32 INSIDE = IM_COL32(255, 255, 255, 110);
         constexpr ImU32 AWAY = IM_COL32(255, 120, 105, 240);
         constexpr ImU32 BLOCK = IM_COL32(120, 190, 255, 240);
+        constexpr ImU32 POINTED = IM_COL32(255, 205, 80, 255);
         constexpr float TURN = 2.0f * std::numbers::pi_v<float>;
 
         // Along the ground where there is some, just over it
@@ -99,12 +100,93 @@ namespace editor
             overlay.getList().AddText(low, IM_COL32(235, 238, 244, 255), text.c_str());
         }
 
+        // The curve with where it would go on to
+        void drawNext(Overlay& overlay, const objects::Path& path, std::span<const Ground* const> grounds, Vector3 next)
+        {
+            const Vector3 middle = path.getObject().getWorldPosition();
+            std::vector<Vector3> points = path.findShape(middle).points;
+            points.push_back({ next.x - middle.x, points.empty() ? 0.0f : points.back().y, next.z - middle.z });
+            const std::vector<Vector3> places = engine::walkCurve(points, path.isLoop, 0.5f);
+            Vector3 last{};
+            for (std::size_t i = 0; i < places.size(); i++)
+            {
+                Vector3 place = { middle.x + places[i].x, middle.y, middle.z + places[i].z };
+                const Ground* pUnder = Ground::findUnder(grounds, place);
+                place.y = (pUnder != nullptr ? pUnder->getHeight(place) : middle.y) + 0.05f;
+                i > 0 ? overlay.line(last, place, INSIDE, 1.5f) : void();
+                last = place;
+            }
+            CORE_ASSERT(!places.empty());
+        }
+
+        void drawPathMarks(Overlay& overlay, const Edits& edits, const WorldPainter& painter, bool isOther)
+        {
+            const objects::Path* pChosen = PathPainter::findPath(edits);
+            const PathPainter& paths = painter.getPaths();
+            const std::vector<const Ground*> grounds = Ground::listAll(*edits.getWorld());
+            CORE_ASSERT(edits.getWorld() != nullptr);
+            for (const objects::GameObject* pObject : edits.getWorld()->list())
+            {
+                const objects::Path* pPath = pObject->get<objects::Path>();
+                pPath != nullptr && pPath->isInUse() ? drawPath(overlay, *pPath, pPath == pChosen) : void();
+            }
+            if (pChosen == nullptr)
+            {
+                const std::optional<Vector3> at = paths.getStart().has_value() ? paths.getStart() : painter.getPointed();
+                at.has_value() ? drawRing(overlay, grounds, *at, PATH_KINDS[paths.kind].width * 0.5f, EDGE, 2.5f) : void();
+                return;
+            }
+            const std::optional<PathPainter::Spot>& spot = paths.getSpot();
+            for (std::size_t i = 0; i < pChosen->points.size(); i++)
+            {
+                const bool isIt = spot.has_value() && spot->isThere && spot->point == i;
+                overlay.square(pChosen->findPlace(i), isIt ? 13.0f : 9.0f, isIt ? isOther ? AWAY : POINTED : EDGE);
+            }
+            if (spot.has_value() && !spot->isThere && !isOther)
+            {
+                overlay.square(spot->place, 9.0f, POINTED);
+            }
+            else if (!spot.has_value() && painter.getPointed().has_value() && !isOther)
+            {
+                drawNext(overlay, *pChosen, grounds, *painter.getPointed());
+            }
+        }
+
         [[nodiscard]] bool needsGround(const WorldPainter& painter)
         {
             const WorldPainter::Brush& brush = painter.brush;
-            CORE_ASSERT((int)brush.page <= (int)Page::BLOCKS);
-            return brush.page == Page::SHAPE || brush.page == Page::SURFACES || (brush.page == Page::PLANTS && brush.planting == WorldPainter::Planting::GRASS);
+            CORE_ASSERT((int)brush.page <= (int)Page::PATHS);
+            return brush.page == Page::PATHS || brush.page == Page::SHAPE || brush.page == Page::SURFACES || (brush.page == Page::PLANTS && brush.planting == WorldPainter::Planting::GRASS);
         }
+    }
+
+    void drawPath(Overlay& overlay, const objects::Path& path, bool isChosen)
+    {
+        constexpr float OVER = 0.05f;
+        const std::vector<Vector3> places = path.walk(isChosen ? 0.5f : 1.0f);
+        const std::vector<const Ground*> grounds = Ground::listAll(path.getObject().getWorld());
+        const auto findSide = [&grounds, &path](Vector3 place, Vector3 along, float side)
+        {
+            const float length = std::hypot(along.x, along.z);
+            const float by = length > 1.0e-5f ? side * path.width * 0.5f / length : 0.0f;
+            const Vector3 at = { place.x + along.z * by, place.y, place.z - along.x * by };
+            const Ground* pUnder = Ground::findUnder(grounds, at);
+            return Vector3{ at.x, (pUnder != nullptr ? pUnder->getHeight(at) : place.y) + OVER, at.z };
+        };
+        CORE_ASSERT(path.width > 0.0f);
+        for (std::size_t i = 1; i < places.size(); i++)
+        {
+            const Vector3 over = { 0.0f, OVER, 0.0f };
+            overlay.line(places[i - 1] + over, places[i] + over, isChosen ? EDGE : INSIDE, isChosen ? 2.5f : 1.5f);
+            if (isChosen)
+            {
+                const Vector3 before = i > 1 ? places[i - 1] - places[i - 2] : places[i] - places[i - 1];
+                const Vector3 along = places[i] - places[i - 1];
+                overlay.line(findSide(places[i - 1], before, 1.0f), findSide(places[i], along, 1.0f), INSIDE, 1.5f);
+                overlay.line(findSide(places[i - 1], before, -1.0f), findSide(places[i], along, -1.0f), INSIDE, 1.5f);
+            }
+        }
+        CORE_ASSERT(path.points.empty() || !places.empty());
     }
 
     void drawWorldMarks(Overlay& overlay, const Edits& edits, const WorldPainter& painter, bool isOther)
@@ -112,6 +194,13 @@ namespace editor
         const WorldPainter::Brush& brush = painter.brush;
         CORE_ASSERT(painter.isOn());
         CORE_ASSERT(edits.getWorld() != nullptr);
+        if (brush.page == Page::PATHS)
+        {
+            drawPathMarks(overlay, edits, painter, isOther);
+            const std::optional<PathPainter::Spot>& spot = painter.getPaths().getSpot();
+            spot.has_value() ? drawLabel(overlay, spot->place, painter.describe(edits)) : void();
+            return;
+        }
         if (!painter.getPointed().has_value())
         {
             return;
@@ -163,6 +252,7 @@ namespace editor
             }
             return std::string(brush.planting == WorldPainter::Planting::GRASS ? "Drag: grow grass    Shift: cut it" : "Drag: plant    Shift: take away") + REST;
         case Page::SKY: return std::string("Drag across the sky    Shift: the other way round") + REST;
+        case Page::PATHS: return PathPainter::findPath(edits) == nullptr ? "Click where a path begins, or one that's there    Esc: done" : "Click: go on, or a point between    Drag a point: move it, with Ctrl up and down    Shift: take it away    Ctrl and the wheel: wider    Esc: finish this one";
         case Page::BLOCKS: return "Drag from corner to corner, or click    Ctrl and the wheel: taller    Esc: done";
         }
         return {};

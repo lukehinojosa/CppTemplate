@@ -350,6 +350,26 @@ TEST_CASE("ramps and stairs are solid, face outwards and can be walked up")
     CHECK(core::getNumFailedAsserts() == 0);
 }
 
+TEST_CASE("grass knows which quarters of a metre are bare, also once they change")
+{
+    core::resetFailedAsserts();
+    float bareUntil = -5.0f;
+    const auto getHeight = [](float x, float /*z*/) { return 0.2f * x; };
+    const auto getLength = [](float /*x*/, float /*z*/) { return 1.0f; };
+    const auto getBare = [&bareUntil](float x, float /*z*/) { return x < bareUntil ? 0.2f * x : INFINITY; };
+    engine::Grass grass;
+    grass.plant({ -8.0f, -8.0f }, { 8.0f, 8.0f }, getHeight, getLength, {}, getBare);
+    CHECK(grass.isBare({ -5.1f, 3.0f }));
+    CHECK_FALSE(grass.isBare({ -4.9f, 3.0f }));
+    CHECK_FALSE(grass.isBare({ 100.0f, 3.0f }));
+    bareUntil = 1.25f;
+    grass.plantAgain({ -8.0f, -8.0f }, { 8.0f, -5.0f }, getHeight, getLength, {}, getBare);
+    CHECK(grass.isBare({ 1.2f, -7.0f }));
+    CHECK_FALSE(grass.isBare({ 1.3f, -7.0f }));
+    CHECK_FALSE(grass.isBare({ 1.2f, 3.0f })); // Too far from what was planted again
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
 TEST_CASE("grass that's planted again in one place is as if all of it was")
 {
     core::resetFailedAsserts();

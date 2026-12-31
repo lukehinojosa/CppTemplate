@@ -34,6 +34,7 @@
 #include "objects/Model.h"
 #include "objects/Movers.h"
 #include "objects/Music.h"
+#include "objects/Path.h"
 #include "objects/Patrol.h"
 #include "objects/Pickup.h"
 #include "objects/Plants.h"
@@ -72,7 +73,7 @@ namespace objects
 
     std::vector<ComponentType> makeUsualTypes()
     {
-        return { makeType<Shape>(), makeType<Model>(), makeType<Sprite>(), makeType<Tiles>(), makeType<Ground>(), makeType<Water>(), makeType<Plants>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Clouds>(), makeType<Wind>(), makeType<Camera>(), makeType<CameraShader>(), makeType<ComputeShader>(), makeType<Body>(), makeType<Character>(), makeType<Walker>(), makeType<Sound>(), makeType<Music>(), makeType<Effect>(), makeType<Value>(), makeType<Link>(),
+        return { makeType<Shape>(), makeType<Model>(), makeType<Sprite>(), makeType<Tiles>(), makeType<Ground>(), makeType<Path>(), makeType<Water>(), makeType<Plants>(), makeType<Level>(), makeType<Light>(), makeType<Sky>(), makeType<Clouds>(), makeType<Wind>(), makeType<Camera>(), makeType<CameraShader>(), makeType<ComputeShader>(), makeType<Body>(), makeType<Character>(), makeType<Walker>(), makeType<Sound>(), makeType<Music>(), makeType<Effect>(), makeType<Value>(), makeType<Link>(),
                  makeType<Canvas>(), makeType<Panel>(), makeType<Text>(), makeType<Picture>(), makeType<Bar>(), makeType<Space>(), makeType<Button>(), makeType<Slider>(), makeType<Switch>(), makeType<Picker>(), makeType<TextBox>(),
                  makeType<Theme>(), makeType<Language>(), makeType<Canvases>(), makeType<StandIn>(), makeType<InHand>(), makeType<LookRound>(),
                  makeType<Door>(), makeType<Pickup>(), makeType<Health>(), makeType<Harm>(), makeType<Patrol>(), makeType<Talker>(), makeType<Goal>(), makeType<Checkpoint>(), makeType<Mover>(), makeType<Spinner>(), makeType<Lifter>() };

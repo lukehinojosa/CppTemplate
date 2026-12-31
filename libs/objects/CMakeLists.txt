@@ -43,6 +43,7 @@ add_library(objects STATIC
     src/MoveNames.cpp
     src/Movers.cpp
     src/Object.cpp
+    src/Path.cpp
     src/Patrol.cpp
     src/People.cpp
     src/Pickup.cpp

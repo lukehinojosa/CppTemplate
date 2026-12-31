@@ -38,7 +38,7 @@ namespace editor
         constexpr std::array<std::string_view, engine::GROUND_SURFACES> SURFACES = { "grass", "soil", "rock", "sand", "snow" };
         constexpr std::array<std::string_view, 6> SHAPINGS = { "raise", "dig", "smooth", "flatten", "ramp", "roughen" };
         constexpr std::array<std::string_view, 5> BLOCKS = { "box", "ramp", "stairs", "wall", "pillar" };
-        constexpr std::array<std::string_view, 5> PAGES = { "shape", "surfaces", "plants", "sky", "blocks" };
+        constexpr std::array<std::string_view, 6> PAGES = { "shape", "surfaces", "plants", "sky", "blocks", "paths" };
         const Argument AT = { "at", "where, as metres across and along the ground, such as 12,-4" };
         const Argument TO = { "to", "where it goes from there, for a line rather than one place", false };
         const Argument SIZE = { "size", "how many metres wide the brush is, or 8", false, Kind::NUMBER };
@@ -55,40 +55,6 @@ namespace editor
             return it != names.end() ? std::optional((std::size_t)(it - names.begin())) : std::nullopt;
         }
 
-        // "12,-4", or "12,3,-4" with a height, which is that of the ground there otherwise
-        std::optional<Vector3> readPlace(const Edits& edits, const std::string& text)
-        {
-            std::array<float, 3> numbers{};
-            std::size_t count = 0;
-            const char* pAt = text.c_str();
-            while (count < numbers.size()) // Bounded: by how many there can be
-            {
-                char* pEnd = nullptr;
-                numbers[count] = std::strtof(pAt, &pEnd);
-                if (pEnd == pAt || !std::isfinite(numbers[count]) || std::abs(numbers[count]) > Clouds::FURTHEST)
-                {
-                    return std::nullopt;
-                }
-                count++;
-                pAt = pEnd;
-                if (*pAt != ',')
-                {
-                    break;
-                }
-                pAt++;
-            }
-            CORE_ASSERT(count <= numbers.size());
-            if (*pAt != '\0' || count < 2)
-            {
-                return std::nullopt;
-            }
-            Vector3 place = { numbers[0], count == 3 ? numbers[1] : 0.0f, numbers[count - 1] };
-            const std::vector<const Ground*> grounds = Ground::listAll(*edits.getWorld());
-            const Ground* pUnder = count == 2 ? Ground::findUnder(grounds, place) : nullptr;
-            place.y = pUnder != nullptr ? pUnder->getHeight(place) : place.y;
-            return place;
-        }
-
         // Where a command begins and ends
         struct Line
         {
@@ -98,8 +64,8 @@ namespace editor
 
         std::optional<Line> readLine(const Edits& edits, const core::Data& given, const char* pFrom = "at")
         {
-            const std::optional<Vector3> from = readPlace(edits, given.get(pFrom).getText());
-            const std::optional<Vector3> to = given.has("to") ? readPlace(edits, given.get("to").getText()) : from;
+            const std::optional<Vector3> from = WorldPainter::readPlace(edits, given.get(pFrom).getText());
+            const std::optional<Vector3> to = given.has("to") ? WorldPainter::readPlace(edits, given.get("to").getText()) : from;
             CORE_ASSERT(edits.getWorld() != nullptr);
             return from.has_value() && to.has_value() ? std::optional(Line{ *from, *to }) : std::nullopt;
         }
@@ -324,7 +290,7 @@ namespace editor
         Outcome readGround(const Edits& edits, const core::Data& given)
         {
             const Ground* pGround = WorldPainter::findGround(edits);
-            const std::optional<Vector3> at = given.has("at") ? readPlace(edits, given.get("at").getText()) : std::nullopt;
+            const std::optional<Vector3> at = given.has("at") ? WorldPainter::readPlace(edits, given.get("at").getText()) : std::nullopt;
             if (pGround == nullptr || (given.has("at") && !at.has_value()))
             {
                 return Outcome::failure(pGround == nullptr ? NO_GROUND : NO_PLACE);
@@ -337,7 +303,7 @@ namespace editor
                 there.set("inside", pGround->isBeneath(*at));
                 there.set("height", round(pGround->getHeight(*at)));
                 there.set("surface", std::string(SURFACES[(std::size_t)pGround->getSurface(*at)]));
-                there.set("grass", (std::int64_t)std::lround(pGround->getPainted().getGrassAt(square.x, square.y)));
+                there.set("grass", (std::int64_t)std::lround(pGround->getShaped().getGrassAt(square.x, square.y)));
                 shown.set("at", std::move(there));
             }
             CORE_ASSERT(shown.has("lowest"));
@@ -348,7 +314,7 @@ namespace editor
         {
             const std::span<const std::unique_ptr<GameObject>> objects = edits.getWorld()->getObjects();
             const auto it = std::find_if(objects.begin(), objects.end(), [](const std::unique_ptr<GameObject>& pObject) { return pObject->get<objects::Water>() != nullptr; });
-            const std::optional<Vector3> at = given.has("at") ? readPlace(edits, given.get("at").getText()) : std::nullopt;
+            const std::optional<Vector3> at = given.has("at") ? WorldPainter::readPlace(edits, given.get("at").getText()) : std::nullopt;
             if (it == objects.end() || (given.has("at") && !at.has_value()))
             {
                 return Outcome::failure(it == objects.end() ? "there's no water in this scene yet; \"object add Sea Water\" makes some" : NO_PLACE);
@@ -506,6 +472,7 @@ namespace editor
             mCommands.add({ .name = "ground " + std::string(SHAPINGS[i]), .help = DOES[i], .run = on([shaping](Edits& edits, const core::Data& given) { return shapeGround(edits, shaping, given); }), .arguments = arguments, .canRun = hasScene });
         }
         addSurfaceCommands();
+        addPathCommands();
         CORE_ASSERT(mCommands.find("ground ramp") != nullptr);
         CORE_ASSERT(mCommands.find("tool world") != nullptr);
     }

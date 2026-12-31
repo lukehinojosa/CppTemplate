@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <utility>
 
 #include <core/Assert.h>
@@ -11,13 +12,18 @@
 #include <engine/Wind.h>
 
 #include "WaterBed.h"
+#include "WaterCascade.h"
+#include "WaterRiver.h"
 #include "WaterSand.h"
+#include "WaterSoil.h"
 #include "WaterSounds.h"
 #include "WaterStir.h"
 #include "WaterThings.h"
 #include "objects/Character.h"
 #include "objects/Cue.h"
 #include "objects/Ground.h"
+#include "objects/Path.h"
+#include "objects/Spring.h"
 #include "objects/UsualEvents.h"
 #include "objects/World.h"
 
@@ -54,21 +60,31 @@ namespace objects
             CORE_ASSERT(placed.lowest.x <= placed.highest.x);
             return placed;
         }
+
+        [[nodiscard]] bool isHidden(const Drawing& drawing, const Component& component)
+        {
+            return drawing.pLeftOut != nullptr && std::invoke(*drawing.pLeftOut, component.getObject());
+        }
     }
 
-    Water::Water() : mpSounds(std::make_unique<WaterSounds>()), mpThings(std::make_unique<WaterThings>()) {}
+    Water::Water() : mpRiver(std::make_unique<WaterRiver>()), mpCascade(std::make_unique<WaterCascade>()), mpSounds(std::make_unique<WaterSounds>()), mpThings(std::make_unique<WaterThings>()) {}
     Water::~Water() = default;
 
     void Water::visit(Properties& values)
     {
-        values("size", size, { .help = "How far it flows, from one side to the other. A sea goes on past that, out to the horizon.", .unit = "m", .least = (double)SMALLEST, .most = (double)LARGEST });
+        const bool isRiver = hasObject() && getObject().get<Path>() != nullptr;
+        values("size", size, { .help = "How far it flows, from one side to the other. A sea goes on past that, out to the horizon.", .unit = "m", .least = (double)SMALLEST, .most = (double)LARGEST, .isUsed = !isRiver });
+        values("flow", flow, { .help = "How much comes down a river, which is Water on the same object as a Path: 0.1 is a brook, 1 a stream and 10 a small river", .unit = "m3/s", .least = 0.0, .most = 200.0, .isUsed = isRiver });
         values("detail", detail, { .help = "How far apart the places it's worked out at are. There are 1024 each way at most, so it's coarser where it's wide.", .unit = "m", .least = 0.03, .most = 1.0 });
-        values("sea", isSea, { .help = "Waves come in and leave by its sides, the way its object faces. Off, those are walls, for ponds and pools." });
+        values("sea", isSea, { .help = "Waves come in and leave by its sides, the way its object faces. Off, those are walls, for ponds and pools.", .isUsed = !isRiver });
         values("waveHeight", waveHeight, { .help = "How high its waves are, from the still water", .unit = "m", .least = 0.0, .most = 3.0, .isUsed = isSea });
         values("wavePeriod", wavePeriod, { .help = "How long it is between them", .unit = "s", .least = 1.0, .most = 30.0, .isUsed = isSea });
         values("bigWaveHeight", bigWaveHeight, { .help = "Now and then a far larger one comes in, so high", .unit = "m", .least = 0.0, .most = 5.0, .isUsed = isSea });
         values("bigWaveEvery", bigWaveEvery, { .help = "How often one does, or 0 for only when sendWave is asked for", .unit = "s", .least = 0.0, .most = 600.0, .isUsed = isSea });
-        values("soaksIn", soaksIn, { .help = "Dry ground drinks it, and holes dug lower than a sea fill from beneath" });
+        values("staysFull", staysFull, { .help = "It keeps its level whatever runs in or out, as a sea always does. Off, there's only as much as comes in, so it rises, runs over and can run dry.", .isUsed = !isRiver && !isSea });
+        values("startsFull", startsFull, { .help = "How much of its hollow is full at first: 1 up to its object, and 0 for an empty one that other water runs into", .least = 0.0, .most = 1.0, .isUsed = !isRiver && !isSea && !staysFull });
+        values("soaksIn", soaksIn, { .help = "Ground that it comes over drinks it, unless that began under water. How fast is up to the Ground: none for rock, and most for sand. Holes dug lower than a sea fill from beneath." });
+        values("fastSoaksLess", fastSoaksLess, { .help = "How much less of it soaks in where it's fast: 0 for the same as anywhere, and 1 for next to none", .least = 0.0, .most = 1.0, .isUsed = soaksIn });
         values("depth", depth, { .help = "How deep it is where there's no Ground under it", .unit = "m", .least = 0.05, .most = 20.0 });
         values("color", color, { .help = "Of deep water" });
         values("clearness", clearness, { .help = "How far down something is when about a third of it is left to see", .unit = "m", .least = 0.05, .most = 50.0 });
@@ -76,6 +92,20 @@ namespace objects
         values("foam", foam, { .help = "How readily it foams and sprays, where waves break and things fall into it, or 0 for never", .least = 0.0, .most = 4.0 });
         values("loudness", loudness, { .help = "How loud its waves are, and splashes and steps in it, or 0 for none. All are made up as they happen, so there are no files.", .least = 0.0, .most = 4.0 });
         CORE_ASSERT(values.holds("clearness"));
+    }
+
+    void Water::load(const core::Data& data)
+    {
+        Component::load(data);
+        // Scenes from before that could be chosen had water that always kept its level
+        staysFull = staysFull || (data.has("size") && data.has("loudness") && !data.has("staysFull"));
+        CORE_ASSERT(size > 0.0f);
+    }
+
+    bool Water::isCounted() const
+    {
+        CORE_ASSERT(mpRiver != nullptr);
+        return !isSea && !staysFull && !mpRiver->isRunning() && !mpRiver->isDry();
     }
 
     void Water::connect(Events& events)
@@ -117,18 +147,19 @@ namespace objects
         }
     }
 
-    Water* Water::findOn(const World& world, const Ground& ground)
+    std::vector<Water*> Water::listOn(const World& world, const Ground& ground)
     {
+        std::vector<Water*> all;
         for (const std::unique_ptr<GameObject>& pObject : world.getObjects())
         {
             CORE_ASSERT(pObject != nullptr);
             Water* pWater = pObject->get<Water>();
             if (pWater != nullptr && pWater->isInUse() && pWater->mpBed != nullptr && pWater->mpBed->getGround() == &ground)
             {
-                return pWater;
+                all.push_back(pWater);
             }
         }
-        return nullptr;
+        return all;
     }
 
     const Water* Water::findOver(const World& world, Vector3 place)
@@ -150,14 +181,221 @@ namespace objects
         return nullptr;
     }
 
+    Water* Water::findById(const World& world, Id id)
+    {
+        CORE_ASSERT(!id.isNone());
+        for (const std::unique_ptr<GameObject>& pObject : world.getObjects())
+        {
+            Water* pWater = pObject->get<Water>();
+            if (pWater != nullptr && pWater->getId() == id)
+            {
+                return pWater;
+            }
+        }
+        return nullptr;
+    }
+
+    std::vector<const Water*> Water::listInflows() const
+    {
+        std::vector<const Water*> all;
+        for (const std::unique_ptr<GameObject>& pObject : getWorld().getObjects())
+        {
+            CORE_ASSERT(pObject != nullptr);
+            const Water* pWater = pObject->get<Water>();
+            if (pWater != nullptr && pWater != this && pWater->isInUse() && pWater->mpRiver->isRunning() && pWater->mpRiver->getInto() == getId())
+            {
+                all.push_back(pWater);
+            }
+        }
+        return all;
+    }
+
+    std::vector<const Water*> Water::listFalls() const
+    {
+        std::vector<const Water*> all;
+        for (const std::unique_ptr<GameObject>& pObject : getWorld().getObjects())
+        {
+            const Water* pWater = pObject->get<Water>();
+            if (pWater != nullptr && pWater != this && pWater->isInUse() && pWater->mpRiver->isFalling() && pWater->mpRiver->getFall().onto == getId())
+            {
+                all.push_back(pWater);
+            }
+        }
+        CORE_ASSERT(all.size() <= getWorld().getObjects().size());
+        return all;
+    }
+
+    Vector3 Water::findMiddle() const
+    {
+        CORE_ASSERT(mpRiver != nullptr);
+        return mpRiver->isRunning() ? mpRiver->getMiddle() : getObject().getWorldPosition();
+    }
+
+    float Water::findSize() const
+    {
+        CORE_ASSERT(mpRiver != nullptr);
+        return mpRiver->isRunning() ? mpRiver->getSize() : size;
+    }
+
+    bool Water::findStill(Vector3 place, float& level) const
+    {
+        const Vector3 middle = findMiddle();
+        CORE_ASSERT(std::isfinite(place.x + place.z));
+        if (mpRiver->isRunning() || mpRiver->isDry())
+        {
+            const WaterRiver::Still still = mpRiver->look(place);
+            level = still.level;
+            return still.isIn;
+        }
+        level = middle.y;
+        return std::max(std::abs(place.x - middle.x), std::abs(place.z - middle.z)) < size * 0.5f;
+    }
+
+    bool Water::owns(Vector3 place) const
+    {
+        CORE_ASSERT(std::isfinite(place.x + place.z));
+        const Ground* pGround = mpRiver->getGround();
+        if (pGround != nullptr)
+        {
+            return mpRiver->owns({ place.x, pGround->getHeight(place), place.z });
+        }
+        const std::vector<const Water*> inflows = listInflows();
+        return std::none_of(inflows.begin(), inflows.end(), [place](const Water* pInflow) { return pInflow->mpRiver->look(place).isIn; });
+    }
+
+    void Water::followRiver()
+    {
+        const bool wasRunning = mpRiver->isRunning();
+        if (mpRiver->follow(*this) && isFlowing())
+        {
+            stop();
+        }
+        CORE_ASSERT(!isFlowing() || wasRunning == mpRiver->isRunning());
+    }
+
+    bool Water::isShownStill() const
+    {
+        CORE_ASSERT(mpRiver != nullptr);
+        return mpRiver->isRunning() || isCounted() || !listInflows().empty(); // Which begins only in its own hollow
+    }
+
+    void Water::meetOther(float passed)
+    {
+        Water* pInto = mpRiver->findInto(getWorld());
+        CORE_ASSERT(isFlowing() && passed >= 0.0f);
+        const Vector3 mouth = mpRiver->isRunning() ? mpRiver->getMouth() : findMiddle();
+        if (pInto == nullptr)
+        {
+            return;
+        }
+        const Spot there = pInto->look(mouth);
+        mSurface.setMouth(mpRiver->makeMouth(there.depth > 0.0f ? there.surface : mouth.y));
+        // One that keeps its level has no use for more
+        const bool isTaken = pInto->isFlowing() && (pInto->mpRiver->isRunning() || pInto->isCounted());
+        const bool isRunning = look(mouth - Vector3{ mpRiver->makeMouth(0.0f).way.x, 0.0f, mpRiver->makeMouth(0.0f).way.y } * mpRiver->makeMouth(0.0f).radius).depth > 0.0f;
+        isTaken && isRunning && passed > 0.0f ? pInto->mSurface.pour(pInto->findInside(mouth), std::min(flow, 200.0f) * passed) : void();
+    }
+
+    std::vector<engine::WaterSurface::Spring> Water::listSprings() const
+    {
+        std::vector<engine::WaterSurface::Spring> springs;
+        mpRiver->isRunning() ? springs.push_back(mpRiver->makeSpring()) : void();
+        for (const std::unique_ptr<GameObject>& pObject : getWorld().getObjects())
+        {
+            CORE_ASSERT(pObject != nullptr);
+            const Spring* pSpring = pObject->get<Spring>();
+            if (pSpring != nullptr && pSpring->isInUse() && pSpring->isRunning && pSpring->flow > 0.0f && pSpring->findWater() == this)
+            {
+                springs.push_back({ .place = findInside(pObject->getWorldPosition()), .radius = pSpring->radius, .flow = pSpring->drains ? -pSpring->flow : pSpring->flow });
+            }
+        }
+        return springs;
+    }
+
+    void Water::keepLevel(float passed)
+    {
+        constexpr float EVERY = 0.25f; // Seconds
+        constexpr float TAKES = 4.0f; // Seconds that it's back in
+        constexpr float FASTEST = 0.2f; // Metres a second
+        constexpr float LEAST = 0.002f; // Metres off that nobody would see
+        CORE_ASSERT(isFlowing() && passed >= 0.0f);
+        if (isSea || mpRiver->isRunning() || isCounted())
+        {
+            mSurface.even(0.0f);
+            return;
+        }
+        mUntilLevelled -= passed;
+        if (mUntilLevelled > 0.0f)
+        {
+            return;
+        }
+        mUntilLevelled = EVERY;
+        const float surplus = mpSoil->findSurplus(*mpBed, mSurface);
+        mSurface.even(std::abs(surplus) > LEAST ? std::clamp(-surplus / TAKES, -FASTEST, FASTEST) : 0.0f);
+    }
+
+    std::vector<engine::WaterSurface::Current> Water::listCurrents() const
+    {
+        const std::vector<const Water*> inflows = listInflows();
+        std::vector<engine::WaterSurface::Current> currents(inflows.size());
+        std::transform(inflows.begin(), inflows.end(), currents.begin(), [this](const Water* pInflow) { return pInflow->getRiver().makeCurrent(mPlace); });
+        CORE_ASSERT(currents.size() == inflows.size());
+        return currents;
+    }
+
+    std::vector<engine::WaterSurface::Bed> Water::listBeds() const
+    {
+        std::vector<engine::WaterSurface::Bed> beds;
+        const std::vector<const Water*> inflows = isSea ? listInflows() : std::vector<const Water*>{};
+        for (const Water* pInflow : inflows)
+        {
+            const std::size_t most = std::max(engine::WaterSurface::MOST_BEDS / inflows.size(), (std::size_t)1);
+            const std::vector<engine::WaterSurface::Bed> its = pInflow->getRiver().listBeds(mPlace, size, most);
+            beds.insert(beds.end(), its.begin(), its.end());
+        }
+        CORE_ASSERT(isSea || beds.empty());
+        return beds;
+    }
+
+    int Water::countOnto() const
+    {
+        constexpr int MOST = 8;
+        int count = 0;
+        const Water* pNext = mpRiver->isRunning() ? mpRiver->findInto(getWorld()) : nullptr;
+        while (pNext != nullptr && count < MOST) // Bounded: by that
+        {
+            count++;
+            pNext = pNext->mpRiver->isRunning() ? pNext->mpRiver->findInto(getWorld()) : nullptr;
+        }
+        CORE_ASSERT(count <= MOST);
+        return count;
+    }
+
     engine::WaterSettings Water::findSettings() const
     {
         const Vector3 ahead = getObject().getForward();
         const float flat = std::hypot(ahead.x, ahead.z);
         CORE_ASSERT(std::isfinite(flat));
-        engine::WaterSettings settings = { .size = size, .detail = detail, .isSea = isSea, .waveHeight = waveHeight, .wavePeriod = wavePeriod, .soaksIn = soaksIn, .foam = foam, .fineness = mFineness };
+        engine::WaterSettings settings = { .size = size, .detail = detail, .isSea = isSea, .waveHeight = waveHeight, .wavePeriod = wavePeriod, .soaksIn = soaksIn, .keepsLevel = staysFull && !isSea, .foam = foam, .fineness = mFineness };
+        if (mpRiver->isRunning())
+        {
+            settings.size = mpRiver->getSize();
+            settings.isSea = false;
+            settings.roughness = WaterRiver::ROUGHNESS;
+            settings.keepsLevel = false;
+            settings.highest = mpRiver->getRise() + 3.0f;
+        }
         settings.way = flat > 0.01f ? Vector2{ ahead.x / flat, ahead.z / flat } : settings.way;
         return settings;
+    }
+
+    float Water::findDamp(Vector3 place) const
+    {
+        const Vector2 at = findInside(place);
+        const bool isInside = isFlowing() && std::max(std::abs(at.x), std::abs(at.y)) < findSize() * 0.5f;
+        const engine::WaterSurface::Spot spot = isInside ? mSurface.readAt(at) : engine::WaterSurface::Spot{};
+        CORE_ASSERT(spot.damp >= 0.0f);
+        return spot.depth > 0.01f ? 1.0f : std::min(spot.damp, 1.0f);
     }
 
     Vector2 Water::findInside(Vector3 place) const
@@ -169,13 +407,25 @@ namespace objects
     void Water::start()
     {
         const engine::WaterSettings settings = findSettings();
-        mPlace = getObject().getWorldPosition();
+        mPlace = findMiddle();
         mDepth = depth;
         mpBed = std::make_unique<WaterBed>();
         mpSand = std::make_unique<WaterSand>();
         mpStir = std::make_unique<WaterStir>();
-        const std::vector<float> ground = mpBed->make(getWorld(), settings, mPlace, depth);
-        if (!mSurface.start(settings, ground) && !mIsWarned)
+        const bool isRiver = mpRiver->isRunning();
+        isRiver ? mpRiver->prepare(engine::WaterSurface::countAcross(settings), engine::WaterSurface::findCell(settings)) : void();
+        const std::vector<float> ground = mpBed->make(*this, settings, mPlace);
+        std::vector<engine::WaterSurface::Cell> cells = isRiver ? mpRiver->fill(ground) : std::vector<engine::WaterSurface::Cell>{};
+        const WaterSoil::Pond pond = isCounted() ? WaterSoil::findPond(ground, engine::WaterSurface::countAcross(settings)) : WaterSoil::Pond{};
+        cells = isCounted() ? WaterSoil::fillPond(pond, ground, startsFull) : std::move(cells);
+        mpSoil = std::make_unique<WaterSoil>();
+        const std::vector<engine::WaterSurface::Soil> soil = mpSoil->make(*this, *mpBed, ground, cells, pond.isIn);
+        mUntilLevelled = 0.0f;
+        if (mSurface.start(settings, ground, cells, soil))
+        {
+            isRiver ? mSurface.setMouth(mpRiver->makeMouth(mPlace.y)) : void();
+        }
+        else if (!mIsWarned)
         {
             mIsWarned = true;
             engine::logWarning("OBJECTS: there's no room on the graphics card for \"%s\" to flow", getName().c_str());
@@ -189,7 +439,9 @@ namespace objects
         mDrops.clear();
         mpBed.reset();
         mpSand.reset();
+        mpSoil.reset();
         mpStir.reset();
+        mpCascade->clear();
         mpSounds->stop();
         mpThings->clear();
         mMoments.clear();
@@ -206,6 +458,7 @@ namespace objects
         mPassed = 0.0f;
         mIsWarned = false;
         mpSounds->prepare(*this);
+        followRiver();
         CORE_ASSERT(mUntilWave >= 0.0f);
     }
 
@@ -221,7 +474,7 @@ namespace objects
             return;
         }
         const engine::WaterSettings settings = findSettings();
-        const bool isOther = settings.fineness != mSurface.getSettings().fineness || engine::WaterSurface::countAcross(settings) != mSurface.getAcross() || size != mSurface.getSettings().size || depth != mDepth;
+        const bool isOther = settings.fineness != mSurface.getSettings().fineness || engine::WaterSurface::countAcross(settings) != mSurface.getAcross() || settings.size != mSurface.getSettings().size || depth != mDepth || (isCounted() && !getWorld().isPlaying());
         isOther ? stop() : mSurface.suit(settings);
         CORE_ASSERT(isOther != isFlowing());
     }
@@ -233,10 +486,22 @@ namespace objects
         mUntilWave = bigWaveEvery;
     }
 
-    void Water::pour(Vector3 place, float cubicMetres)
+    void Water::pour(Vector3 place, float cubicMetres, float radius)
     {
-        CORE_ASSERT(std::isfinite(cubicMetres));
-        isFlowing() ? mSurface.pour(findInside(place), cubicMetres) : void();
+        CORE_ASSERT(std::isfinite(cubicMetres) && radius > 0.0f);
+        isFlowing() ? mSurface.pour(findInside(place), cubicMetres, radius) : void();
+    }
+
+    void Water::churn(Vector3 place, float amount, float radius)
+    {
+        CORE_ASSERT(amount >= 0.0f && radius > 0.0f);
+        isFlowing() ? mSurface.foam(findInside(place), amount * std::min(foam, 1.0f), radius) : void();
+    }
+
+    void Water::spray(Vector3 place, float radius, Vector3 velocity, float drops)
+    {
+        CORE_ASSERT(radius > 0.0f && drops >= 0.0f);
+        isFlowing() && foam > 0.0f ? mDrops.splash({ .place = place - mPlace, .radius = radius, .speed = velocity, .drops = drops }) : void();
     }
 
     void Water::splash(Vector3 place, float radius, Vector3 velocity)
@@ -281,15 +546,23 @@ namespace objects
 
     Water::Spot Water::look(Vector3 place) const
     {
-        const Vector3 middle = getObject().getWorldPosition();
+        const Vector3 middle = findMiddle();
         const Ground* pGround = isFlowing() ? mpBed->getGround() : Ground::findUnder(Ground::listAll(getWorld()), place);
         const float floor = pGround != nullptr ? pGround->getHeight(place) : middle.y - depth;
-        const bool isInside = std::max(std::abs(place.x - middle.x), std::abs(place.z - middle.z)) < size * 0.5f;
+        const bool isInside = std::max(std::abs(place.x - middle.x), std::abs(place.z - middle.z)) < findSize() * 0.5f;
+        const bool isRiver = mpRiver->isRunning() || mpRiver->isDry();
         CORE_ASSERT(std::isfinite(floor));
         if (isFlowing() && isInside)
         {
             const engine::WaterSurface::Spot spot = mSurface.readAt(findInside(place));
-            return { spot.depth, floor + spot.depth, spot.flow };
+            const bool isOther = isRiver && !mpRiver->owns({ place.x, floor, place.z });
+            return isOther ? Spot{ 0.0f, floor, {} } : Spot{ spot.depth, floor + spot.depth, spot.flow };
+        }
+        if (isRiver || !owns(place))
+        {
+            const WaterRiver::Still still = isRiver ? mpRiver->look(place) : WaterRiver::Still{};
+            const float deep = still.isIn ? std::max(still.level - floor, 0.0f) : 0.0f;
+            return { deep, floor + deep, deep > 0.0f ? still.flow : Vector2{} };
         }
         // Flat, or the sea past where it flows
         const float level = middle.y + (isFlowing() && isSea ? mSurface.findSwell(findInside(place)) : 0.0f);
@@ -306,7 +579,7 @@ namespace objects
         std::array<Vector3, LOOKS> found{}; // How high it is at each place, from the middle
         int count = 0;
         Vector3 mean{};
-        Vector2 flow{};
+        Vector2 speeds{};
         CORE_ASSERT(reach >= 0.0f);
         for (int i = 0; i < LOOKS; i++)
         {
@@ -317,7 +590,7 @@ namespace objects
             {
                 found[(std::size_t)count++] = { from.x, spot.surface, from.z };
                 mean += Vector3{ from.x, spot.surface, from.z };
-                flow += spot.flow;
+                speeds += spot.flow;
             }
         }
         if (count == 0)
@@ -339,7 +612,7 @@ namespace objects
         CORE_ASSERT(whole > 0.0f);
         around.slope = { (rises.x * spread.z - rises.y * spread.y) / whole, (rises.y * spread.x - rises.x * spread.y) / whole };
         around.level = mean.y - around.slope.x * mean.x - around.slope.y * mean.z;
-        around.flow = flow / (float)count;
+        around.flow = speeds / (float)count;
         return true;
     }
 
@@ -352,6 +625,7 @@ namespace objects
     void Water::onFixedUpdate(float dt)
     {
         CORE_ASSERT(dt > 0.0f);
+        followRiver();
         const Ground* pGround = isFlowing() ? mpBed->getGround() : nullptr;
         engine::LooseSand* pSand = pGround != nullptr ? pGround->getSand() : nullptr;
         if (pSand != nullptr)
@@ -376,7 +650,7 @@ namespace objects
         const Vector3 half = (box.highest - box.lowest) * 0.5f;
         CORE_ASSERT(half.x >= 0.0f && half.z >= 0.0f);
         const float speed = length(velocity);
-        const float surface = std::max(std::abs(middle.x - mPlace.x), std::abs(middle.z - mPlace.z)) < size * 0.5f ? findHighest(box) : box.lowest.y - 1.0f;
+        const float surface = std::max(std::abs(middle.x - mPlace.x), std::abs(middle.z - mPlace.z)) < findSize() * 0.5f ? findHighest(box) : box.lowest.y - 1.0f;
         if (!isFlowing() || foam <= 0.0f || speed < SPLASHES_FROM || surface <= box.lowest.y || surface >= box.highest.y)
         {
             return;
@@ -416,7 +690,7 @@ namespace objects
             return;
         }
         mSinceSoaked = 0.0f;
-        const Vector3 from = getObject().getWorldPosition();
+        const Vector3 from = findMiddle();
         for (const std::unique_ptr<GameObject>& pObject : getWorld().getObjects())
         {
             engine::Box own;
@@ -427,7 +701,7 @@ namespace objects
             }
             const engine::Box box = place(own, pObject->getPlace());
             const Vector3 wide = box.highest - box.lowest;
-            const bool isInside = std::max(std::abs(box.lowest.x + wide.x * 0.5f - from.x), std::abs(box.lowest.z + wide.z * 0.5f - from.z)) < size * 0.5f;
+            const bool isInside = std::max(std::abs(box.lowest.x + wide.x * 0.5f - from.x), std::abs(box.lowest.z + wide.z * 0.5f - from.z)) < findSize() * 0.5f;
             const float height = isInside && std::max(wide.x, wide.z) < WIDEST_SOAKED ? findHighest(box) : box.lowest.y;
             for (const std::unique_ptr<Component>& pComponent : pObject->getComponents())
             {
@@ -451,17 +725,28 @@ namespace objects
         CORE_ASSERT(!isFlowing() || mSurface.getSettings().fineness == mFineness);
     }
 
-    void Water::flow(float passed)
+    void Water::moveOn(float passed)
     {
         CORE_ASSERT(engine::isWindowOpen());
-        if (mIsWarned || !getWorld().isPlaying() || (isFlowing() && passed <= 0.0f))
-        {
-            isFlowing() ? mpSounds->update(*this, 0.0f) : void();
-            return;
-        }
-        if (isFlowing() && distance(getObject().getWorldPosition(), mPlace) > 0.0f)
+        const bool isPlaying = getWorld().isPlaying() && !mpRiver->isDry();
+        if (isFlowing() && (distance(findMiddle(), mPlace) > 0.0f || (!isPlaying && (!isShownStill() || mpBed->isOther(*this)))))
         {
             stop(); // Which is another place to flow over
+        }
+        if (!isPlaying && !isFlowing() && !mIsWarned && isShownStill())
+        {
+            start();
+            return;
+        }
+        if (isFlowing())
+        {
+            mSurface.setCurrents(listCurrents());
+            mSurface.setBeds(listBeds());
+        }
+        if (mIsWarned || !isPlaying || (isFlowing() && passed <= 0.0f))
+        {
+            isFlowing() ? mpSounds->update(*this, 0.0f, {}) : void();
+            return;
         }
         !isFlowing() ? start() : void();
         if (!isFlowing())
@@ -474,11 +759,18 @@ namespace objects
             sendWave();
         }
         mSinceKept += passed;
-        mpBed->follow(getWorld(), mSurface, passed);
+        mSurface.setSprings(listSprings());
+        meetOther(passed);
+        mpBed->follow(*this, mSurface, passed);
+        mpSoil->follow(*this, *mpBed, mSurface);
+        mpSoil->pass(*this, *mpBed, passed);
+        keepLevel(passed);
         mpStir->step(*this, *mpBed, mSurface, passed);
         mSurface.update(passed);
         mSurface.getGrid() == nullptr ? mDrops.update(mSurface, foam, passed) : void(); // Those take compute shaders
-        mpSounds->update(*this, passed);
+        const Id onto = mpRiver->isFalling() ? mpRiver->getFall().onto : Id{};
+        mpRiver->isFalling() ? mpCascade->step(*this, onto.isNone() ? nullptr : findById(getWorld(), onto), passed) : void();
+        mpSounds->update(*this, passed, mpRiver->isFalling() ? mpCascade->findNoise() : engine::FallingNoise{});
         CORE_ASSERT(mSinceKept >= 0.0f);
     }
 
@@ -513,6 +805,7 @@ namespace objects
         mDrops.clear();
         mpBed->forget();
         mpSand->clear();
+        mpSoil->clear();
         mpStir->clear();
         mpThings->clear();
         mMoment = moment;
@@ -528,38 +821,49 @@ namespace objects
         snapshot.isPuttingBack() ? goTo(moment) : void();
     }
 
-    void Water::wet(engine::SandMap& map, const Ground& ground) const
+    void Water::wet(engine::SandMap& map, const Ground& ground, std::span<Water* const> waters)
     {
         const engine::LooseSand* pSand = ground.getSand();
-        const Vector3 from = mPlace - ground.getObject().getWorldPosition();
-        CORE_ASSERT(std::isfinite(from.x + from.z));
-        isFlowing() && mSurface.getGrid() != nullptr && pSand != nullptr ? map.soak(*pSand, mSurface, { from.x, from.z }) : void();
+        const Vector3 middle = ground.getObject().getWorldPosition();
+        std::vector<engine::SandMap::Soaking> soaking;
+        CORE_ASSERT(std::isfinite(middle.x + middle.z));
+        for (const Water* pWater : waters)
+        {
+            if (pWater->isFlowing() && pWater->mSurface.getGrid() != nullptr)
+            {
+                soaking.push_back({ &pWater->mSurface, { pWater->mPlace.x - middle.x, pWater->mPlace.z - middle.z } });
+            }
+        }
+        !soaking.empty() ? map.soak(pSand, soaking) : void();
     }
 
     void Water::wet(engine::PaintedSurfaces::Sand& sand, const Ground& ground, Vector3 eye)
     {
         const engine::LooseSand* pSand = ground.getSand();
         const Vector3 from = mPlace - ground.getObject().getWorldPosition();
+        const float apart = pSand != nullptr ? pSand->getCell() : WET_APART;
         CORE_ASSERT(std::isfinite(eye.x + eye.z));
-        if (!isFlowing())
+        if (!isFlowing() || mSurface.getGrid() != nullptr)
         {
+            return; // Ground's own picture has the other kind
+        }
+        const float away = std::max(std::abs(from.x - eye.x), std::abs(from.z - eye.z)) - findSize() * 0.5f;
+        if (!engine::WetSand::reaches(away, apart))
+        {
+            mWetSand.forget();
             return;
         }
-        if (mSurface.getGrid() != nullptr)
-        {
-            return; // Ground's own picture has it
-        }
-        mWetSand.follow(sand, mSurface, { from.x, from.z }, pSand != nullptr ? pSand->getCell() : 1.0f / (float)engine::LooseSand::TILE, eye);
+        mWetSand.follow(sand, mSurface, { from.x, from.z }, apart, eye);
         mWetSand.isReady() ? mWetSand.addTo(sand) : void();
     }
 
     engine::WaterSheet::Look Water::findLook(const engine::Wind* pWind) const
     {
         CORE_ASSERT(clearness > 0.0f && ripples >= 0.0f);
-        const Vector3 middle = getObject().getWorldPosition();
+        const Vector3 middle = findMiddle();
         const float steeper = pWind != nullptr ? engine::Whitecaps::findSteepness(length(pWind->getSteady(middle.y))) : 1.0f;
         // Tops only break where the wind has a long way over the water
-        return { .middle = middle, .color = color, .clearness = clearness, .ripples = ripples * steeper, .whitens = isSea ? std::min(foam, 3.0f) : 0.0f };
+        return { .middle = middle, .color = color, .clearness = clearness, .ripples = ripples * steeper, .whitens = isSea && !mpRiver->isRunning() ? std::min(foam, 3.0f) : 0.0f, .onto = countOnto() };
     }
 
     engine::WaterEye Water::findEye(const engine::View& view) const
@@ -616,13 +920,14 @@ namespace objects
     {
         CORE_ASSERT(!showing.lighting.isCasting());
         const float passed = std::exchange(mPassed, 0.0f);
+        followRiver();
         const engine::Wind* pWind = showing.lighting.pWind;
-        const float height = getObject().getWorldPosition().y;
+        const float height = findMiddle().y;
         const Vector3 blows = pWind != nullptr ? pWind->getSteady(height) : Vector3{};
         mWind = length(blows);
         mSheet.blow(pWind, height, passed);
         suit(showing.lighting.water, passed);
-        flow(passed); // Here rather than in onUpdate(), as it's part of drawing for the graphics card
+        moveOn(passed); // Here rather than in onUpdate(), as it's part of drawing for the graphics card
         mIsReady = isFlowing() && mSheet.prepare(mSurface);
         const Vector2 way = mWind > 0.1f ? Vector2{ blows.x, blows.z } / mWind : findSettings().way;
         mSheet.pass(way, passed);
@@ -630,7 +935,10 @@ namespace objects
         {
             const engine::WaterSheet::Look look = findLook(pWind);
             mSheet.ripple(way, look, passed, mIsReady ? &mSurface : nullptr);
-            mSheet.shade(showing.lighting.waterShade, look, size);
+            // Without shaders for it a river's level isn't known, which isn't flat
+            const bool isShading = mpRiver->isRunning() ? mSheet.isLightFlowing() : !mpRiver->isDry();
+            isShading ? mSheet.shade(showing.lighting.waterShade, look, findSize()) : void();
+            isShading ? showing.lighting.gatherWaters() : void();
         }
         soakEye(showing, findLook(pWind), passed);
     }
@@ -641,13 +949,50 @@ namespace objects
         {
             return;
         }
+        const bool isFalling = mpRiver->isFalling() && !mpRiver->getFall().onto.isNone();
+        const Water* pInto = isFalling ? findById(getWorld(), mpRiver->getFall().onto) : mpRiver->isRunning() ? mpRiver->findInto(getWorld()) : nullptr;
+        if (pInto != nullptr && pInto->isInUse() && !isHidden(drawing, *pInto))
+        {
+            return; // That one has it drawn, as it fades over that or falls in front of it
+        }
+        std::vector<Water*> all = { this };
+        for (std::size_t i = 0; i < all.size(); i++) // Bounded: a river only runs into one other
+        {
+            std::vector<const Water*> inflows = all[i]->listInflows();
+            const std::vector<const Water*> falls = all[i]->listFalls();
+            inflows.insert(inflows.end(), falls.begin(), falls.end());
+            for (const Water* pInflow : inflows)
+            {
+                Water* pOther = findById(getWorld(), pInflow->getId());
+                const bool isDrawn = isHidden(drawing, *pInflow) || std::find(all.begin(), all.end(), pOther) != all.end();
+                isDrawn ? void() : all.push_back(pOther);
+            }
+            // Whichever of the river and what falls from it is further off comes first
+            const bool isSeen = all[i]->mpRiver->isFalling() && all[i]->mIsReady && !findEye(*drawing.pView).isIn;
+            const bool isInFront = isSeen && all[i]->mpCascade->isInFront(*drawing.pView);
+            isSeen && !isInFront ? all[i]->mpCascade->draw(*drawing.pView, *all[i], drawing.lighting) : void();
+            all[i]->drawOne(drawing, i > 0 ? this : nullptr);
+            isInFront ? all[i]->mpCascade->draw(*drawing.pView, *all[i], drawing.lighting) : void();
+        }
+    }
+
+    void Water::drawOne(const Drawing& drawing, const Water* pUnder)
+    {
         engine::WaterSheet::Look look = findLook(drawing.lighting.pWind);
         look.eye = findEye(*drawing.pView);
+        if (pUnder != nullptr && !look.eye.isClose && pUnder->findEye(*drawing.pView).isIn)
+        {
+            return; // Its surface is only known from above
+        }
         if (mIsReady && isFlowing())
         {
-            mSheet.draw(*drawing.pView, mSurface, look, drawing.lighting, drawing.pSeen);
+            mSheet.draw(*drawing.pView, mSurface, look, drawing.lighting, drawing.pSeen, pUnder != nullptr && pUnder->mIsReady && pUnder->isFlowing() ? &pUnder->mSheet : nullptr);
             mSurface.getGrid() != nullptr ? void() : mDrops.draw(*drawing.pView, mPlace, mSheet.getFoam(), drawing.lighting);
             return;
+        }
+        if (mpRiver->isRunning() || mpRiver->isDry())
+        {
+            return; // Which isn't flat, and there was no room for it
         }
         mSheet.drawFlat(*drawing.pView, size, isSea, look, drawing.lighting);
         CORE_ASSERT(size > 0.0f);
@@ -656,6 +1001,10 @@ namespace objects
     bool Water::findBox(engine::Box& box)
     {
         constexpr float THICK = 0.02f;
+        if (mpRiver->isRunning() || mpRiver->isDry())
+        {
+            return false; // Its Path has one
+        }
         const Vector3 scale = getObject().getWorldScale();
         const auto divide = [](float by) { return std::abs(by) > 0.0001f ? 0.5f / std::abs(by) : 0.5f; };
         box.highest = { size * divide(scale.x), THICK * divide(scale.y), size * divide(scale.z) };

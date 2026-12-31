@@ -329,7 +329,7 @@ namespace objects
         CORE_ASSERT(mOld.size() <= mShapes.size());
     }
 
-    void GroundSand::stepGrains(Water* pWater, float dt)
+    void GroundSand::stepGrains(std::span<Water* const> waters, float dt)
     {
         constexpr float SPLASHES = 0.0002f; // Cubic metres
         constexpr float DRY = -1.0e6f;
@@ -346,25 +346,33 @@ namespace objects
             !pCollider->isTrigger && !isGround ? mThings.push_back(pCollider) : void();
         }
         engine::LooseGrains::Around around = { .colliders = mThings, .middle = mPlace };
-        if (pWater != nullptr)
+        const auto findIn = [waters](Vector3 place)
         {
-            around.findWater = [this, pWater](float x, float z)
+            const auto it = std::find_if(waters.begin(), waters.end(), [place](const Water* pWater) { return pWater->getDepth(place) > 0.0f; });
+            return it != waters.end() ? *it : nullptr;
+        };
+        if (!waters.empty())
+        {
+            around.findWater = [this, findIn](float x, float z)
             {
                 const Vector3 place = mPlace + Vector3{ x, 0.0f, z };
-                return pWater->getDepth(place) > 0.0f ? pWater->getSurface(place) - mPlace.y : DRY;
+                const Water* pWater = findIn(place);
+                return pWater != nullptr ? pWater->getSurface(place) - mPlace.y : DRY;
             };
         }
         mGrains.step(mSand, around, dt);
         const engine::LooseGrains::Splash& splash = mGrains.getSplash();
         mSplashed += splash.cubicMetres;
-        if (pWater != nullptr && splash.cubicMetres > 0.0f && mSplashed > SPLASHES)
+        if (!waters.empty() && splash.cubicMetres > 0.0f && mSplashed > SPLASHES)
         {
+            Water* pWater = findIn(splash.place + mPlace);
+            pWater = pWater != nullptr ? pWater : waters.front();
             pWater->splash(splash.place + mPlace, std::cbrt(mSplashed) * 0.6f, splash.speed);
             mSplashed = 0.0f;
         }
     }
 
-    void GroundSand::step(float firmness, Water* pWater, float dt)
+    void GroundSand::step(float firmness, std::span<Water* const> waters, float dt)
     {
         CORE_ASSERT(mIsIn);
         CORE_ASSERT(dt > 0.0f);
@@ -378,7 +386,7 @@ namespace objects
             mWorld.tellLanding(*landing.pCollider->pBody, mOwner.getObject(), landing.place, landing.speed);
         }
         mTreads.step(mWorld, mSand, mPlace, dt);
-        stepGrains(pWater, dt);
+        stepGrains(waters, dt);
         mWaited = std::min(mWaited + dt, STEP * ((float)MOST_STEPS + 0.5f));
         while (mWaited >= STEP * 0.999f) // Bounded: by the line above
         {

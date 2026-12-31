@@ -17,6 +17,7 @@
 #include <objects/Clouds.h>
 #include <objects/Sky.h>
 #include <objects/Walker.h>
+#include <objects/Water.h>
 
 #include "GroundBrushes.h"
 #include "Look.h"
@@ -317,13 +318,20 @@ namespace editor
         const Ground* pGround = WorldPainter::findGround(getEditor().getEdits());
         WorldPainter::Brush& brush = getEditor().getWorldPainter().brush;
         CORE_ASSERT(pGround != nullptr);
-        std::array<Square, NAMES.size()> squares{};
+        std::array<Square, NAMES.size() + 1> squares{};
         const auto show = [](const char* pName, engine::Color color) { return Square{ pName, ICON_FA_CIRCLE, "Drag in the Scene window to paint with it. With Shift it's grass again.", IM_COL32(color.r, color.g, color.b, 255) }; };
         std::transform(NAMES.begin(), NAMES.end(), pGround->colors.begin(), squares.begin(), show);
-        if (const std::optional<std::size_t> pressed = drawSquares(squares, (std::size_t)brush.surface))
+        squares.back() = { "Soaking", ICON_FA_DROPLET, "How fast water soaks in there. With Shift it's up to the surface again.", IM_COL32(110, 180, 240, 255) };
+        if (const std::optional<std::size_t> pressed = drawSquares(squares, brush.paintsSoaking ? NAMES.size() : (std::size_t)brush.surface))
         {
-            brush.surface = (engine::GroundSurface)*pressed;
+            brush.paintsSoaking = *pressed == NAMES.size();
+            brush.surface = brush.paintsSoaking ? brush.surface : (engine::GroundSurface)*pressed;
             take();
+        }
+        if (brush.paintsSoaking)
+        {
+            drawSoaking();
+            return;
         }
         drawSlider("Size", brush.paintSize, WorldPainter::SMALLEST, WorldPainter::LARGEST, "%.1f m", "How wide the brush is. Ctrl and the wheel changes it in the Scene window, and so do [ and ].", true);
         drawShare("Strength", brush.paintStrength, 0.02f, "Less of it lets what's under it show through");
@@ -341,6 +349,37 @@ namespace editor
         ImGui::SetItemTooltip("While the game plays, things sink into it, and feet leave prints. How deep it goes is in the Inspector.");
         drawHelp("Grass thins out where anything else is painted. The colours are in the Inspector, with the ground chosen.");
         CORE_ASSERT((std::size_t)brush.surface < NAMES.size());
+    }
+
+    void WorldWindow::drawSoaking()
+    {
+        struct Usual
+        {
+            const char* pName = nullptr;
+            float speed = 0.0f;
+            const char* pHelp = nullptr;
+        };
+        constexpr std::array<Usual, 3> USUAL = { { { "Sealed", 0.0f, "Nothing soaks in, as in a pond lined with clay" }, { "Slow", 15.0f, "As in soil" }, { "Swallows", 300.0f, "All of it is soon gone, as in a crack in the rock" } } };
+        WorldPainter::Brush& brush = getEditor().getWorldPainter().brush;
+        drawSlider("Size", brush.paintSize, WorldPainter::SMALLEST, WorldPainter::LARGEST, "%.1f m", "How wide the brush is. Ctrl and the wheel changes it in the Scene window, and so do [ and ].", true);
+        ImGui::Checkbox("Water soaks in at its own speed", &brush.soaksOwn);
+        ImGui::SetItemTooltip("Off, that's up to the surface, whose speeds are in the Inspector with the ground chosen");
+        if (brush.soaksOwn)
+        {
+            for (const Usual& usual : USUAL)
+            {
+                brush.soakSpeed = ImGui::Button(usual.pName) ? usual.speed : brush.soakSpeed;
+                ImGui::SetItemTooltip("%s", usual.pHelp);
+                ImGui::SameLine();
+            }
+            ImGui::NewLine();
+            drawSlider("Speed", brush.soakSpeed, 0.0f, engine::PaintedGround::FASTEST_SOAK, "%.1f cm/min", "How deep a puddle is gone in a minute", true);
+        }
+        ImGui::Checkbox("Fast water soaks in its own way here", &brush.calmsOwn);
+        ImGui::SetItemTooltip("Off, that's as each Water says, with Fast Soaks Less");
+        brush.calmsOwn ? drawShare("Soaks less", brush.soakCalms, 0.0f, "How much less of it soaks in where it's fast: 0 for the same as anywhere") : void();
+        drawHelp("Drag in the Scene window. Blue places let nothing in, and orange ones drink. Ground that begins under water is full already, so a pond stays where you put it.");
+        CORE_ASSERT(brush.soakSpeed >= 0.0f);
     }
 
     void WorldWindow::drawPlants()
@@ -448,7 +487,7 @@ namespace editor
 
     void WorldWindow::drawPaths()
     {
-        constexpr std::array<const char*, PATH_KINDS.size()> ICONS = { ICON_FA_SHOE_PRINTS, ICON_FA_ROAD, ICON_FA_CUBES_STACKED, ICON_FA_UMBRELLA_BEACH, ICON_FA_SEEDLING, ICON_FA_WATER };
+        constexpr std::array<const char*, PATH_KINDS.size()> ICONS = { ICON_FA_SHOE_PRINTS, ICON_FA_ROAD, ICON_FA_CUBES_STACKED, ICON_FA_UMBRELLA_BEACH, ICON_FA_SEEDLING, ICON_FA_HILL_ROCKSLIDE, ICON_FA_DROPLET, ICON_FA_WATER };
         Edits& edits = getEditor().getEdits();
         PathPainter& paths = getEditor().getWorldPainter().getPaths();
         const objects::Path* pPath = PathPainter::findPath(edits);
@@ -484,21 +523,24 @@ namespace editor
             float high = 1.0f;
             const char* pHelp = "";
             bool isLogarithmic = false;
+            const char* pFormat = "%.2f m";
         };
-        const std::array<Value, 5> values = { { { "Width", "Path.width", path.width, 0.5f, 20.0f, "Ctrl and the wheel changes it in the Scene window, and so do [ and ].", true },
+        const objects::Water* pWater = path.getObject().get<objects::Water>();
+        const std::array<Value, 6> values = { { { "Width", "Path.width", path.width, 0.5f, 20.0f, "Ctrl and the wheel changes it in the Scene window, and so do [ and ].", true },
                                                 { "Evens out", "Path.evens", path.evens, 0.0f, 50.0f, "How long the bumps are that it evens out. With more it cuts through hills and fills up dips." },
                                                 { "Depth", "Path.depth", path.depth, -1.0f, 3.0f, "How far it's sunk into the land, or less than 0 to have it stand out" },
                                                 { "Banks", "Path.banks", path.banks, 0.0f, 15.0f, "How far beside it the land is as it was" },
-                                                { "Ragged", "Path.ragged", path.ragged, 0.0f, 2.0f, "How far its edges wander in and out" } } };
+                                                { "Ragged", "Path.ragged", path.ragged, 0.0f, 2.0f, "How far its edges wander in and out" },
+                                                { "Flow", "Water.flow", pWater != nullptr ? pWater->flow : 0.0f, 0.02f, 50.0f, "How much water comes down it. It's deeper with more, and quicker where it's steep.", true, "%.2f m3/s" } } };
         Edits& edits = getEditor().getEdits();
         const Edits::Ids ids = { path.getObject().getId() };
         bool isLoop = path.isLoop;
         CORE_ASSERT(path.hasObject());
-        for (const Value& each : values)
+        for (const Value& each : std::span(values).first(pWater != nullptr ? values.size() : values.size() - 1))
         {
             const float before = std::clamp(each.value, each.low, each.high);
             float value = before;
-            drawSlider(each.pLabel, value, each.low, each.high, "%.2f m", each.pHelp, each.isLogarithmic);
+            drawSlider(each.pLabel, value, each.low, each.high, each.pFormat, each.pHelp, each.isLogarithmic);
             const bool isLetGo = ImGui::IsItemDeactivated();
             if (value != before)
             {
@@ -507,7 +549,7 @@ namespace editor
             }
             isLetGo ? edits.letGo() : void();
         }
-        if (ImGui::Checkbox("The end goes on to where it begins", &isLoop))
+        if (pWater == nullptr && ImGui::Checkbox("The end goes on to where it begins", &isLoop))
         {
             const Edits::Outcome done = edits.set(ids, "Path.isLoop", isLoop, false);
             CORE_ASSERT(done.isOk());

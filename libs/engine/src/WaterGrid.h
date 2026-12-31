@@ -23,23 +23,31 @@ namespace engine
             float mostDepth = 1.0f;
             Vector2 way{};
             bool isSea = false;
+            bool seeps = false; // Ground a little above the level is always damp
             float seconds = 0.0f;
             std::array<Vector4, WaterSurface::WAVES> waves{};
             Vector4 bigWave{};
+            Vector4 mouth{};
+            Vector2 mouthSpeed{}; // That it leaves with
+            Vector2 mouthWay{}; // That it goes there, or none where it doesn't run into other water
         };
         // What's done to it in a step, as in water_fill.comp.hlsl and water_push.comp.hlsl
         struct Changes
         {
             std::span<const Vector4> pours;
             std::span<const Vector4> foams;
-            float drinks = 0.0f;
+            std::span<const Vector4> currents; // As WaterSurface::listCurrents() has them
+            std::span<const Vector4> currentSpeeds;
+            float soaks = 0.0f; // How much of what the ground would drink it does
+            float evens = 0.0f;
             float rises = 0.0f;
             float roughness = 0.0f;
             float foaming = 0.0f;
         };
 
-        void start(const Rules& rules, std::span<const float> ground);
+        void start(const Rules& rules, std::span<const float> ground, std::span<const WaterSurface::Soil> soil);
         void setGround(GroundPoint block, const WaterSurface::Block& heights);
+        void setSoil(GroundPoint block, const WaterSurface::SoilBlock& soil);
         void stir(std::span<const WaterSurface::Stir> stirs, const Rules& rules);
         void step(const Rules& rules, const Changes& changes);
         // How damp the ground gets
@@ -79,8 +87,13 @@ namespace engine
         void carryRow(const Rules& rules, int z);
         void fill(const Rules& rules, const Changes& changes);
         void fillRow(const Rules& rules, const Changes& changes, int z);
+        // Where it's always as high
+        void holdRow(const Rules& rules, int z);
+        void soakRow(const Rules& rules, const Changes& changes, int z);
         void pourRow(const Rules& rules, const Changes& changes, int z);
         void push(const Rules& rules, const Changes& changes);
+        // How much water that turns on the spot at a corner is held back by what's around it
+        float eddy(const Rules& rules, int x, int z) const;
         void pushRow(const Rules& rules, const Changes& changes, int z);
         float foam(const Rules& rules, float foaming, std::size_t at) const;
 
@@ -97,6 +110,7 @@ namespace engine
         Cells mNextAcross;
         Cells mNextDown;
         Cells mNextFoam;
+        std::vector<WaterSurface::Soil> mSoil;
         std::vector<Vector2> mWet; // How damp, and how much of a film there is
         std::vector<Vector4> mDrift;
         std::vector<Vector4> mNextDrift;

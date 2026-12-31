@@ -1,4 +1,4 @@
-// Made from water_sand.comp.hlsl by tools/build_shaders.py; edit that file instead. c3a1ec4533654b07
+// Made from water_sand.comp.hlsl by tools/build_shaders.py; edit that file instead. 40161e2d3c299ebe
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 struct WaterCell
@@ -18,6 +18,11 @@ uniform int isSea;
 uniform float seconds;
 uniform vec4 waves[6];
 uniform vec4 bigWave;
+uniform vec4 mouth;
+uniform vec2 mouthWay;
+uniform float mouthHalf;
+uniform float mouthSpeed;
+uniform vec4 lip;
 uniform int side;
 uniform int first;
 uniform int mapSide;
@@ -43,88 +48,111 @@ void main()
 {
     do
     {
-        int _90 = int(gl_GlobalInvocationID.x);
-        int _96 = int(gl_GlobalInvocationID.y) + first;
-        ivec2 _97 = ivec2(_90, _96);
-        bool _104;
-        if (_90 < side)
+        int _92 = int(gl_GlobalInvocationID.x);
+        int _98 = int(gl_GlobalInvocationID.y) + first;
+        ivec2 _99 = ivec2(_92, _98);
+        bool _106;
+        if (_92 < side)
         {
-            _104 = _96 >= side;
+            _106 = _98 >= side;
         }
         else
         {
-            _104 = true;
+            _106 = true;
         }
-        if (_104)
+        if (_106)
         {
             break;
         }
-        ivec2 _118 = _97 + (ivec2(side) * ivec2(roundEven((eye - vec2(_97)) / vec2(float(side)))));
-        vec2 _119 = vec2(_118);
-        vec2 _123 = abs(_119 - mapMiddle);
-        bool _136;
+        ivec2 _120 = _99 + (ivec2(side) * ivec2(roundEven((eye - vec2(_99)) / vec2(float(side)))));
+        vec2 _121 = vec2(_120);
+        vec2 _125 = abs(_121 - mapMiddle);
+        bool _138;
         if (mapSide > 0)
         {
-            _136 = max(_123.x, _123.y) < float((mapSide / 2) - 1);
+            _138 = max(_125.x, _125.y) < float((mapSide / 2) - 1);
         }
         else
         {
-            _136 = false;
+            _138 = false;
         }
-        vec4 _151;
-        if (_136)
+        vec4 _153;
+        if (_138)
         {
-            _151 = textureLod(moved, (vec2(_118 & ivec2(mapSide - 1)) + vec2(0.5)) / vec2(float(mapSide)), 0.0);
+            _153 = textureLod(moved, (vec2(_120 & ivec2(mapSide - 1)) + vec2(0.5)) / vec2(float(mapSide)), 0.0);
         }
         else
         {
-            _151 = vec4(0.0);
+            _153 = vec4(0.0);
         }
-        vec2 _154 = _119 * pixel;
-        float _155 = _154.y;
-        float _157 = _154.x;
-        vec2 _186 = (_154 + (vec2(sin((_155 * 9.0) + (2.0 * sin(_157 * 5.0))), sin((_157 * 11.0) + (2.0 * sin(_155 * 7.0)))) * 0.0500000007450580596923828125)) + (vec2(sin((_155 * 31.0) + (3.0 * sin(_157 * 17.0))), sin((_157 * 37.0) + (3.0 * sin(_155 * 19.0)))) * 0.0199999995529651641845703125);
-        vec2 _192 = vec2(cell);
-        float _197 = float(across - 1);
-        vec2 _199 = vec2(0.5 * _197);
-        vec2 _202 = vec2(_197 - 0.001000000047497451305389404296875);
-        vec2 _203 = clamp(((_186 - waterMiddle) / _192) + _199, vec2(0.0), _202);
-        ivec2 _204 = ivec2(_203);
-        vec2 _206 = _203 - vec2(_204);
-        int _210 = (_204.y * across) + _204.x;
-        uint _211 = uint(_210);
-        uint _215 = uint(_210 + 1);
-        float _218 = _206.x;
-        vec2 _219 = vec2(_218);
-        int _221 = _210 + across;
-        uint _222 = uint(_221);
-        uint _226 = uint(_221 + 1);
-        float _230 = _206.y;
-        vec2 _232 = mix(mix(wet._m0[_211], wet._m0[_215], _219), mix(wet._m0[_222], wet._m0[_226], _219), vec2(_230));
-        float _243 = mix(mix(cells._m0[_211].depth, cells._m0[_215].depth, _218), mix(cells._m0[_222].depth, cells._m0[_226].depth, _218), _230);
-        vec3 _266;
-        _266 = vec3(_232.x, _232.y * (1.0 - smoothstep(0.004999999888241291046142578125, 0.0500000007450580596923828125, _243)), mix(mix(cells._m0[_211].foam, cells._m0[_215].foam, _218), mix(cells._m0[_222].foam, cells._m0[_226].foam, _218), _230) * (1.0 - smoothstep(0.001000000047497451305389404296875, 0.0040000001899898052215576171875, _243))) * 0.4000000059604644775390625;
-        for (int _269 = 0; _269 < 4; )
+        vec2 _156 = _121 * pixel;
+        float _157 = _156.y;
+        float _159 = _156.x;
+        vec2 _188 = (_156 + (vec2(sin((_157 * 9.0) + (2.0 * sin(_159 * 5.0))), sin((_159 * 11.0) + (2.0 * sin(_157 * 7.0)))) * 0.0500000007450580596923828125)) + (vec2(sin((_157 * 31.0) + (3.0 * sin(_159 * 17.0))), sin((_159 * 37.0) + (3.0 * sin(_157 * 19.0)))) * 0.0199999995529651641845703125);
+        vec2 _191 = _188 - waterMiddle;
+        vec2 _194 = vec2(cell);
+        float _199 = float(across - 1);
+        vec2 _201 = vec2(0.5 * _199);
+        vec2 _204 = vec2(_199 - 0.001000000047497451305389404296875);
+        vec2 _205 = clamp((_191 / _194) + _201, vec2(0.0), _204);
+        ivec2 _206 = ivec2(_205);
+        vec2 _208 = _205 - vec2(_206);
+        int _212 = (_206.y * across) + _206.x;
+        uint _213 = uint(_212);
+        uint _217 = uint(_212 + 1);
+        float _220 = _208.x;
+        vec2 _221 = vec2(_220);
+        int _223 = _212 + across;
+        uint _224 = uint(_223);
+        uint _228 = uint(_223 + 1);
+        float _232 = _208.y;
+        vec2 _234 = mix(mix(wet._m0[_213], wet._m0[_217], _221), mix(wet._m0[_224], wet._m0[_228], _221), vec2(_232));
+        float _245 = mix(mix(cells._m0[_213].depth, cells._m0[_217].depth, _220), mix(cells._m0[_224].depth, cells._m0[_228].depth, _220), _232);
+        vec2 _261 = vec2((0.5 * cell) * float(across));
+        vec2 _262 = abs(_191) - _261;
+        bool _265 = isSea != 0;
+        float _275;
+        if (_265)
         {
-            vec2 _285 = clamp((((_186 + (vec2(((_269 & 1) != 0) ? 0.699999988079071044921875 : (-0.699999988079071044921875), ((_269 & 2) != 0) ? 0.699999988079071044921875 : (-0.699999988079071044921875)) * cell)) - waterMiddle) / _192) + _199, vec2(0.0), _202);
-            ivec2 _286 = ivec2(_285);
-            vec2 _288 = _285 - vec2(_286);
-            int _292 = (_286.y * across) + _286.x;
-            uint _293 = uint(_292);
-            uint _297 = uint(_292 + 1);
-            float _300 = _288.x;
-            vec2 _301 = vec2(_300);
-            int _303 = _292 + across;
-            uint _304 = uint(_303);
-            uint _308 = uint(_303 + 1);
-            float _312 = _288.y;
-            vec2 _314 = mix(mix(wet._m0[_293], wet._m0[_297], _301), mix(wet._m0[_304], wet._m0[_308], _301), vec2(_312));
-            float _325 = mix(mix(cells._m0[_293].depth, cells._m0[_297].depth, _300), mix(cells._m0[_304].depth, cells._m0[_308].depth, _300), _312);
-            _266 += (vec3(_314.x, _314.y * (1.0 - smoothstep(0.004999999888241291046142578125, 0.0500000007450580596923828125, _325)), mix(mix(cells._m0[_293].foam, cells._m0[_297].foam, _300), mix(cells._m0[_304].foam, cells._m0[_308].foam, _300), _312) * (1.0 - smoothstep(0.001000000047497451305389404296875, 0.0040000001899898052215576171875, _325))) * 0.1500000059604644775390625);
-            _269++;
-            continue;
+            _275 = 1.0;
         }
-        imageStore(result, ivec2(uvec2(_97)), vec4(_151.x, max(_151.y, _266.x), _266.y, clamp(_266.z, 0.0, 1.0)));
+        else
+        {
+            _275 = clamp(1.0 - (max(_262.x, _262.y) * 3.3333332538604736328125), 0.0, 1.0);
+        }
+        vec3 _288;
+        _288 = (vec3(_234.x, _234.y * (1.0 - smoothstep(0.004999999888241291046142578125, 0.0500000007450580596923828125, _245)), mix(mix(cells._m0[_213].foam, cells._m0[_217].foam, _220), mix(cells._m0[_224].foam, cells._m0[_228].foam, _220), _232) * (1.0 - smoothstep(0.001000000047497451305389404296875, 0.0040000001899898052215576171875, _245))) * _275) * 0.4000000059604644775390625;
+        vec3 _289;
+        for (int _291 = 0; _291 < 4; _288 = _289, _291++)
+        {
+            vec2 _305 = (_188 + (vec2(((_291 & 1) != 0) ? 0.699999988079071044921875 : (-0.699999988079071044921875), ((_291 & 2) != 0) ? 0.699999988079071044921875 : (-0.699999988079071044921875)) * cell)) - waterMiddle;
+            vec2 _308 = clamp((_305 / _194) + _201, vec2(0.0), _204);
+            ivec2 _309 = ivec2(_308);
+            vec2 _311 = _308 - vec2(_309);
+            int _315 = (_309.y * across) + _309.x;
+            uint _316 = uint(_315);
+            uint _320 = uint(_315 + 1);
+            float _323 = _311.x;
+            vec2 _324 = vec2(_323);
+            int _326 = _315 + across;
+            uint _327 = uint(_326);
+            uint _331 = uint(_326 + 1);
+            float _335 = _311.y;
+            vec2 _337 = mix(mix(wet._m0[_316], wet._m0[_320], _324), mix(wet._m0[_327], wet._m0[_331], _324), vec2(_335));
+            float _348 = mix(mix(cells._m0[_316].depth, cells._m0[_320].depth, _323), mix(cells._m0[_327].depth, cells._m0[_331].depth, _323), _335);
+            vec2 _361 = abs(_305) - _261;
+            float _371;
+            if (_265)
+            {
+                _371 = 1.0;
+            }
+            else
+            {
+                _371 = clamp(1.0 - (max(_361.x, _361.y) * 3.3333332538604736328125), 0.0, 1.0);
+            }
+            _289 = _288 + ((vec3(_337.x, _337.y * (1.0 - smoothstep(0.004999999888241291046142578125, 0.0500000007450580596923828125, _348)), mix(mix(cells._m0[_316].foam, cells._m0[_320].foam, _323), mix(cells._m0[_327].foam, cells._m0[_331].foam, _323), _335) * (1.0 - smoothstep(0.001000000047497451305389404296875, 0.0040000001899898052215576171875, _348))) * _371) * 0.1500000059604644775390625);
+        }
+        imageStore(result, ivec2(uvec2(_99)), vec4(_153.x, max(_153.y, _288.x), max(_153.z, _288.y), max(_153.w, clamp(_288.z, 0.0, 1.0))));
         break;
     } while(false);
 }

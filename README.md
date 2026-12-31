@@ -38,6 +38,7 @@ Windows 10/11, from the repo folder in File Explorer:
 | `examples/grass/` | A field of grass with a path, a meadow and a fence, and sliders for how tall, dense, curved and dry it is, the wind and the time of day |
 | `examples/yard/` | A scene made of objects in the editor, with a few components of its own: crates drop onto a turntable, and pads light lamps |
 | `examples/beach/` | [Sand](#sand-that-moves) to walk through, rocks to pick up and drop in it, and a [sea](#water) whose waves run up it |
+| `examples/river/` | A pond on top of a cliff, whose [river](#rivers) runs round it and falls into another pond |
 | `packages/` | Things that any project can add in the editor. See [Packages](#packages). |
 | `libs/cyclone/` | Cyclone physics (Millington, *Game Physics Engine Development*) |
 | `libs/cyclone2d/` | The same engine in 2D: particles, rigid bodies with circle, box and convex polygon shapes, joints, friction, and sleeping. Include `<cyclone2d/cyclone2d.h>`. |
@@ -1496,7 +1497,7 @@ music.intensity = 0.8f;
 The **World Painter** is for making the ground of a 3D level, what grows on it, its sky, and blocks to try things out with. Choose something in it and drag in the Scene window. A ring shows how large the brush is, which Ctrl and the wheel or `[` and `]` change, and holding Shift does the opposite, such as digging in place of raising. Each stroke is one step for Ctrl+Z, and Escape goes back to choosing things.
 
 - **Shape:** ground begins **Flat**, or as **Hills**, a **Valley**, an **Island**, **Mountains** or a **Beach**, from 50 to 500 metres wide. Then raise it, dig, smooth, flatten, roughen it, or drag a ramp from one place to another. It can be walked on at once.
-- **Surfaces:** grass, soil, rock, sand and snow blend into each other, and grass thins out where anything else is painted. **Paint Steep Places With Rock** does all cliffs at once. Their colours are in the Inspector, with the ground chosen. **Sand can be dug and pushed** makes [sand that moves](#sand-that-moves).
+- **Surfaces:** grass, soil, rock, sand and snow blend into each other, and grass thins out where anything else is painted. **Paint Steep Places With Rock** does all cliffs at once. Their colours are in the Inspector, with the ground chosen. **Sand can be dug and pushed** makes [sand that moves](#sand-that-moves). **Soaking** is for how fast water [goes into the ground](#where-water-comes-from-and-goes) in one place, such as to seal a pond or to have a crack swallow a stream.
 - **Plants:** grass of any length, pines, trees, bushes, flowers and reeds, which bend in the wind, and stones. They stand on the ground and move along when it's shaped again. **Yours...** plants anything from the Library, such as trees you made, coins or crates.
 - **Sky:** choose a weather, then add clouds to some of the sky or clear it up there. What's painted stays where it is, while the wind changes the clouds in it. The time of day is that of the Sun, which can be turned.
 - **Blocks:** drag a floor plan for a box, a ramp, stairs, a wall or a pillar, to find out whether a level is fun before anything is drawn for it. They fit together by half a metre unless **Snap** is changed, reach down to the ground under them, and are solid. Each is an object of its own. **Show a person for size** stands somebody by the mouse.
@@ -1508,7 +1509,7 @@ Ground can have up to 512 places across to shape, which its **Detail** sets. It'
 
 In code, `Ground` knows its `getHeight(place)` and `getSurface(place)`, such as for the sound of a footstep, and `edit(area)` changes it as the game is played, such as for a crater. Rewinding puts it back.
 
-`.\engine ground new --start hills --size 200` makes ground. `ground raise 10,10 --size 20 --by 3`, `ground ramp 0,0 --to 20,5`, `ground paint soil 0,0 --to 30,10` and `ground grass 5,5 --length 60` change it, `ground loose` has its sand move, `plants add pines 20,20 --size 30` plants, `sky weather cloudy` sets the weather, `block add stairs 0,0 --to 2,6` puts up a block, and `player add` adds somebody. `ground read` says what there is, and `water read 4,-5` how deep the water is there.
+`.\engine ground new --start hills --size 200` makes ground. `ground raise 10,10 --size 20 --by 3`, `ground ramp 0,0 --to 20,5`, `ground paint soil 0,0 --to 30,10` and `ground grass 5,5 --length 60` change it, `ground soak 5,5 --size 8 --speed 0` seals it, `ground loose` has its sand move, `plants add pines 20,20 --size 30` plants, `sky weather cloudy` sets the weather, `block add stairs 0,0 --to 2,6` puts up a block, and `player add` adds somebody. `ground read` says what there is, and `water read 4,-5` how deep the water is there.
 
 ### Paths and roads
 
@@ -1541,11 +1542,12 @@ An object with a **Water** component is a sea or a pond that flows over the grou
 
 - **Size** is how far it flows, 48 metres from one side to the other unless changed. A sea is drawn on past that, out to the horizon. **Detail** is how far apart the places it's worked out at are, 6 cm to begin with.
 - **Wave Height** and **Wave Period** are for the usual waves. Now and then a far larger one comes in, as **Big Wave Height** and **Big Wave Every** say, or whenever something tells the water to `sendWave`. `pour` puts a bucket of it anywhere. `splash` makes one as if something had hit it there. All three work with a [link](#links) or in code.
-- Without **Sea**, its sides are walls, for ponds and pools. **Soaks In** has dry ground drink it, and holes dug lower than a sea fill from beneath.
+- Without **Sea** it's a pond. It fills the hollow its object is in, up to the object's height or to the hollow's lowest edge, and from there on it holds as much as [runs in and out](#where-water-comes-from-and-goes). Holes dug lower than a sea fill from beneath.
 - [Sand that moves](#sand-that-moves) gets dark and shines where water was, slides until it's far flatter while it's under water, and is carried along where it was dug up or pushed. None of it is lost on the way.
 - What's under it is seen bent, and dimmer and bluer the deeper it is, as **Color** and **Clearness** say. The sky, and whatever stands around it, is mirrored on top, and light plays over the bottom in bright lines. **Ripples** is how steep the small waves that do all that are.
 - **Wind** roughens it, when the scene has a [Wind](#objects): it's like glass in a calm, gusts darken it as they pass, and the small waves go the way it blows. From a fresh breeze on, about 8 metres a second, tops of waves turn white here and there on a sea, and a gale draws their foam out into long lines. How high the large waves are stays up to you, as they often come from far away.
 - It foams where waves break and where it runs round something, and the foam goes along with the water, comes apart into threads and single bubbles, and is left on the sand for a moment. Breaking waves throw up drops, and so does every Body or Character that hits the water fast enough: a boulder that falls in sends up a ring of them. **Foam** is how readily all of it happens, or 0 for never.
+- Ground and grass get darker where it was, and rock and soil shine, until they dry.
 - What was in it stays dark and shiny up to where the water reached, also when it's lifted out and turned, and dries within a minute. Shapes and models do so by themselves. A component of your own can do something else then, such as put a torch out: `onSoak` tells it how high the water is.
 - **Things in it** float when they're lighter than water and sink when they aren't, going by the mass and size of their **Body**: a crate lies half under, a beach ball on top, and a boulder on the bottom. They bob, right themselves, drift along and are carried by waves. Turn **Floats** off for a Body that water should leave alone. Whatever moves pushes water aside, so a stone that falls in makes rings and someone who walks leaves a wake.
 - **People** with a **Character** wade more slowly the deeper it gets, and swim where they can't stand, with their head out. Turn **Swims** off for those who walk along the bottom. A **Walker** has them do a move called `wade` or `swim` then, and without one they walk or run.
@@ -1555,8 +1557,40 @@ An object with a **Water** component is a sea or a pond that flows over the grou
 - **It's heard:** surf where it foams, louder the more of it breaks and from where it does, the sea far out, which rises with each wave and with the wind, splashes that are larger and lower for larger things, and steps and strokes of whoever is in it. All of that is made up as it happens, so there are no files to add. **Loudness** is how loud it is, or 0 for none. Under water everything sounds dull and quiet, with a low hum.
 - In code, `getDepth`, `getSurface`, `getFlow` and `getFoam` say how deep it is at a place, how high its surface is, where it goes and how much of it is foam. They're a few frames late, or up to 45 thousandths of a second when the processor works it out.
 - Rewinding puts it back, to one of the moments it keeps every half second: the last 20 seconds or so at the size it begins with, and fewer when it's larger. Drops in the air aren't kept.
-- It runs everywhere. [Compute shaders](#compute-shaders) work it out in cells as small as **Detail** says at high quality, and twice as wide at medium. At low quality, on phones and Quest headsets, and in browsers, the processor does it in cells of about 30 cm: waves still run up the beach, fill holes, carry things and wet the sand, but fewer small shapes show and no drops fly. It takes an ordinary laptop's processor about 2 ms a frame. On a phone or headset that hasn't been measured. `Quality::water` picks one in code. In the editor it's a flat sheet while nothing plays. At high quality it takes the graphics card of a laptop with an RTX 3060 a bit over 4 ms a frame and the processor about 1.5 ms. While a big wave carries sand, all of the game's work there goes from about 6 ms a frame to as much as 16.
+- It runs everywhere. [Compute shaders](#compute-shaders) work it out in cells as small as **Detail** says at high quality, and twice as wide at medium. At low quality, on phones and Quest headsets, and in browsers, the processor does it in cells of about 30 cm: waves still run up the beach, fill holes, carry things and wet the sand, but fewer small shapes show and no drops fly. It takes an ordinary laptop's processor about 2 to 3 ms a frame for each water. On a phone or headset that hasn't been measured. `Quality::water` picks one in code. In the editor it's a flat sheet while nothing plays. At high quality it takes the graphics card of a laptop with an RTX 3060 a bit over 4 ms a frame and the processor about 1.5 ms. While a big wave carries sand, all of the game's work there goes from about 6 ms a frame to as much as 16.
 - Where the processor works it out, and with both of a headset's eyes drawn at once, it's only see-through: nothing is bent, and only the sky's colours are in it. It still foams wherever it moves. From below there's haze and a plain window to the sky then, with no line across the lens.
+
+### Where water comes from and goes
+
+Water isn't made or lost by itself. It comes in from springs, rivers and other waters, and goes out over an edge, into the ground or down a drain. Every bit of that can be changed.
+
+- **Stays Full** holds a pond at its height, whatever runs in or out, in every place within its square that's lower than that. A sea always does. Without it a pond rises when a river runs into it, spills over its lowest edge, and can run dry. New ponds are made without it, and those in scenes from before this was there have it on, so they stay as they were.
+- **Starts Full** is how full a pond is to begin with, from 0 for an empty hollow to 1.
+- A **Spring** on an object pours in as many cubic metres a second as **Flow** says, wherever that object is, or takes them away with **Drains**. A [link](#links) can `open`, `close` or `turn` it, such as for a lever that empties a pool. It needs a **Water** around it: put one over a dry hollow with **Starts Full** at 0 and the spring fills it.
+- **What the ground drinks** depends on what it's painted with: nothing for rock, slowly for soil and grass, and fast for sand. So a stream that finds its way into a hollow of rock makes a pool, and in one of soil it's gone again soon after the stream stops. **Soaks**, on the Ground, has how many centimetres a minute that is for each surface. Dry ground drinks twice as fast as wet ground.
+- Ground that's under water from the start is full already, so a pond on soil stays.
+- **Soaking**, among the World Painter's surfaces, changes it for one place: **Sealed** lets nothing in, and **Swallows** takes all of it. Blue dots show where it's sealed, and orange ones where it drinks.
+- **Fast Soaks Less** is how much less of it goes into the ground where it runs fast: 0 for no less, and 1 for hardly any. The Soaking brush can set that for one place as well. **Soaks In** off has the ground drink none of that water.
+- **From one to the next:** what runs over a pond's edge into another's square is that one's from there on. A square is as wide as **Size** says, so make it wide enough to reach the next water. What runs out of it where there's no other is gone.
+- There's one height of water at each place, so none runs through tunnels or caves under other water.
+
+### Rivers
+
+A **Water** on the same object as a **Path** is a river. It comes out of the ground at the path's first point, runs down along the curve and into whatever other water it comes to: a pond, the sea or another river.
+
+- On the World Painter's **Paths** page choose **Brook** or **River** and click where it should go, from the top down. It's drawn and changed as any path is, and shows how it will run right away. **Stream Bed** is the same without water. Picking another kind for one that's there turns it into that.
+- **Flow** is how much water comes down it, in cubic metres a second: 0.1 is a brook, 1 a stream and 10 a small river. It's deeper with more, quick and shallow where it's steep, and slow where it's flat. With more than fits between its banks it runs over them.
+- **Falls**, on its Path, has the bed only ever go down. The bed cuts through rises on its way, so have it go around hills unless you want a gorge.
+- To have it run into other water, let its last point be well inside that, where the ground is lower than the water. It then ends as high as that water is, waves of a sea run up into it, and its current goes on for a little way. Without any it's gone at its last point.
+- A pond rises with what runs in, unless it **Stays Full**. A river that another one runs into gets more as well.
+- One that begins in a hollow makes a pond of it: the hollow fills up to its lowest edge, and the river runs out from there. Put the path's first point anywhere in it.
+- Where its path goes over a cliff, land that drops by 1.5 metres or more within about one, it falls. The water leaves the edge as fast as it runs there, comes apart into strands on its way down, and stirs, foams and splashes in whatever water it lands in, louder the more comes down and the higher it falls from. Its banks have to be higher than the water at the edge, or some runs down beside it. The river ends there, so give a stream further down a path of its own.
+- All that's said about water goes for it as well: things float down it, people wade against it, it foams and is heard where it's quick, and wets its banks. How far it flows and how high it is come from the path, so **Size** and where its object is don't matter.
+- It's worked out in one square around the whole curve, with 1024 places each way at most. For a long river it's better to have two, each running into the next, than one across the whole map.
+
+`.\engine path add "-40,0 -10,6 20,2" --kind river` makes one, and `object set River Water.flow 6` has more come down. `water read 4,-5` tells of the water that's there, if there are several.
+
+A scene can have as many waters as you like. Up to four of them play light on what's under them.
 
 ### Trying things out on a stage
 

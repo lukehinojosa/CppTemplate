@@ -127,6 +127,7 @@ namespace editor
             objects::Id object{};
             objects::Id component{};
             std::optional<core::Data> values{};
+            std::string type{}; // Or as the others
         };
         // Does all of those to components of a kind, as one change. While something is being dragged that's one too, as with
         // set().

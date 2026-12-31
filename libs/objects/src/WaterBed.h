@@ -10,6 +10,8 @@
 namespace objects
 {
     class Ground;
+    class Water;
+    class WaterRiver;
     class World;
 
     // What a Water lies on: the ground, with its loose sand, and whatever solid stands in it. Only what changed is sent.
@@ -17,12 +19,14 @@ namespace objects
     {
     public:
         // All of it, for starting. The water's middle is in the world, and without any ground it's so deep everywhere.
-        std::vector<float> make(const World& world, const engine::WaterSettings& settings, engine::Vector3 middle, float depth);
+        std::vector<float> make(const Water& water, const engine::WaterSettings& settings, engine::Vector3 middle);
         // Once a frame before the water moves on
-        void follow(const World& world, engine::WaterSurface& water, float seconds);
+        void follow(const Water& water, engine::WaterSurface& surface, float seconds);
         // Has everything looked at again
         void forget();
         void clear();
+        // Whether the ground or a river that runs into it is another than when it was made
+        [[nodiscard]] bool isOther(const Water& water) const;
         // The one that's under its middle, or null
         const Ground* getGround() const { return mpGround; }
 
@@ -54,6 +58,8 @@ namespace objects
         static float findBlocked(float gap);
         // How high the ground is at a place in the world, from the water's level and without what stands on it
         float measureGround(engine::Vector2 place) const;
+        // How high a cell is by now, from there too, with what stands on it
+        float getHeight(int x, int z) const { return mLow[(std::size_t)z * (std::size_t)mAcross + (std::size_t)x]; }
         // The middle of a cell, in the world
         engine::Vector2 findPlace(int x, int z) const;
 
@@ -63,7 +69,11 @@ namespace objects
             engine::GroundPoint place{};
             int version = 0;
         };
-        void lookAtGround(const World& world);
+        void lookAtGround(const Water& water);
+        // The river it is, and those that run into it
+        void lookAtRivers(const Water& water);
+        static std::vector<int> listVersions(const Water& water);
+        void keepRiversApart(engine::GroundPoint block, engine::WaterSurface::Block& heights) const;
         void noteSand();
         void noteStanding(const World& world, const engine::WaterSurface* pWater, float seconds);
         void place(Standing& standing) const;
@@ -85,11 +95,15 @@ namespace objects
         engine::Vector3 mGroundPlace{};
         int mGroundVersion = -1;
         int mSandVersion = -1;
+        const WaterRiver* mpRiver = nullptr; // Looked for again each time, as those are
+        std::vector<const WaterRiver*> mInflows;
+        std::vector<int> mRiverVersions;
         std::vector<Tile> mTiles;
         std::vector<Standing> mStanding;
         std::vector<std::uint8_t> mOld; // A flag for each block
         std::size_t mNext = 0; // Where to go on, so that none waits for ever
         std::vector<engine::GroundPoint> mTurn; // Those that are sent now
         std::vector<engine::WaterSurface::Block> mHeights;
+        std::vector<float> mLow; // Of each cell
     };
 }

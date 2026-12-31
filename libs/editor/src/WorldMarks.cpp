@@ -152,6 +152,31 @@ namespace editor
             }
         }
 
+        // Where it's been said how water soaks in, around what's pointed at
+        void drawSoaked(Overlay& overlay, const Ground& ground, Vector3 middle)
+        {
+            constexpr int REACH = 48; // Marks each way
+            constexpr float WIDEST = 40.0f; // Metres that they reach
+            const engine::Vector2 from = ground.toSquares(middle);
+            const int apart = std::max((int)std::floor(WIDEST / ground.detail / (float)REACH), 1);
+            const engine::PaintedGround& painted = ground.getPainted();
+            CORE_ASSERT(ground.detail > 0.0f);
+            for (int i = 0; i < (2 * REACH + 1) * (2 * REACH + 1); i++)
+            {
+                const engine::GroundPoint cell = { i % (2 * REACH + 1) - REACH, i / (2 * REACH + 1) - REACH };
+                const engine::GroundPoint point = { ((int)std::lround(from.x) / apart + cell.x) * apart, ((int)std::lround(from.y) / apart + cell.z) * apart };
+                const engine::PaintedGround::Soaking soaking = painted.getArea().has(point) ? painted.getSoaking(point) : engine::PaintedGround::Soaking{};
+                if (soaking == engine::PaintedGround::Soaking{})
+                {
+                    continue;
+                }
+                const float share = std::clamp(std::sqrt(soaking.speed.value_or(0.0f) / 100.0f), 0.0f, 1.0f);
+                const ImU32 drinks = IM_COL32(255, (int)std::lround(std::lerp(215.0f, 120.0f, share)), (int)std::lround(std::lerp(130.0f, 40.0f, share)), 220);
+                const ImU32 color = !soaking.speed.has_value() ? IM_COL32(200, 160, 255, 220) : *soaking.speed > 0.0f ? drinks : IM_COL32(90, 170, 255, 220);
+                overlay.square(ground.findPlace(point) + Vector3{ 0.0f, 0.05f, 0.0f }, 4.0f, color);
+            }
+        }
+
         [[nodiscard]] bool needsGround(const WorldPainter& painter)
         {
             const WorldPainter::Brush& brush = painter.brush;
@@ -221,6 +246,8 @@ namespace editor
         else
         {
             const std::vector<const Ground*> grounds = Ground::listAll(*edits.getWorld());
+            const Ground* pUnder = brush.page == Page::SURFACES && brush.paintsSoaking ? WorldPainter::findGround(edits) : nullptr;
+            pUnder != nullptr ? drawSoaked(overlay, *pUnder, at) : void();
             drawRing(overlay, grounds, at, radius, color, 2.5f);
             brush.page == Page::SHAPE && brush.soft < 0.95f ? drawRing(overlay, grounds, at, radius * (1.0f - brush.soft), INSIDE, 1.5f) : void();
         }
@@ -244,7 +271,7 @@ namespace editor
             constexpr std::array<const char*, 6> DOES = { "Hold: raise the ground    Shift: dig", "Hold: dig    Shift: raise the ground", "Drag: smooth it out", "Drag: make it as high as where you began", "Drag from where it begins to where it ends", "Hold: make it bumpy" };
             return std::string(DOES[(std::size_t)brush.shaping]) + REST;
         }
-        case Page::SURFACES: return std::string("Drag: paint    Shift: back to grass") + REST;
+        case Page::SURFACES: return std::string(brush.paintsSoaking ? "Drag: change how water soaks in    Shift: up to the surface again" : "Drag: paint    Shift: back to grass") + REST;
         case Page::PLANTS:
             if (brush.planting == WorldPainter::Planting::YOURS && brush.yours.empty())
             {

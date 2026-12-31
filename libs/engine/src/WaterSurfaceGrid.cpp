@@ -17,21 +17,25 @@ namespace engine
         WaterGrid::Rules makeRules(const WaterSurface& water, std::span<const Vector4, WaterSurface::WAVES> waves, const Vector4& bigWave, float seconds)
         {
             const WaterSettings& settings = water.getSettings();
-            WaterGrid::Rules rules = { .across = water.getAcross(), .cell = water.getCell(), .mostSpeed = water.getMostSpeed(), .mostDepth = water.getMostDepth(), .way = settings.way, .isSea = settings.isSea, .seconds = seconds };
+            WaterGrid::Rules rules = { .across = water.getAcross(), .cell = water.getCell(), .mostSpeed = water.getMostSpeed(), .mostDepth = water.getMostDepth(), .way = settings.way, .isSea = settings.isSea, .seeps = settings.isSea || settings.keepsLevel, .seconds = seconds };
             std::copy(waves.begin(), waves.end(), rules.waves.begin());
             rules.bigWave = bigWave;
+            const WaterSurface::Mouth& mouth = water.getMouth();
+            rules.mouth = { mouth.place.x, mouth.place.y, mouth.radius, mouth.level };
+            rules.mouthSpeed = mouth.way * mouth.speed;
+            rules.mouthWay = mouth.half > 0.0f ? mouth.way : Vector2{};
             CORE_ASSERT(rules.across > 0);
             return rules;
         }
     }
 
-    void WaterSurface::startGrid(std::span<const float> ground)
+    void WaterSurface::startGrid(std::span<const float> ground, std::span<const Cell> cells, std::span<const Soil> soil)
     {
         mpGrid = std::make_unique<WaterGrid>();
-        mpGrid->start(makeRules(*this, mWaves, mBigWave, mStep), ground);
+        mpGrid->start(makeRules(*this, mWaves, mBigWave, mStep), ground, soil);
         mpTold = std::make_shared<std::vector<std::uint32_t>>(countCells() * 2);
         mpGrid->tell(*mpTold);
-        hear();
+        cells.empty() ? hear() : tellStart(ground, cells);
         CORE_ASSERT(isStarted());
     }
 
@@ -43,8 +47,14 @@ namespace engine
         {
             mpGrid->setGround({ mNewCorners[i] % mAcross / BLOCK, mNewCorners[i] / mAcross / BLOCK }, mNewBlocks[i]);
         }
+        for (std::size_t i = 0; i < mNewSoil.size(); i++)
+        {
+            mpGrid->setSoil({ mNewSoilCorners[i] % mAcross / BLOCK, mNewSoilCorners[i] / mAcross / BLOCK }, mNewSoil[i]);
+        }
         mNewBlocks.clear();
         mNewCorners.clear();
+        mNewSoil.clear();
+        mNewSoilCorners.clear();
         mpGrid->stir(mStirs, makeRules(*this, mWaves, mBigWave, mStep));
         mStirs.clear();
         CORE_ASSERT(mStirs.empty());
@@ -52,15 +62,19 @@ namespace engine
 
     void WaterSurface::stepGrid(float seconds)
     {
-        CORE_ASSERT(seconds > 0.0f && seconds <= mStep * 1.001f);
-        std::array<Vector4, WaterNumbers::MOST_POURS> pours{};
+        CORE_ASSERT(seconds > 0.0f && seconds <= mStep * 1.06f);
+        const std::vector<Vector4> pours = listPours(seconds);
         std::array<Vector4, WaterNumbers::MOST_POURS> foams{};
-        CORE_ASSERT(mPours.size() <= pours.size() && mFoamed.size() <= foams.size());
-        std::transform(mPours.begin(), mPours.end(), pours.begin(), [](const Pour& pour) { return Vector4{ pour.place.x, pour.place.y, pour.radius, pour.depth }; });
+        CORE_ASSERT(mFoamed.size() <= foams.size());
         std::transform(mFoamed.begin(), mFoamed.end(), foams.begin(), [](const Foamed& foamed) { return Vector4{ foamed.place.x, foamed.place.y, foamed.radius, foamed.amount }; });
-        const WaterGrid::Changes changes = { .pours = std::span<const Vector4>(pours).first(mPours.size()), .foams = std::span<const Vector4>(foams).first(mFoamed.size()),
-                                             .drinks = mSettings.soaksIn ? WaterNumbers::DRINKS : 0.0f, .rises = mSettings.soaksIn && mSettings.isSea ? WaterNumbers::RISES : 0.0f,
-                                             .roughness = WaterNumbers::ROUGHNESS, .foaming = mSettings.foam };
+        std::array<Vector4, MOST_CURRENTS> currents{};
+        std::array<Vector4, MOST_CURRENTS> speeds{};
+        listCurrents(seconds, currents, speeds);
+        const float calmer = mMouth.radius > 0.0f ? std::min(0.0625f / mCell, 1.0f) : 1.0f; // Wide cells make steps of a river's bed, which it would foam over all the way
+        const WaterGrid::Changes changes = { .pours = pours, .foams = std::span<const Vector4>(foams).first(mFoamed.size()),
+                                             .currents = std::span<const Vector4>(currents).first(mCurrents.size()), .currentSpeeds = speeds,
+                                             .soaks = mSettings.soaksIn ? 1.0f : 0.0f, .evens = mEvens, .rises = mSettings.soaksIn && mSettings.isSea ? WaterNumbers::RISES : 0.0f,
+                                             .roughness = mSettings.roughness, .foaming = mSettings.foam * calmer };
         mpGrid->step(makeRules(*this, mWaves, mBigWave, seconds), changes);
         mPours.clear();
         mFoamed.clear();
@@ -72,14 +86,13 @@ namespace engine
         const CostPart part("Water", CostPart::Of::PROCESSOR);
         CORE_ASSERT(mpGrid != nullptr);
         changeGrid();
-        const float whole = std::min(seconds, STEP * (float)MOST_STEPS);
-        const int steps = (int)std::ceil(whole / mStep - 0.001f);
-        CORE_ASSERT(steps <= MOST_STEPS);
-        for (int i = 0; i < steps; i++)
+        const Pace pace = findPace(seconds);
+        const float whole = pace.step * (float)pace.steps;
+        for (int i = 0; i < pace.steps; i++)
         {
-            stepGrid(std::min(whole / (float)steps, mStep));
+            stepGrid(pace.step);
         }
-        if (steps <= 0)
+        if (pace.steps <= 0)
         {
             return;
         }

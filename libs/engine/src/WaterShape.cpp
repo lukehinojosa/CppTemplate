@@ -18,6 +18,7 @@ namespace engine
         constexpr float THIN = 0.0005f; // Metres that still count as water
         constexpr float DEEP = 0.03f; // From where on films no longer follow the ground
         constexpr float MOST_FLOW = 4.0f; // Metres a second
+        constexpr float LIFTS = 0.04f; // Metres over other water where it fades into that
         constexpr float FADES = 0.3f; // Of its width from the edges, where it begins to look as deep as the sea past them
         constexpr int FINE = 9; // Rings that begin as close together as cells
         constexpr float GROWS = 1.45f; // Each of those next to the one before
@@ -31,13 +32,13 @@ namespace engine
             return share * share * (3.0f - 2.0f * share);
         }
 
-        WaterShape::Corner makeCorner(Vector3 place, float depth, Vector2 slope, float foam, Vector2 flow, const Vector4& drift)
+        WaterShape::Corner makeCorner(Vector3 place, float depth, Vector2 slope, float foam, Vector2 flow, const Vector4& drift, float seen = 1.0f)
         {
             const auto toByte = [](float share) { return (unsigned char)std::lround(std::clamp(share, 0.0f, 1.0f) * 255.0f); };
             CORE_ASSERT(std::isfinite(place.y));
             const float length = std::sqrt(slope.x * slope.x + 1.0f + slope.y * slope.y);
             return { .place = place, .depth = depth, .normal = { -slope.x / length, 1.0f / length, -slope.y / length },
-                     .look = { toByte(1.0f - foam), toByte(flow.x / MOST_FLOW * 0.5f + 0.5f), toByte(flow.y / MOST_FLOW * 0.5f + 0.5f), 255 }, .drift = drift };
+                     .look = { toByte(1.0f - foam), toByte(flow.x / MOST_FLOW * 0.5f + 0.5f), toByte(flow.y / MOST_FLOW * 0.5f + 0.5f), toByte(seen) }, .drift = drift };
         }
 
         // How high the open sea is so far along its waves' way, and how steep, where corners are so far apart
@@ -139,8 +140,10 @@ namespace engine
             const Vector2 place = water.findPlace(x, z);
             const Vector4 drift = grid.getDrift(x, z);
             const float depth = std::lerp(here.y, std::max(here.y, deepest), past * past * past);
+            const float gone = water.findFaded(place);
+            const float covered = water.findCovered(place);
             mCorners[(std::size_t)z * (std::size_t)mAcross + (std::size_t)x] =
-                makeCorner({ place.x, here.x, place.y }, depth, findSlopes(x, z, cell), grid.getFoam(x, z), grid.getSpeed(x, z) * slows, { drift.x * slows, drift.y * slows, drift.z * slows, drift.w * slows });
+                makeCorner({ place.x, here.x + LIFTS * (gone * (1.0f - gone) - covered), place.y }, depth, findSlopes(x, z, cell), grid.getFoam(x, z), grid.getSpeed(x, z) * slows, { drift.x * slows, drift.y * slows, drift.z * slows, drift.w * slows }, (1.0f - gone) * (1.0f - covered));
         }
     }
 
@@ -228,7 +231,7 @@ namespace engine
             const bool isMet = std::min({ one.y, other.y, behind.y }) > 0.0f;
             const float open = isMet ? past : 1.0f;
             const float looksDeep = isMet ? std::max(near.y, deepest * std::clamp(near.y / 0.4f, 0.0f, 1.0f)) : deepest;
-            const float height = ring == 0 ? getOnSide(side, own, 0).x : std::lerp(near.x, sea.x, open);
+            const float height = ring == 0 ? getOnSide(side, own, 0).x : std::lerp(near.x, sea.x, open) - water.findUnder(place, apart);
             const Vector2 slopes = isAlongX ? Vector2{ slope, slopeOut } : Vector2{ slopeOut, slope };
             mFarCorners[(std::size_t)(side * RINGS + ring) * (std::size_t)mAcross + (std::size_t)i] =
                 makeCorner({ place.x, height, place.y }, std::lerp(looksDeep, deepest, std::clamp((wide - 1.0f) / 0.2f, 0.0f, 1.0f)), slopes * (1.0f - open) + way * (sea.y * open), 0.0f, {}, {});

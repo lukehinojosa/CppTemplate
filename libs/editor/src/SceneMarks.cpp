@@ -18,6 +18,7 @@
 #include <objects/Light.h>
 #include <objects/Shape.h>
 #include <objects/Sound.h>
+#include <objects/Spring.h>
 
 #include "WorldMarks.h"
 
@@ -367,14 +368,15 @@ namespace editor
             const bool isSound = pObject->get<objects::Sound>() != nullptr;
             const bool isEffect = pObject->get<objects::Effect>() != nullptr;
             const bool isBare = pObject->get<objects::ComputeShader>() != nullptr && pObject->get<objects::Shape>() == nullptr; // There's nothing else to click
-            const bool isAny = pLight != nullptr || isCamera || isSound || isEffect || isBare;
+            const objects::Spring* pSpring = pObject->get<objects::Spring>();
+            const bool isAny = pLight != nullptr || isCamera || isSound || isEffect || isBare || pSpring != nullptr;
             const std::optional<Vector2> spot = isAny ? sight.find(pObject->getWorldPosition()) : std::nullopt;
             if (!spot.has_value() || !contains(sight.getArea(), *spot))
             {
                 continue;
             }
             const bool isSun = pLight != nullptr && pLight->kind == objects::Light::Kind::SUN;
-            const char* pIcon = isCamera ? ICON_FA_VIDEO : isSun ? ICON_FA_SUN : pLight != nullptr ? ICON_FA_LIGHTBULB : isEffect ? ICON_FA_FIRE : isBare ? ICON_FA_WAND_MAGIC_SPARKLES : ICON_FA_VOLUME_HIGH;
+            const char* pIcon = isCamera ? ICON_FA_VIDEO : isSun ? ICON_FA_SUN : pLight != nullptr ? ICON_FA_LIGHTBULB : isEffect ? ICON_FA_FIRE : isBare ? ICON_FA_WAND_MAGIC_SPARKLES : pSpring != nullptr ? pSpring->drains ? ICON_FA_CIRCLE_DOWN : ICON_FA_FAUCET : ICON_FA_VOLUME_HIGH;
             const ImU32 color = pLight != nullptr && !isCamera ? brighten(pLight->color) : IM_COL32(230, 230, 236, 230);
             signs.push_back({ pObject, pIcon, *spot, sight.findDepth(pObject->getWorldPosition()), fade(color, pObject->isInUse() ? 1.0f : 0.35f) });
         }

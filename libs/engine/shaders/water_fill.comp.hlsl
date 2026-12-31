@@ -1,18 +1,25 @@
-// Moves water from each cell to those beside it, pours some in, and lets sand drink it
+// Moves water from each cell to those beside it, pours some in, and lets the ground drink it
 cbuffer Settings : register(b0, space2)
 {
 #include "water_values.hlsli"
-    float4 pours[8]; // Where from the middle, how wide, and how much deeper it gets there, all in metres
-    float4 foams[8]; // Where from the middle, how wide, and how much foam there is afterwards
+    float4 pours[16]; // Where from the middle, how wide, and how much deeper it gets there, all in metres
+    float4 foams[16]; // Where from the middle, how wide, and how much foam there is afterwards
     int pourCount;
-    float drinks; // Metres a second that dry sand takes, or 0 where none is
+    float soaks; // How much of what the ground would drink it does
+    float evens; // Metres a second that all of it below the level gets deeper
     float rises; // Metres a second that holes below the level fill from beneath
     int foamCount;
+    float4 currents[4]; // Where from the middle, how wide or 0 for none, and how much of its speed is taken on
+    float4 currentSpeeds[4];
 };
 #include "water.hlsli"
 
 StructuredBuffer<float2> wet : register(t2, space0); // How damp the ground is, and how much water still lies on it
+StructuredBuffer<float> soil : register(t3, space0); // As WaterSurface::Soil, two for each cell
 RWStructuredBuffer<WaterCell> next : register(u0, space1);
+
+static const float DRY_DRINKS = 2.0; // The same as in WaterNumbers.h
+static const float CALMS = 6.0;
 
 // How much of what would leave a cell can, as it can't give more than it has
 float findShare(int x, int z, float depth, float4 through)
@@ -33,14 +40,22 @@ float findShareOf(int x, int z)
     return isInside(x, z) ? findShare(x, z, readCell(x, z).depth, findFlows(x, z)) : 1.0;
 }
 
-float soak(float depth, float low, float damp)
+float soak(uint cellAt, WaterCell here)
 {
-    if (low < 0.0)
+    const float low = bed[cellAt];
+    const float drinks = soil[cellAt * 2u];
+    float depth = here.depth;
+    if (depth > 0.0 && drinks < 0.0)
     {
-        const float missing = -low - depth;
-        return missing > 0.0 ? depth + min(rises * seconds, missing) : depth;
+        depth *= exp(drinks * seconds); // It's another water's
     }
-    return max(depth - drinks * lerp(1.0, 0.05, damp) * seconds, 0.0);
+    else if (depth > 0.0)
+    {
+        const float calm = lerp(1.0, 1.0 / (1.0 + (here.u * here.u + here.w * here.w) * CALMS), soil[cellAt * 2u + 1u]);
+        depth = max(depth - (soaks * drinks * calm * lerp(DRY_DRINKS, 1.0, wet[cellAt].x) - (low < 0.0 ? evens : 0.0)) * seconds, 0.0);
+    }
+    const float missing = -low - depth;
+    return missing > 0.0 && low < 0.0 ? depth + min(rises * seconds, missing) : depth;
 }
 
 [numthreads(64, 1, 1)]
@@ -75,6 +90,21 @@ void main(uint3 id : SV_DispatchThreadID)
         const float2 off = (place - foams[j].xy) / foams[j].z;
         here.foam = here.depth > DRY ? max(here.foam, foams[j].w * saturate(1.3 - 1.3 * dot(off, off))) : here.foam;
     }
-    here.depth = drinks > 0.0 || rises > 0.0 ? soak(here.depth, bed[id.x], wet[id.x].x) : here.depth;
+    here.depth = soak(id.x, here);
+    here.foam = soil[id.x * 2] < 0.0 ? 0.0 : here.foam; // It would pile up where water goes over into another's
+    for (int k = 0; k < 4 && currents[k].z > 0.0; k++)
+    {
+        const float2 off = (place - currents[k].xy) / currents[k].z;
+        const float near = saturate(1.0 - dot(off, off));
+        const float2 taken = lerp(float2(here.u, here.w), currentSpeeds[k].xy, currents[k].w * near * near);
+        here.u = taken.x;
+        here.w = taken.y;
+    }
+    // Nothing pushes back where it's always as high, so it's told how fast it leaves and has no foam of its own
+    const float held = max(findMouth(place), findAhead(place));
+    here.depth = lerp(here.depth, max(mouth.w - bed[id.x], 0.0), held);
+    here.u = lerp(here.u, mouthWay.x * mouthSpeed, held);
+    here.w = lerp(here.w, mouthWay.y * mouthSpeed, held);
+    here.foam *= 1.0 - held;
     next[id.x] = here;
 }

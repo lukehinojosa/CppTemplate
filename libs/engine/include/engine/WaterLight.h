@@ -31,7 +31,8 @@ namespace engine
         const TextureHandle& getRipples() const { return mRipples.getHandle(); }
         // How long the small waves have gone on for, in seconds
         float getSeconds() const { return mSeconds; }
-        // The pictures, for water of this size around a place
+        [[nodiscard]] bool isFlowing() const { return mIsFlowing; }
+        // The pictures, for water of this size around a place, unless there are as many as it takes
         void addTo(WaterShade& shade, Vector3 middle, float size) const;
 
     private:

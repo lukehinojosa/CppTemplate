@@ -1,0 +1,27 @@
+// Made from water_tile.comp.hlsl by tools/build_shaders.py; edit that file instead. 526ee1c70411f172
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+uniform int wide;
+uniform int right;
+uniform int down;
+
+layout(binding = 0, rgba16f) uniform writeonly highp image2D result;
+uniform highp sampler2D from;
+
+void main()
+{
+    int _41 = int(gl_GlobalInvocationID.x);
+    bool _51;
+    if (_41 < wide)
+    {
+        _51 = int(gl_GlobalInvocationID.y) < wide;
+    }
+    else
+    {
+        _51 = false;
+    }
+    if (_51)
+    {
+        imageStore(result, ivec2(uvec2(ivec2(_41 + right, int(gl_GlobalInvocationID.y) + down))), textureLod(from, (vec2(gl_GlobalInvocationID.xy) + vec2(0.5)) / vec2(float(wide)), 0.0));
+    }
+}

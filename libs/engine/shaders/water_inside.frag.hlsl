@@ -17,24 +17,25 @@ static const float CLINGS = 0.02; // How far water climbs up the lens, next to h
 float findLevelExactly(float2 place)
 {
     const float size = insideAcross;
-    const float2 at = (place - waterLightPlace.xy) * waterLightPlace.z * size - 0.5;
+    const float4 span = waterLightPlaces[0];
+    const float2 at = (place - span.xy) * span.z * size - 0.5;
     const float2 low = floor(at);
     const float2 past = at - low;
-    if (waterLightPlace.z <= 0.0 || size < 2.0 || any(low < 0.0) || any(low + 1.0 >= size))
+    if (span.z <= 0.0 || size < 2.0 || any(low < 0.0) || any(low + 1.0 >= size))
     {
         return findLevel(place);
     }
-    const float4 first = waterLightMap.SampleLevel(waterLightMapSampler, (low + 0.5) / size, 0.0);
-    const float4 right = waterLightMap.SampleLevel(waterLightMapSampler, (low + float2(1.5, 0.5)) / size, 0.0);
-    const float4 down = waterLightMap.SampleLevel(waterLightMapSampler, (low + float2(0.5, 1.5)) / size, 0.0);
-    const float4 last = waterLightMap.SampleLevel(waterLightMapSampler, (low + 1.5) / size, 0.0);
+    const float4 first = readWaterLight(0, (low + 0.5) / size);
+    const float4 right = readWaterLight(0, (low + float2(1.5, 0.5)) / size);
+    const float4 down = readWaterLight(0, (low + float2(0.5, 1.5)) / size);
+    const float4 last = readWaterLight(0, (low + 1.5) / size);
     if (min(min(first.a, right.a), min(down.a, last.a)) < 0.5)
     {
         return -1e6;
     }
     const float near = first.g + (right.g - first.g) * past.x + (down.g - first.g) * past.y;
     const float far = last.g + (down.g - last.g) * (1.0 - past.x) + (right.g - last.g) * (1.0 - past.y);
-    return (past.x + past.y < 1.0 ? near : far) + waterLightPlace.w;
+    return (past.x + past.y < 1.0 ? near : far) + span.w;
 }
 
 float4 main(Input input) : SV_Target0

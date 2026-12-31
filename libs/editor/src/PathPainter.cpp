@@ -7,6 +7,7 @@
 #include <core/Assert.h>
 #include <engine/Tools.h>
 #include <objects/Ground.h>
+#include <objects/Water.h>
 #include <objects/World.h>
 
 namespace editor
@@ -264,7 +265,20 @@ namespace editor
         set("evens", kind.evens);
         set("depth", kind.depth);
         set("banks", kind.banks);
-        CORE_ASSERT(values.getCount() == 7);
+        values.set("falls", kind.flow > 0.0f);
+        CORE_ASSERT(values.getCount() == 8);
+        return values;
+    }
+
+    core::Data PathPainter::writeWater(const PathKind& kind)
+    {
+        const auto round = [](float value) { return std::round((double)value * 1000.0) / 1000.0; };
+        CORE_ASSERT(kind.flow > 0.0f && kind.width > 0.0f);
+        core::Data values = core::Data::makeGroup();
+        values.set("flow", round(kind.flow));
+        values.set("detail", round(std::clamp(kind.width / 40.0f, 0.0625f, 0.25f)));
+        values.set("color", std::string("#2c6058")); // Greener than the sea
+        values.set("clearness", 1.6);
         return values;
     }
 
@@ -273,7 +287,8 @@ namespace editor
         const auto isLike = [&path](const PathKind& like)
         {
             const std::array<float, 6> apart = { path.width - like.width, path.cover - like.cover, path.ragged - like.ragged, path.evens - like.evens, path.depth - like.depth, path.banks - like.banks };
-            return path.surface == like.surface && std::all_of(apart.begin(), apart.end(), [](float by) { return std::abs(by) < 0.002f; });
+            const bool isWet = path.falls && path.getObject().get<objects::Water>() != nullptr;
+            return path.surface == like.surface && isWet == (like.flow > 0.0f) && std::all_of(apart.begin(), apart.end(), [](float by) { return std::abs(by) < 0.002f; });
         };
         const auto it = std::find_if(PATH_KINDS.begin(), PATH_KINDS.end(), isLike);
         CORE_ASSERT(path.hasObject());
@@ -283,7 +298,16 @@ namespace editor
     Edits::Outcome PathPainter::setKind(Edits& edits, const Path& path, const PathKind& kind)
     {
         CORE_ASSERT(edits.getWorld() != nullptr);
-        return edits.changeParts(std::string("Make It a ") + kind.pLabel, Path::TYPE, { { .object = path.getObject().getId(), .component = path.getId(), .values = writeKind(kind) } });
+        const GameObject& object = path.getObject();
+        std::vector<Edits::Part> parts = { { .object = object.getId(), .component = path.getId(), .values = writeKind(kind) } };
+        const objects::Water* pWater = object.get<objects::Water>();
+        const bool isWet = kind.flow > 0.0f;
+        if (isWet || (pWater != nullptr && path.falls))
+        {
+            const objects::Id water = pWater != nullptr ? pWater->getId() : objects::Id{};
+            parts.push_back({ .object = object.getId(), .component = water, .values = isWet ? std::optional(writeWater(kind)) : std::nullopt, .type = objects::Water::TYPE });
+        }
+        return edits.changeParts(std::string("Make It a ") + kind.pLabel, Path::TYPE, parts);
     }
 
     Edits::Outcome PathPainter::add(Edits& edits, const PathKind& kind, const std::vector<Vector3>& places, const std::string& name, bool isLoop)
@@ -300,6 +324,7 @@ namespace editor
             Path& path = object.add<Path>();
             setValues(path, writeKind(kind));
             path.isLoop = isLoop;
+            kind.flow > 0.0f ? setValues(object.add<objects::Water>(), writeWater(kind)) : void();
             path.points.clear();
             std::for_each(places.begin(), places.end(), [&path](Vector3 place) { path.points.push_back(path.findPoint(place)); });
             CORE_ASSERT(path.points.size() == places.size());

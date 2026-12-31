@@ -114,6 +114,30 @@ TEST_CASE("surf is heard from where water breaks, louder the more and the faster
     CHECK(core::getNumFailedAsserts() == 0);
 }
 
+TEST_CASE("a waterfall is louder the more water comes down and the higher it falls from, and quieter far off")
+{
+    core::resetFailedAsserts();
+    const auto listen = [](Vector3 ears, float speed, float amount)
+    {
+        WaterNoise noise;
+        for (int i = 0; i < 200; i++)
+        {
+            noise.addFalling({ .at = { 5.0f, 0.0f, 0.0f }, .speed = speed, .amount = amount }, ears);
+            noise.finish({ .seconds = 1.0f / 60.0f }, 0.0f, { 0.0f, 0.0f, -1.0f });
+        }
+        return noise.getLoudness();
+    };
+    const float high = listen({}, 12.0f, 2.2f);
+    CAPTURE(high);
+    CHECK(high > 0.1f);
+    CHECK(high < 0.6f);
+    CHECK(listen({}, 4.0f, 2.2f) < high * 0.8f);
+    CHECK(listen({}, 12.0f, 0.1f) < high * 0.4f);
+    CHECK(listen({ -45.0f, 0.0f, 0.0f }, 12.0f, 2.2f) < high * 0.2f);
+    CHECK(listen({}, 0.0f, 0.0f) <= 0.0f);
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
 TEST_CASE("surf reaches the ears as loud as it is, from its side, and falls silent when it stops")
 {
     constexpr int RATE = 48000;

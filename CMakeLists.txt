@@ -145,6 +145,7 @@ add_subdirectory(examples/grass)
     add_subdirectory(examples/outdoors)
     add_subdirectory(examples/yard)
     add_subdirectory(examples/beach)
+    add_subdirectory(examples/river)
 endif()
 
 if(TEMPLATE_BUILD_TESTS)

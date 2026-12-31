@@ -51,7 +51,7 @@ namespace objects
         CORE_ASSERT(!mIsSurfing);
     }
 
-    void WaterSounds::update(const Water& water, float seconds)
+    void WaterSounds::update(const Water& water, float seconds, const engine::FallingNoise& falling)
     {
         engine::AudioManager* pAudio = water.getWorld().getServices().pAudio;
         CORE_ASSERT(seconds >= 0.0f);
@@ -66,7 +66,7 @@ namespace objects
             mSurf.start(pAudio->getField());
             mIsSurfing = true;
         }
-        mSurf.update(water.getFlowing(), { .ears = pAudio->getField().getEars(), .middle = water.getObject().getWorldPosition(), .seconds = seconds, .loudness = water.loudness, .wind = water.getWind() });
+        mSurf.update(water.getFlowing(), { .ears = pAudio->getField().getEars(), .middle = water.findMiddle(), .seconds = seconds, .loudness = water.loudness, .wind = water.getWind(), .falling = falling });
         CORE_ASSERT(mIsSurfing);
     }
 

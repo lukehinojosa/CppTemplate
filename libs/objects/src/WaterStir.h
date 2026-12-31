@@ -9,6 +9,7 @@
 namespace objects
 {
     class Water;
+    class WaterRiver;
 
     // What moves through water pushes it aside, and it closes again behind: so things that go in make rings, those that go along
     // leave a wake, and as much water is there afterwards

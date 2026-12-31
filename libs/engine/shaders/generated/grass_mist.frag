@@ -1,4 +1,4 @@
-// Made from grass_mist.frag.hlsl by tools/build_shaders.py; edit that file instead. e96d6e7dddbab3bd
+// Made from grass_mist.frag.hlsl by tools/build_shaders.py; edit that file instead. e49dc2168bd90a3a
 uniform vec4 colDiffuse;
 uniform vec4 surfaceNumbers;
 uniform vec4 surfaceGlow;
@@ -39,9 +39,9 @@ uniform vec4 capsuleTo[96];
 uniform vec4 capsuleBodies[16];
 uniform vec4 capsuleParts[16];
 uniform int capsuleCount;
-uniform vec4 waterLightPlace;
-uniform vec3 waterTakes;
-uniform float waterPattern;
+uniform vec4 waterLightPlaces[4];
+uniform vec4 waterTiles[4];
+uniform vec4 waterTakes[4];
 uniform vec3 patchCentre;
 uniform float patchCell;
 uniform vec4 mistAcross;

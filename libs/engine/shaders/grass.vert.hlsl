@@ -27,10 +27,12 @@ cbuffer Uniforms : register(b0, space1)
     float4 grassAir[GRASS_AIRS]; // The wind along the ground, and how dry it is there
     float4 grassShade[GRASS_AIRS]; // What the ground has its own color multiplied by there, which the grass takes on too
     float4 grassBare[4]; // For each row of small cells across the patch, which of them none grows in, as the bits of a number
+    float4 grassWet[7]; // At the same corners, how wet it is
     float4 grassSink[7]; // At each corner of the patch's squares, how far the floor goes down, so it's under bare ground beside it
 };
 
 #include "chance.hlsli"
+#include "wet_blades.hlsli"
 
 #define BARE_CELLS 4.0 // In a metre, the same as in Grass.h
 #define BARE_EDGE 0.3 // Metres that the edges of bare places wander by, so their cells don't show
@@ -176,6 +178,24 @@ float3 getFieldColor(Ground ground, float3 clump)
     return lerp(green, grassDry.rgb * 0.88, ground.dryness) * getOpenness(ground.grown, 0.6);
 }
 
+#define WET_SINKS 0.08 // Metres
+
+float readWet(int corner)
+{
+    return pickOne(grassWet[corner / 4], corner % 4);
+}
+
+// How much of its light the grass keeps where it's wet. Each blade dries a little sooner or later than those beside it.
+float3 findWetLook(float2 place, float chance)
+{
+    const float2 square = clamp(place, 0.0, GRASS_SQUARES - 1e-3);
+    const int2 low = (int2)square;
+    const float2 within = square - low;
+    const int first = low.y * (GRASS_SQUARES + 1) + low.x;
+    const float wet = lerp(lerp(readWet(first), readWet(first + 1), within.x), lerp(readWet(first + GRASS_SQUARES + 1), readWet(first + GRASS_SQUARES + 2), within.x), within.y);
+    return lerp(1.0, WET_BLADES_SHOWN, smoothstep(0.05, 0.75, wet * (0.7 + 0.6 * chance)));
+}
+
 float3 readShade(float2 place)
 {
     const float2 at = clamp(place * 0.5, 0.0, 2.0 - 1e-3);
@@ -201,7 +221,7 @@ LitVertex makeFloor(float2 place)
     // Under the ground where none grows, so that bare ground beside it shows
     position.y += getLift(away) * lerp(-2.0, 1.0, saturate(grassShape.x * ground.grown / 0.02));
     const int corner = (int)(place.y + 0.5) * (GRASS_SQUARES + 1) + (int)(place.x + 0.5);
-    position.y -= pickOne(grassSink[corner / 4], corner % 4);
+    position.y -= pickOne(grassSink[corner / 4], corner % 4) + WET_SINKS * smoothstep(0.7, 1.0, readWet(corner)); // Water lies over it, however shallow
     const float2 thinning = getThinning(away, ground.grown);
     const float covered = saturate(thinning.x * thinning.y) * grassFar.z;
     const float2 at = mul(float4(position, 1.0), matModel).xz;
@@ -209,7 +229,7 @@ LitVertex makeFloor(float2 place)
     const float plain = smoothstep(PLAIN_FROM, 1.0, away / grassReach.y);
     const float3 clump = lerp(getSmoothChances(at / CLUMP), 0.5, plain);
     const float3 field = getFieldColor(ground, clump) * getFieldShade((grassEye.y - position.y) / away, plain);
-    const float3 color = lerp(field, grassRoot.rgb * getOpenness(ground.grown, 0.0), covered) * readShade(place);
+    const float3 color = lerp(field, grassRoot.rgb * getOpenness(ground.grown, 0.0), covered) * readShade(place) * findWetLook(place, 0.5);
     LitVertex output = finish(position, ground.normal, color, at / GROUND_TILE);
     output.color.a = 1.0 - plain; // How much of its picture shows
     return output;
@@ -312,7 +332,7 @@ LitVertex makeUpright(Input input)
     float3 normal = float3(ahead, 0.0, -across);
     normal = dot(normal, toEye) < 0.0 ? -normal : normal;
     // Further off, duller by as much as the flat grass is, so single tufts don't stand out
-    const float3 shade = grassReach.w * (0.9 + 0.2 * frac(chance * 11.9)) * lerp(float3(0.95, 0.9, 0.97), float3(0.86, 0.78, 0.94), smoothstep(2.0, 8.0, aside));
+    const float3 shade = grassReach.w * findWetLook(place, chance) * (0.9 + 0.2 * frac(chance * 11.9)) * lerp(float3(0.95, 0.9, 0.97), float3(0.86, 0.78, 0.94), smoothstep(2.0, 8.0, aside));
     const float side = frac(chance * 17.3) > 0.5 ? input.corner.x : -input.corner.x;
     const float2 texturePlace = float2((floor(chance * UPRIGHT_KINDS) + 0.5 + 0.5 * side) / UPRIGHT_KINDS, 1.0 - along);
     LitVertex output = finish(position, normalize(lerp(normal, ground.normal, 0.95)), shade, texturePlace);
@@ -382,7 +402,7 @@ LitVertex makeBlade(Input input)
         // The picture's blades differ from each other, so the card as a whole doesn't
         const float3 color = getBladeColor(input.corner.y, small, 0.0, chance, clump, ground);
         const float spread = sqrt(IN_CARD / max(kept, 1e-3));
-        return makeCard(input.corner, foot, tall, float2(grassShape.y * thinning.y, shown), spread, facing, lean, toEye, ground.normal, small, color * readShade(place), chance);
+        return makeCard(input.corner, foot, tall, float2(grassShape.y * thinning.y, shown), spread, facing, lean, toEye, ground.normal, small, color * readShade(place) * findWetLook(place, chance), chance);
     }
     const float3 tip = foot + float3(lean.x, up, lean.y);
     // The stem rises before it curves over, along a curve whose middle is pulled up
@@ -431,7 +451,7 @@ LitVertex makeBlade(Input input)
     // The last of them are the colour of the ground past them, so they don't stand out as they go
     const float plain = smoothstep(PLAIN_FROM, 1.0, away / grassReach.y);
     const float3 field = getFieldColor(ground, 0.5) * getFieldShade(look.y, plain);
-    return finish(position, normal, lerp(color, field, plain) * readShade(place), texturePlace);
+    return finish(position, normal, lerp(color, field, plain) * readShade(place) * findWetLook(place, chance), texturePlace);
 }
 
 LitVertex main(Input input)

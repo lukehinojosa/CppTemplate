@@ -32,13 +32,15 @@ namespace editor
             ROUGHEN, // The same, but for bumps that belong to the place
             FLATTEN, // To a height
             PAINT, // With a surface
-            GROW // Grass, to a length
+            GROW, // Grass, to a length
+            SOAK // How it takes water in
         };
 
         Kind kind = Kind::RAISE;
         float height = 0.0f;
         engine::GroundSurface surface = engine::GroundSurface::SOIL;
         int grass = 0; // Centimetres
+        engine::PaintedGround::Soaking soaking{};
     };
 
     // One go of a brush over ground, for as long as it's pressed. What it adds up to only depends on where it has been, so

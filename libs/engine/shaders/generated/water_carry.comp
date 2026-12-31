@@ -1,4 +1,4 @@
-// Made from water_carry.comp.hlsl by tools/build_shaders.py; edit that file instead. 4b6b8a2244daf83e
+// Made from water_carry.comp.hlsl by tools/build_shaders.py; edit that file instead. 299c75715fd482ec
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
 struct WaterCell
@@ -18,6 +18,11 @@ uniform int isSea;
 uniform float seconds;
 uniform vec4 waves[6];
 uniform vec4 bigWave;
+uniform vec4 mouth;
+uniform vec2 mouthWay;
+uniform float mouthHalf;
+uniform float mouthSpeed;
+uniform vec4 lip;
 
 layout(binding = 0, std430) readonly buffer cellsBlock
 {

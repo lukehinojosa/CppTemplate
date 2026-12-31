@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <span>
 #include <vector>
 
 #include "LooseSand.h"
@@ -19,9 +20,16 @@ namespace engine
         static constexpr int SIZE = 1024; // Pixels each way, one for each point of the sand
 
         // Before it's drawn, with a window. The eye is where it is from the ground's middle.
-        void follow(const LooseSand& sand, Vector3 eye);
+        void follow(const LooseSand& sand, Vector3 eye) { follow(&sand, sand.getCell(), eye); }
+        // The same of ground without any that's loose, for how wet it is, with pixels so far apart
+        void follow(float apart, Vector3 eye) { follow(nullptr, apart, eye); }
         // After that, how wet water leaves it that the processor works out, see WaterSurface::getGrid(). A few blocks at a time.
-        void soak(const LooseSand& sand, const WaterSurface& water, Vector2 waterMiddle);
+        struct Soaking
+        {
+            const WaterSurface* pWater = nullptr;
+            Vector2 middle{}; // From the ground's
+        };
+        void soak(const LooseSand* pSand, std::span<const Soaking> waters);
         void clear();
         // The rest of it is up to whoever draws the ground
         void addTo(PaintedSurfaces::Sand& sand) const;
@@ -45,10 +53,12 @@ namespace engine
         static std::size_t findBlock(GroundPoint tile);
         static constexpr int CHANGED = -1; // Under water that's still to be looked at
 
-        void begin(const LooseSand& sand);
-        [[nodiscard]] bool soakBlock(std::size_t which, const LooseSand& sand, const WaterSurface& water, Vector2 waterMiddle);
+        void follow(const LooseSand* pSand, float apart, Vector3 eye);
+        void begin();
+        [[nodiscard]] bool soakBlock(std::size_t which, const LooseSand* pSand, std::span<const Soaking> waters);
         // Another number when a block is wet in another way, or 0 while it's dry
         int lookAt(const WaterSurface& water, Vector2 corner) const;
+        // On top of what others leave
         void readAround(const WaterSurface& water, Vector2 corner);
         Vector3 findWet(std::size_t block, int x, int z) const;
         void send(std::size_t block, const LooseSand::Grains* pGrains);

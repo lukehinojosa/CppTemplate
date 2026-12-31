@@ -14,6 +14,7 @@ StructuredBuffer<WaterCell> cells : register(t1, space0);
 StructuredBuffer<float4> drift : register(t2, space0);
 RWStructuredBuffer<WaterCorner> corners : register(u0, space1);
 
+static const float LIFTS = 0.04; // Metres over other water where it fades into that, so that neither shows through the other
 static const float FADES = 0.3; // Of its width from the edges, where it begins to look as deep as the sea past them
 
 // Dry past the edges, so that slopes there are only from what's inside
@@ -56,5 +57,6 @@ void main(uint3 id : SV_DispatchThreadID)
     const float2 place = (float2(x, z) - 0.5 * (across - 1)) * cell;
     const WaterCell moving = cells[z * across + x];
     const float slows = 1.0 - past; // Out there none is known
-    corners[id.x] = makeCorner(float3(place.x, here.x, place.y), lerp(here.y, max(here.y, deepest), past * past * past), slopes, here.z, float2(moving.u, moving.w) * slows, drift[z * across + x] * slows);
+    const float gone = findFaded(place);
+    corners[id.x] = makeCorner(float3(place.x, here.x + LIFTS * gone * (1.0 - gone), place.y), lerp(here.y, max(here.y, deepest), past * past * past), slopes, here.z, float2(moving.u, moving.w) * slows, drift[z * across + x] * slows, 1.0 - gone);
 }

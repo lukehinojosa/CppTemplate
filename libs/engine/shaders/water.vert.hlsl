@@ -11,7 +11,7 @@ struct Input
     [[vk::location(0)]] float4 place : POSITION; // And how deep it is there
     [[vk::location(1)]] float4 drift : TEXCOORD0; // How far its water has come, since two moments
     [[vk::location(2)]] float3 normal : NORMAL;
-    [[vk::location(3)]] float4 look : COLOR0; // How little foam there is, then which way it flows
+    [[vk::location(3)]] float4 look : COLOR0; // How little foam there is, then which way it flows, and how much of it is seen
 };
 
 struct Output

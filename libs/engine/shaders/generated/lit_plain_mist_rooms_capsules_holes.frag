@@ -1,4 +1,4 @@
-// Made from lit_plain_mist_rooms_capsules_holes.frag.hlsl by tools/build_shaders.py; edit that file instead. f8039d60514d9238
+// Made from lit_plain_mist_rooms_capsules_holes.frag.hlsl by tools/build_shaders.py; edit that file instead. dcd050baaeed7949
 vec3 _238;
 
 uniform vec4 colDiffuse;

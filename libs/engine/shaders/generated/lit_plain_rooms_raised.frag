@@ -1,4 +1,4 @@
-// Made from lit_plain_rooms_raised.frag.hlsl by tools/build_shaders.py; edit that file instead. 7c2cdc1fa8d9b9c8
+// Made from lit_plain_rooms_raised.frag.hlsl by tools/build_shaders.py; edit that file instead. abe780664d647e8f
 #if defined(GL_EXT_control_flow_attributes)
 #extension GL_EXT_control_flow_attributes : require
 #define SPIRV_CROSS_FLATTEN [[flatten]]

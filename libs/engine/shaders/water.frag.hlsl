@@ -30,7 +30,7 @@ struct Input
 {
     float4 place : TEXCOORD0;
     float3 normal : TEXCOORD1;
-    float4 look : TEXCOORD2; // How little foam there is, then which way it flows
+    float4 look : TEXCOORD2; // How little foam there is, then which way it flows, and how much of it is seen
     float4 drift : TEXCOORD3;
 };
 
@@ -78,6 +78,7 @@ float4 main(Input input) : SV_Target0
     clip(input.place.w - 0.0001);
     if (isOnlyNearness != 0)
     {
+        clip(input.look.w - 0.98); // What it fades over is still to be seen
         return 0.0;
     }
     const float3 toEye = normalize(viewPos - input.place.xyz);
@@ -119,5 +120,5 @@ float4 main(Input input) : SV_Target0
     solid = isBelow ? lerp(below.a, 1.0, foam.cover) : solid;
     light = addAir(light * exposure, viewPos, input.place.xyz);
     light = addFog(isUnbounded != 0 ? light : fitBrightness(light), viewPos, input.place.xyz);
-    return float4(toScreen(light), solid * edge);
+    return float4(toScreen(light), solid * edge * input.look.w);
 }

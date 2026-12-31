@@ -39,6 +39,7 @@ namespace engine
             float ripples = 1.0f; // How steep the small waves are, from 0 for none
             float whitens = 0.0f; // How readily their tops turn white in Lighting::pWind, from 0 for never
             WaterEye eye{}; // Of the view it's drawn in
+            int onto = 0; // How many other waters it runs into one after another
         };
 
         WaterSheet();
@@ -56,9 +57,11 @@ namespace engine
         // Has foam go along with the wind, or null for none, once a frame
         void blow(const Wind* pWind, float height, float seconds) { mCaps.update(pWind, height, seconds); }
         // What it does to the light on things under it, so far each way when it's flat. Nothing without small waves.
-        void shade(WaterShade& shade, const Look& look, float size) const;
-        // After everything solid
-        void draw(const View& view, const WaterSurface& water, const Look& look, const Lighting& lighting, const Frustum* pSeen);
+        [[nodiscard]] bool isLightFlowing() const { return mLight.isFlowing(); }
+        void shade(WaterShade& shade, const Look& look, float size);
+        // After everything solid. Where it fades over another water, that one's sheet, drawn just before, or null: seen through it is
+        // only what's under both.
+        void draw(const View& view, const WaterSurface& water, const Look& look, const Lighting& lighting, const Frustum* pSeen, const WaterSheet* pUnder = nullptr);
         // Has the small things in it go along with how it flows around the eye, once a frame
         void drift(Vector2 flow, float seconds) { mInside.update(flow, seconds); }
         // Whether an eye in it can see how everything fades in it. Otherwise that needs Lighting::fog, see WaterInside::makeFog().
@@ -85,7 +88,7 @@ namespace engine
         // Corners in a buffer from some place on, with triangles over them
         static unsigned int connect(unsigned int buffer, std::size_t first, unsigned int indices);
         static unsigned int makeIndices(int across, int down);
-        void begin(const View& view, const Look& look, const Lighting& lighting);
+        void begin(const View& view, const Look& look, const Lighting& lighting, const WaterSheet* pUnder);
         // What it's drawn with, one after another
         enum class Side
         {
@@ -106,13 +109,16 @@ namespace engine
         void end();
         // How much of each colour a metre of it takes
         static Vector3 findTakes(const Look& look);
+        static void tellBeds(ComputeShader& shader, const WaterSurface& water);
         void drawAll(const WaterSurface& water, Vector3 above, const Frustum* pSeen) const;
         static void drawGrid(unsigned int array, int across, int down);
 
         Shader mDraw;
         Shader mDrawFull;
         SceneCopy mCopy;
+        const SceneCopy* mpSeen = &mCopy; // What it's drawn with, its own or another's
         WaterLight mLight;
+        int mWhich = 0; // Of the waters in WaterShade
         FoamPicture mFoam;
         Whitecaps mCaps;
         WaterInside mInside;

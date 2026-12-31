@@ -1,4 +1,4 @@
-// Made from water_stir.comp.hlsl by tools/build_shaders.py; edit that file instead. 3e11ce1b5eb07c8c
+// Made from water_stir.comp.hlsl by tools/build_shaders.py; edit that file instead. c418d0dab1af8761
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
 struct Stir
@@ -27,6 +27,11 @@ uniform int isSea;
 uniform float seconds;
 uniform vec4 waves[6];
 uniform vec4 bigWave;
+uniform vec4 mouth;
+uniform vec2 mouthWay;
+uniform float mouthHalf;
+uniform float mouthSpeed;
+uniform vec4 lip;
 uniform int stirCount;
 
 layout(binding = 0, std430) readonly buffer stirsBlock

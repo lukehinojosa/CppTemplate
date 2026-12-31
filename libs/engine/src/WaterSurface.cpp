@@ -37,14 +37,44 @@ namespace engine
         // How high each of the sea's waves is next to the setting, how long it takes next to that, and where it starts
         constexpr std::array<Vector3, WaterSurface::WAVES> SWELL = { { { 0.33f, 1.0f, 0.0f }, { 0.2f, 0.843f, 2.4f }, { 0.133f, 0.714f, 4.8f }, { 0.08f, 0.6f, 0.9f }, { 0.167f, 1.186f, 3.3f }, { 0.053f, 0.5f, 5.7f } } };
         constexpr float BIG_WAVE_SHORTNESS = 1.6f; // Of its rise, a second
-        constexpr float BIG_WAVE_FROM = 8.0f; // How far out it begins, in lengths of its rise
+        constexpr float BIG_WAVE_FROM = 0.02f; // How far out it begins, in lengths of its rise
         constexpr float BIG_WAVE_RISES = 5.0f; // Until it's as high as it gets
+
+        // Blocks as the numbers they're made of
+        template<typename Block>
+        std::span<const float> flatten(const std::vector<Block>& blocks)
+        {
+            static_assert(sizeof(Block) % sizeof(float) == 0);
+            return { (const float*)blocks.data(), blocks.size() * sizeof(Block) / sizeof(float) };
+        }
 
         float wrapTurn(float turn)
         {
             constexpr float WHOLE = 2.0f * std::numbers::pi_v<float>;
             CORE_ASSERT(std::isfinite(turn));
             return turn - WHOLE * std::floor(turn / WHOLE);
+        }
+
+        // How far ahead of a mouth it is, from 0 to 1, up to a little past its end
+        float findPast(const WaterSurface::Mouth& mouth, Vector2 off, float cell)
+        {
+            const bool isNear = mouth.radius > 0.0f && mouth.half > 0.0f && length(off) < mouth.radius * 1.1f + 2.0f * cell;
+            CORE_ASSERT(std::isfinite(off.x + off.y));
+            return isNear ? std::clamp(dot(off, mouth.way) / (0.15f * mouth.radius), 0.0f, 1.0f) : 0.0f;
+        }
+
+        // As findFaded() in the shaders does
+        float fade(const WaterSurface::Mouth& mouth, Vector2 off, float cell)
+        {
+            if (mouth.radius <= 0.0f || mouth.half <= 0.0f)
+            {
+                return 0.0f;
+            }
+            const float aside = std::abs(off.x * mouth.way.y - off.y * mouth.way.x) / mouth.half;
+            const float beside = length(off) < mouth.radius ? std::clamp((aside - 0.85f) / 0.2f, 0.0f, 1.0f) : 0.0f;
+            const float gone = std::max({ std::clamp(2.0f - 2.0f * length(off) / mouth.radius, 0.0f, 1.0f), beside, findPast(mouth, off, cell) });
+            CORE_ASSERT(std::isfinite(gone));
+            return gone * gone * (3.0f - 2.0f * gone);
         }
     }
 
@@ -105,25 +135,27 @@ namespace engine
         {
             mCells = { ComputeBuffer(cells, sizeof(Cell)), ComputeBuffer(cells, sizeof(Cell)) };
             mBed = ComputeBuffer(cells, sizeof(float));
+            mSoil = ComputeBuffer(cells * 2, sizeof(float));
             mWet = ComputeBuffer(cells, sizeof(Vector2));
             mDrift = { ComputeBuffer(cells, sizeof(Vector4)), ComputeBuffer(cells, sizeof(Vector4)) };
             mTold = ComputeBuffer(cells, IN_TOLD * sizeof(std::uint32_t));
-            mSquares = ComputeBuffer(MOST_BLOCKS * (std::size_t)BLOCK * BLOCK, sizeof(float));
+            mSquares = ComputeBuffer(MOST_BLOCKS * (std::size_t)BLOCK * BLOCK * 2, sizeof(float));
             mCorners = ComputeBuffer(MOST_BLOCKS, sizeof(int));
             mStirring = ComputeBuffer(MOST_STIRS, sizeof(Stir));
         }
-        const std::array<const ComputeBuffer*, 10> all = { mCells.data(), &mCells[1], mDrift.data(), &mDrift[1], &mBed, &mWet, &mTold, &mSquares, &mCorners, &mStirring };
+        const std::array<const ComputeBuffer*, 11> all = { mCells.data(), &mCells[1], mDrift.data(), &mDrift[1], &mBed, &mSoil, &mWet, &mTold, &mSquares, &mCorners, &mStirring };
         return std::all_of(all.begin(), all.end(), [](const ComputeBuffer* pBuffer) { return pBuffer->isLoaded(); });
     }
 
-    bool WaterSurface::start(const WaterSettings& settings, std::span<const float> ground)
+    bool WaterSurface::start(const WaterSettings& settings, std::span<const float> ground, std::span<const Cell> cells, std::span<const Soil> soil)
     {
-        static_assert(sizeof(Cell) == 16);
+        static_assert(sizeof(Cell) == 16 && sizeof(Soil) == 8);
         const int across = countAcross(settings);
-        const std::size_t cells = (std::size_t)across * (std::size_t)across;
+        const std::size_t count = (std::size_t)across * (std::size_t)across;
         const bool isPlain = settings.fineness == WaterDetail::PLAIN;
         clear();
-        if (!CORE_ASSERT(ground.size() == cells) || (!isPlain && (!isPossible() || !load() || !makeRoom(cells))))
+        const bool isWhole = ground.size() == count && (cells.empty() || cells.size() == count) && (soil.empty() || soil.size() == count);
+        if (!CORE_ASSERT(isWhole) || (!isPlain && (!isPossible() || !load() || !makeRoom(count))))
         {
             return false;
         }
@@ -135,23 +167,39 @@ namespace engine
         arrangeWaves();
         if (isPlain)
         {
-            startGrid(ground);
+            startGrid(ground, cells, soil);
             return isStarted();
         }
         mBed.set(ground);
+        const std::vector<float> none(soil.empty() ? count * 2 : 0);
+        mSoil.set(soil.empty() ? std::span<const float>(none) : std::span<const float>(&soil.front().drinks, soil.size() * 2));
         tell(mStart);
         mStart.set("next", mCells[mNow]);
         mStart.set("wet", mWet);
-        mStart.run((int)cells);
-        // The processor knows as much already
-        mpTold = std::make_shared<std::vector<std::uint32_t>>(cells * IN_TOLD);
-        for (std::size_t i = 0; i < cells; i++)
+        mStart.run((int)count);
+        tellStart(ground, cells);
+        return isStarted();
+    }
+
+    void WaterSurface::tellStart(std::span<const float> ground, std::span<const Cell> cells)
+    {
+        const std::size_t count = ground.size();
+        CORE_ASSERT(count == countCells());
+        mpTold = std::make_shared<std::vector<std::uint32_t>>(count * IN_TOLD);
+        for (std::size_t i = 0; i < count; i++)
         {
-            const float depth = std::max(-ground[i], 0.0f);
-            (*mpTold)[i * IN_TOLD] = toHalf(depth) | (depth > 0.0f ? BYTE << 16u : 0u);
+            const Cell here = cells.empty() ? Cell{ .depth = std::max(-ground[i], 0.0f) } : cells[i];
+            (*mpTold)[i * IN_TOLD] = toHalf(here.depth) | (here.depth > 0.0f ? BYTE << 16u : 0u);
+            (*mpTold)[i * IN_TOLD + 1] = toSignedHalf(here.u) | ((std::uint32_t)toSignedHalf(here.w) << 16u);
+        }
+        if (!cells.empty())
+        {
+            std::vector<Vector2> wet(count);
+            std::transform(cells.begin(), cells.end(), wet.begin(), [](const Cell& cell) { return Vector2{ cell.depth > 0.0f ? 1.0f : 0.0f, 0.0f }; });
+            mpGrid != nullptr ? mpGrid->putBack(cells, wet) : mCells[mNow].set(cells);
+            mpGrid != nullptr ? void() : mWet.set(std::span<const Vector2>(wet));
         }
         hear();
-        return isStarted();
     }
 
     void WaterSurface::clear()
@@ -160,12 +208,22 @@ namespace engine
         mpGrid.reset();
         mNewBlocks.clear();
         mNewCorners.clear();
+        mNewSoil.clear();
+        mNewSoilCorners.clear();
         mPours.clear();
         mStirs.clear();
         mFoamed.clear();
         mIsDriftNew = true;
+        mFrame = 0.0f;
+        mOwed = 0.0f;
+        mSteps = 0;
         mTurn = 0.0f;
         mBigWave = {};
+        mSprings.clear();
+        mEvens = 0.0f;
+        mCurrents.clear();
+        mBeds.clear();
+        mMouth = {};
         mpTold.reset();
         mWetBlocks.clear();
         mIsLate = true;
@@ -225,24 +283,45 @@ namespace engine
         mNewCorners.push_back((block.z * mAcross + block.x) * BLOCK);
     }
 
-    void WaterSurface::sendGround()
+    void WaterSurface::setSoil(GroundPoint block, const SoilBlock& soil)
     {
-        if (mNewBlocks.empty())
+        CORE_ASSERT(isStarted());
+        const int most = mAcross / BLOCK;
+        if (!CORE_ASSERT(block.x >= 0 && block.z >= 0 && block.x < most && block.z < most) || !CORE_ASSERT(mNewSoil.size() < MOST_BLOCKS))
         {
             return;
         }
-        CORE_ASSERT(mNewBlocks.size() == mNewCorners.size());
-        const std::span<const float> heights(mNewBlocks.front().data(), mNewBlocks.size() * mNewBlocks.front().size());
-        mSquares.set(heights);
-        mCorners.set(std::span<const int>(mNewCorners));
+        mNewSoil.push_back(soil);
+        mNewSoilCorners.push_back((block.z * mAcross + block.x) * BLOCK);
+    }
+
+    void WaterSurface::place(const ComputeBuffer& onto, std::span<const float> squares, std::span<const int> corners, int numbers)
+    {
+        if (corners.empty())
+        {
+            return;
+        }
+        CORE_ASSERT(numbers > 0);
+        CORE_ASSERT(squares.size() == corners.size() * (std::size_t)(BLOCK * BLOCK * numbers));
+        mSquares.set(squares);
+        mCorners.set(corners);
         mPlace.set("across", mAcross);
-        mPlace.set("count", (int)mNewCorners.size());
+        mPlace.set("count", (int)corners.size());
+        mPlace.set("numbers", numbers);
         mPlace.set("squares", mSquares);
         mPlace.set("corners", mCorners);
-        mPlace.set("bed", mBed);
-        mPlace.run((int)heights.size());
+        mPlace.set("placed", onto);
+        mPlace.run((int)squares.size());
+    }
+
+    void WaterSurface::sendGround()
+    {
+        place(mBed, flatten(mNewBlocks), mNewCorners, 1);
+        place(mSoil, flatten(mNewSoil), mNewSoilCorners, 2);
         mNewBlocks.clear();
         mNewCorners.clear();
+        mNewSoil.clear();
+        mNewSoilCorners.clear();
         CORE_ASSERT(mNewBlocks.empty());
     }
 
@@ -277,12 +356,120 @@ namespace engine
     {
         CORE_ASSERT(std::isfinite(place.x + place.y + cubicMetres));
         CORE_ASSERT(radius > 0.0f);
-        if (mPours.size() < WaterNumbers::MOST_POURS)
+        if (mPours.size() + MOST_SPRINGS < WaterNumbers::MOST_POURS) // The last ones are for springs
         {
             const float wide = std::max(radius, mCell * 2.0f);
             // It gets shallower towards its edge, to a third of a cylinder in all
             mPours.push_back({ place, wide, cubicMetres * 3.0f / (std::numbers::pi_v<float> * wide * wide) });
         }
+    }
+
+    std::vector<Vector4> WaterSurface::listPours(float seconds) const
+    {
+        std::vector<Vector4> pours(mPours.size());
+        std::transform(mPours.begin(), mPours.end(), pours.begin(), [](const Pour& pour) { return Vector4{ pour.place.x, pour.place.y, pour.radius, pour.depth }; });
+        for (const Spring& spring : mSprings)
+        {
+            const float wide = std::max(spring.radius, mCell * 2.0f);
+            pours.push_back({ spring.place.x, spring.place.y, wide, spring.flow * seconds * 3.0f / (std::numbers::pi_v<float> * wide * wide) });
+        }
+        CORE_ASSERT(pours.size() <= WaterNumbers::MOST_POURS);
+        return pours;
+    }
+
+    void WaterSurface::setSprings(std::vector<Spring> springs)
+    {
+        CORE_ASSERT(std::all_of(springs.begin(), springs.end(), [](const Spring& spring) { return spring.radius > 0.0f && std::isfinite(spring.flow); }));
+        springs.resize(std::min(springs.size(), MOST_SPRINGS));
+        mSprings = std::move(springs);
+    }
+
+    void WaterSurface::setCurrents(std::vector<Current> currents)
+    {
+        CORE_ASSERT(std::all_of(currents.begin(), currents.end(), [](const Current& current) { return current.radius > 0.0f; }));
+        currents.resize(std::min(currents.size(), MOST_CURRENTS));
+        mCurrents = std::move(currents);
+    }
+
+    void WaterSurface::listCurrents(float seconds, std::span<Vector4> places, std::span<Vector4> speeds) const
+    {
+        constexpr float TAKES = 0.08f; // How soon water goes along with it, a second. More would pile a pond up at its far side.
+        CORE_ASSERT(places.size() >= mCurrents.size() && speeds.size() >= mCurrents.size());
+        CORE_ASSERT(seconds >= 0.0f);
+        const float share = 1.0f - std::exp(-TAKES * seconds);
+        for (std::size_t i = 0; i < mCurrents.size(); i++)
+        {
+            const Current& current = mCurrents[i];
+            places[i] = { current.place.x, current.place.y, current.radius, share };
+            speeds[i] = { current.speed.x, current.speed.y, 0.0f, 0.0f };
+        }
+    }
+
+    float WaterSurface::findMouth(Vector2 place) const
+    {
+        CORE_ASSERT(std::isfinite(place.x + place.y));
+        return mMouth.radius > 0.0f ? std::clamp(2.0f - 2.0f * distance(place, mMouth.place) / mMouth.radius, 0.0f, 1.0f) : 0.0f;
+    }
+
+    float WaterSurface::findAhead(Vector2 place) const
+    {
+        CORE_ASSERT(std::isfinite(place.x + place.y));
+        return findPast(mMouth, place - mMouth.place, mCell);
+    }
+
+    float WaterSurface::findFaded(Vector2 place) const
+    {
+        CORE_ASSERT(std::isfinite(place.x + place.y));
+        if (mMouth.seen > 0.0f)
+        {
+            constexpr float FROM = 0.1f; // Of how far it's seen
+            constexpr float TO = 0.35f;
+            const Vector2 off = place - mMouth.lip;
+            const float ahead = dot(off, mMouth.way);
+            const float aside = std::abs(off.x * mMouth.way.y - off.y * mMouth.way.x) / std::max(mMouth.half, 0.01f);
+            const bool isOver = ahead < mMouth.reach && ahead > -mMouth.half && aside < 2.0f;
+            const float beside = std::clamp((aside - 0.8f) / 0.2f, 0.0f, 1.0f) * std::clamp(ahead / mMouth.half + 1.0f, 0.0f, 1.0f); // As it's in the air there
+            const float past = isOver ? std::max(std::clamp((ahead / mMouth.seen - FROM) / (TO - FROM), 0.0f, 1.0f), beside) : 0.0f;
+            return past * past * (3.0f - 2.0f * past);
+        }
+        return fade(mMouth, place - mMouth.place, mCell);
+    }
+
+    float WaterSurface::findCovered(Vector2 place) const
+    {
+        float covered = 0.0f;
+        for (const Current& current : mCurrents)
+        {
+            const Vector2 off = place - current.place;
+            const Mouth mouth = { .place = current.place, .radius = current.radius, .way = current.way, .half = current.half };
+            covered = current.half > 0.0f && length(off) < current.radius ? std::max(covered, 1.0f - fade(mouth, off, mCell)) : covered;
+        }
+        CORE_ASSERT(covered >= 0.0f && covered <= 1.0f);
+        return covered;
+    }
+
+    void WaterSurface::setBeds(std::vector<Bed> beds)
+    {
+        CORE_ASSERT(std::all_of(beds.begin(), beds.end(), [](const Bed& bed) { return bed.half > 0.0f; }));
+        beds.resize(std::min(beds.size(), MOST_BEDS));
+        mBeds = std::move(beds);
+    }
+
+    float WaterSurface::findUnder(Vector2 place, float apart) const
+    {
+        constexpr float UNDER = 5.0f;
+        constexpr float WIDEST = 6.0f; // Metres that it takes to come up again beside it
+        const float beside = std::clamp(apart, 0.5f, WIDEST);
+        float under = 0.0f;
+        CORE_ASSERT(std::isfinite(place.x + place.y) && apart >= 0.0f);
+        for (const Bed& bed : mBeds)
+        {
+            const Vector2 way = bed.to - bed.from;
+            const float share = std::clamp(dot(place - bed.from, way) / std::max(dot(way, way), 0.0001f), 0.0f, 1.0f);
+            under = std::max(under, std::clamp(1.0f - (distance(place, bed.from + way * share) - bed.half - beside) / beside, 0.0f, 1.0f));
+        }
+        CORE_ASSERT(under >= 0.0f && under <= 1.0f);
+        return UNDER * under;
     }
 
     void WaterSurface::foam(Vector2 place, float amount, float radius)
@@ -361,6 +548,11 @@ namespace engine
         shader.set("seconds", mSeconds);
         shader.set("waves", std::span<const Vector4>(mWaves));
         shader.set("bigWave", mBigWave);
+        shader.set("mouth", Vector4{ mMouth.place.x, mMouth.place.y, mMouth.radius, mMouth.level });
+        shader.set("mouthWay", mMouth.way);
+        shader.set("mouthHalf", mMouth.half);
+        shader.set("mouthSpeed", mMouth.speed);
+        shader.set("lip", Vector4{ mMouth.lip.x, mMouth.lip.y, mMouth.seen, mMouth.reach });
         shader.set("cells", getCells());
         shader.set("bed", mBed);
         shader.set("wet", mWet);
@@ -378,27 +570,56 @@ namespace engine
 
     void WaterSurface::step(float seconds)
     {
-        CORE_ASSERT(seconds > 0.0f && seconds <= STEP * 1.001f);
+        CORE_ASSERT(seconds > 0.0f && seconds <= STEP * 1.06f);
         mSeconds = seconds;
         turnCells(mCarry);
-        std::array<Vector4, WaterNumbers::MOST_POURS> pours{};
-        std::transform(mPours.begin(), mPours.end(), pours.begin(), [](const Pour& pour) { return Vector4{ pour.place.x, pour.place.y, pour.radius, pour.depth }; });
+        std::vector<Vector4> pours = listPours(seconds);
+        mFill.set("pourCount", (int)pours.size());
+        pours.resize(WaterNumbers::MOST_POURS);
         mFill.set("pours", std::span<const Vector4>(pours));
-        mFill.set("pourCount", (int)mPours.size());
         std::array<Vector4, WaterNumbers::MOST_POURS> foams{};
         std::transform(mFoamed.begin(), mFoamed.end(), foams.begin(), [](const Foamed& foamed) { return Vector4{ foamed.place.x, foamed.place.y, foamed.radius, foamed.amount }; });
         mFill.set("foams", std::span<const Vector4>(foams));
         mFill.set("foamCount", (int)mFoamed.size());
-        mFill.set("drinks", mSettings.soaksIn ? WaterNumbers::DRINKS : 0.0f);
+        std::array<Vector4, MOST_CURRENTS> currents{};
+        std::array<Vector4, MOST_CURRENTS> speeds{};
+        listCurrents(seconds, currents, speeds);
+        mFill.set("currents", std::span<const Vector4>(currents));
+        mFill.set("currentSpeeds", std::span<const Vector4>(speeds));
+        mFill.set("soil", mSoil);
+        mFill.set("soaks", mSettings.soaksIn ? 1.0f : 0.0f);
+        mFill.set("evens", mEvens);
         mFill.set("rises", mSettings.soaksIn && mSettings.isSea ? WaterNumbers::RISES : 0.0f);
         turnCells(mFill);
         mPours.clear();
         mFoamed.clear();
-        mPush.set("roughness", WaterNumbers::ROUGHNESS);
+        mPush.set("roughness", mSettings.roughness);
         mPush.set("foams", mSettings.foam);
         turnCells(mPush);
         moveWaves(seconds);
         CORE_ASSERT(mPours.empty());
+    }
+
+    WaterSurface::Pace WaterSurface::findPace(float seconds)
+    {
+        constexpr float MOST = STEP * (float)MOST_STEPS;
+        constexpr float FOLLOWS = 0.03f; // Of how far it's off, each frame
+        constexpr float LONGER = 1.05f; // A step may be, so that a little doesn't take another one
+        CORE_ASSERT(seconds >= 0.0f);
+        if (seconds <= 0.0f)
+        {
+            return {};
+        }
+        const float frame = std::min(seconds, MOST);
+        mFrame = mFrame > 0.0f ? std::lerp(mFrame, frame, FOLLOWS) : frame;
+        mOwed = std::min(mOwed + frame, 2.0f * MOST);
+        const float whole = std::clamp(std::lerp(mFrame, mOwed, FOLLOWS), 0.0f, MOST);
+        mOwed -= whole;
+        const int least = std::max((int)std::ceil(whole / (mStep * LONGER) - 0.001f), 1);
+        const bool isEnough = mSteps > least && whole <= mStep * 1.01f * (float)(mSteps - 1);
+        mSteps = mSteps > least && !isEnough ? mSteps : least; // Not back and forth between two numbers of them
+        CORE_ASSERT(mSteps <= MOST_STEPS);
+        return { mSteps, whole / (float)mSteps };
     }
 
     void WaterSurface::update(float seconds)
@@ -415,17 +636,19 @@ namespace engine
         const CostPart part("Water");
         sendGround();
         sendStirs();
-        const float whole = std::min(seconds, STEP * (float)MOST_STEPS);
-        const int steps = std::clamp((int)std::ceil(whole / STEP - 0.001f), 0, MOST_STEPS);
+        const Pace pace = findPace(seconds);
+        const int steps = pace.steps;
+        const float whole = pace.step * (float)steps;
         for (int i = 0; i < steps; i++)
         {
-            step(std::min(whole / (float)steps, STEP));
+            step(pace.step);
         }
         if (steps > 0)
         {
             mSeconds = whole;
             tell(mSoak);
             mSoak.set("told", mTold);
+            mSoak.set("seeps", mSettings.isSea || mSettings.keepsLevel ? 1 : 0);
             mSoak.run((int)countCells());
             drift(whole);
         }

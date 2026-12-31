@@ -19,6 +19,7 @@ namespace engine
         float banks = 1.5f; // Metres beside it until the land is as it was
         float depth = 0.05f; // Metres that it's sunk in
         float evens = 6.0f; // Metres along it that bumps are evened out over
+        bool falls = false; // It only ever goes down from its first point, as water does, and ends at a cliff. Not for a loop.
         bool isShaping = true; // Off, it's only painted
         GroundSurface surface = GroundSurface::SOIL;
         float paint = 1.0f; // How much of the land under it is hidden, from 0 to 1
@@ -36,6 +37,13 @@ namespace engine
     struct GroundWay
     {
         std::vector<Vector3> places{}; // In squares across and along, and metres up from the ground's middle
+        std::vector<float> lifts{}; // How many metres of each one's height are only for the bed, which comes up to the land at a river's end
+        std::vector<std::uint8_t> cuts{}; // 1 where it's only dug into the land and never heaped up, as at a cliff
+        // Of one that falls and begins in a hollow: how high the land is where water runs out of that. It then begins there.
+        bool isFromHollow = false;
+        float brim = 0.0f;
+        // Which of its places is at the edge of a cliff that it goes over, or -1. Past that it only goes on for digging through the edge.
+        int lip = -1;
         GroundArea area = GroundArea::nothing(); // That it changes
 
         friend bool operator==(const GroundWay& one, const GroundWay& other);

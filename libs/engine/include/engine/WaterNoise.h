@@ -39,6 +39,14 @@ namespace engine
         SoundHandle mHandle;
     };
 
+    // Water that comes down in one place, such as under a waterfall
+    struct FallingNoise
+    {
+        Vector3 at{}; // In the world
+        float speed = 0.0f; // Metres a second that it lands with
+        float amount = 0.0f; // Cubic metres a second
+    };
+
     // The noise of waves that break and of foam that fizzes, from wherever they are around the ears
     class WaterNoise
     {
@@ -52,6 +60,7 @@ namespace engine
             float seconds = 0.0f; // Since the last time, or 0 while it stands still, which is silent
             float loudness = 1.0f;
             float wind = 0.0f; // Metres a second, which has more of the sea break far out
+            FallingNoise falling{};
         };
 
         void start(SoundField& field);
@@ -61,6 +70,7 @@ namespace engine
 
         // Water at one place, for whoever has no surface: how much of it is foam, how fast it goes, and how many square metres
         void add(Vector3 from, float foam, float speed, float area);
+        void addFalling(const FallingNoise& falling, Vector3 ears);
         // Once all of it was added, with how loud the sea is far out and which way that is
         void finish(const Listening& listening, float sea, Vector3 toSea);
         // Has what was finished be heard, which is part of update()

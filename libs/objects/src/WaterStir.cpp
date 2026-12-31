@@ -9,6 +9,7 @@
 #include <engine/Conversions.h>
 #include <engine/FrameCosts.h>
 
+#include "WaterRiver.h"
 #include "objects/GameObject.h"
 #include "objects/Water.h"
 
@@ -107,7 +108,7 @@ namespace objects
         {
             return false;
         }
-        const float level = water.getObject().getWorldPosition().y;
+        const float level = water.findMiddle().y;
         taken.depths.assign((std::size_t)wide * (std::size_t)tall, 0.0f);
         for (int i = 0; i < wide * tall; i++)
         {

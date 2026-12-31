@@ -29,7 +29,10 @@ float3 readWet(float2 place)
     const float2 here = lerp(lerp(wet[index], wet[index + 1], along.x), lerp(wet[index + across], wet[index + across + 1], along.x), along.y);
     const float deep = lerp(lerp(cells[index].depth, cells[index + 1].depth, along.x), lerp(cells[index + across].depth, cells[index + across + 1].depth, along.x), along.y);
     const float foam = lerp(lerp(cells[index].foam, cells[index + 1].foam, along.x), lerp(cells[index + across].foam, cells[index + across + 1].foam, along.x), along.y);
-    return float3(here.x, here.y * (1.0 - smoothstep(0.005, 0.05, deep)), foam * (1.0 - smoothstep(0.001, 0.004, deep)));
+    // A sea's shore goes on past the edge, and anything else ends there
+    const float2 past = abs(place - waterMiddle) - 0.5 * cell * (float)across;
+    const float isIn = isSea != 0 ? 1.0 : saturate(1.0 - max(past.x, past.y) / 0.3);
+    return isIn * float3(here.x, here.y * (1.0 - smoothstep(0.005, 0.05, deep)), foam * (1.0 - smoothstep(0.001, 0.004, deep)));
 }
 
 [numthreads(8, 8, 1)]
@@ -58,5 +61,5 @@ void main(uint3 id : SV_DispatchThreadID)
         const float2 way = float2((i & 1) != 0 ? 0.7 : -0.7, (i & 2) != 0 ? 0.7 : -0.7);
         now += readWet(around + way * cell) * 0.15;
     }
-    result[at] = float4(state.r, max(state.g, now.x), now.y, saturate(now.z));
+    result[at] = float4(state.r, max(state.g, now.x), max(state.b, now.y), max(state.a, saturate(now.z)));
 }

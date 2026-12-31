@@ -7,6 +7,8 @@
 
 #include <core/Assert.h>
 
+#include "engine/GroundHollow.h"
+
 namespace engine
 {
     namespace
@@ -14,6 +16,11 @@ namespace engine
         constexpr std::size_t MOST_PLACES = 16384; // Along one path
         constexpr float SAME = 0.01f; // Metres between points that count as one
         constexpr float BESIDE = 0.3f; // Metres next to it where nothing large grows either
+        constexpr float LEAST_FALL = 0.003f; // Metres for each one along, where one only goes down
+        constexpr float HOLLOW = 0.3f; // Metres deep that one has to be for water to stand in it
+        constexpr float CLIFF = 1.5f; // Metres that land drops within CLIFF_ALONG of them for water to fall rather than run
+        constexpr float CLIFF_ALONG = 1.25f;
+        constexpr float EDGE = 0.2f; // Metres below where it begins that still count as the top of a cliff
 
         // From 0 up to one place to 1 from the other on
         float ease(float from, float to, float at)
@@ -74,10 +81,15 @@ namespace engine
         {
             float away = std::numeric_limits<float>::max();
             float height = 0.0f;
+            float lift = 0.0f;
+            bool isCut = false;
         };
 
-        void measure(const Vector3& from, const Vector3& to, float apart, float reach, const GroundArea& area, std::vector<Near>& found)
+        void measure(const GroundWay& ground, std::size_t which, float apart, float reach, const GroundArea& area, std::vector<Near>& found)
         {
+            const std::size_t next = std::min(which + 1, ground.places.size() - 1);
+            const Vector3& from = ground.places[which];
+            const Vector3& to = ground.places[next];
             const Vector2 start = { from.x, from.z };
             const Vector2 way = Vector2{ to.x, to.z } - start;
             const float long2 = dot(way, way);
@@ -95,7 +107,7 @@ namespace engine
                     const float share = long2 > 0.0f ? std::clamp(dot(off, way) / long2, 0.0f, 1.0f) : 0.0f;
                     const float away = length(off - way * share) * apart;
                     Near& near = found[(std::size_t)(z - area.lowest.z) * (std::size_t)across + (std::size_t)(x - area.lowest.x)];
-                    near = away < near.away ? Near{ away, std::lerp(from.y, to.y, share) } : near;
+                    near = away < near.away ? Near{ away, std::lerp(from.y, to.y, share), std::lerp(ground.lifts[which], ground.lifts[next], share), ground.cuts[which] != 0 } : near;
                 }
             }
         }
@@ -114,7 +126,7 @@ namespace engine
             return both;
         }
 
-        void layPoint(PaintedGround& ground, const GroundPath& path, GroundPoint point, const Near& near, float apart)
+        void layPoint(PaintedGround& ground, const GroundPath& path, GroundPoint point, const Near& near, float apart, bool isLaid)
         {
             const float half = path.width * 0.5f;
             const float edge = half + path.ragged * wander(Vector2{ (float)point.x, (float)point.z } * apart);
@@ -122,8 +134,10 @@ namespace engine
             CORE_ASSERT(half > 0.0f);
             if (path.isShaping)
             {
-                const float wanted = near.height - path.depth * (1.0f - ease(half * 0.55f, half, near.away));
-                ground.setHeight(point, std::lerp(wanted, ground.getHeight(point), ease(half, half + path.banks, near.away)));
+                const float wanted = near.height - std::max(path.depth * (1.0f - ease(half * 0.55f, half, near.away)), near.lift);
+                const float before = ground.getHeight(point);
+                const float laid = std::lerp(wanted, before, ease(half, half + path.banks, near.away));
+                ground.setHeight(point, path.falls && (isLaid || near.isCut) ? std::min(laid, before) : laid); // Or it would dam what it runs into
             }
             const float covers = path.paint * (1.0f - ease(edge - soft, edge + soft, near.away));
             if (covers > 0.0f)
@@ -141,20 +155,109 @@ namespace engine
             }
             CORE_ASSERT(covers <= 1.0f);
         }
+
+        // Where it begins in a hollow, only from where it leaves that, which is level at first
+        void leaveHollow(GroundWay& way, std::vector<float>& heights, const PaintedGround& land, const GroundPath& path, float apart)
+        {
+            const Vector3 first = way.places.front();
+            const float start = heights.front();
+            CORE_ASSERT(heights.size() == way.places.size());
+            if (std::none_of(heights.begin(), heights.end(), [start](float height) { return height > start + HOLLOW; }))
+            {
+                return;
+            }
+            const float brim = findBrim(land, { (int)std::lround(first.x / apart), (int)std::lround(first.z / apart) });
+            const std::vector<float>::iterator out = std::find_if(heights.begin(), heights.end(), [brim](float height) { return height >= brim - 0.05f; });
+            if (brim < start + HOLLOW || out == heights.end())
+            {
+                return;
+            }
+            std::vector<float>::iterator from = out;
+            while (from != heights.begin() && *from >= brim - path.depth) // Bounded: goes back by one each time
+            {
+                --from;
+            }
+            std::fill(from, out, brim);
+            way.isFromHollow = true;
+            way.brim = brim;
+            way.places.erase(way.places.begin(), way.places.begin() + (from - heights.begin()));
+            heights.erase(heights.begin(), from);
+            CORE_ASSERT(!heights.empty());
+        }
+
+        // Where it goes over a cliff it ends, but for a straight piece that's as long as its banks reach
+        void endAtCliff(GroundWay& way, std::vector<float>& heights, const GroundPath& path, float step)
+        {
+            const std::size_t along = (std::size_t)std::ceil(CLIFF_ALONG / step);
+            float lowest = std::numeric_limits<float>::max();
+            std::size_t edge = heights.size();
+            CORE_ASSERT(step > 0.0f && along > 0);
+            for (std::size_t i = 0; i + along < heights.size() && edge == heights.size(); i++)
+            {
+                lowest = std::min(lowest, heights[i]);
+                edge = i > 0 && lowest - heights[i + along] >= CLIFF ? i : edge;
+            }
+            if (edge == heights.size())
+            {
+                return;
+            }
+            const float top = heights[edge];
+            while (heights[edge + 1] > top - EDGE) // Bounded: it has dropped by far more before the last one
+            {
+                edge++;
+            }
+            const Vector3 on = way.places[edge] - way.places[edge - 1];
+            const float flat = std::max(std::hypot(on.x, on.z), 0.001f);
+            const std::size_t past = (std::size_t)std::ceil((findReach(path) + CLIFF_ALONG) / step);
+            way.lip = (int)edge;
+            way.places.resize(edge + 1);
+            heights.resize(edge + 1);
+            for (std::size_t i = 1; i <= past; i++)
+            {
+                way.places.push_back(way.places[edge] + Vector3{ on.x, 0.0f, on.z } * ((float)i * step / flat));
+            }
+            CORE_ASSERT(way.places.size() == edge + 1 + past);
+        }
+
+        // How far down the slowest water gets, so many metres past an edge. What's dug through that stays under it.
+        float findArc(float past)
+        {
+            constexpr float SLOWEST = 1.6f; // Metres a second
+            constexpr float DEEPEST = 6.0f; // Metres
+            const float seconds = past / SLOWEST;
+            CORE_ASSERT(past >= 0.0f);
+            return std::min(0.5f * 9.81f * seconds * seconds, DEEPEST);
+        }
+
+        // Close to its lip and where it leaves a hollow
+        void findCuts(GroundWay& way, const GroundPath& path, float step)
+        {
+            const std::size_t reach = (std::size_t)std::ceil(findReach(path) / step);
+            const std::size_t count = way.places.size();
+            CORE_ASSERT(step > 0.0f);
+            way.cuts.assign(count, 0);
+            for (std::size_t i = 0; i < count; i++)
+            {
+                const bool isAtLip = way.lip >= 0 && i + reach >= (std::size_t)way.lip;
+                way.cuts[i] = isAtLip || (way.isFromHollow && i <= reach) ? 1 : 0;
+            }
+            CORE_ASSERT(way.cuts.size() == count);
+        }
     }
 
     bool operator==(const GroundPath& one, const GroundPath& other)
     {
         const auto isSame = [](Vector3 a, Vector3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
         const bool isSameLook = one.surface == other.surface && one.paint == other.paint && one.ragged == other.ragged && one.clears == other.clears;
-        const bool isSameShape = one.isLoop == other.isLoop && one.width == other.width && one.banks == other.banks && one.depth == other.depth && one.evens == other.evens && one.isShaping == other.isShaping;
+        const bool isSameShape = one.isLoop == other.isLoop && one.width == other.width && one.banks == other.banks && one.depth == other.depth && one.evens == other.evens && one.falls == other.falls && one.isShaping == other.isShaping;
         return isSameLook && isSameShape && std::equal(one.points.begin(), one.points.end(), other.points.begin(), other.points.end(), isSame);
     }
 
     bool operator==(const GroundWay& one, const GroundWay& other)
     {
         const auto isSame = [](Vector3 a, Vector3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
-        return one.area == other.area && std::equal(one.places.begin(), one.places.end(), other.places.begin(), other.places.end(), isSame);
+        const bool isSameKind = one.isFromHollow == other.isFromHollow && one.brim == other.brim && one.lip == other.lip;
+        return one.area == other.area && isSameKind && one.lifts == other.lifts && one.cuts == other.cuts && std::equal(one.places.begin(), one.places.end(), other.places.begin(), other.places.end(), isSame);
     }
 
     std::vector<Vector3> walkCurve(std::span<const Vector3> points, bool isLoop, float apart)
@@ -214,17 +317,32 @@ namespace engine
         std::transform(way.places.begin(), way.places.end(), heights.begin(), [&land, apart](Vector3 place) { return land.getHeightAt(place.x / apart, place.z / apart); });
         const int reach = (int)std::lround(std::clamp(path.evens, 0.0f, 1000.0f) * 0.5f / step);
         const bool goesRound = path.isLoop && way.places.size() > 3;
+        const bool isBed = path.falls && path.isShaping && !goesRound && way.places.size() > 2;
+        isBed ? leaveHollow(way, heights, land, path, apart) : void();
+        isBed ? endAtCliff(way, heights, path, step) : void();
         goesRound ? heights.pop_back() : void(); // Which is the first one again
         for (int i = 0; i < 2 && reach > 0; i++) // Twice, so that there's no edge where a bump comes into it
         {
             evenOut(heights, reach, goesRound);
         }
         goesRound ? heights.push_back(heights.front()) : void();
+        const float edge = heights.back();
+        for (std::size_t i = heights.size(); i < way.places.size(); i++)
+        {
+            heights.push_back(edge - findArc((float)(i - (std::size_t)way.lip) * step));
+        }
+        findCuts(way, path, step);
         const float grown = findReach(path) / apart;
         for (std::size_t i = 0; i < way.places.size(); i++)
         {
             Vector3& place = way.places[i];
-            place = { place.x / apart, heights[i] + place.y, place.z / apart };
+            // A bed comes up to the land at its end, or it would leave a hole in what it runs into
+            const float left = path.falls && !goesRound && way.lip < 0 ? (float)(way.places.size() - 1 - i) * step / std::max(path.width, 0.1f) : 1.0f;
+            const float lies = heights[i] + place.y;
+            const float height = lies + path.depth * (1.0f - ease(0.0f, 1.0f, left));
+            const float before = i > 0 && path.falls && !goesRound ? way.places[i - 1].y - LEAST_FALL * step : height;
+            place = { place.x / apart, std::min(height, before), place.z / apart };
+            way.lifts.push_back(std::max(place.y - lies, 0.0f));
             way.area = way.area.join({ { (int)std::floor(place.x - grown), (int)std::floor(place.z - grown) }, { (int)std::ceil(place.x + grown), (int)std::ceil(place.z + grown) } });
         }
         way.area = overlap(way.area, land.getArea());
@@ -237,6 +355,7 @@ namespace engine
         const GroundArea area = overlap(way.area, within);
         const float reach = findReach(path);
         const int half = ground.getAcross() / 2;
+        CORE_ASSERT(way.lifts.size() == way.places.size() && way.cuts.size() == way.places.size());
         CORE_ASSERT(bare.size() == (std::size_t)(ground.getAcross() + 1) * (std::size_t)(ground.getAcross() + 1));
         if (area.isEmpty() || way.places.empty())
         {
@@ -246,8 +365,7 @@ namespace engine
         std::vector<Near> found((std::size_t)across * (std::size_t)(area.highest.z - area.lowest.z + 1));
         for (std::size_t i = 0; i < way.places.size(); i++)
         {
-            const Vector3& next = way.places[std::min(i + 1, way.places.size() - 1)];
-            i == 0 || i + 1 < way.places.size() ? measure(way.places[i], next, apart, reach, area, found) : void();
+            i == 0 || i + 1 < way.places.size() ? measure(way, i, apart, reach, area, found) : void();
         }
         for (int z = area.lowest.z; z <= area.highest.z; z++)
         {
@@ -258,8 +376,8 @@ namespace engine
                 {
                     continue;
                 }
-                layPoint(ground, path, { x, z }, near, apart);
                 std::uint8_t& isBare = bare[(std::size_t)(z + half) * (std::size_t)(ground.getAcross() + 1) + (std::size_t)(x + half)];
+                layPoint(ground, path, { x, z }, near, apart, isBare != 0);
                 isBare = path.clears && near.away < path.width * 0.5f + BESIDE ? (std::uint8_t)1 : isBare;
             }
         }

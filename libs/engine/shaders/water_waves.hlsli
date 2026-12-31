@@ -4,7 +4,7 @@ struct Input
 {
     float4 place : TEXCOORD0; // And how deep it is there
     float3 normal : TEXCOORD1;
-    float4 look : TEXCOORD2; // How little foam there is, then which way it flows
+    float4 look : TEXCOORD2; // How little foam there is, then which way it flows, and how much of it is seen
     float4 drift : TEXCOORD3; // How far its water has come, since two moments
     float4 clipPosition : SV_Position;
 };

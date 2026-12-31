@@ -53,7 +53,7 @@ namespace engine
         mPattern = ComputePicture(SIDE, SIDE, true);
         mRipples.setRepeating(true);
         mPattern.setRepeating(true);
-        Image still(1, 1, { 255, 0, 0, 255 }); // As much light as there is, and as high as the level
+        Image still(1, 1, { 255, 0, 255, 255 }); // As much light as there is, as high as the level, and all of it counts
         mStill = Texture(still);
         mHasFailed = !mRipple.isLoaded() || !mClear.isLoaded() || !mSend.isLoaded() || !mGather.isLoaded() || !mFind.isLoaded() || !mArrived.isLoaded() || !mRipples.isLoaded() ||
                      !mPattern.isLoaded();
@@ -188,8 +188,14 @@ namespace engine
         CORE_ASSERT(mIsReady);
         CORE_ASSERT(size > 0.0f);
         const float wide = mIsFlowing ? mWide : size;
-        shade.light = mIsFlowing ? mLight.getHandle() : mStill.getHandle();
-        shade.pattern = mPattern.getHandle();
-        shade.place = { middle.x - 0.5f * wide, middle.z - 0.5f * wide, 1.0f / wide, middle.y };
+        if (shade.count >= WaterShade::MOST)
+        {
+            return;
+        }
+        WaterShade::One& one = shade.all[(std::size_t)shade.count];
+        shade.count++;
+        one.light = mIsFlowing ? mLight.getHandle() : mStill.getHandle();
+        shade.pattern = shade.count == 1 ? mPattern.getHandle() : shade.pattern;
+        one.place = { middle.x - 0.5f * wide, middle.z - 0.5f * wide, 1.0f / wide, middle.y };
     }
 }

@@ -413,6 +413,7 @@ namespace engine
         mCards = Texture();
         mPatches.clear();
         mCorners.clear();
+        mWet.clear();
         mSquares.clear();
         mPlanted = {};
         mpLighting = nullptr;
@@ -427,6 +428,7 @@ namespace engine
             return;
         }
         mPatches.clear();
+        mWet.clear();
         mLowest = lowest;
         mPlanted = { (int)std::ceil((highest.x - lowest.x) / PATCH), (int)std::ceil((highest.y - lowest.y) / PATCH) };
         // At every square's corners, as patches side by side share theirs
@@ -479,6 +481,52 @@ namespace engine
             }
         }
         shadePatches(kept, shadeAt);
+    }
+
+    void Grass::soak(Vector2 lowest, Vector2 highest, const std::function<float(float, float)>& wetAt)
+    {
+        constexpr float STEP = PATCH / (float)SQUARES;
+        const int width = mPlanted.column * SQUARES + 1;
+        const int length = mPlanted.row * SQUARES + 1;
+        if (mCorners.empty() || !CORE_ASSERT(wetAt != nullptr) || !CORE_ASSERT(mCorners.size() == (std::size_t)width * (std::size_t)length))
+        {
+            return;
+        }
+        mWet.resize(mCorners.size(), 0.0f);
+        const auto find = [](float away, int count) { return (int)std::ceil(std::clamp(away / STEP, 0.0f, (float)count)); };
+        const Place first = { find(lowest.x - mLowest.x, width), find(lowest.y - mLowest.y, length) };
+        const Place end = { find(highest.x - mLowest.x, width), find(highest.y - mLowest.y, length) };
+        for (int row = first.row; row < end.row; row++)
+        {
+            for (int column = first.column; column < end.column; column++)
+            {
+                const Vector2 at = mLowest + Vector2{ (float)column, (float)row } * STEP;
+                mWet[(std::size_t)row * (std::size_t)width + (std::size_t)column] = std::clamp(wetAt(at.x, at.y), 0.0f, 1.0f);
+            }
+        }
+    }
+
+    std::array<Vector4, (Grass::CORNERS + 3) / 4> Grass::findWet(const Patch& patch) const
+    {
+        std::array<Vector4, (CORNERS + 3) / 4> all{};
+        if (mWet.empty())
+        {
+            return all;
+        }
+        const Vector2 at = (patch.corner - mLowest) / (PATCH / (float)SQUARES);
+        const int width = mPlanted.column * SQUARES + 1;
+        const int column = (int)std::lround(at.x);
+        const int row = (int)std::lround(at.y);
+        CORE_ASSERT(column >= 0 && row >= 0 && column + SQUARES < width);
+        CORE_ASSERT((std::size_t)(row + SQUARES + 1) * (std::size_t)width <= mWet.size());
+        for (int i = 0; i < CORNERS; i++)
+        {
+            const std::div_t in = std::div(i, SQUARES + 1);
+            Vector4& four = all[(std::size_t)i / 4];
+            float& one = i % 4 == 0 ? four.x : i % 4 == 1 ? four.y : i % 4 == 2 ? four.z : four.w;
+            one = mWet[(std::size_t)(row + in.quot) * (std::size_t)width + (std::size_t)(column + in.rem)];
+        }
+        return all;
     }
 
     // The patches between two corners, of those there are
@@ -936,6 +984,8 @@ namespace engine
         SetShaderValueV(raylib, findUniformInUse(shader, "grassAir"), air.data(), SHADER_UNIFORM_VEC4, AIRS);
         SetShaderValueV(raylib, findUniformInUse(shader, "grassShade"), patch.shades.data(), SHADER_UNIFORM_VEC4, AIRS);
         SetShaderValueV(raylib, findUniformInUse(shader, "grassBare"), patch.bare.data(), SHADER_UNIFORM_VEC4, (int)patch.bare.size());
+        const std::array<Vector4, (CORNERS + 3) / 4> wet = findWet(patch);
+        SetShaderValueV(raylib, findUniformInUse(shader, "grassWet"), wet.data(), SHADER_UNIFORM_VEC4, (int)wet.size());
         SetShaderValueV(raylib, findUniformInUse(shader, "grassSink"), patch.sinks.data(), SHADER_UNIFORM_VEC4, (int)patch.sinks.size());
         CORE_ASSERT(shader.isLoaded());
         CORE_ASSERT(patch.high >= patch.low);

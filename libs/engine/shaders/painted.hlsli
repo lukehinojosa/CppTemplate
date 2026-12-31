@@ -5,6 +5,11 @@
 #define PAINT_SAND 3
 #include "sand.hlsli"
 
+// What each looks like next to when it's dry, and how rough it is then. Sand has its own.
+static const float4 PAINT_WET[PAINT_LAYERS] = { float4(0.5, 0.52, 0.42, 0.6), float4(0.45, 0.42, 0.4, 0.55), float4(0.62, 0.62, 0.64, 0.3), float4(0.47, 0.44, 0.42, 0.62), float4(0.74, 0.8, 0.88, 0.45) };
+#define FILM_ROUGHNESS 0.12
+#include "wet_blades.hlsli"
+
 static float3 paintedNormal;
 static float paintedRoughness;
 static float paintedNooks;
@@ -71,10 +76,11 @@ float3 paintGround(LitVertex input)
     shares[3] = saturate(input.bakedPlace.x);
     shares[4] = saturate(input.bakedPlace.y);
     shares[0] = saturate(1.0 - shares[1] - shares[2] - shares[3] - shares[4]);
+    const GroundState state = readState(input.position.xz);
     float4 looks[PAINT_LAYERS];
     float3 slopes[PAINT_LAYERS];
-    float3 tints[PAINT_LAYERS]; // How rough each is comes from its layer, but for sand
-    float sandRoughness = paintLayers[PAINT_SAND].a;
+    float3 tints[PAINT_LAYERS];
+    float roughs[PAINT_LAYERS];
     float foam = 0.0;
     float highest = 0.0;
     int i;
@@ -83,6 +89,7 @@ float3 paintGround(LitVertex input)
         looks[i] = 0.0;
         slopes[i] = 0.0;
         tints[i] = 1.0;
+        roughs[i] = paintLayers[i].a;
         if (shares[i] > 0.004)
         {
             const float4 above = steep < 1.0 ? readPaint(i, top) : 0.0;
@@ -94,11 +101,20 @@ float3 paintGround(LitVertex input)
             slopes[i] = float3(up.x, 0.0, up.y) + (isAlongZ ? float3(0.0, aside.y, aside.x) : float3(aside.x, aside.y, 0.0));
             if (i == PAINT_SAND)
             {
-                const SandLook sand = findSandLook(input.position, across, down, flatNormal, 1.0 - steep);
+                const SandLook sand = findSandLook(input.position, across, down, flatNormal, 1.0 - steep, state);
                 tints[i] = sand.color;
                 slopes[i] += sand.slope;
-                sandRoughness = sand.roughness;
+                roughs[i] = sand.roughness;
                 foam = sand.foam;
+            }
+            else if (state.damp > 0.0)
+            {
+                // It draws up into hollows first, which also hold the last of a film
+                const float damp = smoothstep(0.05, 0.75, state.damp * (1.25 - 0.5 * looks[i].a));
+                const float film = state.film * saturate(flatNormal.y * 2.0 - 0.8) * (1.0 - 0.6 * looks[i].a);
+                tints[i] = lerp(1.0, PAINT_WET[i].rgb, damp) * (1.0 - 0.12 * film);
+                roughs[i] = lerp(lerp(roughs[i], PAINT_WET[i].a, damp), FILM_ROUGHNESS, film);
+                slopes[i] *= 1.0 - 0.7 * film;
             }
             highest = max(highest, looks[i].a + shares[i] * 1.6);
         }
@@ -113,7 +129,7 @@ float3 paintGround(LitVertex input)
         const float share = shares[i] > 0.004 ? max(looks[i].a + shares[i] * 1.6 - highest + 0.22, 0.0) : 0.0;
         color += paintLayers[i].rgb * tints[i] * (looks[i].b * 2.0 * share);
         slope += slopes[i] * share;
-        rest += float2(i == PAINT_SAND ? sandRoughness : paintLayers[i].a, looks[i].a) * share;
+        rest += float2(roughs[i], looks[i].a) * share;
         total += share;
         color += i == PAINT_SAND ? foam * 0.66 * share : 0.0;
     }
@@ -131,7 +147,8 @@ float3 paintGround(LitVertex input)
         bare += toScreen(paintLayers[i].rgb) * shares[i];
     }
     const float3 field = saturate((input.color.rgb - bare * (1.0 - paintedGrown)) / max(paintedGrown, 0.05));
-    return lerp(color / total, toLight(field * paintLook.y) * turf, paintedGrown);
+    const float3 wetter = lerp(1.0, WET_BLADES, smoothstep(0.05, 0.75, state.damp));
+    return lerp(color / total, toLight(field * paintLook.y) * wetter * turf, paintedGrown);
 }
 
 // Sunlight that only skims the ground can't reach into its bumps, and shadow maps are least sure there

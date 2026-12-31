@@ -146,7 +146,7 @@ namespace editor
         const GroundArea area = keepInside(brush.getArea(), mBefore.getArea());
         CORE_ASSERT(ground.getAcross() == mBefore.getAcross());
         mTouched = area.isEmpty() ? mTouched : mTouched.join(area);
-        const bool isCover = act.kind == GroundAct::Kind::PAINT || act.kind == GroundAct::Kind::GROW;
+        const bool isCover = act.kind == GroundAct::Kind::PAINT || act.kind == GroundAct::Kind::GROW || act.kind == GroundAct::Kind::SOAK;
         CORE_ASSERT(!isCover || (amount >= 0.0f && amount <= 1.0f));
         eachPoint(area, [this, &ground, &brush, &act, amount, isCover](GroundPoint point)
         {
@@ -162,6 +162,7 @@ namespace editor
             case GroundAct::Kind::FLATTEN: ground.setHeight(point, std::lerp(before, act.height, share)); break;
             case GroundAct::Kind::PAINT: paintPoint(ground, mBefore, point, act.surface, total); break;
             case GroundAct::Kind::GROW: ground.setGrass(point, (int)std::lround(std::lerp((float)mBefore.getGrass(point), (float)act.grass, total))); break;
+            case GroundAct::Kind::SOAK: ground.setSoaking(point, total >= 0.5f ? act.soaking : mBefore.getSoaking(point)); break;
             }
         });
         CORE_ASSERT(std::isfinite(amount));
@@ -175,6 +176,7 @@ namespace editor
             ground.setHeight(point, mBefore.getHeight(point));
             ground.setShares(point, mBefore.getShares(point));
             ground.setGrass(point, mBefore.getGrass(point));
+            ground.setSoaking(point, mBefore.getSoaking(point));
         });
     }
 

@@ -97,6 +97,8 @@ add_executable(tests
     TilePaintingTests.cpp
     GroundTests.cpp
     PathTests.cpp
+    RiverTests.cpp
+    SoakingTests.cpp
     LooseGrainsTests.cpp
     LooseSandTests.cpp
     PlainWaterTests.cpp
@@ -109,7 +111,7 @@ target_link_libraries(tests PRIVATE core net cyclone cyclone2d ai acoustics engi
 template_set_warnings(tests)
 template_precompile(tests)
 # To check the smooth skin as it's made, before its limbs are folded back, and animations as they go from one model to another
-target_include_directories(tests PRIVATE ${CMAKE_SOURCE_DIR}/libs/creatures/src ${CMAKE_SOURCE_DIR}/libs/engine/src)
+target_include_directories(tests PRIVATE ${CMAKE_SOURCE_DIR}/libs/creatures/src ${CMAKE_SOURCE_DIR}/libs/engine/src ${CMAKE_SOURCE_DIR}/libs/objects/src)
 
 if(TARGET editor_parts)
     target_sources(tests PRIVATE

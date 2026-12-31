@@ -82,6 +82,12 @@ namespace editor
             Page page = Page::SHAPE;
             Shaping shaping = Shaping::RAISE;
             engine::GroundSurface surface = engine::GroundSurface::SOIL;
+            // How water soaks in rather than a surface
+            bool paintsSoaking = false;
+            bool soaksOwn = true; // At a speed of its own, rather than as fast as the surface does
+            float soakSpeed = 0.0f; // Centimetres a minute
+            bool calmsOwn = false; // The same for how much less of it soaks in where it's fast
+            float soakCalms = 0.5f;
             Planting planting = Planting::GRASS;
             BlockPlan::Kind block = BlockPlan::Kind::BOX;
             bool clears = false; // The sky, rather than adding to it

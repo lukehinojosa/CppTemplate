@@ -9,6 +9,7 @@
 
 #include <core/Assert.h>
 #include <objects/Ground.h>
+#include <objects/Water.h>
 
 #include "editor/Editor.h"
 
@@ -87,6 +88,8 @@ namespace editor
             values.set("length", round(length));
             values.set("isLoop", path.isLoop);
             values.set("points", std::move(points));
+            const objects::Water* pWater = path.getObject().get<objects::Water>();
+            pWater != nullptr ? values.set("flow", round(pWater->flow)) : void();
             CORE_ASSERT(length >= 0.0f);
             return values;
         }
@@ -201,7 +204,7 @@ namespace editor
         const Argument point = { "point", "which of its points, counted from 1", true, Kind::WHOLE };
         const Argument kind = { "kind", "what it's like", false, Kind::TEXT, listPathKinds() };
         const Argument through = { "through", "the places it goes through, in metres across and along the ground, such as \"0,0 12,-4 20,3\"" };
-        mCommands.add({ .name = "path add", .help = "Lays a path or road over the ground, along a smooth curve that can be moved afterwards", .run = [this](const core::Data& given) -> Outcome { return addPath(getEdits(), given); }, .arguments = { through, kind, { "width", "in metres, or as wide as that kind usually is", false, Kind::NUMBER }, { "loop", "whether the end goes on to where it begins", false, Kind::FLAG }, { "name", "of its object", false } }, .canRun = hasScene });
+        mCommands.add({ .name = "path add", .help = "Lays a path, road or river over the ground, along a smooth curve that can be moved afterwards", .run = [this](const core::Data& given) -> Outcome { return addPath(getEdits(), given); }, .arguments = { through, kind, { "width", "in metres, or as wide as that kind usually is", false, Kind::NUMBER }, { "loop", "whether the end goes on to where it begins", false, Kind::FLAG }, { "name", "of its object", false } }, .canRun = hasScene });
         mCommands.add({ .name = "path read", .help = "Tells where a path goes, how long and wide it is, and what it's like", .run = on([](Edits& /*edits*/, const Path& read, const core::Data& /*given*/) { return Outcome(describePath(read)); }), .arguments = { path }, .canRun = hasScene });
         mCommands.add({ .name = "path move", .help = "Moves one of a path's points, or puts it above the land or into it", .run = on(movePoint), .arguments = { point, { "to", "where to, such as 12,-4, or where it is", false }, { "above", "how many metres above the land it is there, or less than 0 to cut into it", false, Kind::NUMBER }, path }, .canRun = hasScene });
         mCommands.add({ .name = "path insert", .help = "Gives a path more points, at its end or before another one", .run = on(insertPoints), .arguments = { { "at", "one place or more, such as \"12,-4 20,3\"" }, { "before", "the point that it goes to from there, counted from 1, or at the end", false, Kind::WHOLE }, path }, .canRun = hasScene });

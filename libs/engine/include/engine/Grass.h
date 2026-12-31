@@ -75,6 +75,10 @@ namespace engine
         // The same for only what's between two corners, once the ground there has changed. All of it was planted before.
         void plantAgain(Vector2 lowest, Vector2 highest, const std::function<float(float, float)>& groundAt,
                         const std::function<float(float, float)>& lengthAt, const std::function<Color(float, float)>& shadeAt = {}, const std::function<float(float, float)>& bareAt = {});
+        // How wet it is between two corners, from 0 to 1, which darkens its blades and the ground among them. That's asked for about
+        // every metre, and stays until the next time or until it's planted anew.
+        void soak(Vector2 lowest, Vector2 highest, const std::function<float(float, float)>& wetAt);
+        void dry() { mWet.clear(); }
         // Whether bareAt said that nothing grows there
         [[nodiscard]] bool isBare(Vector2 place) const;
         // In onDraw3D(), after Lighting::apply(). Nothing is drawn inside renderShadows().
@@ -173,6 +177,8 @@ namespace engine
         // How much blades shade those below them, for the shader
         [[nodiscard]] float getThickness() const;
         void sendPatch(const Shader& shader, const Patch& patch) const;
+        // At each of a patch's corners, four at a time
+        [[nodiscard]] std::array<Vector4, (CORNERS + 3) / 4> findWet(const Patch& patch) const;
         [[nodiscard]] Ball getBall(const Patch& patch, int square) const;
         // How far the nearest foot of a blade in it could be
         [[nodiscard]] static float getNearest(const Patch& patch, int square, Vector3 eye);
@@ -212,6 +218,7 @@ namespace engine
         float mCardLight = 1.0f; // The average of its blades
         std::vector<Patch> mPatches;
         std::vector<Vector4> mCorners; // Of every square that was planted, as each patch has them
+        std::vector<float> mWet; // Of every corner, or none while all of it is dry
         std::vector<Square> mSquares; // Of all of those, row by row
         Vector2 mLowest{}; // The corner of what was planted
         Place mPlanted; // How many patches across and down it is

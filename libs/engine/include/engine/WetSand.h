@@ -9,13 +9,17 @@ namespace engine
 {
     class WaterSurface;
 
-    // What SandMap shows, and how wet water leaves the sand on top of that. It takes that one's place for drawing.
+    // What SandMap shows, and how wet water leaves the sand on top of that. It takes that one's place for drawing, and
+    // the next water's goes on top of this one's.
     class WetSand
     {
     public:
         // Before the ground is drawn, once a frame. With what it would be drawn with otherwise, whose places are from the ground's
         // middle, as are the water's middle and the eye. How far apart the sand's points are is what its pixels are.
         void follow(const PaintedSurfaces::Sand& sand, const WaterSurface& water, Vector2 waterMiddle, float apart, Vector3 eye);
+        // Whether anything as far off as that is in it at all
+        [[nodiscard]] static bool reaches(float away, float apart) { return away < apart * (float)SIDE * 0.5f; }
+        void forget() { mTurn = 0; }
         [[nodiscard]] bool isReady() const { return mPicture.isLoaded() && mTurn >= TURNS; }
         void addTo(PaintedSurfaces::Sand& sand) const;
 

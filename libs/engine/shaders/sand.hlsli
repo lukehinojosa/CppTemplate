@@ -92,22 +92,40 @@ float3 findGrain(float2 fine, out int2 which)
     return float3(facing, 1.0 - smoothstep(0.5, 1.3, nearest));
 }
 
-SandLook findSandLook(float3 position, float3 across, float3 down, float3 flatNormal, float isFlat)
+// What water and feet did to a spot of any ground
+struct GroundState
 {
-    const float2 place = position.xz;
-    const float longer = max(length(across), length(down));
-    const float pixel = max(min(length(across), length(down)), longer * 0.3);
-    // Red is how much it was moved, green how damp it is, and blue how much of a film of water lies on it
-    float3 state = 0.0;
-    float foam = 0.0;
+    float moved;
+    float damp;
+    float film; // How much of a film of water lies on it
+    float foam;
+};
+
+GroundState readState(float2 place)
+{
+    float4 state = 0.0;
     const float2 near = place - paintSand[0].xy;
     if (paintSand[1].x > 0.0)
     {
         const float2 off = abs(near - paintSand[0].zw);
         const float isIn = 1.0 - smoothstep(0.85, 1.0, max(off.x, off.y) / paintSand[1].y);
-        state = texture5.SampleLevel(texture5Sampler, near * paintSand[1].x, 0.0).rgb * isIn;
-        foam = texture5.SampleLevel(texture5Sampler, near * paintSand[1].x, 0.0).a * isIn;
+        state = texture5.SampleLevel(texture5Sampler, near * paintSand[1].x, 0.0) * isIn;
     }
+    GroundState result;
+    result.moved = state.r;
+    result.damp = state.g;
+    result.film = state.b;
+    result.foam = state.a;
+    return result;
+}
+
+SandLook findSandLook(float3 position, float3 across, float3 down, float3 flatNormal, float isFlat, GroundState ground)
+{
+    const float2 place = position.xz;
+    const float longer = max(length(across), length(down));
+    const float pixel = max(min(length(across), length(down)), longer * 0.3);
+    const float3 state = float3(ground.moved, ground.damp, ground.film);
+    const float foam = ground.foam;
     const float moved = smoothstep(0.05, 0.6, state.r);
 
     float2 slope = 0.0;

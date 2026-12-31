@@ -258,6 +258,26 @@ namespace editor
             return answer(done, describeGround(*WorldPainter::findGround(edits)));
         }
 
+        Outcome soakGround(Edits& edits, const core::Data& given)
+        {
+            Ground* pGround = WorldPainter::findGround(edits);
+            const std::optional<GroundBrush> brush = pGround != nullptr ? readBrush(edits, *pGround, given, 4.0) : std::nullopt;
+            const float speed = (float)given.get("speed").getNumber();
+            const float less = (float)given.get("less").getNumber();
+            const bool isSensible = speed >= 0.0f && speed <= PaintedGround::FASTEST_SOAK && less >= 0.0f && less <= 1.0f;
+            if (!brush.has_value() || !isSensible)
+            {
+                return Outcome::failure(pGround == nullptr ? NO_GROUND : !brush.has_value() ? NO_PLACE : "\"speed\" is 0 to 600 centimetres a minute, and \"less\" 0 to 1");
+            }
+            PaintedGround painted = pGround->getPainted();
+            GroundStroke stroke(painted);
+            const PaintedGround::Soaking soaking = { given.has("speed") ? std::optional(speed) : std::nullopt, given.has("less") ? std::optional(less) : std::nullopt };
+            stroke.add(painted, *brush, { .kind = GroundAct::Kind::SOAK, .soaking = soaking }, 1.0f);
+            const Edits::Outcome done = WorldPainter::keepGround(edits, *pGround, "Change Soaking of Ground", painted);
+            CORE_ASSERT(WorldPainter::findGround(edits) != nullptr);
+            return answer(done, describeGround(*WorldPainter::findGround(edits)));
+        }
+
         Outcome loosenSand(Edits& edits, const core::Data& given)
         {
             const Ground* pGround = WorldPainter::findGround(edits);
@@ -303,6 +323,7 @@ namespace editor
                 there.set("inside", pGround->isBeneath(*at));
                 there.set("height", round(pGround->getHeight(*at)));
                 there.set("surface", std::string(SURFACES[(std::size_t)pGround->getSurface(*at)]));
+                there.set("soaks", round(pGround->findSoaking(*at, 0.0f).speed));
                 there.set("grass", (std::int64_t)std::lround(pGround->getShaped().getGrassAt(square.x, square.y)));
                 shown.set("at", std::move(there));
             }
@@ -313,8 +334,12 @@ namespace editor
         Outcome readWater(const Edits& edits, const core::Data& given)
         {
             const std::span<const std::unique_ptr<GameObject>> objects = edits.getWorld()->getObjects();
-            const auto it = std::find_if(objects.begin(), objects.end(), [](const std::unique_ptr<GameObject>& pObject) { return pObject->get<objects::Water>() != nullptr; });
             const std::optional<Vector3> at = given.has("at") ? WorldPainter::readPlace(edits, given.get("at").getText()) : std::nullopt;
+            const auto isWater = [](const std::unique_ptr<GameObject>& pObject) { return pObject->get<objects::Water>() != nullptr; };
+            // Of several, the one that's there
+            const auto isThere = [&at, &isWater](const std::unique_ptr<GameObject>& pObject) { return isWater(pObject) && at.has_value() && pObject->get<objects::Water>()->getDepth(*at) > 0.0f; };
+            const auto there = std::find_if(objects.begin(), objects.end(), isThere);
+            const auto it = there != objects.end() ? there : std::find_if(objects.begin(), objects.end(), isWater);
             if (it == objects.end() || (given.has("at") && !at.has_value()))
             {
                 return Outcome::failure(it == objects.end() ? "there's no water in this scene yet; \"object add Sea Water\" makes some" : NO_PLACE);
@@ -322,17 +347,18 @@ namespace editor
             const objects::Water& water = *(*it)->get<objects::Water>();
             core::Data shown = core::Data::makeGroup();
             shown.set("name", (*it)->getName());
-            shown.set("level", round((*it)->getWorldPosition().y));
-            shown.set("size", round(water.size));
+            shown.set("level", round(water.findMiddle().y));
+            shown.set("size", round(water.findSize()));
             shown.set("flowing", water.isFlowing());
             if (at.has_value())
             {
                 const Vector2 flow = water.getFlow(*at);
-                core::Data there = core::Data::makeGroup();
-                there.set("depth", round(water.getDepth(*at)));
-                there.set("surface", round(water.getSurface(*at)));
-                there.set("speed", round(std::hypot(flow.x, flow.y)));
-                shown.set("at", std::move(there));
+                core::Data here = core::Data::makeGroup();
+                here.set("depth", round(water.getDepth(*at)));
+                here.set("surface", round(water.getSurface(*at)));
+                here.set("speed", round(std::hypot(flow.x, flow.y)));
+                here.set("foam", round(water.getFoam(*at)));
+                shown.set("at", std::move(here));
             }
             CORE_ASSERT(shown.has("flowing"));
             return shown;
@@ -459,7 +485,7 @@ namespace editor
         const std::vector<Argument> starts = { { "start", "what it's like to begin with, or flat", false, Kind::TEXT, listNames(GROUND_STARTS) }, { "size", "how many metres wide it is, or 100", false, Kind::NUMBER }, { "detail", "metres between the places it can be shaped at, or what suits its size", false, Kind::NUMBER }, { "seed", "another number for other hills", false, Kind::WHOLE }, { "replace", "whether it takes the place of ground that's there", false, Kind::FLAG } };
         mCommands.add({ .name = "ground new", .help = "Makes land to shape and paint, in place of the floor that new scenes have", .run = on(makeGroundIn), .arguments = starts, .canRun = hasScene });
         mCommands.add({ .name = "ground read", .help = "Tells how large the ground is, how high it goes and what it's painted with, and what there is at a place", .run = on(readGround), .arguments = { { "at", AT.help, false } }, .canRun = hasScene });
-        mCommands.add({ .name = "water read", .help = "Tells how high the water is when it's still and whether it flows, which it does while playing, and how deep and fast it is at a place", .run = on(readWater), .arguments = { { "at", AT.help, false } }, .canRun = hasScene });
+        mCommands.add({ .name = "water read", .help = "Tells how high the water is when it's still and whether it flows, which it does while playing, and how deep and fast it is at a place and how much of it is foam", .run = on(readWater), .arguments = { { "at", AT.help, false } }, .canRun = hasScene });
         constexpr std::array<const char*, 6> DOES = { "Raises the ground at a place, or along a line", "Lowers the ground at a place, or along a line", "Takes bumps and edges out of the ground", "Makes the ground level", "Makes an even way up or down between two places", "Gives the ground small bumps" };
         for (std::size_t i = 0; i < SHAPINGS.size(); i++)
         {
@@ -513,6 +539,9 @@ namespace editor
         const Argument what = { "what", "pines, trees, bushes, stones, flowers, reeds, or a prefab such as assets/coin.prefab" };
         const std::vector<Argument> clouds = { { "what", "the weather", true, Kind::TEXT, { Clouds::getWeatherNames().begin(), Clouds::getWeatherNames().end() } }, { "high", "what there is above those", false, Kind::TEXT, { "none", "wisps", "veil", "rolls" } }, { "amount", "next to how many that weather has, or 1", false, Kind::NUMBER } };
         mCommands.add({ .name = "ground paint", .help = "Paints the ground with something, at a place, along a line, or wherever it's steep", .run = on(paintGround), .arguments = { { "surface", "what with", true, Kind::TEXT, listNames(SURFACES) }, maybeAt, TO, SIZE, SOFT, strength, { "steep", "paints everything steeper than that many degrees instead", false, Kind::NUMBER } }, .canRun = hasScene });
+        const Argument speed = { "speed", "how many centimetres of water it drinks in a minute, 0 for none, or as the surface does unless given", false, Kind::NUMBER };
+        const Argument less = { "less", "how much less of it where water is fast, from 0 to 1, or as each Water says", false, Kind::NUMBER };
+        mCommands.add({ .name = "ground soak", .help = "Says how water soaks into the ground at a place or along a line. With neither speed nor less it's up to the surface again.", .run = on(soakGround), .arguments = { maybeAt, TO, SIZE, SOFT, speed, less }, .canRun = hasScene });
         mCommands.add({ .name = "ground loose", .help = "Lets what's painted with sand be dug, pushed aside and sunk into while the game plays, or not", .run = on(loosenSand), .arguments = { { "on", "yes unless given", false, Argument::Kind::FLAG } }, .canRun = hasScene });
         mCommands.add({ .name = "ground grass", .help = "Grows grass on the ground, or cuts it with a length of 0", .run = on(growGrass), .arguments = { AT, TO, SIZE, SOFT, { "length", "in centimetres, up to 150, or 25", false, Kind::WHOLE } }, .canRun = hasScene });
         mCommands.add({ .name = "plants add", .help = "Plants as many of something as there's room for, at a place or along a line", .run = plant(false), .arguments = { what, AT, TO, SIZE, { "thickness", "how close together, from 0 to 1, or 0.4", false, Kind::NUMBER }, { "tallness", "next to how tall they usually are, or 1", false, Kind::NUMBER } }, .canRun = hasScene });

@@ -516,6 +516,74 @@ namespace
         check(isRead && kept.countBytes() > 0 && *std::max_element(before.begin(), before.end()) > 0.1f && off < 0.001f, "water goes back to how it was, to " + std::to_string(off) + " m");
     }
 
+    // Deep water comes to rest without foam, goes along with what runs into it, and is always as high where it's held
+    void checkDeepWater()
+    {
+        engine::WaterSurface water;
+        const std::vector<float> ground((std::size_t)(POOL * POOL), -3.0f);
+        const bool isStarted = water.start({ .size = 8.0f, .detail = 0.0625f, .isSea = false, .soaksIn = false }, ground);
+        check(isStarted, "deep water starts");
+        if (!isStarted)
+        {
+            return;
+        }
+        water.pour({ 1.0f, 0.5f }, 0.05f);
+        water.setCurrents({ { .place = { -1.0f, 0.0f }, .radius = 2.0f, .speed = { 0.0f, 0.5f } } });
+        water.setMouth({ .place = { 3.0f, 0.0f }, .radius = 1.0f, .level = 0.05f });
+        for (int i = 0; i < 900; i++)
+        {
+            water.update(i % 3 == 0 ? 0.0165f : 0.0095f);
+        }
+        std::vector<engine::WaterSurface::Cell> cells(ground.size());
+        const bool isRead = water.readAll(cells);
+        const float foamiest = std::accumulate(cells.begin(), cells.end(), 0.0f, [](float most, const engine::WaterSurface::Cell& cell) { return std::max(most, cell.foam); });
+        const auto findAt = [&cells, &water](engine::Vector2 place) { return cells[(std::size_t)((int)(place.y / water.getCell()) + POOL / 2) * POOL + (std::size_t)((int)(place.x / water.getCell()) + POOL / 2)]; };
+        CORE_ASSERT(!cells.empty());
+        check(isRead && foamiest < 0.1f, "deep water doesn't foam by itself, but for " + std::to_string(foamiest));
+        check(isRead && findAt({ -1.0f, 0.0f }).w > 0.05f, "it goes along with what runs into it, by " + std::to_string(findAt({ -1.0f, 0.0f }).w) + " m/s");
+        check(isRead && std::abs(findAt({ 3.0f, 0.0f }).depth - 3.05f) < 0.002f, "it's as high as it's held, " + std::to_string(findAt({ 3.0f, 0.0f }).depth) + " m");
+    }
+
+    // How much water is left on ground that drinks here, swallows it there and lets none in elsewhere, with a spring, a drain and
+    // more all over
+    double weighSoaked(engine::WaterDetail fineness)
+    {
+        const engine::WaterSettings settings = { .size = 24.0f, .detail = 0.25f, .isSea = false, .fineness = fineness };
+        const int across = engine::WaterSurface::countAcross(settings);
+        const std::size_t count = (std::size_t)across * (std::size_t)across;
+        std::vector<engine::WaterSurface::Soil> soil(count);
+        for (std::size_t i = 0; i < count; i++)
+        {
+            const std::size_t part = i % (std::size_t)across * 4 / (std::size_t)across;
+            soil[i] = part == 0 ? engine::WaterSurface::Soil{ 0.05f, 0.0f } : part == 1 ? engine::WaterSurface::Soil{ 0.05f, 1.0f } : part == 2 ? engine::WaterSurface::Soil{ -0.5f, 0.0f } : engine::WaterSurface::Soil{};
+        }
+        engine::WaterSurface water;
+        CORE_ASSERT(count > 0);
+        if (!water.start(settings, std::vector<float>(count, -0.5f), {}, soil))
+        {
+            return 0.0;
+        }
+        water.setSprings({ { .place = { 8.0f, 0.0f }, .radius = 1.0f, .flow = 3.0f }, { .place = { 8.0f, 8.0f }, .radius = 2.0f, .flow = -1.0f } });
+        water.even(0.02f);
+        for (int i = 0; i < 120; i++)
+        {
+            i == 60 ? water.setSoil({ 0, 0 }, {}) : void(); // Sealed while it flows
+            water.update(1.0f / 60.0f);
+        }
+        std::vector<engine::WaterSurface::Cell> cells(count);
+        CORE_ASSERT(cells.size() == soil.size());
+        return water.readAll(cells) ? std::accumulate(cells.begin(), cells.end(), 0.0, [](double sum, const engine::WaterSurface::Cell& cell) { return sum + (double)cell.depth; }) * (double)(water.getCell() * water.getCell()) : 0.0;
+    }
+
+    void checkSoaking()
+    {
+        const double onCard = weighSoaked(engine::WaterDetail::FULL);
+        const double onProcessor = weighSoaked(engine::WaterDetail::PLAIN);
+        CORE_ASSERT(onCard >= 0.0);
+        CORE_ASSERT(onProcessor >= 0.0);
+        check(onCard > 100.0 && onCard < 280.0 && std::abs(onCard - onProcessor) < onProcessor * 0.01, "the ground drinks as much on the card as on the processor: " + std::to_string(onCard) + " and " + std::to_string(onProcessor) + " cubic metres are left");
+    }
+
     // Waves only move light about under water, so from far enough away there has to be as much as came in
     void checkWaterLight()
     {
@@ -815,6 +883,8 @@ int main(int count, char** ppArguments)
         checkFoam();
         checkStirring();
         checkWaterLight();
+        checkDeepWater();
+        checkSoaking();
     }
     if (hasRays)
     {

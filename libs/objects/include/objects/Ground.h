@@ -16,13 +16,16 @@
 #include <engine/LooseGrains.h>
 #include <engine/LooseSand.h>
 #include <engine/PaintedGround.h>
+#include <engine/SandMap.h>
 
 #include "GroundMoments.h"
+#include "Id.h"
 #include "Solid.h"
 
 namespace objects
 {
     class GroundSand;
+    class Water;
 
     // Land that's shaped and painted by hand, with grass that grows on it. Its middle is where its object is. That can't be
     // turned or stretched. The World Painter is for making it. See "Painting the world" in the README.
@@ -39,6 +42,8 @@ namespace objects
         std::array<engine::Color, engine::GROUND_SURFACES> colors{}; // Of each surface
         engine::Color blades = { 112, 146, 36, 255 }; // The tips of the grass on it
         float dryness = 0.1f; // How much of that has dried
+        // Centimetres of water that each surface drinks in a minute, where the World Painter says nothing else
+        std::array<float, engine::GROUND_SURFACES> soaks = { 10.0f, 15.0f, 0.0f, 24.0f, 8.0f };
         bool canStand = true;
         // Where it's painted with sand, that can be dug, pushed and sunk into while playing
         bool looseSand = false;
@@ -75,6 +80,14 @@ namespace objects
         [[nodiscard]] bool isBeneath(engine::Vector3 place) const;
         // In the world, on the very triangles that are seen
         float getHeight(engine::Vector3 place) const;
+        // How fast it drinks water at a place in the world, in centimetres a minute, and how much less of that where water is
+        // fast. That's as given wherever nothing else was painted.
+        struct Soaking
+        {
+            float speed = 0.0f;
+            float calms = 0.0f;
+        };
+        Soaking findSoaking(engine::Vector3 place, float calms) const;
         // What there's most of there
         engine::GroundSurface getSurface(engine::Vector3 place) const;
         // Another number whenever its shape or paint is another
@@ -126,6 +139,8 @@ namespace objects
         void makeMeshes(std::span<const engine::Vector3> eyes);
         void suitGrass(const engine::Quality& quality);
         void growGrass();
+        // Darkens it where it's wet, a part of that each frame
+        void soakGrass(std::span<Water* const> waters);
         // In the physics
         void putIn();
         void takeOut();
@@ -173,6 +188,9 @@ namespace objects
         bool mHasPictures = false;
 
         std::unique_ptr<GroundSand> mpSand;
+        engine::SandMap mWetMap; // Of ground without loose sand
+        std::vector<Id> mWets; // What wets its grass
+        int mNextWet = 0; // The row of that to ask about next
         engine::SandSettings mSandSettings; // As it's now
         const engine::PaintedGround* mpUnderSand = nullptr;
         engine::GroundArea mSandOld = engine::GroundArea::nothing(); // Where the ground under it was changed

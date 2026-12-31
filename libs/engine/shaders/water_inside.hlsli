@@ -14,11 +14,12 @@ struct Inside
 // How high the surface is over a place, or over the eye where that isn't known
 float findLevel(float2 place)
 {
-    const float2 at = (place - waterLightPlace.xy) * waterLightPlace.z;
-    const float4 over = waterLightMap.SampleLevel(waterLightMapSampler, saturate(at), 0.0);
-    const bool isKnown = waterLightPlace.z > 0.0 && all(abs(at - 0.5) < 0.499) && over.a > 0.5;
+    const float4 span = waterLightPlaces[0]; // This water is always the first
+    const float2 at = (place - span.xy) * span.z;
+    const float4 over = readWaterLight(0, saturate(at));
+    const bool isKnown = span.z > 0.0 && all(abs(at - 0.5) < 0.499) && over.a > 0.5;
     const float rises = clamp(dot(place - viewPos.xz, insideLevel.yz), -0.3, 0.3);
-    return isKnown ? over.g / over.a + waterLightPlace.w : insideLevel.x + rises;
+    return isKnown ? over.g / over.a + span.w : insideLevel.x + rises;
 }
 
 // How light spreads in water, next to straight back
@@ -61,10 +62,10 @@ Inside lookEvenly(float3 from, float3 direction, float far, float deep)
 float findShaft(float3 position, float deep, float3 bent, float blurred)
 {
     const float2 from = position.xz + bent.xz / bent.y * deep;
-    const float2 fromPlace = saturate((from - waterLightPlace.xy) * waterLightPlace.z);
-    const float gathered = waterLightMap.SampleLevel(waterLightMapSampler, fromPlace, 0.0).r;
+    const float2 fromPlace = saturate((from - waterLightPlaces[0].xy) * waterLightPlaces[0].z);
+    const float gathered = readWaterLight(0, fromPlace).r;
     const float pattern = pickPattern(waterPatternMap.SampleLevel(waterPatternMapSampler, from / RIPPLES_WIDE, blurred), deep);
-    return getSunLit(position) * getCloudShade(position) * lerp(1.0, gathered, saturate(deep * 10.0)) * max(lerp(1.0, pattern, waterPattern), 0.0);
+    return getSunLit(position) * getCloudShade(position) * lerp(1.0, gathered, saturate(deep * 10.0)) * max(lerp(1.0, pattern, waterTakes[0].w), 0.0);
 }
 
 // From the eye, or right in front of it, to something this far away

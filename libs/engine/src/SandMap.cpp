@@ -62,9 +62,9 @@ namespace engine
         }
     }
 
-    void SandMap::begin(const LooseSand& sand)
+    void SandMap::begin()
     {
-        CORE_ASSERT(sand.getCell() > 0.0f);
+        CORE_ASSERT(mCell > 0.0f);
         mPicture = Texture(SIZE, SIZE, PixelKind::COLOR);
         mPicture.updatePart(0, 0, SIZE, SIZE, std::vector<Color>((std::size_t)SIZE * SIZE, Color{ 0, 0, 0, 0 })); // Or all of it would be under foam
         mPicture.setSmoothing(Smoothing::SMOOTH);
@@ -104,7 +104,7 @@ namespace engine
         return isAny ? mixed + 1 : 0;
     }
 
-    bool SandMap::soakBlock(std::size_t which, const LooseSand& sand, const WaterSurface& water, Vector2 waterMiddle)
+    bool SandMap::soakBlock(std::size_t which, const LooseSand* pSand, std::span<const Soaking> waters)
     {
         const float wide = mCell * (float)LooseSand::TILE;
         const auto unwrap = [](int at, int middle) { return at + ACROSS * (int)std::lround((float)(middle - at) / (float)ACROSS); };
@@ -115,19 +115,26 @@ namespace engine
         {
             return false;
         }
-        const int wet = lookAt(water, Vector2{ (float)place.x * wide, (float)place.z * wide } - waterMiddle);
+        const Vector2 corner = { (float)place.x * wide, (float)place.z * wide };
+        int wet = 0;
+        for (const Soaking& each : waters)
+        {
+            const int look = lookAt(*each.pWater, corner - each.middle);
+            wet = look != 0 ? (wet * 31 + look) & 0xffffff : wet;
+        }
         if (wet == (block.isUsed ? block.wet : 0))
         {
             return false;
         }
         if (wet != 0)
         {
-            readAround(water, Vector2{ (float)place.x * wide, (float)place.z * wide } - waterMiddle);
+            mWet.fill({});
+            std::for_each(waters.begin(), waters.end(), [this, corner](const Soaking& each) { readAround(*each.pWater, corner - each.middle); });
         }
-        const int slot = sand.findSlot(place);
-        block = { place, slot >= 0 ? sand.getTile((std::size_t)slot).version : -1, slot >= 0 || wet != 0, wet };
+        const int slot = pSand != nullptr ? pSand->findSlot(place) : -1;
+        block = { place, slot >= 0 ? pSand->getTile((std::size_t)slot).version : -1, slot >= 0 || wet != 0, wet };
         mHasWet = wet != 0;
-        send(which, slot >= 0 ? sand.getTile((std::size_t)slot).pGrains : nullptr);
+        send(which, slot >= 0 ? pSand->getTile((std::size_t)slot).pGrains : nullptr);
         mHasWet = false;
         return true;
     }
@@ -142,27 +149,28 @@ namespace engine
             const int row = (int)i / LOOKS - 1;
             const float x = corner.x + (float)((int)i % LOOKS - 1) * apart;
             const float z = corner.y + (float)row * apart;
-            mWet[i] = readWet(*water.getGrid(), water.getAcross(), x / water.getCell() + half, z / water.getCell() + half);
+            const Vector3 wet = readWet(*water.getGrid(), water.getAcross(), x / water.getCell() + half, z / water.getCell() + half);
+            mWet[i] = { std::max(mWet[i].x, wet.x), std::max(mWet[i].y, wet.y), std::max(mWet[i].z, wet.z) };
         }
     }
 
-    void SandMap::soak(const LooseSand& sand, const WaterSurface& water, Vector2 waterMiddle)
+    void SandMap::soak(const LooseSand* pSand, std::span<const Soaking> waters)
     {
         constexpr int LOOKED_AT = 160; // Blocks in a frame
         constexpr int MOST_SENT = 12;
         const CostPart part("Wet sand", CostPart::Of::PROCESSOR);
-        CORE_ASSERT(water.getGrid() != nullptr);
-        mPicture.isLoaded() ? void() : begin(sand);
+        CORE_ASSERT(!waters.empty());
+        mPicture.isLoaded() ? void() : begin();
         mIsSoaked = true;
         int sent = 0;
         for (std::size_t i = 0; i < mBlocks.size(); i++)
         {
-            sent += mBlocks[i].wet == CHANGED && soakBlock(i, sand, water, waterMiddle) ? 1 : 0;
+            sent += mBlocks[i].wet == CHANGED && soakBlock(i, pSand, waters) ? 1 : 0;
         }
         for (int i = 0; i < LOOKED_AT && sent < MOST_SENT; i++)
         {
             mNext = (mNext + 1) % mBlocks.size();
-            sent += soakBlock(mNext, sand, water, waterMiddle) ? 1 : 0;
+            sent += soakBlock(mNext, pSand, waters) ? 1 : 0;
         }
         CORE_ASSERT(mNext < mBlocks.size());
     }
@@ -182,33 +190,34 @@ namespace engine
         return (mWet[low] * (1.0f - right) + mWet[low + 1] * right) * (1.0f - down) + (mWet[low + LOOKS] * (1.0f - right) + mWet[low + LOOKS + 1] * right) * down;
     }
 
-    void SandMap::follow(const LooseSand& sand, Vector3 eye)
+    void SandMap::follow(const LooseSand* pSand, float apart, Vector3 eye)
     {
-        CORE_ASSERT(sand.getCell() > 0.0f);
-        mCell = sand.getCell();
+        CORE_ASSERT(apart > 0.0f);
+        const std::size_t count = pSand != nullptr ? pSand->getTileCount() : 0;
+        mCell = apart;
         const float wide = mCell * (float)LooseSand::TILE;
         mMiddle = { (int)std::floor(eye.x / wide), (int)std::floor(eye.z / wide) };
         if (!mPicture.isLoaded())
         {
-            if (sand.getTileCount() == 0)
+            if (count == 0)
             {
                 return; // Nothing has touched it so far
             }
-            begin(sand);
+            begin();
         }
         const bool isDrying = !std::exchange(mIsSoaked, false); // The water has gone
         const auto isNear = [this](GroundPoint tile) { return std::abs(tile.x - mMiddle.x) < ACROSS / 2 && std::abs(tile.z - mMiddle.z) < ACROSS / 2; };
         for (std::size_t i = 0; i < mBlocks.size(); i++)
         {
-            if (mBlocks[i].isUsed && (!isNear(mBlocks[i].place) || (sand.findSlot(mBlocks[i].place) < 0 && (mBlocks[i].wet == 0 || isDrying)) || (isDrying && mBlocks[i].wet != 0)))
+            if (mBlocks[i].isUsed && (!isNear(mBlocks[i].place) || ((pSand == nullptr || pSand->findSlot(mBlocks[i].place) < 0) && (mBlocks[i].wet == 0 || isDrying)) || (isDrying && mBlocks[i].wet != 0)))
             {
                 mBlocks[i] = {};
                 send(i, nullptr);
             }
         }
-        for (std::size_t i = 0; i < sand.getTileCount(); i++)
+        for (std::size_t i = 0; i < count; i++)
         {
-            const LooseSand::TileView tile = sand.getTile(i);
+            const LooseSand::TileView tile = pSand->getTile(i);
             Block& block = mBlocks[findBlock(tile.place)];
             if (isNear(tile.place) && (!block.isUsed || block.version != tile.version))
             {

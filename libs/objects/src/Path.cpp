@@ -37,6 +37,7 @@ namespace objects
         values("ragged", ragged, { .help = "How far its edges wander in and out", .unit = "m", .least = 0.0, .most = 3.0 });
         values("isShaping", isShaping, { .help = "Makes the land even along it. Off, it's only painted." });
         values("evens", evens, { .help = "How long the bumps are that it evens out. With more it cuts through hills and fills up dips.", .unit = "m", .least = 0.0, .most = 200.0, .isUsed = isShaping });
+        values("falls", falls, { .help = "It only ever goes down from its first point, as water does. With Water on the same object it's a river.", .isUsed = isShaping && !isLoop });
         values("depth", depth, { .help = "How far it's sunk in, or less than 0 to have it stand out", .unit = "m", .least = -5.0, .most = 20.0, .isUsed = isShaping });
         values("banks", banks, { .help = "How far beside it the land is as it was", .unit = "m", .least = 0.0, .most = 50.0, .isUsed = isShaping });
         values("clears", clears, { .help = "No grass or plants grow on it" });
@@ -45,7 +46,7 @@ namespace objects
 
     engine::GroundPath Path::findShape(Vector3 middle) const
     {
-        engine::GroundPath shape = { .isLoop = isLoop, .width = std::clamp(width, NARROWEST, WIDEST), .banks = std::max(banks, 0.0f), .depth = depth, .evens = std::max(evens, 0.0f), .isShaping = isShaping };
+        engine::GroundPath shape = { .isLoop = isLoop, .width = std::clamp(width, NARROWEST, WIDEST), .banks = std::max(banks, 0.0f), .depth = depth, .evens = std::max(evens, 0.0f), .falls = falls && !isLoop, .isShaping = isShaping };
         shape.surface = surface;
         shape.paint = std::clamp(cover, 0.0f, 1.0f);
         shape.ragged = std::max(ragged, 0.0f);

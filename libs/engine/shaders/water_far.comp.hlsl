@@ -5,6 +5,9 @@ cbuffer Settings : register(b0, space2)
     int rings;
     float furthest; // Next to how far the grid goes
     float deepest; // Metres
+    float4 beds[8]; // Straight pieces of riverbeds that it goes under, from where to where
+    float4 bedHalves[8]; // Metres from their middle that those go
+    int bedCount;
 };
 #include "water_corner.hlsli"
 
@@ -48,6 +51,20 @@ float2 readEdge(float2 at, float2 along, float evened)
         sum += float2(water.x, water.y > 0.0 ? water.y : -1000.0) * (7.0 - abs(i)) / 49.0;
     }
     return sum;
+}
+
+// How far under riverbeds it goes, as WaterSurface::findUnder() has it
+float findUnder(float2 place, float apart)
+{
+    const float beside = clamp(apart, 0.5, 6.0);
+    float under = 0.0;
+    for (int i = 0; i < bedCount; i++)
+    {
+        const float2 along = beds[i].zw - beds[i].xy;
+        const float share = saturate(dot(place - beds[i].xy, along) / max(dot(along, along), 0.0001));
+        under = max(under, saturate(1.0 - (distance(place, beds[i].xy + along * share) - bedHalves[i].x - beside) / beside));
+    }
+    return 5.0 * under;
 }
 
 [numthreads(64, 1, 1)]
@@ -103,6 +120,6 @@ void main(uint3 id : SV_DispatchThreadID)
     const bool isMet = min(min(water.y, behind.y), min(left.y, right.y)) > 0.0;
     const float past = isMet ? smoothstep(0.0, 1.0, saturate((wide - 1.0) / GOES_ON)) : 1.0;
     const float looksDeep = isMet ? max(water.y, deepest * saturate(water.y / 0.4)) : deepest;
-    const float height = ring == 0 ? readShown(onSide).x : lerp(water.x, sum, isMet ? past : 1.0);
-    corners[id.x] = makeCorner(float3(place.x, height, place.y), lerp(looksDeep, deepest, saturate((wide - 1.0) / 0.2)), lerp(along * slope + inwards * slopeOut, way * climbs, past), 0.0, (float2)0.0, (float4)0.0);
+    const float height = ring == 0 ? readShown(onSide).x : lerp(water.x, sum, isMet ? past : 1.0) - findUnder(place, apart);
+    corners[id.x] = makeCorner(float3(place.x, height, place.y), lerp(looksDeep, deepest, saturate((wide - 1.0) / 0.2)), lerp(along * slope + inwards * slopeOut, way * climbs, past), 0.0, (float2)0.0, (float4)0.0, 1.0);
 }

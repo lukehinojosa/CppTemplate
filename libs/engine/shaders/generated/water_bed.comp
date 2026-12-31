@@ -1,8 +1,9 @@
-// Made from water_bed.comp.hlsl by tools/build_shaders.py; edit that file instead. 14793c5f6ae480db
+// Made from water_bed.comp.hlsl by tools/build_shaders.py; edit that file instead. 0edd5bdeb938cc8a
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
 uniform int across;
 uniform int count;
+uniform int numbers;
 
 layout(binding = 0, std430) readonly buffer squaresBlock
 {
@@ -14,23 +15,23 @@ layout(binding = 1, std430) readonly buffer cornersBlock
     int _m0[];
 } corners;
 
-layout(binding = 2, std430) buffer bedBlock
+layout(binding = 2, std430) buffer placedBlock
 {
     float _m0[];
-} bed;
+} placed;
 
 void main()
 {
     do
     {
-        int _37 = int(gl_GlobalInvocationID.x);
-        int _38 = _37 / 256;
-        if (_38 >= count)
+        int _38 = int(gl_GlobalInvocationID.x);
+        int _42 = _38 / (256 * numbers);
+        if (_42 >= count)
         {
             break;
         }
-        int _44 = _37 - 256 * (_37 / 256);
-        bed._m0[uint((corners._m0[uint(_38)] + ((_44 / 16) * across)) + (_44 - 16 * (_44 / 16)))] = squares._m0[gl_GlobalInvocationID.x];
+        int _49 = (_38 / numbers) - 256 * ((_38 / numbers) / 256);
+        placed._m0[uint((((corners._m0[uint(_42)] + ((_49 / 16) * across)) + (_49 - 16 * (_49 / 16))) * numbers) + (_38 - numbers * (_38 / numbers)))] = squares._m0[gl_GlobalInvocationID.x];
         break;
     } while(false);
 }

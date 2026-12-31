@@ -18,8 +18,8 @@ namespace objects
     public:
         // Makes all of them up, which would be noticed while the game goes on
         void prepare(const Water& water);
-        // Once a frame while it flows, with 0 seconds while it stands still
-        void update(const Water& water, float seconds);
+        // Once a frame while it flows, with 0 seconds while it stands still, and with what of it falls over a cliff
+        void update(const Water& water, float seconds, const engine::FallingNoise& falling);
         // What it does to everything that's heard under it, once a frame. Only for one of all waters in the world.
         void hear(const Water& water);
         void stop();

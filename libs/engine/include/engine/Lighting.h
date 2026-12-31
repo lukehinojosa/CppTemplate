@@ -27,6 +27,7 @@
 #include "TextureHandle.h"
 #include "View.h"
 #include "VirtualShadows.h"
+#include "WaterShade.h"
 
 namespace engine
 {
@@ -52,18 +53,6 @@ namespace engine
         Vector4 place{}; // What lit_surface.hlsli is told
         Vector4 look{};
         float atEye = 1.0f; // How much sunlight gets through where the eye is
-    };
-
-    // What water does to the light on things under it, which Water works out
-    struct WaterShade
-    {
-        TextureHandle light{}; // How high it is and how large waves gather light
-        TextureHandle pattern{}; // How small ones do
-        Vector4 place{}; // What water_light_values.hlsli has
-        Vector3 takes{}; // How much of each colour a metre of it takes
-        float strength = 1.0f; // Of the pattern, from 0 for none
-
-        [[nodiscard]] bool isAny() const { return light.id != 0 && pattern.id != 0 && place.z > 0.0f; }
     };
 
     // What light does on blades of Grass besides falling on them from the sun, the sky and lamps. Each can be on by itself
@@ -169,6 +158,10 @@ namespace engine
         // Has a shader of your own, with lit_surface.hlsli in it, light things as the others do for a view. Between that view's
         // apply() and the next.
         void tellAll(Shader& shader, const View& view) const;
+        // After that, for the surface of one of the waters in waterShade: it comes first of them, or any for -1. One that isn't in there has none.
+        void tellWaters(Shader& shader, int first) const;
+        // Each time waterShade got another one, before anything is drawn
+        void gatherWaters() { mWaterTiles.gather(waterShade); }
 
         // For a Material, or beginShader for the shapes in Draw3D.h. Ask for these each time, as inside renderShadows()
         // they give simpler shaders that only draw what a shadow needs.
@@ -536,6 +529,7 @@ namespace engine
         LightShadows mLightShadows;
         int mLightShadowSize = 0; // What's wanted, as there are none of those while they're in pages
         Nooks mNooks;
+        WaterTiles mWaterTiles;
         Reflections mReflections;
         Rays mRays;
         std::unique_ptr<LightPatches> mpPatches; // Once they're wanted

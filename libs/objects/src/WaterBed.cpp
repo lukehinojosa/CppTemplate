@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include <core/Assert.h>
 #include <cyclone/shapeQueries.h>
@@ -9,7 +10,9 @@
 #include <engine/FrameCosts.h>
 #include <engine/Parallel.h>
 
+#include "WaterRiver.h"
 #include "objects/Ground.h"
+#include "objects/Water.h"
 #include "objects/World.h"
 
 namespace objects
@@ -73,18 +76,19 @@ namespace objects
         }
     }
 
-    std::vector<float> WaterBed::make(const World& world, const engine::WaterSettings& settings, Vector3 middle, float depth)
+    std::vector<float> WaterBed::make(const Water& water, const engine::WaterSettings& settings, Vector3 middle)
     {
         clear();
         mMiddle = middle;
-        mDepth = depth;
+        mDepth = water.depth;
         mAcross = WaterSurface::countAcross(settings);
         mCell = WaterSurface::findCell(settings);
         const int blocks = mAcross / BLOCK;
         mOld.assign((std::size_t)blocks * (std::size_t)blocks, 0);
-        lookAtGround(world);
+        lookAtGround(water);
+        lookAtRivers(water);
         noteSand();
-        noteStanding(world, nullptr, 0.0f);
+        noteStanding(water.getWorld(), nullptr, 0.0f);
         std::fill(mOld.begin(), mOld.end(), (std::uint8_t)0);
         std::vector<float> all((std::size_t)mAcross * (std::size_t)mAcross);
         engine::parallelFor(blocks * blocks, [this, &all, blocks](int first, int end)
@@ -102,6 +106,7 @@ namespace objects
             }
         }, 4);
         CORE_ASSERT(mCell > 0.0f);
+        mLow = all;
         return all;
     }
 
@@ -110,6 +115,9 @@ namespace objects
         mpGround = nullptr;
         mGroundVersion = -1;
         mSandVersion = -1;
+        mpRiver = nullptr;
+        mInflows.clear();
+        mRiverVersions.clear();
         mTiles.clear();
         mStanding.clear();
         mOld.clear();
@@ -153,10 +161,61 @@ namespace objects
         return { mMiddle.x + ((float)x - middle) * mCell, mMiddle.z + ((float)z - middle) * mCell };
     }
 
-    void WaterBed::lookAtGround(const World& world)
+    std::vector<int> WaterBed::listVersions(const Water& water)
     {
-        const std::vector<const Ground*> grounds = Ground::listAll(world);
-        const Ground* pGround = Ground::findUnder(grounds, mMiddle);
+        const std::vector<const Water*> inflows = water.listInflows();
+        std::vector<int> versions(inflows.size());
+        std::transform(inflows.begin(), inflows.end(), versions.begin(), [](const Water* pInflow) { return pInflow->getRiver().getVersion(); });
+        CORE_ASSERT(versions.size() == inflows.size());
+        return versions;
+    }
+
+    bool WaterBed::isOther(const Water& water) const
+    {
+        CORE_ASSERT(mAcross > 0);
+        return (mpGround != nullptr && mpGround->getVersion() != mGroundVersion) || listVersions(water) != mRiverVersions;
+    }
+
+    void WaterBed::lookAtRivers(const Water& water)
+    {
+        mpRiver = water.getRiver().isRunning() ? &water.getRiver() : nullptr;
+        mInflows.clear();
+        std::vector<int> versions = listVersions(water);
+        for (const Water* pInflow : water.listInflows())
+        {
+            mInflows.push_back(&pInflow->getRiver());
+        }
+        if (versions != mRiverVersions)
+        {
+            mRiverVersions = std::move(versions);
+            forget();
+        }
+        CORE_ASSERT(mInflows.size() == mRiverVersions.size());
+    }
+
+    void WaterBed::keepRiversApart(GroundPoint block, WaterSurface::Block& heights) const
+    {
+        const Vector2 middle = findPlace(block.x * BLOCK + BLOCK / 2, block.z * BLOCK + BLOCK / 2);
+        const float reach = mCell * (float)BLOCK;
+        CORE_ASSERT(mCell > 0.0f);
+        for (std::size_t i = 0; i < heights.size() && mpRiver != nullptr; i++)
+        {
+            heights[i] = mpRiver->wall(block.x * BLOCK + (int)i % BLOCK, block.z * BLOCK + (int)i / BLOCK, heights[i]);
+        }
+        for (const WaterRiver* pInflow : mInflows)
+        {
+            for (std::size_t i = 0; i < heights.size() && pInflow->isNear(middle, reach); i++)
+            {
+                const Vector2 place = findPlace(block.x * BLOCK + (int)i % BLOCK, block.z * BLOCK + (int)i / BLOCK);
+                heights[i] = pInflow->dam(place, heights[i] + mMiddle.y) - mMiddle.y;
+            }
+        }
+    }
+
+    void WaterBed::lookAtGround(const Water& water)
+    {
+        const std::vector<const Ground*> grounds = Ground::listAll(water.getWorld());
+        const Ground* pGround = water.getRiver().isRunning() ? water.getRiver().getGround() : Ground::findUnder(grounds, mMiddle);
         pGround = pGround == nullptr && !grounds.empty() ? grounds.front() : pGround;
         const Vector3 place = pGround != nullptr ? pGround->getObject().getWorldPosition() : Vector3{};
         const int version = pGround != nullptr ? pGround->getVersion() : -1;
@@ -349,6 +408,7 @@ namespace objects
         {
             heights[i] = measureGround(findPlace(block.x * BLOCK + (int)i % BLOCK, block.z * BLOCK + (int)i / BLOCK));
         }
+        keepRiversApart(block, heights);
         for (const Standing& standing : mStanding)
         {
             const GroundArea& in = standing.blocks;
@@ -360,14 +420,15 @@ namespace objects
         CORE_ASSERT(std::isfinite(heights.front()));
     }
 
-    void WaterBed::follow(const World& world, WaterSurface& water, float seconds)
+    void WaterBed::follow(const Water& water, WaterSurface& surface, float seconds)
     {
-        CORE_ASSERT(water.getAcross() == mAcross);
+        CORE_ASSERT(surface.getAcross() == mAcross);
         CORE_ASSERT(seconds >= 0.0f);
         const engine::CostPart part("What water lies on", engine::CostPart::Of::PROCESSOR);
-        lookAtGround(world);
+        lookAtGround(water);
+        lookAtRivers(water);
         noteSand();
-        noteStanding(world, &water, seconds);
+        noteStanding(water.getWorld(), &surface, seconds);
         const int blocks = mAcross / BLOCK;
         mTurn.clear();
         for (std::size_t i = 0; i < mOld.size() && mTurn.size() < WaterSurface::MOST_BLOCKS; i++)
@@ -390,7 +451,12 @@ namespace objects
         }, 4);
         for (std::size_t i = 0; i < mTurn.size(); i++)
         {
-            water.setGround(mTurn[i], mHeights[i]);
+            surface.setGround(mTurn[i], mHeights[i]);
+            for (int row = 0; row < BLOCK; row++)
+            {
+                const std::size_t to = ((std::size_t)(mTurn[i].z * BLOCK + row) * (std::size_t)mAcross) + (std::size_t)(mTurn[i].x * BLOCK);
+                std::copy_n(mHeights[i].begin() + (std::ptrdiff_t)row * BLOCK, BLOCK, mLow.begin() + (std::ptrdiff_t)to);
+            }
         }
     }
 }

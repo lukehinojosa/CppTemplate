@@ -232,13 +232,24 @@ namespace model
             return std::clamp(pushed / (1.0f + rules.seconds * drag), -getMostSpeed(), getMostSpeed());
         }
 
+        float eddy(int x, int z) const
+        {
+            if (x < 0 || z < 0 || x >= mAcross - 1 || z >= mAcross - 1)
+            {
+                return 0.0f;
+            }
+            const float turns = sideW(x + 1, z) - read(x, z).w - sideU(x, z + 1) + read(x, z).u;
+            const bool isDeep = std::min({ read(x, z).depth, read(x + 1, z).depth, read(x, z + 1).depth, read(x + 1, z + 1).depth }) > 0.02f;
+            return isDeep ? turns * std::min(0.25f * rules.seconds / rules.cell * std::abs(turns), 0.2f) : 0.0f;
+        }
+
         Cell push(int x, int z) const
         {
             Cell cell = read(x, z);
             const float down = 0.25f * (sideW(x, z) + sideW(x + 1, z) + sideW(x, z - 1) + sideW(x + 1, z - 1));
             const float aside = 0.25f * (sideU(x, z) + sideU(x, z + 1) + sideU(x - 1, z) + sideU(x - 1, z + 1));
-            cell.u = x < mAcross - 1 ? pushBetween(cell.u, down, find(x, z), find(x + 1, z)) : 0.0f;
-            cell.w = z < mAcross - 1 ? pushBetween(cell.w, aside, find(x, z), find(x, z + 1)) : 0.0f;
+            cell.u = x < mAcross - 1 ? pushBetween(cell.u - eddy(x, z) + eddy(x, z - 1), down, find(x, z), find(x + 1, z)) : 0.0f;
+            cell.w = z < mAcross - 1 ? pushBetween(cell.w + eddy(x, z) - eddy(x - 1, z), aside, find(x, z), find(x, z + 1)) : 0.0f;
             return cell;
         }
 

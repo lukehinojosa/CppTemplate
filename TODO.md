@@ -13,8 +13,7 @@ Phones in the editor, in this order. After that water and land, the first of the
 In batches of what shares the same work underneath, in the order suggested. Batches 4, 5 and 6 don't need any of the others, so they can come sooner.
 
 **1. Water and land**
-- [ ] Rivers along a curve, as paths are: a bed that only goes down, water that flows along it from a spring to its mouth, and into a pond or the sea
-- [ ] Paths haven't been drawn in a headset or by touch, and don't go over bridges or through tunnels
+- [ ] Rivers and paths haven't been drawn in a headset or by touch, and don't go over bridges or through tunnels
 - [ ] A big wave that carries sand takes the processor up to 10 ms more a frame on the laptop: carrying it, letting it slide, and drawing its shapes and shadows anew
 - [ ] Light that water throws up onto walls and hulls, and rays that meet the water in other mirrors
 - [ ] Drops don't fly where the processor works water out: at low quality, on phones and headsets, and in browsers
@@ -22,7 +21,17 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 - [ ] A handful of sand takes the processor about 3 ms a step while it flies
 - [ ] Sand makes no sound of its own when it's taken, thrown or lands
 - [ ] Browsers showed the beach at 36 frames a second on a busy laptop. It hasn't been timed on a quiet one.
-- [ ] More than one Water at once: only the first one wets the same Ground, and only the first one's light plays on what's under it
+- [ ] A river ends where it falls over a cliff: one that goes on from there has to be another river. What stands in falling water isn't pushed by it, the water doesn't go round anything on its way down, and water below doesn't mirror it.
+- [ ] What runs out of a pond's square where there's no other water is gone, and wet ground ends there in a straight line. A square that grows with its water would do away with both.
+- [ ] Where the ground is wider than a sea's **Size**, the bottom past that isn't dimmed or lit in lines, which shows as an edge from straight above
+- [ ] Each place has one height of water, so none runs under other water, such as in a cave under a pond
+- [ ] What soaks into the ground is gone: it doesn't come out again further down, or fill up ground that's low
+- [ ] Springs, drains and ground that soaks have not been tried on a phone or in a headset
+- [ ] Under rivers there's no light in lines where the processor works water out, and more than four waters in one scene don't all have it
+- [ ] Where the processor works water out, such as at low quality, a long river has places half a metre apart and takes as long as a pond of the same width. Leaving out what's dry would let it be finer and quicker.
+- [ ] Grass on a near bank shows faintly a second time in the water behind it, on rivers and ponds. Water knows how far off solid things are, but not blades of grass.
+- [ ] Someone under water in a pond doesn't see the surface of a river further up that runs into it
+- [ ] Rivers and waterfalls have not been tried on a phone or in a headset, and nobody has listened to one
 - [ ] Water that bends and mirrors with both eyes drawn at once: on the Quest it's only see-through
 - [ ] Sand further than 64 m away isn't shown wet
 - [ ] Holes in the ground, such as for a cave

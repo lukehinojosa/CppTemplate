@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <numeric>
 #include <string_view>
 #include <utility>
 
@@ -36,6 +37,7 @@ namespace objects
     {
         constexpr double PLANT_EVERY = 0.12; // Seconds at least, while a brush goes over it
         constexpr float THICKNESS = 0.5f; // Metres, so what falls fast doesn't go through
+        constexpr float SHEER = 0.7f; // Metres of drop within one of grass's squares that make it a cliff
 
         // Places a few metres across differ in shade, from greener to yellower
         engine::Color shadeGrass(float x, float z)
@@ -83,10 +85,32 @@ namespace objects
             return { blend(&engine::Color::r), blend(&engine::Color::g), blend(&engine::Color::b), 255 };
         }
 
+        // How high the grass closest to a place stands, less than a metre away, as what's past the edge of a cliff would
+        // have what grows on top of it climb down into the air
+        float findGrownHeight(const PaintedGround& painted, float x, float z, float apart)
+        {
+            const float here = painted.getHeightAt(x, z);
+            const int steps = (int)std::ceil(1.0f / apart) - 1;
+            float height = here;
+            float nearest = INFINITY;
+            CORE_ASSERT(apart > 0.0f);
+            for (int i = 0; i < (steps * 2 + 1) * (steps * 2 + 1) && painted.getGrassAt(x, z) <= 0.5f; i++)
+            {
+                const std::div_t to = std::div(i, steps * 2 + 1);
+                const Vector2 off = { (float)(to.rem - steps), (float)(to.quot - steps) };
+                const bool isNearer = length(off) < nearest && painted.getGrassAt(x + off.x, z + off.y) > 0.5f;
+                height = isNearer ? painted.getHeightAt(x + off.x, z + off.y) : height;
+                nearest = isNearer ? length(off) : nearest;
+            }
+            CORE_ASSERT(std::isfinite(height));
+            return std::abs(height - here) > SHEER ? height : here;
+        }
+
         // Grass stands on squares of a metre. Where the ground is finer it has to be over the bumps between their corners.
         float findGrassFloor(const PaintedGround& painted, float x, float z, float apart)
         {
-            const float here = painted.getHeightAt(x, z);
+            constexpr float MOST_OVER = 0.3f; // Metres. More would be the edge of a cliff.
+            const float here = findGrownHeight(painted, x, z, apart);
             const float whole = 1.0f / apart; // Squares of the ground in one of the grass
             const int steps = apart < 0.45f ? 4 : 2;
             const bool isGrown = painted.getGrassAt(x, z) > 0.5f;
@@ -96,7 +120,7 @@ namespace objects
             {
                 const std::div_t to = std::div(side, 3);
                 const Vector2 way = { (float)(to.rem - 1) * whole, (float)(to.quot - 1) * whole };
-                const float there = painted.getHeightAt(x + way.x, z + way.y);
+                const float there = side != 4 ? findGrownHeight(painted, x + way.x, z + way.y, apart) : here;
                 for (int i = 1; i < steps && side != 4; i++)
                 {
                     const float along = (float)i / (float)steps;
@@ -104,7 +128,31 @@ namespace objects
                 }
             }
             CORE_ASSERT(over >= 0.0f);
-            return here + over;
+            return here + std::min(over, MOST_OVER);
+        }
+
+        // Whether blades there would hang in the air, as the corners of their square are both on top of a cliff and under it.
+        // The place is in squares of the ground, and so is where the grass's first one begins.
+        bool isOffGround(const PaintedGround& painted, Vector2 at, float first, float apart)
+        {
+            const float whole = 1.0f / apart;
+            const Vector2 in = Vector2{ at.x - first, at.y - first } * apart;
+            const Vector2 low = { std::floor(in.x), std::floor(in.y) };
+            const Vector2 within = in - low;
+            const Vector2 from = Vector2{ first, first } + low * whole;
+            const std::array<Vector2, 4> corners = { from, from + Vector2{ whole, 0.0f }, from + Vector2{ 0.0f, whole }, from + Vector2{ whole, whole } };
+            std::array<float, 4> heights{};
+            CORE_ASSERT(apart > 0.0f);
+            std::transform(corners.begin(), corners.end(), heights.begin(), [&painted](Vector2 corner) { return painted.getHeightAt(corner.x, corner.y); });
+            const auto [lowest, highest] = std::minmax_element(heights.begin(), heights.end());
+            if (*highest - *lowest < SHEER)
+            {
+                return false;
+            }
+            std::transform(corners.begin(), corners.end(), heights.begin(), [&painted, apart](Vector2 corner) { return findGrassFloor(painted, corner.x, corner.y, apart); });
+            const float floor = std::lerp(std::lerp(heights[0], heights[1], within.x), std::lerp(heights[2], heights[3], within.x), within.y);
+            CORE_ASSERT(std::isfinite(floor));
+            return floor > painted.getHeightAt(at.x, at.y) + 0.35f;
         }
 
         // In centimetres. A corner of those squares where none grows takes that of what does around it, as blades beside it
@@ -174,6 +222,7 @@ namespace objects
     void Ground::visit(Properties& values)
     {
         static constexpr std::array<std::string_view, engine::GROUND_SURFACES> NAMES = { "grass", "soil", "rock", "sand", "snow" };
+        static constexpr std::array<std::string_view, engine::GROUND_SURFACES> SOAKS = { "grassSoaks", "soilSoaks", "rockSoaks", "sandSoaks", "snowSoaks" };
         static constexpr std::array<std::string_view, engine::GROUND_SURFACES> HELPS = { "The ground under grass", "", "", "", "" };
         values("size", size, { .help = "From one side to the other. What's painted stays where it is, and what's past the edge goes.", .unit = "m", .least = (double)SMALLEST, .most = (double)LARGEST });
         values("detail", detail, { .help = "How far apart the places it's shaped at are. Less shows smaller bumps, but it can have at most 512 each way.", .unit = "m", .least = 0.25, .most = 8.0 });
@@ -183,6 +232,10 @@ namespace objects
         }
         values("blades", blades, { .help = "The tips of the grass that grows on it" });
         values("dryness", dryness, { .help = "How much of the grass has dried", .least = 0.0, .most = 1.0 });
+        for (std::size_t i = 0; i < soaks.size(); i++)
+        {
+            values(SOAKS[i], soaks[i], { .help = i == 0 ? "How much Water it drinks, where that comes over ground that began dry. The World Painter can say otherwise for a place." : "", .unit = "cm/min", .least = 0.0, .most = (double)PaintedGround::FASTEST_SOAK });
+        }
         values("canStand", canStand, { .help = "Off, everything falls through it" });
         const bool hasSand = looseSand && canStand;
         values("looseSand", looseSand, { .help = "Where it's painted with sand, that can be dug, pushed aside and sunk into while playing", .isUsed = canStand });
@@ -377,6 +430,27 @@ namespace objects
         return getObject().getWorldPosition().y + height;
     }
 
+    Ground::Soaking Ground::findSoaking(Vector3 place, float calms) const
+    {
+        const Vector2 square = toSquares(place);
+        const engine::PaintedGround& shaped = getShaped();
+        const engine::GroundPoint low = { (int)std::floor(square.x), (int)std::floor(square.y) };
+        const Vector2 in = { square.x - (float)low.x, square.y - (float)low.z };
+        Soaking all{};
+        CORE_ASSERT(std::isfinite(square.x + square.y));
+        for (int i = 0; i < 4; i++)
+        {
+            const engine::GroundPoint corner = { low.x + i % 2, low.z + i / 2 };
+            const float share = (i % 2 == 0 ? 1.0f - in.x : in.x) * (i / 2 == 0 ? 1.0f - in.y : in.y);
+            const engine::PaintedGround::Soaking painted = shaped.getSoaking(corner);
+            const engine::PaintedGround::Shares shares = shaped.getShares(corner);
+            all.speed += share * painted.speed.value_or(std::inner_product(shares.begin(), shares.end(), soaks.begin(), 0.0f));
+            all.calms += share * painted.calms.value_or(calms);
+        }
+        CORE_ASSERT(all.speed >= 0.0f);
+        return all;
+    }
+
     GroundSurface Ground::getSurface(Vector3 place) const
     {
         const Vector2 at = toSquares(place);
@@ -508,7 +582,8 @@ namespace objects
         const auto bareAt = [this, place](float x, float z)
         {
             const Vector2 at = { (x - place.x) / detail, (z - place.z) / detail };
-            return getShaped().getGrassAt(at.x, at.y) < 1.0f ? place.y + getShaped().getHeightAt(at.x, at.y) : INFINITY;
+            const bool isBare = getShaped().getGrassAt(at.x, at.y) < 1.0f || isOffGround(getShaped(), at, (float)mPainted.getAcross() * -0.5f, detail);
+            return isBare ? place.y + getShaped().getHeightAt(at.x, at.y) : INFINITY;
         };
         if (hasGrass || mIsGrown)
         {
@@ -522,6 +597,47 @@ namespace objects
         }
         mIsGrown = hasGrass;
         CORE_ASSERT(!mGrassOld.has_value());
+    }
+
+    void Ground::soakGrass(std::span<Water* const> waters)
+    {
+        constexpr int AT_ONCE = 2048; // Metres that are asked about in a frame
+        std::vector<Id> wets;
+        float across = 0.0f;
+        for (const Water* pWater : waters)
+        {
+            CORE_ASSERT(pWater != nullptr);
+            pWater->isFlowing() ? wets.push_back(pWater->getId()) : void();
+            across = pWater->isFlowing() ? std::max(across, pWater->findSize()) : across;
+        }
+        if (wets != mWets)
+        {
+            mWets = wets;
+            mNextWet = 0;
+            mGrass.dry();
+        }
+        if (wets.empty() || !mIsGrown)
+        {
+            return;
+        }
+        const int rows = (int)std::ceil(across) + 1;
+        const int take = std::clamp(AT_ONCE / (rows * (int)wets.size()), 1, rows);
+        const auto wetAt = [waters](float x, float z)
+        {
+            float wet = 0.0f;
+            std::for_each(waters.begin(), waters.end(), [&wet, x, z](const Water* pWater) { wet = std::max(wet, pWater->findDamp({ x, 0.0f, z })); });
+            return wet;
+        };
+        for (const Water* pWater : waters)
+        {
+            const Vector3 middle = pWater->findMiddle();
+            const float half = pWater->findSize() * 0.5f;
+            const float top = middle.z - half + (float)mNextWet;
+            const float bottom = std::min(top + (float)take, middle.z + half);
+            pWater->isFlowing() && bottom > top ? mGrass.soak({ middle.x - half, top }, { middle.x + half, bottom }, wetAt) : void();
+        }
+        mNextWet = mNextWet + take < rows ? mNextWet + take : 0;
+        CORE_ASSERT(mNextWet >= 0);
     }
 
     void Ground::onDrawSoon(const Showing& showing)
@@ -558,14 +674,22 @@ namespace objects
         {
             mSurfaces.sand.windWay = { blows.x / strength, blows.z / strength };
         }
-        Water* pWater = getObject().getWorld().isPlaying() ? Water::findOn(getObject().getWorld(), *this) : nullptr;
+        const std::vector<Water*> waters = Water::listOn(getObject().getWorld(), *this);
         if (mpSand != nullptr)
         {
-            pWater != nullptr ? pWater->wet(mpSand->getMap(), *this) : void();
+            Water::wet(mpSand->getMap(), *this, waters);
             mpSand->getMap().addTo(mSurfaces.sand);
             mpSand->followGrains(showing.lighting, colors[(std::size_t)GroundSurface::SAND], eyes);
         }
-        pWater != nullptr ? pWater->wet(mSurfaces.sand, *this, showing.main.position - place) : void();
+        soakGrass(waters);
+        const Vector3 eye = showing.main.position - place;
+        if (mpSand == nullptr)
+        {
+            mWetMap.follow(Water::WET_APART, eye);
+            Water::wet(mWetMap, *this, waters);
+            mWetMap.addTo(mSurfaces.sand);
+        }
+        std::for_each(waters.begin(), waters.end(), [this, eye](Water* pWater) { pWater->wet(mSurfaces.sand, *this, eye); });
         CORE_ASSERT(!mParts.empty());
     }
 
@@ -881,8 +1005,8 @@ namespace objects
         CORE_ASSERT(dt > 0.0f);
         if (mIsStoodOn && mpSand != nullptr)
         {
-            Water* pWater = !mpSand->getGrains().getGrains().empty() ? Water::findOn(getObject().getWorld(), *this) : nullptr;
-            mpSand->step(firmness, pWater, dt);
+            const std::vector<Water*> waters = !mpSand->getGrains().getGrains().empty() ? Water::listOn(getObject().getWorld(), *this) : std::vector<Water*>{};
+            mpSand->step(firmness, waters, dt);
         }
     }
 }

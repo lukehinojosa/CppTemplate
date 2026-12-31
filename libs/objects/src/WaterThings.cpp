@@ -30,7 +30,7 @@ namespace objects
             const cyclone::RigidBody* pBody = body.getRigidBody();
             const bool isLoose = body.kind == Body::Kind::MOVES && body.seenFrom == SeenFrom::ANYWHERE && !body.isTrigger;
             CORE_ASSERT(pCollider == nullptr || !isLoose || pBody != nullptr);
-            return isLoose && pCollider != nullptr && pBody->hasFiniteMass() && cyclone::ShapeQueries::getReach(*pCollider) > 0;
+            return isLoose && pCollider != nullptr && pBody != nullptr && pBody->hasFiniteMass() && cyclone::ShapeQueries::getReach(*pCollider) > 0;
         }
 
         engine::Box findBox(const cyclone::Collider& collider)
@@ -92,7 +92,7 @@ namespace objects
         engine::WaterAround around;
         CORE_ASSERT(dt > 0.0f);
         const float reach = std::sqrt(half.x * half.x + half.z * half.z);
-        if (!water.lookAround(middle, reach, around) || around.level + length(around.slope) * reach < box.lowest.y)
+        if (!water.owns(middle) || !water.lookAround(middle, reach, around) || around.level + length(around.slope) * reach < box.lowest.y)
         {
             return;
         }
@@ -120,7 +120,7 @@ namespace objects
         const float wide = character.radius;
         engine::WaterAround around;
         CORE_ASSERT(tall > 0.0f && wide > 0.0f);
-        if (!water.lookAround(feet, wide, around) || around.level <= feet.y)
+        if (!water.owns(feet) || !water.lookAround(feet, wide, around) || around.level <= feet.y)
         {
             return;
         }

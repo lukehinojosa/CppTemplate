@@ -999,11 +999,12 @@ namespace editor
                 {
                     continue;
                 }
+                const std::string& kind = part.type.empty() ? type : part.type;
                 const auto isIt = [&part](const std::unique_ptr<objects::Component>& pEach) { return pEach->getId() == part.component; };
                 const std::span<const std::unique_ptr<objects::Component>> all = object.getComponents();
                 const auto it = std::find_if(all.begin(), all.end(), isIt);
-                objects::Component* pComponent = part.component.isNone() ? object.add(type) : it != all.end() ? it->get() : nullptr;
-                if (pComponent == nullptr || pComponent->getType() != type)
+                objects::Component* pComponent = part.component.isNone() ? object.add(kind) : it != all.end() ? it->get() : nullptr;
+                if (pComponent == nullptr || pComponent->getType() != kind)
                 {
                     return Outcome::failure("it's no longer there");
                 }

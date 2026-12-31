@@ -14,6 +14,7 @@ namespace engine
     namespace
     {
         constexpr int WHOLE = 255; // What the shares of a spot add up to
+        constexpr float SOAK_STEPS = 254.0f; // After the one for what wasn't painted
 
         // Rounds down for places before the middle too
         int findChunk(int at, int size)
@@ -127,6 +128,28 @@ namespace engine
             mSpots[findIndex(point)].grass = (std::uint8_t)std::clamp(length, 0, MOST_GRASS);
         }
         CORE_ASSERT(getGrass(point) <= MOST_GRASS);
+    }
+
+    PaintedGround::Soaking PaintedGround::getSoaking(GroundPoint point) const
+    {
+        const Spot& spot = findSpot(point);
+        const auto read = [](std::uint8_t kept) { return kept > 0 ? std::optional<float>((float)(kept - 1) / SOAK_STEPS) : std::nullopt; };
+        Soaking soaking = { read(spot.soaking[0]), read(spot.soaking[1]) };
+        // Finer where it's slow, as that's where a little more or less shows
+        soaking.speed = soaking.speed.has_value() ? std::optional<float>(*soaking.speed * *soaking.speed * FASTEST_SOAK) : std::nullopt;
+        CORE_ASSERT(soaking.speed.value_or(0.0f) >= 0.0f && soaking.speed.value_or(0.0f) <= FASTEST_SOAK);
+        return soaking;
+    }
+
+    void PaintedGround::setSoaking(GroundPoint point, const Soaking& soaking)
+    {
+        const auto keep = [](const std::optional<float>& share) { return share.has_value() ? (std::uint8_t)(1 + (int)std::lround(std::clamp(*share, 0.0f, 1.0f) * SOAK_STEPS)) : (std::uint8_t)0; };
+        const std::optional<float> speed = soaking.speed.has_value() ? std::optional<float>(std::sqrt(std::max(*soaking.speed, 0.0f) / FASTEST_SOAK)) : std::nullopt;
+        CORE_ASSERT(std::isfinite(soaking.speed.value_or(0.0f)) && std::isfinite(soaking.calms.value_or(0.0f)));
+        if (getArea().has(point))
+        {
+            mSpots[findIndex(point)].soaking = { keep(speed), keep(soaking.calms) };
+        }
     }
 
     float PaintedGround::getHeightAt(float x, float z) const
@@ -286,12 +309,13 @@ namespace engine
         return hasLeft && hasAbove ? left + above - chunk[which - CHUNK - 1].height : hasAbove ? above : left;
     }
 
-    // Three parts, of which the last ones are left out when there's nothing in them: heights, surfaces and grass
+    // Four parts, of which the last ones are left out when there's nothing in them: heights, surfaces, grass and how it soaks
     std::string PaintedGround::writeChunk(const Chunk& chunk)
     {
         PackedText heights;
         PackedText shares;
         PackedText grass;
+        PackedText soaking;
         for (std::size_t i = 0; i < chunk.size(); i++)
         {
             heights.addStep((std::int32_t)(chunk[i].height - guessHeight(chunk, i)));
@@ -300,22 +324,31 @@ namespace engine
             {
                 shares.addStep(chunk[i].shares[j] - (i > 0 ? chunk[i - 1].shares[j] : 0));
             }
+            for (std::size_t j = 0; j < chunk[i].soaking.size(); j++)
+            {
+                soaking.addStep(chunk[i].soaking[j] - (i > 0 ? chunk[i - 1].soaking[j] : 0));
+            }
         }
-        const std::string& painted = shares.write();
-        const std::string& grown = grass.write();
-        CORE_ASSERT(!heights.write().empty() || !painted.empty() || !grown.empty());
-        return heights.write() + (painted.empty() && grown.empty() ? "" : " " + painted) + (grown.empty() ? "" : " " + grown);
+        std::string text = heights.write() + " " + shares.write() + " " + grass.write() + " " + soaking.write();
+        text.erase(text.find_last_not_of(' ') + 1);
+        CORE_ASSERT(!text.empty());
+        return text;
     }
 
     std::optional<PaintedGround::Chunk> PaintedGround::readChunk(const std::string& text)
     {
-        const std::size_t first = std::min(text.find(' '), text.size());
-        const std::size_t second = std::min(text.find(' ', std::min(first + 1, text.size())), text.size());
-        const std::string_view whole = text;
-        const auto cut = [whole](std::size_t from, std::size_t to) { return from < to ? whole.substr(from, to - from) : std::string_view(); };
-        PackedText heights(cut(0, first));
-        PackedText shares(cut(first + 1, second));
-        PackedText grass(cut(second + 1, whole.size()));
+        std::array<std::string_view, 4> parts{};
+        std::string_view rest = text;
+        for (std::size_t i = 0; i < parts.size(); i++)
+        {
+            const std::size_t end = i + 1 < parts.size() ? std::min(rest.find(' '), rest.size()) : rest.size();
+            parts[i] = rest.substr(0, end);
+            rest.remove_prefix(std::min(end + 1, rest.size()));
+        }
+        PackedText heights(parts[0]);
+        PackedText shares(parts[1]);
+        PackedText grass(parts[2]);
+        PackedText soaking(parts[3]);
         Chunk chunk{};
         for (std::size_t i = 0; i < chunk.size(); i++)
         {
@@ -330,9 +363,13 @@ namespace engine
                 chunk[i].shares[j] = (std::uint8_t)std::clamp(share, 0, WHOLE - sum);
                 sum += chunk[i].shares[j];
             }
+            for (std::size_t j = 0; j < chunk[i].soaking.size(); j++)
+            {
+                chunk[i].soaking[j] = (std::uint8_t)std::clamp(soaking.takeStep() + (i > 0 ? chunk[i - 1].soaking[j] : 0), 0, 255);
+            }
         }
-        const bool isGood = heights.isGood() && shares.isGood() && grass.isGood();
-        CORE_ASSERT(first <= second);
+        const bool isGood = heights.isGood() && shares.isGood() && grass.isGood() && soaking.isGood();
+        CORE_ASSERT(rest.empty());
         return isGood ? std::optional<Chunk>(chunk) : std::nullopt;
     }
 

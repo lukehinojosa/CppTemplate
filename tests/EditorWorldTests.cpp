@@ -221,6 +221,12 @@ TEST_CASE("the ground is shaped, painted and planted by commands")
     CHECK(tester.ask("ground read", { { "at", "4,-5" } }).get("at").get("surface").getText() == "sand");
     tester.ask("ground grass", { { "at", "-5,-5" }, { "length", std::int64_t{ 60 } } });
     CHECK(tester.ask("ground read", { { "at", "-5,-5" } }).get("at").get("grass").getWhole() == 60);
+    CHECK(tester.ask("ground read", { { "at", "4,-5" } }).get("at").get("soaks").getNumber() == doctest::Approx(24.0));
+    tester.ask("ground soak", { { "at", "4,-5" }, { "size", 4.0 }, { "speed", 0.0 }, { "less", 1.0 } });
+    CHECK(tester.ask("ground read", { { "at", "4,-5" } }).get("at").get("soaks").getNumber() == 0.0);
+    tester.ask("ground soak", { { "at", "4,-5" }, { "size", 4.0 } });
+    CHECK(tester.ask("ground read", { { "at", "4,-5" } }).get("at").get("soaks").getNumber() == doctest::Approx(24.0));
+    CHECK_FALSE(tester.tryTo("ground soak", { { "at", "4,-5" }, { "speed", -3.0 } }).isOk());
     tester.ask("ground smooth", { { "at", "5,5" } });
     tester.ask("ground roughen", { { "at", "0,0" } });
     CHECK_FALSE(tester.tryTo("ground raise", { { "at", "nowhere" } }).isOk());
@@ -328,6 +334,14 @@ TEST_CASE("the mouse paints, plants and blocks things out")
     drag({ -4.0f, 0.0f, 0.0f }, { 4.0f, 0.0f, 0.0f });
     CHECK(getGround(tester).getSurface({ 0.0f, 0.0f, 0.0f }) == GroundSurface::SAND);
     CHECK(getGround(tester).getSurface({ 0.0f, 0.0f, 6.0f }) == GroundSurface::GRASS);
+    painter.brush.paintsSoaking = true;
+    painter.brush.soakSpeed = 0.0f;
+    drag({ -4.0f, 0.0f, 0.0f }, { 4.0f, 0.0f, 0.0f });
+    CHECK(getGround(tester).findSoaking({ 0.0f, 0.0f, 0.0f }, 0.5f).speed == 0.0f);
+    CHECK(getGround(tester).getSurface({ 0.0f, 0.0f, 0.0f }) == GroundSurface::SAND);
+    CHECK_FALSE(tester.editor.getEdits().undo().empty());
+    CHECK(getGround(tester).findSoaking({ 0.0f, 0.0f, 0.0f }, 0.5f).speed > 1.0f);
+    painter.brush.paintsSoaking = false;
 
     tester.ask("tool world", { { "page", "plants" } });
     painter.brush.planting = WorldPainter::Planting::BUSHES;
@@ -500,6 +514,10 @@ TEST_CASE("commands lay paths, move their points and change what they're like")
     CHECK(tester.ask("path insert", { { "at", "-12,3" }, { "before", 1 } }).get("points").at(0).get("x").getNumber() == doctest::Approx(-12.0));
     CHECK(tester.ask("path cut", { { "point", 1 } }).get("points").getCount() == 5);
     CHECK(tester.ask("path kind", { { "kind", "stone" } }).get("width").getNumber() == doctest::Approx(2.5));
+    CHECK(tester.ask("path kind", { { "kind", "river" } }).get("flow").getNumber() == doctest::Approx(4.0));
+    CHECK(tester.ask("path read", {}).get("kind").getText() == "river");
+    CHECK(tester.ask("path kind", { { "kind", "stream" } }).get("kind").getText() == "stream"); // Dry again
+    CHECK_FALSE(tester.ask("path read", {}).has("flow"));
     CHECK(fails("path move", { { "point", 9 }, { "to", "0,0" } }));
     CHECK(fails("path add", { { "through", "0,0 x" } }));
     CHECK(fails("path add", { { "through", "0,0" }, { "width", -3.0 } }));

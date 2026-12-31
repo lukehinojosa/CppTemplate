@@ -36,7 +36,7 @@ namespace engine
         water.tell(mMix);
         mMix.set("side", SIDE);
         mMix.set("first", isWhole ? 0 : mTurn % TURNS * ROWS);
-        mMix.set("mapSide", hasMap ? SandMap::SIZE : 0);
+        mMix.set("mapSide", hasMap ? (int)std::lround(sand.size / apart) : 0);
         mMix.set("pixel", apart);
         mMix.set("eye", mMiddle);
         mMix.set("mapMiddle", Vector2{ sand.covers.x / apart, sand.covers.y / apart });

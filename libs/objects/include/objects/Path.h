@@ -10,7 +10,7 @@ namespace objects
 {
     class Ground;
 
-    // A way along a smooth curve that's laid over the Ground: a footpath, a road, or the bed of a stream. The land under it
+    // A way along a smooth curve that's laid over the Ground: a footpath, a road, or the bed of a river. The land under it
     // isn't changed for good, so it can be moved, and where it's gone from is as it was. Of several that cross, the one that's
     // later in the Hierarchy goes over the others. The World Painter is for drawing them.
     class Path : public Component
@@ -30,6 +30,7 @@ namespace objects
         float ragged = 0.3f; // Metres that its edges wander by
         bool isShaping = true; // Makes the land even along it
         float evens = 6.0f; // Metres along it that bumps are evened out over
+        bool falls = false; // It only ever goes down from its first point, as water does
         float depth = 0.05f; // Metres that it's sunk in
         float banks = 1.5f; // Metres beside it until the land is as it was
         bool clears = true; // No grass or plants on it

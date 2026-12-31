@@ -32,6 +32,13 @@ namespace engine
         constexpr Octaves DEEP = { 2.2e-4f, 2.8e-4f, 1.6e-4f, 6e-5f, 1.5e-5f, 2e-6f, 0.0f, 0.0f, 0.0f, 0.0f };
         constexpr Octaves FAR_OUT = { 0.02f, 0.06f, 0.14f, 0.23f, 0.24f, 0.17f, 0.09f, 0.04f, 0.01f, 0.0f }; // Not as low as wind, or it would sound like it
 
+        // How much stones break up water that runs over them, as if so much of it were foam
+        float findBabble(float speed, float depth)
+        {
+            CORE_ASSERT(speed >= 0.0f);
+            return 0.12f * std::clamp((speed / std::sqrt(9.81f * std::max(depth, 0.02f)) - 0.2f) / 0.8f, 0.0f, 1.0f);
+        }
+
         class Chances
         {
         public:
@@ -307,6 +314,16 @@ namespace engine
         }
     }
 
+    void WaterNoise::addFalling(const FallingNoise& falling, Vector3 ears)
+    {
+        constexpr float SPREADS = 0.2f; // Square metres that break, for each cubic metre and metre a second
+        CORE_ASSERT(falling.speed >= 0.0f && falling.amount >= 0.0f);
+        if (falling.amount > 0.0f)
+        {
+            add(falling.at - ears, 1.0f, falling.speed, SPREADS * falling.amount * falling.speed);
+        }
+    }
+
     void WaterNoise::finish(const Listening& listening, float sea, Vector3 toSea)
     {
         constexpr float FOLLOWS = 0.25f; // Seconds
@@ -352,6 +369,7 @@ namespace engine
         const float half = 0.5f * (float)(surface.getAcross() - 1);
         const float apart = (float)every * cell;
         const int side = (int)std::ceil(2.0f * REACH / apart);
+        const bool isStony = surface.getSettings().roughness > WaterSettings{}.roughness;
         CORE_ASSERT(cell > 0.0f && surface.isStarted());
         mLookedFrom = mRow == 0 ? listening.ears : mLookedFrom;
         const Vector3 from = mLookedFrom - listening.middle;
@@ -369,9 +387,10 @@ namespace engine
                     continue;
                 }
                 const WaterSurface::Spot spot = surface.read(column, row);
-                if (spot.foam > 0.01f && spot.depth > 0.001f)
+                const float foam = std::max(spot.foam, isStony ? findBabble(length(spot.flow), spot.depth) : 0.0f);
+                if (foam > 0.01f && spot.depth > 0.001f)
                 {
-                    add({ x - from.x, -from.y, z - from.z }, spot.foam, length(spot.flow), apart * apart);
+                    add({ x - from.x, -from.y, z - from.z }, foam, length(spot.flow), apart * apart);
                 }
             }
         }
@@ -411,6 +430,7 @@ namespace engine
         mSwell += (swell - mSwell) * (1.0f - std::exp(-listening.seconds / (swell > mSwell ? RISES : FALLS)));
         if (listening.seconds > 0.0f && look(surface, listening))
         {
+            addFalling(listening.falling, listening.ears);
             const Vector3 off = listening.ears - listening.middle;
             const float outside = std::max({ std::abs(off.x) - settings.size * 0.5f, std::abs(off.z) - settings.size * 0.5f, 0.0f });
             const float sea = settings.isSea ? findSeaLoudness(settings.waveHeight, mSwell, listening.wind) / (1.0f + outside / 30.0f) : 0.0f;

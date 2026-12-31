@@ -36,7 +36,7 @@ namespace editor
             const char* pStyle = nullptr; // For what's on a canvas, when it isn't the usual
         };
 
-        constexpr std::array<Kind, 32> KINDS = { {
+        constexpr std::array<Kind, 36> KINDS = { {
             { "Empty" },
             { "Box", "Shape" },
             { "Ball", "Shape", "form", "ball" },
@@ -55,6 +55,10 @@ namespace editor
             { "Music", "Music" },
             { "Effect", "Effect" },
             { "Wind", "Wind" },
+            { "Sea", "Water" },
+            { "Pond", "Water", "sea", "no" },
+            { "Spring", "Spring" },
+            { "Drain", "Spring", "drains", "yes" },
             { "Canvas", "Canvas" },
             { "Panel", "Panel" },
             { "Row", "Panel", "flow", "row", "plain" },
@@ -70,9 +74,9 @@ namespace editor
             { "Theme", "Theme" },
             { "Language", "Language" },
         } };
-        constexpr std::size_t FIRST_UI = 17; // These have a menu of their own
-        constexpr std::size_t FIRST_ELEMENT = 18;
-        constexpr std::size_t LAST_ELEMENT = 28;
+        constexpr std::size_t FIRST_UI = 21; // These have a menu of their own
+        constexpr std::size_t FIRST_ELEMENT = 22;
+        constexpr std::size_t LAST_ELEMENT = 32;
     }
 
     HierarchyWindow::HierarchyWindow() : Window("Hierarchy", "Hierarchy", "Everything in the scene that's open, by name.")
@@ -708,7 +712,8 @@ namespace editor
         }
         if (kind.pValue != nullptr)
         {
-            start.values.set(kind.pValue, kind.pTo);
+            const std::string_view to = kind.pTo;
+            start.values.set(kind.pValue, to == "yes" || to == "no" ? core::Data(to == "yes") : core::Data(kind.pTo));
         }
         if (kind.pStyle != nullptr)
         {

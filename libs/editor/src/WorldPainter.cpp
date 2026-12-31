@@ -459,6 +459,13 @@ namespace editor
         {
             act.kind = stroke.page == Page::SURFACES ? GroundAct::Kind::PAINT : GroundAct::Kind::GROW;
             amount = stroke.page == Page::SURFACES ? used.paintStrength : 1.0f;
+            if (stroke.page == Page::SURFACES && used.paintsSoaking)
+            {
+                act.kind = GroundAct::Kind::SOAK;
+                act.soaking.speed = used.soaksOwn && !stroke.isOther ? std::optional<float>(used.soakSpeed) : std::nullopt;
+                act.soaking.calms = used.calmsOwn && !stroke.isOther ? std::optional<float>(used.soakCalms) : std::nullopt;
+                amount = 1.0f;
+            }
         }
         else if (used.shaping == Shaping::FLATTEN)
         {
@@ -722,7 +729,7 @@ namespace editor
             CORE_ASSERT(pGround != nullptr);
             const PaintedGround after = pGround->getPainted();
             pGround->setPainted(stroke.pGround->getBefore());
-            const std::string name = stroke.page == Page::SHAPE ? nameShaping(stroke.brush.shaping) : stroke.page == Page::SURFACES ? "Paint" : stroke.isOther ? "Cut Grass on" : "Grow Grass on";
+            const std::string name = stroke.page == Page::SHAPE ? nameShaping(stroke.brush.shaping) : stroke.page == Page::SURFACES ? stroke.brush.paintsSoaking ? "Change Soaking of" : "Paint" : stroke.isOther ? "Cut Grass on" : "Grow Grass on";
             return keepGround(edits, *pGround, name + " " + pGround->getObject().getName(), after);
         }
         if (!stroke.taken.empty())

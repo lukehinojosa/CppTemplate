@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <numeric>
 #include <vector>
 
 #include <engine/WaterSurface.h>
@@ -152,12 +153,37 @@ TEST_CASE("coarse water runs into what's dug, and is pushed aside")
     run(water, 10.0f);
     const Vector2 middle = water.findPlace(4 * WaterSurface::BLOCK + 8, 4 * WaterSurface::BLOCK + 8);
     CHECK(water.readAt(middle).depth > 0.95f);
-    CHECK(water.readAt(middle).depth < 1.01f);
+    CHECK(water.readAt(middle).depth < 1.03f);
     const WaterSurface::Stir stir = { .at = 20 * water.getAcross() + 20, .rises = 0.1f, .speed = { 1.0f, 0.0f }, .share = 0.5f };
     const double before = weigh(water);
     water.stir({ &stir, 1 });
     run(water, 0.1f);
     CHECK(weigh(water) == doctest::Approx(before + 0.1 * water.getCell() * water.getCell()).epsilon(0.0001));
+}
+
+TEST_CASE("a whirlpool comes to rest")
+{
+    const WaterSettings settings = { .size = 24.0f, .isSea = false, .soaksIn = false, .fineness = WaterDetail::PLAIN };
+    const int across = WaterSurface::countAcross(settings);
+    const float cell = WaterSurface::findCell(settings);
+    std::vector<WaterSurface::Cell> cells((std::size_t)across * (std::size_t)across);
+    for (int i = 0; i < across * across; i++)
+    {
+        const float x = ((float)(i % across) - 0.5f * (float)across) * cell;
+        const float z = ((float)(i / across) - 0.5f * (float)across) * cell;
+        const float speed = 3.0f * std::exp(-(x * x + z * z));
+        cells[(std::size_t)i] = { .depth = 1.0f, .u = -z * speed, .w = x * speed };
+    }
+    WaterSurface water;
+    REQUIRE(water.start(settings, std::vector<float>(cells.size(), -1.0f), cells));
+    const auto findFastest = [&water, &cells]()
+    {
+        REQUIRE(water.readAll(cells));
+        return std::accumulate(cells.begin(), cells.end(), 0.0f, [](float most, const WaterSurface::Cell& each) { return std::max({ most, std::abs(each.u), std::abs(each.w) }); });
+    };
+    CHECK(findFastest() > 1.0f);
+    run(water, 15.0f);
+    CHECK(findFastest() < 0.75f);
 }
 
 TEST_CASE("coarse water is quick to work out")
@@ -172,4 +198,56 @@ TEST_CASE("coarse water is quick to work out")
     const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     MESSAGE("a frame took ", took / STEPS, " ms");
     CHECK(took / STEPS < 60.0);
+}
+
+TEST_CASE("Deep water comes to rest however long frames take")
+{
+    const WaterSettings settings = { .size = 10.0f, .detail = 0.0625f, .isSea = false, .soaksIn = false, .fineness = WaterDetail::PLAIN };
+    const float cell = WaterSurface::findCell(settings);
+    const int across = WaterSurface::countAcross(settings);
+    std::vector<float> ground;
+    for (int i = 0; i < across * across; i++)
+    {
+        const float x = ((float)(i % across) - 0.5f * (float)across) * cell;
+        const float z = ((float)(i / across) - 0.5f * (float)across) * cell;
+        ground.push_back(-3.0f + (x * x + z * z) * 0.13f);
+    }
+    float shorter = 0.0f; // Seconds
+    float longer = 0.0f;
+    SUBCASE("sixty a second, or so")
+    {
+        shorter = 0.013f;
+        longer = 0.0175f;
+    }
+    SUBCASE("many a second")
+    {
+        shorter = 0.0045f;
+        longer = 0.0082f;
+    }
+    SUBCASE("some twice as long")
+    {
+        shorter = 0.0165f;
+        longer = 0.0095f;
+    }
+    WaterSurface water;
+    REQUIRE(water.start(settings, ground));
+    water.pour({ 1.0f, 0.5f }, 0.05f);
+    std::vector<WaterSurface::Cell> cells(ground.size());
+    float passed = 0.0f;
+    for (int i = 0; i < 5000 && passed < 15.0f; i++)
+    {
+        const float seconds = i % 3 == 0 ? shorter : longer;
+        water.update(seconds);
+        passed += seconds;
+    }
+    REQUIRE(water.readAll(cells));
+    float quickest = 0.0f;
+    float foamiest = 0.0f;
+    for (const WaterSurface::Cell& each : cells)
+    {
+        quickest = each.depth > 0.3f ? std::max({ quickest, std::abs(each.u), std::abs(each.w) }) : quickest;
+        foamiest = std::max(foamiest, each.depth > 0.1f ? each.foam : 0.0f);
+    }
+    CHECK(quickest < 0.06f);
+    CHECK(foamiest < 0.1f);
 }

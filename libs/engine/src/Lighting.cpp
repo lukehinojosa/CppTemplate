@@ -1148,9 +1148,35 @@ namespace engine
         shader.set("lightViewProj", mLightViewProj);
         shader.set("cloudShadePlace", cloudShade.picture.id != 0 ? cloudShade.place : Vector4{});
         shader.set("cloudShadeLook", cloudShade.look);
-        shader.set("waterLightPlace", waterShade.isAny() ? waterShade.place : Vector4{});
-        shader.set("waterTakes", waterShade.takes);
-        shader.set("waterPattern", waterShade.strength);
+        tellWaters(shader, -1);
+    }
+
+    void Lighting::tellWaters(Shader& shader, int first) const
+    {
+        std::array<Vector4, WaterShade::MOST> places{};
+        std::array<Vector4, WaterShade::MOST> tiles{};
+        std::array<Vector4, WaterShade::MOST> takes{};
+        std::array<int, WaterShade::MOST> order{};
+        CORE_ASSERT(first >= -1 && waterShade.count <= WaterShade::MOST);
+        const int count = waterShade.isAny() && first < waterShade.count ? waterShade.count : 0;
+        // Those that fade over others come before them
+        std::iota(order.begin(), order.end(), 0);
+        std::stable_sort(order.begin(), order.begin() + count, [this, first](int a, int b)
+        {
+            const auto rank = [this, first](int which) { return which == first ? 1000 : waterShade.all[(std::size_t)which].onto; };
+            return rank(a) > rank(b);
+        });
+        for (int i = 0; i < count; i++)
+        {
+            const int which = order[(std::size_t)i];
+            const WaterShade::One& one = waterShade.all[(std::size_t)which];
+            places[(std::size_t)i] = one.place;
+            tiles[(std::size_t)i] = waterShade.findTile(which);
+            takes[(std::size_t)i] = { one.takes.x, one.takes.y, one.takes.z, one.strength };
+        }
+        shader.set("waterLightPlaces", std::span<const Vector4>(places));
+        shader.set("waterTiles", std::span<const Vector4>(tiles));
+        shader.set("waterTakes", std::span<const Vector4>(takes));
     }
 
     void Lighting::uploadAll(Shader& shader, const View& view) const
@@ -1222,7 +1248,7 @@ namespace engine
         if (waterShade.isAny())
         {
             rlActiveTextureSlot(WATER_LIGHT_SLOT);
-            rlEnableTexture(waterShade.light.id);
+            rlEnableTexture(waterShade.getLight().id);
             rlActiveTextureSlot(WATER_PATTERN_SLOT);
             rlEnableTexture(waterShade.pattern.id);
         }

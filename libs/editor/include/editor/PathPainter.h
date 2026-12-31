@@ -26,13 +26,16 @@ namespace editor
         float evens = 6.0f;
         float depth = 0.05f;
         float banks = 1.5f;
+        float flow = 0.0f; // Cubic metres of water a second that come down it, or 0 for a dry one
     };
-    constexpr std::array<PathKind, 6> PATH_KINDS = { { { "footpath", "Footpath", "Narrow and trodden, over every rise", engine::GroundSurface::SOIL, 1.4f, 0.95f, 0.35f, 5.0f, 0.04f, 1.0f },
+    constexpr std::array<PathKind, 8> PATH_KINDS = { { { "footpath", "Footpath", "Narrow and trodden, over every rise", engine::GroundSurface::SOIL, 1.4f, 0.95f, 0.35f, 5.0f, 0.04f, 1.0f },
                                                        { "road", "Dirt Road", "Wide and even, through hills and over dips", engine::GroundSurface::SOIL, 4.5f, 1.0f, 0.25f, 16.0f, 0.08f, 3.0f },
                                                        { "stone", "Stone Way", "Straight edges, of rock", engine::GroundSurface::ROCK, 2.5f, 1.0f, 0.08f, 8.0f, 0.02f, 1.5f },
                                                        { "sand", "Sand Track", "Soft, with loose edges", engine::GroundSurface::SAND, 2.0f, 1.0f, 0.5f, 5.0f, 0.05f, 1.2f },
                                                        { "mown", "Mown Way", "Only cut into the grass", engine::GroundSurface::GRASS, 2.5f, 0.0f, 0.15f, 4.0f, 0.0f, 1.0f },
-                                                       { "stream", "Stream Bed", "Deep, of stones, with banks on both sides", engine::GroundSurface::ROCK, 3.0f, 0.9f, 0.5f, 12.0f, 0.8f, 2.5f } } };
+                                                       { "stream", "Stream Bed", "Deep, of stones, with banks on both sides", engine::GroundSurface::ROCK, 3.0f, 0.9f, 0.5f, 12.0f, 0.8f, 2.5f },
+                                                       { "brook", "Brook", "A little water that runs down from the first point, and into a pond or a river", engine::GroundSurface::ROCK, 1.8f, 0.9f, 0.4f, 8.0f, 0.5f, 1.8f, 0.15f },
+                                                       { "river", "River", "Water that runs down from the first point, and into a pond, the sea or another river", engine::GroundSurface::ROCK, 7.0f, 0.95f, 0.6f, 16.0f, 1.3f, 5.0f, 4.0f } } };
 
     // Draws paths over the ground point by point with the mouse, and moves the points of those that are there. The one that's
     // chosen is the one it goes on with.
@@ -70,6 +73,8 @@ namespace editor
 
         // All that one is like, as in scene files
         static core::Data writeKind(const PathKind& kind);
+        // Of the Water beside it, for one that isn't dry
+        static core::Data writeWater(const PathKind& kind);
         // The one that a path is like, or nothing
         static std::optional<std::size_t> findKind(const objects::Path& path);
         [[nodiscard]] static Edits::Outcome setKind(Edits& edits, const objects::Path& path, const PathKind& kind);

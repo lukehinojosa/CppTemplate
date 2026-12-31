@@ -54,6 +54,7 @@ add_library(objects STATIC
     src/SceneWriter.cpp
     src/Theme.cpp
     src/Model.cpp
+    src/Spring.cpp
     src/Sprite.cpp
     src/SandTreads.cpp
     src/StandIn.cpp
@@ -67,7 +68,10 @@ add_library(objects STATIC
     src/Solid.cpp
     src/Water.cpp
     src/WaterBed.cpp
+    src/WaterCascade.cpp
+    src/WaterRiver.cpp
     src/WaterSand.cpp
+    src/WaterSoil.cpp
     src/WaterSounds.cpp
     src/WaterStir.cpp
     src/WaterThings.cpp

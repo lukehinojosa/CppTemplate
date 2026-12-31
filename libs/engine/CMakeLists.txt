@@ -159,7 +159,9 @@ add_library(engine STATIC
     src/PlantShapes.cpp
     src/PackedText.cpp
     src/GroundMesh.cpp
+    src/GroundHollow.cpp
     src/GroundPath.cpp
+    src/RiverCourse.cpp
     src/LooseGrains.cpp
     src/LooseGrainsTouch.cpp
     src/LooseSand.cpp
@@ -174,8 +176,10 @@ add_library(engine STATIC
     src/FoamPicture.cpp
     src/Floating.cpp
     src/WaterDrops.cpp
+    src/WaterFall.cpp
     src/WaterInside.cpp
     src/WaterLight.cpp
+    src/WaterShade.cpp
     src/WaterNoise.cpp
     src/Whitecaps.cpp
     src/WaterShape.cpp

@@ -61,6 +61,16 @@ namespace engine
         static constexpr int MOST_GRASS = 150; // Centimetres
         static constexpr float FURTHEST = 2000.0f; // Metres up or down
         using Shares = std::array<float, GROUND_SURFACES>; // Of each surface, which add up to 1
+        static constexpr float FASTEST_SOAK = 600.0f; // Centimetres a minute
+
+        // How a place takes water in, where that was painted by hand rather than being up to its surface
+        struct Soaking
+        {
+            std::optional<float> speed{}; // Centimetres of water a minute, or 0 for none at all
+            std::optional<float> calms{}; // From 0 to 1, how much less of that where water is fast
+
+            friend bool operator==(const Soaking&, const Soaking&) = default;
+        };
 
         // Flat, and all grass-green, but with none growing. It's an even number of squares.
         explicit PaintedGround(int across = 128);
@@ -79,6 +89,9 @@ namespace engine
         // How long, in centimetres, or 0 for none
         int getGrass(GroundPoint point) const { return findSpot(point).grass; }
         void setGrass(GroundPoint point, int length);
+        // It's kept in steps, so it may come back a little different
+        Soaking getSoaking(GroundPoint point) const;
+        void setSoaking(GroundPoint point, const Soaking& soaking);
 
         // Between points, in squares from the middle, on the very triangles it's drawn with
         float getHeightAt(float x, float z) const;
@@ -130,6 +143,7 @@ namespace engine
             std::int32_t height = 0;
             std::array<std::uint8_t, GROUND_SURFACES - 1> shares{}; // Of all but the first, out of 255 together
             std::uint8_t grass = 0;
+            std::array<std::uint8_t, 2> soaking{}; // How fast and how much it calms, or 0 where that wasn't painted
 
             friend bool operator==(const Spot&, const Spot&) = default;
         };

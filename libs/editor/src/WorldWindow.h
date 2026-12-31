@@ -36,6 +36,7 @@ namespace editor
         void drawStarts(bool isAgain);
         void drawShape();
         void drawSurfaces();
+        void drawSoaking();
         void drawPlants();
         void drawYours();
         void drawSky();

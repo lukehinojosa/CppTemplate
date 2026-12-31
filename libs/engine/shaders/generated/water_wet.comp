@@ -1,4 +1,4 @@
-// Made from water_wet.comp.hlsl by tools/build_shaders.py; edit that file instead. af57bb8445bd33ef
+// Made from water_wet.comp.hlsl by tools/build_shaders.py; edit that file instead. e969da1e59ee9691
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
 struct WaterCell
@@ -18,6 +18,12 @@ uniform int isSea;
 uniform float seconds;
 uniform vec4 waves[6];
 uniform vec4 bigWave;
+uniform vec4 mouth;
+uniform vec2 mouthWay;
+uniform float mouthHalf;
+uniform float mouthSpeed;
+uniform vec4 lip;
+uniform int seeps;
 
 layout(binding = 0, std430) readonly buffer cellsBlock
 {
@@ -61,7 +67,7 @@ void main()
         }
         else
         {
-            _119 = max(wet._m0[gl_GlobalInvocationID.x].x - (seconds * 0.011111111380159854888916015625), clamp(1.0 - (bed._m0[gl_GlobalInvocationID.x] * 8.3333339691162109375), 0.0, 1.0) * float(isSea));
+            _119 = max(wet._m0[gl_GlobalInvocationID.x].x - (seconds * 0.011111111380159854888916015625), clamp(1.0 - (bed._m0[gl_GlobalInvocationID.x] * 8.3333339691162109375), 0.0, 1.0) * float(seeps));
         }
         wet._m0[gl_GlobalInvocationID.x] = vec2(_119, max(clamp(_81 * 333.333343505859375, 0.0, 1.0), wet._m0[gl_GlobalInvocationID.x].y - (seconds * 0.16666667163372039794921875)));
         int _121 = _74 - 1;

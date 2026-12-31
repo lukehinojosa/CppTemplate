@@ -1,0 +1,15 @@
+# The river example's settings: edit and re-run, no rebuild needed. The land and its water are in assets/river.scene, which the
+# editor opens.
+
+graphics:
+  quality: high # low, medium or high
+
+vr:
+  enabled: true # starts in a VR headset when one is connected (Windows), makes the Android app a VR one, or puts an "Enter VR" button on the page (web)
+
+# What the player can do, and the keys and controller buttons it's on, with commas between them
+controls:
+  keyboard:
+    lift: "E" # and the left mouse button, once the mouse looks around
+  gamepad:
+    lift: "X, RB"

@@ -45,6 +45,25 @@ float foam(int x, int z, WaterCell here)
     return max(here.foam + seconds * (made - here.foam * (FOAM_FADES + here.foam * FOAM_FALLS) - FOAM_ENDS), 0.0);
 }
 
+static const float EDDIES = 0.25; // How much water that turns on the spot is held back by what's around it, or it never came to rest
+static const float MOST_EDDIES = 0.2;
+static const float EDDY_DEEP = 0.02; // Metres. Shores don't hold it.
+
+// How much it turns around the corner past a cell, for that
+float eddy(int x, int z)
+{
+    if (x < 0 || z < 0 || x >= across - 1 || z >= across - 1)
+    {
+        return 0.0;
+    }
+    const WaterCell here = readCell(x, z);
+    const WaterCell right = readCell(x + 1, z);
+    const WaterCell below = readCell(x, z + 1);
+    const float turns = sideDown(x + 1, z) - here.w - sideAcross(x, z + 1) + here.u;
+    const bool isDeep = min(min(here.depth, right.depth), min(below.depth, readCell(x + 1, z + 1).depth)) > EDDY_DEEP;
+    return isDeep ? turns * min(EDDIES * seconds / cell * abs(turns), MOST_EDDIES) : 0.0;
+}
+
 [numthreads(64, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
@@ -59,7 +78,8 @@ void main(uint3 id : SV_DispatchThreadID)
     const float low = bed[id.x];
     const float down = 0.25 * (sideDown(x, z) + sideDown(x + 1, z) + sideDown(x, z - 1) + sideDown(x + 1, z - 1));
     const float aside = 0.25 * (sideAcross(x, z) + sideAcross(x, z + 1) + sideAcross(x - 1, z) + sideAcross(x - 1, z + 1));
-    here.u = x < across - 1 ? push(here.u, down, here.depth, readCell(x + 1, z).depth, low, readBed(x + 1, z)) : 0.0;
-    here.w = z < across - 1 ? push(here.w, aside, here.depth, readCell(x, z + 1).depth, low, readBed(x, z + 1)) : 0.0;
+    const float turns = eddy(x, z);
+    here.u = x < across - 1 ? push(here.u - turns + eddy(x, z - 1), down, here.depth, readCell(x + 1, z).depth, low, readBed(x + 1, z)) : 0.0;
+    here.w = z < across - 1 ? push(here.w + turns - eddy(x - 1, z), aside, here.depth, readCell(x, z + 1).depth, low, readBed(x, z + 1)) : 0.0;
     next[id.x] = here;
 }

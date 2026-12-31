@@ -1,4 +1,4 @@
-// Made from water_far.comp.hlsl by tools/build_shaders.py; edit that file instead. a607ebb197ea2354
+// Made from water_far.comp.hlsl by tools/build_shaders.py; edit that file instead. a6cc9adfb10f1d08
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
 struct WaterCorner
@@ -19,9 +19,17 @@ uniform int isSea;
 uniform float seconds;
 uniform vec4 waves[6];
 uniform vec4 bigWave;
+uniform vec4 mouth;
+uniform vec2 mouthWay;
+uniform float mouthHalf;
+uniform float mouthSpeed;
+uniform vec4 lip;
 uniform int rings;
 uniform float furthest;
 uniform float deepest;
+uniform vec4 beds[8];
+uniform vec4 bedHalves[8];
+uniform int bedCount;
 
 layout(binding = 0, std430) readonly buffer shownBlock
 {
@@ -37,212 +45,222 @@ void main()
 {
     do
     {
-        int _86 = int(gl_GlobalInvocationID.x);
-        int _91 = across * rings;
-        int _92 = _86 / _91;
-        if (_92 >= 4)
+        int _93 = int(gl_GlobalInvocationID.x);
+        int _98 = across * rings;
+        int _99 = _93 / _98;
+        if (_99 >= 4)
         {
             break;
         }
-        int _96 = _86 - _91 * (_86 / _91);
-        int _97 = _96 / across;
-        int _98 = across - 1;
-        float _99 = float(_98);
-        float _100 = 0.5 * _99;
-        float _103 = _100 * cell;
-        float _104 = cell / _103;
-        float _111 = 1.0 + ((_104 * (pow(1.2999999523162841796875, float(min(_97, 12))) - 1.0)) * 3.3333339691162109375);
-        float _116 = float(rings - 13);
-        float _117 = float(max((_97 - 12), 0)) / _116;
-        float _126 = _111 * pow(furthest / _111, ((_117 * _117) * 0.4000000059604644775390625) + (_117 * 0.60000002384185791015625));
-        float _134 = 1.0 + ((_104 * (pow(1.2999999523162841796875, float(min((_97 + 1), 12))) - 1.0)) * 3.3333339691162109375);
-        float _138 = float(max((_97 + (-11)), 0)) / _116;
-        float _147 = _103 * ((_134 * pow(furthest / _134, ((_138 * _138) * 0.4000000059604644775390625) + (_138 * 0.60000002384185791015625))) - _126);
-        int _148 = _96 - across * (_96 / across);
-        bool _149 = _92 == 0;
-        ivec2 _169;
-        if (_149)
+        int _103 = _93 - _98 * (_93 / _98);
+        int _104 = _103 / across;
+        int _105 = across - 1;
+        float _106 = float(_105);
+        float _107 = 0.5 * _106;
+        float _110 = _107 * cell;
+        float _111 = cell / _110;
+        float _118 = 1.0 + ((_111 * (pow(1.2999999523162841796875, float(min(_104, 12))) - 1.0)) * 3.3333339691162109375);
+        float _123 = float(rings - 13);
+        float _124 = float(max((_104 - 12), 0)) / _123;
+        float _133 = _118 * pow(furthest / _118, ((_124 * _124) * 0.4000000059604644775390625) + (_124 * 0.60000002384185791015625));
+        float _141 = 1.0 + ((_111 * (pow(1.2999999523162841796875, float(min((_104 + 1), 12))) - 1.0)) * 3.3333339691162109375);
+        float _145 = float(max((_104 + (-11)), 0)) / _123;
+        float _154 = _110 * ((_141 * pow(furthest / _141, ((_145 * _145) * 0.4000000059604644775390625) + (_145 * 0.60000002384185791015625))) - _133);
+        int _155 = _103 - across * (_103 / across);
+        bool _156 = _99 == 0;
+        ivec2 _176;
+        if (_156)
         {
-            _169 = ivec2(_148, 0);
+            _176 = ivec2(_155, 0);
         }
         else
         {
-            ivec2 _168;
-            if (_92 == 1)
+            ivec2 _175;
+            if (_99 == 1)
             {
-                _168 = ivec2(_98, _148);
+                _175 = ivec2(_105, _155);
             }
             else
             {
-                ivec2 _167;
-                if (_92 == 2)
+                ivec2 _174;
+                if (_99 == 2)
                 {
-                    _167 = ivec2(_98 - _148, _98);
+                    _174 = ivec2(_105 - _155, _105);
                 }
                 else
                 {
-                    _167 = ivec2(0, _98 - _148);
+                    _174 = ivec2(0, _105 - _155);
                 }
-                _168 = _167;
+                _175 = _174;
             }
-            _169 = _168;
+            _176 = _175;
         }
-        vec2 _170 = vec2(_169);
-        vec2 _171 = vec2(_99);
-        bool _175 = _97 == 0;
-        vec2 _184;
-        if (_175)
+        vec2 _177 = vec2(_176);
+        vec2 _178 = vec2(_106);
+        bool _182 = _104 == 0;
+        vec2 _191;
+        if (_182)
         {
-            _184 = (_170 - vec2(_100)) * cell;
+            _191 = (_177 - vec2(_107)) * cell;
         }
         else
         {
-            _184 = ((((_170 / _171) * 2.0) - vec2(1.0)) * _103) * _126;
+            _191 = ((((_177 / _178) * 2.0) - vec2(1.0)) * _110) * _133;
         }
-        float _187 = dot(_184, way);
-        float _189;
-        float _192;
-        _189 = 0.0;
-        _192 = 0.0;
-        for (int _194 = 0; _194 < 6; )
+        float _194 = dot(_191, way);
+        float _196;
+        float _199;
+        _196 = 0.0;
+        _199 = 0.0;
+        for (int _201 = 0; _201 < 6; )
         {
-            float _206 = waves[_194].x * clamp(2.0 - ((_147 * waves[_194].y) * 0.800000011920928955078125), 0.0, 1.0);
-            float _210 = (waves[_194].y * _187) - waves[_194].z;
-            _189 -= ((_206 * waves[_194].y) * sin(_210));
-            _192 += (_206 * cos(_210));
-            _194++;
+            float _213 = waves[_201].x * clamp(2.0 - ((_154 * waves[_201].y) * 0.800000011920928955078125), 0.0, 1.0);
+            float _217 = (waves[_201].y * _194) - waves[_201].z;
+            _196 -= ((_213 * waves[_201].y) * sin(_217));
+            _199 += (_213 * cos(_217));
+            _201++;
             continue;
         }
-        float _220 = _187 - bigWave.z;
-        float _224 = exp(-abs(bigWave.y * _220));
-        float _226 = _224 * _224;
-        float _227 = 1.0 + _226;
-        float _228 = (2.0 * _224) / _227;
-        vec2 _250 = clamp((_184 / vec2(cell)) + vec2(_100), vec2(0.0), _171);
-        bvec2 _253 = bvec2((_92 - 2 * (_92 / 2)) == 0);
-        vec2 _254 = mix(vec2(0.0, 1.0), vec2(1.0, 0.0), _253);
-        float _255 = dot(_250, _254);
-        float _264;
-        if (_175)
+        float _227 = _194 - bigWave.z;
+        float _231 = exp(-abs(bigWave.y * _227));
+        float _233 = _231 * _231;
+        float _234 = 1.0 + _233;
+        float _235 = (2.0 * _231) / _234;
+        vec2 _257 = clamp((_191 / vec2(cell)) + vec2(_107), vec2(0.0), _178);
+        bvec2 _260 = bvec2((_99 - 2 * (_99 / 2)) == 0);
+        vec2 _261 = mix(vec2(0.0, 1.0), vec2(1.0, 0.0), _260);
+        float _262 = dot(_257, _261);
+        float _271;
+        if (_182)
         {
-            _264 = 0.0;
+            _271 = 0.0;
         }
         else
         {
-            _264 = min((1.5 * _147) / cell, min(_255, _99 - _255));
+            _271 = min((1.5 * _154) / cell, min(_262, _106 - _262));
         }
-        vec2 _266;
-        _266 = vec2(0.0);
-        for (int _269 = -6; _269 <= 6; )
+        vec2 _273;
+        _273 = vec2(0.0);
+        for (int _276 = -6; _276 <= 6; )
         {
-            vec2 _278 = clamp(_250 + (_254 * ((_264 * float(_269)) * 0.16666667163372039794921875)), vec2(0.0), _171);
-            ivec2 _280 = ivec2(floor(_278));
-            vec2 _282 = _278 - vec2(_280);
-            ivec2 _283 = ivec2(_98);
-            ivec2 _284 = clamp(_280, ivec2(0), _283);
-            ivec2 _294 = clamp(_280 + ivec2(1, 0), ivec2(0), _283);
-            vec2 _304 = vec2(_282.x);
-            ivec2 _307 = clamp(_280 + ivec2(0, 1), ivec2(0), _283);
-            ivec2 _317 = clamp(_280 + ivec2(1), ivec2(0), _283);
-            vec2 _329 = mix(mix(shown._m0[uint((_284.y * across) + _284.x)].xy, shown._m0[uint((_294.y * across) + _294.x)].xy, _304), mix(shown._m0[uint((_307.y * across) + _307.x)].xy, shown._m0[uint((_317.y * across) + _317.x)].xy, _304), vec2(_282.y));
-            _266 += ((vec2(_329.x, (_329.y > 0.0) ? _329.y : (-1000.0)) * (7.0 - float(abs(_269)))) * vec2(0.02040816284716129302978515625));
-            _269++;
+            vec2 _285 = clamp(_257 + (_261 * ((_271 * float(_276)) * 0.16666667163372039794921875)), vec2(0.0), _178);
+            ivec2 _287 = ivec2(floor(_285));
+            vec2 _289 = _285 - vec2(_287);
+            ivec2 _290 = ivec2(_105);
+            ivec2 _291 = clamp(_287, ivec2(0), _290);
+            ivec2 _301 = clamp(_287 + ivec2(1, 0), ivec2(0), _290);
+            vec2 _311 = vec2(_289.x);
+            ivec2 _314 = clamp(_287 + ivec2(0, 1), ivec2(0), _290);
+            ivec2 _324 = clamp(_287 + ivec2(1), ivec2(0), _290);
+            vec2 _336 = mix(mix(shown._m0[uint((_291.y * across) + _291.x)].xy, shown._m0[uint((_301.y * across) + _301.x)].xy, _311), mix(shown._m0[uint((_314.y * across) + _314.x)].xy, shown._m0[uint((_324.y * across) + _324.x)].xy, _311), vec2(_289.y));
+            _273 += ((vec2(_336.x, (_336.y > 0.0) ? _336.y : (-1000.0)) * (7.0 - float(abs(_276)))) * vec2(0.02040816284716129302978515625));
+            _276++;
             continue;
         }
-        float _341 = max(_255 - 1.0, 0.0);
-        float _343 = min(_255 + 1.0, _99);
-        vec2 _346 = _250 + (_254 * (_341 - _255));
-        vec2 _348;
-        _348 = vec2(0.0);
-        for (int _351 = -6; _351 <= 6; )
+        float _348 = max(_262 - 1.0, 0.0);
+        float _350 = min(_262 + 1.0, _106);
+        vec2 _353 = _257 + (_261 * (_348 - _262));
+        vec2 _355;
+        _355 = vec2(0.0);
+        for (int _358 = -6; _358 <= 6; )
         {
-            vec2 _360 = clamp(_346 + (_254 * ((_264 * float(_351)) * 0.16666667163372039794921875)), vec2(0.0), _171);
-            ivec2 _362 = ivec2(floor(_360));
-            vec2 _364 = _360 - vec2(_362);
-            ivec2 _365 = ivec2(_98);
-            ivec2 _366 = clamp(_362, ivec2(0), _365);
-            ivec2 _376 = clamp(_362 + ivec2(1, 0), ivec2(0), _365);
-            vec2 _386 = vec2(_364.x);
-            ivec2 _389 = clamp(_362 + ivec2(0, 1), ivec2(0), _365);
-            ivec2 _399 = clamp(_362 + ivec2(1), ivec2(0), _365);
-            vec2 _411 = mix(mix(shown._m0[uint((_366.y * across) + _366.x)].xy, shown._m0[uint((_376.y * across) + _376.x)].xy, _386), mix(shown._m0[uint((_389.y * across) + _389.x)].xy, shown._m0[uint((_399.y * across) + _399.x)].xy, _386), vec2(_364.y));
-            _348 += ((vec2(_411.x, (_411.y > 0.0) ? _411.y : (-1000.0)) * (7.0 - float(abs(_351)))) * vec2(0.02040816284716129302978515625));
-            _351++;
+            vec2 _367 = clamp(_353 + (_261 * ((_271 * float(_358)) * 0.16666667163372039794921875)), vec2(0.0), _178);
+            ivec2 _369 = ivec2(floor(_367));
+            vec2 _371 = _367 - vec2(_369);
+            ivec2 _372 = ivec2(_105);
+            ivec2 _373 = clamp(_369, ivec2(0), _372);
+            ivec2 _383 = clamp(_369 + ivec2(1, 0), ivec2(0), _372);
+            vec2 _393 = vec2(_371.x);
+            ivec2 _396 = clamp(_369 + ivec2(0, 1), ivec2(0), _372);
+            ivec2 _406 = clamp(_369 + ivec2(1), ivec2(0), _372);
+            vec2 _418 = mix(mix(shown._m0[uint((_373.y * across) + _373.x)].xy, shown._m0[uint((_383.y * across) + _383.x)].xy, _393), mix(shown._m0[uint((_396.y * across) + _396.x)].xy, shown._m0[uint((_406.y * across) + _406.x)].xy, _393), vec2(_371.y));
+            _355 += ((vec2(_418.x, (_418.y > 0.0) ? _418.y : (-1000.0)) * (7.0 - float(abs(_358)))) * vec2(0.02040816284716129302978515625));
+            _358++;
             continue;
         }
-        vec2 _424 = _250 + (_254 * (_343 - _255));
-        vec2 _426;
-        _426 = vec2(0.0);
-        for (int _429 = -6; _429 <= 6; )
+        vec2 _431 = _257 + (_261 * (_350 - _262));
+        vec2 _433;
+        _433 = vec2(0.0);
+        for (int _436 = -6; _436 <= 6; )
         {
-            vec2 _438 = clamp(_424 + (_254 * ((_264 * float(_429)) * 0.16666667163372039794921875)), vec2(0.0), _171);
-            ivec2 _440 = ivec2(floor(_438));
-            vec2 _442 = _438 - vec2(_440);
-            ivec2 _443 = ivec2(_98);
-            ivec2 _444 = clamp(_440, ivec2(0), _443);
-            ivec2 _454 = clamp(_440 + ivec2(1, 0), ivec2(0), _443);
-            vec2 _464 = vec2(_442.x);
-            ivec2 _467 = clamp(_440 + ivec2(0, 1), ivec2(0), _443);
-            ivec2 _477 = clamp(_440 + ivec2(1), ivec2(0), _443);
-            vec2 _489 = mix(mix(shown._m0[uint((_444.y * across) + _444.x)].xy, shown._m0[uint((_454.y * across) + _454.x)].xy, _464), mix(shown._m0[uint((_467.y * across) + _467.x)].xy, shown._m0[uint((_477.y * across) + _477.x)].xy, _464), vec2(_442.y));
-            _426 += ((vec2(_489.x, (_489.y > 0.0) ? _489.y : (-1000.0)) * (7.0 - float(abs(_429)))) * vec2(0.02040816284716129302978515625));
-            _429++;
+            vec2 _445 = clamp(_431 + (_261 * ((_271 * float(_436)) * 0.16666667163372039794921875)), vec2(0.0), _178);
+            ivec2 _447 = ivec2(floor(_445));
+            vec2 _449 = _445 - vec2(_447);
+            ivec2 _450 = ivec2(_105);
+            ivec2 _451 = clamp(_447, ivec2(0), _450);
+            ivec2 _461 = clamp(_447 + ivec2(1, 0), ivec2(0), _450);
+            vec2 _471 = vec2(_449.x);
+            ivec2 _474 = clamp(_447 + ivec2(0, 1), ivec2(0), _450);
+            ivec2 _484 = clamp(_447 + ivec2(1), ivec2(0), _450);
+            vec2 _496 = mix(mix(shown._m0[uint((_451.y * across) + _451.x)].xy, shown._m0[uint((_461.y * across) + _461.x)].xy, _471), mix(shown._m0[uint((_474.y * across) + _474.x)].xy, shown._m0[uint((_484.y * across) + _484.x)].xy, _471), vec2(_449.y));
+            _433 += ((vec2(_496.x, (_496.y > 0.0) ? _496.y : (-1000.0)) * (7.0 - float(abs(_436)))) * vec2(0.02040816284716129302978515625));
+            _436++;
             continue;
         }
-        vec2 _500 = vec2(0.0, 1.0);
-        vec2 _501 = vec2(1.0, 0.0);
-        bool _507;
-        if (!_149)
+        vec2 _507 = vec2(0.0, 1.0);
+        vec2 _508 = vec2(1.0, 0.0);
+        bool _514;
+        if (!_156)
         {
-            _507 = _92 == 3;
+            _514 = _99 == 3;
         }
         else
         {
-            _507 = true;
+            _514 = true;
         }
-        vec2 _509 = mix(vec2(1.0, 0.0), vec2(0.0, 1.0), _253) * (_507 ? 1.0 : (-1.0));
-        vec2 _511 = clamp(_250 + _509, vec2(0.0), _171);
-        ivec2 _513 = ivec2(floor(_511));
-        vec2 _515 = _511 - vec2(_513);
-        ivec2 _516 = ivec2(_98);
-        ivec2 _517 = clamp(_513, ivec2(0), _516);
-        ivec2 _527 = clamp(_513 + ivec2(1, 0), ivec2(0), _516);
-        vec2 _537 = vec2(_515.x);
-        ivec2 _540 = clamp(_513 + ivec2(0, 1), ivec2(0), _516);
-        ivec2 _550 = clamp(_513 + ivec2(1), ivec2(0), _516);
-        vec2 _562 = mix(mix(shown._m0[uint((_517.y * across) + _517.x)].xy, shown._m0[uint((_527.y * across) + _527.x)].xy, _537), mix(shown._m0[uint((_540.y * across) + _540.x)].xy, shown._m0[uint((_550.y * across) + _550.x)].xy, _537), vec2(_515.y));
-        float _573 = _126 - 1.0;
-        bool _584 = min(min(_266.y, _562.y), min(_348.y, _426.y)) > 0.0;
-        float _591;
-        if (_584)
+        vec2 _516 = mix(vec2(1.0, 0.0), vec2(0.0, 1.0), _260) * (_514 ? 1.0 : (-1.0));
+        vec2 _518 = clamp(_257 + _516, vec2(0.0), _178);
+        ivec2 _520 = ivec2(floor(_518));
+        vec2 _522 = _518 - vec2(_520);
+        ivec2 _523 = ivec2(_105);
+        ivec2 _524 = clamp(_520, ivec2(0), _523);
+        ivec2 _534 = clamp(_520 + ivec2(1, 0), ivec2(0), _523);
+        vec2 _544 = vec2(_522.x);
+        ivec2 _547 = clamp(_520 + ivec2(0, 1), ivec2(0), _523);
+        ivec2 _557 = clamp(_520 + ivec2(1), ivec2(0), _523);
+        vec2 _569 = mix(mix(shown._m0[uint((_524.y * across) + _524.x)].xy, shown._m0[uint((_534.y * across) + _534.x)].xy, _544), mix(shown._m0[uint((_547.y * across) + _547.x)].xy, shown._m0[uint((_557.y * across) + _557.x)].xy, _544), vec2(_522.y));
+        float _580 = _133 - 1.0;
+        bool _591 = min(min(_273.y, _569.y), min(_355.y, _433.y)) > 0.0;
+        float _598;
+        if (_591)
         {
-            _591 = smoothstep(0.0, 1.0, clamp(_573 * 2.5, 0.0, 1.0));
+            _598 = smoothstep(0.0, 1.0, clamp(_580 * 2.5, 0.0, 1.0));
         }
         else
         {
-            _591 = 1.0;
+            _598 = 1.0;
         }
-        float _603;
-        if (_584)
+        float _610;
+        if (_591)
         {
-            _603 = max(_266.y, deepest * clamp(_266.y * 2.5, 0.0, 1.0));
+            _610 = max(_273.y, deepest * clamp(_273.y * 2.5, 0.0, 1.0));
         }
         else
         {
-            _603 = deepest;
+            _610 = deepest;
         }
-        float _618;
-        if (_175)
+        float _659;
+        if (_182)
         {
-            ivec2 _607 = clamp(_169, ivec2(0), _516);
-            _618 = shown._m0[uint((_607.y * across) + _607.x)].x;
+            ivec2 _614 = clamp(_176, ivec2(0), _523);
+            _659 = shown._m0[uint((_614.y * across) + _614.x)].x;
         }
         else
         {
-            _618 = mix(_266.x, _192 + ((bigWave.x * _228) * _228), _584 ? _591 : 1.0);
+            float _625 = clamp(_154, 0.5, 6.0);
+            float _627;
+            _627 = 0.0;
+            for (int _630 = 0; _630 < bedCount; )
+            {
+                vec2 _640 = beds[_630].zw - beds[_630].xy;
+                _627 = max(_627, clamp(1.0 - (((distance(_191, beds[_630].xy + (_640 * clamp(dot(_191 - beds[_630].xy, _640) / max(dot(_640, _640), 9.9999997473787516355514526367188e-05), 0.0, 1.0))) - bedHalves[_630].x) - _625) / _625), 0.0, 1.0));
+                _630++;
+                continue;
+            }
+            _659 = mix(_273.x, _199 + ((bigWave.x * _235) * _235), _591 ? _598 : 1.0) - (5.0 * _627);
         }
-        vec2 _632 = mix((_254 * ((_426.x - _348.x) / ((_343 - _341) * cell))) + (_509 * (((_562.x - _266.x) / cell) / (1.0 + (_573 * _103)))), way * (_189 - (((((((2.0 * bigWave.x) * bigWave.y) * _228) * _228) * (1.0 - _226)) / _227) * float(int(sign(_220))))), vec2(_591));
-        corners._m0[gl_GlobalInvocationID.x] = WaterCorner(vec3(_184.x, _618, _184.y), mix(_603, deepest, clamp(_573 * 5.0, 0.0, 1.0)), normalize(vec3(-_632.x, 1.0, -_632.y)), 4286611711u, vec4(0.0));
+        vec2 _673 = mix((_261 * ((_433.x - _355.x) / ((_350 - _348) * cell))) + (_516 * (((_569.x - _273.x) / cell) / (1.0 + (_580 * _110)))), way * (_196 - (((((((2.0 * bigWave.x) * bigWave.y) * _235) * _235) * (1.0 - _233)) / _234) * float(int(sign(_227))))), vec2(_598));
+        corners._m0[gl_GlobalInvocationID.x] = WaterCorner(vec3(_191.x, _659, _191.y), mix(_610, deepest, clamp(_580 * 5.0, 0.0, 1.0)), normalize(vec3(-_673.x, 1.0, -_673.y)), 4286611711u, vec4(0.0));
         break;
     } while(false);
 }

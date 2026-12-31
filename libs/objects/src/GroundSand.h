@@ -43,7 +43,7 @@ namespace objects
         void putIn(engine::Vector3 place);
         void takeOut();
         // What moves pushes it, it slides, and what's stood on follows. Right before the physics.
-        void step(float firmness, Water* pWater, float dt);
+        void step(float firmness, std::span<Water* const> waters, float dt);
         // What's in the air, in somebody's hands or on top of something
         engine::LooseGrains& getGrains() { return mGrains; }
         // Where tiles came or went since the last time, in squares
@@ -92,7 +92,7 @@ namespace objects
             engine::LooseGrains::Kept grains;
         };
 
-        void stepGrains(Water* pWater, float dt);
+        void stepGrains(std::span<Water* const> waters, float dt);
         void matchShapes();
         void makeSmooth();
         void updateSmooth();

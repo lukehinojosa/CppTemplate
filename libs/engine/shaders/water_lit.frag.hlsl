@@ -175,5 +175,5 @@ float4 main(Input input) : SV_Target0
     light = addAir(light / hides * exposure, viewPos, position);
     light = addMist(isUnbounded != 0 ? light : fitBrightness(light), viewPos, position);
     // None at all where it thins out, so that no edge can be seen
-    return float4(toScreen(light * hides + readScene(pixel) * shows), saturate(input.place.w / 0.004));
+    return float4(toScreen(light * hides + readScene(pixel) * shows), saturate(input.place.w / 0.004) * input.look.w);
 }

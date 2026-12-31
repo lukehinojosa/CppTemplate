@@ -7,6 +7,7 @@
 #include <core/Assert.h>
 
 #include "Halves.h"
+#include "WaterNumbers.h"
 #include "engine/Parallel.h"
 
 namespace engine
@@ -112,7 +113,7 @@ namespace engine
         CORE_ASSERT(mDepth.size() == mAcrossSpeed.size());
     }
 
-    void WaterGrid::start(const Rules& rules, std::span<const float> ground)
+    void WaterGrid::start(const Rules& rules, std::span<const float> ground, std::span<const WaterSurface::Soil> soil)
     {
         CORE_ASSERT(rules.across > 0 && rules.cell > 0.0f);
         mAcross = rules.across;
@@ -124,6 +125,8 @@ namespace engine
             pCells->assign((std::size_t)mWide * (std::size_t)mWide, 0.0f);
         }
         mShare.assign((std::size_t)mWide * (std::size_t)mWide, 1.0f);
+        soil.empty() ? mSoil.assign(inside, {}) : mSoil.assign(soil.begin(), soil.end());
+        CORE_ASSERT(mSoil.size() == inside);
         mWet.assign(inside, {});
         mDrift.assign(inside, {});
         mNextDrift.assign(inside, {});
@@ -165,6 +168,16 @@ namespace engine
             std::copy_n(heights.begin() + (std::ptrdiff_t)row * BLOCK, BLOCK, mGround.begin() + (std::ptrdiff_t)find(block.x * BLOCK, block.z * BLOCK + row));
         }
         widen(mGround);
+    }
+
+    void WaterGrid::setSoil(GroundPoint block, const WaterSurface::SoilBlock& soil)
+    {
+        constexpr int BLOCK = WaterSurface::BLOCK;
+        CORE_ASSERT(block.x >= 0 && block.z >= 0 && (block.x + 1) * BLOCK <= mAcross && (block.z + 1) * BLOCK <= mAcross);
+        for (int row = 0; row < BLOCK; row++)
+        {
+            std::copy_n(soil.begin() + (std::ptrdiff_t)row * BLOCK, BLOCK, mSoil.begin() + (std::ptrdiff_t)(block.z * BLOCK + row) * mAcross + (std::ptrdiff_t)block.x * BLOCK);
+        }
     }
 
     void WaterGrid::stir(std::span<const WaterSurface::Stir> stirs, const Rules& rules)
@@ -297,6 +310,13 @@ namespace engine
             {
                 mFoam[at] = mDepth[at] > DRY ? std::max(mFoam[at], foamed.w * std::clamp(1.3f - 1.3f * findNear(foamed), 0.0f, 1.0f)) : mFoam[at];
             }
+            for (std::size_t i = 0; i < changes.currents.size(); i++)
+            {
+                const float near = std::clamp(1.0f - findNear(changes.currents[i]), 0.0f, 1.0f);
+                const float share = changes.currents[i].w * near * near;
+                mAcrossSpeed[at] = std::lerp(mAcrossSpeed[at], changes.currentSpeeds[i].x, share);
+                mDownSpeed[at] = std::lerp(mDownSpeed[at], changes.currentSpeeds[i].y, share);
+            }
         }
     }
 
@@ -313,15 +333,50 @@ namespace engine
             const float leaves = cut(mAcrossFlow[at], at, at + 1) - cut(mAcrossFlow[at - 1], at - 1, at) + cut(mDownFlow[at], at, below) - cut(mDownFlow[above], above, at);
             mDepth[at] = std::max(mDepth[at] - gives * leaves, 0.0f);
         }
-        !changes.pours.empty() || !changes.foams.empty() ? pourRow(rules, changes, z) : void();
-        for (int x = 0; x < mAcross && (changes.drinks > 0.0f || changes.rises > 0.0f); x++)
+        !changes.pours.empty() || !changes.foams.empty() || !changes.currents.empty() ? pourRow(rules, changes, z) : void();
+        soakRow(rules, changes, z);
+        rules.mouth.z > 0.0f ? holdRow(rules, z) : void();
+    }
+
+    void WaterGrid::soakRow(const Rules& rules, const Changes& changes, int z)
+    {
+        CORE_ASSERT(changes.rises >= 0.0f && changes.soaks >= 0.0f);
+        for (int x = 0; x < mAcross; x++)
         {
             const std::size_t at = find(x, z);
+            const std::size_t cell = (std::size_t)z * (std::size_t)mAcross + (std::size_t)x;
+            const WaterSurface::Soil& soil = mSoil[cell];
             const float low = mGround[at];
+            if (mDepth[at] > 0.0f && soil.drinks < 0.0f)
+            {
+                mDepth[at] *= std::exp(soil.drinks * rules.seconds);
+                mFoam[at] = 0.0f;
+            }
+            else if (mDepth[at] > 0.0f)
+            {
+                const float fast = mAcrossSpeed[at] * mAcrossSpeed[at] + mDownSpeed[at] * mDownSpeed[at];
+                const float drinks = soil.drinks * std::lerp(1.0f, 1.0f / (1.0f + fast * WaterNumbers::CALMS), soil.calms) * std::lerp(WaterNumbers::DRY_DRINKS, 1.0f, mWet[cell].x);
+                mDepth[at] = std::max(mDepth[at] - (changes.soaks * drinks - (low < 0.0f ? changes.evens : 0.0f)) * rules.seconds, 0.0f);
+            }
             const float missing = -low - mDepth[at];
-            const float damp = mWet[(std::size_t)z * (std::size_t)mAcross + (std::size_t)x].x;
-            mDepth[at] = low >= 0.0f ? std::max(mDepth[at] - changes.drinks * std::lerp(1.0f, 0.05f, damp) * rules.seconds, 0.0f)
-                                     : mDepth[at] + (missing > 0.0f ? std::min(changes.rises * rules.seconds, missing) : 0.0f);
+            mDepth[at] += missing > 0.0f && low < 0.0f ? std::min(changes.rises * rules.seconds, missing) : 0.0f;
+        }
+    }
+
+    void WaterGrid::holdRow(const Rules& rules, int z)
+    {
+        const float middle = 0.5f * (float)(mAcross - 1);
+        CORE_ASSERT(rules.mouth.z > 0.0f);
+        for (int x = 0; x < mAcross; x++)
+        {
+            const Vector2 off = Vector2{ ((float)x - middle) * rules.cell - rules.mouth.x, ((float)z - middle) * rules.cell - rules.mouth.y };
+            const float ahead = length(off) < rules.mouth.z * 1.1f + 2.0f * rules.cell ? std::clamp(dot(off, rules.mouthWay) / (0.15f * rules.mouth.z), 0.0f, 1.0f) : 0.0f;
+            const float share = std::max(std::clamp(2.0f - 2.0f * length(off) / rules.mouth.z, 0.0f, 1.0f), ahead); // Or it would run up onto what's past it
+            const std::size_t at = find(x, z);
+            mDepth[at] = std::lerp(mDepth[at], std::max(rules.mouth.w - mGround[at], 0.0f), share);
+            mAcrossSpeed[at] = std::lerp(mAcrossSpeed[at], rules.mouthSpeed.x, share);
+            mDownSpeed[at] = std::lerp(mDownSpeed[at], rules.mouthSpeed.y, share);
+            mFoam[at] *= 1.0f - share;
         }
     }
 
@@ -341,7 +396,7 @@ namespace engine
         eachRow([this, &rules, &changes](int z) { fillRow(rules, changes, z); });
         widen(mDepth);
         widen(mFoam);
-        CORE_ASSERT(changes.drinks >= 0.0f && changes.rises >= 0.0f);
+        CORE_ASSERT(changes.soaks >= 0.0f && changes.rises >= 0.0f);
     }
 
     float WaterGrid::foam(const Rules& rules, float foaming, std::size_t at) const
@@ -362,6 +417,23 @@ namespace engine
         const float here = mFoam[at];
         const float made = foaming * rough * (0.3f + quick) * 0.45f * std::clamp(1.1f - here, 0.0f, 1.0f);
         return std::max(here + rules.seconds * (made - here * (0.05f + here * 0.75f) - 0.035f), 0.0f);
+    }
+
+    float WaterGrid::eddy(const Rules& rules, int x, int z) const
+    {
+        constexpr float EDDIES = 0.25f;
+        constexpr float MOST = 0.2f;
+        constexpr float DEEP = 0.02f; // Metres
+        if (x < 0 || z < 0 || x >= mAcross - 1 || z >= mAcross - 1)
+        {
+            return 0.0f;
+        }
+        const std::size_t at = find(x, z);
+        const std::size_t below = at + (std::size_t)mWide;
+        const float turns = mDownSpeed[at + 1] - mDownSpeed[at] - mAcrossSpeed[below] + mAcrossSpeed[at];
+        const bool isDeep = std::min({ mDepth[at], mDepth[at + 1], mDepth[below], mDepth[below + 1] }) > DEEP;
+        CORE_ASSERT(rules.cell > 0.0f);
+        return isDeep ? turns * std::min(EDDIES * rules.seconds / rules.cell * std::abs(turns), MOST) : 0.0f;
     }
 
     void WaterGrid::pushRow(const Rules& rules, const Changes& changes, int z)
@@ -385,16 +457,19 @@ namespace engine
             return std::clamp(faster / (1.0f + rules.seconds * drag), -rules.mostSpeed, rules.mostSpeed);
         };
         CORE_ASSERT(z >= 0 && z < mAcross);
+        float before = 0.0f;
         for (int x = 0; x < mAcross; x++)
         {
             const std::size_t at = find(x, z);
+            const float turns = eddy(rules, x, z);
             const float* pU = mAcrossSpeed.data() + at;
             const float* pW = mDownSpeed.data() + at;
             const float beside = 0.25f * (pW[0] + pW[1] + pW[-down] + pW[1 - down]);
             const float aside = 0.25f * (pU[0] + pU[down] + pU[-1] + pU[down - 1]);
             mNextFoam[at] = foam(rules, changes.foaming, at);
-            mNextAcross[at] = x < mAcross - 1 ? pushed(pU[0], beside, at, at + 1) : 0.0f;
-            mNextDown[at] = z < mAcross - 1 ? pushed(pW[0], aside, at, at + (std::size_t)mWide) : 0.0f;
+            mNextAcross[at] = x < mAcross - 1 ? pushed(pU[0] - turns + eddy(rules, x, z - 1), beside, at, at + 1) : 0.0f;
+            mNextDown[at] = z < mAcross - 1 ? pushed(pW[0] + turns - before, aside, at, at + (std::size_t)mWide) : 0.0f;
+            before = turns;
         }
     }
 
@@ -427,7 +502,7 @@ namespace engine
                 const std::size_t at = find(x, z);
                 Vector2& wet = mWet[(std::size_t)z * (std::size_t)mAcross + (std::size_t)x];
                 wet.y = std::max(std::clamp(mDepth[at] / FILM, 0.0f, 1.0f), wet.y - rules.seconds / FILM_LASTS);
-                const float least = rules.isSea ? std::clamp(1.0f - mGround[at] / SEEPS, 0.0f, 1.0f) : 0.0f;
+                const float least = rules.seeps ? std::clamp(1.0f - mGround[at] / SEEPS, 0.0f, 1.0f) : 0.0f;
                 wet.x = mDepth[at] > 0.001f ? std::min(wet.x + rules.seconds * 4.0f, 1.0f) : std::max(wet.x - rules.seconds / DAMP_LASTS, least);
             }
         });

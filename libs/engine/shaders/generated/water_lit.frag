@@ -1,4 +1,4 @@
-// Made from water_lit.frag.hlsl by tools/build_shaders.py; edit that file instead. b77317a301392fef
+// Made from water_lit.frag.hlsl by tools/build_shaders.py; edit that file instead. 2fd5b6b28ab2a9f8
 float _313;
 bool _314;
 vec2 _315;
@@ -65,9 +65,9 @@ uniform vec4 capsuleTo[96];
 uniform vec4 capsuleBodies[16];
 uniform vec4 capsuleParts[16];
 uniform int capsuleCount;
-uniform vec4 waterLightPlace;
-uniform vec3 waterTakes;
-uniform float waterPattern;
+uniform vec4 waterLightPlaces[4];
+uniform vec4 waterTiles[4];
+uniform vec4 waterTakes[4];
 uniform vec3 patchCentre;
 uniform float patchCell;
 uniform vec4 mistAcross;
@@ -1809,5 +1809,5 @@ void main()
         break;
     } while(false);
     vec3 _4252 = textureLod(texture0, clamp(vec2(_1171.x ? gl_FragCoord.xy.x : _1113.x, _1171.y ? gl_FragCoord.xy.y : _1113.y), sceneEnds.xy, sceneEnds.zw) * sceneSpan.xy, 0.0).xyz;
-    finalColor = vec4(max((pow(max((_4239 * _3900) + (mix(_4252 * vec3(0.077399380505084991455078125), pow(max((_4252 + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375), vec3(0.0)), vec3(2.400000095367431640625)), step(vec3(0.040449999272823333740234375), _4252)) * _3898), vec3(0.0)), vec3(0.4166666567325592041015625)) * 1.05499994754791259765625) - vec3(0.054999999701976776123046875), vec3(0.0)), clamp(pass_TEXCOORD0.w * 249.9999847412109375, 0.0, 1.0));
+    finalColor = vec4(max((pow(max((_4239 * _3900) + (mix(_4252 * vec3(0.077399380505084991455078125), pow(max((_4252 + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375), vec3(0.0)), vec3(2.400000095367431640625)), step(vec3(0.040449999272823333740234375), _4252)) * _3898), vec3(0.0)), vec3(0.4166666567325592041015625)) * 1.05499994754791259765625) - vec3(0.054999999701976776123046875), vec3(0.0)), clamp(pass_TEXCOORD0.w * 249.9999847412109375, 0.0, 1.0) * pass_TEXCOORD2.w);
 }

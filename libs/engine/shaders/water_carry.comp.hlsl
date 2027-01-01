@@ -4,6 +4,8 @@ cbuffer Settings : register(b0, space2)
 #include "water_values.hlsli"
 };
 #include "water.hlsli"
+#define TURNS t2
+#include "water_turns.hlsli"
 
 RWStructuredBuffer<WaterCell> next : register(u0, space1);
 
@@ -49,19 +51,19 @@ float foamDown(int x, int z)
 [numthreads(64, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
-    const int x = (int)id.x % across;
-    const int z = (int)id.x / across;
-    if (z >= across)
-    {
-        return;
-    }
-    WaterCell here = cells[id.x];
+    const int2 turnAt = findTurn(id.x);
+    const int x = turnAt.x;
+    const int z = turnAt.y;
+    const int at = z * across + x;
+    WaterCell here = cells[at];
     // Where water spreads out more bubbles come up, so it thins out less than it would
     const float spreads = max(sideAcross(x, z) - sideAcross(x - 1, z) + sideDown(x, z) - sideDown(x, z - 1), 0.0);
     const float foamGoes = foamAcross(x, z) - foamAcross(x - 1, z) + foamDown(x, z) - foamDown(x, z - 1) - spreads * here.foam * RISES_AGAIN;
     const float beside = readCell(x + 1, z).depth;
     const float below = readCell(x, z + 1).depth;
-    if (x < across - 1 && max(here.depth, beside) > DRY)
+    here.u = isShutAcross(x, z) ? 0.0 : here.u;
+    here.w = isShutDown(x, z) ? 0.0 : here.w;
+    if (x < across - 1 && max(here.depth, beside) > DRY && !isShutAcross(x, z))
     {
         const float deep = 0.5 * (min(here.depth, mostDepth) + min(beside, mostDepth));
         const float through = flowAcross(x, z);
@@ -71,7 +73,7 @@ void main(uint3 id : SV_DispatchThreadID)
                             bring(sideAcross(x, z - 2), sideAcross(x, z - 1), here.u, sideAcross(x, z + 1), sideAcross(x, z + 2), aside.x, aside.y);
         here.u = turn(here.u, gains, deep);
     }
-    if (z < across - 1 && max(here.depth, below) > DRY)
+    if (z < across - 1 && max(here.depth, below) > DRY && !isShutDown(x, z))
     {
         const float deep = 0.5 * (min(here.depth, mostDepth) + min(below, mostDepth));
         const float through = flowDown(x, z);
@@ -82,5 +84,5 @@ void main(uint3 id : SV_DispatchThreadID)
         here.w = turn(here.w, gains, deep);
     }
     here.foam = clamp(here.foam - seconds / cell * foamGoes, 0.0, MOST_FOAM);
-    next[id.x] = here;
+    next[at] = here;
 }

@@ -278,7 +278,7 @@ namespace engine
             }
         }
         mPlaces[findInPlaces(tile)] = (int)mTiles.size();
-        mTiles.push_back({ .place = tile, .pBed = pBed, .pTile = pTile, .version = mVersion + 1 });
+        mTiles.push_back({ .place = tile, .pBed = pBed, .pTile = pTile, .version = mVersion + 1, .noticed = { .looks = mVersion + 1, .looksFar = mVersion + 1 } });
         CORE_ASSERT(mPlaces.size() >= mTiles.size());
     }
 
@@ -294,6 +294,24 @@ namespace engine
         slot.isDrying = true;
         CORE_ASSERT(slot.pTile.use_count() == 1);
         return *slot.pTile;
+    }
+
+    void LooseSand::noteChanged(Slot& slot) const
+    {
+        CORE_ASSERT(slot.pTile != nullptr);
+        slot.noticed = { .looks = mVersion + 1, .looksFar = mVersion + 1 };
+    }
+
+    bool LooseSand::noteMoved(Slot& slot, std::int32_t units) const
+    {
+        CORE_ASSERT(units >= 0);
+        Noticed& noticed = slot.noticed;
+        noticed.since += std::min(units, SHOWS);
+        noticed.sinceFar += std::min(units, SHOWS_FAR);
+        const bool isShown = noticed.since >= SHOWS;
+        const bool isShownFar = noticed.sinceFar >= SHOWS_FAR;
+        noticed = { isShown ? mVersion + 1 : noticed.looks, isShownFar ? mVersion + 1 : noticed.looksFar, isShown ? 0 : noticed.since, isShownFar ? 0 : noticed.sinceFar };
+        return isShown;
     }
 
     // From the layer first, and then from below it, which is all damp
@@ -356,6 +374,7 @@ namespace engine
             return {};
         }
         const Load load = take(change(slot).grains[at], most);
+        (void)noteMoved(slot, most);
         openBeside(point);
         CORE_ASSERT(load.amount == most);
         return load;
@@ -369,6 +388,7 @@ namespace engine
         }
         Slot& slot = mTiles[(std::size_t)openTile(findTile(point))];
         put(change(slot).grains[findIn(point)], load);
+        (void)noteMoved(slot, load.amount);
         openBeside(point);
     }
 
@@ -381,6 +401,12 @@ namespace engine
             slot.coverMark = 0;
         }
         mCoversUsed = 0;
+        CORE_ASSERT(mpGround != nullptr);
+    }
+
+    void LooseSand::keepCovers()
+    {
+        std::for_each(mTiles.begin(), mTiles.end(), [](Slot& slot) { slot.lastMark = slot.coverMark; });
         CORE_ASSERT(mpGround != nullptr);
     }
 
@@ -572,7 +598,7 @@ namespace engine
     {
         CORE_ASSERT(which < mTiles.size());
         const Slot& slot = mTiles[which];
-        return { slot.place, slot.version, slot.quiet < QUIET, &slot.pTile->grains };
+        return { .place = slot.place, .version = slot.version, .looks = slot.noticed.looks, .looksFar = slot.noticed.looksFar, .isMoving = slot.quiet < QUIET, .pGrains = &slot.pTile->grains };
     }
 
     void LooseSand::readAround(std::size_t which, Heights& heights) const
@@ -647,14 +673,15 @@ namespace engine
         CORE_ASSERT(std::isfinite(heights.front()));
     }
 
-    std::uint32_t LooseSand::getDrawn(std::size_t which) const
+    std::uint32_t LooseSand::getDrawn(std::size_t which, bool isFar) const
     {
         std::uint32_t drawn = 0;
         CORE_ASSERT(which < mTiles.size());
         for (int i = 0; i < 4; i++) // Those after it have its last corners
         {
             const int other = findSlot({ mTiles[which].place.x + i % 2, mTiles[which].place.z + i / 2 });
-            drawn += other >= 0 ? (std::uint32_t)mTiles[(std::size_t)other].version + mTiles[(std::size_t)other].coversSeen : 0u;
+            const Slot* pSlot = other >= 0 ? &mTiles[(std::size_t)other] : nullptr;
+            drawn += pSlot != nullptr ? (std::uint32_t)(isFar ? pSlot->noticed.looksFar : pSlot->noticed.looks) + pSlot->coversSeen : 0u;
         }
         return drawn;
     }

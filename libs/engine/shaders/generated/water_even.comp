@@ -1,4 +1,4 @@
-// Made from water_even.comp.hlsl by tools/build_shaders.py; edit that file instead. 18f9018791bfc2f7
+// Made from water_even.comp.hlsl by tools/build_shaders.py; edit that file instead. a0e68e8bca775615
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
 struct WaterCell
@@ -34,7 +34,12 @@ layout(binding = 1, std430) readonly buffer bedBlock
     float _m0[];
 } bed;
 
-layout(binding = 2, std430) buffer rowsBlock
+layout(binding = 2, std430) readonly buffer turnsBlock
+{
+    int _m0[];
+} turns;
+
+layout(binding = 3, std430) buffer rowsBlock
 {
     vec2 _m0[];
 } rows;
@@ -43,58 +48,60 @@ void main()
 {
     do
     {
-        int _53 = int(gl_GlobalInvocationID.x);
-        int _56 = _53 - across * (_53 / across);
-        int _57 = _53 / across;
-        if (_57 >= across)
+        int _63 = across / 16;
+        int _65 = int(gl_GlobalInvocationID.x);
+        uint _68 = uint((_63 * _63) + (_65 / 256));
+        int _70 = turns._m0[_68];
+        int _71 = _65 - 256 * (_65 / 256);
+        ivec2 _79 = (ivec2(_70 - _63 * (_70 / _63), _70 / _63) * ivec2(16)) + ivec2(_71 - 16 * (_71 / 16), _71 / 16);
+        int _80 = _79.x;
+        int _81 = _79.y;
+        uint _84 = uint((_81 * across) + _80);
+        float _86 = bed._m0[_84];
+        float _88 = cells._m0[_84].depth;
+        if (_88 <= 0.0005000000237487256526947021484375)
         {
+            rows._m0[_84] = vec2(_86, 0.0);
             break;
         }
-        float _62 = bed._m0[gl_GlobalInvocationID.x];
-        float _64 = cells._m0[gl_GlobalInvocationID.x].depth;
-        if (_64 <= 0.0005000000237487256526947021484375)
+        vec2 _95;
+        _95 = vec2(0.0);
+        vec2 _96;
+        for (int _98 = -5; _98 <= 5; _95 = _96, _98++)
         {
-            rows._m0[gl_GlobalInvocationID.x] = vec2(_62, 0.0);
-            break;
-        }
-        vec2 _71;
-        _71 = vec2(0.0);
-        vec2 _72;
-        for (int _74 = -5; _74 <= 5; _71 = _72, _74++)
-        {
-            int _80 = across - 1;
-            uint _85 = uint((clamp(_57, 0, _80) * across) + clamp(_56 + _74, 0, _80));
-            float _92 = bed._m0[_85] + max(cells._m0[_85].depth, 0.0);
-            float _100;
-            if (cells._m0[_85].depth > 0.0005000000237487256526947021484375)
+            int _104 = across - 1;
+            uint _109 = uint((clamp(_81, 0, _104) * across) + clamp(_80 + _98, 0, _104));
+            float _116 = bed._m0[_109] + max(cells._m0[_109].depth, 0.0);
+            float _124;
+            if (cells._m0[_109].depth > 0.0005000000237487256526947021484375)
             {
-                _100 = max(clamp(cells._m0[_85].depth * 33.33333587646484375, 0.0, 1.0), 0.0199999995529651641845703125);
+                _124 = max(clamp(cells._m0[_109].depth * 33.33333587646484375, 0.0, 1.0), 0.0199999995529651641845703125);
             }
             else
             {
-                _100 = 0.0;
+                _124 = 0.0;
             }
-            float _108;
-            if (_100 > 0.0)
+            float _132;
+            if (_124 > 0.0)
             {
-                _108 = _100;
+                _132 = _124;
             }
             else
             {
-                _108 = float(_92 < (_62 + _64));
+                _132 = float(_116 < (_86 + _88));
             }
-            _72 = _71 + ((vec2(_92, 1.0) * _108) * float(6 - abs(_74)));
+            _96 = _95 + ((vec2(_116, 1.0) * _132) * float(6 - abs(_98)));
         }
-        float _125;
-        if (_64 > 0.0005000000237487256526947021484375)
+        float _149;
+        if (_88 > 0.0005000000237487256526947021484375)
         {
-            _125 = max(clamp(_64 * 33.33333587646484375, 0.0, 1.0), 0.0199999995529651641845703125);
+            _149 = max(clamp(_88 * 33.33333587646484375, 0.0, 1.0), 0.0199999995529651641845703125);
         }
         else
         {
-            _125 = 0.0;
+            _149 = 0.0;
         }
-        rows._m0[gl_GlobalInvocationID.x] = vec2(_71.x / _71.y, _125);
+        rows._m0[_84] = vec2(_95.x / _95.y, _149);
         break;
     } while(false);
 }

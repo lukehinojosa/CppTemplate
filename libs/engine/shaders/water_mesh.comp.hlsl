@@ -4,6 +4,7 @@ cbuffer Settings : register(b0, space2)
 #include "water_values.hlsli"
     int side; // Cells of a square
     int squares; // Each way
+    int turnCount; // How many of them have changed
     float deepest; // Metres, of the sea past the edges
 };
 #include "water_corner.hlsli"
@@ -12,6 +13,7 @@ cbuffer Settings : register(b0, space2)
 StructuredBuffer<float4> shown : register(t0, space0);
 StructuredBuffer<WaterCell> cells : register(t1, space0);
 StructuredBuffer<float4> drift : register(t2, space0);
+StructuredBuffer<int> squareTurns : register(t3, space0); // Which those are
 RWStructuredBuffer<WaterCorner> corners : register(u0, space1);
 
 static const float LIFTS = 0.04; // Metres over other water where it fades into that, so that neither shows through the other
@@ -41,11 +43,12 @@ float2 findSlopes(int x, int z, float2 here, int apart)
 void main(uint3 id : SV_DispatchThreadID)
 {
     const int row = side + 1;
-    const int square = (int)id.x / (row * row);
-    if (square >= squares * squares)
+    const int turnAt = (int)id.x / (row * row);
+    if (turnAt >= turnCount)
     {
         return;
     }
+    const int square = squareTurns[turnAt];
     const int inside = (int)id.x % (row * row);
     const int x = min(square % squares * side + inside % row, across - 1);
     const int z = min(square / squares * side + inside / row, across - 1);
@@ -58,5 +61,5 @@ void main(uint3 id : SV_DispatchThreadID)
     const WaterCell moving = cells[z * across + x];
     const float slows = 1.0 - past; // Out there none is known
     const float gone = findFaded(place);
-    corners[id.x] = makeCorner(float3(place.x, here.x + LIFTS * gone * (1.0 - gone), place.y), lerp(here.y, max(here.y, deepest), past * past * past), slopes, here.z, float2(moving.u, moving.w) * slows, drift[z * across + x] * slows, 1.0 - gone);
+    corners[square * row * row + inside] = makeCorner(float3(place.x, here.x + LIFTS * gone * (1.0 - gone), place.y), lerp(here.y, max(here.y, deepest), past * past * past), slopes, here.z, float2(moving.u, moving.w) * slows, drift[z * across + x] * slows, 1.0 - gone);
 }

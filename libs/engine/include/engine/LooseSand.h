@@ -67,6 +67,8 @@ namespace engine
         // startCovers().
         void cover(GroundPoint point, float underside);
         void startCovers();
+        // Everything over it is where it was, so those still count
+        void keepCovers();
         // Moves what's higher than such an underside out from under it, that way, and up to so many metres further. It gives how
         // many cubic metres went.
         float pushOut(GroundPoint point, Vector2 way, float thrown = 0.0f);
@@ -90,6 +92,8 @@ namespace engine
         {
             GroundPoint place{}; // Counted in tiles
             int version = 0; // Another for each change
+            int looks = 0; // Another once it has changed by as much as shows from close by,
+            int looksFar = 0; // or from further off
             bool isMoving = false;
             const Grains* pGrains = nullptr;
         };
@@ -104,8 +108,8 @@ namespace engine
         void readAround(std::size_t which, Heights& heights) const;
         // The same as it's drawn: up against whatever is pressed into it, where it would dip under that
         void readSurface(std::size_t which, Heights& heights) const;
-        // Another number once a tile should be drawn again
-        std::uint32_t getDrawn(std::size_t which) const;
+        // Another number once a tile should be drawn again, which takes more of a change further off
+        std::uint32_t getDrawn(std::size_t which, bool isFar = false) const;
         // The same of the ground alone
         void readGround(std::size_t which, Heights& heights) const;
         // Whether one of the ground's own squares is all tiles now, by its lowest corner
@@ -130,6 +134,14 @@ namespace engine
             std::array<std::int32_t, (std::size_t)AROUND * AROUND> heights{};
             std::bitset<(std::size_t)AROUND * AROUND> firm;
         };
+        // The versions when it last looked different, and units at most that any of it went up or down since
+        struct Noticed
+        {
+            int looks = 0; // From close by
+            int looksFar = 0;
+            std::int32_t since = 0;
+            std::int32_t sinceFar = 0;
+        };
         struct Slot
         {
             GroundPoint place{};
@@ -144,6 +156,8 @@ namespace engine
             std::uint32_t lastMark = 0;
             std::uint32_t coversSeen = 0; // How often what covers it changed
             std::int64_t moved = 0; // In this round
+            Noticed noticed;
+            std::int32_t washed = 0; // Units at most that water took from any of it or brought, since the last step
         };
         using Covers = std::array<std::int32_t, (std::size_t)TILE * TILE>;
         // What goes where in a round
@@ -179,6 +193,8 @@ namespace engine
         static constexpr int REACH = TILE + 2; // A tile with one point more on every side
         static constexpr std::int32_t OPEN = INT32_MAX; // Nothing's over it
         static constexpr int QUIET = 10; // Rounds until a tile rests
+        static constexpr std::int32_t SHOWS = 50; // Units
+        static constexpr std::int32_t SHOWS_FAR = 150;
         static constexpr int BROKEN_UP = 55; // Percent as firm as it was, for damp sand that's pushed about
         static constexpr int THIN_LAYER = 100; // LAYER units. What's no thicker sticks to what's under it.
 
@@ -199,6 +215,10 @@ namespace engine
         void addTile(GroundPoint tile);
         // Only touches that one, so many can go on at once. Whoever calls it raises mVersion after.
         Tile& change(Slot& slot) const;
+        // It went up or down by so many units somewhere. True once that shows.
+        [[nodiscard]] bool noteMoved(Slot& slot, std::int32_t units) const;
+        // Some of it looks different all at once
+        void noteChanged(Slot& slot) const;
         void indexAll();
 
         struct Load
@@ -210,6 +230,7 @@ namespace engine
         static void put(Grain& grain, Load load);
         Load takeFrom(GroundPoint point, std::int32_t amount);
         void putOn(GroundPoint point, Load load);
+        Load washOver(GroundPoint from, GroundPoint to, std::int32_t amount);
         [[nodiscard]] bool hasRoom(GroundPoint point) const; // Under whatever is over it
         // How high what's open around a covered place would slide in to
         float findSlideIn(GroundPoint point) const;

@@ -258,7 +258,7 @@ namespace objects
         }
         shape.pCollider->setTriangles(corners, indices);
         putAt(*shape.pCollider, middle);
-        shape.stood = tile.version;
+        shape.stood = { tile.looks, tile.looksFar };
         CORE_ASSERT(!shape.pCollider->getTriangles().empty());
     }
 
@@ -300,8 +300,10 @@ namespace objects
         for (std::size_t i = 0; i < mShapes.size(); i++)
         {
             const LooseSand::TileView tile = mSand.getTile(i);
-            const bool isOld = mShapes[i].stood != tile.version;
-            const int waits = !isOld ? 1 : !isBusy(tile.place) ? LEFT_WAITS : tile.isMoving ? STOOD_WAITS : 1;
+            const bool isOther = mShapes[i].stood[0] != tile.looks;
+            const bool isNear = isOther && isBusy(tile.place);
+            const bool isOld = isNear || (isOther && mShapes[i].stood[1] != tile.looksFar);
+            const int waits = !isNear ? LEFT_WAITS : tile.isMoving ? STOOD_WAITS : 1;
             const bool isDue = isOld && (mSteps + (int)i) % waits == 0; // By turns, so that no step has all the work
             if (mShapes[i].pCollider == nullptr || isDue)
             {
@@ -401,14 +403,14 @@ namespace objects
         updateTiles();
     }
 
-    int GroundSand::chooseEvery(float away, int now)
+    int GroundSand::chooseEvery(float away, Shape& shape)
     {
         constexpr float FOURTH = 25.0f;
-        constexpr float SLACK = 1.1f; // Before it goes back, so that it doesn't switch to and fro
+        constexpr int WAITS = 60; // Looks before it goes back, as the next may be from another place that's nearer
         CORE_ASSERT(away >= 0.0f);
         const int wanted = away > FOURTH ? 4 : away > SECOND ? 2 : 1;
-        const int slower = away * SLACK > FOURTH ? 4 : away * SLACK > SECOND ? 2 : 1;
-        return now > wanted ? std::min(slower, now) : wanted;
+        shape.unneeded = wanted > shape.every ? shape.unneeded + 1 : 0;
+        return shape.every == 0 || wanted < shape.every || shape.unneeded > WAITS ? wanted : shape.every;
     }
 
     void GroundSand::makeMeshes(const engine::PaintedGround& ground, const engine::GroundLook& look, std::span<const Vector3> eyes)
@@ -430,9 +432,10 @@ namespace objects
             const Vector3 middle = findMiddle(findSquares(shape.place));
             float away = 10000.0f;
             std::for_each(eyes.begin(), eyes.end(), [&away, middle](Vector3 eye) { away = std::min(away, distance(eye, middle)); });
-            const int every = chooseEvery(away, shape.every);
+            const int every = chooseEvery(away, shape);
             const int waits = away < 3.0f ? 1 : away < 6.0f ? 2 : away < SECOND ? 4 : 8; // Frames, as nobody sees a grain move from further off
-            const bool isOld = shape.seen != mSand.getDrawn(i) && (mFrames + (int)i) % waits == 0;
+            const bool isFar = away > SECOND * 0.5f;
+            const bool isOld = shape.seen[isFar ? 1 : 0] != mSand.getDrawn(i, isFar) && (mFrames + (int)i) % waits == 0;
             if (!shape.mesh.isLoaded() || isOld || shape.every != every || isRecolored)
             {
                 wanted.push_back({ i, shape.mesh.isLoaded() ? away : -1.0f, every }); // One that isn't there leaves a hole
@@ -454,7 +457,7 @@ namespace objects
             Shape& shape = mShapes[wanted[i].which];
             shape.mesh = engine::Mesh(made[i]);
             shape.box = shape.mesh.getBox();
-            shape.seen = mSand.getDrawn(wanted[i].which);
+            shape.seen = { mSand.getDrawn(wanted[i].which), mSand.getDrawn(wanted[i].which, true) };
             shape.every = wanted[i].every;
         }
         if (!eyes.empty())

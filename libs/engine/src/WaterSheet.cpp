@@ -17,6 +17,7 @@
 
 #include "RaylibResources.h"
 #include "WaterShape.h"
+#include "WaterTurns.h"
 #include "core/Assert.h"
 #include "engine/DrawSettings.h"
 #include "engine/FrameCosts.h"
@@ -176,7 +177,9 @@ namespace engine
         mRows = ComputeBuffer((std::size_t)across * (std::size_t)across, sizeof(Vector2));
         mShown = ComputeBuffer((std::size_t)across * (std::size_t)across, sizeof(Vector4));
         mFarCorners = ComputeBuffer(mFar.size() * farCorners, sizeof(Corner));
-        if (!mRows.isLoaded() || !mShown.isLoaded() || !mCorners.isLoaded() || !mFarCorners.isLoaded())
+        mSquareTurns = ComputeBuffer(count, sizeof(int));
+        mIsNew = true;
+        if (!mSquareTurns.isLoaded() || !mRows.isLoaded() || !mShown.isLoaded() || !mCorners.isLoaded() || !mFarCorners.isLoaded())
         {
             return false;
         }
@@ -255,36 +258,77 @@ namespace engine
         {
             return false;
         }
+        if (!mIsNew && water.isAsleep())
+        {
+            return true; // It looks as it did
+        }
         const CostPart part("Water's shape");
+        chooseSquares(water);
         water.tell(mEven);
         mEven.set("rows", mRows);
-        mEven.run((int)mRows.getCount());
+        water.run(mEven, mIsNew);
         water.tell(mEvenMore);
         mEvenMore.set("rows", mRows);
         mEvenMore.set("shown", mShown);
-        mEvenMore.run((int)mShown.getCount());
+        water.run(mEvenMore, mIsNew);
         water.tell(mShape);
         mShape.set("side", SIDE);
         mShape.set("squares", mAcrossSquares);
         mShape.set("deepest", DEEPEST);
         mShape.set("shown", mShown);
         mShape.set("drift", water.getDrift());
+        mShape.set("squareTurns", mSquareTurns);
+        mShape.set("turnCount", mTurnCount);
         mShape.set("corners", mCorners);
-        mShape.run((int)mCorners.getCount());
-        if (water.getSettings().isSea)
-        {
-            const float reach = 0.5f * water.getSettings().size;
-            water.tell(mShapeFar);
-            mShapeFar.set("shown", mShown);
-            mShapeFar.set("rings", RINGS);
-            mShapeFar.set("furthest", std::max(FURTHEST / reach, 2.0f));
-            mShapeFar.set("deepest", DEEPEST);
-            tellBeds(mShapeFar, water);
-            mShapeFar.set("corners", mFarCorners);
-            mShapeFar.run((int)mFarCorners.getCount());
-        }
+        mShape.run(mTurnCount * (SIDE + 1) * (SIDE + 1));
+        water.getSettings().isSea ? prepareSea(water) : void();
+        mIsNew = false;
         CORE_ASSERT(mAcross == water.getAcross());
         return true;
+    }
+
+    void WaterSheet::prepareSea(const WaterSurface& water)
+    {
+        const float reach = 0.5f * water.getSettings().size;
+        CORE_ASSERT(reach > 0.0f);
+        water.tell(mShapeFar);
+        mShapeFar.set("shown", mShown);
+        mShapeFar.set("rings", RINGS);
+        mShapeFar.set("furthest", std::max(FURTHEST / reach, 2.0f));
+        mShapeFar.set("deepest", DEEPEST);
+        tellBeds(mShapeFar, water);
+        mShapeFar.set("corners", mFarCorners);
+        mShapeFar.run((int)mFarCorners.getCount());
+    }
+
+    void WaterSheet::chooseSquares(const WaterSurface& water)
+    {
+        constexpr int IN_SQUARE = SIDE / WaterSurface::BLOCK;
+        if (!mIsNew && mSeenTurns == water.getTurnsVersion())
+        {
+            return;
+        }
+        const int blocks = mAcross / WaterSurface::BLOCK;
+        std::vector<std::uint8_t> isWanted(mSquares.size(), mIsNew ? 1 : 0);
+        for (const int block : water.getTurns().getAwake())
+        {
+            const GroundPoint at = { block % blocks, block / blocks };
+            for (int i = 0; i < 4; i++) // Those before it have its first corners along their edges
+            {
+                const int x = std::max(at.x - i % 2, 0) / IN_SQUARE;
+                const int z = std::max(at.z - i / 2, 0) / IN_SQUARE;
+                isWanted[(std::size_t)z * (std::size_t)mAcrossSquares + (std::size_t)x] = 1;
+            }
+        }
+        std::vector<int> wanted;
+        for (std::size_t i = 0; i < isWanted.size(); i++)
+        {
+            isWanted[i] != 0 ? wanted.push_back((int)i) : void();
+        }
+        mTurnCount = (int)wanted.size();
+        wanted.empty() ? void() : mSquareTurns.set(std::span<const int>(wanted));
+        mSeenTurns = water.getTurnsVersion();
+        CORE_ASSERT(mTurnCount <= (int)mSquares.size());
     }
 
     void WaterSheet::tellBeds(ComputeShader& shader, const WaterSurface& water)

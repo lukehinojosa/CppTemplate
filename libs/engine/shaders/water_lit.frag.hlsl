@@ -128,7 +128,10 @@ float4 main(Input input) : SV_Target0
     }
     float inWater = deep / max(-bent.y, 0.2);
     float2 pixel = findOnScreen(position + bent * min(inWater, 30.0), here).xy;
-    if (distanceScale.x != 0.0)
+    // Thin water bends it by less than a pixel or two, and through deep water nothing's seen, so neither has to be looked for
+    const bool isThin = all(abs(pixel - here.pixel) < 1.5) && inWater < 0.25;
+    const bool isSolid = all(exp(-lookTakes * inWater) < 0.003);
+    if (distanceScale.x != 0.0 && !isThin && !isSolid)
     {
         const Followed followed = follow(here, position, bent, min(inWater * 1.6 + 0.1, 30.0), STEPS_DOWN, 1e6, here.ahead);
         inWater = followed.isMet ? followed.far : inWater;

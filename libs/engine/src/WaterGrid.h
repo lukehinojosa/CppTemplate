@@ -24,6 +24,7 @@ namespace engine
             Vector2 way{};
             bool isSea = false;
             bool seeps = false; // Ground a little above the level is always damp
+            bool keepsLevel = false; // What the ground drinks is made up for
             float seconds = 0.0f;
             std::array<Vector4, WaterSurface::WAVES> waves{};
             Vector4 bigWave{};
@@ -34,10 +35,10 @@ namespace engine
         // What's done to it in a step, as in water_fill.comp.hlsl and water_push.comp.hlsl
         struct Changes
         {
-            std::span<const Vector4> pours;
-            std::span<const Vector4> foams;
-            std::span<const Vector4> currents; // As WaterSurface::listCurrents() has them
-            std::span<const Vector4> currentSpeeds;
+            std::span<const Vector4> pours{};
+            std::span<const Vector4> foams{};
+            std::span<const Vector4> currents{}; // As WaterSurface::listCurrents() has them
+            std::span<const Vector4> currentSpeeds{};
             float soaks = 0.0f; // How much of what the ground would drink it does
             float evens = 0.0f;
             float rises = 0.0f;
@@ -49,13 +50,17 @@ namespace engine
         void setGround(GroundPoint block, const WaterSurface::Block& heights);
         void setSoil(GroundPoint block, const WaterSurface::SoilBlock& soil);
         void stir(std::span<const WaterSurface::Stir> stirs, const Rules& rules);
+        // Which blocks something goes on in. No other changes from here on.
+        void setTurns(std::span<const int> awake);
+        // Puts some to sleep, still
+        void rest(std::span<const int> resting);
         void step(const Rules& rules, const Changes& changes);
         // How damp the ground gets
         void soak(const Rules& rules);
         // Has what's on it go along
         void drift(const Rules& rules, bool startsFirst, bool startsSecond);
         // As water_wet.comp.hlsl tells the processor
-        void tell(std::span<std::uint32_t> told) const;
+        void tell(const Rules& rules, const Changes& changes, std::span<std::uint32_t> told) const;
         void putBack(std::span<const WaterSurface::Cell> cells, std::span<const Vector2> wet);
         void readAll(std::span<WaterSurface::Cell> cells) const;
 
@@ -78,23 +83,37 @@ namespace engine
         void closeAcross(Cells& cells) const;
         void closeDown(Cells& cells) const;
         void closeAll();
+        // Cells in a row that are awake, or in every row of a block
+        struct Stretch
+        {
+            int first = 0;
+            int end = 0;
+            int z = 0;
+        };
         template<typename Work> void eachRow(const Work& work) const;
+        template<typename Work> void eachStretch(const Work& work) const;
+        [[nodiscard]] bool isAwake(int x, int z) const;
+        // Nothing goes through to water that's asleep, or it would be lost there
+        [[nodiscard]] bool isShut(int x, int z, int right, int down) const;
+        [[nodiscard]] bool isGoing(const Rules& rules, const Changes& changes, std::size_t cell, std::size_t at) const;
+        // Whether it's higher or lower than water beside it that's asleep
+        [[nodiscard]] bool isLeaning(int x, int z) const;
 
         float leaveBy(const Rules& rules, int x, int z, Vector2 outwards) const;
         // What goes through each side
         void findFlows(const Rules& rules);
         void carry(const Rules& rules);
-        void carryRow(const Rules& rules, int z);
+        void carryRow(const Rules& rules, Stretch on);
         void fill(const Rules& rules, const Changes& changes);
-        void fillRow(const Rules& rules, const Changes& changes, int z);
+        void fillRow(const Rules& rules, const Changes& changes, Stretch on);
         // Where it's always as high
-        void holdRow(const Rules& rules, int z);
-        void soakRow(const Rules& rules, const Changes& changes, int z);
-        void pourRow(const Rules& rules, const Changes& changes, int z);
+        void holdRow(const Rules& rules, Stretch on);
+        void soakRow(const Rules& rules, const Changes& changes, Stretch on);
+        void pourRow(const Rules& rules, const Changes& changes, Stretch on);
         void push(const Rules& rules, const Changes& changes);
         // How much water that turns on the spot at a corner is held back by what's around it
         float eddy(const Rules& rules, int x, int z) const;
-        void pushRow(const Rules& rules, const Changes& changes, int z);
+        void pushRow(const Rules& rules, const Changes& changes, Stretch on);
         float foam(const Rules& rules, float foaming, std::size_t at) const;
 
         int mAcross = 0;
@@ -114,5 +133,8 @@ namespace engine
         std::vector<Vector2> mWet; // How damp, and how much of a film there is
         std::vector<Vector4> mDrift;
         std::vector<Vector4> mNextDrift;
+        std::vector<std::uint8_t> mIsChanging; // Whether how damp it is does
+        std::vector<std::uint8_t> mIsAwake; // For each block
+        std::vector<Stretch> mStretches;
     };
 }

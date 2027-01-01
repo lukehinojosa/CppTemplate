@@ -251,3 +251,116 @@ TEST_CASE("Deep water comes to rest however long frames take")
     CHECK(quickest < 0.06f);
     CHECK(foamiest < 0.1f);
 }
+
+namespace
+{
+    // A long basin, level with its bed so far below
+    WaterSurface& startBasin(WaterSurface& water, float deep)
+    {
+        const WaterSettings settings = { .size = 32.0f, .detail = 0.25f, .isSea = false, .waveHeight = 0.0f, .soaksIn = false, .roughness = 0.06f, .fineness = WaterDetail::PLAIN };
+        const int across = WaterSurface::countAcross(settings);
+        REQUIRE(water.start(settings, std::vector<float>((std::size_t)across * (std::size_t)across, -deep)));
+        return water;
+    }
+}
+
+TEST_CASE("water that's still falls asleep, and only wakes around what stirs it")
+{
+    WaterSurface water;
+    startBasin(water, 0.5f);
+    CHECK(water.findAwake() == 1.0f);
+    run(water, 3.0f);
+    CHECK(water.isAsleep());
+    const int news = water.getNews();
+    run(water, 1.0f);
+    CHECK(water.getNews() == news);
+
+    water.pour({ -12.0f, -12.0f }, 0.02f);
+    run(water, 0.1f);
+    CHECK(water.findAwake() > 0.0f);
+    CHECK(water.findAwake() < 0.3f);
+    run(water, 0.5f);
+    CHECK(water.readAt({ -12.0f, -10.0f }).depth != 0.5f);
+    CHECK(water.readAt({ 12.0f, 12.0f }).depth == doctest::Approx(0.5f).epsilon(0.001));
+}
+
+TEST_CASE("what's poured into sleeping water spreads over all of it, and none is lost on the way")
+{
+    WaterSurface water;
+    startBasin(water, 0.3f);
+    run(water, 3.0f);
+    REQUIRE(water.isAsleep());
+    const double before = weigh(water);
+    for (int i = 0; i < 20; i++)
+    {
+        water.pour({ -10.0f, 0.0f }, 0.2f, 1.5f);
+        run(water, 0.1f);
+    }
+    run(water, 60.0f);
+    CHECK(weigh(water) - before == doctest::Approx(4.0).epsilon(0.005));
+    // A metre in every corner of it
+    const float expected = (float)(weigh(water) / (32.0 * 32.0));
+    for (const Vector2 place : { Vector2{ -15.0f, -15.0f }, Vector2{ 15.0f, -15.0f }, Vector2{ 15.0f, 15.0f }, Vector2{ 0.0f, 0.0f } })
+    {
+        CHECK(std::abs(water.readAt(place).depth - expected) < 0.015f); // It sloshes for minutes
+    }
+    MESSAGE("awake after a minute: ", water.findAwake());
+}
+
+TEST_CASE("a slow spring raises all of a sleeping pond, not only what's around it")
+{
+    WaterSurface water;
+    startBasin(water, 0.4f);
+    run(water, 3.0f);
+    water.setSprings({ { .place = { -12.0f, -12.0f }, .radius = 1.0f, .flow = 0.05f } });
+    run(water, 80.0f);
+    CHECK(weigh(water) == doctest::Approx(32.0 * 32.0 * 0.4 + 0.05 * 80.0).epsilon(0.0002));
+    const float near = water.readAt({ -8.0f, -8.0f }).depth;
+    const float away = water.readAt({ 14.0f, 14.0f }).depth;
+    CHECK(near > 0.402f);
+    CHECK(std::abs(near - away) < 0.004f);
+    MESSAGE("off by ", near - away, ", awake ", water.findAwake());
+}
+
+TEST_CASE("puddles that soak away stay awake until they have, and other settings wake a pond")
+{
+    WaterSettings settings = { .size = 32.0f, .detail = 0.25f, .isSea = false, .waveHeight = 0.0f, .fineness = WaterDetail::PLAIN };
+    const int across = WaterSurface::countAcross(settings);
+    const std::size_t count = (std::size_t)across * (std::size_t)across;
+    WaterSurface water;
+    REQUIRE(water.start(settings, std::vector<float>(count, -0.05f), {}, std::vector<WaterSurface::Soil>(count, { 0.005f, 0.0f })));
+    run(water, 5.0f);
+    CHECK_FALSE(water.isAsleep());
+    CHECK(water.readAt({}).depth < 0.03f);
+    CHECK(water.readAt({}).depth > 0.0f);
+    settings.keepsLevel = true;
+    water.suit(settings);
+    run(water, 4.0f);
+    CHECK(water.isAsleep());
+    settings.keepsLevel = false;
+    water.suit(settings);
+    run(water, 20.0f);
+    CHECK(water.readAt({}).depth <= 0.0015f);
+}
+
+TEST_CASE("a sleeping pond wakes where the ground under it goes, and when it's put back")
+{
+    WaterSurface water;
+    startBasin(water, 0.5f);
+    run(water, 1.0f);
+    const WaterSurface::Kept kept = water.keep();
+    run(water, 3.0f);
+    REQUIRE(water.isAsleep());
+    WaterSurface::Block hole{};
+    hole.fill(-0.9f);
+    water.setGround({ 2, 2 }, hole);
+    run(water, 0.2f);
+    CHECK(water.findAwake() > 0.0f);
+    run(water, 30.0f);
+    const float cell = water.getCell();
+    const Vector2 corner = water.findPlace(2 * WaterSurface::BLOCK, 2 * WaterSurface::BLOCK);
+    CHECK(water.readAt({ corner.x + 8.0f * cell, corner.y + 8.0f * cell }).depth > 0.85f);
+    CHECK(weigh(water) == doctest::Approx(32.0 * 32.0 * 0.5).epsilon(0.001));
+    water.putBack(kept);
+    CHECK(water.findAwake() == 1.0f);
+}

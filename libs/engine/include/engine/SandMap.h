@@ -72,6 +72,7 @@ namespace engine
         Wet mWet{}; // Of one block
         std::vector<Vector2> mRagged; // How far off to look at each point, as sand soaks water up unevenly
         std::size_t mNext = 0; // To look at
+        int mChanges = 0;
         bool mIsSoaked = false; // Since the last follow()
         bool mHasWet = false; // While one is sent
     };

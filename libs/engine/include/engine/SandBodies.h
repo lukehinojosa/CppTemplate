@@ -73,6 +73,8 @@ namespace engine
             const cyclone::Collider* pCollider = nullptr;
             std::vector<Spot> spots;
             int touching = 0; // Of the spots, when it was last awake
+            GroundArea area{}; // Tiles that those are in
+            std::uint32_t looks = 0; // Those tiles, when it was last looked at whether they still hold it
             bool isSeen = false;
             bool isInside = false; // The sand, after the last step
             bool isLooking = false; // It's awake or new, so where it is has to be found
@@ -85,7 +87,11 @@ namespace engine
         };
 
         [[nodiscard]] static bool isIn(const cyclone::Collider& collider);
-        [[nodiscard]] bool isStill(const LooseSand& sand, const cyclone::World& physics) const;
+        // Whether all of them are asleep, and none has come or gone
+        [[nodiscard]] bool areAsleep(const cyclone::World& physics) const;
+        // How the sand around one looks, as another number when any of it changed
+        static std::uint32_t findLooks(const Lying& lying, const LooseSand& sand);
+        void wakeChanged(const LooseSand& sand);
         Lying& findLying(const cyclone::Collider& collider);
         // Where it's over the sand, if it's low enough
         static void findSpots(Lying& lying, const LooseSand& sand, Vector3 middle);
@@ -110,6 +116,6 @@ namespace engine
         std::vector<Lying> mBodies;
         std::vector<Landing> mLandings;
         int mPushes = 0; // In this step
-        int mVersion = -1; // The sand's, after the last step
+        std::size_t mTileCount = 0; // The sand's, after the last step
     };
 }

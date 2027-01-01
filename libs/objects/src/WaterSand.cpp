@@ -32,14 +32,14 @@ namespace objects
         CORE_ASSERT(mNext == 0);
     }
 
-    bool WaterSand::findUnder(const WaterSurface& water, const LooseSand& sand, GroundPoint tile, Vector2 middle, LooseSand::Spots& under) const
+    bool WaterSand::findUnder(const WaterSurface& water, const LooseSand& sand, GroundPoint tile, Vector2 middle, Under& under) const
     {
         const float half = 0.5f * (float)(water.getAcross() - 1);
         const auto find = [&water, &sand, half](int point, float from) { return (int)std::lround(std::clamp(((float)point * sand.getCell() - from) / water.getCell() + half, -2.0f, (float)water.getAcross() + 1.0f)); };
         const GroundPoint low = { find(tile.x * LooseSand::TILE, middle.x), find(tile.z * LooseSand::TILE, middle.y) };
         const GroundPoint high = { find((tile.x + 1) * LooseSand::TILE, middle.x), find((tile.z + 1) * LooseSand::TILE, middle.y) };
         CORE_ASSERT(high.x >= low.x && high.z >= low.z);
-        under.reset();
+        under = {};
         if (!water.isWet(low, std::max({ high.x - low.x, high.z - low.z, 1 })))
         {
             return false;
@@ -52,12 +52,17 @@ namespace objects
             for (int x = 0; x < LooseSand::TILE; x++)
             {
                 const int column = find(tile.x * LooseSand::TILE + x, middle.x);
-                isUnder = column != last ? water.read(column, row).depth > UNDER : isUnder;
-                last = column;
-                under[LooseSand::findPlace(x, z, LooseSand::TILE)] = isUnder;
+                if (column != last)
+                {
+                    const WaterSurface::Spot spot = water.read(column, row);
+                    isUnder = spot.depth > UNDER;
+                    under.fastest = isUnder ? std::max(under.fastest, length(spot.flow)) : under.fastest;
+                    last = column;
+                }
+                under.spots[LooseSand::findPlace(x, z, LooseSand::TILE)] = isUnder;
             }
         }
-        return under.any();
+        return under.spots.any();
     }
 
     bool WaterSand::carry(const WaterSurface& water, LooseSand& sand, std::size_t which, Vector2 middle, const LooseSand::Spots& under, float seconds)
@@ -102,22 +107,23 @@ namespace objects
         const engine::CostPart part("Water on sand", engine::CostPart::Of::PROCESSOR);
         mNews = water.getNews();
         const std::size_t count = sand.getTileCount(); // As sliding may add some later
+        const std::size_t most = std::min(count, std::max((std::size_t)LEAST_TILES, count / LEAST_TURNS + 1));
         int looked = 0;
         int carried = 0;
-        for (std::size_t i = 0; i < count && looked < MOST_TILES && carried < MOST_CARRIED; i++)
+        for (std::size_t i = 0; i < most && looked < MOST_TILES && carried < MOST_CARRIED; i++)
         {
             if (mNext >= count)
             {
                 mNext = 0;
                 mLastRound = std::exchange(mRound, 0.0f);
             }
-            LooseSand::Spots under;
+            Under under;
             const GroundPoint tile = sand.getTile(mNext).place;
             const bool isUnder = findUnder(water, sand, tile, middle, under);
-            sand.soak(mNext, under);
+            sand.soak(mNext, under.spots);
             if (isUnder)
             {
-                carried += carry(water, sand, mNext, middle, under, mLastRound) ? 1 : 0;
+                carried += under.fastest > FROM && carry(water, sand, mNext, middle, under.spots, mLastRound) ? 1 : 0;
                 looked++;
             }
             mNext++;

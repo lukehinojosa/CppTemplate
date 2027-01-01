@@ -50,7 +50,6 @@ namespace engine
     {
         mBodies.clear();
         mLandings.clear();
-        mVersion = -1;
         CORE_ASSERT(count() == 0);
     }
 
@@ -69,12 +68,8 @@ namespace engine
     }
 
     // Most of the time nothing moves, and then there's nothing to do
-    bool SandBodies::isStill(const LooseSand& sand, const cyclone::World& physics) const
+    bool SandBodies::areAsleep(const cyclone::World& physics) const
     {
-        if (sand.getVersion() != mVersion || sand.countMoving() > 0)
-        {
-            return false;
-        }
         std::size_t seen = 0;
         for (const cyclone::Collider* pCollider : physics.colliders)
         {
@@ -91,6 +86,32 @@ namespace engine
             seen++;
         }
         return seen == mBodies.size();
+    }
+
+    std::uint32_t SandBodies::findLooks(const Lying& lying, const LooseSand& sand)
+    {
+        std::uint32_t looks = 0;
+        CORE_ASSERT(lying.pCollider != nullptr);
+        for (int z = lying.area.lowest.z; z <= lying.area.highest.z; z++)
+        {
+            for (int x = lying.area.lowest.x; x <= lying.area.highest.x; x++)
+            {
+                const int slot = sand.findSlot({ x, z });
+                looks += slot >= 0 ? (std::uint32_t)sand.getTile((std::size_t)slot).looks : 0u;
+            }
+        }
+        return looks;
+    }
+
+    void SandBodies::wakeChanged(const LooseSand& sand)
+    {
+        for (Lying& lying : mBodies)
+        {
+            const std::uint32_t looks = !lying.pCollider->pBody->isAwake() ? findLooks(lying, sand) : lying.looks;
+            looks != lying.looks ? wake(lying, sand) : void();
+            lying.looks = looks;
+        }
+        CORE_ASSERT(sand.getCell() > 0.0f);
     }
 
     SandBodies::Lying& SandBodies::findLying(const cyclone::Collider& collider)
@@ -134,8 +155,10 @@ namespace engine
     {
         CORE_ASSERT(dt > 0.0f && firmness > 0.0f);
         mLandings.clear();
-        if (isStill(sand, physics))
+        if (areAsleep(physics) && sand.getTileCount() == mTileCount)
         {
+            sand.keepCovers();
+            wakeChanged(sand);
             return;
         }
         findAll(sand, physics);
@@ -160,8 +183,8 @@ namespace engine
             Lying& lying = mBodies[(std::size_t)(i + sand.getSteps()) % mBodies.size()]; // Another first each time, as not all may get to push
             lying.isHeld = lying.pCollider->pBody->isAwake() && !lying.spots.empty();
             lying.isHeld ? pushAside(lying, sand, middle) : void();
-            !lying.pCollider->pBody->isAwake() ? wake(lying, sand) : void();
         }
+        wakeChanged(sand);
         // Only once all have pushed, as nothing changes the sand from here on
         parallelFor(count, [this, &sand, middle, firmness, dt](int first, int end)
         {
@@ -176,7 +199,7 @@ namespace engine
             push(lying);
             lying.landed > 0.0f ? mLandings.push_back({ lying.pCollider, lying.landedAt, lying.landed }) : void();
         }
-        mVersion = sand.getVersion();
+        mTileCount = sand.getTileCount();
         CORE_ASSERT(mBodies.size() <= physics.colliders.size());
     }
 
@@ -187,6 +210,7 @@ namespace engine
         const float reach = (float)cyclone::ShapeQueries::getReach(collider);
         const float cell = sand.getCell();
         lying.spots.clear();
+        lying.area = GroundArea::nothing();
         lying.touching = 0;
         CORE_ASSERT(reach > 0.0f);
         const cyclone::RigidBody& body = *collider.pBody;
@@ -199,6 +223,8 @@ namespace engine
         lying.columns.set(collider);
         const GroundPoint low = sand.findPoint(at.x - reach, at.z - reach);
         const GroundPoint high = sand.findPoint(at.x + reach, at.z + reach);
+        const auto findTile = [](int point) { return (int)std::floor((float)point / (float)LooseSand::TILE); };
+        lying.area = { { findTile(low.x), findTile(low.z) }, { findTile(high.x), findTile(high.z) } };
         for (int z = low.z; z <= high.z; z++)
         {
             for (int x = low.x; x <= high.x; x++)

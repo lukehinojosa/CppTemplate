@@ -78,6 +78,8 @@ namespace engine
         {
             slot.quiet = slot.coverMark != slot.lastMark ? 0 : slot.quiet; // As what leaned on something may slide now
             slot.coversSeen += slot.coverMark != slot.lastMark ? 1u : 0u;
+            slot.quiet = slot.washed > 0 && noteMoved(slot, slot.washed) ? 0 : slot.quiet; // It got steeper by enough
+            slot.washed = 0;
         }
         for (int i = 0; i < ROUNDS; i++)
         {
@@ -361,9 +363,12 @@ namespace engine
         }
         const Work* pOwn = slot.work >= 0 ? mWork[(std::size_t)slot.work].get() : nullptr;
         std::int64_t moved = 0;
+        std::int32_t most = 0;
         for (std::size_t i = 0; i < arrived.size(); i++)
         {
-            moved += arrived[i].amount + (pOwn != nullptr ? pOwn->leaving[i].amount : 0);
+            const std::int32_t left = pOwn != nullptr ? pOwn->leaving[i].amount : 0;
+            moved += arrived[i].amount + left;
+            most = std::max(most, std::abs(arrived[i].amount - left));
         }
         const bool isSlipping = pOwn != nullptr && pOwn->slips != slot.pTile->slips;
         if (moved == 0 && !isSlipping)
@@ -374,6 +379,7 @@ namespace engine
         const int quiet = slot.quiet + 1;
         Tile& tile = change(slot);
         slot.quiet = moved > 0 ? 0 : quiet;
+        (void)noteMoved(slot, most);
         for (std::size_t i = 0; i < arrived.size() && moved > 0; i++)
         {
             Grain& grain = tile.grains[i];
@@ -428,6 +434,7 @@ namespace engine
             {
                 grain.damp = (std::uint8_t)std::max(0, grain.damp - DRIES_BY);
             }
+            noteChanged(slot);
         }
         mVersion++;
         CORE_ASSERT(mSteps > 0);

@@ -74,7 +74,7 @@ namespace engine
         void drawFlat(const View& view, float size, bool isSea, const Look& look, const Lighting& lighting);
 
     private:
-        static constexpr int SIDE = 128; // Cells of a square, whose corners small indices can count
+        static constexpr int SIDE = 64; // Cells of a square, whose corners small indices can count
         static constexpr int RINGS = 60; // Of the sea past the edges, which has as many corners along those as the water
         static constexpr float FURTHEST = 4000.0f; // Metres
 
@@ -82,6 +82,9 @@ namespace engine
         void unloadSquares();
         [[nodiscard]] bool load();
         [[nodiscard]] bool fit(int across);
+        // Which squares have something going on in them, or along their edges
+        void chooseSquares(const WaterSurface& water);
+        void prepareSea(const WaterSurface& water);
         // For water on the processor
         [[nodiscard]] bool preparePlain(const WaterSurface& water);
         void fitPlain(int across);
@@ -137,6 +140,10 @@ namespace engine
         ComputeBuffer mShown;
         ComputeBuffer mCorners;
         ComputeBuffer mFarCorners;
+        ComputeBuffer mSquareTurns;
+        int mTurnCount = 0; // Of those
+        int mSeenTurns = 0; // The version of the water's that they're from
+        bool mIsNew = true; // So all of it has to be made
         std::unique_ptr<WaterShape> mpPlain; // In place of those, for water on the processor
         unsigned int mPlainCorners = 0;
         unsigned int mPlainFarCorners = 0;

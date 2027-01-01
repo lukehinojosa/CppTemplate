@@ -118,6 +118,8 @@ namespace objects
         virtual void onKnock(const Knock& /*knock*/) {}
         // When it stands in Water, or a wave runs up it, a few times a second: how high the surface is there in the world
         virtual void onSoak(float /*height*/) {}
+        // Not for what's so large that finding out where water reaches on it takes a while, and does nothing then
+        [[nodiscard]] virtual bool canSoak() const { return true; }
         // When a Button is clicked that's beside it, or inside its object, up to the Canvas
         virtual void onClick(GameObject& /*button*/) {}
         // For those in the Global scene: as another scene starts, with all its objects there but none of them started, and before

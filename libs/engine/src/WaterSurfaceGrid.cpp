@@ -7,6 +7,7 @@
 
 #include "WaterGrid.h"
 #include "WaterNumbers.h"
+#include "WaterTurns.h"
 #include "engine/FrameCosts.h"
 
 // Water on the processor, where the graphics card has no compute shaders
@@ -17,7 +18,7 @@ namespace engine
         WaterGrid::Rules makeRules(const WaterSurface& water, std::span<const Vector4, WaterSurface::WAVES> waves, const Vector4& bigWave, float seconds)
         {
             const WaterSettings& settings = water.getSettings();
-            WaterGrid::Rules rules = { .across = water.getAcross(), .cell = water.getCell(), .mostSpeed = water.getMostSpeed(), .mostDepth = water.getMostDepth(), .way = settings.way, .isSea = settings.isSea, .seeps = settings.isSea || settings.keepsLevel, .seconds = seconds };
+            WaterGrid::Rules rules = { .across = water.getAcross(), .cell = water.getCell(), .mostSpeed = water.getMostSpeed(), .mostDepth = water.getMostDepth(), .way = settings.way, .isSea = settings.isSea, .seeps = settings.isSea || settings.keepsLevel, .keepsLevel = settings.keepsLevel, .seconds = seconds };
             std::copy(waves.begin(), waves.end(), rules.waves.begin());
             rules.bigWave = bigWave;
             const WaterSurface::Mouth& mouth = water.getMouth();
@@ -27,6 +28,13 @@ namespace engine
             CORE_ASSERT(rules.across > 0);
             return rules;
         }
+
+        // What the ground does all by itself
+        WaterGrid::Changes makeChanges(const WaterSettings& settings)
+        {
+            CORE_ASSERT(settings.roughness >= 0.0f);
+            return { .soaks = settings.soaksIn ? 1.0f : 0.0f, .rises = settings.soaksIn && settings.isSea ? WaterNumbers::RISES : 0.0f, .roughness = settings.roughness, .foaming = settings.foam };
+        }
     }
 
     void WaterSurface::startGrid(std::span<const float> ground, std::span<const Cell> cells, std::span<const Soil> soil)
@@ -34,8 +42,8 @@ namespace engine
         mpGrid = std::make_unique<WaterGrid>();
         mpGrid->start(makeRules(*this, mWaves, mBigWave, mStep), ground, soil);
         mpTold = std::make_shared<std::vector<std::uint32_t>>(countCells() * 2);
-        mpGrid->tell(*mpTold);
-        cells.empty() ? hear() : tellStart(ground, cells);
+        mpGrid->tell(makeRules(*this, mWaves, mBigWave, mStep), makeChanges(mSettings), *mpTold);
+        cells.empty() ? hearAll() : tellStart(ground, cells);
         CORE_ASSERT(isStarted());
     }
 
@@ -71,10 +79,13 @@ namespace engine
         std::array<Vector4, MOST_CURRENTS> speeds{};
         listCurrents(seconds, currents, speeds);
         const float calmer = mMouth.radius > 0.0f ? std::min(0.0625f / mCell, 1.0f) : 1.0f; // Wide cells make steps of a river's bed, which it would foam over all the way
-        const WaterGrid::Changes changes = { .pours = pours, .foams = std::span<const Vector4>(foams).first(mFoamed.size()),
-                                             .currents = std::span<const Vector4>(currents).first(mCurrents.size()), .currentSpeeds = speeds,
-                                             .soaks = mSettings.soaksIn ? 1.0f : 0.0f, .evens = mEvens, .rises = mSettings.soaksIn && mSettings.isSea ? WaterNumbers::RISES : 0.0f,
-                                             .roughness = mSettings.roughness, .foaming = mSettings.foam * calmer };
+        WaterGrid::Changes changes = makeChanges(mSettings);
+        changes.pours = pours;
+        changes.foams = std::span<const Vector4>(foams).first(mFoamed.size());
+        changes.currents = std::span<const Vector4>(currents).first(mCurrents.size());
+        changes.currentSpeeds = speeds;
+        changes.evens = mEvens;
+        changes.foaming *= calmer;
         mpGrid->step(makeRules(*this, mWaves, mBigWave, seconds), changes);
         mPours.clear();
         mFoamed.clear();
@@ -85,14 +96,21 @@ namespace engine
     {
         const CostPart part("Water", CostPart::Of::PROCESSOR);
         CORE_ASSERT(mpGrid != nullptr);
+        chooseTurns(seconds);
+        if (mSentTurns != mpTurns->getVersion())
+        {
+            mpGrid->setTurns(mpTurns->getAwake());
+            mpGrid->rest(mpTurns->getResting());
+            mSentTurns = mpTurns->getVersion();
+        }
         changeGrid();
         const Pace pace = findPace(seconds);
         const float whole = pace.step * (float)pace.steps;
         for (int i = 0; i < pace.steps; i++)
         {
-            stepGrid(pace.step);
+            isAsleep() ? moveWaves(pace.step) : stepGrid(pace.step);
         }
-        if (pace.steps <= 0)
+        if (pace.steps <= 0 || isAsleep())
         {
             return;
         }
@@ -110,8 +128,8 @@ namespace engine
         }
         mSinceTold = 0.0f;
         // Into another one when the last is kept for going back to
-        mpTold = mpTold.use_count() == 1 ? mpTold : std::make_shared<std::vector<std::uint32_t>>(mpTold->size());
-        mpGrid->tell(*mpTold);
-        hear();
+        mpTold = mpTold.use_count() == 1 ? mpTold : std::make_shared<std::vector<std::uint32_t>>(*mpTold);
+        mpGrid->tell(rules, makeChanges(mSettings), *mpTold);
+        hear(mpTurns->getAwake(), {});
     }
 }

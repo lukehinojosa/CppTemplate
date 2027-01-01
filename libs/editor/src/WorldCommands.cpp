@@ -350,6 +350,7 @@ namespace editor
             shown.set("level", round(water.findMiddle().y));
             shown.set("size", round(water.findSize()));
             shown.set("flowing", water.isFlowing());
+            water.isFlowing() ? shown.set("awake", round(water.getFlowing().findAwake())) : void();
             if (at.has_value())
             {
                 const Vector2 flow = water.getFlow(*at);
@@ -485,7 +486,7 @@ namespace editor
         const std::vector<Argument> starts = { { "start", "what it's like to begin with, or flat", false, Kind::TEXT, listNames(GROUND_STARTS) }, { "size", "how many metres wide it is, or 100", false, Kind::NUMBER }, { "detail", "metres between the places it can be shaped at, or what suits its size", false, Kind::NUMBER }, { "seed", "another number for other hills", false, Kind::WHOLE }, { "replace", "whether it takes the place of ground that's there", false, Kind::FLAG } };
         mCommands.add({ .name = "ground new", .help = "Makes land to shape and paint, in place of the floor that new scenes have", .run = on(makeGroundIn), .arguments = starts, .canRun = hasScene });
         mCommands.add({ .name = "ground read", .help = "Tells how large the ground is, how high it goes and what it's painted with, and what there is at a place", .run = on(readGround), .arguments = { { "at", AT.help, false } }, .canRun = hasScene });
-        mCommands.add({ .name = "water read", .help = "Tells how high the water is when it's still and whether it flows, which it does while playing, and how deep and fast it is at a place and how much of it is foam", .run = on(readWater), .arguments = { { "at", AT.help, false } }, .canRun = hasScene });
+        mCommands.add({ .name = "water read", .help = "Tells how high the water is when it's still and whether it flows, which it does while playing, how much of it is awake rather than resting, and how deep and fast it is at a place and how much of it is foam", .run = on(readWater), .arguments = { { "at", AT.help, false } }, .canRun = hasScene });
         constexpr std::array<const char*, 6> DOES = { "Raises the ground at a place, or along a line", "Lowers the ground at a place, or along a line", "Takes bumps and edges out of the ground", "Makes the ground level", "Makes an even way up or down between two places", "Gives the ground small bumps" };
         for (std::size_t i = 0; i < SHAPINGS.size(); i++)
         {

@@ -4,6 +4,8 @@ cbuffer Settings : register(b0, space2)
 #include "water_values.hlsli"
 };
 #include "water.hlsli"
+#define TURNS t3
+#include "water_turns.hlsli"
 #include "water_shown.hlsli"
 
 StructuredBuffer<float2> rows : register(t2, space0);
@@ -17,14 +19,12 @@ float2 readRow(int x, int z)
 [numthreads(64, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
-    const int x = (int)id.x % across;
-    const int z = (int)id.x / across;
-    if (z >= across)
-    {
-        return;
-    }
-    const WaterCell here = cells[id.x];
-    const float low = bed[id.x];
+    const int2 turnAt = findTurn(id.x);
+    const int x = turnAt.x;
+    const int z = turnAt.y;
+    const int at = z * across + x;
+    const WaterCell here = cells[at];
+    const float low = bed[at];
     const float speed = length(float2(here.u, here.w));
     float depths = 0.0;
     float2 around = 0.0;
@@ -40,7 +40,7 @@ void main(uint3 id : SV_DispatchThreadID)
     if (here.depth <= THIN && !isHole)
     {
         // Just under the ground where it's dry, so that the ground cuts the water off rather than the grid
-        shown[id.x] = float4(around.y > 0.0 ? min(low - 0.004, around.x / around.y) : low - 0.03, 0.0, here.foam, speed);
+        shown[at] = float4(around.y > 0.0 ? min(low - 0.004, around.x / around.y) : low - 0.03, 0.0, here.foam, speed);
         return;
     }
     const float highHere = isHole ? around.x / around.y : readRow(x, z).x;
@@ -51,5 +51,5 @@ void main(uint3 id : SV_DispatchThreadID)
         sum += findPart(row.x, row.y, highHere) * (EVENED + 1 - abs(j));
     }
     const float high = max(lerp(low + depths, sum.x / max(sum.y, 0.001), saturate(depths / DEEP)), low + THIN);
-    shown[id.x] = float4(high, high - low, here.foam, speed);
+    shown[at] = float4(high, high - low, here.foam, speed);
 }

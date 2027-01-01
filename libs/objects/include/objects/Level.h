@@ -34,6 +34,7 @@ namespace objects
         std::uint64_t findBlocking() override;
         void addBlockers(engine::Blockers& blockers) override;
         [[nodiscard]] bool findBox(engine::Box& box) override;
+        [[nodiscard]] bool canSoak() const override { return false; }
         engine::RayHit castRay(const engine::Ray& ray) override;
 
     private:

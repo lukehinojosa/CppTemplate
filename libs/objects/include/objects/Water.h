@@ -128,6 +128,7 @@ namespace objects
         void onDrawSoon(const Showing& showing) override;
         void onDrawOver(const Drawing& drawing) override;
         [[nodiscard]] bool findBox(engine::Box& box) override;
+        [[nodiscard]] bool canSoak() const override { return false; }
 
     private:
         friend class WaterThings;

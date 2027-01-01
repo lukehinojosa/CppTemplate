@@ -1,4 +1,4 @@
-// Made from water_mesh.comp.hlsl by tools/build_shaders.py; edit that file instead. 34baff9bc3fff5cc
+// Made from water_mesh.comp.hlsl by tools/build_shaders.py; edit that file instead. 2735a832169c0914
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
 struct WaterCell
@@ -34,6 +34,7 @@ uniform float mouthSpeed;
 uniform vec4 lip;
 uniform int side;
 uniform int squares;
+uniform int turnCount;
 uniform float deepest;
 
 layout(binding = 0, std430) readonly buffer shownBlock
@@ -51,7 +52,12 @@ layout(binding = 2, std430) readonly buffer driftBlock
     vec4 _m0[];
 } drift_1;
 
-layout(binding = 3, std430) buffer cornersBlock
+layout(binding = 3, std430) readonly buffer squareTurnsBlock
+{
+    int _m0[];
+} squareTurns;
+
+layout(binding = 4, std430) buffer cornersBlock
 {
     WaterCorner _m0[];
 } corners;
@@ -60,556 +66,557 @@ void main()
 {
     do
     {
-        int _95 = side + 1;
-        int _97 = int(gl_GlobalInvocationID.x);
-        int _98 = _95 * _95;
-        int _99 = _97 / _98;
-        if (_99 >= (squares * squares))
+        int _100 = side + 1;
+        int _102 = int(gl_GlobalInvocationID.x);
+        int _103 = _100 * _100;
+        int _104 = _102 / _103;
+        if (_104 >= turnCount)
         {
             break;
         }
-        int _106 = _97 - _98 * (_97 / _98);
-        int _113 = across - 1;
-        int _114 = min((((_99 - squares * (_99 / squares)) * side) + (_106 - _95 * (_106 / _95))), _113);
-        int _119 = min((((_99 / squares) * side) + (_106 / _95)), _113);
-        int _120 = _119 * across;
-        uint _122 = uint(_120 + _114);
-        int _125 = _114 - 4;
-        bool _130;
-        if (_125 >= 0)
+        uint _110 = uint(_104);
+        int _113 = _102 - _103 * (_102 / _103);
+        int _122 = across - 1;
+        int _123 = min((((squareTurns._m0[_110] - squares * (squareTurns._m0[_110] / squares)) * side) + (_113 - _100 * (_113 / _100))), _122);
+        int _128 = min((((squareTurns._m0[_110] / squares) * side) + (_113 / _100)), _122);
+        int _129 = _128 * across;
+        uint _131 = uint(_129 + _123);
+        int _134 = _123 - 4;
+        bool _139;
+        if (_134 >= 0)
         {
-            _130 = _119 < 0;
+            _139 = _128 < 0;
         }
         else
         {
-            _130 = true;
+            _139 = true;
         }
-        bool _135;
-        if (!_130)
+        bool _144;
+        if (!_139)
         {
-            _135 = _125 >= across;
+            _144 = _134 >= across;
         }
         else
         {
-            _135 = true;
+            _144 = true;
         }
-        bool _140;
-        if (!_135)
+        bool _149;
+        if (!_144)
         {
-            _140 = _119 >= across;
+            _149 = _128 >= across;
         }
         else
         {
-            _140 = true;
+            _149 = true;
         }
-        vec2 _149;
-        if (_140)
+        vec2 _158;
+        if (_149)
         {
-            _149 = vec2(0.0);
+            _158 = vec2(0.0);
         }
         else
         {
-            _149 = shown._m0[uint(_120 + _125)].xy;
+            _158 = shown._m0[uint(_129 + _134)].xy;
         }
-        int _150 = _114 + 4;
-        bool _155;
-        if (_150 >= 0)
+        int _159 = _123 + 4;
+        bool _164;
+        if (_159 >= 0)
         {
-            _155 = _119 < 0;
+            _164 = _128 < 0;
         }
         else
         {
-            _155 = true;
+            _164 = true;
         }
-        bool _160;
-        if (!_155)
+        bool _169;
+        if (!_164)
         {
-            _160 = _150 >= across;
+            _169 = _159 >= across;
         }
         else
         {
-            _160 = true;
+            _169 = true;
         }
-        bool _165;
-        if (!_160)
+        bool _174;
+        if (!_169)
         {
-            _165 = _119 >= across;
+            _174 = _128 >= across;
         }
         else
         {
-            _165 = true;
+            _174 = true;
         }
-        vec2 _174;
-        if (_165)
+        vec2 _183;
+        if (_174)
         {
-            _174 = vec2(0.0);
+            _183 = vec2(0.0);
         }
         else
         {
-            _174 = shown._m0[uint(_120 + _150)].xy;
+            _183 = shown._m0[uint(_129 + _159)].xy;
         }
-        bool _176 = _149.y > 0.0;
-        float _183;
-        if (_176)
-        {
-            _183 = shown._m0[_122].x - _149.x;
-        }
-        else
-        {
-            _183 = 0.0;
-        }
-        bool _185 = _174.y > 0.0;
+        bool _185 = _158.y > 0.0;
         float _192;
         if (_185)
         {
-            _192 = _174.x - shown._m0[_122].x;
+            _192 = shown._m0[_131].x - _158.x;
         }
         else
         {
             _192 = 0.0;
         }
-        float _195 = float(_176) + float(_185);
-        float _206;
-        if (_195 > 0.0)
+        bool _194 = _183.y > 0.0;
+        float _201;
+        if (_194)
         {
-            _206 = (_183 + _192) / ((_195 * 4.0) * cell);
+            _201 = _183.x - shown._m0[_131].x;
         }
         else
         {
-            _206 = 0.0;
+            _201 = 0.0;
         }
-        int _207 = _119 - 4;
-        bool _208 = _114 >= 0;
-        bool _212;
-        if (_208)
+        float _204 = float(_185) + float(_194);
+        float _215;
+        if (_204 > 0.0)
         {
-            _212 = _207 < 0;
+            _215 = (_192 + _201) / ((_204 * 4.0) * cell);
         }
         else
         {
-            _212 = true;
+            _215 = 0.0;
         }
-        bool _217;
-        if (!_212)
+        int _216 = _128 - 4;
+        bool _217 = _123 >= 0;
+        bool _221;
+        if (_217)
         {
-            _217 = _114 >= across;
+            _221 = _216 < 0;
         }
         else
         {
-            _217 = true;
+            _221 = true;
         }
-        bool _222;
-        if (!_217)
+        bool _226;
+        if (!_221)
         {
-            _222 = _207 >= across;
+            _226 = _123 >= across;
         }
         else
         {
-            _222 = true;
+            _226 = true;
         }
-        vec2 _232;
-        if (_222)
+        bool _231;
+        if (!_226)
         {
-            _232 = vec2(0.0);
+            _231 = _216 >= across;
         }
         else
         {
-            _232 = shown._m0[uint((_207 * across) + _114)].xy;
+            _231 = true;
         }
-        int _233 = _119 + 4;
-        bool _237;
-        if (_208)
+        vec2 _241;
+        if (_231)
         {
-            _237 = _233 < 0;
+            _241 = vec2(0.0);
         }
         else
         {
-            _237 = true;
+            _241 = shown._m0[uint((_216 * across) + _123)].xy;
         }
-        bool _242;
-        if (!_237)
+        int _242 = _128 + 4;
+        bool _246;
+        if (_217)
         {
-            _242 = _114 >= across;
+            _246 = _242 < 0;
         }
         else
         {
-            _242 = true;
+            _246 = true;
         }
-        bool _247;
-        if (!_242)
+        bool _251;
+        if (!_246)
         {
-            _247 = _233 >= across;
+            _251 = _123 >= across;
         }
         else
         {
-            _247 = true;
+            _251 = true;
         }
-        vec2 _257;
-        if (_247)
+        bool _256;
+        if (!_251)
         {
-            _257 = vec2(0.0);
+            _256 = _242 >= across;
         }
         else
         {
-            _257 = shown._m0[uint((_233 * across) + _114)].xy;
+            _256 = true;
         }
-        bool _259 = _232.y > 0.0;
-        float _266;
-        if (_259)
+        vec2 _266;
+        if (_256)
         {
-            _266 = shown._m0[_122].x - _232.x;
+            _266 = vec2(0.0);
         }
         else
         {
-            _266 = 0.0;
+            _266 = shown._m0[uint((_242 * across) + _123)].xy;
         }
-        bool _268 = _257.y > 0.0;
+        bool _268 = _241.y > 0.0;
         float _275;
         if (_268)
         {
-            _275 = _257.x - shown._m0[_122].x;
+            _275 = shown._m0[_131].x - _241.x;
         }
         else
         {
             _275 = 0.0;
         }
-        float _278 = float(_259) + float(_268);
-        float _289;
-        if (_278 > 0.0)
+        bool _277 = _266.y > 0.0;
+        float _284;
+        if (_277)
         {
-            _289 = (_266 + _275) / ((_278 * 4.0) * cell);
+            _284 = _266.x - shown._m0[_131].x;
         }
         else
         {
-            _289 = 0.0;
+            _284 = 0.0;
         }
-        int _291 = _114 - 1;
-        bool _296;
-        if (_291 >= 0)
+        float _287 = float(_268) + float(_277);
+        float _298;
+        if (_287 > 0.0)
         {
-            _296 = _119 < 0;
+            _298 = (_275 + _284) / ((_287 * 4.0) * cell);
         }
         else
         {
-            _296 = true;
+            _298 = 0.0;
         }
-        bool _301;
-        if (!_296)
+        int _300 = _123 - 1;
+        bool _305;
+        if (_300 >= 0)
         {
-            _301 = _291 >= across;
+            _305 = _128 < 0;
         }
         else
         {
-            _301 = true;
+            _305 = true;
         }
-        bool _306;
-        if (!_301)
+        bool _310;
+        if (!_305)
         {
-            _306 = _119 >= across;
+            _310 = _300 >= across;
         }
         else
         {
-            _306 = true;
+            _310 = true;
         }
-        vec2 _315;
-        if (_306)
+        bool _315;
+        if (!_310)
         {
-            _315 = vec2(0.0);
+            _315 = _128 >= across;
         }
         else
         {
-            _315 = shown._m0[uint(_120 + _291)].xy;
+            _315 = true;
         }
-        int _316 = _114 + 1;
-        bool _321;
-        if (_316 >= 0)
+        vec2 _324;
+        if (_315)
         {
-            _321 = _119 < 0;
+            _324 = vec2(0.0);
         }
         else
         {
-            _321 = true;
+            _324 = shown._m0[uint(_129 + _300)].xy;
         }
-        bool _326;
-        if (!_321)
+        int _325 = _123 + 1;
+        bool _330;
+        if (_325 >= 0)
         {
-            _326 = _316 >= across;
+            _330 = _128 < 0;
         }
         else
         {
-            _326 = true;
+            _330 = true;
         }
-        bool _331;
-        if (!_326)
+        bool _335;
+        if (!_330)
         {
-            _331 = _119 >= across;
+            _335 = _325 >= across;
         }
         else
         {
-            _331 = true;
+            _335 = true;
         }
-        vec2 _340;
-        if (_331)
+        bool _340;
+        if (!_335)
         {
-            _340 = vec2(0.0);
+            _340 = _128 >= across;
         }
         else
         {
-            _340 = shown._m0[uint(_120 + _316)].xy;
+            _340 = true;
         }
-        bool _342 = _315.y > 0.0;
-        float _349;
-        if (_342)
+        vec2 _349;
+        if (_340)
         {
-            _349 = shown._m0[_122].x - _315.x;
+            _349 = vec2(0.0);
         }
         else
         {
-            _349 = 0.0;
+            _349 = shown._m0[uint(_129 + _325)].xy;
         }
-        bool _351 = _340.y > 0.0;
+        bool _351 = _324.y > 0.0;
         float _358;
         if (_351)
         {
-            _358 = _340.x - shown._m0[_122].x;
+            _358 = shown._m0[_131].x - _324.x;
         }
         else
         {
             _358 = 0.0;
         }
-        float _361 = float(_342) + float(_351);
-        float _371;
-        if (_361 > 0.0)
+        bool _360 = _349.y > 0.0;
+        float _367;
+        if (_360)
         {
-            _371 = (_349 + _358) / (_361 * cell);
+            _367 = _349.x - shown._m0[_131].x;
         }
         else
         {
-            _371 = 0.0;
+            _367 = 0.0;
         }
-        int _372 = _119 - 1;
-        bool _376;
-        if (_208)
+        float _370 = float(_351) + float(_360);
+        float _380;
+        if (_370 > 0.0)
         {
-            _376 = _372 < 0;
+            _380 = (_358 + _367) / (_370 * cell);
         }
         else
         {
-            _376 = true;
+            _380 = 0.0;
         }
-        bool _381;
-        if (!_376)
+        int _381 = _128 - 1;
+        bool _385;
+        if (_217)
         {
-            _381 = _114 >= across;
+            _385 = _381 < 0;
         }
         else
         {
-            _381 = true;
+            _385 = true;
         }
-        bool _386;
-        if (!_381)
+        bool _390;
+        if (!_385)
         {
-            _386 = _372 >= across;
+            _390 = _123 >= across;
         }
         else
         {
-            _386 = true;
+            _390 = true;
         }
-        vec2 _396;
-        if (_386)
+        bool _395;
+        if (!_390)
         {
-            _396 = vec2(0.0);
+            _395 = _381 >= across;
         }
         else
         {
-            _396 = shown._m0[uint((_372 * across) + _114)].xy;
+            _395 = true;
         }
-        int _397 = _119 + 1;
-        bool _401;
-        if (_208)
+        vec2 _405;
+        if (_395)
         {
-            _401 = _397 < 0;
+            _405 = vec2(0.0);
         }
         else
         {
-            _401 = true;
+            _405 = shown._m0[uint((_381 * across) + _123)].xy;
         }
-        bool _406;
-        if (!_401)
+        int _406 = _128 + 1;
+        bool _410;
+        if (_217)
         {
-            _406 = _114 >= across;
+            _410 = _406 < 0;
         }
         else
         {
-            _406 = true;
+            _410 = true;
         }
-        bool _411;
-        if (!_406)
+        bool _415;
+        if (!_410)
         {
-            _411 = _397 >= across;
+            _415 = _123 >= across;
         }
         else
         {
-            _411 = true;
+            _415 = true;
         }
-        vec2 _421;
-        if (_411)
+        bool _420;
+        if (!_415)
         {
-            _421 = vec2(0.0);
+            _420 = _406 >= across;
         }
         else
         {
-            _421 = shown._m0[uint((_397 * across) + _114)].xy;
+            _420 = true;
         }
-        bool _423 = _396.y > 0.0;
-        float _430;
-        if (_423)
+        vec2 _430;
+        if (_420)
         {
-            _430 = shown._m0[_122].x - _396.x;
+            _430 = vec2(0.0);
         }
         else
         {
-            _430 = 0.0;
+            _430 = shown._m0[uint((_406 * across) + _123)].xy;
         }
-        bool _432 = _421.y > 0.0;
+        bool _432 = _405.y > 0.0;
         float _439;
         if (_432)
         {
-            _439 = _421.x - shown._m0[_122].x;
+            _439 = shown._m0[_131].x - _405.x;
         }
         else
         {
             _439 = 0.0;
         }
-        float _442 = float(_423) + float(_432);
-        float _452;
-        if (_442 > 0.0)
+        bool _441 = _430.y > 0.0;
+        float _448;
+        if (_441)
         {
-            _452 = (_430 + _439) / (_442 * cell);
+            _448 = _430.x - shown._m0[_131].x;
         }
         else
         {
-            _452 = 0.0;
+            _448 = 0.0;
         }
-        vec2 _458 = mix(vec2(_206, _289), vec2(_371, _452), vec2(clamp(shown._m0[_122].y * 16.666667938232421875, 0.0, 1.0)));
-        float _481;
+        float _451 = float(_432) + float(_441);
+        float _461;
+        if (_451 > 0.0)
+        {
+            _461 = (_439 + _448) / (_451 * cell);
+        }
+        else
+        {
+            _461 = 0.0;
+        }
+        vec2 _467 = mix(vec2(_215, _298), vec2(_380, _461), vec2(clamp(shown._m0[_131].y * 16.666667938232421875, 0.0, 1.0)));
+        float _490;
         if (isSea != 0)
         {
-            _481 = (1.0 - smoothstep(0.0, (0.300000011920928955078125 * float(across)) * cell, float(min(min(_114, _119), (_113 - max(_114, _119)))) * cell)) * clamp(shown._m0[_122].y * 2.5, 0.0, 1.0);
+            _490 = (1.0 - smoothstep(0.0, (0.300000011920928955078125 * float(across)) * cell, float(min(min(_123, _128), (_122 - max(_123, _128)))) * cell)) * clamp(shown._m0[_131].y * 2.5, 0.0, 1.0);
         }
         else
         {
-            _481 = 0.0;
+            _490 = 0.0;
         }
-        vec2 _489 = (vec2(float(_114), float(_119)) - vec2(0.5 * float(_113))) * cell;
-        float _495 = 1.0 - _481;
-        float _627;
+        vec2 _498 = (vec2(float(_123), float(_128)) - vec2(0.5 * float(_122))) * cell;
+        float _504 = 1.0 - _490;
+        float _636;
         do
         {
             if (lip.z > 0.0)
             {
-                vec2 _506 = _489 - lip.xy;
-                float _509 = dot(_506, mouthWay);
-                float _523 = abs((_506.x * mouthWay.y) - (_506.y * mouthWay.x)) / max(mouthHalf, 0.00999999977648258209228515625);
-                bool _531;
-                if (_509 < lip.w)
+                vec2 _515 = _498 - lip.xy;
+                float _518 = dot(_515, mouthWay);
+                float _532 = abs((_515.x * mouthWay.y) - (_515.y * mouthWay.x)) / max(mouthHalf, 0.00999999977648258209228515625);
+                bool _540;
+                if (_518 < lip.w)
                 {
-                    _531 = _509 > (-mouthHalf);
+                    _540 = _518 > (-mouthHalf);
                 }
                 else
                 {
-                    _531 = false;
+                    _540 = false;
                 }
-                bool _535;
-                if (_531)
+                bool _544;
+                if (_540)
                 {
-                    _535 = _523 < 2.0;
+                    _544 = _532 < 2.0;
                 }
                 else
                 {
-                    _535 = false;
+                    _544 = false;
                 }
-                float _547 = max(clamp(((_509 / lip.z) - 0.0199999995529651641845703125) * 3.03030300140380859375, 0.0, 1.0), clamp((_523 - 0.800000011920928955078125) * 5.0, 0.0, 1.0) * clamp((_509 / mouthHalf) + 1.0, 0.0, 1.0));
-                float _555;
-                if (_535)
+                float _556 = max(clamp(((_518 / lip.z) - 0.0199999995529651641845703125) * 3.03030300140380859375, 0.0, 1.0), clamp((_532 - 0.800000011920928955078125) * 5.0, 0.0, 1.0) * clamp((_518 / mouthHalf) + 1.0, 0.0, 1.0));
+                float _564;
+                if (_544)
                 {
-                    _555 = (_547 * _547) * (3.0 - (2.0 * _547));
+                    _564 = (_556 * _556) * (3.0 - (2.0 * _556));
                 }
                 else
                 {
-                    _555 = 0.0;
+                    _564 = 0.0;
                 }
-                _627 = _555;
+                _636 = _564;
                 break;
             }
-            bool _565;
+            bool _574;
             if (mouth.z > 0.0)
             {
-                _565 = mouthHalf <= 0.0;
+                _574 = mouthHalf <= 0.0;
             }
             else
             {
-                _565 = true;
+                _574 = true;
             }
-            if (_565)
+            if (_574)
             {
-                _627 = 0.0;
+                _636 = 0.0;
                 break;
             }
-            vec2 _570 = _489 - mouth.xy;
-            float _585 = length(_570);
-            float _593;
-            if (_585 < mouth.z)
+            vec2 _579 = _498 - mouth.xy;
+            float _594 = length(_579);
+            float _602;
+            if (_594 < mouth.z)
             {
-                _593 = clamp(((abs((_570.x * mouthWay.y) - (_570.y * mouthWay.x)) / mouthHalf) - 0.85000002384185791015625) * 5.0, 0.0, 1.0);
+                _602 = clamp(((abs((_579.x * mouthWay.y) - (_579.y * mouthWay.x)) / mouthHalf) - 0.85000002384185791015625) * 5.0, 0.0, 1.0);
             }
             else
             {
-                _593 = 0.0;
+                _602 = 0.0;
             }
-            bool _594 = mouth.z > 0.0;
-            float _603;
-            if (_594)
+            bool _603 = mouth.z > 0.0;
+            float _612;
+            if (_603)
             {
-                _603 = clamp(2.0 - ((2.0 * distance(_489, mouth.xy)) / mouth.z), 0.0, 1.0);
+                _612 = clamp(2.0 - ((2.0 * distance(_498, mouth.xy)) / mouth.z), 0.0, 1.0);
             }
             else
             {
-                _603 = 0.0;
+                _612 = 0.0;
             }
-            bool _607;
-            if (_594)
+            bool _616;
+            if (_603)
             {
-                _607 = mouthHalf > 0.0;
+                _616 = mouthHalf > 0.0;
             }
             else
             {
-                _607 = false;
+                _616 = false;
             }
-            bool _614;
-            if (_607)
+            bool _623;
+            if (_616)
             {
-                _614 = _585 < ((mouth.z * 1.10000002384185791015625) + (2.0 * cell));
+                _623 = _594 < ((mouth.z * 1.10000002384185791015625) + (2.0 * cell));
             }
             else
             {
-                _614 = false;
+                _623 = false;
             }
-            float _623;
-            if (_614)
+            float _632;
+            if (_623)
             {
-                _623 = clamp(dot(_570, mouthWay) / (0.1500000059604644775390625 * mouth.z), 0.0, 1.0);
+                _632 = clamp(dot(_579, mouthWay) / (0.1500000059604644775390625 * mouth.z), 0.0, 1.0);
             }
             else
             {
-                _623 = 0.0;
+                _632 = 0.0;
             }
-            _627 = smoothstep(0.0, 1.0, max(_603, max(_593, _623)));
+            _636 = smoothstep(0.0, 1.0, max(_612, max(_602, _632)));
             break;
         } while(false);
-        float _631 = 1.0 - _627;
-        uvec4 _664 = uvec4((clamp(vec4(1.0 - shown._m0[_122].z, (((vec2(cells._m0[_122].u, cells._m0[_122].w) * _495) * vec2(0.25)) * 0.5) + vec2(0.5), _631), vec4(0.0), vec4(1.0)) * 255.0) + vec4(0.5));
-        corners._m0[gl_GlobalInvocationID.x] = WaterCorner(vec3(_489.x, shown._m0[_122].x + ((0.039999999105930328369140625 * _627) * _631), _489.y), mix(shown._m0[_122].y, max(shown._m0[_122].y, deepest), (_481 * _481) * _481), normalize(vec3(-_458.x, 1.0, -_458.y)), ((_664.x | (_664.y << 8u)) | (_664.z << 16u)) | (_664.w << 24u), drift_1._m0[_122] * _495);
+        float _640 = 1.0 - _636;
+        uvec4 _673 = uvec4((clamp(vec4(1.0 - shown._m0[_131].z, (((vec2(cells._m0[_131].u, cells._m0[_131].w) * _504) * vec2(0.25)) * 0.5) + vec2(0.5), _640), vec4(0.0), vec4(1.0)) * 255.0) + vec4(0.5));
+        corners._m0[uint(((squareTurns._m0[_110] * _100) * _100) + _113)] = WaterCorner(vec3(_498.x, shown._m0[_131].x + ((0.039999999105930328369140625 * _636) * _640), _498.y), mix(shown._m0[_131].y, max(shown._m0[_131].y, deepest), (_490 * _490) * _490), normalize(vec3(-_467.x, 1.0, -_467.y)), ((_673.x | (_673.y << 8u)) | (_673.z << 16u)) | (_673.w << 24u), drift_1._m0[_131] * _504);
         break;
     } while(false);
 }

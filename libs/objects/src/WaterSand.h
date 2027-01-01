@@ -18,10 +18,18 @@ namespace objects
 
     private:
         static constexpr int MOST_TILES = 48; // At a time, and the rest by turns
+        static constexpr int LEAST_TILES = 8;
+        static constexpr int LEAST_TURNS = 4; // That all of them take, as nobody sees sand go in more or fewer bites
         static constexpr int MOST_CARRIED = 8; // Of those where any sand went, as each has more of it slide
 
-        // Which of its points are under water
-        [[nodiscard]] bool findUnder(const engine::WaterSurface& water, const engine::LooseSand& sand, engine::GroundPoint tile, engine::Vector2 middle, engine::LooseSand::Spots& under) const;
+        // Which of a tile's points are under water, and how fast that goes in metres a second
+        struct Under
+        {
+            engine::LooseSand::Spots spots;
+            float fastest = 0.0f;
+        };
+        // Whether any is
+        [[nodiscard]] bool findUnder(const engine::WaterSurface& water, const engine::LooseSand& sand, engine::GroundPoint tile, engine::Vector2 middle, Under& under) const;
         // Whether any went
         [[nodiscard]] static bool carry(const engine::WaterSurface& water, engine::LooseSand& sand, std::size_t which, engine::Vector2 middle, const engine::LooseSand::Spots& under, float seconds);
 

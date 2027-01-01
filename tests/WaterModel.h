@@ -229,7 +229,8 @@ namespace model
             const float pushed = speed - GRAVITY * rules.seconds / rules.cell * (highThere - high);
             const float deep = std::max(std::max(high, highThere) - std::max(ground[here], ground[there]), 1.0e-4f);
             const float drag = GRAVITY * rules.roughness * rules.roughness * std::hypot(pushed, aside) / std::pow(deep, 4.0f / 3.0f) + STICKS / (deep * deep);
-            return std::clamp(pushed / (1.0f + rules.seconds * drag), -getMostSpeed(), getMostSpeed());
+            const float settles = 0.3f * std::max(1.0f - std::abs(pushed) / 0.03f, 0.0f);
+            return std::clamp(pushed / (1.0f + rules.seconds * (drag + settles)), -getMostSpeed(), getMostSpeed());
         }
 
         float eddy(int x, int z) const

@@ -13,6 +13,8 @@ cbuffer Settings : register(b0, space2)
     float4 currentSpeeds[4];
 };
 #include "water.hlsli"
+#define TURNS t4
+#include "water_turns.hlsli"
 
 StructuredBuffer<float2> wet : register(t2, space0); // How damp the ground is, and how much water still lies on it
 StructuredBuffer<float> soil : register(t3, space0); // As WaterSurface::Soil, two for each cell
@@ -61,13 +63,11 @@ float soak(uint cellAt, WaterCell here)
 [numthreads(64, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
-    const int x = (int)id.x % across;
-    const int z = (int)id.x / across;
-    if (z >= across)
-    {
-        return;
-    }
-    WaterCell here = cells[id.x];
+    const int2 turnAt = findTurn(id.x);
+    const int x = turnAt.x;
+    const int z = turnAt.y;
+    const int at = z * across + x;
+    WaterCell here = cells[at];
     float4 through = findFlows(x, z);
     if (any(through != 0.0))
     {
@@ -90,8 +90,8 @@ void main(uint3 id : SV_DispatchThreadID)
         const float2 off = (place - foams[j].xy) / foams[j].z;
         here.foam = here.depth > DRY ? max(here.foam, foams[j].w * saturate(1.3 - 1.3 * dot(off, off))) : here.foam;
     }
-    here.depth = soak(id.x, here);
-    here.foam = soil[id.x * 2] < 0.0 ? 0.0 : here.foam; // It would pile up where water goes over into another's
+    here.depth = soak((uint)at, here);
+    here.foam = soil[at * 2] < 0.0 ? 0.0 : here.foam; // It would pile up where water goes over into another's
     for (int k = 0; k < 4 && currents[k].z > 0.0; k++)
     {
         const float2 off = (place - currents[k].xy) / currents[k].z;
@@ -102,9 +102,9 @@ void main(uint3 id : SV_DispatchThreadID)
     }
     // Nothing pushes back where it's always as high, so it's told how fast it leaves and has no foam of its own
     const float held = max(findMouth(place), findAhead(place));
-    here.depth = lerp(here.depth, max(mouth.w - bed[id.x], 0.0), held);
+    here.depth = lerp(here.depth, max(mouth.w - bed[at], 0.0), held);
     here.u = lerp(here.u, mouthWay.x * mouthSpeed, held);
     here.w = lerp(here.w, mouthWay.y * mouthSpeed, held);
     here.foam *= 1.0 - held;
-    next[id.x] = here;
+    next[at] = here;
 }

@@ -72,9 +72,10 @@ namespace objects
             engine::Mesh mesh{};
             engine::Box box{};
             std::unique_ptr<cyclone::MeshCollider> pCollider{};
-            std::uint32_t seen = 0; // The tile's version that the mesh is of, and what it's stood on is of
-            int stood = -1;
+            std::array<std::uint32_t, 2> seen{}; // How the tile looked from close by and further off when the mesh was made,
+            std::array<int, 2> stood{ -1, -1 }; // and when what it's stood on was
             int every = 0; // Points, as from further off it has fewer
+            int unneeded = 0; // Looks at it since it had to have this many
         };
         // Loose squares that nothing has touched yet, some of them at a time
         struct Smooth
@@ -107,7 +108,7 @@ namespace objects
         engine::GroundArea findSquares(engine::GroundPoint tile) const;
         // From its middle, along the ground
         engine::Vector3 findMiddle(const engine::GroundArea& area) const;
-        static int chooseEvery(float away, int now);
+        static int chooseEvery(float away, Shape& shape);
 
         World& mWorld;
         Solid& mOwner;

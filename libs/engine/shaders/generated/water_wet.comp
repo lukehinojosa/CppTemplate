@@ -1,4 +1,4 @@
-// Made from water_wet.comp.hlsl by tools/build_shaders.py; edit that file instead. e969da1e59ee9691
+// Made from water_wet.comp.hlsl by tools/build_shaders.py; edit that file instead. 61845637a5ff902f
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
 struct WaterCell
@@ -24,6 +24,9 @@ uniform float mouthHalf;
 uniform float mouthSpeed;
 uniform vec4 lip;
 uniform int seeps;
+uniform int keepsLevel;
+uniform float soaks;
+uniform float rises;
 
 layout(binding = 0, std430) readonly buffer cellsBlock
 {
@@ -35,84 +38,500 @@ layout(binding = 1, std430) readonly buffer bedBlock
     float _m0[];
 } bed;
 
-layout(binding = 2, std430) buffer wetBlock
+layout(binding = 3, std430) readonly buffer turnsBlock
+{
+    int _m0[];
+} turns;
+
+layout(binding = 2, std430) readonly buffer soilBlock
+{
+    float _m0[];
+} soil_1;
+
+layout(binding = 4, std430) buffer wetBlock
 {
     vec2 _m0[];
 } wet;
 
-layout(binding = 3, std430) buffer toldBlock
+layout(binding = 5, std430) buffer toldBlock
 {
     uvec2 _m0[];
 } told;
 
 void main()
 {
-    do
+    int _92 = across / 16;
+    int _94 = int(gl_GlobalInvocationID.x);
+    uint _97 = uint((_92 * _92) + (_94 / 256));
+    int _99 = turns._m0[_97];
+    int _100 = _94 - 256 * (_94 / 256);
+    ivec2 _108 = (ivec2(_99 - _92 * (_99 / _92), _99 / _92) * ivec2(16)) + ivec2(_100 - 16 * (_100 / 16), _100 / 16);
+    int _109 = _108.x;
+    int _110 = _108.y;
+    int _112 = (_110 * across) + _109;
+    uint _113 = uint(_112);
+    float _116 = cells._m0[_113].depth;
+    float _118 = cells._m0[_113].u;
+    float _120 = cells._m0[_113].w;
+    float _122 = cells._m0[_113].foam;
+    vec2 _124 = wet._m0[_113];
+    bool _133 = _116 > 0.001000000047497451305389404296875;
+    float _154;
+    if (_133)
     {
-        int _71 = int(gl_GlobalInvocationID.x);
-        int _74 = _71 - across * (_71 / across);
-        int _75 = _71 / across;
-        if (_75 >= across)
+        _154 = min(_124.x + (seconds * 4.0), 1.0);
+    }
+    else
+    {
+        _154 = max(_124.x - (seconds * 0.011111111380159854888916015625), clamp(1.0 - (bed._m0[_113] * 8.3333339691162109375), 0.0, 1.0) * float(seeps));
+    }
+    vec2 _155 = vec2(_154, max(clamp(_116 * 333.333343505859375, 0.0, 1.0), _124.y - (seconds * 0.16666667163372039794921875)));
+    wet._m0[_113] = _155;
+    int _156 = _109 - 1;
+    bool _157 = _156 >= 0;
+    bool _162;
+    if (_157)
+    {
+        _162 = _156 >= (across - 1);
+    }
+    else
+    {
+        _162 = true;
+    }
+    float _175;
+    if (_162)
+    {
+        _175 = 0.0;
+    }
+    else
+    {
+        int _166 = across - 1;
+        _175 = cells._m0[uint((clamp(_110, 0, _166) * across) + clamp(_156, 0, _166))].u;
+    }
+    int _177 = _110 - 1;
+    bool _178 = _177 >= 0;
+    bool _183;
+    if (_178)
+    {
+        _183 = _177 >= (across - 1);
+    }
+    else
+    {
+        _183 = true;
+    }
+    float _196;
+    if (_183)
+    {
+        _196 = 0.0;
+    }
+    else
+    {
+        int _187 = across - 1;
+        _196 = cells._m0[uint((clamp(_177, 0, _187) * across) + clamp(_109, 0, _187))].w;
+    }
+    vec2 _199 = vec2(_118 + _175, _120 + _196) * 0.5;
+    bool _207;
+    if (max(abs(_118), abs(_120)) <= 0.006000000052154064178466796875)
+    {
+        _207 = _122 > 0.00999999977648258209228515625;
+    }
+    else
+    {
+        _207 = true;
+    }
+    bool _215;
+    if (!_207)
+    {
+        _215 = any(greaterThan(abs(_155 - _124), vec2(9.9999999747524270787835121154785e-07)));
+    }
+    else
+    {
+        _215 = true;
+    }
+    bool _266;
+    if (!_215)
+    {
+        uint _222 = uint(_112 * 2);
+        float _232;
+        if (soil_1._m0[_222] > 0.0)
         {
+            _232 = soaks;
+        }
+        else
+        {
+            _232 = 1.0;
+        }
+        float _233 = soil_1._m0[_222] * _232;
+        bool _240;
+        if (keepsLevel != 0)
+        {
+            _240 = bed._m0[_113] < 0.0;
+        }
+        else
+        {
+            _240 = false;
+        }
+        bool _244;
+        if (_240)
+        {
+            _244 = _233 > 0.0;
+        }
+        else
+        {
+            _244 = false;
+        }
+        bool _248;
+        if (_133)
+        {
+            _248 = _233 != 0.0;
+        }
+        else
+        {
+            _248 = false;
+        }
+        bool _252;
+        if (_248)
+        {
+            _252 = !_244;
+        }
+        else
+        {
+            _252 = false;
+        }
+        bool _265;
+        if (!_252)
+        {
+            bool _264;
+            if (rises > 0.0)
+            {
+                _264 = ((-bed._m0[_113]) - _116) > 0.001000000047497451305389404296875;
+            }
+            else
+            {
+                _264 = false;
+            }
+            _265 = _264;
+        }
+        else
+        {
+            _265 = true;
+        }
+        _266 = _265;
+    }
+    else
+    {
+        _266 = true;
+    }
+    bool _493;
+    if (!_266)
+    {
+        int _270 = across - 1;
+        int _272 = clamp(_110, 0, _270) * across;
+        int _273 = clamp(_109, 0, _270);
+        float _278 = bed._m0[uint(_272 + _273)] + _116;
+        int _279 = _109 + 1;
+        bool _329;
+        do
+        {
+            bool _286;
+            if (_279 >= 0)
+            {
+                _286 = _110 >= 0;
+            }
+            else
+            {
+                _286 = false;
+            }
+            bool _290;
+            if (_286)
+            {
+                _290 = _279 < across;
+            }
+            else
+            {
+                _290 = false;
+            }
+            bool _294;
+            if (_290)
+            {
+                _294 = _110 < across;
+            }
+            else
+            {
+                _294 = false;
+            }
+            bool _305;
+            if (_294)
+            {
+                _305 = turns._m0[uint(((_110 / 16) * _92) + (_279 / 16))] != 0;
+            }
+            else
+            {
+                _305 = true;
+            }
+            if (_305)
+            {
+                _329 = false;
+                break;
+            }
+            uint _310 = uint(_272 + clamp(_279, 0, _270));
+            float _317 = (_278 - bed._m0[_310]) - cells._m0[_310].depth;
+            bool _328;
+            if (!((_317 > 0.00150000001303851604461669921875) ? _133 : false))
+            {
+                bool _327;
+                if (_317 < (-0.00150000001303851604461669921875))
+                {
+                    _327 = cells._m0[_310].depth > 0.001000000047497451305389404296875;
+                }
+                else
+                {
+                    _327 = false;
+                }
+                _328 = _327;
+            }
+            else
+            {
+                _328 = true;
+            }
+            _329 = _328;
             break;
-        }
-        float _81 = cells._m0[gl_GlobalInvocationID.x].depth;
-        float _83 = cells._m0[gl_GlobalInvocationID.x].u;
-        float _85 = cells._m0[gl_GlobalInvocationID.x].w;
-        float _87 = cells._m0[gl_GlobalInvocationID.x].foam;
-        float _119;
-        if (_81 > 0.001000000047497451305389404296875)
+        } while(false);
+        bool _382;
+        if (!_329)
         {
-            _119 = min(wet._m0[gl_GlobalInvocationID.x].x + (seconds * 4.0), 1.0);
+            bool _381;
+            do
+            {
+                bool _338;
+                if (_157)
+                {
+                    _338 = _110 >= 0;
+                }
+                else
+                {
+                    _338 = false;
+                }
+                bool _342;
+                if (_338)
+                {
+                    _342 = _156 < across;
+                }
+                else
+                {
+                    _342 = false;
+                }
+                bool _346;
+                if (_342)
+                {
+                    _346 = _110 < across;
+                }
+                else
+                {
+                    _346 = false;
+                }
+                bool _357;
+                if (_346)
+                {
+                    _357 = turns._m0[uint(((_110 / 16) * _92) + (_156 / 16))] != 0;
+                }
+                else
+                {
+                    _357 = true;
+                }
+                if (_357)
+                {
+                    _381 = false;
+                    break;
+                }
+                uint _362 = uint(_272 + clamp(_156, 0, _270));
+                float _369 = (_278 - bed._m0[_362]) - cells._m0[_362].depth;
+                bool _380;
+                if (!((_369 > 0.00150000001303851604461669921875) ? _133 : false))
+                {
+                    bool _379;
+                    if (_369 < (-0.00150000001303851604461669921875))
+                    {
+                        _379 = cells._m0[_362].depth > 0.001000000047497451305389404296875;
+                    }
+                    else
+                    {
+                        _379 = false;
+                    }
+                    _380 = _379;
+                }
+                else
+                {
+                    _380 = true;
+                }
+                _381 = _380;
+                break;
+            } while(false);
+            _382 = _381;
         }
         else
         {
-            _119 = max(wet._m0[gl_GlobalInvocationID.x].x - (seconds * 0.011111111380159854888916015625), clamp(1.0 - (bed._m0[gl_GlobalInvocationID.x] * 8.3333339691162109375), 0.0, 1.0) * float(seeps));
+            _382 = true;
         }
-        wet._m0[gl_GlobalInvocationID.x] = vec2(_119, max(clamp(_81 * 333.333343505859375, 0.0, 1.0), wet._m0[gl_GlobalInvocationID.x].y - (seconds * 0.16666667163372039794921875)));
-        int _121 = _74 - 1;
-        bool _127;
-        if (_121 >= 0)
+        bool _438;
+        if (!_382)
         {
-            _127 = _121 >= (across - 1);
+            int _386 = _110 + 1;
+            bool _437;
+            do
+            {
+                bool _393;
+                if (_109 >= 0)
+                {
+                    _393 = _386 >= 0;
+                }
+                else
+                {
+                    _393 = false;
+                }
+                bool _397;
+                if (_393)
+                {
+                    _397 = _109 < across;
+                }
+                else
+                {
+                    _397 = false;
+                }
+                bool _401;
+                if (_397)
+                {
+                    _401 = _386 < across;
+                }
+                else
+                {
+                    _401 = false;
+                }
+                bool _412;
+                if (_401)
+                {
+                    _412 = turns._m0[uint(((_386 / 16) * _92) + (_109 / 16))] != 0;
+                }
+                else
+                {
+                    _412 = true;
+                }
+                if (_412)
+                {
+                    _437 = false;
+                    break;
+                }
+                uint _418 = uint((clamp(_386, 0, _270) * across) + _273);
+                float _425 = (_278 - bed._m0[_418]) - cells._m0[_418].depth;
+                bool _436;
+                if (!((_425 > 0.00150000001303851604461669921875) ? _133 : false))
+                {
+                    bool _435;
+                    if (_425 < (-0.00150000001303851604461669921875))
+                    {
+                        _435 = cells._m0[_418].depth > 0.001000000047497451305389404296875;
+                    }
+                    else
+                    {
+                        _435 = false;
+                    }
+                    _436 = _435;
+                }
+                else
+                {
+                    _436 = true;
+                }
+                _437 = _436;
+                break;
+            } while(false);
+            _438 = _437;
         }
         else
         {
-            _127 = true;
+            _438 = true;
         }
-        float _140;
-        if (_127)
+        bool _492;
+        if (!_438)
         {
-            _140 = 0.0;
+            bool _491;
+            do
+            {
+                bool _447;
+                if (_109 >= 0)
+                {
+                    _447 = _178;
+                }
+                else
+                {
+                    _447 = false;
+                }
+                bool _451;
+                if (_447)
+                {
+                    _451 = _109 < across;
+                }
+                else
+                {
+                    _451 = false;
+                }
+                bool _455;
+                if (_451)
+                {
+                    _455 = _177 < across;
+                }
+                else
+                {
+                    _455 = false;
+                }
+                bool _466;
+                if (_455)
+                {
+                    _466 = turns._m0[uint(((_177 / 16) * _92) + (_109 / 16))] != 0;
+                }
+                else
+                {
+                    _466 = true;
+                }
+                if (_466)
+                {
+                    _491 = false;
+                    break;
+                }
+                uint _472 = uint((clamp(_177, 0, _270) * across) + _273);
+                float _479 = (_278 - bed._m0[_472]) - cells._m0[_472].depth;
+                bool _490;
+                if (!((_479 > 0.00150000001303851604461669921875) ? _133 : false))
+                {
+                    bool _489;
+                    if (_479 < (-0.00150000001303851604461669921875))
+                    {
+                        _489 = cells._m0[_472].depth > 0.001000000047497451305389404296875;
+                    }
+                    else
+                    {
+                        _489 = false;
+                    }
+                    _490 = _489;
+                }
+                else
+                {
+                    _490 = true;
+                }
+                _491 = _490;
+                break;
+            } while(false);
+            _492 = _491;
         }
         else
         {
-            int _131 = across - 1;
-            _140 = cells._m0[uint((clamp(_75, 0, _131) * across) + clamp(_121, 0, _131))].u;
+            _492 = true;
         }
-        int _142 = _75 - 1;
-        bool _148;
-        if (_142 >= 0)
-        {
-            _148 = _142 >= (across - 1);
-        }
-        else
-        {
-            _148 = true;
-        }
-        float _161;
-        if (_148)
-        {
-            _161 = 0.0;
-        }
-        else
-        {
-            int _152 = across - 1;
-            _161 = cells._m0[uint((clamp(_142, 0, _152) * across) + clamp(_74, 0, _152))].w;
-        }
-        vec2 _164 = vec2(_83 + _140, _85 + _161) * 0.5;
-        uvec2 _169 = uvec2((clamp(vec2(_119, _87), vec2(0.0), vec2(1.0)) * 255.0) + vec2(0.5));
-        told._m0[gl_GlobalInvocationID.x] = uvec2((packHalf2x16(vec2(_81, 0.0)) | (_169.x << 16u)) | (_169.y << 24u), packHalf2x16(vec2(_164.x, 0.0)) | (packHalf2x16(vec2(_164.y, 0.0)) << 16u));
-        break;
-    } while(false);
+        _493 = _492;
+    }
+    else
+    {
+        _493 = true;
+    }
+    uvec2 _498 = uvec2((clamp(vec2(_154, _122), vec2(0.0), vec2(1.0)) * 255.0) + vec2(0.5));
+    told._m0[gl_GlobalInvocationID.x] = uvec2(((packHalf2x16(vec2(_116, 0.0)) | (_493 ? 32768u : 0u)) | (_498.x << 16u)) | (_498.y << 24u), packHalf2x16(vec2(_199.x, 0.0)) | (packHalf2x16(vec2(_199.y, 0.0)) << 16u));
 }

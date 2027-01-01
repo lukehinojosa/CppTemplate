@@ -36,7 +36,8 @@ namespace objects
         struct Standing
         {
             const cyclone::Collider* pCollider = nullptr;
-            cyclone::Matrix4 place{};
+            cyclone::Matrix4 place{}; // Where it was measured, and where it was when it last moved at all
+            cyclone::Matrix4 last{};
             cyclone::ShapeColumns columns{};
             engine::Vector3 middle{};
             float reach = 0.0f; // From there
@@ -85,6 +86,8 @@ namespace objects
         // The water around it, or very low when there's none
         float findLevel(const Standing& standing, const engine::WaterSurface& water) const;
         void measure(engine::GroundPoint block, engine::WaterSurface::Block& heights) const;
+        // Whether nobody would notice these heights instead of those that are there
+        [[nodiscard]] bool isAsItWas(engine::GroundPoint block, const engine::WaterSurface::Block& heights) const;
         void addStanding(const Standing& standing, engine::GroundPoint block, engine::WaterSurface::Block& heights) const;
 
         engine::Vector3 mMiddle{};
@@ -101,6 +104,7 @@ namespace objects
         std::vector<Tile> mTiles;
         std::vector<Standing> mStanding;
         std::vector<std::uint8_t> mOld; // A flag for each block
+        int mLooks = 0; // At what stands in it
         std::size_t mNext = 0; // Where to go on, so that none waits for ever
         std::vector<engine::GroundPoint> mTurn; // Those that are sent now
         std::vector<engine::WaterSurface::Block> mHeights;

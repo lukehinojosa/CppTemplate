@@ -34,6 +34,7 @@ namespace engine
         // Reads some of it back without holding anything up: ask for it, then try each frame until take() says it's there.
         // Asking again before that does nothing.
         void ask(std::size_t first, std::size_t count);
+        [[nodiscard]] bool isOnItsWay() const { return mAsked > 0; }
         template<typename T> [[nodiscard]] bool take(std::span<T> items)
         {
             static_assert(IS_PLAIN<T>);

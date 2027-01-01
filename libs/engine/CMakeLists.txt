@@ -187,6 +187,7 @@ add_library(engine STATIC
     src/WaterGrid.cpp
     src/WaterSurface.cpp
     src/WaterSurfaceGrid.cpp
+    src/WaterTurns.cpp
     src/WetSand.cpp
     src/GroundPictures.cpp
     src/TileChoices.cpp

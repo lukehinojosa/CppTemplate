@@ -132,7 +132,7 @@ namespace engine
             std::for_each(waters.begin(), waters.end(), [this, corner](const Soaking& each) { readAround(*each.pWater, corner - each.middle); });
         }
         const int slot = pSand != nullptr ? pSand->findSlot(place) : -1;
-        block = { place, slot >= 0 ? pSand->getTile((std::size_t)slot).version : -1, slot >= 0 || wet != 0, wet };
+        block = { place, slot >= 0 ? pSand->getTile((std::size_t)slot).looks : -1, slot >= 0 || wet != 0, wet };
         mHasWet = wet != 0;
         send(which, slot >= 0 ? pSand->getTile((std::size_t)slot).pGrains : nullptr);
         mHasWet = false;
@@ -219,10 +219,10 @@ namespace engine
         {
             const LooseSand::TileView tile = pSand->getTile(i);
             Block& block = mBlocks[findBlock(tile.place)];
-            if (isNear(tile.place) && (!block.isUsed || block.version != tile.version))
+            if (isNear(tile.place) && (!block.isUsed || block.version != tile.looks))
             {
                 const bool isWet = block.isUsed && block.wet != 0 && !isDrying;
-                block = { tile.place, tile.version, true, isWet ? CHANGED : 0 };
+                block = { tile.place, tile.looks, true, isWet ? CHANGED : 0 };
                 isWet ? void() : send(findBlock(tile.place), tile.pGrains); // Or it would look dry until soak() comes to it
             }
         }
@@ -241,6 +241,7 @@ namespace engine
         const float wide = mCell * (float)LooseSand::TILE;
         CORE_ASSERT(!mPicture.isLoaded() || mCell > 0.0f);
         sand.map = mPicture.getHandle();
+        sand.changes = mChanges;
         sand.size = mCell * (float)SIZE;
         sand.covers = { ((float)mMiddle.x + 0.5f) * wide, ((float)mMiddle.z + 0.5f) * wide };
     }
@@ -255,6 +256,7 @@ namespace engine
     void SandMap::send(std::size_t block, const LooseSand::Grains* pGrains)
     {
         constexpr int TILE = LooseSand::TILE;
+        mChanges++;
         mPixels.assign((std::size_t)TILE * TILE, Color{ 0, 0, 0, 0 });
         for (std::size_t i = 0; pGrains != nullptr && i < mPixels.size(); i++)
         {

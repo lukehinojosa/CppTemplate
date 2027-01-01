@@ -2,6 +2,7 @@
 
 #include "shaders/water_sand.comp.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include <core/Assert.h>
@@ -12,6 +13,20 @@
 
 namespace engine
 {
+    int WetSand::chooseTurns(const WaterSurface& water, int changes, float went)
+    {
+        constexpr float MOST = 48.0f; // Pixels that the eye goes until all is done again, as those come new at the edges
+        CORE_ASSERT(went >= 0.0f);
+        mQuick = changes != mChanges ? ASLEEP_TURNS : std::max(mQuick - 1, 0);
+        mChanges = changes;
+        if (mQuick > 0 || (water.getSettings().isSea && !water.isAsleep()))
+        {
+            return TURNS;
+        }
+        const int turns = water.isAsleep() ? ASLEEP_TURNS : CALM_TURNS;
+        return went * (float)ASLEEP_TURNS < MOST ? turns : went * (float)CALM_TURNS < MOST ? std::min(turns, CALM_TURNS) : TURNS;
+    }
+
     void WetSand::follow(const PaintedSurfaces::Sand& sand, const WaterSurface& water, Vector2 waterMiddle, float apart, Vector3 eye)
     {
         CORE_ASSERT(water.isStarted());
@@ -28,14 +43,15 @@ namespace engine
             return;
         }
         const CostPart part("Wet sand");
-        const bool isWhole = mTurn == 0 || mPixel != apart;
+        const bool isWhole = !mIsDone || mPixel != apart;
+        const Vector2 middle = { std::round(eye.x / apart), std::round(eye.z / apart) };
+        const int rows = isWhole ? SIDE : SIDE / chooseTurns(water, sand.changes, distance(middle, mMiddle));
         mPixel = apart;
-        mMiddle = { std::round(eye.x / apart), std::round(eye.z / apart) };
+        mMiddle = middle;
         const bool hasMap = sand.map.id != 0;
-        constexpr int ROWS = SIDE / TURNS;
         water.tell(mMix);
         mMix.set("side", SIDE);
-        mMix.set("first", isWhole ? 0 : mTurn % TURNS * ROWS);
+        mMix.set("first", isWhole ? 0 : mRow);
         mMix.set("mapSide", hasMap ? (int)std::lround(sand.size / apart) : 0);
         mMix.set("pixel", apart);
         mMix.set("eye", mMiddle);
@@ -43,9 +59,10 @@ namespace engine
         mMix.set("waterMiddle", waterMiddle);
         mMix.set("moved", hasMap ? sand.map : mNothing.getHandle());
         mMix.set("result", mPicture);
-        mMix.run(SIDE, isWhole ? SIDE : ROWS);
-        mTurn = isWhole ? TURNS : mTurn + 1;
-        CORE_ASSERT(mTurn >= TURNS);
+        mMix.run(SIDE, rows);
+        mRow = !isWhole && mRow + rows < SIDE ? mRow + rows : 0;
+        mIsDone = true;
+        CORE_ASSERT(mRow < SIDE);
     }
 
     void WetSand::addTo(PaintedSurfaces::Sand& sand) const

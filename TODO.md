@@ -14,10 +14,10 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 
 **1. Water and land**
 - [ ] Rivers and paths haven't been drawn in a headset or by touch, and don't go over bridges or through tunnels
-- [ ] A big wave that carries sand takes the processor up to 10 ms more a frame on the laptop: carrying it, letting it slide, and drawing its shapes and shadows anew
+- [ ] A big wave that carries sand takes the processor about 5 ms more a frame on the laptop, half of what it did: carrying it, letting it slide, and drawing its shapes and shadows anew
 - [ ] Light that water throws up onto walls and hulls, and rays that meet the water in other mirrors
 - [ ] Drops don't fly where the processor works water out: at low quality, on phones and headsets, and in browsers
-- [ ] How long a phone's or a Quest's processor takes for moving water isn't known. If it's too long, use fewer cells there.
+- [ ] How long a phone's or a Quest's processor takes for moving water isn't known. Calm water takes next to none, but a sea never rests. If it's too long, use fewer cells there.
 - [ ] A handful of sand takes the processor about 3 ms a step while it flies
 - [ ] Sand makes no sound of its own when it's taken, thrown or lands
 - [ ] Browsers showed the beach at 36 frames a second on a busy laptop. It hasn't been timed on a quiet one.
@@ -28,8 +28,10 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 - [ ] What soaks into the ground is gone: it doesn't come out again further down, or fill up ground that's low
 - [ ] Springs, drains and ground that soaks have not been tried on a phone or in a headset
 - [ ] Under rivers there's no light in lines where the processor works water out, and more than four waters in one scene don't all have it
-- [ ] Where the processor works water out, such as at low quality, a long river has places half a metre apart and takes as long as a pond of the same width. Leaving out what's dry would let it be finer and quicker.
+- [ ] Where the processor works water out, such as at low quality, a long river's places are half a metre apart, as in a pond that's as wide as the river is long. What's dry or calm takes no time any more, so they could be closer together now.
 - [ ] Grass on a near bank shows faintly a second time in the water behind it, on rivers and ponds. Water knows how far off solid things are, but not blades of grass.
+- [ ] What water mirrors ends where the picture knows no more of it. Of a bank or cliff that leaves a faint darker patch with a sharp edge on calm water, seen from low down.
+- [ ] Foam from a waterfall gathers along the banks of its pond in a thick white line that stays
 - [ ] Someone under water in a pond doesn't see the surface of a river further up that runs into it
 - [ ] Rivers and waterfalls have not been tried on a phone or in a headset, and nobody has listened to one
 - [ ] Water that bends and mirrors with both eyes drawn at once: on the Quest it's only see-through

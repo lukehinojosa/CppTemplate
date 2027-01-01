@@ -42,6 +42,7 @@ namespace engine
             {
                 tile.grains[i].damp = fresh[i] ? WET : tile.grains[i].damp;
             }
+            noteChanged(slot);
             mVersion++;
         }
         slot.quiet = std::min(slot.quiet, 1); // As what held may slide now
@@ -66,6 +67,27 @@ namespace engine
         return mTiles[(std::size_t)slot].pTile->grains[findIn(point)];
     }
 
+    // As little as this takes along each time, sliding and drawing wait until it's enough to matter
+    LooseSand::Load LooseSand::washOver(GroundPoint from, GroundPoint to, std::int32_t amount)
+    {
+        const std::array<int, 2> slots = { findSlot(findTile(from)), findSlot(findTile(to)) };
+        CORE_ASSERT(slots[0] >= 0 && slots[1] >= 0);
+        const std::array<Noticed, 2> before = { mTiles[(std::size_t)slots[0]].noticed, mTiles[(std::size_t)slots[1]].noticed };
+        const std::array<int, 2> quiet = { mTiles[(std::size_t)slots[0]].quiet, mTiles[(std::size_t)slots[1]].quiet };
+        Load load = takeFrom(from, amount);
+        load.damp = WET;
+        putOn(to, load);
+        for (std::size_t i = 0; i < slots.size(); i++)
+        {
+            Slot& slot = mTiles[(std::size_t)slots[i]];
+            slot.noticed = before[i];
+            slot.quiet = quiet[i];
+            slot.washed = std::max(slot.washed, load.amount);
+        }
+        CORE_ASSERT(load.amount <= amount);
+        return load;
+    }
+
     float LooseSand::wash(GroundPoint point, Vector2 heights)
     {
         CORE_ASSERT(std::isfinite(heights.x + heights.y));
@@ -86,9 +108,7 @@ namespace engine
             if (amount >= LEAST && isAmongTiles(to) && isLoose(to) && hasRoom(to))
             {
                 const int before = readGrain(to).moved;
-                Load load = takeFrom(point, amount);
-                load.damp = WET;
-                putOn(to, load);
+                const Load load = washOver(point, to, amount);
                 readGrain(to).moved = (std::uint8_t)std::max(before, moved - FADES);
                 readGrain(point).moved = (std::uint8_t)moved;
                 went += load.amount;

@@ -5,6 +5,7 @@
 #include "shaders/water_drift.comp.h"
 #include "shaders/water_fill.comp.h"
 #include "shaders/water_push.comp.h"
+#include "shaders/water_rest.comp.h"
 #include "shaders/water_start.comp.h"
 #include "shaders/water_stir.comp.h"
 #include "shaders/water_wet.comp.h"
@@ -13,11 +14,13 @@
 #include <cmath>
 #include <numbers>
 #include <numeric>
+#include <tuple>
 #include <utility>
 
 #include "Halves.h"
 #include "WaterGrid.h"
 #include "WaterNumbers.h"
+#include "WaterTurns.h"
 #include "core/Assert.h"
 #include "engine/FrameCosts.h"
 #include "engine/Parallel.h"
@@ -33,6 +36,9 @@ namespace engine
         constexpr float FILM = 0.003f; // Metres that leave all of a film behind, as in water_wet.comp.hlsl
         constexpr std::size_t IN_TOLD = 2; // Numbers for each cell
         constexpr std::uint32_t LOW_HALF = 0xffffu;
+        constexpr std::uint32_t DEPTH = 0x7fffu;
+        constexpr std::uint32_t RESTLESS = 0x8000u; // The bit next to that, as depths have no sign
+        constexpr std::size_t IN_BLOCK = (std::size_t)WaterSurface::BLOCK * WaterSurface::BLOCK;
         constexpr std::uint32_t BYTE = 0xffu;
         // How high each of the sea's waves is next to the setting, how long it takes next to that, and where it starts
         constexpr std::array<Vector3, WaterSurface::WAVES> SWELL = { { { 0.33f, 1.0f, 0.0f }, { 0.2f, 0.843f, 2.4f }, { 0.133f, 0.714f, 4.8f }, { 0.08f, 0.6f, 0.9f }, { 0.167f, 1.186f, 3.3f }, { 0.053f, 0.5f, 5.7f } } };
@@ -63,6 +69,14 @@ namespace engine
             return isNear ? std::clamp(dot(off, mouth.way) / (0.15f * mouth.radius), 0.0f, 1.0f) : 0.0f;
         }
 
+        // Whether water that's at rest with some settings is with others too
+        bool movesAlike(const WaterSettings& one, const WaterSettings& other)
+        {
+            const auto list = [](const WaterSettings& of) { return std::make_tuple(of.isSea, of.way.x, of.way.y, of.waveHeight, of.wavePeriod, of.soaksIn, of.keepsLevel, of.roughness); };
+            CORE_ASSERT(one.size > 0.0f && other.size > 0.0f);
+            return list(one) == list(other);
+        }
+
         // As findFaded() in the shaders does
         float fade(const WaterSurface::Mouth& mouth, Vector2 off, float cell)
         {
@@ -78,7 +92,10 @@ namespace engine
         }
     }
 
-    WaterSurface::WaterSurface() = default;
+    WaterSurface::WaterSurface() : mpTurns(std::make_unique<WaterTurns>())
+    {
+    }
+
     WaterSurface::~WaterSurface() = default;
 
     int WaterSurface::countAcross(const WaterSettings& settings)
@@ -123,8 +140,9 @@ namespace engine
             mSoak = ComputeShader(shaders::WATER_WET_COMP);
             mFollow = ComputeShader(shaders::WATER_DRIFT_COMP);
             mStir = ComputeShader(shaders::WATER_STIR_COMP);
+            mRest = ComputeShader(shaders::WATER_REST_COMP);
         }
-        const std::array<const ComputeShader*, 8> all = { &mCarry, &mFill, &mPush, &mPlace, &mStart, &mSoak, &mFollow, &mStir };
+        const std::array<const ComputeShader*, 9> all = { &mCarry, &mFill, &mPush, &mPlace, &mStart, &mSoak, &mFollow, &mStir, &mRest };
         return std::all_of(all.begin(), all.end(), [](const ComputeShader* pShader) { return pShader->isLoaded(); });
     }
 
@@ -142,8 +160,11 @@ namespace engine
             mSquares = ComputeBuffer(MOST_BLOCKS * (std::size_t)BLOCK * BLOCK * 2, sizeof(float));
             mCorners = ComputeBuffer(MOST_BLOCKS, sizeof(int));
             mStirring = ComputeBuffer(MOST_STIRS, sizeof(Stir));
+            mTurns = ComputeBuffer(cells / IN_BLOCK * 2, sizeof(int));
+            mAllTurns = ComputeBuffer(cells / IN_BLOCK * 2, sizeof(int));
+            mResting = ComputeBuffer(cells / IN_BLOCK, sizeof(int));
         }
-        const std::array<const ComputeBuffer*, 11> all = { mCells.data(), &mCells[1], mDrift.data(), &mDrift[1], &mBed, &mSoil, &mWet, &mTold, &mSquares, &mCorners, &mStirring };
+        const std::array<const ComputeBuffer*, 14> all = { mCells.data(), &mCells[1], mDrift.data(), &mDrift[1], &mBed, &mSoil, &mWet, &mTold, &mSquares, &mCorners, &mStirring, &mTurns, &mAllTurns, &mResting };
         return std::all_of(all.begin(), all.end(), [](const ComputeBuffer* pBuffer) { return pBuffer->isLoaded(); });
     }
 
@@ -165,12 +186,16 @@ namespace engine
         mSettings = settings;
         mSeaDepth = findSeaDepth(ground);
         arrangeWaves();
+        mpTurns->start(mAcross / BLOCK);
         if (isPlain)
         {
             startGrid(ground, cells, soil);
             return isStarted();
         }
         mBed.set(ground);
+        const std::vector<int> all = mpTurns->list();
+        mAllTurns.set(std::span<const int>(all));
+        mSentTurns = 0;
         const std::vector<float> none(soil.empty() ? count * 2 : 0);
         mSoil.set(soil.empty() ? std::span<const float>(none) : std::span<const float>(&soil.front().drinks, soil.size() * 2));
         tell(mStart);
@@ -199,7 +224,7 @@ namespace engine
             mpGrid != nullptr ? mpGrid->putBack(cells, wet) : mCells[mNow].set(cells);
             mpGrid != nullptr ? void() : mWet.set(std::span<const Vector2>(wet));
         }
-        hear();
+        hearAll();
     }
 
     void WaterSurface::clear()
@@ -237,6 +262,7 @@ namespace engine
         {
             return;
         }
+        !movesAlike(settings, mSettings) ? mpTurns->wakeAll() : void();
         mSettings = settings;
         arrangeWaves();
     }
@@ -492,7 +518,7 @@ namespace engine
         mFollow.set("startsSecond", mIsDriftNew || std::floor(before + 0.5f) != std::floor(mTurn + 0.5f) ? 1 : 0);
         mFollow.set("before", mDrift[mDriftNow]);
         mFollow.set("drift", mDrift[1 - mDriftNow]);
-        mFollow.run((int)countCells());
+        run(mFollow);
         mDriftNow = 1 - mDriftNow;
         mIsDriftNew = false;
         CORE_ASSERT(mDriftNow < mDrift.size());
@@ -563,7 +589,7 @@ namespace engine
         CORE_ASSERT(shader.isLoaded());
         tell(shader);
         shader.set("next", mCells[1 - mNow]);
-        shader.run((int)countCells());
+        run(shader);
         mNow = 1 - mNow;
         CORE_ASSERT(mNow < mCells.size());
     }
@@ -634,60 +660,192 @@ namespace engine
             return;
         }
         const CostPart part("Water");
+        chooseTurns(seconds);
+        rest();
+        sendTurns();
         sendGround();
         sendStirs();
         const Pace pace = findPace(seconds);
         const int steps = pace.steps;
         const float whole = pace.step * (float)steps;
+        const bool isGoing = steps > 0 && !isAsleep();
         for (int i = 0; i < steps; i++)
         {
-            step(pace.step);
+            isGoing ? step(pace.step) : moveWaves(pace.step);
         }
-        if (steps > 0)
+        if (isGoing)
         {
             mSeconds = whole;
             tell(mSoak);
             mSoak.set("told", mTold);
             mSoak.set("seeps", mSettings.isSea || mSettings.keepsLevel ? 1 : 0);
-            mSoak.run((int)countCells());
+            mSoak.set("keepsLevel", mSettings.keepsLevel ? 1 : 0);
+            mSoak.set("soil", mSoil);
+            mSoak.set("soaks", mSettings.soaksIn ? 1.0f : 0.0f);
+            mSoak.set("rises", mSettings.soaksIn && mSettings.isSea ? WaterNumbers::RISES : 0.0f);
+            run(mSoak);
             drift(whole);
         }
         const CostPart hearing("Read back", CostPart::Of::PROCESSOR);
-        // Into another one when the last is kept for going back to
-        std::shared_ptr<std::vector<std::uint32_t>> pNews = mpTold.use_count() == 1 && !mIsLate ? mpTold : std::make_shared<std::vector<std::uint32_t>>(mpTold->size());
-        if (mTold.take(std::span<std::uint32_t>(*pNews)) && !std::exchange(mIsLate, false))
-        {
-            mpTold = std::move(pNews);
-            hear();
-        }
+        takeNews();
         mSinceAsked += seconds;
-        if (steps > 0 && mSinceAsked >= ASK_EVERY)
+        if (isGoing && mSinceAsked >= ASK_EVERY && !mTold.isOnItsWay())
         {
-            mTold.ask(0, countCells());
+            mAsked.assign(mpTurns->getAwake().begin(), mpTurns->getAwake().end());
+            mTold.ask(0, mAsked.size() * IN_BLOCK);
             mSinceAsked = 0.0f;
         }
     }
 
-    void WaterSurface::hear()
+    void WaterSurface::takeNews()
+    {
+        mHeard.resize(mAsked.size() * IN_BLOCK * IN_TOLD);
+        if (mHeard.empty() || !mTold.take(std::span<std::uint32_t>(mHeard)) || std::exchange(mIsLate, false))
+        {
+            return;
+        }
+        // Into another one when the last is kept for going back to
+        mpTold = mpTold.use_count() == 1 ? mpTold : std::make_shared<std::vector<std::uint32_t>>(*mpTold);
+        CORE_ASSERT(mpTold->size() == countCells() * IN_TOLD);
+        hear(mAsked, mHeard);
+    }
+
+    void WaterSurface::hearAll()
+    {
+        const int blocks = mAcross / BLOCK;
+        CORE_ASSERT(mpTold != nullptr && mpTold->size() == countCells() * IN_TOLD);
+        mWetBlocks.assign((std::size_t)blocks * (std::size_t)blocks, 0);
+        std::vector<int> all(mWetBlocks.size());
+        std::iota(all.begin(), all.end(), 0);
+        hear(all, {});
+    }
+
+    // With fresh ones, those come one block after the other and are put where they belong first
+    void WaterSurface::hear(std::span<const int> blocks, std::span<const std::uint32_t> fresh)
     {
         CORE_ASSERT(mpTold != nullptr && mpTold->size() == countCells() * IN_TOLD);
-        const int blocks = mAcross / BLOCK;
-        mWetBlocks.assign((std::size_t)blocks * (std::size_t)blocks, 0);
-        parallelFor(blocks, [this, blocks](int first, int end)
+        mIsRestless.assign(blocks.size(), 0);
+        CORE_ASSERT(fresh.empty() || fresh.size() == blocks.size() * IN_BLOCK * IN_TOLD);
+        parallelFor((int)blocks.size(), [this, blocks, fresh](int first, int end)
         {
-            for (int i = first * blocks * BLOCK; i < end * blocks * BLOCK; i++) // A row of one block after the other
+            const int across = mAcross / BLOCK;
+            for (int i = first; i < end; i++)
             {
-                const std::uint32_t* pFirst = mpTold->data() + (std::size_t)i * BLOCK * IN_TOLD;
+                const int block = blocks[(std::size_t)i];
+                const std::size_t corner = (std::size_t)(block / across * mAcross + block % across) * BLOCK;
                 std::uint32_t any = 0;
-                for (std::size_t j = 0; j < BLOCK; j++)
+                for (std::size_t row = 0; row < BLOCK; row++)
                 {
-                    any |= pFirst[j * IN_TOLD] & LOW_HALF;
+                    std::uint32_t* const pRow = mpTold->data() + (corner + row * (std::size_t)mAcross) * IN_TOLD;
+                    if (!fresh.empty())
+                    {
+                        std::copy_n(fresh.data() + ((std::size_t)i * IN_BLOCK + row * BLOCK) * IN_TOLD, BLOCK * IN_TOLD, pRow);
+                    }
+                    for (std::size_t j = 0; j < BLOCK; j++)
+                    {
+                        any |= pRow[j * IN_TOLD];
+                    }
                 }
-                const int block = i / (blocks * BLOCK) * blocks + i % blocks;
-                mWetBlocks[(std::size_t)block] |= any != 0 ? 1 : 0;
+                mWetBlocks[(std::size_t)block] = (any & DEPTH) != 0 ? 1 : 0;
+                mIsRestless[(std::size_t)i] = (any & RESTLESS) != 0 ? 1 : 0;
             }
-        }, 8);
+        }, 64);
+        for (std::size_t i = 0; i < blocks.size(); i++)
+        {
+            mIsRestless[i] != 0 ? mpTurns->wake(blocks[i]) : void();
+        }
         mNews++;
+    }
+
+    bool WaterSurface::isAsleep() const
+    {
+        CORE_ASSERT(isStarted());
+        return mpTurns->getAwake().empty();
+    }
+
+    float WaterSurface::findAwake() const
+    {
+        CORE_ASSERT(isStarted());
+        return (float)(mpTurns->getAwake().size() * IN_BLOCK) / (float)countCells();
+    }
+
+    int WaterSurface::getTurnsVersion() const
+    {
+        CORE_ASSERT(mpTurns != nullptr);
+        return mpTurns->getVersion();
+    }
+
+    void WaterSurface::run(ComputeShader& shader, bool isForAll) const
+    {
+        const std::size_t count = isForAll ? countCells() : mpTurns->getAwake().size() * IN_BLOCK;
+        CORE_ASSERT(shader.isLoaded() && mpGrid == nullptr);
+        shader.set("turns", isForAll ? mAllTurns : mTurns);
+        count > 0 ? shader.run((int)count) : void();
+    }
+
+    void WaterSurface::wakeSources()
+    {
+        const auto wakeAround = [this](Vector2 place, float radius)
+        {
+            const float middle = 0.5f * (float)mAcross;
+            mpTurns->wakeAround(place / mCell + Vector2{ middle, middle }, std::max(radius / mCell, 2.0f));
+        };
+        std::for_each(mPours.begin(), mPours.end(), [wakeAround](const Pour& pour) { wakeAround(pour.place, pour.radius); });
+        std::for_each(mFoamed.begin(), mFoamed.end(), [wakeAround](const Foamed& foamed) { wakeAround(foamed.place, foamed.radius); });
+        std::for_each(mSprings.begin(), mSprings.end(), [wakeAround](const Spring& spring) { spring.flow != 0.0f ? wakeAround(spring.place, spring.radius) : void(); });
+        std::for_each(mCurrents.begin(), mCurrents.end(), [wakeAround](const Current& current) { wakeAround(current.place, current.radius); });
+        mMouth.radius > 0.0f ? wakeAround(mMouth.place, mMouth.radius * 1.1f) : void();
+        const bool hasWaves = mSettings.isSea && (mBigWave.w > 0.0f || std::any_of(mWaves.begin(), mWaves.end(), [](const Vector4& wave) { return wave.x > 0.0f; }));
+        hasWaves ? mpTurns->wakeEdges() : void();
+        CORE_ASSERT(mCell > 0.0f);
+    }
+
+    void WaterSurface::chooseTurns(float seconds)
+    {
+        const int across = mAcross / BLOCK;
+        const auto wakeCell = [this, across](int cell) { mpTurns->wake(cell / mAcross / BLOCK * across + cell % mAcross / BLOCK); };
+        CORE_ASSERT(across > 0);
+        std::for_each(mNewCorners.begin(), mNewCorners.end(), wakeCell);
+        std::for_each(mNewSoilCorners.begin(), mNewSoilCorners.end(), wakeCell);
+        std::for_each(mStirs.begin(), mStirs.end(), [wakeCell](const Stir& stir) { wakeCell(stir.at); });
+        wakeSources();
+        for (std::size_t i = 0; i < mWetBlocks.size() && mEvens != 0.0f; i++)
+        {
+            mWetBlocks[i] != 0 ? mpTurns->wake((int)i) : void();
+        }
+        mpTurns->pass(seconds);
+        CORE_ASSERT(mWetBlocks.size() == (std::size_t)across * (std::size_t)across);
+    }
+
+    void WaterSurface::rest()
+    {
+        const std::span<const int> resting = mpTurns->getResting();
+        if (resting.empty())
+        {
+            return;
+        }
+        CORE_ASSERT(mRest.isLoaded());
+        CORE_ASSERT(resting.size() <= mResting.getCount());
+        mResting.set(resting);
+        mRest.set("across", mAcross);
+        mRest.set("resting", mResting);
+        mRest.set("cells", mCells[mNow]);
+        mRest.set("next", mCells[1 - mNow]);
+        mRest.set("drift", mDrift[mDriftNow]);
+        mRest.set("before", mDrift[1 - mDriftNow]);
+        mRest.run((int)(resting.size() * IN_BLOCK));
+    }
+
+    void WaterSurface::sendTurns()
+    {
+        if (mSentTurns == mpTurns->getVersion())
+        {
+            return;
+        }
+        const std::vector<int> all = mpTurns->list();
+        CORE_ASSERT(all.size() <= mTurns.getCount());
+        mTurns.set(std::span<const int>(all));
+        mSentTurns = mpTurns->getVersion();
     }
 
     bool WaterSurface::isWet(GroundPoint corner, int side) const
@@ -722,7 +880,7 @@ namespace engine
         const std::uint32_t second = (*mpTold)[at + 1];
         CORE_ASSERT(at + 1 < mpTold->size());
         const auto part = [first](std::uint32_t from) { return (float)((first >> from) & BYTE) / 255.0f; };
-        return { fromHalf(first & LOW_HALF), part(16u), { fromHalf(second & LOW_HALF), fromHalf(second >> 16u) }, part(24u) };
+        return { fromHalf(first & DEPTH), part(16u), { fromHalf(second & LOW_HALF), fromHalf(second >> 16u) }, part(24u) };
     }
 
     WaterSurface::Spot WaterSurface::readAt(Vector2 place) const
@@ -774,7 +932,8 @@ namespace engine
         }
         mIsLate = true;
         mIsDriftNew = true;
-        hear();
+        mpTurns->wakeAll();
+        hearAll();
         CORE_ASSERT(mpTold != nullptr);
     }
 

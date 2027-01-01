@@ -11,11 +11,15 @@ struct Here
 };
 
 // Which pixel a place is at, and how far ahead of the eye
-float3 findOnScreen(float3 position, Here here)
+float3 placeOnScreen(float4 clip, Here here)
 {
-    const float4 clip = mul(float4(position, 1.0), toClip);
     const float ahead = max(clip.w, 0.01);
     return float3(here.pixel + (clip.xy / ahead - here.middle) * sceneSpan.zw, ahead);
+}
+
+float3 findOnScreen(float3 position, Here here)
+{
+    return placeOnScreen(mul(float4(position, 1.0), toClip), here);
 }
 
 bool isOnScreen(float2 pixel)
@@ -60,13 +64,15 @@ Followed follow(Here here, float3 from, float3 direction, float longest, int ste
     followed.far = longest;
     followed.isMet = false;
     followed.sure = 0.0;
+    const float4 start = mul(float4(from, 1.0), toClip);
+    const float4 along = mul(float4(direction, 0.0), toClip);
     float before = 0.0;
     float beforeAhead = here.ahead;
     for (int i = 1; i <= steps; i++)
     {
         const float share = (float)i / (float)steps;
         const float far = longest * share * sqrt(share);
-        const float3 spot = findOnScreen(from + direction * far, here);
+        const float3 spot = placeOnScreen(start + along * far, here);
         if (!isOnScreen(spot.xy))
         {
             break;
@@ -79,13 +85,13 @@ Followed follow(Here here, float3 from, float3 direction, float longest, int ste
             for (int j = 0; j < 4; j++)
             {
                 const float between = 0.5 * (low + high);
-                const float3 there = findOnScreen(from + direction * between, here);
+                const float3 there = placeOnScreen(start + along * between, here);
                 const float seen = readDistance(there.xy);
                 const bool isPast = seen < there.z && seen > nearest;
                 high = isPast ? between : high;
                 low = isPast ? low : between;
             }
-            followed.pixel = findOnScreen(from + direction * high, here).xy;
+            followed.pixel = placeOnScreen(start + along * high, here).xy;
             followed.far = high;
             followed.isMet = true;
             followed.sure = saturate(2.0 - 2.0 * (min(spot.z, beforeAhead) - solid) / thick);

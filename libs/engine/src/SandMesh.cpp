@@ -16,6 +16,13 @@ namespace engine
         constexpr float HANGS_DOWN = 0.05f; // Metres
         constexpr float DAMP_LIGHT = 0.45f; // Of what dry sand reflects
 
+        // Colours are never below zero, and this is far quicker for them than std::lround
+        unsigned char roundPart(float part)
+        {
+            constexpr float HALF = 0.5f;
+            return (unsigned char)(part + HALF);
+        }
+
         std::size_t findPlace(int x, int z)
         {
             CORE_ASSERT(x >= -1 && z >= -1 && x < LooseSand::AROUND - 1 && z < LooseSand::AROUND - 1);
@@ -62,7 +69,7 @@ namespace engine
                 const float left = 1.0f - toSecond - toThird;
                 const auto blend = [&one, &second, &third, left, toSecond, toThird](unsigned char Color::* pPart)
                 {
-                    return (unsigned char)std::lround((float)(one.color.*pPart) * left + (float)(second.color.*pPart) * toSecond + (float)(third.color.*pPart) * toThird);
+                    return roundPart((float)(one.color.*pPart) * left + (float)(second.color.*pPart) * toSecond + (float)(third.color.*pPart) * toThird);
                 };
                 GroundCorner mixed;
                 CORE_ASSERT(left > -0.001f);
@@ -83,22 +90,19 @@ namespace engine
         };
 
         // Between a point and those around it, as crests would zigzag from one point to the next and so would their shadows
-        float findSmooth(const LooseSand::Heights& heights, const LooseSand::Heights& ground, GroundPoint in)
+        float findSmooth(const LooseSand::Heights& over, const LooseSand::Heights& ground, GroundPoint in)
         {
-            float over = 0.0f;
-            CORE_ASSERT(in.x >= 0 && in.z >= 0);
-            for (int i = 0; i < 9; i++)
-            {
-                const std::size_t at = findPlace(in.x + i % 3 - 1, in.z + i / 3 - 1);
-                over += (heights[at] - ground[at]) * (i % 3 == 1 ? 2.0f : 1.0f) * (i / 3 == 1 ? 2.0f : 1.0f) / 16.0f;
-            }
-            return ground[findPlace(in.x, in.z)] + over;
+            constexpr std::size_t DOWN = LooseSand::AROUND;
+            const std::size_t at = findPlace(in.x, in.z);
+            CORE_ASSERT(in.x >= 0 && in.z >= 0 && in.x <= LooseSand::TILE && in.z <= LooseSand::TILE);
+            const auto sum = [&over](std::size_t middle) { return over[middle - 1] + 2.0f * over[middle] + over[middle + 1]; };
+            return ground[at] + (sum(at - DOWN) + 2.0f * sum(at) + sum(at + DOWN)) / 16.0f;
         }
 
         // The ground's own, tilted by as much as the sand differs from it
-        Vector3 tilt(Vector3 normal, const LooseSand::Heights& heights, const LooseSand::Heights& ground, GroundPoint in, int every, float cell)
+        Vector3 tilt(Vector3 normal, const LooseSand::Heights& over, GroundPoint in, int every, float cell)
         {
-            const auto findOver = [&heights, &ground](int x, int z) { return heights[findPlace(x, z)] - ground[findPlace(x, z)]; };
+            const auto findOver = [&over](int x, int z) { return over[findPlace(x, z)]; };
             const auto findAcross = [&findOver, in](int x) { return (findOver(x, in.z - 1) + findOver(x, in.z) * 2.0f + findOver(x, in.z + 1)) * 0.25f; };
             const auto findDown = [&findOver, in](int z) { return (findOver(in.x - 1, z) + findOver(in.x, z) * 2.0f + findOver(in.x + 1, z)) * 0.25f; };
             const int left = std::max(in.x - every, -1);
@@ -112,9 +116,21 @@ namespace engine
             return tilted * (length(normal) / length(tilted));
         }
 
+        void makeRoom(MeshData& data, int across)
+        {
+            const std::size_t corners = (std::size_t)across * (std::size_t)across + (std::size_t)across * 4;
+            CORE_ASSERT(across > 1);
+            data.positions.reserve(corners);
+            data.normals.reserve(corners);
+            data.texturePlaces.reserve(corners);
+            data.bakedPlaces.reserve(corners);
+            data.colors.reserve(corners);
+            data.indices.reserve((std::size_t)(across - 1) * (std::size_t)(across + 3) * 6);
+        }
+
         void addCorner(MeshData& data, const GroundCorner& corner, Vector3 position, float damp)
         {
-            const auto darken = [damp](unsigned char part) { return (unsigned char)std::lround((float)part * std::lerp(1.0f, DAMP_LIGHT, damp)); };
+            const auto darken = [damp](unsigned char part) { return roundPart((float)part * (1.0f + (DAMP_LIGHT - 1.0f) * damp)); };
             CORE_ASSERT(damp >= 0.0f && damp <= 1.0f);
             data.positions.push_back(position);
             data.normals.push_back(corner.normal);
@@ -169,13 +185,18 @@ namespace engine
         const Corners corners(sand, first, ground, look);
         const float cell = sand.getCell();
         const int across = LooseSand::TILE / every + 1;
+        const LooseSand::Grains& grains = *sand.getTile(tile).pGrains;
+        LooseSand::Heights over{};
+        std::transform(heights.begin(), heights.end(), bed.begin(), over.begin(), [](float height, float under) { return height - under; });
+        makeRoom(data, across);
         for (int i = 0; i < across * across; i++)
         {
             const GroundPoint in = { i % across * every, i / across * every };
             GroundCorner corner = corners.find(in.x, in.z);
-            corner.normal = tilt(corner.normal, heights, bed, in, every, cell);
-            const Vector3 position = { (float)(first.x + in.x) * cell, findSmooth(heights, bed, in), (float)(first.z + in.z) * cell };
-            addCorner(data, corner, position, sand.getDamp({ first.x + in.x, first.z + in.z }));
+            corner.normal = tilt(corner.normal, over, in, every, cell);
+            const Vector3 position = { (float)(first.x + in.x) * cell, findSmooth(over, bed, in), (float)(first.z + in.z) * cell };
+            const bool isInside = in.x < LooseSand::TILE && in.z < LooseSand::TILE;
+            addCorner(data, corner, position, isInside ? LooseSand::findDamp(grains[LooseSand::findPlace(in.x, in.z, LooseSand::TILE)]) : sand.getDamp({ first.x + in.x, first.z + in.z }));
         }
         for (int i = 0; i < (across - 1) * (across - 1); i++)
         {

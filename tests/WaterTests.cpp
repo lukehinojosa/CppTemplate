@@ -215,6 +215,40 @@ TEST_CASE("water carries sand along that was disturbed, but no other")
     CHECK(core::getNumFailedAsserts() == 0);
 }
 
+TEST_CASE("sand that water moves by hardly anything rests, until all of it together can be seen")
+{
+    core::resetFailedAsserts();
+    const PaintedGround ground = makeSand(16);
+    LooseSand sand;
+    sand.lieOn(ground, {});
+    digSquare(sand, 8, 0.15f);
+    run(sand, 5.0f);
+    REQUIRE(sand.countMoving() == 0);
+    const std::size_t tile = (std::size_t)sand.findSlot({ 0, 0 });
+    const std::uint32_t drawn = sand.getDrawn(tile);
+    const std::uint32_t drawnFar = sand.getDrawn(tile, true);
+    const float before = sand.getHeight({ 4, 4 });
+    CHECK(sand.wash({ 4, 4 }, { 0.0001f, 0.0f }) > 0.0f);
+    sand.step();
+    CHECK(sand.countMoving() == 0);
+    CHECK(sand.getDrawn(tile) == drawn);
+    CHECK(sand.getHeight({ 4, 4 }) < before); // Though it isn't as it was
+    int washes = 1;
+    while (sand.getDrawn(tile) == drawn && washes < 50)
+    {
+        sand.wash({ 4, 4 }, { 0.0001f, 0.0f });
+        sand.step();
+        washes++;
+    }
+    CHECK(washes >= 3);
+    CHECK(washes < 12);
+    CHECK(sand.getDrawn(tile, true) == drawnFar); // From further off it takes more
+    CHECK(sand.countMoving() > 0);
+    sand.dig({ 4, 4 }, 0.01f);
+    CHECK(sand.getDrawn(tile, true) != drawnFar);
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
 TEST_CASE("water has as many cells as it needs, and no more than the most")
 {
     using engine::WaterSurface;

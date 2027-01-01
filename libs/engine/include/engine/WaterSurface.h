@@ -15,6 +15,7 @@
 namespace engine
 {
     class WaterGrid;
+    class WaterTurns;
 
     // How water lies and moves
     struct WaterSettings
@@ -35,7 +36,8 @@ namespace engine
 
     // Water that flows over ground of any shape, which can change under it. The graphics card works it out, one height for each
     // spot, so nothing hangs over, or the processor does so coarsely. Places are in metres from its middle, and heights from the still water's level. WaterSheet
-    // draws it. The processor hears of it a few frames late.
+    // draws it. The processor hears of it a few frames late. Where nothing has moved for a while it falls asleep, and costs nothing
+    // until something stirs it.
     class WaterSurface
     {
     public:
@@ -197,6 +199,9 @@ namespace engine
         static float findSwell(std::span<const Vector4> waves, const Vector4& bigWave, float along);
         // Whether there's any water in or close to a square of so many cells, by its lowest corner
         [[nodiscard]] bool isWet(GroundPoint corner, int side) const;
+        // Whether nothing goes on in any of it, and how much of it something does in, from 0 to 1
+        [[nodiscard]] bool isAsleep() const;
+        float findAwake() const;
 
         // As it was, for putting back. Shared, as it's never changed.
         struct Kept
@@ -214,6 +219,11 @@ namespace engine
         const WaterGrid* getGrid() const { return mpGrid.get(); }
         // For shaders that go by it, with water_values.hlsli
         void tell(ComputeShader& shader) const;
+        // Runs one of those for each cell that something goes on in, or for every one
+        void run(ComputeShader& shader, bool isForAll = false) const;
+        // Which blocks those are in. Another number each time they're others.
+        const WaterTurns& getTurns() const { return *mpTurns; }
+        int getTurnsVersion() const;
         const ComputeBuffer& getCells() const { return mCells[mNow]; }
         const ComputeBuffer& getBed() const { return mBed; }
         const ComputeBuffer& getWet() const { return mWet; }
@@ -278,7 +288,15 @@ namespace engine
         void drift(float seconds);
         // Runs one that makes the cells anew from what they are
         void turnCells(ComputeShader& shader);
-        void hear();
+        // Finds out what goes on in some blocks, from what the processor knows
+        void hear(std::span<const int> blocks, std::span<const std::uint32_t> fresh);
+        void hearAll();
+        void takeNews();
+        // Wakes every place that something is done to, and lets others fall asleep
+        void chooseTurns(float seconds);
+        void wakeSources();
+        void sendTurns();
+        void rest();
         std::size_t countCells() const { return (std::size_t)mAcross * (std::size_t)mAcross; }
 
         WaterSettings mSettings;
@@ -297,6 +315,7 @@ namespace engine
         ComputeShader mSoak;
         ComputeShader mFollow;
         ComputeShader mStir;
+        ComputeShader mRest;
         std::array<ComputeBuffer, 2> mCells;
         std::size_t mNow = 0;
         ComputeBuffer mBed;
@@ -310,6 +329,14 @@ namespace engine
         ComputeBuffer mSquares;
         ComputeBuffer mCorners;
         ComputeBuffer mStirring;
+        std::unique_ptr<WaterTurns> mpTurns;
+        ComputeBuffer mTurns;
+        ComputeBuffer mAllTurns;
+        ComputeBuffer mResting;
+        int mSentTurns = 0; // Their version
+        std::vector<int> mAsked; // Blocks whose news is on its way
+        std::vector<std::uint32_t> mHeard;
+        std::vector<std::uint8_t> mIsRestless; // For each of the blocks heard of
         std::vector<Block> mNewBlocks;
         std::vector<int> mNewCorners;
         std::vector<SoilBlock> mNewSoil;

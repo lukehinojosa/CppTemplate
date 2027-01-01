@@ -46,6 +46,7 @@ namespace objects
 
         void visit(Properties& values) override;
         [[nodiscard]] bool findBox(engine::Box& box) override;
+        [[nodiscard]] bool canSoak() const override { return false; }
         // Only where it goes over some ground
         engine::RayHit castRay(const engine::Ray& ray) override;
 

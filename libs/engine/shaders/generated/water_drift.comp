@@ -1,4 +1,4 @@
-// Made from water_drift.comp.hlsl by tools/build_shaders.py; edit that file instead. 53177fad182124c1
+// Made from water_drift.comp.hlsl by tools/build_shaders.py; edit that file instead. 6269c32490aacb5c
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
 struct WaterCell
@@ -26,6 +26,11 @@ uniform vec4 lip;
 uniform int startsFirst;
 uniform int startsSecond;
 
+layout(binding = 2, std430) readonly buffer turnsBlock
+{
+    int _m0[];
+} turns;
+
 layout(binding = 0, std430) readonly buffer cellsBlock
 {
     WaterCell _m0[];
@@ -36,76 +41,74 @@ layout(binding = 1, std430) readonly buffer beforeBlock
     vec4 _m0[];
 } before;
 
-layout(binding = 2, std430) buffer driftBlock
+layout(binding = 3, std430) buffer driftBlock
 {
     vec4 _m0[];
 } drift;
 
 void main()
 {
-    do
+    int _61 = across / 16;
+    int _63 = int(gl_GlobalInvocationID.x);
+    uint _66 = uint((_61 * _61) + (_63 / 256));
+    int _69 = _63 - 256 * (_63 / 256);
+    ivec2 _77 = (ivec2(turns._m0[_66] - _61 * (turns._m0[_66] / _61), turns._m0[_66] / _61) * ivec2(16)) + ivec2(_69 - 16 * (_69 / 16), _69 / 16);
+    int _78 = _77.x;
+    int _79 = _77.y;
+    int _81 = (_79 * across) + _78;
+    uint _82 = uint(_81);
+    vec2 _116;
+    if (cells._m0[_82].depth > 0.0)
     {
-        int _54 = int(gl_GlobalInvocationID.x);
-        int _57 = _54 - across * (_54 / across);
-        int _58 = _54 / across;
-        if (_58 >= across)
+        float _102;
+        if (_78 > 0)
         {
-            break;
-        }
-        vec2 _94;
-        if (cells._m0[gl_GlobalInvocationID.x].depth > 0.0)
-        {
-            float _80;
-            if (_57 > 0)
-            {
-                _80 = cells._m0[gl_GlobalInvocationID.x - 1u].u;
-            }
-            else
-            {
-                _80 = 0.0;
-            }
-            float _90;
-            if (_58 > 0)
-            {
-                _90 = cells._m0[gl_GlobalInvocationID.x - uint(across)].w;
-            }
-            else
-            {
-                _90 = 0.0;
-            }
-            _94 = vec2(cells._m0[gl_GlobalInvocationID.x].u + _80, cells._m0[gl_GlobalInvocationID.x].w + _90) * 0.5;
+            _102 = cells._m0[uint(_81 - 1)].u;
         }
         else
         {
-            _94 = vec2(0.0);
+            _102 = 0.0;
         }
-        vec2 _97 = _94 * seconds;
-        vec2 _110 = clamp(vec2(float(_57), float(_58)) - (_97 / vec2(cell)), vec2(0.0), vec2(float(across - 1) - 0.001000000047497451305389404296875));
-        ivec2 _111 = ivec2(_110);
-        vec2 _113 = _110 - vec2(_111);
-        int _117 = (_111.y * across) + _111.x;
-        vec4 _126 = vec4(_113.x);
-        int _128 = _117 + across;
-        vec4 _141 = mix(mix(before._m0[uint(_117)], before._m0[uint(_117 + 1)], _126), mix(before._m0[uint(_128)], before._m0[uint(_128 + 1)], _126), vec4(_113.y)) + _97.xyxy;
-        vec2 _149;
-        if (startsFirst != 0)
+        float _112;
+        if (_79 > 0)
         {
-            _149 = vec2(0.0);
+            _112 = cells._m0[uint(_81 - across)].w;
         }
         else
         {
-            _149 = _141.xy;
+            _112 = 0.0;
         }
-        vec2 _157;
-        if (startsSecond != 0)
-        {
-            _157 = vec2(0.0);
-        }
-        else
-        {
-            _157 = _141.zw;
-        }
-        drift._m0[gl_GlobalInvocationID.x] = vec4(_149, _157);
-        break;
-    } while(false);
+        _116 = vec2(cells._m0[_82].u + _102, cells._m0[_82].w + _112) * 0.5;
+    }
+    else
+    {
+        _116 = vec2(0.0);
+    }
+    vec2 _119 = _116 * seconds;
+    vec2 _132 = clamp(vec2(float(_78), float(_79)) - (_119 / vec2(cell)), vec2(0.0), vec2(float(across - 1) - 0.001000000047497451305389404296875));
+    ivec2 _133 = ivec2(_132);
+    vec2 _135 = _132 - vec2(_133);
+    int _139 = (_133.y * across) + _133.x;
+    vec4 _148 = vec4(_135.x);
+    int _150 = _139 + across;
+    vec4 _163 = mix(mix(before._m0[uint(_139)], before._m0[uint(_139 + 1)], _148), mix(before._m0[uint(_150)], before._m0[uint(_150 + 1)], _148), vec4(_135.y)) + _119.xyxy;
+    vec2 _171;
+    if (startsFirst != 0)
+    {
+        _171 = vec2(0.0);
+    }
+    else
+    {
+        _171 = _163.xy;
+    }
+    vec2 _179;
+    if (startsSecond != 0)
+    {
+        _179 = vec2(0.0);
+    }
+    else
+    {
+        _179 = _163.zw;
+    }
+    drift._m0[_82] = vec4(_171, _179);
 }

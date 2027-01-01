@@ -7,6 +7,7 @@
 #include <cyclone/shapeQueries.h>
 #include <engine/Audio.h>
 #include <engine/Conversions.h>
+#include <engine/FrameCosts.h>
 
 #include "objects/Body.h"
 #include "objects/Character.h"
@@ -66,6 +67,7 @@ namespace objects
             mSurf.start(pAudio->getField());
             mIsSurfing = true;
         }
+        const engine::CostPart part("Its sound", engine::CostPart::Of::PROCESSOR);
         mSurf.update(water.getFlowing(), { .ears = pAudio->getField().getEars(), .middle = water.findMiddle(), .seconds = seconds, .loudness = water.loudness, .wind = water.getWind(), .falling = falling });
         CORE_ASSERT(mIsSurfing);
     }
@@ -77,6 +79,7 @@ namespace objects
         {
             return;
         }
+        const engine::CostPart part("Under water", engine::CostPart::Of::PROCESSOR);
         engine::SoundField& field = pAudio->getField();
         const bool isUnder = Water::findOver(water.getWorld(), field.getEars()) != nullptr;
         if (isUnder || mpHeardIn != nullptr)

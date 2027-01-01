@@ -7,6 +7,8 @@ cbuffer Settings : register(b0, space2)
     int startsSecond;
 };
 #include "water_swell.hlsli"
+#define TURNS t2
+#include "water_turns.hlsli"
 
 StructuredBuffer<WaterCell> cells : register(t0, space0);
 StructuredBuffer<float4> before : register(t1, space0);
@@ -24,15 +26,13 @@ float4 readBefore(float2 at)
 [numthreads(64, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
-    const int x = (int)id.x % across;
-    const int z = (int)id.x / across;
-    if (z >= across)
-    {
-        return;
-    }
-    const WaterCell here = cells[id.x];
-    const float2 speed = here.depth > 0.0 ? 0.5 * float2(here.u + (x > 0 ? cells[id.x - 1].u : 0.0), here.w + (z > 0 ? cells[id.x - across].w : 0.0)) : 0.0;
+    const int2 turnAt = findTurn(id.x);
+    const int x = turnAt.x;
+    const int z = turnAt.y;
+    const int at = z * across + x;
+    const WaterCell here = cells[at];
+    const float2 speed = here.depth > 0.0 ? 0.5 * float2(here.u + (x > 0 ? cells[at - 1].u : 0.0), here.w + (z > 0 ? cells[at - across].w : 0.0)) : 0.0;
     const float2 way = speed * seconds;
     const float4 now = readBefore(float2(x, z) - way / cell) + way.xyxy;
-    drift[id.x] = float4(startsFirst != 0 ? 0.0 : now.xy, startsSecond != 0 ? 0.0 : now.zw);
+    drift[at] = float4(startsFirst != 0 ? 0.0 : now.xy, startsSecond != 0 ? 0.0 : now.zw);
 }

@@ -1,0 +1,53 @@
+// Made from water_rest.comp.hlsl by tools/build_shaders.py; edit that file instead. 61b3f748717455fa
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct WaterCell
+{
+    float depth;
+    float u;
+    float w;
+    float foam;
+};
+
+uniform int across;
+
+layout(binding = 0, std430) readonly buffer restingBlock
+{
+    int _m0[];
+} resting;
+
+layout(binding = 1, std430) buffer cellsBlock
+{
+    WaterCell _m0[];
+} cells;
+
+layout(binding = 2, std430) buffer nextBlock
+{
+    WaterCell _m0[];
+} next_1;
+
+layout(binding = 3, std430) buffer driftBlock
+{
+    vec4 _m0[];
+} drift;
+
+layout(binding = 4, std430) buffer beforeBlock
+{
+    vec4 _m0[];
+} before_1;
+
+void main()
+{
+    int _42 = across / 16;
+    int _44 = int(gl_GlobalInvocationID.x);
+    uint _46 = uint(_44 / 256);
+    int _48 = resting._m0[_46];
+    int _49 = _44 - 256 * (_44 / 256);
+    uint _60 = uint((((((_48 / _42) * 16) + (_49 / 16)) * across) + ((_48 - _42 * (_48 / _42)) * 16)) + (_49 - 16 * (_49 / 16)));
+    float _62 = cells._m0[_60].depth;
+    WaterCell _64 = WaterCell(_62, 0.0, 0.0, 0.0);
+    cells._m0[_60] = _64;
+    next_1._m0[_60] = _64;
+    drift._m0[_60] = vec4(0.0);
+    before_1._m0[_60] = vec4(0.0);
+}

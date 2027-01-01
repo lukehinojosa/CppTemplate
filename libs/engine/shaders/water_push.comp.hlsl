@@ -6,10 +6,14 @@ cbuffer Settings : register(b0, space2)
     float foams; // How readily, from 0 for never
 };
 #include "water.hlsli"
+#define TURNS t2
+#include "water_turns.hlsli"
 
 RWStructuredBuffer<WaterCell> next : register(u0, space1);
 
 static const float STICKS = 3e-6; // How much water sticks to the ground it's on, which only thin films notice
+static const float SETTLES = 0.3; // How much slow water loses by itself in a second, so that it comes to rest while nobody sees it move
+static const float SLOW = 0.03; // Metres a second, from where on it loses none
 
 float push(float speed, float aside, float here, float there, float low, float lowThere)
 {
@@ -22,7 +26,8 @@ float push(float speed, float aside, float here, float there, float low, float l
     const float pushed = speed - GRAVITY * seconds / cell * (highThere - high);
     const float deep = max(max(high, highThere) - max(low, lowThere), 1e-4);
     const float drag = GRAVITY * roughness * roughness * sqrt(pushed * pushed + aside * aside) / pow(deep, 4.0 / 3.0) + STICKS / (deep * deep);
-    return clamp(pushed / (1.0 + seconds * drag), -mostSpeed, mostSpeed);
+    const float settles = SETTLES * saturate(1.0 - abs(pushed) / SLOW);
+    return clamp(pushed / (1.0 + seconds * (drag + settles)), -mostSpeed, mostSpeed);
 }
 
 static const float CALM = 1.8; // How much quicker it can get in a metre without foaming
@@ -67,19 +72,17 @@ float eddy(int x, int z)
 [numthreads(64, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
-    const int x = (int)id.x % across;
-    const int z = (int)id.x / across;
-    if (z >= across)
-    {
-        return;
-    }
-    WaterCell here = cells[id.x];
+    const int2 turnAt = findTurn(id.x);
+    const int x = turnAt.x;
+    const int z = turnAt.y;
+    const int at = z * across + x;
+    WaterCell here = cells[at];
     here.foam = foam(x, z, here);
-    const float low = bed[id.x];
+    const float low = bed[at];
     const float down = 0.25 * (sideDown(x, z) + sideDown(x + 1, z) + sideDown(x, z - 1) + sideDown(x + 1, z - 1));
     const float aside = 0.25 * (sideAcross(x, z) + sideAcross(x, z + 1) + sideAcross(x - 1, z) + sideAcross(x - 1, z + 1));
     const float turns = eddy(x, z);
-    here.u = x < across - 1 ? push(here.u - turns + eddy(x, z - 1), down, here.depth, readCell(x + 1, z).depth, low, readBed(x + 1, z)) : 0.0;
-    here.w = z < across - 1 ? push(here.w + turns - eddy(x - 1, z), aside, here.depth, readCell(x, z + 1).depth, low, readBed(x, z + 1)) : 0.0;
-    next[id.x] = here;
+    here.u = x < across - 1 && !isShutAcross(x, z) ? push(here.u - turns + eddy(x, z - 1), down, here.depth, readCell(x + 1, z).depth, low, readBed(x + 1, z)) : 0.0;
+    here.w = z < across - 1 && !isShutDown(x, z) ? push(here.w + turns - eddy(x - 1, z), aside, here.depth, readCell(x, z + 1).depth, low, readBed(x, z + 1)) : 0.0;
+    next[at] = here;
 }

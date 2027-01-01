@@ -94,6 +94,7 @@ namespace engine
             TextureHandle map{}; // Or none, when all of it is as the wind left it
             Vector2 covers{}; // The middle of what the map shows, from the ground's own
             float size = 0.0f; // Metres that the map shows each way
+            int changes = 0; // Another number once any of the map is
             Vector2 middle{}; // The ground's, in the world
             Vector2 windWay{ 0.6f, 0.8f }; // Which way it has blown the ripples, one long
         };

@@ -112,6 +112,7 @@ namespace objects
         void onDrawSoon(const Showing& showing) override;
         void onDraw(const Drawing& drawing) override;
         [[nodiscard]] bool findBox(engine::Box& box) override;
+        [[nodiscard]] bool canSoak() const override { return false; }
         engine::RayHit castRay(const engine::Ray& ray) override;
 
     private:

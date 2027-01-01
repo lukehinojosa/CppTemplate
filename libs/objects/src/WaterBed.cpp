@@ -68,11 +68,14 @@ namespace objects
             return 0.0f;
         }
 
-        bool isSame(const cyclone::Matrix4& one, const cyclone::Matrix4& other)
+        constexpr float MOVES = 0.0005f; // Metres
+        constexpr float SHOWS = 0.004f; // As the water around it doesn't change by less
+        constexpr float RAISES = 0.0005f;
+
+        bool isSame(const cyclone::Matrix4& one, const cyclone::Matrix4& other, float slack)
         {
-            constexpr cyclone::real SLACK = (cyclone::real)0.0005;
             CORE_ASSERT(std::isfinite((float)one.data[3]));
-            return std::equal(std::begin(one.data), std::end(one.data), std::begin(other.data), [](cyclone::real a, cyclone::real b) { return std::abs(a - b) < SLACK; });
+            return std::equal(std::begin(one.data), std::end(one.data), std::begin(other.data), [slack](cyclone::real a, cyclone::real b) { return std::abs(a - b) < (cyclone::real)slack; });
         }
     }
 
@@ -251,13 +254,13 @@ namespace objects
         for (std::size_t i = 0; i < count; i++)
         {
             const LooseSand::TileView tile = pSand->getTile(i);
-            if (mTiles[i].version == tile.version && mTiles[i].place == tile.place)
+            if (mTiles[i].version == tile.looks && mTiles[i].place == tile.place)
             {
                 continue;
             }
             mTiles[i].place == tile.place ? void() : noteTile(mTiles[i].place);
             noteTile(tile.place);
-            mTiles[i] = { tile.place, tile.version };
+            mTiles[i] = { tile.place, tile.looks };
         }
         CORE_ASSERT(mTiles.size() == count);
     }
@@ -307,7 +310,9 @@ namespace objects
 
     void WaterBed::noteStanding(const World& world, const WaterSurface* pWater, float seconds)
     {
+        constexpr int TURNS = 3; // As the water around them can't tell a frame or two
         const float half = 0.5f * (float)mAcross * mCell;
+        mLooks = (mLooks + 1) % TURNS;
         std::for_each(mStanding.begin(), mStanding.end(), [](Standing& standing) { standing.isSeen = false; });
         for (const cyclone::Collider* pCollider : world.getPhysics().colliders)
         {
@@ -325,18 +330,20 @@ namespace objects
                 it = mStanding.end() - 1;
             }
             it->isSeen = true;
-            const bool hasMoved = isNew || !isSame(it->place, pCollider->transform);
+            const bool hasMoved = isNew || !isSame(it->last, pCollider->transform, MOVES);
+            it->last = hasMoved ? pCollider->transform : it->last;
             const bool wasRising = it->isRising();
             const bool wasLow = it->isLow && !isNew;
             it->still = hasMoved && pWater != nullptr ? 0.0f : it->still + seconds;
-            if (hasMoved)
+            const bool isDue = isNew || (int)(it - mStanding.begin()) % TURNS == mLooks;
+            if (isNew || (isDue && !isSame(it->place, pCollider->transform, SHOWS)))
             {
                 const GroundArea before = it->blocks;
                 place(*it);
                 wasLow ? note(before) : void();
                 it->isLow ? note(it->blocks) : void();
             }
-            else if (wasRising && it->isLow)
+            else if (isDue && wasRising && it->isLow)
             {
                 note(it->blocks);
             }
@@ -420,6 +427,17 @@ namespace objects
         CORE_ASSERT(std::isfinite(heights.front()));
     }
 
+    bool WaterBed::isAsItWas(GroundPoint block, const WaterSurface::Block& heights) const
+    {
+        bool isSame = true;
+        CORE_ASSERT(mLow.size() == (std::size_t)mAcross * (std::size_t)mAcross);
+        for (std::size_t i = 0; i < heights.size() && isSame; i++)
+        {
+            isSame = std::abs(heights[i] - getHeight(block.x * BLOCK + (int)i % BLOCK, block.z * BLOCK + (int)i / BLOCK)) < RAISES;
+        }
+        return isSame;
+    }
+
     void WaterBed::follow(const Water& water, WaterSurface& surface, float seconds)
     {
         CORE_ASSERT(surface.getAcross() == mAcross);
@@ -451,6 +469,10 @@ namespace objects
         }, 4);
         for (std::size_t i = 0; i < mTurn.size(); i++)
         {
+            if (isAsItWas(mTurn[i], mHeights[i]))
+            {
+                continue; // The water there can go on sleeping
+            }
             surface.setGround(mTurn[i], mHeights[i]);
             for (int row = 0; row < BLOCK; row++)
             {

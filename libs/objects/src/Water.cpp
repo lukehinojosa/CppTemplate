@@ -7,6 +7,7 @@
 #include <utility>
 
 #include <core/Assert.h>
+#include <engine/FrameCosts.h>
 #include <engine/Lighting.h>
 #include <engine/Tools.h>
 #include <engine/Wind.h>
@@ -690,12 +691,15 @@ namespace objects
             return;
         }
         mSinceSoaked = 0.0f;
+        const engine::CostPart part("What gets wet", engine::CostPart::Of::PROCESSOR);
         const Vector3 from = findMiddle();
         for (const std::unique_ptr<GameObject>& pObject : getWorld().getObjects())
         {
             engine::Box own;
             CORE_ASSERT(pObject != nullptr);
-            if (pObject.get() == &getObject() || !pObject->isInUse() || !pObject->findBox(own))
+            const std::span<const std::unique_ptr<Component>> components = pObject->getComponents();
+            const bool canSoak = std::any_of(components.begin(), components.end(), [](const std::unique_ptr<Component>& pComponent) { return pComponent->canSoak(); });
+            if (!canSoak || !pObject->isInUse() || !pObject->findBox(own))
             {
                 continue;
             }
@@ -703,7 +707,7 @@ namespace objects
             const Vector3 wide = box.highest - box.lowest;
             const bool isInside = std::max(std::abs(box.lowest.x + wide.x * 0.5f - from.x), std::abs(box.lowest.z + wide.z * 0.5f - from.z)) < findSize() * 0.5f;
             const float height = isInside && std::max(wide.x, wide.z) < WIDEST_SOAKED ? findHighest(box) : box.lowest.y;
-            for (const std::unique_ptr<Component>& pComponent : pObject->getComponents())
+            for (const std::unique_ptr<Component>& pComponent : components)
             {
                 height > box.lowest.y ? pComponent->onSoak(height) : void();
             }

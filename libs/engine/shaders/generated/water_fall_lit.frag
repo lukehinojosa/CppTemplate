@@ -1,4 +1,4 @@
-// Made from water_fall_lit.frag.hlsl by tools/build_shaders.py; edit that file instead. 94db4030e5a0de4f
+// Made from water_fall_lit.frag.hlsl by tools/build_shaders.py; edit that file instead. f3ef2d34e5db2e41
 uniform vec4 colDiffuse;
 uniform vec4 surfaceNumbers;
 uniform vec4 surfaceGlow;
@@ -16,6 +16,8 @@ uniform vec3 lookTakes;
 uniform float insideAcross;
 uniform vec3 insideLevel;
 uniform float insidePlain;
+uniform vec4 deepens;
+uniform vec2 foamLeans;
 uniform vec4 windWaves[8];
 uniform vec4 windBlow;
 uniform vec4 windHigher[4];

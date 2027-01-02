@@ -1,4 +1,4 @@
-// Made from water_inside.frag.hlsl by tools/build_shaders.py; edit that file instead. 3afe1332ae040560
+// Made from water_inside.frag.hlsl by tools/build_shaders.py; edit that file instead. 0c415c9859bda309
 uniform vec4 colDiffuse;
 uniform vec4 surfaceNumbers;
 uniform vec4 surfaceGlow;
@@ -16,6 +16,8 @@ uniform vec3 lookTakes;
 uniform float insideAcross;
 uniform vec3 insideLevel;
 uniform float insidePlain;
+uniform vec4 deepens;
+uniform vec2 foamLeans;
 uniform vec4 windWaves[8];
 uniform vec4 windBlow;
 uniform vec4 windHigher[4];

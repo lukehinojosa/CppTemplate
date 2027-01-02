@@ -157,9 +157,14 @@ namespace model
         float findSwell(float x, float z) const
         {
             const float middle = 0.5f * (float)(mAcross - 1);
+            constexpr std::array<float, 6> SLANTS = { 0.06f, -0.35f, 0.5f, -0.8f, 0.3f, 0.9f };
             const float along = ((x - middle) * rules.wayX + (z - middle) * rules.wayZ) * rules.cell;
+            const float aside = ((z - middle) * rules.wayX - (x - middle) * rules.wayZ) * rules.cell;
             float sum = 0.0f;
-            std::for_each(rules.waves.begin(), rules.waves.end(), [&sum, along](const Wave& wave) { sum += wave.height * std::cos(wave.number * along - wave.turn); });
+            for (std::size_t i = 0; i < SLANTS.size(); i++)
+            {
+                sum += rules.waves[i].height * std::cos(rules.waves[i].number * (along + SLANTS[i] * aside) - rules.waves[i].turn);
+            }
             return sum;
         }
 
@@ -244,13 +249,23 @@ namespace model
             return isDeep ? turns * std::min(0.25f * rules.seconds / rules.cell * std::abs(turns), 0.2f) : 0.0f;
         }
 
+        float squeeze(int x, int z) const
+        {
+            if (std::min(x, z) <= 0 || std::max(x, z) >= mAcross - 1)
+            {
+                return 0.0f;
+            }
+            const float closing = std::max(sideU(x - 1, z) - sideU(x, z) + sideW(x, z - 1) - sideW(x, z), 0.0f);
+            return read(x, z).depth > 0.02f ? closing * std::min(1.5f * rules.seconds / rules.cell * closing, 0.2f) : 0.0f;
+        }
+
         Cell push(int x, int z) const
         {
             Cell cell = read(x, z);
             const float down = 0.25f * (sideW(x, z) + sideW(x + 1, z) + sideW(x, z - 1) + sideW(x + 1, z - 1));
             const float aside = 0.25f * (sideU(x, z) + sideU(x, z + 1) + sideU(x - 1, z) + sideU(x - 1, z + 1));
-            cell.u = x < mAcross - 1 ? pushBetween(cell.u - eddy(x, z) + eddy(x, z - 1), down, find(x, z), find(x + 1, z)) : 0.0f;
-            cell.w = z < mAcross - 1 ? pushBetween(cell.w + eddy(x, z) - eddy(x - 1, z), aside, find(x, z), find(x, z + 1)) : 0.0f;
+            cell.u = x < mAcross - 1 ? pushBetween(cell.u - eddy(x, z) + eddy(x, z - 1) + squeeze(x, z) - squeeze(x + 1, z), down, find(x, z), find(x + 1, z)) : 0.0f;
+            cell.w = z < mAcross - 1 ? pushBetween(cell.w + eddy(x, z) - eddy(x - 1, z) + squeeze(x, z) - squeeze(x, z + 1), aside, find(x, z), find(x, z + 1)) : 0.0f;
             return cell;
         }
 

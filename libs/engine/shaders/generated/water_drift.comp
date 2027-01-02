@@ -1,4 +1,4 @@
-// Made from water_drift.comp.hlsl by tools/build_shaders.py; edit that file instead. 6269c32490aacb5c
+// Made from water_drift.comp.hlsl by tools/build_shaders.py; edit that file instead. 8ad4d55cd2c4f946
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
 struct WaterCell

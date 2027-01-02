@@ -33,6 +33,7 @@ namespace engine
 
         constexpr int FLAT_ACROSS = 33; // Corners of the flat sheet, each way
         constexpr float DEEPEST = 20.0f; // Metres, for the sea past the edges
+        constexpr float DEEPENS = 0.3f; // Of its width from the edges, as water_mesh.comp.hlsl has it
         constexpr float SMALL_STEEP = 0.024f; // Of each small wave, where they're worked out as they're drawn
         constexpr int COPY_SLOT = 0;
         constexpr int DISTANCES_SLOT = 1;
@@ -116,7 +117,7 @@ namespace engine
         return array;
     }
 
-    unsigned int WaterSheet::makeIndices(int across, int down)
+    unsigned int WaterSheet::makeIndices(int across, int down, bool isOutwards)
     {
         std::vector<unsigned short> indices;
         CORE_ASSERT(across > 1 && down > 1 && across * down <= 65536);
@@ -126,7 +127,9 @@ namespace engine
             for (int x = 0; x + 1 < across; x++)
             {
                 const int first = z * across + x;
-                for (const int corner : { first, first + across, first + 1, first + 1, first + across, first + across + 1 })
+                const int right = first + (isOutwards ? across : 1);
+                const int below = first + (isOutwards ? 1 : across);
+                for (const int corner : { first, below, right, right, below, first + across + 1 })
                 {
                     indices.push_back((unsigned short)corner);
                 }
@@ -183,8 +186,8 @@ namespace engine
         {
             return false;
         }
-        mSquareIndices = makeIndices(SIDE + 1, SIDE + 1);
-        mFarIndices = makeIndices(across, RINGS);
+        mSquareIndices = makeIndices(SIDE + 1, SIDE + 1, false);
+        mFarIndices = makeIndices(across, RINGS, true);
         for (std::size_t i = 0; i < count; i++)
         {
             mSquares.push_back(connect(mCorners.getId(), i * CORNERS, mSquareIndices));
@@ -214,8 +217,8 @@ namespace engine
         mPlainCorners = rlLoadVertexBuffer(nullptr, (int)(row * (std::size_t)across), true);
         mPlainFarCorners = rlLoadVertexBuffer(nullptr, (int)(row * WaterShape::RINGS * mFar.size()), true);
         rlDisableVertexBuffer();
-        mSquareIndices = makeIndices(across, across);
-        mFarIndices = makeIndices(across, WaterShape::RINGS);
+        mSquareIndices = makeIndices(across, across, false);
+        mFarIndices = makeIndices(across, WaterShape::RINGS, true);
         mSquares.push_back(connect(mPlainCorners, 0, mSquareIndices));
         for (std::size_t i = 0; i < mFar.size(); i++)
         {
@@ -420,6 +423,8 @@ namespace engine
         mHasNoInside = look.eye.isClose ? !mHasInside || mDistances == 0 : mHasNoInside;
         mDraw.set("middle", look.middle);
         mDraw.set("viewPos", view.position);
+        mDraw.set("eye", view.position);
+        mDraw.set("keepsOff", mIsFull || !look.eye.isClose ? 0.0f : 1.5f * WaterInside::findNearest(view) * (look.eye.isIn ? -1.0f : 1.0f));
         mDraw.set("exposure", lighting.exposure);
         mDraw.set("isUnbounded", view.isUnbounded ? 1 : 0);
         mDraw.set("eyeUnder", look.eye.isIn && look.eye.isHazy ? 1.0f : 0.0f);
@@ -427,6 +432,7 @@ namespace engine
         mDraw.set("sunColor", toLight(lighting.sun.color, lighting.sun.intensity));
         mDraw.set("smallWaves", Vector4{ mSmallWay.x, mSmallWay.y, look.ripples * SMALL_STEEP, mSeconds });
         mDraw.set("waterTurn", mTurn);
+        mDraw.set("foamLeans", mFoamLeans);
         mDraw.set("texture0", COPY_SLOT);
         mDraw.set("clearness", std::max(look.clearness, 0.01f));
         mDraw.set("waterColor", toLight(look.color));
@@ -460,6 +466,8 @@ namespace engine
         shader.set("ripplesSteep", look.ripples);
         mCaps.tell(shader, lighting.pWind, look.whitens, look.middle.y);
         shader.set("waterTurn", mTurn);
+        shader.set("foamLeans", mFoamLeans);
+        shader.set("deepens", Vector4{ look.middle.x, look.middle.z, mReach, 2.0f * DEEPENS * mReach });
         shader.set("waterColor", toLight(look.color));
         shader.set("lookTakes", findTakes(look));
         shader.set("texture0", COPY_SLOT);
@@ -563,6 +571,8 @@ namespace engine
             return;
         }
         mTurn = water.getTurn();
+        mReach = water.getSettings().isSea ? 0.5f * (float)(water.getAcross() - 1) * water.getCell() : 0.0f;
+        mFoamLeans = water.getSettings().isSea ? water.getSettings().way : Vector2{};
         begin(view, look, lighting, pUnder);
         drawInside(view, look, lighting);
         // How near it is comes first, so that the far side of a wave is never drawn over the near one
@@ -627,7 +637,7 @@ namespace engine
                 const int row = i / FLAT_ACROSS;
                 corners.push_back({ { spread(i % FLAT_ACROSS), 0.0f, spread(row) }, DEPTH });
             }
-            mFlatIndices = mFlatIndices != 0 ? mFlatIndices : makeIndices(FLAT_ACROSS, FLAT_ACROSS);
+            mFlatIndices = mFlatIndices != 0 ? mFlatIndices : makeIndices(FLAT_ACROSS, FLAT_ACROSS, false);
             mFlat != 0 ? rlUnloadVertexArray(mFlat) : void();
             mFlatCorners != 0 ? rlUnloadVertexBuffer(mFlatCorners) : void();
             mFlatCorners = rlLoadVertexBuffer(corners.data(), (int)(corners.size() * sizeof(Corner)), false);
@@ -635,6 +645,8 @@ namespace engine
             mFlatSize = reach;
         }
         mTurn = mSeconds / WaterSurface::TURN;
+        mReach = 0.0f;
+        mFoamLeans = {};
         begin(view, look, lighting, nullptr);
         drawInside(view, look, lighting);
         for (const Side side : { Side::ABOVE, Side::BELOW })

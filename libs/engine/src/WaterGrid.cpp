@@ -33,9 +33,8 @@ namespace engine
         float findSwell(const WaterGrid::Rules& rules, float x, float z)
         {
             const float middle = 0.5f * (float)(rules.across - 1);
-            const float along = ((x - middle) * rules.way.x + (z - middle) * rules.way.y) * rules.cell;
-            CORE_ASSERT(std::isfinite(along));
-            return WaterSurface::findSwell(rules.waves, rules.bigWave, along);
+            CORE_ASSERT(std::isfinite(x + z));
+            return WaterSurface::findSwell(rules.waves, rules.bigWave, rules.way, { (x - middle) * rules.cell, (z - middle) * rules.cell });
         }
 
         // How much a speed changes over half a cell, where those around it bend no other way
@@ -225,10 +224,46 @@ namespace engine
         closeAll();
     }
 
+    void WaterGrid::moveAside(GroundPoint block, const WaterSurface::Block& heights)
+    {
+        constexpr float JUMPS = 0.1f; // Metres, as water_aside.comp.hlsl has them all
+        constexpr float SHALLOW = 0.05f; // Metres deep
+        constexpr float THIN = 0.0005f;
+        constexpr int BLOCK = WaterSurface::BLOCK;
+        const auto findCell = [this, block](std::size_t i) { return find(block.x * BLOCK + (int)i % BLOCK, block.z * BLOCK + (int)i / BLOCK); };
+        float leaves = 0.0f;
+        int wet = 0;
+        int dry = 0;
+        for (std::size_t i = 0; i < heights.size(); i++)
+        {
+            const std::size_t at = findCell(i);
+            const bool isJumping = heights[i] - mGround[at] > JUMPS;
+            leaves += isJumping && mDepth[at] < SHALLOW ? mDepth[at] : 0.0f;
+            wet += !isJumping && mDepth[at] > THIN ? 1 : 0;
+            dry += !isJumping && mDepth[at] <= THIN ? 1 : 0;
+        }
+        CORE_ASSERT(leaves >= 0.0f);
+        CORE_ASSERT(wet + dry <= (int)heights.size());
+        if (leaves <= 0.0f || wet + dry == 0)
+        {
+            return;
+        }
+        const float share = leaves / (float)(wet > 0 ? wet : dry);
+        for (std::size_t i = 0; i < heights.size(); i++)
+        {
+            float& depth = mDepth[findCell(i)];
+            const bool isJumping = heights[i] - mGround[findCell(i)] > JUMPS;
+            const bool isLeaving = isJumping && depth < SHALLOW;
+            const bool takes = !isJumping && (wet == 0 || depth > THIN);
+            depth = isLeaving ? 0.0f : depth + (takes ? share : 0.0f);
+        }
+    }
+
     void WaterGrid::setGround(GroundPoint block, const WaterSurface::Block& heights)
     {
         constexpr int BLOCK = WaterSurface::BLOCK;
         CORE_ASSERT(block.x >= 0 && block.z >= 0 && (block.x + 1) * BLOCK <= mAcross && (block.z + 1) * BLOCK <= mAcross);
+        moveAside(block, heights);
         for (int row = 0; row < BLOCK; row++)
         {
             std::copy_n(heights.begin() + (std::ptrdiff_t)row * BLOCK, BLOCK, mGround.begin() + (std::ptrdiff_t)find(block.x * BLOCK, block.z * BLOCK + row));
@@ -499,7 +534,7 @@ namespace engine
         const float rough = std::max(closing + turning * 0.35f - calm, 0.0f) * finer * std::clamp((depth - 0.004f) / 0.03f, 0.0f, 1.0f);
         const float quick = rough > 0.0f ? std::clamp(std::sqrt(u * u + w * w) * 1.4f - 0.25f, 0.0f, 1.0f) : 0.0f;
         const float here = mFoam[at];
-        const float made = foaming * rough * (0.3f + quick) * 0.45f * std::clamp(1.1f - here, 0.0f, 1.0f);
+        const float made = foaming * rough * (0.3f + quick) * 0.7f * std::clamp(1.1f - here, 0.0f, 1.0f);
         return std::max(here + rules.seconds * (made - here * (0.05f + here * 0.75f) - 0.035f), 0.0f);
     }
 
@@ -518,6 +553,21 @@ namespace engine
         const bool isDeep = std::min({ mDepth[at], mDepth[at + 1], mDepth[below], mDepth[below + 1] }) > DEEP;
         CORE_ASSERT(rules.cell > 0.0f);
         return isDeep ? turns * std::min(EDDIES * rules.seconds / rules.cell * std::abs(turns), MOST) : 0.0f;
+    }
+
+    float WaterGrid::squeeze(const Rules& rules, int x, int z) const
+    {
+        constexpr float SQUEEZES = 1.5f;
+        constexpr float MOST = 0.2f;
+        constexpr float DEEP = 0.02f; // Metres
+        if (std::min(x, z) <= 0 || std::max(x, z) >= mAcross - 1)
+        {
+            return 0.0f;
+        }
+        const std::size_t at = find(x, z);
+        CORE_ASSERT(rules.cell > 0.0f);
+        const float closing = std::max(mAcrossSpeed[at - 1] - mAcrossSpeed[at] + mDownSpeed[at - (std::size_t)mWide] - mDownSpeed[at], 0.0f);
+        return mDepth[at] > DEEP ? closing * std::min(SQUEEZES * rules.seconds / rules.cell * closing, MOST) : 0.0f;
     }
 
     void WaterGrid::pushRow(const Rules& rules, const Changes& changes, Stretch on)
@@ -544,18 +594,22 @@ namespace engine
         };
         CORE_ASSERT(z >= 0 && z < mAcross);
         float before = eddy(rules, on.first - 1, z);
+        float squeezed = squeeze(rules, on.first, z);
         for (int x = on.first; x < on.end; x++)
         {
             const std::size_t at = find(x, z);
             const float turns = eddy(rules, x, z);
+            const float next = squeeze(rules, x + 1, z);
+            const float below = squeeze(rules, x, z + 1);
             const float* pU = mAcrossSpeed.data() + at;
             const float* pW = mDownSpeed.data() + at;
             const float beside = 0.25f * (pW[0] + pW[1] + pW[-down] + pW[1 - down]);
             const float aside = 0.25f * (pU[0] + pU[down] + pU[-1] + pU[down - 1]);
             mNextFoam[at] = foam(rules, changes.foaming, at);
-            mNextAcross[at] = x < mAcross - 1 && !isShut(x, z, 1, 0) ? pushed(pU[0] - turns + eddy(rules, x, z - 1), beside, at, at + 1) : 0.0f;
-            mNextDown[at] = z < mAcross - 1 && !isShut(x, z, 0, 1) ? pushed(pW[0] + turns - before, aside, at, at + (std::size_t)mWide) : 0.0f;
+            mNextAcross[at] = x < mAcross - 1 && !isShut(x, z, 1, 0) ? pushed(pU[0] - turns + eddy(rules, x, z - 1) + squeezed - next, beside, at, at + 1) : 0.0f;
+            mNextDown[at] = z < mAcross - 1 && !isShut(x, z, 0, 1) ? pushed(pW[0] + turns - before + squeezed - below, aside, at, at + (std::size_t)mWide) : 0.0f;
             before = turns;
+            squeezed = next;
         }
     }
 

@@ -1,4 +1,4 @@
-// Made from grass_choices.frag.hlsl by tools/build_shaders.py; edit that file instead. 3b51742f2661b37b
+// Made from grass_choices.frag.hlsl by tools/build_shaders.py; edit that file instead. 097f38db1ca8f781
 gpu-shader frag
 block 7808
 uniform colDiffuse 0 16 1 16

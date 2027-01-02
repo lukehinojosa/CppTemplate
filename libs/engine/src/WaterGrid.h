@@ -48,6 +48,8 @@ namespace engine
 
         void start(const Rules& rules, std::span<const float> ground, std::span<const WaterSurface::Soil> soil);
         void setGround(GroundPoint block, const WaterSurface::Block& heights);
+        // A film of water, off ground that's about to jump up to these heights
+        void moveAside(GroundPoint block, const WaterSurface::Block& heights);
         void setSoil(GroundPoint block, const WaterSurface::SoilBlock& soil);
         void stir(std::span<const WaterSurface::Stir> stirs, const Rules& rules);
         // Which blocks something goes on in. No other changes from here on.
@@ -113,6 +115,8 @@ namespace engine
         void push(const Rules& rules, const Changes& changes);
         // How much water that turns on the spot at a corner is held back by what's around it
         float eddy(const Rules& rules, int x, int z) const;
+        // How much water that runs into itself pushes back, or breaking waves went jagged
+        float squeeze(const Rules& rules, int x, int z) const;
         void pushRow(const Rules& rules, const Changes& changes, Stretch on);
         float foam(const Rules& rules, float foaming, std::size_t at) const;
 

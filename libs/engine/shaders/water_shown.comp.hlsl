@@ -16,6 +16,32 @@ float2 readRow(int x, int z)
     return rows[clamp(z, 0, across - 1) * across + clamp(x, 0, across - 1)];
 }
 
+static const float FALLS_OVER = 1.25; // Metres
+
+// A breaking wave falls over forwards, so what's in front of a steep one lies under its foam. How high that is.
+float findFallen(int x, int z, float high)
+{
+    const int reach = min((int)(FALLS_OVER / cell), 20);
+    float highest = high;
+    for (int i = 1; i <= 4; i++)
+    {
+        const int2 behind = int2(x, z) - (int2)round(way * (reach * i / 4));
+        highest = max(highest, readBed(behind.x, behind.y) + readCell(behind.x, behind.y).depth);
+    }
+    // Further at some spots than at others
+    const float2 place = findPlace(x, z);
+    const float aside = dot(place, float2(-way.y, way.x));
+    const float uneven = 1.35 + 0.22 * sin(aside * 2.1 + dot(place, way) * 0.8 + 2.0 * sin(aside * 0.7)) + 0.13 * sin(aside * 5.3 - dot(place, way) * 1.9);
+    for (int j = 1; j <= reach && highest > high + 0.05; j++)
+    {
+        const int2 behind = int2(x, z) - (int2)round(way * j);
+        const float far = j * cell * uneven;
+        const WaterCell water = readCell(behind.x, behind.y);
+        high = water.depth > THIN ? max(high, readBed(behind.x, behind.y) + water.depth - far * (0.6 + 0.45 * far)) : high;
+    }
+    return high;
+}
+
 [numthreads(64, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
@@ -50,6 +76,7 @@ void main(uint3 id : SV_DispatchThreadID)
         const float2 row = readRow(x, z + j);
         sum += findPart(row.x, row.y, highHere) * (EVENED + 1 - abs(j));
     }
-    const float high = max(lerp(low + depths, sum.x / max(sum.y, 0.001), saturate(depths / DEEP)), low + THIN);
+    const float level = max(lerp(low + depths, sum.x / max(sum.y, 0.001), saturate(depths / DEEP)), low + THIN);
+    const float high = isSea != 0 ? findFallen(x, z, level) : level;
     shown[at] = float4(high, high - low, here.foam, speed);
 }

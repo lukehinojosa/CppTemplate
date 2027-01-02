@@ -195,8 +195,12 @@ namespace engine
         Spot readAt(Vector2 place) const;
         // How high the sea's waves are above its level anywhere, also past where it flows
         float findSwell(Vector2 place) const;
-        // The same from waves as in getWaves(), so far along their way
-        static float findSwell(std::span<const Vector4> waves, const Vector4& bigWave, float along);
+        // The same from waves as in getWaves()
+        static float findSwell(std::span<const Vector4, WAVES> waves, const Vector4& bigWave, Vector2 way, Vector2 place);
+        // How far aside one of its waves goes for every metre ahead, so that no crest is straight or endless
+        static float getSlant(std::size_t wave);
+        // How far back a big wave is so many metres aside, and how high next to its highest
+        static Vector2 bendBigWave(float aside);
         // Whether there's any water in or close to a square of so many cells, by its lowest corner
         [[nodiscard]] bool isWet(GroundPoint corner, int side) const;
         // Whether nothing goes on in any of it, and how much of it something does in, from 0 to 1
@@ -236,7 +240,7 @@ namespace engine
         [[nodiscard]] bool readAll(std::span<Cell> cells);
 
         // How high each of the sea's waves is, how many turns a metre has, where it is now, and how fast that goes on
-        std::span<const Vector4> getWaves() const { return mWaves; }
+        std::span<const Vector4, WAVES> getWaves() const { return mWaves; }
         const Vector4& getBigWave() const { return mBigWave; }
         // What its limits are, for waves and speeds
         float getMostSpeed() const { return 0.5f * mCell / mStep; }
@@ -260,10 +264,14 @@ namespace engine
         [[nodiscard]] bool load();
         [[nodiscard]] bool makeRoom(std::size_t cells);
         void arrangeWaves();
+        // Waves can't get higher than so much of how deep the sea is
+        float limitHeight(float height, float most) const;
         // How deep the sea is where its waves come in
         float findSeaDepth(std::span<const float> ground) const;
         void sendGround();
         // Squares of so many numbers for each cell to where they belong
+        // A film of water, off ground that's about to jump up to these heights
+        void moveAside(std::span<const float> heights);
         void place(const ComputeBuffer& onto, std::span<const float> squares, std::span<const int> corners, int numbers);
         // The same as with the shaders, but by the processor
         void startGrid(std::span<const float> ground, std::span<const Cell> cells, std::span<const Soil> soil);
@@ -316,6 +324,7 @@ namespace engine
         ComputeShader mFollow;
         ComputeShader mStir;
         ComputeShader mRest;
+        ComputeShader mAside;
         std::array<ComputeBuffer, 2> mCells;
         std::size_t mNow = 0;
         ComputeBuffer mBed;
@@ -328,6 +337,7 @@ namespace engine
         ComputeBuffer mTold;
         ComputeBuffer mSquares;
         ComputeBuffer mCorners;
+        ComputeBuffer mTallies; // Of water that moves aside
         ComputeBuffer mStirring;
         std::unique_ptr<WaterTurns> mpTurns;
         ComputeBuffer mTurns;

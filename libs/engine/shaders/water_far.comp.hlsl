@@ -10,6 +10,7 @@ cbuffer Settings : register(b0, space2)
     int bedCount;
 };
 #include "water_corner.hlsli"
+#include "water_swell.hlsli"
 
 StructuredBuffer<float4> shown : register(t0, space0);
 RWStructuredBuffer<WaterCorner> corners : register(u0, space1);
@@ -18,14 +19,14 @@ static const int FINE = 12; // Rings that begin as close together as cells
 static const float GROWS = 1.3; // Each of those next to the one before
 static const float GOES_ON = 0.4; // How far the water at the edge does, next to how far the grid goes
 
-float2 readShown(int2 at)
+float3 readShown(int2 at)
 {
     const int2 kept = clamp(at, 0, across - 1);
-    return shown[kept.y * across + kept.x].xy;
+    return shown[kept.y * across + kept.x].xyz;
 }
 
 // Between the ones around it, counted in cells
-float2 readBetween(float2 at)
+float3 readBetween(float2 at)
 {
     const float2 kept = clamp(at, 0.0, (float)(across - 1));
     const int2 low = (int2)floor(kept);
@@ -42,13 +43,13 @@ float findWide(int ring, float reach)
 }
 
 // The edge's water at a cell along it, evened out as far as rings are apart
-float2 readEdge(float2 at, float2 along, float evened)
+float3 readEdge(float2 at, float2 along, float evened)
 {
-    float2 sum = 0.0;
+    float3 sum = 0.0;
     for (int i = -6; i <= 6; i++)
     {
-        const float2 water = readBetween(at + along * (evened * i / 6.0));
-        sum += float2(water.x, water.y > 0.0 ? water.y : -1000.0) * (7.0 - abs(i)) / 49.0;
+        const float3 water = readBetween(at + along * (evened * i / 6.0));
+        sum += float3(water.x, water.y > 0.0 ? water.y : -1000.0, water.z) * (7.0 - abs(i)) / 49.0;
     }
     return sum;
 }
@@ -89,37 +90,42 @@ void main(uint3 id : SV_DispatchThreadID)
     const float2 place = ring == 0 ? ((float2)onSide - 0.5 * (across - 1)) * cell : onEdge * reach * wide;
 
     float sum = 0.0;
-    float climbs = 0.0;
+    float2 climbs = 0.0;
+    const float2 sideways = float2(-way.y, way.x);
     const float at = dot(place, way);
+    const float beside = dot(place, sideways);
     for (int i = 0; i < 6; i++)
     {
         // Waves that corners are too far apart for would only flicker
         const float seen = waves[i].x * saturate(2.0 - apart * waves[i].y * 0.8);
-        sum += seen * cos(waves[i].y * at - waves[i].z);
-        climbs -= seen * waves[i].y * sin(waves[i].y * at - waves[i].z);
+        const float turn = waves[i].y * (at + SLANTS[i] * beside) - waves[i].z;
+        sum += seen * cos(turn);
+        climbs -= (way + sideways * SLANTS[i]) * (seen * waves[i].y * sin(turn));
     }
-    const float steep = exp(-abs(bigWave.y * (at - bigWave.z)));
+    const float2 bent = bendBigWave(beside);
+    const float past = at + bent.x - bigWave.z;
+    const float steep = exp(-abs(bigWave.y * past));
     const float hump = 2.0 * steep / (1.0 + steep * steep);
-    sum += bigWave.x * hump * hump;
-    climbs -= 2.0 * bigWave.x * bigWave.y * hump * hump * (1.0 - steep * steep) / (1.0 + steep * steep) * sign(at - bigWave.z);
+    sum += bigWave.x * bent.y * hump * hump;
+    climbs -= way * (2.0 * bigWave.x * bent.y * bigWave.y * hump * hump * (1.0 - steep * steep) / (1.0 + steep * steep) * sign(past));
 
     // The edge's water goes straight on, so that a wave's crest does too
     const float2 near = clamp(place / cell + 0.5 * last, 0.0, (float)last);
     const float2 along = each % 2 == 0 ? float2(1.0, 0.0) : float2(0.0, 1.0);
     const float to = dot(near, along);
     const float evened = ring == 0 ? 0.0 : min(1.5 * apart / cell, min(to, last - to)); // Not past corners, where two sides meet
-    const float2 water = readEdge(near, along, evened);
+    const float3 water = readEdge(near, along, evened);
     const float before = max(to - 1.0, 0.0);
     const float after = min(to + 1.0, (float)last);
-    const float2 left = readEdge(near + along * (before - to), along, evened);
-    const float2 right = readEdge(near + along * (after - to), along, evened);
+    const float3 left = readEdge(near + along * (before - to), along, evened);
+    const float3 right = readEdge(near + along * (after - to), along, evened);
     const float2 inwards = (each == 0 || each == 3 ? 1.0 : -1.0) * (1.0 - along);
-    const float2 behind = readBetween(near + inwards);
+    const float3 behind = readBetween(near + inwards);
     const float slope = (right.x - left.x) / ((after - before) * cell);
     const float slopeOut = (behind.x - water.x) / cell / (1.0 + (wide - 1.0) * reach);
     const bool isMet = min(min(water.y, behind.y), min(left.y, right.y)) > 0.0;
-    const float past = isMet ? smoothstep(0.0, 1.0, saturate((wide - 1.0) / GOES_ON)) : 1.0;
+    const float open = isMet ? smoothstep(0.0, 1.0, saturate((wide - 1.0) / GOES_ON)) : 1.0;
     const float looksDeep = isMet ? max(water.y, deepest * saturate(water.y / 0.4)) : deepest;
-    const float height = ring == 0 ? readShown(onSide).x : lerp(water.x, sum, isMet ? past : 1.0) - findUnder(place, apart);
-    corners[id.x] = makeCorner(float3(place.x, height, place.y), lerp(looksDeep, deepest, saturate((wide - 1.0) / 0.2)), lerp(along * slope + inwards * slopeOut, way * climbs, past), 0.0, (float2)0.0, (float4)0.0, 1.0);
+    const float height = ring == 0 ? readShown(onSide).x : lerp(water.x, sum, open) - findUnder(place, apart);
+    corners[id.x] = makeCorner(float3(place.x, height, place.y), lerp(looksDeep, deepest, saturate((wide - 1.0) / 0.2)), lerp(along * slope + inwards * slopeOut, climbs, open), isMet ? saturate(water.z) * (1.0 - open) : 0.0, (float2)0.0, (float4)0.0, 1.0);
 }

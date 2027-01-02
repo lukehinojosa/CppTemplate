@@ -1,4 +1,4 @@
-// Made from water_stir.comp.hlsl by tools/build_shaders.py; edit that file instead. c418d0dab1af8761
+// Made from water_stir.comp.hlsl by tools/build_shaders.py; edit that file instead. 3c7c0500d4d51c76
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
 struct Stir

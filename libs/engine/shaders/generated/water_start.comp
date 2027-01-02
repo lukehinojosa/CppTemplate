@@ -1,4 +1,4 @@
-// Made from water_start.comp.hlsl by tools/build_shaders.py; edit that file instead. e0105ebcefb08a69
+// Made from water_start.comp.hlsl by tools/build_shaders.py; edit that file instead. 2fe3cdddfa0f3df1
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
 struct WaterCell
@@ -8,6 +8,8 @@ struct WaterCell
     float w;
     float foam;
 };
+
+const float _69[6] = float[](0.0599999986588954925537109375, -0.3499999940395355224609375, 0.5, -0.800000011920928955078125, 0.300000011920928955078125, 0.89999997615814208984375);
 
 uniform int across;
 uniform float cell;
@@ -43,177 +45,183 @@ void main()
 {
     do
     {
-        int _61 = int(gl_GlobalInvocationID.x);
-        int _64 = _61 - across * (_61 / across);
-        int _65 = _61 / across;
-        if (_65 >= across)
+        int _78 = int(gl_GlobalInvocationID.x);
+        int _81 = _78 - across * (_78 / across);
+        int _82 = _78 / across;
+        if (_82 >= across)
         {
             break;
         }
-        float _70 = bed._m0[gl_GlobalInvocationID.x];
-        bool _73 = isSea != 0;
-        float _79;
-        if (_73)
+        float _87 = bed._m0[gl_GlobalInvocationID.x];
+        bool _90 = isSea != 0;
+        float _96;
+        if (_90)
         {
-            _79 = clamp(_70 * (-2.0), 0.0, 1.0);
+            _96 = clamp(_87 * (-2.0), 0.0, 1.0);
         }
         else
         {
-            _79 = 0.0;
+            _96 = 0.0;
         }
-        bool _80 = _70 < 0.0;
-        float _142;
-        if (_80)
+        bool _97 = _87 < 0.0;
+        float _185;
+        if (_97)
         {
-            float _139;
-            if (_79 > 0.0)
+            float _182;
+            if (_96 > 0.0)
             {
-                float _101 = dot((vec2(float(_64), float(_65)) - vec2(0.5 * float(across - 1))) * cell, way);
-                float _103;
-                _103 = 0.0;
-                for (int _106 = 0; _106 < 6; )
+                vec2 _115 = (vec2(float(_81), float(_82)) - vec2(0.5 * float(across - 1))) * cell;
+                float _118 = dot(_115, way);
+                float _125 = dot(_115, vec2(-way.y, way.x));
+                float _127;
+                _127 = 0.0;
+                for (int _130 = 0; _130 < 6; )
                 {
-                    _103 += (waves[_106].x * cos((waves[_106].y * _101) - waves[_106].z));
-                    _106++;
+                    _127 += (waves[_130].x * cos((waves[_130].y * (_118 + (_69[_130] * _125))) - waves[_130].z));
+                    _130++;
                     continue;
                 }
-                float _128 = exp(-abs(bigWave.y * (_101 - bigWave.z)));
-                float _132 = (2.0 * _128) / (1.0 + (_128 * _128));
-                _139 = (_103 + ((bigWave.x * _132) * _132)) * _79;
+                float _170 = exp(-abs(bigWave.y * ((_118 + ((1.5 * sin(0.10999999940395355224609375 * _125)) + (0.60000002384185791015625 * sin((0.2700000107288360595703125 * _125) + 2.0)))) - bigWave.z)));
+                float _174 = (2.0 * _170) / (1.0 + (_170 * _170));
+                _182 = (_127 + (((bigWave.x * (0.819999992847442626953125 + (0.180000007152557373046875 * cos((0.0900000035762786865234375 * _125) + 1.0)))) * _174) * _174)) * _96;
             }
             else
             {
-                _139 = 0.0;
+                _182 = 0.0;
             }
-            _142 = max(_139 - _70, 0.0);
+            _185 = max(_182 - _87, 0.0);
         }
         else
         {
-            _142 = 0.0;
+            _185 = 0.0;
         }
-        bool _143 = _79 > 0.0;
-        float _242;
-        if (_143)
+        bool _186 = _96 > 0.0;
+        float _311;
+        if (_186)
         {
-            int _147 = across - 1;
-            int _149 = clamp(_65, 0, _147) * across;
-            int _155 = _64 + 1;
-            float _161 = bed._m0[uint(_149 + clamp(_64, 0, _147))] + bed._m0[uint(_149 + clamp(_155, 0, _147))];
-            float _176 = dot((vec2(float(_64) + 0.5, float(_65)) - vec2(0.5 * float(_147))) * cell, way);
-            float _178;
-            _178 = 0.0;
-            for (int _181 = 0; _181 < 6; )
+            int _190 = across - 1;
+            int _192 = clamp(_82, 0, _190) * across;
+            int _198 = _81 + 1;
+            float _204 = bed._m0[uint(_192 + clamp(_81, 0, _190))] + bed._m0[uint(_192 + clamp(_198, 0, _190))];
+            vec2 _216 = (vec2(float(_81) + 0.5, float(_82)) - vec2(0.5 * float(_190))) * cell;
+            float _219 = dot(_216, way);
+            float _226 = dot(_216, vec2(-way.y, way.x));
+            float _228;
+            _228 = 0.0;
+            for (int _231 = 0; _231 < 6; )
             {
-                _178 += (waves[_181].x * cos((waves[_181].y * _176) - waves[_181].z));
-                _181++;
+                _228 += (waves[_231].x * cos((waves[_231].y * (_219 + (_69[_231] * _226))) - waves[_231].z));
+                _231++;
                 continue;
             }
-            float _203 = exp(-abs(bigWave.y * (_176 - bigWave.z)));
-            float _207 = (2.0 * _203) / (1.0 + (_203 * _203));
-            float _218;
-            if (_73)
+            float _271 = exp(-abs(bigWave.y * ((_219 + ((1.5 * sin(0.10999999940395355224609375 * _226)) + (0.60000002384185791015625 * sin((0.2700000107288360595703125 * _226) + 2.0)))) - bigWave.z)));
+            float _275 = (2.0 * _271) / (1.0 + (_271 * _271));
+            float _287;
+            if (_90)
             {
-                _218 = clamp(_161 * (-1.0), 0.0, 1.0);
+                _287 = clamp(_204 * (-1.0), 0.0, 1.0);
             }
             else
             {
-                _218 = 0.0;
+                _287 = 0.0;
             }
-            bool _224;
-            if (_155 < across)
+            bool _293;
+            if (_198 < across)
             {
-                _224 = _65 < across;
+                _293 = _82 < across;
             }
             else
             {
-                _224 = false;
+                _293 = false;
             }
-            bool _228;
-            if (_224)
+            bool _297;
+            if (_293)
             {
-                _228 = (0.5 * _161) < 0.0;
+                _297 = (0.5 * _204) < 0.0;
             }
             else
             {
-                _228 = false;
+                _297 = false;
             }
-            float _241;
-            if (_228)
+            float _310;
+            if (_297)
             {
-                _241 = (((_178 + ((bigWave.x * _207) * _207)) * _218) * sqrt(9.81000041961669921875 / clamp(_161 * (-0.5), 0.0500000007450580596923828125, mostDepth))) * way.x;
+                _310 = (((_228 + (((bigWave.x * (0.819999992847442626953125 + (0.180000007152557373046875 * cos((0.0900000035762786865234375 * _226) + 1.0)))) * _275) * _275)) * _287) * sqrt(9.81000041961669921875 / clamp(_204 * (-0.5), 0.0500000007450580596923828125, mostDepth))) * way.x;
             }
             else
             {
-                _241 = 0.0;
+                _310 = 0.0;
             }
-            _242 = _241;
+            _311 = _310;
         }
         else
         {
-            _242 = 0.0;
+            _311 = 0.0;
         }
-        float _342;
-        if (_143)
+        float _437;
+        if (_186)
         {
-            int _246 = across - 1;
-            int _249 = clamp(_64, 0, _246);
-            int _254 = _65 + 1;
-            float _261 = bed._m0[uint((clamp(_65, 0, _246) * across) + _249)] + bed._m0[uint((clamp(_254, 0, _246) * across) + _249)];
-            float _276 = dot((vec2(float(_64), float(_65) + 0.5) - vec2(0.5 * float(_246))) * cell, way);
-            float _278;
-            _278 = 0.0;
-            for (int _281 = 0; _281 < 6; )
+            int _315 = across - 1;
+            int _318 = clamp(_81, 0, _315);
+            int _323 = _82 + 1;
+            float _330 = bed._m0[uint((clamp(_82, 0, _315) * across) + _318)] + bed._m0[uint((clamp(_323, 0, _315) * across) + _318)];
+            vec2 _342 = (vec2(float(_81), float(_82) + 0.5) - vec2(0.5 * float(_315))) * cell;
+            float _345 = dot(_342, way);
+            float _352 = dot(_342, vec2(-way.y, way.x));
+            float _354;
+            _354 = 0.0;
+            for (int _357 = 0; _357 < 6; )
             {
-                _278 += (waves[_281].x * cos((waves[_281].y * _276) - waves[_281].z));
-                _281++;
+                _354 += (waves[_357].x * cos((waves[_357].y * (_345 + (_69[_357] * _352))) - waves[_357].z));
+                _357++;
                 continue;
             }
-            float _303 = exp(-abs(bigWave.y * (_276 - bigWave.z)));
-            float _307 = (2.0 * _303) / (1.0 + (_303 * _303));
-            float _318;
-            if (_73)
+            float _397 = exp(-abs(bigWave.y * ((_345 + ((1.5 * sin(0.10999999940395355224609375 * _352)) + (0.60000002384185791015625 * sin((0.2700000107288360595703125 * _352) + 2.0)))) - bigWave.z)));
+            float _401 = (2.0 * _397) / (1.0 + (_397 * _397));
+            float _413;
+            if (_90)
             {
-                _318 = clamp(_261 * (-1.0), 0.0, 1.0);
+                _413 = clamp(_330 * (-1.0), 0.0, 1.0);
             }
             else
             {
-                _318 = 0.0;
+                _413 = 0.0;
             }
-            bool _324;
-            if (_64 < across)
+            bool _419;
+            if (_81 < across)
             {
-                _324 = _254 < across;
+                _419 = _323 < across;
             }
             else
             {
-                _324 = false;
+                _419 = false;
             }
-            bool _328;
-            if (_324)
+            bool _423;
+            if (_419)
             {
-                _328 = (0.5 * _261) < 0.0;
+                _423 = (0.5 * _330) < 0.0;
             }
             else
             {
-                _328 = false;
+                _423 = false;
             }
-            float _341;
-            if (_328)
+            float _436;
+            if (_423)
             {
-                _341 = (((_278 + ((bigWave.x * _307) * _307)) * _318) * sqrt(9.81000041961669921875 / clamp(_261 * (-0.5), 0.0500000007450580596923828125, mostDepth))) * way.y;
+                _436 = (((_354 + (((bigWave.x * (0.819999992847442626953125 + (0.180000007152557373046875 * cos((0.0900000035762786865234375 * _352) + 1.0)))) * _401) * _401)) * _413) * sqrt(9.81000041961669921875 / clamp(_330 * (-0.5), 0.0500000007450580596923828125, mostDepth))) * way.y;
             }
             else
             {
-                _341 = 0.0;
+                _436 = 0.0;
             }
-            _342 = _341;
+            _437 = _436;
         }
         else
         {
-            _342 = 0.0;
+            _437 = 0.0;
         }
-        next._m0[gl_GlobalInvocationID.x] = WaterCell(_142, _242, _342, 0.0);
-        wet._m0[gl_GlobalInvocationID.x] = vec2(float(_80), 0.0);
+        next._m0[gl_GlobalInvocationID.x] = WaterCell(_185, _311, _437, 0.0);
+        wet._m0[gl_GlobalInvocationID.x] = vec2(float(_97), 0.0);
         break;
     } while(false);
 }

@@ -30,6 +30,7 @@ namespace objects
         constexpr float LETS_THROUGH = 0.3f; // Metres between something and the ground until water flows under it freely
         constexpr float COMES_OUT = 0.06f; // Metres above it, once it rests
         constexpr float DEEP_RISES = 4.0f; // Seconds, so that it doesn't throw up all the water over it
+        constexpr float WASHED = 0.03f; // Metres of water over something
         constexpr float STAYS_UNDER = 0.03f; // Metres below the water, for what moves, or that would climb its sides
 
         // How much of the water something so wide holds back as it moves: all of it where it's shallow
@@ -335,6 +336,7 @@ namespace objects
             const bool wasRising = it->isRising();
             const bool wasLow = it->isLow && !isNew;
             it->still = hasMoved && pWater != nullptr ? 0.0f : it->still + seconds;
+            it->isRaised = it->isRaised || wasRising;
             const bool isDue = isNew || (int)(it - mStanding.begin()) % TURNS == mLooks;
             if (isNew || (isDue && !isSame(it->place, pCollider->transform, SHOWS)))
             {
@@ -343,8 +345,9 @@ namespace objects
                 wasLow ? note(before) : void();
                 it->isLow ? note(it->blocks) : void();
             }
-            else if (isDue && wasRising && it->isLow)
+            else if (isDue && it->isRaised && it->isLow)
             {
+                it->isRaised = it->isRising();
                 note(it->blocks);
             }
             pWater != nullptr && wasRising && it->isLow ? rise(*it, *pWater) : void();
@@ -365,6 +368,10 @@ namespace objects
         const float risen = std::clamp((standing.still - RESTS) / standing.rises, 0.0f, 1.0f);
         standing.share = std::max(shallow, risen);
         standing.highest = level + std::lerp(-STAYS_UNDER, COMES_OUT, risen);
+        // Not as high as it is while a wave goes over it, or that would be thrown up
+        const float top = (float)standing.columns.find((cyclone::real)standing.middle.x, (cyclone::real)standing.middle.z).highest - mMiddle.y;
+        const float over = water.readAt({ standing.middle.x - mMiddle.x, standing.middle.z - mMiddle.z }).depth;
+        standing.still = top > standing.highest && over > WASHED ? std::min(standing.still, RESTS + 0.95f * standing.rises) : standing.still;
         CORE_ASSERT(standing.share >= 0.0f && standing.share <= 1.0f);
     }
 

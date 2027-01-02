@@ -734,6 +734,50 @@ namespace
         check(after.y > 0.0f && after.y < before.y, "and there's less of it as time goes on, " + std::to_string(after.y) + " of " + std::to_string(before.y));
     }
 
+    // In metres on one cell
+    double weighWater(engine::WaterSurface& water)
+    {
+        std::vector<engine::WaterSurface::Cell> cells((std::size_t)POOL * POOL);
+        CORE_ASSERT(!cells.empty());
+        check(water.readAll(cells), "all of the water can be read back");
+        double all = 0.0;
+        std::for_each(cells.begin(), cells.end(), [&all](const engine::WaterSurface::Cell& cell) { all += cell.depth; });
+        CORE_ASSERT(std::isfinite(all));
+        return all;
+    }
+
+    // What's left on ground that jumps up has to stay below, or it hangs in front of whoever stands there
+    void checkJumpingGround()
+    {
+        engine::WaterSurface water;
+        const std::vector<float> ground((std::size_t)POOL * POOL, -0.01f);
+        if (!water.start({ .size = 8.0f, .detail = 0.0625f, .isSea = false, .waveHeight = 0.0f, .soaksIn = false }, ground))
+        {
+            check(false, "a shallow pool starts");
+            return;
+        }
+        engine::WaterSurface::Block pillar{};
+        engine::WaterSurface::Block flat{};
+        flat.fill(-0.01f);
+        pillar.fill(-0.01f);
+        std::fill(pillar.begin() + 64, pillar.begin() + 192, 1.7f);
+        const double before = weighWater(water);
+        for (int i = 0; i < 200; i++)
+        {
+            water.setGround({ 2, 2 }, i % 2 == 0 ? pillar : flat);
+            water.update(engine::WaterSurface::STEP);
+        }
+        const double after = weighWater(water);
+        check(std::abs(after - before) < before * 0.0005, "none of a film of water is lost where ground goes up and down 100 times, " + std::to_string(after / before) + " of it is there");
+        water.setGround({ 2, 2 }, pillar);
+        water.update(engine::WaterSurface::STEP);
+        std::vector<engine::WaterSurface::Cell> cells(ground.size());
+        const bool isRead = water.readAll(cells);
+        constexpr int AT = 2 * engine::WaterSurface::BLOCK + 8;
+        check(isRead && cells[(std::size_t)AT * POOL + AT].depth <= 0.0f && cells[(std::size_t)AT * POOL + 8].depth > 0.005f, "a film of water doesn't go up with ground that jumps");
+        CORE_ASSERT(isRead);
+    }
+
     void checkWater()
     {
         const engine::WaterSettings settings = { .size = 8.0f, .detail = 0.0625f, .isSea = true, .way = { 1.0f, 0.0f }, .waveHeight = 0.3f, .wavePeriod = 1.5f, .soaksIn = false };
@@ -772,6 +816,7 @@ namespace
         CORE_ASSERT(model.getFastest() > 0.1f);
         check(isRead && depthOff < 0.002f && speedOff < 0.05f, "water flows the same as on the processor, to " + std::to_string(depthOff) + " m and " + std::to_string(speedOff) + " m/s, at most " + std::to_string(model.getFastest()));
         checkRewoundWater(water);
+        checkJumpingGround();
     }
 }
 

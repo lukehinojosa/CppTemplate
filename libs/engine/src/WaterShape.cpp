@@ -18,7 +18,9 @@ namespace engine
         constexpr float THIN = 0.0005f; // Metres that still count as water
         constexpr float DEEP = 0.03f; // From where on films no longer follow the ground
         constexpr float MOST_FLOW = 4.0f; // Metres a second
+        constexpr float FALLS_OVER = 1.25f; // Metres ahead that a breaking wave does
         constexpr float LIFTS = 0.04f; // Metres over other water where it fades into that
+        constexpr float TUMBLES = 1.0f; // Metres that foam goes down a steep front
         constexpr float FADES = 0.3f; // Of its width from the edges, where it begins to look as deep as the sea past them
         constexpr int FINE = 9; // Rings that begin as close together as cells
         constexpr float GROWS = 1.45f; // Each of those next to the one before
@@ -41,23 +43,32 @@ namespace engine
                      .look = { toByte(1.0f - foam), toByte(flow.x / MOST_FLOW * 0.5f + 0.5f), toByte(flow.y / MOST_FLOW * 0.5f + 0.5f), toByte(seen) }, .drift = drift };
         }
 
-        // How high the open sea is so far along its waves' way, and how steep, where corners are so far apart
-        Vector2 findSea(const WaterSurface& water, float at, float apart)
+        // How high the open sea is, in x, and how steep each way, where corners are so far apart
+        Vector3 findSea(const WaterSurface& water, Vector2 place, float apart)
         {
             const Vector4& big = water.getBigWave();
-            Vector2 sea{};
+            const Vector2 way = water.getSettings().way;
+            const Vector2 sideways = { -way.y, way.x };
+            const float at = dot(place, way);
+            const float aside = dot(place, sideways);
+            float high = 0.0f;
+            Vector2 climbs{};
             CORE_ASSERT(std::isfinite(at) && apart > 0.0f);
-            for (const Vector4& wave : water.getWaves())
+            for (std::size_t i = 0; i < WaterSurface::WAVES; i++)
             {
+                const Vector4& wave = water.getWaves()[i];
+                const float turn = wave.y * (at + WaterSurface::getSlant(i) * aside) - wave.z;
                 const float seen = wave.x * std::clamp(2.0f - apart * wave.y * 0.8f, 0.0f, 1.0f); // Or it would only flicker
-                sea.x += seen > 0.0f ? seen * std::cos(wave.y * at - wave.z) : 0.0f;
-                sea.y -= seen > 0.0f ? seen * wave.y * std::sin(wave.y * at - wave.z) : 0.0f;
+                high += seen > 0.0f ? seen * std::cos(turn) : 0.0f;
+                climbs -= (way + sideways * WaterSurface::getSlant(i)) * (seen > 0.0f ? seen * wave.y * std::sin(turn) : 0.0f);
             }
-            const float steep = big.x > 0.0f ? std::exp(-std::abs(big.y * (at - big.z))) : 0.0f;
+            const Vector2 bent = WaterSurface::bendBigWave(aside);
+            const float past = at + bent.x - big.z;
+            const float steep = big.x > 0.0f ? std::exp(-std::abs(big.y * past)) : 0.0f;
             const float hump = 2.0f * steep / (1.0f + steep * steep);
-            sea.x += big.x * hump * hump;
-            sea.y -= 2.0f * big.x * big.y * hump * hump * (1.0f - steep * steep) / (1.0f + steep * steep) * (at < big.z ? -1.0f : 1.0f);
-            return sea;
+            high += big.x * bent.y * hump * hump;
+            climbs -= way * (2.0f * big.x * bent.y * big.y * hump * hump * (1.0f - steep * steep) / (1.0f + steep * steep) * (past < 0.0f ? -1.0f : 1.0f));
+            return { high, climbs.x, climbs.y };
         }
 
         // From one side to the other, but not up onto what's dry
@@ -71,6 +82,30 @@ namespace engine
         }
     }
 
+    float WaterShape::findFallen(const WaterSurface& water, int x, int z, float high) const
+    {
+        const WaterGrid& grid = *water.getGrid();
+        const float cell = water.getCell();
+        const Vector2 way = water.getSettings().way;
+        const int reach = water.getSettings().isSea ? std::min((int)(FALLS_OVER / cell), 20) : 0;
+        CORE_ASSERT(cell > 0.0f);
+        const Vector2 place = water.findPlace(x, z);
+        const float along = dot(place, way);
+        const float aside = place.y * way.x - place.x * way.y;
+        const float uneven = reach > 0 ? 1.35f + 0.22f * std::sin(aside * 2.1f + along * 0.8f + 2.0f * std::sin(aside * 0.7f)) + 0.13f * std::sin(aside * 5.3f - along * 1.9f) : 1.0f;
+        float fallen = high;
+        for (int i = 1; i <= reach; i++)
+        {
+            const int behindX = std::clamp(x - (int)std::lround(way.x * (float)i), 0, mAcross - 1);
+            const int behindZ = std::clamp(z - (int)std::lround(way.y * (float)i), 0, mAcross - 1);
+            const float depth = grid.getDepth(behindX, behindZ);
+            const float far = (float)i * cell * uneven;
+            fallen = depth > THIN ? std::max(fallen, grid.getGround(behindX, behindZ) + depth - far * (0.6f + 0.45f * far)) : fallen;
+        }
+        CORE_ASSERT(fallen >= high);
+        return fallen;
+    }
+
     Vector2 WaterShape::showCell(const WaterSurface& water, int x, int z) const
     {
         const WaterGrid& grid = *water.getGrid();
@@ -78,7 +113,8 @@ namespace engine
         const float depth = grid.getDepth(x, z);
         if (depth >= 4.0f * DEEP)
         {
-            return { low + depth, depth }; // Nothing around it changes that
+            const float high = findFallen(water, x, z, low + depth); // Nothing else around it changes that
+            return { high, high - low };
         }
         float depths = 0.0f;
         float around = 0.0f;
@@ -100,7 +136,7 @@ namespace engine
             return { wet > 0 ? std::min(low - 0.004f, around / (float)wet) : low - 0.03f, 0.0f };
         }
         const float level = isHole ? around / (float)wet : low + depth;
-        const float high = std::max(std::lerp(low + depths, level, std::clamp(depths / DEEP, 0.0f, 1.0f)), low + THIN);
+        const float high = findFallen(water, x, z, std::max(std::lerp(low + depths, level, std::clamp(depths / DEEP, 0.0f, 1.0f)), low + THIN));
         return { high, high - low };
     }
 
@@ -125,6 +161,24 @@ namespace engine
                  findSlope(z > 0 ? getShown(x, z - 1) : none, here, z + 1 < mAcross ? getShown(x, z + 1) : none, cell) };
     }
 
+    float WaterShape::tumble(const WaterGrid& grid, int x, int z, Vector2 slopes, float cell) const
+    {
+        const float foam = grid.getFoam(x, z);
+        const float steep = std::sqrt(dot(slopes, slopes));
+        const float falls = smoothen(0.35f, 0.9f, steep);
+        CORE_ASSERT(x >= 0 && z >= 0 && x < mAcross && z < mAcross);
+        CORE_ASSERT(cell > 0.0f);
+        float most = foam;
+        for (int i = 1; i <= 6 && falls > 0.0f; i++)
+        {
+            const Vector2 up = slopes * (TUMBLES * (float)i / (6.0f * cell * steep));
+            const int toX = std::clamp(x + (int)std::lround(up.x), 0, mAcross - 1);
+            const int toZ = std::clamp(z + (int)std::lround(up.y), 0, mAcross - 1);
+            most = std::max(most, grid.getFoam(toX, toZ) * falls * (1.0f - 0.06f * (float)i));
+        }
+        return most;
+    }
+
     void WaterShape::makeRow(const WaterSurface& water, float deepest, int z)
     {
         const WaterGrid& grid = *water.getGrid();
@@ -140,10 +194,11 @@ namespace engine
             const Vector2 place = water.findPlace(x, z);
             const Vector4 drift = grid.getDrift(x, z);
             const float depth = std::lerp(here.y, std::max(here.y, deepest), past * past * past);
+            const Vector2 slopes = findSlopes(x, z, cell);
             const float gone = water.findFaded(place);
             const float covered = water.findCovered(place);
             mCorners[(std::size_t)z * (std::size_t)mAcross + (std::size_t)x] =
-                makeCorner({ place.x, here.x + LIFTS * (gone * (1.0f - gone) - covered), place.y }, depth, findSlopes(x, z, cell), grid.getFoam(x, z), grid.getSpeed(x, z) * slows, { drift.x * slows, drift.y * slows, drift.z * slows, drift.w * slows }, (1.0f - gone) * (1.0f - covered));
+                makeCorner({ place.x, here.x + LIFTS * (gone * (1.0f - gone) - covered), place.y }, depth, slopes, tumble(grid, x, z, slopes, cell), grid.getSpeed(x, z) * slows, { drift.x * slows, drift.y * slows, drift.z * slows, drift.w * slows }, (1.0f - gone) * (1.0f - covered));
         }
     }
 
@@ -162,6 +217,15 @@ namespace engine
         default:
             return getShown(inwards, along);
         }
+    }
+
+    float WaterShape::getFoamOnSide(const WaterSurface& water, int side, int along) const
+    {
+        const int last = mAcross - 1;
+        CORE_ASSERT(side >= 0 && side < 4 && along >= 0 && along <= last);
+        const int x = side == 1 ? last : side == 3 ? 0 : along;
+        const int z = side == 0 ? 0 : side == 2 ? last : along;
+        return std::clamp(water.getGrid()->getFoam(x, z), 0.0f, 1.0f);
     }
 
     void WaterShape::readEdge(int side, float evened, std::span<Vector2> along) const
@@ -203,7 +267,6 @@ namespace engine
         const float reach = 0.5f * last * cell;
         const float wide = findWide(ring, cell, reach, furthest);
         const float apart = reach * (findWide(ring + 1, cell, reach, furthest) - wide);
-        const Vector2 way = water.getSettings().way;
         const std::span<Vector2> edge = std::span<Vector2>(mEdges).subspan((std::size_t)(side * RINGS + ring) * (std::size_t)mAcross, (std::size_t)mAcross);
         readEdge(side, ring == 0 ? 0.0f : 1.5f * apart / cell, edge);
         const bool isAlongX = side % 2 == 0;
@@ -217,8 +280,7 @@ namespace engine
             const float along = ((float)own / last * 2.0f - 1.0f) * reach * wide;
             const Vector2 inside = isAlongX ? water.findPlace(own, side == 0 ? 0 : mAcross - 1) : water.findPlace(side == 3 ? 0 : mAcross - 1, own);
             const Vector2 place = ring == 0 ? inside : isAlongX ? Vector2{ along, outwards * reach * wide } : Vector2{ outwards * reach * wide, along };
-            const float at = dot(place, way);
-            const Vector2 sea = findSea(water, at, apart);
+            const Vector3 sea = findSea(water, place, apart);
             const float to = std::clamp(along / cell + 0.5f * last, 0.0f, last);
             const int low = std::min((int)to, mAcross - 2);
             const float share = to - (float)low;
@@ -234,7 +296,7 @@ namespace engine
             const float height = ring == 0 ? getOnSide(side, own, 0).x : std::lerp(near.x, sea.x, open) - water.findUnder(place, apart);
             const Vector2 slopes = isAlongX ? Vector2{ slope, slopeOut } : Vector2{ slopeOut, slope };
             mFarCorners[(std::size_t)(side * RINGS + ring) * (std::size_t)mAcross + (std::size_t)i] =
-                makeCorner({ place.x, height, place.y }, std::lerp(looksDeep, deepest, std::clamp((wide - 1.0f) / 0.2f, 0.0f, 1.0f)), slopes * (1.0f - open) + way * (sea.y * open), 0.0f, {}, {});
+                makeCorner({ place.x, height, place.y }, std::lerp(looksDeep, deepest, std::clamp((wide - 1.0f) / 0.2f, 0.0f, 1.0f)), slopes * (1.0f - open) + Vector2{ sea.y, sea.z } * open, isMet ? std::lerp(getFoamOnSide(water, side, low), getFoamOnSide(water, side, low + 1), share) * (1.0f - open) : 0.0f, {}, {});
         }
     }
 

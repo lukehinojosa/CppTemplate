@@ -1,4 +1,4 @@
-// Made from water_light.comp.hlsl by tools/build_shaders.py; edit that file instead. 7163c0ca70d82c24
+// Made from water_light.comp.hlsl by tools/build_shaders.py; edit that file instead. ad68b1632bbe4380
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 uniform int across;

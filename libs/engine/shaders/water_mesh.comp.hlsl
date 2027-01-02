@@ -17,6 +17,7 @@ StructuredBuffer<int> squareTurns : register(t3, space0); // Which those are
 RWStructuredBuffer<WaterCorner> corners : register(u0, space1);
 
 static const float LIFTS = 0.04; // Metres over other water where it fades into that, so that neither shows through the other
+static const float TUMBLES = 1.0; // Metres
 static const float FADES = 0.3; // Of its width from the edges, where it begins to look as deep as the sea past them
 
 // Dry past the edges, so that slopes there are only from what's inside
@@ -37,6 +38,19 @@ float findSlope(float2 before, float2 here, float2 after, int apart)
 float2 findSlopes(int x, int z, float2 here, int apart)
 {
     return float2(findSlope(readShown(x - apart, z), here, readShown(x + apart, z), apart), findSlope(readShown(x, z - apart), here, readShown(x, z + apart), apart));
+}
+
+// Foam tumbles down the front of a breaking wave, so there it's as much as further up
+float tumble(int x, int z, float foam, float2 slopes)
+{
+    const float steep = length(slopes);
+    const float falls = smoothstep(0.35, 0.9, steep);
+    for (int i = 1; i <= 6 && falls > 0.0; i++)
+    {
+        const int2 at = clamp(int2(x, z) + (int2)round(slopes / steep * (TUMBLES * i / (6.0 * cell))), 0, across - 1);
+        foam = max(foam, shown[at.y * across + at.x].z * falls * (1.0 - 0.06 * i));
+    }
+    return foam;
 }
 
 [numthreads(64, 1, 1)]
@@ -61,5 +75,5 @@ void main(uint3 id : SV_DispatchThreadID)
     const WaterCell moving = cells[z * across + x];
     const float slows = 1.0 - past; // Out there none is known
     const float gone = findFaded(place);
-    corners[square * row * row + inside] = makeCorner(float3(place.x, here.x + LIFTS * gone * (1.0 - gone), place.y), lerp(here.y, max(here.y, deepest), past * past * past), slopes, here.z, float2(moving.u, moving.w) * slows, drift[z * across + x] * slows, 1.0 - gone);
+    corners[square * row * row + inside] = makeCorner(float3(place.x, here.x + LIFTS * gone * (1.0 - gone), place.y), lerp(here.y, max(here.y, deepest), past * past * past), slopes, tumble(x, z, here.z, slopes), float2(moving.u, moving.w) * slows, drift[z * across + x] * slows, 1.0 - gone);
 }

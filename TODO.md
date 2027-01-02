@@ -44,7 +44,9 @@ In batches of what shares the same work underneath, in the order suggested. Batc
 - [ ] Wind doesn't push things that float
 - [ ] Running out of breath under water: a game can do it with `WentUnder` and `CameUp`, but there's nothing ready-made
 - [ ] Glass, smoke and other see-through things under water aren't hazed by it, as they're drawn after the haze
-- [ ] At low quality the lens is either above water or under it, with no line across it
+- [ ] At low quality the lens is either above water or under it, with no line across it. Waves that wash over it can show dark patches for a frame or two there.
+- [ ] The sea takes the graphics card about 1 ms more a frame at 1920x1080 on the laptop since its waves bend and break in slopes. It isn't the shader of its surface, so look at how much of it is foam and is drawn twice.
+- [ ] High waves break and fall forwards in foam, but don't curl over with air under them, as each place has one height of water. What floats in front of one goes by the water itself, not by the foam that lies on it.
 - [ ] Diving has not been tried in a headset, with a gamepad or on a touch screen
 - [ ] Things that are empty inside, such as a boat, float by their outside only: water can't get in and fill them
 - [ ] A dozen boulders in one heap in the sand take about 3 ms a step until they rest, and up to 11 ms as they land

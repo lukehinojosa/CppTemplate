@@ -169,16 +169,32 @@ namespace objects
     void Camera::onStart()
     {
         mIsUnder = false;
+        mUnderFor = 0.0f;
         mSinceWater = -1.0f;
+        mWaterShows = 0.0f;
         CORE_ASSERT(!isWet());
     }
 
     void Camera::onUpdate(float dt)
     {
+        constexpr float WASHES_AFTER = 0.3f; // Seconds under water until other drops are left
+        constexpr float RUNS_DOWN = 0.3f; // Seconds until all of it shows, or none
+        constexpr float RUNS_OFF = 0.12f;
         const bool isUnder = !isFlat && Water::findOver(getWorld(), getObject().getWorldPosition()) != nullptr;
         CORE_ASSERT(dt >= 0.0f);
-        mSinceWater = mSinceWater >= 0.0f && mSinceWater < engine::ScreenEffects::WATER_DRIES ? mSinceWater + dt : -1.0f;
-        mSinceWater = mIsUnder && !isUnder ? 0.0f : mSinceWater;
+        if (isUnder)
+        {
+            mUnderFor += dt;
+        }
+        else
+        {
+            // Small waves that only just reach it wash nothing off
+            const bool isNew = mIsUnder && (mUnderFor >= WASHES_AFTER || mSinceWater < 0.0f);
+            mSinceWater = mSinceWater >= 0.0f && mSinceWater < engine::ScreenEffects::WATER_DRIES ? mSinceWater + dt : -1.0f;
+            mSinceWater = isNew ? 0.0f : mSinceWater;
+            mUnderFor = 0.0f;
+        }
+        mWaterShows = std::clamp(mWaterShows + (isUnder ? -dt / RUNS_OFF : dt / RUNS_DOWN), 0.0f, 1.0f);
         mIsUnder = isUnder;
         CORE_ASSERT(std::isfinite(mSinceWater));
     }
@@ -186,7 +202,7 @@ namespace objects
     bool Camera::isWet() const
     {
         CORE_ASSERT(std::isfinite(mSinceWater));
-        return hasWaterOnLens && !isFlat && !mIsUnder && mSinceWater >= 0.0f && mSinceWater < engine::ScreenEffects::WATER_DRIES;
+        return hasWaterOnLens && !isFlat && mWaterShows > 0.0f && mSinceWater >= 0.0f && mSinceWater < engine::ScreenEffects::WATER_DRIES;
     }
 
     bool Camera::needsDistances() const
@@ -266,6 +282,7 @@ namespace objects
         look.colorSteps = hasFewColors ? colorSteps : 0;
         look.pDistances = pDistances;
         look.sinceWater = isWet() ? mSinceWater : -1.0f;
+        look.waterShows = mWaterShows;
         for (const std::unique_ptr<Component>& pEach : object.getComponents())
         {
             CameraShader* pShader = pEach->isInUse() ? pEach->as<CameraShader>() : nullptr;

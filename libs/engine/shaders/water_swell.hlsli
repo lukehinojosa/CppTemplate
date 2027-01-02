@@ -10,18 +10,29 @@ struct WaterCell
 static const float GRAVITY = 9.81;
 static const float MOST_FOAM = 1.15;
 
+// How far aside each of the sea's waves goes, so that no crest is straight or endless. WaterSurface.cpp has the same.
+static const float SLANTS[6] = { 0.06, -0.35, 0.5, -0.8, 0.3, 0.9 };
+
+// How far back a big wave is at so many metres aside, and how high next to its highest
+float2 bendBigWave(float aside)
+{
+    return float2(1.5 * sin(0.11 * aside) + 0.6 * sin(0.27 * aside + 2.0), 0.82 + 0.18 * cos(0.09 * aside + 1.0));
+}
+
 // How high the sea's waves are above its level, in metres from the grid's middle
 float findSwell(float2 place)
 {
     const float along = dot(place, way);
+    const float aside = dot(place, float2(-way.y, way.x));
     float sum = 0.0;
     for (int i = 0; i < 6; i++)
     {
-        sum += waves[i].x * cos(waves[i].y * along - waves[i].z);
+        sum += waves[i].x * cos(waves[i].y * (along + SLANTS[i] * aside) - waves[i].z);
     }
-    const float steep = exp(-abs(bigWave.y * (along - bigWave.z)));
+    const float2 bent = bendBigWave(aside);
+    const float steep = exp(-abs(bigWave.y * (along + bent.x - bigWave.z)));
     const float hump = 2.0 * steep / (1.0 + steep * steep);
-    return sum + bigWave.x * hump * hump;
+    return sum + bigWave.x * bent.y * hump * hump;
 }
 
 float2 findPlace(float x, float z)

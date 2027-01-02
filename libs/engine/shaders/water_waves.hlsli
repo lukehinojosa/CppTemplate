@@ -7,6 +7,7 @@ struct Input
     float4 look : TEXCOORD2; // How little foam there is, then which way it flows, and how much of it is seen
     float4 drift : TEXCOORD3; // How far its water has come, since two moments
     float4 clipPosition : SV_Position;
+    bool isFront : SV_IsFrontFace;
 };
 
 static const float SMOOTHEST = 0.0025; // Even where there are no waves
@@ -36,11 +37,9 @@ float4 readRipples(float2 place, float4 drift)
     return readRipplesAt(first) * ((1.0 - share) * (0.2 + 0.8 * findCalm(place, first))) + readRipplesAt(second) * (share * (0.2 + 0.8 * findCalm(place, second)));
 }
 
-// Whether it's water_below.frag.hlsl that draws it, which it does for all that is seen from under water
-bool isFromBelow(float3 position, float3 given, float3 toEye, float away)
+// Whether it's water_below.frag.hlsl that draws it, which it does wherever the surface is seen from under water. The side of the
+// triangle says so, as the smoothed slopes of a steep wave don't know which one that is.
+bool isFromBelow(Input input)
 {
-    // Half in, some pixels look out under the surface and others over it
-    const float3 start = (position - viewPos) * (insideNearest / max(mul(float4(position, 1.0), toClip).w, insideNearest));
-    const bool isAllBelow = viewPos.y + start.y < insideLevel.x + clamp(dot(start.xz, insideLevel.yz), -0.3, 0.3) && away > 0.5;
-    return insideNearest > 0.0 && (isAllBelow || (dot(given, toEye) < 0.0 && viewPos.y < position.y));
+    return insideNearest > 0.0 && !input.isFront;
 }

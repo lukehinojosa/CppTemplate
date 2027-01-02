@@ -90,7 +90,8 @@ namespace engine
         void fitPlain(int across);
         // Corners in a buffer from some place on, with triangles over them
         static unsigned int connect(unsigned int buffer, std::size_t first, unsigned int indices);
-        static unsigned int makeIndices(int across, int down);
+        // Every triangle has its front on top, also where rows go outwards rather than down
+        static unsigned int makeIndices(int across, int down, bool isOutwards);
         void begin(const View& view, const Look& look, const Lighting& lighting, const WaterSheet* pUnder);
         // What it's drawn with, one after another
         enum class Side
@@ -127,6 +128,8 @@ namespace engine
         WaterInside mInside;
         Vector2 mSmallWay{ 1.0f, 0.0f }; // That most of the small waves go
         float mSeconds = 0.0f; // For those
+        float mReach = 0.0f;
+        Vector2 mFoamLeans{}; // Metres from the middle that a sea flows, or 0 for other water
         float mTurn = 0.0f; // How often what drifts along on it has started over
         unsigned int mDistances = 0;
         bool mIsFull = false; // As it was last drawn

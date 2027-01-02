@@ -223,6 +223,37 @@ TEST_CASE("water runs down the lens for a while after the camera comes out of it
     CHECK(core::getNumFailedAsserts() == 0);
 }
 
+TEST_CASE("water on the lens comes and goes bit by bit, however often small waves reach it")
+{
+    core::resetFailedAsserts();
+    objects::World world;
+    world.add("Pool").add<objects::Water>().isSea = false;
+    Camera& camera = world.add("Camera").add<Camera>();
+    const auto move = [&world, &camera](float height, int steps)
+    {
+        camera.getObject().setPosition({ 0.0f, height, 0.0f });
+        float most = 0.0f;
+        for (int i = 0; i < steps; i++)
+        {
+            const float before = camera.makeLook(nullptr).waterShows;
+            world.update(0.02f, 1.0f);
+            most = std::max(most, std::abs(camera.makeLook(nullptr).waterShows - before));
+        }
+        return most;
+    };
+    move(-0.3f, 1);
+    world.start();
+    move(-0.3f, 30);
+    CHECK(move(1.0f, 30) < 0.2f);
+    const engine::ScreenLook wet = camera.makeLook(nullptr);
+    CHECK(wet.waterShows == doctest::Approx(1.0f));
+    CHECK(wet.sinceWater > 0.5f);
+    CHECK(move(-0.3f, 2) < 0.2f);
+    CHECK(move(1.0f, 2) < 0.2f);
+    CHECK(camera.makeLook(nullptr).sinceWater > wet.sinceWater - 0.001f); // Its drops stay where they were
+    CHECK(core::getNumFailedAsserts() == 0);
+}
+
 TEST_CASE("a camera keeps something sharp wherever it goes")
 {
     core::resetFailedAsserts();

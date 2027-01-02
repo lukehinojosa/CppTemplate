@@ -105,7 +105,9 @@ namespace objects
         [[nodiscard]] bool isWet() const;
 
         bool mIsUnder = false; // Water
+        float mUnderFor = 0.0f; // Seconds
         float mSinceWater = -1.0f; // Seconds since it came out, or below 0 for never
+        float mWaterShows = 0.0f; // On the lens, from 0 to 1
         engine::Texture mTable;
         std::string mTableFile; // What that's from
         engine::WatchedFiles mTableWatched;

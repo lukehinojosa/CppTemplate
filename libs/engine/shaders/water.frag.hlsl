@@ -15,6 +15,7 @@ cbuffer Uniforms : register(b0, space3)
     float eyeUnder; // Whether everything is seen from inside the water
 #include "fog_values.hlsli"
 #include "whitecap_values.hlsli"
+    float2 foamLeans; // Which way waves go, as their foam runs down their fronts, or none
     float4 smallWaves; // Which way most of them go, how steep they are, and the time in seconds
 };
 #include "colors.hlsli"
@@ -104,7 +105,7 @@ float4 main(Input input) : SV_Target0
     Foam foam = (Foam)0;
     if (amount > 0.0 || caps.y > 0.0)
     {
-        foam = findFoam(texture0, texture0Sampler, input.place.xz, input.drift, waterTurn, amount);
+        foam = findFoam(texture0, texture0Sampler, input.place.xz - foamLeans * input.place.y, input.drift, waterTurn, amount);
         foam.cover = lerp(foam.cover, 1.0, caps.y);
     }
     const float3 foamLight = (skyAbove * 0.8 + sunColor * saturate(sunDirection.y * 0.8 + 0.2)) * lerp(0.42, 0.72, foam.thick);

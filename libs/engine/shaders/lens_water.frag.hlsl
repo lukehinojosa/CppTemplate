@@ -4,6 +4,7 @@ cbuffer Uniforms : register(b0, space3)
 #include "camera_values.hlsli"
     float sinceWater; // Seconds
     float seed;
+    float shows; // How much of it does, from 0 to 1
 };
 #include "camera.hlsli"
 
@@ -47,7 +48,7 @@ float3 findDrops(float2 at, float cells, float among)
         const float3 more = scatterAll(cell * 1.7 + seed * 2.0 + among * 11.0 + 5.0);
         // They come as the film goes, some run down a little, and small ones dry first
         const float lasts = lerp(2.5, DRIES, given.z);
-        const float grown = smoothstep(0.35, 1.0, sinceWater) * (1.0 - smoothstep(lasts - 1.2, lasts, sinceWater));
+        const float grown = smoothstep(0.35, 1.0, sinceWater) * (1.0 - smoothstep(lasts - 1.2, lasts, sinceWater)) * shows;
         const float ran = more.y > 0.6 ? 0.5 * smoothstep(0.6, 3.5, sinceWater * lerp(0.6, 1.3, more.x)) : 0.0;
         const float size = lerp(0.10, 0.27, given.z * given.z) * sqrt(max(grown, 0.0));
         const float2 off = here - cell - lerp(0.3, 0.7, given.xy) - float2(0.0, 0.2 - ran);
@@ -64,7 +65,7 @@ float3 change(float2 place)
 {
     const float2 wide = float2(size.x / size.y, 1.0);
     const float2 at = place * wide;
-    const float filmed = pow(saturate(1.0 - sinceWater / FILM_ENDS), 1.3);
+    const float filmed = pow(saturate(1.0 - sinceWater / FILM_ENDS), 1.3) * shows;
     const float thick = findFilm(at);
     const float2 leans = float2(findFilm(at + float2(0.004, 0.0)) - thick, findFilm(at + float2(0.0, 0.004)) - thick) / 0.004;
     const float2 bent = leans * (-0.006 * filmed);

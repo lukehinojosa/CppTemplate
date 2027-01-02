@@ -87,6 +87,52 @@ TEST_CASE("water on the processor flows as the shaders do")
     MESSAGE("off by ", off);
 }
 
+TEST_CASE("the sea's crests are neither straight nor equally high all along, and no higher than it's deep enough for")
+{
+    const WaterSettings settings = { .size = 48.0f, .way = { 1.0f, 0.0f }, .waveHeight = 3.0f, .fineness = WaterDetail::PLAIN };
+    WaterSurface water;
+    REQUIRE(water.start(settings, makeShore(settings, 0.08f)));
+    float highest = -10.0f;
+    float lowest = 10.0f;
+    float most = 0.0f;
+    for (int i = -60; i <= 60; i++)
+    {
+        const float high = water.findSwell({ -20.0f, (float)i * 0.5f });
+        highest = std::max(highest, high);
+        lowest = std::min(lowest, high);
+    }
+    std::for_each(water.getWaves().begin(), water.getWaves().end(), [&most](const Vector4& wave) { most += wave.x; });
+    CHECK(highest - lowest > 0.2f);
+    CHECK(most > 0.3f);
+    CHECK(most < 0.5f * 0.08f * 24.0f + 0.1f);
+}
+
+TEST_CASE("high waves break without going jagged along their crests")
+{
+    const WaterSettings settings = { .size = 48.0f, .way = { 1.0f, 0.0f }, .waveHeight = 1.5f, .fineness = WaterDetail::PLAIN };
+    WaterSurface water;
+    REQUIRE(water.start(settings, makeShore(settings, 0.12f)));
+    const int across = water.getAcross();
+    const std::vector<float> ground = makeShore(settings, 0.12f);
+    std::vector<WaterSurface::Cell> cells(ground.size());
+    float jagged = 0.0f;
+    for (int i = 0; i < 20; i++)
+    {
+        run(water, 0.5f);
+        REQUIRE(water.readAll(cells));
+        for (int z = 2; z < across - 2; z++)
+        {
+            for (int x = 2; x < across / 2; x++)
+            {
+                const auto read = [&cells, &ground, across, x, z](int off) { return ground[(std::size_t)((z + off) * across + x)] + cells[(std::size_t)((z + off) * across + x)].depth; };
+                jagged = std::max(jagged, std::min(std::abs(read(0) - read(-1)), std::abs(read(1) - read(0))) * ((read(0) - read(-1)) * (read(1) - read(0)) < 0.0f ? 1.0f : 0.0f));
+            }
+        }
+    }
+    MESSAGE("at most ", jagged, " m from one cell to the next and back");
+    CHECK(jagged < 0.1f);
+}
+
 TEST_CASE("coarse waves run up a beach and back, foam, and leave it wet")
 {
     const WaterSettings settings = { .size = 48.0f, .way = { 1.0f, 0.0f }, .fineness = WaterDetail::PLAIN };
@@ -315,11 +361,17 @@ TEST_CASE("a slow spring raises all of a sleeping pond, not only what's around i
     water.setSprings({ { .place = { -12.0f, -12.0f }, .radius = 1.0f, .flow = 0.05f } });
     run(water, 80.0f);
     CHECK(weigh(water) == doctest::Approx(32.0 * 32.0 * 0.4 + 0.05 * 80.0).epsilon(0.0002));
-    const float near = water.readAt({ -8.0f, -8.0f }).depth;
-    const float away = water.readAt({ 14.0f, 14.0f }).depth;
-    CHECK(near > 0.402f);
-    CHECK(std::abs(near - away) < 0.004f);
-    MESSAGE("off by ", near - away, ", awake ", water.findAwake());
+    CHECK(water.readAt({ -8.0f, -8.0f }).depth > 0.402f);
+    // It goes up and down by a few millimetres, so not just at one moment
+    constexpr int MOMENTS = 10;
+    float off = 0.0f;
+    for (int i = 0; i < MOMENTS; i++)
+    {
+        run(water, 2.0f);
+        off += (water.readAt({ -8.0f, -8.0f }).depth - water.readAt({ 14.0f, 14.0f }).depth) / (float)MOMENTS;
+    }
+    CHECK(std::abs(off) < 0.006f);
+    MESSAGE("off by ", off, ", awake ", water.findAwake());
 }
 
 TEST_CASE("puddles that soak away stay awake until they have, and other settings wake a pond")
@@ -341,6 +393,51 @@ TEST_CASE("puddles that soak away stay awake until they have, and other settings
     water.suit(settings);
     run(water, 20.0f);
     CHECK(water.readAt({}).depth <= 0.0015f);
+}
+
+TEST_CASE("no water is lost where someone stops again and again, however thin it is")
+{
+    for (const float deep : { 0.01f, 0.04f })
+    {
+        WaterSurface water;
+        startBasin(water, deep);
+        run(water, 0.5f);
+        const double before = weigh(water);
+        WaterSurface::Block flat{};
+        flat.fill(-deep);
+        WaterSurface::Block legs = flat;
+        for (const int cell : { 119, 120, 135, 136 })
+        {
+            legs[(std::size_t)cell] = 1.7f;
+        }
+        for (int i = 0; i < 300; i++)
+        {
+            water.setGround({ 2, 2 }, i % 2 == 0 ? legs : flat);
+            run(water, 0.2f);
+        }
+        CHECK(weigh(water) == doctest::Approx(before).epsilon(0.0005));
+        MESSAGE("of ", before * 1000.0, " litres, ", (before - weigh(water)) * 1000.0, " are gone");
+    }
+}
+
+TEST_CASE("a film of water doesn't go up with ground that jumps, but deeper water does")
+{
+    for (const float deep : { 0.01f, 0.2f })
+    {
+        WaterSurface water;
+        startBasin(water, deep);
+        run(water, 0.5f);
+        WaterSurface::Block pillar{};
+        pillar.fill(-deep);
+        std::fill(pillar.begin() + 64, pillar.begin() + 192, 1.7f);
+        water.setGround({ 2, 2 }, pillar);
+        run(water, 0.1f);
+        const float cell = water.getCell();
+        const Vector2 corner = water.findPlace(2 * WaterSurface::BLOCK, 2 * WaterSurface::BLOCK);
+        const float over = water.readAt({ corner.x + 8.0f * cell, corner.y + 8.0f * cell }).depth;
+        CHECK((over > 0.1f) == (deep > 0.1f));
+        CHECK((over <= 0.0f) == (deep < 0.1f));
+    }
 }
 
 TEST_CASE("a sleeping pond wakes where the ground under it goes, and when it's put back")

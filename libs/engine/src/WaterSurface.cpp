@@ -5,6 +5,7 @@
 #include "shaders/water_drift.comp.h"
 #include "shaders/water_fill.comp.h"
 #include "shaders/water_push.comp.h"
+#include "shaders/water_aside.comp.h"
 #include "shaders/water_rest.comp.h"
 #include "shaders/water_start.comp.h"
 #include "shaders/water_stir.comp.h"
@@ -42,6 +43,8 @@ namespace engine
         constexpr std::uint32_t BYTE = 0xffu;
         // How high each of the sea's waves is next to the setting, how long it takes next to that, and where it starts
         constexpr std::array<Vector3, WaterSurface::WAVES> SWELL = { { { 0.33f, 1.0f, 0.0f }, { 0.2f, 0.843f, 2.4f }, { 0.133f, 0.714f, 4.8f }, { 0.08f, 0.6f, 0.9f }, { 0.167f, 1.186f, 3.3f }, { 0.053f, 0.5f, 5.7f } } };
+        constexpr float MOST_SWELL = 0.45f; // Of how deep the sea is
+        constexpr float MOST_BIG_WAVE = 0.78f;
         constexpr float BIG_WAVE_SHORTNESS = 1.6f; // Of its rise, a second
         constexpr float BIG_WAVE_FROM = 0.02f; // How far out it begins, in lengths of its rise
         constexpr float BIG_WAVE_RISES = 5.0f; // Until it's as high as it gets
@@ -141,8 +144,9 @@ namespace engine
             mFollow = ComputeShader(shaders::WATER_DRIFT_COMP);
             mStir = ComputeShader(shaders::WATER_STIR_COMP);
             mRest = ComputeShader(shaders::WATER_REST_COMP);
+            mAside = ComputeShader(shaders::WATER_ASIDE_COMP);
         }
-        const std::array<const ComputeShader*, 9> all = { &mCarry, &mFill, &mPush, &mPlace, &mStart, &mSoak, &mFollow, &mStir, &mRest };
+        const std::array<const ComputeShader*, 10> all = { &mCarry, &mFill, &mPush, &mPlace, &mStart, &mSoak, &mFollow, &mStir, &mRest, &mAside };
         return std::all_of(all.begin(), all.end(), [](const ComputeShader* pShader) { return pShader->isLoaded(); });
     }
 
@@ -159,12 +163,13 @@ namespace engine
             mTold = ComputeBuffer(cells, IN_TOLD * sizeof(std::uint32_t));
             mSquares = ComputeBuffer(MOST_BLOCKS * (std::size_t)BLOCK * BLOCK * 2, sizeof(float));
             mCorners = ComputeBuffer(MOST_BLOCKS, sizeof(int));
+            mTallies = ComputeBuffer(MOST_BLOCKS * 3, sizeof(std::uint32_t));
             mStirring = ComputeBuffer(MOST_STIRS, sizeof(Stir));
             mTurns = ComputeBuffer(cells / IN_BLOCK * 2, sizeof(int));
             mAllTurns = ComputeBuffer(cells / IN_BLOCK * 2, sizeof(int));
             mResting = ComputeBuffer(cells / IN_BLOCK, sizeof(int));
         }
-        const std::array<const ComputeBuffer*, 14> all = { mCells.data(), &mCells[1], mDrift.data(), &mDrift[1], &mBed, &mSoil, &mWet, &mTold, &mSquares, &mCorners, &mStirring, &mTurns, &mAllTurns, &mResting };
+        const std::array<const ComputeBuffer*, 15> all = { mCells.data(), &mCells[1], mDrift.data(), &mDrift[1], &mBed, &mSoil, &mWet, &mTold, &mSquares, &mCorners, &mTallies, &mStirring, &mTurns, &mAllTurns, &mResting };
         return std::all_of(all.begin(), all.end(), [](const ComputeBuffer* pBuffer) { return pBuffer->isLoaded(); });
     }
 
@@ -283,6 +288,13 @@ namespace engine
         return std::clamp(sum / (float)mAcross, 0.3f, getMostDepth());
     }
 
+    float WaterSurface::limitHeight(float height, float most) const
+    {
+        const float highest = most * mSeaDepth;
+        CORE_ASSERT(height >= 0.0f && highest > 0.0f);
+        return highest * std::tanh(height / highest);
+    }
+
     void WaterSurface::arrangeWaves()
     {
         const float speed = std::sqrt(GRAVITY * std::min(mSeaDepth, getMostDepth()));
@@ -290,7 +302,7 @@ namespace engine
         for (std::size_t i = 0; i < WAVES; i++)
         {
             const float turning = 2.0f * std::numbers::pi_v<float> / (period * SWELL[i].y);
-            const float height = mSettings.isSea ? mSettings.waveHeight * SWELL[i].x : 0.0f;
+            const float height = mSettings.isSea ? limitHeight(mSettings.waveHeight, MOST_SWELL) * SWELL[i].x : 0.0f;
             const float now = mWaves[i].y > 0.0f ? mWaves[i].z : SWELL[i].z;
             mWaves[i] = { height, turning / speed, now, turning };
         }
@@ -340,9 +352,37 @@ namespace engine
         mPlace.run((int)squares.size());
     }
 
+    void WaterSurface::moveAside(std::span<const float> heights)
+    {
+        if (mNewCorners.empty())
+        {
+            return;
+        }
+        CORE_ASSERT(mNewCorners.size() <= MOST_BLOCKS);
+        CORE_ASSERT(heights.size() == mNewCorners.size() * IN_BLOCK);
+        const std::vector<std::uint32_t> none(mNewCorners.size() * 3, 0);
+        mTallies.set(std::span<const std::uint32_t>(none));
+        mSquares.set(heights);
+        mCorners.set(std::span<const int>(mNewCorners));
+        mAside.set("across", mAcross);
+        mAside.set("count", (int)mNewCorners.size());
+        mAside.set("squares", mSquares);
+        mAside.set("corners", mCorners);
+        mAside.set("bed", mBed);
+        mAside.set("cells", mCells[mNow]);
+        mAside.set("tallies", mTallies);
+        for (const int isMoving : { 0, 1 })
+        {
+            mAside.set("isMoving", isMoving);
+            mAside.run((int)heights.size());
+        }
+    }
+
     void WaterSurface::sendGround()
     {
-        place(mBed, flatten(mNewBlocks), mNewCorners, 1);
+        const std::span<const float> heights = flatten(mNewBlocks);
+        moveAside(heights);
+        place(mBed, heights, mNewCorners, 1);
         place(mSoil, flatten(mNewSoil), mNewSoilCorners, 2);
         mNewBlocks.clear();
         mNewCorners.clear();
@@ -531,22 +571,45 @@ namespace engine
         const float reach = 0.5f * mSettings.size * (std::abs(mSettings.way.x) + std::abs(mSettings.way.y));
         const float shortness = BIG_WAVE_SHORTNESS / speed;
         CORE_ASSERT(shortness > 0.0f);
-        mBigWave = { 0.0f, shortness, -reach - BIG_WAVE_FROM / shortness, height };
+        mBigWave = { 0.0f, shortness, -reach - BIG_WAVE_FROM / shortness, limitHeight(height, MOST_BIG_WAVE) };
     }
 
     float WaterSurface::findSwell(Vector2 place) const
     {
         CORE_ASSERT(std::isfinite(place.x + place.y));
-        return findSwell(mWaves, mBigWave, dot(place, mSettings.way));
+        return findSwell(mWaves, mBigWave, mSettings.way, place);
     }
 
-    float WaterSurface::findSwell(std::span<const Vector4> waves, const Vector4& bigWave, float along)
+    float WaterSurface::getSlant(std::size_t wave)
     {
-        CORE_ASSERT(std::isfinite(along));
-        const float sum = std::accumulate(waves.begin(), waves.end(), 0.0f, [along](float all, const Vector4& wave) { return all + wave.x * std::cos(wave.y * along - wave.z); });
-        const float steep = bigWave.x > 0.0f ? std::exp(-std::abs(bigWave.y * (along - bigWave.z))) : 0.0f;
+        constexpr std::array<float, WAVES> SLANTS = { 0.06f, -0.35f, 0.5f, -0.8f, 0.3f, 0.9f };
+        return CORE_ASSERT(wave < WAVES) ? SLANTS[wave] : 0.0f;
+    }
+
+    Vector2 WaterSurface::bendBigWave(float aside)
+    {
+        CORE_ASSERT(std::isfinite(aside));
+        return { 1.5f * std::sin(0.11f * aside) + 0.6f * std::sin(0.27f * aside + 2.0f), 0.82f + 0.18f * std::cos(0.09f * aside + 1.0f) };
+    }
+
+    float WaterSurface::findSwell(std::span<const Vector4, WAVES> waves, const Vector4& bigWave, Vector2 way, Vector2 place)
+    {
+        const float along = dot(place, way);
+        const float aside = place.y * way.x - place.x * way.y;
+        CORE_ASSERT(std::isfinite(along + aside));
+        float sum = 0.0f;
+        for (std::size_t i = 0; i < WAVES; i++)
+        {
+            sum += waves[i].x * std::cos(waves[i].y * (along + getSlant(i) * aside) - waves[i].z);
+        }
+        if (bigWave.x <= 0.0f)
+        {
+            return sum;
+        }
+        const Vector2 bent = bendBigWave(aside);
+        const float steep = std::exp(-std::abs(bigWave.y * (along + bent.x - bigWave.z)));
         const float hump = 2.0f * steep / (1.0f + steep * steep);
-        return sum + bigWave.x * hump * hump;
+        return sum + bigWave.x * bent.y * hump * hump;
     }
 
     void WaterSurface::moveWaves(float seconds)

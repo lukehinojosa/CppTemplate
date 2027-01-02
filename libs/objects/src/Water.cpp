@@ -78,7 +78,7 @@ namespace objects
         values("flow", flow, { .help = "How much comes down a river, which is Water on the same object as a Path: 0.1 is a brook, 1 a stream and 10 a small river", .unit = "m3/s", .least = 0.0, .most = 200.0, .isUsed = isRiver });
         values("detail", detail, { .help = "How far apart the places it's worked out at are. There are 1024 each way at most, so it's coarser where it's wide.", .unit = "m", .least = 0.03, .most = 1.0 });
         values("sea", isSea, { .help = "Waves come in and leave by its sides, the way its object faces. Off, those are walls, for ponds and pools.", .isUsed = !isRiver });
-        values("waveHeight", waveHeight, { .help = "How high its waves are, from the still water", .unit = "m", .least = 0.0, .most = 3.0, .isUsed = isSea });
+        values("waveHeight", waveHeight, { .help = "How high its waves are, from the still water. They get no higher than about half of how deep the sea is where they come in", .unit = "m", .least = 0.0, .most = 3.0, .isUsed = isSea });
         values("wavePeriod", wavePeriod, { .help = "How long it is between them", .unit = "s", .least = 1.0, .most = 30.0, .isUsed = isSea });
         values("bigWaveHeight", bigWaveHeight, { .help = "Now and then a far larger one comes in, so high", .unit = "m", .least = 0.0, .most = 5.0, .isUsed = isSea });
         values("bigWaveEvery", bigWaveEvery, { .help = "How often one does, or 0 for only when sendWave is asked for", .unit = "s", .least = 0.0, .most = 600.0, .isUsed = isSea });
@@ -385,6 +385,11 @@ namespace objects
             settings.roughness = WaterRiver::ROUGHNESS;
             settings.keepsLevel = false;
             settings.highest = mpRiver->getRise() + 3.0f;
+        }
+        else if (isSea)
+        {
+            // Or squares with the top of a high wave in them would be left out as if they weren't in view
+            settings.highest = std::max(settings.highest, 2.0f * (waveHeight + bigWaveHeight) + 1.0f);
         }
         settings.way = flat > 0.01f ? Vector2{ ahead.x / flat, ahead.z / flat } : settings.way;
         return settings;
@@ -873,6 +878,7 @@ namespace objects
     engine::WaterEye Water::findEye(const engine::View& view) const
     {
         constexpr float BESIDE = 0.25f; // Metres
+        constexpr float COMES_FROM = 0.8f; // Metres, as a steep wave is here before it's known that it is
         constexpr float CLOSE = 0.35f; // Waves are known a little late, and reach some way up a lens
         engine::WaterEye eye;
         CORE_ASSERT(std::isfinite(length(view.position)));
@@ -885,10 +891,20 @@ namespace objects
         const Spot right = look(view.position + Vector3{ BESIDE, 0.0f, 0.0f });
         const Spot back = look(view.position - Vector3{ 0.0f, 0.0f, BESIDE });
         const Spot ahead = look(view.position + Vector3{ 0.0f, 0.0f, BESIDE });
-        const bool isWet = std::max({ here.depth, left.depth, right.depth, back.depth, ahead.depth }) > 0.0f;
+        float highest = -INFINITY;
+        const auto see = [&highest](const Spot& spot) { highest = spot.depth > 0.0f ? std::max(highest, spot.surface) : highest; };
+        for (const Spot& spot : { here, left, right, back, ahead })
+        {
+            see(spot);
+        }
+        for (const float aside : { -COMES_FROM, COMES_FROM })
+        {
+            see(look(view.position + Vector3{ aside, 0.0f, 0.0f }));
+            see(look(view.position + Vector3{ 0.0f, 0.0f, aside }));
+        }
         eye.level = here.surface;
         eye.rises = { (right.surface - left.surface) / (2.0f * BESIDE), (ahead.surface - back.surface) / (2.0f * BESIDE) };
-        eye.isClose = isWet && view.position.y < std::max({ here.surface, left.surface, right.surface, back.surface, ahead.surface }) + CLOSE;
+        eye.isClose = view.position.y < highest + CLOSE;
         eye.isIn = here.depth > 0.0f && view.position.y < here.surface;
         eye.isHazy = mIsHazy;
         return eye;

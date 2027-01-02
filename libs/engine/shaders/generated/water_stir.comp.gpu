@@ -1,4 +1,4 @@
-// Made from water_stir.comp.hlsl by tools/build_shaders.py; edit that file instead. 5b054dac9f4d86b0
+// Made from water_stir.comp.hlsl by tools/build_shaders.py; edit that file instead. 17c9e04eeee5a3c1
 gpu-shader comp
 block 196
 uniform across 0 4 1 4

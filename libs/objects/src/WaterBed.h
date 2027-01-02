@@ -49,6 +49,7 @@ namespace objects
             float share = 1.0f; // Of the water that it holds back, as deep water goes around what moves
             bool isLow = true; // Close enough to the ground to hold up what flows there
             bool isSeen = true;
+            bool isRaised = false; // Since the water was last told how high it is
 
             [[nodiscard]] bool isMoving() const { return still < RESTS; }
             // Not yet as high as it is, so that water runs off it rather than being thrown up

@@ -46,7 +46,7 @@ float foam(int x, int z, WaterCell here)
     const float calm = max(CALM, DEEP_CALM * sqrt(GRAVITY * max(here.depth, 0.0)) / cell);
     const float rough = max(closing + turning * TURNING - calm, 0.0) * saturate((here.depth - 0.004) / 0.03);
     const float quick = saturate(length(float2(here.u, here.w)) * 1.4 - 0.25);
-    const float made = foams * rough * (0.3 + quick) * 0.45 * saturate(1.1 - here.foam);
+    const float made = foams * rough * (0.3 + quick) * 0.7 * saturate(1.1 - here.foam);
     return max(here.foam + seconds * (made - here.foam * (FOAM_FADES + here.foam * FOAM_FALLS) - FOAM_ENDS), 0.0);
 }
 
@@ -69,6 +69,21 @@ float eddy(int x, int z)
     return isDeep ? turns * min(EDDIES * seconds / cell * abs(turns), MOST_EDDIES) : 0.0;
 }
 
+static const float SQUEEZES = 1.5; // How much water that runs into itself pushes back, or breaking waves went jagged
+static const float MOST_SQUEEZE = 0.2;
+
+// How much that is in a cell, but for those at the sides, where the sea goes on
+float squeeze(int x, int z)
+{
+    if (min(x, z) <= 0 || max(x, z) >= across - 1)
+    {
+        return 0.0;
+    }
+    const WaterCell here = readCell(x, z);
+    const float closing = max(sideAcross(x - 1, z) - sideAcross(x, z) + sideDown(x, z - 1) - sideDown(x, z), 0.0);
+    return here.depth > EDDY_DEEP ? closing * min(SQUEEZES * seconds / cell * closing, MOST_SQUEEZE) : 0.0;
+}
+
 [numthreads(64, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
@@ -82,7 +97,8 @@ void main(uint3 id : SV_DispatchThreadID)
     const float down = 0.25 * (sideDown(x, z) + sideDown(x + 1, z) + sideDown(x, z - 1) + sideDown(x + 1, z - 1));
     const float aside = 0.25 * (sideAcross(x, z) + sideAcross(x, z + 1) + sideAcross(x - 1, z) + sideAcross(x - 1, z + 1));
     const float turns = eddy(x, z);
-    here.u = x < across - 1 && !isShutAcross(x, z) ? push(here.u - turns + eddy(x, z - 1), down, here.depth, readCell(x + 1, z).depth, low, readBed(x + 1, z)) : 0.0;
-    here.w = z < across - 1 && !isShutDown(x, z) ? push(here.w + turns - eddy(x - 1, z), aside, here.depth, readCell(x, z + 1).depth, low, readBed(x, z + 1)) : 0.0;
+    const float squeezed = squeeze(x, z);
+    here.u = x < across - 1 && !isShutAcross(x, z) ? push(here.u - turns + eddy(x, z - 1) + squeezed - squeeze(x + 1, z), down, here.depth, readCell(x + 1, z).depth, low, readBed(x + 1, z)) : 0.0;
+    here.w = z < across - 1 && !isShutDown(x, z) ? push(here.w + turns - eddy(x - 1, z) + squeezed - squeeze(x, z + 1), aside, here.depth, readCell(x, z + 1).depth, low, readBed(x, z + 1)) : 0.0;
     next[at] = here;
 }

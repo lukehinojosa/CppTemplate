@@ -141,7 +141,7 @@ float4 main(Input input) : SV_Target0
     const float3 given = normalize(input.normal);
     // So far off, the water in front of it is all there is, and that's been drawn
     const bool isHidden = insidePlain < 0.5 && away * min(lookTakes.r, min(lookTakes.g, lookTakes.b)) > 9.0;
-    clip(isFromBelow(position, given, toEye, away) && !isHidden ? 1.0 : -1.0);
+    clip(isFromBelow(input) && !isHidden ? 1.0 : -1.0);
 
     const float2 blows = capWind > 0.0 ? getWind(position) : 0.0;
     const float steep = ripplesSteep * findGusty(blows) * saturate((input.place.w - 0.005) / 0.06);
@@ -191,7 +191,7 @@ float4 main(Input input) : SV_Target0
     const float amount = max(carried, caps.x);
     if (amount > 0.0 || caps.y > 0.0)
     {
-        const Foam foam = findFoam(texture3, texture3Sampler, position.xz, input.drift, waterTurn, amount);
+        const Foam foam = findFoam(texture3, texture3Sampler, position.xz - foamLeans * position.y, input.drift, waterTurn, amount);
         const float3 glows = (getAround(float3(0.0, 1.0, 0.0)) + sunColor * (sunLit * saturate(sunDir.y))) * lerp(0.6, 0.25, foam.thick);
         light = lerp(light, glows, lerp(foam.cover, 1.0, caps.y) * 0.85);
     }

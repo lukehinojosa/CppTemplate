@@ -362,6 +362,7 @@ namespace engine
             mLensSeed = std::fmod(mLensSeed, 700.0f);
             mLensWater.set("sinceWater", look.sinceWater);
             mLensWater.set("seed", mLensSeed);
+            mLensWater.set("shows", std::clamp(look.waterShows, 0.0f, 1.0f));
             mLensWater.isLoaded() ? shaders.push_back(&mLensWater) : void();
         }
         mSinceWater = look.sinceWater;

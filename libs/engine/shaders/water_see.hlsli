@@ -47,6 +47,62 @@ float3 readScene(float2 pixel)
     return toLightUnbounded(texture0.SampleLevel(texture0Sampler, clamp(pixel, sceneEnds.xy, sceneEnds.zw) * sceneSpan.xy, 0.0).rgb);
 }
 
+// The nearest and the furthest right next to a pixel
+float2 findAround(float2 pixel)
+{
+    const float2 above = float2(readDistance(pixel + float2(-2.0, -2.0)), readDistance(pixel + float2(2.0, -2.0)));
+    const float2 below = float2(readDistance(pixel + float2(-2.0, 2.0)), readDistance(pixel + float2(2.0, 2.0)));
+    return float2(min(min(above.x, above.y), min(below.x, below.y)), max(max(above.x, above.y), max(below.x, below.y)));
+}
+
+// Whether there's only the sky in a pixel or right next to it, or something much further off than the water in front of it
+bool isLost(float2 pixel, Here here)
+{
+    return findAround(pixel).y > here.ahead * 4.0 + 20.0;
+}
+
+// Whether a pixel on the way towards the eye has ground, rather than what's far off or what stands out of the water. The
+// water is so far ahead there.
+bool isGround(float2 pixel, float ahead, Here here)
+{
+    const float2 around = findAround(pixel);
+    return around.y <= here.ahead * 4.0 + 20.0 && around.x > ahead * 0.99;
+}
+
+// The nearest pixel towards the eye that has ground, for a bed that drops away behind a rise, with 1 when there's one. Where
+// something stands in front of all of it, it's from beside that.
+float3 findGround(float3 position, Here here)
+{
+    static const int STEPS = 10;
+    static const float ASIDE[5] = { 0.0, 0.05, -0.05, 0.14, -0.14 }; // Of the picture's height
+    const float3 end = findOnScreen(lerp(position, float3(viewPos.x, position.y - 0.1, viewPos.z), 0.98), here);
+    const float2 towards = end.xy - here.pixel;
+    const float2 left = float2(towards.x < 0.0 ? here.pixel.x - sceneEnds.x : sceneEnds.z - here.pixel.x, towards.y < 0.0 ? here.pixel.y - sceneEnds.y : sceneEnds.w - here.pixel.y);
+    const float whole = min(min(left.x / max(abs(towards.x), 0.01), left.y / max(abs(towards.y), 0.01)), 1.0);
+    const float2 nearness = float2(1.0 / here.ahead, 1.0 / end.z);
+    const float2 sideways = float2(-towards.y, towards.x) / max(length(towards), 0.01) * (sceneEnds.w - sceneEnds.y);
+    for (int i = 0; i < 5 * STEPS; i++)
+    {
+        const float2 from = here.pixel + sideways * ASIDE[i / STEPS];
+        float high = whole * (i % STEPS + 1) / STEPS;
+        if (isOnScreen(from) && isGround(from + towards * high, 1.0 / lerp(nearness.x, nearness.y, high), here))
+        {
+            float low = high - whole / STEPS;
+            for (int j = 0; j < 6; j++)
+            {
+                const float between = 0.5 * (low + high);
+                const bool isOver = !isGround(from + towards * between, 1.0 / lerp(nearness.x, nearness.y, between), here);
+                low = isOver ? between : low;
+                high = isOver ? high : between;
+            }
+            // Further on the further it had to go, or a single line of it would be drawn out
+            const float on = min(high * 1.5, whole);
+            return float3(from + towards * (isGround(from + towards * on, 1.0 / lerp(nearness.x, nearness.y, on), here) ? on : high), 1.0);
+        }
+    }
+    return float3(here.pixel, 0.0);
+}
+
 struct Followed
 {
     float2 pixel;

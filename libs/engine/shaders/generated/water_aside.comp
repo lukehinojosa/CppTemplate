@@ -1,0 +1,148 @@
+// Made from water_aside.comp.hlsl by tools/build_shaders.py; edit that file instead. 497c7f246858d3e6
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+uniform int across;
+uniform int count;
+uniform int isMoving;
+
+layout(binding = 0, std430) readonly buffer squaresBlock
+{
+    float _m0[];
+} squares;
+
+layout(binding = 1, std430) readonly buffer cornersBlock
+{
+    int _m0[];
+} corners;
+
+layout(binding = 2, std430) readonly buffer bedBlock
+{
+    float _m0[];
+} bed_1;
+
+layout(binding = 3, std430) buffer cellsBlock
+{
+    vec4 _m0[];
+} cells;
+
+layout(binding = 4, std430) buffer talliesBlock
+{
+    uint _m0[];
+} tallies;
+
+void main()
+{
+    do
+    {
+        int _57 = int(gl_GlobalInvocationID.x);
+        int _58 = _57 / 256;
+        if (_58 >= count)
+        {
+            break;
+        }
+        int _64 = _57 - 256 * (_57 / 256);
+        int _67 = corners._m0[uint(_58)];
+        uint _75 = uint((_67 + ((_64 / 16) * across)) + (_64 - 16 * (_64 / 16)));
+        float _77 = cells._m0[_75].x;
+        float _79 = squares._m0[gl_GlobalInvocationID.x];
+        float _81 = bed_1._m0[_75];
+        bool _83 = (_79 - _81) > 0.100000001490116119384765625;
+        bool _87;
+        if (_83)
+        {
+            _87 = _77 < 0.0500000007450580596923828125;
+        }
+        else
+        {
+            _87 = false;
+        }
+        int _88 = _58 * 3;
+        if (isMoving == 0)
+        {
+            uint _102;
+            if (_87)
+            {
+                _102 = uint(roundEven(_77 * 1000000.0));
+            }
+            else
+            {
+                _102 = 0u;
+            }
+            uint _103 = atomicAdd(tallies._m0[uint(_88)], _102);
+            bool _107 = !_83;
+            bool _111;
+            if (_107)
+            {
+                _111 = _77 > 0.0005000000237487256526947021484375;
+            }
+            else
+            {
+                _111 = false;
+            }
+            uint _113 = atomicAdd(tallies._m0[uint(_88 + 1)], uint(_111));
+            bool _120;
+            if (_107)
+            {
+                _120 = _77 <= 0.0005000000237487256526947021484375;
+            }
+            else
+            {
+                _120 = false;
+            }
+            uint _122 = atomicAdd(tallies._m0[uint(_88 + 2)], uint(_120));
+            break;
+        }
+        uint _124 = uint(_88 + 1);
+        bool _127 = tallies._m0[_124] > 0u;
+        uint _136;
+        if (_127)
+        {
+            _136 = tallies._m0[_124];
+        }
+        else
+        {
+            _136 = tallies._m0[uint(_88 + 2)];
+        }
+        bool _144;
+        if (!_83)
+        {
+            bool _143;
+            if (_127)
+            {
+                _143 = _77 > 0.0005000000237487256526947021484375;
+            }
+            else
+            {
+                _143 = true;
+            }
+            _144 = _143;
+        }
+        else
+        {
+            _144 = false;
+        }
+        if (_136 > 0u)
+        {
+            float _163;
+            if (_87)
+            {
+                _163 = 0.0;
+            }
+            else
+            {
+                float _161;
+                if (_144)
+                {
+                    _161 = (float(tallies._m0[uint(_88)]) * 9.9999999747524270787835121154785e-07) / float(_136);
+                }
+                else
+                {
+                    _161 = 0.0;
+                }
+                _163 = _77 + _161;
+            }
+            cells._m0[_75].x = _163;
+        }
+        break;
+    } while(false);
+}

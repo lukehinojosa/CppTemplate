@@ -13,4 +13,6 @@
     float insideAcross; // How many places waterLightMap has each way
     float3 insideLevel; // How high the surface is right over the eye, and how that rises along x and z
     float insidePlain; // Lighting::fog is the water already
+    float4 deepens; // Around where, how far the sheet goes from there, and how far from its edges it looks deeper than it is
+    float2 foamLeans; // Which way waves go, as their foam runs down their fronts, or none
 #include "whitecap_values.hlsli"
